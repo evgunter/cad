@@ -6,7 +6,8 @@ directory of them, resolve a `DocRef`, compute or compare a
 the oracle it is written against is `demos/tour/src/assembly.rs` —
 the tour's own store, walked door for door: two part documents
 written side by side, each part's `(id, pin)` reference taken off the
-document that was just written, a pin that MOVED refusing rather than
+document that was just written, a resaved part leaving every version
+it was resolving, a version no save wrote refusing rather than
 retargeting, and the store's uniqueness invariant refusing two files
 that claim one identity.
 
@@ -136,69 +137,102 @@ class TestAReferenceNamesAVersion(StoreCase):
         volume = pinned(evaluate(resolved).value(node).body()).volume
         self.assertEqual(volume, 6.0)
 
-    def test_a_pin_that_moved_refuses_rather_than_retargeting(self):
-        """Cargo.lock semantics, the store's whole reason for typing
-        this arm: a reference names a VERSION, so a document edited
-        under it refuses and hands back both pins."""
+    def test_a_resaved_document_keeps_every_version_it_was(self):
+        """Cargo.lock semantics: a reference names a VERSION, and the
+        store keeps every version a save gave it, so a document edited
+        and resaved under a reference leaves the reference resolving to
+        the version it names, and both versions are live at once."""
         ws = self.store()
         doc = Doc()
         box(doc, 2 * m, 3 * m, 1 * m)
         ws.create(doc)
-        pinned = DocRef(doc.id, content_pin(doc))
+        old = DocRef(doc.id, content_pin(doc))
 
         box(doc, 1 * m, 1 * m, 1 * m)
-        ws.resave(doc)
-        moved = content_pin(doc)
-        self.assertNotEqual(moved, pinned.pin)
+        ws.resave(doc, replaces=old.pin)
+        new = DocRef(doc.id, content_pin(doc))
+        self.assertNotEqual(new, old)
+        self.assertEqual(ws.current_pin(doc.id), new.pin)
+
+        # Two: one box, a sketch and its extrude; four: two boxes.
+        self.assertEqual(ws.resolve(old).node_count, 2)
+        self.assertEqual(ws.resolve(new).node_count, 4)
+        self.assertEqual(content_pin(ws.resolve(old)), old.pin)
+
+    def test_a_version_no_save_wrote_refuses_rather_than_retargeting(self):
+        """The store's whole reason for typing this arm: a version it
+        never held refuses, naming the version asked for and the
+        head, rather than handing back other content."""
+        ws = self.store()
+        doc = Doc()
+        box(doc, 2 * m, 3 * m, 1 * m)
+        ws.create(doc)
+        head = content_pin(doc)
+        box(doc, 1 * m, 1 * m, 1 * m)
+        unsaved = DocRef(doc.id, content_pin(doc))
 
         with self.assertRaises(WorkspaceError) as caught:
-            ws.resolve(pinned)
+            ws.resolve(unsaved)
         err = caught.exception
-        self.assertEqual(err.variant, "pin_mismatch")
+        self.assertEqual(err.variant, "not_held")
         self.assertEqual(err.id, doc.id)
-        self.assertEqual(err.wanted, pinned.pin)
-        self.assertEqual(err.found, moved)
+        self.assertEqual(err.wanted, unsaved.pin)
+        self.assertEqual(err.found, head)
         self.assertEqual(err.path, ws.documents()[doc.id])
         # The recourse is prose the library owns, not prose this test
         # restates.
-        self.assertIn(pncad.PIN_MISMATCH_RECOURSE, str(err))
+        self.assertIn(pncad.NOT_HELD_RECOURSE, str(err))
 
-        # The identity did not move, so the store still holds the
-        # document — and the CURRENT pin resolves.
-        self.assertEqual(ws.current_pin(doc.id), moved)
-        # Four: two boxes, each a sketch and its extrude.
-        self.assertEqual(ws.resolve(DocRef(doc.id, moved)).node_count, 4)
-
-    def test_exactly_one_of_two_pins_can_ever_resolve(self):
-        """A workspace is one file per document id, so a stale
-        reference and a current one cannot both be live at once."""
-        ws = self.store()
-        doc = Doc()
-        box(doc, 1 * m, 1 * m, 1 * m)
-        ws.create(doc)
-        old = DocRef(doc.id, content_pin(doc))
-        box(doc, 2 * m, 2 * m, 2 * m)
-        ws.resave(doc)
-        new = DocRef(doc.id, content_pin(doc))
-
-        self.assertNotEqual(old, new)
-        self.assertEqual(old.id, new.id)
-        ws.resolve(new)
-        with self.assertRaises(WorkspaceError) as caught:
-            ws.resolve(old)
-        self.assertEqual(caught.exception.variant, "pin_mismatch")
-
-    def test_one_documents_id_with_anothers_pin_resolves_nowhere(self):
+    def test_a_version_is_named_by_its_pin_whichever_id_asks(self):
+        """A version is a document's content with the id left out, so
+        the store keeps it under its pin alone, and a fork shares its
+        original's versions. Another document's pin therefore serves
+        that content, under the id the reference names."""
         ws = self.store()
         post, shelf = Doc(), Doc()
         box(post, 1 * m, 1 * m, 4 * m)
         box(shelf, 3 * m, 2 * m, 1 * m)
         ws.create(post)
         ws.create(shelf)
-        crossed = DocRef(post.id, content_pin(shelf))
+        crossed = ws.resolve(DocRef(post.id, content_pin(shelf)))
+        self.assertEqual(crossed.id, post.id)
+        self.assertEqual(content_pin(crossed), content_pin(shelf))
+
+    def test_a_save_names_the_head_it_replaces(self):
+        """Two handles on one folder: the second saves first, so the
+        first's save, naming the head it read, refuses and writes
+        nothing; "overwrite" replaces whatever is there. `replaces` is
+        required, and nothing else spells it."""
+        first, second = self.store(), self.store()
+        doc = Doc()
+        box(doc, 1 * m, 1 * m, 1 * m)
+        first.create(doc)
+        read = content_pin(doc)
+
+        theirs = pncad.load(doc.save())
+        box(theirs, 2 * m, 2 * m, 2 * m)
+        second.resave(theirs, replaces=read)
+
+        box(doc, 3 * m, 3 * m, 3 * m)
         with self.assertRaises(WorkspaceError) as caught:
-            ws.resolve(crossed)
-        self.assertEqual(caught.exception.variant, "pin_mismatch")
+            first.resave(doc, replaces=read)
+        err = caught.exception
+        self.assertEqual(err.variant, "head_moved")
+        self.assertEqual(err.id, doc.id)
+        self.assertEqual(err.wanted, read)
+        self.assertEqual(err.found, content_pin(theirs))
+        self.assertIn(pncad.HEAD_MOVED_RECOURSE, str(err))
+        self.assertEqual(first.current_pin(doc.id), content_pin(theirs))
+
+        first.resave(doc, replaces="overwrite")
+        self.assertEqual(first.current_pin(doc.id), content_pin(doc))
+        for version in (read, content_pin(theirs), content_pin(doc)):
+            first.resolve(DocRef(doc.id, version))
+
+        with self.assertRaises(TypeError):
+            first.resave(doc)
+        with self.assertRaises(ValueError):
+            first.resave(doc, replaces="latest")
 
 
 class TestThePinIsOfContent(StoreCase):
@@ -322,7 +356,8 @@ class TestASaveIsTwoActs(StoreCase):
     explicit fork."""
 
     def listing(self):
-        return sorted(os.listdir(self.dir))
+        """The folder's heads: its `*.pncad` files."""
+        return sorted(name for name in os.listdir(self.dir) if name.endswith(".pncad"))
 
     def test_saving_a_copy_beside_the_original_refuses_before_it_exists(self):
         """The act the store used to be bricked by. The refusal is at
@@ -332,11 +367,11 @@ class TestASaveIsTwoActs(StoreCase):
         ws = self.store()
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
-        original = ws.save_at(doc, "original.pncad")
+        original = ws.save_at(doc, "original.pncad", replaces="overwrite")
         before = self.listing()
 
         with self.assertRaises(WorkspaceError) as caught:
-            ws.save_at(doc, "copy.pncad")
+            ws.save_at(doc, "copy.pncad", replaces="overwrite")
         err = caught.exception
         self.assertEqual(err.variant, "save_would_duplicate_id")
         self.assertEqual(err.id, doc.id)
@@ -356,11 +391,11 @@ class TestASaveIsTwoActs(StoreCase):
         ws = self.store()
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
-        original = ws.save_at(doc, "part.pncad")
+        original = ws.save_at(doc, "part.pncad", replaces="overwrite")
         before = content_pin(doc)
 
         box(doc, 2 * m, 2 * m, 2 * m)
-        self.assertEqual(ws.save_at(doc, "part.pncad"), original)
+        self.assertEqual(ws.save_at(doc, "part.pncad", replaces=before), original)
         self.assertEqual(self.listing(), ["part.pncad"])
         self.assertEqual(len(ws), 1)
         # Identity did not move; content did.
@@ -372,14 +407,14 @@ class TestASaveIsTwoActs(StoreCase):
         ws = self.store()
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
-        path = ws.save_at(doc, "chosen-name.pncad")
+        path = ws.save_at(doc, "chosen-name.pncad", replaces="overwrite")
         self.assertEqual(path, os.path.join(self.dir, "chosen-name.pncad"))
         self.assertNotEqual(os.path.basename(path), f"{doc.id}.pncad")
         # The store gained it, and a cold scan agrees.
         self.assertEqual(len(ws), 1)
         self.assertEqual(self.store().documents(), {doc.id: path})
         # The root written out names the same file as the bare name.
-        self.assertEqual(ws.save_at(doc, path), path)
+        self.assertEqual(ws.save_at(doc, path, replaces=content_pin(doc)), path)
 
     def test_a_target_that_is_not_a_file_of_this_store_refuses(self):
         ws = self.store()
@@ -393,7 +428,7 @@ class TestASaveIsTwoActs(StoreCase):
         ):
             with self.subTest(target=target):
                 with self.assertRaises(WorkspaceError) as caught:
-                    ws.save_at(doc, target)
+                    ws.save_at(doc, target, replaces="overwrite")
                 err = caught.exception
                 self.assertEqual(err.variant, "save_target_not_in_store")
                 self.assertEqual(err.path, target)
@@ -403,7 +438,7 @@ class TestASaveIsTwoActs(StoreCase):
         ws = self.store()
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
-        original = ws.save_at(doc, "original.pncad")
+        original = ws.save_at(doc, "original.pncad", replaces="overwrite")
         inbound = DocRef(doc.id, content_pin(doc))
         self.assertEqual(len(ws), 1)
 
@@ -489,7 +524,7 @@ class TestTheStoreRefusesLoudly(StoreCase):
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
         with self.assertRaises(WorkspaceError) as caught:
-            ws.resave(doc)
+            ws.resave(doc, replaces="overwrite")
         self.assertEqual(caught.exception.variant, "unknown_id")
         self.assertEqual(caught.exception.id, doc.id)
         self.assertEqual(len(self.store()), 0)
@@ -519,16 +554,22 @@ class TestTheStoreRefusesLoudly(StoreCase):
         ws = self.store()
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
-        ws.save_at(doc, "held.pncad")
+        ws.save_at(doc, "held.pncad", replaces="overwrite")
         fields = ("variant", "path", "id", "first", "second", "wanted", "found")
         doors = (
             ("unknown_id", lambda: ws.current_pin(random_document_id())),
-            ("save_would_duplicate_id", lambda: ws.save_at(doc, "copy.pncad")),
+            (
+                "save_would_duplicate_id",
+                lambda: ws.save_at(doc, "copy.pncad", replaces="overwrite"),
+            ),
             (
                 "save_would_replace_document",
-                lambda: ws.save_at(Doc(), "held.pncad"),
+                lambda: ws.save_at(Doc(), "held.pncad", replaces="overwrite"),
             ),
-            ("save_target_not_in_store", lambda: ws.save_at(doc, "notes.txt")),
+            (
+                "save_target_not_in_store",
+                lambda: ws.save_at(doc, "notes.txt", replaces="overwrite"),
+            ),
         )
         for variant, door in doors:
             with self.subTest(variant=variant):

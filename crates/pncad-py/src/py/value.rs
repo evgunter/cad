@@ -2915,19 +2915,19 @@ impl CancelToken {
 ///
 /// **A memo hit is served WITHOUT re-running the seam's gates.** A
 /// reused `InstantiatePart` node never asks the resolver, so the
-/// AVAILABILITY refusals — `part_pin_mismatch`, `part_unresolved`,
+/// AVAILABILITY refusals — `part_not_held`, `part_unresolved`,
 /// and `part_no_resolver` with them — are raised only for nodes that
 /// actually re-resolve. What the memo serves is what the document's
 /// own `DocRef` PINS, certified by content key: it is never a
 /// different part, and it is not re-checked against the store. Two
 /// consequences, and both are real:
 ///
-/// * Edit a part on disk and re-evaluate with a prior, and the run
-///   succeeds serving the previously pinned body where a run without
-///   the prior refuses `part_pin_mismatch`. Relative to the STORE
-///   that is a stale answer; relative to the DOCUMENT it is the
-///   pinned one.
-/// * "A pin that moved refuses, and is never silently retargeted"
+/// * Re-evaluate with a prior against a store that does not hold a
+///   pinned version, and the run succeeds serving the pinned body
+///   where a run without the prior refuses `part_not_held`. The
+///   served body is the one the DOCUMENT pins; the store lacks it.
+/// * "A pin the store does not hold refuses, and is never silently
+///   retargeted"
 ///   therefore holds for evaluations that cross the seam. It is not
 ///   weakened for the ones that do — nothing is retargeted either
 ///   way — but it is not RE-ASSERTED by a run that never asks.

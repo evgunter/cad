@@ -740,8 +740,8 @@ class InlineError(PncadError):
 
     Inline crosses the same document seam evaluation does, so a
     reference that will not resolve refuses under the SEAM's tags —
-    `part_pin_mismatch`, `part_epsilon_seam`, `part_unresolved`. A
-    stale pin is refused, never silently retargeted."""
+    `part_not_held`, `part_epsilon_seam`, `part_unresolved`. A pin
+    the store does not hold is refused, never silently retargeted."""
 
     variant: str
     node: Optional[NodeId]
@@ -1019,9 +1019,10 @@ class IdentityError(PncadError):
 
     `variant` is the workspace refusal's own tag:
     `randomness_unavailable`, `io`, `duplicate_id`, `header`,
-    `unknown_id`, `load`, `pin`, `pin_mismatch`, `save`,
-    `save_would_duplicate_id`, `save_would_replace_document`,
-    `save_target_not_in_store` or `update`.
+    `unknown_id`, `load`, `pin`, `not_held`, `version_hash`,
+    `head_moved`, `save`, `save_would_duplicate_id`,
+    `save_would_replace_document`, `save_target_not_in_store` or
+    `update`.
     Only `randomness_unavailable` is reachable through this door today
     — minting an identity has one failure mode, the OS entropy source
     refusing — but the tag names the refusal that actually occurred, so
@@ -1035,9 +1036,10 @@ class WorkspaceError(PncadError):
     best-effort and no reference is silently retargeted.
 
     `variant` is the refusing arm's stable tag: `io`, `duplicate_id`,
-    `header`, `unknown_id`, `load`, `pin`, `pin_mismatch`, `save`,
-    `save_would_duplicate_id`, `save_would_replace_document`,
-    `save_target_not_in_store`, `randomness_unavailable` or `update`.
+    `header`, `unknown_id`, `load`, `pin`, `not_held`, `version_hash`,
+    `head_moved`, `save`, `save_would_duplicate_id`,
+    `save_would_replace_document`, `save_target_not_in_store`,
+    `randomness_unavailable` or `update`.
 
     The arm's payload rides as attributes, every one present on every
     arm and `None` where that arm does not carry it — so error
@@ -1046,8 +1048,11 @@ class WorkspaceError(PncadError):
     `id` the document identity at issue; `first`/`second` the two
     files of a `duplicate_id` — and of a `save_would_duplicate_id`,
     which is the same pair, the file that already claims the id and
-    the file the refused save would have written; `wanted`/`found` the
-    two pins of a `pin_mismatch`.
+    the file the refused save would have written; `wanted` the version
+    asked for and `found` the head there, of a `not_held` (whose
+    `path` is the head) or a `head_moved` (whose `wanted` is the head
+    the save named); `found` alone the pin a `version_hash` file's
+    bytes hash to.
 
     `save_would_duplicate_id` is the SAVE door's refusal and
     `duplicate_id` the SCAN's, because the recourse differs: a scan's
@@ -1055,10 +1060,11 @@ class WorkspaceError(PncadError):
     one, while a save's is a write that has not happened and is fixed
     by choosing an act — resave in place, or `save_as_new_document`.
 
-    `pin_mismatch` is the arm the store exists to make loud: a
-    `DocRef` names a VERSION, so a document edited since it was
-    pinned refuses rather than resolving to the new content. The
-    message ends on `PIN_MISMATCH_RECOURSE`."""
+    `not_held` is the arm the store exists to make loud: a `DocRef`
+    names a VERSION, and a version the store never held refuses
+    rather than resolving to other content. The message ends on
+    `NOT_HELD_RECOURSE`. A save whose head another writer moved refuses
+    `head_moved`, ending on `HEAD_MOVED_RECOURSE`."""
 
     variant: str
     path: Optional[str]
@@ -4719,13 +4725,15 @@ class DocRef:
     def __hash__(self) -> int: ...
 
 class Workspace:
-    """A directory of `*.pncad` save files, scanned into an
-    identity -> path map.
+    """A folder's heads, its `*.pncad` save files, scanned into an
+    identity -> path map, and the store beside them that keeps every
+    version it is given: every head, and every version a head pins.
 
     The write side is deliberately minimal: `create` and `resave` for
     the refactorings, `save_at` and `save_as_new_document` for the two
     acts a save is (ASSEMBLY-DESIGN A4), and no general mutation
-    API."""
+    API. Each writes the document's version and every version it pins
+    into the store before its head, and keeps the head it replaces."""
 
     def __init__(self, path: str) -> None:
         """Scan `path`, reading each `*.pncad` file's `id:` header
@@ -4745,36 +4753,41 @@ class Workspace:
         path-sorted scan, so it does not depend on readdir order."""
 
     def resolve(self, reference: DocRef) -> Doc:
-        """Load the document a `DocRef` names — through the full door
-        sequence `load` runs — and hand it back IFF its recomputed
-        pin is the pin the reference carries.
+        """Load the version a `DocRef` pins, whatever the document's
+        head — through the full door sequence `load` runs.
 
-        A moved pin raises WorkspaceError with
-        `variant == "pin_mismatch"`, carrying `wanted` and `found`.
-        A reference is never silently retargeted."""
+        A version the store does not hold raises WorkspaceError with
+        `variant == "not_held"`, carrying `wanted`, and the head as
+        `path` and `found` where the document has one. A reference is
+        never silently retargeted."""
 
     def current_pin(self, id: str) -> ContentPin:
-        """The pin the store's CURRENT content for `id` hashes to —
-        the version a reference would move onto. Differs from
-        `resolve` by exactly one thing: no expected pin is supplied,
-        so there is nothing to disagree with. Raises WorkspaceError,
-        typed."""
+        """The pin the document's head hashes to — the version a
+        reference would move onto, and the one a save names as the
+        head it replaces. Raises WorkspaceError, typed."""
 
     def create(self, doc: Doc) -> str:
         """Write `doc` into the store as a new `{id}.pncad` and answer
         its path. An id the store already holds refuses
-        (`duplicate_id`) and nothing is written. Raises
+        (`duplicate_id`), a pinned version the store does not hold
+        refuses (`not_held`), and nothing is written. Raises
         WorkspaceError, typed."""
 
-    def resave(self, doc: Doc) -> str:
-        """Rewrite an EXISTING document's file with `doc`'s current
+    def resave(self, doc: Doc, *, replaces: ContentPin | Literal["overwrite"]) -> str:
+        """Rewrite an EXISTING document's head with `doc`'s current
         state, keeping its path, and answer that path. Never creates:
-        an unknown id refuses. The identity is unchanged and the
-        content is not, so references by id stay valid and references
-        by PIN go stale — which is the point. Raises WorkspaceError,
-        typed."""
+        an unknown id refuses. The head replaced stays in the store,
+        so references by id and by PIN stay valid.
 
-    def save_at(self, doc: Doc, target: str) -> str:
+        `replaces` is required: the pin of the head this save
+        replaces (`current_pin(id)` when it was read), or
+        `"overwrite"`. Another head there refuses (`head_moved`,
+        `wanted` the head named, `found` the one there) and nothing is
+        written. Raises WorkspaceError, typed."""
+
+    def save_at(
+        self, doc: Doc, target: str, *, replaces: ContentPin | Literal["overwrite"]
+    ) -> str:
         """Save `doc` at `target`, a save file of this store, and
         answer its path — the ordinary "save at path", the FIRST of
         the two acts a save is (ASSEMBLY-DESIGN A4).
@@ -4795,9 +4808,11 @@ class Workspace:
         part from the store.
 
         Otherwise the scan says which act this is: at the id's own
-        scanned path it is a resave; for an unclaimed id it is a
-        create at the caller's name, which `create` cannot spell
-        because it forces `{id}.pncad`.
+        scanned path it is a resave of the head `replaces` names, as
+        `resave` reads it; for an unclaimed id it is a create at the
+        caller's name, which `create` cannot spell because it forces
+        `{id}.pncad`, and which only `"overwrite"` names, there being
+        no head.
 
         `target` names a file in THIS store: a bare file name, or a
         path whose parent is `root`, with the `.pncad` extension.
@@ -4876,9 +4891,14 @@ def header_document_id(text: str) -> str:
     parsing the body — the store's scan door. Raises PersistError,
     typed."""
 
-PIN_MISMATCH_RECOURSE: Final[str]
-"""The recourse sentence a `pin_mismatch` message ends on: pins never
-move silently, and accepting a new version is a recorded edit."""
+NOT_HELD_RECOURSE: Final[str]
+"""The recourse sentence a `not_held` message ends on: bring the
+version into the store, or accept a version it holds by the recorded
+edit; pins never move silently."""
+
+HEAD_MOVED_RECOURSE: Final[str]
+"""The recourse sentence a `head_moved` message ends on: overwrite,
+save as a new document, or reopen."""
 
 # --- selectors --------------------------------------------------------
 # The narrowing language. Patterns and
@@ -6286,17 +6306,16 @@ def evaluate(
 
     A MEMO HIT IS SERVED WITHOUT RE-RUNNING THE SEAM'S GATES. A reused
     `InstantiatePart` node never asks the resolver, so the availability
-    refusals — `part_pin_mismatch`, `part_unresolved`,
+    refusals — `part_not_held`, `part_unresolved`,
     `part_no_resolver` — are raised only for nodes that actually
     re-resolve. What is served is what the document's own `DocRef`
     PINS, certified by content key: never a different part, and not
-    re-checked against the store. So editing a part on disk and
-    re-evaluating WITH a prior succeeds, serving the previously pinned
+    re-checked against the store. So re-evaluating WITH a prior against
+    a store that lacks a pinned version succeeds, serving the pinned
     body, where the same call without the prior refuses
-    `part_pin_mismatch` — stale relative to the store, pinned relative
-    to the document. "A pin that moved refuses, and is never silently
-    retargeted" holds for evaluations that cross the seam; a run that
-    never asks does not re-assert it. Pass no prior when the question
+    `part_not_held`. "A pin the store does not hold refuses, and is
+    never silently retargeted" holds for evaluations that cross the
+    seam; a run that never asks does not re-assert it. Pass no prior when the question
     is whether the document still resolves against the store as it
     stands.
 
@@ -7214,9 +7233,9 @@ def inline(doc: Doc, instance: NodeId, resolver: Workspace) -> InlineOutcome:
     node with the part's own nodes — `split`'s inverse.
 
     `resolver` crosses the document seam AT THIS CALL, under the full
-    pin gate: a reference whose pinned version is not what the store
-    holds refuses `part_pin_mismatch`, never silently splices the
-    version on disk. Pure — `doc` is untouched. Raises InlineError,
+    pin gate: a reference whose pinned version the store does not
+    hold refuses `part_not_held`, never silently splices another
+    version. Pure — `doc` is untouched. Raises InlineError,
     typed.
 
     One rule (A4): the part's recipe is copied verbatim into a new

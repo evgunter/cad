@@ -5120,7 +5120,7 @@ impl DocEdit {
     /// not reach across the document seam — it has no resolver and no
     /// store — so a pin naming content that does not exist is accepted
     /// HERE and refused at EVALUATION, through the seam vocabulary
-    /// that names both pins (`part_pin_mismatch`, `part_unresolved`).
+    /// that names both pins (`part_not_held`, `part_unresolved`).
     /// Checking at the edit door would make the edit's meaning depend
     /// on which store was mounted when it was recorded, which is
     /// exactly what a recorded, replayable log must not carry.

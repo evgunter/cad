@@ -54,6 +54,7 @@
 // that claim is stated and enforced.
 use pncad::prelude::*;
 use pncad::tolerance::Tol;
+use pncad::workspace::Replaces;
 use test_utils::source::{ItemBody, balanced_end, code_and_literals, code_only, item_body};
 
 /// The resolution these rows read a number at: `1024 ε`, read from its
@@ -3223,11 +3224,12 @@ fn workspace_duplicate_id_refuses_naming_both_paths() {
     }
 }
 
-/// Row 7 — pin mismatch at resolve: the document changed since the
-/// reference was pinned; typed refusal carrying BOTH pins and the
-/// accept-updated-version recourse.
+/// Row 7 — a version not held at resolve: the document's file was
+/// rewritten by hand since the reference was pinned, so no store door
+/// kept the pinned version; typed refusal carrying the pin, the head,
+/// and the recourse.
 #[test]
-fn workspace_pin_mismatch_refuses_with_both_pins_and_recourse() {
+fn workspace_not_held_refuses_with_the_pin_the_head_and_recourse() {
     use pncad::document::{Dimension, DocEdit, FreeVar, VarName};
     let dir = WsDir::new("pin");
     let (doc, text) = ws_doc("ws-pin");
@@ -3259,25 +3261,17 @@ fn workspace_pin_mismatch_refuses_with_both_pins_and_recourse() {
         },
         Tol::witness(),
     ) {
-        Err(pncad::workspace::WorkspaceError::PinMismatch {
-            id, wanted, found, ..
-        }) => {
+        Err(ref refused @ pncad::workspace::WorkspaceError::NotHeld { id, wanted, ref head }) => {
             assert_eq!(id, doc.id());
             assert_eq!(wanted, stale_pin);
-            assert_eq!(found, found_pin);
-            let shown = pncad::workspace::WorkspaceError::PinMismatch {
-                id,
-                path: std::path::PathBuf::new(),
-                wanted,
-                found,
-            }
-            .to_string();
+            assert_eq!(head, &Some((dir.0.join("part.pncad"), found_pin)));
+            let shown = refused.to_string();
             assert!(
-                shown.contains(pncad::workspace::PIN_MISMATCH_RECOURSE),
+                shown.contains(pncad::workspace::NOT_HELD_RECOURSE),
                 "{shown}"
             );
         }
-        other => panic!("a moved pin must refuse PinMismatch, got {other:?}"),
+        other => panic!("a version not held must refuse NotHeld, got {other:?}"),
     }
 
     // An id the workspace has never seen refuses typed too.
@@ -3410,7 +3404,7 @@ fn random_document_ids_are_distinct() {
 
 // ---- A4: a save is two acts (the save door and the fork) ----
 
-/// The store directory's `*.pncad` file names, sorted — what a
+/// The store's heads, the `*.pncad` file names, sorted — what a
 /// refusal must leave untouched.
 fn ws_listing(dir: &WsDir) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(&dir.0)
@@ -3422,6 +3416,7 @@ fn ws_listing(dir: &WsDir) -> Vec<String> {
                 .to_string_lossy()
                 .into_owned()
         })
+        .filter(|name| name.ends_with(".pncad"))
         .collect();
     names.sort();
     names
@@ -3439,7 +3434,7 @@ fn workspace_save_at_refuses_a_second_file_for_one_identity() {
     let original = dir.write("a.pncad", &text);
     let mut ws = pncad::workspace::Workspace::open(&dir.0).expect("the scan is clean");
 
-    match ws.save_at(&doc, "b.pncad", Tol::witness()) {
+    match ws.save_at(&doc, "b.pncad", Replaces::Overwrite, &[], Tol::witness()) {
         Err(pncad::workspace::WorkspaceError::SaveWouldDuplicateId {
             id,
             existing,
@@ -3474,7 +3469,7 @@ fn workspace_save_at_refuses_to_replace_another_document() {
     let (doc, _) = ws_doc("ws-save-replace-incoming");
     let mut ws = pncad::workspace::Workspace::open(&dir.0).expect("the scan is clean");
 
-    let refused = ws.save_at(&doc, "held.pncad", Tol::witness());
+    let refused = ws.save_at(&doc, "held.pncad", Replaces::Overwrite, &[], Tol::witness());
     match &refused {
         Err(pncad::workspace::WorkspaceError::SaveWouldReplaceDocument { id, path }) => {
             assert_eq!(
@@ -3502,7 +3497,7 @@ fn workspace_save_at_refuses_to_replace_another_document() {
     // The fork goes through the same door, so it cannot replace the
     // file it forks from either.
     assert!(matches!(
-        ws.save_as_new_document(&held, "held.pncad", Tol::witness()),
+        ws.save_as_new_document(&held, "held.pncad", &[], Tol::witness()),
         Err(pncad::workspace::WorkspaceError::SaveWouldReplaceDocument { .. })
     ));
     assert_eq!(ws_listing(&dir), vec!["held.pncad".to_string()]);
@@ -3534,15 +3529,21 @@ fn workspace_save_at_the_scanned_path_is_a_resave() {
     assert_eq!(edited.id(), doc.id(), "an edit never moves the identity");
 
     let written = ws
-        .save_at(&edited, "part.pncad", Tol::witness())
+        .save_at(
+            &edited,
+            "part.pncad",
+            Replaces::Head(before),
+            &[],
+            Tol::witness(),
+        )
         .expect("a save at the scanned path is a resave");
     assert_eq!(written, original);
     assert_eq!(ws_listing(&dir), vec!["part.pncad".to_string()]);
     assert_eq!(ws.documents().len(), 1);
 
-    let after = ws
-        .current_pin(doc.id(), Tol::witness())
-        .expect("the store pins its current content");
+    let (_, after) = ws
+        .head(doc.id(), Tol::witness())
+        .expect("the store pins its head");
     assert_ne!(after, before, "the content moved, so the pin did");
     assert_eq!(
         after,
@@ -3561,7 +3562,7 @@ fn workspace_save_at_creates_an_unclaimed_id_under_the_chosen_name() {
     let (doc, _) = ws_doc("ws-save-create");
 
     let path = ws
-        .save_at(&doc, "chosen-name.pncad", Tol::witness())
+        .save_at(&doc, "chosen-name.pncad", Replaces::Overwrite, &[], Tol::witness())
         .expect("an unclaimed id creates at the caller's name");
     assert_eq!(path, dir.0.join("chosen-name.pncad"));
     assert_eq!(ws.documents().get(&doc.id()), Some(&path));
@@ -3571,7 +3572,13 @@ fn workspace_save_at_creates_an_unclaimed_id_under_the_chosen_name() {
 
     // The root written out is the same target as the bare name.
     assert_eq!(
-        ws.save_at(&doc, dir.0.join("chosen-name.pncad"), Tol::witness())
+        ws.save_at(
+            &doc,
+            dir.0.join("chosen-name.pncad"),
+            Replaces::Overwrite,
+            &[],
+            Tol::witness()
+        )
             .expect("the same file, spelled with its directory"),
         path
     );
@@ -3583,7 +3590,7 @@ fn workspace_save_at_creates_an_unclaimed_id_under_the_chosen_name() {
         std::path::PathBuf::from("sub/chosen-name.pncad"),
         dir.0.join("sub").join("chosen-name.pncad"),
     ] {
-        match ws.save_at(&doc, &target, Tol::witness()) {
+        match ws.save_at(&doc, &target, Replaces::Overwrite, &[], Tol::witness()) {
             Err(pncad::workspace::WorkspaceError::SaveTargetNotInStore { path }) => {
                 assert_eq!(path, target);
             }
@@ -3611,7 +3618,7 @@ fn workspace_save_as_new_document_mints_a_fresh_identity() {
     let inbound = pncad::document::DocRef { id: doc.id(), pin };
 
     let (new_id, new_path) = ws
-        .save_as_new_document(&doc, "copy.pncad", Tol::witness())
+        .save_as_new_document(&doc, "copy.pncad", &[], Tol::witness())
         .expect("the fork writes");
     assert_ne!(new_id, doc.id(), "a fork is a new part");
     assert_eq!(new_path, dir.0.join("copy.pncad"), "at the caller's name");
@@ -3629,8 +3636,7 @@ fn workspace_save_as_new_document_mints_a_fresh_identity() {
     // not content (the canonical bytes are the serde form with `id`
     // removed), so the fork is detectably the same version.
     assert_eq!(
-        ws.current_pin(new_id, Tol::witness())
-            .expect("the fork pins"),
+        ws.head(new_id, Tol::witness()).expect("the fork pins").1,
         pin,
         "the fork's content pin is the original's"
     );
@@ -3654,6 +3660,278 @@ fn workspace_save_as_new_document_mints_a_fresh_identity() {
     let scanned = pncad::workspace::Workspace::open(&dir.0).expect("the scan is clean");
     assert_eq!(scanned.documents(), ws.documents());
     assert_eq!(ws_listing(&dir).len(), 2);
+}
+
+// ---- AQ1: the store keeps every version it is given ----
+
+/// The two backends a store test runs on: a directory (kept alive by
+/// the `WsDir` beside it) and memory.
+fn ws_backends(tag: &str) -> Vec<(Option<WsDir>, pncad::workspace::Workspace)> {
+    let dir = WsDir::new(tag);
+    let on_disk = pncad::workspace::Workspace::open(&dir.0).expect("an empty folder scans clean");
+    vec![
+        (Some(dir), on_disk),
+        (None, pncad::workspace::Workspace::in_memory()),
+    ]
+}
+
+/// The part `label` with its extrude `height` tall: an edit of
+/// [`ws_doc_and_body`]'s document, so every node keeps its id.
+fn ws_part_at(label: &str, height: f64) -> pncad::document::ProfileDoc {
+    use pncad::document::{DocEdit, SlotId, SlotValue};
+    let (doc, _, part) = ws_doc_and_body(label);
+    pncad::document::apply(
+        &doc,
+        &DocEdit::SetParam {
+            node: part.body,
+            slot: SlotId::Distance,
+            value: SlotValue::Formula(len(height)),
+            fresh: Vec::new(),
+        },
+        Tol::witness(),
+    )
+    .expect("the height edit is admitted")
+    .doc
+}
+
+/// `doc`'s reference: its id and pin.
+fn ws_ref(doc: &pncad::document::ProfileDoc) -> pncad::document::DocRef {
+    pncad::document::DocRef {
+        id: doc.id(),
+        pin: pncad::document::content_pin(doc, Tol::witness()).expect("the pin computes"),
+    }
+}
+
+/// A re-saved part leaves every older pin resolving, to the version it
+/// pins, and an assembly holding two pins of one id evaluates both; a
+/// pin no door ever wrote refuses `NotHeld`, naming the head. On both
+/// backends.
+#[test]
+fn the_store_keeps_every_head_it_replaced_and_serves_mixed_pins() {
+    use pncad::workspace::{Area, WorkspaceError};
+    for (dir, mut ws) in ws_backends("keeps") {
+        let backend = if dir.is_some() { "directory" } else { "memory" };
+        let one = ws_part_at("ws-keeps-part", 1.5);
+        let two = ws_part_at("ws-keeps-part", 4.0);
+        let (r1, r2) = (ws_ref(&one), ws_ref(&two));
+        let path = ws
+            .save_at(&one, "part.pncad", Replaces::Overwrite, &[], Tol::witness())
+            .expect("the part saves");
+        ws.resave(&two, Replaces::Head(r1.pin), &[], Tol::witness())
+            .expect("the part re-saves over the head it read");
+        for (r, doc) in [(r1, &one), (r2, &two)] {
+            assert!(
+                ws.store().holds(Area::Versions, r.pin).expect("the area reads"),
+                "{backend}: the versions area holds {}",
+                r.pin
+            );
+            assert!(
+                ws.resolve(&r, Tol::witness())
+                    .expect("every version the head was resolves")
+                    .bit_eq(doc),
+                "{backend}: {} resolves to itself",
+                r.pin
+            );
+        }
+        assert_eq!(ws.head(r1.id, Tol::witness()).expect("the head reads").1, r2.pin);
+
+        // Mixed pins of one id: one instance at each version.
+        let (asm, a) = asm2a_instance_at(
+            pncad::document::ProfileDoc::empty(
+                pncad::document::DocumentId::derive("ws-keeps-asm"),
+                Tol::witness(),
+            ),
+            r1,
+            0.0,
+        );
+        let (asm, b) = asm2a_instance_at(asm, r2, 10.0);
+        let asm = product_is(asm, &[a, b]);
+        let ev = asm2a_eval(&asm, &ws);
+        assert_eq!(
+            (ev.node_error(a).map(ToString::to_string), ev.node_error(b).map(ToString::to_string)),
+            (None, None),
+            "{backend}: both versions of one part are served"
+        );
+        assert_eq!(ev.part_evaluations, 2, "{backend}: two versions, two parts");
+
+        let never = ws_ref(&ws_part_at("ws-keeps-part", 9.0));
+        match ws.resolve(&never, Tol::witness()) {
+            Err(WorkspaceError::NotHeld { id, wanted, head }) => {
+                assert_eq!((id, wanted), (never.id, never.pin), "{backend}");
+                assert_eq!(head, Some((path.clone(), r2.pin)), "{backend}: the head is named");
+            }
+            other => panic!("{backend}: a version never written is not held, got {other:?}"),
+        }
+    }
+}
+
+/// Saving an assembly into a folder that holds none of its parts
+/// carries its closure, transitively, from the store it came from:
+/// refused `NotHeld` with nothing written when no source is named, and
+/// with the source named every pinned version lands in the versions
+/// area, with no head for any part. Across both backends, both ways.
+#[test]
+fn a_save_into_an_empty_folder_carries_the_closure() {
+    use pncad::workspace::{Area, WorkspaceError};
+    let part = ws_part_at("ws-closure-part", 1.5);
+    let p = ws_ref(&part);
+    let (sub, _) = asm2a_assembly("ws-closure-sub", p, 1);
+    let s = ws_ref(&sub);
+    let (top, _) = asm2a_assembly("ws-closure-top", s, 1);
+    let t = ws_ref(&top);
+    let pairs = [("directory", "memory"), ("memory", "directory")];
+    for (from_backend, to_backend) in pairs {
+        let mut backends = ws_backends("closure");
+        let (_, mem) = backends.pop().expect("memory");
+        let (_dir, disk) = backends.pop().expect("directory");
+        let (mut src, mut dst) = if from_backend == "directory" {
+            (disk, mem)
+        } else {
+            (mem, disk)
+        };
+        src.save_at(&part, "part.pncad", Replaces::Overwrite, &[], Tol::witness())
+            .expect("the part saves");
+        src.save_at(&sub, "sub.pncad", Replaces::Overwrite, &[], Tol::witness())
+            .expect("the sub-assembly saves");
+        let label = format!("{from_backend} to {to_backend}");
+
+        match dst.save_at(&top, "top.pncad", Replaces::Overwrite, &[], Tol::witness()) {
+            Err(WorkspaceError::NotHeld { id, wanted, head }) => {
+                assert_eq!((id, wanted, head), (s.id, s.pin, None), "{label}");
+            }
+            other => panic!("{label}: no source holds the closure, got {other:?}"),
+        }
+        assert!(dst.documents().is_empty(), "{label}: nothing was written");
+        assert!(
+            !dst.store().holds(Area::Versions, t.pin).expect("reads"),
+            "{label}: not even the version itself"
+        );
+
+        dst.save_at(&top, "top.pncad", Replaces::Overwrite, &[&src], Tol::witness())
+            .expect("the closure comes from the source");
+        assert_eq!(dst.documents().len(), 1, "{label}: one head, the assembly's");
+        for r in [t, s, p] {
+            assert!(
+                dst.store().holds(Area::Versions, r.pin).expect("reads"),
+                "{label}: {} is carried",
+                r.pin
+            );
+            dst.resolve(&r, Tol::witness())
+                .unwrap_or_else(|e| panic!("{label}: {} resolves: {e}", r.pin));
+        }
+    }
+}
+
+/// A save names the head it replaces: a second handle on the same
+/// store saving first makes the first handle's save refuse
+/// `HeadMoved`, naming both heads and the three ways on, with nothing
+/// written; `Overwrite` goes through, and every head stays held. A save
+/// naming a head where there is none refuses too. On both backends.
+#[test]
+fn a_save_refuses_when_another_handle_moved_the_head() {
+    use pncad::workspace::{HEAD_MOVED_RECOURSE, Workspace, WorkspaceError};
+    for (dir, mut first) in ws_backends("moved") {
+        let backend = if dir.is_some() { "directory" } else { "memory" };
+        let base = ws_part_at("ws-moved-part", 1.5);
+        let r0 = ws_ref(&base);
+        first
+            .save_at(&base, "part.pncad", Replaces::Overwrite, &[], Tol::witness())
+            .expect("the part saves");
+        // A second handle: another open of the folder, or a clone of
+        // the in-memory store, which shares it.
+        let mut second = match &dir {
+            Some(dir) => Workspace::open(&dir.0).expect("the folder scans"),
+            None => first.clone(),
+        };
+        let theirs = ws_part_at("ws-moved-part", 2.0);
+        second
+            .resave(&theirs, Replaces::Head(r0.pin), &[], Tol::witness())
+            .expect("the second handle saves over the head it read");
+
+        let ours = ws_part_at("ws-moved-part", 3.0);
+        let refused = first.resave(&ours, Replaces::Head(r0.pin), &[], Tol::witness());
+        match &refused {
+            Err(WorkspaceError::HeadMoved {
+                id,
+                expected,
+                found,
+                ..
+            }) => {
+                assert_eq!(*id, r0.id, "{backend}");
+                assert_eq!(*expected, r0.pin, "{backend}: the head this save read");
+                assert_eq!(*found, Some(ws_ref(&theirs).pin), "{backend}: the head there now");
+            }
+            other => panic!("{backend}: a moved head refuses HeadMoved, got {other:?}"),
+        }
+        let said = refused.expect_err("refused").to_string();
+        assert!(said.contains(HEAD_MOVED_RECOURSE), "{backend}: {said}");
+        assert_eq!(
+            first.head(r0.id, Tol::witness()).expect("reads").1,
+            ws_ref(&theirs).pin,
+            "{backend}: nothing was written"
+        );
+
+        first
+            .resave(&ours, Replaces::Overwrite, &[], Tol::witness())
+            .expect("an overwrite replaces whatever head is there");
+        for doc in [&base, &theirs, &ours] {
+            first
+                .resolve(&ws_ref(doc), Tol::witness())
+                .unwrap_or_else(|e| panic!("{backend}: every head stays held: {e}"));
+        }
+
+        let fresh = ws_doc("ws-moved-fresh").0;
+        match first.save_at(&fresh, "fresh.pncad", Replaces::Head(r0.pin), &[], Tol::witness()) {
+            Err(WorkspaceError::HeadMoved { found: None, .. }) => {}
+            other => panic!("{backend}: no head is not the head named, got {other:?}"),
+        }
+    }
+}
+
+/// On disk: a folder of heads with no store resolves its heads and
+/// gains a store at its first write, which keeps the head it replaces;
+/// a version file holds exactly the version's canonical bytes, under
+/// its pin, and a file whose bytes are not that version refuses
+/// `VersionHash` when read.
+#[test]
+fn a_plain_folder_is_adopted_and_a_version_file_is_checked_on_read() {
+    use pncad::workspace::{Area, STORE_DIR, Workspace, WorkspaceError};
+    let dir = WsDir::new("adopt");
+    let base = ws_part_at("ws-adopt-part", 1.5);
+    let r0 = ws_ref(&base);
+    dir.write(
+        "part.pncad",
+        &pncad::document::save(&base, Tol::witness()).expect("saves"),
+    );
+    let mut ws = Workspace::open(&dir.0).expect("the folder scans");
+    ws.resolve(&r0, Tol::witness()).expect("a head is held");
+    assert!(!dir.0.join(STORE_DIR).exists(), "reading writes no store");
+
+    let next = ws_part_at("ws-adopt-part", 2.5);
+    ws.resave(&next, Replaces::Head(r0.pin), &[], Tol::witness())
+        .expect("the first write");
+    let file = Area::Versions.path(&dir.0, r0.pin);
+    assert_eq!(
+        std::fs::read(&file).expect("the replaced head is kept"),
+        pncad::document::canonical_bytes(&base, Tol::witness()).expect("canonical"),
+        "a version file is the version's canonical bytes"
+    );
+    let reopened = Workspace::open(&dir.0).expect("the folder scans");
+    assert!(
+        reopened
+            .resolve(&r0, Tol::witness())
+            .expect("the replaced head resolves")
+            .bit_eq(&base)
+    );
+
+    std::fs::write(&file, b"{}").expect("the file is tampered with");
+    match reopened.resolve(&r0, Tol::witness()) {
+        Err(WorkspaceError::VersionHash { path, found }) => {
+            assert_eq!(path, file);
+            assert_eq!(found, pncad::document::ContentPin::of_bytes(b"{}"));
+        }
+        other => panic!("a tampered version refuses VersionHash, got {other:?}"),
+    }
 }
 
 // ---- ASM-2A: instantiate-part, end to end through a real workspace ----
@@ -3913,8 +4191,9 @@ fn step_export_writes_the_world_alone() {
         .expect("the instance in its own space exports in that space");
 }
 
-/// Row 5b (E2E) — A4's pin gate observed end to end: the part document
-/// is edited on disk after the reference was pinned, so evaluation
+/// Row 5b (E2E) — A4's pin gate observed end to end: the part's file
+/// is rewritten by hand after the reference was pinned, past every
+/// store door, so the pinned version is not held and evaluation
 /// refuses, naming the pin.
 #[test]
 fn asm2a_row5b_stale_pin_refuses_through_the_real_store() {
@@ -3955,16 +4234,21 @@ fn asm2a_row5b_stale_pin_refuses_through_the_real_store() {
                     matches!(
                         fault,
                         pncad::document::PartFault::Unresolved {
-                            fault: pncad::document::ResolveFault::PinMismatch,
+                            fault: pncad::document::ResolveFault::NotHeld,
                             ..
                         }
                     ),
-                    "the stale pin is its own classified fault: {fault}"
+                    "the version not held is its own classified fault: {fault}"
                 );
                 let rendered = fault.to_string();
                 assert!(
-                    rendered.contains("pin") && rendered.contains("accept updated version"),
-                    "the message names the pin and the recourse: {rendered}"
+                    rendered.contains(&doc_ref.pin.to_string()),
+                    "the message names the pin: {rendered}"
+                );
+                assert_eq!(
+                    rendered.matches(pncad::workspace::NOT_HELD_RECOURSE).count(),
+                    1,
+                    "the recourse is said once: {rendered}"
                 );
             }
             other => panic!("expected a Part refusal, got {other:?}"),
@@ -4746,7 +5030,7 @@ fn asm4_workspace_create_and_resave() {
     let mut ws = pncad::workspace::Workspace::open(&dir.0).expect("empty scan");
 
     let (doc, _) = ws_doc("asm4-ws-part");
-    let path = ws.create(&doc, Tol::witness()).expect("the create writes");
+    let path = ws.create(&doc, &[], Tol::witness()).expect("the create writes");
     assert_eq!(
         path.file_name().and_then(|n| n.to_str()),
         Some(format!("{}.pncad", doc.id()).as_str()),
@@ -4768,7 +5052,7 @@ fn asm4_workspace_create_and_resave() {
     // Duplicate id at create: refused naming both paths, nothing
     // written.
     let (dup, _) = ws_doc("asm4-ws-part");
-    match ws.create(&dup, Tol::witness()) {
+    match ws.create(&dup, &[], Tol::witness()) {
         Err(pncad::workspace::WorkspaceError::DuplicateId { id, first, second }) => {
             assert_eq!(id, doc.id());
             assert_eq!(first, path);
@@ -4777,22 +5061,24 @@ fn asm4_workspace_create_and_resave() {
         other => panic!("expected DuplicateId, got {other:?}"),
     }
 
-    // Resave rewrites in place; the old pin no longer holds and the
-    // stale reference is a typed PinMismatch (A4 — never retargeted).
+    // Resave rewrites the head in place, and the version it replaced
+    // stays held: the reference to it still resolves, to it.
     let (moved, _) = insert(doc.clone(), square(3.0));
     let resaved = ws
-        .resave(&moved, Tol::witness())
+        .resave(&moved, Replaces::Head(doc_ref.pin), &[], Tol::witness())
         .expect("the resave writes");
     assert_eq!(resaved, path, "the file keeps its path");
     let reopened = pncad::workspace::Workspace::open(&dir.0).expect("rescan");
-    match pncad::workspace::Workspace::resolve(&reopened, &doc_ref, Tol::witness()) {
-        Err(pncad::workspace::WorkspaceError::PinMismatch { .. }) => {}
-        other => panic!("expected PinMismatch, got {other:?}"),
-    }
+    assert!(
+        reopened
+            .resolve(&doc_ref, Tol::witness())
+            .expect("the replaced head stays held")
+            .bit_eq(&doc)
+    );
 
     // Resave of an id the store never scanned refuses typed.
     let (foreign, _) = ws_doc("asm4-ws-foreign");
-    match ws.resave(&foreign, Tol::witness()) {
+    match ws.resave(&foreign, Replaces::Overwrite, &[], Tol::witness()) {
         Err(pncad::workspace::WorkspaceError::UnknownId { id }) => {
             assert_eq!(id, foreign.id());
         }
@@ -4844,7 +5130,7 @@ fn asm4_split_and_inline_through_the_real_store() {
     )
     .expect("legal");
     ws_mut
-        .create(&out.part, Tol::witness())
+        .create(&out.part, &[], Tol::witness())
         .expect("the part lands in the store");
     // The assembly itself is not in this store (it was never saved);
     // saving the remainder under its id is the caller's create-or-
@@ -4968,7 +5254,8 @@ fn asm_upd_resave_part(
     )
     .expect("the height edit is admitted")
     .doc;
-    ws.resave(&doc, Tol::witness()).expect("the part rewrites");
+    ws.resave(&doc, Replaces::Overwrite, &[], Tol::witness())
+        .expect("the part rewrites");
     pncad::document::content_pin(&doc, Tol::witness()).expect("the pin computes")
 }
 
@@ -5003,26 +5290,20 @@ fn asm_upd_row3_update_to_store_picks_up_the_resaved_part() {
 
     // The part changes on disk. The assembly is a self-contained
     // reproducible value, so nothing about it moves yet — that is A4,
-    // and it is what makes an update an EDIT.
+    // and it is what makes an update an EDIT. The store kept the
+    // version it pins, so it still draws that version.
     let new_pin = asm_upd_resave_part(&mut ws, "asm-upd-e2e-part", 6.0);
     assert_ne!(new_pin, part_ref.pin, "the part's content really moved");
-    let stale = asm2a_eval(&doc, &ws);
-    match stale.result(ids[0]) {
-        Some(d::NodeResult::Failed(e)) => match &e.kind {
-            d::NodeErrorKind::Part { fault, .. } => assert!(
-                matches!(
-                    fault,
-                    d::PartFault::Unresolved {
-                        fault: d::ResolveFault::PinMismatch,
-                        ..
-                    }
-                ),
-                "the un-updated assembly still names the old version: {fault}"
-            ),
-            other => panic!("expected a Part refusal, got {other:?}"),
-        },
-        other => panic!("the stale pin must refuse, got {other:?}"),
-    }
+    let behind = asm2a_eval(&doc, &ws);
+    assert!(
+        ids.iter().all(|&id| behind.node_error(id).is_none()),
+        "the un-updated assembly resolves the version it pins"
+    );
+    assert_eq!(
+        vol(&d::product(&doc, &behind, Tol::witness()).expect("gathers")),
+        before,
+        "and draws it as it was"
+    );
 
     // The convenience reads the pin off the store; the caller applies.
     let edits = pncad::workspace::update_to_store(&doc, part_ref.id, &ws, Tol::witness())
