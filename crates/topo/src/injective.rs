@@ -38664,13 +38664,14 @@ mod tied_rows {
         assert!(!parted(&x, &y, &tie(1.0)), "off the ray");
     }
 
-    /// **The bend is levered at the tie's arm**: a rim of radius 1e9
-    /// parts by 5e-10 over a unit arm, under the band, and is not read
-    /// apart; at an arm of 1e3 it would be. Red if the lever is longer
-    /// than the tie's arm (`vlever`).
+    /// **The bend is levered at the tie's arm**: a rim of radius 1 parts
+    /// by `a²/2` over the tie's arm `a = √(Kε)`, half the band, and is not
+    /// read apart; at `10³·a` it would be. Red if the lever is longer than
+    /// the tie's arm (`vlever`).
     #[test]
     fn a_bend_under_the_band_at_the_ties_arm_is_not_read_apart() {
-        let (w, b) = (wall(), bore(v3(1.0, 0.0, 0.0), 1e9));
+        let arm = band().escalate().sqrt();
+        let (w, b) = (wall(), bore(v3(1.0, 0.0, 0.0), 1.0));
         let x = piece(
             &w,
             (0.0, 1.0),
@@ -38679,12 +38680,18 @@ mod tied_rows {
         );
         let y = piece(
             &b,
-            (0.0, 1e-9),
+            (0.0, 0.5),
             (-1.0, 0.0),
             Zero::Point(Side::YHi, Side::XLo, key(1)),
         );
-        assert!(!parted(&x, &y, &tie(1.0)), "under the band at a unit arm");
-        assert!(parted(&x, &y, &tie(1e3)), "past it at 1e3");
+        assert!(
+            !parted(&x, &y, &tie(arm)),
+            "under the band at the tie's arm"
+        );
+        assert!(
+            parted(&x, &y, &tie(1e3 * arm)),
+            "past it at 1e3 times the arm"
+        );
     }
 
     /// **A tied side must lie on the plane**: the plane's piece starting
@@ -38711,47 +38718,48 @@ mod tied_rows {
         );
     }
 
-    /// **The opening is banded**: a plane tilted `1e-9` off the
-    /// separator above it, its far side `100` long and so off the
-    /// separator, against a sphere's small circle of radius `1e-6` on a
-    /// sphere of radius `1e3` below it. The sphere leaves the separator
-    /// at a sine of `1e-9`, so the two sines sum under the band over the
-    /// unit arm, though the circle bends at `1e6`. Red if the opening is
-    /// read for sign alone (`parts`).
+    /// **The opening is banded**: the control's two faces, each leaving
+    /// the separator at a sine of 1, tied over an arm of a quarter of the
+    /// band's escalation, so their summed opening over the arm is in the
+    /// band, against a rim of radius `1/64` of it whose bend over that arm,
+    /// twice the escalation, is past it. Read against a stated band
+    /// (`1e-3`, `1e-2`), so the rim is a legal radius at every ε. Red if
+    /// the opening is read for sign alone (`parts`).
     #[test]
     fn an_opening_under_the_band_is_not_read_apart() {
-        let tilt = 1e-9_f64;
-        let w = plane(v3(1.0, 0.0, 0.0), v3(0.0, -tilt.cos(), tilt.sin()));
-        let (rho, big) = (1e-6_f64, 1e3_f64);
-        let h = (big * big - rho * rho).sqrt();
-        let lat = h.atan2(rho);
-        let ball = Surface::Sphere {
-            frame: geom::Frame::new(p3(0.0, rho, -h), v3(0.0, 0.0, 1.0), v3(0.0, -1.0, 0.0)),
-            radius: geom::Radius::fixture(iv0(big), Tol::witness()),
-        };
+        let band = Band::new(1e-3, 1e-2).unwrap();
+        let esc = band.escalate();
+        let (w, b) = (wall(), bore(v3(1.0, 0.0, 0.0), esc / 64.0));
         let x = piece(
             &w,
             (0.0, 1.0),
-            (0.0, 100.0),
+            (0.0, 1.0),
             Zero::Point(Side::YLo, Side::XLo, key(1)),
         );
         let y = piece(
-            &ball,
+            &b,
             (0.0, 0.5),
-            (lat - 1e-3, lat),
+            (-1.0, 0.0),
             Zero::Point(Side::YHi, Side::XLo, key(1)),
         );
         let psi = Psi::Linear {
             n: v3(0.0, 0.0, 1.0),
             q: p3(0.0, 0.0, 0.0),
         };
-        for (what, p) in [("the plane", &x), ("the sphere", &y)] {
+        let t = tie(esc / 4.0);
+        for (what, p) in [("the plane", &x), ("the rim", &y)] {
             assert!(
-                tied_side(&psi, p, key(1), &tie(1.0), band()).is_some(),
+                tied_side(&psi, p, key(1), &t, band).is_some(),
                 "{what}'s tied side is read: the row reaches the opening"
             );
         }
-        assert!(!parted(&x, &y, &tie(1.0)), "the opening under the band");
+        let read =
+            |band: Band| tied_parted(&x, &y, key(1), p3(0.0, 0.0, 0.0), &t, Sign::Positive, band);
+        assert!(!read(band), "the opening in the band");
+        assert!(
+            read(Band::new(1e-4, 1e-3).unwrap()),
+            "the same pair past a band ten times narrower: the opening is what refused"
+        );
     }
 
     /// The wedge-0 arm's pair: the separator `ψ` is the plane `y = 0`'s
