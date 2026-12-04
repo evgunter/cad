@@ -380,7 +380,9 @@ mod missed_pick_bounds {
     #[test]
     fn an_edges_only_tool_says_no_edge_was_under_the_cursor() {
         let mut driver = started("missed-pick-blend");
-        driver.click("Reshape a body", 0).expect("the section opens");
+        driver
+            .click("Reshape a body", 0)
+            .expect("the section opens");
         driver.settle().expect("settles");
         driver.click("Blend tool…", 0).expect("the tool opens");
         driver.settle().expect("settles");
