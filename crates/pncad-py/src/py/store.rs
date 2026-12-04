@@ -389,10 +389,11 @@ pub(crate) struct History {
 impl History {
     /// The node `name` names, or a `KeyError` naming it.
     fn held(&self, name: &HistoryNodeId) -> PyResult<ws::HistoryNode> {
-        self.nodes.get(&name.0).copied().ok_or_else(|| {
+        let HistoryNodeId(node) = *name;
+        self.nodes.get(&node).copied().ok_or_else(|| {
             pyo3::exceptions::PyKeyError::new_err(format!(
-                "document {}'s history holds no node {}",
-                self.id, name.0
+                "document {}'s history holds no node {node}",
+                self.id
             ))
         })
     }
