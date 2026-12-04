@@ -74,3 +74,28 @@ transcendental feeding a fixture (as `scripts/gates/atan2-sites.sh` does
 for `atan2`), or a `test-utils` door for fixture trigonometry that is
 the pinned `libm`'s, so that a count pinned on one box reads the same on
 the hosted runner.
+
+## Evidence from ONEROUND's system-libm census (2026-12-04)
+
+clippy now reports every std transcendental by type
+(`clippy.toml`'s system-libm entries), and
+`scripts/system_libm_census.py` holds library code at zero. It lists
+and does not hold the **test-support fixture modules compiled into a
+library** under `test-support`, told apart by their file
+(`test_support`/`test_support_<name>`, topo's `test_support_impl`
+excepted): 72 sites on `6cd202bdd`, by enclosing function:
+
+- `crates/sweep/src/test_support.rs`: `dome_profile` (tan), `ball_poled` (acos), `spool` (tan), `elbow_path` (tan), `sector` (sin), `segment` (sin), `angle` (atan2), `wedge_fill` (atan2,sin,tan), `rod_chord_at` (atan2,tan), `rod_section_cut` (acos,sin), `arc_run` (cos,sin,tan), `arc_polygon` (cos,sin,tan)
+- `crates/sweep/src/test_support/keyed.rs`: `domed_cavity` (acos,tan), `sphere_zone` (asin,tan), `lantern` (asin,tan), `lentil` (acos,tan), `hemisphere_on_flat_base_at` (tan), `boss` (tan), `narrowed_boss` (tan), `domed_boss` (tan), `bored_cylinder` (cos,sin)
+- `crates/sweep/src/test_support/lens.rs`: `disc_overlap` (acos), `ball_in_revolved` (asin,sin_cos)
+- `crates/topo/src/test_support_fixtures.rs`: `cone_cap_in` (cos,sin,tan), `sphere_cap` (cos,sin), `wedge_on_a_block_top` (cos,sin), `tool_on_a_block_corner` (cos,sin), `tilted` (cos,sin), `opposed` (cos,sin), `cyl_wall_sheet_tilted` (cos,hypot)
+- `crates/topo/src/test_support_meeting.rs`: `frame` (sin_cos), `notch` (sin_cos), `corner_sweep` (atan2), `turn` (sin_cos), `sunk_on_an_edge` (asin), `corners` (sin_cos), `bearing` (sin_cos), `fin` (sin_cos)
+
+`geom/src/test_support.rs` and `editor-core/src/test_support.rs` have
+none (the latter's one `atan2`, in `ang`, moved to `Real::atan2` with the census, because
+editor-core's fixture module carries no `disallowed_methods` allow and
+the viewer job's plain clippy reds it). Which pins read these is not
+swept: their callers are the sweep and topo row files and `tests/`,
+and the names `segment`, `sector`, `tilted`, `turn`, `frame` and
+`corners` are each called from hundreds of sites. The census prints the
+count on every lint run, so a conversion here shows as a falling number.

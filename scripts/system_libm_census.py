@@ -22,7 +22,10 @@ the one home (`Real`'s `f64` impl, `crates/geom-core/src/real.rs`, for
 WHICH CALLS ARE PRODUCTION: as `scripts/conic_centre_census.py` reads
 them, a span reported at least twice by a `lib` or `bin` target (the
 target as itself and as its test harness), so `#[cfg(test)]` code and
-`tests/`, `benches/`, `examples/` are not held.
+`tests/`, `benches/`, `examples/` are not held. A `macro_rules!` that
+test code expands twice at one span reads as production too: a false
+red, never a hidden call (one such, in a `#[test]` of
+`crates/topo/src/clearance.rs`, is spelled `Real::atan2` for it).
 
 FIXTURE CODE: a test-support module compiled into a library under its
 `test-support` feature is reported twice like production code. It is

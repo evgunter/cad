@@ -89,3 +89,43 @@ local box: running the test binary against the hosted image's glibc
 (2.43-2ubuntu2.7, fetched and checksummed) needs a downloaded loader
 executed, which the lane's session did not permit; the hosted run of
 the fixing PR is the evidence instead.
+
+## Re-taken on `6cd202bdd` (2026-12-04), by the compiler
+
+**The site table above is mostly test code.** clippy's
+`disallowed-methods`, keyed by type (`f64::hypot`, `f64::sin`, ...),
+reports a call in a library or binary target twice (as itself and as
+its test harness) and one under `#[cfg(test)]` once, so it is the
+per-site list the syntactic sort could not be. Production sites on the
+merge base, by crate (test-support fixture modules apart):
+
+| crate | sites | functions |
+|---|---|---|
+| `geom-core` | 0 (the two belly sites were already `libm`) | |
+| `geom` | 1 | `atan2` |
+| `geom-brep` | 23 | `hypot` 11, `sin` 3, `cos` 2, `atan`, `atan2`, `cbrt`, `log2`, `powf`, `sin_cos` |
+| `topo` | 2 | `atan2`, `sin_cos` |
+| `sweep` | 0 | |
+| `step-import` | 5 | `hypot` 2, `atan`, `sin`, `sin_cos` |
+| `editor-core` | 17 | `atan2` 7, `sin` 3, `cos` 3, `log2` 2, `exp2`, `hypot` |
+| `mesh` | 20 | `sin` 7, `cos` 6, `ln` 2, `log2` 2, `acos`, `powf`, `sin_cos` |
+| `profile`, `quantity`, `test-utils` | 1, 2, 4 | `atan2`; `log10`; `powf`, `log10` |
+| `viewer` (`app`) | 18 | `sin_cos` 3, `tan` 6, `atan`, `sin`, `cos`, `exp`, `log10`, `hypot`, `acos`, `f32::powf` 2 |
+
+The `exp`/`ln` sites the sort found in topo's section-cert searches,
+and most of geom-brep's `hypot`/`powf`, are `#[cfg(test)]`. Fixture
+modules compiled into a library under `test-support`: 72 sites in
+`sweep/src/test_support{,/keyed,/lens}.rs` and
+`topo/src/test_support_{fixtures,meeting}.rs` (GREEN's row has them).
+
+**The symbol table, re-taken** (`nm -u` on the non-test, no-feature
+dev rlibs): `geom` `atan2`; `geom_brep` `atan2 cbrt cos hypot log2 pow
+sin sincos`; `topo` `sincos`; `step_import` `atan hypot sin sincos`;
+`editor_core` `atan2 cos exp2 hypot log2 sin`; `mesh` `acos cos log
+log2 pow sin sincos`; `profile` `atan2`; `quantity` `log10`; `viewer`
+`acos atan exp hypot powf sin sincos tan` (exact `ceil floor round
+trunc fma fmod` left out). The row's `topo` `asin`/`atan2`/`cos`/`sin`/
+`hypot` came from the test-support build. Dependencies: `num_bigint`
+and `num_integer` import `cbrt exp log log2` for integer-root
+estimates that Newton then corrects to the exact integer, and `spade`
+imports `asin` in `AngleLimit`'s `Debug` alone.
