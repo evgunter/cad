@@ -6359,6 +6359,10 @@ def evaluate(
     is whether the document still resolves against the store as it
     stands.
 
+    A prior evaluated under another `resolver=` is read like any other:
+    a version cannot change, so a reused part is the content its pin
+    names whichever store answered it first.
+
     `cancel` is the COOPERATIVE STOP: a `CancelToken` the caller keeps
     a handle on, checked between nodes and a family's members, so a run
     already under way can be abandoned. Omitted, this door mints a
