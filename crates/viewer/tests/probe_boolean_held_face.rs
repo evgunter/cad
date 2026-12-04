@@ -96,19 +96,67 @@ fn said(session: &DocSession) -> String {
     )
 }
 
+/// A pocketed block and a plain block, each in its own space and drawn
+/// unplaced, as the GUI draws a freshly made body: the document and the
+/// two bodies.
+fn two_unplaced_bodies(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId) {
+    let doc = Doc::empty_derived("probe-boolean-held-face-unplaced", tol);
+    let (doc, plain) = block(&doc, [0.0, 0.0], [SIDE, SIDE], SIDE, tol);
+    let (doc, raw) = block(&doc, [0.0, 0.0], [0.004, 0.004], SIDE / 2.0, tol);
+    let (doc, pocket) = crate::fixture::slid(doc, plain, raw, [0.001, 0.015, 0.0]);
+    let (doc, pocketed) = common::inserted(
+        &doc,
+        Node::Subtract {
+            from: plain.into(),
+            tool: Bodies::spelled(vec![BodyRead::plain(Operand::from(pocket))]),
+        },
+        tol,
+    );
+    let (doc, other) = block(&doc, [0.0, 0.0], [SIDE, SIDE], SIDE, tol);
+    (doc, pocketed, other)
+}
+
 #[test]
 fn probe_a_refused_boolean_of_two_picked_copies_and_its_held_face() {
     let tol = Tol::witness();
     let (doc, a, b) = two_world_copies(tol);
+    panic!("PROBE DUMP\n{}", probe(doc, a, b, BooleanOp::Subtract, tol));
+}
+
+#[test]
+fn probe_a_refused_subtract_of_two_picked_unplaced_bodies_and_its_held_face() {
+    let tol = Tol::witness();
+    let (doc, a, b) = two_unplaced_bodies(tol);
+    panic!("PROBE DUMP\n{}", probe(doc, a, b, BooleanOp::Subtract, tol));
+}
+
+#[test]
+fn probe_a_refused_intersect_of_two_picked_unplaced_bodies_and_its_held_face() {
+    let tol = Tol::witness();
+    let (doc, a, b) = two_unplaced_bodies(tol);
+    panic!(
+        "PROBE DUMP\n{}",
+        probe(doc, a, b, BooleanOp::Intersect, tol)
+    );
+}
+
+fn probe(
+    doc: Doc<ProfileProgram>,
+    a: RecipeNodeId,
+    b: RecipeNodeId,
+    op: BooleanOp,
+    tol: Tol,
+) -> String {
     let mut session = common::inline_without_door(doc, tol);
     session.pump();
     let mut log = String::new();
-    writeln!(log, "places: a={a} b={b}").ok();
+    writeln!(log, "op={op:?} a={a} b={b}").ok();
 
     let mut tool = BooleanTool::new();
-    tool.set_operation(BooleanOp::Subtract);
+    tool.set_operation(op);
     for node in [a, b] {
         let face = first_face(&session, node);
+        writeln!(log, "pick on {node}: {face:?}").ok();
         let pick = Selection::Face(face);
         let outcome = session.perform(SessionOp::Select(pick.clone()));
         assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
@@ -169,5 +217,8 @@ fn probe_a_refused_boolean_of_two_picked_copies_and_its_held_face() {
     for row in &rows {
         writeln!(log, "row {:?}: {:?}", row.id, row.status).ok();
     }
-    panic!("PROBE DUMP\n{log}");
+    for id in common::authored_ids(committed) {
+        writeln!(log, "node {id}: {:?}", committed.node(id)).ok();
+    }
+    log
 }
