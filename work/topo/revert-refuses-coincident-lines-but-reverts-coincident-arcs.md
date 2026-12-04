@@ -48,18 +48,17 @@ twin's rule on curves, in this PR.
   fallback's B. It now reads curved pairs too
   (`census::curved_overlaps`, pairwise through `census::curved_overlap`
   and `curved::one_curve_overlap`), and refuses one as
-  `RevertError::CoincidentArcs`. `subtract(brick, keel slit half)`
-  refuses so at all 18 slit poses
-  (`a_curved_keel_in_the_plane::a_curved_keels_lips_are_read_by_their_sides_right_side_and_wrong`).
-- **Every finishing door refuses the wrong side at tier 3.** `Body::revert`
-  and the void door read coincident lines by structure alone, and hold
-  no band to read a curve by. They still revert two coincident arcs.
-  What they leave cannot finish: tier 3 passes two curved sides that
-  curve alike at a vertex only where the census reads their two wedges
-  disjoint (`census::curved_tie`). It refuses the reversed slit's lips
-  with the census's own `CoincidentWedgesOverlap`, as main refused them
-  `HigherOrder`. The same holds for ∖'s joined path, which reverts its
-  kept B part (`boolean::finish`), and for ∪ and ∩.
+  `RevertError::CoincidentArcs`. Pinned by
+  `a_cylinder_and_an_annulus_pinched_along_one_circle`: `subtract(brick,
+  pinch)` refuses so. The keel's slit half no longer finishes, as on
+  main, so it reaches no ∖.
+- **Tied pairs refuse at tier 3, as on main.** `Body::revert` and the
+  void door read coincident lines by structure alone, and hold no band
+  to read a curve by, so they still revert two coincident arcs. Where
+  the two tie at a vertex, what they leave cannot finish: tier 3 refuses
+  every coincident curved tie `HigherOrder`, right side or wrong. A
+  reading at tier 3 that would pass the right side was built in PR 8189
+  and dropped from it. The tier question went to Ev.
 - **Left:** an overlap of two curved edges that do not tie at a vertex
   (one's ends on the other's interior), reverted by `Body::revert` or
   the void door, is read only where tier 3′ runs (pass 5′'s side

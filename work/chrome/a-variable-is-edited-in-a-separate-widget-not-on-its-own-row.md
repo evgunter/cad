@@ -2,11 +2,14 @@
 id: a-variable-is-edited-in-a-separate-widget-not-on-its-own-row
 kind: issue
 title: viewer: a variable is edited in a separate panel its list line links to; each variable should be its own editable row 'x = [0.3] [length] [mm]'
-status: open
+status: closed
 opened: 2026-11-01
 priority: P1
 cost: M
 refs: [the-profile-editor-spends-two-lines-per-driven-argument, selecting-an-index-variable-shows-no-row]
+closed: 2026-12-04
+pr: 8183
+branch: chrome/variable-rows
 ---
 Reported by Ev (chat, 2026-11-01): "instead of having a separate
 variable editing widget that the list of variables links to, each

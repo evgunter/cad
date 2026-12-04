@@ -1467,6 +1467,8 @@ mod a_boxed_motion_moves_a_finished_body;
 mod a_closed_conic_in_the_partners_face;
 #[path = "a_cone_with_a_tilted_seam.rs"]
 mod a_cone_with_a_tilted_seam;
+#[path = "a_cylinder_and_an_annulus_pinched_along_one_circle.rs"]
+mod a_cylinder_and_an_annulus_pinched_along_one_circle;
 #[path = "a_cylinder_through_a_hole_tangent_to_its_wall.rs"]
 mod a_cylinder_through_a_hole_tangent_to_its_wall;
 #[path = "a_frame_within_its_rounding_is_kept_and_one_beyond_it_refuses.rs"]
@@ -1550,6 +1552,8 @@ mod a_pending_end_face_is_refused_as_scaffolding;
 mod a_rest_on_a_cut_in_piece_lands_on_it;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]
 mod a_station_frame_is_minted_to_its_floor;
+#[path = "band_mixed_chain_across_a_cut.rs"]
+mod band_mixed_chain_across_a_cut;
 #[path = "check_1_reads_no_frame_on_a_turned_disc.rs"]
 mod check_1_reads_no_frame_on_a_turned_disc;
 #[path = "completion_keeps_what_a_face_stores.rs"]

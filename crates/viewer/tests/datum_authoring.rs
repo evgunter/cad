@@ -84,7 +84,7 @@ fn a_new_plane_is_a_datum_its_editor_mates_flush_on_a_picked_face() {
     assert_eq!(
         row.constraints.iter().filter(|c| c.is_mate).count(),
         1,
-        "the datum's row lists its mate, which the edit placement button edits"
+        "the datum's row holds its mate, which the edit placement button edits"
     );
     let outcome = session.perform(SessionOp::DeleteNode { node: datum });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
