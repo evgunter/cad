@@ -148,3 +148,49 @@ lines of census.rs around every hunk. Q6: no disclosed deviation lacks a schedul
   the same shape. A read of the other re-pinned hunks found none (each matches one refusal); I did not mutate them.
 - **S8, Q5 (sure, positive)**: the diff moves `confirm_records`' doc off `TRIM_OUTSIDE_THE_CONTAINMENT_DOOR`,
   where it had been stacked onto a const's doc.
+
+## Appendix: delta (fix head 94eaac68df: c858ae16f5 + main)
+
+**Verdict: LAND.** 0 MAJOR, 0 MINOR, 3 NOTE. Every finding above is taken or explicitly left, as ruled.
+Executed: topo `all` rebuilt at 94eaac68df, and the 53 rows run there green. M1, M10 and M11 run
+singly; the other claims checked by reading and diff.
+
+1. **(b)'s premise HOLDS (likely).** `coincident_wedges_disjoint` reads `&Body` alone. `finish::fed`
+   has already run `complete_in_place` on that body (tiers 1–2, then pcurves), and `finish` completes
+   the same bits again, so the line read and the finish see one body. **The split is the right one (likely).**
+   An undecided read keeps main's order (finish first, then `line?`), so its answer is main's
+   exactly. An overlap is the one definite fault, and it is now answered as the limit it is. The lamina
+   row's tier-3 `LaminaWedge` is the honest answer: the degenerate wedge is the body's defect, not
+   an unread pair, and M11 shows the split is what keeps it. **NOTE A**: relative to main, a body
+   that carries both a line overlap and an unrelated tier-3 finding now answers `LineWedges` rather
+   than `ResultInvalid`. The line read also now runs after tiers 1–2 only, not 1–3. Its premise
+   (`edge_geo` resolving links) needs only tier 1, so I found no panic path, but `census_fault`'s
+   message ("gated through tiers 1–3-local") is no longer this caller's premise. No row shows either effect.
+2. **Mutants: as reported, run.**
+   - M1 (`confirm_only` passes `Record`) reds the 3 topo gate rows (unequal pinch, slit keel, hair-apart)
+     and no Boolean row. The 4th gate row, the curved pinch, is in sweep; I did not run it this round.
+   - M10 (the overlap waits for finish) reds all 18 topo rows of the 21. The other 3 (sweep `ring_carry`, the two
+     editor-core rows) were not run.
+   - M11 (every line refusal first) reds `boolean::ops::tests::the_result_gate_refuses_what_only_tier_3_sees`.
+3. **HOLDS (sure).** The 7 reverted test files are byte-identical to the merge base with main
+   (`4340135ab1`), `refuses_the_overlap` is gone, and pncad-py and editor-core are not in the diff.
+   `a_pinch_of_unequal_bricks…` pins main's `LineWedges` again. MINOR 2 and MINOR 3 are closed by removal.
+4. **S3: acceptable, a mild new conflation (likely).** `Reading` now carries two axes in three values:
+   the class (`Record`/`Presence`) and the edge sides (`Sides`). It is sound today: the face paths
+   only test `== Presence` (census.rs:11744) and `confirm_patch` matches `Record | Sides` exhaustively
+   (13510). **NOTE B**: the trap is a future `reading == Reading::Record` check, which would silently
+   exclude the gate. One spelling beats two parallel enums; I would keep it.
+5. **HOLDS (sure).**
+   - MINOR 1 is scoped in the PR body (line overlaps only, exceptions named).
+   - The `Bar::of_gate` evidence is on `tier-3-hands-a-coincident-tie-to-the-gate.md`.
+   - NOTE 3 (the ellipse) is on the M6–M9 row.
+   - NOTE 4 is restated in the body.
+   - The Claim-9 hits are on the censusread row's crossing bullet.
+   - S1: both variants are moved to the confirmation's arm. S2: the stale clause is removed.
+     S6: the aligned-pair skip is now said in `Reading::Record`'s doc.
+   - **NOTE C**: the PR body's M6–M9 paragraph still reads "on every curved run a suite reaches,
+     the faces at the circle are surfaces of revolution". That is true of the suites, but the row now
+     names the ellipse and the paragraph does not.
+6. **HOLDS (sure).** The box-top graze row's slow-set entry is the one nextest line left in the diff
+   against main. The 4 removed entries sit in files no longer edited, so they fall back to the 1 s bar,
+   which they meet at 0.25–0.37 s. The `work/green` row is closed, citing the move. CI on 94eaac68df is green.
