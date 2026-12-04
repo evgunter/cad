@@ -12112,7 +12112,10 @@ mod properties_pane_tests {
                 .map(|unit| unit.symbol())
                 .chain(["computed", "mixed"])
                 .collect();
-            for window in [egui::vec2(1280.0, 800.0), WINDOW] {
+            for window in [
+                egui::vec2(1280.0, 800.0),
+                crate::app::properties_pane_tests::WINDOW,
+            ] {
                 let mut driven = Driven::in_window(
                     vec![
                         SessionOp::DeclareVar {
