@@ -471,8 +471,7 @@ fn replayed(proof: &Proof) -> Option<(Unreplayed, editor_core::coincide::Recours
 }
 
 /// **The cap `cap` of the cube in `instance`'s copy**, as the at-rest
-/// census names it: in the instance's output, by the name the product's
-/// `⊔` keys it with, the copy's read.
+/// census names it: in the instance's output, by the copy's own name.
 fn copy_cap(
     doc: &ProfileDoc,
     instance: RecipeNodeId,
@@ -482,21 +481,9 @@ fn copy_cap(
     let input = doc
         .output(instance, 0)
         .expect("an instance defines its copies");
-    let of = in_part(instance, body, cap).name;
-    let (assembled, _) = doc
-        .product()
-        .and_then(|product| doc.defined_by(product))
-        .expect("the stand's product is the `⊔` of its cubes");
     NamedCell::Entity {
         input,
-        name: StableName {
-            kind: of.kind,
-            node: assembled,
-            path: vec![RoleSeg::From {
-                read: input,
-                of: of.into(),
-            }],
-        },
+        name: in_part(instance, body, cap).name,
     }
 }
 

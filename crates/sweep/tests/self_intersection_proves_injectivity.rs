@@ -743,15 +743,14 @@ fn an_embedded_triangle_loft_holds() {
     holds_at_both("the triangle loft", loft::<f64>(), loft::<Interval>());
 }
 
-/// **A declared wedge-0 kiss refuses typed**: the lune between the
-/// internally tangent circles `(0,1) r 1` and `(0,2) r 2`, `.cusp()` at
-/// the kiss, extruded. The two walls meet along the kiss strut with
-/// their outward normals opposed, which only the second-order arm
-/// reads; it is not built, so the kiss refuses, named: the strut, or a
-/// cap's horn at either end of it, a tied vertex, whichever pair the
-/// walk reads first.
+/// **A declared wedge-0 kiss holds by the second-order arm**: the lune
+/// between the internally tangent circles `(0,1) r 1` and `(0,2) r 2`,
+/// `.cusp()` at the kiss, extruded. The two walls meet along the kiss
+/// strut with their outward normals opposed, so no first-order separator
+/// parts them; they part at second order (relative curvature `1/2`). As
+/// built at both scalars, and at `f64` in the program's poses.
 #[test]
-fn a_declared_wedge_0_kiss_refuses_naming_the_second_order_arm() {
+fn a_declared_wedge_0_kiss_holds_by_the_second_order_arm() {
     fn kiss<T: Scalar>() -> Body<T> {
         extrude(&validated::<T>(&[lune()]), to_offset(1.0), tol())
             .unwrap()
@@ -773,39 +772,16 @@ fn a_declared_wedge_0_kiss_refuses_naming_the_second_order_arm() {
             .unwrap()
             .into()
     }
-    let body = kiss::<f64>();
-    let report = injective(&body, None, BUDGET);
-    same_class(
+    holds_at_both("the kiss", kiss::<f64>(), kiss::<Interval>());
+    crate::band_open_mixed_chain::embedded_in_every_pose(
         "the kiss",
-        &report,
-        &injective(&kiss::<Interval>(), None, BUDGET),
-    );
-    println!("[selfx] kiss: {:?} {:?}", report.verdict, report.receipt);
-    assert_eq!(
-        report.receipt.refused, 1,
-        "the ask ends at the kiss: {:?}",
-        report.receipt
-    );
-    let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
-    let p = match report.verdict {
-        BoundVerdict::Refused(EngineRefusal::Uncertified {
-            shared: SharedCell::Edge(e),
-            arm: CertificateArm::SecondOrder,
-            ..
-        }) => at(body
-            .get_half_edge(body.get_edge(e).unwrap().he_plus)
-            .unwrap()
-            .start),
-        BoundVerdict::Refused(EngineRefusal::Uncertified {
-            shared: SharedCell::Vertex(v),
-            arm: CertificateArm::SecondOrder,
-            ..
-        }) => at(v),
-        other => panic!("the kiss refuses at the second-order arm: {other:?}"),
-    };
-    assert!(
-        p.x.abs() < 1e-9 && p.y.abs() < 1e-9,
-        "the refusal names the kiss: {p:?}"
+        sweep::test_support::finished(
+            "the kiss",
+            extrude(&validated::<f64>(&[lune()]), to_offset(1.0), tol())
+                .unwrap()
+                .body,
+            tol(),
+        ),
     );
 }
 
