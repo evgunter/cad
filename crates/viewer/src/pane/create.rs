@@ -251,21 +251,21 @@ pub(crate) fn mate_picks_row(
 /// it shows `shown` while `edits` holds no text under `key`, and the
 /// text typed once it does; the frame it loses focus, the text typed is
 /// taken out of `edits` and answered, the field's commit. A field never
-/// typed in commits nothing. The placement editor's value and offset
-/// rows are this one field.
-pub(crate) fn buffered_field<K: PartialEq>(
+/// typed in commits nothing. Its text is `width` wide.
+fn buffered_field<K: PartialEq>(
     ui: &mut egui::Ui,
     edits: &mut Vec<(K, String)>,
     key: K,
-    shown: impl FnOnce() -> String,
+    shown: String,
+    width: f32,
     hover: Option<&str>,
 ) -> Option<String> {
     let held = edits.iter().position(|(k, _)| *k == key);
     let mut text = match held {
         Some(at) => edits[at].1.clone(),
-        None => shown(),
+        None => shown,
     };
-    let field = ui.text_edit_singleline(&mut text);
+    let field = ui.add(egui::TextEdit::singleline(&mut text).desired_width(width));
     let field = match hover {
         Some(hover) => field.on_hover_text(hover),
         None => field,
@@ -287,20 +287,198 @@ pub(crate) fn buffered_field<K: PartialEq>(
     }
 }
 
+/// **What a formula field holds and reads**: the text it shows untyped
+/// and the formula that text is, the document and notation its value
+/// is read under, and how typed text reads as a formula.
+pub(crate) struct FormulaShown<'d, P> {
+    /// The formula as the person reads it ([`crate::matetool::value_text`]),
+    /// and the formula; `None` for an empty field.
+    pub(crate) shown: Option<(String, &'d Formula)>,
+    /// The document the formula was read from, and the notation its
+    /// value is spelled in; `None` where none has landed, and nothing
+    /// is read.
+    pub(crate) reading: Option<(
+        &'d pncad::document::Doc<pncad::document::ProfileProgram>,
+        Notation,
+    )>,
+    /// Typed text as a formula, `None` where it reads none.
+    pub(crate) parse: P,
+}
+
+/// **A [`buffered_field`] said as an equation** ([`crate::props::Equation`],
+/// [`crate::props::Equation::around_written`]): `<name> =` ahead of the
+/// field, which holds the formula as written, and `= <value>` after it
+/// where an expression drives the value. While the field holds typed
+/// text, the value is that text's where it reads as a formula, and
+/// nothing is said where it does not — its commit says the refusal.
+/// The field is narrowed so the line holds the value beside it, and
+/// keeps its width while text is typed unless a wider value needs the
+/// room. Drawn on a horizontal line; answers the field's commit.
+pub(crate) fn formula_field<K: PartialEq>(
+    ui: &mut egui::Ui,
+    edits: &mut Vec<(K, String)>,
+    key: K,
+    name: &str,
+    field: FormulaShown<'_, impl Fn(&str) -> Option<Formula>>,
+    hover: Option<&str>,
+) -> Option<String> {
+    let typed = edits
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map(|(_, text)| text.clone());
+    let read = typed.as_deref().map(|text| (field.parse)(text));
+    let (text, formula) = match (&typed, &read, &field.shown) {
+        (Some(text), Some(read), _) => (text.clone(), read.as_ref()),
+        (None, _, Some((text, formula))) => (text.clone(), Some(*formula)),
+        _ => (String::new(), None),
+    };
+    let (ahead, after) = match (field.reading, formula) {
+        (Some((doc, notation)), Some(formula)) => {
+            crate::props::formula_equation(doc, formula, Some(name), &text, notation)
+                .around_written()
+        }
+        _ => crate::props::Equation {
+            name: Some(name),
+            expression: None,
+            value: String::new(),
+        }
+        .around_written(),
+    };
+    if let Some(ahead) = ahead {
+        ui.label(ahead);
+    }
+    let after_width = after.as_ref().map_or(0.0, |after| {
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        ui.fonts_mut(|fonts| {
+            fonts
+                .layout_no_wrap(after.clone(), font, egui::Color32::PLACEHOLDER)
+                .size()
+                .x
+        }) + ui.spacing().item_spacing.x
+    });
+    // The room kept for the value: while text is typed, the widest
+    // value it has said since typing began, so the field does not move
+    // as the text turns from reading to not reading and back.
+    let reserve_id = ui.id().with(("formula field reserve", name));
+    let reserved = match typed {
+        Some(_) => ui
+            .data(|d| d.get_temp::<f32>(reserve_id))
+            .unwrap_or(0.0)
+            .max(after_width),
+        None => after_width,
+    };
+    ui.data_mut(|d| d.insert_temp(reserve_id, reserved));
+    // What is left of the line from the cursor, no more than is on
+    // screen, less the room kept for the value; never under a control's
+    // least width, nor wider than a text field is drawn.
+    let left = ui
+        .available_size_before_wrap()
+        .x
+        .min(ui.clip_rect().right() - ui.cursor().min.x);
+    let width = (left - reserved)
+        .min(ui.spacing().text_edit_width)
+        .max(ui.spacing().interact_size.x);
+    let shown = field.shown.map(|(text, _)| text).unwrap_or_default();
+    let committed = buffered_field(ui, edits, key, shown, width, hover);
+    if let Some(after) = after {
+        ui.label(after);
+    }
+    committed
+}
+
+/// What a value row whose freedom reads no number says under its field.
+pub(crate) const NOT_MEASURED: &str = "not measured: the mate's poses do not evaluate here";
+
+/// **A placement editor's value row**: its freedom's [`formula_field`]
+/// over `row`'s formula, read under `reading`, and — where the freedom
+/// reads no number where the copy stands — [`NOT_MEASURED`] on its own
+/// lines under it. Answers the text the field committed.
+pub(crate) fn mate_value_row(
+    ui: &mut egui::Ui,
+    edits: &mut Vec<(pncad::document::Coord<pncad::document::Operand>, String)>,
+    doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    reading: Option<(
+        &pncad::document::Doc<pncad::document::ProfileProgram>,
+        Notation,
+    )>,
+    row: &crate::matetool::ValueRow,
+) -> Option<String> {
+    let typed = ui
+        .horizontal(|ui| {
+            formula_field(
+                ui,
+                edits,
+                row.coord.clone(),
+                row.coord.name(),
+                FormulaShown {
+                    shown: Some((crate::matetool::value_text(doc, &row.by), &row.by)),
+                    reading,
+                    parse: |text: &str| {
+                        reading.and_then(|(doc, _)| {
+                            crate::matetool::typed_value(doc, row.coord.clone(), text).ok()
+                        })
+                    },
+                },
+                None,
+            )
+        })
+        .inner;
+    if row.from == crate::matetool::ValueFrom::Unmeasured {
+        crate::widgets::message(ui, NOT_MEASURED);
+    }
+    typed
+}
+
+/// **A value the bundle drops, said whole** ([`crate::props::Equation`]):
+/// `<freedom> = <formula> = <value>` where an expression drives it,
+/// read under `reading`, and `<freedom> = <value>` where it is literal.
+pub(crate) fn dropped_equation(
+    doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    reading: Option<(
+        &pncad::document::Doc<pncad::document::ProfileProgram>,
+        Notation,
+    )>,
+    row: &crate::matetool::ValueRow,
+) -> String {
+    let written = crate::matetool::value_text(doc, &row.by);
+    match reading {
+        Some((landed, notation)) => crate::props::formula_equation(
+            landed,
+            &row.by,
+            Some(row.coord.name()),
+            &written,
+            notation,
+        )
+        .to_string(),
+        None => crate::props::Equation {
+            name: Some(row.coord.name()),
+            expression: None,
+            value: written,
+        }
+        .to_string(),
+    }
+}
+
 /// **A mate row's offset row** (DESIGN `[placement.mates]`: a standoff
 /// is a construction on the target, never a value): a length field
-/// ([`buffered_field`]) showing how far the row's `to` stands off along
+/// ([`formula_field`]) showing how far the row's `to` stands off along
 /// the outward direction of the pose it is read off
 /// ([`crate::matetool::offset_role`]), empty while it does not. It takes
 /// a number or a formula, read as the value rows read theirs
 /// ([`crate::matetool::typed_offset`]); left empty, it takes the offset
-/// off. Drawn for a row whose kind takes an offset; answers the change
-/// the field committed. `edits` holds the text typed and not yet
-/// committed (`Drafts::mate_offset_edits`), keyed by `placement` and
-/// `at`, the row within its draft.
+/// off. Its value is read under `reading`, the landed document the
+/// proposal is read from. Drawn for a row whose kind takes an offset;
+/// answers the change the field committed. `edits` holds the text typed
+/// and not yet committed (`Drafts::mate_offset_edits`), keyed by
+/// `placement` and `at`, the row within its draft.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn mate_offset_row(
     ui: &mut egui::Ui,
     doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    reading: Option<(
+        &pncad::document::Doc<pncad::document::ProfileProgram>,
+        Notation,
+    )>,
     placement: pncad::document::RecipeNodeId,
     row: &crate::matetool::MateRow,
     at: usize,
@@ -314,15 +492,21 @@ pub(crate) fn mate_offset_row(
     };
     let mut committed = None;
     ui.horizontal(|ui| {
-        ui.label("offset");
-        committed = buffered_field(
+        committed = formula_field(
             ui,
             edits,
             (placement, at),
-            || {
-                row.offset()
-                    .map(|by| crate::matetool::value_text(doc, by))
-                    .unwrap_or_default()
+            "offset",
+            FormulaShown {
+                shown: row
+                    .offset()
+                    .map(|by| (crate::matetool::value_text(doc, by), by)),
+                reading,
+                parse: |text: &str| {
+                    reading.and_then(|(doc, _)| {
+                        crate::matetool::typed_offset(doc, text).ok().flatten()
+                    })
+                },
             },
             Some(hover),
         );
@@ -884,6 +1068,9 @@ impl ViewerBehavior<'_> {
                 && let Some(change) = mate_offset_row(
                     ui,
                     self.session.committed_doc(),
+                    self.session
+                        .landed_pair()
+                        .map(|(doc, _)| (doc, *self.notation)),
                     door.placement,
                     row,
                     at,
@@ -975,38 +1162,29 @@ impl ViewerBehavior<'_> {
         match proposal {
             Some(Ok(proposal)) => {
                 // Every value row is a field showing its formula as the
-                // person reads it ([`crate::matetool::value_text`]);
-                // typing replaces it, and the field's commit is a change.
+                // person reads it ([`crate::matetool::value_text`]), with
+                // the value it reads under the landed document the
+                // proposal was read from; typing replaces it, and the
+                // field's commit is a change.
+                let reading = landed.as_ref().map(|landed| (landed.doc, *self.notation));
                 for row in &proposal.values {
-                    ui.horizontal(|ui| {
-                        ui.label(row.coord.name());
-                        let typed = buffered_field(
-                            ui,
-                            &mut self.drafts.mate_value_edits,
-                            row.coord.clone(),
-                            || crate::matetool::value_text(doc, &row.by),
-                            None,
-                        );
-                        if row.from == crate::matetool::ValueFrom::Unmeasured {
-                            ui.label("not measured: the mate's poses do not evaluate here");
+                    let typed =
+                        mate_value_row(ui, &mut self.drafts.mate_value_edits, doc, reading, row);
+                    if let Some(typed) = typed {
+                        match crate::matetool::typed_value(doc, row.coord.clone(), &typed) {
+                            Ok(by) => edited.type_value(row.coord.clone(), by),
+                            Err(error) => self
+                                .notices
+                                .push(frame::tool_news(&ToolKind::Mate.refuses(&error))),
                         }
-                        if let Some(typed) = typed {
-                            match crate::matetool::typed_value(doc, row.coord.clone(), &typed) {
-                                Ok(by) => edited.type_value(row.coord.clone(), by),
-                                Err(error) => self
-                                    .notices
-                                    .push(frame::tool_news(&ToolKind::Mate.refuses(&error))),
-                            }
-                        }
-                    });
+                    }
                 }
                 for row in &proposal.dropped {
                     crate::widgets::message_toned(
                         ui,
                         ToolKind::Mate.says(&format_args!(
-                            "drops the {} value {}: the mates leave no such freedom",
-                            row.coord.name(),
-                            crate::matetool::value_text(doc, &row.by)
+                            "drops the value {}: the mates leave no such freedom",
+                            dropped_equation(doc, reading, row)
                         )),
                         &self.theme,
                         Tone::Advisory,

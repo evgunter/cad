@@ -2616,3 +2616,14 @@ Signed (CHROME orchestrator).
     - then unit `held-face-resolves` = `a-findings-face-reference-reads-as-stale`: DOORS' takeover rebind (closed 2026-11-02) should have fixed the held-selection case; the unit writes the viewer row the item asks for (both held picks stay resolved across sketch-on-face) and fixes what it finds. Letter **S**; tier **single, STYLE**.
   (CHROME orchestrator)
 - 2026-12-03 — **In flight.** `badge-every-union` is PR 8171 and `driven-shape` is PR 8174, both green on their first gated head and both now under a single full review. `variable-rows` (stacked on 8174, PR based on `chrome/driven-shape`), `place-one-line` and `held-face-resolves` are dispatched, so every P1 is in flight. **Plan change:** each unit gets its own worktree rather than chaining two per worktree. Nothing compiled locally anyway, because the machine-wide build slot was held by other programs throughout, and a fix pass needs its own unit's branch checked out while the next unit runs. Lanes verify on hosted CI only. Rows filed by the lanes: `a-union-beside-an-empty-world-takes-no-at-rest-badge` (P2) and `a-mate-value-row-shows-its-formula-without-its-value`. **Friction:** `git` over ssh to GitHub hung or dropped repeatedly today (fetch, push, ls-remote). Pushes went through over https. (CHROME orchestrator)
+- 2026-12-04 — PR 8193 merges and closes `a-mate-value-row-shows-its-formula-without-its-value` (P1).
+  - **What a placement's mate rows show now:** a value row reads `slide along x =`, then the field holding `w / 2`, then `= 0.035 m`, read under the landed document. The offset row and the dropped-value advisory say the same equation.
+  - **While typing:** uncommitted text shows its own value when it parses and nothing when it doesn't. The field's width holds steady while typing.
+  - **Shape:** all of it comes from one place, `props::Equation::words`, and `slot_equation` and `formula_equation` share one split between driven and literal values (`value_equation`).
+  - **The "not measured" note:** it now wraps on its own line under its field. Before, it ran about 270 px past the pane at 1280×800, a fault older than this PR. No app fixture builds an unmeasured row, so the note is pinned by geometry.
+  - **Review:** single FULL. APPROVE-WITH-FIXES with minors only, one fix pass. The orchestrator read the fix diff itself and ran no second review.
+  - **Test cost:** the new app test runs 0.237 s alone, under the 0.25 s slow-set bar; the viewer app job re-measures no test against it (`work/ciw/the-viewer-app-feature-job-times-no-fast-set-row.md`).
+  - **Filed:** `whether-a-formula-is-a-literal-is-decided-in-several-places` (P3, E).
+  - **Model:** Opus by instruction, no draw, no model-compare row.
+
+  (CHROME orchestrator)

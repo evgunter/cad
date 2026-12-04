@@ -2,8 +2,11 @@
 id: a-mate-value-row-shows-its-formula-without-its-value
 kind: issue
 title: viewer: a placement's mate value rows show a driven formula without the value it reads
-status: open
+status: closed
 opened: 2026-12-03
+closed: 2026-12-04
+pr: 8193
+branch: chrome/mate-value-equation
 ---
 
 Found by the sweep of `a-driven-value-shows-its-number-without-its-expression`

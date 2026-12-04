@@ -2564,7 +2564,14 @@ between their zeros); every other value the person wrote whose
 freedom goes is said dropped in the draft, with its formula, as it
 lands, and the constants the new mates fix are said once. Each value row is a field showing its
 formula as the person reads it (`matetool::value_text`: a variable by
-its name, never its id), and typing replaces it. A freedom that reads
+its name, never its id), and typing replaces it. The row says it as an
+equation (`props::Equation`, `pane::create::formula_field`):
+`slide along x =` ahead of the field and, where an expression drives
+the value, `= 0.035 m` after it, read under the landed document the
+proposal was read from; text typed and not yet committed says its own
+value where it reads as a formula, and none where it does not. A
+mate's offset row and a dropped value's advisory say theirs the same
+way. A freedom that reads
 no number where the copy stands, or a mate whose kind does not
 resolve, is said, never written as `0` or read as a plane. "A mate in place of a
 slide or a spin" is *add a mate*: the value rows shrink to what the
