@@ -1386,3 +1386,11 @@ The lane's reason is that a plane tangent to a hole and the hole's cylinder meet
 - The lane pushed 4388426bb6, the tie arms reverted to main. What stays: pass 5′ side reading, the curved overlap lane, and ∖ `CoincidentArcs`. These are pinned on a new untied pinch row. The keel row is re-pinned to main's refusal. CI's kernel reds are main's own.
 - The lane reopened the rim-witness row as "blocked on Ev's tier ruling". That ruling is made (8208, C), so I asked the lane to park the row on `tier-3-hands-a-coincident-tie-to-the-gate` and reword it.
 - The 8189 reviewer (session_013QoYWUSuk7X2izBpt7r6nP) is dispatched on a delta check with six claims: a clean revert, the survivors self-standing, the pinch row's doors and their mutants, the keel, CI reds being main's, and the corrected notes. **Tier: delta of the existing single FULL review**, since it is a revert plus a new row.
+
+## 2026-12-04 18:42Z — 8189 merged; main's new model rules
+
+- **PR 8189 merged** at f4101cb3b6, head 6b83cef4d9. The reviewer's delta check passed claims 1–5 and failed 6 on two stale notes (CENSUSREAD, TOPO). The lane corrected those in place, since both were the PR's own additions and absent from main. The merge went in over a running CI: the last delta was text-only, and the prior head's kernel reds are main's (cone-legs, offer_rows, keel split, rim witness). Style S9/S10 are recorded, not owed. The lane and reviewer are archived. The confirm-reads-sides lane is told to merge main and base on it.
+- **Main changed the model rules today.** The model comparison concluded. Implementers run on Opus 5.5 and reviews on Fable 5.2. The new second-reviewer experiment (`docs/SECOND-REVIEWER-PROTOCOL.md`) puts a Fable first reviewer on every dual-tier unit. Ev's instruction to this sitting is "fable usage is out, so run everything on opus, including using dual opus reviewers or designers if indicated". So:
+  - single reviews run on Opus 5.5;
+  - dual reviews are two Opus 5.5. Such a unit cannot be a second-reviewer row, since the protocol's first reviewer is Fable, so it enters no row and its log entry says why;
+  - the new rule "any other single review waits for Ev" when Fable is exhausted is already answered by Ev's instruction.
