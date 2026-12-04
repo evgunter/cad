@@ -41,6 +41,7 @@ use viewer::camera::{self, Camera, CameraOp};
 use viewer::display::{AdmissionFault, DisplayFault};
 use viewer::input::ViewportSize;
 use viewer::matetool::{MateSeat, MateTool};
+use viewer::parts::PartChooser;
 use viewer::session::{
     AtRestBadge, DocSession, FaceSelection, Hovered, Refusal, Selection, SessionOp,
 };
@@ -244,7 +245,10 @@ fn the_windmill_story() {
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     assert!(
-        matches!(session.part_catalogue(), Err(Refusal::NoDocumentDirectory)),
+        matches!(
+            PartChooser::opened(session.part_census()).offered(),
+            Err(Refusal::NoDocumentDirectory)
+        ),
         "an unsaved assembly has no catalogue"
     );
     let refused = session.perform(SessionOp::AddInstance { id: tower_id });
@@ -262,7 +266,9 @@ fn the_windmill_story() {
         dir,
         "references resolve against the saved file's own directory"
     );
-    let entries = session.part_catalogue().expect("the directory scans");
+    let entries = PartChooser::opened(session.part_census())
+        .offered()
+        .expect("the directory scans");
     for id in [tower_id, hub_id, sail_id] {
         assert!(
             entries.iter().any(|entry| entry.id == id),

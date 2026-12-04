@@ -199,3 +199,10 @@ Wrong readings, all at `f64` on the head (the `Interval` lane reads none wrongly
 The base's `Interval` lane reads 53 and 36 more wrongly. No pose the base read rightly is wrong on the head, except one at ε 1e-9 (thin `a` = 1e9, far). No twin standing apart reads as a meeting.
 
 The in-box wrong readings come from the line door on the fat sections (`a` = 1e9 at 1e-9; `a` ≥ 1e6 at 1e-12). Seven are "`Ok`, no meeting" for a line through the arc. The cause is the one `conic.rs` states for a quarter-turned seam: a point near the anchor holds to the semi-axis's rounding, not its own. So "near the anchor reads at the arc's scale", and PR 7543's acceptance, hold only with the seam at the anchor. A section re-seamed off its anchor is wrong in the box until a seam that is not the anchor is read as this row asks.
+
+## Note (2026-12-03, `embedchart/chart-image`, PR 8050)
+
+`injective.rs`'s `conic` is deleted by that PR (a plane's chart curve
+is `geom_brep::chart_pcurve_over`'s image, `injective::plane_curve`);
+its reading of the conic's frame now happens in `geom_brep`'s plane
+image. The claim is unchanged.

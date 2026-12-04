@@ -1,0 +1,770 @@
+//! **The storing door's rows** ([`super::StoresCrossing`]): a searched
+//! crossing stored at `Dual64` keeps the `f64` build's bits and carries
+//! the tangent of the equation it solves, and a side of the door that is
+//! not built refuses typed.
+//!
+//! Each row moves one datum of the surface (a plane's height, a
+//! cylinder's radius, a torus's tube radius) and reads the stored
+//! parameter's tangent against two oracles, neither the door's own
+//! arithmetic:
+//!
+//! - **a closed form**: the crossing solves `g(t) = p`, `g` the carrier's
+//!   height over the plane or its distance from the axis or the tube's
+//!   centre circle, so `dt/dp = 1/g′(t)`, with `g′` written out here from
+//!   the fixture's own numbers;
+//! - **finite differences** of the `f64` build's stored parameter at
+//!   `p ± δ`.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom::{Curve3, NurbsCurve3, Surface};
+use geom_core::spline::KnotVector;
+use geom_core::{Band, Dual64, Point3, Vec3};
+
+use super::{OnSpan, Place, Proposal, StoreRefusal, StoresCrossing, cross};
+use crate::curve_pair::Span;
+
+fn band() -> Band {
+    Band::new(1e-9, 1e-8).unwrap()
+}
+
+/// `x` at `Dual64`: the variable where it is the row's moved `datum`, a
+/// constant otherwise. Each fixture's datum is a number none of its other
+/// scalars holds.
+fn seeded(datum: f64) -> impl Fn(f64) -> Dual64 {
+    move |x| {
+        if x.to_bits() == datum.to_bits() {
+            Dual64::variable(x)
+        } else {
+            Dual64::constant(x)
+        }
+    }
+}
+
+/// The one crossing strictly inside `span`, as a body stores it, and
+/// whether the table proposed it.
+fn stored<T: crate::ScalarLanes + StoresCrossing>(
+    carrier: &Curve3<T>,
+    span: (T, T),
+    surface: &Surface<T>,
+) -> (T, bool) {
+    let span = Span::new(carrier, span);
+    let found = cross(&span, surface, band()).expect("the crossing reads");
+    let inside: Vec<_> = found
+        .meetings
+        .iter()
+        .filter(|m| matches!(m.on_span, OnSpan::Inside))
+        .collect();
+    let [m] = inside[..] else {
+        panic!("one crossing inside the span: {:?}", found.meetings);
+    };
+    let (t, _, _) = m
+        .place
+        .stored(&span, surface, band())
+        .expect("the door")
+        .into_parts();
+    (t, matches!(m.place, Place::Proposed(_)))
+}
+
+/// The row's reading: the fixture `(carrier, span, surface)` built at
+/// `f64` with the datum at `p`, stored at `Dual64` with the datum the
+/// variable and at `f64` on either side of it.
+struct Lifted {
+    /// The `Dual64` build's stored parameter.
+    dual: Dual64,
+    /// The `f64` build's.
+    base: f64,
+    /// The central difference of the `f64` build's over `p ± δ`.
+    difference: f64,
+}
+
+fn lifted(p: f64, build: impl Fn(f64) -> (Curve3<f64>, (f64, f64), Surface<f64>)) -> Lifted {
+    let (carrier, span, surface) = build(p);
+    let (base, proposed) = stored(&carrier, span, &surface);
+    assert!(proposed, "the row reads a searched door");
+    let lift = seeded(p);
+    let (dual, _) = stored(
+        &carrier.map_scalar(geom_core::lift::Stated(&lift)),
+        (lift(span.0), lift(span.1)),
+        &surface.map_scalar(geom_core::lift::Stated(&lift)),
+    );
+    let delta = 1e-6;
+    let at = |q: f64| {
+        let (carrier, span, surface) = build(q);
+        stored(&carrier, span, &surface).0
+    };
+    Lifted {
+        dual,
+        base,
+        difference: (at(p + delta) - at(p - delta)) / (2.0 * delta),
+    }
+}
+
+impl Lifted {
+    /// The stored value is the base build's, bit for bit, and its tangent
+    /// is `want`, the closed form, and the finite difference.
+    fn check(&self, label: &str, want: f64) {
+        assert_eq!(
+            self.dual.value.to_bits(),
+            self.base.to_bits(),
+            "{label}: the dual keeps the base build's bits"
+        );
+        assert!(
+            (self.dual.deriv - want).abs() <= 1e-9 * want.abs(),
+            "{label}: the stored tangent {} against the closed form {want}",
+            self.dual.deriv
+        );
+        assert!(
+            (self.dual.deriv - self.difference).abs() <= 1e-6 * want.abs(),
+            "{label}: the stored tangent {} against the finite difference {}",
+            self.dual.deriv,
+            self.difference
+        );
+        assert!(
+            want.abs() > 0.1,
+            "{label}: the row moves its crossing: {want}"
+        );
+    }
+}
+
+/// The cubic Bézier `(t, 0.3t², z(t))`, `z` on the heights `Z`: its
+/// control points are `(k/3, …)`, so `x = t`.
+const Z: [f64; 4] = [-0.7, 0.4, -0.1, 1.1];
+
+fn cubic() -> NurbsCurve3<f64> {
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+    // `y = 0.3t²` as a cubic: heights `0, 0, 0.1, 0.3`.
+    let y = [0.0, 0.0, 0.1, 0.3];
+    let control = (0..4)
+        .map(|k| Point3::new(f64::from(k as u8) / 3.0, y[k], Z[k]))
+        .collect();
+    NurbsCurve3::new(kv, control, vec![1.0; 4]).unwrap()
+}
+
+/// The cubic's point and derivative at `t`, from its Bernstein form.
+fn cubic_at(t: f64) -> (Point3<f64>, Vec3<f64>) {
+    let s = 1.0 - t;
+    let z = Z[0] * s * s * s + 3.0 * Z[1] * s * s * t + 3.0 * Z[2] * s * t * t + Z[3] * t * t * t;
+    let dz = 3.0 * ((Z[1] - Z[0]) * s * s + 2.0 * (Z[2] - Z[1]) * s * t + (Z[3] - Z[2]) * t * t);
+    (Point3::new(t, 0.3 * t * t, z), Vec3::new(1.0, 0.6 * t, dz))
+}
+
+fn spline() -> Curve3<f64> {
+    Curve3::Nurbs(std::sync::Arc::new(cubic()))
+}
+
+/// **A spline edge across a plane whose height is the variable.** The
+/// plane passes through `o = (0.1, −0.2, h)` with a leaning normal `n`:
+/// the crossing solves `(C(t) − o)·n = 0`, whose `h`-derivative is
+/// `−n_z`, so `dt/dh = n_z/(C′(t)·n)`.
+#[test]
+fn a_spline_crossing_of_a_rising_plane_is_stored_with_its_own_tangent() {
+    let n = Vec3::new(0.2, -0.1, 1.0);
+    let n = n / n.norm();
+    let h = 0.537_109_375;
+    let o = |h: f64| Point3::new(0.1, -0.2, h);
+    let read = lifted(h, |h| {
+        (
+            spline(),
+            (0.5, 1.0),
+            Surface::Plane {
+                frame: geom::Frame::new(o(h), n, n.cross(Vec3::unit_x()).normalize()),
+            },
+        )
+    });
+    let (point, tangent) = cubic_at(read.base);
+    assert!(
+        (point - o(h)).dot(n).abs() < 1e-9,
+        "the oracle's crossing is on the plane"
+    );
+    read.check("a spline across a plane", n.z / tangent.dot(n));
+}
+
+/// The distance of `q` from the `z` axis through `o`, and its gradient.
+fn from_axis(q: Point3<f64>, o: Point3<f64>) -> (f64, Vec3<f64>) {
+    let w = Vec3::new(q.x - o.x, q.y - o.y, 0.0);
+    (w.norm(), w / w.norm())
+}
+
+/// **A spline edge leaving a cylinder whose radius is the variable**:
+/// the crossing solves `ρ(C(t)) = r`, so `dt/dr = 1/(∇ρ·C′(t))`.
+#[test]
+fn a_spline_crossing_of_a_growing_cylinder_is_stored_with_its_own_tangent() {
+    let o = Point3::new(0.1, -0.2, 0.0);
+    let r = 0.661_132_812_5;
+    let read = lifted(r, |r| {
+        (
+            spline(),
+            (0.0, 1.0),
+            Surface::Cylinder {
+                frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+            },
+        )
+    });
+    let (point, tangent) = cubic_at(read.base);
+    let (rho, grad) = from_axis(point, o);
+    assert!(
+        (rho - r).abs() < 1e-9,
+        "the oracle's crossing is on the wall"
+    );
+    read.check("a spline across a cylinder", 1.0 / grad.dot(tangent));
+}
+
+/// A point of a curve and its derivative there.
+type Jet = (Point3<f64>, Vec3<f64>);
+
+/// A circle of radius `1.3` about `c`, in the plane spanned by `u` and
+/// `v`, leaning out of every plane the fixtures' axes name.
+fn leaning_circle() -> (Curve3<f64>, impl Fn(f64) -> Jet) {
+    let c = Point3::new(0.4, 0.1, 0.2);
+    let axis = Vec3::new(0.3, -0.5, 1.0);
+    let axis = axis / axis.norm();
+    let u = axis.cross(Vec3::unit_y()).normalize();
+    let v = axis.cross(u);
+    let radius = 1.3;
+    (
+        Curve3::circle(c, axis, geom_core::Size::fixture(radius), u),
+        move |theta: f64| {
+            let (s, co) = theta.sin_cos();
+            (c + (u * co + v * s) * radius, (v * co - u * s) * radius)
+        },
+    )
+}
+
+/// **A circle across a cylinder on the general lane, the radius the
+/// variable.** The circle's plane is square to nothing of the
+/// cylinder's, so its residual carries a second harmonic and its roots
+/// are bisected: `dθ/dr = 1/(∇ρ·P′(θ))`. The row
+/// `a-bisected-conic-crossing-is-stored-at-a-dual-with-its-brackets-tangent`
+/// names this reading: a bracket's tangent here is zero.
+#[test]
+fn a_circles_bisected_crossing_of_a_cylinder_is_stored_with_its_own_tangent() {
+    let o = Point3::new(0.0, 0.0, 0.0);
+    let r = 0.912_109_375;
+    let (circle, at) = leaning_circle();
+    let read = lifted(r, |r| {
+        (
+            circle.clone(),
+            (0.3, 2.0),
+            Surface::Cylinder {
+                frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+            },
+        )
+    });
+    let (point, tangent) = at(read.base);
+    let (rho, grad) = from_axis(point, o);
+    assert!(
+        (rho - r).abs() < 1e-9,
+        "the oracle's crossing is on the wall"
+    );
+    read.check("a circle across a cylinder", 1.0 / grad.dot(tangent));
+}
+
+/// **A circle across a torus, the tube's radius the variable.** The
+/// crossing solves `d(P(θ)) = r`, `d` the distance from the tube's centre
+/// circle (radius `R` about `z` through the origin):
+/// `d = √((ρ − R)² + z²)`, `∇d = ((ρ − R)·ρ̂ + z·ẑ)/d`.
+#[test]
+fn a_circles_crossing_of_a_torus_is_stored_with_its_own_tangent() {
+    let (major, r) = (1.5, 0.438_476_562_5);
+    let (circle, at) = leaning_circle();
+    let tube = |theta: f64| {
+        let (point, _) = at(theta);
+        let (rho, _) = from_axis(point, Point3::origin());
+        ((rho - major).powi(2) + point.z * point.z).sqrt()
+    };
+    // The oracle's first crossing of the tube round the circle, on a
+    // one-degree grid, and a span about it that holds no other.
+    let step = core::f64::consts::PI / 180.0;
+    let k = (0..360)
+        .find(|&k| {
+            let (a, b) = (f64::from(k) * step, f64::from(k + 1) * step);
+            (tube(a) - r) * (tube(b) - r) < 0.0
+        })
+        .expect("the circle crosses the tube");
+    let span = (f64::from(k - 8) * step, f64::from(k + 9) * step);
+    assert_eq!(
+        (k - 8..k + 9)
+            .filter(|&j| {
+                let (a, b) = (f64::from(j) * step, f64::from(j + 1) * step);
+                (tube(a) - r) * (tube(b) - r) < 0.0
+            })
+            .count(),
+        1,
+        "the span holds the one crossing"
+    );
+    let read = lifted(r, |r| {
+        (
+            circle.clone(),
+            span,
+            Surface::Torus {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                ring: geom::RingTorus::fixture(major, r, geom_core::Tol::witness()),
+            },
+        )
+    });
+    let (point, tangent) = at(read.base);
+    let (rho, radial) = from_axis(point, Point3::origin());
+    let d = ((rho - major).powi(2) + point.z * point.z).sqrt();
+    assert!((d - r).abs() < 1e-9, "the oracle's crossing is on the tube");
+    let grad = (radial * (rho - major) + Vec3::unit_z() * point.z) / d;
+    read.check("a circle across a torus", 1.0 / grad.dot(tangent));
+}
+
+/// **A line's crossing of a spline chart is not stored at a dual**: that
+/// side of the door is not built, and it says so by type, naming the door
+/// and the scalar. The `f64` side admits the same crossing.
+#[test]
+fn a_lines_crossing_of_a_spline_chart_at_a_dual_refuses_as_not_built() {
+    use geom_core::spline::KnotVector as Knots;
+    let knots = || Knots::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    // A biquadratic bump over `[0, 1]²`, off every symmetry.
+    let heights = [[0.0, 0.2, 0.1], [0.3, 0.6, 0.2], [0.1, 0.4, 0.0]];
+    // Row-major, `u` the outer index.
+    let control: Vec<Point3<f64>> = (0..3)
+        .flat_map(|i| {
+            (0..3).map(move |j| {
+                Point3::new(
+                    0.5 * f64::from(i as u8),
+                    0.5 * f64::from(j as u8) + 0.05 * f64::from(i as u8),
+                    heights[i][j],
+                )
+            })
+        })
+        .collect();
+    let chart = geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 9]).unwrap();
+    let surface = Surface::Nurbs(std::sync::Arc::new(chart));
+    let line = Curve3::line(
+        Point3::new(0.37, 0.52, 1.0),
+        geom::stated_direction(Vec3::new(0.1, -0.05, -1.0).normalize()),
+    );
+    let span = (0.0, 2.0);
+    let (_, proposed) = stored(&line, span, &surface);
+    assert!(proposed, "the line arm proposes its crossing");
+    let lift = |x: f64| Dual64::constant(x);
+    let (carrier, surface) = (
+        line.map_scalar(geom_core::lift::Stated(&lift)),
+        surface.map_scalar(geom_core::lift::Stated(&lift)),
+    );
+    let on = Span::new(&carrier, (lift(span.0), lift(span.1)));
+    let found = cross(&on, &surface, band()).expect("a dual reads the base build's meetings");
+    let [m] = found.meetings[..] else {
+        panic!("one crossing: {:?}", found.meetings);
+    };
+    match m.place.stored(&on, &surface, band()) {
+        Err(StoreRefusal::NotBuilt {
+            door: super::Door::SplineFace,
+            scalar,
+        }) => assert_eq!(scalar, "dual", "the scalar is named"),
+        other => panic!("the dual side of the chart door is not built: {other:?}"),
+    }
+}
+
+/// **A conic or a spline span against a spline face is an unbuilt route
+/// in `cross`**, over the whole span, naming its row.
+#[test]
+fn a_conic_or_a_spline_against_a_spline_face_is_unbuilt_in_cross() {
+    use geom_core::spline::KnotVector as Knots;
+    let knots = || Knots::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(0.0, 1.0, 0.1),
+        Point3::new(1.0, 0.0, 0.2),
+        Point3::new(1.0, 1.0, 0.0),
+    ];
+    let chart = geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 4]).unwrap();
+    let surface = Surface::Nurbs(std::sync::Arc::new(chart));
+    let (circle, _) = leaning_circle();
+    for (label, carrier, span) in [
+        ("a circle", circle, (0.0, 1.0)),
+        ("a spline", spline(), (0.0, 1.0)),
+    ] {
+        let refusal =
+            cross(&Span::new(&carrier, span), &surface, band()).expect_err("no crossing reading");
+        let [w] = &refusal.windows[..] else {
+            panic!("{label}: one window: {:?}", refusal.windows);
+        };
+        assert!(
+            matches!(
+                w.why,
+                super::CrossWhy::Pose(super::PoseRefusal::Unbuilt(route))
+                    if route == super::pose::CONIC_OR_SPLINE_ON_A_SPLINE_FACE
+                        && route.note.contains("cross-answers-a-spline-arm-with-a-whole-span-window")
+            ) && w.window == span,
+            "{label}: {w:?}"
+        );
+    }
+}
+
+/// **A line's crossing of a spline chart is stored ON the chart, inside
+/// the bracket its search closed on.** The chart is the saddle
+/// `z = 0.6·x·y`, so the oracle is that equation and not the door's foot.
+/// The search's cell is as long as the band's escalation along the line,
+/// and its middle need not read ON: the door moves the candidate toward
+/// the chart before its check, and never out of the bracket, so the
+/// stored parameter is one every reader of the proposal placed.
+#[test]
+fn a_lines_crossing_of_a_spline_chart_is_stored_on_the_chart_within_its_bracket() {
+    use geom_core::spline::KnotVector as Knots;
+    let knots = || Knots::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(0.0, 1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(1.0, 1.0, 0.6),
+    ];
+    let chart = geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 4]).unwrap();
+    let surface = Surface::Nurbs(std::sync::Arc::new(chart));
+    let mut moved = 0;
+    for (k, lean) in [(0.0, 0.0), (0.21, -0.13), (-0.3, 0.2), (0.25, 0.3)]
+        .into_iter()
+        .enumerate()
+    {
+        #[allow(clippy::cast_precision_loss)]
+        let from = Point3::new(0.43 + 0.03 * k as f64, 0.58 - 0.05 * k as f64, -1.0);
+        let line = Curve3::line(
+            from,
+            geom::stated_direction(Vec3::new(lean.0, lean.1, 1.0).normalize()),
+        );
+        let span = Span::new(&line, (0.0, 2.5));
+        let found = cross(&span, &surface, band()).expect("the crossing reads");
+        let [m] = found.meetings[..] else {
+            panic!("{lean:?}: one crossing: {:?}", found.meetings);
+        };
+        let Place::Proposed(proposal) = m.place else {
+            panic!("{lean:?}: the line arm proposes its crossing");
+        };
+        let off = |t: f64| {
+            let p = line.eval(t);
+            (p.z - 0.6 * p.x * p.y).abs()
+        };
+        let (t, _, _) = m
+            .place
+            .stored(&span, &surface, band())
+            .expect("the door")
+            .into_parts();
+        let (lo, hi) = proposal.bracket();
+        assert!(lo <= t && t <= hi, "{lean:?}: {t} within [{lo}, {hi}]");
+        assert!(off(t) <= band().zero(), "{lean:?}: stored {} off", off(t));
+        if off(proposal.candidate()) > band().zero() {
+            moved += 1;
+        }
+    }
+    assert!(
+        moved > 0,
+        "some candidate read off the chart before the door moved it"
+    );
+}
+
+/// **The door never moves a candidate out of the bracket its search
+/// closed on.** A creased chart whose third segment, the plane `y = d`
+/// with `d` half the band's zero, passes within the band of the line's
+/// crossing of its first, the plane `z = 0`. The line leans toward the
+/// third segment at a slope `s`, so it crosses that one `d/s`, ten
+/// escalations, further on. At the first crossing's candidate the nearest
+/// point of the chart is the third segment's, and a step toward it would
+/// carry the candidate to the second crossing. The step is not taken: the
+/// stored parameter stays in the first crossing's bracket, where it reads
+/// ON, and the two crossings stay two.
+#[test]
+fn a_candidate_beside_another_sheet_is_stored_within_its_own_bracket() {
+    use geom_core::spline::KnotVector as Knots;
+    let b = band();
+    let d = 0.5 * b.zero();
+    let rows = [(-1.0, 0.0), (1.0, 0.0), (d, -1.0), (d, 1.0)];
+    let control: Vec<Point3<f64>> = [-1.0, 1.0]
+        .into_iter()
+        .flat_map(|x| rows.iter().map(move |&(y, z)| Point3::new(x, y, z)))
+        .collect();
+    let chart = geom::NurbsSurface::new(
+        Knots::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        Knots::clamped(vec![0.0, 0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0, 1.0], 1).unwrap(),
+        control,
+        vec![1.0; 8],
+    )
+    .unwrap();
+    let surface = Surface::Nurbs(std::sync::Arc::new(chart));
+    let s = d / (10.0 * b.escalate());
+    let dir = Vec3::new(0.0, s, 1.0).normalize();
+    let from = Point3::new(0.13, 0.0, 0.0) - dir * 0.5;
+    let line = Curve3::line(from, geom::stated_direction(dir));
+    let span = Span::new(&line, (0.0, 1.0));
+    let found = cross(&span, &surface, b).expect("the crossings read");
+    let [first, second] = found.meetings[..] else {
+        panic!("two crossings: {:?}", found.meetings);
+    };
+    let (Place::Proposed(near), Place::Proposed(far)) = (first.place, second.place) else {
+        panic!("the line arm proposes its crossings");
+    };
+    // The oracle's crossings: `z = 0` at the line's middle, and `y = d` a
+    // height `d/s` further up it.
+    let (at_first, at_second) = (0.5, 0.5 + (d / s) * (1.0 + s * s).sqrt());
+    for (label, found, at) in [("first", near, at_first), ("second", far, at_second)] {
+        let (lo, hi) = found.bracket();
+        assert!(
+            lo <= at && at <= hi,
+            "the {label} crossing, {at}, in [{lo}, {hi}]"
+        );
+    }
+    let (t, p, _) = first
+        .place
+        .stored(&span, &surface, b)
+        .expect("the door")
+        .into_parts();
+    let (lo, hi) = near.bracket();
+    assert!(lo <= t && t <= hi, "{t} within [{lo}, {hi}]");
+    // ON the chart: within the band's zero of one of its two planes here.
+    let off = p.z.abs().min((p.y - d).abs());
+    assert!(off <= b.zero(), "the stored point is {off:e} off the chart");
+}
+
+/// **A candidate the door moves is still checked, and refuses when it
+/// does not read ON.** The door's step toward the chart is a search step
+/// ahead of the check, never a substitute for it. The chart is the saddle
+/// over `[0, 1]²`; the line is the vertical `x = 1.2`, a fifth from the
+/// chart everywhere, so no candidate on it reads ON. The door's step
+/// toward the chart's edge moves the candidate within its bracket, and the
+/// moved candidate is the one refused.
+#[test]
+fn a_moved_candidate_that_fails_the_check_refuses() {
+    use geom_core::spline::KnotVector as Knots;
+    let knots = || Knots::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(0.0, 1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(1.0, 1.0, 0.6),
+    ];
+    let chart = geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 4]).unwrap();
+    let surface = Surface::Nurbs(std::sync::Arc::new(chart));
+    let line = Curve3::line(
+        Point3::new(1.2, 0.5, -1.0),
+        geom::stated_direction(Vec3::unit_z()),
+    );
+    let span = Span::new(&line, (0.0, 2.5));
+    let mut moved = 0;
+    for stated in [0.3, 0.6, 0.9, 1.5] {
+        let found = Proposal::stated_in(&line, stated, (0.0, 2.5), super::Door::SplineFace);
+        match Place::Proposed(found).stored(&span, &surface, band()) {
+            Err(StoreRefusal::Unadmitted(geom_core::solved::Unadmitted::Off {
+                candidate, ..
+            })) => {
+                assert!(
+                    (0.0..=2.5).contains(&candidate),
+                    "{stated}: the moved candidate {candidate} stays in its bracket"
+                );
+                if candidate != stated {
+                    moved += 1;
+                }
+            }
+            other => panic!("{stated}: a candidate a fifth off the chart refuses: {other:?}"),
+        }
+    }
+    assert!(moved > 0, "the door moved some candidate before its check");
+}
+
+/// **A spline edge whose own control height is the variable**, against a
+/// fixed plane: the lift's `∂F/∂p` is read off the carrier, not only the
+/// surface. The cubic's third control height `p` moves its points by
+/// `3(1 − t)t²` along `z`, so with the plane `(x − o)·n = 0` the crossing
+/// solves `F(t, p) = (C(t; p) − o)·n = 0` and
+/// `dt/dp = −3(1 − t)t²·n_z / (C′(t)·n)`.
+#[test]
+fn a_spline_crossing_whose_own_control_point_moves_is_stored_with_its_own_tangent() {
+    let n = Vec3::new(0.2, -0.1, 1.0);
+    let n = n / n.norm();
+    let o = Point3::new(0.1, -0.2, 0.537_109_375);
+    let p = -0.109_375;
+    let with = |p: f64| {
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let (y, z) = ([0.0, 0.0, 0.1, 0.3], [Z[0], Z[1], p, Z[3]]);
+        let control = (0..4)
+            .map(|k| Point3::new(f64::from(k as u8) / 3.0, y[k], z[k]))
+            .collect();
+        Curve3::Nurbs(std::sync::Arc::new(
+            NurbsCurve3::new(kv, control, vec![1.0; 4]).unwrap(),
+        ))
+    };
+    let read = lifted(p, |p| {
+        (
+            with(p),
+            (0.5, 1.0),
+            Surface::Plane {
+                frame: geom::Frame::new(o, n, n.cross(Vec3::unit_x()).normalize()),
+            },
+        )
+    });
+    // The cubic's point and derivative at the crossing, its third height
+    // `p`.
+    let t = read.base;
+    let s = 1.0 - t;
+    let z = [Z[0], Z[1], p, Z[3]];
+    let at = Point3::new(
+        t,
+        0.3 * t * t,
+        z[0] * s * s * s + 3.0 * z[1] * s * s * t + 3.0 * z[2] * s * t * t + z[3] * t * t * t,
+    );
+    let dz = 3.0 * ((z[1] - z[0]) * s * s + 2.0 * (z[2] - z[1]) * s * t + (z[3] - z[2]) * t * t);
+    let tangent = Vec3::new(1.0, 0.6 * t, dz);
+    assert!(
+        (at - o).dot(n).abs() < 1e-9,
+        "the oracle's crossing is on the plane"
+    );
+    read.check(
+        "a spline whose own height moves",
+        -3.0 * s * t * t * n.z / tangent.dot(n),
+    );
+}
+
+/// **A slope that reads zero, or straddles zero, stores no tangent**:
+/// it refuses typed ([`StoreRefusal::FlatSlope`]) rather than dividing by
+/// it. The line `(t, 0.2, 0)` lies along the plane `z = 0`, so its
+/// residual's slope is exactly zero at `Dual64`; at `Dual<Interval>`,
+/// the same run as a flat spline whose control points are widened by
+/// `10⁻³`, its rise straddles zero.
+#[test]
+fn a_flat_or_straddling_slope_refuses_its_lift() {
+    use geom_core::{DualInterval, Interval};
+    let line = Curve3::line(
+        Point3::new(0.0, 0.2, 0.0),
+        geom::stated_direction(Vec3::unit_x()),
+    );
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let lift = Dual64::constant;
+    let (carrier, surface) = (
+        line.map_scalar(geom_core::lift::Stated(&lift)),
+        plane.map_scalar(geom_core::lift::Stated(&lift)),
+    );
+    let found = Proposal::stated(&carrier, lift(0.5), super::Door::SplineComposite);
+    let span = Span::new(&carrier, (lift(0.0), lift(1.0)));
+    let got = Place::Proposed(found).stored(&span, &surface, band());
+    assert!(
+        matches!(got, Err(StoreRefusal::FlatSlope(None))),
+        "a slope of zero: {got:?}"
+    );
+    // The same run as a flat degree-one spline, its control points
+    // widened; the plane lifted exactly.
+    let flat = Curve3::Nurbs(std::sync::Arc::new(
+        NurbsCurve3::new(
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            vec![Point3::new(0.0, 0.2, 0.0), Point3::new(1.0, 0.2, 0.0)],
+            vec![1.0; 2],
+        )
+        .unwrap(),
+    ));
+    let wide = |x: f64| DualInterval::constant(Interval::from_bounds(x - 1e-3, x + 1e-3));
+    let exact = |x: f64| DualInterval::constant(Interval::from_bounds(x, x));
+    let (carrier, surface) = (
+        flat.map_scalar(geom_core::lift::Stated(&wide)),
+        Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(exact(0.0), exact(0.0), exact(0.0)),
+                Vec3::new(exact(0.0), exact(0.0), exact(1.0)),
+                Vec3::new(exact(1.0), exact(0.0), exact(0.0)),
+            ),
+        },
+    );
+    let found = Proposal::stated(&carrier, wide(0.5), super::Door::SplineComposite);
+    let span = Span::new(&carrier, (wide(0.0), wide(1.0)));
+    let got = Place::Proposed(found).stored(&span, &surface, band());
+    assert!(
+        matches!(got, Err(StoreRefusal::FlatSlope(Some(_)))),
+        "a slope straddling zero: {got:?}"
+    );
+}
+
+/// **A slope is read by its sign, not held against the band in metres**:
+/// a line at 45° to the plane `z = h`, as a degree-one spline whose knots
+/// run over `[0, 10¹⁰]`, rises `2·10⁻¹⁰` m per parameter unit, below the
+/// band's zero. Its crossing at `t = L(h + 1)/2` is stored at `Dual64`
+/// with `dt/dh = L/2`, as the `f64` build stores it, against the closed
+/// form and finite differences.
+#[test]
+fn a_slope_reparameterized_below_the_band_still_lifts() {
+    let long = 1e10;
+    let h = 0.137_5;
+    let read = lifted(h, |h| {
+        (
+            Curve3::Nurbs(std::sync::Arc::new(
+                NurbsCurve3::new(
+                    KnotVector::clamped(vec![0.0, 0.0, long, long], 1).unwrap(),
+                    vec![Point3::new(-1.0, 0.0, -1.0), Point3::new(1.0, 0.0, 1.0)],
+                    vec![1.0; 2],
+                )
+                .unwrap(),
+            )),
+            (0.0, long),
+            Surface::Plane {
+                frame: geom::Frame::new(Point3::new(0.0, 0.0, h), Vec3::unit_z(), Vec3::unit_x()),
+            },
+        )
+    });
+    assert!(
+        (read.base - long * (h + 1.0) / 2.0).abs() <= 1e-6 * long,
+        "the f64 build stores the crossing: {}",
+        read.base
+    );
+    read.check("a reparameterized line across a plane", long / 2.0);
+}
+
+/// **A bisected conic root is checked at `f64` before it is stored**: a
+/// candidate of [`leaning_circle`]'s on the cylinder through its point at
+/// `0.3` is admitted, and one at `0.9`, off the cylinder, refuses as read
+/// off it. The oracle is the circle's own distance from the axis.
+#[test]
+fn a_bisected_conic_root_off_its_surface_refuses_at_f64() {
+    let (circle, jet) = leaning_circle();
+    let o = Point3::new(0.1, -0.2, 0.0);
+    let (rho, _) = from_axis(jet(0.3).0, o);
+    let (far, _) = from_axis(jet(0.9).0, o);
+    assert!(
+        (far - rho).abs() > 1e-3,
+        "the far candidate is off the wall"
+    );
+    let wall = Surface::Cylinder {
+        frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(rho, geom_core::Tol::witness()),
+    };
+    let span = Span::new(&circle, (0.0, 1.0));
+    let store = |t: f64| {
+        Place::Proposed(Proposal::stated(&circle, t, super::Door::ConicQuadric)).stored(
+            &span,
+            &wall,
+            band(),
+        )
+    };
+    assert!(store(0.3).is_ok(), "on the wall: {:?}", store(0.3));
+    assert!(
+        matches!(
+            store(0.9),
+            Err(StoreRefusal::Unadmitted(
+                geom_core::solved::Unadmitted::Off { .. }
+            ))
+        ),
+        "off the wall: {:?}",
+        store(0.9)
+    );
+}
+
+/// **A proposal prints its value channel alone**: at `Dual64` the
+/// search's iterate carries a tangent, which no reader is handed, and its
+/// `Debug` shows the candidate and none of it.
+#[test]
+fn a_proposal_prints_no_tangent() {
+    let lift = Dual64::constant;
+    let line = Curve3::line(
+        Point3::new(0.0, 0.2, 0.0),
+        geom::stated_direction(Vec3::unit_x()),
+    )
+    .map_scalar(geom_core::lift::Stated(&lift));
+    let found = Proposal::stated(&line, Dual64::variable(0.25), super::Door::SplineComposite);
+    let shown = format!("{found:?}");
+    assert!(
+        shown.contains("candidate: 0.25") && !shown.contains("deriv"),
+        "{shown}"
+    );
+}

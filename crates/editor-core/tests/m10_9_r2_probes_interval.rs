@@ -404,7 +404,11 @@ fn r2_circle_at_is_the_old_arm_at_f64_and_both_hold_the_circle_at_interval() {
         core::f64::consts::PI,
         4.0 * (2.5_f64).atan(),
     ] {
-        let a = Curve3::circle_at(&geom::Frame::new(center, axis, u_ref), 0.8e-3, t);
+        let a = Curve3::circle_at(
+            &geom::Frame::new(center, axis, u_ref),
+            geom_core::Size::fixture(0.8e-3),
+            t,
+        );
         let b = old_arm(center, axis, 0.8e-3, u_ref, t);
         assert_eq!(
             [a.x.to_bits(), a.y.to_bits(), a.z.to_bits()],
@@ -412,7 +416,7 @@ fn r2_circle_at_is_the_old_arm_at_f64_and_both_hold_the_circle_at_interval() {
             "f64 at t = {t}"
         );
         // And through the enum, which is what the certifier calls.
-        let c = Curve3::circle(center, axis, 0.8e-3, u_ref).eval(t);
+        let c = Curve3::circle(center, axis, geom_core::Size::fixture(0.8e-3), u_ref).eval(t);
         assert_eq!(
             [c.x.to_bits(), c.y.to_bits(), c.z.to_bits()],
             [b.x.to_bits(), b.y.to_bits(), b.z.to_bits()]
@@ -441,7 +445,11 @@ fn r2_circle_at_is_the_old_arm_at_f64_and_both_hold_the_circle_at_interval() {
         // circle over the box, neither inside the other in general. The
         // row holds each to the exact point at the box's midpoint, within
         // that point reading's own width.
-        let a = Curve3::circle_at(&geom::Frame::new(center, axis, u_ref), iv(0.8e-3), iv(t));
+        let a = Curve3::circle_at(
+            &geom::Frame::new(center, axis, u_ref),
+            geom_core::Size::fixture(iv(0.8e-3)),
+            iv(t),
+        );
         let b = old_arm(center, axis, iv(0.8e-3), u_ref, iv(t));
         let m = old_arm(center_m, axis_m, pt(0.8e-3), u_ref_m, pt(t));
         for (got, old, at, c) in [

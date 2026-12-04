@@ -71,3 +71,11 @@ is cost (cells) and a reading other rows will want
   the period's winding, the arc's graph with its side and rectangle,
   the arc's reading in a tall rectangle (the far-slant speed at
   `leaving`), and the two-arc corner on a cone.
+
+## Note (2026-12-03, `embedchart/chart-image`, PR 8050)
+
+`ChartCurve::Focal` (and `Focal::of`/`on`/`rate`) are deleted by that
+PR: a focal image is now the lifted `geom_brep::Pcurve::FocalSection`
+row in `injective::ChartCurve`, its checks in `ChartCurve::of`, its
+box and rate `Pcurve::chart_box` and `Pcurve::rate_box`. `Form::of`
+still gives it no form. The claim is unchanged.

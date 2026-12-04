@@ -650,9 +650,8 @@ jobs:
           PNCAD_TY: ${{ runner.temp }}/venv/bin/ty
         run: |
           set -o pipefail
-          "$RUNNER_TEMP/venv/bin/python" -m unittest discover \
-            --start-directory crates/pncad-py/tests \
-            --top-level-directory crates/pncad-py/tests 2>&1 | tee "$RUNNER_TEMP/py.log"
+          "$RUNNER_TEMP/venv/bin/python" crates/pncad-py/run_suite.py --jobs 4 \
+            crates/pncad-py/tests 2>&1 | tee "$RUNNER_TEMP/py.log"
           grep -qE '^Ran [1-9][0-9]* test' "$RUNNER_TEMP/py.log"
 
   topo-release:
@@ -717,6 +716,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: filter
     if: needs.filter.outputs.run_mesh_budget == 'true'
+    # A hung row fails the job here rather than at the runner's six hours.
+    timeout-minutes: 45
     # The test job's profile env, as on the python job above.
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
@@ -737,10 +738,16 @@ jobs:
         with:
           shared-key: build-default
           save-if: false
+      - name: install cargo-nextest (pinned, official prebuilt)
+        uses: ./.github/actions/install-nextest
+        with:
+          version: ${{ env.NEXTEST_VERSION }}
+      # The `ci` profile leaves out the slow set, as the test job does: the
+      # nightly's `dev-budget` row runs the whole suite under this feature.
       - name: mesh --features budget
         run: |
           cargo clippy -p mesh --all-targets --features budget -- -D warnings
-          cargo test -p mesh --features budget
+          cargo nextest run -p mesh --features budget --profile ci
 
   step-import:
     name: step export fixtures (freecad)
@@ -892,6 +899,57 @@ jobs:
         run: |
           cargo clippy --workspace --exclude viewer --all-targets --all-features
           scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit
+
+  # topo-release, demos and tools run only on PRs and save their keys only
+  # on main, so without this they compiled their dependency graphs cold on
+  # every PR. Same shape as cache-prime: each job's key, workspaces and
+  # (empty) job env, and the job's own builds, run only when the key
+  # stored nothing.
+  cache-prime-pr-only:
+    name: prime the ${{ matrix.key }} cache
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - key: topo-release
+            workspaces: .
+          - key: demos
+            workspaces: |
+              demos/tour
+              demos/wild
+          - key: tools
+            workspaces: |
+              tools/k-lint
+              tools/tess-lint
+              tools/tess-meter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        id: cache
+        with:
+          shared-key: ${{ matrix.key }}
+          workspaces: ${{ matrix.workspaces }}
+          # A hit downloads nothing: the key is all this job needs to see.
+          lookup-only: true
+      - name: build what the job builds (only when the key stored nothing)
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          KEY: ${{ matrix.key }}
+        run: |
+          case "$KEY" in
+            topo-release)
+              CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false cargo test --release -p topo --lib --no-run ;;
+            demos)
+              for d in demos/tour demos/wild; do (cd "$d" && cargo clippy --all-targets); done
+              (cd demos/tour && cargo test --no-run --profile ci-tour) ;;
+            tools)
+              for t in k-lint tess-lint tess-meter; do
+                (cd "tools/$t" && cargo clippy --all-targets && cargo test --no-run)
+              done ;;
+          esac
 
   # The one check to read: green when every job that ran passed.
   gate-ok:

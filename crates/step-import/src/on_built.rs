@@ -156,7 +156,7 @@ pub(crate) fn bitwise_twin(a: &NurbsCurve3<f64>, b: &NurbsCurve3<f64>) -> bool {
 /// window, a line's segment, a conic's arc), which holds every point the
 /// trim does. `None` where no cover is read.
 fn trim_cover(spec: &EdgeSpec) -> Option<geom::cover::Cover<Interval>> {
-    let carrier = spec.carrier.map_scalar(Interval::point);
+    let carrier = spec.carrier.map_scalar(geom_core::lift::Embed);
     let window = geom::cover::ParamWindow::new(Interval::point(spec.t0), Interval::point(spec.t1));
     carrier.cover_over(window).ok()
 }
@@ -555,7 +555,12 @@ mod tests {
             NurbsCurve3::new(knots, control, vec![1.0, w, 1.0, w, 1.0]).unwrap(),
         ));
         let (c, n) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
-        let built = Curve3::circle(c, n, 2.0, Vec3::new(1.0, 0.0, 0.0));
+        let built = Curve3::circle(
+            c,
+            n,
+            geom_core::Size::fixture(2.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
         let first = spec(printed.clone(), (0.0, 1.0));
         let on = printed_on(&first, &built).unwrap();
         assert!(on <= 1e-14, "the first quarter is on the circle: {on:e}");
@@ -598,11 +603,16 @@ mod tests {
         let printed_circle = Curve3::circle(
             Point3::new(-delta, 0.0, 0.0),
             n,
-            1.0 + delta,
+            geom_core::Size::fixture(1.0 + delta),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let (c, z) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
-        let built = Curve3::circle(c, z, 1.0, Vec3::new(1.0, 0.0, 0.0));
+        let built = Curve3::circle(
+            c,
+            z,
+            geom_core::Size::fixture(1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
         let truth = |p| off_circle(p, c, z, 1.0);
         for (trim, slack) in [((-0.01, 0.01), 4.0), ((0.5, 1.0), 1.5), ((0.0, 6.0), 1.5)] {
             let arc = spec(printed_circle.clone(), trim);
@@ -621,16 +631,36 @@ mod tests {
 
     #[test]
     fn an_ellipse_on_its_twin_with_its_axes_swapped_reads_nothing_between() {
-        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let (c, z) = (Point3::new(1.0, 2.0, 3.0), Vec3::new(0.0, 0.0, 1.0));
         let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
-        let built = Curve3::ellipse(c, z, 2.0, 1.0, x, band).unwrap();
+        let built = Curve3::ellipse(
+            c,
+            z,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0),
+            x,
+        )
+        .unwrap();
         // The same locus, seam on the minor axis, wound the other way.
-        let twin = Curve3::ellipse(c, -z, 1.0, 2.0, y, band).unwrap();
+        let twin = Curve3::ellipse(
+            c,
+            -z,
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(2.0),
+            y,
+        )
+        .unwrap();
         let printed = spec(twin, (0.0, 6.0));
         let bound = printed_on(&printed, &built).unwrap();
         assert!(bound <= 1e-14, "one locus: {bound:e}");
-        let fat = Curve3::ellipse(c, z, 2.0, 1.0 + 1e-5, x, band).unwrap();
+        let fat = Curve3::ellipse(
+            c,
+            z,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0 + 1e-5),
+            x,
+        )
+        .unwrap();
         let printed = spec(fat, (0.0, 6.0));
         let bound = printed_on(&printed, &built).unwrap();
         assert!(bound >= 0.99e-5, "the fatter ellipse stands off: {bound:e}");
@@ -680,7 +710,12 @@ mod tests {
     #[test]
     fn a_trim_off_the_knots_reads_exactly_the_pieces_it_holds() {
         let (c, n) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
-        let circle = Curve3::circle(c, n, 2.0, Vec3::new(1.0, 0.0, 0.0));
+        let circle = Curve3::circle(
+            c,
+            n,
+            geom_core::Size::fixture(2.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
         let truth = |p| off_circle(p, c, n, 2.0);
         let printed = two_quarters(1e-4);
         // Inside the first span, off both its knots: on the circle.
@@ -723,11 +758,16 @@ mod tests {
         let printed = Curve3::circle(
             Point3::new(1e-4, 0.0, 0.0),
             n,
-            1.0 + 3e-5,
+            geom_core::Size::fixture(1.0 + 3e-5),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let (c, z) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
-        let built = Curve3::circle(c, z, 1.0, Vec3::new(1.0, 0.0, 0.0));
+        let built = Curve3::circle(
+            c,
+            z,
+            geom_core::Size::fixture(1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
         let tau = core::f64::consts::TAU;
         use core::f64::consts::FRAC_PI_2;
         for trim in [
@@ -758,9 +798,19 @@ mod tests {
     fn a_tilted_twin_of_the_built_circle_reads_its_height() {
         let tilt = 1e-4_f64;
         let n = Vec3::new(0.0, -tilt.sin(), tilt.cos());
-        let printed = Curve3::circle(Point3::new(0.0, 0.0, 0.0), n, 1.0, Vec3::new(1.0, 0.0, 0.0));
+        let printed = Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            n,
+            geom_core::Size::fixture(1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
         let (c, z) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
-        let built = Curve3::circle(c, z, 1.0, Vec3::new(1.0, 0.0, 0.0));
+        let built = Curve3::circle(
+            c,
+            z,
+            geom_core::Size::fixture(1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
         let s = spec(printed, (1.0, 2.0));
         let bound = printed_on(&s, &built).unwrap();
         let true_sup = dense(&s, |p| off_circle(p, c, z, 1.0));
@@ -770,13 +820,26 @@ mod tests {
 
     #[test]
     fn a_conic_stood_off_its_twin_reads_the_centres_gap() {
-        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let z = Vec3::new(0.0, 0.0, 1.0);
         let x = Vec3::new(1.0, 0.0, 0.0);
-        let built = Curve3::ellipse(Point3::new(0.0, 0.0, 0.0), z, 2.0, 1.0, x, band).unwrap();
+        let built = Curve3::ellipse(
+            Point3::new(0.0, 0.0, 0.0),
+            z,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0),
+            x,
+        )
+        .unwrap();
         // Moved 1e-5 along the minor axis: the major vertices stand that
         // far off the built ellipse.
-        let moved = Curve3::ellipse(Point3::new(0.0, 1e-5, 0.0), z, 2.0, 1.0, x, band).unwrap();
+        let moved = Curve3::ellipse(
+            Point3::new(0.0, 1e-5, 0.0),
+            z,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0),
+            x,
+        )
+        .unwrap();
         let bound = printed_on(&spec(moved, (0.0, 6.0)), &built).unwrap();
         assert!(
             (0.99e-5..2e-5).contains(&bound),

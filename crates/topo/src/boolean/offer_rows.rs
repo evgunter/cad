@@ -384,10 +384,6 @@ cases! {
     circle_corner_folding_back: "Corner(Straight { full_circle: true })",
         -ARM * FRAC_1_SQRT_2, CORNER_SITE, Valued =>
         corner(Vec3::new(ARM, 0.0, 0.0), at_degrees(135.0, ARM), true);
-    torus_with_a_thin_tube: "Torus(Tube)", D, NORMAL_SITE, Valued =>
-        pierced_torus(1.0, D);
-    horn_torus_at_the_band: "Torus(Ring)", D, NORMAL_SITE, Valued =>
-        pierced_torus(1.0, 1.0 - D);
     // The pose's far reach a band past and short of the walls'
     // tangency. The section's coincidence names its lever and no
     // tolerance; the tolerance it withdrew decides the loop count. On
@@ -423,7 +419,7 @@ cases! {
     neighbours_bent_at_the_band: "Neighbours(Parallel)", D, GATE_SITE, Valued =>
         bent_neighbours(D);
     // A disc bent about a diameter: its one edge is a closed circle,
-    // whose chord is 0, so the angle reads over the circle's extent.
+    // whose chord is 0, so the angle reads over the pair's reach.
     neighbours_bent_across_a_circle: "Neighbours(Parallel)", D, GATE_SITE, Valued =>
         bent_disc(D);
     // A split top's half lifted off its plane by an offset in band,
@@ -476,10 +472,6 @@ const ARM: f64 = 1.2e-8;
 const CORNER_SITE: Door = Door::Site(
     "a corner's own readings are taken inside the vertex neighbourhood walk, where the arm \
      and the directions are set directly",
-);
-const NORMAL_SITE: Door = Door::Site(
-    "a pierced face's normal is read at the pierce door, on a face whose torus is set \
-     directly",
 );
 /// What the march's tube refusal says ([`geom_brep::SsiError::TubeStraddles`]).
 const TUBE_STRADDLES: &str = "the uniqueness tube's lower bound on the crossing angle";
@@ -1199,33 +1191,6 @@ fn corner(own: Vec3<f64>, next: Vec3<f64>, full_circle: bool) -> Result<(), Bool
         })
 }
 
-/// One face on a torus of radii `major`, `minor`, its normal read at
-/// the tube's outer equator.
-fn pierced_torus(major: f64, minor: f64) -> Result<(), BooleanError> {
-    let st = crate::fixtures::mvfs_state();
-    let mut body = st.body;
-    body.set_face_surface(
-        st.face,
-        crate::euler::FaceSurface::New {
-            surface: geom::Surface::Torus {
-                frame: geom::Frame::new(
-                    Point3::new(0.0, 0.0, 0.0),
-                    Vec3::new(0.0, 0.0, 1.0),
-                    Vec3::new(1.0, 0.0, 0.0),
-                ),
-                major_radius: major,
-                minor_radius: minor,
-            },
-            sense: true,
-        },
-    )
-    .unwrap();
-    let p = Point3::new(major + minor, 0.0, 0.0);
-    crate::face_normal::face_outward_normal_at(&body, st.face, p, band())
-        .map(|_| ())
-        .map_err(|refusal| BooleanError::of_pierced_normal(refusal, Operand::B, st.face))
-}
-
 /// **The germ mint's reading of the site `site` on the section of `c`
 /// and `s`**: the pair classified, carried through the march's lane,
 /// and the site's foot on it ([`geom_brep::CarriedSection::site`]).
@@ -1285,7 +1250,7 @@ fn circle_roots(t: f64) -> Result<(), BooleanError> {
     let circle = geom::Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     conic_roots(&circle, (0.0, 1.0), t.cos())
@@ -1309,8 +1274,8 @@ fn ellipse_roots(beyond: bool) -> Result<(), BooleanError> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major,
-        minor,
+        geom_core::Size::fixture(major),
+        geom_core::Size::fixture(minor),
     ));
     let half = D / (2.0 * minor);
     let (mid, x) = if beyond {
@@ -1321,28 +1286,29 @@ fn ellipse_roots(beyond: bool) -> Result<(), BooleanError> {
     conic_roots(&ellipse, (mid - 0.5, mid + 0.5), x)
 }
 
-/// `carrier` over `span` against the plane `x = x0`, as the conic root
-/// lane reads it.
+/// `carrier` over `span` against the plane `x = x0`, as the planar lane
+/// reads it: `cross`'s answer, its leading window read by the lane's map
+/// ([`super::super::reduce::plane_refused`]).
 fn conic_roots(carrier: &geom::Curve3<f64>, span: (f64, f64), x0: f64) -> Result<(), BooleanError> {
-    use geom_brep::curve_face::plane_crossing::{ConicPlaneMeet, PlaneCrossingLane};
-    match geom_brep::curve_face::plane_crossing::plane_crossing_lane(
-        carrier,
-        span.0,
-        span.1,
-        Point3::new(x0, 0.0, 0.0),
-        Vec3::new(1.0, 0.0, 0.0),
-        band(),
-    ) {
-        PlaneCrossingLane::Conic(ConicPlaneMeet::Roots(Err(fault))) => {
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::of_conic_root(fault, DeclarationRead::Moot),
-                diag: fault.diag(),
-            })
-        }
-        PlaneCrossingLane::Conic(_) => Ok(()),
-        lane @ (PlaneCrossingLane::Line | PlaneCrossingLane::Unlaned) => {
-            panic!("a conic takes the root lane, not {lane:?}")
-        }
+    let plane = geom::Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(x0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+        ),
+    };
+    let span = geom_brep::curve_pair::Span::new(carrier, span);
+    match geom_brep::curve_face::cross(&span, &plane, band()) {
+        Ok(_) => Ok(()),
+        Err(refused) => super::super::reduce::plane_refused::<f64>(
+            refused.leading().why,
+            |diag| BooleanError::Escalated {
+                decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
+                diag,
+            },
+            || panic!("a conic's plane window with no margin: {carrier:?}"),
+        )
+        .map(|_| ()),
     }
 }
 
@@ -1573,15 +1539,16 @@ fn planar_flank_membership_at(against: bool, rest: bool, arm: f64) -> Result<(),
 }
 
 /// A unit prism's top split on its diagonal, one half bent about it by
-/// an angle whose sine over the diagonal is `margin`: the operand's
-/// maximal-faces gate.
+/// an angle whose sine over the pair's reach is `margin`: the operand's
+/// maximal-faces gate, which reads the pair over the ball enclosing both
+/// halves, the top's, of radius half its diagonal.
 fn bent_neighbours(margin: f64) -> Result<(), BooleanError> {
     let body = super::tests::top_split_redescribed(|p0, along, diagonal| {
-        let theta = margin / diagonal;
+        let theta = margin / (diagonal / 2.0);
         let up = Vec3::new(0.0, 0.0, 1.0);
         plane_through(p0, along, up * theta.cos() + along.cross(up) * theta.sin())
     });
-    super::super::reduce::gate_maximal_faces(&body, Operand::A, band())
+    super::super::reduce::gate_maximal_faces(&body, Operand::A, band(), geom_core::Tol::witness())
 }
 
 /// A unit prism's top split on its diagonal, one half re-described on
@@ -1592,13 +1559,14 @@ fn lifted_neighbours(offset: f64) -> Result<(), BooleanError> {
         let up = Vec3::new(0.0, 0.0, 1.0);
         plane_through(p0 + up * offset, along, up)
     });
-    super::super::reduce::gate_maximal_faces(&body, Operand::A, band())
+    super::super::reduce::gate_maximal_faces(&body, Operand::A, band(), geom_core::Tol::witness())
 }
 
 /// A brick's top with a disc of radius ½ planted in it, the disc bent
-/// about its diameter along `x` by an angle whose sine over the
-/// circle's extent, its diameter, is `margin`: the operand's
-/// maximal-faces gate.
+/// about its diameter along `x` by an angle whose sine over the pair's
+/// reach is `margin`: the operand's maximal-faces gate, which reads the
+/// pair over the ball enclosing both faces, the 2 × 2 top's, of radius
+/// half its diagonal, √2.
 fn bent_disc(margin: f64) -> Result<(), BooleanError> {
     let tol = Tol::witness();
     let square = [(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)];
@@ -1612,7 +1580,7 @@ fn bent_disc(margin: f64) -> Result<(), BooleanError> {
     let disc = crate::test_support_fixtures::plant_disc_face(&mut body, first, center, 0.5, tol);
     let up = Vec3::new(0.0, 0.0, 1.0);
     let along = Vec3::new(1.0, 0.0, 0.0);
-    let theta = margin.asin();
+    let theta = (margin / std::f64::consts::SQRT_2).asin();
     // Lifts RechartStrandsDescriptions: the bent disc is the gate's input; its circle is not the row.
     body.set_face_surface_unvouched_for_tests(
         disc.face,
@@ -1626,7 +1594,7 @@ fn bent_disc(margin: f64) -> Result<(), BooleanError> {
         },
     )
     .unwrap();
-    super::super::reduce::gate_maximal_faces(&body, Operand::A, band())
+    super::super::reduce::gate_maximal_faces(&body, Operand::A, band(), geom_core::Tol::witness())
 }
 
 /// The public op `k` (0 union, 1 subtract, else intersect) of `a` and
@@ -2124,25 +2092,12 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
             .into_iter()
             .map(|verdict| BooleanError::CurvedSectorSideUnsupported { verdict })
             .collect(),
-        BooleanErrorKind::DegenerateTorus => [
-            geom_brep::TorusConvention::Tube,
-            geom_brep::TorusConvention::Ring,
-        ]
-        .into_iter()
-        .flat_map(|convention| {
-                refused().map(|verdict| BooleanError::DegenerateTorus {
-                    operand,
-                    face,
-                    convention,
-                    verdict,
-                })
-            })
-            .collect(),
         // Quote no margin: a frontier, a declaration refused, a kernel
         // invariant, or a range fault.
         BooleanErrorKind::Band
         | BooleanErrorKind::CurvedBooleanUnsupported
         | BooleanErrorKind::CurvedPierceUnsupported
+        | BooleanErrorKind::CrossingNotStored
         | BooleanErrorKind::JunctionEndUnread
         | BooleanErrorKind::CrossingAtConeApex
         | BooleanErrorKind::NormalAtConeApex
@@ -2486,27 +2441,51 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         1,
     ),
     (
-        "carrier_ladder_rows.rs",
-        "a_torus_off_its_ring_ends_in_its_halfs_lever_at_the_boolean",
-        "BooleanDecision::Torus",
+        "factored_crossing.rs",
+        "factored_crossing",
+        "BooleanDecision::Coincidence",
+        1,
+    ),
+    (
+        "factored_crossing.rs",
+        "factored_crossing",
+        "Coincide::EdgeOnCurvedFace",
+        2,
+    ),
+    (
+        "factored_crossing.rs",
+        "lying_in_bisector",
+        "BooleanDecision::Coincidence",
+        1,
+    ),
+    (
+        "factored_crossing.rs",
+        "lying_in_bisector",
+        "Coincide::EdgeOnCurvedFace",
+        2,
+    ),
+    (
+        "factored_crossing.rs",
+        "lying_in_bisector",
+        "Coincide::VertexOnCurvedFace",
+        1,
+    ),
+    (
+        "factored_crossing.rs",
+        "passes",
+        "BooleanDecision::Coincidence",
+        1,
+    ),
+    (
+        "factored_crossing.rs",
+        "passes",
+        "Coincide::EdgeOnCurvedFace",
         1,
     ),
     (
         "factored_crossing.rs",
         "plane_reads",
         "BooleanDecision::VertexOnVertex",
-        1,
-    ),
-    (
-        "factored_crossing.rs",
-        "plane_reads",
-        "BooleanDecision::of_conic_root",
-        1,
-    ),
-    (
-        "factored_crossing.rs",
-        "plane_reads",
-        "Coincide::EdgeOnCurvedFace",
         1,
     ),
     (
@@ -2590,12 +2569,10 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ("join.rs", "rotational_sense", "SelfCheck::ArcFacing", 1),
     ("join.rs", "section", "BooleanDecision::Coincidence", 1),
     ("join.rs", "section", "Coincide::Section", 1),
-    ("join.rs", "section_refusal", "BooleanDecision::Torus", 1),
     ("join.rs", "segment_arm", "Coincide::Section", 1),
     ("join.rs", "stands_on", "Coincide::Sectors", 1),
     ("mod.rs", "coincidence", "BooleanDecision::Coincidence", 1),
     ("mod.rs", "unglued_corner", "Coincide::CornerBound", 1),
-    ("mod.rs", "torus_refusal_at", "BooleanDecision::Torus", 1),
     ("mod.rs", "rim_unread", "Coincide::Rim", 1),
     (
         "mod.rs",
@@ -2622,7 +2599,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "BooleanDecision::LineSpanPrecision",
         1,
     ),
-    ("mod.rs", "decision_words", "Coincide::EdgeOnCurvedFace", 1),
+    ("mod.rs", "decision_words", "Coincide::EdgeOnCurvedFace", 2),
     ("mod.rs", "decision_words", "Coincide::EdgeOnPlane", 2),
     (
         "mod.rs",
@@ -2650,6 +2627,12 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     (
         "mod.rs",
         "locus_through_both_faces",
+        "Coincide::TangentLocus",
+        1,
+    ),
+    (
+        "mod.rs",
+        "coaxial_circle_typed",
         "Coincide::TangentLocus",
         1,
     ),
@@ -2734,6 +2717,18 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         1,
     ),
     ("ops.rs", "piece_reads", "BooleanDecision::Containment", 1),
+    (
+        "planar_lane_rows.rs",
+        "two_roots_within_the_band_of_each_other_on_the_face_refuse",
+        "BooleanDecision::of_plane_coincidence",
+        1,
+    ),
+    (
+        "face_reading_rows.rs",
+        "a_spline_crossing_within_its_reach_of_the_trim_refuses",
+        "BooleanDecision::Containment",
+        1,
+    ),
     ("recl.rs", "recl_edges", "Coincide::EdgeOnEdge", 2),
     ("recl.rs", "recl_sectors", "Coincide::TangentSide", 1),
     (
@@ -2852,6 +2847,13 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         1,
     ),
     ("reduce.rs", "lying_on", "BooleanDecision::CurveMeeting", 1),
+    ("reduce.rs", "plane_refusal", "BooleanDecision::Crossing", 2),
+    (
+        "reduce.rs",
+        "sweep_direction",
+        "BooleanDecision::of_plane_coincidence",
+        1,
+    ),
     (
         "reduce.rs",
         "twin_edge",
@@ -2867,7 +2869,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     (
         "reduce.rs",
         "sweep_direction",
-        "BooleanDecision::of_conic_root",
+        "BooleanDecision::Crossing",
         1,
     ),
     ("reduce.rs", "sweep_direction", "Coincide::EdgeOnPlane", 1),
@@ -2900,19 +2902,14 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ),
     (
         "reduce.rs",
-        "wall_crossing",
+        "span_verdict",
         "BooleanDecision::ArcConeRoots",
         1,
     ),
+    ("reduce.rs", "span_verdict", "BooleanDecision::ConeRoots", 1),
     (
         "reduce.rs",
-        "wall_crossing",
-        "BooleanDecision::ConeRoots",
-        1,
-    ),
-    (
-        "reduce.rs",
-        "spline_plane_crossings",
+        "crossing_unstored",
         "BooleanDecision::Crossing",
         1,
     ),
@@ -3009,9 +3006,9 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "slit.rs",
         "conic_or_line_on",
         "Coincide::EdgeOnCurvedFace",
-        2,
+        1,
     ),
-    ("slit.rs", "conic_or_line_on", "Coincide::EdgeOnPlane", 3),
+    ("slit.rs", "conic_or_line_on", "Coincide::EdgeOnPlane", 2),
     ("slit.rs", "coplanar_wall_inside", "Coincide::Sectors", 1),
     (
         "slit.rs",
@@ -3035,12 +3032,6 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "standing_rows.rs",
         "each_class_and_each_delegate_reads_as_its_doc_states",
         "Coincide::Sectors",
-        1,
-    ),
-    (
-        "torus_frame_rows.rs",
-        "a_torus_off_its_ring_is_refused_as_the_pierce_refuses_it",
-        "BooleanDecision::Torus",
         1,
     ),
     (

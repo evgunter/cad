@@ -315,6 +315,16 @@ fn fold_replace_face_error<T: Real>(
             edge,
             distance: end(distance, Supremum),
         },
+        // Past the range at the bracket's supremum, as the collapse reads.
+        R::MovedCircleBeyondRange {
+            edge,
+            distance,
+            refusal,
+        } => R::MovedCircleBeyondRange {
+            edge,
+            distance: end(distance, Supremum),
+            refusal,
+        },
         R::NeighborPairUnroutable {
             edge,
             kind,
@@ -342,6 +352,7 @@ fn fold_replace_face_error<T: Real>(
             edge,
             error: fold_iso_row_error(error, end),
         },
+        R::VertexBeyondRange { vertex } => R::VertexBeyondRange { vertex },
         // A disagreement as large as the bracket admits.
         R::VertexDisagreement { vertex, gap } => R::VertexDisagreement {
             vertex,
@@ -414,7 +425,6 @@ fn fold_replace_face_error<T: Real>(
         },
         R::TogetherAxialEdge { edge, what } => R::TogetherAxialEdge { edge, what },
         R::TogetherConicArc { edge, conic } => R::TogetherConicArc { edge, conic },
-        R::DegenerateTorus { edge, refusal } => R::DegenerateTorus { edge, refusal },
         R::Escalated { source } => R::Escalated { source },
         R::Op { edge, error } => R::Op { edge, error },
         R::Join { refusal } => R::Join { refusal },

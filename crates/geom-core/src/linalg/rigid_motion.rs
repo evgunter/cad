@@ -1354,6 +1354,10 @@ impl<T: Real> RigidMotion<T> {
 /// The columns `[u, v, w]` of [`RigidMotion::squared_about`] of `w`
 /// squared, at any scalar: the plain squaring, the one formula both of
 /// the centered form's evaluations run ([`Real::square_frame`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the plain squaring [`RigidMotion::squared`] falls back to, which the centered form evaluates at a point and over the box"
+)]
 pub(crate) fn squared_columns<T: Real>(w: [T; 3], u: [T; 3]) -> [[T; 3]; 3] {
     let w = UnitVec3::squared(Vec3::new(w[0], w[1], w[2]));
     let frame = RigidMotion::squared_about(Point3::origin(), w, Vec3::new(u[0], u[1], u[2]));

@@ -271,7 +271,10 @@ pub enum ReplaceFaceError<T: Real> {
     /// The analytic offset mint refused: the radius floor, the torus
     /// ring convention, non-closure, or an escalation.
     ///
-    /// Standing ([`Self::refusal`]): a payload that mixes classes: aborts until it is split.
+    /// Standing ([`Self::refusal`]): a radius past the range
+    /// (`OffsetError::RadiusBeyondRange`, unbounded or no number) is a
+    /// limit (DESIGN `[sizes]` Q6); otherwise a payload that mixes
+    /// classes: aborts until it is split.
     Offset {
         /// The face whose surface refused.
         face: FaceKey,
@@ -481,6 +484,21 @@ pub enum ReplaceFaceError<T: Real> {
         /// The distance the face was moved by, in meters.
         distance: T,
     },
+    /// **A circle beside the face grows past the representation under
+    /// the move**: the edge's moved radius is decided positive and is no
+    /// size ([`geom_core::Size`]'s mint), the sum past what the
+    /// representation carries.
+    ///
+    /// Standing ([`Self::refusal`]): a limit, row 1(b), ending on its
+    /// own lever, the distance.
+    MovedCircleBeyondRange {
+        /// The edge whose circle is past the range.
+        edge: EdgeKey,
+        /// The distance the face was moved by, in meters.
+        distance: T,
+        /// The mint's refusal.
+        refusal: geom_core::SizeRefusal,
+    },
     /// The fitted chart's boundary-row extraction refused: an interior
     /// iso parameter, an escalated coincidence, or a row the spline
     /// layer would not build.
@@ -504,6 +522,18 @@ pub enum ReplaceFaceError<T: Real> {
         /// meters.
         gap: T,
     },
+    /// **A moved corner lies past what the representation carries**:
+    /// its solved points are finite, and the distance between two of them
+    /// is not (`offset_vertex_agreement` reads a gap past the range), so
+    /// whether they are one point is no question the band can answer. A
+    /// gap of no number from a point of no number still escalates.
+    ///
+    /// Standing ([`Self::refusal`]): a limit (DESIGN `[sizes]` Q6: an
+    /// over-range offset), beside `MovedCircleBeyondRange`.
+    VertexBeyondRange {
+        /// The vertex whose solved points are past the range apart.
+        vertex: VertexKey,
+    },
     /// **An edge between the moved surface and a held one has no
     /// section this door can state**: the C5 arm or the spline-wall
     /// march refused, the section has no branch near the edge, or it
@@ -511,7 +541,10 @@ pub enum ReplaceFaceError<T: Real> {
     /// surface is not carried onto itself by the move, so nothing else
     /// stands in for it.
     ///
-    /// Standing ([`Self::refusal`]): a payload that mixes classes: aborts until it is split.
+    /// Standing ([`Self::refusal`]): a closed-form section's size refusal
+    /// (`SectionError::Size`) takes its own standing, a limit past the
+    /// range (DESIGN `[sizes]` Q6) and an abort at zero or below;
+    /// otherwise a payload that mixes classes: aborts until it is split.
     EdgeSection {
         /// The edge whose section was refused.
         edge: EdgeKey,
@@ -804,21 +837,6 @@ pub enum ReplaceFaceError<T: Real> {
         /// The conic.
         conic: geom_brep::OpenConic,
     },
-    /// A torus the edge's section reads is not shown inside its ring
-    /// convention `R > r > 0` (D3), in band or decided: the section arm
-    /// refuses the shape before it reads any pose, in the half's own
-    /// words. The door does not validate the body it is handed, so the
-    /// neighbour's torus is whatever the body carries.
-    ///
-    /// Standing: as the convention states it
-    /// ([`geom_brep::TorusRefusal::standing`]): ranked by its margin in
-    /// band, an abort where decided outside the convention.
-    DegenerateTorus {
-        /// The edge whose section read the torus.
-        edge: EdgeKey,
-        /// The half that refused, and how.
-        refusal: geom_brep::TorusRefusal,
-    },
     /// A margined predicate escalated: the margin landed in the
     /// ambiguity band or was poisoned (escalate-never-guess, D4 ¶3). No
     /// offset door takes a declaration, so its ending offers the
@@ -867,6 +885,16 @@ pub enum ReplaceFaceError<T: Real> {
 }
 
 impl<T: Real> ReplaceFaceError<T> {
+    /// [`Self::refusal`], for a row outside this crate that pins a refusal's standing.
+    #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
+    #[doc(hidden)]
+    #[allow(clippy::missing_errors_doc)] // as `refusal`
+    pub fn standing_for_tests(
+        &self,
+    ) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        self.refusal()
+    }
+
     /// **This refusal's standing** ([`geom_brep::ladder::Refusal`]), each
     /// variant's `[failure.taxonomy]` row as its doc states it:
     /// [`Escalated`](Self::Escalated), row 1(b), is kept by its margin and
@@ -876,7 +904,11 @@ impl<T: Real> ReplaceFaceError<T> {
     /// `*Unroutable`), are limits; an invalid input (1(a)), a kernel or
     /// stored-data fault (4) and a payload that mixes classes (`Offset`,
     /// `Fit`, `IsoRow`, the sections, `Op`,
-    /// `Join`) abort until split. Exhaustive with no catch-all arm, so an
+    /// `Join`) abort until split, but for an over-range offset (DESIGN
+    /// `[sizes]` Q6): a corner past the range
+    /// ([`VertexBeyondRange`](Self::VertexBeyondRange)), an offset radius
+    /// past it, and a section's size refusal, which takes its own
+    /// standing. Exhaustive with no catch-all arm, so an
     /// added variant states its standing here before it compiles.
     ///
     /// # Errors
@@ -887,7 +919,6 @@ impl<T: Real> ReplaceFaceError<T> {
         match self {
             Self::Escalated { source } => Ok(geom_brep::ladder::Refusal::Margin(*source)),
             Self::EdgeUncovered { source, .. } => source.refusal(),
-            Self::DegenerateTorus { refusal, .. } => refusal.refusal(),
             Self::ReanchorInconclusive { .. } => Ok(geom_brep::ladder::Refusal::Unsettled),
             Self::ApproxLaneUnsupported { .. }
             | Self::NeighborPairUnroutable { .. }
@@ -895,8 +926,30 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::FittedBoundaryUnsupported { .. }
             | Self::CarrierLaneUnsupported { .. }
             | Self::MovedCircleCollapses { .. }
+            | Self::MovedCircleBeyondRange { .. }
+            | Self::VertexBeyondRange { .. }
             | Self::NurbsLaneUnsupported { .. }
             | Self::TogetherAxialUnsupported { .. } => Ok(geom_brep::ladder::Refusal::Limit),
+            // An over-range offset is a limit (DESIGN `[sizes]` Q6): the
+            // offset's radius past the range, and a section's size past
+            // it, take the inner refusal's own standing. Every other
+            // offset and section refusal mixes classes and aborts below.
+            Self::Offset {
+                error:
+                    geom_brep::OffsetError::RadiusBeyondRange {
+                        refusal:
+                            geom_core::SizeRefusal::Unbounded { .. } | geom_core::SizeRefusal::NaN,
+                        ..
+                    },
+                ..
+            } => Ok(geom_core::ladder::Refusal::Limit),
+            Self::EdgeSection {
+                verdict:
+                    crate::offset_derive::SectionVerdict::Closed(
+                        refused @ geom_brep::SectionError::Size { .. },
+                    ),
+                ..
+            } => refused.refusal(),
             Self::Band { .. }
             | Self::StaleFace { .. }
             | Self::SharedSurfaceKey { .. }
@@ -1067,9 +1120,20 @@ impl<T: Real> ReplaceFaceError<T> {
                  moves {distance:?} m, so the moved edge has no circle to be. Recourse: use a \
                  smaller offset"
             ),
+            Self::MovedCircleBeyondRange { refusal, .. } => write!(
+                f,
+                "a circular edge beside the face grows past what a length can hold under the \
+                 move (its radius's {refusal}), so the moved edge has no circle to be. \
+                 Recourse: use a smaller offset"
+            ),
             Self::CarrierLaneUnsupported { what, .. } => write!(
                 f,
                 "an edge beside the face cannot follow the offset: {what}. {NOT_YET_ENDING}"
+            ),
+            Self::VertexBeyondRange { .. } => f.write_str(
+                "a corner of the face moves past what a coordinate can hold: its solved points \
+                 are past the range apart, so the corner has no one place to go. Recourse: use a \
+                 smaller offset",
             ),
             Self::VertexDisagreement { gap, .. } => write!(
                 f,
@@ -1155,7 +1219,6 @@ impl<T: Real> ReplaceFaceError<T> {
                  uniqueness tube certify that arc there. {NOT_YET_ENDING}",
                 conic.named()
             ),
-            Self::DegenerateTorus { refusal, .. } => write!(f, "{}", read_at(refusal, at)),
             Self::Escalated { source } => write!(
                 f,
                 "{}",
@@ -1249,33 +1312,36 @@ pub(crate) fn error_count(n: usize) -> String {
 /// ruling/nappe on the kinds whose chart normal varies with position.
 type Transported<T> = Option<(Curve3<T>, Option<Vec3<T>>)>;
 
-/// **A moved circle's radius, decided before it is stored**
-/// (`offset_moved_radius`, the size itself in metres): the size where it
-/// is a definitely positive length the constructors store,
-/// [`Unmoved::Collapses`] where it is decided not positive, and the
-/// escalation in band or on poison. A size the constructors would not
-/// store bounded is poison here ([`geom::conic_size_read`]): it can
-/// decide positive and is no length.
+/// **A moved circle's radius, decided before it is minted**
+/// (`offset_moved_radius`, the size itself in metres): the pose question
+/// first, [`Unmoved::Collapses`] where the sum is decided not positive
+/// and the escalation in band or on poison; then the size's own mint
+/// ([`geom_core::Size::new`]), whose one refusal past a positive verdict
+/// is a sum past what the representation carries ([`Unmoved::Beyond`]).
 ///
 /// The surface's floor (`offset_radius_floor`) decides the moved
 /// surface's radius. A circle's is the stored circle's own radius
 /// moved, a different sum, so it is decided as the sum it is.
-pub(crate) fn moved_radius<T: Decide>(size: T, band: Band) -> Result<T, Unmoved> {
-    match decide(MOVED_RADIUS, Margin::of(geom::conic_size_read(size)), band)? {
-        Sign::Positive => Ok(size),
+pub(crate) fn moved_radius<T: Decide>(size: T, band: Band) -> Result<geom_core::Size<T>, Unmoved> {
+    match decide(MOVED_RADIUS, Margin::of(size), band)? {
+        Sign::Positive => geom_core::Size::new(size).map_err(Unmoved::Beyond),
         Sign::Zero | Sign::Negative => Err(Unmoved::Collapses),
     }
 }
 
 /// **Why a curve on the moved face has no image here**, where the lane
 /// that carries it exists: its moved circle collapses (decided not
-/// positive at this distance), or a row it reads escalated.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// positive at this distance) or runs past the representation, or a row
+/// it reads escalated.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Unmoved {
     /// A row escalated, in band or on poison.
     Escalated(Indeterminate),
     /// The moved circle's radius is decided not positive.
     Collapses,
+    /// The moved circle's radius, decided positive, is no size: past what
+    /// the representation carries.
+    Beyond(geom_core::SizeRefusal),
 }
 
 impl From<Indeterminate> for Unmoved {
@@ -1290,6 +1356,11 @@ impl Unmoved {
         match self {
             Self::Escalated(source) => ReplaceFaceError::Escalated { source },
             Self::Collapses => ReplaceFaceError::MovedCircleCollapses { edge, distance },
+            Self::Beyond(refusal) => ReplaceFaceError::MovedCircleBeyondRange {
+                edge,
+                distance,
+                refusal,
+            },
         }
     }
 }
@@ -1354,7 +1425,7 @@ fn transport_curve<T: Decide>(
                     origin: apex,
                     dir: axis,
                 },
-                *half_angle,
+                half_angle.get(),
                 d,
             );
             let (sin_a, cos_a) = half_angle.sin_cos();
@@ -1403,10 +1474,11 @@ fn transport_curve<T: Decide>(
         }
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
         } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
             match curve {
                 Curve3::Circle(conic_k) => {
@@ -1437,8 +1509,8 @@ fn transport_curve<T: Decide>(
                         // own rounding (`moved_radius_rows`'s near-axis
                         // parallel reads the difference).
                         let h = (c - center).dot(axis);
-                        let cos_v = (radius - *major_radius) / *minor_radius;
-                        let sin_v = h / *minor_radius;
+                        let cos_v = (radius - major_radius) / minor_radius;
+                        let sin_v = h / minor_radius;
                         let moved = moved_radius(radius + d * cos_v, band)?;
                         Some((
                             Curve3::Circle(geom::Circle::new(
@@ -1450,7 +1522,7 @@ fn transport_curve<T: Decide>(
                     } else {
                         // A meridian (tube) circle: the tube centre is
                         // fixed and the radius moves with the minor.
-                        let moved = moved_radius(*minor_radius + d, band)?;
+                        let moved = moved_radius(minor_radius + d, band)?;
                         Some((
                             Curve3::Circle(geom::Circle::new(*carrier_frame_39, moved)),
                             None,
@@ -1501,13 +1573,11 @@ pub(crate) fn translate_curve<T: Real>(curve: &Curve3<T>, delta: Vec3<T>) -> Cur
         Curve3::Ellipse(e) => Curve3::Ellipse(e.translated(delta)),
         Curve3::Spiric {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             offset,
         } => Curve3::Spiric {
             frame: carrier_frame.with_origin(carrier_frame.origin() + delta),
-            major_radius: *major_radius,
-            minor_radius: *minor_radius,
+            ring: *ring,
             offset: *offset,
         },
         // A translation is affine: the net's image, knots and weights
@@ -1528,7 +1598,7 @@ fn homothety<T: Real>(
     curve: &Curve3<T>,
     c: Point3<T>,
     k: T,
-    moved: Option<T>,
+    moved: Option<geom_core::Size<T>>,
 ) -> Option<Curve3<T>> {
     let map = |p: Point3<T>| c + (p - c) * k;
     Some(match curve {
@@ -2523,7 +2593,7 @@ fn apex_shift<T: Real>(old: &Surface<T>, d: T) -> T {
                     origin: apex,
                     dir: axis,
                 },
-                *half_angle,
+                half_angle.get(),
                 d,
             )
             .shift()
@@ -3065,12 +3135,8 @@ fn plan_edge<'s, T: Decide>(
                 geom_brep::SectionError::Escalated(source) => {
                     ReplaceFaceError::Escalated { source }
                 }
-                geom_brep::SectionError::DegenerateTorus(refusal) => {
-                    ReplaceFaceError::DegenerateTorus { edge, refusal }
-                }
-                // `route_pose` returns only an escalation, a torus off
-                // its ring convention, or a dispatch naming the wrong
-                // arm or seat — this
+                // `route_pose` returns only an escalation or a
+                // dispatch naming the wrong arm or seat — this
                 // kernel's own bug, not the body's (its `# Errors`);
                 // every other variant is answered inside it and
                 // never returned.
@@ -3082,6 +3148,7 @@ fn plan_edge<'s, T: Decide>(
                 | geom_brep::SectionError::CoincidentSurfaces
                 | geom_brep::SectionError::RoutesToGeneralRung { .. }
                 | geom_brep::SectionError::Carrier(_)
+        | geom_brep::SectionError::Size { .. }
                 | geom_brep::SectionError::Pinched { .. }
                 | geom_brep::SectionError::Unordered { .. }
                 | geom_brep::SectionError::NoMarch { .. }
@@ -3356,7 +3423,7 @@ fn plan_between_moved<'w, 's, T: Decide>(
     let old = curve.carrier();
     let description = curve.description().clone();
     untilted(edge, &description)?;
-    if let Some((carrier, delta)) = carried_alike(old, (t0, t1), (a, b), band, tol)? {
+    if let Some((carrier, delta)) = carried_alike(edge, old, (t0, t1), (a, b), band, tol)? {
         // Both charts move, so an image in either has slid within it and
         // is derived afresh from the moved carrier; a declaration rides
         // the edge's own rigid shift.
@@ -3447,6 +3514,7 @@ fn plan_between_moved<'w, 's, T: Decide>(
 /// translation and a homothety, or two homotheties, that agree at two
 /// distinct points are one map; and three points fix a circle.
 fn carried_alike<T: Decide>(
+    edge: EdgeKey,
     old: &Curve3<T>,
     (t0, t1): (T, T),
     (a, b): (&MovedChart<'_, T>, &MovedChart<'_, T>),
@@ -3463,12 +3531,20 @@ fn carried_alike<T: Decide>(
     }
     let mid = old.mid_point(t0, t1);
     let transport = |c: &MovedChart<'_, T>| {
-        // A side whose circle collapses has no image, as a side with
-        // no lane has none.
+        // A side whose circle collapses has no image, as a side with no
+        // lane has none: the section reads the collapse. A side whose
+        // circle grows past the range refuses, a limit (DESIGN `[sizes]`
+        // Q6), where the climb reaches it: a collapse read on the other
+        // side answers first, and the edge goes to the moved surfaces'
+        // section, which reads the same circle: its pose, or the closed
+        // form's mint, refuses it there (an overflowing circle's mint is
+        // `SectionError::Size`, a limit).
         match transport_curve(&c.old_surface, c.nappe, c.d, old, mid, band) {
             Ok(image) => Ok(image),
             Err(Unmoved::Collapses) => Ok(None),
-            Err(Unmoved::Escalated(source)) => Err(ReplaceFaceError::Escalated { source }),
+            Err(refused @ (Unmoved::Beyond(_) | Unmoved::Escalated(_))) => {
+                Err(refused.refused(edge, c.d))
+            }
         }
     };
     // A side with no image is no witness, whatever the other side read
@@ -3569,9 +3645,6 @@ fn derive_edge<'w, 's, T: Decide>(
         geom_brep::SectionError::Escalated(source) => {
             ReplaceFaceError::Escalated { source }
         }
-        geom_brep::SectionError::DegenerateTorus(refusal) => {
-            ReplaceFaceError::DegenerateTorus { edge, refusal }
-        }
         // As at `neighbour_section`: every other variant is answered
         // inside `route_pose` and never returned.
         other @ (geom_brep::SectionError::WrongLane { .. }
@@ -3582,6 +3655,7 @@ fn derive_edge<'w, 's, T: Decide>(
         | geom_brep::SectionError::CoincidentSurfaces
         | geom_brep::SectionError::RoutesToGeneralRung { .. }
         | geom_brep::SectionError::Carrier(_)
+        | geom_brep::SectionError::Size { .. }
         | geom_brep::SectionError::Pinched { .. }
                 | geom_brep::SectionError::Unordered { .. }
                 | geom_brep::SectionError::NoMarch { .. }
@@ -4109,7 +4183,9 @@ fn plan_reanchors<T: Decide>(
                             None,
                         ),
                     };
-                    let gap = carrier.eval(t_new).distance(point);
+                    let on = carrier.eval(t_new);
+                    corner_beyond_range(vertex, [(on, point)])?;
+                    let gap = on.distance(point);
                     if !gap_within_eps(gap, tol, band)? {
                         let Some(end) = clamped_at else {
                             return Err(ReplaceFaceError::VertexDisagreement { vertex, gap });
@@ -4401,6 +4477,25 @@ fn gaps_apart<T: Decide>(
     .into_reading()
 }
 
+/// **Whether a corner's points are past the range apart**
+/// ([`ReplaceFaceError::VertexBeyondRange`]): two points whose every
+/// coordinate is finite and whose distance is not. A point with a
+/// coordinate of no number is poison, which the gap's decision reads as
+/// no sign and escalates.
+fn corner_beyond_range<T: Real>(
+    vertex: VertexKey,
+    pairs: impl IntoIterator<Item = (Point3<T>, Point3<T>)>,
+) -> Result<(), ReplaceFaceError<T>> {
+    let finite = |p: Point3<T>| p.x.is_bounded() && p.y.is_bounded() && p.z.is_bounded();
+    match pairs
+        .into_iter()
+        .any(|(a, b)| finite(a) && finite(b) && !a.distance(b).is_bounded())
+    {
+        true => Err(ReplaceFaceError::VertexBeyondRange { vertex }),
+        false => Ok(()),
+    }
+}
+
 /// **Whether one corner's solved points are one point**: every pair
 /// within ε ([`gaps_apart`]). `Some` of a pair's gap where one is past
 /// ε, `None` where every pair is within it.
@@ -4431,7 +4526,7 @@ fn gap_within_eps_margin<T: Decide>(gap: T, tol: Tol) -> Margin<T> {
 
 /// The run's ε at `T`, the file's one read of it on the chain.
 fn eps_of<T: Decide>(tol: Tol) -> T {
-    T::from_f64(tol.eps())
+    geom_core::BandWidth::of_eps(tol).at::<T>()
 }
 
 /// The parameter of `point`'s foot on the spline `carrier`, nearest
@@ -4799,6 +4894,13 @@ fn solve_corners<T: Decide>(
             }
             points
         };
+        corner_beyond_range(
+            vertex,
+            points
+                .iter()
+                .enumerate()
+                .flat_map(|(i, a)| points[i + 1..].iter().map(move |b| (*a, *b))),
+        )?;
         if let Some(gap) = corner_apart(&points, tol, band)
             .map_err(|source| ReplaceFaceError::Escalated { source })?
         {
@@ -4981,6 +5083,9 @@ fn read_ends<T: Decide>(
     // Both ends on the carrier: either end past ε the disagreement
     // ([`gaps_apart`]).
     let ends = [(plan.start, p_start, t0), (plan.end, p_end, t1)];
+    for (vertex, point, t) in ends {
+        corner_beyond_range(vertex, [(carrier.eval(t), point)])?;
+    }
     let gaps = ends.map(|(_, point, t)| carrier.eval(t).distance(point));
     if let Some((at, gap)) =
         gaps_apart(&gaps, tol, band).map_err(|source| ReplaceFaceError::Escalated { source })?
@@ -5251,8 +5356,8 @@ mod pose_reach_rows {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(u, 0.0, 0.0),
                 ),
-                major,
-                minor,
+                geom_core::Size::fixture(major),
+                geom_core::Size::fixture(minor),
             ));
             let span = 2.0;
             let reach = Reach::of_span(&e, (0.0, span))
@@ -5289,7 +5394,7 @@ mod pose_reach_rows {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let edge = Curve3::line(
             Point3::new(2.0, -2.0, 0.0),
@@ -5343,8 +5448,7 @@ mod pose_reach_rows {
     fn a_general_cylinder_torus_pose_is_served() {
         let torus = Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 1.0,
-            minor_radius: 0.25,
+            ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
         };
         let rod = |axis: Vec3<f64>| Surface::Cylinder {
             frame: geom::Frame::new(
@@ -5407,12 +5511,11 @@ mod pose_reach_rows {
     fn a_cone_torus_neighbour_is_served_and_derived_coaxial_alone() {
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let torus = |x: f64| Surface::Torus {
             frame: geom::Frame::new(Point3::new(x, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
         };
         // On the coaxial pose's outer crossing circle, `λ = 2√2 + 1` from
         // the apex: radius and height `λ/√2`.
@@ -5460,7 +5563,7 @@ mod pose_reach_rows {
         let theta: f64 = 0.5 * band().zero() / 1.5;
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: 0.5,
+            half_angle: geom::HalfAngle::fixture(0.5),
         };
         let cylinder = |origin, axis| Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, Vec3::unit_y()),
@@ -5512,7 +5615,7 @@ mod pose_reach_rows {
         let lever = (Point3::new(1.0, 0.0, 1.1_f64) - Point3::origin()).norm();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: 0.5,
+            half_angle: geom::HalfAngle::fixture(0.5),
         };
         for (k, serves) in [(0.8, true), (1.3, false)] {
             let theta: f64 = k * band().zero() / lever;
@@ -5887,7 +5990,7 @@ mod pair_over_its_span_rows {
         let alpha = (1.0_f64 / 64.0).asin();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let plane = Surface::Plane {
             frame: geom::Frame::new(
@@ -5967,7 +6070,7 @@ mod pair_over_its_span_rows {
         let alpha = core::f64::consts::PI / 12.0;
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let lean = (-1.0_f64 / 512.0).acos() - alpha;
         let n = Vec3::new(lean.sin(), 0.0, lean.cos());
@@ -6315,6 +6418,7 @@ mod from_computed_rows {
 /// a lane not built (row 2) is a limit, and an invalid input (row 1(a))
 /// aborts.
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod refusal_rows {
     use geom_brep::ladder::{Aborts, Refusal};
 
@@ -6329,6 +6433,107 @@ mod refusal_rows {
         };
         assert_eq!(unbuilt.refusal(), Ok(Refusal::Limit));
         assert_eq!(ReplaceFaceError::<f64>::EmptyGroup.refusal(), Err(Aborts));
+    }
+
+    /// **A corner past the range is two finite points whose distance is
+    /// not** (`corner_beyond_range`): points at the top of the range a
+    /// half-range apart in each coordinate are past it; a point of no
+    /// number is poison, which the gap's decision escalates, and is not
+    /// told as past the range; two near points are not. Red with the
+    /// finiteness test dropped.
+    #[test]
+    fn a_corner_past_the_range_is_finite_points_an_overflow_apart() {
+        use crate::entity::VertexKey;
+        use geom_core::Point3;
+        let v = VertexKey::default();
+        let (top, low) = (
+            Point3::new(1.7e308, 1.7e308, 0.0),
+            Point3::new(-1e308, -1e308, 0.0),
+        );
+        assert!(matches!(
+            super::corner_beyond_range(v, [(top, low)]),
+            Err(ReplaceFaceError::VertexBeyondRange { .. })
+        ));
+        let poison = Point3::new(f64::NAN, 0.0, 0.0);
+        let unbounded = Point3::new(f64::INFINITY, 0.0, 0.0);
+        for (what, pair) in [
+            ("a point of no number", (poison, top)),
+            ("an infinite point", (unbounded, top)),
+            (
+                "two near points",
+                (Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 1e-9, 0.0)),
+            ),
+        ] {
+            assert!(super::corner_beyond_range(v, [pair]).is_ok(), "{what}");
+        }
+    }
+
+    /// **An over-range offset is a limit** (DESIGN `[sizes]` Q6): a
+    /// corner past the range, an offset radius past it, and a section's
+    /// size past it are limits, a section's zero size aborts as its own
+    /// standing does, and every other offset or section refusal still
+    /// aborts. Red with either delegated arm dropped.
+    #[test]
+    fn an_over_range_offset_is_a_limit() {
+        use crate::entity::{EdgeKey, VertexKey};
+        use crate::offset_derive::SectionVerdict;
+        use geom::SurfaceKind;
+        let past = || geom_core::Size::new(f64::INFINITY).unwrap_err();
+        let zero = || geom_core::Size::new(0.0_f64).unwrap_err();
+        let offset = |error| ReplaceFaceError::<f64>::Offset {
+            face: FaceKey::default(),
+            error,
+        };
+        let section = |verdict| ReplaceFaceError::<f64>::EdgeSection {
+            edge: EdgeKey::default(),
+            kind: SurfaceKind::Sphere,
+            other_kind: SurfaceKind::Plane,
+            verdict,
+        };
+        let size = |refusal| {
+            section(SectionVerdict::Closed(geom_brep::SectionError::Size {
+                what: "a row's circle",
+                refusal,
+            }))
+        };
+        for (what, refused, standing) in [
+            (
+                "a corner past the range",
+                ReplaceFaceError::<f64>::VertexBeyondRange {
+                    vertex: VertexKey::default(),
+                },
+                Ok(Refusal::Limit),
+            ),
+            (
+                "an offset radius past the range",
+                offset(geom_brep::OffsetError::RadiusBeyondRange {
+                    kind: SurfaceKind::Sphere,
+                    refusal: past(),
+                }),
+                Ok(Refusal::Limit),
+            ),
+            (
+                "an offset radius at its floor",
+                offset(geom_brep::OffsetError::RadiusFloor {
+                    kind: SurfaceKind::Sphere,
+                    realized: 0.0,
+                }),
+                Err(Aborts),
+            ),
+            (
+                "a section's size past the range",
+                size(past()),
+                Ok(Refusal::Limit),
+            ),
+            ("a section's size at zero", size(zero()), Err(Aborts)),
+            (
+                "a section with no branch",
+                section(SectionVerdict::NoBranch),
+                Err(Aborts),
+            ),
+        ] {
+            assert_eq!(refused.refusal(), standing, "{what}");
+        }
     }
 
     /// **An uncovered edge stands by its cause**: a poisoned net, a datum
@@ -6427,8 +6632,9 @@ mod moved_radius_rows {
     }
 
     /// The moved radius of the circle of `radius` at height `z` about
-    /// the z axis: `Ok(Some(_))` its image's, `Err(Collapses)` decided
-    /// not positive, `Err(())` escalated.
+    /// the z axis: `Ok(Some(_))` its image's, `Err(Some(Collapses))`
+    /// decided not positive, `Err(Some(Beyond))` decided positive and no
+    /// size, `Err(None)` escalated.
     fn moved_at<T: Decide>(
         old: &Surface<T>,
         d: T,
@@ -6439,7 +6645,7 @@ mod moved_radius_rows {
         let circle = Curve3::circle(
             Point3::new(zero, zero, z),
             Vec3::new(zero, zero, one),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::new(one, zero, zero),
         );
         let mid = Point3::new(zero - radius, zero, z);
@@ -6452,6 +6658,7 @@ mod moved_radius_rows {
             })
             .map_err(|e| match e {
                 Unmoved::Collapses => Some(Unmoved::Collapses),
+                Unmoved::Beyond(refusal) => Some(Unmoved::Beyond(refusal)),
                 Unmoved::Escalated(_) => None,
             })
     }
@@ -6468,19 +6675,27 @@ mod moved_radius_rows {
         moved_at(old, d, radius, z)
     }
 
-    /// [`moved_at`] at `Interval`, every operand a point: whether the
-    /// image escalates.
-    fn escalates_at_interval(old: &Surface<f64>, d: f64, radius: f64, z: f64) -> bool {
-        let iv = Interval::from_f64;
+    /// Whether a move refused as past the range: decided positive, and
+    /// no size because unbounded.
+    fn beyond<T>(got: &Result<Option<T>, Option<Unmoved>>) -> bool {
         matches!(
-            moved_at(
-                &old.map_scalar(geom_core::lift::Stated(&iv)),
-                iv(d),
-                iv(radius),
-                iv(z)
-            ),
-            Err(None)
+            got,
+            Err(Some(Unmoved::Beyond(
+                geom_core::SizeRefusal::Unbounded { .. }
+            )))
         )
+    }
+
+    /// [`moved_at`] at `Interval`, every operand a point: whether the
+    /// image refuses as past the range.
+    fn beyond_at_interval(old: &Surface<f64>, d: f64, radius: f64, z: f64) -> bool {
+        let iv = Interval::from_f64;
+        beyond(&moved_at(
+            &old.map_scalar(geom_core::lift::Stated(&iv)),
+            iv(d),
+            iv(radius),
+            iv(z),
+        ))
     }
 
     /// A stored circle whose radius is not its cylinder's: the surface's
@@ -6501,35 +6716,60 @@ mod moved_radius_rows {
             Ok(Some(1.25)),
             "the control"
         );
+        let got = moved(&cylinder, f64::INFINITY, 1.0, 0.0);
+        assert!(beyond(&got), "no finite radius: {got:?}");
         assert_eq!(
-            moved(&cylinder, f64::INFINITY, 1.0, 0.0),
+            moved(&cylinder, f64::NAN, 1.0, 0.0),
             ESCALATES,
-            "no finite radius"
+            "a NaN distance escalates at the pose decision"
         );
     }
 
     /// The homothety's ratio `(R + d)/R` overflows at a finite `d` that
-    /// the floor passes.
+    /// the floor passes: the moved radius is decided positive and is no
+    /// size, a limit (`Unmoved::Beyond`, Q6), and no longer an
+    /// escalation.
+    ///
+    /// Mutant: `moved_radius` deciding its pose after the mint (the mint's
+    /// refusal first) reads red on the collapse rows, a decided negative
+    /// sum refused as `Beyond(Negative)`.
     #[test]
-    fn a_sphere_circle_moved_past_the_float_range_escalates() {
+    fn a_sphere_circle_moved_past_the_float_range_refuses_past_the_range() {
         let sphere = Surface::Sphere {
             frame: frame_at(0.0),
             radius: geom::Radius::fixture(1e-3, geom_core::Tol::witness()),
         };
-        assert_eq!(
-            moved(&sphere, 1e306, 1e-3, 0.0),
-            ESCALATES,
-            "the ratio overflows"
-        );
-        assert_eq!(
-            moved(&sphere, f64::INFINITY, 1e-3, 0.0),
-            ESCALATES,
-            "an infinite move"
-        );
+        let got = moved(&sphere, 1e306, 1e-3, 0.0);
+        assert!(beyond(&got), "the ratio overflows: {got:?}");
+        let got = moved(&sphere, f64::INFINITY, 1e-3, 0.0);
+        assert!(beyond(&got), "an infinite move: {got:?}");
         assert_eq!(
             moved(&sphere, 1e-3, 1e-3, 0.0),
             Ok(Some(2e-3)),
             "the control"
+        );
+    }
+
+    /// **A cone parallel moved onto the apex collapses** (claim 3's zero
+    /// on the cone arm): the 45° cone's parallel of radius 1 at height 1
+    /// stands `√2` down the slant, and a move by `−√2` takes it to the
+    /// apex, where `offset_moved_radius` decides its magnitude `Zero`
+    /// before the mint reads it; a move by `−1` is the control.
+    #[test]
+    fn a_cone_parallel_moved_onto_the_apex_collapses() {
+        let cone = Surface::Cone {
+            frame: frame_at(0.0),
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        };
+        assert_eq!(
+            moved(&cone, -core::f64::consts::SQRT_2, 1.0, 1.0),
+            COLLAPSES,
+            "onto the apex"
+        );
+        let got = moved(&cone, -1.0, 1.0, 1.0);
+        assert!(
+            matches!(got, Ok(Some(r)) if (r - (1.0 - core::f64::consts::FRAC_1_SQRT_2)).abs() < 1e-15),
+            "the control: {got:?}"
         );
     }
 
@@ -6541,8 +6781,7 @@ mod moved_radius_rows {
     fn a_torus_parallel_moves_from_its_own_radius() {
         let torus = Surface::Torus {
             frame: frame_at(0.0),
-            major_radius: 1.0,
-            minor_radius: 0.25,
+            ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
         };
         assert_eq!(
             moved(&torus, 0.125, 1.25, 0.0),
@@ -6575,8 +6814,7 @@ mod moved_radius_rows {
     fn a_parallel_near_the_axis_keeps_its_own_radius() {
         let torus = Surface::Torus {
             frame: frame_at(0.0),
-            major_radius: 1.0,
-            minor_radius: 0.99,
+            ring: geom::RingTorus::fixture(1.0, 0.99, geom_core::Tol::witness()),
         };
         let (radius, d) = (0.063, 0.038);
         let cos_v: f64 = (radius - 1.0) / 0.99;
@@ -6589,41 +6827,36 @@ mod moved_radius_rows {
 
     /// **At `Interval` a size past the float range has an infinite
     /// upper end** (`[MAX, ∞]` from the sum), whose own width is not
-    /// poison: each arm reads it through the
-    /// constructors' predicate (`geom::conic_size_read`) and escalates,
-    /// where a read of `is_finite_length` decided it positive and the
-    /// constructor panicked.
+    /// poison: each arm decides it positive and its mint refuses it as
+    /// unbounded (`Unmoved::Beyond`), where a read of `is_finite_length`
+    /// would pass it.
     ///
-    /// Mutant: `conic_size_read` asking `is_finite_length` instead
-    /// panics in `Circle::new` at each arm.
+    /// Mutant: the mint's finiteness read switched to `is_finite_length`
+    /// (geom-core's own mutant row) builds a circle at `[MAX, ∞]` here.
     #[test]
-    fn a_size_past_the_float_range_escalates_at_interval() {
+    fn a_size_past_the_float_range_refuses_past_the_range_at_interval() {
         let max = f64::MAX;
         let cylinder = Surface::Cylinder {
             frame: frame_at(0.0),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
-        assert!(escalates_at_interval(&cylinder, max, 1.0, 0.0), "cylinder");
+        assert!(beyond_at_interval(&cylinder, max, 1.0, 0.0), "cylinder");
         let sphere = Surface::Sphere {
             frame: frame_at(0.0),
             radius: geom::Radius::fixture(1e-3, geom_core::Tol::witness()),
         };
-        assert!(escalates_at_interval(&sphere, 1e306, 1e-3, 0.0), "sphere");
+        assert!(beyond_at_interval(&sphere, 1e306, 1e-3, 0.0), "sphere");
         let torus = Surface::Torus {
             frame: frame_at(0.0),
-            major_radius: 1.0,
-            minor_radius: 0.25,
+            ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
         };
-        assert!(
-            escalates_at_interval(&torus, max, 1.25, 0.0),
-            "torus parallel"
-        );
+        assert!(beyond_at_interval(&torus, max, 1.25, 0.0), "torus parallel");
         // A parallel of the 45° cone at height 1: radius 1.
         let cone = Surface::Cone {
             frame: frame_at(0.0),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
-        assert!(escalates_at_interval(&cone, max, 1.0, 1.0), "cone parallel");
+        assert!(beyond_at_interval(&cone, max, 1.0, 1.0), "cone parallel");
         let iv = Interval::from_f64;
         let control = moved_at(
             &cylinder.map_scalar(geom_core::lift::Stated(&iv)),
