@@ -1910,7 +1910,24 @@ mod tests {
                 let lane = <f64 as crate::props::AtRestPolicy>::nurbs_lane().unwrap();
                 let through_the_lane =
                     super::spline_pierce_normal(Some(lane), &body, face, uv, q, band())
-                        .map(|n| n.vec());
+                        .map(|n| n.vec())
+                        .map_err(|e| match e {
+                            super::PierceNormalRefusal::Read(e) => e,
+                            super::PierceNormalRefusal::NoLane => panic!("a lane was handed"),
+                        });
+                assert_eq!(
+                    super::spline_pierce_normal(
+                        None::<geom_brep::NurbsLane<f64>>,
+                        &body,
+                        face,
+                        uv,
+                        q,
+                        band()
+                    )
+                    .map(|n| n.vec()),
+                    Err(super::PierceNormalRefusal::NoLane),
+                    "an empty holder reads nothing"
+                );
                 assert_eq!(
                     format!("{:?}", through_the_lane.map(bits)),
                     format!("{:?}", at_f64.map(bits)),
