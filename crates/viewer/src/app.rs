@@ -1755,7 +1755,11 @@ impl ViewerApp {
         if matches!(
             &refusal,
             Some(Refusal::Workspace(error))
-                if matches!(**error, pncad::workspace::WorkspaceError::SaveWouldDuplicateId { .. })
+                if matches!(
+                    **error,
+                    pncad::workspace::WorkspaceError::SaveWouldDuplicateId { .. }
+                        | pncad::workspace::WorkspaceError::HeadMoved { .. }
+                )
         ) {
             self.standing_save = refusal;
         } else if answered_save_choice {
@@ -3030,7 +3034,14 @@ pub(crate) const OFFER_OUTRUN: &str = "an offer was not taken: the document chan
 /// save or a fork, and every door that puts another document under the
 /// session.
 fn answers_a_save_choice(op: &SessionOp) -> bool {
-    op.replaces_the_document() || matches!(op, SessionOp::Save(_) | SessionOp::SaveAsNewDocument(_))
+    op.replaces_the_document()
+        || matches!(
+            op,
+            SessionOp::Save(_)
+                | SessionOp::Overwrite(_)
+                | SessionOp::SaveAsNewDocument(_)
+                | SessionOp::SaveAnyway(..)
+        )
 }
 
 /// **A chosen save path, as the store will see it**: a `.pncad` file.
@@ -6109,10 +6120,14 @@ mod properties_pane_tests {
             tol,
         );
         let (part, _) = placed(&part, body, tol);
-        ws.create(&part, tol).expect("the part stores");
+        ws.create(&part, &[], pncad::workspace::Missing::Refuse, tol)
+            .expect("the part stores");
         let part = DocRef {
             id: part.id(),
-            pin: ws.current_pin(part.id(), tol).expect("the part's pin"),
+            pin: ws
+                .head(part.id(), tol)
+                .map(|(_, pin)| pin)
+                .expect("the part's pin"),
         };
         let mut doc = ProfileDoc::empty(DocumentId::derive("shown-asm"), tol);
         let stand = || pncad::document::stand().bundle();
@@ -6135,7 +6150,9 @@ mod properties_pane_tests {
             ),
             tol,
         );
-        let path = ws.create(&doc, tol).expect("the assembly stores");
+        let path = ws
+            .create(&doc, &[], pncad::workspace::Missing::Refuse, tol)
+            .expect("the assembly stores");
         let mut session = crate::session::DocSession::inline(
             pncad::document::Doc::empty_derived("shown-boot", tol),
             tol,
@@ -8053,7 +8070,7 @@ mod properties_pane_tests {
         let (part, _, _) = crate::test_support::boss_on_block(&format!("{name}-part"), tol);
         let file = pncad::workspace::Workspace::open(&dir)
             .expect("the empty workspace opens")
-            .create(&part, tol)
+            .create(&part, &[], pncad::workspace::Missing::Refuse, tol)
             .expect("the part stores");
         (dir, part, file)
     }
@@ -12106,7 +12123,15 @@ mod properties_pane_tests {
             std::fs::create_dir_all(&dir).expect("a scratch directory");
             let path = dir.join("doc.pncad");
             let tol = pane.app.session.tol();
-            crate::docio::save(&path, pane.app.session.committed_doc(), tol).expect("saves");
+            crate::docio::save(
+                &path,
+                pane.app.session.committed_doc(),
+                pncad::workspace::Replaces::Overwrite,
+                &[],
+                pncad::workspace::Missing::Refuse,
+                tol,
+            )
+            .expect("saves");
             let reopened = crate::docio::open(&path, tol).expect("reopens");
             assert!(*reopened.doc() == after, "a save reopens as written");
         }
