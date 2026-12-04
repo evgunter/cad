@@ -1,173 +1,140 @@
 # Review: PR 8189, `embedcorner/arc-overlap-tie` (frozen head `c421de8cca`), single FULL
 
-**Verdict: NOT-MERGEABLE-AS-IS.** One MAJOR, DEMONSTRATED: with this PR, a wrong-side body
-whose two coincident arcs carry a truthful, complete record certifies at tier 3 and tier 3′.
-Main refuses the same body at tier 3. The code does what the PR says; the subset claim holds.
-The blocker is the hole CENSUSREAD's P3 describes, which this PR reopens.
+**Verdict: NOT-MERGEABLE-AS-IS.** One MAJOR, DEMONSTRATED. A wrong-side body whose two
+coincident arcs carry a truthful, complete record certifies at tiers 3 and 3′, and `∖` builds it
+through public doors. Main refuses it at tier 3. The PR's subset claim holds; the blocker is
+CENSUSREAD's P3, which this PR reopens.
 
-Probes are on `embedcorner/review-arc-overlap-tie` (never merge):
-`crates/sweep/tests/review_arc_overlap_tie.rs` (own `[[test]]` target), and
-`tied_vertex.rs` (the row `review_coaxial_circles_apart_in_height_flip_with_the_census`, plus
-probe toggles in `settle`: `MAINSETTLE` = main, refusing every curved `HigherOrder`; `PRE8097` =
-passing every one). Dev profile throughout.
+Probes are on `embedcorner/review-arc-overlap-tie` (never merge), dev profile:
+- `crates/sweep/tests/review_arc_overlap_tie.rs` (own `[[test]]`);
+- a coaxial row in `tied_vertex.rs`;
+- probe toggles in `settle`: `MAINSETTLE` refuses every curved `HigherOrder` (main), `PRE8097`
+  passes every one, `REVIEWLOG` logs each `OneCurve`.
 
 ## MAJOR-1 (DEMONSTRATED): a wrong-side coincident-arc body certifies; main refuses it
 
-The curved-keel slit body is `a_curved_keel_in_the_plane.rs`'s `keeled(0, turn)` split at `y = 1`.
-I took its slit half and grafted it reversed into a brick with `test_support::grafted_reverted_unrefused`.
-That is the curved twin of `a_doubled_line_does_not_revert.rs`'s line keel. Each keel arc then
-bounds 2π less its own wedge, so the two wedges overlap.
+The body: the curved-keel slit half (`a_curved_keel_in_the_plane.rs` `keeled(0, turn)`, split
+at `y = 1`), grafted reversed into a brick (`test_support::grafted_reverted_unrefused`, the line
+keel's twin). Each keel arc then bounds 2π less its own wedge, so the two wedges overlap.
 
-Results at turns −20°, 160° and −160°, with the normal ±y (6 bodies):
-- Tier 3 (`validate_geometric`) is `Ok`.
-- Tier 3′ with no records gives `UnrecordedContact { EdgeEdgeOverlap }` alone, on exactly the
-  two tied keel edges.
-- Tier 3′ with that one truthful record (the two edges do coincide) is **`Ok`**.
+At all six slit poses (turn −20°, 160°, −160°; normal ±y):
+- tier 3 is `Ok`;
+- tier 3′ unrecorded gives `UnrecordedContact { EdgeEdgeOverlap }` alone, on the two tied edges;
+- tier 3′ with that one true record is **`Ok`**.
 
-The same six bodies under main's `settle` (`MAINSETTLE`, in process) refuse at tier 3, at the
-keel's closed-end vertex, for example
-`TiedVertexUnread { 19v1, [30v1, 31v1], HigherOrder }`.
-
-The line twin refuses `CoincidentWedgesOverlap` at tier 3′ (`ee_overlap_sides`). Nothing
-downstream refuses the curved one:
+Under `MAINSETTLE` the same bodies refuse at tier 3, e.g. `TiedVertexUnread { 19v1, [30v1, 31v1],
+HigherOrder }`. The line twin refuses `CoincidentWedgesOverlap`. Nothing downstream catches the
+curved one:
 - check 7's volume is box minus cavity;
-- arm 2 does not apply, since there is one solid;
-- pass 5′ returns at `declared.ee_recorded` (`census.rs` `pair_curved_edge_edge`) without
-  reading a side.
+- arm 2 has one solid;
+- `pair_curved_edge_edge` returns at `ee_recorded` without reading a side.
 
-So the P3's "would pass both tiers (by reading; not built)" is now built. It is reachable on this
-branch and refused on main.
+**A public door builds it.** `Body::revert` refuses the line slit (`CoincidentEdges`) but
+reverts all 12 curved halves. `subtract(brick, slit half)` builds the cavity body at all 6 slit
+poses, with the same edge keys and witness as the graft. It ships 0 records; tier 3 is `Ok`;
+tier 3′ is `Ok` once the true record is added. On main the half is no finished operand
+(`NotFinished { TiedVertexUnread HigherOrder }`).
 
-**Priority of `tier-3-prime-reads-no-side-between-coincident-curved-edges`:** P3 → **P1**. It is
-a demonstrated false `Embedded` certificate, and after this PR it is the only check on those
-wedges. Either land its side reading (the curved `ee_overlap_sides`) before or with this PR, or
-get an explicit ruling that pre-8097 parity is accepted with the hole open.
+**P3 `tier-3-prime-reads-no-side-between-coincident-curved-edges` → P1.** It is a demonstrated
+false `Embedded`, reachable through `∖`, and after this PR it is the only check on those wedges.
+Either land the curved `ee_overlap_sides` with or before this PR, or get Ev's ruling accepting
+pre-8097 parity with the hole open.
 
-Can a public door build it? The test door bypasses `insert_void`'s revert refusal. Whether
-`revert` refuses the curved slit as it does the line slit: see *revert* below. Either way the
-validator certifies a false body, which is a fault of the validator.
+## MINOR-1 (DEMONSTRATED): an unlisted move
 
-## MINOR-1 (DEMONSTRATED): an unlisted move, the curved keel split
+`a_curved_keel_in_the_plane::…splits_sound_and_sections_with_no_spur` (slow) fails under
+`MAINSETTLE`: the split refuses `ResultNotAtRest { TiedVertexUnread HigherOrder }` at every
+pose. It passes here. It was silently red on main since 8097, and the PR's move list and sweep
+pattern miss it. The split's tier-3-only gate now ships these ties unread by any census
+(heldrecords `the-splits-at-rest-gate-reads-tier-3…`).
 
-`a_curved_keel_in_the_plane::a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur`
-(slow set):
-- Under `MAINSETTLE` it fails at `bores.rs:99`: the split refuses `ResultNotAtRest { TiedVertexUnread HigherOrder }` at all six poses.
-- On this branch it passes. The halves ship tier-3-clean, and tier 3′ on them is the unrecorded
-  overlap of `heldrecords/a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs`.
+My sweep, shaped differently from the PR's: 608 `sweep::all` rows matching
+`keel|slit|revert|void|graft|lune|lens|tang|kiss|crescent|double|osculat|ellipse|conic|arc_`,
+less the PR's pattern, logging each `OneCurve`, 240 s cap.
+- Only the keel row logs any.
+- Four rows fail with none, so they behave as on main: `germ_coplanar_conic::every_op…`, two
+  `pi_seam_and_kiss…`, and `quad_frame_remeasure::row4…`.
+- Nine hit the cap with none logged (batteries and four `self_intersection_proves_injectivity`
+  rows), so coverage there is partial.
 
-So the row was red on main since 8097, silently, and this PR turns it green. The PR's move list
-and its §5 sweep pattern (`rim|boss|coaxial|…`) miss keel and slit shapes. The PR should list
-this move, and the split door's tier-3-only gate
-(`heldrecords/the-splits-at-rest-gate-reads-tier-3-where-a-finished-body-owes-tier-3-prime`)
-now ships these ties unread by any census.
+## MINOR-2 (BY-INSPECTION + arithmetic): claim 6's "no row can red the overlap flag" is false
 
-SWEEP_PLACEHOLDER
+The argument holds for circle–circle pairs. For an ellipse and its osculating circle at a
+non-vertex point it fails: they meet with multiplicity 3 there and cross once more. For a = 2,
+b = 1 at θ = π/4, the second meeting is θ = 5π/4. Their bends are equal, so the tie reads
+`HigherOrder` at any arm, and arms past that point meet on both interiors. For NURBS (`meet`)
+nothing bounds re-meetings. The guard needs a row, and its doc should drop "no row can red".
 
 ## Claims
 
-1. **One predicate. HOLDS** (by inspection and execution).
-   - `settle`'s `OneCurve` arm requires `curved_overlap`: `ends_on_carrier` ×2, then
-     `interiors_meeting` read as `Interior { overlap: true }`.
-   - `sweep_curved_edge_edge` calls the same `interiors_meeting` on every curved×(line|later
-     curved) pair whose padded boxes meet. A shared vertex guarantees they meet, and
-     `absorb` always runs the lane.
-   - Execution: in every keel body, the tied pair under `MAINSETTLE` (29v3/31v3, 33v1/34v1, …)
-     is exactly the pair pass 5′ reports `EdgeEdgeOverlap` on.
-   - I found no pair passed and unread at the census door.
-   - Caveat: "read" holds only where the census runs. Tier-3-only doors (the split's at-rest
-     gate, the boolean finish) now ship such ties read by nothing (MINOR-1). That has the same
-     shape as `StraightPair`.
-   - Reverse direction: I found no overlap pass 5′ reads cleanly that `settle` refuses. In-band
-     readings escalate in both (bool5r1's band case). Not exhausted: a corner whose normal
-     escalates refuses with its own cause even where `curved_overlap` holds. Not built.
-2. **Coincidence. HOLDS** for every case I could build.
-   - The PR's rows cover: one carrier overlapping (passes); one carrier touching only at the
-     vertex (no tie); equal radii on tilted carriers (`HigherOrder`); radii `δ` apart (the flip
-     inside the band, with tier 3 agreeing at the ulp).
-   - Mine covers coaxial circles `δ` apart in height. The census flips at δ = 9.999964472863194e-10
-     → …196e-10, which is the band zero. Tier 3 passes at the lower and refuses `HigherOrder` at
-     the upper.
-   - Above about 1.5 zero, `mev` refuses to build the tied pair (`carrier_endpoint_start`
-     escalates), so nothing larger reaches tier 3 this way.
-   - Ellipse against an osculating circle: not built. I found no ellipse edge door for a wire
-     fixture, and the PR has no row for it either; it rests on argument. UNSURE for that case.
+1. **One predicate. HOLDS.**
+   - `OneCurve` requires `curved_overlap` = `ends_on_carrier` ×2 ∧ `interiors_meeting` read
+     `overlap: true`. Pass 5′ runs the same reading on every pair whose padded boxes meet, and a
+     shared vertex guarantees that.
+   - Executed: in every keel body, the pair `MAINSETTLE` refuses (29v3/31v3, 33v1/34v1, …) is
+     the pair pass 5′ reports.
+   - Caveat: "read" only where the census runs. Tier-3-only gates now ship such ties read by
+     nothing (MINOR-1), as `StraightPair` already does.
+   - Reverse direction: I found nothing pass 5′ reads cleanly that `settle` refuses. A corner
+     whose normal escalates would refuse with its own cause; not built.
+2. **Coincidence. HOLDS** where built.
+   - The PR's rows: one carrier overlapping, one carrier touching only at the vertex, equal radii
+     on tilted carriers, radii `δ` apart at the ulp.
+   - Mine: coaxial circles `δ` apart in height flip at 9.999964472863194e-10 / …196e-10 (the
+     band zero). Tier 3 passes below and refuses `HigherOrder` above.
+   - At δ ≥ 1.5 zero, `mev` refuses to build the pair.
+   - Ellipse against an osculating circle: not built (no wire ellipse door found). UNSURE.
 3. **Witness. HOLDS.**
-   - Locally: passes here and fails under `MAINSETTLE` at `:1580` (the row's message).
-   - CI: `probe.yml` green at the default ε, 1e-6 and 1e-12. The first two ran on `0a01b0e4f`,
-     whose diff to `c421de8cc` is one `work/` file.
-   - The test asserts `EdgeEdgeOverlap` alone. The record owed is the hole's shared arc against
-     the boss rim's two edges there, which matches the heldrecords row's TANGRIM section
-     (witnesses at ±θ/2). The row is still live: only its record is missing.
-   - Note: the per-PR gate did not run the witness, since its name is only under `work/`. The
-     PR says so.
+   - Passes here; fails under `MAINSETTLE` at `:1580` with the row's message.
+   - `probe.yml` green at all three ε (two of the runs on `0a01b0e4f`, whose diff to head is one
+     `work/` file).
+   - The record owed is the hole's shared arc against the boss rim's two edges, as in the
+     heldrecords TANGRIM section.
 4. **Territory. HOLDS.**
-   - Dated notes are on the CENSUSREAD, HELDRECORDS, CIW and LATHE logs. None on ATREST or
-     ONEDOOR, but the change in `census.rs` is additive and pass 5′ is unchanged.
-   - No CENSUSREAD row reds. The P3's priority is wrong after this PR (MAJOR-1).
-5. **Nothing passes that should refuse. FALSIFIED.**
-   - MAJOR-1's bodies move from a tier-3 refusal to `Embedded`.
-   - MINOR-1 is an unlisted move.
-   - The PR's own listed moves reproduce.
-6. **Mutants. HOLDS**, with one correction.
-   - M1 (`settle` passes every curved `HigherOrder`) reds the PR's three rows and my coaxial row.
+   - Dated notes on the CENSUSREAD, HELDRECORDS, CIW and LATHE logs. None on ATREST or ONEDOOR;
+     the `census.rs` change is additive.
+   - No row of the owning programs reds.
+5. **Nothing passes that should refuse. FALSIFIED.** MAJOR-1 moves from a tier-3 refusal to
+   `Embedded`; MINOR-1 is unlisted. The PR's listed moves reproduce.
+6. **Mutants. HOLDS.**
+   - M1 (pass every curved `HigherOrder`) reds the PR's three rows and my coaxial row.
    - M3 (any non-escalated reading) reds `…touching_only_at_the_vertex…`.
-   - M5 (`ends_on_carrier` dropped) panics `no_door_panics_on_an_all_pending_prism`.
-     M3+M5 reds both.
+   - M5 (`ends_on_carrier` dropped) panics the all-pending prism.
+   - M3+M5 reds both.
+   - The overlap-flag mutant is green, as the PR says (MINOR-2).
    - M2 and M4 not re-run.
-   - The overlap-flag mutant (any interior meeting) is green everywhere, as the PR says.
-   - **The lane's argument for it is false for conics in general.** It holds for circle–circle:
-     coplanar tangent circles meet once, and tilted ones meet only on the tangent line. But an
-     ellipse and its osculating circle at a non-vertex point meet with multiplicity 3 there and
-     **cross once more**. For example, a = 2, b = 1 at θ = π/4 meets again at θ = 5π/4,
-     (−√2, −√2/2). Their bends at P are equal, so the tie reads `HigherOrder` at any arm, and
-     arms past Q give an interior crossing. Under the mutant that tie passes, and only the
-     crossing at Q is checked.
-   - For NURBS, which `meet` also reads, nothing bounds the re-meetings.
-   - A row can be written (an ellipse edge in the fixture). The guard needs one; the doc should
-     drop "no row can red". MINOR-2.
-7. **CI on the frozen head. HOLDS.**
-   - Run 47305949836: test (kernel) has one red, the cone-legs row
-     `a_cones_circle_legs_read_no_chart_frame_at_the_escalation`, at all three ε. That is
-     main's (`30 / 29`).
-   - The rest of the gate is green.
-   - The witness is not in the gate (item 3).
+7. **CI. HOLDS.** Gate run 47305949836: kernel red only on the cone-legs row (`30 / 29`, main's),
+   at all three ε. The witness is not in the gate (NOTE-1).
 
-**The P1 the lane filed** (`a-rim-fifteen-zeros-off-a-node-…`). Its description holds.
-- `bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order` fails with the
-  quoted message, both on this branch and under `MAINSETTLE`: four `TiedVertexUnread HigherOrder`
-  at 9v1, 11v1, 15v1 and 17v1, as `ResultInvalid`.
-- Cause: PRE8097_PLACEHOLDER
-
-**Revert.** REVERT_PLACEHOLDER
+**The new P1 (`a-rim-fifteen-zeros-off-a-node-…`).** Its witness reproduces, both here and
+under `MAINSETTLE`: four `HigherOrder` at 9v1, 11v1, 15v1 and 17v1, as `ResultInvalid`. But it
+is **incomplete**. Under `PRE8097` the row clears 15 zeros and fails at "one cap, 30000 zeros
+off" with `TiedVertexUnread { InBand(tied_vertex_parting, 1.8e-9) }`. Clearing `HigherOrder`
+alone does not make it pass; the row's question should name that refusal (NOTE-2).
 
 ## Findings
 
-- **MAJOR-1** (DEMONSTRATED): above.
-- **MINOR-1** (DEMONSTRATED): the keel move is unlisted.
-- **MINOR-2** (BY-INSPECTION + arithmetic): claim 6's "no row can red the overlap flag" is false
-  for an ellipse against its osculating circle, and for NURBS. The guard has no row.
-- **NOTE-1:** the witness ran only in `probe.yml`, not in the gate, and two of its three ε runs
-  were on `0a01b0e4f`. That commit's code is identical to the head's.
+- **MAJOR-1** (DEMONSTRATED), **MINOR-1** (DEMONSTRATED), **MINOR-2** (BY-INSPECTION): above.
+- **NOTE-1:** the per-PR gate did not run the witness (its name is only under `work/`); only
+  `probe.yml` did.
+- **NOTE-2:** the new P1 omits the `InBand` refusal.
+- **NOTE-3:** `Body::revert`'s coincident-edge refusal is line-only, and that is how `∖`
+  reaches MAJOR-1. The P3 should name this sibling.
 
 ## Style
 
-Exercised: Q1, Q2, Q4 and Q5 over the diff. Q3 through the mutants. Q8 not done: I did not read
-`tied_vertex.rs` end to end.
+Exercised: Q1, Q2, Q4 and Q5 over the diff; Q3 through the mutants. Q8 not done.
 
-- `census.rs` `curved_overlap` doc: "every pair it passes is one this pass reads". The sentence
-  is true only where the census runs. Its premise does not hold at the split's and the boolean's
-  tier-3-only gates. `tied_vertex.rs` module doc "a coincidence the census reads against the
-  body's records at tier 3′" is the same sentence. (Q4/Q5; sure.)
-- The same docs say the pass checks "its record, or a declared face pair". They never say it
-  reads no side. That is the one thing a reader of `settle` needs to know, and only the PR body
-  and the CENSUSREAD row carry it. (Q5; sure.)
-- `curved.rs` `ends_on_carrier` is `.is_none_or(|off| off <= band.escalate())`. A distance with
-  no point value counts as on-carrier, so the guard opens on the unreadable case, in a fail-loud
-  codebase. Whether `interiors_meeting` then panics as the all-pending prism did, I could not
-  tell. (Q7; unsure.)
-- `curved_overlap` re-runs `interiors_meeting`, which pass 5′ runs again on the same pair at
-  tier 3′: one reading computed twice per tie, and two call sites that must stay one predicate.
-  The PR's ulp row guards the agreement, so this is taste. (Q1/Q7; unsure.)
-- The overlap-flag guard's justification lives only in the PR body, not at the claim site
-  (`curved_overlap`). Per Q6, a guard with no row owes either a row or a reason at the site.
-  (Q6; sure.)
+- `census.rs` `curved_overlap` doc ("every pair it passes is one this pass reads") and the
+  `tied_vertex.rs` module doc hold only where the census runs. The split's and the boolean's
+  gates are tier 3 only. (Q4/Q5; sure.)
+- Those docs say pass 5′ checks "its record, or a declared face pair". They never say it reads
+  no side, which is the fact a reader of `settle` needs. (Q5; sure.)
+- `curved.rs` `ends_on_carrier`'s `is_none_or` passes a distance with no point value as
+  on-carrier: the guard fails open. (Q7; unsure.)
+- `interiors_meeting` runs once per tie at tier 3 and again in pass 5′: two call sites kept one
+  predicate by the ulp row. (Q1; unsure.)
+- The overlap flag's justification lives only in the PR body, not at `curved_overlap`. (Q6;
+  sure.)
+- Process: this probe branch's first commit carries a model-naming trailer, against the
+  dispatch. It is left as is, since history is never rewritten.
