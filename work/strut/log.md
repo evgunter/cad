@@ -285,3 +285,16 @@ ratified text, so the orchestrator adopted them rather than opening an
   - **Style:** new parallel copies (the dispatch, the naming choice, the consecutive-links check); the A2 refusal is unreachable; the fixture duplication is unfiled.
 
   The fix pass is sent to the implementer's arm. Disk was freed by removing U1's target (30G) and clone.
+
+- 2026-12-04: **PR 8187 merged** (3ae07eeb37). The seam crossing is built in the mixed and open carves, with one crossing move.
+  - **Review** (Opus, byte 30): mergeable with 3 MINORs. The fix pass took everything and killed all 7 mutants.
+  - **CI:** the only red was the hosted cone pin that GREEN tracks (commented on the PR).
+  - **Model-compare row:** the PR's last commit.
+
+  **Sitting handed back.** STRUT has no open P0/P1 row; program status is `ready`. Merged this sitting: 7861, 7867, 7868, 7879, 7869, 7866, 7878, 7871, 7892, 7900, 7889, 7890, 7893, 7918, 8034, 7941, 7924, 8167 and 8187, plus the work/-only PRs and the `[ev]` PRs 7891, 7902 and 7903. Model-compare rows recorded: 7918, 7941 (dual), 7924 and 8187. Lane clones and targets are removed.
+
+  **Lessons from this sitting:**
+  - Wait for hosted CI, the slow set included, before merging.
+  - Run each gate on its own; a loop misreported one.
+  - A test-only cfg leaves dead code in non-test builds (wheel, wasm).
+  - A fix pass needs a re-review when it retires tests.
