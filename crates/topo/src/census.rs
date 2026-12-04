@@ -5603,21 +5603,22 @@ pub(crate) fn curved_tie<T: Decide>(
 
 /// **Every two curved edges of `body` [`curved_overlap`] reads overlapping
 /// along one curve**, each pair in arena order with the point they meet
-/// at, candidates by their padded boxes as pass 5′'s: the curved twin of
-/// [`collinear_overlaps`], which ∖ refuses before it reverts an operand
-/// part (`boolean::ops::no_unjoined_line`). A pair whose reading
-/// escalates is not one: tier 3 refuses such a pair where its edges tie
-/// at a vertex ([`crate::tied_vertex::settle`]).
-pub(crate) fn curved_overlaps<T: Decide + Bounds>(
+/// at, candidates where their boxes (`boxed`, the caller's padded edge
+/// boxes, as pass 5′'s) meet: the curved twin of [`collinear_overlaps`],
+/// which ∖ refuses before it reverts an operand part
+/// (`boolean::ops::no_unjoined_line`). A pair whose reading escalates is
+/// not one: tier 3 refuses such a pair where its edges tie at a vertex
+/// ([`crate::tied_vertex::settle`]).
+pub(crate) fn curved_overlaps<T: Decide>(
     body: &Body<T>,
     band: Band,
+    boxed: impl Fn(EdgeKey) -> Aabb,
 ) -> Vec<([EdgeKey; 2], Point3<T>)> {
-    let pad = sweep_pad(band);
     let curved: Vec<(EdgeKey, Aabb)> = body
         .edges
         .keys()
         .filter(|&k| !edge_is_line(body, k))
-        .map(|k| (k, edge_box(body, k, pad)))
+        .map(|k| (k, boxed(k)))
         .collect();
     let mut found = Vec::new();
     for (i, &(a, box_a)) in curved.iter().enumerate() {
@@ -6698,6 +6699,10 @@ fn curved_overlap_sides<T: Decide>(
     sides_finding(ordered(a, b), met.point, read)
 }
 
+/// A point of two edges' run along one curve with its parameter on each
+/// carrier, or why a side is not read there.
+type RunPoint<T> = Result<(Point3<T>, (T, T)), WedgeRefusal>;
+
 /// The points of `a` and `b`'s run [`curved_overlap_sides`] reads their
 /// wedges at, each with its parameter on both carriers: the meeting the
 /// one-curve reading found, then each end of the run
@@ -6707,7 +6712,7 @@ fn side_points<T: Decide>(
     (a, b): (EdgeKey, EdgeKey),
     met: &curved::Interior<T>,
     band: Band,
-) -> Vec<Result<(Point3<T>, (T, T)), WedgeRefusal>> {
+) -> Vec<RunPoint<T>> {
     std::iter::once(Ok((met.point, met.params)))
         .chain(curved::run_ends(body, a, b, band))
         .collect()
@@ -22038,8 +22043,8 @@ mod curved_edge_edge {
     #[test]
     fn a_curved_edge_is_read_about_its_plus_tangent_at_its_extent() {
         let (body, arc) = half_disc_cap();
-        let at = super::curved_edge_at(&body, arc, std::f64::consts::FRAC_PI_2)
-            .unwrap_or_else(|_| panic!("the arc reads"));
+        let at =
+            super::curved_edge_at(&body, arc, std::f64::consts::FRAC_PI_2).expect("the arc reads");
         assert!(
             (at.dir - Vec3::new(-1.0, 0.0, 0.0)).norm() < 1e-12,
             "the plus half's tangent: {:?}",
@@ -22109,7 +22114,11 @@ mod curved_edge_edge {
     /// **Two arcs of one circle overlapping, unrecorded, are an
     /// `EdgeEdgeOverlap`.** A cylinder wall sheet over `[0.2, 1.6]`
     /// standing on the half-disc cap's rim: its bottom arc lies along
-    /// the cap's arc. Recorded, the overlap is backed.
+    /// the cap's arc, its ends on the cap arc's interior, so the two tie
+    /// at no vertex and pass 5′ alone reads them. Recorded, the overlap is
+    /// backed, and its two wedges are read: the cap's pending face leaves
+    /// the cap arc's undecided, which refuses typed. Red if pass 5′
+    /// certifies a recorded curved overlap without reading its sides.
     #[test]
     fn two_arcs_of_one_circle_overlapping_are_found_unrecorded() {
         let (mut body, arc) = half_disc_cap();
@@ -22151,6 +22160,17 @@ mod curved_edge_edge {
         assert_eq!(overlaps(&errors), vec![(arc, rim)], "{errors:?}");
         let errors = census(&body, &edge_pair(&body, arc, rim));
         assert!(overlaps(&errors).is_empty(), "{errors:?}");
+        assert!(
+            errors.iter().any(|e| matches!(
+                e,
+                ValidationError::CoincidentWedgesOverlapUndecided {
+                    edges,
+                    why: TouchUnread::PendingFace,
+                    ..
+                } if *edges == ordered(arc, rim)
+            )),
+            "the recorded run's sides are read: {errors:?}"
+        );
     }
 }
 

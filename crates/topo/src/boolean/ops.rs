@@ -1049,7 +1049,9 @@ fn no_unjoined_line<T: Decide + Bounds>(
             source: line.refusal(),
         });
     }
-    match crate::census::curved_overlaps(body, band).first() {
+    let pad = crate::boxes::sweep_pad(band);
+    let boxed = |e| crate::boxes::edge_box(body, e, pad);
+    match crate::census::curved_overlaps(body, band, boxed).first() {
         Some(&(edges, at)) => Err(BooleanError::Revert {
             operand: Operand::B,
             source: crate::revert::RevertError::CoincidentArcs {

@@ -580,7 +580,7 @@ pub(super) fn run_ends<T: Decide>(
     a: EdgeKey,
     b: EdgeKey,
     band: Band,
-) -> Vec<Result<(Point3<T>, (T, T)), super::WedgeRefusal>> {
+) -> Vec<super::RunPoint<T>> {
     let unread = |e: EdgeKey| {
         super::WedgeRefusal::Unread(
             e,
