@@ -696,6 +696,10 @@ failure-output = "immediate-final"
 # bar on hosted runners without this branch touching it (PR 7959's gate:
 # 1.12 s alone; this branch's: 1.46 s alone):
 #    1.46 s  sweep::all bodies_that_touch_nowhere_hold_no_record::no_record_between_bodies_that_touch_nowhere_is_held
+# Rows in value_chart_sweeps.rs, timed by the gate on PR 8013 (hosted
+# runner, alone):
+#    0.34 s  editor-core::all value_chart_sweeps::every_orientation_written_backwards_refuses_and_its_write_places
+#    0.27 s  editor-core::all value_chart_sweeps::a_wedge_resting_at_a_few_stations_stays_on_a_tilting_floor
 # A cone cavity's cap and wall across their hyperbola: two cavities
 # shelled in five poses, their cap and cone asked alone, and each whole
 # hollow walked to the depth budget (this box, dev profile, opt-level 1):
@@ -1134,6 +1138,7 @@ not (
   (binary_id(sweep::all) & test(=pi_seam_and_kiss_through_the_boolean::a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders)) |
   (binary_id(sweep::all) & test(=pi_seam_and_kiss_through_the_boolean::a_lens_turned_by_any_angle_builds_or_refuses_where_its_rim_vertices_read)) |
   (binary_id(sweep::all) & (test(=band_turn_overrun_fillet::the_overrun_carves_at_the_certified_scalar) | test(=review_blend4_r2_probes::r2_no_sliver_wedge_pose_is_silently_wrong_on_the_corner_path) | test(=band_turn_overrun_chamfer::the_witnesses_build_at_every_pose) | test(=band_turn_overrun_fillet::the_needle_builds_then_refuses_at_the_turn_as_it_flattens))) |
+  (binary_id(editor-core::all) & (test(=value_chart_sweeps::every_orientation_written_backwards_refuses_and_its_write_places) | test(=value_chart_sweeps::a_wedge_resting_at_a_few_stations_stays_on_a_tilting_floor))) |
   (binary_id(sweep::all) & (test(=a_tied_vertex_is_kept_as_a_fact::a_plane_tangent_to_a_hole_keeps_its_tied_vertices) | test(=a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties))) |
   (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::the_envelope_dominates_where_no_circle_reaches)) |
   (binary_id(sweep::all) & test(=a_ruling_lying_on_a_wall::a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on)) |
