@@ -1600,7 +1600,22 @@ struct Tied {
 /// edge on `other` leaves `v` along it to the band: tangent to `ψ`.
 fn tied_for(sep: &Piece<'_>, other: &Piece<'_>, near: &Near) -> Option<Tied> {
     let v = vertex_alone(&near.edges, &near.vertices)?;
-    let (tie, _) = tie_between(sep, other, v)?;
+    let any = || sep.boundary.facts.as_ref().and_then(|f| f.ties.get(&v)).and_then(|t| t.first());
+    let tie = if tmp_mut("mpartner") {
+        let has = |p: &Piece<'_>, e: EdgeKey| p.boundary.index(e).is_some();
+        sep.boundary.facts.as_ref().and_then(|f| f.ties.get(&v)).into_iter().flatten()
+            .find(|t| t.edges.iter().any(|&e| has(other, e)))?
+    } else if tmp_mut("mfact") {
+        match tie_between(sep, other, v) {
+            Some((t, _)) => t,
+            None => {
+                return Some(Tied { vertex: v, arm: Lever::session_box() });
+            }
+        }
+    } else {
+        tie_between(sep, other, v)?.0
+    };
+    let _ = any;
     Some(Tied {
         vertex: v,
         arm: tie.arm,
@@ -1645,18 +1660,37 @@ fn tied_corner(
     tied: Option<Tied>,
     band: Band,
 ) -> Option<Departs> {
-    let tied = tied.filter(|t| t.vertex == v)?;
+    if tmp_mut("nocarrier") {
+        return None;
+    }
+    let mut tied = tied.filter(|t| t.vertex == v)?;
     let place = p.bound(other);
     let (c1, _) = p.along_side(side, (place, place));
     let slope = psi.rate(p.corner(side, other), c1) / (psi.gradient_norm() * c1.norm());
-    if !is_zero(slope * tied.arm.length(), band) {
+    if !is_zero(slope * tied.arm.length(), band) && !tmp_mut("mlevel") {
         return None;
     }
     let span = p.span(side);
     let (x, y) = p.side_box(side, span);
-    let kappa = relative_curvature(psi, p.image(x, y), p.along_side(side, span))?;
-    let agrees = matches!(departing(kappa), Some(Departs::At(k, _)) if k == sign);
-    let read = agrees && curves_off(kappa, Some(tied.arm), band);
+    if tmp_mut("marm") {
+        let b = p.image(x, y);
+        let d = (b.x.hi() - b.x.lo()).hypot(b.y.hi() - b.y.lo()).hypot(b.z.hi() - b.z.lo());
+        tied.arm = Lever::of_consumed_extent(at(d));
+    }
+    let kappa = if tmp_mut("mhull") {
+        let axis = side.axis().other();
+        relative_curvature(psi, p.whole(), p.along_twice(axis))?
+    } else {
+        relative_curvature(psi, p.image(x, y), p.along_side(side, span))?
+    };
+    let agrees = tmp_mut("msign") || matches!(departing(kappa), Some(Departs::At(k, _)) if k == sign);
+    let off = if tmp_mut("mstrict") {
+        definite_as(SELF_INTERSECTION_SECOND_ORDER, Margin::sagitta(kappa.abs(), tied.arm), band)
+            != Some(Sign::Negative)
+    } else {
+        curves_off(kappa, Some(tied.arm), band)
+    };
+    let read = agrees && off;
     if std::env::var_os("TMP_OUT").is_some() {
         eprintln!(
             "TMPOUT v={v:?} read={read} agrees={agrees} kappa=[{:.4},{:.4}] arm={:.3} test={}",
