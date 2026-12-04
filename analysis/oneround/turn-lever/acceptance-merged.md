@@ -71,3 +71,75 @@ tests both sides ran):
   ngon_pillows_validate_cleanly}`. Those are proptest's, which draws its
   own cases (not `CAD_FUZZ_SEED`'s), and they read no reach on the head.
   At 1e-12 they are the only moves outside the PR's two new rows.
+
+## 2026-12-04: the delta pass, with main `24b343e9ce` merged in
+
+The delta pass's head (V1 to V6), with main `24b343e9ce` merged in, at
+`df1fe13ce0` (with the recorder patched in for the run). It is read against
+the frozen head `276693b323` as the ruling asks, and against main's tip
+`24b343e9ce`, so that main's 2,295 commits and the unit can be told apart.
+All three sides ran the recorder, `CAD_FUZZ_SEED=0x2`, the `ci` profile of
+geom-brep, topo and sweep at ε 1e-9.
+
+| side | tests | pass |
+|---|---|---|
+| `276693b323` | 10,191 | 10,191 |
+| main `24b343e9ce` | 10,445 | 10,445 |
+| this head | 10,471 | 10,471 |
+
+**Against `276693b323`.** 8,562 tests decide anything on both sides, and 517
+decisions move in Positive or Negative in at least one of them. Main's
+commits move them, and the head cannot be read apart from them on this
+pair. The unit's own readings:
+- the straddles and missing bounds are the same set on both sides, all in
+  the PR's own rows;
+- `cover_holds_point`'s Positives go 8 → 7. The one gone was
+  `check_1_names_the_analytic_datum_that_describes_no_locus`'s, whose
+  readings also fell from 131 to 72 with main's changes, so it is not put
+  down to V2's charge alone.
+
+**Against main's tip, the unit alone.** 8,899 tests decide anything on
+both sides.
+- **No straddle and no missing bound** in any common test. Each is in the
+  PR's own new rows.
+- **No Positive or Negative count falls**, outside three readings in
+  `validate::tests`' proptest rows (their cases are proptest's own draws,
+  not the seed's).
+- **No refusal rises.** The only new escalations are the 8 undecided
+  `reach_fold_binds` and 4 undecided `cover_holds_point` readings in
+  `smooth_arm_rows::a_refused_pairing_ends_as_the_pairing_decision`. The
+  recorder counts them when they are made, but since V3 they are spliced
+  out of the escalation log as superseded.
+- What moves, over the common tests:
+  - Zeros asked again at the bound from above:
+    - `dihedral_wedge` 269,774 → 535,944;
+    - `tangent_second_order` 4,663 → 9,300;
+    - `bool_rider_wall_side` 36 → 72;
+    - `bool_touch_sheets_part` 2 → 4;
+    - `pcurve_singular_turn` 340 → 680.
+    Their Positive and Negative counts do not move, except
+    `pcurve_singular_turn`'s +4 / +4, read inside a cover read.
+  - The two new rows: `reach_fold_binds` (261,340 Positive, 9,397 Negative,
+    62 Zero, 8 undecided) and `cover_holds_point` (230,551 Zero,
+    3 Positive, 4 undecided).
+  - A cover read's own decisions only rise, in the sphere, cone and torus
+    tests named in the section above.
+  - Total decisions rise 0.54% (165,878,170 → 166,774,329, all tests).
+
+**Cost.** `validate_geometric` on the filleted blocks (the probe of the
+`Cost (T2)` section), the least of nine. Two runs of each side, main and
+head alternated on one box with nothing else running, both built alike,
+the recorder in both and inactive:
+
+| block | main `24b343e9ce` | this head |
+|---|---|---|
+| 4 edges filleted | 14.49, 14.53 ms | 14.53, 14.64 ms |
+| 8 edges filleted | 45.56, 45.27 ms | 56.50, 55.67 ms |
+
+Four fillets cost nothing measurable; eight cost about **+23%**. On the
+eight-fillet block every one of the 196 dihedral Zeros has a binding fold
+(196 `reach_fold_binds` Positive), so no wedge reads a cover. Yet 220
+`cover_holds_point` readings are made, so the covers are read elsewhere.
+The likely reader is the singular-set turn's reach, which reads its
+faces' covers eagerly where a joint asks for it (`TurnReach::of`, T17).
+That is not separated here.
