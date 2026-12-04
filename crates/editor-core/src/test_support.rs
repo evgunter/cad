@@ -77,7 +77,8 @@ pub fn len2(v: [f64; 2]) -> [Formula; 2] {
 // --- the stored form ------------------------------------------------
 
 /// **Every member's body of a family of bodies**, in member order: the
-/// `Instances` payload of a family no member of which is empty.
+/// places of a family of bodies (`FamilyResult::bodies`) no member of
+/// which is empty.
 ///
 /// # Panics
 ///
@@ -93,6 +94,70 @@ pub fn every_body<T: geom_core::Decide + topo::AtRestPolicy>(
                 .unwrap_or_else(|| panic!("member {i} is the empty result"))
         })
         .collect()
+}
+
+/// **The bodies `node`'s family gathers at port 0**, in member order,
+/// `None` at an empty member — through the one door
+/// ([`crate::FamilyResult::bodies`]).
+///
+/// # Panics
+///
+/// If `node` is no family, or its family holds no body at port 0.
+pub fn gathered<T: geom_core::Decide + topo::AtRestPolicy>(
+    ev: &crate::Evaluation<T>,
+    node: crate::RecipeNodeId,
+) -> Vec<Option<crate::Framed<T>>> {
+    let family = ev
+        .result(node)
+        .and_then(crate::NodeResult::family)
+        .unwrap_or_else(|| panic!("{node:?} is a family"));
+    family
+        .bodies_of_family()
+        .unwrap_or_else(|refusal| panic!("{node:?} is a family of bodies: {refusal:?}"))
+        .places
+        .iter()
+        .map(|place| place.body.clone())
+        .collect()
+}
+
+/// **The table a read of one member holds** (`xs[i]`): member `at` of
+/// the family `node` evaluated to, read at its port `port`, named as a
+/// reader of the member is handed it (`wire::member_projected`).
+///
+/// # Panics
+///
+/// Where `node` evaluated to no family.
+pub fn projected_table<T: topo::AtRestPolicy + geom_core::Decide>(
+    ev: &crate::Evaluation<T>,
+    node: RecipeNodeId,
+    port: u8,
+    at: &[i64],
+) -> Result<std::sync::Arc<crate::NameTable>, crate::NodeErrorKind> {
+    let family = ev
+        .result(node)
+        .and_then(crate::NodeResult::family)
+        .expect("the node evaluated to a family");
+    crate::eval::projected_table(family, port, at)
+}
+
+/// **The per-node content keys a numeric leaf replay reads**
+/// (`eval::replay_leaf` asked for its keys), in evaluation order: what a
+/// stack-up records of a leaf, and what the drive's certified leaf keys
+/// (`drive::LeafResults::node_keys`) are read alongside.
+pub fn leaf_keys(doc: &ProfileDoc, tol: geom_core::Tol) -> Vec<(RecipeNodeId, crate::ContentKey)> {
+    crate::eval::replay_leaf(
+        doc,
+        &crate::EvalOptions::default(),
+        crate::eval::LeafLane::Numeric,
+        &crate::eval::LeafPrior::None,
+        &crate::CancelToken::new(),
+        crate::eval::LeafRequest {
+            keys: true,
+            ..Default::default()
+        },
+        tol,
+    )
+    .keys
 }
 
 /// **A document to lower into and throw away**, for a row that asks a

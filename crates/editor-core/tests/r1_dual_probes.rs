@@ -178,9 +178,28 @@ where
                 d.u64(2);
                 d.s(&format!("{through:?}"));
             }
-            // A family of no bodies digests as its `Family` value did,
-            // its members its own nodes' values, digested where each is
-            // read.
+            // A family of bodies digests as its `Instances` value did:
+            // the bodies its read gathers, each at its place.
+            Some(NodeResult::Members(family)) if family.of_bodies() => {
+                d.u64(3);
+                d.u64(18);
+                let bodies = family
+                    .bodies_of_family()
+                    .expect("a family of bodies gathers");
+                d.u64(bodies.places.len() as u64);
+                for place in &bodies.places {
+                    match &place.body {
+                        None => d.u64(0),
+                        Some(b) => {
+                            d.u64(1);
+                            body_deep(&mut d, b.body());
+                        }
+                    }
+                }
+            }
+            // A family of anything else digests as its `Family` value
+            // did, its members its own nodes' values, digested where
+            // each is read.
             Some(NodeResult::Members(_)) => {
                 d.u64(3);
                 d.u64(19);
@@ -226,19 +245,6 @@ where
                         }
                     }
                     ValuePayload::Datum(_) => d.u64(20),
-                    ValuePayload::Instances(bodies) => {
-                        d.u64(18);
-                        d.u64(bodies.len() as u64);
-                        for b in bodies {
-                            match b {
-                                None => d.u64(0),
-                                Some(b) => {
-                                    d.u64(1);
-                                    body_deep(&mut d, b.body());
-                                }
-                            }
-                        }
-                    }
                     // The measured quantity IS a lane value, so it is
                     // digested through the same value-channel bracket
                     // every coordinate takes.
