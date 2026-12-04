@@ -401,6 +401,21 @@ impl HeldStep {
         shape
     }
 
+    /// **The path verb this step is written with** — `None` for the
+    /// heading along a trace, which the editor says in words of its own
+    /// ([`Self::words`]) though it lowers to `toward`.
+    #[must_use]
+    pub fn verb(&self) -> Option<Verb> {
+        match &self.0 {
+            LoopProgram::Chain(steps)
+                if matches!(steps.as_slice(), [ProgramStep::AlongTrace { .. }]) =>
+            {
+                None
+            }
+            _ => Some(self.shape().verb()),
+        }
+    }
+
     /// **Whether `now` draws the pieces `self` drew**: the same verb,
     /// whose role list it draws from, and the same piece count.
     #[must_use]
@@ -2287,6 +2302,43 @@ pub fn not_well_typed(choice: impl core::fmt::Display, state: TipState) -> Strin
     )
 }
 
+/// **A verb on hover**: what it does ([`Verb::meaning`]), then which
+/// tips it follows ([`verb_follows`]) — one line each, the same two
+/// lines wherever a verb is offered.
+pub fn verb_hover(verb: Verb) -> String {
+    format!("{}\n{}", verb.meaning(), verb_follows(verb))
+}
+
+/// **A verb the tip refuses, on hover**: the refusal
+/// ([`not_well_typed`]), then the verb's own two lines
+/// ([`verb_hover`]), so a greyed-out choice still says what it is
+/// and what would take it.
+pub fn refused_verb_hover(verb: Verb, state: TipState) -> String {
+    format!("{}\n{}", not_well_typed(verb, state), verb_hover(verb))
+}
+
+/// **The tip states `verb` follows, as one sentence**: every state the
+/// transition table gives it a row at ([`Verb::states`]), in the
+/// table's order, each said as [`tip_state_words`] says it — so the
+/// line lists exactly what the lattice admits, in the words a refusal
+/// of the same verb uses. A state appears once: two rows at one state
+/// would be two driver arms for one pair, the second unreachable.
+pub fn verb_follows(verb: Verb) -> String {
+    let states = verb.states();
+    let mut line = String::from("Follows a tip that is ");
+    let last = states.len().saturating_sub(1);
+    for (i, &state) in states.iter().enumerate() {
+        line.push_str(match i {
+            0 => "",
+            _ if i == last => "; or ",
+            _ => "; ",
+        });
+        line.push_str(tip_state_words(state));
+    }
+    line.push('.');
+    line
+}
+
 /// **The lattice state the chain is in just before `steps[at]`** —
 /// asked of the replay the commit door runs, over the prefix alone.
 ///
@@ -2646,6 +2698,50 @@ mod tests {
     use super::{LoopEnd, PreviewError, PreviewHold, PreviewLoop, ProfilePreview, arc_points};
     use crate::frame::Tone;
     use crate::test_support::{self, line_to, two_legs};
+
+    /// **Every verb's hover is its meaning, then the states it
+    /// follows** — two lines, the second naming each state the table
+    /// gives the verb a row at, in [`super::tip_state_words`]'s
+    /// words. Walked over [`Verb::ALL`], so a verb the table gains is
+    /// held to both lines the day it arrives.
+    #[test]
+    fn every_verb_hovers_as_its_meaning_then_the_states_it_follows() {
+        for &verb in Verb::ALL {
+            let hover = super::verb_hover(verb);
+            let lines: Vec<&str> = hover.lines().collect();
+            assert_eq!(
+                lines.first().copied(),
+                Some(verb.meaning()),
+                "`{verb:?}`'s hover does not open on its meaning: {hover:?}"
+            );
+            let follows = lines.get(1).copied().unwrap_or_default();
+            assert_eq!(
+                lines.len(),
+                2,
+                "`{verb:?}`'s hover is not two lines: {hover:?}"
+            );
+            let listed = follows
+                .strip_prefix("Follows a tip that is ")
+                .and_then(|rest| rest.strip_suffix('.'))
+                .unwrap_or_else(|| {
+                    panic!("`{verb:?}`'s second line is not the shared form: {follows:?}")
+                });
+            let said: Vec<&str> = listed
+                .split("; ")
+                .map(|item| item.strip_prefix("or ").unwrap_or(item))
+                .collect();
+            let owed: Vec<&str> = verb
+                .states()
+                .iter()
+                .map(|&state| super::tip_state_words(state))
+                .collect();
+            assert!(!owed.is_empty(), "`{verb:?}` follows no state at all");
+            assert_eq!(
+                said, owed,
+                "`{verb:?}`'s second line is not its row set: {follows:?}"
+            );
+        }
+    }
 
     /// **A profile drawn on a frame, held unmoved, is the committed
     /// one**: the comparison carries the base's frame and traced faces,

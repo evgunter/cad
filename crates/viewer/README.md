@@ -1138,8 +1138,9 @@ them (`frame`'s module header says why a counting row would guard the
 wrong thing).
 
 **The one exception is the startup initializer**, `app::ViewerApp::new`'s
-`status: frame::startup_notices(…)`: the preferences file's complaints
-written into the field before the first frame, where the session's
+`status: frame::startup_notices(…)`: the preferences file's complaints,
+and the launch directory's when it cannot be read, written into the
+field before the first frame, where the session's
 first accepted act silently deletes them. Joining the notices is not
 the fix — a complaint about the file as it stands is a read of held
 state, so it wants a badge, and badging it means holding it and
@@ -1351,11 +1352,12 @@ were one notice's list. They are not: nothing counts them and no
 preamble introduces them, so there is no enclosing sentence for them to
 be the items of — an unknown key, an unresolved theme name and an
 unresolved preset name are separate pieces of news that happen to share
-a subject. Neither hold above was available to them either. Three of
-`prefs::Notice`'s four arms write a `LIST_SEPARATOR` inside one
-sentence, so no claim about the sentences holds; and two of the four
-echo a TOML key straight out of the user's file, which may contain any
-character, so no second mark could have been out of band. So
+a subject. Neither hold above was available to them either. A notice
+may write a `LIST_SEPARATOR` inside one sentence (`Notice::UnknownTheme`
+does), so no claim about the sentences holds; and a `prefs::Notice`
+echoes what the user's file said — a key, a theme or preset name, a
+unit symbol — where a TOML key or string may contain any character, so
+no second mark could have been out of band. So
 `frame::startup_notices` builds one `frame::Message` per notice and
 joins them with `frame::Message::joined`, which puts the startup line
 under the same hold as a frame's: the boundary is the bullet, the door
@@ -1363,12 +1365,16 @@ takes it out of every text that reaches it, and the line splits back
 into the notices it was made from. The claim is
 `a_startup_line_splits_back_into_the_preferences_notices_it_was_made_from`
 and `a_startup_notice_echoing_a_key_that_holds_the_boundary_mark_still_splits_back`
-(`crates/viewer/tests/frame_policy.rs`). The door still takes
-`&[String]` from three types — `prefs::Notice`, which is what both the
-file's own complaints and the theme and preset resolutions produce,
-`prefs::PrefsError` and `prefs::StoreError` — because what holds the
-line is the door each string passes through and not the type it arrived
-as.
+(`crates/viewer/tests/frame_policy.rs`). The door takes
+`frame::StartupNotice`, one arm per source — `prefs::Notice`, which is
+what both the file's own complaints and the theme, preset and unit
+resolutions produce, `prefs::PrefsError`, `prefs::StoreError` and the
+unreadable launch directory — each rendered by its own `Display`. That
+bounds where a startup sentence comes from, not who may build one: the
+arms are public over public types, and `Notice::UnknownKey` takes any
+text. The separator guarantee does not rest on that type either: what
+holds the line is the door each notice passes through, not the arm it
+arrived as.
 
 **What is NOT a consumer, and the test rather than the list.** Sharing
 the spelling is not membership: `LIST_SEPARATOR` is `"; "`, two
@@ -2176,6 +2182,14 @@ is its preview.
   (`PickedKind::Datum`): a datum picked whole fills a plane seat through
   its xy plane (`PlaneSeats::feed`) and a mate's far side through the
   role of the row's kind (`MateTool::pick_datum`).
+- **New ring tube** and **New elbow tube** each insert a solid tube
+  (`SessionOp::AddTube`, `Node::Tube`) at default radii, unplaced in
+  its own space, reading no node. Which of the two buttons is the
+  window's kind, a full ring or an arc: no `DocEdit` re-writes a
+  `TubeWindow`, so the kind is fixed when the tube is made, and the
+  radii and an elbow's two end angles are its slot rows from there.
+  Radii or a window the tube cannot build are its own refusal at
+  evaluation.
 - **Place** on an unplaced body inserts its placement with no mates
   and opens the placement editor on it. Every mate is added there. A
   second Place of a body reads the source the first one does, so what

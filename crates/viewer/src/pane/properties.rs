@@ -13,7 +13,7 @@ use pncad::select::Resolution;
 
 use crate::app::ViewerBehavior;
 use crate::display::free_move_check;
-use crate::drafts::{NameDraft, VariableFocus};
+use crate::drafts::{NameDraft, RenameDraft, VariableFocus};
 use crate::forms::FieldWriting;
 use crate::frame::Tone;
 use crate::props::{self, Notation, SlotDriver, SlotGroup, SlotRow, SlotValue, VariableRow};
@@ -42,6 +42,9 @@ pub(crate) const REMOVE_CONSTRAINT: &str = "remove";
 
 /// The label on the button that opens a placement's editor.
 pub(crate) const EDIT_PLACEMENT: &str = "edit placement";
+
+/// What the rename field's commit button says.
+pub(crate) const RENAME_COMMIT: &str = "Rename";
 
 /// What the add-variable form's commit button says: what it makes, so
 /// it reads apart from every other commit on screen.
@@ -286,6 +289,49 @@ impl ViewerBehavior<'_> {
             self.ops.push(SessionOp::Select(Selection::Variable(var)));
         }
         bring.apply(ui, row.response.rect, row.inner, &said, self.notices);
+        self.rename_ui(ui, var);
+    }
+
+    /// **The selected variable's rename field**, under its row: its
+    /// name, editable, committed as one [`SessionOp::RenameVar`] on
+    /// [`RENAME_COMMIT`] or Enter ([`RenameDraft`]). A text that is no
+    /// name disables the commit and says why on hover, in the name
+    /// door's words; a text naming what the variable is already called
+    /// commits nothing. A name another variable holds is the edit
+    /// door's to refuse, and its refusal is the status line's.
+    fn rename_ui(&mut self, ui: &mut egui::Ui, var: VarId) {
+        if *self.session.selection() != Selection::Variable(var) {
+            return;
+        }
+        let named = self.session.committed_doc().var_name(var).cloned();
+        let draft = match &mut self.drafts.rename_draft {
+            Some(draft) if draft.var == var && draft.seeded == named => draft,
+            slot => slot.insert(RenameDraft {
+                var,
+                text: named.as_ref().map(ToString::to_string).unwrap_or_default(),
+                seeded: named.clone(),
+            }),
+        };
+        let mut commit = None;
+        ui.horizontal(|ui| {
+            let field = ui.add(egui::TextEdit::singleline(&mut draft.text).desired_width(120.0));
+            let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let name = VarName::new(draft.text.trim());
+            let button = ui.add_enabled(name.is_ok(), egui::Button::new(RENAME_COMMIT).small());
+            let button = match &name {
+                Ok(_) => button,
+                Err(fault) => button.on_disabled_hover_text(fault.to_string()),
+            };
+            if entered || button.clicked() {
+                commit = name.ok().filter(|name| named.as_ref() != Some(name));
+            }
+        });
+        if let Some(name) = commit {
+            self.ops.push(SessionOp::RenameVar {
+                var,
+                name: Some(name),
+            });
+        }
     }
 
     /// What a definition reads at each member, or why it reads nothing,
