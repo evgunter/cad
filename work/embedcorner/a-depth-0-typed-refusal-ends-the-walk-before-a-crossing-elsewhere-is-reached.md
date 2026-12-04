@@ -13,7 +13,8 @@ opened: 2026-12-03
 ## Finding
 
 Found by EMBEDCORNER's `embedcorner/tied-interim` (PR 8153), on the
-census door (`embedcorner/tied-interim-measure`, `measure/tied-interim/`).
+census door (`embedcorner/tied-interim-measure`, `measure/tied-interim/head/`:
+PR 8153's head against main's walk in one binary).
 
 The injectivity ask ends at its first finding: `clearance.rs`
 `refuse_below` returns `Break` under `AtRefusal::End` (`clearance.rs:2236`
@@ -28,12 +29,12 @@ sees both.
 On main, a pair at a tied vertex refused only at the depth floor, so a
 crossing at a shallower depth ended the walk first. A typed refusal at
 depth 0 ends it before that crossing is reached. With the tied-vertex
-interim placed after the separators, 221 census walks move from `Crosses` to
+interim placed after the separators, 231 census walks move from `Crosses` to
 `Uncertified { Vertex, SecondOrder }`, as an `EdgeClass::End` edge's
 depth-0 refusal already does on main.
 - Every crossing is at distance ≤ 6e-10.
 - Of 299 traced, 97 lie within 1e-6 of a tied vertex and 189 about 0.5
-  from any tie (`crosses-from-tie.txt`).
+  from any tie, traced on main's walk (`measure/tied-interim/crosses-from-tie.txt`).
 
 ## What is to decide
 
