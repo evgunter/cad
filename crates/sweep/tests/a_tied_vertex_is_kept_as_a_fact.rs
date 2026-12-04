@@ -8,10 +8,8 @@
 //! asked as built, turned about a generic axis, a hundred units out on
 //! non-dyadic coordinates, and mirrored across a generic plane.
 //!
-//! The embedding question reads the tie from the verdict and, the
-//! second-order arm not built, refuses a solid holding one
-//! `Uncertified { shared: Vertex(v), arm: SecondOrder }`, naming a
-//! vertex the tie is kept at.
+//! The embedding question reads the tie from the verdict, at second
+//! order, and holds both bodies embedded in every pose.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::bores::halves_at_rest;
@@ -20,9 +18,7 @@ use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane};
 use sweep::test_support::{brick, finished, sketch_at};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::clearance::{
-    Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
-};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
 use topo::{AtRestBody, Body};
 
 fn tol() -> Tol {
@@ -281,8 +277,10 @@ fn at_its_ties(label: &str, body: &Body<f64>) -> Vec<(topo::SolidKey, Embedding)
 /// The second-order arm reads the wall and the hole at the vertex they
 /// share alone, and the first-order separators read the horns in smaller
 /// cells, where those pairs split rather than refuse at once. The bore
-/// rim's lens halves, which no arm reads, refuse typed. Red if a tie
-/// refuses at once where the arm reads it, or a lens half is certified.
+/// rim's lens halves are embedded in every pose too: each face's lens,
+/// its curve tangent to its straight side at both ends, both in one
+/// cell, is read at both ends at second order. Red if a tie refuses at
+/// once where the arm reads it, or a lens half is not read.
 #[test]
 fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
     for (label, body, _) in posed("plate ∪ cutter", &plane_tangent_to_a_hole()) {
@@ -295,24 +293,13 @@ fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
             );
         }
     }
-    // The bore rim's lens halves: no arm reads a lens
-    // (`work/embedcorner/a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner.md`),
-    // and a tie whose arm the question reads does not refuse at once, so
-    // each half walks and refuses typed, `Departure` at a shared edge.
     let (halves, _) = bore_rim_halves();
     for (i, half) in halves.iter().enumerate() {
         for (label, body, _) in posed(&format!("half {i}"), half) {
             for (solid, verdict) in at_its_ties(&label, &body) {
                 assert!(
-                    matches!(
-                        verdict,
-                        Embedding::Refused(EngineRefusal::Uncertified {
-                            shared: SharedCell::Edge(_),
-                            arm: CertificateArm::Departure,
-                            ..
-                        })
-                    ),
-                    "{label}, {solid:?}: a lens half refuses typed: {verdict:?}"
+                    matches!(verdict, Embedding::Embedded),
+                    "{label}, {solid:?}: a lens half is read: {verdict:?}"
                 );
             }
         }
