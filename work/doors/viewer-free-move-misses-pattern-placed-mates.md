@@ -126,13 +126,16 @@ placement (A10), so a pick on copy 1 reaches that placement, the mate tool
 opens on it, and the mate places it, not the master. No code change was owed.
 The row is committed as `tests/mate_tool_flow.rs`
 `a_mate_on_a_pattern_copy_is_answered_by_free_move_on_the_family_and_its_master`,
-over a circular pattern over `post_b` whose placement is unpinned into a space
-of its own: before the mate on copy 1, free-move on the family's placement
-moves that space; after it, it refuses `AdmissionFault::InTheWorld` (today's
-spelling of the refusal the issue wanted from `MateConstrained`). The other
-door, `free_move_check(post_b)`, refuses `NotDrawn` throughout, since the
-family draws post_b's own place as member 0; it never answers the `Ok` this
-issue measured.
+over a circular pattern over `post_b`: before and after the tool rests the
+shelf on copy 1, free-move on the family's placement refuses
+`AdmissionFault::InTheWorld` (today's spelling of the refusal the issue wanted
+from `MateConstrained`), and `free_move_check(post_b)` refuses `NotDrawn`,
+since the family draws post_b's own place as member 0; it never answers the
+`Ok` this issue measured. The shelf, out of the world until the mate, is the
+contrast: free-move opens on it before and refuses `InTheWorld` after.
+(Unpinning the family's placement into a space of its own is refused by the
+edit door, `Yields`/`Outside` over the family's index `k`, so the family
+cannot itself be moved out of the world to test the other direction.)
 
 Sweep (addendum point 4), over `crates/viewer/src`: `name\.node\b|\.name\.node|own\.node`
 hits only `session/select.rs` `Selection::nodes` (the nodes a selection is

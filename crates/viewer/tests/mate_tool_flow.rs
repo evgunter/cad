@@ -828,15 +828,14 @@ fn a_circular_pattern_copy_is_a_target_whose_rotation_is_applied_once() {
     );
 }
 
-/// **Free-move answers a mate on a circular pattern's copy from both
-/// doors.** The members are drawn through the family's placement, so a
-/// pick on copy 1 reaches that placement and the tool's first pick
-/// opens the editor on it; its mate onto the shelf places it, from a
-/// space of its own, into the world. Before the mate free-move on it
-/// moves that space, and after it refuses
-/// [`AdmissionFault::InTheWorld`]. post_b, whose own place the family
-/// draws as member 0, is no handle on the picture either way
-/// ([`AdmissionFault::NotDrawn`]).
+/// **No free-move door opens on a circular pattern's copy or its
+/// master, before or after a mate names the copy.** The members are
+/// drawn through the family's placement, which stands in the world
+/// ([`AdmissionFault::InTheWorld`]); post_b, whose own place the family
+/// draws as member 0, is no handle on the picture
+/// ([`AdmissionFault::NotDrawn`]). The shelf, out of the world until
+/// the tool rests it on copy 1, is the contrast: free-move opens on it
+/// before the mate and refuses after.
 #[test]
 fn a_mate_on_a_pattern_copy_is_answered_by_free_move_on_the_family_and_its_master() {
     let tol = Tol::witness();
@@ -850,8 +849,9 @@ fn a_mate_on_a_pattern_copy_is_answered_by_free_move_on_the_family_and_its_maste
     );
     assert_eq!(copy_one.node, pattern, "the ray met the family's member");
     let shelf_bottom = asm::shelf_underside(&session);
+    asm::unpin(&mut session, bench.shelf_i);
 
-    let master_is_no_handle = |session: &mut DocSession, when: &str| {
+    let neither_door_opens = |session: &mut DocSession, when: &str| {
         let master = session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
         assert!(
             matches!(
@@ -863,48 +863,47 @@ fn a_mate_on_a_pattern_copy_is_answered_by_free_move_on_the_family_and_its_maste
             "{when}, the family draws post_b, which is no handle: {:?}",
             master.refusal
         );
+        let family = session.perform(SessionOp::BeginFreeMove { node: pattern });
+        match family.refusal {
+            Some(Refusal::Display(DisplayFault::Admission(AdmissionFault::InTheWorld {
+                node: refused,
+            }))) => assert_eq!(
+                refused.id(),
+                pattern,
+                "{when}: the refusal names the family"
+            ),
+            other => panic!("{when}, the family's placement refuses typed, got {other:?}"),
+        }
     };
-    asm::unpin(&mut session, pattern);
-    master_is_no_handle(&mut session, "unmated");
-    let family = session.perform(SessionOp::BeginFreeMove { node: pattern });
+    neither_door_opens(&mut session, "unmated");
+    let shelf = session.perform(SessionOp::BeginFreeMove {
+        node: bench.shelf_i,
+    });
     assert!(
-        family.refusal.is_none(),
-        "unmated, the family's placement moves its own space: {:?}",
-        family.refusal
+        shelf.refusal.is_none(),
+        "unmated, the shelf moves its own space: {:?}",
+        shelf.refusal
     );
     session.perform(SessionOp::CancelFreeMove);
 
-    let mut tool = MateTool::new();
-    tool.pick(session.doc(), copy_one);
-    assert!(
-        tool.door().is_some_and(|door| door.placement == pattern),
-        "a pick on copy 1 opens the family's placement: {:?}",
-        tool.door().map(|door| door.placement)
-    );
-    tool.pick(session.doc(), shelf_bottom);
-    common::into_to_space(&session, &mut tool);
-    let mut choice = asm::seat_choice();
-    choice.values = Vec::new();
-    let proposal = common::proposed(&session, &tool, choice).expect("the rest proposes");
-    common::commit_mate(&mut session, proposal.op());
-    assert_eq!(
-        session.committed_doc().node_space(pattern),
-        Some(pncad::document::VarId::WORLD),
-        "the mate placed the family into the world"
-    );
+    let rest = shelf_on(&session, &shelf_bottom, &copy_one);
+    assert_eq!(rest.mates[0].to[0].at, pattern, "the mate names copy 1");
+    common::commit_mate(&mut session, rest.op());
 
-    master_is_no_handle(&mut session, "mated");
-    let family = session.perform(SessionOp::BeginFreeMove { node: pattern });
-    match family.refusal {
-        Some(Refusal::Display(DisplayFault::Admission(AdmissionFault::InTheWorld {
-            node: refused,
-        }))) => assert_eq!(
-            refused.id(),
-            pattern,
-            "the refusal names the family's placement"
+    neither_door_opens(&mut session, "mated");
+    let shelf = session.perform(SessionOp::BeginFreeMove {
+        node: bench.shelf_i,
+    });
+    assert!(
+        matches!(
+            shelf.refusal,
+            Some(Refusal::Display(DisplayFault::Admission(
+                AdmissionFault::InTheWorld { .. }
+            )))
         ),
-        other => panic!("mated, the family's placement refuses typed, got {other:?}"),
-    }
+        "mated onto copy 1, the shelf is in the world: {:?}",
+        shelf.refusal
+    );
 }
 
 // ---- the member chain: a nested copy, and a read member ----
