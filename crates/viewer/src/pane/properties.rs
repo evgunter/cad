@@ -172,9 +172,13 @@ impl ViewerBehavior<'_> {
                             row.dimension
                         ),
                     );
+                    let room = left_after(ui, &[], 0);
                     value_field_ops(
                         ui,
-                        defined_showing(&row, *self.notation),
+                        FieldShowing {
+                            room: Some(room),
+                            ..defined_showing(&row, *self.notation)
+                        },
                         value_gesture(ValueGestureName::Variable(var)),
                         variable_doors(var),
                         self.ops,
@@ -295,9 +299,13 @@ impl ViewerBehavior<'_> {
         };
         ui.horizontal(|ui| {
             ui.label(format!("count of {}", crate::tree::spelled_var(&row.label)));
+            let room = left_after(ui, &[], 0);
             value_field_ops(
                 ui,
-                defined_showing(&row, *self.notation),
+                FieldShowing {
+                    room: Some(room),
+                    ..defined_showing(&row, *self.notation)
+                },
                 value_gesture(ValueGestureName::Variable(index)),
                 variable_doors(index),
                 self.ops,
@@ -747,7 +755,14 @@ impl ViewerBehavior<'_> {
             SlotGroup::Scalar(row) => {
                 ui.horizontal(|ui| {
                     ui.label(row.label.as_str());
-                    self.slot_value_ui(ui, node, row);
+                    // The field is all the row holds besides its picker
+                    // and its words, so an expression has the rest.
+                    let mut after = vec![row.dimension.to_string()];
+                    if row.structural {
+                        after.push("structural".to_owned());
+                    }
+                    let room = left_after(ui, &after, 1);
+                    self.slot_value_ui(ui, node, row, Some(room));
                     self.slot_unit_ui(ui, node, core::slice::from_ref(row));
                     ui.weak(row.dimension.to_string());
                     if row.structural {
@@ -766,7 +781,7 @@ impl ViewerBehavior<'_> {
                     ui.label(family.label());
                     for (axis, row) in Axis3::ALL.iter().zip(rows.iter()) {
                         ui.weak(axis.label());
-                        self.slot_value_ui(ui, node, row);
+                        self.slot_value_ui(ui, node, row, None);
                     }
                     // ONE picker for the vector: the components of a
                     // point that are written at all are written in one
@@ -817,7 +832,15 @@ impl ViewerBehavior<'_> {
     /// semantics), with NO unit suffix on the text: the picker beside
     /// the field names the unit, and saying it twice adjacently says
     /// it once.
-    pub(crate) fn slot_value_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow) {
+    /// `room` is what the row leaves the field, where it leaves more
+    /// than a field over a number has ([`FieldShowing::room`]).
+    pub(crate) fn slot_value_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        node: RecipeNodeId,
+        row: &SlotRow,
+        room: Option<f32>,
+    ) {
         let draft = (self.drafts.expr_target == Some((node, row.slot)))
             .then_some(self.drafts.expr_text.as_str());
         // **The panel's value field, both doors and the gesture** —
@@ -829,7 +852,10 @@ impl ViewerBehavior<'_> {
         // happens to match.
         value_field_ops(
             ui,
-            slot_showing(row, None, draft, *self.notation),
+            FieldShowing {
+                room,
+                ..slot_showing(row, None, draft, *self.notation)
+            },
             value_gesture(ValueGestureName::Slot {
                 node,
                 slot: row.slot,
@@ -1610,12 +1636,40 @@ pub(crate) fn slot_showing(
     FieldShowing {
         name: name.map(str::to_owned),
         expression,
+        room: None,
         writing,
         dimension: row.dimension,
         number,
         text,
         source,
     }
+}
+
+/// **The width a row leaves its field** — what is left of `ui`'s line
+/// once the words `after` it and `pickers` unit pickers
+/// ([`UNIT_PICKER_WIDTH`], and the combo's icon) have theirs, each with
+/// the row's spacing.
+fn left_after(ui: &egui::Ui, after: &[String], pickers: u8) -> f32 {
+    let spacing = ui.spacing().item_spacing.x;
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let words: f32 = after
+        .iter()
+        .map(|text| {
+            spacing
+                + ui.fonts_mut(|fonts| {
+                    fonts
+                        .layout_no_wrap(text.clone(), font.clone(), egui::Color32::PLACEHOLDER)
+                        .size()
+                        .x
+                })
+        })
+        .sum();
+    let pickers = f32::from(pickers)
+        * (spacing
+            + UNIT_PICKER_WIDTH
+            + ui.spacing().interact_size.y
+            + 2.0 * ui.spacing().button_padding.x);
+    ui.available_width() - words - pickers
 }
 
 /// **A free variable's value field**: its number, in the unit it was
@@ -1626,6 +1680,7 @@ pub(crate) fn variable_showing(row: &VariableRow, notation: Notation) -> FieldSh
     FieldShowing {
         name: None,
         expression: None,
+        room: None,
         writing,
         dimension: row.dimension,
         number: props::shown_value(writing.unit, row.value.as_f64()),
@@ -1677,6 +1732,7 @@ pub(crate) fn defined_showing(row: &props::DefinedRow, notation: Notation) -> Fi
     FieldShowing {
         name: None,
         expression: said.expression.map(str::to_owned),
+        room: None,
         writing,
         dimension: row.dimension,
         number: props::shown_value(

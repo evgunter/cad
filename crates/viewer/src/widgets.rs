@@ -15,12 +15,13 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are fifteen — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are sixteen — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
 //! which lays a sentence out without drawing it; [`message_floor`] and
 //! [`widest_number`], which measure the width it is laid out at;
+//! `field_head`, which fits a value field's head to the field's room;
 //! [`number_text`], [`number_field`] and [`count_field`], which render
 //! and build rather than draw;
 //! [`unit_choices`], which reads the unit table for a chooser;
@@ -679,24 +680,22 @@ impl egui::Widget for NumberField<'_> {
         ui.advance_cursor_after_rect(rect);
         response.rect = rect;
         response.interact_rect = response.interact_rect.intersect(rect);
-        if clipped {
-            if !response.has_focus() {
-                let visuals = ui.style().interact(&response);
-                let font = egui::TextStyle::Button.resolve(ui.style());
-                let painter = ui.painter_at(rect);
-                let mark = painter.layout_no_wrap("…".to_owned(), font, visuals.text_color());
-                let pad = ui.spacing().button_padding.x;
-                let cover = egui::Rect::from_min_max(
-                    egui::pos2(rect.right() - mark.size().x - pad, rect.top() + 1.0),
-                    egui::pos2(rect.right() - 1.0, rect.bottom() - 1.0),
-                );
-                painter.rect_filled(cover, 0.0, visuals.weak_bg_fill);
-                painter.galley(
-                    egui::pos2(cover.left(), rect.center().y - mark.size().y / 2.0),
-                    mark,
-                    visuals.text_color(),
-                );
-            }
+        if clipped && !response.has_focus() {
+            let visuals = ui.style().interact(&response);
+            let font = egui::TextStyle::Button.resolve(ui.style());
+            let painter = ui.painter_at(rect);
+            let mark = painter.layout_no_wrap("…".to_owned(), font, visuals.text_color());
+            let pad = ui.spacing().button_padding.x;
+            let cover = egui::Rect::from_min_max(
+                egui::pos2(rect.right() - mark.size().x - pad, rect.top() + 1.0),
+                egui::pos2(rect.right() - 1.0, rect.bottom() - 1.0),
+            );
+            painter.rect_filled(cover, 0.0, visuals.weak_bg_fill);
+            painter.galley(
+                egui::pos2(cover.left(), rect.center().y - mark.size().y / 2.0),
+                mark,
+                visuals.text_color(),
+            );
         }
         match said {
             Some((said, shortened)) if clipped || shortened => {
@@ -1038,6 +1037,12 @@ pub(crate) struct FieldShowing {
     /// The expression driving the value, said between the name and the
     /// value; `None` for a literal and for a draft.
     pub(crate) expression: Option<String>,
+    /// **The room the row leaves the field, where that is more than a
+    /// field over a number has** — a row whose field is all it holds
+    /// besides a picker gives its expression the width left over.
+    /// `None` in a row of several fields, each of which keeps the room
+    /// it has over a number.
+    pub(crate) room: Option<f32>,
     /// The notation the field shows and authors in, and its tick.
     pub(crate) writing: crate::forms::FieldWriting,
     /// What the value IS — [`crate::props::SlotValue::of`]'s argument,
@@ -1112,28 +1117,26 @@ struct FieldHead {
     /// The head ([`props::Equation::head`]), and whether it cut the
     /// expression short to fit.
     head: (Option<String>, bool),
-    /// The field's room: the room its name gives it as a literal.
+    /// The field's room ([`field_head`]).
     room: f32,
 }
 
-/// **A field's head, in the room the row gives the field**: the room a
-/// literal field with the same name has ([`NumberField::room`] of its
-/// literal head) — what the row was laid out for — and in it the head
-/// and `value`, the expression cut short ([`props::Equation::head_fitting`])
-/// until both fit. So a field an expression drives is no wider than
-/// the same field over a number, and the fields after it stay where
-/// they were.
-fn field_head(ui: &egui::Ui, said: &props::Equation<'_>, value: &str) -> FieldHead {
-    let literal = props::Equation {
-        name: said.name,
-        expression: None,
-        value: String::new(),
-    }
-    .head();
-    let room = NumberField::room(
-        ui,
-        &literal.map(|head| format!("{head} ")).unwrap_or_default(),
-    );
+/// **A field's head, in the room the row gives the field**: the room
+/// the field has over a number with its name ahead of it
+/// ([`NumberField::room`] of `<name> `) — what a row of fields was laid
+/// out for — or `wider`, where the row leaves the field more than that
+/// ([`FieldShowing::room`]); and in it the head and `value`, the
+/// expression cut short ([`props::Equation::head_fitting`]) until both
+/// fit. So a field an expression drives takes no more of its row than
+/// the row gives it, and the fields after it stay where they were.
+fn field_head(
+    ui: &egui::Ui,
+    said: &props::Equation<'_>,
+    value: &str,
+    wider: Option<f32>,
+) -> FieldHead {
+    let named = said.name.map(|name| format!("{name} ")).unwrap_or_default();
+    let room = NumberField::room(ui, &named).max(wider.unwrap_or(0.0));
     let font = egui::TextStyle::Button.resolve(ui.style());
     let width = |text: String| {
         ui.fonts_mut(|fonts| {
@@ -1248,6 +1251,7 @@ pub(crate) fn value_field_ops<Op>(
     let FieldShowing {
         name,
         expression,
+        room: wider,
         writing,
         dimension,
         number,
@@ -1269,7 +1273,7 @@ pub(crate) fn value_field_ops<Op>(
                 expression: expression.as_deref(),
                 value: props::no_reading(unit),
             };
-            let (head, shortened) = field_head(ui, &said, &said.value).head;
+            let (head, shortened) = field_head(ui, &said, &said.value, wider).head;
             let response = ui.weak(match head {
                 Some(head) => format!("{head} {}", said.value),
                 None => said.value.clone(),
@@ -1313,7 +1317,7 @@ pub(crate) fn value_field_ops<Op>(
     let FieldHead {
         head: (head, shortened),
         room,
-    } = field_head(ui, &said, &said.value);
+    } = field_head(ui, &said, &said.value, wider);
     let mut field = number_field(&mut number, writing.tick, over).in_room(room);
     if let Some(head) = head {
         field = field.prefix(format!("{head} "));
@@ -2291,6 +2295,7 @@ mod roster_tests {
             "wrapped_in_region",
             "message_floor",
             "widest_number",
+            "field_head",
             "number_text",
             "number_field",
             "count_field",

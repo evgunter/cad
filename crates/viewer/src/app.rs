@@ -5716,7 +5716,7 @@ mod properties_pane_tests {
         let landed = pane.landed();
         let head = landed
             .iter()
-            .find(|landed| landed.text.starts_with("= 1 mm") && landed.text.contains('…'))
+            .find(|landed| landed.text.starts_with("= ") && landed.text.contains('…'))
             .unwrap_or_else(|| panic!("the field's head is painted, cut short"));
         let value = landed
             .iter()
