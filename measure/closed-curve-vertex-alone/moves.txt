@@ -1,0 +1,5 @@
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal: 2 x R:Vertex(2v1) Departure -> Embedded
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal: 2 x R:Vertex(6v3) Departure -> Embedded
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal: 4 x R:Vertex(2v1) Departure -> Embedded
+split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal: 4 x R:Vertex(6v3) Departure -> Embedded
+TOTAL {('R', 'Embedded'): 12}
