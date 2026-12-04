@@ -35,9 +35,12 @@
 //! translation; otherwise it runs along its part there, and the written
 //! slides are admitted only where those parts span what the mate
 //! leaves, decided once from the source's geometry
-//! ([`super::NoChartWhy::SlidesDoNotSpan`]). A read direction is
-//! admitted where it lies in what the mate leaves and the slides stay
-//! independent, decided at evaluation
+//! ([`super::NoChartWhy::SlidesDoNotSpan`]). A slide along a read
+//! direction runs along its part in what the mate leaves, and is
+//! admitted where its stand-off, the length its value would leave the
+//! copy off what the mate leaves (a length, so levered over no arm), is
+//! within the band and the slides stay independent over the session
+//! box, decided at evaluation at the placement
 //! ([`super::NoChartWhy::ReadSlidesDoNotSpan`]). On axes that lie in
 //! what the mate leaves the sum is the copy's origin measured along
 //! them. The values are taken in one order whatever order they are
@@ -848,13 +851,6 @@ impl<T: SolveScalar> Chart<T> {
             Seat::Free => 3,
         }
     }
-
-    /// **Whether `heads` are independent within what the mate leaves**:
-    /// their determinant there decided nonzero, levered over the session
-    /// box ([`independent`]).
-    fn independent(&self, heads: &[Heading<T>]) -> bool {
-        independent(heads, self.d.get(), self.band)
-    }
 }
 
 /// **A slide's direction, as the settle runs it**: a unit direction in
@@ -1602,7 +1598,7 @@ pub(crate) fn settle<T: SolveScalar, A: ValueAt>(
     // from the source's geometry (their parts in what the mate leaves
     // are independent exactly where they span it); any other set is
     // decided here, at evaluation, since a read moves with its body.
-    if carried.is_none() && !chart.independent(&heads) {
+    if carried.is_none() && !independent(&heads, chart.d.get(), chart.band) {
         let why = if slides
             .iter()
             .any(|v| matches!(v.coord, Coord::SlideAlong(_)))
