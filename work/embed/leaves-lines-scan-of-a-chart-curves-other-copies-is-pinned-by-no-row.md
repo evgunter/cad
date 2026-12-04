@@ -52,3 +52,21 @@ red ("the helix's turn before passes through the cell"): a helix
 longer than a turn on a ruling's corner reaches the scan, and the
 general scan is pinned there. The focal-arc case this row names, a
 curve no longer than a turn, is still reached by no row.
+
+## Evidence (EMBEDCORNER's `embedcorner/coordinate-line-corner`, PR 8159)
+
+The premise that `sheets` refuses first does not hold for a straight
+other edge nearly a turn long. Its copy a turn on can meet the line
+corner's hull while the cell meets one copy of the face's extent only.
+The reviews of PR 8159 showed this (probe 2b on
+`embedcorner/review-coordinate-line-corner-a`, and
+`rb_c2_long_o_whose_copy_meets_the_cell` on `-b`).
+
+The scan is held there together with the wall test over the hull at the
+copy's far end's wall. Each guard covers the other, so turning off only
+one of them leaves every row green.
+
+PR 8159's row
+`presentation_rows::a_long_other_line_whose_copy_meets_the_cell_is_not_read`
+is red when both are asked over `R` alone. So the scan is pinned in
+combination, not alone.

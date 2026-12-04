@@ -14,7 +14,7 @@ use geom_core::Tol;
 #[ignore]
 fn print_band_ratio() {
     let band = Band::linear(Tol::witness()).unwrap();
-    println!("KPROBE ratio={}", band.escalate() / band.zero());
+    println!("KPROBE ratio={}", band.k());
     println!("KPROBE k={}", Tol::witness().get().k);
 }
 
