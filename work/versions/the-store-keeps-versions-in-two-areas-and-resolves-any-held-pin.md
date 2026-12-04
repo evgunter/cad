@@ -2,15 +2,18 @@
 id: the-store-keeps-versions-in-two-areas-and-resolves-any-held-pin
 kind: unit
 title: The folder's store keeps versions and history in two areas, resolves any held pin, and every head-moving door writes its closure and names the head it replaces
-status: open
+status: dispatched
 opened: 2026-12-03
 priority: P0
 cost: H
 parent: the-store-keeps-every-version-and-history-undoes-without-destroying
+branch: versions/the-store-keeps-versions
 ---
 
 
 Unit 2 of the build cut from the X row; the design is ASSEMBLY AQ1 as ratified on PR 8166. Owner: `pncad::workspace` (shared ground with PYDOOR and BIND for the Python side), with the viewer's Save door and pncad-py's save doors.
+
+**Letter H; review tier DUAL** (one Opus and one Fable reviewer, concurrently, on one frozen head): it fixes the store's on-disk format and every write door's contract, which would be hard to change once documents are written in it.
 
 ## What to build
 
