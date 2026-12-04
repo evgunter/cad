@@ -50,3 +50,5 @@ Tokens, first report / total: A 218,334 / 255,761; B 136,402 / 163,490; C 128,08
 ## The `[ev]` PR
 
 PR 7592 (`tesslane/ev-thin-body`), opened 2026-11-23 17:37Z; the fork-log row's recommendation half is commit `4282b7067d` on it (labels only). To fill in once Ev answers: Ev's decision, the match, the tokens above, and the mapping (bytes 82, 225; A = Fable 5.2, B and C = Opus 5.5, as dispatched).
+
+Ev answered on PR 7592 on 2026-12-04T03:52:16Z: "ok sure, i think that works, though i'm not sure that refusing it at export is necessarily what we'll want in the long run (it's a little weird to have this be the only thing that is valid internally but won't export, which i think it is)". The recommendation was taken; the row's second half is commit f9dbed86cc on the PR, merged to main as 2ec9e86dd9 at 2026-12-04T17:47Z.
