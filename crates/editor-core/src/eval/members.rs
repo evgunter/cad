@@ -602,6 +602,7 @@ mod tests {
         let nominal = doc.var_env::<f64>();
         let entry = parts::PartStore::<f64>::new(None, topo::SweepStrategy::Realized, tol).finish();
         let op_env = wire::OpEnv {
+            #[cfg(any(test, feature = "test-support"))]
             twist: None,
             boolean_sweep: topo::SweepStrategy::Realized,
             parts: &entry.reached,

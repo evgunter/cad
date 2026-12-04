@@ -4444,8 +4444,8 @@ pub enum PriorRefusal {
     /// The prior is an evaluation of another document (DI3).
     Document(Mispaired),
     /// The prior ran under another second computing frame
-    /// ([`EvalOptions::computing_twist`]), another boolean candidate
-    /// generation ([`EvalOptions::boolean_sweep`]) or the other setting
+    /// (`EvalOptions::computing_twist`, a test build's), another boolean
+    /// candidate generation ([`EvalOptions::boolean_sweep`]) or the other setting
     /// of [`EvalOptions::symbols`]. An op reads each (a construction its
     /// frame, a boolean its strategy, whose verdict log and refusals
     /// differ, a part's own run all three) and no key hashes any, so a

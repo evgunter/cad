@@ -969,7 +969,7 @@ struct PickEntry {
     body: crate::eval::Held<f64>,
     naming_key: NamingKey,
     /// The computing frame of the run the body was built in
-    /// ([`Evaluation::computing_frame`]): no key hashes it, and a body
+    /// (`Evaluation::computing_frame`): no key hashes it, and a body
     /// built in another frame is another body under the same keys.
     #[cfg(any(test, feature = "test-support"))]
     built_in: Option<[u64; 7]>,

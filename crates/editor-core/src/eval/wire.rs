@@ -334,6 +334,12 @@ impl<T: geom_core::Real> OpInput<'_, T> {
 
 /// Runs one node's op against its (already Ok) inputs and evaluated
 /// slots, emitting the node's name table alongside the payload.
+// Outside a test build the second frame's step below is not compiled,
+// and the value it rebinds is returned as it was bound.
+#[cfg_attr(
+    not(any(test, feature = "test-support")),
+    allow(clippy::let_and_return)
+)]
 pub(crate) fn run_op<T>(
     id: RecipeNodeId,
     input: &OpInput<'_, T>,
