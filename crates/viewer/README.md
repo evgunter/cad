@@ -2468,7 +2468,7 @@ source it reads, named or its own, and redefines that source as a read
 of the body selected in the tree; a named source's row in the
 variables pane (`bracket = B`, `props::source_rows`) does the same for
 every placement reading it. The editor opens on a placement — from Place, its
-tree row (`edit placement`), a mate row's `remove`, or a pick on its
+Properties (`edit placement`, a mate's `remove`), or a pick on its
 copy — and **each change is offered live**: a pick seated, a kind or
 a sense chosen, a row added or struck, a value field committed, each
 offered to the document's door as it is made (`MateTool::offer`) once
@@ -2719,7 +2719,7 @@ bundle's families and measures nothing, so a draft whose mates fix an
 equation twice is refused where it is authored
 (`EditError::MateRefused` carrying `MateFault::Overconstrained`),
 whether they agree or not; the editor holds the draft and says so, and the
-mate is never dropped silently. The tree's `remove` sits on mate rows
+mate is never dropped silently. The Properties pane's `remove` sits on mates
 alone — a value's freedom is always set, and `SessionOp::RemoveConstraint`
 refuses one (`Refusal::ValueNotRemoved`) — and opens the editor with
 that mate struck out, a change offered as every other is, the freed
@@ -2735,11 +2735,15 @@ geometry and its values are numbers the person supplies; the viewer's
 display state — a hidden body or space, a free-move probe, where a space
 is drawn — never enters a bundle.
 
-**The tree shows a placement's constraints as its children**
-(`tree::ConstraintRow`, on `TreeRow::constraints`): one line per
-constraint under its placement's row, in bundle order, a mate's with
-the `remove` that opens the placement editor with it struck out, and
-the placement's row with `edit placement`; a value has no button, its
+**A placement's row is one line, and the Properties pane lists its
+constraints.** The row says how many it holds (`tree::bundle_summary`
+over `TreeRow::constraints`: `· 1 mate, 3 values`) and draws no line
+for any of them; the lines under a row are what its run said, a
+refused mate's carried refusals among them. With the placement
+selected, the Properties pane holds each value as a slot row and
+(`pane::properties::placement_controls`) each mate by its number in
+the bundle, with the `remove` that opens the placement editor with it
+struck out, and `edit placement`; a value has no button, its
 freedom always set. A constraint is no node, so it has no row in
 the order of its own. The world, which every document holds and no
 edit deletes, has no row.

@@ -8201,6 +8201,46 @@ mod properties_pane_tests {
         );
     }
 
+    /// **The startup document's placement reads on one tree line, and
+    /// its six values are listed once, in the Properties.**
+    ///
+    /// *Breaks if* the tree draws a line per constraint again, or the
+    /// selected placement's Properties lose a value's row or the door
+    /// onto its editor.
+    #[test]
+    fn the_startup_placement_is_one_tree_line_and_its_values_are_properties() {
+        let said = |painted: &[(String, egui::Rect)], text: &str| {
+            painted.iter().filter(|(run, _)| run == text).count()
+        };
+        let mut driven = Driven::with(Vec::new());
+        let painted = driven.quiet();
+        assert_eq!(
+            (
+                said(&painted, "· 6 values"),
+                said(&painted, "slide along x value"),
+                painted
+                    .iter()
+                    .filter(|(run, _)| run.starts_with("constraint "))
+                    .count(),
+            ),
+            (1, 0, 0),
+            "unselected, the row counts its values and nothing lists them: {painted:?}"
+        );
+        driven
+            .app
+            .perform_batch(vec![SessionOp::Select(Selection::Node(placement()))]);
+        let painted = driven.quiet();
+        assert_eq!(
+            (
+                said(&painted, "slide along x value"),
+                said(&painted, "spin about z value"),
+                said(&painted, crate::pane::properties::EDIT_PLACEMENT),
+            ),
+            (1, 1, 1),
+            "selected, each value is one Properties row beside the editor's door: {painted:?}"
+        );
+    }
+
     /// **The placement editor's "copy of" names the body it copies, and
     /// a click on it selects the body.**
     ///
@@ -8208,7 +8248,7 @@ mod properties_pane_tests {
     /// anything but the body.
     #[test]
     fn the_placement_editors_copy_of_links_the_body() {
-        use crate::pane::features::EDIT_PLACEMENT;
+        use crate::pane::properties::EDIT_PLACEMENT;
         let mut driven = Driven::with(vec![SessionOp::Select(Selection::Node(placement()))]);
         driven.quiet();
         driven.click(EDIT_PLACEMENT);

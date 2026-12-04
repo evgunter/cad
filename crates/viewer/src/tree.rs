@@ -47,8 +47,10 @@
 //! reason it has none; what an assertion found of it ([`Asserted`]);
 //! and that a boolean, or a side of a split, holds no material.
 //!
-//! A placement's constraints are its children ([`ConstraintRow`]): a
-//! constraint is no node, so its row hangs under its placement's.
+//! A placement's row carries its constraints ([`ConstraintRow`]) and
+//! says how many it holds ([`bundle_summary`]); a constraint is no
+//! node and draws no line in the tree. The Properties pane lists them
+//! while the placement is selected.
 //!
 //! # A mate refusal poisons across the placement graph, not the DAG
 //!
@@ -104,8 +106,8 @@
 //! reads as belonging to the less-indented row above it, and in
 //! topological order the row above a node is whatever evaluated just
 //! before it, which the node need not read. So no node row indents:
-//! what does is what belongs to one row — a placement's constraints
-//! ([`ConstraintRow`]) and the lines its result writes under it.
+//! what does is what belongs to one row — the lines its result writes
+//! under it.
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
@@ -305,27 +307,27 @@ pub struct TreeRow {
     /// it is the committed document's (`DocSession::tree_rows`). Empty on
     /// every other row.
     pub offers: Vec<crate::recourse::Offer>,
-    /// **A placement's constraints, its children** ([`ConstraintRow`]):
-    /// a `Place`'s or an instance's bundle, in bundle order. Empty on
-    /// every other row. A constraint is no node, so it has no row of its
-    /// own in the order; its placement's row carries it.
+    /// **A placement's constraints** ([`constraint_rows`]): a `Place`'s
+    /// or an instance's bundle, in bundle order. Empty on every other
+    /// row. A constraint is no node, so it has no row of its own in the
+    /// order; its placement's row says how many it holds
+    /// ([`bundle_summary`]).
     pub constraints: Vec<ConstraintRow>,
 }
 
-/// **One constraint of a placement, as a child of its row**: its
-/// address and what it is.
+/// **One constraint of a placement**: its address and what it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConstraintRow {
     /// The constraint's address: its placement and minted id.
     pub mate: MateRef,
     /// What the constraint is, in a few words ([`constraint_said`]).
     pub said: String,
-    /// Whether it is a mate — the one kind of row `remove` is offered
-    /// on, since a value's freedom is always set.
+    /// Whether it is a mate — the one kind `remove` is offered on,
+    /// since a value's freedom is always set.
     pub is_mate: bool,
 }
 
-/// **What a constraint is, as its child row says it**: its 1-based
+/// **What a constraint is, as the Properties pane lists it**: its 1-based
 /// position in its bundle (`at`), then `mate` for a mate, and the
 /// freedom a value sets — `constraint 1: mate`,
 /// `constraint 2: spin about z value`. Never its minted id, which is an arena
@@ -338,9 +340,9 @@ pub fn constraint_said(at: usize, constraint: &Constraint) -> String {
     }
 }
 
-/// `node`'s constraints as child rows, empty for a node that is no
+/// `node`'s constraints in bundle order, empty for a node that is no
 /// placement.
-fn constraint_rows(id: RecipeNodeId, node: &Node<ProfileProgram>) -> Vec<ConstraintRow> {
+pub fn constraint_rows(id: RecipeNodeId, node: &Node<ProfileProgram>) -> Vec<ConstraintRow> {
     numbered_constraints(node)
         .map(|(at, constraint)| ConstraintRow {
             mate: MateRef::new(id, constraint.id),
@@ -350,9 +352,29 @@ fn constraint_rows(id: RecipeNodeId, node: &Node<ProfileProgram>) -> Vec<Constra
         .collect()
 }
 
+/// **How many constraints a placement holds, as its row says it**:
+/// mates first, then values, each counted in its own noun — `2 mates`,
+/// `6 values`, `1 mate, 3 values`. `None` for a row that holds none.
+pub fn bundle_summary(constraints: &[ConstraintRow]) -> Option<String> {
+    let mates = constraints.iter().filter(|held| held.is_mate).count();
+    let counted = |count: usize, one: &str| match count {
+        0 => None,
+        1 => Some(format!("1 {one}")),
+        n => Some(format!("{n} {one}s")),
+    };
+    let said: Vec<String> = [
+        counted(mates, "mate"),
+        counted(constraints.len() - mates, "value"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    (!said.is_empty()).then(|| said.join(", "))
+}
+
 /// **A placement's constraints, each with the number a person finds it
-/// by**: its 1-based position in the bundle, the number its child row
-/// and its seats in the Properties are said by. None for a node that
+/// by**: its 1-based position in the bundle, the number it and its
+/// seats are said by in the Properties. None for a node that
 /// holds no bundle.
 pub fn numbered_constraints(
     node: &Node<ProfileProgram>,
