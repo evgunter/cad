@@ -2,10 +2,11 @@
 id: a-vertex-shared-alone-presented-through-the-vertex-is-not-read-at-second-order
 kind: issue
 title: The second-order arm at a vertex two faces share alone reads a corner at the vertex only; a face presented by a side running through the vertex (Zero::Through) is left undecided
-status: open
+status: dispatched
 opened: 2026-12-04
 priority: P1
 cost: M
+branch: embedcorner/zero-through
 ---
 
 
