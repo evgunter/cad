@@ -1713,7 +1713,7 @@ fn tied_side(
             };
             (side, p.bound(other), vec![p.span(side)])
         }
-        Zero::Through(s, _, w) if w == v && on(s) => {
+        Zero::Through(s, _, w) if w == v && (tmp_mut("throughon") || on(s)) => {
             let place = p.place(s, q, tie.ray, band)?;
             let (lo, hi) = p.span(s);
             let arms = if tmp_mut("onehalf") {
@@ -39717,5 +39717,5 @@ fn tmp_arm(arm: &str, a: FaceKey, b: FaceKey) {
 
 /// MEASUREMENT ONLY: whether the mutant `name` is on (`TMP_MUT`).
 fn tmp_mut(name: &str) -> bool {
-    std::env::var("TMP_MUT").is_ok_and(|m| m == name)
+    std::env::var("TMP_MUT").is_ok_and(|m| m.split(',').any(|x| x == name))
 }
