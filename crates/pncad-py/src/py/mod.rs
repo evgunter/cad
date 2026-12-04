@@ -304,11 +304,13 @@ pyo3::create_exception!(
      `path`, `id`, `first`, `second`, `wanted`, `found` — each \
      present on every arm and `None` where that arm does not carry \
      it.\n\n\
-     The arm the store exists to make loud is `pin_mismatch`: a \
-     reference names a VERSION, so a document that changed under one \
-     refuses with `wanted` and `found` rather than resolving to the \
-     new content. `pncad.PIN_MISMATCH_RECOURSE` is the recourse \
-     sentence its message ends on."
+     The arm the store exists to make loud is `not_held`: a reference \
+     names a VERSION, and a store that never held that version refuses \
+     with `wanted`, and the document's head as `path` and `found`, \
+     rather than resolving to other content. \
+     `pncad.NOT_HELD_RECOURSE` is the recourse sentence its message \
+     ends on. A save whose head another writer moved refuses \
+     `head_moved`, ending on `pncad.HEAD_MOVED_RECOURSE`."
 );
 pyo3::create_exception!(
     pncad,
@@ -358,9 +360,10 @@ pyo3::create_exception!(
      `part_epsilon`), `None` where inapplicable.\n\n\
      Inline crosses the SAME document seam evaluation does, so a \
      reference that will not resolve refuses under the seam's own \
-     tags — `part_pin_mismatch`, `part_epsilon_seam`, \
+     tags — `part_not_held`, `part_epsilon_seam`, \
      `part_unresolved` — the ones `EvaluationError.kind` already \
-     speaks. A stale pin is refused here, never silently retargeted."
+     speaks. A pin the store does not hold is refused here, never \
+     silently retargeted."
 );
 pyo3::create_exception!(
     pncad,
@@ -422,14 +425,14 @@ pyo3::create_exception!(
      report — the node evaluated and the entity has no name in its \
      table — and it carries the entity's `kind` and `body`, never its \
      arena key.\n\n\
-     `ambiguous` is the certified tie BETWEEN FACES, and it is the \
-     one to read twice: the ray met several faces the arithmetic \
-     cannot order — a cube's shared edge, a corner, a face met \
-     edge-on in front of a transversal one — and the door names them \
+     `ambiguous` is the tie BETWEEN FACES, and it is the one to read \
+     twice: the ray met several faces the run's band does not order — \
+     each crossing within K·ε of another's face, as at a cube's shared \
+     edge, a corner, or two coincident faces — and the door names them \
      all rather than choosing on a rule you did not ask for. `hits` \
      is the list of `PickHit`, one per tied face, each of them TRUE \
      and complete. Several triangles of ONE face are not this: they \
-     are one answer, with the hull of their intervals.\n\n\
+     are one answer, at the least `t` among them.\n\n\
      `NodePick.patch_names` answers with instances of this class IN A \
      SLOT rather than raising: one naming-emission bug must not cost a \
      consumer the names of every other patch it is drawing. It and \

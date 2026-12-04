@@ -188,6 +188,8 @@ pub(crate) mod ruled_region;
 pub mod solid_contain;
 #[cfg(test)]
 pub(crate) mod source_walk;
+pub(crate) mod tied_vertex;
+pub use tied_vertex::TieRefused;
 
 #[cfg(any(test, feature = "test-support"))]
 thread_local! {
@@ -315,11 +317,19 @@ mod test_support_impl;
 // separates it from `fixtures`.
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
+)]
 mod test_support_fixtures;
 // The holes-meeting-at-a-vertex fixture geometry and its corner check,
 // shared with editor-core's rows over the same bodies.
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
+)]
 mod test_support_meeting;
 // The n-ary union's holdings read back for a row, and the rejoin
 // oracle, shared with sweep's rows over curved members.
@@ -675,7 +685,10 @@ pub mod test_support {
 
     /// What each solid's aimed rays read before the volume, as text
     /// (`side_reader`): the edge-meeting ray's probes read it.
-    pub fn aimed_rays<T: geom_core::Decide>(body: &Body<T>, band: geom_core::Band) -> Vec<String> {
+    pub fn aimed_rays<T: geom_brep::ScalarLanes>(
+        body: &Body<T>,
+        band: geom_core::Band,
+    ) -> Vec<String> {
         crate::side_reader::aimed_rays_report(body, band)
     }
 
@@ -687,13 +700,16 @@ pub mod test_support {
 
     /// Each face's aimed ray's own reading, every face aimed at
     /// (`side_reader`): the curved edge-meeting ray's probes read it.
-    pub fn each_aim<T: geom_core::Decide>(body: &Body<T>, band: geom_core::Band) -> Vec<String> {
+    pub fn each_aim<T: geom_brep::ScalarLanes>(
+        body: &Body<T>,
+        band: geom_core::Band,
+    ) -> Vec<String> {
         crate::side_reader::each_aim_report(body, band)
     }
 
     /// One aimed ray at `aim` on `face`, at the aimed incidence to
     /// `normal` (`side_reader`): the probes aim it at and about an edge.
-    pub fn ray_at<T: geom_core::Decide>(
+    pub fn ray_at<T: geom_brep::ScalarLanes>(
         body: &Body<T>,
         face: crate::FaceKey,
         aim: geom_core::Point3<T>,
@@ -769,7 +785,7 @@ pub mod test_support {
     /// than one solid.
     #[must_use]
     #[allow(clippy::panic)]
-    pub fn grafted_reverted_unrefused<T: geom_core::Decide>(
+    pub fn grafted_reverted_unrefused<T: geom_brep::ScalarLanes>(
         host: &Body<T>,
         solid: crate::SolidKey,
         cavity: &Body<T>,
@@ -933,6 +949,99 @@ pub mod test_support {
         crate::finish(crate::Built::of(body.clone()), tol)
             .map(drop)
             .map_err(|e| e.as_slice().to_vec())
+    }
+
+    /// **Tier 3's findings but check 12's, pinned to `edges`**: the one
+    /// spelling of "valid at rest but for the faces the merge would
+    /// glue". `found` is asserted to refuse, its check-12 findings to be
+    /// exactly one `MergeableFacesAtRest` at each of `edges` and no
+    /// `MergeUndecidedAtRest`; every other finding is returned, in order.
+    /// A finding at an edge `edges` does not name, or a named edge with
+    /// none, fails here.
+    ///
+    /// # Panics
+    ///
+    /// As above.
+    #[track_caller]
+    #[allow(clippy::expect_used, clippy::panic)]
+    pub fn but_mergeable_at(
+        found: Result<(), Vec<crate::ValidationError>>,
+        edges: &[crate::EdgeKey],
+    ) -> Vec<crate::ValidationError> {
+        use crate::ValidationError as E;
+        let found = match found {
+            Ok(()) if edges.is_empty() => return Vec::new(),
+            found => found.expect_err("a body with faces the merge would glue is refused at rest"),
+        };
+        let mut at: Vec<crate::EdgeKey> = found
+            .iter()
+            .filter_map(|e| match e {
+                E::MergeableFacesAtRest { edge, .. } => Some(*edge),
+                _ => None,
+            })
+            .collect();
+        let mut want = edges.to_vec();
+        at.sort();
+        want.sort();
+        assert_eq!(
+            at, want,
+            "check 12 names exactly the expected edges, each once: {found:?}"
+        );
+        assert!(
+            !found
+                .iter()
+                .any(|e| matches!(e, E::MergeUndecidedAtRest { .. })),
+            "no pair is unread: {found:?}"
+        );
+        found
+            .into_iter()
+            .filter(|e| !matches!(e, E::MergeableFacesAtRest { .. }))
+            .collect()
+    }
+
+    /// **The edges the merge kills on `body`** (a copy of it): the shared
+    /// edges of every run [`crate::Body::merge_coplanar_faces`] glues, in
+    /// group order. What check 12 names is defined as exactly these
+    /// (Ev's PR 7891 ruling 1), so [`but_mergeable_at`] pinned to them
+    /// fails on a finding the merge does not back, and on a glue check 12
+    /// misses.
+    ///
+    /// # Panics
+    ///
+    /// Where the merge refuses `body`.
+    #[must_use]
+    #[track_caller]
+    #[allow(clippy::panic)]
+    pub fn glued_edges<T: crate::AtRestPolicy>(
+        body: &Body<T>,
+        tol: geom_core::Tol,
+    ) -> Vec<crate::EdgeKey> {
+        let mut merged = body.clone();
+        merged
+            .merge_coplanar_faces(tol)
+            .unwrap_or_else(|e| panic!("the merge takes the body: {e:?}"))
+            .groups
+            .iter()
+            .flat_map(|g| g.killed_edges.iter().copied())
+            .collect()
+    }
+
+    /// **Tier 3's facts on a body the merge alone keeps from rest**
+    /// ([`crate::geometric`]'s, on construction state): `body`'s battery
+    /// refuses it for check 12 at exactly the edges the merge kills
+    /// ([`glued_edges`]) and for nothing else, and the facts it kept are
+    /// handed back ([`crate::validate::ConstructionFacts`]). For a row
+    /// that asks the embedding question of a body split by hand across
+    /// one surface.
+    ///
+    /// # Errors
+    ///
+    /// The battery's findings, where any other refuses `body`.
+    pub fn geometric_but_mergeable<T: crate::validate::ConstructionFacts>(
+        body: &Body<T>,
+        tol: geom_core::Tol,
+    ) -> Result<crate::Geometric<'_, T>, Vec<crate::ValidationError>> {
+        T::geometric_but_mergeable(body, tol)
     }
 
     /// **`body` with its rows completed**, the finish's first act
@@ -1217,7 +1326,7 @@ pub mod test_support {
     ///
     /// The carrier gate's or the sweep's refusal.
     #[allow(clippy::type_complexity)]
-    pub fn split_carrier_gate<T: geom_core::Decide>(
+    pub fn split_carrier_gate<T: geom_brep::ScalarLanes>(
         body: &Body<T>,
         plane: &crate::SplitPlane<T>,
         tol: geom_core::Tol,
@@ -1248,9 +1357,6 @@ pub mod test_support {
             }
             BooleanError::CurvedSectorSideUnsupported { .. } => {
                 decision(BooleanDecision::PierceCurvature)
-            }
-            BooleanError::DegenerateTorus { convention, .. } => {
-                decision(BooleanDecision::Torus(*convention))
             }
             // A result that does not finish is keyed by its findings'
             // own variants: an in-band reading (a shell certified in
@@ -1538,7 +1644,7 @@ pub mod test_support {
     /// # Errors
     ///
     /// The census's own findings for the read, as above.
-    pub fn face_holds<T: geom_core::Decide>(
+    pub fn face_holds<T: geom_brep::ScalarLanes>(
         body: &Body<T>,
         face: crate::FaceKey,
         p: geom_core::Point3<T>,
@@ -1560,7 +1666,7 @@ pub mod test_support {
     /// The walk's own [`crate::PointInSolidError`]; a face that is not
     /// planar is `KindUnsupported`, and one with no surface yet
     /// `PendingFace`.
-    pub fn point_in_face<T: geom_core::Decide>(
+    pub fn point_in_face<T: geom_brep::ScalarLanes>(
         body: &Body<T>,
         face: crate::FaceKey,
         p: geom_core::Point3<T>,
@@ -1591,6 +1697,8 @@ mod turn_rows;
 pub(crate) mod unresolved;
 pub mod validate;
 pub use edge_wedge::{edge_wedge, edge_wedge_description, edge_wedge_walk};
+mod rest_facts;
+pub use rest_facts::{EdgeClass, Geometric, TiedVertex, Tier3Facts};
 mod wedge_reach;
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
 pub(crate) mod vertex_section;
@@ -1765,7 +1873,6 @@ pub use finish::{
     finish, finish_assembled, points_in_session_box, session_box_at, take,
 };
 pub use geom_brep::curve_face::CrossWhy;
-pub use geom_brep::curve_face::plane_crossing::ConicRootFault;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use mirror::{Reflection, mirror_body};
 pub use pieces::PieceSortError;
@@ -1797,6 +1904,7 @@ pub use splitting::{
 };
 pub use transform::{Isometry, TransformError, transform_rigid};
 pub use unresolved::Unresolved;
+pub use validate::geometric;
 pub use validate::{
     AtRestBody, Bar, CensusContact, CensusSubject, CensusUnsupportedCause, ContactMark,
     CrossingSideVerdict, INSIDE_OUT_REFUSAL, OrientationUnread, RingContact, RingPairContact,

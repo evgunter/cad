@@ -68,10 +68,14 @@ pub use hit::{
     HitTestError, UnnamedEntity, body_name, edge_name, entity_name, face_name, vertex_name,
 };
 pub use pick::{
-    Answer, BoundaryRim, ChordFaces, Crossing, FaceAnswer, MeshPick, MeshPickError,
-    NameLookupError, NodePick, NodePickError, PickHit, PickMemo, PickTarget, RimNameFault, TSpan,
-    answer_of, crossing, pick_face, ray_segment_point, ray_triangle,
+    BoundaryRim, Mark, MeshPick, MeshPickError, NameLookupError, NodePick, NodePickError, PickHit,
+    PickMemo, PickTarget, RimNameFault, mark_in_front, pick_face, pick_front, ray_triangle,
 };
+// The door's own rule and posing, for the reference loops that pin it:
+// test support.
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub use pick::{Answer, FaceAnswer, Met, answer_of, posed_in_box, ray_triangle_from};
 pub use vdiff::{
     FirstTurn, FlipSet, NodeVerdictDelta, NodeVerdicts, Parting, Path, RunStatus, SummaryDelta,
     SummaryDiff, SummaryDivergence, SummaryShift, VerdictFlip, VerdictRow, VerdictSummary,
@@ -1744,7 +1748,7 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
     }
     // A read whose node has no value answers nothing either way.
     if let Some((node, _)) = new.eval.read_port(site)
-        && let Err(standing) = new.eval.usable(node)
+        && let Err(standing) = new.eval.built(node)
     {
         return Resolution::Indeterminate(ResolveIndeterminate { standing });
     }
@@ -1791,7 +1795,7 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
 
     // 4. The minting node's standing decides Vanished vs
     //    Indeterminate.
-    if let Err(standing) = new.eval.usable(name.node) {
+    if let Err(standing) = new.eval.built(name.node) {
         return Resolution::Indeterminate(ResolveIndeterminate { standing });
     }
 
@@ -2743,7 +2747,7 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
     for name in names {
         // Checkable = the minting node evaluated Ok. (Node existence
         // itself is apply's own door.)
-        if eval.value(name.node).is_some() && lookup(eval, name).is_none() {
+        if eval.built(name.node).is_ok() && lookup(eval, name).is_none() {
             return Err(EditError::NameUnresolvedInEvaluation {
                 name: doc.spoken_name(name),
             });

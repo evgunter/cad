@@ -147,6 +147,46 @@ impl<'r, T: Real> ReachBounds<'r, T> {
     }
 }
 
+/// **A reach read on the value channel**
+/// ([`geom_core::real::Real::without_tangent`]): the same reach, each
+/// bound without its tangent, for a reading whose coefficient is read
+/// on that channel. It owns the reach it reads, so its bounds can read
+/// the bound from above on first ask, as the reach's own do.
+pub struct TangentFree<'r, T: Real> {
+    reach: ReachBounds<'r, T>,
+}
+
+impl<'r, T: Real> TangentFree<'r, T> {
+    /// `reach`, read on the value channel.
+    #[must_use]
+    pub fn of(reach: ReachBounds<'r, T>) -> Self {
+        Self { reach }
+    }
+
+    /// The reach's bounds without their tangents.
+    #[must_use]
+    pub fn bounds(&self) -> ReachBounds<'_, T::Value> {
+        ReachBounds {
+            points: self.reach.points.without_tangent(),
+            cap: self.reach.cap.map(Lever::without_tangent),
+            above: match self.reach.above {
+                Above::Exact => Above::Exact,
+                Above::Lazy(_) => Above::Lazy(self),
+                Above::Missing => Above::Missing,
+            },
+        }
+    }
+}
+
+impl<T: Real> ReadAbove<T::Value> for TangentFree<'_, T> {
+    fn above(&self) -> Option<Lever<T::Value>> {
+        match self.reach.above {
+            Above::Lazy(read) => read.above().map(Lever::without_tangent),
+            Above::Exact | Above::Missing => None,
+        }
+    }
+}
+
 impl<T: Decide> ReachBounds<'_, T> {
     /// The bound from above: the cover's reach, read on first ask, and
     /// the fold's arm, which bounds the reach whether or not a cover is

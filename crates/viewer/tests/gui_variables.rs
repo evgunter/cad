@@ -508,6 +508,44 @@ fn a_name_is_stored_only_when_committed() {
     assert_eq!(reads(&session, a), var, "naming moves no reader");
 }
 
+/// **A variable that has a name is renamed, and a name another holds
+/// is refused by the edit door** (VR2): `w` renamed `width` keeps its
+/// id and its value; renamed `k`, taken, it is refused typed, naming
+/// the holder, commits nothing and keeps `width`.
+#[test]
+fn a_named_variable_is_renamed_and_a_taken_name_is_refused() {
+    let (mut session, _a, _b, w, k) = two_extrudes();
+    let width = VarName::from_static("width");
+    let renamed = session.perform(SessionOp::RenameVar {
+        var: w,
+        name: Some(width.clone()),
+    });
+    assert!(renamed.refusal.is_none(), "{:?}", renamed.refusal);
+    let doc = session.committed_doc();
+    assert_eq!(doc.var_name(w), Some(&width), "the new name is w's");
+    assert_eq!(doc.var_named("w"), None, "and the old one is no one's");
+    assert_eq!(doc.var_named("width"), Some(w), "the id is kept");
+
+    let steps = session.history().len();
+    let taken = session.perform(SessionOp::RenameVar {
+        var: w,
+        name: Some(VarName::from_static("k")),
+    });
+    match taken.refusal.as_ref() {
+        Some(Refusal::Edit(error)) => match error.as_ref() {
+            EditError::VarNameTaken { name, holder } => {
+                assert_eq!(name.as_str(), "k");
+                assert_eq!(holder.id(), k, "the refusal names the holder");
+            }
+            other => panic!("expected the name-taken refusal, got {other:?}"),
+        },
+        other => panic!("expected the edit door's refusal, got {other:?}"),
+    }
+    assert!(taken.committed.is_empty(), "a refusal commits nothing");
+    assert_eq!(session.history().len(), steps, "and mints no history");
+    assert_eq!(session.committed_doc().var_name(w), Some(&width));
+}
+
 /// A declared `d`, defined as `w * 2.0`.
 fn with_defined(session: &mut DocSession) -> VarId {
     let declared = session.perform(SessionOp::DeclareVar {

@@ -333,7 +333,7 @@ pub(crate) enum BridgeKind {
 /// whole-body already; only the shell→solid attachment is per-solid),
 /// so the result is entity-for-entity what N separate single-solid
 /// grafts would have produced, in the same order.
-pub(crate) fn graft_solids_disjoint<T: geom_core::Decide>(
+pub(crate) fn graft_solids_disjoint<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     dst_solids: &[SolidKey],
     src: &Body<T>,
@@ -393,7 +393,7 @@ pub fn graft_placed<T: geom_core::Decide + crate::AtRestPolicy>(
 /// source solid in source order, each carrying its source solid's
 /// record forwarded like every other record (module docs). Returns the
 /// minted keys beside the map.
-pub(crate) fn graft_solids_minted<T: geom_core::Decide>(
+pub(crate) fn graft_solids_minted<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     src: &Body<T>,
 ) -> Result<(GraftMap, Vec<SolidKey>), BooleanError> {
@@ -412,7 +412,7 @@ pub(crate) fn graft_solids_minted<T: geom_core::Decide>(
 /// source's, so `dst` ends key for key as a transplant straight into
 /// it would leave it. The cost is a second transplant of the source,
 /// never a copy of `dst`.
-fn graft_staged<T: geom_core::Decide>(
+fn graft_staged<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     targets: Targets<'_>,
     src: &Body<T>,
@@ -457,7 +457,7 @@ fn graft_staged<T: geom_core::Decide>(
 /// A graft unstaged, straight into `dst` (`dst_solids` empty mints):
 /// the reference a row holds the staged graft against.
 #[cfg(test)]
-pub(crate) fn graft_unstaged<T: geom_core::Decide>(
+pub(crate) fn graft_unstaged<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     dst_solids: &[SolidKey],
     src: &Body<T>,
@@ -523,7 +523,7 @@ enum Targets<'a> {
     Minted,
 }
 
-fn graft_solids_impl<T: geom_core::Decide>(
+fn graft_solids_impl<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     targets: Targets<'_>,
     src: &Body<T>,

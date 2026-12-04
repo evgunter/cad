@@ -116,7 +116,7 @@ fn face_carrier_kind_copies_the_tag_out_for_every_kind() {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             SurfaceKind::Cylinder,
         ),
@@ -127,7 +127,7 @@ fn face_carrier_kind_copies_the_tag_out_for_every_kind() {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             SurfaceKind::Sphere,
         ),
@@ -201,7 +201,7 @@ fn circle() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -214,8 +214,8 @@ fn ellipse() -> Curve3<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        2.0,
-        1.0,
+        geom_core::Size::fixture(2.0),
+        geom_core::Size::fixture(1.0),
     ))
 }
 

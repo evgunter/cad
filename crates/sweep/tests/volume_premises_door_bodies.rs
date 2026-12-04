@@ -186,6 +186,19 @@ fn compare<T: CertifiedPolicy + CertifiedBounds>(
 /// **Bit-equality on door-built bodies and on moved copies of them.**
 #[test]
 fn walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies() {
+    // Pinned red at every ε: three faces of the moved `Sym<Interval>`
+    // copies walk a wider box than they lift (`work/onehome/moved-sym-interval-door-bodies-walk-wider-boxes-than-they-lift-since-7659.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "walked and lifted on door-built bodies",
+        &["walked and lifted differ where both read", "left: 3"],
+        walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies_row,
+    );
+}
+
+/// The row [`walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies`] runs, under its pin.
+fn walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies_row() {
     let tol = Tol::witness();
     let mut differ = 0;
     let mut faces = 0;

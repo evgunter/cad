@@ -1118,7 +1118,10 @@ fn probe_key_of(
     node: RecipeNodeId,
 ) -> Result<FrameKey, Unplaced> {
     let key = handle_key(doc, standing, node)?;
-    if eval.is_some_and(|eval| eval.value(node).is_none()) {
+    // A node that built stands, a family as its members do
+    // (`Evaluation::built`, as `box_check` asks); one that did not is
+    // refused.
+    if eval.is_some_and(|eval| eval.built(node).is_err()) {
         return Err(Unplaced::Refused);
     }
     if key == FrameKey::Space(VarId::WORLD) {
@@ -1192,14 +1195,19 @@ fn box_check(
             if doc.node_space(drawn.node) != Some(space) {
                 continue;
             }
-            let Some(value) = eval.value(drawn.node) else {
+            if eval.built(drawn.node).is_err() {
                 continue;
-            };
+            }
             // A count the recipe cannot read refuses the node at
             // evaluation, which then has no value, above.
             let count = crate::world::body_count(doc, drawn.node).unwrap_or(0);
             for index in (0..count).filter(|&index| drawn.covers.covers(index)) {
-                let Ok(framed) = value.payload.output_body(index) else {
+                // A value's output body, or a family's member at its place
+                // (`Evaluation::read_body`, through the one door).
+                let Some(framed) = eval
+                    .body_read_of(drawn.node, index)
+                    .and_then(|(var, at)| eval.read_body(var, at).ok()?.ok())
+                else {
                     continue;
                 };
                 let drawn_at =
@@ -1285,11 +1293,16 @@ fn outline_reach_points(
 
 /// **An affine map's rigid motion**: the one place the viewer reads a
 /// display map as the rigid motion it is ([`Frame::admission_fault`]
-/// admits no other), squared about its image of `z`.
+/// admits no other), squared about its image of `z`, unit to rounding as
+/// a rigid map's image is and held as such
+/// ([`UnitVec3::held`](pncad::geom_core::UnitVec3::held),
+/// [`RigidMotion::squared_about_stated`](pncad::geom_core::RigidMotion::squared_about_stated)).
 pub(crate) fn rigid_of(map: &Affine3<f64>) -> pncad::geom_core::RigidMotion<f64> {
-    pncad::geom_core::RigidMotion::squared(
+    pncad::geom_core::RigidMotion::squared_about_stated(
         map.transform_point(pncad::geom_core::Point3::origin()),
-        map.transform_vec(pncad::geom_core::Vec3::new(0.0, 0.0, 1.0)),
+        pncad::geom_core::UnitVec3::held(
+            map.transform_vec(pncad::geom_core::Vec3::new(0.0, 0.0, 1.0)),
+        ),
         map.transform_vec(pncad::geom_core::Vec3::new(1.0, 0.0, 0.0)),
     )
 }

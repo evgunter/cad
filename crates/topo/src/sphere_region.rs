@@ -258,7 +258,7 @@ impl<T: Decide> SphereFaceRegion<T> {
         Self {
             charted,
             center,
-            radius,
+            radius: radius.get(),
             sense,
             edges,
         }
@@ -271,7 +271,10 @@ impl<T: Decide> SphereFaceRegion<T> {
     ///
     /// [`RegionRefusal`]: `p` in the band of an arc, or no ray decided
     /// ([`ray_walk::walk`]), or an arc that bounds nothing.
-    pub(crate) fn contains(&self, p: Point3<T>, band: Band) -> Result<Option<bool>, RegionRefusal> {
+    pub(crate) fn contains(&self, p: Point3<T>, band: Band) -> Result<Option<bool>, RegionRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         if self.edges.is_empty() {
             return Ok(Some(true));
         }
@@ -552,6 +555,16 @@ impl<T: Decide> Legs<T> for SphereFaceRegion<T> {
         let w = y - self.center;
         geom_brep::OutwardNormal::from_chart(w.normalize(), self.sense).vec()
     }
+
+    fn outward_value(&self, y: Point3<T::Value>) -> Vec3<T::Value> {
+        let c = self.center;
+        let centre = Point3::new(
+            c.x.without_tangent(),
+            c.y.without_tangent(),
+            c.z.without_tangent(),
+        );
+        geom_brep::OutwardNormal::from_chart((y - centre).normalize(), self.sense).vec()
+    }
 }
 
 #[cfg(test)]
@@ -573,7 +586,7 @@ mod tests {
                     Vec3::new(zero, zero, one),
                     Vec3::new(one, zero, zero),
                 ),
-                radius,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             },
         )
     }
@@ -597,7 +610,7 @@ mod tests {
                 carrier: geom::Curve3::circle(
                     Point3::new(0.0, 0.0, 0.5),
                     Vec3::new(0.0, 0.0, 1.0),
-                    0.75f64.sqrt(),
+                    geom_core::Size::fixture(0.75f64.sqrt()),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
                 t0: 0.0,
@@ -638,7 +651,7 @@ mod tests {
                 .map(|&(axis, u_ref)| {
                     let sphere = geom::Surface::Sphere {
                         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-                        radius: 1.0,
+                        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     };
                     carved_on(Charted::record(Default::default(), &sphere), forward)
                 })
@@ -719,7 +732,7 @@ mod tests {
             carrier: geom::Curve3::circle(
                 Point3::origin(),
                 Vec3::new(-az.sin(), az.cos(), 0.0),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 Vec3::new(0.0, 0.0, 1.0),
             ),
             t0: 0.0,
@@ -756,7 +769,7 @@ mod tests {
             carrier: geom::Curve3::circle(
                 Point3::origin() + pole * theta.cos(),
                 pole,
-                theta.sin(),
+                geom_core::Size::fixture(theta.sin()),
                 u / u.norm(),
             ),
             t0,
@@ -1060,7 +1073,12 @@ mod tests {
         let tol = geom_core::Tol::witness();
         let (mut body, face, _) = ball();
         // The meridian at azimuth 0: `cos t·x − sin t·z`.
-        let meridian = geom::Curve3::circle(Point3::origin(), Vec3::unit_y(), 1.0, Vec3::unit_x());
+        let meridian = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_y(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
         let (t0, t1) = (-RIM_Z.asin(), 0.5f64.asin());
         assert!(
             (meridian.eval(t0) - rim_vertex()).norm() < 1e-12,
@@ -1274,8 +1292,12 @@ mod tests {
         let (z1, z2) = (0.5, 0.5 - 3.0 * tol.eps() * (pi / 3.0).sin());
         let rim = |z: f64| {
             let r = (1.0f64 - z * z).sqrt();
-            let circle =
-                geom::Curve3::circle(Point3::new(0.0, 0.0, z), Vec3::unit_z(), r, Vec3::unit_x());
+            let circle = geom::Curve3::circle(
+                Point3::new(0.0, 0.0, z),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(r),
+                Vec3::unit_x(),
+            );
             (r, circle)
         };
         let mut body = Body::<f64>::new();
@@ -1286,7 +1308,7 @@ mod tests {
             FaceSurface::New {
                 surface: geom::Surface::Sphere {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -1446,14 +1468,14 @@ mod tests {
             geom::Curve3::circle(
                 Point3::new(lift(0.0), lift(0.0), lift(0.0)),
                 v(-az.sin(), az.cos(), 0.0),
-                lift(1.0),
+                geom_core::Size::fixture(lift(1.0)),
                 v(0.0, 0.0, 1.0),
             )
         };
         let parallel = geom::Curve3::circle(
             Point3::new(lift(0.0), lift(0.0), lift(1f64.cos())),
             v(0.0, 0.0, -1.0),
-            lift(1f64.sin()),
+            geom_core::Size::fixture(lift(1f64.sin())),
             v(0.0, -1.0, 0.0),
         );
         SphereFaceRegion::on(
@@ -1478,7 +1500,7 @@ mod tests {
     /// and a point of the lune in it, at `f64` and at `Interval`.
     #[test]
     fn the_door_settles_a_pole_at_the_certified_scalar() {
-        fn read<T: Decide>(
+        fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
             turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
         ) {
@@ -1512,10 +1534,10 @@ mod tests {
     /// lands once, inside the arc, and the second once, at its end.
     #[test]
     fn a_root_opposite_its_arcs_middle_or_on_its_phase_cut_reads_tight() {
-        fn read<T: Decide>(
+        fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
             turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
-            hi: fn(T) -> f64,
+            hi: fn(T::Value) -> f64,
         ) {
             let band = Band::new(1e-9, 1e-8).unwrap();
             let lift = T::from_f64;
@@ -1539,7 +1561,8 @@ mod tests {
                 assert_eq!(landings.len(), 1, "azimuth {az} at {scalar}");
                 let (y, _, sideless) = landings[0];
                 let want = Point3::new(rim * az.cos(), rim * az.sin(), 1f64.cos());
-                let miss = (y - Point3::new(lift(want.x), lift(want.y), lift(want.z))).norm();
+                let want = Point3::new(lift(want.x), lift(want.y), lift(want.z));
+                let miss = (y - want.map(T::without_tangent)).norm();
                 assert!(
                     hi(miss) < 1e-12 && sideless == end,
                     "azimuth {az} at {scalar}: {y:?} sideless {sideless}"
@@ -1590,7 +1613,7 @@ mod tests {
     /// `1.5e-6` wide at the equator, inside the band, and escalates.)
     #[test]
     fn a_slim_lunes_far_pole_reads_out_by_the_two_leg_path() {
-        fn read<T: Decide>(
+        fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
             turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
         ) {
@@ -1621,7 +1644,7 @@ mod tests {
     #[test]
     fn every_two_leg_path_that_decides_agrees_with_the_face() {
         use core::f64::consts::{FRAC_PI_2, PI, TAU};
-        fn read<T: Decide>(
+        fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
             turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
         ) {
@@ -1764,7 +1787,7 @@ mod tests {
                         carrier: geom::Curve3::circle(
                             p3([c[0] + r * cen[0], c[1] + r * cen[1], c[2] + r * cen[2]]),
                             v3(rot(beta, ax)),
-                            l(r * rad),
+                            geom_core::Size::fixture(l(r * rad)),
                             v3(rot(beta, u)),
                         ),
                         t0: l(t0),
@@ -1928,7 +1951,7 @@ mod tests {
             carrier: geom::Curve3::circle(
                 Point3::new(0.0, 0.0, polar.cos()),
                 Vec3::new(0.0, 0.0, 1.0),
-                polar.sin(),
+                geom_core::Size::fixture(polar.sin()),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             t0: azimuths.0,

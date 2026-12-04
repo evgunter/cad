@@ -1,0 +1,46 @@
+---
+id: a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair
+kind: issue
+title: A tie whose curvatures agree at the vertex (parting past second order) refuses HigherOrder at tier 3 with no reading of it, and an edge leaving a vertex tangent into another face's corner is no tied pair
+status: open
+opened: 2026-12-03
+priority: P2
+cost: M
+---
+
+## What
+
+Found by `embedcorner/tied-vertex` (PR 8097) and re-shaped by its fix
+pass (the dual review's M-1/m-2 and MINOR-2/3/4).
+
+- **A higher-order tie refuses, unread.** `tied_vertex::read_tie`
+  decides a tie by the size of its parting square to the ray, as a
+  sagitta at the shorter side's extent from below and from above. Where
+  it reads Zero at both, the two curve alike at second order, and tier
+  3 refuses `TiedVertexUnread { cause: TieRefused::HigherOrder }`. The
+  one exception is two straight edges, the census's collinear overlap
+  (`census::ee_collinear_lane`). A pair that parts past second order (an
+  ellipse at the end of its major axis against its osculating circle,
+  `tied_vertex::rows::two_that_curve_alike_refuse_as_higher_order`:
+  four-point contact, parting at fourth order, so a third-jet reading
+  reads Zero there too) is jet-determinate some orders further up, and
+  is refused rather than read. No body in the topo or sweep suites holds one: the trace on
+  `embedcorner/tied-vertex-measure` found every Zero parting to be two
+  coincident lines or two coincident arcs.
+- **An edge leaving a vertex tangent into another face's corner** is
+  no pair of sides, so it is neither kept nor refused. A face `F`
+  whose tangent plane at `v` holds the ray an edge `e` of another face
+  leaves along, the ray inside `F`'s corner rather than on its edge:
+  whether `e` bends into `F`'s material or away is a second-order fact
+  tier 3 does not decide. No measured body reaches it.
+
+## The shape to give
+
+The first: read the parting at the first order past the second where
+it does not read Zero (the third jets at the arm cubed, then the
+fourth), deciding apart there or refusing in band; two arcs of
+one circle coincide and are the census's to read, which today it does
+for lines only. The second: read each edge leaving `v` against each
+other face's corner at `v` whose tangent plane holds it, one order down
+(`geom_brep::enters_material_order2` is the edge-against-plane
+reading).

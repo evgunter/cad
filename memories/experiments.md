@@ -26,20 +26,21 @@ Both leave `docs/` when the experiment concludes.
   What the Opus and Fable designers (and, on a drawn third of forks,
   a second Opus) recommended, and what Ev then decided; every
   design fork put to Ev is a row.
-- **Model comparison** — `docs/MODEL-COMPARE-PROTOCOL.md` (**read it
-  before dispatching an implementer or a reviewer**) and
-  `docs/MODEL-COMPARE-LOG.md`. Opus vs Fable as implementers and as
-  reviewers, on quality, time and token cost; every unit sent to a
-  single or dual review draws its implementer's model, a single
-  review draws its reviewer's, a dual-tier unit's reviewers are one
-  Opus and one Fable (a concurrent pair at H or L; at M or S a drawn
-  model first and the other second only if the first raises a MAJOR),
-  and the unit is a row.
+- **Second reviewer** — `docs/SECOND-REVIEWER-PROTOCOL.md` (**read it
+  before dispatching a dual-tier unit's reviewers**) and
+  `docs/SECOND-REVIEWER-LOG.md`. What a second reviewer buys beside a
+  Fable reviewer, Opus or a second Fable: a dual-tier unit's first
+  reviewer is Fable and a draw picks the second (a concurrent pair at
+  H or L; at M or S the second runs only if the first raises a
+  MAJOR), and the unit is a row. It succeeds the model comparison
+  (Opus vs Fable as implementers and as reviewers), concluded
+  2026-12-04; the models that settled are in [[orchestration-model]].
 
 **Paused** (read only if Ev resumes it): **dual Opus review
 concordance** — `docs/DUAL-REVIEW-PROTOCOL.md` and
 `docs/DUAL-REVIEW-LOG.md`, paused 2026-11-10 in favour of the model
-comparison; its instrument runs the model comparison's dual pairs.
+comparison; its instrument runs the second-reviewer experiment's
+concurrent pairs.
 
 **What binds under any experiment:**
 

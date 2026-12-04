@@ -2845,7 +2845,7 @@ mod tests {
     /// offers: the first rung below the offer, as the offer rows run it.
     fn just_below_the_offer(b: Band, margin: f64) -> Band {
         let eps = 0.9 * b.tolerance_deciding(margin);
-        Band::new(eps, eps * (b.escalate() / b.zero())).unwrap()
+        Band::new(eps, eps * b.k()).unwrap()
     }
 
     /// **A wedge that reads zero at the arm's own tolerance leaves the arm
@@ -2891,7 +2891,7 @@ mod tests {
                 r(Vec3::unit_z()),
                 r(Vec3::unit_x()),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let pl = Surface::Plane {
             frame: geom::Frame::new(c0, r(Vec3::new(0.0, -1.0, 0.0)), r(Vec3::unit_x())),
@@ -3116,7 +3116,7 @@ mod tests {
 
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 2.0), Vec3::unit_y(), Vec3::unit_x()),
-            radius: 2.0,
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         let pair = crate::SurfacePair::new(a, b);
         assert!(
@@ -3136,7 +3136,7 @@ mod tests {
         let (sin, cos) = std::f64::consts::FRAC_PI_4.sin_cos();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: std::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
         };
         let ruling = Vec3::new(sin, 0.0, cos);
         let tangent = plane(Vec3::new(cos, 0.0, -sin), ruling);
@@ -3158,15 +3158,15 @@ mod tests {
         let (center, radius) = (Point3::new(0.37, -1.21, 2.9), 1.7);
         let sleeve = Surface::Cylinder {
             frame: geom::Frame::new(center, axis, u_ref),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let ball = Surface::Sphere {
             frame: geom::Frame::new(center, axis, u_ref),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let equator = geom::Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
-            radius,
+            geom_core::Size::fixture(radius),
         ));
         let turn = (2.0 * (band().zero() * band().escalate()).sqrt() * radius).sqrt() / radius;
         let bend = ask(&sleeve, &ball, &equator, (0.15, 0.15 + turn));
@@ -3203,7 +3203,7 @@ mod tests {
         let (s, c) = std::f64::consts::FRAC_PI_4.sin_cos();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: std::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
         };
         let ruling = Vec3::new(s, 0.0, c);
         let tangent = plane(Vec3::new(c, 0.0, -s), ruling);
@@ -3298,7 +3298,7 @@ mod tests {
                 Vec3::new(f(0.0), f(1.0), f(0.0)),
                 Vec3::new(f(1.0), f(0.0), f(0.0)),
             ),
-            radius: f(radius),
+            radius: geom::Radius::fixture(f(radius), geom_core::Tol::witness()),
         };
         let axis = geom::Curve3::line(
             Point3::new(f(0.0), f(0.0), f(0.0)),
@@ -3489,7 +3489,7 @@ mod tests {
             assert_eq!(refused(0.2, 4e-9), Some("material_pairing_wedge"), "{lane}");
             assert_eq!(refused(0.05, 4e-9), Some("material_wedge_side"), "{lane}");
             let arm = 7.123_456_789e-9;
-            let k = b.escalate() / b.zero();
+            let k = b.k();
             let cosine = (1.0 / k).atan().cos() * arm;
             let share = b.offer_deciding(cosine).unwrap() / b.tolerance_deciding(cosine);
             assert!(
@@ -3712,7 +3712,7 @@ mod tests {
         let r = 2.0;
         let cyl = Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, r), Vec3::unit_y(), Vec3::unit_x()),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         // The plane z = 0 touches the cylinder along the x…no: along
         // the line through the origin parallel to y (lowest generator).
@@ -3751,7 +3751,7 @@ mod tests {
     fn cone_apex_escalates_at_the_arm_gate() {
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: std::f64::consts::FRAC_PI_6,
+            half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_6),
         };
         let s1 = plane(Vec3::unit_z(), Vec3::unit_x());
         let err = classify_dihedral(
@@ -3794,7 +3794,7 @@ mod tests {
 
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: std::f64::consts::FRAC_PI_6,
+            half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_6),
         };
         let s1 = plane(Vec3::unit_z(), Vec3::unit_x());
         let err = classify_dihedral(
@@ -3912,11 +3912,11 @@ mod tests {
     fn kissing_cylinders_discriminate_cusp_from_slit() {
         let inner = Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_y(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let outer = Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 2.0), Vec3::unit_y(), Vec3::unit_x()),
-            radius: 2.0,
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         let p = Point3::origin();
         assert_eq!(
@@ -4040,7 +4040,7 @@ mod tests {
                 unit(0.0, 0.0, 1.0),
                 unit(1.0, 0.0, 0.0),
             ),
-            radius: Interval::from_f64(r),
+            radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
         };
         let p = |delta: f64| pt(0.0, i(r - delta, r + delta));
         let extent = Interval::from_f64(2.0 * r);
@@ -4085,7 +4085,7 @@ mod tests {
             &plane(Vec3::unit_z(), Vec3::unit_x()),
             &Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             Point3::new(f64::NAN, 1.0, 0.0),
             crate::ReachBounds::exact(fixture_lever(1.0)),
@@ -4691,7 +4691,7 @@ mod seam_rows {
                     Vec3::new(1.0, 0.0, 0.0),
                     Vec3::new(0.0, 1.0, 0.0),
                 ),
-                radius: rho,
+                radius: geom::Radius::fixture(rho, geom_core::Tol::witness()),
             }
         };
         let rho = 0.01;
@@ -4776,7 +4776,7 @@ mod bend_rows {
         geom::Curve3::circle(
             Point3::new(0.0, 0.0, 2.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         )
     }
@@ -4784,15 +4784,14 @@ mod bend_rows {
     fn pipe() -> Surface<f64> {
         Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
     fn bend() -> Surface<f64> {
         Surface::Torus {
             frame: geom::Frame::new(Point3::new(3.0, 0.0, 2.0), Vec3::unit_y(), Vec3::unit_z()),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -5055,7 +5054,7 @@ mod bend_rows {
     fn a_coaxial_kiss_is_jet_determinate_over_any_arc() {
         let ball = Surface::Sphere {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         for (t0, t1) in [
             (0.0, PI),
@@ -5079,17 +5078,16 @@ mod bend_rows {
     fn a_dome_on_the_elbows_end_is_not_demanded_intrinsic() {
         let torus = Surface::Torus {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         let ball = Surface::Sphere {
             frame: geom::Frame::new(Point3::new(3.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let end = geom::Curve3::circle(
             Point3::new(3.0, 0.0, 0.0),
             Vec3::unit_y(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
         let (t0, t1) = (0.1, 2.0 * PI + 0.1);

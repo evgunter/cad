@@ -2,10 +2,12 @@
 id: main-red-sym11s-link-freezes-669-forms-against-a-ceiling-of-656
 kind: issue
 title: main red: editor-core sym11_the_exact_channel_never_contradicts_past_the_ceiling reads r2_link frozen 669 against a ceiling of 656 (sym instrument)
-status: open
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: E
+closed: 2026-12-03
+pr: 8109
 ---
 
 
@@ -52,3 +54,7 @@ The PR raises the three floors by those counts and keeps main's ceilings.
 So when it lands, `sym11` reds as it does on main, for this row's link
 alone.
 
+
+## Done (2026-12-03, GREEN U24, PR 8109)
+
+Closed as a duplicate of `main-red-sym11-r2-link-frozen-rose-to-669-over-its-ceiling-656`. The move is TANG's PR 7880 (`dc6604a106`), bisected: 13 newly frozen nodes, with symbolic 805 and numeric 929 unchanged. The account is in the pin's doc and on that row.

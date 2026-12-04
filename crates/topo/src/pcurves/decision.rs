@@ -230,7 +230,10 @@ impl<T: Decide> TurnReach<T> {
     }
 
     /// An edge the body holds, read through its faces.
-    pub(crate) fn of(read: &crate::wedge_reach::EdgeReach<'_, '_, '_, T>) -> Self {
+    pub(crate) fn of(read: &crate::wedge_reach::EdgeReach<'_, '_, '_, T>) -> Self
+    where
+        T: geom_brep::ScalarLanes,
+    {
         Self {
             below: read.below(),
             above: read.above_now(),
@@ -375,7 +378,7 @@ pub(super) fn edge_reach<T: Decide>(
 
 /// [`edge_reach`] of the edge of `half_edge` as the body holds it, over
 /// its two faces. `None` where the edge has no certified curve.
-pub(super) fn stored_reach<T: Decide>(
+pub(super) fn stored_reach<T: geom_brep::ScalarLanes>(
     wedges: &crate::wedge_reach::WedgeReach<'_, T>,
     body: &Body<T>,
     half_edge: HalfEdgeKey,
@@ -1306,7 +1309,7 @@ fn axis_distance<T: Real>(chart: DescribedChart<'_, T>, vertex: geom_core::Point
         geom::Line { origin, dir: axis }.distance(vertex)
     };
     match *chart.surface() {
-        Surface::Cylinder { radius, .. } => Some(radius),
+        Surface::Cylinder { radius, .. } => Some(radius.get()),
         Surface::Sphere { frame, .. }
         | Surface::Torus { frame, .. }
         | Surface::Spindle { frame, .. } => {
@@ -2072,7 +2075,7 @@ impl Orbit {
     pub(crate) fn step<T: Real>(self, period: Period<T>) -> Period<T> {
         match self.steps() {
             1 => period,
-            n => Period::new(period.length() * T::from_f64(1.0 / f64::from(n))),
+            n => Period::new(period.length() * T::count_ratio(1_u32, n)),
         }
     }
 }

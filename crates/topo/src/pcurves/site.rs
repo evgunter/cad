@@ -1188,7 +1188,7 @@ pub(crate) fn apply_site_rows<T: Decide>(
 ///
 /// Where `half_edge`'s face, surface, edge or vertices do not resolve.
 #[track_caller]
-pub(crate) fn turn_element<T: Decide>(
+pub(crate) fn turn_element<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     half_edge: HalfEdgeKey,
     band: Band,

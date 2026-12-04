@@ -1,7 +1,7 @@
 # Fixture levers (geom_core::test_support::fixture_lever, geom_brep::Reach::fixture, ExtentBall::fixture): references per
 # crate (scripts/gates/lever-sources.sh), pinned: a test's stated scale, with no geometry behind it.
-crates/editor-core 2
+crates/editor-core 3
 crates/geom-core 25
-crates/geom-brep 542
+crates/geom-brep 524
 crates/sweep 35
-crates/topo 338
+crates/topo 343

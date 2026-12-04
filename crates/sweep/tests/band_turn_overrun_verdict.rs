@@ -13,7 +13,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, Bounds, Decide, Interval, Point2, Point3, Vec3};
+use geom_core::{Band, Bounds, Interval, Point2, Point3, Vec3};
 use sweep::blend::TurnRunOut;
 use sweep::blend::battery::{BlendRequest, run_battery_for};
 use sweep::blend::{BlendDecision, BlendError, BlendKind};
@@ -187,7 +187,11 @@ enum Outcome {
     Refused(String),
 }
 
-fn outcome<T: Decide + Bounds>(body: &Body<T>, edges: [EdgeKey; 2], verb: Verb) -> Outcome {
+fn outcome<T: geom_brep::ScalarLanes + Bounds>(
+    body: &Body<T>,
+    edges: [EdgeKey; 2],
+    verb: Verb,
+) -> Outcome {
     let band = Band::linear(tol()).expect("the run's band");
     let request = BlendRequest {
         body,

@@ -821,7 +821,10 @@ impl<T: Decide> Lift<T> {
         halves: &[HalfEdgeKey],
         closes: bool,
         band: Band,
-    ) -> Result<Self, LiftRefusal> {
+    ) -> Result<Self, LiftRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let chart = DescribedChart::of(surface);
         let sense = proven(&body.faces, face, EntityId::Face).sense;
         // Each half's carrier and its window, from one read of the edge's

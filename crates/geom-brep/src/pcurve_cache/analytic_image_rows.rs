@@ -67,11 +67,11 @@ impl Chart {
             },
             Self::Cylinder => Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             Self::Cone => Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: ALPHA,
+                half_angle: geom::HalfAngle::fixture(ALPHA),
             },
         }
     }
@@ -259,7 +259,7 @@ macro_rules! door_at {
                 let c = <$t as Real>::from_f64;
                 let mut table: slotmap::SlotMap<SurfaceKey, Surface<$t>> =
                     slotmap::SlotMap::with_key();
-                let key = table.insert(surface.map_scalar(c));
+                let key = table.insert(surface.map_scalar(geom_core::lift::Embed));
                 let carrier = Curve3::Nurbs(Arc::new(net.map_scalar(c)));
                 let (start, end) = (carrier.eval(c(t0)), carrier.eval(c(t1)));
                 EdgeCurve::certify(
@@ -513,11 +513,11 @@ fn stated_images_on_their_carriers(g: &mut fuzz::Rng) {
             },
             Chart::Cylinder => Surface::Cylinder {
                 frame: geom::Frame::new(origin, axis, u_ref),
-                radius: g.range(0.1, 5.0),
+                radius: geom::Radius::fixture(g.range(0.1, 5.0), geom_core::Tol::witness()),
             },
             Chart::Cone => Surface::Cone {
                 frame: geom::Frame::new(origin, axis, u_ref),
-                half_angle: g.range(0.1, 1.2),
+                half_angle: geom::HalfAngle::fixture(g.range(0.1, 1.2)),
             },
         };
         let degree = 1 + g.below(3);
@@ -614,7 +614,7 @@ fn a_cone_image_at_a_steep_sample_certifies() {
                 -0.11361528996160745,
             ),
         ),
-        half_angle: 0.8623104825780505,
+        half_angle: geom::HalfAngle::fixture(0.8623104825780505),
     };
     let knots = vec![
         0.0,
@@ -662,7 +662,7 @@ fn a_cone_image_at_a_steep_sample_certifies() {
     // The read's width, at a band no reading of this image is near.
     let c = Interval::from_f64;
     let (surface_i, carrier) = (
-        surface.map_scalar(c),
+        surface.map_scalar(geom_core::lift::Stated(&c)),
         Curve3::Nurbs(Arc::new(net.map_scalar(c))),
     );
     let pcurve = Pcurve::General(Arc::new(image.map_scalar(c)));
@@ -761,7 +761,7 @@ fn tilted_cylinder() -> Surface<f64> {
             axis,
             (Vec3::unit_x() - axis * axis.x).normalize(),
         ),
-        radius: 2.5,
+        radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
     }
 }
 
@@ -822,8 +822,8 @@ fn certify_both(
         ($t:ty, $image:expr) => {{
             let c = <$t as Real>::from_f64;
             let mut table: slotmap::SlotMap<SurfaceKey, Surface<$t>> = slotmap::SlotMap::with_key();
-            let key = table.insert(surface.map_scalar(c));
-            let carrier = carrier.map_scalar(c);
+            let key = table.insert(surface.map_scalar(geom_core::lift::Embed));
+            let carrier = carrier.map_scalar(geom_core::lift::Stated(c));
             let (start, end) = (carrier.eval(c(0.0)), carrier.eval(c(1.0)));
             EdgeCurve::certify(
                 EdgeCurveSpec {
@@ -864,9 +864,9 @@ fn a_wrong_image_through_its_pcurve_door_ends_as_its_miss() {
         let (_, carrier) = polyline_under(&cylinder, ruling, [0.0, h]);
         let image = super::projected::project(&on, Some((0.0, 1.0)), &cylinder, band()).unwrap();
         let interval = super::projected::project(
-            &on.map_scalar(fi),
+            &on.map_scalar(geom_core::lift::Stated(fi)),
             Some((fi(0.0), fi(1.0))),
-            &cylinder.map_scalar(fi),
+            &cylinder.map_scalar(geom_core::lift::Stated(&fi)),
             band(),
         )
         .unwrap();
@@ -973,7 +973,7 @@ fn a_correct_image_far_out_certifies_or_ends_in_its_lever() {
         let line = Curve3::Line(geom::Line::chord(o, plane.eval(p0[0] + pl1[0], p0[1] + pl1[1])).0);
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(far, far, -far), n, u),
-            radius: 0.5 * far,
+            radius: geom::Radius::fixture(0.5 * far, geom_core::Tol::witness()),
         };
         let (cnet, cpolyline) = polyline_under(
             &cylinder,
@@ -1055,7 +1055,7 @@ fn an_iso_line_whose_u_is_an_enclosure_certifies_on_its_ruling() {
         at0: fi(-1.0),
         rate: fi(2.5),
     };
-    let surface = cylinder.map_scalar(fi);
+    let surface = cylinder.map_scalar(geom_core::lift::Stated(&fi));
     assert!(
         matches!(
             super::StatedDoor::of(&surface, &image),

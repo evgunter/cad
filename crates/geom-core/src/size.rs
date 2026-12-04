@@ -12,11 +12,9 @@
 //!   is unbounded even where its width is not poison (`[MAX, ∞]` from
 //!   an overflow), which [`crate::is_finite_length`] would wave
 //!   through. In the clause's end state finiteness is decided here and
-//!   nowhere else; until then three second places remain, each
-//!   scheduled to retire onto this mint: `geom`'s `conic_size_read` and
-//!   the conic doors' `stored_size`, and the blend door's
-//!   `nonpositive_size_gate` and `shell`'s `is_finite_length` read of
-//!   the thickness.
+//!   nowhere else; until then two second places remain, each scheduled
+//!   to retire onto this mint: the blend door's `nonpositive_size_gate`
+//!   and `shell`'s `is_finite_length` read of the thickness.
 //! - **Not at or below zero at every point** ([`Real::select_le_zero`]).
 //!   At `f64` that is `x > 0`, so both signed zeros refuse. At
 //!   `Interval` it is `hi > 0`: an enclosure that straddles zero is a
@@ -56,6 +54,7 @@ use core::fmt;
 use quantity::Notation;
 
 use crate::Real;
+use crate::lift::{Lift, TryLift};
 use crate::told::{Dimension, Tell, Told};
 
 /// **A finite, strictly positive length**: bounded, and not at or below
@@ -130,10 +129,52 @@ impl<T: Real> Size<T> {
         Self::new(T::one()).expect("one is a size at every scalar")
     }
 
+    /// **A fixture's size**: `x`, which a test states, as a size.
+    ///
+    /// # Panics
+    ///
+    /// Where `x` is no size: a fixture states one.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    #[allow(clippy::panic)]
+    pub fn fixture(x: T) -> Self {
+        match Self::given(x) {
+            Ok(size) => size,
+            Err(e) => panic!("a fixture's size is no size: {e}"),
+        }
+    }
+
     /// The length.
     #[must_use]
     pub fn get(self) -> T {
         self.0
+    }
+
+    /// **This size at another scalar**, through a sealed lift
+    /// ([`Lift`]), minted there by the one mint.
+    ///
+    /// # Panics
+    ///
+    /// Where the lifted value is no size: a lift takes a size to a
+    /// size, so a refusal is a defect in the lift (or in a test's
+    /// stated map).
+    #[must_use]
+    pub fn lifted<U: Real>(self, lift: &impl Lift<T, U>) -> Size<U> {
+        #[allow(clippy::expect_used)]
+        Size::new(lift.of(self.0)).expect("a lift takes a size to a size")
+    }
+
+    /// **This size at another scalar, where the lift has an image for
+    /// it** ([`TryLift`]): `None` where it has none.
+    ///
+    /// # Panics
+    ///
+    /// As [`Size::lifted`].
+    #[must_use]
+    pub fn try_lifted<U: Real>(self, lift: &impl TryLift<T, U>) -> Option<Size<U>> {
+        #[allow(clippy::expect_used)]
+        lift.try_of(self.0)
+            .map(|x| Size::new(x).expect("a lift takes a size to a size"))
     }
 }
 
@@ -141,7 +182,10 @@ impl<T: Real> Size<T> {
 /// (`Some(true)`) or above it at every point (`Some(false)`); `None`
 /// where it straddles zero. Each candidate is read against the poison,
 /// so a straddle, which hulls both, reads as neither side decided.
-fn le_zero<T: Real>(x: T) -> Option<bool> {
+///
+/// An exact read, with no band: the one [`Size::new`] and `geom`'s
+/// `HalfAngle` mint read their ends by.
+pub fn le_zero<T: Real>(x: T) -> Option<bool> {
     let poison = T::from_f64(f64::NAN);
     let le = !x.select_le_zero(T::zero(), poison).is_poison();
     let gt = !x.select_le_zero(poison, T::zero()).is_poison();

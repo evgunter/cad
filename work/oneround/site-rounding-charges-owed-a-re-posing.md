@@ -102,10 +102,12 @@ re-posing that empties a file lowers or drops its row in the same change.
 
 ## The gate's other production rows (each a charge or a pose read at rounding)
 
-- `editor-core::resolve::pick` (`t_span`, `early_out_margin`,
+- ~~`editor-core::resolve::pick` (`t_span`, `early_out_margin`,
   `crossing`, `quotient`, `triple_bound`): a ray–triangle crossing's
   error bounds, Shewchuk-style; owed the crossing posed as an orientation
-  decided at the band.
+  decided at the band.~~ Re-posed by PR 7928 (`vgeom/pick-band`): the
+  graze decided at the band, the edges' orientations as if exact, the
+  order a margined verdict at `K·ε`; the rows are gone from the gate.
 - `editor-core::mate::value::chain_turns` (`pose`): gimbal lock read as
   `cos β > √u`; owed a decision at the band.
 - `mesh::chart_table` (`SingularPoint::passed_by`) (`pose`): a point
@@ -244,3 +246,8 @@ The rest are windows, brackets, pads and additive stand-offs. Not seen by
 this pattern: a threshold that reaches a reading through a record field
 or a helper's return (`ruling`'s `before`), and `f64`-typed arithmetic
 that never passes `from_f64`.
+
+Correction (2026-12-01, PR 7928's review): the struck pick bullet's
+"graze decided at the band" is superseded; the pick decides no graze
+(a ray meets a face at every slope, at a point of its triangle), and
+the gate rows are gone all the same.

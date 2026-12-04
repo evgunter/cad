@@ -2,10 +2,12 @@
 id: a-slow-set-cost-comment-sends-the-pr-to-tier-all
 kind: issue
 title: A slow-set entry's measured-cost comment sits outside the filter string, so ci-filter bails and the PR runs TIER=all
-status: open
+status: closed
 opened: 2026-11-29
 priority: P0
 cost: E
+closed: 2026-12-03
+pr: 8080
 ---
 
 
@@ -49,3 +51,7 @@ slow-set entry of eight tests with its cost comment and ran `TIER=all`:
 the `tools` job red on the tess-lint baseline census and the python
 suite red on `Evaluation::parts_sym`, neither in its diff. The comment
 was dropped at `ee693f5` and the costs moved to the PR body.
+
+## Closed (2026-12-03, PR 8080)
+
+`_slow_set_seeds` (`scripts/ci-filter.py`) now leaves whole `#` lines out of the comparison outside the filter string, and also requires the parsed config less the `ci` filter to be equal, so a `#`-led line inside another multi-line string cannot hide a setting. A changed comment line seeds the members it names in the cost-line shape (`<pkg>[::<bin>] <test name>`), alongside the moved entries' packages; a comment-only edit naming a member seeds it, and one naming none (prose alone) still bails. Selftest cases in `_selftest_slow_set_edits`: an entry with its cost comment, a cost comment alone, a prose comment alone (all), and a comment beside a setting change (all).

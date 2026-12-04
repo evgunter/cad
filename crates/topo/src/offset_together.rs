@@ -1200,7 +1200,7 @@ mod scope_walks {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 0.5,
+                    radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
                 },
                 sense: true,
             },

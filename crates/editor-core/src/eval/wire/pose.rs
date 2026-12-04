@@ -258,9 +258,16 @@ pub(crate) fn datum_charts<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                 PoseDef::Carried { copy, .. } => {
                     let placement = super::super::read_at(doc, OperandSlot::Frame, *copy)
                         .unwrap_or_else(|_| unreachable!("{evaluated}"));
-                    value_as(results, placement, super::super::phrase::BODY_OR_INSTANCES)
-                        .unwrap_or_else(|_| unreachable!("{evaluated}"))
-                        .motion
+                    // A family of placements carries no one motion
+                    // (`placed_family`); in a member's view the placement
+                    // is that member's, with its motion.
+                    if super::placed_family(results, placement) {
+                        None
+                    } else {
+                        value_as(results, placement, super::super::family::BODY)
+                            .unwrap_or_else(|_| unreachable!("{evaluated}"))
+                            .motion
+                    }
                 }
                 _ => None,
             };
@@ -569,7 +576,7 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         PoseDef::Carried { copy, pose: read } => {
             let placement = super::super::read_at(doc, slot, *copy)?;
             let value = pose(read)?;
-            match value_as(results, placement, super::super::phrase::BODY_OR_INSTANCES)?.motion {
+            match value_as(results, placement, super::super::family::BODY)?.motion {
                 None => value,
                 Some(motion) => Posed {
                     frame: value.frame.moved(&motion).map_err(NodeErrorKind::Motion)?,
@@ -710,7 +717,7 @@ fn read_off<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     let projected = super::project_selection(doc, slot, of, results, params)?;
     let results = projected.as_ref().unwrap_or(results);
     let (at, ent) = select_one(doc, results, slot, of, params)?;
-    let framed = super::read_named_body(results, at, ent.body)?;
+    let framed = super::read_body(results, at)?;
     // In the coordinates of the body it is read off.
     Ok(Posed {
         value: read_off_body(framed.body(), ent.key, pose, band)?,
@@ -746,7 +753,7 @@ pub(crate) fn read_directly_off<P>(
 ///
 /// [`read_off_body`]'s, where the cell has no such pose; the direction
 /// door's refusal of a carried direction.
-pub(crate) fn read_off_cell<T: crate::mate::SolveScalar>(
+pub(crate) fn read_off_cell<T: crate::mate::SolveScalar + geom_brep::ScalarLanes>(
     seat: crate::eval::Seat<'_, T>,
     ent: names::EntityRef,
     kind: VarKind,

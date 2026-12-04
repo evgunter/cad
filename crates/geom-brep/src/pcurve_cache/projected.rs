@@ -196,16 +196,19 @@ use geom_core::{Decide, Indeterminate, Margin, Point2, Point3, Real, Sign, Vec2,
 use crate::harmonic::{harmonic_sup, harmonic_sup_scalar};
 use crate::offset::Nappe;
 
+use super::rate::{add, scale};
+use super::speed::NoSpeedBound;
+
 use super::{
     ChartWindow, EnvelopeTerm, EnvelopeTerms, PcurveCertifyError, PcurveCheck, PcurveKind, decide,
     harmonic_span_box,
 };
 
 /// `σ = ±1` of a cone's nappe (module docs).
-pub(super) fn nappe_sign(nappe: Nappe) -> f64 {
+pub(super) fn nappe_sign(nappe: Nappe) -> i32 {
     match nappe {
-        Nappe::Opening => 1.0,
-        Nappe::Mirror => -1.0,
+        Nappe::Opening => 1,
+        Nappe::Mirror => -1,
     }
 }
 
@@ -249,7 +252,7 @@ impl<T: Real> ProjectedChart<T> {
 
     fn sigma(&self) -> T {
         match self {
-            Self::Cone { nappe, .. } => T::from_f64(nappe_sign(*nappe)),
+            Self::Cone { nappe, .. } => T::count(nappe_sign(*nappe)),
             _ => T::one(),
         }
     }
@@ -643,6 +646,64 @@ impl<T: Real> ProjectedImage<T> {
     }
 }
 
+impl<T: Real> ProjectedImage<T> {
+    /// [`Pcurve::map_scalar`]'s arm: every number through `f`, the
+    /// breaks, branch centres and nappe kept.
+    pub(super) fn map_scalar<U: Real>(&self, f: &impl Fn(T) -> U) -> ProjectedImage<U> {
+        let v3 = |v: Vec3<T>| Vec3::new(f(v.x), f(v.y), f(v.z));
+        ProjectedImage {
+            chart: match self.chart {
+                ProjectedChart::Plane => ProjectedChart::Plane,
+                ProjectedChart::Cylinder => ProjectedChart::Cylinder,
+                ProjectedChart::Cone { sin, cos, nappe } => ProjectedChart::Cone {
+                    sin: f(sin),
+                    cos: f(cos),
+                    nappe,
+                },
+                ProjectedChart::Sphere => ProjectedChart::Sphere,
+                ProjectedChart::Torus { major } => ProjectedChart::Torus { major: f(major) },
+            },
+            carrier: match &self.carrier {
+                FramedCarrier::Net(n) => FramedCarrier::Net(Arc::new(n.map_scalar(f))),
+                FramedCarrier::Conic {
+                    centre,
+                    a,
+                    b,
+                    origin,
+                    span,
+                } => FramedCarrier::Conic {
+                    centre: v3(*centre),
+                    a: v3(*a),
+                    b: v3(*b),
+                    origin: f(*origin),
+                    span: f(*span),
+                },
+                FramedCarrier::Line {
+                    point,
+                    dir,
+                    origin,
+                    span,
+                } => FramedCarrier::Line {
+                    point: v3(*point),
+                    dir: v3(*dir),
+                    origin: f(*origin),
+                    span: f(*span),
+                },
+            },
+            breaks: self.breaks.clone(),
+            azimuth: self.azimuth.clone(),
+            tube: self.tube.clone(),
+            u_off: f(self.u_off),
+            v_off: f(self.v_off),
+            v_sign: f(self.v_sign),
+            pole: self.pole.map(|p| PoleEnd {
+                at: f(p.at),
+                leaves: p.leaves,
+            }),
+        }
+    }
+}
+
 /// A chart-frame box of one piece: `x′`, `y′` the radial part rotated by
 /// `−θ_k` (and flipped through the cone's nappe), `z` the axial part.
 #[derive(Clone, Copy, Debug)]
@@ -654,16 +715,6 @@ pub(crate) struct FrameBox<T> {
     /// image with a pole end they box the reduced radial the azimuth
     /// reads ([`PoleEnd`]), and `ρ` is the carrier's own.
     pub(crate) rho: Option<(T, T)>,
-}
-
-/// `[lo, hi]·k` as a range.
-fn scale<T: Real>((lo, hi): (T, T), k: T) -> (T, T) {
-    let (a, b) = (lo * k, hi * k);
-    (a.min(b), a.max(b))
-}
-
-fn add<T: Real>((a, b): (T, T), (c, d): (T, T)) -> (T, T) {
-    (a + c, b + d)
 }
 
 /// The range of `atan2(y, x)` over a box: its corners' extremes, which
@@ -803,6 +854,28 @@ fn net_controls_over<T: SpanLocate, const N: usize>(
     range: ParamRange,
     homogeneous: impl Fn(usize) -> [T; N],
 ) -> Option<Vec<[T; N]>> {
+    Some(
+        net_stretches_over(knots, range, homogeneous)?
+            .into_iter()
+            .flat_map(|(controls, _)| controls)
+            .collect(),
+    )
+}
+
+/// One Bézier stretch's homogeneous controls and its two ends
+/// ([`net_stretches_over`]).
+pub(super) type Stretch<T, const N: usize> = (Vec<[T; N]>, (T, T));
+
+/// [`net_controls_over`] stretch by stretch: each Bézier stretch's
+/// homogeneous controls with its two ends in the scalar (a breakpoint's
+/// held value, any other end the caller's `f64` parameter), which a
+/// reader of the stretch's derivative divides by
+/// ([`super::rate`]'s net arm).
+pub(super) fn net_stretches_over<T: SpanLocate, const N: usize>(
+    knots: &geom_core::spline::Knots<T>,
+    range: ParamRange,
+    homogeneous: impl Fn(usize) -> [T; N],
+) -> Option<Vec<Stretch<T, N>>> {
     let kv = knots.structure_f64_interim();
     let held = knots.values();
     let mut out = Vec::new();
@@ -815,7 +888,10 @@ fn net_controls_over<T: SpanLocate, const N: usize>(
             let line: Vec<T> = window.iter().map(|c| c[k]).collect();
             T::restrict_window(&line, span, held, ends, held_ends)
         });
-        out.extend((0..channels[0].len()).map(|j| core::array::from_fn(|k| channels[k][j])));
+        let controls = (0..channels[0].len())
+            .map(|j| core::array::from_fn(|k| channels[k][j]))
+            .collect();
+        out.push((controls, held_ends));
     }
     Some(out)
 }
@@ -1273,6 +1349,165 @@ impl<T: SpanLocate> ProjectedImage<T> {
     }
 }
 
+impl<T: SpanLocate> ProjectedImage<T> {
+    /// [`Pcurve::rate_box`]'s arm (`rate`'s module docs): per overlapped
+    /// piece, the chart's channel gradients applied to the carrier's
+    /// rate, both read over what `[t0, t1]` reads of the piece in the
+    /// piece's frame (the frame box [`Self::chart_box`] reads, and its
+    /// twin for the rate), hulled and placed by the deck map's linear
+    /// part. With `ρ = √(x² + y²)`, `ρ′ = (x·x′ + y·y′)/ρ`:
+    ///
+    /// | chart | `u′` | `v′` |
+    /// |---|---|---|
+    /// | plane | `x′` | `y′` |
+    /// | cylinder | `(x·y′ − y·x′)/ρ²` | `z′` |
+    /// | cone | the same | `z′·cos α + σ·ρ′·sin α` |
+    /// | sphere | the same | `(ρ·z′ − z·ρ′)/(ρ² + z²)` |
+    /// | torus | the same | `(m·z′ − z·ρ′)/(m² + z²)`, `m = ρ − R` |
+    ///
+    /// Each angle's rate is its gradient's, whatever branch the piece
+    /// names it on. A divisor (`ρ`, `|p|`, the tube's `√(m² + z²)`) that
+    /// does not decide positive over the piece refuses
+    /// ([`NoSpeedBound::ThroughSingularSet`]), as does an image with a
+    /// pole end, whose azimuth is the reduced radial's.
+    pub(super) fn rate_box(&self, t0: T, t1: T) -> Result<ChartWindow<T>, NoSpeedBound> {
+        use super::rate::{div_pos, mul, positive, sqr, sub, window};
+        if self.pole.is_some() {
+            return Err(NoSpeedBound::ThroughSingularSet);
+        }
+        let (lo, hi) = self.overlapped(t0, t1).ok_or(NoSpeedBound::NotASpan)?;
+        let mut acc: Option<ChartWindow<T>> = None;
+        for k in lo..=hi {
+            let b = self.frame_box_clipped(k, t0, t1);
+            let d = self.frame_rate_clipped(k, t0, t1)?;
+            let (u, v) = match self.chart {
+                ProjectedChart::Plane => (d.x, d.y),
+                ref chart => {
+                    let rho = Self::rho_range(&b);
+                    if !positive(rho.0) {
+                        return Err(NoSpeedBound::ThroughSingularSet);
+                    }
+                    let rho_sq = sqr(rho);
+                    let u = div_pos(sub(mul(b.x, d.y), mul(b.y, d.x)), rho_sq);
+                    let rho_rate = div_pos(add(mul(b.x, d.x), mul(b.y, d.y)), rho);
+                    let v = match *chart {
+                        ProjectedChart::Plane => unreachable!("answered above"),
+                        ProjectedChart::Cylinder => d.z,
+                        ProjectedChart::Cone { sin, cos, .. } => {
+                            add(scale(d.z, cos), scale(rho_rate, self.chart.sigma() * sin))
+                        }
+                        ProjectedChart::Sphere => {
+                            let n = add(rho_sq, sqr(b.z));
+                            if !positive(n.0) {
+                                return Err(NoSpeedBound::ThroughSingularSet);
+                            }
+                            div_pos(sub(mul(rho, d.z), mul(b.z, rho_rate)), n)
+                        }
+                        ProjectedChart::Torus { major } => {
+                            let m = (rho.0 - major, rho.1 - major);
+                            let n = add(sqr(m), sqr(b.z));
+                            if !positive(n.0) {
+                                return Err(NoSpeedBound::ThroughSingularSet);
+                            }
+                            div_pos(sub(mul(m, d.z), mul(b.z, rho_rate)), n)
+                        }
+                    };
+                    (u, v)
+                }
+            };
+            let w = window(u, scale(v, self.v_sign));
+            acc = Some(acc.map_or(w, |o| o.hull(w)));
+        }
+        acc.ok_or(NoSpeedBound::NotASpan)
+    }
+
+    /// Piece `k`'s chart-frame RATE box over what `[t0, t1]` reads of
+    /// it, in the frame [`Self::frame_box_clipped`] reads the point in:
+    /// a conic's `−a·sin t + b·cos t` and a line's direction rotated as
+    /// [`Self::conic_box`] rotates the point, a net's stretches' quotient
+    /// rate (`rate::net_rate`) rotated as the net's box is.
+    fn frame_rate_clipped(&self, k: usize, t0: T, t1: T) -> Result<FrameBox<T>, NoSpeedBound> {
+        let knots = self.breaks.knots();
+        let (k_lo, k_hi) = (knots[k + 1], knots[k + 2]);
+        let first = k_lo <= knots[0];
+        let last = k_hi >= knots[knots.len() - 1];
+        let theta = self.theta(k);
+        let sigma = self.chart.sigma();
+        match &self.carrier {
+            FramedCarrier::Net(net) => {
+                let whole = ParamRange::new(k_lo, k_hi).ok_or(NoSpeedBound::NotASpan)?;
+                let part = match (t0.structure_bracket(), t1.structure_bracket()) {
+                    (Some((a, _)), Some((_, b))) => {
+                        ParamRange::new(k_lo.max(a), k_hi.min(b)).unwrap_or(whole)
+                    }
+                    _ => whole,
+                };
+                let (d0, d1) = net.domain();
+                if !(part.start() >= d0 && part.end() <= d1) {
+                    return Err(NoSpeedBound::OutsideDomain);
+                }
+                let homogeneous = |i: usize| {
+                    let (c, w) = (net.control()[i], net.weights()[i]);
+                    [c.x * w, c.y * w, c.z * w, w]
+                };
+                let stretches = net_stretches_over(net.knot_values(), part, homogeneous)
+                    .ok_or(NoSpeedBound::NotASpan)?;
+                let mut acc: Option<[(T, T); 3]> = None;
+                for (controls, ends) in stretches {
+                    let r = super::rate::net_rate(&controls, ends)?;
+                    let r = [r[0], r[1], r[2]];
+                    acc = Some(acc.map_or(r, |o| {
+                        core::array::from_fn(|i| (o[i].0.min(r[i].0), o[i].1.max(r[i].1)))
+                    }));
+                }
+                let [x, y, z] = acc.ok_or(NoSpeedBound::NotASpan)?;
+                let (x, y) = if matches!(self.chart, ProjectedChart::Plane) {
+                    (x, y)
+                } else {
+                    rotate_box(theta, scale(x, sigma), scale(y, sigma))
+                };
+                Ok(FrameBox { x, y, z, rho: None })
+            }
+            FramedCarrier::Conic {
+                a, b, origin, span, ..
+            } => {
+                let (ta, tb) = self.clip(*origin, *span, (k_lo, k_hi), (first, last), (t0, t1));
+                let rot = |v: Vec3<T>| {
+                    let (x, y) = theta.rotate(v.x * sigma, v.y * sigma);
+                    Vec2::new(x, y)
+                };
+                let zero = T::zero();
+                let neg_a = Vec3::new(zero - a.x, zero - a.y, zero - a.z);
+                let radial =
+                    harmonic_span_box(Point2::origin(), rot(*b), rot(neg_a), Vec2::zero(), ta, tb);
+                let axial = harmonic_span_box(
+                    Point2::origin(),
+                    Vec2::new(b.z, zero),
+                    Vec2::new(neg_a.z, zero),
+                    Vec2::zero(),
+                    ta,
+                    tb,
+                );
+                Ok(FrameBox {
+                    x: (radial.u_min, radial.u_max),
+                    y: (radial.v_min, radial.v_max),
+                    z: (axial.u_min, axial.u_max),
+                    rho: None,
+                })
+            }
+            FramedCarrier::Line { dir, .. } => {
+                let (x, y) = theta.rotate(dir.x * sigma, dir.y * sigma);
+                Ok(FrameBox {
+                    x: (x, x),
+                    y: (y, y),
+                    z: (dir.z, dir.z),
+                    rho: None,
+                })
+            }
+        }
+    }
+}
+
 /// How many equal parts check 4 cuts each knot span of a net into, in
 /// the composite's ring, when composing the chart's implicit form along
 /// it (`pcurve_cache::projected_hull_lane`) for an envelope its first
@@ -1538,9 +1773,12 @@ pub(crate) fn chart_at<T: Decide>(
         Surface::Plane { .. } => ProjectedChart::Plane,
         Surface::Cylinder { .. } => ProjectedChart::Cylinder,
         Surface::Sphere { .. } => ProjectedChart::Sphere,
-        Surface::Torus { major_radius, .. } => ProjectedChart::Torus {
-            major: major_radius,
-        },
+        Surface::Torus { ring, .. } => {
+            let major_radius = ring.major_radius();
+            ProjectedChart::Torus {
+                major: major_radius,
+            }
+        }
         Surface::Cone { half_angle, .. } => {
             let (sin, cos) = half_angle.sin_cos();
             let nappe = nappe_of(mid(), band)?;
@@ -1628,7 +1866,9 @@ pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Opt
             | Surface::Torus { .. },
         ) => Some(Lane::Conic),
         (Curve3::Line(_), &Surface::Cylinder { radius, .. }) => {
-            Some(Lane::Line(LineChart::Cylinder { radius }))
+            Some(Lane::Line(LineChart::Cylinder {
+                radius: radius.get(),
+            }))
         }
         (Curve3::Line(_), &Surface::Cone { half_angle, .. }) => {
             let (sin, cos) = half_angle.sin_cos();
@@ -2318,31 +2558,30 @@ impl<S: Real> Meters<S> {
         Some(match *twin {
             Surface::Plane { .. } => Self::Plane,
             Surface::Cylinder { radius, .. } => Self::Cylinder {
-                radius: cross(radius),
+                radius: cross(radius.get()),
             },
             Surface::Sphere { radius, .. } => Self::Sphere {
-                radius: cross(radius),
+                radius: cross(radius.get()),
             },
             Surface::Cone { half_angle, .. } => {
-                let (sin, cos) = crate::implicit::cone_sin_cos(half_angle, cross);
+                let (sin, cos) = crate::implicit::cone_sin_cos(half_angle.get(), cross);
                 Self::Cone { sin, cos, locus }
             }
-            Surface::Torus {
-                major_radius,
-                minor_radius,
-                ..
-            } => Self::Torus {
-                major: cross(major_radius),
-                minor: cross(minor_radius),
-            },
-            Surface::Spindle {
-                major_radius,
-                minor_radius,
-                ..
-            } => Self::Spindle {
-                major: cross(major_radius),
-                minor: cross(minor_radius),
-            },
+            Surface::Torus { ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                Self::Torus {
+                    major: cross(major_radius),
+                    minor: cross(minor_radius),
+                }
+            }
+            Surface::Spindle { sheet, .. } => {
+                let (major_radius, minor_radius) = sheet.radii();
+                Self::Spindle {
+                    major: cross(major_radius),
+                    minor: cross(minor_radius),
+                }
+            }
             Surface::Nurbs(_) | Surface::Approx(_) => return None,
         })
     }
@@ -3252,7 +3491,7 @@ fn line_off_cone_sup<T: Decide>(
         .unwrap_or(true)
     };
     let cuts = u32::try_from(INCIDENCE_CUTS).unwrap_or(u32::MAX);
-    let cut = |k: u32| T::from_f64(f64::from(k) / f64::from(cuts));
+    let cut = |k: u32| T::count_ratio(k, cuts);
     let at = |s: T| q0 + (q1 - q0) * s;
     let parts = (0..cuts).map(|k| (cut(k), cut(k + 1), 0u32));
     let mut sup = T::zero();
@@ -3536,16 +3775,16 @@ pub(super) fn projected_envelope<T: Decide>(
     terms.add(EnvelopeTerm::Incidence, incidence);
     // ---- Fidelity: the stored carrier through N's Lipschitz bound. ----
     let lipschitz = match *surface {
-        Surface::Cylinder { radius, .. } => (radius / reach(radius - incidence - d)?).max(T::one()),
-        Surface::Sphere { radius, .. } => radius / reach(radius - incidence - d)?,
+        Surface::Cylinder { radius, .. } => {
+            (radius.get() / reach(radius.get() - incidence - d)?).max(T::one())
+        }
+        Surface::Sphere { radius, .. } => radius.get() / reach(radius.get() - incidence - d)?,
         Surface::Cone { half_angle, .. } => {
             T::one() + (boxed.v_reach() + d) * half_angle.sin().abs() / reach(rho_floor)?
         }
-        Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             (major_radius + minor_radius) / reach(major_radius - minor_radius - incidence - d)?
                 + minor_radius / reach(minor_radius - incidence - d)?
         }
@@ -3621,18 +3860,13 @@ pub(super) fn projected_envelope<T: Decide>(
             let drift = super::mutants::cone_drift(sin - s, cos - c).unwrap_or(drift);
             terms.add(EnvelopeTerm::FidelityV, drift * (v_reach + incidence + d));
         }
-        (
-            ProjectedChart::Torus { major },
-            Surface::Torus {
-                major_radius,
-                minor_radius,
-                ..
-            },
-        ) => {
-            let core = reach(*minor_radius - incidence - d)?;
+        (ProjectedChart::Torus { major }, Surface::Torus { ring, .. }) => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            let core = reach(minor_radius - incidence - d)?;
             terms.add(
                 EnvelopeTerm::FidelityV,
-                *minor_radius * (major - *major_radius).abs() / core,
+                minor_radius * (major - major_radius).abs() / core,
             );
         }
         _ => {}
@@ -3837,7 +4071,7 @@ pub(super) fn run_projected_checks<T: Decide>(
         let azimuth = Extent::between(swept.u_min, swept.u_max);
         let not_over = match *surface {
             Surface::Cylinder { radius, .. } => {
-                one_turn.not_over(PERIOD_EXACT, azimuth, Exact::new(radius), band)
+                one_turn.not_over(PERIOD_EXACT, azimuth, Exact::new(radius.get()), band)
             }
             _ => {
                 let inf = super::azimuth_lever_inf(surface, boxed.v_min, boxed.v_max);
@@ -3849,10 +4083,10 @@ pub(super) fn run_projected_checks<T: Decide>(
             PcurveCheck::AzimuthPeriod,
             PcurveCertifyError::AzimuthPeriodExceeded,
         )?;
-        if let Surface::Torus { minor_radius, .. } = *surface {
+        if let Surface::Torus { ring, .. } = *surface {
             let tube = Extent::between(swept.v_min, swept.v_max);
             period_gate(
-                one_turn.not_over(PERIOD_EXACT, tube, Exact::new(minor_radius), band),
+                one_turn.not_over(PERIOD_EXACT, tube, Exact::new(ring.minor_radius()), band),
                 PcurveCheck::TubePeriod,
                 PcurveCertifyError::TubePeriodExceeded,
             )?;
@@ -4005,7 +4239,7 @@ mod tests {
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
             }
-            .map_scalar(S::from_f64);
+            .map_scalar(geom_core::lift::Embed);
             let (incidence, floor) = net_incidence(
                 &hull,
                 (S::zero(), S::one()),
