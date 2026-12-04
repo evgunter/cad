@@ -549,10 +549,17 @@ impl HeldStep {
     /// each argument said in the one shape ([`crate::props::Equation`]):
     /// `x = w / 2 = 0.05 m`, from its row in `rows` (the argument as the
     /// draft holds it, [`crate::props::slot_equation`]). An argument
-    /// with no row is said from its formula alone, its value unread
-    /// ([`crate::props::NO_VALUE`]) where an expression drives it.
+    /// with no row is said from its formula alone, as `doc` writes a
+    /// formula (`Doc::unparse`, which names the variables it reads), its
+    /// value unread ([`crate::props::NO_VALUE`]) where an expression
+    /// drives it.
     #[must_use]
-    pub fn words(&self, rows: &[(StepArg, crate::props::SlotRow)], notation: Notation) -> String {
+    pub fn words(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        rows: &[(StepArg, crate::props::SlotRow)],
+        notation: Notation,
+    ) -> String {
         let mut said = match &self.0 {
             LoopProgram::Chain(steps) => match steps.as_slice() {
                 [ProgramStep::AlongTrace { sense }] => format!(
@@ -582,7 +589,7 @@ impl HeldStep {
                     crate::props::slot_equation(row, Some(label), notation).to_string()
                 }
                 None => {
-                    let written = formula.to_string();
+                    let written = doc.unparse(&formula);
                     let literal = formula.literal_value().is_some();
                     crate::props::Equation {
                         name: Some(label),

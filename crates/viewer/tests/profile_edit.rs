@@ -672,7 +672,7 @@ fn a_step_running_to_a_written_coordinate_opens_and_its_neighbours_edit() {
         matches!(pen.step(&|_| None, Tol::witness()), Err(HeldStepFault::Pen)),
         "the pen step has no view outside an evaluation"
     );
-    let words = pen.words(&[], Notation::CANONICAL);
+    let words = pen.words(session.doc(), &[], Notation::CANONICAL);
     assert!(words.starts_with("line_to"), "{words}");
     let canonical = Notation::CANONICAL;
     set(

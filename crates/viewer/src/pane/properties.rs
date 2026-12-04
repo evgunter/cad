@@ -172,7 +172,7 @@ impl ViewerBehavior<'_> {
                             row.dimension
                         ),
                     );
-                    let room = left_after(ui, &[], 0);
+                    let room = left_after(ui, &[]);
                     value_field_ops(
                         ui,
                         FieldShowing {
@@ -299,7 +299,7 @@ impl ViewerBehavior<'_> {
         };
         ui.horizontal(|ui| {
             ui.label(format!("count of {}", crate::tree::spelled_var(&row.label)));
-            let room = left_after(ui, &[], 0);
+            let room = left_after(ui, &[]);
             value_field_ops(
                 ui,
                 FieldShowing {
@@ -761,7 +761,8 @@ impl ViewerBehavior<'_> {
                     if row.structural {
                         after.push("structural".to_owned());
                     }
-                    let room = left_after(ui, &after, 1);
+                    let picker = self.unit_picker_width(ui, node, core::slice::from_ref(row));
+                    let room = left_after(ui, &after) - picker;
                     self.slot_value_ui(ui, node, row, Some(room));
                     self.slot_unit_ui(ui, node, core::slice::from_ref(row));
                     ui.weak(row.dimension.to_string());
@@ -1018,36 +1019,16 @@ impl ViewerBehavior<'_> {
     /// Nothing is drawn at all for a dimension with no units to choose
     /// between (`Scalar`, `Count`; `widgets::unit_choices`).
     pub(crate) fn slot_unit_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, rows: &[SlotRow]) {
-        let Some(first) = rows.first() else {
+        let Some(UnitPicker {
+            first,
+            options,
+            writable,
+            refused,
+            common,
+            label,
+        }) = self.unit_picker(node, rows)
+        else {
             return;
-        };
-        let options = unit_choices(first.dimension);
-        if options.is_empty() {
-            return;
-        }
-        // Each component with the unit it is shown in, or with what
-        // `SetSlotUnit` would refuse it with.
-        let mut writable: Vec<(&SlotRow, Option<UnitDef>)> = Vec::new();
-        let mut refused: Vec<(&SlotRow, Refusal)> = Vec::new();
-        for row in rows {
-            match self.session.slot_unit_refusal(node, row.slot) {
-                Some(refusal) => refused.push((row, refusal)),
-                None => writable.push((
-                    row,
-                    props::rendering_unit(row.dimension, row.unit, *self.notation),
-                )),
-            }
-        }
-        let first_unit = writable.first().and_then(|(_, unit)| *unit);
-        let common = writable
-            .iter()
-            .all(|(_, unit)| *unit == first_unit)
-            .then_some(first_unit)
-            .flatten();
-        let label = match (common, writable.is_empty()) {
-            (_, true) => "computed",
-            (Some(unit), false) => unit.symbol(),
-            (None, false) => "mixed",
         };
         // The refusals render themselves; what is composed here is
         // only which components a pick writes and which it skips.
@@ -1103,6 +1084,65 @@ impl ViewerBehavior<'_> {
                 });
             }
         }
+    }
+
+    /// **What [`Self::slot_unit_ui`] draws for `rows`**: `None` where
+    /// it draws nothing (no rows, or a dimension with no units to
+    /// choose between); else its choices, each component with the unit
+    /// it is shown in or what `SetSlotUnit` would refuse it with, the
+    /// unit they agree on, and the label the picker shows.
+    fn unit_picker<'r>(&self, node: RecipeNodeId, rows: &'r [SlotRow]) -> Option<UnitPicker<'r>> {
+        let first = rows.first()?;
+        let options = unit_choices(first.dimension);
+        if options.is_empty() {
+            return None;
+        }
+        let mut writable: Vec<(&SlotRow, Option<UnitDef>)> = Vec::new();
+        let mut refused: Vec<(&SlotRow, Refusal)> = Vec::new();
+        for row in rows {
+            match self.session.slot_unit_refusal(node, row.slot) {
+                Some(refusal) => refused.push((row, refusal)),
+                None => writable.push((
+                    row,
+                    props::rendering_unit(row.dimension, row.unit, *self.notation),
+                )),
+            }
+        }
+        let first_unit = writable.first().and_then(|(_, unit)| *unit);
+        let common = writable
+            .iter()
+            .all(|(_, unit)| *unit == first_unit)
+            .then_some(first_unit)
+            .flatten();
+        let label = match (common, writable.is_empty()) {
+            (_, true) => "computed",
+            (Some(unit), false) => unit.symbol(),
+            (None, false) => "mixed",
+        };
+        Some(UnitPicker {
+            first,
+            options,
+            writable,
+            refused,
+            common,
+            label,
+        })
+    }
+
+    /// **The width [`Self::slot_unit_ui`] takes for `rows`** on `ui`'s
+    /// line, its spacing included: egui's combo box is its label, its
+    /// icon and their spacing, at least [`UNIT_PICKER_WIDTH`], inside
+    /// the button padding (`egui::containers::combo_box`). Nothing
+    /// where it draws nothing.
+    fn unit_picker_width(&self, ui: &egui::Ui, node: RecipeNodeId, rows: &[SlotRow]) -> f32 {
+        let Some(picker) = self.unit_picker(node, rows) else {
+            return 0.0;
+        };
+        let spacing = ui.spacing();
+        let label = text_width(ui, picker.label, egui::TextStyle::Button);
+        let inner = (label + spacing.icon_spacing + spacing.icon_width)
+            .max(UNIT_PICKER_WIDTH - 2.0 * spacing.button_padding.x);
+        spacing.item_spacing.x + inner + 2.0 * spacing.button_padding.x
     }
 
     /// The doors to the variables `rows` read ([`edit_doors`]), one
@@ -1646,30 +1686,44 @@ pub(crate) fn slot_showing(
 }
 
 /// **The width a row leaves its field** — what is left of `ui`'s line
-/// once the words `after` it and `pickers` unit pickers
-/// ([`UNIT_PICKER_WIDTH`], and the combo's icon) have theirs, each with
-/// the row's spacing.
-fn left_after(ui: &egui::Ui, after: &[String], pickers: u8) -> f32 {
+/// once the words `after` it have theirs, each with the row's spacing.
+/// What else the row draws after the field (a unit picker,
+/// `unit_picker_width`) is the caller's to take off.
+fn left_after(ui: &egui::Ui, after: &[String]) -> f32 {
     let spacing = ui.spacing().item_spacing.x;
-    let font = egui::TextStyle::Body.resolve(ui.style());
     let words: f32 = after
         .iter()
-        .map(|text| {
-            spacing
-                + ui.fonts_mut(|fonts| {
-                    fonts
-                        .layout_no_wrap(text.clone(), font.clone(), egui::Color32::PLACEHOLDER)
-                        .size()
-                        .x
-                })
-        })
+        .map(|text| spacing + text_width(ui, text, egui::TextStyle::Body))
         .sum();
-    let pickers = f32::from(pickers)
-        * (spacing
-            + UNIT_PICKER_WIDTH
-            + ui.spacing().interact_size.y
-            + 2.0 * ui.spacing().button_padding.x);
-    ui.available_width() - words - pickers
+    ui.available_width() - words
+}
+
+/// `text`'s width on one line in `style`.
+fn text_width(ui: &egui::Ui, text: &str, style: egui::TextStyle) -> f32 {
+    let font = style.resolve(ui.style());
+    ui.fonts_mut(|fonts| {
+        fonts
+            .layout_no_wrap(text.to_owned(), font, egui::Color32::PLACEHOLDER)
+            .size()
+            .x
+    })
+}
+
+/// What a slot row's unit picker shows and writes
+/// (`ViewerBehavior::unit_picker`).
+struct UnitPicker<'r> {
+    /// The first component, whose slot salts the combo's id.
+    first: &'r SlotRow,
+    /// The units to choose between.
+    options: Vec<UnitDef>,
+    /// The components a pick writes, each with the unit it is shown in.
+    writable: Vec<(&'r SlotRow, Option<UnitDef>)>,
+    /// The components a pick skips, each with why.
+    refused: Vec<(&'r SlotRow, Refusal)>,
+    /// The unit the writable components agree on.
+    common: Option<UnitDef>,
+    /// What the picker shows.
+    label: &'static str,
 }
 
 /// **A free variable's value field**: its number, in the unit it was
@@ -1744,7 +1798,7 @@ pub(crate) fn defined_showing(row: &props::DefinedRow, notation: Notation) -> Fi
                 .map_or(0.0, SlotValue::as_f64),
         ),
         text: Some(said.value),
-        source: Some(row.formula.clone()),
+        source: Some(row.definition.formula.clone()),
     }
 }
 /// **The two doors a variable's field has**: a bare number is a
@@ -2717,7 +2771,8 @@ mod variable_lines {
 
     use super::{defined_line, defined_showing, reading_faults, reading_notes, variable_line};
     use crate::props::{
-        DefinedRow, NO_VALUE, Notation, Reading, SlotDriver, SlotFault, SlotValue, VariableRow,
+        DefinedRow, Definition, NO_VALUE, Notation, Reading, SlotDriver, SlotFault, SlotValue,
+        VariableRow,
     };
 
     fn spoken(name: &'static str) -> SpokenVar {
@@ -2729,9 +2784,11 @@ mod variable_lines {
             var: VarId::new(0, 8),
             label: spoken("w"),
             dimension: Dimension::Length,
-            formula: "2 * t".to_owned(),
-            driver: SlotDriver::Expression {
-                variables: vec![spoken("t")],
+            definition: Definition {
+                formula: "2 * t".to_owned(),
+                driver: SlotDriver::Expression {
+                    variables: vec![spoken("t")],
+                },
             },
             value,
         }
@@ -2759,8 +2816,10 @@ mod variable_lines {
         assert_eq!(showing.source.as_deref(), Some("2 * t"));
         let count = DefinedRow {
             dimension: Dimension::Count,
-            formula: "4".to_owned(),
-            driver: SlotDriver::Literal,
+            definition: Definition {
+                formula: "4".to_owned(),
+                driver: SlotDriver::Literal,
+            },
             value: Ok(Reading::One(SlotValue::Count(4))),
             ..row
         };
