@@ -15392,9 +15392,10 @@ mod properties_pane_tests {
             painted
                 .iter()
                 .filter(|(run, rect)| {
-                    !run.is_empty()
+                    !run.trim().is_empty()
+                        && run != label
                         && (rect.center().y - label_rect.center().y).abs() < 2.0
-                        && rect.min.x > label_rect.max.x
+                        && rect.center().x > label_rect.max.x
                 })
                 .map(|(_, rect)| rect.center())
                 .min_by(|a, b| a.x.total_cmp(&b.x))

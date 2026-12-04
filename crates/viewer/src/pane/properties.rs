@@ -142,9 +142,10 @@ impl ViewerBehavior<'_> {
     /// **The rows read the previewed document**: a row's field IS the
     /// drag, so it shows the value the gesture is previewing.
     ///
-    /// Each row is drawn under its variable's id, so what the pane
-    /// draws above the list — which changes with the selection a click
-    /// into a row makes — does not move the keyboard off its field.
+    /// Each row is drawn in a scope of its variable's own id
+    /// ([`row_scope`]), so what the pane draws above the list — which
+    /// changes with the selection a click into a row makes — does not
+    /// move the keyboard off its field.
     ///
     /// [`Drafts::variable_focus`]: crate::drafts::Drafts::variable_focus
     fn variables_ui(&mut self, ui: &mut egui::Ui) {
@@ -178,7 +179,7 @@ impl ViewerBehavior<'_> {
             .collect();
         let notation = *self.notation;
         for row in &free {
-            ui.push_id(row_salt(row.var), |ui| {
+            ui.scope_builder(row_scope(row.var), |ui| {
                 let shown = FieldShowing {
                     name: Some(crate::tree::spelled_var(&row.label)),
                     ..variable_showing(row, notation)
@@ -195,7 +196,7 @@ impl ViewerBehavior<'_> {
         // value has no written unit: it reads in the working notation.
         for row in &defined {
             let name = crate::tree::spelled_var(&row.label);
-            ui.push_id(row_salt(row.var), |ui| {
+            ui.scope_builder(row_scope(row.var), |ui| {
                 let shown = FieldShowing {
                     name: Some(name.clone()),
                     ..defined_showing(row, notation)
@@ -213,7 +214,7 @@ impl ViewerBehavior<'_> {
         // count is a count, so there is no dimension to say.
         for row in &indices {
             let name = format!("count of {}", crate::tree::spelled_var(&row.label));
-            ui.push_id(row_salt(row.var), |ui| {
+            ui.scope_builder(row_scope(row.var), |ui| {
                 let shown = FieldShowing {
                     name: Some(name.clone()),
                     ..defined_showing(row, notation)
@@ -1746,10 +1747,15 @@ fn unit_shown(row: &VariableRow, notation: Notation) -> Option<UnitDef> {
     props::rendering_unit(row.dimension, row.unit, notation)
 }
 
-/// The salt each variable's row is drawn under
-/// (`ViewerBehavior::variables_ui`).
-fn row_salt(var: VarId) -> (&'static str, String) {
-    ("variable_row", var.full().to_string())
+/// **The scope each variable's row is drawn in**
+/// (`ViewerBehavior::variables_ui`): an id of the variable's own,
+/// independent of what the pane drew before the row, so the row's
+/// widgets keep their ids — and its field the keyboard — when the rows
+/// above it change, as they do when a click into the field selects its
+/// variable. A child id alone would not: egui derives a child's widget
+/// ids from its parent's count of what came before.
+fn row_scope(var: VarId) -> egui::UiBuilder {
+    egui::UiBuilder::new().id(egui::Id::new(("variable_row", var.full().to_string())))
 }
 
 /// `text`'s width on one line in `style`.
