@@ -1,0 +1,2 @@
+R2D placed reach: gap Some(5e-9); with its gap Err(Some("r2")); through outside_the_arm() Ok(Positive)
+R2D arm length: through decide_levered_reading Value(2.0); through EdgeReach::decide's closure 2; as the lesser outside_the_arm() 2
