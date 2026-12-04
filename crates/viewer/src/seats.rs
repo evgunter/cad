@@ -153,6 +153,9 @@ vocabulary! {
         AssertedFirst,
         /// Its second seat, held as a body.
         AssertedSecond,
+        /// A loft's section — one of two or more, held in skin order by
+        /// the loft tool rather than in a [`Seats`].
+        LoftSection,
     }
 
     /// Every seat, so a sweep over the vocabulary cannot silently
@@ -180,6 +183,7 @@ impl Seat {
     pub fn wants(self) -> NodeKindWanted {
         match self {
             Self::PartInstance => NodeKindWanted::Instances,
+            Self::LoftSection => NodeKindWanted::Profile,
             Self::Member
             | Self::SubtractFrom
             | Self::SubtractTool
@@ -203,7 +207,8 @@ impl Seat {
             | Self::PartInstance
             | Self::MirrorBody
             | Self::AssertedFirst
-            | Self::AssertedSecond => false,
+            | Self::AssertedSecond
+            | Self::LoftSection => false,
         }
     }
 
@@ -219,7 +224,8 @@ impl Seat {
             | Self::PartInstance
             | Self::MirrorBody
             | Self::AssertedFirst
-            | Self::AssertedSecond => false,
+            | Self::AssertedSecond
+            | Self::LoftSection => false,
         }
     }
 
@@ -235,6 +241,7 @@ impl Seat {
             Self::MirrorBody => "mirrored body",
             Self::AssertedFirst => FaceRole::AssertedFirst.name(),
             Self::AssertedSecond => FaceRole::AssertedSecond.name(),
+            Self::LoftSection => "loft section",
         }
     }
 }

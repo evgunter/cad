@@ -2655,6 +2655,7 @@ impl DocSession {
             | SessionOp::AddRevolve { .. }
             | SessionOp::AddTube { .. }
             | SessionOp::AddHollowTube { .. }
+            | SessionOp::AddLoft { .. }
             | SessionOp::AddBoolean { .. }
             | SessionOp::AddSplit { .. }
             | SessionOp::AddMirror { .. }
@@ -2758,6 +2759,11 @@ impl DocSession {
                     wall,
                 })
             })),
+            SessionOp::AddLoft {
+                first,
+                then,
+                v_degree,
+            } => self.add_loft(first, then, v_degree),
             SessionOp::AddBoolean { spec } => self.add_boolean(spec),
             SessionOp::AddSplit { target, plane } => self.add_split(target, &plane),
             SessionOp::AddMirror { body, plane } => self.add_mirror(body, &plane),
@@ -4116,6 +4122,35 @@ impl DocSession {
             axis_through,
             axis_heading,
             angle,
+        };
+        Ok(creating(move |run| run.insert(node)))
+    }
+
+    /// Insert one loft through existing profiles ([`SessionOp::AddLoft`]),
+    /// each section's kind checked in skin order; the insert door mints
+    /// the section ids.
+    fn add_loft(
+        &self,
+        first: RecipeNodeId,
+        then: Vec<(RecipeNodeId, Vec<pncad::document::StationMove<Formula>>)>,
+        v_degree: Formula,
+    ) -> Result<Creating, Refusal> {
+        self.require_kind(first, NodeKindWanted::Profile)?;
+        for (profile, _) in &then {
+            self.require_kind(*profile, NodeKindWanted::Profile)?;
+        }
+        let node = Node::Loft {
+            first: first.into(),
+            first_id: None,
+            then: then
+                .into_iter()
+                .map(|(profile, station)| pncad::document::LoftSection {
+                    id: None,
+                    profile: profile.into(),
+                    station,
+                })
+                .collect(),
+            v_degree,
         };
         Ok(creating(move |run| run.insert(node)))
     }

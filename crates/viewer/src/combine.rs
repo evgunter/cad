@@ -2024,3 +2024,144 @@ pub fn part_node(
 pub fn member_read(read: impl Into<Operand>, at: &[i64]) -> pncad::document::BodyRead<Formula> {
     pncad::document::BodyRead::indexed(read, at.iter().map(|&i| Formula::count(i)).collect())
 }
+
+/// **The loft tool**: the profiles a loft skins, in skin order,
+/// committing one [`SessionOp::AddLoft`].
+///
+/// A pick appends a section, so the pick order IS the skin order (a
+/// node picked twice is a section twice, which the loft's evaluation
+/// judges). The tool routes picks and does not judge them: a pick that
+/// is no profile, or loops that do not correspond, are the commit
+/// door's and the evaluation's refusals, as the boolean tool leaves a
+/// member's kind to its door.
+///
+/// **Each later section stands one step further along the first's own
+/// `z`** ([`LOFT_SECTION_STEP`] times its place), its station a single
+/// slide the Properties slot rows then edit, and the v degree is 1,
+/// which every count of sections admits. A station's SHAPE (which
+/// moves, along which axes) is not edited here: only
+/// `DocEdit::SetLoftSections` re-writes it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LoftTool {
+    sections: Vec<SpokenNode>,
+}
+
+/// How far each later loft section stands from the one before it, along
+/// the first section's own `z`, as the loft tool commits it, metres.
+pub const LOFT_SECTION_STEP: f64 = 0.01;
+
+impl LoftTool {
+    /// A loft tool holding nothing.
+    pub const fn new() -> Self {
+        Self {
+            sections: Vec::new(),
+        }
+    }
+
+    /// Feed one node pick: the next section, in skin order.
+    pub fn pick(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId) {
+        self.sections.push(doc.spoken(node));
+    }
+
+    /// The held sections' nodes, in skin order.
+    pub fn picks(&self) -> Vec<RecipeNodeId> {
+        self.sections.iter().map(SpokenNode::id).collect()
+    }
+
+    /// Drop every section.
+    pub fn clear(&mut self) {
+        self.sections.clear();
+    }
+
+    /// **The panel's held-picks line**: `section 1`, `section 2`, … in
+    /// skin order, one more said open while fewer than two are held,
+    /// each said by `by` as a seat says its pick.
+    pub fn line(&self, by: Speaker<'_>) -> String {
+        let shown = self.sections.len().max(2);
+        picks_line((0..shown).map(|i| {
+            (
+                format!("section {}", i + 1),
+                self.sections
+                    .get(i)
+                    .map(|node| pick_said(by, node, &Port::ALONE, Seat::LoftSection)),
+            )
+        }))
+    }
+
+    /// The survival step ([`crate::seats`]): a section whose node left
+    /// the document leaves the list, and the sections after it close up.
+    pub fn reconcile(&mut self, doc: &Doc<ProfileProgram>) -> Vec<SeatEvent> {
+        let (kept, gone): (Vec<_>, Vec<_>) = core::mem::take(&mut self.sections)
+            .into_iter()
+            .partition(|node| doc.node(node.id()).is_some());
+        self.sections = kept;
+        gone.into_iter()
+            .map(|node| SeatEvent::PickLost {
+                seat: Seat::LoftSection,
+                node,
+            })
+            .collect()
+    }
+
+    /// The held sections spoken again from `doc` ([`Seats::respeak`]).
+    pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
+        for node in &mut self.sections {
+            *node = node.respoken(doc);
+        }
+    }
+
+    /// **The sections the commit skins**: the first, and the later ones
+    /// in skin order.
+    ///
+    /// # Errors
+    ///
+    /// [`SeatError::Empty`] naming [`Seat::LoftSection`] while fewer
+    /// than two sections are held. Node kinds refuse at the session
+    /// door.
+    pub fn sections(&self) -> Result<(RecipeNodeId, Vec<RecipeNodeId>), SeatError> {
+        match &self.sections[..] {
+            [first, then @ ..] if !then.is_empty() => {
+                Ok((first.id(), then.iter().map(SpokenNode::id).collect()))
+            }
+            _ => Err(SeatError::Empty {
+                seat: Seat::LoftSection,
+            }),
+        }
+    }
+}
+
+/// **The loft the loft tool commits** ([`SessionOp::AddLoft`]): through
+/// `first` and then `then` in skin order, each later section slid
+/// [`LOFT_SECTION_STEP`] further along the first's own `z` than the one
+/// before, written in `notation`'s length unit, at v degree 1.
+///
+/// # Errors
+///
+/// The notation's [`pncad::document::DimensionError`] where it cannot
+/// write a station.
+pub fn loft_op(
+    first: RecipeNodeId,
+    then: &[RecipeNodeId],
+    notation: crate::props::Notation,
+) -> Result<SessionOp, pncad::document::DimensionError> {
+    use crate::props::WorkingNotation as _;
+    let then = then
+        .iter()
+        .zip(1_u32..)
+        .map(|(&node, place)| {
+            let by = notation.length_literal(LOFT_SECTION_STEP * f64::from(place))?;
+            Ok((
+                node,
+                vec![pncad::document::StationMove::Slide {
+                    along: pncad::document::Axis3::Z,
+                    by,
+                }],
+            ))
+        })
+        .collect::<Result<_, pncad::document::DimensionError>>()?;
+    Ok(SessionOp::AddLoft {
+        first,
+        then,
+        v_degree: Formula::count(1),
+    })
+}

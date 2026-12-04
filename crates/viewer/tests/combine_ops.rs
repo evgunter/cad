@@ -2590,6 +2590,7 @@ fn open_flags(tools: &Tools) -> [bool; ToolKind::ALL.len()] {
         ToolKind::Part => tools.part().is_some(),
         ToolKind::Mirror => tools.mirror().is_some(),
         ToolKind::Assertion => tools.assertion().is_some(),
+        ToolKind::Loft => tools.loft().is_some(),
     })
 }
 
@@ -2737,6 +2738,13 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
                 claim: viewer::session::AssertedClaim::Clearance(
                     pncad::document::ClearanceBounds::AtLeast(Formula::zero(Dimension::Length)),
                 ),
+            },
+            // A second section a profile, so the refusal is about the
+            // section under test.
+            Seat::LoftSection => SessionOp::AddLoft {
+                first: filled(Seat::LoftSection),
+                then: vec![(profile, Vec::new())],
+                v_degree: Formula::count(1),
             },
             Seat::PatternBody => SessionOp::AddPattern {
                 input: filled(Seat::PatternBody).into(),
@@ -3489,6 +3497,8 @@ fn each_tool_narrows_the_cursor_to_what_it_can_use() {
             ToolKind::Boolean | ToolKind::Transform | ToolKind::Pattern | ToolKind::Part => {
                 PickKinds::FacesAndEdges
             }
+            // Its sections are profiles, picked by their outlines.
+            ToolKind::Loft => PickKinds::Any,
         };
         assert_eq!(tools.pick_kinds(), want, "{kind:?}");
     }
@@ -4076,6 +4086,8 @@ fn a_viewport_pick_seats_the_drawn_body_in_every_body_seat() {
             ToolKind::Mate | ToolKind::Blend => continue,
             // A face pick seats the face itself, not its body.
             ToolKind::Assertion => continue,
+            // Its sections are profiles, which a face pick never is.
+            ToolKind::Loft => continue,
         };
         assert_eq!(
             held,
@@ -4870,7 +4882,8 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
             | Seat::PartInstance
             | Seat::MirrorBody
             | Seat::AssertedFirst
-            | Seat::AssertedSecond => None,
+            | Seat::AssertedSecond
+            | Seat::LoftSection => None,
         };
         if let Some(spec) = spec {
             let mut session = crate::common::inline_without_door(doc.clone(), tol);
