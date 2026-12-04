@@ -1120,15 +1120,16 @@ family, none of them the angle this row's title names:
   is. `past_read`'s argument gains the case: a conic over less than a
   turn meets the vertex once.
 
-**Census** (dev opt-level 1, every ask at the at-rest door, before =
-this harness without the change, matching remeasure-main-D exactly):
-46 asks moved, all `Refused → Embedded`, none from `Crosses`.
+**Census** (dev opt-level 1, every ask at the at-rest door; re-taken
+at the fix pass on main `eb01dbd02` against the head merged with it):
+48 asks moved, all `Refused → Embedded`, none from `Crosses`.
 `a_rim_across…` 73/11 → 84/0. The crossing rods 29/4 → 33/0, 29/4 →
-33/0 and 85/14 → 95/4 (the 4 left are the distance budget at two other
-pairs). The tee at `Interval` 6/1 → 7/0. The two cone-apex tests
-102/62 → 116/48 and 5/5 → 7/3: their plane side is read, the rest is
-the cone side and both-shared corners. The other ten witnesses are
-SAME.
+33/0 and 87/12 → 99/0. The tee at `Interval` 24/1 → 25/0 (both
+scalars). The two cone-apex tests 102/62 → 116/48 and 5/5 → 7/3:
+their plane side is read, the rest is the cone side and both-shared
+corners. The other ten witnesses are SAME. (Taken first on main
+`2e381f385`: 46 asks moved, the every-spin crossing rods 85/14 →
+95/4.)
 
 What this row still carries is the shapes the 2026-12-03 split moved
 out of it. The vertex-alone shape has no refusing witness left.
