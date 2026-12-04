@@ -82,3 +82,4 @@ Units dispatched during this outage, which ran on Opus with no draws and record 
 - S7 `retire-rechecks` (branch `germ/sizes-s7`, dual tier): dispatched 2026-12-03 21:07 UTC on Opus during the outage. The account-wide limit stopped that session at 21:33 UTC with nothing pushed, and it resumed on 2026-12-04 after usage returned. An agent was dispatched during the outage, so it records no row (rule 12). Its review pair is drawn for independence only, with no row.
 
 The outage ended early: usage returned 2026-12-04 (reported about 17:39 UTC). Draws resume with the first new unit dispatched after that.
+- S7 review (PR 8230): dual review, R1 Fable and R2 Opus, byte 139. No row (rule 12: the lane was dispatched during the outage).
