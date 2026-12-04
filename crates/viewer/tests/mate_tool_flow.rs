@@ -1483,8 +1483,11 @@ fn a_pattern_member_opens_the_patterns_placement_from_every_door() {
                 Some(pattern),
                 "{door} opens the pattern's placement"
             );
-            assert!(tool.rows().iter().all(|row| row.loaded().is_some()) && tool.active().is_none(),
-                "{door} seats nothing and focuses no row: {:?}", tool.rows());
+            assert!(
+                tool.rows().iter().all(|row| row.loaded().is_some()) && tool.active().is_none(),
+                "{door} seats nothing and focuses no row: {:?}",
+                tool.rows()
+            );
             tool.prompt(doc)
         })
         .collect();
@@ -1552,7 +1555,11 @@ fn the_opening_pick_seats_nothing_and_a_loaded_mate_is_re_seated_once_focused() 
         "the opening pick only chooses the placement"
     );
     assert!(tool.pick(doc, post_top.clone()).is_none());
-    assert_eq!(tool.rows().len(), n + 1, "a pick with no row focused starts one");
+    assert_eq!(
+        tool.rows().len(),
+        n + 1,
+        "a pick with no row focused starts one"
+    );
     assert_eq!(tool.active(), Some(n));
     assert_eq!(
         &tool.rows()[..n],
@@ -1592,10 +1599,16 @@ fn a_new_row_with_an_empty_seat_is_left_out_and_a_typed_value_commits_at_once() 
         common::view_picked(doc, post_top.clone()).unwrap_or_else(|event| panic!("{event}"));
     assert!(tool.rows().is_empty(), "the bundle holds values alone");
     assert!(tool.pick(doc, post_top.clone()).is_none());
-    assert!(tool.incomplete(0), "its to seat is empty: {:?}", tool.rows());
+    assert!(
+        tool.incomplete(0),
+        "its to seat is empty: {:?}",
+        tool.rows()
+    );
 
     let (doc, ev) = session.landed_pair().expect("landed");
-    let proposal = tool.proposal(doc, ev, tol).expect("an incomplete row holds nothing back");
+    let proposal = tool
+        .proposal(doc, ev, tol)
+        .expect("an incomplete row holds nothing back");
     assert!(proposal.mates.is_empty(), "the bundle leaves the row out");
     let coord = proposal.values[0].coord.clone();
     tool.type_value(coord.clone(), len(0.01));
@@ -1659,7 +1672,11 @@ fn a_loaded_mate_with_an_empty_seat_holds_the_draft() {
     let session = asm::open_bench(&bench, tol);
     let doc = session.committed_doc();
     let mut tool = PlacementEditor::edit(doc, bench.post_b).expect("a placement");
-    let kind = tool.rows().first().expect("post_b's bundle holds a mate").kind();
+    let kind = tool
+        .rows()
+        .first()
+        .expect("post_b's bundle holds a mate")
+        .kind();
     let other = if kind == pncad::document::VarKind::Plane {
         pncad::document::VarKind::Axis
     } else {
