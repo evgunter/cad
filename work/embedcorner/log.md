@@ -1049,3 +1049,21 @@ The FULL review (`33521099`) answered the question it was asked.
 - The reviewer found the answer only because the dispatch asked a pointed question about the adjacent hole. Future dispatches that relax a refusal should carry that question.
 
 The reviewer is held for the delta.
+
+## 2026-12-04 11:06Z — design fork: closed-curve crease at a tied vertex (8191)
+
+**The stall.** 8191 (`closed-curve-vertex-alone`, frozen at `ace68e7f`, text-only) traced the wall/cap pair at the bore-rim touch vertex P.
+- Both faces lie on the SAME side of the cut plane: a 90° crease hinged on the tie's ray.
+- 8142's `tied_parted` requires opposite sides, so that step fails.
+- No plane through P parts them with the faces on opposite sides.
+- A join presentation of the wall was built, measured and reverted. It is kept on `embedcorner/closed-curve-vertex-alone-measure` (`4242a6e9`).
+
+**Why it is a fork.** The lane has two defensible readings, and they certify different sets of bodies. That makes it a design fork, per CLAUDE.md.
+
+**Dispatched.**
+- The design-fork experiment row is drawn under protocol `0697f55f2f`: bytes 173, 124; two designers; Opus is A. Recorded on `analysis/design-fork/closed-curve-crease` at `b95d245c16`.
+- Deviation per Ev (2026-12-04): Fable usage is out, so both designers are Opus.
+- The problem statement is `briefs/design-closed-curve-crease.md` (`4bfa5971b0`). It gives the problem only, without the lane's options.
+- Designer A: `session_013QoYWVPCXj7aSEDFn6whWN`. Designer B: `session_013QoYWVRzhbmVxgkEjcbcrm`.
+- The lane holds.
+- After reconciliation, an `[ev]` PR follows.
