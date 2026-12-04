@@ -1102,7 +1102,7 @@ prefix `versions/`; tag `(VERSIONS orchestrator)`.
 
 | pri | item | kind | cost | status | title | blocked on | PR |
 |---|---|---|---|---|---|---|---|
-| P0 | `the-store-keeps-every-version-and-history-undoes-without-destroying` | unit | X +design | open | Work out what the document store keeps, so a pin is always honoured and any undo is non-destructive, and then build it |  |  |
+| P0 | `the-store-keeps-every-version-and-history-undoes-without-destroying` | unit | X | open | Work out what the document store keeps, so a pin is always honoured and any undo is non-destructive, and then build it |  |  |
 | P1 | `document-seam-no-in-session-change-detection` | issue | M | parked | The document seam has no in-session change detection - a store edit is invisible until reopen (plus two adjacent edges) | the-store-keeps-every-version-and-history-undoes-without-destroying |  |
 | P3 | `a-pin-mismatchs-recourse-is-inside-the-resolvers-diagnosis-string` | issue | M | open | a pin mismatch's recourse is inside the resolver's diagnosis string, so a viewer drawing the accept control prints it again |  |  |
 
