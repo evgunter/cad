@@ -394,3 +394,71 @@ fn a_closed_advance_is_read_at_every_scalar_and_a_cell_is_a_stretch() {
         "a cell is not read: {read:?}"
     );
 }
+
+/// **A line's crossing of a chart a micrometre inside a span end is a
+/// found crossing.** The span-end reading is made on the advance the
+/// search closed on, a few scalars, and not on the cell the walk found
+/// the crossing in, two micrometres of the line: the crossing stands a
+/// thousand zero bands inside the end, and that is what is decided.
+///
+/// Before the closing the cell reached past the end, the reading fell
+/// in neither sign, and the span refused with nothing found (an
+/// escalation at the end; a ray's graze in the containment).
+///
+/// Mutant: the span-end reading made on the walk's cell, the span whose
+/// end is past the crossing refuses.
+#[test]
+fn a_lines_crossing_a_micrometre_inside_a_span_end_is_found() {
+    let (line, chart, wide) = shallow_line();
+    let at = proposed(&line, wide, &chart).candidate();
+    for span in [(at - 0.5, at + 1e-6), (at - 1e-6, at + 0.5)] {
+        let found = proposed(&line, span, &chart);
+        let (lo, hi) = found.bracket();
+        assert!(
+            lo <= at && at <= hi && scalars((lo, hi)).len() <= 4,
+            "the crossing over {span:?}, closed on: [{lo}, {hi}]"
+        );
+    }
+}
+
+/// **At `Interval` a whole-turn span with a root at its seam vertex
+/// reads both its crossings**, the one inside and the one at the end,
+/// each in a bracket far inside the band's zero. The root at the vertex
+/// stands a half-turn from the span's middle, where the copy of the
+/// turn it is reported on is chosen: by one decision
+/// ([`geom_core::Period::near_turns`]), so the bracket is bisected on
+/// one copy and is not the hull of two.
+///
+/// Mutant: the copy chosen by a selection an enclosure hulls, the
+/// second bisection reads over a whole turn and the bracket is the
+/// turn.
+#[test]
+fn at_interval_a_whole_turn_from_a_root_at_its_seam_reads_both_crossings() {
+    let (circle, wall, near) = shallow_circle();
+    let at = proposed(&circle, near, &wall).candidate();
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let carrier = circle.map_scalar(geom_core::lift::Stated(&point));
+    let surface = wall.map_scalar(geom_core::lift::Stated(&point));
+    let turn = 2.0 * core::f64::consts::PI;
+    for (lo, hi) in [(at, at + turn), (at - turn, at)] {
+        let span = Span::new(&carrier, (point(lo), point(hi)));
+        let found = cross(&span, &surface, band()).expect("the whole turn reads");
+        let brackets: Vec<(bool, f64)> = found
+            .meetings
+            .iter()
+            .map(|m| {
+                let Place::Proposed(p) = m.place else {
+                    panic!("a bisected root: {m:?}");
+                };
+                let (a, b) = p.bracket();
+                (matches!(m.on_span, OnSpan::Inside), b.hi() - a.lo())
+            })
+            .collect();
+        assert!(
+            brackets.len() == 2
+                && brackets.iter().filter(|(inside, _)| *inside).count() == 1
+                && brackets.iter().all(|(_, width)| *width < 1e-3 * ZERO),
+            "one crossing inside and one at the end, each closed on: {brackets:?}"
+        );
+    }
+}
