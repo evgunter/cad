@@ -1915,17 +1915,16 @@ mod tests {
                             super::PierceNormalRefusal::Read(e) => e,
                             super::PierceNormalRefusal::NoLane => panic!("a lane was handed"),
                         });
-                assert_eq!(
-                    super::spline_pierce_normal(
-                        None::<geom_brep::NurbsLane<f64>>,
-                        &body,
-                        face,
-                        uv,
-                        q,
-                        band()
-                    )
-                    .map(|n| n.vec()),
-                    Err(super::PierceNormalRefusal::NoLane),
+                let unheld = super::spline_pierce_normal(
+                    None::<geom_brep::NurbsLane<f64>>,
+                    &body,
+                    face,
+                    uv,
+                    q,
+                    band(),
+                );
+                assert!(
+                    matches!(unheld, Err(super::PierceNormalRefusal::NoLane)),
                     "an empty holder reads nothing"
                 );
                 assert_eq!(
