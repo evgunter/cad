@@ -2591,6 +2591,7 @@ impl DocSession {
             | SessionOp::AddExtrude { .. }
             | SessionOp::AddRevolve { .. }
             | SessionOp::AddTube { .. }
+            | SessionOp::AddHollowTube { .. }
             | SessionOp::AddBoolean { .. }
             | SessionOp::AddSplit { .. }
             | SessionOp::AddMirror { .. }
@@ -2679,6 +2680,19 @@ impl DocSession {
                     major_radius,
                     window,
                     minor_radius,
+                })
+            })),
+            SessionOp::AddHollowTube {
+                major_radius,
+                window,
+                minor_radius,
+                wall,
+            } => Ok(creating(move |run| {
+                run.insert(Node::HollowTube {
+                    major_radius,
+                    window,
+                    minor_radius,
+                    wall,
                 })
             })),
             SessionOp::AddBoolean { spec } => self.add_boolean(spec),

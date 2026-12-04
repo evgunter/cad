@@ -619,8 +619,21 @@ impl NewDatum {
 /// What the revolve button says, before the selected profile's name.
 pub(crate) const REVOLVE: &str = "Revolve";
 
-/// What the tube row says before its two buttons.
-pub(crate) const NEW_TUBE: &str = "New tube";
+crate::vocab::vocabulary! {
+    /// **The tube rows**, each saying its kind before its two
+    /// [`TubeShape`] buttons: a solid tube ([`SessionOp::AddTube`]) or a
+    /// hollow one ([`SessionOp::AddHollowTube`]), different node kinds.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(crate) enum NewTube {
+        /// A full-disc section.
+        Solid = "New tube",
+        /// An annular section, a wall thick.
+        Hollow = "New hollow tube",
+    }
+
+    /// Every row, with its label.
+    pub(crate) const ALL;
+}
 
 crate::vocab::vocabulary! {
     /// **The tube row's buttons**: the window kind a New tube commits
@@ -638,11 +651,26 @@ crate::vocab::vocabulary! {
     pub(crate) const ALL;
 }
 
+impl NewTube {
+    /// The kind noun of the node the row mints, which its label counts
+    /// by.
+    fn noun(self) -> &'static str {
+        match self {
+            Self::Solid => TUBE_NOUN,
+            Self::Hollow => HOLLOW_TUBE_NOUN,
+        }
+    }
+}
+
 /// A tube's spine radius as inserted, metres.
 const DEFAULT_TUBE_MAJOR_RADIUS: f64 = 0.02;
 
-/// A tube's cross-sectional radius as inserted, metres.
+/// A tube's cross-sectional radius as inserted, metres: a hollow
+/// tube's outer one.
 const DEFAULT_TUBE_MINOR_RADIUS: f64 = 0.005;
+
+/// A hollow tube's wall as inserted, metres.
+const DEFAULT_TUBE_WALL: f64 = 0.001;
 
 /// An elbow's window as inserted, radians: a quarter turn from the
 /// tube's own `x`.
@@ -689,6 +717,7 @@ const EXTRUDE_NOUN: &str = "Extrude";
 const REVOLVE_NOUN: &str = "Revolve";
 const DATUM_NOUN: &str = "Datum";
 const TUBE_NOUN: &str = "Tube";
+const HOLLOW_TUBE_NOUN: &str = "HollowTube";
 
 pub(crate) const INSTANCE_NOUN: &str = "InstantiatePart";
 
@@ -896,9 +925,13 @@ fn revolve_axis_x(lo: f64, hi: f64) -> Result<f64, NoAxis> {
     }
 }
 
-/// **The tube a New tube button commits**, at the default values in
+/// **The tube a tube row's button commits**, at the default values in
 /// `notation`'s units.
-pub(crate) fn tube_op(notation: Notation, shape: TubeShape) -> Result<SessionOp, DimensionError> {
+pub(crate) fn tube_op(
+    notation: Notation,
+    kind: NewTube,
+    shape: TubeShape,
+) -> Result<SessionOp, DimensionError> {
     let window = match shape {
         TubeShape::Ring => pncad::document::TubeWindow::Full,
         TubeShape::Elbow => {
@@ -909,10 +942,20 @@ pub(crate) fn tube_op(notation: Notation, shape: TubeShape) -> Result<SessionOp,
             }
         }
     };
-    Ok(SessionOp::AddTube {
-        major_radius: notation.length_literal(DEFAULT_TUBE_MAJOR_RADIUS)?,
-        window,
-        minor_radius: notation.length_literal(DEFAULT_TUBE_MINOR_RADIUS)?,
+    let major_radius = notation.length_literal(DEFAULT_TUBE_MAJOR_RADIUS)?;
+    let minor_radius = notation.length_literal(DEFAULT_TUBE_MINOR_RADIUS)?;
+    Ok(match kind {
+        NewTube::Solid => SessionOp::AddTube {
+            major_radius,
+            window,
+            minor_radius,
+        },
+        NewTube::Hollow => SessionOp::AddHollowTube {
+            major_radius,
+            window,
+            minor_radius,
+            wall: notation.length_literal(DEFAULT_TUBE_WALL)?,
+        },
     })
 }
 
@@ -1616,26 +1659,30 @@ impl ViewerBehavior<'_> {
         });
     }
 
-    /// **New tube**: a ring button and an elbow button, each inserting a
-    /// solid tube at default values ([`SessionOp::AddTube`]), labelled
-    /// `Tube N` and selected, so its Properties slot rows are where its
-    /// radii and an elbow's angles are written (create, then edit). It
-    /// reads no node, so it is offered whatever is selected.
+    /// **New tube, New hollow tube**: one row per kind, each a ring
+    /// button and an elbow button inserting that tube at default values
+    /// ([`SessionOp::AddTube`], [`SessionOp::AddHollowTube`]), labelled
+    /// by its kind and selected, so its Properties slot rows are where
+    /// its radii, a hollow tube's wall and an elbow's angles are written
+    /// (create, then edit). A tube reads no node, so both rows are
+    /// offered whatever is selected.
     pub(crate) fn new_tube_ui(&mut self, ui: &mut egui::Ui) {
         let mut chosen = None;
-        ui.horizontal(|ui| {
-            ui.label(NEW_TUBE);
-            for (shape, label) in TubeShape::ALL {
-                if ui.button(label).clicked() {
-                    chosen = Some(shape);
+        for (kind, row) in NewTube::ALL {
+            ui.horizontal(|ui| {
+                ui.label(row);
+                for (shape, label) in TubeShape::ALL {
+                    if ui.button(label).clicked() {
+                        chosen = Some((kind, shape));
+                    }
                 }
-            }
-        });
-        let Some(shape) = chosen else {
+            });
+        }
+        let Some((kind, shape)) = chosen else {
             return;
         };
-        match tube_op(*self.notation, shape) {
-            Ok(op) => self.push_labelled(TUBE_NOUN, op),
+        match tube_op(*self.notation, kind, shape) {
+            Ok(op) => self.push_labelled(kind.noun(), op),
             Err(error) => self
                 .notices
                 .push(frame::tool_news(&FormKind::Tube.refuses(&error))),
@@ -2981,7 +3028,7 @@ mod creation_nouns {
     use pncad::geom_core::Tol;
 
     use super::{
-        DATUM_NOUN, EXTRUDE_NOUN, INSTANCE_NOUN, PROFILE_NOUN, REVOLVE_NOUN, TUBE_NOUN, TubeShape,
+        DATUM_NOUN, EXTRUDE_NOUN, INSTANCE_NOUN, NewTube, PROFILE_NOUN, REVOLVE_NOUN, TubeShape,
         tube_op,
     };
     use crate::session::{DocSession, SessionOp};
@@ -3024,34 +3071,44 @@ mod creation_nouns {
         assert_eq!(minted_noun(&mut session, datum), DATUM_NOUN);
     }
 
-    /// **Each New tube button mints a tube of its window kind**, under
-    /// the tube's noun: the ring a full window, the elbow an arc. Breaks
-    /// if a button commits the other kind, or the noun counts another
-    /// node kind's labels.
+    /// **Each tube button mints its row's node kind with its window
+    /// kind**, under that kind's noun: a solid row a `Tube`, a hollow
+    /// row a `HollowTube`; the ring a full window, the elbow an arc.
+    /// Breaks if a button commits the other kind of either, or a row's
+    /// label counts another node kind's.
     #[test]
-    fn each_tube_button_mints_a_tube_of_its_window_kind() {
+    fn each_tube_button_mints_its_rows_kind_with_its_window_kind() {
         let tol = Tol::witness();
         let doc: Doc<ProfileProgram> = Doc::empty_derived("creation-nouns-tube", tol);
         let mut session = DocSession::inline(doc, tol);
-        for shape in [TubeShape::Ring, TubeShape::Elbow] {
-            let op = tube_op(pncad::quantity::Notation::DEFAULT, shape).expect("the defaults");
-            let outcome = session.perform(op);
-            assert!(
-                outcome.refusal.is_none(),
-                "{shape:?}: {:?}",
-                outcome.refusal
-            );
-            let node = outcome.made.expect("the button made a node");
-            let made = session.doc().node(node).expect("the minted node is live");
-            assert_eq!(node_kind_noun(made), TUBE_NOUN, "{shape:?}: the noun");
-            let Node::Tube { window, .. } = made else {
-                panic!("{shape:?}: a tube, not {made:?}")
-            };
-            assert_eq!(
-                matches!(window, pncad::document::TubeWindow::Full),
-                shape == TubeShape::Ring,
-                "{shape:?}: the window kind: {window:?}"
-            );
+        for kind in [NewTube::Solid, NewTube::Hollow] {
+            for shape in [TubeShape::Ring, TubeShape::Elbow] {
+                let op =
+                    tube_op(pncad::quantity::Notation::DEFAULT, kind, shape).expect("the defaults");
+                let outcome = session.perform(op);
+                assert!(
+                    outcome.refusal.is_none(),
+                    "{kind:?} {shape:?}: {:?}",
+                    outcome.refusal
+                );
+                let node = outcome.made.expect("the button made a node");
+                let made = session.doc().node(node).expect("the minted node is live");
+                assert_eq!(
+                    node_kind_noun(made),
+                    kind.noun(),
+                    "{kind:?} {shape:?}: the noun"
+                );
+                let window = match (kind, made) {
+                    (NewTube::Solid, Node::Tube { window, .. })
+                    | (NewTube::Hollow, Node::HollowTube { window, .. }) => window,
+                    _ => panic!("{kind:?} {shape:?}: the row's kind, not {made:?}"),
+                };
+                assert_eq!(
+                    matches!(window, pncad::document::TubeWindow::Full),
+                    shape == TubeShape::Ring,
+                    "{kind:?} {shape:?}: the window kind: {window:?}"
+                );
+            }
         }
     }
 
