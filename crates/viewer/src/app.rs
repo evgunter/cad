@@ -12223,10 +12223,16 @@ mod properties_pane_tests {
         /// Type `text` into the `nth` field named `x`, replacing what
         /// it holds, and press Enter: the runs painted on the Enter
         /// frame and the two after it, where the field hands its text
-        /// over (`widgets::value_field_ops`).
+        /// over (`widgets::value_field_ops`). A field's name is its own
+        /// run, `x ` over a literal and `x = <expression> ` over an
+        /// argument an expression drives.
         fn type_into_x(driven: &mut Driven, nth_x: usize, text: &str) -> Vec<Vec<String>> {
             let painted = driven.quiet();
-            let at = nth(&painted, |run| run == "x ", nth_x);
+            let at = nth(
+                &painted,
+                |run| run == "x " || run.starts_with("x = "),
+                nth_x,
+            );
             let key = |key, modifiers| egui::Event::Key {
                 key,
                 physical_key: None,

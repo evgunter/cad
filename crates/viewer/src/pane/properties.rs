@@ -1674,23 +1674,33 @@ pub(crate) fn defined_line(row: &props::DefinedRow, notation: Notation) -> Strin
 /// **A defined variable's value field**: its [`props::defined_equation`]
 /// as a driven slot's field says one ([`slot_showing`]), with the
 /// formula as the text an edit starts from. A literal definition — a
-/// count may be one — that reads one value shows its number. A
-/// definition with no one value — it refuses, or it has one per member
-/// — holds a zero under its text, which no edit writes: a drag is
-/// refused by the value door.
+/// count may be one — shows its formula as it is written, with nothing
+/// ahead of it. A definition with no one value — it refuses, or it has
+/// one per member — holds a zero under its text, which no edit writes:
+/// a drag is refused by the value door.
 pub(crate) fn defined_showing(row: &props::DefinedRow, notation: Notation) -> FieldShowing {
     let writing = FieldWriting::of(row.dimension, None, notation);
-    let one = row.value.as_ref().ok().and_then(props::Reading::one);
     let equation = props::defined_equation(row, None, notation);
-    let shows_number = !row.driver.is_driven() && one.is_some();
+    let text = if row.driver.is_driven() {
+        equation.tail()
+    } else {
+        row.formula.clone()
+    };
     FieldShowing {
         lead: equation.lead(Some(EXPRESSION_CHARS)),
         hover: cut_short(&equation),
         writing,
         dimension: row.dimension,
-        number: props::shown_value(writing.unit, one.map_or(0.0, SlotValue::as_f64)),
-        text: (!shows_number).then(|| equation.tail()),
-        source: (!shows_number).then(|| row.formula.clone()),
+        number: props::shown_value(
+            writing.unit,
+            row.value
+                .as_ref()
+                .ok()
+                .and_then(props::Reading::one)
+                .map_or(0.0, SlotValue::as_f64),
+        ),
+        text: Some(text),
+        source: Some(row.formula.clone()),
     }
 }
 
@@ -2274,7 +2284,7 @@ mod layout_tests {
     fn a_slot_field_shows_its_reading_or_its_draft() {
         let value = SlotValue::of(Dimension::Length, 0.004).expect("a finite length");
         let driven = SlotRow {
-            source: Some("thickness * 2".to_owned()),
+            source: Some("t * 2".to_owned()),
             ..distance_row(
                 SlotDriver::Expression {
                     variables: vec![variable("thickness")],
@@ -2283,9 +2293,9 @@ mod layout_tests {
             )
         };
         let showing = slot_showing(&driven, None, None, Notation::DEFAULT);
-        assert_eq!(showing.lead.as_deref(), Some("= thickness * 2"));
+        assert_eq!(showing.lead.as_deref(), Some("= t * 2"));
         assert_eq!(showing.text.as_deref(), Some("= 0.004 m"));
-        assert_eq!(showing.source.as_deref(), Some("thickness * 2"));
+        assert_eq!(showing.source.as_deref(), Some("t * 2"));
         assert_eq!(showing.hover, None, "said whole, so no hover");
         let named = slot_showing(&driven, Some("target x"), None, Notation::DEFAULT);
         assert_eq!(
@@ -2294,7 +2304,7 @@ mod layout_tests {
                 named.lead.expect("a lead"),
                 named.text.expect("a text")
             ),
-            "target x = thickness * 2 = 0.004 m",
+            "target x = t * 2 = 0.004 m",
             "a field that carries its name says the one shape whole"
         );
 
@@ -2639,7 +2649,7 @@ mod variable_lines {
     /// **A defined variable's field says its definition and its value
     /// in the one shape** — `= 2 * t` ahead of the number, `= 40 mm` in
     /// its place, the formula what an edit opens on — and a literal
-    /// count shows its number, as a literal slot's field does.
+    /// count shows its formula alone.
     ///
     /// Red if the field goes back to the formula alone (it said no
     /// value), or if a literal count reads `= 4 = 4`.
@@ -2665,9 +2675,9 @@ mod variable_lines {
         };
         let showing = defined_showing(&count, Notation::DEFAULT);
         assert_eq!(
-            (showing.lead, showing.text, showing.source),
-            (None, None, None),
-            "a literal count shows its number"
+            (showing.lead, showing.text.as_deref()),
+            (None, Some("4")),
+            "a literal count shows its formula alone"
         );
     }
 
