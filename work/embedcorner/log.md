@@ -867,3 +867,23 @@ The lens P0 (`a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-cor
 - Run the guard mutants in pairs as well as singly. This is the lesson from 8159.
 
 8159's delta check went to reviewer B at 06:14Z, on head `ea8401c8c`.
+
+## 2026-12-04 06:29Z — 8159 landed
+
+Reviewer B's delta check on `a7b17f0c4..ea8401c8c` came back LAND, with no fix owed.
+- **Subsumption docs:** true. The long-O row reds under MLR only.
+- **Cone row:** red under MD. A cell clear of the apex at v = 1e-9 rightly reads.
+- **Mutant table:** matches on 372 rows.
+- **Refactors:** change no reading.
+
+Merged PR 8159 at `ea8401c8c`; the merge commit is `7d1d6d7adb`.
+
+The coordinate-line-corner row and the P2 hull-defence row close with it.
+
+**Filed by the lane:**
+- P2 `leaves-line-reads-a-short-straight-other-edge-in-sixty-four-pieces-…`;
+- P3 `a-planes-corner-of-two-line-edges-beside-a-curve-…`;
+- the follow-up on the three spellings of "is a coordinate line" (in the PR body);
+- evidence added to EMBEDCHART's sliver P0.
+
+Archived the lane and reviewer B.
