@@ -38,3 +38,12 @@
 
 - **Shown:** each designer got the other's first report.
 - **Asked:** the README's finished-body sentence says the census "infers no record from shared bounds". It is ratified (PR 5967, merged by evgunter 2026-10-28). Both reports back unrecorded line pairs by shared keys. Does C contradict that sentence? If so, what becomes of today's straight slits, at what cost, and in what order? Where do the two designers now differ?
+
+## Round 1 results; to Ev
+
+- **A** (4a174fec13): withdrew shared-keys backing (5967's decision 3 is ratified). Final state: a record and nothing else, lines and arcs alike. Adopted B's DESIGN item-3 point. Order: PR 7481 first, then confirmation reads sides.
+- **B** (9ee981f01a): withdrew the same backing, dropped its added README sentence, and adopted A's `Tier3Prime` defect and the void door recording its grafted touch. Order: confirmation reads sides first.
+- **Converged** on C and its text. They differ only on the order of steps 1 and 2.
+- **To Ev:** `[ev]` PR 8208 (`embedcorner/ev-tied-coincidence-sides`), at about 17:30Z.
+  - The row's first half is cca4721b36, labels only.
+  - Both designers are archived.
