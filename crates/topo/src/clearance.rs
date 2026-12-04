@@ -4338,6 +4338,19 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             }
             if cycle && let Ok(rows) = crate::pcurves::Lift::read(body, lk) {
                 if role.is_outer() {
+                    if std::env::var_os("PROBE_EXTENT").is_some() {
+                        for (i, row) in rows.iter().enumerate() {
+                            let (t0, t1) = row.params();
+                            let e = |q: Point2<T>| (lift.of(q.x), lift.of(q.y));
+                            eprintln!(
+                                "PROBE-ROW face {face:?} row {i} held {} kind {:?} eval {:?} {:?} meet {:?} {:?}",
+                                row.held_line().is_some(),
+                                core::mem::discriminant(&row.pcurve),
+                                e(row.pcurve.eval(t0)), e(row.pcurve.eval(t1)),
+                                e(rows.joint_point(i)), e(rows.exit_point(i)),
+                            );
+                        }
+                    }
                     let surface = f.surface().ok()?;
                     let periodic =
                         [Axis::U, Axis::V].map(|axis| injective::periodic(surface, axis));
@@ -4354,6 +4367,9 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                             )
                         }),
                     );
+                    if std::env::var_os("PROBE_EXTENT").is_some() {
+                        eprintln!("PROBE-EXTENT face {face:?} {:?}", out.extent);
+                    }
                 }
                 for row in rows {
                     let (t0, t1) = row.params();
