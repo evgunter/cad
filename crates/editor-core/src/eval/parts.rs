@@ -432,12 +432,16 @@ impl PartFault {
                 Recourse(PASS_A_RESOLVER)
             ),
             // The resolver knows what went wrong in its store, so its
-            // message states the recourse of a pin or a lookup. The ε
-            // seam's is the same whatever the store.
+            // message states the recourse of a lookup. A version not
+            // held and the ε seam have one recourse whatever the store,
+            // said here after the resolver's diagnosis.
             Self::Unresolved { fault, message } => match fault {
-                ResolveFault::PinMismatch => {
-                    say!(f, "the reference's pin does not hold: ", message)
-                }
+                ResolveFault::NotHeld => say!(
+                    f,
+                    "the referenced version is not held: ",
+                    message,
+                    format_args!(". {}", Recourse(crate::part::NOT_HELD_RECOURSE))
+                ),
                 ResolveFault::EpsilonSeam => say!(
                     f,
                     "the referenced document's recorded tolerance disagrees with this process's: ",

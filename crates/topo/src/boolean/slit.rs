@@ -143,7 +143,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span, SpanEnd, meet};
 use geom_brep::ladder::{Answering, Climb, Rung, climb};
-use geom_core::{Band, Decide, Margin, Point3, Sign, Tol};
+use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol};
 
 use super::ops::{DoorInBand, PieceRead, piece_reading};
 use super::{BooleanDecision, BooleanError, Coincide, DeclarationRead};
@@ -2097,7 +2097,7 @@ mod torus_rows {
     ) -> geom::Curve3<f64> {
         geom::Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
-            radius,
+            geom_core::Size::fixture(radius),
         ))
     }
 
@@ -2168,8 +2168,8 @@ mod torus_rows {
                 "an ellipse of semi-axes 3 and 3.001 in the top plane, through (3, 0, 1)",
                 geom::Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-                    3.0,
-                    3.001,
+                    geom_core::Size::fixture(3.0),
+                    geom_core::Size::fixture(3.001),
                 )),
                 false,
             ),
@@ -2208,7 +2208,7 @@ mod torus_rows {
         geom::Curve3::circle(
             Point3::new(center[0], center[1], center[2]),
             v(axis).normalize(),
-            radius,
+            geom_core::Size::fixture(radius),
             v(u_ref).normalize(),
         )
     }
@@ -2370,8 +2370,10 @@ fn walls_inside<T: Decide>(
     // band of it where `holding` asks whether that reading matters: the
     // floor's side is read at its carrier's foot of the midpoint, which
     // asks nothing of where the midpoint stands.
+    // The floor's normal is read to decide the walls' sides, on the
+    // value channel: a spline floor's is read at a place.
     let floor = match crate::face_normal::face_outward_normal_at_foot(body, f, mid, band) {
-        Ok(Some(n)) => n.vec(),
+        Ok(Some(n)) => n.vec().map(Real::without_tangent),
         Ok(None) => return Err(desync()),
         Err(crate::face_normal::FootNormalError::Unread) => {
             spline_floor(body, f, mid, band)?.ok_or_else(|| refused(EdgeInFaceGap::NoNormal))?
@@ -2398,11 +2400,13 @@ fn walls_inside<T: Decide>(
     {
         let wall = body.face_of_half_edge(he).ok_or_else(desync)?;
         let normal = normal_at(wall)?;
-        let into = normal.cross(dir);
+        let into = normal.cross(dir).map(Real::without_tangent);
+        let normal = normal.map(Real::without_tangent);
         // How far the wall leaves the floor grows across the line: the
         // lever is the wall's own reach from the line's middle, as a
         // seam's dihedral reads it ([`crate::wedge_reach`]).
-        let arm = crate::wedge_reach(body, [wall, wall], curve.carrier(), (t0, t1));
+        let arm =
+            crate::wedge_reach(body, [wall, wall], curve.carrier(), (t0, t1)).without_tangent();
         let sectors =
             |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
         // Bent alike, the wall's sheet and the floor's are one to the
@@ -2446,7 +2450,11 @@ fn walls_inside<T: Decide>(
                 ) else {
                     return Err(refused(unread));
                 };
-                let apart = geom_brep::parting(floor_bend - wall_bend, floor, arm);
+                let apart = geom_brep::parting(
+                    (floor_bend - wall_bend).map(Real::without_tangent),
+                    floor,
+                    arm,
+                );
                 let side = crate::validate::decide(RIDER_WALL_BEND_ACROSS, apart, band)
                     .map_err(sectors)?;
                 match side {
@@ -2475,7 +2483,8 @@ fn walls_inside<T: Decide>(
 
 /// **A spline face `f`'s outward normal at the in-trim foot its placement
 /// reads `p` at** ([`crate::spline_region::spline_face_placement`],
-/// [`crate::face_normal::spline_outward_normal_at`]): `None` where `p`
+/// [`crate::face_normal::spline_outward_normal_at`]), on the value
+/// channel, the foot being a place: `None` where `p`
 /// reads at no in-trim foot, or where the placement or the normal
 /// refuses as a refusal that keeps its query ([`ContainError::refusal`],
 /// [`crate::face_normal::NormalAtError::refusal`]): the chart has no one
@@ -2498,7 +2507,7 @@ fn spline_floor<T: Decide>(
     f: FaceKey,
     p: Point3<T>,
     band: Band,
-) -> Result<Option<geom_core::Vec3<T>>, BooleanError> {
+) -> Result<Option<geom_core::Vec3<T::Value>>, BooleanError> {
     use crate::face_normal::{NormalAtError, SplineNormalError};
     let chart = body.proven_face(f).expect_described();
     if chart.spline_chart().is_none() {
@@ -3981,7 +3990,7 @@ mod curved_carrier_rows {
         let axis = Vec3::new(0.0, -tip.sin(), tip.cos());
         let rim = geom::Curve3::Circle(geom::Circle::new(
             geom::Frame::new(centre, axis, Vec3::unit_x()),
-            radius,
+            geom_core::Size::fixture(radius),
         ));
         (wall, rim)
     }
@@ -4077,8 +4086,10 @@ mod curved_carrier_rows {
             frame: geom::Frame::new(centre - axis * far, axis, seam),
             radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         };
-        let rim =
-            geom::Curve3::Circle(geom::Circle::new(geom::Frame::new(centre, axis, seam), 0.5));
+        let rim = geom::Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(centre, axis, seam),
+            geom_core::Size::fixture(0.5),
+        ));
         // Past the pose's meter the within-band reader cannot get its
         // enclosure under the band a billion metres out: its kernel
         // limit, which `slit` leaves unread as it did the meter's refusal.
@@ -4527,7 +4538,7 @@ mod curved_carrier_rows {
         let meridian = geom::Curve3::circle(
             Point3::new(big, 0.0, 0.0),
             Vec3::unit_y(),
-            small,
+            geom_core::Size::fixture(small),
             Vec3::unit_x(),
         );
         let read = conic_or_line_on(&meridian, (0.0, core::f64::consts::TAU), &spindle, band());
@@ -4545,7 +4556,7 @@ mod curved_carrier_rows {
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 5.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
         let spindle = sheet(
@@ -4573,7 +4584,7 @@ mod curved_carrier_rows {
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 5.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
         // The torus holds its ring: the pose classifies its half `R − r`
@@ -4788,8 +4799,8 @@ mod parting_order_rows {
         assert!(is_one_point(&read(&line, 1e-10)));
         let thin = geom::Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            3.0,
-            0.05,
+            geom_core::Size::fixture(3.0),
+            geom_core::Size::fixture(0.05),
         ));
         assert!(is_escalated(&read(&thin, 1e-8)), "{:?}", read(&thin, 1e-8));
         assert!(is_escalated(&read(&thin, -1e-8)));

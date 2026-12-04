@@ -2097,7 +2097,7 @@ fn node_error_tags_are_the_published_words() {
         ShellLaneUnsupported => "shell_lane_unsupported",
         WitnessBifurcation => "witness_bifurcation",
         PartNoResolver => "part_no_resolver",
-        PartPinMismatch => "part_pin_mismatch",
+        PartNotHeld => "part_not_held",
         PartEpsilonSeam => "part_epsilon_seam",
         PartUnresolved => "part_unresolved",
         PartProductFailed => "part_product_failed",
@@ -3367,10 +3367,10 @@ fn two_python_authored_documents_are_two_parts_in_one_workspace() {
 
     let mut store = pncad::workspace::Workspace::open(&dir).expect("an empty workspace opens");
     let first = store
-        .create(&a, Tol::witness())
+        .create(&a, &[], pncad::workspace::Missing::Refuse, Tol::witness())
         .expect("the first document writes");
     let second = store
-        .create(&b, Tol::witness())
+        .create(&b, &[], pncad::workspace::Missing::Refuse, Tol::witness())
         .expect("the second document writes beside it");
     assert_ne!(first, second, "two parts, two files");
     assert_eq!(
@@ -5765,7 +5765,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "resolve_fault_tag",
-        values: &["part_epsilon_seam", "part_pin_mismatch", "part_unresolved"],
+        values: &["part_epsilon_seam", "part_not_held", "part_unresolved"],
         delegates: &[],
     },
     TagEntry {
@@ -6356,7 +6356,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "coincident_wedges_overlap",
             "coincident_wedges_overlap_undecided",
             "contact_contradicted",
-            "curve_datum_undecided",
             "curved_sense_inverted",
             "cusp_edges_missing",
             "cycle_off_face_side",
@@ -6451,7 +6450,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "unmovable",
             "unreachable_half_edge",
             "unrecorded_contact",
-            "unrepresentable_curve_datum",
             "unrepresentable_surface_datum",
             "vertex_orbit_overrun",
             "volume_sign_unresolved",
@@ -6482,18 +6480,22 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "workspace_error_tag",
         values: &[
             "duplicate_id",
+            "head_moved",
             "header",
             "io",
             "load",
+            "not_held",
             "pin",
-            "pin_mismatch",
             "randomness_unavailable",
             "save",
             "save_target_not_in_store",
             "save_would_duplicate_id",
             "save_would_replace_document",
+            "store_format",
             "unknown_id",
             "update",
+            "version_hash",
+            "would_drop_head",
         ],
         delegates: &[],
     },

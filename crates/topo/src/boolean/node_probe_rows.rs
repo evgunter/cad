@@ -324,7 +324,12 @@ fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, delta: f64) -> Body<f64> {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
     };
     let kc = body.add_surface(cap);
-    let rim = Curve3::circle(Point3::new(0.0, 0.0, 2.0), rim_axis, 1.0, Vec3::unit_y());
+    let rim = Curve3::circle(
+        Point3::new(0.0, 0.0, 2.0),
+        rim_axis,
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_y(),
+    );
     body.mef(
         MefSite::Chords {
             he1: seam.he_minus,

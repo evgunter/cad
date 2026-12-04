@@ -161,11 +161,10 @@ impl<T: Real> Curve3<T> {
     /// direction re-minted there ([`crate::Frame::map_scalar`],
     /// [`UnitVec3::map_scalar`]), every other analytic field through the
     /// lift, the NURBS payload through [`NurbsCurve3::map_scalar`].
-    /// Poison travels. A conic's sizes are rebuilt through its
-    /// constructor ([`crate::Ellipse::new`]), so a lift that makes one
-    /// non-finite or definitely negative panics there.
+    /// Poison travels.
     ///
-    /// The lift is sealed ([`Lift`]): a spiric's ring crosses with its
+    /// The lift is sealed ([`Lift`]): a conic's sizes cross as sizes
+    /// ([`geom_core::Size::lifted`]) and a spiric's ring with its
     /// decision ([`crate::RingTorus::lifted`]), which an arbitrary map
     /// would not keep.
     #[must_use]
@@ -175,8 +174,8 @@ impl<T: Real> Curve3<T> {
             Curve3::Line(crate::Line { origin, dir }) => {
                 Curve3::line(origin.map(f), dir.map_scalar(f))
             }
-            Curve3::Circle(c) => Curve3::Circle(c.map_scalar(|at| at.map_scalar(f), f)),
-            Curve3::Ellipse(e) => Curve3::Ellipse(e.map_scalar(|at| at.map_scalar(f), f)),
+            Curve3::Circle(c) => Curve3::Circle(c.map_scalar(|at| at.map_scalar(f), &lift)),
+            Curve3::Ellipse(e) => Curve3::Ellipse(e.map_scalar(|at| at.map_scalar(f), &lift)),
             Curve3::Spiric {
                 frame,
                 ring,

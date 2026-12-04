@@ -4,7 +4,7 @@ kind: issue
 title: The holed plate's top plane against its strip's fillet cylinder is decided at depth 39 and 40 of 40 at f64, and runs out of depth at Interval turned: the pair's depth is both cells' halvings together
 status: open
 opened: 2026-12-03
-priority: P0
+priority: P2
 cost: M
 ---
 
@@ -71,3 +71,43 @@ wall beside it lies across one chart axis), the item's other half that
 this unit left; a depth floor per cell rather than per pair; or a reading
 of the plane's cell at the line with the arc in reach (EMBEDCORNER's
 converging walls read it now, but by the arc, naming no zero).
+
+## 2026-12-03: held at both scalars with the cylinder window (EMBEDSMOOTH lane cylinder-window)
+
+Branch `embedsmooth/cylinder-window` against main `c28e51f7c3`,
+release. The strip's cylinder `33v1` now starts the walk at the
+azimuth its boundary spans, a quarter turn, rather than the whole turn
+(`clearance::window_of`, `cover::bounded_chart_window`), so it
+needs about two fewer halvings in `u` before it certifies against the
+plane. `discharged / splits`, main → here:
+
+| pose | main | here |
+|---|---|---|
+| `f64` as built | `Embedded` 6,549 / 6,406 | `Embedded` 5,802 / 5,670 |
+| `f64` turned, and 100 out | `Embedded` 9,931 / 9,746 | `Embedded` 6,163 / 5,994 |
+| `Interval` as built | `Embedded` 8,641 / 8,498 | `Embedded` 6,454 / 6,322 |
+| `Interval` turned, and 100 out | `Budget(Depth)` `1v1 × 33v1`, 11,755 / 11,854 | `Embedded` 6,163 / 5,994 |
+
+At `1e-6` every `Interval` pose holds too (6,462 / 6,330 as built,
+6,171 / 6,002 turned), where main reached the floor as built; at
+`1e-12` every pose holds on both. The suite row no longer pins a
+refusal and asserts `Embedded` in the four rigid poses at both scalars.
+
+The depth, measured by the review on this branch (an `eprintln` of
+`deepest` at `Sweep::run`'s `walk(..)` call; the pair is not
+isolated, so this is the deepest visit of the whole query, out of a
+floor of 40):
+
+| pose | main | here |
+|---|---|---|
+| as built and non-dyadic | 39 | 37 |
+| turned, and turned and 100 out | 40 | 38 |
+
+The figures are the same at `f64` and `Interval`. The mechanism this
+row names (a pair's depth counts both cells' halvings, and the plane
+needs about 22) is unchanged. What moved is the cylinder's share, and
+the window saves the two levels the table shows.
+
+## 2026-12-03: re-banded P2 (EMBEDSMOOTH orchestrator)
+
+With PR 8114 (a cylinder's window ends where the face does) the holed plate holds in every rigid pose at both scalars at the default ε, deciding at depth 37–38 of 40 (the table above). No body refuses here now; what is left is a 2–3-level margin on the same mechanism, so the row is no longer a valid body refused (P0) but a fragility of the walk's depth accounting.

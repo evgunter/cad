@@ -750,7 +750,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
         let plane = Surface::Plane {
@@ -820,7 +820,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
         let (t0, t1) = (0.0, core::f64::consts::PI);

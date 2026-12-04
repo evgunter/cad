@@ -672,17 +672,17 @@ pub(super) fn sweep_loop<T: Decide + topo::AtRestPolicy>(
     // Struts: one latitude arc per off-axis vertex, in traversal order.
     let mut struts: Vec<Option<topo::construction::MevCreated>> = Vec::with_capacity(n);
     for j in 0..n {
-        if cls.verts[j].pinned {
+        let Some(radius) = cls.verts[j].latitude() else {
             struts.push(None);
             continue;
-        }
+        };
         let m = body.mev(
             MevSite::Fan {
                 he1: hes[j],
                 he2: hes[j],
             },
             rq[j],
-            revolved_strut_spec(segs[j].a, cls.verts[j].r, frame, theta, axis_c),
+            revolved_strut_spec(segs[j].a, radius, frame, theta, axis_c),
             tol,
         )?;
         struts.push(Some(m));

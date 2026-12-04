@@ -658,6 +658,12 @@ pub(crate) fn try_circle(
     ) else {
         return Ok(None);
     };
+    // The radius is the checked norm read apart from zero above: a size
+    // wherever the format holds it, and a candidate whose radius is none
+    // declines as one with no frame does.
+    let Ok(radius) = geom_core::Size::new(radius) else {
+        return Ok(None);
+    };
     let circle = Curve3::Circle(geom::Circle::new(geom::Frame::of_motion(&motion), radius));
     Ok(Some((circle, residual, (!closed).then_some(total))))
 }

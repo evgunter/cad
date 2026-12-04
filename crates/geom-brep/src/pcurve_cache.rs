@@ -6073,9 +6073,10 @@ impl<T: Decide> PcurveCache<T> {
     /// the row's span, the carrier past its edge's ends would wear an
     /// incidence ending instead.
     ///
-    /// `lane` is the pass's fitted door (`topo::AtRestPolicy::fitted_lane`),
-    /// or `None` where the scalar may not certify or the caller
-    /// withholds it. The arms whose check 4 reads it are those of
+    /// `lane` is the fitted door: the at-rest half names it
+    /// ([`RowAtRest`]), and a caller at a bare bound hands on what its
+    /// scalar's policy holds, which at a dual is `None`
+    /// ([`PcurveCache::restated`], reached from `topo`'s row carry). The arms whose check 4 reads it are those of
     /// [`Pcurve::needs_fitted_door`]: the `Fitted | General` arm, where
     /// [`PcurveCache::certify_general`] does, and a projected net on a
     /// curved chart ([`PcurveCache::certify_projected`]). There `None`
@@ -6204,6 +6205,68 @@ impl<T: Decide> PcurveCache<T> {
             PcurveCertificate::same_as,
         )
         .map(Got::certificate)
+    }
+}
+
+/// **A stored row's certification at rest, as a certify half**
+/// ([`geom_core::CertifyHalf`]): [`PcurveCache::recertify`] of a row
+/// against its edge's carrier over the edge's span, on the face's chart
+/// at a band, through the fitted door. A pass that runs at every scalar
+/// hands it to the scalar ([`geom_core::Real::certified`]), so the row
+/// is re-certified where the scalar certifies and nowhere else: a dual
+/// pass does not make the base evaluation's finding again.
+///
+/// Its fields are its own: construction makes one
+/// ([`RowAtRest::new`]) and can only hand it on.
+///
+/// The fitted door is named here, as `FittedLane::certified()`: a
+/// certifying scalar's [`crate::FittedLane`] has one value, which is
+/// what its `topo::AtRestPolicy::fitted_lane` answers (pinned in
+/// `topo/tests/a_dual_runs_no_row_certification_at_rest.rs`).
+pub struct RowAtRest<'a, T: Real> {
+    row: &'a PcurveCache<T>,
+    carrier: &'a Curve3<T>,
+    span: (T, T),
+    surface: &'a Surface<T>,
+    band: Band,
+}
+
+impl<'a, T: Real> RowAtRest<'a, T> {
+    /// The certification of the stored `row` against its edge's
+    /// `carrier` over the edge's own interval `span`, on the face's
+    /// chart `surface`, deciding against `band`.
+    pub const fn new(
+        row: &'a PcurveCache<T>,
+        carrier: &'a Curve3<T>,
+        span: (T, T),
+        surface: &'a Surface<T>,
+        band: Band,
+    ) -> Self {
+        Self {
+            row,
+            carrier,
+            span,
+            surface,
+            band,
+        }
+    }
+}
+
+impl<T: Real> geom_core::CertifyHalf<T> for RowAtRest<'_, T> {
+    type Record = PcurveCertificate<T>;
+    type Finding = PcurveCertifyError;
+
+    fn run(self) -> Result<PcurveCertificate<T>, PcurveCertifyError>
+    where
+        T: geom_core::Certifies + geom_core::CertifiedBounds,
+    {
+        self.row.recertify(
+            self.carrier,
+            self.span,
+            self.surface,
+            self.band,
+            Some(crate::FittedLane::certified()),
+        )
     }
 }
 
@@ -14665,7 +14728,7 @@ mod tests {
         let parallel = Curve3::circle(
             Point3::new(0.0, 0.0, r * lat.sin()),
             Vec3::unit_z(),
-            r * lat.cos(),
+            geom_core::Size::fixture(r * lat.cos()),
             Vec3::unit_x(),
         );
         let span = (0.2, 2.9);
@@ -14964,8 +15027,8 @@ mod tests {
                 Vec3::new(tilt.sin(), 0.0, tilt.cos()),
                 Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
             ),
-            r / tilt.cos(),
-            r,
+            geom_core::Size::fixture(r / tilt.cos()),
+            geom_core::Size::fixture(r),
         ))
     }
 
@@ -15003,7 +15066,12 @@ mod tests {
     fn rim_circle_on_cylinder_is_the_v_const_line() {
         let (r, h) = (0.5, 1.0);
         let cyl = cylinder(r);
-        let carrier = Curve3::circle(Point3::new(0.0, 0.0, h), Vec3::unit_z(), r, Vec3::unit_x());
+        let carrier = Curve3::circle(
+            Point3::new(0.0, 0.0, h),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        );
         let p = chart_pcurve(&carrier, &cyl, band()).unwrap();
         let Some((p0, pa, pb, pl)) = p.harmonic_form() else {
             panic!("the closed-form lane stores harmonic images")
@@ -15021,7 +15089,12 @@ mod tests {
     fn reversed_rim_takes_the_negative_winding() {
         let (r, h) = (0.5, 1.0);
         let cyl = cylinder(r);
-        let carrier = Curve3::circle(Point3::new(0.0, 0.0, h), -Vec3::unit_z(), r, Vec3::unit_x());
+        let carrier = Curve3::circle(
+            Point3::new(0.0, 0.0, h),
+            -Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        );
         let p = chart_pcurve_over(&carrier, 0.0, FRAC_PI_2, &cyl, band()).unwrap();
         let Some((_, _, _, pl)) = p.harmonic_form() else {
             panic!("the closed-form lane stores harmonic images")
@@ -15097,8 +15170,8 @@ mod tests {
         };
         let carrier = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(0.1, -0.2, 0.5), Vec3::unit_z(), Vec3::unit_x()),
-            0.7,
-            0.3,
+            geom_core::Size::fixture(0.7),
+            geom_core::Size::fixture(0.3),
         ));
         let p = chart_pcurve(&carrier, &plane, band()).unwrap();
         let cache = PcurveCache::certify(p, 0.2, 2.0, &carrier, &plane, band()).unwrap();
@@ -15182,7 +15255,12 @@ mod tests {
     fn a_rows_windings_are_compared_exactly() {
         use geom_core::Interval;
         let f = Interval::from_f64;
-        let rim = Curve3::circle(Point3::origin(), Vec3::unit_z(), 0.5, Vec3::unit_x());
+        let rim = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(0.5),
+            Vec3::unit_x(),
+        );
         let seam = Curve3::line(Point3::new(0.5, 0.0, 0.0), geom_core::UnitVec3::exact_z());
         for (name, carrier, derived) in [("rim", rim, 1), ("seam", seam, 0)] {
             let Pcurve::Harmonic {
@@ -15279,7 +15357,12 @@ mod tests {
     #[test]
     fn a_rows_channels_are_its_charts() {
         let cyl = cylinder(0.5);
-        let rim = Curve3::circle(Point3::origin(), Vec3::unit_z(), 0.5, Vec3::unit_x());
+        let rim = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(0.5),
+            Vec3::unit_x(),
+        );
         let Some((p0, pa, pb, pl)) = chart_pcurve(&rim, &cyl, band()).unwrap().harmonic_form()
         else {
             panic!("a rim images harmonic")
@@ -15445,7 +15528,14 @@ mod tests {
         use crate::recourse::{Reading, defect_ending};
         let r = 0.5;
         let cyl = cylinder(r);
-        let rim = |center: Point3<f64>| Curve3::circle(center, Vec3::unit_z(), r, Vec3::unit_x());
+        let rim = |center: Point3<f64>| {
+            Curve3::circle(
+                center,
+                Vec3::unit_z(),
+                geom_core::Size::fixture(r),
+                Vec3::unit_x(),
+            )
+        };
         let carrier = rim(Point3::origin());
         // The drift's true miss is half the zero band; the term levers
         // it by about `2·t0/w` past that.
@@ -15535,7 +15625,12 @@ mod tests {
         let r = 0.5;
         let cyl = cylinder(r);
         let d = 100.0 * Tol::witness().eps();
-        let carrier = Curve3::circle(Point3::origin(), Vec3::unit_z(), r, Vec3::unit_x());
+        let carrier = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        );
         let good = chart_pcurve(&carrier, &cyl, band()).unwrap();
         for (stored, term) in [
             (bumped(&good, d, [0.0; 4]), EnvelopeTerm::FidelityU),
@@ -15558,7 +15653,12 @@ mod tests {
     fn an_envelope_over_the_band_between_samples_names_its_term() {
         let r = 0.5;
         let cyl = cylinder(r);
-        let carrier = Curve3::circle(Point3::origin(), Vec3::unit_z(), r, Vec3::unit_x());
+        let carrier = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        );
         let off = 0.6 * Tol::witness().eps();
         let stored = bumped(
             &chart_pcurve(&carrier, &cyl, band()).unwrap(),
@@ -15594,7 +15694,7 @@ mod tests {
         let carrier = Curve3::circle(
             Point3::new(r, 0.0, 0.0),
             Vec3::unit_x(),
-            0.5 * (r * band().zero()).sqrt(),
+            geom_core::Size::fixture(0.5 * (r * band().zero()).sqrt()),
             Vec3::unit_y(),
         );
         let place = super::Placement::own(&carrier, &cyl);
@@ -15630,7 +15730,12 @@ mod tests {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
-        let carrier = Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+        let carrier = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
         let Some((p0, pa, pb, pl)) = chart_pcurve(&carrier, &sphere, band())
             .unwrap()
             .harmonic_form()
@@ -15647,7 +15752,7 @@ mod tests {
         let tilted = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(tilt.sin(), 0.0, tilt.cos()),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
         );
         let got = chart_pcurve(&tilted, &sphere, band());
@@ -15662,7 +15767,7 @@ mod tests {
         let vertical = Curve3::circle(
             Point3::new(0.6, 0.0, 0.0),
             Vec3::unit_x(),
-            0.8,
+            geom_core::Size::fixture(0.8),
             Vec3::unit_z(),
         );
         let got = chart_pcurve(&vertical, &sphere, band());
@@ -15676,7 +15781,7 @@ mod tests {
                 Curve3::circle(
                     Point3::new(0.0, 0.0, 0.0),
                     Vec3::new(tilt.sin(), 0.0, tilt.cos()),
-                    0.5,
+                    geom_core::Size::fixture(0.5),
                     Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
                 ),
             ),
@@ -15685,7 +15790,7 @@ mod tests {
                 Curve3::circle(
                     Point3::new(0.6, 0.0, 0.0),
                     Vec3::unit_x(),
-                    0.7,
+                    geom_core::Size::fixture(0.7),
                     Vec3::unit_z(),
                 ),
             ),
@@ -15713,7 +15818,7 @@ mod tests {
         let rim = Curve3::circle(
             Point3::new(0.0, 0.0, h),
             Vec3::unit_z(),
-            h * ha.tan(),
+            geom_core::Size::fixture(h * ha.tan()),
             Vec3::unit_x(),
         );
         let Some((p0, _, _, pl)) = chart_pcurve(&rim, &cone, band()).unwrap().harmonic_form()
@@ -15732,8 +15837,8 @@ mod tests {
                 Vec3::new(0.3_f64.sin(), 0.0, 0.3_f64.cos()),
                 Vec3::new(0.3_f64.cos(), 0.0, -0.3_f64.sin()),
             ),
-            1.2,
-            1.0,
+            geom_core::Size::fixture(1.2),
+            geom_core::Size::fixture(1.0),
         ));
         let err = chart_pcurve(&ellipse, &cone, band()).unwrap_err();
         assert!(
@@ -15817,7 +15922,7 @@ mod tests {
         let circle = |center: Point3<f64>, axis: Vec3<f64>, radius: f64, u_ref: Vec3<f64>| {
             Curve3::Circle(geom::Circle::new(
                 geom::Frame::new(center, axis, u_ref),
-                radius,
+                geom_core::Size::fixture(radius),
             ))
         };
         // Each row names its site by a word only that site's `why`
@@ -15873,8 +15978,8 @@ mod tests {
                 "not on the torus",
                 Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    2.5,
-                    2.0,
+                    geom_core::Size::fixture(2.5),
+                    geom_core::Size::fixture(2.0),
                 )),
                 &torus,
             ),
@@ -16166,7 +16271,12 @@ mod tests {
     fn azimuth_beyond_one_period_is_its_carriers_image() {
         let r = 0.5;
         let cyl = cylinder(r);
-        let carrier = Curve3::circle(Point3::origin(), Vec3::unit_z(), r, Vec3::unit_x());
+        let carrier = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        );
         let p = chart_pcurve(&carrier, &cyl, band()).unwrap();
         let out = PcurveCache::certify(p, 0.0, TAU + 0.5, &carrier, &cyl, band());
         assert!(out.is_ok(), "{out:?}");
@@ -16888,7 +16998,7 @@ mod iso_family {
         let rim = Curve3::circle(
             Point3::new(0.0, 0.0, 0.5),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
         assert_eq!(
@@ -16908,8 +17018,8 @@ mod iso_family {
                 Vec3::new(0.0, theta.sin(), theta.cos()),
                 Vec3::unit_x(),
             ),
-            1.0,
-            1.0 / theta.cos(),
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(1.0 / theta.cos()),
         ));
         assert_eq!(
             chart_iso_family(&section, (0.0, core::f64::consts::TAU), &cylinder, band)
@@ -17032,8 +17142,12 @@ mod off_chart_class_rows {
         };
         let at_mid = Point3::new(1.0, 0.0, mid);
         let (u, v) = (Vec3::unit_y(), Vec3::new(mid, 0.0, 1.0).normalize());
-        let tilted_circle =
-            Curve3::circle(Point3::new(2.0, 0.0, 0.0), u.cross(v).normalize(), 1.0, u);
+        let tilted_circle = Curve3::circle(
+            Point3::new(2.0, 0.0, 0.0),
+            u.cross(v).normalize(),
+            geom_core::Size::fixture(1.0),
+            u,
+        );
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
@@ -17110,8 +17224,13 @@ mod check_4_class_rows {
             let theta = (mid / rho).asin();
             let (s, c) = theta.sin_cos();
             let n = Vec3::new(0.0, -s, c);
-            let tilted = Curve3::circle(Point3::origin() + n * h, n, rho, Vec3::unit_x())
-                .map_scalar(geom_core::lift::Stated(&at));
+            let tilted = Curve3::circle(
+                Point3::origin() + n * h,
+                n,
+                geom_core::Size::fixture(rho),
+                Vec3::unit_x(),
+            )
+            .map_scalar(geom_core::lift::Stated(&at));
             let sphere = Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
@@ -17225,7 +17344,7 @@ mod limb2_memo_rows {
         let rim = Curve3::circle(
             p(0.3, -0.2, 0.7),
             v(0.0, 0.0, 1.0),
-            lift(radius),
+            geom_core::Size::fixture(lift(radius)),
             v(1.0, 0.0, 0.0),
         );
         let wall = Surface::Cylinder {
@@ -17560,7 +17679,10 @@ mod limb2_memo_rows {
         let iv = |radius: Interval| {
             let (c, s) = rim(1.25);
             let c = match c.map_scalar(geom_core::lift::Stated(lift)) {
-                Curve3::Circle(k) => Curve3::Circle(geom::Circle::new(k.frame(), radius)),
+                Curve3::Circle(k) => Curve3::Circle(geom::Circle::new(
+                    k.frame(),
+                    geom_core::Size::fixture(radius),
+                )),
                 _ => unreachable!(),
             };
             format!(
@@ -17695,7 +17817,7 @@ mod limb2_quick_rows {
             Curve3::circle(
                 p(0.3, -0.2, 0.7),
                 v(0.0, 0.0, 1.0),
-                lift(radius),
+                geom_core::Size::fixture(lift(radius)),
                 v(1.0, 0.0, 0.0),
             ),
             Surface::Cylinder {
@@ -17794,7 +17916,10 @@ mod limb2_quick_rows {
             let Curve3::Circle(k) = c.map_scalar(geom_core::lift::Stated(lift)) else {
                 unreachable!()
             };
-            let c = Curve3::Circle(geom::Circle::new(k.frame(), radius));
+            let c = Curve3::Circle(geom::Circle::new(
+                k.frame(),
+                geom_core::Size::fixture(radius),
+            ));
             bits(&limb2_offset_sup(
                 &c,
                 (lift(0.2), lift(2.9)),
@@ -18000,7 +18125,7 @@ mod limb2_quick_rows {
         let circle = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let plane = Surface::Plane {
@@ -18070,7 +18195,7 @@ mod limb2_quick_rows {
         let circle = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            0.2,
+            geom_core::Size::fixture(0.2),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let plane = Surface::Plane {

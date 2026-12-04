@@ -77,7 +77,7 @@ fn carrier(rng: &mut Rng, kind: usize, tol: geom_core::Tol) -> (geom::Curve3<f64
     let (axis, u_ref) = pair(rng);
     match kind {
         0 => (
-            geom::Curve3::circle(center, axis, radius(rng), u_ref),
+            geom::Curve3::circle(center, axis, geom_core::Size::fixture(radius(rng)), u_ref),
             window(rng),
         ),
         1 => {
@@ -85,8 +85,8 @@ fn carrier(rng: &mut Rng, kind: usize, tol: geom_core::Tol) -> (geom::Curve3<f64
             (
                 geom::Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(center, axis, u_ref),
-                    a.max(b),
-                    a.min(b),
+                    geom_core::Size::fixture(a.max(b)),
+                    geom_core::Size::fixture(a.min(b)),
                 )),
                 window(rng),
             )

@@ -1222,6 +1222,8 @@ mod review_fillet_h5_r1_probes;
 
 #[path = "blend_carries_records.rs"]
 mod blend_carries_records;
+#[path = "blend_junction_verdict.rs"]
+mod blend_junction_verdict;
 #[path = "blend_per_shell.rs"]
 mod blend_per_shell;
 #[path = "blend_per_shell_carry.rs"]
@@ -1546,6 +1548,8 @@ mod a_pending_end_face_is_refused_as_scaffolding;
 mod a_rest_on_a_cut_in_piece_lands_on_it;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]
 mod a_station_frame_is_minted_to_its_floor;
+#[path = "band_mixed_chain_across_a_cut.rs"]
+mod band_mixed_chain_across_a_cut;
 #[path = "check_1_reads_no_frame_on_a_turned_disc.rs"]
 mod check_1_reads_no_frame_on_a_turned_disc;
 #[path = "completion_keeps_what_a_face_stores.rs"]

@@ -49,7 +49,12 @@ fn framed_circle(
     r: f64,
 ) -> Curve3<f64> {
     let (u, v) = (world_dir(surface, u), world_dir(surface, v));
-    Curve3::circle(world(surface, c), u.cross(v).normalize(), r, u.normalize())
+    Curve3::circle(
+        world(surface, c),
+        u.cross(v).normalize(),
+        geom_core::Size::fixture(r),
+        u.normalize(),
+    )
 }
 
 pub(super) fn cone(half_angle: f64) -> Surface<f64> {
@@ -1237,7 +1242,11 @@ fn a_circles_projected_envelope_covers_its_residual() {
                     } else {
                         s.range(0.2, 6.0)
                     };
-                (Curve3::circle(center + offset, n, radius, x), t0, t1)
+                (
+                    Curve3::circle(center + offset, n, geom_core::Size::fixture(radius), x),
+                    t0,
+                    t1,
+                )
             }
             Curve3::Line(geom::Line { origin, dir }) => {
                 let t0 = s.log_uniform(1e-6, 1.0) * scale;
@@ -1539,7 +1548,12 @@ fn turned(carrier: &Curve3<f64>, surface: &Surface<f64>, angle: f64) -> Curve3<f
                 conic_k.frame().u_ref(),
             );
             let radius = conic_k.radius();
-            Curve3::circle(o + turn(centre - o), turn(n), radius, turn(x))
+            Curve3::circle(
+                o + turn(centre - o),
+                turn(n),
+                geom_core::Size::fixture(radius),
+                turn(x),
+            )
         }
         Curve3::Line(geom::Line { origin, dir }) => Curve3::line(
             o + turn(origin - o),
@@ -1731,7 +1745,7 @@ fn a_fat_toruss_coefficients_charge_its_radii_whole() {
     let carrier = Curve3::circle(
         Point3::new(6.645320747587753, -5.888510562998156, 2.2816750242865442),
         Vec3::new(0.5998506490606371, -0.4998430390616577, -0.6247688653599335),
-        0.05530282542288743,
+        geom_core::Size::fixture(0.05530282542288743),
         Vec3::new(0.6935363963776837, -0.0645562489373641, 0.7175233498797051),
     );
     let Some(conic) = carrier.conic() else {
@@ -1762,7 +1776,12 @@ fn a_thin_toruss_coefficients_charge_their_scale() {
     let (at, axis) = (Point3::new(0.3, -0.7, 0.2), Vec3::new(0.48, 0.6, 0.64));
     let radial = Vec3::new(0.8, -0.64, 0.0).normalize();
     let n = Vec3::new(0.0, 0.64, -0.6).normalize();
-    let carrier = Curve3::circle(at + radial * 10.0, n, 10.0, radial.cross(n).normalize());
+    let carrier = Curve3::circle(
+        at + radial * 10.0,
+        n,
+        geom_core::Size::fixture(10.0),
+        radial.cross(n).normalize(),
+    );
     let Some(conic) = carrier.conic() else {
         unreachable!("a circle")
     };
@@ -1853,7 +1872,7 @@ fn the_torus_charge_holds_on_every_family() {
         };
         let radius = scale * s.log_uniform(1e-4, 3.0);
         let carrier = if (i / 9) % 2 == 0 {
-            Curve3::circle(centre, n, radius, u)
+            Curve3::circle(centre, n, geom_core::Size::fixture(radius), u)
         } else {
             ellipses += 1;
             // The mint decides the minor semi-axis against the band in
@@ -1862,10 +1881,9 @@ fn the_torus_charge_holds_on_every_family() {
             let Ok(c) = Curve3::ellipse(
                 centre,
                 n,
-                radius,
-                radius * s.log_uniform(0.05, 1.0),
+                geom_core::Size::fixture(radius),
+                geom_core::Size::fixture(radius * s.log_uniform(0.05, 1.0)),
                 u,
-                band(),
             ) else {
                 refused += 1;
                 continue;
@@ -1982,7 +2000,12 @@ fn the_other_charts_circle_coefficients_stay_within_their_charge() {
         let along = s.range(-3.0, 3.0) * scale * if s.below(2) == 0 { 1.0 } else { 1e3 };
         let off = unit(&mut s) * scale * s.log_uniform(1e-6, 2.0);
         let radius = scale * s.log_uniform(1e-4, 3.0);
-        let carrier = Curve3::circle(at + axis * along + off, n, radius, u);
+        let carrier = Curve3::circle(
+            at + axis * along + off,
+            n,
+            geom_core::Size::fixture(radius),
+            u,
+        );
         let Some(conic) = carrier.conic() else {
             unreachable!("a circle")
         };

@@ -291,7 +291,7 @@ fn a_stated_non_unit_axis_is_squared_into_the_frame() {
     let c = Curve3::circle(
         Point3::origin(),
         Vec3::new(0.0, 0.0, 2.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.5),
     );
     let p = c.eval(FRAC_PI_2);
@@ -365,7 +365,7 @@ fn bulge_arc_carrier_composes() {
         let u_ref = (to3d(p0) - center) * (1.0 / radius);
         let carrier = Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
-            radius,
+            geom_core::Size::fixture(radius),
         ));
 
         // Start vertex parameter: 0 by construction (u_ref at start).
@@ -431,7 +431,7 @@ fn tier3_style_cache_certification() {
     let good = Curve3::circle(
         Point3::new(1.0, 1.0, 3.0),
         Vec3::unit_z(),
-        2.0,
+        geom_core::Size::fixture(2.0),
         Vec3::unit_x(),
     );
     let cyl_residual = |p: Point3<f64>| {
@@ -455,7 +455,7 @@ fn tier3_style_cache_certification() {
     let bad = Curve3::circle(
         Point3::new(1.0 + 1e-6, 1.0, 3.0),
         Vec3::unit_z(),
-        2.0,
+        geom_core::Size::fixture(2.0),
         Vec3::unit_x(),
     );
     let max_bad = samples
@@ -745,7 +745,7 @@ fn revolve_composition_dry_run() {
     let radial = d.reject_from(axis_dir);
     let radius = radial.norm();
     let u_ref = radial * (1.0 / radius);
-    let carrier = Curve3::circle(center, axis_dir, radius, u_ref);
+    let carrier = Curve3::circle(center, axis_dir, geom_core::Size::fixture(radius), u_ref);
     // Rotating the profile point by θ about the axis lands ON the
     // carrier at parameter θ, for many θ.
     for theta in [0.0, 0.3, FRAC_PI_2, 2.0, PI, 4.5, -1.2] {

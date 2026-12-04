@@ -805,10 +805,21 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             // second in-trim sheet within the band of `p`, so this reads
             // one sheet's normal as the face's
             // (`work/splice/the-spline-placement-read-certifies-no-second-in-trim-foot`).
+            // The chart point is a place, so the normal every germ and
+            // side below is built on exists at a scalar that holds the
+            // lane, which carries no tangent. A scalar with none reads no
+            // lever of this face either (`pierced_lever` below), and is
+            // refused here by that refusal, `NoLane`: before this face's
+            // normal is read, and so before the sectors are built
+            // (`build_sectors`), the cone-apex refusal
+            // (`CurvedBooleanUnsupported`) and the lever, each of which
+            // main reached first at a dual. An interim
+            // (`work/scalar/a-dual-pierces-a-spline-face-on-the-value-channel.md`).
             Ok(None) => {
-                use crate::face_normal::SplineNormalError;
+                use crate::face_normal::{PierceNormalRefusal, SplineNormalError};
                 let uv = chart.ok_or_else(unbuilt)?;
-                crate::face_normal::spline_outward_normal_at(
+                crate::face_normal::spline_pierce_normal(
+                    T::nurbs_lane(),
                     pierced_body,
                     contact.face,
                     uv,
@@ -816,15 +827,20 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                     band,
                 )
                 .map_err(|e| match e {
-                    SplineNormalError::At(refusal) => refused(refusal),
+                    PierceNormalRefusal::NoLane => BooleanError::PierceLeverUnread {
+                        operand: pierced_op,
+                        face: contact.face,
+                        cause: geom_brep::ChartArmRefusal::NoLane,
+                    },
+                    PierceNormalRefusal::Read(SplineNormalError::At(refusal)) => refused(refusal),
                     // A pending face has no surface: the kind has no arm.
-                    SplineNormalError::PlaceholderChart => unbuilt(),
-                    SplineNormalError::StaleFace | SplineNormalError::NotSpline => {
-                        BooleanError::ClassificationInvariant {
-                            what: "a pierced face the point door read no arm for is not a \
-                                   live spline face",
-                        }
-                    }
+                    PierceNormalRefusal::Read(SplineNormalError::PlaceholderChart) => unbuilt(),
+                    PierceNormalRefusal::Read(
+                        SplineNormalError::StaleFace | SplineNormalError::NotSpline,
+                    ) => BooleanError::ClassificationInvariant {
+                        what: "a pierced face the point door read no arm for is not a \
+                               live spline face",
+                    },
                 })?
             }
             Err(refusal) => return Err(refused(refusal)),
@@ -4269,7 +4285,7 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let o = Point3::new(0.0, 0.0, 0.0);
         let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
-        let arc = geom::Curve3::circle(o + z, x.cross(z), 1.0, -z);
+        let arc = geom::Curve3::circle(o + z, x.cross(z), geom_core::Size::fixture(1.0), -z);
         let span = core::f64::consts::FRAC_PI_2;
         let extent = geom_brep::edge_extent_inf(&arc, 0.0, span);
         let bend = ConicBend::of(&arc, arc.deriv(0.0), arc.deriv2(0.0), span);

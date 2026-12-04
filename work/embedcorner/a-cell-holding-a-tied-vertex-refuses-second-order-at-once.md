@@ -5,8 +5,11 @@ title: Until the second-order arm lands, a cell holding a tied vertex tier 3 dec
 opened: 2026-12-03
 priority: P0
 cost: M
-status: open
+status: closed
 refs: [a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth, 8059]
+branch: embedcorner/tied-interim
+pr: 8153
+closed: 2026-12-04
 ---
 
 ## What

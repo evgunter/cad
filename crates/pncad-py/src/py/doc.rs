@@ -1,7 +1,9 @@
-//! The document surface: `Doc`, `DocEdit`, `Node`, `evaluate`.
+//! The document surface: the document, its edits and nodes, and its
+//! load door. What the module registers is `register`'s list at the foot
+//! of the file; evaluation is `crate::py::value`'s.
 //!
-//! Python speaks Doc/DocEdit/evaluate/persist and **never an arena
-//! key**. The only identifier that crosses is [`NodeId`], a
+//! Python speaks the document, its edits, evaluation and persistence and
+//! **never an arena key**. The only identifier that crosses is [`NodeId`], a
 //! wrapper over `RecipeNodeId` — a recipe-level id, which is precisely
 //! the document layer's own public vocabulary, not a slotmap key.
 
@@ -5120,7 +5122,7 @@ impl DocEdit {
     /// not reach across the document seam — it has no resolver and no
     /// store — so a pin naming content that does not exist is accepted
     /// HERE and refused at EVALUATION, through the seam vocabulary
-    /// that names both pins (`part_pin_mismatch`, `part_unresolved`).
+    /// that names both pins (`part_not_held`, `part_unresolved`).
     /// Checking at the edit door would make the edit's meaning depend
     /// on which store was mounted when it was recorded, which is
     /// exactly what a recorded, replayable log must not carry.
