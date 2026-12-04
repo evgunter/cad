@@ -35,6 +35,6 @@ After round 1 all three recommend the exact crossing read on the mesh alone at t
 
 Measurement taken during the rounds (PR 8233's implementer, at the orchestrator's request, 21:00Z; not shown to the designers before their round-2 replies): `...-measurement-rod-ladder.md`. The hollow rod at δ 0.03 passes the sign check (+0.0967) with 14 of the cavity's 16 corners outside the outer 14-gon (worst 0.0151); the 64-gon passes from δ 0.01 and pokes through down to δ 0.002.
 
-## Round 3 (sent 21:14Z, after the `[ev]` PR 8244 opened at 21:08Z)
+## Round 3 (sent 21:11Z, after the `[ev]` PR 8244 opened at 21:08Z)
 
 A fact none of the reports weighed, surfaced by PR 8233's reviewer's final report (24 `tessellate` returns over `sweep` that fail `check_mesh`): `sweep`'s `united_at_the_run` rows hold a SOUND one-shell body whose mesh has edges of four triangles along a run. Part 1 of the agreed read ("every edge has two triangles") refuses it at every δ. Sent to all three, identical text, no cure offered: `...-round3-sent.md`. PR 8244's body carries a dated hold on ruling 1 until it is answered.
