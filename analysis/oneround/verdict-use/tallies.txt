@@ -1,0 +1,41 @@
+Per-decision tallies, base d64513bad (origin/oneround/whole-face-verdicts) against head d70544485 (this branch's last code commit),
+ci profile, CAD_FUZZ_SEED=20261204. Run 1: the first meter, all four crates (a rayon worker's tally reaches the file only if the worker ends).
+Run 2: the meter as committed (apply-meter.py), PROPTEST_RNG_SEED=20261204, topo and editor-core.
+
+## Run 2 (topo, editor-core)
+== 1e-12-editor-core.tsv: 67588965 decisions at base, 67588965 at head, 2909 (predicate, scalar, outcome) cells, 0 differ
+   1e-12-topo.tsv: head alone runs boolean::carrier_pair::verdict::rows::a_use_minted_on_one_pair_is_no_use_on_another (1588 decisions)
+   1e-12-topo.tsv: head alone runs boolean::carrier_pair::verdict::rows::a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear (1588 decisions)
+   1e-12-topo.tsv: head alone runs boolean::glued_pair_rows::a_glued_verdict_is_a_use_on_every_face_its_glue_moves (1776 decisions)
+   1e-12-topo.tsv: head alone runs boolean::nary::tests::a_records_lineage_is_its_members_records_by_key (71748 decisions)
+   1e-12-topo.tsv: head alone runs one_record::rows::a_run_retires_each_record_onto_the_kept_one_with_its_own_reading (1338 decisions)
+== 1e-12-topo.tsv: 53593502 decisions at base, 53593802 at head, 3750 (predicate, scalar, outcome) cells, 4 differ
+   sector_arm                                       f64        Positive      base      30924 head      31070
+   sector_reflex                                    f64        Positive      base      17035 head      17173
+   sector_reflex                                    f64        Zero          base      13063 head      13071
+   sector_straight                                  f64        Negative      base      13046 head      13054
+== 1e-9-editor-core.tsv: 67782877 decisions at base, 67782877 at head, 2927 (predicate, scalar, outcome) cells, 0 differ
+   1e-9-topo.tsv: head alone runs boolean::carrier_pair::verdict::rows::a_use_minted_on_one_pair_is_no_use_on_another (1588 decisions)
+   1e-9-topo.tsv: head alone runs boolean::carrier_pair::verdict::rows::a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear (1588 decisions)
+   1e-9-topo.tsv: head alone runs boolean::glued_pair_rows::a_glued_verdict_is_a_use_on_every_face_its_glue_moves (1776 decisions)
+   1e-9-topo.tsv: head alone runs boolean::nary::tests::a_records_lineage_is_its_members_records_by_key (71748 decisions)
+   1e-9-topo.tsv: head alone runs one_record::rows::a_run_retires_each_record_onto_the_kept_one_with_its_own_reading (1338 decisions)
+== 1e-9-topo.tsv: 45624453 decisions at base, 45624753 at head, 3751 (predicate, scalar, outcome) cells, 4 differ
+   sector_arm                                       f64        Positive      base      31960 head      32106
+   sector_reflex                                    f64        Positive      base      17592 head      17730
+   sector_reflex                                    f64        Zero          base      13529 head      13537
+   sector_straight                                  f64        Negative      base      13512 head      13520
+cells that differ: 8
+
+Per test, the two rows of run 2's topo cells that differ, both edited by this branch (their helper walks a star to hand its sector to the mint):
+  1e-9-topo.tsv splitting::rules::tests::a_grazed_walls_reading_refuses_by_how_it_stands: sector_arm Positive 0->138, sector_reflex Positive 0->138
+  1e-9-topo.tsv splitting::rules::tests::an_unresolved_divider_goes_by_its_wall: sector_arm Positive 2->10, sector_reflex Zero 2->10, sector_straight Negative 2->10
+  1e-12-topo.tsv splitting::rules::tests::a_grazed_walls_reading_refuses_by_how_it_stands: sector_arm Positive 0->138, sector_reflex Positive 0->138
+  1e-12-topo.tsv splitting::rules::tests::an_unresolved_divider_goes_by_its_wall: sector_arm Positive 2->10, sector_reflex Zero 2->10, sector_straight Negative 2->10
+
+## Run 1 (sweep, step-import; topo and editor-core superseded by run 2)
+== 1e-12-step-import.tsv: 4867527 decisions at base, 4867527 at head, 1189 (predicate, scalar, outcome) cells, 0 differ
+== 1e-12-sweep.tsv: 106827978 decisions at base, 106827978 at head, 4473 (predicate, scalar, outcome) cells, 0 differ
+== 1e-9-step-import.tsv: 4907574 decisions at base, 4907574 at head, 1185 (predicate, scalar, outcome) cells, 0 differ
+== 1e-9-sweep.tsv: 104325528 decisions at base, 104325528 at head, 4467 (predicate, scalar, outcome) cells, 0 differ
+cells that differ: 0
