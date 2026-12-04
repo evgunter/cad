@@ -928,3 +928,29 @@ This needs routing to EMBEDSMOOTH as a note on its log, once 8142 lands, citing 
 **Lens lane.** Told to merge main and retarget its PR to main.
 
 **Routed to EMBEDSMOOTH:** the note on 8114's cost, on its log.
+
+## 2026-12-04 09:53Z — lens-second-order (PR 8188) to dual review
+
+The lane reported, frozen head `774bcff4b`. I retargeted 8188's base to main, which already holds 8142.
+
+**The row's refusals are three shapes.**
+- **Shape 1, the lens, is read.** The touch point is two vertex keys at one point. The lens is read as a presentation: `Corner::lens`, read only by `lens_reading`.
+- **Shapes 2 and 3 are filed P1s:**
+  - `two-faces-sharing-both-arcs-of-a-conic-through-a-touch-vertex-refuse-structural-at-once`;
+  - `a-closed-curve-touching-a-face-at-a-vertex-shared-alone-is-read-by-no-corner`.
+
+**Census.** 2841/97/233 → 2887 E / 97 C / 187 R. All 46 moves are refused→Embedded, and the tour is identical.
+- The ~1500-split lens walk is gone: lens solids now certify in 99–196 discharges.
+- Walls fall from 468 s to 80 s.
+
+**Kernel CI** is red only on the cone-legs row.
+
+**For the reviewers:**
+- The two judgments the lane flags: the presentation placement, and the plane chord's band-wide concession.
+- The lane's claim that no guard covers for another. The pair mutants test it.
+
+**Found on the way.** CHARTTAIL's torn-body own-loop fuzz panic reproduces on base `e2c120fcd`; the lane added evidence to CHARTTAIL's row.
+
+**Friction.** The lens census plus the walk took about 75 min after the PR opened. The 90-test census on dev is the long pole, as it was for 8142.
+
+Dispatched the dual Opus review (A and B) on brief `ae413d44f4`.
