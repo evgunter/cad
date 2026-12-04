@@ -1,33 +1,27 @@
-//! **A projected net's speed bound, span by span**
-//! ([`Pcurve::speed_bound`], `speed`'s `net_stretches`): each knot span
-//! the asked span overlaps reads its own `sup|C′|` over the lever of its
-//! own controls' box, and the bound is the largest of those.
+//! **A projected net's speed bound, part by part**
+//! ([`Pcurve::speed_bound`], `speed`'s `net_stretches`): the asked span
+//! is cut at the net's knots and the image's piece breaks, each part
+//! reads its knot span's own `sup|C′|` over the lever of the net
+//! restricted to it, and the bound is the largest of those.
 //!
-//! - [`a_net_round_the_axis_reads_each_spans_own_lever`] and
-//!   [`a_span_as_wide_as_its_turn_round_the_axis_refuses`] are static
-//!   witnesses: a dense ring round the chart's axis is bounded within a
-//!   stated factor of its sampled speed, and a coarse one refuses.
-//! - [`a_nets_bound_dominates_its_image_on_every_span`] is the search:
-//!   for every drawn net and span the bound is at or above the sampled
-//!   image.
+//! Static witnesses, each built to one way the reading can go wrong; the
+//! search over drawn nets is `speed_net_search`.
 
-test_utils::gated_to![
-    "crates/geom-brep/src/pcurve_cache/speed.rs",
-    "crates/geom-brep/src/pcurve_cache/projected.rs",
-    "crates/geom/src/curves/nurbs.rs",
-];
-
-use core::f64::consts::{PI, TAU};
+use core::f64::consts::TAU;
 use std::sync::Arc;
 
-use geom::Quarter;
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
-use test_utils::fuzz;
 
-use super::projected::{FramedCarrier, ProjectedChart, ProjectedImage};
+use super::projected::{FramedCarrier, ProjectedChart};
+use super::speed_rows::{dominates, projected, projected_charts, sampled};
 use super::*;
-use crate::offset::Nappe;
+
+/// The image of `net` on `chart`, one piece.
+fn image(chart: ProjectedChart<f64>, net: &Arc<geom::NurbsCurve3<f64>>) -> Pcurve<f64> {
+    let (lo, hi) = net.domain();
+    projected(chart, FramedCarrier::Net(Arc::clone(net)), lo, hi)
+}
 
 /// A uniform clamped cubic over `[0, 1]` on `controls`.
 fn cubic(controls: Vec<Point3<f64>>) -> Arc<geom::NurbsCurve3<f64>> {
@@ -40,110 +34,49 @@ fn cubic(controls: Vec<Point3<f64>>) -> Arc<geom::NurbsCurve3<f64>> {
     Arc::new(geom::NurbsCurve3::new(kv, controls, vec![1.0; n]).unwrap())
 }
 
-/// `n` controls once round the circle of radius `r` about `centre` in
-/// the plane spanned by `e1`, `e2`.
-fn ring(n: usize, centre: Vec3<f64>, r: f64, (e1, e2): (Vec3<f64>, Vec3<f64>)) -> Vec<Point3<f64>> {
-    #[allow(clippy::cast_precision_loss)]
-    (0..n)
-        .map(|i| {
-            let (s, c) = (TAU * i as f64 / (n - 1) as f64).sin_cos();
-            Point3::origin() + centre + e1 * (r * c) + e2 * (r * s)
-        })
-        .collect()
-}
-
-/// The projected image of `net` on `chart`, one piece on the branch at
-/// zero: the rows read speeds, which no branch moves.
-fn image(chart: ProjectedChart<f64>, net: Arc<geom::NurbsCurve3<f64>>) -> Pcurve<f64> {
-    let (lo, hi) = net.domain();
-    Pcurve::Projected(Box::new(ProjectedImage {
-        chart,
-        carrier: FramedCarrier::Net(net),
-        breaks: KnotVector::clamped(vec![lo, lo, hi, hi], 1).unwrap(),
-        azimuth: vec![Quarter(0)],
-        tube: vec![Quarter(0)],
-        u_off: 0.0,
-        v_off: 0.0,
-        v_sign: 1.0,
-        pole: None,
-    }))
-}
-
-/// The charts with a singular set, each with which channels are angles.
-fn charts() -> [(&'static str, ProjectedChart<f64>, (bool, bool)); 4] {
-    let (sin, cos) = 0.4f64.sin_cos();
-    let cone = ProjectedChart::Cone {
-        sin,
-        cos,
-        nappe: Nappe::Opening,
-    };
-    [
-        ("cylinder", ProjectedChart::Cylinder, (true, false)),
-        ("cone", cone, (true, false)),
-        ("sphere", ProjectedChart::Sphere, (true, false)),
-        ("torus", ProjectedChart::Torus { major: 2.0 }, (true, true)),
-    ]
-}
-
-/// The image's largest difference quotient per axis over `[t0, t1]` on
-/// `n` steps, an angle's differences read in `(−π, π]`. Never above the
-/// true sup (the mean value theorem).
-fn sampled(image: &Pcurve<f64>, (t0, t1): (f64, f64), n: u32, angles: (bool, bool)) -> (f64, f64) {
-    let wrap = |d: f64, angle: bool| {
-        if angle {
-            (d + PI).rem_euclid(TAU) - PI
-        } else {
-            d
-        }
-    };
-    let h = (t1 - t0) / f64::from(n);
-    let mut prev = image.eval(t0);
-    let (mut su, mut sv) = (0.0f64, 0.0f64);
-    for i in 1..=n {
-        let p = image.eval(t0 + (t1 - t0) * f64::from(i) / f64::from(n));
-        su = su.max(wrap(p.x - prev.x, angles.0).abs() / h);
-        sv = sv.max(wrap(p.y - prev.y, angles.1).abs() / h);
-        prev = p;
-    }
-    (su, sv)
-}
-
-/// The flat ring of the static rows: radius 1 about `(0.7, 0.1)` at
-/// height 0.3, so it winds round the axis and passes 0.29 from it. Its
-/// whole control box holds the axis.
+/// The flat ring: `n` controls once round the circle of radius 1 about
+/// `(0.7, 0.1)` at height 0.3, so it winds round the axis and passes 0.29
+/// from it. Its whole control box holds the axis.
 fn flat_ring(n: usize) -> Arc<geom::NurbsCurve3<f64>> {
-    let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
-    cubic(ring(n, Vec3::new(0.7, 0.1, 0.3), 1.0, (x, y)))
+    #[allow(clippy::cast_precision_loss)]
+    cubic(
+        (0..n)
+            .map(|i| {
+                let (s, c) = (TAU * i as f64 / (n - 1) as f64).sin_cos();
+                Point3::new(0.7 + c, 0.1 + s, 0.3)
+            })
+            .collect(),
+    )
 }
 
 /// How far above its sampled speed a dense ring's azimuth bound may read:
 /// the ring moves across the axis where it is nearest, so the bound is
-/// attained but for a span's box being wider than its curve. Measured
-/// 1.03 on each of the four charts at 384 controls (1.20 at 96).
+/// attained but for a part's box being wider than its curve. Measured
+/// 1.03 on each chart at 384 controls.
 const RING_SLACK: f64 = 1.1;
 
-/// **A net round the axis reads each span's own lever.** A flat ring of
+/// **A net round the axis reads each part's own lever.** A flat ring of
 /// 384 controls winds round the chart's axis; over its whole domain the
 /// azimuth bound is within [`RING_SLACK`] of the sampled azimuth speed on
-/// every chart, and dominates on both axes.
+/// every chart with an axis, and dominates on both axes.
 ///
 /// *Breaks if* the lever is read off the whole net's control box, which
-/// holds the axis (the bound refuses); or off one span's box for the
-/// whole edge (the bound falls under the sampled speed, or reads loose).
+/// holds the axis (the bound refuses), or one part is read for the whole
+/// span.
 #[test]
-fn a_net_round_the_axis_reads_each_spans_own_lever() {
-    for (name, chart, angles) in charts() {
+fn a_net_round_the_axis_reads_each_parts_own_lever() {
+    for (name, chart, angles) in projected_charts() {
+        if !angles.0 {
+            continue;
+        }
         let net = flat_ring(384);
         let domain = net.domain();
-        let image = image(chart, net);
+        let image = image(chart, &net);
         let bound = image
             .speed_bound(domain.0, domain.1)
             .unwrap_or_else(|e| panic!("{name}: a ring 0.29 from the axis is bounded, got {e:?}"));
         let moved = sampled(&image, domain, 40_000, angles);
-        assert!(
-            moved.0 <= bound.0 * (1.0 + 1e-9) && moved.1 <= bound.1 * (1.0 + 1e-9),
-            "{name}: the image moves at {moved:?}, past its bound {bound:?}"
-        );
+        dominates(&format!("{name} ring"), moved, bound);
         assert!(
             bound.0 <= RING_SLACK * moved.0,
             "{name}: the azimuth bound {} against the sampled {}",
@@ -153,84 +86,203 @@ fn a_net_round_the_axis_reads_each_spans_own_lever() {
     }
 }
 
-/// **A span as wide as its turn round the axis refuses.** The same ring
-/// on 6 controls: each span's four controls box the axis, so no lever is
-/// read and the bound refuses rather than answer for a curve it cannot
-/// place (`work/tesslane/a-coarse-spline-round-a-chart-axis-has-no-speed-bound.md`).
+/// A quadratic of five spans whose speeds and distances from the axis
+/// differ by an order between spans: slow and far, then fast and near
+/// (0.2 from the axis), a kink, then slow and far again and rising. Its
+/// weights swing from ⅓ to 3. No span's reading stands for another's.
+fn uneven_net() -> (Arc<geom::NurbsCurve3<f64>>, [f64; 6]) {
+    let breaks = [0.0, 1.0, 1.5, 1.6, 4.0, 5.0];
+    let knots = vec![0.0, 0.0, 0.0, 1.0, 1.5, 1.6, 1.6, 4.0, 5.0, 5.0, 5.0];
+    let controls = vec![
+        Point3::new(3.0, -0.5, 0.0),
+        Point3::new(3.0, 0.0, 0.1),
+        Point3::new(2.9, 0.4, 0.2),
+        Point3::new(0.2, 0.6, 0.9),
+        Point3::new(-0.3, 0.2, -0.8),
+        Point3::new(-1.0, 0.25, 0.0),
+        Point3::new(-2.5, 1.0, 0.3),
+        Point3::new(-2.6, 1.4, 2.5),
+    ];
+    let weights = vec![1.0, 2.0, 1.0, 3.0, 1.0 / 3.0, 1.0, 0.5, 1.0];
+    let kv = KnotVector::clamped(knots, 2).unwrap();
+    (
+        Arc::new(geom::NurbsCurve3::new(kv, controls, weights).unwrap()),
+        breaks,
+    )
+}
+
+/// **An uneven net's bound dominates on every asked span.** On each
+/// chart, over the whole domain, each knot span, each pair of
+/// neighbouring spans, and spans ending inside a knot span: the bound is
+/// at or above the sampled image on both axes. The asks answered are
+/// counted, so a refusal cannot stand in for an answer.
 ///
-/// *Breaks if* a box reaching the singular set reads a lever.
+/// *Breaks if* a span's speed is another span's (the pieces paired to
+/// the wrong span), the last or the first stretch stands for the largest,
+/// a ruled chart's second channel reads one stretch's speed, or a part's
+/// box is another part's.
 #[test]
-fn a_span_as_wide_as_its_turn_round_the_axis_refuses() {
-    for (name, chart, _) in charts() {
-        let net = flat_ring(6);
-        let domain = net.domain();
-        assert_eq!(
-            image(chart, net).speed_bound(domain.0, domain.1),
-            Err(NoSpeedBound::ThroughSingularSet),
-            "{name}"
+fn an_uneven_nets_bound_dominates_on_every_asked_span() {
+    let (net, k) = uneven_net();
+    let mut asks: Vec<(f64, f64)> = vec![(k[0], k[5])];
+    asks.extend(k.windows(2).map(|w| (w[0], w[1])));
+    asks.extend(k.windows(3).map(|w| (w[0], w[2])));
+    asks.extend([
+        (0.2, 0.7),
+        (0.9, 1.55),
+        (1.2, 2.0),
+        (1.6, 1.7),
+        (3.0, 4.5),
+        (4.9, 5.0),
+    ]);
+    let mut answered = 0;
+    for (name, chart, angles) in projected_charts() {
+        let image = image(chart, &net);
+        for &(t0, t1) in &asks {
+            let what = format!("{name} over [{t0}, {t1}]");
+            match image.speed_bound(t0, t1) {
+                Ok(bound) => {
+                    dominates(&what, sampled(&image, (t0, t1), 8_000, angles), bound);
+                    answered += 1;
+                }
+                Err(NoSpeedBound::ThroughSingularSet) => {}
+                Err(e) => panic!("{what}: {e:?}"),
+            }
+        }
+    }
+    // Six charts by seventeen asks. The plane answers every one; on a
+    // torus of major radius 2 the net crosses the core circle's cylinder.
+    assert!(
+        answered >= 80,
+        "the uneven net answers {answered} of 102 asks"
+    );
+}
+
+/// **A span on or ending at a kink reads both sides of it.** A polyline
+/// of two legs at `x = 2`: `y` rises at 1 up to the knot, then at 10. On
+/// a cylinder the azimuth moves at `2·y′/5` at the knot's point `(2, 1)`:
+/// 0.4 by the first leg, 4 by the second. A span of no width on the knot
+/// and a span ending on it both answer for the fast leg, whose derivative
+/// is the curve's at the knot; a span short of the knot answers for the
+/// slow leg alone.
+///
+/// *Breaks if* a knot span touched at one point is not met (an open
+/// overlap), or a span is charged a knot span it does not reach.
+#[test]
+fn a_span_on_or_ending_at_a_kink_reads_both_sides() {
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 2.0], 1).unwrap();
+    let pts = vec![
+        Point3::new(2.0, 0.0, 0.3),
+        Point3::new(2.0, 1.0, 0.3),
+        Point3::new(2.0, 11.0, 0.3),
+    ];
+    let net = Arc::new(geom::NurbsCurve3::new(kv, pts, vec![1.0; 3]).unwrap());
+    let image = image(ProjectedChart::Cylinder, &net);
+    let fast = 2.0 * 10.0 / 5.0;
+    for span in [(1.0, 1.0), (0.0, 1.0), (0.5, 1.0)] {
+        let (u, _) = image.speed_bound(span.0, span.1).expect("a bound");
+        assert!(
+            u >= fast,
+            "over {span:?} the bound answers {u}, under the fast leg's {fast} at the knot"
         );
+    }
+    // Short of the knot: the slow leg's own, at most 1/2 (at y = 0).
+    let (u, _) = image.speed_bound(0.0, 0.9).expect("a bound");
+    assert!(
+        (0.5..fast).contains(&u),
+        "short of the knot the bound answers {u}: the slow leg's 0.5, not the fast leg's {fast}"
+    );
+}
+
+/// **A net through the axis refuses.** A segment from `(−1, 0)` to
+/// `(1, 0)` at height 0.3 crosses the axis; so does its piece about the
+/// crossing, however short.
+///
+/// *Breaks if* a box reaching the axis reads a lever.
+#[test]
+fn a_net_through_the_axis_refuses() {
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let pts = vec![Point3::new(-1.0, 0.0, 0.3), Point3::new(1.0, 0.0, 0.3)];
+    let net = Arc::new(geom::NurbsCurve3::new(kv, pts, vec![1.0; 2]).unwrap());
+    for (name, chart, angles) in projected_charts() {
+        if !angles.0 {
+            continue;
+        }
+        for span in [(0.0, 1.0), (0.49, 0.51), (0.5, 0.5)] {
+            assert_eq!(
+                image(chart, &net).speed_bound(span.0, span.1),
+                Err(NoSpeedBound::ThroughSingularSet),
+                "{name} over {span:?}"
+            );
+        }
+        // Clear of the crossing it answers.
+        image(chart, &net)
+            .speed_bound(0.6, 1.0)
+            .unwrap_or_else(|e| panic!("{name}: clear of the axis, got {e:?}"));
     }
 }
 
-/// **A net's bound dominates its image on every span.** Drawn: a ring of
-/// 12 to 96 controls in a drawn plane, its nearest approach to the axis
-/// drawn log-uniform from `10⁻³` to `0.5`, each control jittered; a chart;
-/// the whole domain and two drawn sub-spans. Where the bound answers it
-/// is at or above the sampled image on both axes; where a span's box
-/// reaches the singular set it refuses.
+/// How far above its sampled azimuth speed a rational quarter's bound
+/// may read over the whole quarter. The mint cuts the quarter into two
+/// pieces, each an eighth of a turn whose box reaches `ρ = r/√2`, and the
+/// rational parameter moves fastest at its ends: measured `1.414`, `√2`.
+const QUARTER_SLACK: f64 = 1.6;
+
+/// **A rational quarter of a parallel is bounded across its piece
+/// break.** The one-span quarter circle of a unit sphere's parallel
+/// (controls `(r, 0, z)`, `(r, r, z)`, `(0, r, z)`, weights `1, 1/√2, 1`),
+/// on the equator and at latitude 45°, through the kernel's own door
+/// ([`chart_pcurve`]) at the run's ε. Its one knot span's three controls
+/// box the axis; the image's two pieces do not. Over the whole quarter
+/// and over its middle fifth the bound answers, dominates the sampled
+/// image, and over the quarter reads within [`QUARTER_SLACK`] of the
+/// azimuth's sampled speed.
 ///
-/// *Breaks if* the bound reads one overlapped span for the whole edge,
-/// or a span's speed off another span.
+/// *Breaks if* the lever is read off the knot span's control window, or
+/// the image's piece breaks are not cut at (the bound refuses, and a
+/// sphere face bounded by such a circle reads as passing a pole).
 #[test]
-fn a_nets_bound_dominates_its_image_on_every_span() {
-    let mut g = fuzz::start("projected_net_speed_bound");
-    for _ in 0..fuzz::scaled(8) {
-        let n = 12 + g.below(85);
-        let (tilt, turn) = (g.range(0.0, 1.2), g.range(0.0, TAU));
-        let e1 = Vec3::new(turn.cos(), turn.sin(), 0.0);
-        let e2 = Vec3::new(
-            -turn.sin() * tilt.cos(),
-            turn.cos() * tilt.cos(),
-            tilt.sin(),
-        );
-        let r = g.range(0.4, 1.5);
-        let near = g.log_uniform(1e-3, 0.5);
-        // The ring's centre `r − near` from the axis along `e1`: it
-        // passes `near` from the axis, round it.
-        let centre = e1 * (r - near) + Vec3::new(0.0, 0.0, g.range(-0.5, 0.5));
-        let jitter = g.range(0.0, 0.02);
-        let controls: Vec<Point3<f64>> = ring(n, centre, r, (e1, e2))
-            .into_iter()
-            .map(|p| {
-                p + Vec3::new(g.range(-1.0, 1.0), g.range(-1.0, 1.0), g.range(-1.0, 1.0)) * jitter
-            })
-            .collect();
-        let net = cubic(controls);
-        let (d0, d1) = net.domain();
-        let mut spans = vec![(d0, d1)];
-        for _ in 0..2 {
-            let (a, b) = (g.range(d0, d1), g.range(d0, d1));
-            if a != b {
-                spans.push((a.min(b), a.max(b)));
-            }
-        }
-        for (name, chart, angles) in charts() {
-            let image = image(chart, Arc::clone(&net));
-            for &(t0, t1) in &spans {
-                match image.speed_bound(t0, t1) {
-                    Ok(bound) => {
-                        let moved = sampled(&image, (t0, t1), 1_000, angles);
-                        assert!(
-                            moved.0 <= bound.0 * (1.0 + 1e-9) && moved.1 <= bound.1 * (1.0 + 1e-9),
-                            "{name} over [{t0}, {t1}], {n} controls {near} from the axis: the \
-                             image moves at {moved:?}, past its bound {bound:?}; {}",
-                            fuzz::replay()
-                        );
-                    }
-                    Err(NoSpeedBound::ThroughSingularSet) => {}
-                    Err(e) => panic!("{name} over [{t0}, {t1}]: {e:?}; {}", fuzz::replay()),
-                }
-            }
+fn a_rational_quarter_of_a_parallel_is_bounded_across_its_piece_break() {
+    let tol = geom_core::Tol::witness();
+    let sphere = geom::Surface::Sphere {
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(1.0, tol),
+    };
+    let band = geom_core::Band::linear(tol).unwrap();
+    for (what, z) in [
+        ("the equator", 0.0f64),
+        ("latitude 45°", core::f64::consts::FRAC_1_SQRT_2),
+    ] {
+        let r = (1.0 - z * z).sqrt();
+        let quarter = geom::NurbsCurve3::new(
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+            vec![
+                Point3::new(r, 0.0, z),
+                Point3::new(r, r, z),
+                Point3::new(0.0, r, z),
+            ],
+            vec![1.0, core::f64::consts::FRAC_1_SQRT_2, 1.0],
+        )
+        .unwrap();
+        let image = chart_pcurve(&geom::Curve3::Nurbs(Arc::new(quarter)), &sphere, band)
+            .unwrap_or_else(|e| panic!("{what}: the quarter has an image, got {e:?}"));
+        assert!(matches!(image, Pcurve::Projected(_)), "{what}: {image:?}");
+        for span in [(0.0, 1.0), (0.4, 0.6)] {
+            let bound = image
+                .speed_bound(span.0, span.1)
+                .unwrap_or_else(|e| panic!("{what} over {span:?}: a bound, got {e:?}"));
+            let moved = sampled(&image, span, 20_000, (true, false));
+            dominates(&format!("{what} over {span:?}"), moved, bound);
+            assert!(
+                bound.0 <= QUARTER_SLACK * moved.0,
+                "{what} over {span:?}: the azimuth bound {} against the sampled {}",
+                bound.0,
+                moved.0
+            );
         }
     }
 }

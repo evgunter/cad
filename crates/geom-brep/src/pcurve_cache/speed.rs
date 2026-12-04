@@ -9,12 +9,15 @@
 //! Every bound is a supremum over the span or over the image's whole
 //! period, never a sample. The spiric, focal-section and projected bounds
 //! and the general image's hull are read in outward-rounded interval
-//! arithmetic, so each dominates in floats as well as in reals, with two
+//! arithmetic, so each dominates in floats as well as in reals, with three
 //! decisions inside them taken at `f64`: whether a span holds a harmonic
-//! extremum's phase ([`harmonic_extremes`]) and whether it holds a
-//! projected line's nearest point ([`line_levers`]). A span whose end sits
-//! within rounding of either reads the end, which is below the extremum
-//! only to second order in that rounding. Where the spiric's pieces fall
+//! extremum's phase ([`harmonic_extremes`]), whether it holds a
+//! projected line's nearest point ([`line_levers`]), and which knot spans
+//! and image pieces of a projected net an asked span meets
+//! ([`net_stretches`]). A span whose end sits within rounding of either of
+//! the first two reads the end, which is below the extremum only to second
+//! order in that rounding; the third compares the asked ends with the
+//! net's own knots, which are the same `f64`s. Where the spiric's pieces fall
 //! ([`spiric_breaks`]) is a choice, not a decision: any cover of the span
 //! is sound. The harmonic, iso-line and arc-rim bounds are their closed
 //! forms in plain `f64`: each is attained, so its rounding can leave it an
@@ -45,10 +48,12 @@
 
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
-use geom_core::spline::{KnotVector, SplineCoeffs};
+use geom_core::spline::{KnotVector, ParamRange, SplineCoeffs};
 use geom_core::{Bounds, Vec2, Vec3};
 
-use super::projected::{FramedCarrier, ProjectedChart, ProjectedImage, in_frame, radial_of};
+use super::projected::{
+    FramedCarrier, ProjectedChart, ProjectedImage, in_frame, piece_controls, radial_of,
+};
 use super::{Channel, FocalImage, SpiricImage, harmonic_form_of, iso_arc_skew, iso_arc_spans};
 
 /// Why an image has no certified per-axis speed bound
@@ -80,8 +85,9 @@ pub enum NoSpeedBound {
     /// singular set: a cylinder's, cone's, sphere's or torus's axis, a
     /// torus's core circle) reads no positive lower bound over the span.
     /// The bound read is the closed form's for a conic or a line, and for
-    /// a net each overlapped knot span's own control box's, which can
-    /// reach the singular set where the curve does not.
+    /// a net the box's of the net restricted to each part of the span
+    /// (cut at its knots and the image's piece breaks), which can reach
+    /// the singular set where the curve does not.
     ThroughSingularSet,
 }
 
@@ -321,9 +327,9 @@ pub(super) fn focal_section_speeds(image: &FocalImage<f64>) -> Result<(f64, f64)
 ///
 /// so the lever arms read are lower bounds on `ρ`, `|p|` and `m` over
 /// the span ([`Levers`]). A conic and a line are one stretch, their
-/// closed forms over the span; a net is one stretch per knot span the
-/// span overlaps ([`net_stretches`]), and the bound is the largest over
-/// the stretches. The deck map's `v_sign` moves no magnitude.
+/// closed forms over the span; a net is one stretch per part of the span
+/// ([`net_stretches`]), and the bound is the largest over the stretches
+/// ([`over`]). The deck map's `v_sign` moves no magnitude.
 ///
 /// **How tight.** Each bound is attained only where the carrier moves
 /// along its channel's gradient at the least lever; a channel the carrier
@@ -335,77 +341,157 @@ pub(super) fn projected_speeds(
     image: &ProjectedImage<f64>,
     params: (f64, f64),
 ) -> Result<(f64, f64), NoSpeedBound> {
-    let carrier = image.carrier();
-    let stretches = match carrier {
-        FramedCarrier::Net(net) => net_stretches(net, params)?,
-        _ => vec![(carrier_speed(carrier)?, Levers::of(carrier, params))],
+    let stretches = match image.carrier() {
+        FramedCarrier::Conic {
+            centre: c, a, b, ..
+        } => vec![Stretch {
+            speed: conic_speed(*a, *b)?,
+            levers: conic_levers(*c, *a, *b, params),
+        }],
+        FramedCarrier::Line { point, dir, .. } => vec![Stretch {
+            speed: line_speed(*dir)?,
+            levers: line_levers(*point, *dir, params),
+        }],
+        FramedCarrier::Net(net) => net_stretches(image, net, params)?,
     };
-    // The largest over the stretches of one stretch's speed over its own
-    // lever: each stretch's bound holds on that stretch.
-    let over = |lever: fn(Levers, &ProjectedChart<f64>) -> f64| {
-        stretches
-            .iter()
-            .try_fold(0.0_f64, |worst, &(speed, levers)| {
-                let lever = lever(levers, image.chart());
-                if lever > 0.0 {
-                    Ok(worst.max((Interval::point(speed) / Interval::point(lever)).hi()))
-                } else {
-                    Err(NoSpeedBound::ThroughSingularSet)
-                }
-            })
-    };
-    let speed = stretches.iter().fold(0.0_f64, |s, x| s.max(x.0));
-    let rho = |l: Levers, _: &ProjectedChart<f64>| l.rho;
-    let norm = |l: Levers, _: &ProjectedChart<f64>| l.norm;
-    let tube = |l: Levers, chart: &ProjectedChart<f64>| match *chart {
-        ProjectedChart::Torus { major } => l.tube(major),
-        _ => unreachable!("the tube lever is a torus chart's"),
-    };
+    let speed = stretches.iter().fold(0.0_f64, |s, x| s.max(x.speed));
     match *image.chart() {
         ProjectedChart::Plane => Ok((speed, speed)),
-        ProjectedChart::Cylinder | ProjectedChart::Cone { .. } => Ok((over(rho)?, speed)),
-        ProjectedChart::Sphere if image.pole().is_some() => {
-            Ok((pole_azimuth_speed(image)?, over(norm)?))
+        ProjectedChart::Cylinder | ProjectedChart::Cone { .. } => {
+            Ok((over(&stretches, Lever::Axis)?, speed))
         }
-        ProjectedChart::Sphere => Ok((over(rho)?, over(norm)?)),
-        ProjectedChart::Torus { .. } => Ok((over(rho)?, over(tube)?)),
+        ProjectedChart::Sphere if image.pole().is_some() => {
+            Ok((pole_azimuth_speed(image)?, over(&stretches, Lever::Origin)?))
+        }
+        ProjectedChart::Sphere => Ok((
+            over(&stretches, Lever::Axis)?,
+            over(&stretches, Lever::Origin)?,
+        )),
+        ProjectedChart::Torus { major } => Ok((
+            over(&stretches, Lever::Axis)?,
+            over(&stretches, Lever::Core { major })?,
+        )),
     }
 }
 
-/// A net's stretches over `params`: each nonempty knot span the span
-/// overlaps, with that span's own `sup|C′|`
-/// ([`geom::NurbsCurve3::span_speed_upper_bounds`], rational nets
-/// included) and the levers of its own `p + 1` controls' box
-/// ([`net_levers`]). On a span the curve lies in the hull of those
-/// controls, so each pair bounds the image on its span, and a net that
-/// winds round the chart's axis reads on each span the lever that span
-/// has. A span is overlapped where its closure meets `params`.
+/// One stretch of a carrier: a bound on `|C′|` over it, and its levers.
+#[derive(Clone, Copy, Debug)]
+struct Stretch {
+    speed: f64,
+    levers: Levers,
+}
+
+/// Which lever arm a channel's bound divides by: the distance from the
+/// chart's axis, from its origin, or from a torus's core circle.
+#[derive(Clone, Copy, Debug)]
+enum Lever {
+    Axis,
+    Origin,
+    Core { major: f64 },
+}
+
+/// The largest over `stretches` of a stretch's speed over its own lever:
+/// each quotient holds on its stretch, so the largest holds on them all.
+/// A stretch whose lever reads no positive lower bound refuses
+/// ([`NoSpeedBound::ThroughSingularSet`]).
+fn over(stretches: &[Stretch], lever: Lever) -> Result<f64, NoSpeedBound> {
+    stretches.iter().try_fold(0.0_f64, |worst, s| {
+        let arm = match lever {
+            Lever::Axis => s.levers.rho,
+            Lever::Origin => s.levers.norm,
+            Lever::Core { major } => s.levers.tube(major),
+        };
+        if arm > 0.0 {
+            Ok(worst.max((Interval::point(s.speed) / Interval::point(arm)).hi()))
+        } else {
+            Err(NoSpeedBound::ThroughSingularSet)
+        }
+    })
+}
+
+/// A net's stretches over `[t0, t1]`: the span cut at the net's knots and
+/// at the image's own piece breaks, each part with its knot span's own
+/// `sup|C′|` ([`geom::NurbsCurve3::span_speed_upper_bounds`], rational nets
+/// included) and the levers of the box of the net RESTRICTED to that part
+/// ([`piece_controls`] at `Interval`, the restriction the image's pieces
+/// were certified with). The restriction's controls enclose the curve on
+/// the part, so each pair bounds the image there. A net that winds round
+/// the chart's axis reads on each part the lever that part has, and the
+/// box shrinks with the asked span.
+///
+/// **Which spans a span meets**: every knot span whose closure meets
+/// it, so a span that ends on a knot, or sits on one with no width, reads
+/// both sides of it. At a kink the two sides' speeds differ and the
+/// image's derivative at the knot is one side's, so the larger is read. A
+/// knot span touched at one point gives a part of no width: its speed over
+/// the lever of that one point.
+///
+/// **A part that still reaches the singular set refuses**
+/// ([`NoSpeedBound::ThroughSingularSet`], in [`over`]): the image passes
+/// through or within rounding of the axis there, or a part of a net no
+/// piece break cuts is as wide as its turn round the axis. A minted
+/// image's pieces each hold their radial hull in an open half-plane, so
+/// its parts stand off the axis; that the restricted box of a part
+/// inherits that at every scalar is not proved here, and the refusal
+/// stands for where it does not.
+///
+/// **Cost** (measured, release): every ask rebuilds the whole net's
+/// interval speed pieces whatever span is asked, linear in the controls:
+/// about 10 ms at 184 controls, 50 ms at 1,100 and 170 ms at 2,937; the
+/// restriction adds about a quarter. A mesh asks once per half-edge.
 fn net_stretches(
+    image: &ProjectedImage<f64>,
     net: &geom::NurbsCurve3<f64>,
     (t0, t1): (f64, f64),
-) -> Result<Vec<(f64, Levers)>, NoSpeedBound> {
+) -> Result<Vec<Stretch>, NoSpeedBound> {
     let (d0, d1) = net.domain();
     if !(t0 >= d0 && t1 <= d1) {
         return Err(NoSpeedBound::OutsideDomain);
     }
-    let spans = net
-        .map_scalar(Interval::point)
+    let inet = net.map_scalar(Interval::point);
+    let spans = inet
         .span_speed_upper_bounds()
         .ok_or(NoSpeedBound::NetUnbounded)?;
-    let stretches: Vec<(f64, Levers)> = spans
-        .into_iter()
-        .filter(|((a, b), _, _)| b.hi() >= t0 && a.lo() <= t1)
-        .map(|(_, window, sup)| {
-            if sup.is_certified() && sup.hi().is_finite() {
-                Ok((sup.hi(), net_levers(&net.control()[window])))
-            } else {
-                Err(NoSpeedBound::NetUnbounded)
+    let breaks = image.breaks().knots();
+    let mut stretches = Vec::new();
+    for ((a, b), sup) in spans {
+        let (lo, hi) = (a.lo().max(t0), b.hi().min(t1));
+        if !(lo <= hi) {
+            continue;
+        }
+        if !(sup.is_certified() && sup.hi().is_finite()) {
+            return Err(NoSpeedBound::NetUnbounded);
+        }
+        let mut cuts = vec![lo];
+        cuts.extend(breaks.iter().copied().filter(|&k| k > lo && k < hi));
+        cuts.dedup();
+        cuts.push(hi);
+        for part in cuts.windows(2) {
+            let part = ParamRange::new(part[0], part[1]).ok_or(NoSpeedBound::NotASpan)?;
+            let controls = piece_controls(&inet, part);
+            let range = |f: fn(&Vec3<Interval>) -> Interval| {
+                controls
+                    .iter()
+                    .map(|c| f(&c.0))
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| {
+                        (l.min(x.lo()), h.max(x.hi()))
+                    })
+            };
+            let (x, y, z) = (range(|p| p.x), range(|p| p.y), range(|p| p.z));
+            if !(x.0 <= x.1 && y.0 <= y.1 && z.0 <= z.1) {
+                // No controls, or a poisoned one: the part has no box.
+                return Err(NoSpeedBound::NetUnbounded);
             }
-        })
-        .collect::<Result<_, _>>()?;
-    if stretches.is_empty() {
-        return Err(NoSpeedBound::NetUnbounded);
+            stretches.push(Stretch {
+                speed: sup.hi(),
+                levers: box_levers(x, y, z),
+            });
+        }
     }
+    assert!(
+        !stretches.is_empty(),
+        "a span inside a net's domain meets one of its nonempty knot spans: they tile the domain"
+    );
     Ok(stretches)
 }
 
@@ -444,16 +530,15 @@ fn pole_azimuth_speed(image: &ProjectedImage<f64>) -> Result<f64, NoSpeedBound> 
     }
 }
 
-/// `sup|C′|` of a conic or a line: a conic's largest eigenvalue of the
-/// Gram matrix of `(a, b)`, a line's `|dir|`.
-fn carrier_speed(carrier: &FramedCarrier<f64>) -> Result<f64, NoSpeedBound> {
-    match carrier {
-        FramedCarrier::Conic { a, b, .. } => {
-            finite(gram_max(dot(*a, *a), dot(*b, *b), dot(*a, *b)).sqrt().hi())
-        }
-        FramedCarrier::Line { dir, .. } => finite(dot(*dir, *dir).sqrt().hi()),
-        FramedCarrier::Net(_) => unreachable!("a net's speed is read per span (`net_stretches`)"),
-    }
+/// `sup|C′|` of a conic: the root of the largest eigenvalue of the Gram
+/// matrix of `(a, b)`.
+fn conic_speed(a: Vec3<f64>, b: Vec3<f64>) -> Result<f64, NoSpeedBound> {
+    finite(gram_max(dot(a, a), dot(b, b), dot(a, b)).sqrt().hi())
+}
+
+/// `sup|C′|` of a line: `|dir|`.
+fn line_speed(dir: Vec3<f64>) -> Result<f64, NoSpeedBound> {
+    finite(dot(dir, dir).sqrt().hi())
 }
 
 /// Lower bounds over a span on a framed carrier's distance from the
@@ -469,18 +554,6 @@ struct Levers {
 }
 
 impl Levers {
-    fn of(carrier: &FramedCarrier<f64>, params: (f64, f64)) -> Self {
-        match carrier {
-            FramedCarrier::Conic {
-                centre: c, a, b, ..
-            } => conic_levers(*c, *a, *b, params),
-            FramedCarrier::Line { point, dir, .. } => line_levers(*point, *dir, params),
-            FramedCarrier::Net(_) => {
-                unreachable!("a net's levers are read per span (`net_stretches`)")
-            }
-        }
-    }
-
     /// A lower bound on the distance from a torus's core circle
     /// (radius `major` in the plane `z = 0`): the distance from `(R, 0)`
     /// to the box `[ρ_lo, ρ_hi] × [z_lo, z_hi]` of the meridian half-plane.
@@ -569,22 +642,10 @@ fn line_levers(point: Vec3<f64>, dir: Vec3<f64>, (t0, t1): (f64, f64)) -> Levers
     }
 }
 
-/// The levers of a box of control points: a NURBS curve with positive
-/// weights lies, on each knot span, in the hull of that span's controls,
-/// so in the hull's box, whose nearest point to the axis or the origin
-/// bounds the curve's from below. A box reaching the axis refuses
-/// ([`NoSpeedBound::ThroughSingularSet`]) though the curve may not: a
-/// span as wide as its turn round the axis.
-fn net_levers(control: &[geom_core::Point3<f64>]) -> Levers {
-    let range = |f: fn(&geom_core::Point3<f64>) -> f64| {
-        control
-            .iter()
-            .map(f)
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
-                (lo.min(x), hi.max(x))
-            })
-    };
-    let (x, y, z) = (range(|p| p.x), range(|p| p.y), range(|p| p.z));
+/// The levers of a box in the chart frame that holds a stretch of the
+/// curve: its nearest point to the axis or the origin bounds the curve's
+/// from below. A box reaching the axis reads no lever.
+fn box_levers(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Levers {
     let i = Interval::point;
     let gap = |(lo, hi): (f64, f64)| i(lo.max(-hi).max(0.0));
     let far = |(lo, hi): (f64, f64)| i(lo.abs().max(hi.abs()));

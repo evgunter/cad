@@ -24,7 +24,12 @@ use crate::offset::Nappe;
 /// `n` steps, an angle channel's differences read in `(−π, π]` (a
 /// projected image's azimuth is named on one branch per piece, so one
 /// step can cross its cut while the angle moves a little).
-fn sampled(image: &Pcurve<f64>, (t0, t1): (f64, f64), n: u32, angles: (bool, bool)) -> (f64, f64) {
+pub(super) fn sampled(
+    image: &Pcurve<f64>,
+    (t0, t1): (f64, f64),
+    n: u32,
+    angles: (bool, bool),
+) -> (f64, f64) {
     let wrap = |d: f64, angle: bool| {
         if angle {
             (d + PI).rem_euclid(TAU) - PI
@@ -48,7 +53,7 @@ fn sampled(image: &Pcurve<f64>, (t0, t1): (f64, f64), n: u32, angles: (bool, boo
 /// below any chord count's `ceil`. Answers the two ratios
 /// `sampled/bound`, `0` for a zero bound, so a collapsed bound never
 /// reads as attained.
-fn dominates(what: &str, sampled: (f64, f64), bound: (f64, f64)) -> (f64, f64) {
+pub(super) fn dominates(what: &str, sampled: (f64, f64), bound: (f64, f64)) -> (f64, f64) {
     for (axis, s, b) in [("u", sampled.0, bound.0), ("v", sampled.1, bound.1)] {
         assert!(
             s <= b * (1.0 + 1e-9) + 1e-12,
@@ -557,7 +562,7 @@ fn a_focal_section_images_bound_dominates_it_and_is_attained() {
 
 /// A one-piece projected image of `carrier` on `chart`, its branch
 /// centres at zero.
-fn projected(
+pub(super) fn projected(
     chart: ProjectedChart<f64>,
     carrier: FramedCarrier<f64>,
     lo: f64,
@@ -578,7 +583,7 @@ fn projected(
 
 /// The charts the projected rows sweep, each with which of its channels
 /// are angles.
-fn projected_charts() -> Vec<(&'static str, ProjectedChart<f64>, (bool, bool))> {
+pub(super) fn projected_charts() -> Vec<(&'static str, ProjectedChart<f64>, (bool, bool))> {
     let (sin, cos) = 0.4f64.sin_cos();
     vec![
         ("plane", ProjectedChart::Plane, (false, false)),

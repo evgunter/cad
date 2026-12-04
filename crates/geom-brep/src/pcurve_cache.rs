@@ -14576,6 +14576,16 @@ mod ruling_reading_rows;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod speed_net_rows;
 #[cfg(test)]
+#[allow(
+    warnings,
+    clippy::all,
+    clippy::pedantic,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
+mod speed_net_search;
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod speed_rows;
 #[cfg(test)]
