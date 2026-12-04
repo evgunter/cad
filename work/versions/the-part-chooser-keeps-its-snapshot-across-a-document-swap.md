@@ -7,6 +7,7 @@ opened: 2026-09-28
 priority: P3
 cost: E
 refs: [the-mirror-class-is-unswept-outside-the-properties-pane]
+parent: the-accept-offer-and-the-part-chooser-read-one-read-of-the-heads
 ---
 
 
