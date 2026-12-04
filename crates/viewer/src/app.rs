@@ -4672,9 +4672,12 @@ mod properties_pane_tests {
     /// activation button**. The one answer every row here that opens a
     /// tool reads.
     fn section_of(kind: crate::tools::ToolKind) -> &'static str {
-        use crate::pane::create::{ASSEMBLE_PARTS, BLEND_EDGES, COMBINE_BODIES, REQUIREMENTS};
+        use crate::pane::create::{
+            ADD_FEATURE, ASSEMBLE_PARTS, BLEND_EDGES, COMBINE_BODIES, REQUIREMENTS,
+        };
         use crate::tools::ToolKind;
         match kind {
+            ToolKind::Loft => ADD_FEATURE,
             ToolKind::Mate | ToolKind::Transform => ASSEMBLE_PARTS,
             ToolKind::Boolean
             | ToolKind::Split
@@ -5770,6 +5773,87 @@ mod properties_pane_tests {
                 .map(|draft| draft.text.as_str()),
             Some("distance"),
             "the field and its text stay"
+        );
+    }
+
+    /// **A selected variable that has a name is renamed at its row**,
+    /// and a name another variable holds is the edit door's to refuse:
+    /// the field opens holding the variable's name, a new one commits
+    /// as one `RenameVar` step, and `post`, taken, leaves the name
+    /// where it was, says the door's own refusal on the status line,
+    /// and keeps the typed text to amend.
+    #[test]
+    fn a_named_variable_is_renamed_at_its_row_and_a_taken_name_is_refused() {
+        let declare = |name: &'static str, value: f64| SessionOp::DeclareVar {
+            name: pncad::document::VarName::from_static(name),
+            value: pncad::document::FreeVar::continuous(pncad::document::Dimension::Length, value),
+        };
+        let mut pane = Driven::with(vec![declare("beam", 0.004), declare("post", 0.006)]);
+        let beam = pane
+            .app
+            .session
+            .committed_doc()
+            .var_named("beam")
+            .expect("beam is declared");
+        pane.perform(SessionOp::Select(Selection::Variable(beam)));
+        let steps = pane.app.session.history().len();
+        let draft = pane
+            .app
+            .drafts
+            .rename_draft
+            .as_mut()
+            .expect("the selected variable's row draws its rename field");
+        assert_eq!(draft.text, "beam", "the field holds the variable's name");
+        draft.text = "girder".to_owned();
+        pane.click(crate::pane::properties::RENAME_COMMIT);
+        pane.quiet();
+        let girder = pncad::document::VarName::from_static("girder");
+        assert_eq!(
+            pane.app.session.committed_doc().var_name(beam),
+            Some(&girder),
+            "the rename landed"
+        );
+        assert_eq!(pane.app.session.history().len(), steps + 1, "one step");
+
+        let taken = SessionOp::RenameVar {
+            var: beam,
+            name: Some(pncad::document::VarName::from_static("post")),
+        };
+        let refused = crate::session::DocSession::inline(
+            pane.app.session.committed_doc().clone(),
+            pncad::tolerance::witness(),
+        )
+        .perform(taken)
+        .refusal
+        .expect("the edit door refuses a taken name");
+        pane.app
+            .drafts
+            .rename_draft
+            .as_mut()
+            .expect("the field stays drawn")
+            .text = "post".to_owned();
+        pane.click(crate::pane::properties::RENAME_COMMIT);
+        assert_eq!(
+            pane.app.session.committed_doc().var_name(beam),
+            Some(&girder),
+            "a taken name renames nothing"
+        );
+        let said = pane.app.status.as_ref().map(|m| m.text().to_owned());
+        assert!(
+            said.as_deref()
+                .is_some_and(|said| said.contains(&crate::shown(&refused))),
+            "the door's refusal {:?} is on the status line: {said:?}",
+            crate::shown(&refused)
+        );
+        pane.quiet();
+        assert_eq!(
+            pane.app
+                .drafts
+                .rename_draft
+                .as_ref()
+                .map(|draft| draft.text.as_str()),
+            Some("post"),
+            "the typed text stays to amend"
         );
     }
 
@@ -12132,7 +12216,7 @@ mod properties_pane_tests {
                 tol,
             )
             .expect("saves");
-            let reopened = crate::docio::open(&path, tol).expect("reopens");
+            let reopened = crate::docio::open(&path, tol).expect("reopens").0;
             assert!(*reopened.doc() == after, "a save reopens as written");
         }
 
@@ -15344,10 +15428,11 @@ mod properties_pane_tests {
         /// How many members the placement's family evaluates to.
         fn members(driven: &Driven, row: RecipeNodeId) -> usize {
             let eval = driven.app.session.evaluation().expect("landed");
-            match &eval.value(row).expect("the family evaluated").payload {
-                pncad::prelude::ValuePayload::Instances(members) => members.len(),
-                other => panic!("a family evaluates to its members: {other:?}"),
-            }
+            eval.result(row)
+                .and_then(|result| result.members())
+                .expect("a family evaluates to its members")
+                .members
+                .len()
         }
 
         /// **The index's count is one row, reached with nothing selected

@@ -346,10 +346,10 @@ fn a_familys_value_carries_its_members_records() {
         5.0e-3,
     );
     let (ev, session) = one_leaf(&doc, None, None, &table(), tol);
-    let Some(NodeResult::Ok(family)) = ev.result(row) else {
+    let Some(NodeResult::Members(family)) = ev.result(row) else {
         panic!("the row builds");
     };
-    let members = family.members.as_ref().expect("the row is a family");
+    let members = &family.members;
     let mut of_members = SymCounts::default();
     let mut identities = 0;
     for (_, member) in &members.members {
@@ -607,10 +607,10 @@ fn a_family_whose_members_register_carries_their_identities() {
     let tol = Tol::witness();
     let (doc, family) = family_of_cylinders(tol);
     let (ev, session) = one_leaf(&doc, None, None, &table(), tol);
-    let Some(NodeResult::Ok(value)) = ev.result(family) else {
+    let Some(NodeResult::Members(value)) = ev.result(family) else {
         panic!("the family builds: {:?}", ev.result(family).map(|_| ()));
     };
-    let members = value.members.as_ref().expect("the extrude is a family");
+    let members = &value.members;
     let of_members: usize = members
         .members
         .iter()
@@ -641,10 +641,10 @@ fn a_reader_of_a_member_reads_that_members_record_and_a_reader_of_the_family_all
     let (doc, one) = crate::fixture::member(doc, family, 1);
     let (doc, all) = crate::fixture::union_of_families(doc, &[family]);
     let (ev, _) = one_leaf(&doc, None, None, &table(), tol);
-    let Some(NodeResult::Ok(value)) = ev.result(family) else {
+    let Some(NodeResult::Members(value)) = ev.result(family) else {
         panic!("the family builds");
     };
-    let members = value.members.as_ref().expect("the extrude is a family");
+    let members = &value.members;
     let of: Vec<usize> = members
         .members
         .iter()
@@ -784,8 +784,9 @@ fn a_family_with_a_member_taken_from_an_earlier_leaf_carries_that_members_record
     let served = over(&half, Some(&parent), &shared);
     let fresh = over(&half, None, &table());
     let members = |ev: &Evaluation<Sym<Interval>>| {
-        ev.value(row)
-            .and_then(|v| v.members.clone())
+        ev.result(row)
+            .and_then(NodeResult::members)
+            .cloned()
             .expect("the row is a family")
     };
     let taken: Vec<bool> = members(&served)
@@ -799,7 +800,9 @@ fn a_family_with_a_member_taken_from_an_earlier_leaf_carries_that_members_record
         "some members are taken and some rebuilt: {taken:?}"
     );
     let record = |ev: &Evaluation<Sym<Interval>>| {
-        let v = ev.value(row).expect("the row built");
+        let Some(NodeResult::Members(v)) = ev.result(row) else {
+            panic!("the row built: {:?}", ev.result(row).map(|_| ()))
+        };
         (v.sym.counts(), v.sym.registrations(), v.sym.read())
     };
     assert!(record(&fresh).0.decisions() > 0, "the family decided");
