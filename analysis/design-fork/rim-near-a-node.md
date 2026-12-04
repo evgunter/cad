@@ -40,3 +40,20 @@ Both designers had the same problem statement, the brief above, dispatched at 22
   - On the premise: a circle and a line, one width read on either side of ε, `HigherOrder` mislabelled, and 8191 and 8208 not bearing on it.
   - On an off-question defect: the per-vertex tie over-reads a lune's width by 4, so at `d` = 1e-4 a union with an in-band lune builds.
 - **Disagreement:** where the refusal sits. A puts it at the gate, per result, typed. B puts it at the construction's crossing reading, per pose, and keeps the gate's refusal a fault.
+
+## Round 1 (dispatched 23:22Z, both in by 23:24Z)
+
+Each designer was shown the other's first report. Each was asked whether a refusal is owed per pose or per result, whether the other's objections are met, and whether there is a final state both accept.
+
+- **B** (`d39474ee2d`) moved to A's gate answer (G), with the fix for the tie's 4× over-read made part of it. That widens the refusal range to `√(2Kε)`.
+  - Per result, not per pose. `[coincidence.booleans]` states the result's obligation, and for ∩ and A ∖ B the run's height decides no act.
+  - Both of A's objections to R stand. R would be a second reading of the lune's width: `[one-way.readings]` allows one, and tier 3 must read the width at rest anyway, since an imported body can hold the lune.
+  - Keys of a discarded body: minor, because the recourse is on the operands.
+- **A** (`f0ebb2cadd`) moved to B's R: the run is read at the construction's crossing reading, a gate finding on a door's result is a fault, and B's `[tolerance]` change is adopted. A withdraws its own change 1 for door results.
+  - It still holds per result. R can refuse per result at the reading, since the door knows which cells its operation keeps.
+  - It concedes B's four objections to G: in-band pair, discarded keys, the 1·√escalate body passing, and an uncertified structural act.
+  - Correction to its round 0: `DeclarationRead::Moot` means that no declaration settles the question. It is not "moot for an operation".
+- **What moved:** both positions, in opposite directions. They crossed and did not meet, so a round 2 is owed.
+  - Now agreed: refuse per result, the `HigherOrder` split, and the 4× fix.
+  - Open: whether the width is read at construction (R) or only at rest (G, with tier 3 fixed). Underneath that: B's `[one-way.readings]` "one reading of one fact" against A's "the door makes the structural act without reading it".
+- **Identity:** every designer commit carries a `Co-Authored-By` trailer naming the model (A: `276489ab27`; B: all three). They are not scrubbed, because history is never rewritten. Under this sitting's all-Opus deviation both designers are the same model, so the trailers break no blinding that matters. The branches are never merged.
