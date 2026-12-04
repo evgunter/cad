@@ -6934,6 +6934,7 @@ impl core::fmt::Debug for DocSession {
             landed_layout: _,
             inserts: _,
             resolver,
+            store,
             notation,
             offers: _,
             priced: _,
@@ -6956,6 +6957,7 @@ impl core::fmt::Debug for DocSession {
                 "resolver",
                 &resolver.as_ref().map(|_| format_args!("<DirResolver>")),
             )
+            .field("store", store)
             .field("derived", derived)
             .field("notation", notation)
             .finish_non_exhaustive()

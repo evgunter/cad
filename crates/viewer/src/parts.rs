@@ -251,6 +251,24 @@ impl StoreRead {
     }
 }
 
+#[cfg(test)]
+impl StoreRead {
+    /// A read of `dir` whose scan answered `documents`, with no heads:
+    /// a listing to draw, without a folder on disk.
+    pub(crate) fn scanned(
+        dir: Option<PathBuf>,
+        documents: Result<BTreeMap<DocumentId, PathBuf>, Refusal>,
+    ) -> Self {
+        Self {
+            dir,
+            read: documents.map(|documents| Folder {
+                documents,
+                heads: BTreeMap::new(),
+            }),
+        }
+    }
+}
+
 /// The ids of the parts `doc` instantiates, once each.
 fn referenced(doc: &ProfileDoc) -> Vec<DocumentId> {
     let ids: BTreeSet<DocumentId> = doc
