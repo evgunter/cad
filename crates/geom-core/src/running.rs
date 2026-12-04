@@ -1522,4 +1522,17 @@ mod tests {
         let got = summed_bound([at(0.0, 1.0), at(0.0, -1.0)]);
         assert!(got >= 1.0, "a sum of bounds 1 and −1 reads {got}");
     }
+
+    /// The bound of a coordinate at infinity out of homogeneous form is
+    /// NaN (`|h/w|·e_w = ∞·0`), not infinite: the `±∞` rungs of
+    /// `the_finiteness_ladder_decides_check_1s_verdict` are where a cut
+    /// used to drop it.
+    #[test]
+    fn review_probe_an_infinite_coordinate_dehomogenizes_to_a_nan_bound() {
+        let h = [Rounded::exact(f64::NEG_INFINITY), Rounded::exact(2.0), Rounded::exact(1.0)];
+        let p = dehomogenized(h, "review_probe").unwrap();
+        assert!(p[0].value == f64::NEG_INFINITY && p[0].error.is_nan(), "{:?}", p[0]);
+        assert!(p[1].error.is_finite(), "{:?}", p[1]);
+        assert!(f64::max(0.0, p[0].error) == 0.0, "f64::max drops it");
+    }
 }
