@@ -87,3 +87,8 @@ Questions exercised: Q1, Q2, Q3, Q5, Q6, Q7. Q4: grep over `corner_of`'s callers
 - **S4 (`:10336`), unsure:** `lens_leaves` takes 8 arguments under `too_many_arguments`. It packs `lines: [EdgeKey; 2]`, whose two entries are equal in two of its three callers, and `ends` as parallel arrays. A small struct per end, like `LensEnd`, would read better.
 - **S5 (`mod lens_reading_rows`), likely (Q3):** every soundness row calls `lens_parts` or `lens_runs` directly. The choices made in `lens_leaves` (the arm, the vertex check, the tie lookup, the order sign) are reachable only through the body row, which is valid and can red only on completeness. This is the same class as 8142's P2 `an-e7-guard-whose-negatives-tier-3-refuses-first-is-pinned-by-no-body`. Sweep `tied_apart`'s arm selection for the same gap.
 - **S6 (`:9290`), unsure (Q7):** `chord_on` runs before `corner_reach` on every plane line corner, not behind `Corner::lens`. The lens is then detected twice by different tests (`corner_of`'s `at.contains` on a cylinder, `chord_on`'s far-end geometry on a plane).
+
+## Addendum: the head moved to `a72eb41e1` (main merged)
+- `git diff 774bcff4b a72eb41e1 -- crates/topo/src/injective.rs` is empty.
+- Every other changed file equals main's `fef1dd75` version. The exception is `.config/nextest.toml`, whose only difference from main is this PR's own slow-set comment.
+- Run 47310595387 on `a72eb41e1`: kernel's only red is the cone-legs row at all three ε. App, corrupt-input, lint and the meter are green. Claim 9 HOLDS on the new head too.
