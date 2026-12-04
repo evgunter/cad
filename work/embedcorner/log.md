@@ -1394,3 +1394,113 @@ The lane's reason is that a plane tangent to a hole and the hole's cylinder meet
   - single reviews run on Opus 5.5;
   - dual reviews are two Opus 5.5. Such a unit cannot be a second-reviewer row, since the protocol's first reviewer is Fable, so it enters no row and its log entry says why;
   - the new rule "any other single review waits for Ev" when Fable is exhausted is already answered by Ev's instruction.
+
+## 2026-12-04 18:45Z — check-in 106; a hold on 8191's question
+
+- The 8191 lane's transcript shows that with 8195 merged in, the carrier outcome (i) clears 22 Budget and 14 vertex refusals that 8195 alone leaves. The designers' claim "(i) certifies nothing (ii) does not" was never measured on those pairs. I added a "hold before answering" note to the top of PR 8191's body, and asked the lane to measure four arms (8195 alone, +(i), +(ii), both) and to say whether the Budget refusals are `tied_parted` territory at all.
+- **Class (again):** a recommendation rests on a claim checked against a narrower population than the one it quantifies over. That is the census-of-a-proxy shape a third time today. A design PR's "X certifies nothing Y does not" should name the census it was measured on.
+- Check-in 107 is at 19:10Z.
+
+## 2026-12-04 19:05Z — 8191 phase-1 report; the PR body restored
+
+- **The phase-1 report is in.** Frozen head 1d32611911. CI is red only on cone-legs. The census door moves 12 refused to Embedded, both witnesses, with Crosses byte-identical. The mutant table is complete, with all 21 guard pairs red. The tour walk is identical. Two rows are filed: the join (P2) and the retirement (P1). The tier is dual Opus, not dispatched. The lane's finding (notied: 82 asks lost) is the one already put to Ev.
+- **Slip, fixed:** the lane's body rewrite replaced the PR's `[ev]` title and question, including the designers' verbatim round-3 sections. I restored them above a `---`, with the lane's body in full below it, and told the lane to edit only below the separator. **Class:** a lane that owns a PR body does not know it has become Ev's channel. When an orchestrator turns a lane's PR into an `[ev]` PR, it tells the lane at once.
+- The four-arm 8195 measurement is still owed. I re-sent the request: the report did not answer it, and may have crossed with it.
+
+## 2026-12-04 19:16Z — confirm-reads-sides: the ruling re-sent
+
+- PR 8222 is open, at head 04de3fe9c6. There are 15 moves, all one class: refusal to refusal, `LineWedges{Overlap}` pre-empted by `ResultInvalid{CoincidentWedgesOverlap}`. They are 12 topo, 1 sweep and 2 editor-core.
+- The lane was still waiting on a ruling I gave at 18:08Z, so that message was lost in transit (the class logged earlier). I re-sent ruling (a), re-pin with the 18:08Z conditions, which covers the editor-core rows under "public error moves". I also re-sent the retarget to main after 8189's merge.
+- **Mutant survivors M6–M9:** the meeting and ends of a curved run are unread. No gate row reaches a run whose points read different wedges. The lane disclosed this in the PR only, so I asked it to file a P3 issue (a guard that cannot go red).
+
+## 2026-12-04 19:42Z — 8195's four arms: (i) certifies 26 that (ii) does not; round 4
+
+- **The lane's measurement** (b16ffe795f). On PR 8195's four tests, 120 asks per arm, Embedded counts are: alone 77, +(i) 112, +(ii) 89, both 112. So (i) certifies 26 asks that (ii) misses, and (ii) certifies none that (i) misses. The 26 are tied_parted territory: a tied vertex whose wall side is an *open* arc, `Curve(past=v)` from 8195's alone conic reading. (ii)'s curve side reads only a closed edge's join, so they walk to Budget{Depth 40}.
+- **So neither reading, as built, covers the other.** (i) misses the 82 notied asks (plane tangent to a hole), and (ii) misses these 26. The round-3 recommendation rested on "(i) certifies nothing (ii) does not", which was measured on the census door only, not on 8195's tests. That is the third proxy-census miss today.
+- The lane also found that its merge of (i) into the measure branch had dropped two hunks of 84b7973b. Restored at b16ffe795f. Its earlier numbers ran with `nojoin`, so they are unaffected.
+- **Done:**
+  - The crease designers A and B are unarchived and sent round 4 with the table. Questions: is the diagnosis right; does one reading cover both populations (e.g. (ii) with an open-arc tied side); if not, which division of territory, and is it semantic; and what do they now recommend.
+  - The hold note on PR 8191 now carries the table and says the recommendation is out of date.
+- **Trailer slip:** 8d8ced2a9a's `Claude-Session` names the lane's session instead of this one. It is pushed, so under merge-only it stays.
+
+## 2026-12-04 19:44Z — round 4: B in; fifth arm dispatched
+
+- **Designer B** (4f88d7b70) confirms the diagnosis for the 22 depth-40 asks: `tied_curve` rejects an open edge. B recounted 77/112/89/112. B's argument is that (ii)'s cone criterion contains everything (i) certifies (sure), so one reading is possible: (ii) extended to an open-arc tied side under 8195's gate (unsure until measured). If asks remain, (i) stays only as a named interim second outcome with an issue to remove it. Recommendation: one reading, (ii) extended, likely. A is still out.
+- **Fifth arm dispatched to the 8191 lane**, measure branch only, to run in parallel with A's answer. (e) = (ii) + the open-arc extension, without (i). It runs on 8195's tests with a per-ask diff of the 26, on the census door's 82 notied asks, on Crosses (byte-identical), and on the near-miss rows. The lane also traces arm (c)'s 4 extra Vertex refusals. This is a measurement, not a choice. Neither designer sees the lane's brief, which names only the extension.
+
+## 2026-12-04 19:52Z — round 4 agreed; 8191's question replaced
+
+- **Designer A** (a3d9806811) agrees with B: one reading, (ii), with `tied_side` extended to `Zero::Curve` past v and `Zero::Through` at v. (i) is dropped, and A retracts its round-3 claim. Both rate it likely; both are unsure until arm (e) runs. The two specifications compose, and A adds `Through`. I sent the lane the union for arm (e).
+- **PR 8191** is retitled and the top of its body is replaced. The 19:50Z question carries the four-arm table and the proposal, and says honestly what is unproven: arm (e) is running, with its pass criteria and the fallback of keeping (i) as an interim only for what is left. Both round-4 For Ev sections follow verbatim, labelled A and B. The 18:22Z question and round 3 are kept below as superseded.
+- Round 4 is recorded at `analysis/design-fork/closed-curve-crease` (f71a4ae636). The designers are archived again.
+- **Fork-log row 8191:** this question supersedes the earlier adoption, so the row is revised once Ev answers.
+
+## 2026-12-04 20:10Z — confirm-reads-sides phase report; why my rulings never arrived
+
+- **Phase report** on PR 8222, frozen head 04de3fe9c6:
+  - Census 90/90 pass. TMPGATE 2897 Embedded / 97 Crosses / 177 Refused. TMPSIDES 0, so the new reading refused nothing in the set.
+  - Tour walk 82/85, identical to before.
+  - CI red only on the 15 moved rows and cone-legs.
+  - It still asks for the ruling on the 15 moves, and still has base `embedcorner/arc-overlap-tie`.
+- **Why:** the lane's transcript has no inbound user event between 19:14Z and 20:07Z. It worked in one continuous turn, so my 18:08Z and 19:16Z messages sat queued until the turn ended. They were never lost; they were undelivered. **Class:** a lane that never ends its turn cannot be steered. A ruling it needs mid-run reaches it only at turn end, and it re-asks in the meantime. Briefs should tell a lane to end its turn at each decision point it reports, rather than poll on through.
+- With the turn ended, the queued messages should now arrive: ruling (a), the retarget to main, and filing M6–M9. I am not re-sending, to avoid duplicates. Once it pushes the re-pin and retarget, I write the review brief and dispatch a single FULL Opus review.
+
+## 2026-12-04 20:33Z — arm (e) interim
+
+- **Arm (e)** (e02cc689d4), the designers' extension as specified, on 8195's tests: 97 Embedded, flipping 8 of the 26. The other 18 all fail the guard "the curve's edge is one of the tie's edges": tier 3's tie sits on the conic's *other* arc.
+- **Arm (e′)**, the lane's variant, accepts a tie edge on the curve's own conic. It gives 112 Embedded, the same as (i), and all 26 flip. It also clears arm (c)'s 4 vertex refusals, whose cause is the open arc that (ii) as built could not read.
+- **Near misses:** the 28 existing tied_parted and carrier rows are green under (ii), (e) and (e′). The extension and same-side guards have no rows yet; those are build work.
+- **Done:**
+  - PR 8191 has an interim block under "What is still unproven", with (e′) labelled as the lane's proposal.
+  - Told the lane that (e′) matches the guard's intent, the coincidence C names. When built, it owes a lookalike row (a different tangent conic must refuse) and one shared "same conic" spelling with `one_curve_overlap`.
+- **Still running:** the census for the 82 notied asks and Crosses identity, about 2 h. **Friction:** a census-door run on one side takes 1.5–3 h, beyond both bars. It is the instrument every vertex-reading question here waits on. It is logged before; this is now about six runs today.
+
+## 2026-12-04 21:21Z — confirm-reads-sides frozen; review dispatched
+
+- **PR 8222 is frozen at 431c115bf6**, with gate ok green on all jobs.
+  - Ruling (a) is applied to 21 rows: the 15, plus 6 `union_flush` rows that moved once main was merged.
+  - `LineWedges` is pinned live where no record exists.
+  - The finding names both edges. It loses `from`/`to`, and its witness is now the span's middle.
+  - Public error moves are listed: editor-core, and the pncad-py tag `line_wedges` → `result_invalid`.
+  - The M6–M9 survivors are filed at `work/censusread/no-gate-row-tells-a-curved-runs-meeting-from-its-ends.md` (P3).
+  - One test drifted past the 1 s bar on main and went to the slow set (local A/B 4.85 s vs 4.80 s).
+- **Review dispatched: single FULL review, Opus 5.5** (session_013QoYWUnJp2nqYid79ME3QJ), on `briefs/review-confirm-reads-sides.md` (33cbd77d99) plus four additions: the 6 extra rows' helper, the lost `from`/`to`, the filed issue, and the slow-set attribution. **Tier reason:** the change tightens the gate, and a wrong reading refuses valid bodies or passes wrong-side ones. Fable is out per Ev, so no second-reviewer row.
+
+## 2026-12-04 21:40Z — 8222 review: FIX; ruling (a) reversed to (b)
+
+- **The review** (e7be24cce2) found 0 MAJOR, 3 MINOR, 6 NOTE and 8 style. The source change holds: it adds refusals only, uses one wedge test, and `Unread` is sound.
+- **I reversed ruling (a) to (b)**, because (a) as built breaks `[failure.taxonomy]`. Under (a), the Boolean's own `LineWedges` refusal (`Refusal::Limit`, "not built", with its span) became `ResultInvalid` (`Aborts`, "a defect in what the door built") for 21 bodies the door knows it cannot yet re-pair. So the Boolean's check now runs before the result's finish, and the gate becomes the backstop. The 21 re-pins revert. The helper `refuses_the_overlap` is deleted: it passed either way, and its `LineWedges` arm was dead on all 57 calls (MINOR 2, demonstrated with M1). **My error:** I ruled (a) at 18:08Z on the moves' *tag*, without reading the class the tag carries.
+- **Also owed by the lane:**
+  - the PR's "Tier3Prime impossible" scoped to recorded line overlaps, with the `Bar::of_gate` unrecorded-pair finding added as evidence on `tier-3-hands-a-coincident-tie-to-the-gate`;
+  - the ellipse candidate on the M6–M9 issue;
+  - TMPSIDES restated honestly (taken pre-merge, on a set chosen for another gate, counting findings rather than reads);
+  - the work/green 1.1 s row closed with its fix cited;
+  - the extra sweep hits added to the censusread row;
+  - doc fixes S1, S2 and S6;
+  - S3 (`Sides` beside `Reading`) folded, or filed at P4.
+- **Class (again): a re-pin that accepts either answer.** That is the fourth face of "a test that cannot go red" this sitting. A re-pin ruling should require that each re-pinned row reds under the mutant that removes the new behaviour.
+- **Next:** a delta check by the same reviewer (session_013QoYWUnJp2nqYid79ME3QJ) on the fix head.
+
+## 2026-12-04 22:45Z — 8222 fix pass in; delta check dispatched
+
+- **Frozen at 94eaac68df**: fix commit c858ae16f5, plus a merge of main. CI is green.
+  - (b) is applied in a **narrow form**, which I accept provisionally: only a decided *overlap* from the line read refuses before finish. Undecided reads wait as before, because the whole read first would turn a lamina, a tier-3 defect, into `LineWedges{Unread}`.
+  - The 21 re-pins are reverted byte-identically and the helper is deleted. Nothing moves publicly.
+  - Mutants: M1 reds exactly the 4 gate rows, M10 all 21 Boolean rows, and M11 the lamina row.
+  - The rest of the review is taken. S3 folded `Sides` into `Reading::Sides`.
+- The delta check is sent to the reviewer (session_013QoYWUnJp2nqYid79ME3QJ) with six claims, including the narrow split's semantics and whether S3's fold is a new conflation.
+
+## 2026-12-04 22:58Z — PR 8222 merged
+
+- **PR 8222 (confirm-reads-sides) merged** at 241a8aecdc, head a5a993b321.
+  - The delta check came back LAND: 0 MAJOR, 0 MINOR, 3 NOTEs. NOTEs A and C were text fixes, taken. The last commit changed one message string and its doc, and I merged it over a running CI.
+  - The narrow (b) is confirmed: the line read and finish see the same body, and the lamina keeps its tier-3 answer.
+  - The lane and the reviewer are archived.
+- **`tier-3-hands-a-coincident-tie-to-the-gate` is re-parked on PR 7481 alone.** The edge–edge confirm it waited on has landed. The censusread row stays open for the point, edge–face, crossing and vertex lanes; a coincidence needs none of them.
+- **The track now:**
+  - 8191 waits on Ev, with the arm-(e′) census still running;
+  - 8195 is held on 8191;
+  - 8188 waits on Ev to merge;
+  - 7481 is unowned (asked of Ev).
+
+  The gate item is parked on 7481, and no other P0/P1 row is dispatchable.

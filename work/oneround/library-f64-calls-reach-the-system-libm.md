@@ -2,10 +2,11 @@
 id: library-f64-calls-reach-the-system-libm
 kind: issue
 title: Kernel library code calls the system libm on concrete f64 (hypot, powf, cbrt, exp, ln, and std trig that bypasses Real), against D9
-status: open
+status: dispatched
 opened: 2026-12-01
 priority: P1
 cost: H
+branch: oneround/system-libm
 ---
 
 
@@ -90,6 +91,8 @@ local box: running the test binary against the hosted image's glibc
 executed, which the lane's session did not permit; the hosted run of
 the fixing PR is the evidence instead.
 
+**Spec, 2026-12-04 19:56Z (before dispatch).** Letter M: about a hundred one-line respellings onto one home, hard only in what moves (pins, a knife-edge verdict, timings) and in a guard that cannot pass vacuously. **Tier: single FULL review, on Fable 5.2**: the respelling can be read and believed, but "nothing wrong moved" and "the guard sees every site" take more than reading. Brief: `~/.local/share/cad-work/oneround-forks/libm/impl-brief.md`. Branch `oneround/system-libm` off main.
+
 ## Re-taken on `6cd202bdd` (2026-12-04), by the compiler
 
 **The site table above is mostly test code.** clippy's
@@ -107,16 +110,17 @@ merge base, by crate (test-support fixture modules apart):
 | `topo` | 2 | `atan2`, `sin_cos` |
 | `sweep` | 0 | |
 | `step-import` | 5 | `hypot` 2, `atan`, `sin`, `sin_cos` |
-| `editor-core` | 17 | `atan2` 7, `sin` 3, `cos` 3, `log2` 2, `exp2`, `hypot` |
+| `editor-core` | 16 | `atan2` 6, `sin` 3, `cos` 3, `log2` 2, `exp2`, `hypot` |
 | `mesh` | 20 | `sin` 7, `cos` 6, `ln` 2, `log2` 2, `acos`, `powf`, `sin_cos` |
 | `profile`, `quantity`, `test-utils` | 1, 2, 4 | `atan2`; `log10`; `powf`, `log10` |
-| `viewer` (`app`) | 18 | `sin_cos` 3, `tan` 6, `atan`, `sin`, `cos`, `exp`, `log10`, `hypot`, `acos`, `f32::powf` 2 |
+| `viewer` (`app`) | 18 | `tan` 5, `sin_cos` 3, `sin` 2, `atan`, `cos`, `exp`, `log10`, `hypot`, `acos`, `f32::powf` 2 |
 
 The `exp`/`ln` sites the sort found in topo's section-cert searches,
 and most of geom-brep's `hypot`/`powf`, are `#[cfg(test)]`. Fixture
 modules compiled into a library under `test-support`: 72 sites in
 `sweep/src/test_support{,/keyed,/lens}.rs` and
-`topo/src/test_support_{fixtures,meeting}.rs` (GREEN's row has them).
+`topo/src/test_support_{fixtures,meeting}.rs` (GREEN's row has them),
+and one in `editor-core/src/test_support.rs`.
 
 **The symbol table, re-taken** (`nm -u` on the non-test, no-feature
 dev rlibs): `geom` `atan2`; `geom_brep` `atan2 cbrt cos hypot log2 pow

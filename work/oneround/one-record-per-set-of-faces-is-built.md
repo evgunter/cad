@@ -6,13 +6,14 @@ status: parked
 opened: 2026-12-04
 priority: P1
 cost: H
-blocked_on: [a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys, the-one-record-rule-leaves-its-mechanics-at-seven-sites-unsaid]
+blocked_on: [a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys]
+refs: [8220, the-one-record-rule-leaves-its-mechanics-at-seven-sites-unsaid]
 ---
 
 
 The unit that builds PR 7926's rule, approved by Ev on 2026-12-02 ("this seems good! it seems plausible that the rule will change again, since it's already gone through a few iterations, but this change makes sense"). Its PR goes against the PR's own branch, `oneround/ev-one-record-per-set`, which stays open until this code joins it.
 
-**Waits on** `a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys` (its types are this unit's inputs: the use checked by keys, the record lineage, a token that retires several records; the two units rewrite the same eight files and are not built concurrently) and on `the-one-record-rule-leaves-its-mechanics-at-seven-sites-unsaid` (weighed first).
+**Waits on** `a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys` (its types are this unit's inputs: the use checked by keys, the record lineage, a token that retires several records; the two units rewrite the same eight files and are not built concurrently) and it is built with the act at the Boolean's door (Ev, PR 8220, 2026-12-04; the mechanics settled without a ruling are listed on `the-one-record-rule-leaves-its-mechanics-at-seven-sites-unsaid`, whose one case still with Ev is import's and does not gate this unit).
 
 **What it builds** (scoped 2026-12-04, read not run, on `oneround/ev-sector-bound`):
 

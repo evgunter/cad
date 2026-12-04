@@ -33,7 +33,7 @@ caller can hand them a sentence of its own, and these do:
   (`"name the variable"`, `"pick a dimension first"`): already drawn in
   plain view and on the hover from one evaluation, but as `(String,
   Tone)` rather than as a typed fault.
-- `crates/viewer/src/matetool.rs`'s refusals:
+- `crates/viewer/src/placement.rs`'s refusals:
   `work/doors/the-mate-tool-says-an-empty-seat-in-words-of-its-own.md`.
 
 ## Owed

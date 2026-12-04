@@ -72,3 +72,19 @@ the belly's `hypot` in geom-core):
 
 Both seeds have `b` within 7e-4 of 3π/2 (4.71304, 4.71307), and a depth
 far outside the band.
+
+## A third seed, an undercount (ONEHOME, 2026-12-04)
+
+PR 7609's kernel job (head `7ad4bb8fe4`, 2026-12-01, default ε) drew a third case at the case's own ε 1e-12. It is not a `Miss` but a short count: two roots certified where the oracle has four.
+
+```
+1 wrong answers (reproduce with CAD_FUZZ_SEED=0x2f0dae5d6bae9e19 CAD_FUZZ_EFFORT=1):
+ε 1e-12, depth -8.566984563088813e-4, g 3.9094239255328156, b 1.5703877127042927: 2 certified, 4 true
+```
+
+It reproduces locally, identically with and without PR 7609's change (`Real::square_frame` answering `None`), so it is main's.
+
+    CAD_FUZZ_SEED=0x2f0dae5d6bae9e19 CAD_FUZZ_EFFORT=1 cargo nextest run -p geom-brep --lib \
+      -E 'test(=curve_face::conic_quadric::in_band_sweep::a_circle_of_radius_1500_places_its_roots_within_the_zero_band)'
+
+Here `b` is within 4e-4 of π/2 (1.57039), not 3π/2, and the depth is again far outside the band. A certified count that omits two true roots is a wrong answer, the same as a certified `Miss`, so this draw adds to the case for raising the row to P0.
