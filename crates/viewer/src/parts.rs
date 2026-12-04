@@ -18,20 +18,21 @@
 //!
 //! Reading a folder costs a scan of every `.pncad` header, and a head
 //! costs a full load of its file, so the session reads its folder ONCE
-//! at a time and holds the answer as a value ([`StoreRead`]): at open,
-//! after its own saves, and at `SessionOp::Reevaluate`, which is the
-//! door a folder that changed under the session is re-read through.
-//! Everything that asks the folder a question between those moments
-//! reads that one value: the chooser lists from it ([`PartCensus`]),
-//! and a reference's standing is read off it ([`StoreRead::standing`]),
-//! which is what the accept of a newer version is offered from.
+//! at a time and holds the answer as a value ([`StoreRead`]). Every
+//! question the session asks the folder between two reads is answered
+//! by that one value: the chooser lists from it ([`PartCensus`]), a
+//! reference's standing is read off it ([`StoreRead::standing`]), a new
+//! instance pins the head it holds, and an accept moves onto that head.
 //!
-//! What a stale entry does when picked follows from the pin being
-//! minted at the COMMIT, from the store's current content, never from
-//! anything this value remembers: an entry whose file is gone refuses
-//! (the store has no such id), and an entry whose file merely CHANGED
-//! succeeds — against the new content, which is the version the author
-//! is looking at and the one A4 says a fresh reference should carry.
+//! The read is taken at open, after the session's own saves, when the
+//! Add part chooser opens, and at `SessionOp::ReadFolder` and
+//! `SessionOp::Reevaluate`. One more reader sits outside it: the
+//! evaluation resolves a reference against the folder as it is when it
+//! runs, which for a reference the memo cannot serve is later than the
+//! read. So a landing whose instance fails in a way the read
+//! contradicts ([`StoreRead::contradicted_by`]), or that references a
+//! part the read never looked at, is evidence the read is stale, and the
+//! session takes it again then.
 //!
 //! Module kind: **vocabulary** (`crates/viewer/README.md`, Module
 //! boundaries). It names no driver type and no `app`-only crate: what
@@ -42,9 +43,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use pncad::document::{ContentPin, DocRef, DocumentId, Node, ProfileDoc};
+use pncad::document::{ContentPin, DocRef, DocumentId, Node, ProfileDoc, ResolveFault};
 use pncad::geom_core::Tol;
-use pncad::workspace::Workspace;
 
 use crate::docio::DirResolver;
 use crate::frame::Tone;
@@ -125,30 +125,31 @@ fn catalogue(documents: &BTreeMap<DocumentId, PathBuf>, open: DocumentId) -> Vec
 }
 
 /// **A reference's standing**, read off the session's [`StoreRead`]:
-/// whether the version it pins is its part's head.
+/// whether the version it pins is the head its part's file held when
+/// the folder was last read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Standing {
     /// The reference pins the head.
     Current,
-    /// The part's file holds another version than the one pinned: the
+    /// The part's file held another version than the one pinned: the
     /// reference is offered the accept of it.
     Behind,
 }
 
 impl Standing {
-    /// **What an instance row says of its standing**: that its part
-    /// has a newer version, where it is behind, and nothing where it
-    /// is current.
+    /// **What an instance row says of its standing**: that its part's
+    /// file holds another version, where it is behind, and nothing where
+    /// it is current.
     #[must_use]
     pub fn badge(self) -> Option<&'static str> {
         match self {
             Self::Current => None,
-            Self::Behind => Some(Self::NEWER_VERSION),
+            Self::Behind => Some(Self::ANOTHER_VERSION),
         }
     }
 
     /// The badge of a reference that is behind.
-    pub const NEWER_VERSION: &str = "newer version saved";
+    pub const ANOTHER_VERSION: &str = "its file holds another version";
 }
 
 /// **One read of the session's folder** ([the module docs](self) say
@@ -170,8 +171,9 @@ pub struct StoreRead {
 struct Folder {
     /// Every document in the folder, by id.
     documents: BTreeMap<DocumentId, PathBuf>,
-    /// The head pin of each referenced document that loaded.
-    heads: BTreeMap<DocumentId, ContentPin>,
+    /// Each referenced document the read looked at: its head pin, or
+    /// `None` where its file is missing or did not load.
+    heads: BTreeMap<DocumentId, Option<ContentPin>>,
 }
 
 impl StoreRead {
@@ -185,12 +187,18 @@ impl StoreRead {
         }
     }
 
-    /// **Read `resolver`'s folder for `doc`**: its scan, then the head
-    /// of each part `doc` references and, through each head, of each
-    /// part that one references in turn. With no resolver, the
+    /// **Read `resolver`'s folder for `doc`**, and for the part `also`
+    /// where one is about to be referenced: the scan, then the head of
+    /// each part `doc` references and, through each head, of each part
+    /// that one references in turn. With no resolver, the
     /// [`Self::unbacked`] read.
     #[must_use]
-    pub fn taken(resolver: Option<&DirResolver>, doc: &ProfileDoc, tol: Tol) -> Self {
+    pub fn taken(
+        resolver: Option<&DirResolver>,
+        doc: &ProfileDoc,
+        also: Option<DocumentId>,
+        tol: Tol,
+    ) -> Self {
         let Some(resolver) = resolver else {
             return Self::unbacked();
         };
@@ -203,14 +211,16 @@ impl StoreRead {
                 // loaded as one, even where a part refers back to it.
                 let mut seen = BTreeSet::from([doc.id()]);
                 let mut owed = referenced(doc);
+                owed.extend(also);
                 while let Some(id) = owed.pop() {
                     if !seen.insert(id) {
                         continue;
                     }
-                    if let Ok((part, pin)) = workspace.head(id, tol) {
-                        heads.insert(id, pin);
+                    let head = workspace.head(id, tol).ok().map(|(part, pin)| {
                         owed.extend(referenced(&part));
-                    }
+                        pin
+                    });
+                    heads.insert(id, head);
                 }
                 Folder {
                     documents: workspace.documents().clone(),
@@ -228,17 +238,53 @@ impl StoreRead {
         self.dir.as_deref()
     }
 
+    /// **The head this read holds for `id`**: `None` where it holds
+    /// none — a folder that did not scan, a part that did not load, or
+    /// one the read never looked at.
+    #[must_use]
+    pub fn head(&self, id: DocumentId) -> Option<ContentPin> {
+        self.read.as_ref().ok()?.heads.get(&id).copied().flatten()
+    }
+
     /// **`doc_ref`'s standing**: `None` where the read holds no head
-    /// for its part — a folder that did not scan, a part that did not
-    /// load, or one referenced since the read was taken.
+    /// for its part ([`Self::head`]).
     #[must_use]
     pub fn standing(&self, doc_ref: &DocRef) -> Option<Standing> {
-        let head = self.read.as_ref().ok()?.heads.get(&doc_ref.id)?;
-        Some(if *head == doc_ref.pin {
+        let head = self.head(doc_ref.id)?;
+        Some(if head == doc_ref.pin {
             Standing::Current
         } else {
             Standing::Behind
         })
+    }
+
+    /// **Whether the read looked at `id`**: false only for a part a
+    /// clean scan holds no answer for, which a reference made since the
+    /// read is. A read whose scan refused, or of no folder, has nothing
+    /// more to look at.
+    #[must_use]
+    pub fn looked_at(&self, id: DocumentId) -> bool {
+        match &self.read {
+            Ok(folder) => folder.heads.contains_key(&id),
+            Err(_) => true,
+        }
+    }
+
+    /// **Whether an instance of `doc_ref` failing to resolve with
+    /// `fault` contradicts this read**, which is then stale: a pin that
+    /// does not hold where the read calls the reference current or
+    /// holds no head for it, and a part that cannot be read where the
+    /// read holds its head. A tolerance seam says nothing of versions.
+    #[must_use]
+    pub fn contradicted_by(&self, doc_ref: &DocRef, fault: &ResolveFault) -> bool {
+        if self.read.is_err() {
+            return false;
+        }
+        match fault {
+            ResolveFault::PinMismatch => self.standing(doc_ref) != Some(Standing::Behind),
+            ResolveFault::Unresolved => self.head(doc_ref.id).is_some(),
+            ResolveFault::EpsilonSeam => false,
+        }
     }
 
     /// **The parts this read offers to `open`**, or why it offers none
@@ -248,6 +294,25 @@ impl StoreRead {
         self.read
             .as_ref()
             .map(|folder| catalogue(&folder.documents, open))
+    }
+
+    /// **A line's summary of this read**: the folder and how many
+    /// documents and heads it holds, or its refusal.
+    #[must_use]
+    pub fn summary(&self) -> String {
+        let dir = self
+            .dir
+            .as_deref()
+            .map_or_else(|| "no folder".to_owned(), |dir| dir.display().to_string());
+        match &self.read {
+            Ok(folder) => format!(
+                "{dir}: {} documents, {} of {} referenced heads read",
+                folder.documents.len(),
+                folder.heads.values().flatten().count(),
+                folder.heads.len()
+            ),
+            Err(refusal) => format!("{dir}: refused: {refusal}"),
+        }
     }
 }
 
@@ -283,9 +348,10 @@ fn referenced(doc: &ProfileDoc) -> Vec<DocumentId> {
 }
 
 /// **The `Add part…` listing of one read**, for one open document: the
-/// session's [`StoreRead`] and the entries it offers that document,
-/// as the session hands it out
-/// ([`crate::session::DocSession::part_census`]).
+/// session's [`StoreRead`] and the document it is offered to, as the
+/// session hands it out ([`crate::session::DocSession::part_census`]).
+/// The listing itself is the read's answer, asked of it when drawn
+/// ([`PartChooser::offered`]), so it is held nowhere twice.
 ///
 /// The session mints it so that this module names no driver;
 /// `crates/viewer/README.md`'s *What a vocabulary reads, it is handed*
@@ -294,19 +360,13 @@ fn referenced(doc: &ProfileDoc) -> Vec<DocumentId> {
 pub struct PartCensus {
     read: Arc<StoreRead>,
     open: DocumentId,
-    entries: Vec<PartEntry>,
 }
 
 impl PartCensus {
     /// The listing `read` offers the document `open`.
     #[must_use]
     pub fn of(read: Arc<StoreRead>, open: DocumentId) -> Self {
-        let entries = read.catalogue(open).unwrap_or_default();
-        Self {
-            read,
-            open,
-            entries,
-        }
+        Self { read, open }
     }
 
     /// Whether this is the listing of `read` for `open`: the same read,
@@ -324,9 +384,7 @@ impl PartCensus {
 /// transient-state rule, the mate tool's posture one size down).
 #[derive(Debug)]
 pub struct PartChooser {
-    /// The listing this chooser draws. Held as the value it arrived as
-    /// rather than unpacked, which would be a second copy of
-    /// [`PartCensus`] thirty lines from the first.
+    /// The listing this chooser draws.
     census: PartCensus,
 }
 
@@ -337,18 +395,12 @@ impl PartChooser {
         Self { census }
     }
 
-    /// **Follow the session's read**: re-take the listing when the
-    /// session holds another read, or another document, than the one it
-    /// was taken for. `census` is asked for only then, so a frame that
-    /// draws an unchanged chooser derives nothing.
-    pub fn follow(
-        &mut self,
-        read: &Arc<StoreRead>,
-        open: DocumentId,
-        census: impl FnOnce() -> PartCensus,
-    ) {
+    /// **Follow the session's read**: take the listing again when the
+    /// session holds another read, or another document, than the one
+    /// it was taken for.
+    pub fn follow(&mut self, read: &Arc<StoreRead>, open: DocumentId) {
         if !self.census.is_of(read, open) {
-            self.census = census();
+            self.census = PartCensus::of(Arc::clone(read), open);
         }
     }
 
@@ -360,13 +412,9 @@ impl PartChooser {
     }
 
     /// The read's answer: the parts on offer, or the refusal to show
-    /// instead of a list.
-    pub fn offered(&self) -> Result<&[PartEntry], &Refusal> {
-        self.census
-            .read
-            .read
-            .as_ref()
-            .map(|_| self.census.entries.as_slice())
+    /// instead of a list ([`StoreRead::catalogue`]).
+    pub fn offered(&self) -> Result<Vec<PartEntry>, &Refusal> {
+        self.census.read.catalogue(self.census.open)
     }
 
     /// **How loud the chooser's answer is drawn** — read off the scan,
@@ -397,13 +445,10 @@ impl PartChooser {
 /// name: how the feature tree names a part, where the document layer
 /// can only name it by its id.
 ///
-/// A snapshot of one scan, like [`StoreRead`], and for the same
-/// reason: the tree is drawn every frame and a scan reads every file's
-/// header. The session takes it when a run lands, with a scan of its
-/// own: a run served from the memo read nothing, so this is the
-/// directory as it stands at the landing, which a run that did resolve
-/// may have read a moment earlier. A file renamed or removed on disk is
-/// named as it was until the next landing.
+/// Read off the session's [`StoreRead`] when a run lands
+/// ([`PartFiles::read_off`]), so the tree names a part from the same
+/// read its standing comes from: a file renamed or removed on disk is
+/// named as it was until the folder is read again.
 ///
 /// It says which of three things it knows, and a surface names a part
 /// by that, never by its id ([`PartFiles::name`]): no scan yet, a scan
@@ -431,26 +476,21 @@ impl PartFiles {
     /// What a surface names a part the scan found no file for.
     pub const NO_FILE: &str = "no file for this part";
 
-    /// The file names one scan of `workspace` found.
+    /// The file names `read`'s scan found: none for a session with no
+    /// folder, which has scanned nothing, and [`Self::Refused`] where
+    /// the scan refused.
     #[must_use]
-    pub fn of(workspace: &Workspace) -> Self {
-        Self::Scanned(
-            workspace
-                .documents()
-                .iter()
-                .map(|(&id, path)| (id, file_name(path)))
-                .collect(),
-        )
-    }
-
-    /// One scan of `resolver`'s directory; with no directory, a scan
-    /// that found nothing.
-    #[must_use]
-    pub fn scanned(resolver: Option<&DirResolver>) -> Self {
-        match resolver.map(DirResolver::workspace) {
-            None => Self::Scanned(BTreeMap::new()),
-            Some(Ok(workspace)) => Self::of(&workspace),
-            Some(Err(_)) => Self::Refused,
+    pub fn read_off(read: &StoreRead) -> Self {
+        match (&read.dir, &read.read) {
+            (None, _) => Self::Scanned(BTreeMap::new()),
+            (Some(_), Ok(folder)) => Self::Scanned(
+                folder
+                    .documents
+                    .iter()
+                    .map(|(&id, path)| (id, file_name(path)))
+                    .collect(),
+            ),
+            (Some(_), Err(_)) => Self::Refused,
         }
     }
 
@@ -468,9 +508,10 @@ impl PartFiles {
 
 #[cfg(test)]
 mod tests {
-    use super::PartFiles;
+    use super::{PartFiles, StoreRead};
     use crate::docio::DirResolver;
-    use pncad::document::DocumentId;
+    use pncad::document::{Doc, DocumentId};
+    use pncad::geom_core::Tol;
 
     /// **What a part is named by says which of three things is known**:
     /// no scan yet, a scan that refused, or a scan with no file for the
@@ -480,13 +521,16 @@ mod tests {
         let id = DocumentId::derive("parts-three-states");
         let missing = std::env::temp_dir().join("parts-three-states-no-such-directory");
         assert!(!missing.exists(), "the fixture path names no directory");
-        let refused = PartFiles::scanned(Some(&DirResolver::new(missing)));
+        let tol = Tol::witness();
+        let doc = Doc::empty_derived("parts-three-states-open", tol);
+        let read = StoreRead::taken(Some(&DirResolver::new(missing)), &doc, None, tol);
+        let refused = PartFiles::read_off(&read);
         assert_eq!(
             refused,
             PartFiles::Refused,
             "a directory that cannot be read"
         );
-        let none = PartFiles::scanned(None);
+        let none = PartFiles::read_off(&StoreRead::unbacked());
         let named = [
             PartFiles::Unscanned.name(id),
             refused.name(id),

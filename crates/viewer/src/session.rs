@@ -472,10 +472,10 @@ pub struct DocSession {
     /// document can never silently resolve against the previous
     /// document's directory.
     resolver: Option<Arc<DirResolver>>,
-    /// **The session's one read of its folder** ([`parts::StoreRead`]):
-    /// taken at open, after the session's own saves, and at
-    /// [`SessionOp::Reevaluate`] ([`Self::reread_store`]); what the Add
-    /// part listing and every reference's standing are read off.
+    /// **The session's one read of its folder** ([`parts::StoreRead`];
+    /// that module's docs say when it is taken): what the Add part
+    /// listing, every reference's standing, a new instance's pin and an
+    /// accept's are read off.
     store: Arc<parts::StoreRead>,
     /// The working notation ([`props::Notation`]): what a value nobody
     /// wrote reads in, here because the refusals this session answers
@@ -789,7 +789,6 @@ impl core::fmt::Debug for Derived {
 #[derive(Clone, Copy)]
 pub struct Current<'a> {
     run: &'a LandedRun,
-    store: &'a parts::StoreRead,
 }
 
 impl<'a> Current<'a> {
@@ -849,17 +848,6 @@ impl<'a> Current<'a> {
     /// The part files the run's resolver could name ([`PartFiles`]).
     pub fn files(self) -> &'a PartFiles {
         &self.run.files
-    }
-
-    /// **The standing of the instance `node`'s reference** in the
-    /// session's read of its folder ([`parts::StoreRead::standing`]),
-    /// with the part it names: `None` for a node that is no instance,
-    /// or whose part the read holds no head for.
-    pub fn standing(self, node: RecipeNodeId) -> Option<(DocumentId, parts::Standing)> {
-        let Some(Node::InstantiatePart { doc_ref, .. }) = self.doc().node(node) else {
-            return None;
-        };
-        Some((doc_ref.id, self.store.standing(doc_ref)?))
     }
 }
 
@@ -1818,10 +1806,7 @@ impl DocSession {
         if self.busy() || self.derived.scratch.is_some() {
             return None;
         }
-        self.derived.landed.as_ref().map(|run| Current {
-            run,
-            store: &self.store,
-        })
+        self.derived.landed.as_ref().map(|run| Current { run })
     }
 
     /// The generation the session is waiting for a result on.
@@ -1978,14 +1963,15 @@ impl DocSession {
                             .map(crate::recourse::Offer::Unoffered)
                             .collect(),
                     };
-                    if let Some(current) = current {
-                        row.offers
-                            .extend(crate::recourse::standing_offers(current, row.id));
-                    }
-                    row.standing = match run.doc.node(row.id) {
-                        Some(Node::InstantiatePart { doc_ref, .. }) => self.store.standing(doc_ref),
-                        _ => None,
+                    let Some(Node::InstantiatePart { doc_ref, .. }) = run.doc.node(row.id) else {
+                        continue;
                     };
+                    row.standing = self.store.standing(doc_ref);
+                    if let (Some(current), Some(standing)) = (current, row.standing) {
+                        row.offers.extend(crate::recourse::standing_offers(
+                            current, doc_ref.id, standing,
+                        ));
+                    }
                 }
                 rows
             }
@@ -2135,6 +2121,12 @@ impl DocSession {
         if !done.completed() {
             return Landing::Canceled;
         }
+        // The run resolved against the folder as it is now, which may be
+        // later than the read: where it contradicts the read, the read is
+        // stale, and is taken again before anything is read off it.
+        if contradicts_the_read(&self.store, &self.requested_doc, &done.evaluation) {
+            self.reread_store(None);
+        }
         // **ONE gather, feeding all four of the landing's consumers.**
         // Computed HERE because here is the one place a result becomes
         // the session's, so it cannot be run twice or skipped — and
@@ -2209,10 +2201,9 @@ impl DocSession {
                 (Err(fault), checks)
             }
         };
-        // Only a document that instantiates a part has a part to name,
-        // so only it pays the scan.
+        // Only a document that instantiates a part has a part to name.
         let files = if assembly_shaped {
-            PartFiles::scanned(self.resolver.as_deref())
+            PartFiles::read_off(&self.store)
         } else {
             PartFiles::Unscanned
         };
@@ -2503,8 +2494,12 @@ impl DocSession {
                 OpOutcome::default()
             }
             SessionOp::Reevaluate => {
-                self.reread_store();
+                self.reread_store(None);
                 self.request_eval();
+                OpOutcome::default()
+            }
+            SessionOp::ReadFolder => {
+                self.reread_store(None);
                 OpOutcome::default()
             }
             SessionOp::Open(path) => self.open(&path),
@@ -2613,6 +2608,13 @@ impl DocSession {
             | SessionOp::AddInstance { .. }
             | SessionOp::RepointPlacements { .. }) => {
                 let inserts = matches!(op, SessionOp::AddInstance { .. });
+                // A part the read never looked at is read now, so the
+                // instance pins a head the read holds.
+                if let SessionOp::AddInstance { id } = op
+                    && !self.store.looked_at(id)
+                {
+                    self.reread_store(Some(id));
+                }
                 let door = self.creation_door(op);
                 let outcome = self.create(labelled.take(), door, outside);
                 // An inserted part's space is drawn clear of what is
@@ -2701,21 +2703,6 @@ impl DocSession {
         }
     }
 
-    /// The documents the open document's own directory offers as
-    /// parts — the `Add part…` chooser's listing, as a value, read off
-    /// the session's read of its folder ([`Self::store_read`]).
-    ///
-    /// # Errors
-    ///
-    /// [`Refusal::NoDocumentDirectory`] for a session with no backing
-    /// file (there is no store to list), and [`Refusal::Workspace`]
-    /// carrying the scan's own refusal — which is where a duplicate id
-    /// or an unreadable sibling surfaces, at the chooser rather than
-    /// at a tree badge, since no node exists yet to badge.
-    pub fn part_catalogue(&self) -> Result<Vec<parts::PartEntry>, &Refusal> {
-        self.store.catalogue(self.committed_doc().id())
-    }
-
     /// **The session's read of its folder** ([`parts::StoreRead`]):
     /// replaced, never edited, each time it is taken, so a holder of
     /// this `Arc` can tell a new read from the one it holds.
@@ -2737,11 +2724,12 @@ impl DocSession {
     }
 
     /// **Read the folder again** ([`parts::StoreRead::taken`]), for the
-    /// committed document's references.
-    fn reread_store(&mut self) {
+    /// committed document's references and the part `also`.
+    fn reread_store(&mut self, also: Option<DocumentId>) {
         self.store = Arc::new(parts::StoreRead::taken(
             self.resolver.as_deref(),
             self.committed_doc(),
+            also,
             self.tol,
         ));
     }
@@ -2811,19 +2799,14 @@ impl DocSession {
     }
 
     /// Insert an instance of the part `id` names, minting its
-    /// reference through the store: identity as asked for, version
-    /// from the directory's content NOW.
+    /// reference from the session's read of its folder: identity as
+    /// asked for, version the head the read holds, so the new instance
+    /// and every one already placed are read against one head. The
+    /// operation's arm reads a part the read never looked at first.
     ///
-    /// The store is reached through the resolver, which is the
-    /// directory rule's home ([`DirResolver::workspace`]) — the same
-    /// object every resolution consults, so the door a reference is
-    /// authored through and the door it is later resolved through
-    /// cannot come apart.
-    ///
-    /// The pin read is a full load of the referenced file (the store's
-    /// own door), so a part that does not load refuses HERE — before a
-    /// node exists — rather than as an unresolvable instance the user
-    /// then has to delete.
+    /// A part whose head the read cannot hold refuses HERE, in the
+    /// store's own words — before a node exists — rather than as an
+    /// unresolvable instance the user then has to delete.
     ///
     /// **Identity is checked before the directory**, deliberately: a
     /// document is its own document wherever its file lives, so the
@@ -2834,7 +2817,11 @@ impl DocSession {
         if let Some(refusal) = Refusal::self_instance(self.committed_doc().id(), id) {
             return Err(refusal);
         }
-        let pin = self.read_store(|ws| ws.current_pin(id, self.tol))?;
+        let pin = match self.store.head(id) {
+            Some(pin) => pin,
+            // The read holds no head: the store's own refusal says why.
+            None => self.read_store(|ws| ws.current_pin(id, self.tol))?,
+        };
         // A creation: a space of its own, and the instance into it by
         // the identity bundle.
         Ok(creating(move |run| {
@@ -2850,12 +2837,19 @@ impl DocSession {
         }))
     }
 
-    /// Move every reference to the part `id` onto the version its file
-    /// holds now, as one action: the store's own elaboration
-    /// ([`pncad::workspace::update_to_store`]), applied whole.
+    /// Move every reference to the part `id` onto the head the
+    /// session's read of its folder holds, the one its standing offered,
+    /// as one action ([`pncad::document::update_references`]), applied
+    /// whole. Where the read holds no head, the store's own elaboration
+    /// ([`pncad::workspace::update_to_store`]) says why.
     fn accept_part_version(&mut self, id: DocumentId) -> OpOutcome {
         let doc = self.committed_doc();
-        match self.read_store(|ws| pncad::workspace::update_to_store(doc, id, ws, self.tol)) {
+        let edits = match self.store.head(id) {
+            Some(head) => pncad::document::update_references(doc, id, head)
+                .map_err(|error| Refusal::from(pncad::workspace::WorkspaceError::Update { error })),
+            None => self.read_store(|ws| pncad::workspace::update_to_store(doc, id, ws, self.tol)),
+        };
+        match edits {
             Ok(edits) => self.commit_action(edits),
             Err(refusal) => OpOutcome::refused(refusal),
         }
@@ -3562,7 +3556,7 @@ impl DocSession {
                 self.history = history;
                 self.path = Some(path.to_path_buf());
                 self.clear_for_new_document();
-                self.reread_store();
+                self.reread_store(None);
                 let layout = self.restore_layout(path);
                 self.request_eval();
                 OpOutcome {
@@ -3631,7 +3625,7 @@ impl DocSession {
         match docio::save(path, self.history.doc(), self.tol) {
             Ok(_) => {
                 self.bind_file(path);
-                self.reread_store();
+                self.reread_store(None);
                 OpOutcome {
                     layout: self.save_layout(path),
                     ..OpOutcome::default()
@@ -3657,7 +3651,7 @@ impl DocSession {
                 if !self.bind_file(path) {
                     self.request_eval();
                 }
-                self.reread_store();
+                self.reread_store(None);
                 OpOutcome {
                     layout: self.save_layout(path),
                     ..OpOutcome::default()
@@ -6861,6 +6855,30 @@ fn assembly_shaped(doc: &Doc<ProfileProgram>) -> bool {
         .any(puts_an_instance)
 }
 
+/// **Whether `evaluation` of `doc` contradicts the folder's read**
+/// ([`crate::parts`] module docs): an instance of a part the read never
+/// looked at, or one whose failure to resolve the read contradicts
+/// ([`parts::StoreRead::contradicted_by`]).
+fn contradicts_the_read(
+    store: &parts::StoreRead,
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+) -> bool {
+    doc.ids().iter().any(|&node| {
+        let Some(Node::InstantiatePart { doc_ref, .. }) = doc.node(node) else {
+            return false;
+        };
+        !store.looked_at(doc_ref.id)
+            || matches!(
+                tree::own_error(node, evaluation).map(|error| &error.kind),
+                Some(pncad::document::NodeErrorKind::Part {
+                    fault: pncad::document::PartFault::Unresolved { fault, .. },
+                    ..
+                }) if store.contradicted_by(doc_ref, fault)
+            )
+    })
+}
+
 /// Whether a node puts an instance of another document's part into
 /// this one — what [`assembly_shaped`] asks of every node.
 fn puts_an_instance(node: &Node<ProfileProgram>) -> bool {
@@ -6957,7 +6975,7 @@ impl core::fmt::Debug for DocSession {
                 "resolver",
                 &resolver.as_ref().map(|_| format_args!("<DirResolver>")),
             )
-            .field("store", store)
+            .field("store", &format_args!("{}", store.summary()))
             .field("derived", derived)
             .field("notation", notation)
             .finish_non_exhaustive()

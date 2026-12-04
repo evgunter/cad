@@ -8588,7 +8588,7 @@ mod properties_pane_tests {
         let own = chooser
             .offered()
             .expect("the folder reads")
-            .iter()
+            .into_iter()
             .find(|entry| entry.id == part.id())
             .expect("the opened part is listed");
         assert!(

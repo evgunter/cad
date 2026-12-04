@@ -525,7 +525,7 @@ fn part_listing(ui: &mut egui::Ui, theme: &Theme, chooser: &PartChooser) -> Opti
         // An EMPTY listing is not "no parts here": `PartChooser::tone`
         // says why, and why it is loud. The sentence says it to the
         // reader.
-        Ok([]) => {
+        Ok(entries) if entries.is_empty() => {
             crate::widgets::message_toned(
                 ui,
                 "this directory holds no documents at all — not even the open document's own \
@@ -535,7 +535,7 @@ fn part_listing(ui: &mut egui::Ui, theme: &Theme, chooser: &PartChooser) -> Opti
             );
         }
         Ok(entries) => {
-            for entry in entries {
+            for entry in &entries {
                 if part_entry(ui, theme, entry) {
                     chosen = Some(entry.id);
                 }
@@ -1258,8 +1258,8 @@ impl ViewerBehavior<'_> {
     /// ([`crate::parts::StoreRead`]), never a scan of the chooser's own:
     /// the chooser follows that read, re-taking its listing whenever the
     /// session holds another read or another document — after an open, a
-    /// new document, a save, or a re-read. Rescan asks the session for
-    /// one ([`SessionOp::Reevaluate`]).
+    /// new document, a save, or a re-read. Opening the chooser and its
+    /// Rescan each ask the session for a re-read ([`SessionOp::ReadFolder`]).
     ///
     /// **A door that cannot open says so.** With no backing file there
     /// is no directory to list, and with a directory that will not scan
@@ -1280,16 +1280,16 @@ impl ViewerBehavior<'_> {
                 // emits its op from a button — so it neither closes a
                 // pick tool nor is closed by one, and a pick made while
                 // it is open lands exactly where it would have.
+                //
+                // Opening it is asking the folder, so the folder is read
+                // again, and the chooser follows that read once it lands.
                 *self.part_chooser = Some(PartChooser::opened(self.session.part_census()));
+                self.ops.push(SessionOp::ReadFolder);
             }
             return;
         }
         if let Some(chooser) = self.part_chooser.as_mut() {
-            chooser.follow(
-                self.session.store_read(),
-                self.session.committed_doc().id(),
-                || self.session.part_census(),
-            );
+            chooser.follow(self.session.store_read(), self.session.committed_doc().id());
         }
         let mut chosen: Option<DocumentId> = None;
         let mut reread = false;
@@ -1304,7 +1304,10 @@ impl ViewerBehavior<'_> {
                 ui.horizontal(|ui| {
                     if ui
                         .button("Rescan")
-                        .on_hover_text("re-read this directory")
+                        .on_hover_text(
+                            "read this folder again: the parts it lists, and which \
+                             instances' files hold another version",
+                        )
                         .clicked()
                     {
                         reread = true;
@@ -1324,7 +1327,7 @@ impl ViewerBehavior<'_> {
             close = true;
         }
         if reread {
-            self.ops.push(SessionOp::Reevaluate);
+            self.ops.push(SessionOp::ReadFolder);
         }
         if close {
             *self.part_chooser = None;
