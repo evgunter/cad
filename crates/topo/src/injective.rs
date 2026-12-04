@@ -54,7 +54,11 @@
 //! one on a chart with no periodic axis only. At a vertex the pair shares alone, a corner
 //! of a line and a curve, or of two curves, is the quadrant of an
 //! affine chart about it ([`present_vertex_corner`],
-//! [`present_curves_corner`]).
+//! [`present_curves_corner`]). A face's own lens, a curve tangent to a
+//! straight side at both its ends, both in the cell (a cylinder's
+//! parallel, or a plane's line run on through the lens's one point), is
+//! read at a corner with the curve decided onto the straight side's face
+//! side at second order from both ends ([`lens_leaves`]).
 //!
 //! # The ε concessions
 //!
@@ -125,7 +129,11 @@
 //! - **the vertex** ([`on_vertex`]): at a corner the two edges' points at
 //!   the vertex, decided within the band of each other, are read as one,
 //!   so a face point between the two edges within the band of the corner's
-//!   other edge goes unread.
+//!   other edge goes unread. A plane's lens reads its curve's far end at
+//!   the corner's point by the same decision, and the edge running on
+//!   from it as on the read line where both its ends are decided within
+//!   the band of it ([`chord_on`]): a face point between that edge and
+//!   the line within the band goes unread.
 //!
 //! A separator concedes once more, in what it lists as vanishing on
 //! ([`On`]): a vertex at a conic's end. A conic's own plane, or a
@@ -141,12 +149,13 @@
 //! vertex: the stored vertex's own tolerance, not a new one.
 //!
 //! The second-order arm concedes the first-order terms of its Taylor
-//! reading ([`curving`], [`tied_parted`]): the zero lies on the
+//! reading ([`curving`], [`tied_parted`], [`lens_parts`]): the zero lies on the
 //! separator, or the two tied curves meet, only to the band, and the two
 //! leave it, or each other, at a sine zero only to the band.
 //!
 //! - **At a vertex** the arm decides both terms itself, at the tie's arm:
-//!   the slopes are decided `Zero`, and the bend's sagitta past the band.
+//!   the slopes are decided `Zero` (at a lens's end, not off the face),
+//!   and the bend's sagitta past the band.
 //!   An unread crossing is then within `ε/(4K)` of the other side.
 //! - **Across a wedge-0/2π edge** it reads no rate of its own. It takes
 //!   the rate from tier 3's `End` fold, which decides the sine and the
@@ -39914,16 +39923,21 @@ mod lens_reading_rows {
         assert!(!lens_parts(&circle(1.0), below, &[off], band()));
     }
 
-    /// **The lever is the tie's arm**: a unit curvature at an arm whose
-    /// sagitta is half the band's escalation, under it; at four times the
-    /// arm, past it. Red if another arm is levered.
+    /// **The lever is the tie's arm, and the sagitta is decided past the
+    /// band there**: a unit curvature at arms whose sagitta is a hundredth
+    /// under the band's escalation, and a hundredth past it, over a piece
+    /// a millionth wide. Red if another arm is levered, or the bend is
+    /// read short of the band.
     #[test]
-    fn a_lens_bend_under_the_band_at_the_ties_arm_is_not_parted() {
-        let arm = band().escalate().sqrt();
-        assert!(!lens_parts(&circle(1.0), up(), &[end(0.3, arm)], band()));
+    fn a_lens_bend_is_read_by_its_sagitta_at_the_ties_arm() {
+        let arm = |k: f64| (2.0 * band().escalate() * k).sqrt();
         assert!(
-            lens_parts(&circle(1.0), up(), &[end(0.3, arm * 4.0)], band()),
-            "four times the arm"
+            !lens_parts(&circle(1.0), up(), &[end(1e-6, arm(0.99))], band()),
+            "a hundredth under"
+        );
+        assert!(
+            lens_parts(&circle(1.0), up(), &[end(1e-6, arm(1.01))], band()),
+            "a hundredth past"
         );
     }
 
