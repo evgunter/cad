@@ -2,11 +2,14 @@
 id: the-viewer-cannot-author-a-loft
 kind: issue
 title: viewer: a loft (Node::Loft) has no create path; it needs an ordered pick of two or more profiles
-status: open
+status: closed
 opened: 2026-12-04
 priority: P1
 cost: H
 parent: the-viewer-cannot-author-a-loft-tube-shell-or-sweep
+closed: 2026-12-04
+pr: 8225
+branch: doors/create-loft
 ---
 
 
@@ -39,3 +42,15 @@ Bound in Python as `Node.loft` (`crates/pncad-py/src/py/doc.rs`,
 a choice of default station per section. Editing a station's shape
 after the commit (`SetLoftSections`) is a further gap this row does not
 need closed.
+
+## Closed
+
+2026-12-04, PR 8225 (stacked on 8218, 8207). The loft tool
+(`ToolKind::Loft`, `combine::LoftTool`) holds profiles in pick order,
+which is the skin order, and commits `SessionOp::AddLoft`: each later
+section slid a step further along the first's own z, at v degree 1.
+The slides and the degree are slot rows from there.
+- **Residue, not filed:** a station's shape (which moves, along which
+  axes) and the order of the sections cannot be edited after the
+  commit (`DocEdit::SetLoftSections` has no viewer gesture). Filed only
+  if wanted; the PR body names it.
