@@ -156,3 +156,28 @@ row pins it. P and M were rejected. The exact `angle_rate` slope lands
 after K as its own unit
 (`a-harmonic-rows-winding-slope-is-read-as-tau-k-over-tau-not-the-stored-k`):
 before K it reddens two green rows, under K none.
+
+## 2026-12-05: the wedge's pin moved by `embedchart/grid-on-line` (PR 8309)
+
+The whole-turn window (W) moves this row's first witness:
+`a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose`'s turned
+`Interval` pose is `Embedded` on that branch, and is re-pinned there.
+The collar's whole-turn wall faces now take the turn from the middle of
+the widest gap between their lines (`1v11`: `u ∈ [5π/4, 13π/4]`, lines
+at `0`, `π/2`, `2π`; `5v1`: `[π, 3π]`), not a window starting at the
+seam. So the seam `u = 0`, where the wall's arcs end beside the end
+cap's ruling, is a line inside the window, read on its turn-shifted
+copy, and never the window's end cell. Main's refusal needed that end
+cell; with neither the corner cut nor the slack drop, the move stays
+(it is `within_turn` keeping the anchored turn), so it is W's anchor.
+Every pair is certified by the unchanged readings over a window that
+holds the face. `Embedded` is the truth: the collar `ρ ∈ [0.5, 1.5] ×
+y ∈ [1, 2]` and the quarter-turn wedge `ρ ∈ [0.3, 0.9] × y ∈ [0.5, 1.5]`
+meet transversally, and the body embeds in the other nine poses.
+
+That masks the wedge as a witness; it does not fix the cause (an
+arc's end read `6e-15` past `2π`, as reaching the cell past it), which
+stands wherever a cell's side lies there. `embedchart/clip-end-k` also
+re-pins this pose; whichever lands second reconciles it. The witness that remains is the crossing rods
+(`the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone`,
+unchanged on that branch).
