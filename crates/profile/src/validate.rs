@@ -849,15 +849,15 @@ impl ValidatedSegment<f64> {
     /// within a kind, enclosed from `f64` to `Interval`), and the
     /// classification and turn carried. See
     /// [`ValidatedProfile::lift_onto`].
-    fn lift<U: Real>(self) -> ValidatedSegment<U> {
+    fn lift<U: geom_core::PlaneUnitTarget>(self) -> ValidatedSegment<U> {
         let kind = match self.kind {
             SegmentKind::Line { director } => SegmentKind::Line {
-                director: director.map_scalar(U::from_f64),
+                director: director.lifted(),
             },
             SegmentKind::Arc { arc, turn, radials } => SegmentKind::Arc {
                 arc: arc.map(U::from_f64),
                 turn,
-                radials: radials.map(|r| r.map_scalar(U::from_f64)),
+                radials: radials.map(UnitVec2::lifted),
             },
         };
         ValidatedSegment {
@@ -1076,7 +1076,7 @@ impl ValidatedLoop<f64> {
     /// The `f64` loop embedded at `U`: each vertex through
     /// [`Point2::map`], the segments in place, the role and the joint
     /// set carried. See [`ValidatedProfile::lift_onto`].
-    fn lift<U: Real>(self) -> ValidatedLoop<U> {
+    fn lift<U: geom_core::PlaneUnitTarget>(self) -> ValidatedLoop<U> {
         ValidatedLoop {
             vertices: self
                 .vertices
@@ -1336,9 +1336,11 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
 impl ValidatedProfile<f64> {
     /// The `f64` canonical form embedded at `U`, on `plane`: every
     /// stored scalar — each vertex's position, each segment's endpoints,
-    /// each arc's carrier and sweep — through [`Real::from_f64`], and an
-    /// arc's recorded radials normalized there
-    /// ([`ValidatedSegment::lift`]); the
+    /// each arc's carrier and sweep — through [`Real::from_f64`], and
+    /// each recorded direction by the witness's own crossing
+    /// ([`geom_core::UnitVec2::lifted`]: at `Interval` the enclosure of
+    /// the unit it rounds, at `Dual<f64>` its numbers as a constant), at
+    /// the scalars [`geom_core::PlaneUnitTarget`] admits; the
     /// plane taken as given once it is finite (validation is 2-D and
     /// decides nothing of it — [`ValidatedProfile::plane`]); everything
     /// else carried. No
@@ -1377,7 +1379,7 @@ impl ValidatedProfile<f64> {
     ///
     /// [`ProfileError::PlaneNotFinite`] for a `plane` with a component
     /// that is not finite, as [`Profile::validate`] refuses one.
-    pub fn lift_onto<U: Real>(
+    pub fn lift_onto<U: geom_core::PlaneUnitTarget>(
         self,
         plane: crate::SketchPlane<U>,
     ) -> Result<ValidatedProfile<U>, ProfileError> {

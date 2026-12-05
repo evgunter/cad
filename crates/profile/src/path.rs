@@ -2874,7 +2874,7 @@ mod directed {
         pub(super) fn reversed(self) -> Self {
             Self {
                 anchor: self.anchor,
-                dir: self.dir.reversed(),
+                dir: -self.dir,
             }
         }
     }
@@ -4059,7 +4059,7 @@ fn tangent_arc_geom<T: Decide>(
     }
     // The arc arrives along `u` reflected across its chord: the
     // tangent-chord angle is the same at both ends.
-    let end_ang = u.reflected_across(d);
+    let end_ang = u.reflected_across(UnitVec2::normalized(d));
     // The radial at each end is the tangent there turned a quarter
     // away from the centre, which lies on the side the sense decided.
     let away = |t: UnitVec2<T>| t.quarter_turn().sensed(sense.reversed());
@@ -4092,7 +4092,7 @@ fn onto_arc_geom<T: Decide>(
     p: Point2<T>,
     tol: Tol,
 ) -> Result<(TangentArcGeom<T>, UnitVec2<T>), PathError<T>> {
-    let back = tangent_arc_geom(p, arrival.reversed(), at, tol)?;
+    let back = tangent_arc_geom(p, -arrival, at, tol)?;
     let arc = back.arc.map(|built| BuiltArc {
         arc: Arc2 {
             sweep: -built.arc.sweep,
@@ -4108,7 +4108,7 @@ fn onto_arc_geom<T: Decide>(
         carrier: back.carrier,
         chord: back.chord,
     };
-    Ok((geom, back.end_ang.reversed()))
+    Ok((geom, -back.end_ang))
 }
 
 /// The tip's record of a leg's carrier, read off the stored arc (none
@@ -5829,7 +5829,7 @@ impl<T: Decide> PartialPath<T, HasPos<WithIncoming>, NoAng> {
         let inc = pos.incoming?;
         let run = inc.run_from(pos.at);
         Some(if reversed {
-            Bound::inherited(inc.ang.reversed(), run.reversed())
+            Bound::inherited(-inc.ang, run.reversed())
         } else {
             Bound::inherited(inc.ang, run)
         })
@@ -6800,7 +6800,7 @@ mod tests {
         for u in cases {
             let incoming = UnitVec2::normalized(u);
             let u = incoming.get();
-            let reversed = incoming.reversed();
+            let reversed = -incoming;
             assert_eq!(
                 reversed.get().x.to_bits(),
                 (-u.x).to_bits(),
@@ -6880,9 +6880,9 @@ mod tests {
 
         // The tangent arc's end ray: +x reflected across the chord
         // (1, 1) is +y, exactly; across (3, 4) it is unit to an ulp.
-        let r = UnitVec2::exact_x().reflected_across(Vec2::new(1.0, 1.0));
+        let r = UnitVec2::exact_x().reflected_across(UnitVec2::normalized(Vec2::new(1.0, 1.0)));
         assert_eq!((r.get().x, r.get().y), (0.0, 1.0), "an exact reflection");
-        let r = UnitVec2::exact_x().reflected_across(Vec2::new(3.0, 4.0));
+        let r = UnitVec2::exact_x().reflected_across(UnitVec2::normalized(Vec2::new(3.0, 4.0)));
         assert!(
             (r.get().norm() - 1.0).abs() <= 2.0 * f64::EPSILON,
             "a reflection keeps the length: {:?}",
