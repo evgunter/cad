@@ -797,6 +797,14 @@ pub(crate) fn tessellate_trimmed(
     let mut candidates = trimmed.lay(&lattice);
     crate::measure::note("cand", lattice.len() as f64);
     crate::measure::note("laid", candidates.len() as f64);
+    crate::measure::note("uspan", u1 - u0);
+    crate::measure::note("vspan", v1 - v0);
+    if std::env::var("CAD_MEASURE_DUMP_POLY").is_ok_and(|v| v == "1") {
+        eprintln!(
+            "MEASURE-POLY face {fk:?}: box u [{u0}, {u1}] v [{v0}, {v1}]; boundary (u, v, id) {:?}; laid {:?}",
+            polygon.points, candidates
+        );
+    }
     let mut rounds = Rounds::default();
     for _ in 0..=budget(MAX_FOLD_ROUNDS) + crate::correction::budget() {
         // THIS ATTEMPT's columns, cleared at its FIRST line: a
