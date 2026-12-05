@@ -1,0 +1,28 @@
+import subprocess,sys,os
+R='/home/user/cad/'
+G='crates/topo/src/boolean/glue.rs'; O='crates/topo/src/one_record.rs'; P='crates/topo/src/boolean/ops.rs'
+M={
+ 'R1':(G,"                    for &f in &closure {\n                        match super::carrier_pair::zero_against(",
+         "                    for &f in closure.iter().filter(|f| moving.contains(f)) {\n                        match super::carrier_pair::zero_against(",'TS'),
+ 'R2':(G,".filter(|&f| !(o == at && record(o, f) == kept))",".filter(|_| o != at)",'T'),
+ 'R4':(P,"let charts_agree = !(subtracts && crate::revert::turns_chart(description));","let charts_agree = { let _ = description; true };",'T'),
+ 'R7':(O,"first_held([(first, second), (second, first)], |&(kept, moving)| {","first_held([(second, first), (first, second)], |&(kept, moving)| {",'S'),
+ 'R8':(O,"        if candidates.len() < 2 {\n            return Ok(());\n        }","        if candidates.len() < 2 {\n            return Ok(());\n        }\n        candidates.reverse();",'TS'),
+ 'R9':(G,"            for &f in &self.faces[o.index()] {\n                let r = record(o, f);","            for &f in self.faces[o.index()].iter().rev() {\n                let r = record(o, f);",'T'),
+ 'R14':(P,"retiring.push(crate::one_record::Retired::new(r, *agree, moved));","retiring.push(crate::one_record::Retired::new(r, true, moved));",'S'),
+}
+T="package(topo) & test(/glued_pair_rows|one_record|carrier_pair|merge_faces|a_verdict_moves|wedge_flush|hundred_deep|face_face_touch|holdings|verdict_rows|probes|offer_rows|refusal/)"
+S="package(sweep) & test(/germ_torus_doors|revolve|a_peg_in_a_two_segment|a_cut_by_a_seated|a_profile_touching|curved_copies|coaxial|a_groove|a_body_on_a_rods/)"
+for name in sys.argv[1:]:
+    f,old,new,where=M[name]
+    src=open(R+f).read()
+    assert src.count(old)==1,(name,src.count(old))
+    open(R+f,'w').write(src.replace(old,new))
+    filt=' | '.join('('+x+')' for x in ([T] if 'T' in where else [])+([S] if 'S' in where else []))
+    pk=(['-p','topo'] if 'T' in where else [])+(['-p','sweep'] if 'S' in where else [])
+    env=dict(os.environ,CARGO_TARGET_DIR='/home/user/review-target')
+    out=subprocess.run(['cargo','nextest','run']+pk+['-E',filt,'--no-fail-fast','--run-ignored','default'],cwd=R,env=env,capture_output=True,text=True)
+    open(f'/home/user/review-scratch/mut/{name}.log','w').write(out.stdout+out.stderr)
+    subprocess.run(['git','checkout','--',f],cwd=R)
+    open('/home/user/review-scratch/mut/progress','a').write(name+' done\n')
+open('/home/user/review-scratch/mut/progress','a').write('ALL\n')

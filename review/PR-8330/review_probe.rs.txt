@@ -1,0 +1,625 @@
+//! Review probe battery for PR 8330: one-carrier pairs and chained sets,
+//! planar and curved, each op in both orders. Prints one line per result
+//! so base and head outputs diff.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
+use geom_core::{Point2, Point3, RigidMotion, Tol, Vec3};
+use sweep::Revolution;
+use sweep::test_support::revolved_about_y;
+use topo::test_support::{brick, finished, mapped_cube};
+use topo::{AtRestBody, BooleanResult};
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+type Mk = Box<dyn Fn() -> AtRestBody<f64>>;
+
+/// `x ∈ [x0,x1]`, `y ∈ [y0,y1]`, bottom `z = zb + sb·x`, top `z = zt + st·x`
+/// (slopes in ε per unit).
+fn lean(x: (f64, f64), y: (f64, f64), zb: f64, sb: f64, zt: f64, st: f64) -> Mk {
+    Box::new(move || {
+        let e = tol().eps();
+        finished(
+            "lean",
+            mapped_cube::<f64>(
+                move |u, v, w| {
+                    let gx = x.0 + u * (x.1 - x.0);
+                    let b = zb + sb * e * gx;
+                    let t = zt + st * e * gx;
+                    Point3::new(gx, y.0 + v * (y.1 - y.0), b + w * (t - b))
+                },
+                tol(),
+            ),
+            tol(),
+        )
+    })
+}
+
+fn blk(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Mk {
+    Box::new(move || finished("blk", brick::<f64>(x, y, z, tol()), tol()))
+}
+
+fn rect(r0: f64, r1: f64, y0: f64, y1: f64, turn: Revolution<f64>) -> Mk {
+    Box::new(move || {
+        finished(
+            "rect",
+            revolved_about_y(
+                vec![
+                    (Point2::new(r0, y0), 0.0),
+                    (Point2::new(r1, y0), 0.0),
+                    (Point2::new(r1, y1), 0.0),
+                    (Point2::new(r0, y1), 0.0),
+                ],
+                turn,
+                tol(),
+            ),
+            tol(),
+        )
+    })
+}
+
+fn poly(pts: Vec<(f64, f64, f64)>, turn: Revolution<f64>) -> Mk {
+    Box::new(move || {
+        finished(
+            "poly",
+            revolved_about_y(
+                pts.iter().map(|&(x, y, b)| (Point2::new(x, y), b)).collect(),
+                turn,
+                tol(),
+            ),
+            tol(),
+        )
+    })
+}
+
+fn moved(mk: Mk, t: [f64; 3]) -> Mk {
+    Box::new(move || {
+        let b = mk();
+        let m = RigidMotion::translation(Vec3::new(t[0], t[1], t[2])).expect("a translation");
+        finished("moved", topo::transform_rigid(&b, &m).expect("moves"), tol())
+    })
+}
+
+fn un(p: Mk, q: Mk) -> Mk {
+    Box::new(move || match topo::union(&p(), &q(), tol()) {
+        Ok(BooleanResult::Body(bb)) => bb.body,
+        other => panic!("operand union: {:?}", other.map(|_| ())),
+    })
+}
+
+fn sig(r: Result<BooleanResult<f64>, topo::BooleanError>) -> String {
+    match r {
+        Ok(BooleanResult::Empty) => "EMPTY".into(),
+        Ok(BooleanResult::Body(bb)) => {
+            let body: &topo::Body<f64> = &bb.body;
+            let faces = body.faces().count();
+            let mut recs: Vec<topo::SurfaceKey> = body.faces().map(|(_, f)| f.surface).collect();
+            recs.sort();
+            recs.dedup();
+            let t3 = match topo::validate_geometric(&bb.body, tol()) {
+                Ok(_) => "t3ok".to_string(),
+                Err(e) => format!("T3RED {}", trunc(&format!("{e:?}"), 80)),
+            };
+            let vol = topo::mass_properties(
+                &bb.body,
+                tol(),
+                topo::test_support::pinned_resolution(tol()),
+            )
+            .map(|m| format!("{:.6}", m.enclosure.volume))
+            .unwrap_or_else(|e| format!("novol {}", trunc(&format!("{e:?}"), 40)));
+            format!("BUILT f={faces} r={} v={vol} {t3}", recs.len())
+        }
+        Err(e) => format!("ERR {}", trunc(&format!("{e:?}"), 110)),
+    }
+}
+
+fn trunc(s: &str, n: usize) -> String {
+    s.chars().take(n).collect()
+}
+
+fn run(name: &str, p: &Mk, q: &Mk) {
+    let bodies = catch_unwind(AssertUnwindSafe(|| (p(), q())));
+    let Ok((a, b)) = bodies else {
+        println!("PROBE {name} | OPERAND-PANIC");
+        return;
+    };
+    type Op = fn(
+        &AtRestBody<f64>,
+        &AtRestBody<f64>,
+        Tol,
+    ) -> Result<BooleanResult<f64>, topo::BooleanError>;
+    let ops: [(&str, Op); 3] = [
+        ("U", |a, b, t| topo::union(a, b, t)),
+        ("S", |a, b, t| topo::subtract(a, b, t)),
+        ("I", |a, b, t| topo::intersect(a, b, t)),
+    ];
+    for (order, x, y) in [("AB", &a, &b), ("BA", &b, &a)] {
+        for (op, f) in ops {
+            let out = catch_unwind(AssertUnwindSafe(|| sig(f(x, y, tol()))))
+                .unwrap_or_else(|_| "PANIC".into());
+            println!("PROBE {name} {order} {op} | {out}");
+        }
+    }
+}
+
+const S: [f64; 7] = [0.0, 0.3, 0.9, 1.5, 4.0, 12.0, 40.0];
+
+fn group(g: &str) -> bool {
+    std::env::var("REVIEW_GROUP").map_or(true, |v| v.split(',').any(|x| x == g))
+}
+
+#[test]
+#[ignore = "review probe: run by name with --run-ignored"]
+fn review_probe_planar() {
+    std::panic::set_hook(Box::new(|_| {}));
+    if group("g1") {
+        for l in [1.0, 4.0, 15.0, 100.0] {
+            for s in S {
+                run(
+                    &format!("g1 side-by-side L={l} s={s}"),
+                    &lean((-1.0, 0.0), (0.0, 1.0), -1.0, 0.0, 0.0, s),
+                    &lean((0.0, l), (0.0, 1.0), -1.0, 0.0, 0.0, 0.0),
+                );
+            }
+        }
+    }
+    if group("g2") {
+        for l in [2.0, 100.0] {
+            for s in S {
+                run(
+                    &format!("g2 resting-inside L={l} s={s}"),
+                    &blk((0.0, l), (0.0, 1.0), (-1.0, 0.0)),
+                    &lean((0.2, 1.2), (0.2, 0.8), 0.0, s, 1.0, 0.0),
+                );
+                run(
+                    &format!("g2 resting-overhang L={l} s={s}"),
+                    &blk((0.0, l), (0.0, 1.0), (-1.0, 0.0)),
+                    &lean((-0.5, 0.5), (0.2, 0.8), 0.0, s, 1.0, 0.0),
+                );
+                run(
+                    &format!("g2 resting-flush-sides L={l} s={s}"),
+                    &blk((0.0, l), (0.0, 1.0), (-1.0, 0.0)),
+                    &lean((0.0, 1.0), (0.0, 1.0), 0.0, s, 1.0, 0.0),
+                );
+            }
+        }
+    }
+    if group("g3") {
+        for l in [2.0, 100.0] {
+            for s in S {
+                run(
+                    &format!("g3 flush-overlap L={l} s={s}"),
+                    &blk((0.0, l), (0.0, 1.0), (-1.0, 0.0)),
+                    &lean((0.5, 1.5), (-0.5, 0.5), -0.5, 0.0, 0.0, s),
+                );
+                run(
+                    &format!("g3 flush-inside L={l} s={s}"),
+                    &blk((0.0, l), (0.0, 1.0), (-1.0, 0.0)),
+                    &lean((0.5, 1.5), (0.2, 0.8), -0.5, 0.0, 0.0, s),
+                );
+            }
+        }
+    }
+    if group("g4") {
+        // A ridge: two long tops meeting at x = 0, and a tool across it.
+        for (half, s1) in [(10.0, 0.5), (10.0, 2.0), (100.0, 0.5), (3.0, 0.2), (1.0, 0.5)] {
+            let ridge = || {
+                un(
+                    lean((-half, 0.0), (0.0, 1.0), -1.0, 0.0, 0.0, s1),
+                    lean((0.0, half), (0.0, 1.0), -1.0, 0.0, 0.0, 0.0),
+                )
+            };
+            run(
+                &format!("g4 ridge half={half} s1={s1} tool-resting"),
+                &ridge(),
+                &blk((-0.2, 0.2), (0.2, 0.8), (0.0, 1.0)),
+            );
+            run(
+                &format!("g4 ridge half={half} s1={s1} tool-flush"),
+                &ridge(),
+                &blk((-0.2, 0.2), (0.2, 0.8), (-0.5, 0.0)),
+            );
+            run(
+                &format!("g4 ridge half={half} s1={s1} tool-resting-leaning"),
+                &ridge(),
+                &lean((-0.2, 0.2), (0.2, 0.8), 0.0, 0.5 * s1, 1.0, 0.0),
+            );
+        }
+    }
+    if group("g5") {
+        // Two posts on a bridge, a bar resting on both.
+        for (s1, s2) in [(0.0, 0.0), (0.4, -0.4), (0.9, -0.9), (0.4, 3.0), (0.3, 0.3), (2.0, 2.0)] {
+            let posts = || {
+                un(
+                    un(
+                        lean((0.0, 1.0), (0.0, 1.0), 0.25, 0.0, 1.0, s1),
+                        blk((0.0, 3.0), (0.0, 1.0), (0.0, 0.5)),
+                    ),
+                    lean((2.0, 3.0), (0.0, 1.0), 0.25, 0.0, 1.0, s2),
+                )
+            };
+            run(
+                &format!("g5 posts s1={s1} s2={s2} bar-inset"),
+                &posts(),
+                &blk((-0.5, 3.5), (0.2, 0.8), (1.0, 2.0)),
+            );
+            run(
+                &format!("g5 posts s1={s1} s2={s2} bar-flush-sides"),
+                &posts(),
+                &blk((0.0, 3.0), (0.0, 1.0), (1.0, 2.0)),
+            );
+            run(
+                &format!("g5 posts s1={s1} s2={s2} bar-leaning"),
+                &posts(),
+                &lean((-0.5, 3.5), (0.2, 0.8), 1.0, 0.2, 2.0, 0.0),
+            );
+        }
+        // The chain the other way: one plate, two blocks of B joined above.
+        for (s1, s2) in [(0.0, 0.0), (0.4, -0.4), (0.4, 3.0)] {
+            let arch = || {
+                un(
+                    un(
+                        lean((0.0, 1.0), (0.2, 0.8), 0.0, s1, 1.0, 0.0),
+                        blk((0.0, 3.0), (0.2, 0.8), (0.5, 1.5)),
+                    ),
+                    lean((2.0, 3.0), (0.2, 0.8), 0.0, s2, 1.0, 0.0),
+                )
+            };
+            run(
+                &format!("g5 arch s1={s1} s2={s2} on-plate"),
+                &blk((-1.0, 4.0), (0.0, 1.0), (-1.0, 0.0)),
+                &arch(),
+            );
+        }
+    }
+    if group("g6") {
+        // A long tool leaning on a short plate, and both long.
+        for s in [0.05, 0.3, 0.9] {
+            for l in [10.0, 100.0] {
+                run(
+                    &format!("g6 long-tool-on-short-plate l={l} s={s}"),
+                    &blk((0.0, 1.0), (0.0, 1.0), (-1.0, 0.0)),
+                    &lean((-l, l), (0.2, 0.8), 0.0, s, 1.0, 0.0),
+                );
+                run(
+                    &format!("g6 both-long l={l} s={s}"),
+                    &blk((-l, l), (0.0, 1.0), (-1.0, 0.0)),
+                    &lean((-l, l), (0.2, 0.8), 0.0, s, 1.0, 0.0),
+                );
+            }
+        }
+    }
+}
+
+const D: [f64; 6] = [0.0, 0.3, 0.9, 3.0, 12.0, 40.0];
+
+#[test]
+#[ignore = "review probe: run by name with --run-ignored"]
+fn review_probe_curved() {
+    std::panic::set_hook(Box::new(|_| {}));
+    let e = tol().eps();
+    let full = Revolution::Full;
+    if group("c1") {
+        for d in D {
+            run(
+                &format!("c1 stacked-cyl d={d}"),
+                &rect(0.0, 1.0, 0.0, 1.0, full),
+                &rect(0.0, 1.0 + d * e, 1.0, 2.0, full),
+            );
+            run(
+                &format!("c1 overlapping-cyl d={d}"),
+                &rect(0.0, 1.0, 0.0, 1.0, full),
+                &rect(0.0, 1.0 + d * e, 0.5, 1.5, full),
+            );
+            run(
+                &format!("c1 nested-cyl d={d}"),
+                &rect(0.0, 1.0, 0.0, 2.0, full),
+                &rect(0.0, 1.0 + d * e, 0.5, 1.5, full),
+            );
+            run(
+                &format!("c1 peg-in-tube d={d}"),
+                &rect(1.0, 2.0, 0.0, 1.0, full),
+                &rect(0.0, 1.0 + d * e, -0.5, 1.5, full),
+            );
+            run(
+                &format!("c1 peg-flush-in-tube d={d}"),
+                &rect(1.0, 2.0, 0.0, 1.0, full),
+                &rect(0.0, 1.0 + d * e, 0.0, 1.0, full),
+            );
+        }
+        for d in [0.3, 0.9, 3.0, 12.0] {
+            run(
+                &format!("c1 overlapping-cyl-shifted dx={d}"),
+                &rect(0.0, 1.0, 0.0, 1.0, full),
+                &moved(rect(0.0, 1.0, 0.5, 1.5, full), [d * e, 0.0, 0.0]),
+            );
+            run(
+                &format!("c1 stacked-cyl-shifted dx={d}"),
+                &rect(0.0, 1.0, 0.0, 1.0, full),
+                &moved(rect(0.0, 1.0, 1.0, 2.0, full), [d * e, 0.0, 0.0]),
+            );
+        }
+    }
+    if group("c2") {
+        // Spheres: the unit ball, and a cap of a ball of radius 1 + d.
+        for d in D {
+            let r = 1.0 + d * e;
+            run(
+                &format!("c2 ball-and-upper-half d={d}"),
+                &poly(vec![(0.0, -1.0, 1.0), (0.0, 1.0, 0.0)], full),
+                &poly(
+                    vec![
+                        (0.0, 0.0, 0.0),
+                        (r, 0.0, (std::f64::consts::PI / 8.0).tan()),
+                        (0.0, r, 0.0),
+                    ],
+                    full,
+                ),
+            );
+        }
+        run(
+            "c2 two-halves",
+            &poly(
+                vec![
+                    (0.0, 0.0, 0.0),
+                    (1.0, 0.0, (std::f64::consts::PI / 8.0).tan()),
+                    (0.0, 1.0, 0.0),
+                ],
+                full,
+            ),
+            &poly(
+                vec![
+                    (0.0, -1.0, (std::f64::consts::PI / 8.0).tan()),
+                    (1.0, 0.0, 0.0),
+                    (0.0, 0.0, 0.0),
+                ],
+                full,
+            ),
+        );
+    }
+    if group("c3") {
+        // Cones: a cone and its lower frustum / upper tip, radius off by d.
+        for d in D {
+            let k = d * e;
+            run(
+                &format!("c3 frustum-and-tip d={d}"),
+                &poly(
+                    vec![(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.5, 0.75, 0.0), (0.0, 0.75, 0.0)],
+                    full,
+                ),
+                &poly(
+                    vec![(0.0, 0.75, 0.0), (0.5 + k, 0.75, 0.0), (0.0, 1.5 + 3.0 * k, 0.0)],
+                    full,
+                ),
+            );
+            run(
+                &format!("c3 cone-and-frustum-inside d={d}"),
+                &poly(vec![(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.5, 0.0)], full),
+                &poly(
+                    vec![
+                        (0.0, 0.3, 0.0),
+                        (0.8 + k, 0.3, 0.0),
+                        (0.4 + k, 0.9, 0.0),
+                        (0.0, 0.9, 0.0),
+                    ],
+                    full,
+                ),
+            );
+        }
+    }
+    if group("c4") {
+        // Tori: a torus and a ring cut of it; a torus and a coaxial one.
+        for d in D {
+            let k = d * e;
+            run(
+                &format!("c4 torus-and-outer-half d={d}"),
+                &poly(vec![(1.5, -0.5, 1.0), (1.5, 0.5, 1.0)], full),
+                &poly(vec![(1.5, -0.5 - k, 1.0), (1.5, 0.5 + k, 0.0)], full),
+            );
+            run(
+                &format!("c4 torus-and-upper-half d={d}"),
+                &poly(vec![(1.5, -0.5, 1.0), (1.5, 0.5, 1.0)], full),
+                &poly(vec![(1.0 - k, 0.0, -1.0), (2.0 + k, 0.0, 0.0)], full),
+            );
+        }
+    }
+    if group("c5") {
+        // Wedges of one cylinder: a half and a quarter, a half and a half.
+        use std::f64::consts::PI;
+        for d in [0.0, 0.3, 3.0, 40.0] {
+            run(
+                &format!("c5 half-cyl-and-full d={d}"),
+                &rect(0.0, 1.0, 0.0, 1.0, full),
+                &rect(0.0, 1.0 + d * e, 0.0, 1.0, Revolution::Partial(PI)),
+            );
+            run(
+                &format!("c5 half-cyl-and-quarter d={d}"),
+                &rect(0.0, 1.0, 0.0, 1.0, Revolution::Partial(PI)),
+                &rect(0.0, 1.0 + d * e, 0.0, 1.0, Revolution::Partial(PI / 2.0)),
+            );
+            run(
+                &format!("c5 half-cyl-and-other-half d={d}"),
+                &rect(0.0, 1.0, 0.0, 1.0, Revolution::Partial(PI)),
+                &rect(0.0, 1.0 + d * e, 0.0, 1.0, Revolution::Partial(-PI)),
+            );
+        }
+    }
+}
+
+/// Half revolves of several profiles: builds or its refusal.
+#[test]
+#[ignore = "review probe: run by name with --run-ignored"]
+fn review_probe_half_revolves() {
+    std::panic::set_hook(Box::new(|_| {}));
+    use std::f64::consts::PI;
+    let shapes: Vec<(&str, Vec<(f64, f64, f64)>)> = vec![
+        ("rect", vec![(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.0), (0.0, 1.0, 0.0)]),
+        ("tri", vec![(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.5, 0.0)]),
+        ("ball", vec![(0.0, -1.0, 1.0), (0.0, 1.0, 0.0)]),
+        ("long", vec![(0.0, 0.0, 0.0), (90.0, 0.0, 0.0), (90.0, 90.0, 0.0), (0.0, 90.0, 0.0)]),
+        ("far", vec![(0.0, 50.0, 0.0), (90.0, 50.0, 0.0), (90.0, 95.0, 0.0), (0.0, 95.0, 0.0)]),
+        ("twice", vec![(0.0, 0.0, 0.0), (1.0, 0.5, 0.0), (0.0, 1.0, 0.0), (0.0, 2.0, 0.0), (1.0, 2.5, 0.0), (0.0, 3.0, 0.0)]),
+    ];
+    for (name, pts) in shapes {
+        for turn in [PI, -PI, PI * (1.0 + 1e-10), PI * (1.0 - 1e-10), PI * (1.0 + 4e-9), PI * (1.0 + 3e-8), PI / 2.0] {
+            let pts = pts.clone();
+            let out = catch_unwind(AssertUnwindSafe(|| {
+                let prof: Vec<(Point2<f64>, f64)> =
+                    pts.iter().map(|&(x, y, b)| (Point2::new(x, y), b)).collect();
+                sweep::test_support::try_revolved_about_y_at(prof, Revolution::Partial(turn), tol())
+            }));
+            let s = match out {
+                Ok(Ok(body)) => {
+                    let mut recs: Vec<topo::SurfaceKey> =
+                        body.faces().map(|(_, f)| f.surface).collect();
+                    let n = recs.len();
+                    recs.sort();
+                    recs.dedup();
+                    format!("BUILT f={n} r={}", recs.len())
+                }
+                Ok(Err(e)) => format!("ERR {}", trunc(&format!("{e:?}"), 140)),
+                Err(_) => "PANIC".into(),
+            };
+            println!("PROBE hr {name} turn-pi={:e} | {s}", turn - PI);
+        }
+    }
+}
+
+/// The re-baselined rows' bodies, as geometry: volume and counts per op.
+#[test]
+#[ignore = "review probe: run by name with --run-ignored"]
+fn review_probe_rebaselined() {
+    std::panic::set_hook(Box::new(|_| {}));
+    let band = geom_core::Band::linear(tol()).expect("band");
+    for opening in [2.0, 5.0, 20.0, 60.0, 90.0] {
+        for k in [0.5, -0.5] {
+            for (pose, height, depth) in [("standing", 1.0, 0.0), ("sunk", 0.5, 0.5)] {
+                let theta = k * band.zero();
+                let mk = move |which: usize| -> Mk {
+                    Box::new(move || {
+                        let (block, tool) = topo::test_support::wedge_on_a_block_top(
+                            opening, theta, height, depth, tol(),
+                        );
+                        if which == 0 {
+                            finished("block", block, tol())
+                        } else {
+                            finished("tool", tool, tol())
+                        }
+                    })
+                };
+                let s = f64::to_radians(opening).sin();
+                run(
+                    &format!("wedge {pose} {opening} k={k} sin={s:.6} toolvol={:.6}", s * height),
+                    &mk(0),
+                    &mk(1),
+                );
+            }
+        }
+    }
+    for k in [0.5, -0.5] {
+        let theta = k * band.zero();
+        let mk = move |which: usize| -> Mk {
+            Box::new(move || {
+                let profile = [(0.0, 0.0), (1.0, 0.01), (2.0, 0.0), (2.0, 100.0), (0.0, 100.0)];
+                let slab = topo::test_support::prism::<f64>(&profile, 1.0, tol()).body;
+                let corner = Point3::new(1.0, 0.01, 1.0);
+                let rise = move |x: f64, y: f64| Vec3::new(x, y, theta * y);
+                let tool = mapped_cube(
+                    move |u, v, w| {
+                        corner + rise(0.5, 0.5) * u + rise(-0.5, 0.5) * v + Vec3::new(0.0, 0.0, 1.0) * w
+                    },
+                    tol(),
+                );
+                if which == 0 {
+                    finished("slab", slab, tol())
+                } else {
+                    finished("tool", tool, tol())
+                }
+            })
+        };
+        run(&format!("hundred-deep k={k} slab=199.99 tool=0.5"), &mk(0), &mk(1));
+    }
+}
+
+/// The public merge on prisms whose adjacent walls lean a little more
+/// each: merged, or its refusal.
+#[test]
+#[ignore = "review probe: run by name with --run-ignored"]
+fn review_probe_merge() {
+    std::panic::set_hook(Box::new(|_| {}));
+    let eps = tol().eps();
+    for h in [1.0, 30.0] {
+        for w in [1.0, 3.0] {
+            for n in [2usize, 3, 4, 5, 7] {
+                for a in [0.05, 0.1, 0.2, 0.3, 0.45, 0.6, 0.9, 1.5, 3.0] {
+                    for rev in [false, true] {
+                        let out = catch_unwind(AssertUnwindSafe(|| {
+                            // Walls along x from 0 to n·w, wall i sloping i·a ε.
+                            let mut top: Vec<(f64, f64)> = vec![(0.0, 0.0)];
+                            let mut y = 0.0;
+                            for i in 0..n {
+                                y += (i as f64) * a * eps * w;
+                                top.push(((i as f64 + 1.0) * w, y));
+                            }
+                            if rev {
+                                let l = n as f64 * w;
+                                let ymax = y;
+                                top = top.iter().rev().map(|&(x, yy)| (l - x, ymax - yy)).collect();
+                            }
+                            let l = n as f64 * w;
+                            let mut profile = vec![(0.0, -1.0), (l, -1.0)];
+                            profile.extend(top.iter().rev().copied());
+                            let mut pr = topo::test_support::prism::<f64>(&profile, h, tol());
+                            let before = pr.body.faces().count();
+                            match pr.body.merge_coplanar_faces(tol()) {
+                                Ok(o) => format!(
+                                    "OK groups={} faces {}->{}",
+                                    o.groups.len(),
+                                    before,
+                                    pr.body.faces().count()
+                                ),
+                                Err(e) => format!("ERR {}", trunc(&format!("{e:?}"), 60)),
+                            }
+                        }))
+                        .unwrap_or_else(|_| "PANIC".into());
+                        println!("PROBE merge h={h} w={w} n={n} a={a} rev={rev} | {out}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One operand with two top faces on two records in one plane (or leaning
+/// within the band), kept apart by a wall the other operand removes.
+#[test]
+#[ignore = "review probe: run by name with --run-ignored"]
+fn review_probe_walled() {
+    std::panic::set_hook(Box::new(|_| {}));
+    for len in [1.0, 50.0] {
+        for (s1, s2) in [(0.0, 0.0), (0.3, 0.0), (0.0, 0.3), (0.3, -0.3), (0.9, 0.0), (3.0, 0.0)] {
+            let walled = move || {
+                un(
+                    un(
+                        lean((-len, 1.0), (0.0, 1.0), -1.0, 0.0, 0.0, s1),
+                        blk((1.0, 2.0), (0.0, 1.0), (-1.0, 1.0)),
+                    ),
+                    lean((2.0, 3.0 + len), (0.0, 1.0), -1.0, 0.0, 0.0, s2),
+                )
+            };
+            for (what, tool) in [
+                ("wall-top-exact", blk((1.0, 2.0), (0.0, 1.0), (0.0, 1.0))),
+                ("wall-top-wide", blk((1.0, 2.0), (-1.0, 2.0), (0.0, 2.0))),
+                ("wall-top-overlapping", blk((0.5, 2.5), (-1.0, 2.0), (0.0, 2.0))),
+                ("slot", blk((1.0, 2.0), (-1.0, 2.0), (-0.5, 2.0))),
+                ("keep-below", blk((-len - 1.0, 4.0 + len), (-1.0, 2.0), (-2.0, 0.0))),
+            ] {
+                run(&format!("walled len={len} s1={s1} s2={s2} {what}"), &walled(), &tool);
+            }
+        }
+    }
+}
