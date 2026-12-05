@@ -656,3 +656,5 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
     torus-wall-corner lens Departure ×10 → Embedded; tour identical.
   - New P2 row for the vertex-alone two-wall corners (32 asks).
   - Two reviewers dispatched.
+
+- 2026-12-05 09:19Z — extent-meet-disjoint: PR 8306 reported (head 0cce83650, gate green): `Meet::Loud` → `Meet::Enclosed`; a disjoint pair keeps the mover's own end (the unmet hull). One Opus reviewer dispatched (`briefs/review-extent-meet-disjoint.md`, single tier, fast: main red).
