@@ -12,3 +12,5 @@ Both dispatched concurrently as subagents of the orchestrator's session, on one 
 
 - A: Fable 5.2 (the Agent tool's `fable` model)
 - B: Opus 5.5 (the Agent tool's `opus` model)
+
+Agent ids (this session's subagents): A `a9a7f89dbfcc4d90d` (writes `first-1.md`), B `aa7b892905962966e` (writes `first-2.md`). Dispatched together at 07:3xZ on 2026-12-05 (the minute is the commit's own time).
