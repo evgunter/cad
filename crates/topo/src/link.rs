@@ -276,6 +276,20 @@ pub(crate) mod metric {
             Self(super::to_segment(o, (o + u.get(), o + w.get())) * arm.length())
         }
 
+        /// **Two unit directions' parting off a plane at an arm**: the
+        /// point `arm` along `w` against the plane through the point
+        /// `arm` along `u` of unit normal `n` (`n·(w − u)·arm`): the
+        /// first-order residue of two departures read on one ray, which a
+        /// reading one order down charges ([`Reading::charged`]).
+        pub(crate) fn parting_at(
+            u: Vec3<T>,
+            w: Vec3<T>,
+            n: Vec3<T>,
+            arm: geom_core::Lever<T>,
+        ) -> Self {
+            Self(n.dot(w - u) * arm.length())
+        }
+
         /// **Two coplanar sectors' facing**, one link's against the
         /// other's at the touch point: the point `reach` along one
         /// sector's outward unit normal `along` off the point, its signed
@@ -550,7 +564,28 @@ pub(crate) mod metric {
         d: impl Fn(geom_core::Lever<T>) -> Distance<T>,
         r: Reading<T>,
     ) -> Result<Decided, Refusal> {
-        geom_brep::settle_at_bounds(names.1, arm, |l| settle_reported(names.0, d(l), r), r.band)
+        settle_charged_at_arm(names, arm, r.band, |l| (d(l), r))
+    }
+
+    /// [`settle_at_arm`] of a reading whose slack is charged at each
+    /// bound of the arm by what it leaves there (one order down, the
+    /// first order's residue at the same arm, [`Reading::charged`]):
+    /// `read` gives the distance and the reading at an arm.
+    pub(crate) fn settle_charged_at_arm<T: Decide>(
+        names: (&'static str, &'static str),
+        arm: geom_brep::LeverBounds<T>,
+        band: Band,
+        read: impl Fn(geom_core::Lever<T>) -> (Distance<T>, Reading<T>),
+    ) -> Result<Decided, Refusal> {
+        geom_brep::settle_at_bounds(
+            names.1,
+            arm,
+            |l| {
+                let (d, r) = read(l);
+                settle_reported(names.0, d, r)
+            },
+            band,
+        )
     }
 
     /// The nonzero gate's rejection of a distance the band decides zero
@@ -1025,16 +1060,16 @@ impl<T: Real> Bound<T> {
 }
 
 /// **Where a face meets the point, to first order** — the shape
-/// [`FaceSector::tangent`] builds its sector in: rays from the apex in
-/// the face's tangent plane, each a direction scaled to the reach it is
-/// read at.
+/// [`FaceSector::tangent`] builds its sector in: directions from the
+/// apex in the face's tangent plane, each with the arm it is read at
+/// ([`Dir`]).
 pub(crate) enum TangentFan<T: Real> {
     /// A corner: from the departure `d0` of the face's loop out of its
     /// vertex, counterclockwise about the outward normal, to the
     /// departure `d1` back along the loop's edge into it.
     Corner {
-        d0: Vec3<T>,
-        d1: Vec3<T>,
+        d0: Dir<T>,
+        d1: Dir<T>,
         /// The edges along `d0` and `d1`.
         bounds: [Bound<T>; 2],
         /// The loop leaves the vertex back along the half-edge it came in
@@ -1042,16 +1077,20 @@ pub(crate) enum TangentFan<T: Real> {
         spur: bool,
     },
     /// Inside an edge: the half-plane left of the loop's unit direction
-    /// `along` the edge, about the outward normal, read out to `reach`.
+    /// `along` the edge, about the outward normal, read at the face's
+    /// reach from the point, from below and from above.
     Edge {
-        along: Vec3<T>,
-        reach: T,
+        along: UnitVec3<T>,
+        reach: geom_brep::LeverBounds<T>,
         edge: Bound<T>,
     },
-    /// Inside the face: its whole tangent plane, read out to `reach`,
-    /// its fan turned from the part in the plane of one of the carrier's
-    /// own orthonormal `frame` ([`in_plane`]).
-    Inside { reach: T, frame: [Vec3<T>; 3] },
+    /// Inside the face: its whole tangent plane, read at the face's reach
+    /// from the point, its fan turned from the part in the plane of one
+    /// of the carrier's own orthonormal `frame` ([`in_plane`]).
+    Inside {
+        reach: geom_brep::LeverBounds<T>,
+        frame: [Vec3<T>; 3],
+    },
 }
 
 /// Where a point on a sector's plane lies against the sector.
@@ -1901,11 +1940,10 @@ fn ray_meets<T: Real>(p: Point3<T>, m: Vec3<T>, r: Point3<T>, (a, b): Segment<T>
 /// plane and of the ray's line in it, and ahead of `c`, each read no
 /// further out than `q` ([`Cone::closes`]'s reading of a bound on a
 /// bound).
-fn on_ray<T: Decide>(c: Point3<T>, m: Vec3<T>, q: Point3<T>, x: Point3<T>, rd: Reading<T>) -> bool {
-    let near = within(c, x, (q - c).norm());
-    metric::sign_over(LINK_PLANE, Distance::of(near, c, m), rd) == Some(Sign::Zero)
-        && wedge_side(c, m, q, x, rd) == Some(Sign::Zero)
-        && ahead(c, q, x, rd) == Some(Sign::Positive)
+fn on_ray<T: Decide, R: Picture<T>>(c: Point3<T>, m: Vec3<T>, q: R, x: R, rd: Reading<T>) -> bool {
+    q.side_along(c, m, x, rd) == Some(Sign::Zero)
+        && q.turn(c, m, x, rd).ok() == Some(Sign::Zero)
+        && q.ahead(c, x, rd).ok() == Some(Sign::Positive)
 }
 
 impl<T: Real> FaceSector<T> {
@@ -3059,7 +3097,7 @@ impl<T: Decide> FaceSector<T> {
     }
 }
 
-impl<T: Decide> FaceSector<T> {
+impl<T: Decide> FaceSector<T, Dir<T>> {
     /// **A face as its tangent cone at the point**: the sector of its
     /// tangent plane through `apex` of outward unit normal `outward`
     /// that the face leaves the point in, as `fan` places it — a
@@ -3086,7 +3124,7 @@ impl<T: Decide> FaceSector<T> {
         apex: Point3<T>,
         fan_of: TangentFan<T>,
         band: Band,
-    ) -> Result<TangentPiece<T>, TouchUnread> {
+    ) -> Result<TangentPiece<T, Dir<T>>, TouchUnread> {
         let plane_exact = matches!(surface, geom::Surface::Plane { .. });
         let (wedges, closed, bounds) = match fan_of {
             TangentFan::Corner {
@@ -3109,13 +3147,17 @@ impl<T: Decide> FaceSector<T> {
                 Some(bounds),
             ),
             TangentFan::Edge { along, reach, edge } => (
-                fan(apex, outward, along, reach, true),
+                turned(outward, along, reach, true),
                 false,
                 Some([edge, edge]),
             ),
             TangentFan::Inside { reach, frame } => {
                 let along = in_plane(apex, outward, frame, band)?;
-                (fan(apex, outward, along, reach, false), true, None)
+                (
+                    turned(outward, UnitVec3::squared(along), reach, false),
+                    true,
+                    None,
+                )
             }
         };
         Ok(TangentPiece::Sector(Self {
@@ -3158,8 +3200,8 @@ pub(crate) struct ApexLobe<T: Real> {
     /// The corner's vertex.
     pub(crate) vertex: Point3<T>,
     /// The departure out of the vertex and the one back into it, each a
-    /// ruling scaled to its reach, with its edge.
-    pub(crate) ends: [(Vec3<T>, EdgeKey); 2],
+    /// ruling at its edge's reach, with its edge.
+    pub(crate) ends: [(Dir<T>, EdgeKey); 2],
     /// The loop leaves back along the half-edge it came in by: the
     /// corner is the whole turn.
     pub(crate) spur: bool,
@@ -3176,15 +3218,15 @@ pub(crate) struct Horn<T: Real> {
     pub(crate) outward: Vec3<T>,
     /// The corner's vertex.
     pub(crate) apex: Point3<T>,
-    /// The departure out of the vertex and the one back into it, each
-    /// scaled to its reach, with its edge.
-    pub(crate) ends: [(Vec3<T>, Bound<T>); 2],
+    /// The departure out of the vertex and the one back into it, each at
+    /// its edge's reach, with its edge.
+    pub(crate) ends: [(Dir<T>, Bound<T>); 2],
 }
 
 /// How a corner's fan turns ([`corner_fan`]).
 #[derive(Debug)]
 enum CornerTurn<T: Real> {
-    Fan(Vec<Segment<T>>),
+    Fan(Vec<(Dir<T>, Dir<T>)>),
     Horn,
 }
 
@@ -3218,18 +3260,19 @@ fn in_plane<T: Decide>(
 
 /// **A corner's fan** about `apex` in the plane of unit normal `m`, from
 /// `d0` counterclockwise to `d1`: one wedge where `d1` lies left of
-/// `d0` (under half a turn), and past half a turn the rays at a quarter,
-/// a half and, where `d1` lies past it, three quarters of a turn from
-/// `d0`, scaled to the shorter departure. `d1` on `d0`'s line is half a
-/// turn where it points back along it, and a cusp where it points the
-/// same way, read by its edges' `bends` ([`second_order::cusp`]): the
-/// whole turn from `d0` round to `d1`, or a horn. A `spur`'s tip, whose
-/// two departures are one half-edge's, is the whole turn from `d0`,
-/// read off nothing.
+/// `d0` (under half a turn), and past half a turn the directions at a
+/// quarter, a half and, where `d1` lies past it, three quarters of a turn
+/// from `d0`, each drawn between the two and so at the lesser of their
+/// arms ([`Dir::drawn`]). `d1` on `d0`'s line is half a turn where it
+/// points back along it, and a cusp where it points the same way, read
+/// by its edges' `bends` ([`second_order::cusp`]): the whole turn from
+/// `d0` round to `d1`, or a horn. A `spur`'s tip, whose two departures
+/// are one half-edge's, is the whole turn from `d0`, read off nothing.
+/// Every reading is at the lesser of the two arms, at both its bounds.
 fn corner_fan<T: Decide>(
     apex: Point3<T>,
     m: Vec3<T>,
-    (d0, d1): (Vec3<T>, Vec3<T>),
+    (d0, d1): (Dir<T>, Dir<T>),
     bends: [Vec3<T>; 2],
     spur: bool,
     band: Band,
@@ -3239,38 +3282,33 @@ fn corner_fan<T: Decide>(
         slack: None,
         own: false,
     };
-    let (a, b) = (apex + d0, apex + d1);
-    let u = d0.normalize();
-    let reach = d0.norm().min(d1.norm());
-    let quarter = m.cross(u);
-    let mut rays = vec![a];
-    let whole = |rays: &mut Vec<Point3<T>>, end: Point3<T>| {
-        rays.extend([
-            apex + quarter * reach,
-            apex - u * reach,
-            apex - quarter * reach,
-            end,
-        ]);
-        CornerTurn::Fan(rays.windows(2).map(|w| (w[0], w[1])).collect())
-    };
+    let u = d0.unit();
+    let quarter = Dir::drawn(UnitVec3::squared(m.cross(u.get())), d0, d1);
+    let back = Dir::drawn(u.reversed(), d0, d1);
+    let three = Dir::drawn(quarter.unit().reversed(), d0, d1);
+    let mut rays = vec![d0];
+    let fan = |rays: Vec<Dir<T>>| CornerTurn::Fan(rays.windows(2).map(|w| (w[0], w[1])).collect());
     if spur {
-        return Ok(whole(&mut rays, a));
+        rays.extend([quarter, back, three, d0]);
+        return Ok(fan(rays));
     }
-    match wedge_side(apex, m, a, b, rd) {
+    match Picture::turn(d0, apex, m, d1, rd).ok() {
         Some(Sign::Positive) => {}
         Some(Sign::Negative) => {
-            rays.push(apex + quarter * reach);
-            rays.push(apex - u * reach);
-            let three = apex - quarter * reach;
-            if wedge_side(apex, m, three, b, rd) == Some(Sign::Positive) {
+            rays.push(quarter);
+            rays.push(back);
+            if Picture::turn(three, apex, m, d1, rd).ok() == Some(Sign::Positive) {
                 rays.push(three);
             }
         }
-        Some(Sign::Zero) => match ahead(apex, a, b, rd) {
-            Some(Sign::Negative) => rays.push(apex + quarter * reach),
+        Some(Sign::Zero) => match Picture::ahead(d0, apex, d1, rd).ok() {
+            Some(Sign::Negative) => rays.push(quarter),
             Some(Sign::Positive) => {
-                return match second_order::cusp(apex, m, (d0, d1), bends, band)? {
-                    second_order::Cusp::Whole => Ok(whole(&mut rays, b)),
+                return match second_order::cusp(m, (d0, d1), bends, band)? {
+                    second_order::Cusp::Whole => {
+                        rays.extend([quarter, back, three, d1]);
+                        Ok(fan(rays))
+                    }
                     second_order::Cusp::Horn => Ok(CornerTurn::Horn),
                 };
             }
@@ -3279,10 +3317,46 @@ fn corner_fan<T: Decide>(
         },
         None => return Err(TouchUnread::InBand),
     }
-    rays.push(b);
-    Ok(CornerTurn::Fan(
-        rays.windows(2).map(|w| (w[0], w[1])).collect(),
-    ))
+    rays.push(d1);
+    Ok(fan(rays))
+}
+
+/// **A tangent half or whole plane's fan** in the plane of unit normal
+/// `outward`, from the unit `a` counterclockwise: the eight directions
+/// an eighth of a turn apart (the first five for a half plane), each at
+/// the face's reach from the point, from below and from above. A
+/// direction holds no point, so no rim is drawn: the readings of each
+/// are at that reach.
+fn turned<T: Decide>(
+    outward: Vec3<T>,
+    a: UnitVec3<T>,
+    reach: geom_brep::LeverBounds<T>,
+    half: bool,
+) -> Vec<(Dir<T>, Dir<T>)> {
+    let a = a.get();
+    let b = outward.cross(a);
+    let s = T::from_f64(core::f64::consts::FRAC_1_SQRT_2);
+    let back = T::from_f64(-1.0);
+    let turns: [Vec3<T>; 8] = [
+        a,
+        (a + b) * s,
+        b,
+        (b - a) * s,
+        a * back,
+        (a + b) * (s * back),
+        b * back,
+        (a - b) * s,
+    ];
+    let rays: Vec<Dir<T>> = turns
+        .iter()
+        .take(if half { turns.len() / 2 + 1 } else { turns.len() })
+        .map(|&t| Dir::at(UnitVec3::squared(t), reach))
+        .collect();
+    let mut wedges: Vec<(Dir<T>, Dir<T>)> = rays.windows(2).map(|w| (w[0], w[1])).collect();
+    if !half {
+        wedges.push((rays[rays.len() - 1], rays[0]));
+    }
+    wedges
 }
 
 /// **A cylinder or cone face along a line edge of it, at `p` inside
@@ -7260,12 +7334,13 @@ mod tests {
         let apart = body("\n        pub(crate) fn apart(");
         let departure = body("\n        pub(crate) fn departure(");
         let chord = body("\n        pub(crate) fn chord_clearance(");
+        let parting_at = body("\n        pub(crate) fn parting_at(");
         let facing = body("\n        pub(crate) fn facing(");
         let off = body("\n        pub(crate) fn off(");
         let at = body("\n        pub(crate) fn at(");
         assert!(
             [
-                &of, &clearance, &apart, &departure, &chord, &facing, &off, &at
+                &of, &clearance, &apart, &departure, &chord, &parting_at, &facing, &off, &at
             ]
             .iter()
             .all(|r| metric.contains(&r.start)),
@@ -7279,16 +7354,18 @@ mod tests {
             .filter(|i| metric.contains(i))
             .collect();
         assert!(
-            builds.len() == 8
+            builds.len() == 9
                 && of.contains(&builds[0])
                 && apart.contains(&builds[1])
                 && clearance.contains(&builds[2])
                 && departure.contains(&builds[3])
                 && chord.contains(&builds[4])
-                && facing.contains(&builds[5])
-                && off.contains(&builds[6])
-                && at.contains(&builds[7]),
-            "`Distance` is built eight times, inside `Distance::of` from a plane, inside \
+                && parting_at.contains(&builds[5])
+                && facing.contains(&builds[6])
+                && off.contains(&builds[7])
+                && at.contains(&builds[8]),
+            "`Distance` is built nine times, inside `Distance::parting_at` from two unit \
+             directions' parting at an arm, inside `Distance::of` from a plane, inside \
              `Distance::apart` from two points, inside `Distance::clearance` from a segment, \
              inside `Distance::departure` from a bound's departure off a plane, inside \
              `Distance::chord_clearance` from two unit directions at an arm, inside \
@@ -7358,8 +7435,8 @@ mod tests {
                 - door
                     .matches("impl Fn(geom_core::Lever<T>) -> Distance")
                     .count(),
-            8,
-            "`Distance::of`, `Distance::clearance`, `Distance::apart`, `Distance::departure`, `Distance::chord_clearance`, \
+            9,
+            "`Distance::of`, `Distance::clearance`, `Distance::apart`, `Distance::departure`, `Distance::chord_clearance`, `Distance::parting_at`, \
              `Distance::facing`, `Distance::off` and `Distance::at` are `mod metric`'s only \
              functions returning a `Distance`"
         );

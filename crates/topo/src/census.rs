@@ -9918,7 +9918,7 @@ impl<T: Decide> Germ<T> {
     }
 }
 
-impl<T: Decide> Link<T> {
+impl<T: Decide> Link<T, crate::link::Dir<T>> {
     /// **The faces holding `p` as `holds` say ([`gather`]), as their
     /// tangent cones** ([`FaceSector::tangent`]), over any carrier. A
     /// face is read at every pass of its loops through the point, a
@@ -10056,10 +10056,15 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
             )?);
         }
     }
-    let reach = || {
-        crate::cover::face_ball_about(body, f, p, band)
-            .map(geom_brep::ExtentBall::radius)
-            .map_err(|_| TouchUnread::Curved(CurvedUnread::Unreadable))
+    // The face's reach from the point: from below, its boundary's
+    // farthest point; from above, its cover's far distance. A face whose
+    // boundary reads no reach from below refuses: a bound from above
+    // alone is no arm.
+    let reach = || -> Result<geom_brep::LeverBounds<T>, TouchUnread> {
+        let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
+        let below = crate::cover::boundary_reach_below(body, f, p).map_err(|_| unread)?;
+        let above = crate::cover::face_reach_from(body, f, p, band).map_err(|_| unread)?;
+        Ok(geom_brep::LeverBounds::Between { below, above })
     };
     let held_edge = |e: EdgeKey| holds.contains(&Held::Edge(e));
     for cycle in &cycles {
@@ -10071,7 +10076,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
             }
             let (along, line, bend) = half_edge_tangent(body, he, p, band)?;
             let fan = TangentFan::Edge {
-                along,
+                along: geom_core::UnitVec3::squared(along),
                 reach: reach()?,
                 edge: Bound {
                     edge: half.edge,
@@ -10196,24 +10201,19 @@ fn foot_normal<T: Decide>(
     }
 }
 
-/// Where half-edge `he` leaves its start `v`, scaled as the link's
-/// tangent fan reads it, whether it is a line, and its curvature vector
-/// there (nothing on a line).
-///
-/// **The seam to the link**, which reads a bound as one vector until its
-/// own unit gives it the departure record
-/// (`work/oneround/the-links-cone-takes-the-departure-record.md`): the
-/// record's direction ([`crate::star::Departure::of`]) at the length the
-/// link read before it, a line's chord or a curve's extent from below.
-/// Nothing else reads this vector.
+/// **How half-edge `he` leaves its start `v`, as the link's cone of
+/// directions holds it**: the departure record's unit direction at its
+/// edge's reach from the vertex, from below and from above
+/// ([`crate::link::Dir::of_departure`]), whether the edge is a line, and
+/// its curvature vector there (nothing on a line).
 fn departure<T: Decide>(
     body: &Body<T>,
     v: VertexKey,
     he: HalfEdgeKey,
-) -> Result<(Vec3<T>, bool, Vec3<T>), TouchUnread> {
+) -> Result<(crate::link::Dir<T>, bool, Vec3<T>), TouchUnread> {
     let departure = crate::star::Departure::of(body, v, he)
         .map_err(|_| TouchUnread::Curved(CurvedUnread::Unreadable))?;
-    let dir = departure.dir().get() * departure.support().lever().length();
+    let dir = crate::link::Dir::of_departure(&departure);
     Ok(match departure.behind() {
         crate::star::Behind::CurvedEdge { bend, .. } => (dir, false, bend.curvature),
         crate::star::Behind::LineEdge { .. } => (dir, true, Vec3::zero()),
