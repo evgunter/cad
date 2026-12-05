@@ -225,3 +225,34 @@ What still refuses:
 - the 1e-7 unions' folds and the rod's δ 2e-2 folds, on this base, before PR 7573's fold point is merged here and re-taken;
 - the tilted pair at d 1e-7, which is the boolean's (the lathe row above);
 - an image through the pole (`ThroughPole`).
+
+## Stage 2: the schedule graded along the edge (2026-12-05, TESSLANE, branch `tesslane/near-pole-circle`)
+
+**What ships.** Each chord's image, on each face of the edge that reads a lattice, spans at most one lattice step on each chart axis, certified per piece of the edge from the image's speed bound over that piece (`crates/mesh/README.md` `[mesh.sizing]`; `chords::tighten`, `chords::Schedule`). The pieces are the least dyadic partition of each sub-arc of the span (`mesh/src/schedule.rs`): a cut is kept only where it asks strictly fewer chords, so an edge where no cut pays is one piece at `t₀ + Δt·i/n`. A piece is not cut where it asks at most `⌈9/8·floor⌉`, the floor being a lower bound on any partition's ask. The search asks at most `MAX_PIECE_ASKS` (2¹²) pieces per edge; the most any re-taken pose asked was 1,615. `trimmed::MAX_SPHERE_EDGE_CHORDS` and `SphereTrimCause::ChordBudget` are retired; `ThroughPole` stays; `sizing::MAX_COUNT` still bounds every edge. `geom_brep::Pcurve::speed_reader` reads a projected net's spans once per side.
+
+On this branch's base (`24cb41990c5`, no fold point), release, uniform → graded:
+
+| pose | uniform | graded |
+|---|---|---|
+| tilted pair, d 1e-3, δ 1e-2 | 22,640 pts / 24,279 tris, 0.12 s | 293 / 1,932, 8 ms |
+| tilted pair, d 3e-4 … 1e-5, every δ 1e-1 … 1e-3 | `ChordBudget`, or up to 6.7 s | meshes, ≤ 0.15 s; d 1e-5 at δ 1e-1 folds |
+| circle beside a pole, 1e-5 (and the trimmed face's) | 3 folds + 3 draws at 31,430 pts | draws ×6, ≤ 261 pts |
+| circle beside a pole, 1e-7 | `ChordBudget` ×6 | 3 draws (217 pts) + 3 folds |
+| r 1e-3 ball on the sphere | 16,001 pts, 2–3 s | 97 pts, ≤ 20 ms |
+| (1, 0.8, 0) pair, δ 1e-3 | 2,678 pts | 261 pts |
+| rod by the pole, gap 1e-6, δ 5e-3 … 2e-4 | 3,593 … 17,967 pts, 1.1 … 178 s | 231 … 1,095 pts, ≤ 0.37 s |
+| rod gap 1e-6, δ 2e-2, both unions | meshes, 1,796 pts | folds |
+| rod gap 1e-2 and −0.05 (the section far from the pole) | median 0.11 s a mesh | median 0.15 s, chords 149 → 104 at δ 2e-4 |
+| cone ∪ ball whose circle passes d from the apex, d 1e-2 … 1e-5 | — | 29–40 pts at δ 2e-2, flat in d |
+
+**The rod's fold at δ 2e-2** stands on three boundary points: the pole vertex, and each of the two arcs' chord points at their closest approach (u = π/2 and 3π/2, 7.7·10⁻⁴ m either side of the pole), which the halving lands exactly on the symmetric approach. The three are collinear in 3-D to 10⁻⁶ across the strip, so the triangle stands on its edge.
+
+**With `origin/main` merged** (scratch, at `8c59af5f8e`, not committed), the fold point clears every fold above but the 1e-7 circle's three (beside the pole and on the trimmed face, each union and `a ∖ b`): the rod at gap 1e-6 and 1e-4, δ 2e-2, meshes (121 points, volume and outward winding pass), as do the ringed tube at δ 2e-2 and the tilted pair at d 1e-5, δ 1e-1.
+
+**Rows** (`mesh`):
+- `schedule`: the plateau, a flat profile, the exhausted budget, the switch (one chord under is cut, a tie is not), and the near-pole phase.
+- `chords`: the side order; the log yardstick (+92 to +96 chords a decade of d, against the argued bound of 159); the circle's phase over sixteen spins (within a tenth, and a seam vertex on the approach halves it); the cone's apex; every chord within a step, and every crease joint a chord point.
+- Mutants caught: a tie that cuts, never cutting, the whole span's bound read on every piece, the budget off by one, and a crease joint one ulp off.
+- The other face of a circle can pass its own pole (the r 0.01 ball's face asked 1,600 uniform), and the same halving grades it.
+
+**Spindle**: no boolean builds a ball beside a lemon's apex today (`CurvedPairUnsupported`, sphere × spindle), so the class is not reached there. The cone's is.
