@@ -267,12 +267,14 @@ fn lune<T: Decide>(
         geom_brep::span_height::span_height(span.carrier(), span.params(), carrier.carrier())
     })?;
     Some(
-        match crate::validate::decide_agreed(
+        match geom_brep::extent::decide_between(
             ("tied_vertex_lune_width", "tied_vertex_lune_width_straddle"),
             height.lower,
             height.upper,
             band,
-        ) {
+        )
+        .map(|decided| decided.sign)
+        {
             Ok(Sign::Positive) => Ok(()),
             Ok(Sign::Zero) => Err(TieRefused::Narrow(TieGap::Zero)),
             // A height is no less than zero, so a definite Negative is a

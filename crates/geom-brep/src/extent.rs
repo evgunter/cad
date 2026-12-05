@@ -1413,6 +1413,30 @@ pub fn decide_at_levers<T: geom_core::Decide>(
     }
 }
 
+/// **A datum bounded from both sides, decided**: `lower` and `upper`,
+/// margins no more and no less than it, each decided under `names.0`,
+/// the verdict where the two agree, else their straddle under `names.1`
+/// ([`agreed`]): [`decide_at_lever`] for a datum whose bounds are not a
+/// lever's (a span's height, [`crate::span_height`]).
+///
+/// # Errors
+///
+/// Either reading's escalation, or the straddle.
+pub fn decide_between<T: geom_core::Decide>(
+    names: (&'static str, &'static str),
+    lower: geom_core::Margin<T>,
+    upper: geom_core::Margin<T>,
+    band: geom_core::Band,
+) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+    use geom_core::k_stats::decide_reported;
+    agreed(
+        names.1,
+        decide_reported(names.0, lower, band)?,
+        decide_reported(names.0, upper, band)?,
+        band,
+    )
+}
+
 /// Two readings of one datum, `lower` at the lesser end of what it may
 /// be (a length's bound from below, or the datum less its gap) and
 /// `upper` at the greater: the agreed verdict, a definite sign's reading
