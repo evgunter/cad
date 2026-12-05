@@ -1023,3 +1023,17 @@ No EMBEDCORNER lane is in `beside_curve`, `corner_read` or `unread_corner`.
 ## 2026-12-05 21:58Z: the verdict-read pins are merged (PR 8356) (EMBED orchestrator)
 
 Merged on the orchestrator's read at `06b99c1a36`: two random rows (a pieced locus against its covers; a rim's crossing count as the parity of its edges' counts, with an edge used twice counting nothing), the kept-runs row carrying each end's certification, and a BOXES row for the cover's two nearest-from-a-point homes. Five mutants built across the two rows, each red by name. The gate's one red was main's own row (`a_flush_union_at_the_session_boxs_wall_holds` at 1e-12, filed on `work/green/`), annotated on the PR. This closes the cost pass's re-read findings m2, m3 and the certified flag; m1 went to the conic-run unit.
+
+## 2026-12-05 22:36Z: near-run's three measurements: fixed counts cannot hold the cylinder, and the unit's control is a regression on main (EMBED orchestrator)
+
+Scratch, gate profile, ε 1e-9, each row alone, the clamped foot on throughout.
+
+- **The rounded cylinder's zeros are all resolution.** A ruling 1.08e-4 long joins two parts that share no vertex; three shapes around it read zero: a stranger arc of a circle against a shared line (16 pieces, bulge 3.0e-4), a stranger vertex against a shared ellipse (32 pieces, bulge about 1e-3), a stranger line against a shared circle's arc (8 pieces). The lane's earlier "half a metre away" was the two pieces' middles, not their nearest points.
+- **The band across a rod's seam is resolution and nothing else**: zero at 32 pieces to a conic, and at 64 it passes at main's time (52.5 s with the gauge's piece form, smallest kept run 3.18e-4; 51.3 s on chords alone, 1.80e-4; the gap is about 5.7e-4).
+- **The gauge reads the stranger vertex against the ellipse** (1.03e-4) at any count; that is its place in the unit.
+- **The cylinder does not come back under any fixed count tried** (conics at 64, circle strangers at 64: 4 zeros left). The lane's sentence stands as the finding: a 1.08e-4 edge between strangers needs every curve near it read under 1e-4, and another body will have a 1e-5 edge.
+- **The unit's control (the revolved notch) is refused on main without the unit**: `the_controls_are_embedded_whole` on a clean main at `2247d94daf` fails in 0.26 s, `Refused(Uncertified { a: 1v1, b: 2v1, shared: Edge(3v1), arm: Departure })`; it held at `a60dc87b17`. Every `parts` call passes by a wide margin, so it is an at-once refusal elsewhere in `departure`.
+
+**Ruled.** The clamped foot and the gauge's point and piece forms are taken. No arc closed forms (a line against a circle's arc in space is a quartic; a second family of bounds the designers' answer would delete) and no count-chasing. So **the unit cannot land on fixed counts and waits on PR 8367**; its body is corrected in place to say so. Meanwhile the lane prototypes the search in scratch and measures it in the kernel (the cylinder, the band, the hole, its own rows, the tour's spring, the sweep's fast set): the search is the same under either answer to PR 8367's first decision, and its cost is what that PR lacks.
+
+**The regression on main** is bisected by a measurement lane on `embed/notch-regression` (Opus 5.5), which files it on the slate of whichever program owns the cause.
