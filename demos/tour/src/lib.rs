@@ -1245,3 +1245,75 @@ pub fn cli() {
         None => println!("tolerance: never committed (no predicate ran)"),
     }
 }
+
+/// Reviewer probe (PR 8364): the re-spelled demos' stops, digested, and
+/// the rocker's validated profile, written to
+/// `$REVIEW_UNIT_VEC2_OUT/<name>.txt` for a head-against-base diff.
+#[cfg(test)]
+mod review_unit_vec2_r1 {
+    use pncad::geom_core::Tol;
+    use pncad::prelude::mass_properties;
+    use std::fmt::Write as _;
+
+    fn digest(stop: &crate::TourStop, tol: Tol) -> String {
+        let mut out = String::new();
+        for scene in &stop.bodies {
+            let body = &scene.body;
+            let mass = mass_properties(&crate::booleans::at_rest(body, tol), tol, crate::printed())
+                .expect("mass properties");
+            let mut points: Vec<[u64; 3]> = body
+                .points()
+                .map(|(_, p)| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()])
+                .collect();
+            points.sort_unstable();
+            writeln!(
+                out,
+                "{} / {}: faces {} edges {} vertices {} volume {:?} ({:016x}) area {:?} ({:016x})",
+                stop.name,
+                scene.name,
+                body.faces().count(),
+                body.edges().count(),
+                body.vertices().count(),
+                mass.enclosure.volume,
+                mass.enclosure.volume.to_bits(),
+                mass.enclosure.surface_area,
+                mass.enclosure.surface_area.to_bits(),
+            )
+            .unwrap();
+            for p in points {
+                writeln!(out, "  {:016x} {:016x} {:016x}", p[0], p[1], p[2]).unwrap();
+            }
+            let mut surfaces: Vec<String> = body
+                .faces()
+                .map(|(f, _)| format!("{:?}", body.face_surface(f)))
+                .collect();
+            surfaces.sort_unstable();
+            for s in surfaces {
+                writeln!(out, "  {s}").unwrap();
+            }
+        }
+        out
+    }
+
+    fn write(name: &str, text: &str) {
+        let dir = std::env::var("REVIEW_UNIT_VEC2_OUT").expect("REVIEW_UNIT_VEC2_OUT");
+        std::fs::write(format!("{dir}/{name}.txt"), text).unwrap();
+    }
+
+    #[test]
+    fn the_rocker_and_the_tilted_cut_digested() {
+        let tol = Tol::witness();
+        let profile = format!("{:#?}", crate::rocker::profile::<f64>(tol));
+        write("rocker_profile", &profile);
+        let mut out = String::new();
+        for stop in crate::rocker::stops(tol) {
+            out.push_str(&digest(&stop, tol));
+        }
+        write("rocker_stops", &out);
+        let mut out = String::new();
+        for stop in crate::curvedcut::stops(tol) {
+            out.push_str(&digest(&stop, tol));
+        }
+        write("curvedcut_stops", &out);
+    }
+}
