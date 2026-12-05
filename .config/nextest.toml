@@ -1257,6 +1257,7 @@ filter = '''(binary_id(sweep::all) & (
   test(=germ_tilted_rod::other_spins_and_steeper_tilts_refuse_at_their_germs) |
   test(=germ_torus_components::a_drum_against_a_moved_donut_passes_the_germ_mint) |
   test(=germ_torus_components::two_donuts_in_general_pose_pass_the_germ_mint) |
+  test(=reach_cone_root_lane::every_op_on_a_cone_wall_answers_its_truth_or_refuses_typed) |
   test(=spline_subtract_intersect_census::every_op_of_a_spline_operand_refuses_typed_or_builds_right) |
   test(=verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly) |
   test(=verbs_germarms2::a_rod_through_a_drum_wall_builds_at_its_sliced_volume) |
