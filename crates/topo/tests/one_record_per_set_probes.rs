@@ -1,0 +1,299 @@
+//! **The probe bodies of the one-record rule** (this crate's README
+//! `[topo.one-record.kept]`): the kept record is the first, in the act's
+//! written order, that every face moving onto it reads Zero against,
+//! over that face; an undecided reading passes a record over.
+//!
+//! Each row builds its body in every member order and says which record
+//! the act keeps. Leans are spelled in ε per unit length, so each row is
+//! one pose at every ε row.
+
+#![allow(clippy::expect_used, clippy::panic)]
+
+use geom_core::{Point3, Tol};
+use topo::test_support::{brick, finished, mapped_cube};
+use topo::{AtRestBody, BooleanResult, MemberInputs, NaryEnd, NaryMember, NaryOp};
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+/// A slab `x ∈ [x0, x1]`, `y ∈ [0, 1]`, bottom `z = −1`, its top
+/// `z = slope · x`.
+fn slab(x0: f64, x1: f64, slope: f64) -> AtRestBody<f64> {
+    finished(
+        "slab",
+        mapped_cube::<f64>(
+            move |x, y, z| {
+                let gx = x0 + x * (x1 - x0);
+                Point3::new(gx, y, -1.0 + z * (slope * gx + 1.0))
+            },
+            tol(),
+        ),
+        tol(),
+    )
+}
+
+fn block(what: &str, x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> AtRestBody<f64> {
+    finished(what, brick::<f64>(x, y, z, tol()), tol())
+}
+
+/// The record of a plane face of `body` with an outward normal along
+/// `±z` (`up`) and every boundary point within `0.25` of `z = z0`: its
+/// key, and its normal's `x` in ε (a lean about `y`).
+fn horizontal(body: &topo::Body<f64>, up: bool, z0: f64) -> Vec<(topo::SurfaceKey, f64)> {
+    let eps = tol().eps();
+    let mut out: Vec<(topo::SurfaceKey, f64)> = Vec::new();
+    for (f, face) in body.faces() {
+        let Ok(geom::Surface::Plane { frame, .. }) = body.face_surface(f) else {
+            continue;
+        };
+        let n = frame.axis();
+        let outward = if face.sense { n.z } else { -n.z };
+        if (up && outward < 0.9) || (!up && outward > -0.9) {
+            continue;
+        }
+        if (frame.origin().z - z0).abs() > 0.25 {
+            continue;
+        }
+        if !out.iter().any(|&(k, _)| k == face.surface) {
+            out.push((face.surface, n.x / eps));
+        }
+    }
+    out
+}
+
+/// Whether a lean read off a record (its normal's `x`, in ε) is the
+/// lean of a member tilted `slope` ε per unit, within a quarter of it.
+fn leans(nx: f64, slope: f64) -> bool {
+    (nx.abs() - slope).abs() <= 0.25 * slope.max(0.4)
+}
+
+/// `x ∪ y` held to tier 3, its body; the refusal's text where it
+/// refuses.
+fn united(x: &AtRestBody<f64>, y: &AtRestBody<f64>) -> Result<AtRestBody<f64>, String> {
+    match topo::union(x, y, tol()) {
+        Ok(BooleanResult::Body(bb)) => {
+            topo::validate_geometric(&bb.body, tol()).map_err(|e| format!("tier 3: {e:?}"))?;
+            Ok(bb.body)
+        }
+        Ok(_) => Err("empty".into()),
+        Err(e) => Err(format!("{e:?}")),
+    }
+}
+
+/// The n-ary union of `members` in `order`, held to tier 3.
+fn nary(members: &[&AtRestBody<f64>], order: &[usize]) -> Result<AtRestBody<f64>, String> {
+    let inputs: Vec<MemberInputs> = (0..members.len())
+        .map(|rank| MemberInputs {
+            rank: u32::try_from(rank).expect("a few members"),
+            ..MemberInputs::default()
+        })
+        .collect();
+    let ms: Vec<NaryMember<'_, f64>> = order
+        .iter()
+        .zip(&inputs)
+        .map(|(&k, inputs)| NaryMember {
+            body: members[k],
+            inputs,
+        })
+        .collect();
+    let built = topo::nary_boolean(NaryOp::Union, &ms, topo::SweepStrategy::Realized, tol());
+    match &built.end {
+        NaryEnd::Built => {
+            let body = built.result().expect("built").body.clone();
+            topo::validate_geometric(&body, tol()).map_err(|e| format!("tier 3: {e:?}"))?;
+            Ok(body)
+        }
+        other => Err(format!("{other:?}").chars().take(600).collect()),
+    }
+}
+
+const ORDERS3: [[usize; 3]; 6] = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+];
+
+/// **A short slab leaning `0.5 ε` per unit beside a level one `L`
+/// long**, their tops meeting at `x = 0`: one top face at every `L`. The
+/// leaning slab's record holds the level top only where that top is
+/// short (`L = 1`, `0.5 ε` at its far end), so it is kept there where
+/// it is written first; at `L = 15` the level top reads undecided
+/// against it and at `L = 100` apart, and the level record, against
+/// which the short top reads within `0.5 ε`, is kept in both orders.
+#[test]
+fn a_slab_pair_keeps_the_first_record_that_holds_at_every_length() {
+    for len in [1.0, 15.0, 100.0] {
+        let x = slab(-1.0, 0.0, 0.5 * tol().eps());
+        let y = slab(0.0, len, 0.0);
+        for (order, p, q, leaning_first) in [("X ∪ Y", &x, &y, true), ("Y ∪ X", &y, &x, false)] {
+            let what = format!("{order} at L = {len}");
+            let u = united(p, q).unwrap_or_else(|e| panic!("{what}: the union builds: {e}"));
+            let tops = horizontal(&u, true, 0.0);
+            assert_eq!(tops.len(), 1, "{what}: one top record: {tops:?}");
+            let kept_leaning = leans(tops[0].1, 0.5);
+            assert_eq!(
+                kept_leaning,
+                leaning_first && len < 2.0,
+                "{what}: the kept top record leans {} ε",
+                tops[0].1
+            );
+        }
+    }
+}
+
+/// **A two-footed block on a plate**: a block whose bottom is two feet
+/// on one record (a slot cut up from below between `x = 1` and `x = 30`),
+/// turned `0.3 ε` per unit about `y`, its near foot resting on a plate
+/// `x ∈ [−2, 1.5]` and its far foot overhanging. The plate's top reads
+/// within `0.6 ε` of the block's bottom record and the near foot within
+/// `0.3 ε` of the plate's, so each holds: the first written is kept.
+/// The far foot is joined to the near one by no edge, so it moves with
+/// neither and keeps the block's record in both orders.
+#[test]
+fn a_two_footed_block_keeps_the_first_written_record() {
+    let eps = tol().eps();
+    let solid = block("block", (0.0, 31.0), (0.0, 1.0), (0.0, 1.0));
+    let slot = block("slot", (1.0, 30.0), (-1.0, 2.0), (-1.0, 0.5));
+    let cut = match topo::subtract(&solid, &slot, tol()) {
+        Ok(BooleanResult::Body(bb)) => finished("the footed block", (*bb.body).clone(), tol()),
+        other => panic!("the slot cuts: {:?}", other.map(|_| ())),
+    };
+    let motion = geom_core::RigidMotion::rotation(geom_core::UnitVec3::exact_y(), -0.3 * eps)
+        .expect("a rotation");
+    let footed = finished(
+        "the turned block",
+        topo::transform_rigid(&cut, &motion).expect("the block turns"),
+        tol(),
+    );
+    let plate = block("plate", (-2.0, 1.5), (0.0, 1.0), (-1.0, 0.0));
+    for (order, p, q, plate_first) in [
+        ("plate ∪ block", &plate, &footed, true),
+        ("block ∪ plate", &footed, &plate, false),
+    ] {
+        let u = united(p, q).unwrap_or_else(|e| panic!("{order}: the union builds: {e}"));
+        // The plate's top left beside the near foot.
+        let tops = horizontal(&u, true, 0.0);
+        assert_eq!(tops.len(), 1, "{order}: one record on the plate's top: {tops:?}");
+        assert_eq!(
+            leans(tops[0].1, 0.3),
+            !plate_first,
+            "{order}: the plate's top keeps the {} record, leaning {} ε",
+            if plate_first { "plate's" } else { "block's" },
+            tops[0].1
+        );
+        // The far foot's bottom keeps the block's record.
+        let bottoms = horizontal(&u, false, 0.0);
+        assert!(
+            bottoms.iter().any(|&(_, nx)| leans(nx, 0.3)),
+            "{order}: the far foot keeps the block's record: {bottoms:?}"
+        );
+    }
+}
+
+/// **Three adjacent walls of one prism**, each leaning `a` ε per unit
+/// more than the last, merged: the run keeps the first record in its
+/// face order that every wall reads Zero against, over that wall. At
+/// `a = 0.7` the level wall's record and the steepest one's are each
+/// read undecided by the wall at the far end from them, and the middle
+/// wall's holds both: it is kept, and the run merges into one face.
+#[test]
+fn a_run_of_three_walls_keeps_the_record_that_holds_every_wall() {
+    let eps = tol().eps();
+    for a in [0.3, 0.7] {
+        let y2 = a * eps;
+        let y3 = y2 + 2.0 * a * eps;
+        let profile = [
+            (0.0, -1.0),
+            (3.0, -1.0),
+            (3.0, y3),
+            (2.0, y2),
+            (1.0, 0.0),
+            (0.0, 0.0),
+        ];
+        let mut pr = topo::test_support::prism::<f64>(&profile, 1.0, tol());
+        let walls = |body: &topo::Body<f64>| -> Vec<(topo::FaceKey, topo::SurfaceKey, f64)> {
+            body.faces()
+                .filter_map(|(f, face)| match body.face_surface(f) {
+                    Ok(geom::Surface::Plane { frame, .. })
+                        if frame.axis().y.abs() > 0.5 && frame.origin().y > -0.5 =>
+                    {
+                        Some((f, face.surface, frame.axis().x / eps))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(walls(&pr.body).len(), 3, "a = {a}: three walls before");
+        pr.body
+            .merge_coplanar_faces(tol())
+            .unwrap_or_else(|e| panic!("a = {a}: the run merges: {e:?}"));
+        let after = walls(&pr.body);
+        assert_eq!(after.len(), 1, "a = {a}: one wall after: {after:?}");
+        if a > 0.5 {
+            assert!(
+                leans(after[0].2, a),
+                "a = {a}: the middle wall's record is kept, not one leaning {} ε",
+                after[0].2
+            );
+        }
+    }
+}
+
+/// **Three slabs with flush tops**: `C` short and leaning `0.5 ε` per
+/// unit, `A` level, `B` level and `L` long. The level record holds `C`'s
+/// top (within `0.5 ε`) and every level top; `C`'s holds `A`'s and, at
+/// `L = 1`, `B`'s. Every member order builds one top face, on the level
+/// record wherever `C` is not written first or `L = 100`.
+#[test]
+fn three_flush_slabs_build_one_top_in_every_order() {
+    for len in [1.0, 100.0] {
+        let c = slab(-1.0, 0.5, 0.5 * tol().eps());
+        let a = slab(0.0, 1.0, 0.0);
+        let b = slab(1.0, 1.0 + len, 0.0);
+        for order in ORDERS3 {
+            let what = format!("C=0, A=1, B=2 in {order:?} at L = {len}");
+            let u = nary(&[&c, &a, &b], &order).unwrap_or_else(|e| panic!("{what}: builds: {e}"));
+            let tops = horizontal(&u, true, 0.0);
+            assert_eq!(tops.len(), 1, "{what}: one top record: {tops:?}");
+            if order[0] != 0 || len > 2.0 {
+                assert!(
+                    !leans(tops[0].1, 0.5),
+                    "{what}: the level record is kept, not one leaning {} ε",
+                    tops[0].1
+                );
+            }
+        }
+    }
+}
+
+/// **A plate with two blocks**, one resting `0.9 ε` above its top and
+/// one `0.9 ε` into it: on the plate's record each block's bottom reads
+/// within `0.9 ε`, so every order builds.
+#[test]
+fn a_plate_with_blocks_either_side_of_its_top_builds_in_every_order() {
+    let eps = tol().eps();
+    let p = block("P", (0.0, 4.0), (0.0, 1.0), (-1.0, 0.0));
+    let x = block("X", (0.5, 1.5), (0.0, 1.0), (0.9 * eps, 1.0));
+    let y = block("Y", (2.5, 3.5), (0.0, 1.0), (-0.9 * eps, 1.0));
+    for order in ORDERS3 {
+        nary(&[&p, &x, &y], &order).unwrap_or_else(|e| panic!("P=0, X=1, Y=2 in {order:?}: builds: {e}"));
+    }
+}
+
+/// **A three-box chain**: `m0`'s top at `z = 0`, `m1`'s beside it at
+/// `0.9 ε`, `m2` resting on `m1` from `1.8 ε`. Every order builds.
+#[test]
+fn a_three_box_chain_builds_in_every_order() {
+    let eps = tol().eps();
+    let m0 = block("m0", (0.0, 1.0), (0.0, 1.0), (-1.0, 0.0));
+    let m1 = block("m1", (1.0, 2.0), (0.0, 1.0), (-1.0, 0.9 * eps));
+    let m2 = block("m2", (1.2, 2.0), (0.0, 1.0), (1.8 * eps, 1.0));
+    for order in ORDERS3 {
+        nary(&[&m0, &m1, &m2], &order)
+            .unwrap_or_else(|e| panic!("m0=0, m1=1, m2=2 in {order:?}: builds: {e}"));
+    }
+}

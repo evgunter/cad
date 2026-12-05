@@ -281,6 +281,8 @@ mod offset_doors_read_charts_not_material;
 mod on_verdict;
 #[path = "one_record_carry.rs"]
 mod one_record_carry;
+#[path = "one_record_per_set_probes.rs"]
+mod one_record_per_set_probes;
 #[path = "pcurve_door_refusals.rs"]
 mod pcurve_door_refusals;
 #[path = "projected_row_chart_box.rs"]
