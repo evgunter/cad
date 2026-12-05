@@ -64,7 +64,7 @@ fn a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear() {
     assert!(!verdict.aligned(), "the two faces rest on each other");
     let used = verdict.used_on((&lower, top), (&upper, bottom));
     assert!(
-        matches!(used, Some(u) if u.faces() == [top, bottom] && !u.aligned()),
+        matches!(used, Some(u) if u.faces == [top, bottom] && !u.aligned()),
         "a use on the two faces read: {used:?}"
     );
     let side = lower

@@ -18,7 +18,8 @@ use crate::live::BoundaryMember;
 
 mod verdict;
 use verdict::Over;
-pub use verdict::{CarrierUse, PairVerdict, SameCarrier};
+pub(in crate::boolean) use verdict::{CarrierUse, OneCarrierGlue};
+pub use verdict::{PairVerdict, SameCarrier};
 
 /// **The one flush-pair door**: the carrier ladder for a single
 /// cross-body PLANAR face pair — [`carrier_pair_relation`] restricted

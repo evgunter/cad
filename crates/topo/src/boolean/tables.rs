@@ -49,7 +49,7 @@ pub enum LumpPosture {
 impl LumpPosture {
     /// The posture of two faces decided one carrier.
     #[must_use]
-    pub const fn of(verdict: CarrierUse) -> Self {
+    pub(in crate::boolean) const fn of(verdict: CarrierUse) -> Self {
         if verdict.aligned() {
             Self::Aligned
         } else {
@@ -95,16 +95,14 @@ pub fn posture_lump(op: BooleanOp, on_side: Operand, posture: LumpPosture) -> Si
     }
 }
 
-/// [`posture_lump`] for a sector of two faces decided one carrier.
-///
-/// A corner's posture is not that verdict, so this does not compile:
-///
-/// ```compile_fail,E0308
-/// use topo::boolean::tables::{LumpPosture, eq15_3_lump};
-/// use topo::{BooleanOp, Operand};
-/// let _ = eq15_3_lump(BooleanOp::Union, Operand::A, LumpPosture::Aligned);
-/// ```
-pub fn eq15_3_lump(op: BooleanOp, on_side: Operand, verdict: CarrierUse) -> SideCode {
+/// [`posture_lump`] for a sector of two faces decided one carrier: it
+/// takes a use of that verdict ([`CarrierUse`], which only the Boolean
+/// engine mints and names), never a corner's posture.
+pub(in crate::boolean) fn eq15_3_lump(
+    op: BooleanOp,
+    on_side: Operand,
+    verdict: CarrierUse,
+) -> SideCode {
     posture_lump(op, on_side, LumpPosture::of(verdict))
 }
 
@@ -117,20 +115,9 @@ pub fn eq15_3_lump(op: BooleanOp, on_side: Operand, verdict: CarrierUse) -> Side
 ///
 /// It speaks for the two faces' whole regions, so it takes a use of the
 /// verdict that they are one carrier, and neither a carrier relation
-/// written by hand nor a corner's posture:
-///
-/// ```compile_fail,E0308
-/// use topo::BooleanOp;
-/// use topo::boolean::tables::lump_keeps_one;
-/// let _ = lump_keeps_one(BooleanOp::Union, geom_brep::CarrierRelation::SameOriented);
-/// ```
-///
-/// ```compile_fail,E0308
-/// use topo::BooleanOp;
-/// use topo::boolean::tables::{LumpPosture, lump_keeps_one};
-/// let _ = lump_keeps_one(BooleanOp::Union, LumpPosture::Aligned);
-/// ```
-pub fn lump_keeps_one(op: BooleanOp, verdict: CarrierUse) -> bool {
+/// written by hand nor a corner's posture. It reads the use's orientation
+/// alone: which faces it names is its caller's to check.
+pub(in crate::boolean) fn lump_keeps_one(op: BooleanOp, verdict: CarrierUse) -> bool {
     keeps_one(op, LumpPosture::of(verdict))
 }
 
@@ -142,20 +129,9 @@ pub fn lump_keeps_one(op: BooleanOp, verdict: CarrierUse) -> bool {
 /// where that is the other side's.
 ///
 /// It keeps one of two faces, so it takes a use of the verdict that they
-/// are one carrier, checked against them:
-///
-/// ```compile_fail,E0308
-/// use topo::BooleanOp;
-/// use topo::boolean::tables::surviving_copy;
-/// let _ = surviving_copy(BooleanOp::Union, geom_brep::CarrierRelation::SameOriented);
-/// ```
-///
-/// ```compile_fail,E0308
-/// use topo::BooleanOp;
-/// use topo::boolean::tables::{LumpPosture, surviving_copy};
-/// let _ = surviving_copy(BooleanOp::Union, LumpPosture::Aligned);
-/// ```
-pub fn surviving_copy(op: BooleanOp, verdict: CarrierUse) -> Option<Operand> {
+/// are one carrier, and reads its orientation alone: which faces it
+/// names is its caller's to check.
+pub(in crate::boolean) fn surviving_copy(op: BooleanOp, verdict: CarrierUse) -> Option<Operand> {
     lump_keeps_one(op, verdict).then_some(super::glue::FIRST_WRITTEN)
 }
 

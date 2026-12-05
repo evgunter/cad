@@ -6487,7 +6487,7 @@ impl OneRecordTokens {
     /// the other record to a moved face is no lowered face: the lineage
     /// lost a fragment of a face the verdict was read over, a kernel
     /// defect.
-    pub(super) fn of_result<T: Real>(
+    pub(super) fn of_result<T: geom_brep::ScalarLanes>(
         op: BooleanOp,
         result: &Body<T>,
         (a, b): (&Body<T>, &Body<T>),
@@ -6525,26 +6525,23 @@ impl OneRecordTokens {
                         [fa.sense, b_sense],
                     );
                     let side = census.moving();
-                    // The verdict is used on each operand face it moves,
-                    // against the kept side's decided face: every one a
-                    // face it was read over, wearing the record read.
-                    let uses: Vec<super::CarrierUse> = census
-                        .moved
-                        .iter()
-                        .map(|&f| {
-                            let used = match side {
-                                Operand::A => glue.used_on((a, f), (b, pair.b)),
-                                Operand::B => glue.used_on((a, pair.a), (b, f)),
-                            };
-                            used.unwrap_or_else(|| {
-                                unreachable!(
-                                    "the glue's verdict on {:?} is no use on {f:?}, a face its \
-                                     census moves: the glue reads it over every face it moves",
-                                    (pair.a, pair.b)
-                                )
-                            })
-                        })
-                        .collect();
+                    // The pair's glue is a use on each operand face it
+                    // moves, against the kept side's decided face: a read
+                    // verdict was read over every one, and each wears the
+                    // record read.
+                    for &f in &census.moved {
+                        let used = match side {
+                            Operand::A => glue.used_on((a, f), (b, pair.b)),
+                            Operand::B => glue.used_on((a, pair.a), (b, f)),
+                        };
+                        if used.is_none() {
+                            unreachable!(
+                                "the one-carrier glue of {:?} is no use on {f:?}, a face its \
+                                 census moves: the glue reads a verdict over every face it moves",
+                                (pair.a, pair.b)
+                            );
+                        }
+                    }
                     let view = &views[side.index()];
                     let moved: BTreeSet<FaceKey> = census
                         .moved
@@ -6554,14 +6551,7 @@ impl OneRecordTokens {
                         .collect();
                     Some(crate::one_record::OneRecord::retiring(
                         kept,
-                        vec![crate::one_record::Retired::read_by(
-                            other,
-                            charts_agree,
-                            moved,
-                            crate::one_record::Reading::Used(
-                                uses.into_iter().map(super::CarrierUse::read_on).collect(),
-                            ),
-                        )],
+                        vec![crate::one_record::Retired::new(other, charts_agree, moved)],
                     ))
                 })()
             })
@@ -6649,7 +6639,10 @@ impl Held<'static> {
 
 impl<'a> Held<'a> {
     /// The records `contacts` carries from `decls`' operands.
-    pub(super) fn of<T: Real>(contacts: &'a ContactRecords, decls: &'a Glue<T>) -> Self {
+    pub(super) fn of<T: geom_brep::ScalarLanes>(
+        contacts: &'a ContactRecords,
+        decls: &'a Glue<T>,
+    ) -> Self {
         Self {
             contacts,
             records: [&decls.records_a, &decls.records_b],

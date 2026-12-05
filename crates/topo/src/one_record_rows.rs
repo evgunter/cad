@@ -1,11 +1,9 @@
-//! **A token retires each record onto its kept record with its own
-//! reading.**
+//! **A token retires each record onto its kept record.**
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
 
-use super::{ReadOn, Reading};
 use crate::body::Body;
 use crate::entity::FaceKey;
 use crate::test_support_fixtures::prism_z;
@@ -14,15 +12,14 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
-/// **A run's token retires each other record onto the kept one, each
-/// with its own reading.** A prism's front wall is three coplanar faces,
+/// **A run's token retires each other record onto the kept one.** A
+/// prism's front wall is three coplanar faces,
 /// each on its own plane record; the run of the three keeps the first's
 /// record (none is worn outside the run) and retires the other two, each
-/// with the face it moves and its own reading: that face against the
-/// kept one, restated with no reading behind it (the merge's margins
-/// decided the run). Acted on, the three wear one record.
+/// with the face it moves. Acted on, the three wear one record. Red
+/// where the token retires only one of the other records.
 #[test]
-fn a_run_retires_each_record_onto_the_kept_one_with_its_own_reading() {
+fn a_run_retires_each_record_onto_the_kept_one() {
     let mut prism = prism_z::<f64>(
         &[
             (0.0, 0.0),
@@ -48,40 +45,16 @@ fn a_run_retires_each_record_onto_the_kept_one_with_its_own_reading() {
         records[0] != records[1] && records[1] != records[2] && records[0] != records[2],
         "the fixture's wall is three records: {records:?}"
     );
-    let token = body
-        .run_token(&wall)
-        .unwrap()
-        .expect("the run wears three records");
+    let token = body.run_token(&wall).expect("the run wears three records");
     assert_eq!(token.kept(), records[0], "the first face's record is kept");
     let retired: Vec<_> = token
         .retired()
-        .iter()
-        .map(|r| {
-            let Reading::Unread(ReadOn { faces, records }) = r.reading() else {
-                panic!("a run's record is retired restated: {r:?}")
-            };
-            (
-                r.record,
-                r.moved.iter().copied().collect::<Vec<_>>(),
-                (*faces, *records),
-            )
-        })
+        .map(|(record, moved)| (record, moved.iter().copied().collect::<Vec<_>>()))
         .collect();
     assert_eq!(
         retired,
-        vec![
-            (
-                records[1],
-                vec![wall[1]],
-                ([wall[0], wall[1]], [records[0], records[1]])
-            ),
-            (
-                records[2],
-                vec![wall[2]],
-                ([wall[0], wall[2]], [records[0], records[2]])
-            ),
-        ],
-        "each other record retires with its own face and its own reading"
+        vec![(records[1], vec![wall[1]]), (records[2], vec![wall[2]])],
+        "each other record retires with its own face"
     );
     body.one_record_of_run(&wall, tol()).unwrap();
     assert_eq!(
