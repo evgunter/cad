@@ -111,10 +111,10 @@ fn edge_ends(body: &Body<f64>, e: topo::EdgeKey) -> Option<String> {
     let (v0, v1) = body.edge_vertices(e)?;
     let (k0, k1) = (body.get_vertex(v0)?.point, body.get_vertex(v1)?.point);
     let (p0, p1) = (*body.get_point(k0)?, *body.get_point(k1)?);
-    let face = |he| -> Option<topo::FaceKey> {
-        Some(body.get_loop(body.get_half_edge(he)?.parent_loop)?.face)
-    };
-    let (f0, f1) = (face(edge.he_plus)?, face(edge.he_minus)?);
+    let (f0, f1) = (
+        body.face_of_half_edge(edge.he_plus)?,
+        body.face_of_half_edge(edge.he_minus)?,
+    );
     Some(format!(
         "{{\"key\":\"{e:?}\",\"v\":[\"{v0:?}\",\"{v1:?}\"],\"pk\":[\"{k0:?}\",\"{k1:?}\"],\"faces\":[\"{f0:?}\",\"{f1:?}\"],\"p\":[{},{}]}}",
         pt(p0),
@@ -197,7 +197,7 @@ fn dump(tag: &str, body: &BooleanBody<f64>) -> Vec<String> {
     let band = Band::linear(tol()).unwrap();
     let (errors, trace) = topo::census_traces(
         &body.body,
-        &body.contacts,
+        body.contacts(),
         band,
         tol(),
         Some(RegionLane::certified()),
@@ -250,7 +250,7 @@ fn run_all(
                 Ok(res) => {
                     if let Some(bb) = res.body()
                         && let Err(errors) =
-                            topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol())
+                            topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol())
                     {
                         for e in &errors {
                             after.push(format!("  T3 {line} | {}", finding(e)));

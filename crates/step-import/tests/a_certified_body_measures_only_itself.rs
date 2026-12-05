@@ -132,7 +132,9 @@ fn a_resolution_finer_than_eps_is_refused_through_the_certified_body() {
     let certified = imported(&box_step(), tol);
     let finer = Settle::Resolution(Length::from_meters(0.5 * tol.eps()));
     assert_eq!(
-        certified.measure(finer).map(|m| m.stop),
+        certified
+            .measure(finer.within(topo::test_support::pinned_budget()))
+            .map(|m| m.stop),
         Err(MassPropsError::ResolutionFinerThanEps {
             resolution: 0.5 * tol.eps(),
             eps: tol.eps(),

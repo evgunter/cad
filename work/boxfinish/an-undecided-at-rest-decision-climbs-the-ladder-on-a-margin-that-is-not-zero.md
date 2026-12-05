@@ -2,13 +2,13 @@
 id: an-undecided-at-rest-decision-climbs-the-ladder-on-a-margin-that-is-not-zero
 kind: issue
 title: An undecided at-rest decision climbs the symbolic ladder on a margin that is not zero: three quarters of the tour's leaf time with the box arm off
-status: review
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: H
-design: true
 branch: boxfinish/refute-first
 pr: 7712
+closed: 2026-11-28
 ---
 
 
@@ -94,3 +94,41 @@ variable). The two designers differ on that last class (the reading
 declines; or any one point of the value's own enclosure is admissible,
 if the form treats it as a free unknown), and the count says whether
 the difference matters.
+
+## Closed
+
+Landed by PR 7712 (2026-11-28), on the design Ev approved on `[ev]`
+PR 7698 (E12's sentence on the point reading). The record of its two
+reviews and fix pass is `docs/model-compare-log/rows/PR-7712.md`.
+
+What is true now: at an exact-witness symbolic scalar, a decision the
+value leaves undecided reads its margin's expression graph once more,
+each parameter at one point of its bracket
+(`geom_core::sym::point`). An enclosure that excludes 0 there proves
+the margin is no identity over the box and the ladder is not climbed;
+where the reading holds 0, declines (an opaque value, a hull, a free
+variable, a lost domain) or a memo already holds the root's plain
+form as zero, the tier is asked as before. The walk is one generic
+evaluation shared with the re-valuation instrument, and resolves
+nodes through the drive's table.
+
+Measured: with the switch's box arm off, the tour's first drive's
+leaf time falls from 1,306 s to about 380 s with the verdicts
+unchanged (211 certified, 301 refused, 511 splits). On main as it
+ships (the switch on) the whole certified command is 3.8% slower
+(125.4 s against 120.8 s, three alternating runs each): the reading
+is paid on identities that still climb.
+
+What it leaves, each with its own row:
+
+- A margin through a hull declines the reading and climbs:
+  `a-margin-through-a-hull-declines-the-point-reading-and-climbs`.
+- A deferring session's discharge still climbs without the reading:
+  `work/sym/a-deferring-sessions-discharge-climbs-without-the-point-reading`.
+- The readings that leave these margins undecided in the first place:
+  `a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice`
+  (weighed by designers; a count is deciding it).
+- E12's sentence says "the decision stays undecided" where an in-band
+  margin is returned as an unproven `Zero`, and does not say the
+  reading can decline or that it precedes the registered-identity
+  door: to be put to Ev with the next change to that sentence.

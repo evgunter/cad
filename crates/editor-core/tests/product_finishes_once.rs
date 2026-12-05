@@ -1,10 +1,6 @@
-//! **A gather of sweeps finishes the aggregate once, and runs the census
-//! once.**
+//! **The gather finishes the aggregate once, and runs the census once.**
 //!
-//! While the box scalars' leaf is tier 2, a gather of sweeps reads its
-//! sources and takes none (a gather of finished sources carries their
-//! verdicts instead, `a_gather_carries_its_finished_members.rs`). It
-//! computes in its first
+//! The gather reads its sources and takes none. It computes in its first
 //! source's frame (`Framed::computing_among`). A source in that
 //! frame is grafted as its value holds it, and one standing under another
 //! is grafted as its image, its data moved into the product's frame and
@@ -50,13 +46,14 @@ fn block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
 }
 
 /// **Three copies of a block in the world, each under its own frame,
-/// gathered: one finish.** The three stand under three maps, so the
+/// gathered: no finish.** The three stand under three maps, so the
 /// gather computes in their space and grafts each into it through its
 /// placement (`topo::boolean::graft_placed`): each image is construction
-/// state, mapped and asked the session box, and the aggregate is what
-/// finishes, once. Red if a mapped source is finished on its image
-/// (`topo::LeafBody::moved`, one more each), or a source is finished
-/// again where it is taken.
+/// state, mapped and asked the session box. The aggregate was finished
+/// at the `⊔`'s door, and the gather reads that body. Red if a mapped
+/// source is finished on its image (`topo::LeafBody::moved`, one more
+/// each), a source is finished again where it is taken, or the gather
+/// finishes the aggregate a second time.
 #[cfg(debug_assertions)]
 #[test]
 fn a_gather_over_mapped_sources_finishes_once() {
@@ -91,58 +88,64 @@ fn a_gather_over_mapped_sources_finishes_once() {
     assert_eq!(product.copies.len(), 3, "the three copies gather");
     assert_eq!(mapped, 2, "the second and third copies are mapped in");
     assert_eq!(
-        finishes, 1,
-        "one finish, of the aggregate: a mapped source is grafted as \
-         construction state, not finished on its image"
+        finishes, 0,
+        "none: a mapped source is grafted as construction state, not \
+         finished on its image, and the gather reads the body the `⊔`'s \
+         own finish decided"
     );
 }
 
 /// **A gather finishes its aggregate at one site and validates nothing
-/// else** in its own text: one gather door that ends in a finished body
-/// (`Framed::gather_finishing`), and no finish or validator of its own.
-/// Red if a per-piece pass comes back (a `T::finish`, or a validator call
-/// of the gather's own).
+/// else** in its own text. Red if a per-piece pass comes back (a second
+/// finish, or a validator call of the gather's own).
 #[test]
 fn the_gather_finishes_the_aggregate_once() {
     let code = blanked(code_only, "editor-core/src/product.rs", PRODUCT);
     let what = "editor-core/src/product.rs (code view)";
-    let finishes = required_matches(&code, what, "Framed::gather_finishing(");
-    assert_eq!(finishes.len(), 1, "{what}: one gather, finished");
+    let finishes = required_matches(&code, what, "T::finish_assembled(");
+    assert_eq!(finishes.len(), 1, "{what}: one finish, of the aggregate");
     for gate in [
         "T::finish(",
         "topo::finish(",
+        "topo::finish_assembled(",
         "validate_geometric(",
         "validate_pseudomanifold(",
     ] {
         assert_eq!(
             code.matches(gate).count(),
             0,
-            "{what}: `{gate}` is called beside the gather's own finish"
+            "{what}: `{gate}` is called outside the aggregate's finish"
         );
     }
 }
 
-/// **The at-rest census runs in the gather, and only there.** The
-/// gather hands the tier-3′ census to the recording door once
-/// (`topo::record_at_rest`, whose next pass confirms what it records)
-/// and keeps its findings on the product (`Product::census`); the
-/// at-rest check reads them and calls no census of its own. Red if the
-/// check runs the census again, or the gather calls it from a second
+/// **The at-rest census runs inside the gather's finish, and only
+/// there.** The aggregate's finish is the `⊔`'s gate
+/// (`topo::AtRestPolicy::finish_assembled`), whose census records each
+/// touch between two copies on the finished body and hands back its
+/// findings, which the gather keeps on the product (`Product::census`);
+/// the at-rest check reads them and calls no census of its own. Red if
+/// the check runs the census again, or the gather calls it from a second
 /// site: an extra pass over one product changes no verdict, so no
 /// behavioural row can see it.
 #[test]
 fn the_census_runs_in_the_gather_and_never_at_the_check() {
-    let census = "T::census_at_rest(";
     let product = blanked(code_only, "editor-core/src/product.rs", PRODUCT);
-    let calls = required_matches(&product, "editor-core/src/product.rs (code view)", census);
-    assert_eq!(calls.len(), 1, "the gather calls the census from one site");
+    for census in ["census_at_rest", "record_at_rest("] {
+        assert!(
+            !product.contains(census),
+            "editor-core/src/product.rs: the gather's census is its finish's, not `{census}`"
+        );
+    }
     for (path, source) in [
         ("editor-core/src/checks/at_rest.rs", AT_REST),
         ("editor-core/src/checks.rs", CHECKS),
     ] {
         let code = blanked(code_only, path, source);
         assert!(
-            !code.contains("census_at_rest") && !code.contains("record_at_rest("),
+            !code.contains("census_at_rest")
+                && !code.contains("record_at_rest(")
+                && !code.contains("finish_assembled("),
             "{path}: the check reads the gather's census and runs none"
         );
     }

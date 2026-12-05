@@ -1,7 +1,7 @@
 //! **A product of finished members carries their verdicts**
-//! (`Framed::gathered`, `topo::gather_finished`): each member finished in its own
-//! frame and placed by a joint, the aggregate finished by carrying, at
-//! every scalar alike.
+//! (`topo::Assembled::carries_its_arrivals`): each member finished in its
+//! own frame and placed by a joint, the `⊔`'s gate carrying their tier 3,
+//! at every scalar alike.
 //!
 //! The member is a union of two overlapping blocks (a Boolean's result,
 //! a finished body at every scalar), copied twice into the world: once
@@ -317,11 +317,11 @@ fn a_products_body_measures_through_its_members_kept_certificates() {
     let Held::Finished(body) = held(&ev, gather) else {
         panic!("f64: the gather of finished members holds a finished body")
     };
-    let settle = || topo::Settle::Resolution(quantity::Length::from_meters(tol.get().eps));
+    let settle = || topo::test_support::resolution::<f64>(tol.get().eps);
     let carried = body
         .measure(settle())
         .expect("the carried certificate measures");
-    let derived = topo::finish(topo::Body::clone(&body), tol)
+    let derived = topo::finish(topo::Built::of(topo::Body::clone(&body)), tol)
         .expect("the product finishes from values at f64")
         .measure(settle())
         .expect("the derived certificate measures");

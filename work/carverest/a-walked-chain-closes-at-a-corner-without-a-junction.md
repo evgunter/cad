@@ -10,7 +10,7 @@ cost: M
 
 ## Finding (pre-existing; found by the CARVE review of PR 4185)
 
-`walk_chains` (`crates/sweep/src/blend/battery.rs`) sets `closed` as
+`walk_chains` (`crates/sweep/src/blend/chain.rs`) sets `closed` as
 soon as `head == tail` after a step. It does not check that the
 closing vertex is a junction, meaning a vertex holding exactly two
 link ends. A run whose two ends meet at a CORNER therefore reads as

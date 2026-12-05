@@ -2,12 +2,13 @@
 id: a-drive-keeps-no-node-result-from-one-leaf-to-the-next
 kind: unit
 title: A drive keeps no node result from one leaf to the next: one store per drive under the evaluator's memo rule, and receipts that count what a result rests on
-status: dispatched
+status: review
 opened: 2026-11-22
 priority: P1
 cost: H
 parent: a-drive-finishes-a-body-again-in-every-leaf-whose-box-does-not-move-it
 branch: boxfinish/node-store
+pr: 7850
 ---
 
 

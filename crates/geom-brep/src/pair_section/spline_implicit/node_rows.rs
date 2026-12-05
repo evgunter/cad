@@ -669,7 +669,7 @@ fn a_generic_node_is_listed() {
     });
     let ball = Surface::Sphere {
         frame: geom::Frame::new(pt(0.5, 0.5, 100.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 100.0,
+        radius: geom::Radius::fixture(100.0, geom_core::Tol::witness()),
     };
     for (what, partner, wall) in [
         ("lines at ±1.5", level(0.0), &crossing),
@@ -862,7 +862,7 @@ fn an_edge_through_or_short_of_a_node_is_no_nodes_at_rest() {
             carrier.eval(0.0),
             carrier.eval(1.0),
             move |k| arena.get(k).cloned().ok_or(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         );
@@ -891,7 +891,7 @@ fn an_edge_through_or_short_of_a_node_is_no_nodes_at_rest() {
         short.eval(0.0),
         short.eval(1.0),
         move |k| arena.get(k).cloned().ok_or(crate::SurfaceMiss::Stale),
-        geom_core::test_support::fixture_lever(1.0),
+        crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         NurbsLane::certified(),
     );

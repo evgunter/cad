@@ -15,7 +15,7 @@
 //! aggregate's data, so that door moves the body whole and asks the
 //! session box of the image, as every move does.
 
-use geom_core::{RigidMotion, RigidMotionError, Tol};
+use geom_core::{RigidMotion, RigidMotionError};
 
 use crate::body::Body;
 
@@ -117,82 +117,5 @@ impl<'b, T: geom_core::Real> Seat<'b, T> {
             None => p,
             Some(m) => m.inverse()?.transform_point(p),
         })
-    }
-}
-
-/// **A finished operand where it stands** (`[placement.frame]`): its
-/// seat ([`crate::Seat`]: its body untouched and the motion into the
-/// operation's computing frame, `None` where it is in that frame), and
-/// the finished body the seat reads. The door that takes it is the one
-/// that moves it ([`Placed::taken`]), so a caller reads no operand into
-/// another's frame itself.
-///
-/// The placement is the seat's: a seat holds the body as construction
-/// data (`&Body`), which a reader needs and a move does not carry, so
-/// the finished body whose verdicts the move carries
-/// ([`crate::FinishedBody::moved`]) rides beside it, the seat reading
-/// that same body.
-#[derive(Debug)]
-pub struct Placed<'a, F: crate::FinishedBody> {
-    held: &'a F,
-    seat: crate::Seat<'a, F::Scalar>,
-}
-
-impl<F: crate::FinishedBody> Clone for Placed<'_, F> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<F: crate::FinishedBody> Copy for Placed<'_, F> {}
-
-impl<'a, F: crate::FinishedBody> Placed<'a, F> {
-    /// `held` in the computing frame already.
-    #[must_use]
-    pub fn own(held: &'a F) -> Self {
-        Self::new(held, None)
-    }
-
-    /// `held` under `motion` into the computing frame.
-    #[must_use]
-    pub fn at(held: &'a F, motion: geom_core::RigidMotion<F::Scalar>) -> Self {
-        Self::new(held, Some(motion))
-    }
-
-    /// `held` under `motion` into the computing frame, `None` where it is
-    /// in that frame.
-    #[must_use]
-    pub fn new(held: &'a F, motion: Option<geom_core::RigidMotion<F::Scalar>>) -> Self {
-        Self {
-            held,
-            seat: crate::Seat::from_motion(held, motion),
-        }
-    }
-
-    /// The finished body as it is held.
-    #[must_use]
-    pub fn body(&self) -> &'a F {
-        self.held
-    }
-
-    /// **The operand in the computing frame**: its body as it is held
-    /// where it is in that frame, else moved once through its seat's
-    /// motion ([`crate::FinishedBody::moved`]: its verdict carried, the
-    /// session box asked of the image).
-    ///
-    /// # Errors
-    ///
-    /// The move's refusal: the image reaches past the session box.
-    pub fn taken(&self, tol: Tol) -> Result<std::borrow::Cow<'a, F>, crate::NotFinished> {
-        match self.seat.motion() {
-            None => Ok(std::borrow::Cow::Borrowed(self.held)),
-            Some(motion) => self.held.moved(motion, tol).map(std::borrow::Cow::Owned),
-        }
-    }
-}
-
-impl<'a, F: crate::FinishedBody> From<&'a F> for Placed<'a, F> {
-    fn from(body: &'a F) -> Self {
-        Self::own(body)
     }
 }

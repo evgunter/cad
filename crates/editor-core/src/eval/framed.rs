@@ -39,11 +39,9 @@
 //! intersection through a placed operand ([`topo::Placed`],
 //! `topo::boolean_placed`, `topo::nary_placed`), each gather of copies
 //! into one aggregate (the `⊔`, a distribute's assembly, the product)
-//! through [`topo::gather_finished`] where every copy is handed over
-//! finished, which moves each image with its verdict, and through
-//! [`Framed::graft_into`] otherwise, which moves the copy's data into the
-//! aggregate's; either asks the session box of the image. Every such
-//! motion is counted once, at [`Framed::moving_into`].
+//! through [`Framed::graft_into`], which moves the copy's data into the
+//! aggregate's and asks the session box of the image. Every such motion
+//! is counted once, at [`Framed::moving_into`].
 //!
 //! A construction computes in its own coordinates ([`Frame::Own`]). A
 //! one-input construction over a body — blend, shell, split, mirror —
@@ -68,11 +66,9 @@
 //! inside their hull. A split keeps pieces of the operand. A shell is the
 //! operand less its inward offset. The twist moves its body whole and
 //! asks as a move does, and a tube is built in the world and finished
-//! there. A gather builds one body out of its operands, each moved into
-//! its computing frame, which asks the box of each image there; it
-//! carries finished operands' verdicts ([`topo::gather_finished`]), and
-//! otherwise grafts their data ([`Framed::graft_into`]) and its finish
-//! asks of the whole.
+//! there. A gather builds one body out of its operands, each grafted
+//! into its computing frame ([`Framed::graft_into`]), which asks the box
+//! of each image there, and its finish asks of the whole.
 //!
 //! Nothing here composes a body into its space's coordinates for a
 //! reader outside the model: that is `crate::mate::in_space`'s, and only
@@ -233,6 +229,16 @@ impl<T: topo::AtRestPolicy> Held<T> {
             .map_err(topo::MoveError::under_a_motion)
     }
 
+    /// **The contact records its body holds**
+    /// ([`topo::FinishedBody::records`], [`topo::LeafBody::records`]).
+    #[must_use]
+    pub fn records(&self) -> &topo::ContactRecords {
+        match self {
+            Self::Finished(body) => topo::FinishedBody::records(&**body),
+            Self::Leaf(body) => topo::LeafBody::records(&**body),
+        }
+    }
+
     /// Whether the two hold one body, by `Arc`.
     #[must_use]
     pub fn same(&self, other: &Self) -> bool {
@@ -336,9 +342,22 @@ impl<T: topo::AtRestPolicy> Framed<T> {
     ///
     /// The inverse's overflow.
     pub(crate) fn space_origin(&self) -> Result<geom_core::Point3<T>, RigidMotionError> {
+        self.point_in_body(geom_core::Point3::origin())
+    }
+
+    /// **A point of its space, in the body's coordinates**: where a reach
+    /// about that point is measured from.
+    ///
+    /// # Errors
+    ///
+    /// The inverse's overflow.
+    pub(crate) fn point_in_body(
+        &self,
+        p: geom_core::Point3<T>,
+    ) -> Result<geom_core::Point3<T>, RigidMotionError> {
         Ok(match self.frame.map() {
-            None => geom_core::Point3::origin(),
-            Some(map) => map.inverse()?.origin(),
+            None => p,
+            Some(map) => map.inverse()?.transform_point(p),
         })
     }
 
@@ -480,25 +499,58 @@ pub(crate) enum GraftIn {
     Moved(topo::NotFinished),
     /// The graft's own refusal.
     Graft(Box<topo::BooleanError>),
+    /// A record the copy holds has no image through the graft's key
+    /// bridge ([`topo::AssembleError::Carry`]): the bridge's defect.
+    Carry(topo::CarryRefusal),
 }
 
-impl From<GraftIn> for super::NodeErrorKind {
-    /// The refusal as an operation that grafts the copy raises it.
-    fn from(refusal: GraftIn) -> Self {
+impl GraftIn {
+    /// Which kind of cell a [`GraftIn::Carry`] lost, as the refusals
+    /// that report it name it.
+    pub(crate) fn lost(refusal: &topo::CarryRefusal) -> &'static str {
+        use topo::Cell;
         match refusal {
-            GraftIn::Motion(e) => Self::Motion(e),
-            GraftIn::Moved(findings) => Self::NotFinished { findings },
-            GraftIn::Graft(e) => Self::Boolean(*e),
+            topo::CarryRefusal::Unmapped {
+                cell: Cell::Vertex(_),
+                ..
+            } => "vertex",
+            topo::CarryRefusal::Unmapped {
+                cell: Cell::Edge(_),
+                ..
+            } => "edge",
+            topo::CarryRefusal::Unmapped {
+                cell: Cell::Face(_),
+                ..
+            } => "face",
+            topo::CarryRefusal::Pair { .. }
+            | topo::CarryRefusal::Parted { .. }
+            | topo::CarryRefusal::Unread { .. }
+            | topo::CarryRefusal::Stale { .. }
+            | topo::CarryRefusal::MintedMeeting { .. } => "cell pair",
         }
     }
 }
 
-impl<T: topo::AtRestPolicy> Held<T> {
-    /// Which kind of value it is ([`topo::HeldKind`]).
-    pub(crate) fn kind(&self) -> topo::HeldKind {
+impl GraftIn {
+    /// **The refusal as an operation that grafts `copy` raises it**: a
+    /// graft's site is read with its operand A the aggregate being built
+    /// and its B the copy.
+    pub(crate) fn refused<T: geom_core::Real>(
+        self,
+        copy: super::site::Side<'_, T>,
+    ) -> super::NodeErrorKind {
         match self {
-            Self::Finished(_) => topo::HeldKind::Finished,
-            Self::Leaf(_) => topo::HeldKind::Leaf,
+            Self::Motion(e) => super::NodeErrorKind::Motion(e),
+            Self::Moved(findings) => super::NodeErrorKind::NotFinished { findings },
+            Self::Graft(error) => super::NodeErrorKind::Boolean {
+                site: super::Site::of(super::site::of_pair(&error, super::site::Side::Built, copy)),
+                error,
+            },
+            Self::Carry(refusal) => {
+                super::NodeErrorKind::Naming(crate::names::NamingError::Emission {
+                    what: Self::lost(&refusal),
+                })
+            }
         }
     }
 }
@@ -546,199 +598,40 @@ impl<T: topo::AtRestPolicy> Framed<T> {
     }
 }
 
-/// **Why a gather of copies refused** ([`Framed::gather_as_leaf`],
-/// [`Framed::gather_finishing`]): a member, by its position among the
-/// members, or the aggregate itself.
-#[derive(Debug)]
-pub(crate) enum GatherRefusal {
-    /// The member did not read into the aggregate's frame, its image is
-    /// past the session box, or its graft refused ([`Framed::graft_into`]).
-    Member {
-        /// Its position among the members.
-        at: usize,
-        /// Why.
-        refusal: GraftIn,
-    },
-    /// The member, a leaf handed over finished, did not finish where the
-    /// gather took it ([`topo::take`]).
-    Taken {
-        /// Its position among the members.
-        at: usize,
-        /// The finish's findings.
-        findings: topo::NotFinished,
-    },
-    /// The aggregate did not finish: its own finish where a member was
-    /// not handed over finished, or at a dual tier 2 on the carried one.
-    Aggregate(topo::NotFinished),
-}
-
-/// **A gather's aggregate before its end**: finished by carrying its
-/// members' verdicts, or construction-state data where some member is not
-/// handed over finished. Private to the two doors below, which each end
-/// it before they return.
-enum Gathered<T: topo::AtRestPolicy> {
-    /// Every member was handed over finished ([`topo::gather_finished`]).
-    Carried(T::Finished),
-    /// Some member was not: grafted as data ([`Framed::graft_into`]).
-    AsData(Box<Body<T>>),
-}
-
-impl<T: topo::AtRestPolicy> Held<T> {
-    /// **Whether a gather takes this as a finished body**, the same at
-    /// every lane of one build: a finished body always; a leaf where the
-    /// box scalars' leaf is finished too
-    /// ([`topo::BOX_SCALAR_LEAVES_ARE_FINISHED`]), so no lane carries
-    /// what another derives.
-    fn hands_over_finished(&self) -> bool {
-        match self {
-            Self::Finished(_) => true,
-            Self::Leaf(_) => topo::BOX_SCALAR_LEAVES_ARE_FINISHED,
-        }
-    }
-}
-
-impl<T: topo::AtRestPolicy + geom_core::Decide> Framed<T> {
-    /// **`members` gathered into one body computed in `frame`, ended as
-    /// the scalar's leaf** (the `⊔`): finished by carrying where every
-    /// member is handed over finished ([`Held::hands_over_finished`]),
-    /// else grafted as data and ended in [`topo::AtRestPolicy::leaf`].
-    /// With the keys each member's graft minted, in member order.
-    ///
-    /// # Errors
-    ///
-    /// [`GatherRefusal`].
-    pub(crate) fn gather_as_leaf(
-        frame: &Frame<T>,
-        members: &[&Self],
-        tol: Tol,
-    ) -> Result<(Held<T>, Vec<topo::GraftKeys>), GatherRefusal> {
-        let (gathered, keys) = Self::gather(frame, members, tol)?;
-        let held = match gathered {
-            Gathered::Carried(body) => Held::Finished(Arc::new(body)),
-            Gathered::AsData(body) => Held::Leaf(Arc::new(
-                T::leaf(*body, tol).map_err(GatherRefusal::Aggregate)?,
-            )),
-        };
-        Ok((held, keys))
-    }
-
-    /// **`members` gathered into one finished body computed in `frame`**
-    /// (a pattern's assembly, a product's census): finished by carrying
-    /// where every member is handed over finished, else grafted as data
-    /// and finished ([`topo::AtRestPolicy::finish`]). With the keys each
-    /// member's graft minted, in member order.
-    ///
-    /// # Errors
-    ///
-    /// [`GatherRefusal`].
-    pub(crate) fn gather_finishing(
-        frame: &Frame<T>,
-        members: &[&Self],
-        tol: Tol,
-    ) -> Result<(T::Finished, Vec<topo::GraftKeys>), GatherRefusal> {
-        let (gathered, keys) = Self::gather(frame, members, tol)?;
-        let body = match gathered {
-            Gathered::Carried(body) => body,
-            Gathered::AsData(body) => T::finish(*body, tol).map_err(GatherRefusal::Aggregate)?,
-        };
-        Ok((body, keys))
-    }
-
-    /// The fork behind both doors. A gather of no member is the empty
-    /// body as data: the doors end it as they end any body.
-    fn gather(
-        frame: &Frame<T>,
-        members: &[&Self],
-        tol: Tol,
-    ) -> Result<(Gathered<T>, Vec<topo::GraftKeys>), GatherRefusal> {
-        if members.is_empty()
-            || !members
-                .iter()
-                .all(|member| member.body.hands_over_finished())
-        {
-            let mut fused = Body::new();
-            let keys = members
-                .iter()
-                .enumerate()
-                .map(|(at, member)| {
-                    Self::graft_into(frame, &mut fused, member, tol)
-                        .map_err(|refusal| GatherRefusal::Member { at, refusal })
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            return Ok((Gathered::AsData(Box::new(fused)), keys));
-        }
-        let finished = members
-            .iter()
-            .enumerate()
-            .map(|(at, member)| match &member.body {
-                Held::Finished(body) => Ok(Arc::clone(body)),
-                Held::Leaf(leaf) => topo::take::<T>(leaf, tol)
-                    .map_err(|findings| GatherRefusal::Taken { at, findings }),
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        let placed = members
-            .iter()
-            .zip(&finished)
-            .enumerate()
-            .map(|(at, (member, held))| {
-                member
-                    .placed_in(frame, held)
-                    .map_err(|e| GatherRefusal::Member {
-                        at,
-                        refusal: GraftIn::Motion(e),
-                    })
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        let (body, keys) = topo::gather_finished(&placed, tol).map_err(|e| match e {
-            topo::GatherError::Moved { member, findings } => GatherRefusal::Member {
-                at: member,
-                refusal: GraftIn::Moved(findings),
-            },
-            topo::GatherError::Aggregate(findings) => GatherRefusal::Aggregate(findings),
-            // The refusal the graft as data gives the same member.
-            topo::GatherError::Hollow { member } => GatherRefusal::Member {
-                at: member,
-                refusal: GraftIn::Graft(Box::new(topo::BooleanError::JoinDesync {
-                    what: "graft source holds no solid to graft",
-                })),
-            },
-            topo::GatherError::NoMember => {
-                unreachable!("a gather of no member is grafted as data above")
-            }
-        })?;
-        Ok((Gathered::Carried(body), keys))
-    }
-}
-
 impl<T: topo::AtRestPolicy + geom_core::Decide> Framed<T> {
     /// **`other` grafted into `dst`, an aggregate computed in `frame`**
-    /// ([`Self::computing_among`], [`topo::boolean::graft_placed`]): its
-    /// body as it stands where `other` is in that frame, else its data
-    /// moved through its placement into it and the image asked the
+    /// ([`Self::computing_among`], [`topo::Assembled::graft_finished`]):
+    /// its body as it stands where `other` is in that frame, else its
+    /// data moved through its placement into it and the image asked the
     /// session box, as a move of what `other` holds asks and logs it. The
     /// image is the aggregate's data, so this door, which places it,
-    /// asks. The aggregate's own finish decides the rest.
+    /// asks. The records `other`'s body holds ride in with it, the
+    /// kernel's carry. The aggregate's own finish decides the rest.
     ///
     /// # Errors
     ///
     /// [`GraftIn::Motion`]: the motion's overflow;
     /// [`GraftIn::Moved`]: the image is past the session box;
-    /// [`GraftIn::Graft`]: the graft's.
+    /// [`GraftIn::Graft`]: the graft's; [`GraftIn::Carry`]: the carry's.
     pub(crate) fn graft_into(
         frame: &Frame<T>,
-        dst: &mut Body<T>,
+        dst: &mut topo::Assembled<T>,
         other: &Self,
         tol: Tol,
     ) -> Result<topo::GraftKeys, GraftIn> {
-        let seat = topo::Seat::from_motion(
-            other.body(),
-            other.moving_into(frame).map_err(GraftIn::Motion)?,
-        );
-        topo::boolean::graft_placed(dst, seat, other.body.kind(), tol).map_err(|e| match e {
-            topo::boolean::PlacedGraftError::Move(e) => {
+        let motion = other.moving_into(frame).map_err(GraftIn::Motion)?;
+        let grafted = match other.holding() {
+            Held::Finished(body) => dst.graft_finished(body, motion, tol),
+            Held::Leaf(body) => dst.graft_leaf(body, motion, tol),
+        };
+        grafted.map_err(|e| match e {
+            topo::AssembleError::Graft(topo::boolean::PlacedGraftError::Move(e)) => {
                 GraftIn::Moved(topo::MoveError::under_a_motion(e))
             }
-            topo::boolean::PlacedGraftError::Graft(e) => GraftIn::Graft(Box::new(e)),
+            topo::AssembleError::Graft(topo::boolean::PlacedGraftError::Graft(e)) => {
+                GraftIn::Graft(Box::new(e))
+            }
+            topo::AssembleError::Carry(refusal) => GraftIn::Carry(refusal),
         })
     }
 }

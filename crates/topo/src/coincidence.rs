@@ -95,7 +95,8 @@ pub enum Relation {
         /// reversing it.
         aligned: bool,
     },
-    /// Two surfaces on distinct carriers tangent along a locus. It says
+    /// Two surfaces on distinct carriers tangent along a locus, or at
+    /// one point. It says
     /// nothing of the materials: whether the outward sides agree is a
     /// fact of the two faces' senses, read off them where it matters.
     SurfaceTangent,
@@ -134,7 +135,7 @@ impl Relation {
             Self::CommonFoot => "two bands ending at one point of an edge",
             Self::Tangent { aligned: true } => "a smooth tangent joint",
             Self::Tangent { aligned: false } => "a tangent cusp",
-            Self::SurfaceTangent => "two surfaces tangent along a locus",
+            Self::SurfaceTangent => "two surfaces tangent along a locus or at a point",
             Self::RimJunction => "two faces joined smoothly on a rim both end on",
             Self::Coaxial => "one axis of revolution",
             Self::SameRadius => "one radius",
@@ -168,7 +169,9 @@ pub enum DecisionSite {
     /// The carrier ladder, for a curved pair.
     CarrierLadder,
     /// The tangent witness lane: two faces touching tangentially along
-    /// a closed-form locus or a shared rim, verified along it. The
+    /// a closed-form locus or a shared rim, verified along it, or at
+    /// one point on the point touch's closed form, whose margin is the
+    /// carriers' gap there. Along a locus the
     /// margin is the touch: the pair's separation along the shared
     /// normal, its worst sample plus the span's sag
     /// (`contact_tangent_touch`), standing jointly for the locus it was
@@ -222,10 +225,12 @@ pub enum DecisionSite {
     VertexFusion,
     /// A boolean's edge join: two edges of its inputs made one edge
     /// because each carrier was read on one iso family of one chart
-    /// through a regular point they share ([`Relation::SameOriented`]).
-    /// The margin is the most either carrier misses that family by: the
-    /// largest of the two edges' class gates and incidence readings.
-    IsoJoin,
+    /// through a regular point they share, or one edge was read on the
+    /// other's carrier through it ([`Relation::SameOriented`]). The
+    /// margin is the most either carrier misses that family by (the
+    /// largest of the two edges' class gates and incidence readings), or
+    /// the most the one edge misses the other's carrier by.
+    CarrierJoin,
     /// The at-rest census: two cells of different groups of a body at
     /// rest (two copies, two imported instances) decided one, or two
     /// placed faces decided one carrier, opposed.

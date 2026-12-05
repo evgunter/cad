@@ -496,7 +496,7 @@ pub(super) fn round_cost(spirics: usize, rational: usize, round: usize) -> usize
 /// **The certified flux and area of a spiric- or rational-rim-bounded
 /// plane cap** over a [`RoundWindow`] — [`super::quad`]'s schedule and
 /// stop (pieces doubling from `EDGE_INIT_PIECES`, the caller's
-/// [`Accept`], the lane's floor and work wall, the face-extent gate on
+/// [`Accept`], the lane's floor and budget, the face-extent gate on
 /// the accepted round). A torus wall a spiric bounds is the rotational
 /// lane's ([`super::quad::rotational_cut_face_rounds`]).
 ///
@@ -803,7 +803,7 @@ mod tests {
         let _ = rim_face_rounds::<f64>(
             &face,
             Band::linear(geom_core::Tol::witness()).unwrap(),
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut |_, stop| {
                 first.get_or_insert(stop);
                 Ok(true)

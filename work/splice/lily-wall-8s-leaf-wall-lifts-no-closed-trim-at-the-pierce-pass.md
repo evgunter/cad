@@ -2,11 +2,13 @@
 id: lily-wall-8s-leaf-wall-lifts-no-closed-trim-at-the-pierce-pass
 kind: issue
 title: Lily wall 8's union refuses HeldPierceUnbuilt (placed: false): the leaf's other NURBS wall reads no closed lift of its loop, so its trim cannot say whether it holds the pierce point
-status: open
+status: closed
 opened: 2026-11-25
 priority: P0
 cost: M
 refs: [a-nurbs-face-against-a-torus-has-no-section-arm, the-chart-accounting-clears-a-thin-torus-only-in-sub-millimetre-cells, a-spline-wall-cannot-say-whether-it-holds-a-pierce-point]
+closed: 2026-11-30
+pr: 7872
 ---
 
 Filed by SSIARITH (`ssiarith/thin-torus-exclusion`), which cleared the
@@ -53,3 +55,14 @@ Banded P0 because lily wall 8 is what
 on (`work/README.md`, Priority: a blocker inherits the band of what
 waits on it). — (SSIARITH orchestrator)
 
+
+## Closed (2026-11-30, PR 7872)
+
+The empty lift was a ring made only of a placeholder: the pierce pass's null edge, a point. It is the first of the three `NoClosedLift` causes. `Trim::of` now leaves out a ring that lifts to no row, a lone vertex or placeholders alone. Such a ring is a point and bounds no area, and the containment door's boundary pre-pass reads its vertex first. An outer loop that lifts to none is still refused. The ten no-foot reads are correctly off the carrier, by at least 1.9e-2 m.
+
+Lily wall 8 now passes the pierce pass. Where it stops next:
+
+- at 1e-9 and the tour's default, `EdgeInFace { gap: SplineFace }`, which is `an-unread-rider-related-only-by-its-own-vertices-refuses`;
+- at 1e-6, `TubeStraddles` with margin 0.0, which is `ssiedge/a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero`, re-banded to P0.
+
+Filed by this unit: `a-placeholder-in-a-torus-faces-loop-abandons-its-chart-window` (P3) and `onecopy/a-placeholder-bounds-nothing-is-spelled-in-five-region-readers` (P1).

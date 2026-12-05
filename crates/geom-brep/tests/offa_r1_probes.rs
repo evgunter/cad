@@ -48,7 +48,7 @@ use geom_core::{Point3, Tol, Vec3};
 fn zcone(alpha: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     }
 }
 
@@ -114,7 +114,7 @@ fn realized_floor_at_scale_sphere_torus_and_negative_exact() {
     let d = -(1.0e16_f64 - 0.5); // rounds to −1e16; realized 0.0
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0e16,
+        radius: geom::Radius::fixture(1.0e16, geom_core::Tol::witness()),
     };
     assert!(matches!(
         offset_surface(&sphere, d, band()),
@@ -122,8 +122,7 @@ fn realized_floor_at_scale_sphere_torus_and_negative_exact() {
     ));
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 3.0e16,
-        minor_radius: 1.0e16,
+        ring: geom::RingTorus::fixture(3.0e16, 1.0e16, geom_core::Tol::witness()),
     };
     assert!(matches!(
         offset_surface(&torus, d, band()),
@@ -148,8 +147,7 @@ fn realized_floor_at_scale_sphere_torus_and_negative_exact() {
 fn ring_meters_the_realized_minor_at_scale() {
     let torus = || Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 1.0e16,
-        minor_radius: 2.0,
+        ring: geom::RingTorus::fixture(1.0e16, 2.0, geom_core::Tol::witness()),
     };
     let d_cross = 1.0e16 - 2.0;
     assert!(matches!(
@@ -158,9 +156,10 @@ fn ring_meters_the_realized_minor_at_scale() {
     ));
     let d_under = 1.0e16 - 4.0;
     let minted = offset_surface(&torus(), d_under, band()).unwrap();
-    let Surface::Torus { minor_radius, .. } = minted else {
+    let Surface::Torus { ring, .. } = minted else {
         panic!("torus offset must stay a torus");
     };
+    let minor_radius = ring.minor_radius();
     assert_eq!(minor_radius.to_bits(), (2.0 + d_under).to_bits());
     assert_eq!(minor_radius, 1.0e16 - 2.0);
 }
@@ -190,7 +189,7 @@ fn cone_alpha_near_edges_defining_equation() {
                 panic!("cone offset must stay a cone");
             };
             let apex = frame.origin();
-            assert_eq!(half_angle.to_bits(), alpha.to_bits());
+            assert_eq!(half_angle.get().to_bits(), alpha.to_bits());
             let slide = d / alpha.sin();
             let tol = 64.0 * f64::EPSILON * slide.abs().max(1.0);
             assert!(
@@ -238,7 +237,7 @@ fn tiny_and_huge_radii_defining_equation() {
     for d in [1.0, -1.0] {
         let base = Surface::Sphere {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0e12,
+            radius: geom::Radius::fixture(1.0e12, geom_core::Tol::witness()),
         };
         let minted = offset_surface(&base, d, band()).unwrap();
         let q = minted.eval(0.9, 0.4);
@@ -274,7 +273,10 @@ fn band_edges_track_run_tolerance() {
     let Surface::Cylinder { radius, .. } = minted else {
         panic!("cylinder offset must stay a cylinder");
     };
-    assert_eq!(radius.to_bits(), (1.0f64 - (1.0 - definite)).to_bits());
+    assert_eq!(
+        radius.get().to_bits(),
+        (1.0f64 - (1.0 - definite)).to_bits()
+    );
     assert!(matches!(
         offset_surface(&zcyl(1.0), -(1.0 + definite), band()),
         Err(OffsetError::RadiusFloor { .. })
@@ -296,8 +298,9 @@ fn round_trip_non_dyadic_slack_is_one_ulp() {
         };
         let ulp = f64::EPSILON * 2.5;
         assert!(
-            (radius - 2.5).abs() <= ulp,
-            "d={d}: round-trip radius {radius} off by more than one ulp"
+            (radius.get() - 2.5).abs() <= ulp,
+            "d={d}: round-trip radius {} off by more than one ulp",
+            radius.get()
         );
     }
 }
@@ -325,7 +328,7 @@ mod interval {
                     Interval::from_f64(0.0),
                 ),
             ),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     }
 
@@ -357,7 +360,7 @@ mod interval {
                     Interval::from_f64(0.0),
                 ),
             ),
-            half_angle: Interval::from_bounds(lo, hi),
+            half_angle: geom::HalfAngle::fixture(Interval::from_bounds(lo, hi)),
         };
         let d = 0.5;
         let minted = offset_surface(&cone, Interval::from_f64(d), band()).unwrap();
@@ -403,8 +406,11 @@ mod interval {
                     Interval::from_f64(0.0),
                 ),
             ),
-            major_radius: Interval::from_f64(2.0),
-            minor_radius: Interval::from_f64(1.0),
+            ring: geom::RingTorus::fixture(
+                Interval::from_f64(2.0),
+                Interval::from_f64(1.0),
+                geom_core::Tol::witness(),
+            ),
         };
         match offset_surface(&torus, Interval::from_bounds(0.99, 1.01), band()) {
             Err(OffsetError::Escalated { source }) => {

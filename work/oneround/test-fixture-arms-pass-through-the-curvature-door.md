@@ -4,6 +4,8 @@ kind: issue
 title: Three test fixtures arm a unit length through Lever::curvature_radius, which neither lever gate counts
 status: open
 opened: 2026-11-21
+priority: P4
+cost: C
 ---
 
 

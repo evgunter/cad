@@ -2,18 +2,19 @@
 id: declared-cusps-second-order-wedge-arm
 kind: issue
 title: Implementation - declared cusps, the second-order wedge arm (#131 ruling)
-status: open
+status: closed
+closed: 2026-11-29
 opened: 2026-08-23
 refs: [131, 1423, 1439]
 priority: P1
-cost: H
+cost: M
 ---
 
 ## From GitHub issue 941
 
 Opened 2026-08-23; 1 comment.
 
-#131 is ruled (with Ev, 2026-08-23): the tier-3 material-wedge invariant gains a **declared second-order arm**. Wedge = 0 (a cusp) and wedge = 2π (a knife slit — the cusp's `revert` image; revert is an involution, so the two are legal together or not at all) are legal iff the tangency is **declared** (the C7 `Tangent` contact vocabulary — never inferred from values) and **jet-determinate**: quadratic transverse separation with κ_rel bounded away from zero, `TangentIntersection`'s own margin. In-band κ_rel (osculation) escalates; undeclared cusps refuse, forever. Laminae are unaffected — conformal contact over a patch fails the curve-locus condition, so zero-volume bodies stay geometric defects (the PR #15 rationale is untouched). A doubled cusp (two material wedges on one tangent line — the kissing union, a slit interior to material) is F2's coincident-distinct-edges class, each edge classifying separately under this rule. The ruling text lives in `docs/DESIGN.md` (D1 tier 3); this issue is the implementation door it names.
+#131 is ruled (with Ev, 2026-08-23), and its text was re-worded by Ev's PR 3317 and by the D10 alignment Ev ratified in #3990 (see the re-read below). As it stands (`crates/topo/README.md`, tier 3): the material wedge lies in (0, 2π) at every edge, and its ends, wedge = 0 (a cusp) and wedge = 2π (a knife slit, an isolated cusp's `revert` image, legal together or not at all), "are legal iff the tangency is **jet-determinate**: quadratic transverse separation with κ_rel bounded away from zero — `TangentIntersection`'s own margin". The ends are derived from the body as the π seam is. "A tangency is constructed (the profile's cusp joint, a tangency construction, [coincidence]) or decided Zero by its margin where an op meets it, and a tangency decided from values is recorded and checked by the `unproven-coincidence` lint like any coincidence. In-band κ_rel escalates; osculation refuses (`LaminaWedge`)." The arm admits no laminae, and where more than two sheets meet on a line the material decides the edges (a doubled cusp is two coincident distinct edges, each classifying separately). This issue was the implementation door the ruling named.
 
 Inventory, roughly in dependency order:
 
@@ -117,3 +118,228 @@ This row acts on declared contacts: a declared `Seam` / `Rest` pair, or a declar
 `docs/doc-ledger/intent-leaves-the-tracker.md`), so the parking above
 no longer stands. Dispatchable: the first step is the re-read against
 the built code that the section above names.
+
+## Re-read against main (2026-11-29)
+
+Main is `20dc54cd70`. Probes were a throwaway suite beside
+`crates/sweep/tests/wedge_end_doors.rs` at the default ε; it was not
+committed, and the source is kept off-tree in the TANG lane's scratch.
+In summary, items 3 and 4 no longer live here, and item 5 is answered
+apart from its pins. The pins landed in the same PR, which closed the
+row (see Closed, below).
+
+### The premise: what "declared" means after D10
+
+The ruling's text is no longer the one this row quotes, and D10 does not
+contradict the current text. Ev has already re-worded it twice:
+
+1. `1b2f1848b6` (Ratify #131, 2026-08-23) wrote "legal iff the tangency
+   is **declared** (the C7 `Tangent` vocabulary) and jet-determinate"
+   and "undeclared cusps refuse, forever". This is the text quoted at the
+   top of this row.
+2. `2ae9699791` (Ev, PR 3317, 2026-09-28) made legality derived at rest,
+   from jet-determinacy alone, with the shared edge as the structural
+   record. It moved "declared" to where the tangency is created (the
+   profile's cusp joint, a boolean's C7 `Tangent` operand declaration),
+   and added that an op which could mint a wedge end its inputs never
+   declared owns the refusal.
+3. `95cd6495dd` (the D10 alignment, which rode PR #3990, merged by Ev
+   2026-10-03 as "Ev ratified #3990") replaced that sentence with: "A
+   tangency is constructed (the profile's cusp joint, a tangency
+   construction, [coincidence]) or decided Zero by its margin where an
+   op meets it, and a tangency decided from values is recorded and
+   checked by the `unproven-coincidence` lint like any coincidence."
+   The op-owns-the-refusal clause went with it. `56851aa0cf` moved the
+   text verbatim to `crates/topo/README.md`'s tier 3.
+
+So the stale text is this row's quote and the prose that inherited it,
+not the ruling:
+
+- this row's opening paragraph and the "undeclared ⇒ refusal" half of
+  item 3;
+- `wedge_end_doors.rs`'s module doc ("the curved boolean's refusals of
+  an undeclared kiss", "the op that could mint it owns that refusal"),
+  its split section banner ("no declaration channel, so every minted
+  wedge end refuses") and the knife-edge row's "nothing declared it";
+- the `topo` README's Open line "The glued-cusp wedge-0/2π arm is
+  defined, unbuilt (941)", which cites this row for an arm whose
+  remaining unbuilt part is the material-crescent form below.
+
+**The question for the orchestrator** is not about the ruling's
+wording. It is whether the refusals that were built on the retired
+clause stand as policy or are unbuilt arms. The split refusing a plane
+tangent to a hole wall (`KnifeEdge`) and the boolean refusing a kiss
+were written as "the op owns the refusal of an undeclared wedge end".
+Under the current text a tangency decided Zero where an op meets it
+licenses the edge, with a record and the lint. The options:
+
+- **(a)** Read the current text as it stands. Those refusals are then
+  unbuilt arms, owed by the material-crescent rows below. The stale prose
+  above is a chore, and the question is not `[ev]`.
+- **(b)** Read "decided Zero where an op meets it" as not licensing an op
+  to mint a wedge end from a decided tangency, so a cusp at rest is legal
+  only where it was constructed. That would restore what #3990 removed,
+  which is a change to ratified text and an `[ev]` question.
+- **(c)** As (a), but ask Ev to confirm that #3990 meant to drop
+  PR 3317's clause. That is a cheap `[ev]` check rather than a fork.
+
+On the provenance, (a) needs nothing from Ev.
+
+**Ruled (a)** by the TANG orchestrator, 2026-11-29, on the provenance
+above: the tier-3 text Ev ratified in #3990 stands as written. The
+refusals built on the clause #3990 dropped (the split's `KnifeEdge` on a
+plane tangent to a hole wall, the boolean's kiss refusals) are unbuilt
+arms owed by the material-crescent rows, not policy. The stale prose
+listed above was re-worded in this row's PR to follow that reading.
+
+### Item 3, boolean routing: moved
+
+- **The declaration ladder is gone.** The glue door
+  (`boolean/glue.rs` `decided_glue`) glues a tangent pair `Tangent` on
+  the witness lane's margin, declared or not. `bool_conic_curved_clearance`
+  is retired; only test docs name it.
+- **Interpenetration is no longer pierce-blocked.** The row's
+  "byte-identical with a 25% interpenetration" half is gone. Measured
+  for the fat `(0, 2) r 2` disc and the thin `(0, 1) r 1` disc, at every
+  op in both orders:
+  - with a 25% interpenetration (thin about `(0, 0.75)`), flush or
+    protruding, every op builds tier-3 valid;
+  - a clearance builds the same way;
+  - the exact kiss refuses `CurvedPierceUnsupported` ("an edge of the
+    first operand touches or crosses a curved face …"), whether flush,
+    protruding or only the low cap protruding. So a definite tangency
+    still reaches the pierce frontier, which is what item 3 said must
+    not happen.
+
+  This is pose-dependent. With both rims' vertices on the kiss line
+  (`a_nested_aligned_touch_answers_every_op`'s fat `(0, 0) r 2` and thin
+  `(1, 0) r 1`) every op builds. That vertex-free pierce refusal is
+  `a-cylinder-through-a-hole-tangent-along-a-ruling-with-no-vertex-there-refuses-curved-pierce`
+  (TANG, which already holds BAND's external-pair evidence). This
+  internal pose is one more witness for it.
+- **The vertex-on-line pose builds the wrong form.** `fat ∖ thin` keeps
+  each operand's own π seam on the line (`SmoothUnderdetermined`) and
+  adds an edge–edge record, which is the void-crescent pairing, although
+  its crescents are material. Tiers 3 and 3′ both pass it. Filed as
+  `a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material`
+  (TANG, P2, M).
+- **The form the routing owes.** The material-crescent form (two
+  coincident cusp edges, Ev's `[ev]` PR 5395) is
+  `a-material-crescent-tangent-line-builds-two-coincident-cusp-edges`.
+  Its interim refusal is
+  `a-material-crescent-face-face-record-refuses-typed-at-the-op-and-the-carry`.
+- The split's knife-edge refusal
+  (`a_split_tangent_to_a_hole_wall_refuses_the_knife_edge_it_would_mint`)
+  and `plate ∖ cutter`'s `EdgeInFace { gap: Tangent }`
+  (`a_plane_tangent_to_a_hole_answers_every_op`) are both that same
+  material-crescent line. Under premise (a) they are unbuilt arms of
+  that row.
+
+### Item 4, M9-3 join emission: done for line loci, moved for circles
+
+- **Line loci are built.** A wedge-2π rim builds through the union with
+  no declaration: `m9_3_zip::kissing_rounds_rim_unions_and_carries_the_tangent_intersection`
+  produces one fused rim edge, `TangentIntersection`, marked `Tangent`,
+  tier-3 valid, with additive volume. C7 records the wedge-0 junction
+  along a line locus as built through the ON-edge lane.
+- **`BooleanError::RimCuspArmUnbuilt` is raised nowhere**, as its own
+  doc says. Its per-op row
+  (`a-touch-only-rim-with-no-derivable-locus-refuses-every-op-as-a-cusp`)
+  was retired as obsolete (`docs/doc-ledger/contacthold-leaves-the-tracker.md`).
+- **Circle loci** (the coaxial kiss) are `dev1-cylinder-sphere-circle-locus-arm`.
+  That row's `blocked_on: [declared-cusps-second-order-wedge-arm]`
+  names item 3, whose live remainder is now the two material-crescent
+  rows and the vertex-free pierce row, none of them a circle arm. The
+  same PR unparked it: `open`, with no `blocked_on`.
+- **The doubled form** has the same home as item 3's.
+
+### CLEAVE's interior-locus note: superseded
+
+A rod resting on a plate along a ruling is a void-crescent pinch. Ev's
+PR 5395 (`f3f31126d2`, on main) made that a record, never a junction.
+It builds and is pinned:
+`face_face_touch::a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it`,
+and `a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes`.
+So the two-slit-edge reading and the `sector_shape` arm CLEAVE asked
+for are retired. The material-crescent case is the row above.
+
+### The door audit's internal-kiss note: dissolved
+
+The note said the C4 `Tangent` table admits external kisses only, so a
+crescent has no declaration to route through. With no declarations,
+there is nothing to route. The glued nested touch answers every op
+where it has vertices on the line (though see the filed row), and
+refuses at the pierce frontier where it has none.
+
+### Item 5, consumer sweep: answered, unpinned
+
+Every consumer was measured on the extruded `.cusp()` lune (wedge 0)
+and its hole form (wedge 2π):
+
+- **fillet** builds tier-3 valid, and **chamfer** refuses typed
+  `ChamferArmUnsupported` on the strut. Pinned:
+  `wedge_end_doors::the_chamfer_refuses_a_cusp_or_slit_strut_typed_and_the_fillet_builds_it`
+  and `a_knife_edge_fillet_builds_where_its_ball_is_defined`.
+- **shell** refuses `ShellError::Face` at both thicknesses. Pinned. The
+  refusal is typed but not wedge-specific.
+- **offset** (`topo::replace_faces_offset`, ±0.05): moving one wall
+  refuses `EdgeSection { verdict: Tangent }` on the cusp/slit strut, and
+  moving all the walls refuses `GroupChartsDiffer`. Typed. Pinned
+  (either wall, both signs):
+  `wedge_end_doors::offsetting_a_cusp_wall_refuses_the_tangent_section_at_the_strut`.
+- **mesh** (`mesh::tessellate` at 5e-3): both bodies mesh and pass
+  `check_mesh`. Mass properties agree with the closed form: the lune is
+  3π/2, and the hole plate is 24 − 3π/2. Pinned:
+  `wedge_end_doors::a_cusp_body_meshes_and_measures_its_closed_form`.
+- **boolean sector classification**: a box straddling the cusp line
+  (`z ∈ [0.25, 0.75]`) and one through it build tier-3 valid at
+  ∪, ∖ and ∩. The volumes are consistent, for example lune ∪ box =
+  lune + 0.5 − (lune ∩ box). Pinned, with the cusp's and the slit's ∩
+  summing to the box and the strut's `Tangent` pieces counted on the
+  line: `wedge_end_doors::a_box_over_the_cusp_line_answers_every_op`.
+- **split** across the cusp cuts clean
+  (`a_split_through_the_hole_or_across_a_declared_cusp_still_cuts`).
+- **export/import** round-trips (`step-import` `cusp_round_trip`).
+- **measure**: `editor-core` `m10_2_measure`'s cusp rows.
+
+No consumer is silent.
+
+**Mesh quality in the cusp band**, measured with a throwaway probe. The
+aspect is the longest edge over the altitude onto it, normalised so an
+equilateral triangle is 1; the band holds triangles whose centroid lies
+within 0.2 of the cusp line `x = y = 0`:
+
+| body | chordal | band: worst aspect, min angle | whole body |
+|---|---|---|---|
+| cusp | 5e-3 | 40.4, 1.71° | 40.4, 1.71° |
+| cusp | 1e-3 | 102.1, 0.70° | 102.1, 0.70° |
+| slit | 5e-3 | 17.6, 5.63° | 34.3, 1.57° |
+| slit | 1e-3 | 39.7, 2.50° | 63.0, 0.82° |
+
+On the cusp body the worst triangle is in the cusp band, and it gets
+thinner as the chordal tightens. No row is filed: mesh states no shape
+bar (`FacePatch::triangles`, "Shape is not otherwise promised: a
+triangle may be thin"; `ASPECT_CAP` is a NURBS split heuristic, "not a
+promise about triangle shape", `crates/mesh/README.md`).
+
+### Sweep and blind spot
+
+The rows were found by grepping `work/` for `cusp`, `crescent`, `kiss`,
+`wedge-0`, `knife` and this row's id, and the consumers by grepping
+`crates/*/tests` for `lune` and `.cusp()`. The blind spot is a consumer
+that reaches a cusp body only through a document (the editor-core
+recipe and op doors other than measure), plus the python and viewer
+layers. Those were not probed.
+
+## Closed (2026-11-29)
+
+Nothing is left on this row. Items 1 and 2 landed in PR #1423. Items 3
+and 4 live on the rows named in the re-read:
+`a-material-crescent-tangent-line-builds-two-coincident-cusp-edges`,
+its interim refusal row,
+`a-cylinder-through-a-hole-tangent-along-a-ruling-with-no-vertex-there-refuses-curved-pierce`,
+`a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material`
+and `dev1-cylinder-sphere-circle-locus-arm`, which was unparked in the
+same PR. Item 5 is answered and pinned, and its mesh-quality question
+is measured above with no bar to fail. The premise question was ruled
+(a).

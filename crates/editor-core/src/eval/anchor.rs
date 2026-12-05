@@ -57,14 +57,17 @@ pub struct LoopAnchor {
 
 impl LoopAnchor {
     /// Canonical vertex `k` → program vertex index: `k`, or its
-    /// reflection `(n − k) mod n` on a reversed loop.
+    /// reflection on a reversed loop — the profile's one spelling of it,
+    /// [`profile::reversed_joint`], which
+    /// [`profile::CanonicalStructure::canonical_vertex`] reads too.
     pub fn vertex(&self, k: u32) -> u32 {
-        let n = self.len;
-        if self.reversed {
-            (n - (k % n)) % n
+        let (n, k) = (self.len as usize, (k % self.len) as usize);
+        let p = if self.reversed {
+            profile::reversed_joint(k, n)
         } else {
-            k % n
-        }
+            k
+        };
+        crate::program::program_index(p)
     }
 
     /// Canonical segment `k` (canonical vertex k → k+1) → program
@@ -406,7 +409,7 @@ pub(crate) fn loops_reach<T: crate::mate::SolveScalar>(
         crate::mate::reach::loops_reach_from(validated, geom_core::Point3::origin())
             .and_then(|r| r.ok_or(ReachRefusal::NoExtent)),
     )
-    .map_err(|refusal| crate::mate::LeverRefusal::Shape {
+    .map_err(|refusal| crate::mate::LeverRefusal::Carried {
         shape: profile,
         refusal,
     })
@@ -489,7 +492,7 @@ impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> ProfileValue<T> {
 
 /// **How far a swept body reaches from `about`**, in its own
 /// coordinates, as a placement reads its copy's ([`crate::mate::part_reach_from`]).
-fn swept_reach<T: crate::mate::SolveScalar>(
+fn swept_reach<T: crate::mate::SolveScalar + geom_brep::ScalarLanes>(
     body: &topo::Body<T>,
     about: geom_core::Point3<T>,
     sweep: crate::RecipeNodeId,
@@ -498,7 +501,7 @@ fn swept_reach<T: crate::mate::SolveScalar>(
     let band = super::wire::band(tol)?;
     Ok(
         crate::mate::reach::lever_reach(crate::mate::part_reach_from(body, about, band)).map_err(
-            |refusal| crate::mate::LeverRefusal::Shape {
+            |refusal| crate::mate::LeverRefusal::Carried {
                 shape: sweep,
                 refusal,
             },
@@ -556,28 +559,35 @@ pub(crate) fn derive_naming(
     if canonical.loops.is_empty() {
         return Ok(ProfileNaming { loops: Vec::new() });
     }
-    let is_outer = |l: &profile::LoopCanonical| l.role == profile::LoopRole::Outer;
-    let outers = canonical.loops.iter().filter(|l| is_outer(l)).count();
-    let Some(outer) = canonical
+    let outers = canonical
         .loops
         .iter()
-        .position(is_outer)
-        .filter(|_| outers == 1)
-    else {
+        .filter(|l| l.role == profile::LoopRole::Outer)
+        .count();
+    if outers != 1 {
         return Err(outers);
-    };
-    let order = core::iter::once(outer).chain((0..canonical.loops.len()).filter(|&i| i != outer));
-    Ok(ProfileNaming {
-        loops: order
-            .map(|i| {
-                let rec = &canonical.loops[i];
+    }
+    // Canonical loop order is the profile's own map
+    // (`CanonicalStructure::canonical_loop`): with one outer loop it is
+    // a permutation of the input loops, so sorting by it is the order.
+    let mut anchored: Vec<(usize, LoopAnchor)> = canonical
+        .loops
+        .iter()
+        .enumerate()
+        .filter_map(|(i, rec)| {
+            Some((
+                canonical.canonical_loop(i)?,
                 LoopAnchor {
                     program_loop: crate::program::program_index(i),
                     reversed: rec.reversed,
                     len: crate::program::program_index(rec.segments.len()),
-                }
-            })
-            .collect(),
+                },
+            ))
+        })
+        .collect();
+    anchored.sort_by_key(|&(at, _)| at);
+    Ok(ProfileNaming {
+        loops: anchored.into_iter().map(|(_, a)| a).collect(),
     })
 }
 

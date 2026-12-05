@@ -24,7 +24,7 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 59] = [
+pub(super) const SITES: [&str; 58] = [
     "class-circle",
     "zero-winding",
     "torus-parallel",
@@ -56,10 +56,9 @@ pub(super) const SITES: [&str; 59] = [
     "spline-floor-net",
     "spline-charge-dropped",
     "spline-cut-uncharged",
-    "spline-bound-undercut",
     "spline-on-cut-short",
-    "spline-product-uncharged",
     "spline-shown-unread",
+    "spline-refine-neighbour-run",
     "sampled-line-incidence",
     "arc-rim-weight-unpaid",
     "arc-rim-span-unpaid",
@@ -247,19 +246,6 @@ pub(super) fn spline_cut_uncharged() -> bool {
     on("spline-cut-uncharged")
 }
 
-/// A spline chart cut's insertion blends charged the difference's
-/// rounding but not the product's by the ratio (its rows are
-/// `spline_incidence_rows`'s knotted cut-drift row).
-pub(super) fn spline_product_uncharged() -> bool {
-    on("spline-product-uncharged")
-}
-
-/// A spline chart cut's point rounding bound cut to a quarter (its rows
-/// are `spline_incidence_rows`'s cut-drift rows).
-pub(super) fn spline_bound_undercut() -> bool {
-    on("spline-bound-undercut")
-}
-
 /// A spline chart's walk stopped four cells past its first point read in
 /// band, before it reaches a point within the zero band (its row is
 /// `spline_incidence_rows`'s on-chart row).
@@ -272,6 +258,13 @@ pub(super) fn spline_on_cut_short() -> bool {
 /// bound at the certificate doors (its rows are `spline_door_rows`).
 pub(super) fn spline_shown_unread() -> bool {
     on("spline-shown-unread")
+}
+
+/// `spline_incidence::Held::at`: a knot's held value read from the run
+/// after its own (its row is
+/// `a_refined_row_is_the_scanned_rows_bit_for_bit`).
+pub(super) fn spline_refine_neighbour_run() -> bool {
+    on("spline-refine-neighbour-run")
 }
 
 /// The cylinder arm's ruling reading folded again: an in-band reading

@@ -122,8 +122,9 @@ use topo::construction::{FaceSurface, MefSite, MevSite};
 use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey};
 
 use crate::skin::{
-    PathCarry, Section, SectionLoop, SkinError, body_walls, check_counts, check_shapes,
-    compatible_strips, validate_at_t, validate_guided, validate_loft,
+    PathCarry, ProfileRefusal, Section, SectionLoop, SkinError, WallGrid, body_walls, check_counts,
+    check_degree, check_shapes, compatible_strips, loft_curves, on_stations, swept_curves,
+    validate_at_t, validate_guided, validate_loft,
 };
 use crate::swept::{
     CapEnd, SweptSeg, cap_plane, describe_face_rim_at_rest, face_surface_key, placed_segment_spec,
@@ -232,7 +233,8 @@ impl<T: topo::AtRestPolicy> Lofted<T, Body<T>> {
             section_params,
         } = self;
         Ok(Lofted {
-            body: T::leaf(body, tol).map_err(|findings| LoftError::NotFinished { findings })?,
+            body: T::leaf(topo::Built::of(body), tol)
+                .map_err(|findings| LoftError::NotFinished { findings })?,
             solid,
             shell,
             top,
@@ -814,12 +816,15 @@ fn world<T: Real>(place: &Affine3<T>, p: geom_core::Point2<T>) -> Point3<T> {
 fn build<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>>(
     sections: SectionsAtT<'_, T, L>,
     places: &[SketchPlane<T>],
-    channel_places: ChannelPlaces<'_>,
     params: Option<&[f64]>,
     v_degree: usize,
     tol: Tol,
 ) -> Result<Lofted<T, Body<T>>, LoftError> {
-    check_counts(sections.len(), places.len(), v_degree).map_err(LoftError::Skin)?;
+    match sections.len() {
+        Some(k) => check_counts(k, places.len(), v_degree),
+        None => check_degree(v_degree, places.len()),
+    }
+    .map_err(LoftError::Skin)?;
     if let Some(section) = places
         .iter()
         .position(|p| !p.placement().components().iter().all(|c| c.is_bounded()))
@@ -832,7 +837,6 @@ fn build<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>>(
     T::split_projective(LoftBuild {
         sections,
         places,
-        channel_places,
         params,
         v_degree,
         tol,
@@ -841,18 +845,25 @@ fn build<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>>(
 
 /// Where a loft's sections at `T` come from.
 enum SectionsAtT<'a, T: Real, L> {
-    /// Loops: [`loft_body`]'s and [`sweep_body`]'s.
+    /// Loops: [`loft_body`]'s.
     Loops(&'a [Section<L>]),
     /// Canonical forms the caller validated at `T`
     /// ([`loft_profiles`]).
     Validated(&'a [ValidatedProfile<T>]),
+    /// A path sweep's one profile, at every station the placements
+    /// name ([`sweep_body`]'s): validated once and converted once, its
+    /// refusals the profile's ([`SkinError::Profile`]).
+    Swept(&'a [L]),
 }
 
 impl<T: Decide, L: SectionLoop<T>> SectionsAtT<'_, T, L> {
-    fn len(&self) -> usize {
+    /// How many sections there are, where they are counted apart from
+    /// the placements; a path sweep has one per placement (`None`).
+    fn len(&self) -> Option<usize> {
         match self {
-            Self::Loops(s) => s.len(),
-            Self::Validated(s) => s.len(),
+            Self::Loops(s) => Some(s.len()),
+            Self::Validated(s) => Some(s.len()),
+            Self::Swept(_) => None,
         }
     }
 
@@ -870,21 +881,19 @@ impl<T: Decide, L: SectionLoop<T>> SectionsAtT<'_, T, L> {
             Self::Validated(sections) => {
                 sections.iter().position(|p| !profile_all(p, T::is_bounded))
             }
+            Self::Swept(profile) => (!profile
+                .iter()
+                .all(|lp| loop_all(lp.as_profile_loop(), T::is_bounded)))
+            .then_some(0),
         }
     }
 }
-
-/// The placements' `f64` value channel, `None` where one has no point
-/// value: computed where it is read, by the projective arm selecting a
-/// loop section's structure, and nowhere else.
-type ChannelPlaces<'a> = &'a dyn Fn() -> Result<Option<Vec<SketchPlane<f64>>>, LoftError>;
 
 /// The two halves of [`fn@build`], after the counts and the finite
 /// check.
 struct LoftBuild<'a, T: Real, L> {
     sections: SectionsAtT<'a, T, L>,
     places: &'a [SketchPlane<T>],
-    channel_places: ChannelPlaces<'a>,
     /// The v each section sits at where the caller states it (a path
     /// sweep's path parameters); otherwise the loft's chord-length rule.
     params: Option<&'a [f64]>,
@@ -901,9 +910,17 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
     /// functions of them, and one wider than a point gives walls and
     /// caps that enclose its family.
     fn in_t(&self, canonical: Vec<ValidatedProfile<T>>) -> Result<Lofted<T, Body<T>>, LoftError> {
+        let curves = match self.sections {
+            SectionsAtT::Swept(_) => swept_curves(&canonical[0], self.places),
+            SectionsAtT::Loops(_) | SectionsAtT::Validated(_) => {
+                loft_curves(&canonical, self.places)
+            }
+        }
+        .map_err(LoftError::Skin)?;
         let (walls, section_params, pinned) = loft_walls(
             self.places,
             &canonical,
+            &curves,
             self.v_degree,
             self.params,
             self.tol,
@@ -920,27 +937,21 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
 }
 
 /// A loft's walls `[loop][segment][slab]`, the v each section sits at
-/// and the stacking door's verdict, over sections validated at `T`: the
+/// and the stacking door's verdict, over sections validated at `T` and
+/// their curves `[section][loop][segment]`: the
 /// compatible strips and their sub-arc joints ([`strip_joints`]), the
 /// door over them, then the walls ([`body_walls`]) with the corners and
 /// joints the door pinned.
-#[allow(clippy::type_complexity)]
 fn loft_walls<T: Decide + topo::AtRestPolicy>(
     places: &[SketchPlane<T>],
     canonical: &[ValidatedProfile<T>],
+    curves: &[Vec<Vec<geom::NurbsCurve3<T>>>],
     v_degree: usize,
     shares: Option<&[f64]>,
     tol: Tol,
-) -> Result<
-    (
-        Vec<Vec<Vec<Arc<NurbsSurface<T>>>>>,
-        Vec<T>,
-        stacking::Pinned,
-    ),
-    LoftError,
-> {
+) -> Result<(WallGrid<T>, Vec<T>, stacking::Pinned), LoftError> {
     let band = Band::linear(tol).map_err(LoftError::Band)?;
-    let compat = compatible_strips(canonical, places).map_err(LoftError::Skin)?;
+    let compat = compatible_strips(curves).map_err(LoftError::Skin)?;
     let joints = strip_joints(&compat)?;
     let strips = compat.iter().map(|lp| strip_points(lp)).collect();
     let pinned = stacking::stacking_door(places, canonical, &strips, &joints, v_degree, band, tol)?;
@@ -973,9 +984,14 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> ProjectiveSplit<T> for L
             SectionsAtT::Loops(sections) => {
                 // Every finite value at a projective scalar is a point,
                 // and `build` refused the placements that are not finite.
-                let channel_places = (self.channel_places)()?.unwrap_or_else(|| {
-                    unreachable!("a finite placement at a projective scalar has a point value")
-                });
+                let channel_places: Vec<SketchPlane<f64>> = self
+                    .places
+                    .iter()
+                    .map(|p| p.point_value())
+                    .collect::<Option<_>>()
+                    .unwrap_or_else(|| {
+                        unreachable!("a finite placement at a projective scalar has a point value")
+                    });
                 let channel: Vec<Section<L::Channel>> = sections
                     .iter()
                     .map(|s| s.iter().map(SectionLoop::channel).collect())
@@ -989,6 +1005,22 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> ProjectiveSplit<T> for L
             SectionsAtT::Validated(sections) => {
                 check_shapes(sections).map_err(LoftError::Skin)?;
                 sections.to_vec()
+            }
+            SectionsAtT::Swept(profile) => {
+                let start = self.places[0];
+                let channel_start = start.point_value().unwrap_or_else(|| {
+                    unreachable!("a finite placement at a projective scalar has a point value")
+                });
+                let channel = profile.iter().map(SectionLoop::channel).collect();
+                let (_, structure) = <L::Channel as SectionLoop>::validate_recording(
+                    channel_start,
+                    channel,
+                    self.tol,
+                )
+                .map_err(profile_refusal)?;
+                let validated = L::validate_guided(start, profile.to_vec(), self.tol, &structure)
+                    .map_err(profile_refusal)?;
+                on_stations(&validated, self.places)
             }
         };
         self.in_t(canonical)
@@ -1007,10 +1039,21 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> ProjectiveSplit<T> for L
                 validate_at_t(sections, self.places, self.tol).map_err(LoftError::Skin)?
             }
             SectionsAtT::Validated(sections) => sections.to_vec(),
+            SectionsAtT::Swept(profile) => {
+                let (validated, _) =
+                    L::validate_recording(self.places[0], profile.to_vec(), self.tol)
+                        .map_err(profile_refusal)?;
+                return self.in_t(on_stations(&validated, self.places));
+            }
         };
         check_shapes(&canonical).map_err(LoftError::Skin)?;
         self.in_t(canonical)
     }
+}
+
+/// A path sweep's refusal of its one profile's validation.
+fn profile_refusal(e: profile::ProfileError) -> LoftError {
+    LoftError::Skin(SkinError::Profile(ProfileRefusal::Invalid(e)))
 }
 
 /// **A wall cut at its creases in `u`**: one wall per stretch between
@@ -1144,8 +1187,7 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
                 .structure_bracket()
                 .ok_or(LoftError::SectionStructure)?;
             let m = crate::skin::sub_arc_count(lo);
-            #[allow(clippy::cast_precision_loss)]
-            let steps = T::from_f64(m as f64);
+            let steps = T::count(m);
             let delta = arc.sweep / steps;
             let tan_q = geom_brep::sub_arc_tan_quarter(delta);
             let fraction = |u: f64| -> Result<T, LoftError> {
@@ -1259,8 +1301,8 @@ fn describe_section_rim<T: Decide + topo::AtRestPolicy>(
 }
 
 /// **A hinge's edge at rest**, between the two caps that hold it: the
-/// description its wedge demands ([`topo::edge_wedge_description`]), as
-/// extrude's cap rims rest. The wedge is the caps' dihedral about the
+/// description its wedge demands, as extrude's cap rims rest
+/// (`swept::rest_by_wedge`). The wedge is the caps' dihedral about the
 /// hinge, the angle the stack turns about it, so one in band is the
 /// stack's step escalating ([`LoftError::StackingEscalated`]); the door
 /// has read that step for every slab already, so no hinge built at rest
@@ -1271,25 +1313,15 @@ fn hinge_at_rest<T: Decide + topo::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<(), LoftError> {
-    let demanded = topo::edge_wedge_description(body, edge, band).unwrap_or_else(|| {
-        unreachable!("hinge {edge:?} was minted by this loft with a certified carrier")
-    });
-    match demanded {
-        Ok(geom_brep::MustCarryDescription::Intrinsic(description)) => {
-            body.restate_stored_edge(edge, description, tol)?;
-        }
-        Ok(geom_brep::MustCarryDescription::Conventional) => body.describe_at_rest(edge, tol)?,
-        Err(geom_brep::WedgeRefusal::InBand(escalation)) => {
-            return Err(LoftError::StackingEscalated {
-                slab: 0,
-                source: escalation.diag(),
-            });
-        }
-        Err(geom_brep::WedgeRefusal::Mixed(mixed)) => unreachable!(
+    crate::swept::rest_by_wedge(body, edge, band, tol, |refusal| match refusal {
+        geom_brep::WedgeRefusal::InBand(escalation) => LoftError::StackingEscalated {
+            slab: 0,
+            source: escalation.diag(),
+        },
+        geom_brep::WedgeRefusal::Mixed(mixed) => unreachable!(
             "a hinge is a line between two planes, whose dihedral is one at every station: {mixed}"
         ),
-    }
-    Ok(())
+    })
 }
 
 /// Assembles the loft BODY from its skinned geometry (module docs),
@@ -1785,14 +1817,7 @@ pub(crate) fn loft_body_construction<T: Decide + topo::AtRestPolicy>(
     v_degree: usize,
     tol: Tol,
 ) -> Result<Lofted<T, Body<T>>, LoftError> {
-    build(
-        SectionsAtT::Loops(sections),
-        places,
-        &|| Ok(places.iter().map(|p| p.point_value()).collect()),
-        None,
-        v_degree,
-        tol,
-    )
+    build(SectionsAtT::Loops(sections), places, None, v_degree, tol)
 }
 
 /// **The loft body over sections already validated at `T`** — each a
@@ -1834,7 +1859,6 @@ pub(crate) fn loft_profiles_construction<T: Decide + topo::AtRestPolicy>(
     build(
         SectionsAtT::<T, profile::ProfileLoop<T>>::Validated(sections),
         &places,
-        &|| Ok(None),
         None,
         v_degree,
         tol,
@@ -1881,8 +1905,9 @@ fn arc_all<T: Real>(arc: &geom_core::Arc2<T>, holds: impl Fn(T) -> bool + Copy) 
 ///
 /// [`loft_body`]'s paragraph of that name applies, and lands softly
 /// here for a reason worth knowing: every section is the SAME profile,
-/// so every section canonicalizes identically and the index pairing is
-/// the identity whatever the profile's vertex order was. What the
+/// validated once and converted once, so every station holds one
+/// canonical form and the index pairing is the identity whatever the
+/// profile's vertex order was. What the
 /// authored start still decides is which wall of the
 /// built body is which — the segment order the returned
 /// [`Lofted::side_faces`] is keyed in. The body's roll comes from the
@@ -1907,9 +1932,9 @@ fn arc_all<T: Real>(arc: &geom_core::Arc2<T>, holds: impl Fn(T) -> bool + Copy) 
 /// # Errors
 ///
 /// [`LoftError`] — every door named on the enum, with every refusal
-/// [`crate::sweep_places`] makes arriving through [`LoftError::Skin`];
-/// a profile with no loops is [`SkinError::EmptyProfile`] with no
-/// section.
+/// [`crate::sweep_places`] makes arriving through [`LoftError::Skin`],
+/// and every refusal of the one profile's own data as
+/// [`SkinError::Profile`].
 ///
 /// # Panics
 ///
@@ -1940,24 +1965,13 @@ pub(crate) fn sweep_body_construction<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<Lofted<T, Body<T>>, LoftError> {
     if profile.is_empty() {
-        return Err(LoftError::Skin(SkinError::EmptyProfile { section: None }));
+        return Err(LoftError::Skin(SkinError::Profile(ProfileRefusal::Empty)));
     }
     let carry = PathCarry::of(path, stations, tol).map_err(LoftError::Skin)?;
     let places = carry.place(plane).map_err(LoftError::Skin)?;
-    let sections: Vec<Section<_>> = core::iter::repeat_n(profile.to_vec(), places.len()).collect();
     build(
-        SectionsAtT::Loops(&sections),
+        SectionsAtT::Swept(profile),
         &places,
-        // The stations at `f64`, minted from the start frame's point
-        // value: read only where the structure is selected on the value
-        // channel.
-        &|| {
-            plane
-                .point_value()
-                .map(|start| carry.place(start))
-                .transpose()
-                .map_err(LoftError::Skin)
-        },
         Some(&carry.params()),
         v_degree,
         tol,
@@ -1989,7 +2003,8 @@ pub(crate) fn f64_body_held_as_points<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<Lofted<T, Body<T>>, LoftError> {
     let (canonical, _) = validate_loft(sections, places, v_degree, tol).map_err(LoftError::Skin)?;
-    let (walls, params, pinned) = loft_walls(places, &canonical, v_degree, None, tol)?;
+    let curves = loft_curves(&canonical, places).map_err(LoftError::Skin)?;
+    let (walls, params, pinned) = loft_walls(places, &canonical, &curves, v_degree, None, tol)?;
     let held_places = crate::test_support::lift_places::<T>(places, tol);
     let held: Vec<ValidatedProfile<T>> = canonical
         .into_iter()

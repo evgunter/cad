@@ -2,11 +2,10 @@
 id: tangent-perp-takes-an-unchecked-unit-direction
 kind: issue
 title: geom-brep tangent.rs perp takes a unit direction it does not check — carrier-derived, so no caller holds the witness yet
-status: parked
+status: open
 opened: 2026-09-15
 priority: P1
 cost: E
-blocked_on: [carriers-hold-their-frame-as-unitvec3-and-rigidmotion-and-check-1s-frame-half-goes]
 ---
 
 ## Where this came from
@@ -60,3 +59,7 @@ changing", and the carrier rule changed: Fork 274 (PR 7006, decided
 this row is one signature. Minting inside `circle_span_bounds` now
 would hand that function a band and a site name it has no other use
 for. Parked on that row.
+
+## Opened (2026-12-02)
+
+Its trigger fired: `carriers-hold-their-frame-as-unitvec3-and-rigidmotion-and-check-1s-frame-half-goes` closed with the carrier-frames work (PRs 7131 through 8010). The carriers now hold their directions and frames as `UnitVec3` / `RigidMotion`, so a carrier-derived direction reaches this site as a witness to hold. Nothing else gates it.

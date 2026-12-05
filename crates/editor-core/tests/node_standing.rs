@@ -492,7 +492,39 @@ fn reads(code: &str) -> usize {
 /// items are not read); a new reader reds, and the answer is to read
 /// through `Evaluation::usable` or to give the file its line here. A
 /// listed file that stops reading is not a red.
-const READERS: [(&str, &str); 14] = [
+const READERS: [(&str, &str); 27] = [
+    // A node evaluated once per member whose members are no one value
+    // (`NodeResult::Members`, D10 `[repetition]`) has no standing value,
+    // so these read its result for what a family carries.
+    (
+        "crates/editor-core/src/checks/at_rest.rs",
+        "a per-member gap assertion holds at each member: the rows read the result's \
+         members (`NodeResult::members`), or the one value of an assertion evaluated once",
+    ),
+    (
+        "crates/editor-core/src/checks.rs",
+        "the coincidence rows and the carried rows of every evaluated node, a family's \
+         among them: they read the result's coincidences and carry \
+         (`NodeResult::coincidences`, `NodeResult::carry`), which a family holds as its \
+         members' and a value as its own",
+    ),
+    (
+        "crates/editor-core/src/coincide/replay.rs",
+        "the replay reads the rows a node decided, a family's being its members' in member \
+         order (`NodeResult::coincidences`); a node with none answers why through its \
+         standing (`why_no_value`)",
+    ),
+    (
+        "crates/editor-core/src/names/select.rs",
+        "a selection is refused on a family read whole, of bodies or of anything else: it \
+         asks the result whether it holds members (`NodeResult::members`)",
+    ),
+    (
+        "crates/editor-core/src/resolve/vdiff.rs",
+        "the verdict diff, summary and vector read every evaluated node's logs, a family's \
+         being its members' (`NodeResult::verdicts`, `NodeResult::marks`), so a family's \
+         verdicts persist as its `Family` value's did",
+    ),
     (
         "crates/editor-core/src/eval/members.rs",
         "the per-member schedule (D10 `[repetition]`) is the evaluator's at one value of the \
@@ -525,7 +557,9 @@ const READERS: [(&str, &str); 14] = [
          the value it resolves to (`reads_projected`), every read still through `value_of`; a \
          placement's solve fault reads whether its placer FAILED, a standing and not a value \
          (`placement_fault`); a placement's fold holds its copy before placement as a scratch \
-         result, and reads a target's motion off the target's written value",
+         result, and reads a target's motion off the target's written value; a datum's chart \
+         asks only whether its copy's placement stands as a family, which carries no one \
+         motion (`placed_family`)",
     ),
     (
         "crates/editor-core/src/eval/measure.rs",
@@ -560,6 +594,48 @@ const READERS: [(&str, &str); 14] = [
         "crates/editor-core/src/mate/unobservable.rs",
         "the unobservable-value report reads a placement's own value, and says nothing of one \
          that has none",
+    ),
+    (
+        "crates/editor-core/src/clearance.rs",
+        "a clearance seat's body and its recorded contacts are a value's, or a family of \
+         bodies' at its place: they read the family through the one door \
+         (`node_output_body`, `NodeResult::carry`) where the standing is `Members`",
+    ),
+    (
+        "crates/editor-core/src/names/interrogate.rs",
+        "the interrogators read a family's member values and output bodies: a family is no \
+         one value, so its result's members and its gathered bodies are read \
+         (`member_value`, `node_output_body`)",
+    ),
+    (
+        "crates/editor-core/src/product.rs",
+        "the product and a node's body sources read a family of bodies through the one door \
+         (`FamilyResult::bodies`, `node_sources`), and a door's census off a value's or a \
+         family's carry (`NodeResult::carry`)",
+    ),
+    (
+        "crates/editor-core/src/resolve/pick.rs",
+        "the pick door keys its memo by a node's content and naming keys, a value's or a \
+         family's (`NodeResult::content_key`, `NodeResult::naming_key`)",
+    ),
+    (
+        "crates/editor-core/src/test_support.rs",
+        "the test helper `gathered` reads a family's bodies through the one door",
+    ),
+    (
+        "crates/pncad/src/export.rs",
+        "an export of a family refuses as several bodies, naming the family's kind, which it \
+         reads off the family the `Members` standing names",
+    ),
+    (
+        "crates/pncad-py/src/py/value.rs",
+        "`Evaluation.value` answers a family of bodies as its gathered bodies and members, \
+         read off the family the `Members` standing names",
+    ),
+    (
+        "crates/viewer/src/display.rs",
+        "a free move's space admits a family of bodies, which stands as its members do: it \
+         asks the family the `Members` standing names whether it is one of bodies",
     ),
     (
         "crates/viewer/src/tree.rs",

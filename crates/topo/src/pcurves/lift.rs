@@ -489,9 +489,14 @@ impl<T: Decide> Lift<T> {
     /// reads it: the rectangle certificate (`props::quad_lane`), the loop
     /// polygon (`chart_region`), the spline trim's chain (`spline_trim`),
     /// the corners two spline walls share (`boolean::spline_known`) and
-    /// an offset's extracted row (`replace_face`). The meet has one
-    /// spelling ([`Lift::corner`]), which this, [`Lift::exit_point`] and
-    /// [`Lift::stored_corners`] each read.
+    /// an offset's extracted row (`replace_face`). The meet of two held
+    /// lines has one spelling ([`Lift::corner`]), which this,
+    /// [`Lift::exit_point`] and [`Lift::stored_corners`] each read. A
+    /// face's chart extent (`clearance::extent_of`) meets a corner of its
+    /// own: a line held by its image's variant or a harmonic's constant
+    /// channel (`clearance::iso_of`) against any row moving monotonically
+    /// on it, as the overlap of the two rows' end enclosures, which this
+    /// meet does not reach (`work/embedwalk/two-definitions-of-a-coordinate-line-lifts-corner-and-clearances-iso-of.md`).
     ///
     /// # Panics
     ///
@@ -821,7 +826,10 @@ impl<T: Decide> Lift<T> {
         halves: &[HalfEdgeKey],
         closes: bool,
         band: Band,
-    ) -> Result<Self, LiftRefusal> {
+    ) -> Result<Self, LiftRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let chart = DescribedChart::of(surface);
         let sense = proven(&body.faces, face, EntityId::Face).sense;
         // Each half's carrier and its window, from one read of the edge's
@@ -853,7 +861,7 @@ impl<T: Decide> Lift<T> {
                 stored_edge(body, *he),
             ))
         };
-        let wedges = crate::wedge_reach::WedgeReach::new(body);
+        let wedges = crate::wedge_reach::WedgeReach::unlifted(body, band);
         let reach = |i: usize| stored_reach(&wedges, body, charted[i].0);
         let walked = walk_cycle(
             chart,

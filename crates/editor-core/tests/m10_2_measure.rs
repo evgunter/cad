@@ -1152,7 +1152,10 @@ fn gathers_placing(
     let doc = &fixture::place_all(doc.clone(), bodies);
     let ev = eval(doc);
     assert!(
-        matches!(ev.result(node), Some(NodeResult::Ok(_))),
+        matches!(
+            ev.result(node),
+            Some(NodeResult::Ok(_) | NodeResult::Members(_))
+        ),
         "{node:?} evaluates: {:?}",
         ev.result(node)
     );

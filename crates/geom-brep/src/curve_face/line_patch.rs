@@ -113,8 +113,12 @@ use geom_core::spline::pieces::binomial;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::curve_pair::MeetFault;
-use crate::pcurve_cache::spline_incidence::{Cell, Control, Cut, Fraction};
+use crate::pcurve_cache::spline_incidence::{Cell as CutCell, Control, Cut, Fraction};
 use crate::roots::Unsettled;
+
+/// A cut's cell carrying values alone: the arm decides on values and
+/// reads no rounding ([`crate::pcurve_cache::spline_incidence::Carry`]).
+type Cell<T> = CutCell<T, T>;
 
 /// A residual's coefficient against the band: whether a region's points
 /// all stand off one plane through the line. The spline face door's own
@@ -237,7 +241,7 @@ impl<T: Decide> Frame<T> {
 /// origin.
 fn points<T: Real>(net: &[Control<T>]) -> impl Iterator<Item = Vec3<T>> + '_ {
     net.iter()
-        .map(|(h, _)| Vec3::new(h[0] / h[3], h[1] / h[3], h[2] / h[3]))
+        .map(|h| Vec3::new(h[0] / h[3], h[1] / h[3], h[2] / h[3]))
 }
 
 /// Every value decided past the band on one side under `name`: that
@@ -300,7 +304,7 @@ impl<T: Real> Form<T> {
             (self.du, self.dv - 1)
         };
         let degree = if along_u { self.du } else { self.dv };
-        let n = T::from_f64(degree as f64);
+        let n = T::count(degree);
         let mut c = Vec::with_capacity((du + 1) * (dv + 1));
         for i in 0..=du {
             for j in 0..=dv {
@@ -454,7 +458,7 @@ impl<T: Decide> Walk<T> {
             .parts
             .iter()
             .flat_map(|p| &p.net)
-            .all(|(h, _)| h[3].structure_positive())
+            .all(|h| h[3].structure_positive())
         {
             return Verdict::Unhulled;
         }
@@ -562,12 +566,12 @@ impl<T: Decide> Walk<T> {
         let top = cell
             .net
             .iter()
-            .map(|(h, _)| h[3])
+            .map(|h| h[3])
             .fold(T::zero(), |m, w| m.max(w));
         let form = |f: &dyn Fn(&[T; 4]) -> T| Form {
             du: pu,
             dv: pv,
-            c: cell.net.iter().map(|(h, _)| f(h) / top).collect(),
+            c: cell.net.iter().map(|h| f(h) / top).collect(),
         };
         let w = form(&|h| h[3]);
         let [u0, u1, v0, v1] = cell.rect;
@@ -761,7 +765,7 @@ fn boundary_parity<T: Decide>(walk: &Walk<T>, region: &Region<T>) -> Option<bool
     let mut rows: Vec<Vec<[T; 3]>> = Vec::new();
     for cell in &region.parts {
         let at = |i: usize, j: usize| {
-            let h = cell.net[i * (pv + 1) + j].0;
+            let h = cell.net[i * (pv + 1) + j];
             [
                 n1.x * h[0] + n1.y * h[1] + n1.z * h[2],
                 n2.x * h[0] + n2.y * h[1] + n2.z * h[2],
@@ -896,7 +900,7 @@ pub fn read_measured<T: Decide>(
 ) -> Result<Vec<PatchCrossing<T>>, PatchRefusal<T>> {
     let o = line.origin;
     let about = Vec3::new(o.x, o.y, o.z);
-    let Some(Cut { cells, pu, pv }) = Cut::of(chart, about, false) else {
+    let Some(Cut { cells, pu, pv }) = Cut::<T, T>::of(chart, about) else {
         return Err(PatchRefusal::Whole(MeetFault::Unsupported {
             pose: "a spline chart that does not cut to Bézier cells",
         }));
@@ -1066,7 +1070,7 @@ fn cut(rect: [f64; 4], fraction: Fraction, along_u: bool) -> ([f64; 4], [f64; 4]
     let f = match fraction {
         Fraction::Half => 0.5,
         Fraction::ThreeEighths => 0.375,
-        Fraction::At(f) => f,
+        Fraction::At(f) => f.value,
     };
     let k = if along_u { 0 } else { 2 };
     let at = rect[k] + f * (rect[k + 1] - rect[k]);

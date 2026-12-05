@@ -517,6 +517,20 @@ impl Real for Interval {
 
     type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = C;
 
+    fn certified<D: crate::CertifyHalf<Self>>(
+        half: D,
+    ) -> Result<Self::Carries<D::Record>, D::Finding> {
+        half.run()
+    }
+
+    type Admits<C: Clone + core::fmt::Debug + Send + Sync + 'static> = crate::real::Admission<C>;
+
+    fn admitted<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
+        held: &crate::real::Admission<C>,
+    ) -> &C {
+        held.value()
+    }
+
     type Expression = crate::real::NoExpression;
 
     fn expression(self) -> Option<crate::real::NoExpression> {
@@ -780,9 +794,74 @@ impl Real for Interval {
         }))
     }
 
+    /// **The squared frame by its centered form**: `S(X) ⊆ S(m) +
+    /// Σₖ ∂ₖS(X)·(Xₖ − m)`, `m` a point of the box, the derivatives
+    /// enclosed over the whole box by forward-mode duals at this scalar
+    /// (the mean value theorem, entry by entry), met with the plain
+    /// evaluation `S(X)`. Each is an enclosure of every frame the box's
+    /// points square to, so their meet is too. Where an entry of the
+    /// centered form is not a finite enclosure (a box reaching a zero
+    /// length, whose derivatives are unbounded), or the plain entry is not
+    /// certified, that entry is the plain evaluation's. The two go
+    /// together: the duals' value channel is the plain evaluation over the
+    /// box bit for bit, and each entry's derivatives divide by that
+    /// entry's own denominators, so an entry the plain evaluation leaves
+    /// unbounded has an unbounded derivative too (over 200 000 boxes
+    /// leaning degenerate, none had one without the other).
+    fn square_frame(w: [Self; 3], u: [Self; 3]) -> Option<[[Self; 3]; 3]> {
+        let x: [Self; 6] = [w[0], w[1], w[2], u[0], u[1], u[2]];
+        if !x.iter().all(|e| e.is_finite_enclosure()) {
+            return None;
+        }
+        let split = |a: [Self; 6]| ([a[0], a[1], a[2]], [a[3], a[4], a[5]]);
+        let (pw, pu) = split(x);
+        let plain = crate::linalg::squared_columns(pw, pu);
+        let mid: [Self; 6] = core::array::from_fn(|k| {
+            let (l, h) = (x[k].0.lo(), x[k].0.hi());
+            let m = (0.5 * l + 0.5 * h).clamp(l, h);
+            Self::from_bounds(m, m)
+        });
+        let (mw, mu) = split(mid);
+        let mut centered = crate::linalg::squared_columns(mw, mu);
+        let derivatives = crate::dual::squared_columns_derivatives(x);
+        for (k, d) in derivatives.iter().enumerate() {
+            let delta = x[k] - mid[k];
+            for c in 0..3 {
+                for r in 0..3 {
+                    centered[c][r] = centered[c][r] + d[c][r] * delta;
+                }
+            }
+        }
+        Some(core::array::from_fn(|c| {
+            core::array::from_fn(|r| {
+                let (p, q) = (plain[c][r], centered[c][r]);
+                if q.is_finite_enclosure() && p.is_certified() {
+                    Self::meet_readings(p, || q)
+                } else {
+                    p
+                }
+            })
+        }))
+    }
+
     /// A certified point's `f64`: its two ends one bit pattern.
     fn stated_point(self) -> Option<f64> {
         stated_point(self)
+    }
+
+    /// The enclosure's midpoint as an exact point box, clamped into the
+    /// box; the value itself where it is no certified finite enclosure
+    /// (a poisoned value keeps its decoration, so nothing is laundered)
+    /// or is a point already.
+    fn chosen_point(self) -> Self {
+        let (lo, hi) = (self.0.lo(), self.0.hi());
+        if !(self.is_certified() && lo.is_finite() && hi.is_finite())
+            || lo.to_bits() == hi.to_bits()
+        {
+            return self;
+        }
+        let m = crate::mid_param(lo, hi).clamp(lo, hi);
+        Self::from_bounds(m, m)
     }
 
     /// The exact sum enclosed where every input is a stated point
@@ -1188,6 +1267,14 @@ impl Real for Interval {
 /// apart is driver/diagnostic code, which sees the decoration through
 /// [`Decide::sign_within`]'s [`MarginKind::Invalid`](crate::MarginKind::Invalid), not through this
 /// trait.)
+impl Interval {
+    /// Certified, with both ends finite: an enclosure a centered form can
+    /// take a point of, and add to.
+    fn is_finite_enclosure(self) -> bool {
+        self.is_certified() && self.0.lo().is_finite() && self.0.hi().is_finite()
+    }
+}
+
 impl Bounds for Interval {
     fn lo(self) -> f64 {
         self.0.lo()
@@ -1222,6 +1309,12 @@ impl crate::real::CertifiedEnclosure for Interval {
 
     fn held<C: Copy + core::fmt::Debug + Send + Sync + 'static>(held: &C) -> &C {
         held
+    }
+
+    fn admit<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
+        value: C,
+    ) -> crate::real::Admission<C> {
+        crate::real::Admission::of(value)
     }
 }
 
@@ -2783,5 +2876,35 @@ mod tests {
                 ),
             }
         }
+    }
+
+    /// **A chosen point is an exact point of its enclosure**: a wide
+    /// enclosure, one far out and one across zero each answer one `f64`
+    /// stated twice, inside the box and certified; a point, a poisoned
+    /// value and an unbounded one answer themselves, bit for bit (no
+    /// decoration laundered); and `f64` answers itself. Red against the
+    /// value kept (no point), and against a point off the box.
+    #[test]
+    fn a_chosen_point_is_an_exact_point_of_its_enclosure() {
+        for x in [
+            iv(1.0, 1.0 + 2f64.powi(-40)),
+            iv(-3.0, 5.0),
+            iv(-1e300, 1e308),
+            iv(199.99999999999955, 200.00000000000054),
+        ] {
+            let p = x.chosen_point();
+            assert_eq!(p.lo().to_bits(), p.hi().to_bits(), "{x:?} chose {p:?}");
+            assert!(x.lo() <= p.lo() && p.hi() <= x.hi(), "{x:?} chose {p:?}");
+            assert!(p.is_certified(), "{x:?} chose {p:?}");
+        }
+        let poisoned = iv(-1.0, -1.0).sqrt();
+        for x in [iv(2.0, 2.0), poisoned, iv(0.0, f64::INFINITY)] {
+            assert_eq!(x.chosen_point().repr_bits(), x.repr_bits(), "{x:?}");
+        }
+        assert!(
+            !poisoned.is_certified(),
+            "the poisoned case is poisoned: {poisoned:?}"
+        );
+        assert_eq!(0.3f64.chosen_point().to_bits(), 0.3f64.to_bits());
     }
 }

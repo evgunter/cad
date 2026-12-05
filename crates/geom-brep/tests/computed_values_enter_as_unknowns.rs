@@ -32,7 +32,7 @@ fn the_plane_nurbs_lanes_computed_values_are_unknowns() {
     let ((by_predicate, fields), _) = with_session(budget, || {
         let lift = S::from_f64;
         let wall = quarter_cylinder_wall().map_scalar(lift);
-        let plane = transverse_plane().map_scalar(lift);
+        let plane = transverse_plane().map_scalar(geom_core::lift::Stated(&lift));
         let carrier =
             segment(Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 1.0)).map_scalar(lift);
         let (limbs, decisions) = record(|| {

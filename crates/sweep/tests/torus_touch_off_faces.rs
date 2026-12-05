@@ -273,6 +273,9 @@ fn moved(b: &Body<f64>, turn: &Affine3<f64>) -> Body<f64> {
 /// the dip from a point read off the exact pose stand outside the solid,
 /// where the line × torus door is silent
 /// (`work/germ/the-line-torus-door-misses-silently-within-the-band.md`).
+/// The glue door glues neither circle (`glue::decided_glue`): the hub's
+/// lies on the donut's own top seam, and the sleeve's bottom rim stands
+/// within one parting radius of the equator.
 #[test]
 fn a_touch_along_a_parallel_refuses_off_its_face() {
     let d = donut(1.0);
@@ -433,6 +436,23 @@ fn an_edge_within_the_band_beside_an_off_face_touch_refuses() {
 /// brick over the touch, the whole ball, the rod along it) refuses typed.
 #[test]
 fn near_misses_answer_by_the_closed_form_distance() {
+    // Pinned red at 1e-6 and 1e-12: at δ = −1e-4 the whole ball's union
+    // with the donut builds across the faces' crossing
+    // (`work/lathe/a-whole-ball-sunk-into-the-donut-builds-its-union-across-the-faces-crossing-at-1e-6.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6, 1e-12],
+        "the torus near misses",
+        &[
+            "whole ball, δ = -",
+            "Union A·B: built across a crossing of the faces",
+        ],
+        near_misses_answer_by_the_closed_form_distance_row,
+    );
+}
+
+/// The row [`near_misses_answer_by_the_closed_form_distance`] runs, under its pin.
+fn near_misses_answer_by_the_closed_form_distance_row() {
     let eps = Tol::witness().eps();
     let d = donut(1.0);
     type Fixture = fn(f64) -> (Body<f64>, f64);
@@ -480,6 +500,23 @@ fn near_misses_answer_by_the_closed_form_distance() {
 /// goes unread at the only ε that reaches it today.
 #[test]
 fn the_off_face_touches_build_at_every_scale() {
+    // Pinned red at 1e-12: a touch at ×250 escalates its union's
+    // tangent locus at `st_critical_gap`, ahead of the rod's pins
+    // (`work/orbit/the-off-face-touches-at-x250-escalate-a-tangent-locus-ahead-of-the-rods-pins-at-1e-12.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-12],
+        "the off-face touches at every scale",
+        &[
+            "Union refused: Escalated { decision: Coincidence(TangentLocus, Moot)",
+            "predicate: Some(\"st_critical_gap\")",
+        ],
+        the_off_face_touches_build_at_every_scale_row,
+    );
+}
+
+/// The row [`the_off_face_touches_build_at_every_scale`] runs, under its pin.
+fn the_off_face_touches_build_at_every_scale_row() {
     let eps = Tol::witness().eps();
     for l in [1e-3, 250.0] {
         let d = donut(l);
@@ -496,8 +533,8 @@ fn the_off_face_touches_build_at_every_scale() {
             {
                 crate::common::frame_cost::assert_rod_refuses_its_finish(
                     &label,
-                    &topo::finish(b.clone(), Tol::witness()).map(|_| ()),
-                    (1.65e-12, 1.8e-12),
+                    &topo::finish(topo::Built::of(b.clone()), Tol::witness()).map(|_| ()),
+                    (1.1e-12, 1.25e-12),
                 );
                 test_utils::vacuity::stood_down(
                     &format!("{label} at ε {eps:e}"),
@@ -531,10 +568,14 @@ const ROD_SCAN_STOPS: f64 = 1.0e14;
 /// rod refuses its own finish at ε 1e-12
 /// (`crate::common::frame_cost::at_the_least_band`), ahead of the
 /// extent scan: its wall's volume escalates
-/// `props_cylinder_circle_off_axis`, margin in `(1.65e-12, 1.8e-12]`
-/// (measured 1.738e-12). Cause: polar, the rod's stored frame read as
+/// `props_cylinder_circle_off_axis`, margin in `(1.1e-12, 1.25e-12]`
+/// (measured 1.172e-12). Cause: polar, the rod's stored frame read as
 /// its polar enclosure, levered by the scale; mutant A (PR 7131's body)
-/// finishes it, and turns this pin red; mutant F1X does not.
+/// finishes it, and turns this pin red; mutant F1X does not. It read
+/// 1.738e-12 until the wall's face anchor was read at a point
+/// ([`geom_brep::surface_anchored_at`]); the anchor read whole, or
+/// [`geom_core::Real::chosen_point`] keeping the enclosure, puts it back
+/// out of the window.
 const ROD_FRAME_COST: [f64; 1] = [250.0];
 
 /// **A donut past the session box is refused by it**: at ×401 its outer

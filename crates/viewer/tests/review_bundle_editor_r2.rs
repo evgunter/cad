@@ -14,7 +14,7 @@ use pncad::document::{
     Coord, Dimension, Formula, MateRef, Node, RecipeNodeId, SlotId, TargetAxis, VarKind, VarName,
 };
 use pncad::geom_core::Tol;
-use viewer::matetool::{MateChoice, MateTool};
+use viewer::placement::{PlacementChoice, PlacementEditor};
 use viewer::session::{DocSession, SessionOp};
 
 fn authored(
@@ -64,17 +64,19 @@ fn id_on(
         .unwrap_or_else(|| panic!("a value on {coord:?}: {:?}", said(session, placement)))
 }
 
-fn rest() -> MateChoice {
-    MateChoice {
+fn rest() -> PlacementChoice {
+    PlacementChoice {
         kind: VarKind::Plane,
         flip: true,
         values: Vec::new(),
     }
 }
 
-fn seated(session: &DocSession, bench: &asm::Bench) -> MateTool {
+fn seated(session: &DocSession, bench: &asm::Bench) -> PlacementEditor {
     let (post_top, shelf_bottom) = asm::seat_picks(session, bench);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), post_top.clone());
     assert!(tool.pick(session.doc(), post_top).is_none());
     assert!(tool.pick(session.doc(), shelf_bottom).is_none());
     tool
@@ -89,7 +91,7 @@ fn declare(session: &mut DocSession, name: &str, dim: Dimension, at: f64) {
 }
 
 /// Claim 3, removal: post_b rested under the shelf, its spin about the
-/// shelf's normal reading the named angle `pa`. The tree's `remove` on
+/// shelf's normal reading the named angle `pa`. A `remove` on
 /// the rest keeps the copy where it stands — but does it keep `pa`?
 /// The spin about the target's own direction (`Spin(None)`) is no
 /// freedom of the unmated bundle (`Spin(Some(Z))`), so the value is
@@ -122,7 +124,7 @@ fn r2_removing_a_mate_keeps_a_spin_reading_a_variable() {
         .find_map(|c| {
             c.value()
                 .filter(|v| v.coord == Coord::Spin(Some(TargetAxis::Z)))
-                .map(|v| viewer::matetool::value_text(session.committed_doc(), &v.by))
+                .map(|v| viewer::placement::value_text(session.committed_doc(), &v.by))
         })
         .expect("the freed chain turns about z");
     std::fs::remove_dir_all(&bench.dir).expect("removable");
@@ -164,7 +166,7 @@ fn r2_adding_a_rest_keeps_a_turn_about_its_normal_reading_a_variable() {
         .find_map(|c| {
             c.value()
                 .filter(|v| v.coord == Coord::SPIN)
-                .map(|v| viewer::matetool::value_text(session.committed_doc(), &v.by))
+                .map(|v| viewer::placement::value_text(session.committed_doc(), &v.by))
         })
         .expect("the rest leaves its spin");
     std::fs::remove_dir_all(&bench.dir).expect("removable");
@@ -237,7 +239,7 @@ fn r2_place_undoes_to_the_exact_prior_document() {
     );
 }
 
-/// Claim 1/9: the tree's `remove` is one undo step back to the exact
+/// Claim 1/9: a mate's `remove` is one undo step back to the exact
 /// bundle with the rest.
 #[test]
 fn r2_a_removal_undoes_to_the_exact_prior_document() {
@@ -285,7 +287,7 @@ fn r2_turning_a_loaded_rests_sense_keeps_a_slide_reading_a_variable() {
     session.pump();
     let px = by_on(&session, bench.post_b, Coord::slide(TargetAxis::X));
     let (doc, ev) = session.landed_pair().expect("landed");
-    let mut edit = MateTool::edit(doc, bench.post_b).expect("a placement");
+    let mut edit = PlacementEditor::edit(doc, bench.post_b).expect("a placement");
     edit.set_sense(0, false);
     let flushed = edit.proposal(doc, ev, tol).expect("a flush proposes");
     let row = flushed
@@ -324,11 +326,11 @@ fn r2_a_pick_where_a_placed_body_stood_edits_its_copy() {
     let [copy] = placed[..] else {
         panic!("one copy of the body: {placed:?}")
     };
-    let drawn = viewer::world::drawn_nodes(doc);
+    let drawn = viewer::world::drawn_nodes(doc, &session.run_standing());
     eprintln!("body {body:?} copy {copy:?} drawn {drawn:?}");
     let index = common::index_of(&session, asm::delta());
     let face = common::displayed_face_at(&session, &index, &common::down_at(0.0, 0.0));
-    let mut fresh = MateTool::new();
+    let mut fresh = PlacementEditor::new();
     let event = fresh.pick(session.doc(), face.clone());
     assert!(event.is_none(), "{event:?}");
     assert!(
@@ -358,7 +360,9 @@ fn r2_a_placed_copy_reopens_through_a_pick_and_its_untouched_draft_stands() {
     let index = common::index_of(&session, asm::delta());
     let top_small = common::displayed_face_at(&session, &index, &common::down_at(0.0, 0.0));
     assert_eq!(top_small.node, small, "premise: the small box's top");
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), top_small.clone());
     assert!(tool.pick(session.doc(), top_small).is_none());
     let place = tool
         .take_place(session.doc())
@@ -375,7 +379,7 @@ fn r2_a_placed_copy_reopens_through_a_pick_and_its_untouched_draft_stands() {
     assert!(tool.pick(session.doc(), top_copy).is_none());
     assert!(tool.pick(session.doc(), top_wide).is_none());
     common::into_to_space(&session, &mut tool);
-    let flush = MateChoice {
+    let flush = PlacementChoice {
         kind: VarKind::Plane,
         flip: false,
         values: Vec::new(),
@@ -392,7 +396,9 @@ fn r2_a_placed_copy_reopens_through_a_pick_and_its_untouched_draft_stands() {
     // its underside, at z = -0.005, is what an up ray meets first.
     let index = common::index_of(&session, asm::delta());
     let again = common::displayed_face_at(&session, &index, &asm::up_at(0.0, 0.0));
-    let mut edit = MateTool::new();
+    let mut edit = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    edit.pick(session.doc(), again.clone());
     assert!(edit.pick(session.doc(), again.clone()).is_none());
     assert!(
         edit.door().is_some_and(|door| door.placement == copy),
@@ -421,7 +427,7 @@ fn r2_a_placed_copy_reopens_through_a_pick_and_its_untouched_draft_stands() {
 
 /// The panel's value rows (`pane/create.rs`, `mate_tool_ui`) are each a
 /// field showing its formula as the person reads it
-/// (`matetool::value_text`). This row reads that text on the two drafts
+/// (`placement::value_text`). This row reads that text on the two drafts
 /// a person meets on a just-committed rest. No row spells a variable as
 /// its raw id.
 #[test]
@@ -433,7 +439,7 @@ fn r2_the_panels_value_rows_are_editable_numbers() {
     let proposal = common::proposed(&session, &tool, rest()).expect("the rest proposes");
     common::commit_mate(&mut session, proposal.op());
     let (doc, ev) = session.landed_pair().expect("landed");
-    let edit = MateTool::edit(doc, bench.post_b).expect("a placement");
+    let edit = PlacementEditor::edit(doc, bench.post_b).expect("a placement");
     let loaded = edit
         .proposal(doc, ev, tol)
         .expect("the loaded bundle proposes");
@@ -445,8 +451,8 @@ fn r2_the_panels_value_rows_are_editable_numbers() {
         .values
         .iter()
         .map(|row| {
-            let text = viewer::matetool::value_text(doc, &row.by);
-            let typed = viewer::matetool::typed_value(doc, row.coord.clone(), &text)
+            let text = viewer::placement::value_text(doc, &row.by);
+            let typed = viewer::placement::typed_value(doc, row.coord.clone(), &text)
                 .ok()
                 .and_then(|by| doc.resolve(&by).ok())
                 .and_then(|by| pncad::document::eval::<f64>(&by, &doc.var_env()).ok());

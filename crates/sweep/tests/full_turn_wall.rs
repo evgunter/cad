@@ -109,7 +109,7 @@ fn both_doors_answer_the_bead_by_its_height_window() {
             assert_eq!(topo::validate_geometric(&body, Tol::witness()), Ok(()));
             // The bored sphere's volume: a napkin ring of half-height
             // `√(R² − r²)`, `(4/3)π·h³` whatever the sphere's radius.
-            let at_rest = topo::finish(body.clone(), Tol::witness()).unwrap();
+            let at_rest = topo::finish(topo::Built::of(body.clone()), Tol::witness()).unwrap();
             let got =
                 topo::test_support::pinned_volume("the bead", &at_rest, Tol::witness()).volume;
             let want = 4.0 / 3.0 * core::f64::consts::PI * hr.powi(3);
@@ -375,7 +375,12 @@ fn a_zone_merged_with_half_a_cap_is_not_a_full_turn() {
         let h = Vec3::new(p.x, 0.0, p.z);
         h / h.norm()
     };
-    let meridian = geom::Curve3::circle(Point3::origin(), up.cross(dir), 1.0, up);
+    let meridian = geom::Curve3::circle(
+        Point3::origin(),
+        up.cross(dir),
+        geom_core::Size::fixture(1.0),
+        up,
+    );
     body.mef(
         topo::construction::MefSite::Chords {
             he1: pole,
