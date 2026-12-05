@@ -161,6 +161,22 @@ pub enum TieRefused {
     Narrow(TieGap),
 }
 
+impl TieRefused {
+    /// **What this tie is to a caller of the door whose result it
+    /// refuses**: the class of its one ending at rest
+    /// ([`Self::end`](crate::TieRefused::end), which the finding's words
+    /// render too): a parting or a width in band ranked by its margin, a
+    /// curvature that did not read a defect, and two sides that curve
+    /// alike or stay within the zero of each other unbuilt (row 2).
+    ///
+    /// # Errors
+    ///
+    /// [`geom_core::ladder::Aborts`] for a curvature that did not read.
+    pub fn refusal(&self) -> geom_brep::recourse::Standing {
+        self.end().standing(geom_brep::recourse::Reading::AtRest)
+    }
+}
+
 /// How narrow a [`TieRefused::Narrow`] reads.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TieGap {

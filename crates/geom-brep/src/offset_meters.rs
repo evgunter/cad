@@ -354,7 +354,14 @@ impl MeterError {
     /// `reading` ([`Meter::recourse`]).
     #[must_use]
     pub fn ending(&self, reading: impl Into<ReadAt>) -> String {
-        self.meter().recourse(self.arm(), reading)
+        self.end().render(reading)
+    }
+
+    /// [`Self::ending`]'s [`crate::recourse::End`], which a reader at
+    /// rest stands the refusal by too.
+    #[must_use]
+    pub fn end(&self) -> crate::recourse::End<'_> {
+        crate::recourse::End::Sized(self.meter().decision(), self.arm())
     }
 
     /// [`MeterError::ending`] for a caller whose user sets the metered

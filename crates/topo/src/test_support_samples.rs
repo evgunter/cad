@@ -1955,6 +1955,162 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         },
     ));
 
+    // The payload arms of the findings above whose standing reads them,
+    // one sample each, so the agreement row (`finish::standing_tests`)
+    // reads every arm.
+    let shell = ShellKey::default();
+    let aimed_pair = || {
+        Box::new(crate::boolean::AimedPair {
+            shell,
+            aimed: face,
+            aim: "(0.5, 0.5, 0.5)".to_owned(),
+            near: face,
+            far: face,
+            gap: diag(),
+        })
+    };
+    for error in [
+        crate::ShellClassifyError::Escalated {
+            shell,
+            source: diag(),
+        },
+        crate::ShellClassifyError::RayInBand {
+            shell,
+            pair: aimed_pair(),
+        },
+        crate::ShellClassifyError::ZeroVolume {
+            shell,
+            verdict: Classified {
+                margin: MarginDiag::value(0.0),
+                band: band(),
+            },
+        },
+        crate::ShellClassifyError::SignUnresolved {
+            shell,
+            limit: crate::props::SignLimit::Quadrature,
+        },
+        crate::ShellClassifyError::Props {
+            shell,
+            source: MassPropsError::RingOnCurvedFace { face },
+        },
+        crate::ShellClassifyError::Ray {
+            shell,
+            source: crate::solid_contain::PointInSolidError::RayExhausted,
+        },
+        crate::ShellClassifyError::Band {
+            error: band_errors()[0],
+        },
+    ] {
+        s.push((
+            label("ShellRoleUndecided", &error),
+            ValidationError::ShellRoleUndecided { solid, error },
+        ));
+    }
+    for reading in [
+        crate::OrientationUnread::Pair(aimed_pair()),
+        crate::OrientationUnread::Ray(crate::solid_contain::PointInSolidError::RayExhausted),
+    ] {
+        s.push((
+            label("OrientationUndecided", &reading),
+            ValidationError::OrientationUndecided { solid, reading },
+        ));
+    }
+    s.push((
+        "NoDihedralArm/Negative".to_owned(),
+        ValidationError::NoDihedralArm {
+            edge,
+            verdict: negative_verdict(-1e-6),
+        },
+    ));
+    for stations in [
+        geom_brep::MixedStations::Sign {
+            convex: 2,
+            concave: 1,
+        },
+        geom_brep::MixedStations::Pairing {
+            aligned: 2,
+            opposed: 1,
+        },
+        geom_brep::MixedStations::End { cusp: 1, slit: 2 },
+    ] {
+        s.push((
+            label("MixedDihedral", &stations),
+            ValidationError::MixedDihedral { edge, stations },
+        ));
+    }
+    for reading in [
+        geom_brep::chart_singularity::Undecided::Side(
+            geom_brep::chart_singularity::SideUnread::Straddle,
+        ),
+        geom_brep::chart_singularity::Undecided::SplineSide,
+    ] {
+        s.push((
+            label("ChartSingularityUndecided", &reading),
+            ValidationError::ChartSingularityUndecided {
+                face,
+                point: geom_brep::chart_singularity::Singularity::North,
+                reading,
+            },
+        ));
+    }
+    for reading in [
+        crate::boolean::JoinReading::Crease(diag()),
+        crate::boolean::JoinReading::Carrier(diag()),
+        crate::boolean::JoinReading::CarrierUnwalked(geom::PieceWalkRefusal::Exhausted),
+        crate::boolean::JoinReading::CarrierUnwalked(geom::PieceWalkRefusal::Unbounded),
+        crate::boolean::JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(
+            geom_brep::PcurveCertifyError::IntervalNotForward,
+        )),
+    ] {
+        s.push((
+            label("JoinUndecidedAtRest", &reading),
+            ValidationError::JoinUndecidedAtRest {
+                undecided: crate::boolean::JoinUndecided { vertex, reading },
+            },
+        ));
+    }
+    s.push((
+        "CensusEscalated/SpanRounding".to_owned(),
+        ValidationError::CensusEscalated {
+            cause: Indeterminate {
+                predicate: Some(crate::census::SPAN_ROUNDING),
+                ..diag()
+            },
+        },
+    ));
+    for refusal in [
+        crate::merge_faces::MergeCoplanarError::InputNotClosed { errors: Vec::new() },
+        crate::merge_faces::MergeCoplanarError::ResultNotClosed { errors: Vec::new() },
+        crate::merge_faces::MergeCoplanarError::GroupNotClosed { errors: Vec::new() },
+        crate::merge_faces::MergeCoplanarError::PoisonedSurfaceDescription { face },
+        crate::merge_faces::MergeCoplanarError::UnsupportedConfiguration { edge },
+        crate::merge_faces::MergeCoplanarError::PeriodClosure { edge },
+        crate::merge_faces::MergeCoplanarError::Band {
+            error: band_errors()[0],
+        },
+        crate::merge_faces::MergeCoplanarError::Pcurve {
+            source: PcurveMintError::Unminted { face },
+        },
+        crate::merge_faces::MergeCoplanarError::KeptBoundaryMixed {
+            face,
+            edge,
+            stations: None,
+        },
+        crate::merge_faces::MergeCoplanarError::KeptBoundaryOffFace {
+            face,
+            edge,
+            diag: diag(),
+        },
+    ] {
+        s.push((
+            label("MergeUndecidedAtRest", &refusal),
+            ValidationError::MergeUndecidedAtRest {
+                edge,
+                refusal: Box::new(refusal),
+            },
+        ));
+    }
+
     // Tier 3′: the census.
     for contact in census_contacts() {
         let witness = match contact {

@@ -144,3 +144,14 @@ PR 8242 (ONEROUND, a diff that does not touch `section_cert`) drew `CAD_FUZZ_SEE
 **And one more (2026-12-05, the same lane).** PR 8242's run 47481288209 hit `CAD_FUZZ_SEED=0x5f3383bbbd80cb24 CAD_FUZZ_EFFORT=1`, 1 mismatch of this class (`R 0.0731, r 0.0632, (e, z0, rc) (-0.0759, -0.0607, 0.00377)`, tilt 0); the same mismatch comes out on the base `10905a9713`.
 
 **And another (2026-12-05, ONEROUND orchestrator).** PR 8242's run 47514639332 (slow set, step 15) hit `CAD_FUZZ_SEED=0xbaf115afcd1ba365`, 1 mismatch, read from the hosted log by the unit's reviewer; the lane reports the same on its base `7202169fe5`.
+
+## Another seed (2026-12-05, `embedcorner/gate-standing`)
+
+`CAD_FUZZ_SEED=0xf0bfe80c7c015d62 CAD_FUZZ_EFFORT=1` reds the row on
+main `6f89a1f6b` (dev build, default ε) and on the branch alike: "a
+strip crossing at a tube circle's top: R 13.415675852332987, r
+8.569333368444385, (e, z0, rc) (7.624217596612913, -8.16975207793611,
+5.805226434545529), tilt 0.000000000000000950166800303768: R-tan at
+Degeneracy { tangent: 4.360278114187178, top: 1.7978392108375374e-9 }:
+Tangent("section_torus_square_wall_fold_half")". The same class as
+this row's seed.

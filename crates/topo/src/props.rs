@@ -1743,6 +1743,14 @@ impl SignLimit {
             Self::Quadrature | Self::Scalar => geom_core::NOT_YET_ENDING,
         }
     }
+
+    /// [`Self::ending`] as an [`geom_brep::recourse::End`]: every limit of
+    /// how the volume is measured stands as a limit no tolerance moves,
+    /// beside its words.
+    #[must_use]
+    pub fn end(self) -> geom_brep::recourse::End<'static> {
+        geom_brep::recourse::End::Text(self.ending().into(), Ok(geom_core::ladder::Refusal::Limit))
+    }
 }
 
 /// **A role, certified**: read off `interval` — the walk's faces
@@ -6870,21 +6878,31 @@ impl ShellClassifyError {
     /// `None` where the refusal is not that reading's.
     #[must_use]
     pub fn recourse(&self, at: impl Into<geom_brep::recourse::ReadAt>) -> Option<String> {
+        self.end().map(|end| end.render(at))
+    }
+
+    /// [`Self::recourse`]'s [`geom_brep::recourse::End`], which a reader
+    /// stands the refusal by too: an escalated or zero volume ends in the
+    /// kernel's limit at rest ([`geom_brep::recourse::Unsized::Defect`] on
+    /// an undecided arm), and stands so.
+    #[must_use]
+    pub fn end(&self) -> Option<geom_brep::recourse::End<'_>> {
         if let Self::SignUnresolved { limit, .. } = self {
-            return Some(limit.ending().to_owned());
+            return Some(limit.end());
         }
-        let at = at.into();
         let arm = self.arm()?;
         Some(match self {
-            Self::RayInBand { .. } => AIMED_PAIR.recourse(arm, at),
-            Self::Corner { volume, .. } => volume.recourse(at)?,
+            Self::RayInBand { .. } => geom_brep::recourse::End::Sized(AIMED_PAIR, arm),
+            Self::Corner { volume, .. } => volume.end()?,
             Self::Escalated { .. }
             | Self::ZeroVolume { .. }
             | Self::Straddles { .. }
             | Self::Props { .. }
             | Self::Band { .. }
             | Self::Ray { .. }
-            | Self::SignUnresolved { .. } => geom_brep::recourse::Unsized::Defect.recourse(arm, at),
+            | Self::SignUnresolved { .. } => {
+                geom_brep::recourse::End::Unsized(geom_brep::recourse::Unsized::Defect, arm)
+            }
         })
     }
 }

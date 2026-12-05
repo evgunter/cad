@@ -706,11 +706,18 @@ impl PropsCheck {
         arm: RefusedArm<'_>,
         reading: impl Into<crate::recourse::ReadAt>,
     ) -> String {
-        let reading = reading.into();
+        self.end(arm).render(reading)
+    }
+
+    /// [`Self::ending`]'s [`crate::recourse::End`], which a reader at
+    /// rest stands the refusal by too.
+    #[must_use]
+    pub const fn end(self, arm: RefusedArm<'_>) -> crate::recourse::End<'_> {
+        use crate::recourse::End;
         match self {
-            Self::Exact => Unsized::Defect.recourse(arm, reading),
-            Self::Inventory => crate::recourse::not_yet(arm, reading),
-            Self::Extent => FACE_EXTENT.recourse(arm, reading),
+            Self::Exact => End::Unsized(Unsized::Defect, arm),
+            Self::Inventory => End::NotYet(arm),
+            Self::Extent => End::Sized(FACE_EXTENT, arm),
         }
     }
 }
@@ -728,7 +735,7 @@ impl PropsError {
     ///
     /// [`crate::ladder::Aborts`] for an invalid input, a stored-data
     /// fault and a payload that mixes classes.
-    pub(crate) const fn refusal(&self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
+    pub const fn refusal(&self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
         match self {
             Self::Escalated { cause, .. } => Ok(crate::ladder::Refusal::Margin(*cause)),
             Self::Unimplemented
