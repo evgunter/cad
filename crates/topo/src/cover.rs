@@ -1204,12 +1204,24 @@ pub(crate) struct WindowLoop<'a, T: Real> {
 /// The period test the walk's window applies after (clearance's
 /// `within_turn`) is then only about the span, and never the guard a
 /// channel rests on.
+///
+/// # A whole turn
+///
+/// A channel whose widened span reaches a whole turn holds the face on
+/// any one turn, since every angle has a value in each: it gets no
+/// slack, and is the turn starting in the middle of the widest gap
+/// between the face's stored lines on that channel ([`turn_window`]),
+/// so that no line sits at the window's end, where a walk's grid would
+/// leave it a rounding inside the cells along that end at every depth.
 pub(crate) struct PeriodicChartWindow<T: Real> {
     u: Option<(T, T)>,
     v: Option<(T, T)>,
     envelope: T,
     loops: usize,
     ok: bool,
+    /// The values, in `f64`, of the coordinate lines the steps' images
+    /// lie on, per channel `[u, v]`.
+    lines: [Vec<f64>; 2],
 }
 
 /// A value that is not a bounded number for every value it stands for
@@ -1229,6 +1241,7 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
             envelope: T::zero(),
             loops: 0,
             ok: true,
+            lines: [Vec::new(), Vec::new()],
         }
     }
 
@@ -1260,6 +1273,13 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
             self.ok = false;
             return;
         }
+        for (lines, (lo, hi)) in self.lines.iter_mut().zip([u, v]) {
+            if let (Some(a), Some(b)) = (lo.structure_bracket(), hi.structure_bracket())
+                && a == b
+            {
+                lines.push(geom::mid_param(a.0, a.1));
+            }
+        }
         self.u = Some(self.u.map_or(u, |a| hull_of(a, u)));
         self.v = Some(self.v.map_or(v, |a| hull_of(a, v)));
         self.envelope = self.envelope.max(cache.certificate().envelope);
@@ -1281,7 +1301,9 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
 
     /// **The window, widened by its slack**, in each channel its
     /// carrier reads ([`ChartChannels`]): the type docs' superset
-    /// argument, with the chord slack on that channel's circle. `None`
+    /// argument, with the chord slack on that channel's circle, or the
+    /// channel's whole turn where that reaches one (the type docs, "a
+    /// whole turn"). `None`
     /// whenever a guard fired, in any channel read, and the reader then
     /// keeps the whole tube, sheet or turn: a window widens, never
     /// narrows. A channel the carrier does not read is `None` in the
@@ -1293,16 +1315,26 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
             return None;
         }
         let envelope = self.envelope;
-        let read = |span: Option<(T, T)>, radius: Option<T>| match radius {
+        let read = |span: Option<(T, T)>, radius: Option<T>, lines: &[f64]| match radius {
             None => Some(None),
             Some(radius) => {
                 let (lo, hi) = widened(span?, chord_slack(envelope, radius)?)?;
+                let turn = (hi - lo)
+                    .structure_bracket()
+                    .is_none_or(|(_, width)| width >= crate::injective::TURN);
+                let (lo, hi) = if turn {
+                    let (lo, hi) = turn_window(lines);
+                    (T::from_f64(lo), T::from_f64(hi))
+                } else {
+                    (lo, hi)
+                };
                 Some(Some(ParamWindow::new(lo, hi)))
             }
         };
+        let [u_lines, v_lines] = &self.lines;
         Some(ChartWindow {
-            u: read(self.u, channels.u)?,
-            v: read(self.v, channels.v)?,
+            u: read(self.u, channels.u, u_lines)?,
+            v: read(self.v, channels.v, v_lines)?,
         })
     }
 }
@@ -1362,6 +1394,32 @@ impl<T> ChartWindow<T> {
     pub(crate) fn both(self) -> Option<TorusWindowPair<T>> {
         self.u.zip(self.v)
     }
+}
+
+/// **A periodic channel's whole-turn window**: one turn from the middle
+/// of the widest gap, round the turn, between the stored `lines` on it,
+/// or from `0` where there are none (the [`PeriodicChartWindow`] docs,
+/// "a whole turn"). The high end is `TURN_CEILING` past the low one,
+/// rounded up and one ulp more, so the window is at least one turn and
+/// an ulp wide whatever its sum rounds to: every angle has a value in
+/// it.
+fn turn_window(lines: &[f64]) -> (f64, f64) {
+    use crate::injective::{TURN, TURN_CEILING};
+    let mut at: Vec<f64> = lines.iter().map(|x| x.rem_euclid(TURN)).collect();
+    at.sort_by(f64::total_cmp);
+    let from = match (at.first(), at.last()) {
+        (Some(&first), Some(&last)) => {
+            let mut widest = (first + TURN - last, (last + first + TURN) / 2.0);
+            for pair in at.windows(2) {
+                if pair[1] - pair[0] > widest.0 {
+                    widest = (pair[1] - pair[0], geom::mid_param(pair[0], pair[1]));
+                }
+            }
+            widest.1.rem_euclid(TURN)
+        }
+        _ => 0.0,
+    };
+    (from, (from + TURN_CEILING).next_up())
 }
 
 /// `(lo, hi)` widened by `slack` on each end, `None` where an end is not
@@ -1945,6 +2003,7 @@ mod chart_window_slack_rows {
                     envelope: at(envelope),
                     loops: 1,
                     ok: true,
+                    lines: [Vec::new(), Vec::new()],
                 };
                 let channels = ChartChannels {
                     u: Some(at(radius)),
@@ -1974,6 +2033,65 @@ mod chart_window_slack_rows {
         lane!(f64, "f64");
     }
 
+    /// **A whole-turn window holds every angle, and no stored line sits
+    /// at its end.** For lines anywhere round the turn, at its ends
+    /// among them, the window is at least a true turn wide (`TAU` is
+    /// short of `2π` by a rounding), and it starts in the middle of the
+    /// widest gap. Red if the window loses its ulp past the rounded sum
+    /// (a line at `0` then gives a window short of `2π`), or is anchored
+    /// on a line.
+    #[test]
+    fn a_whole_turn_window_is_a_turn_from_the_widest_gaps_middle() {
+        use super::turn_window;
+        use core::f64::consts::{PI, TAU};
+        // `2π − TAU`, to well under an ulp of it.
+        let short = 2.4492935982947064e-16;
+        // `hi > lo + 2π`, exactly: `lo + TAU` is `s + e` with no rounding
+        // (Knuth's two-sum), and `hi − s` is exact, `hi` within a few
+        // ulps of `s`.
+        let holds_a_turn = |lo: f64, hi: f64| {
+            let s = lo + TAU;
+            let v = s - lo;
+            let e = (lo - (s - v)) + (TAU - v);
+            hi - s > e + short
+        };
+        // Anchors where `lo + TURN_CEILING` rounds down by most of an
+        // ulp: the window is a turn only with the ulp past the sum.
+        for k in 0..4096 {
+            let line = TAU * f64::from(k) / 4096.0;
+            let (lo, hi) = turn_window(&[line]);
+            assert!(
+                holds_a_turn(lo, hi),
+                "a line at {line}: the window [{lo}, {hi}] is less than a turn"
+            );
+        }
+        for (lines, from) in [
+            (&[][..], 0.0),
+            (&[0.0, PI][..], 1.5 * PI),
+            (&[0.0, TAU, PI][..], 1.5 * PI),
+            (&[0.7, 0.9][..], 0.9 + (TAU - 0.2) / 2.0),
+            (&[-0.1, 6.0][..], 3.0 - 0.05),
+            (
+                &[TAU.next_down()][..],
+                (TAU.next_down() + 0.5 * TAU).rem_euclid(TAU),
+            ),
+        ] {
+            let (lo, hi) = turn_window(lines);
+            assert!(
+                (lo - from).abs() < 1e-12,
+                "lines {lines:?}: the turn starts at {lo}, not the widest gap's middle {from}"
+            );
+            assert!(
+                holds_a_turn(lo, hi),
+                "lines {lines:?}: the window [{lo}, {hi}] is less than a turn"
+            );
+            assert!(
+                (0.0..TAU).contains(&lo),
+                "lines {lines:?}: the turn starts at {lo}, outside the first turn"
+            );
+        }
+    }
+
     /// Past the guard, `ρ/2`, the window refuses in the channel read and
     /// the face keeps its whole turn; a channel not read is no guard.
     #[test]
@@ -1984,6 +2102,7 @@ mod chart_window_slack_rows {
             envelope,
             loops: 1,
             ok: true,
+            lines: [Vec::new(), Vec::new()],
         };
         let cylinder = ChartChannels {
             u: Some(0.5),

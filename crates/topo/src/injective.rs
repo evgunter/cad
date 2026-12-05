@@ -2836,6 +2836,89 @@ fn toward_face(tau: [Interval; 2], orientation: PolygonOrientation) -> [Interval
     left_turn(tau).map(|x| orientation.to_interior(x))
 }
 
+/// A half-edge's coordinate line at one of its ends ([`corner_cut`]):
+/// the axis it holds, its value, the side of it the face is on, and the
+/// way the edge runs from that end along it (each a sign, `None` where
+/// not decided).
+type LineAt = (Axis, Interval, Option<f64>, Option<f64>);
+
+/// **Where the walk cuts a cell of this face that holds one of its
+/// reflex chart corners strictly inside**, on `axis` (the walk's split,
+/// `clearance`'s `cut_at`): the line on `axis` of such a corner, the
+/// one nearest the cell's middle on it, at the line's bound on the
+/// face's side. `None` where the cell holds no such corner.
+///
+/// A **chart corner** is a vertex at which exactly two of the face's
+/// half-edges meet, coordinate lines held on different axes, a seam's
+/// two halves not counted: they are the chart's identification, and
+/// the face goes on across them. It is **reflex** where the face lies
+/// on three of its quadrants: each edge runs from the vertex away from
+/// the side of the other's line the face is on (decided, both). It lies
+/// **strictly inside** where each of its lines, moved by whole turns to
+/// the cell on a periodic axis, lies inside the cell past the touch
+/// ([`few_ulps`]) on its axis.
+///
+/// Only a reflex corner: a convex one strictly inside a cell is its
+/// quadrant, which a rectangle presents, and one at the end of the
+/// face's extent is where its window's slack lies, so a cut there
+/// leaves a strip of slack beside the face's edge.
+///
+/// The bound on the face's side: the half of the cell on that side
+/// has the whole enclosure of the line at or outside its side, so the
+/// line is that side ([`on_cell_side`]), and at `f64` the bound is the
+/// stored value. The other half reaches past the line by no more than
+/// the enclosure's width, onto the side the line's edge leaves empty.
+pub(crate) fn corner_cut(
+    b: &Boundary,
+    surface: &Surface<Interval>,
+    axis: Axis,
+    cell: ChartRect,
+) -> Option<f64> {
+    let mut meet: BTreeMap<VertexKey, Vec<Option<LineAt>>> = BTreeMap::new();
+    for r in b.edges.iter().filter(|r| r.uses.len() == 1) {
+        for u in &r.uses {
+            for v in r.ends {
+                let line = u.iso.filter(|iso| iso.at.is_certified()).map(|iso| {
+                    let away = forward(u, iso)
+                        .zip(End::of(r, v))
+                        .map(|(f, end)| f * end.away());
+                    (iso.held, iso.at, face_side(u, iso, b.orientation()), away)
+                });
+                meet.entry(v).or_default().push(line);
+            }
+        }
+    }
+    let inside = |held: Axis, at: Interval| {
+        let (lo, hi) = held.of(cell);
+        let at = if periodic(surface, held) {
+            wrap(at, geom::mid_param(lo, hi))
+        } else {
+            at
+        };
+        (lo + few_ulps(lo) < at.lo() && at.hi() < hi - few_ulps(hi)).then_some(at)
+    };
+    let (lo, hi) = axis.of(cell);
+    let middle = geom::mid_param(lo, hi);
+    meet.values()
+        .filter_map(|uses| {
+            let [Some(p), Some(q)] = uses[..] else {
+                return None;
+            };
+            let reflex = |(_, _, _, away): LineAt, (_, _, face, _): LineAt| {
+                away.zip(face).is_some_and(|(away, face)| away == -face)
+            };
+            if p.0 == q.0 || !(reflex(p, q) && reflex(q, p)) {
+                return None;
+            }
+            inside(p.0, p.1)?;
+            inside(q.0, q.1)?;
+            let (held, at, side, _) = if p.0 == axis { p } else { q };
+            let at = inside(held, at)?;
+            Some(if side? > 0.0 { at.hi() } else { at.lo() })
+        })
+        .min_by(|x, y| (x - middle).abs().total_cmp(&(y - middle).abs()))
+}
+
 /// The moving coordinate's range along a use, outer hull of its ends;
 /// `None` where an end does not certify.
 fn along(u: &Use, iso: Iso) -> Option<Interval> {
@@ -3808,8 +3891,10 @@ fn edge_ranges(b: &Boundary, edges: &[usize], held: Axis) -> Option<Vec<Interval
 /// [`convex`].
 ///
 /// **A cell a reflex corner's vertex lies strictly inside is refused
-/// here at every depth**: a line through the vertex cuts the cell, and
-/// its edges, ending at the vertex, do not cover its side. The face's
+/// here at every depth**; where both its edges are coordinate lines the
+/// walk cuts such a cell at the corner's line before it asks
+/// ([`corner_cut`]). A line through the vertex cuts the cell, and its
+/// edges, ending at the vertex, do not cover its side. The face's
 /// part of the cell is the cell less a quadrant, and no one presentation
 /// of that part is signed by a first-order separator holding the shared
 /// edge's carrier: it vanishes on that edge's chart line past the
