@@ -57,3 +57,50 @@ where
         .expect("probe log");
     f.write_all(line.as_bytes()).expect("probe write");
 }
+
+pub(crate) fn counts<T: geom_core::Real>(b: &crate::Body<T>) -> String {
+    format!(
+        "f{}/e{}/v{}",
+        b.faces().count(),
+        b.edges().count(),
+        b.vertices().count()
+    )
+}
+
+/// The f64 finish of the same tests: its verdict, by refusal kind.
+pub(crate) fn log_f64(counts: &str, how: &str, err: Option<&crate::NotFinished>) {
+    let Ok(path) = std::env::var("PROBE_M23B_LOG") else {
+        return;
+    };
+    let test = std::env::var("NEXTEST_TEST_NAME")
+        .ok()
+        .or_else(|| std::thread::current().name().map(str::to_string))
+        .unwrap_or_else(|| "?".into());
+    let bin = std::env::var("NEXTEST_BINARY_ID").unwrap_or_default();
+    let (kinds, full) = match err {
+        None => ("OK".to_string(), "OK".to_string()),
+        Some(e) => {
+            let full = format!("{e:?}").replace(['\t', '\n'], " ");
+            let mut v: Vec<String> = e
+                .as_slice()
+                .iter()
+                .map(|f| {
+                    format!("{f:?}")
+                        .split(|c: char| c == ' ' || c == '{' || c == '(')
+                        .next()
+                        .unwrap_or("")
+                        .to_string()
+                })
+                .collect();
+            v.sort();
+            (v.join(","), full)
+        }
+    };
+    let line = format!("F64\t{bin}\t{test}\tf64\t{how}\t{kinds}\t{counts}\t{full}\n");
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .expect("probe log");
+    f.write_all(line.as_bytes()).expect("probe write");
+}

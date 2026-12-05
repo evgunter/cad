@@ -8781,16 +8781,23 @@ impl AtRestPolicy for f64 {
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
-        crate::AtRestBody::validate(crate::Built::completed(body, records), tol)
-            .map_err(crate::NotFinished::new)
+        let built = crate::Built::completed(body, records);
+        let counts = crate::probe_m23b::counts(&built.body);
+        let r = crate::AtRestBody::validate(built, tol).map_err(crate::NotFinished::new);
+        crate::probe_m23b::log_f64(&counts, "finish", r.as_ref().err());
+        r
     }
 
     fn finish_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
-        crate::AtRestBody::validate_assembled(assembled.into_assembled(), tol)
-            .map_err(crate::NotFinished::new)
+        let assembled = assembled.into_assembled();
+        let counts = crate::probe_m23b::counts(&assembled.body);
+        let r = crate::AtRestBody::validate_assembled(assembled, tol)
+            .map_err(crate::NotFinished::new);
+        crate::probe_m23b::log_f64(&counts, "assembled", r.as_ref().err());
+        r
     }
     type Leaf = crate::AtRestBody<Self>;
     const TAKE_FINISHES: bool = false;
