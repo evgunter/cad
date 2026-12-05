@@ -1133,3 +1133,15 @@
 - **M23** commissioned, probe lane 3 (Opus, `boxfinish/probe-3`, brief `probe/briefs/probe-3.md` at `f02ad0144b9`): M23a, structural tier 3 on every dual body the record-bound path builds, against the record (zero findings: the recommendation stands; structural findings: production drift exists); M23b, every direct dual test fixture finished at `f64` (sizes the unit).
 - The question is the one ONECOPY's ruling row parks on. A note is left on ONECOPY's log; the `[ev]` PR, when the round is in, answers both rows, and ONECOPY closes its own.
 - Off the question, from the reports, to file when the round is in: `joinable_at_rest_errors`' doc says a dual result gate asks it (nothing at a dual does); `Replay::moved_by` asks the session box at a dual while the dual finish asks none of tier 3.
+
+**2026-12-05 19:36 UTC. The replay-finish fork reconciled in one round; `[ev]` PR 8350 open.** Both designers agree: the dual finish stays tier 2; a finished body at a dual is one whose value channel its build of record finished; no witness by type; test code reaches a finished dual body only through one paired test door, and the gate reads test code; DL3 states the per-node refusal PR 6735 added without a comment from Ev. The PR asks four yes/no decisions and re-words DESIGN `[scalars]` and `[topology.tiers]`, DL3 and `topo`'s tiers page; no behaviour changes. Fork-log row 8350's first half is on it.
+- Unilateral: where the designers drafted different words for one passage I took one draft per passage (recorded on the analysis branch which), and left the sentence about the test door off `topo`'s page until the unit builds the door, since that page is present tense.
+- Filed in the PR: `a-move-at-a-dual-asks-the-session-box-where-the-dual-finish-asks-none-of-tier-3` (P2, E), first step a reading of why the ask is there.
+- Probe lane 3 (M23) told the designers' two adjustments: M23a is first a comparison with the record (entity keys per arena, value bits), with the structural checks beside it; M23b also takes the inside-out brick and the far brick.
+- Nothing is built until Ev answers; the unit is M, single FULL review on Fable (a gate and a test vocabulary: believing the gate reads every test door takes more than reading it).
+
+**2026-12-05 20:01 UTC, check-in.** PR 7724's merge commit on main
+(`29799cca66d`) ran only the cache-priming jobs and the board render,
+all green: main's push run does not run the suite, so the first full
+read of the merged head is tonight's nightly. No lane report is
+waiting; four `[ev]` PRs wait on Ev (7700, 7852, 7835, 8350).
