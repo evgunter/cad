@@ -222,3 +222,46 @@ fn the_lens_waits_on_its_caps_plane() {
         waits_on_the_plane(&format!("the lens {pose} at Interval"), &body);
     }
 }
+
+/// MEASUREMENT ONLY: each pose's verdict, printed.
+fn tmp_verdict<T: Scalar + Real + geom_core::Certifies>(what: &str, body: &Body<T>) {
+    let of = topo::geometric(body, tol()).unwrap();
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: BUDGET,
+    };
+    let t = std::time::Instant::now();
+    let r = topo::clearance::embedded(
+        &of,
+        body.faces().map(|(k, _)| k).collect(),
+        geom_core::Band::linear(tol()).unwrap(),
+        budgets,
+    );
+    let pair = match &r.verdict {
+        Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) => {
+            format!("{arm:?} {:?}", [kind(body, *a), kind(body, *b)])
+        }
+        v => format!("{v:?}").chars().take(120).collect(),
+    };
+    println!(
+        "TMPROW {what}: {pair} receipt={:?} ms={}",
+        r.receipt,
+        t.elapsed().as_millis()
+    );
+}
+
+#[test]
+fn tmp_rows() {
+    for (pose, body) in poses(&lens::<f64>()) {
+        tmp_verdict(&format!("lens {pose} f64"), &body);
+    }
+    for (pose, body) in poses(&lens::<Interval>()) {
+        tmp_verdict(&format!("lens {pose} Interval"), &body);
+    }
+    for (pose, body) in poses(&pierced::<f64>()) {
+        tmp_verdict(&format!("pierced {pose} f64"), &body);
+    }
+    for (pose, body) in poses(&pierced::<Interval>()) {
+        tmp_verdict(&format!("pierced {pose} Interval"), &body);
+    }
+}
