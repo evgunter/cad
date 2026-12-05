@@ -782,17 +782,14 @@ pub(crate) fn literal_sign<T: Decide>(x: T) -> Option<geom_core::ArcSweep> {
 }
 
 /// **A validated segment's kind, with the directions it records**: the
-/// ones its construction or its table recorded, `recorded`, where they
-/// are of the kind `s` reads as; otherwise decided here, once, from what
-/// the segment holds — a line's chord unit (`s.unit`, under the
-/// `vertex_separation` decision already taken), an arc's
-/// centre-to-vertex units over its rim at each end. An arc that reads
-/// as a line keeps no carrier, and its recorded radials go with it.
-///
-/// An arc recorded with a line's director is no input this sees:
-/// [`check_directions`] refuses a table whose directions are not of its
-/// segment's kind (`RecordedDirection::Kind`) before any segment is
-/// read, and a constructed loop records each segment's own kind.
+/// ones its construction recorded, `recorded`, where they are of the
+/// kind `s` reads as; otherwise (a table, which records none) decided
+/// here, once, from what the segment holds: a line's chord over its
+/// length (under the `vertex_separation` decision already taken), an
+/// arc's centre-to-vertex offsets over their own lengths. An arc that
+/// reads as a line keeps no carrier, and its recorded radials go with
+/// it. A construction records each segment's own kind, so an arc
+/// recorded with a line's director is no input this sees.
 pub(crate) fn validated_kind<T: Decide>(
     s: &Seg<T>,
     recorded: Option<SegmentDirections<T>>,

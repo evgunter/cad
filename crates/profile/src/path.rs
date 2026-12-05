@@ -6801,7 +6801,8 @@ mod tests {
             Vec2::new(0.28, 0.96),
         ];
         for u in cases {
-            let incoming = UnitVec2::from_unit(u);
+            let incoming = UnitVec2::normalized(u);
+            let u = incoming.get();
             let reversed = incoming.reversed();
             assert_eq!(
                 reversed.get().x.to_bits(),
@@ -6882,9 +6883,9 @@ mod tests {
 
         // The tangent arc's end ray: +x reflected across the chord
         // (1, 1) is +y, exactly; across (3, 4) it is unit to an ulp.
-        let r = reflected_across(Vec2::new(1.0, 0.0), Vec2::new(1.0, 1.0));
+        let r = UnitVec2::exact_x().reflected_across(Vec2::new(1.0, 1.0));
         assert_eq!((r.get().x, r.get().y), (0.0, 1.0), "an exact reflection");
-        let r = reflected_across(Vec2::new(1.0, 0.0), Vec2::new(3.0, 4.0));
+        let r = UnitVec2::exact_x().reflected_across(Vec2::new(3.0, 4.0));
         assert!(
             (r.get().norm() - 1.0).abs() <= 2.0 * f64::EPSILON,
             "a reflection keeps the length: {:?}",
@@ -6893,9 +6894,9 @@ mod tests {
 
         // The turned ray: +x turned by zero is +x, exactly; (0.6, 0.8)
         // turned by one radian is unit to an ulp.
-        let t = turned(Vec2::new(1.0, 0.0), 0.0);
+        let t = turned(UnitVec2::exact_x(), 0.0);
         assert_eq!((t.get().x, t.get().y), (1.0, 0.0), "an exact turn");
-        let t = turned(Vec2::new(0.6, 0.8), 1.0);
+        let t = turned(UnitVec2::normalized(Vec2::new(0.6, 0.8)), 1.0);
         assert!(
             (t.get().norm() - 1.0).abs() <= 2.0 * f64::EPSILON,
             "a rotation keeps the length: {:?}",
@@ -7361,7 +7362,7 @@ mod tests {
             // The arrival ray: along +x through (0.5, 0).
             core.run_out = Some(PendingRunOut {
                 step: 0,
-                ray: Run::bound(Point2::new(0.5, 0.0), UnitVec2::from_unit(Vec2::new(1.0, 0.0))),
+                ray: Run::bound(Point2::new(0.5, 0.0), UnitVec2::exact_x()),
                 tol,
             });
             core.record(Step::LineTo(Target::Point(to)));
@@ -8490,8 +8491,7 @@ mod stored_arc_landing {
             verb,
             "the flipped centre arc",
         );
-        let u = Vec2::new(0.0, 1.0);
-        let geom = tangent_arc_geom(a, UnitVec2::from_unit(u), b, Tol::witness()).unwrap();
+        let geom = tangent_arc_geom(a, UnitVec2::exact_y(), b, Tol::witness()).unwrap();
         let tangent = geom.arc.unwrap();
         let verb = program::Verb::TangentArcTo;
         assert!(

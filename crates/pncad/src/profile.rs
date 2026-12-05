@@ -106,7 +106,7 @@ pub use ::profile::{
 // types a caller must be able to name.
 pub use ::profile::{
     ArcCheck, BlendArc, ContactKind, DecidedJoint, EscalationSite, FilletLeg, FilletLegCarrier,
-    JointCarriers, LoopRole, NoCornerReason, OverrunLegs, ProfileError, RecordedDirection,
+    JointCarriers, LoopRole, NoCornerReason, OverrunLegs, ProfileError,
     SegmentDirections, SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile, ValidatedSegment,
     ValueNotAPoint,
 };

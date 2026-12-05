@@ -1699,7 +1699,7 @@ mod tests {
     /// call it; at `f64` on the rows that use it, the two agree.
     pub(super) fn line_from<T: Real>(a: Point2<T>, b: Point2<T>) -> SegmentKind<T> {
         SegmentKind::Line {
-            director: (b - a) / (b - a).norm(),
+            director: UnitVec2::normalized(b - a),
         }
     }
 
@@ -1717,7 +1717,10 @@ mod tests {
         SegmentKind::Arc {
             arc,
             turn,
-            radials: [(a - arc.centre).normalize(), (b - arc.centre).normalize()],
+            radials: [
+                UnitVec2::normalized(a - arc.centre),
+                UnitVec2::normalized(b - arc.centre),
+            ],
         }
     }
 
@@ -1902,8 +1905,11 @@ mod tests {
                     let (a, e) = (a.map(lit), e.map(lit));
                     let arc = arc.map(lit);
                     // Minted as validation mints a carrier that records
-                    // no radial: each vertex's offset over its own rim.
-                    let radials = [(a - arc.centre) / arc.rim(a), (e - arc.centre) / arc.rim(e)];
+                    // no radial: each vertex's offset over its own length.
+                    let radials = [
+                        UnitVec2::normalized(a - arc.centre),
+                        UnitVec2::normalized(e - arc.centre),
+                    ];
                     let kind = SegmentKind::Arc {
                         arc,
                         turn: Sign::Positive,
@@ -2490,7 +2496,7 @@ mod carried_directions {
     /// line's director is the chord's unit, an arc's radials are the
     /// centre-to-end units over its radius, at `f64` to 1e-12.
     fn agree(what: &str, seg: &SweptSeg<f64>) {
-        let close = |u: Vec2<f64>, v: Vec2<f64>| (u - v).norm() < 1e-12;
+        let close = |u: UnitVec2<f64>, v: UnitVec2<f64>| (u.get() - v.get()).norm() < 1e-12;
         match seg.kind.get() {
             SegmentKind::Line { director } => {
                 let SegmentKind::Line { director: chord } = line_from(seg.a, seg.b) else {
@@ -2606,7 +2612,7 @@ mod carried_directions {
             .clone();
         let segs = swept_segments(&lp, false);
         let director = |s: &SweptSeg<f64>| match s.kind.get() {
-            SegmentKind::Line { director } => director,
+            SegmentKind::Line { director } => director.get(),
             SegmentKind::Arc { .. } => panic!("the loop is lines"),
         };
         let bits = |v: Vec2<f64>| (v.x.to_bits(), v.y.to_bits());

@@ -706,8 +706,8 @@ mod tests {
                     };
                     let what = format!("turn {turn:?}, reversed {reversed}, half {k}");
                     let bits = |p: Point2<f64>| (p.x.to_bits(), p.y.to_bits());
-                    assert_eq!(bits(c + rs * r), bits(seg.a), "{what}: the start radial");
-                    assert_eq!(bits(c + re * r), bits(seg.b), "{what}: the end radial");
+                    assert_eq!(bits(c + rs.get() * r), bits(seg.a), "{what}: the start radial");
+                    assert_eq!(bits(c + re.get() * r), bits(seg.b), "{what}: the end radial");
                 }
             }
         }
