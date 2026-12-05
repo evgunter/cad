@@ -32613,6 +32613,48 @@ mod presentation_rows {
         );
     }
 
+    /// REVIEW PROBE (A): the wedge of [`a_wedge_of_two_wall_images_is_read_over_u`]
+    /// with a parallel crossing both arcs inside the cell, just above the
+    /// vertex: the loop crosses itself in `R`. Neither sense may present
+    /// the cell by a curve.
+    #[test]
+    fn review_a_a_parallel_crossing_the_wedge_in_the_cell_is_never_presented() {
+        let s = ring(2.0);
+        let local = Local {
+            edges: vec![0, 1, 2],
+            vertices: vec![vertex(1)],
+        };
+        let cell = ((g(1.0) - 0.002, g(1.0) + 0.002), (0.99, 1.01));
+        for vcross in [0.995, 1.0005, 1.003, 1.008] {
+            for sense in [true, false] {
+                let (other, far) = spiric_rim(
+                    2,
+                    [3, 1],
+                    spiric_through(0.2, 1.0, true),
+                    (-1.6, -1.0),
+                    true,
+                );
+                let mut b = walls_corner(other, far);
+                b.sense = sense;
+                b.edges.push(parallel(3, [4, 5], vcross, (g(1.0) - 0.05, g(1.0) + 0.05), true));
+                b.vertices.insert(vertex(4), on_ring(g(1.0) - 0.05, vcross));
+                b.vertices.insert(vertex(5), on_ring(g(1.0) + 0.05, vcross));
+                let b = b.with_runs();
+                let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell);
+                eprintln!("REVIEWA v {vcross} sense {sense}: {:?} {:?}", curve_run(&got), got.as_ref().err());
+                if vcross < 1.0 {
+                    continue;
+                }
+                assert_eq!(
+                    curve_run(&got),
+                    None,
+                    "v {vcross} sense {sense}: presented across a crossing: {:?}",
+                    got.as_ref().err()
+                );
+            }
+        }
+    }
+
     /// **A wedge whose other arc leaves the vertex against the run is
     /// read by no run over `u`, though it comes round past the columns**
     /// ([`curve_onward`]'s piece at the vertex): near the torus's inner
