@@ -28,6 +28,7 @@ pub mod measure;
 pub mod members;
 mod memo;
 pub(crate) mod parts;
+mod probe_m23a;
 
 use crate::say;
 use crate::sentence;
@@ -4882,6 +4883,7 @@ where
     if opts.pin {
         ev.pin = Some(crate::persist::content_pin(doc, tol));
     }
+    probe_m23a::check(doc, &ev, record, tol);
     ev
 }
 
@@ -5135,7 +5137,8 @@ pub(crate) fn evaluate_nested<T>(
 where
     T: EvalScalar,
 {
-    evaluate_at_descent(
+    let bound = matches!(record, Some(Ok(_)));
+    let ev = evaluate_at_descent(
         doc,
         None,
         cancel,
@@ -5144,7 +5147,11 @@ where
         record,
         PassTwo::SkippedAtF64,
         tol,
-    )
+    );
+    if bound {
+        probe_m23a::check_alone(doc, &ev, tol);
+    }
+    ev
 }
 
 /// Whether `doc` was recorded at the process's ε — the D4 door below.

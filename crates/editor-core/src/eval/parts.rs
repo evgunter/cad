@@ -1635,3 +1635,14 @@ mod tests {
         );
     }
 }
+
+// PROBE M23a (boxfinish/probe-3, never merged): each carried row's
+// product body, by key, for the dual-vs-record structural comparison.
+impl<T: topo::AtRestPolicy + Decide> Carried<T> {
+    pub(crate) fn probe_bodies(&self) -> Vec<(String, &super::Framed<T>)> {
+        self.rows
+            .iter()
+            .map(|(k, v)| (format!("{k:?}"), &v.body))
+            .collect()
+    }
+}
