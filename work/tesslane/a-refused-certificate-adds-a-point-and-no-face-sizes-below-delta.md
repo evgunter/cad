@@ -2,11 +2,13 @@
 id: a-refused-certificate-adds-a-point-and-no-face-sizes-below-delta
 kind: unit
 title: Every lane sizes at δ from its chart's cell bound, and a triangle whose certificate reads over δ gets a point and the face is triangulated again; UNPROVED_HEADROOM goes
-status: dispatched
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: H
 branch: tesslane/certificate-decides
+pr: 7615
+closed: 2026-12-05
 ---
 
 
@@ -83,3 +85,15 @@ The centroid's 7 is one sphere face (`sweep` `snowman::two_cut_ins_on_one_face_b
 4. The rectangle lane takes the same correction, with a row that forces an over-δ first guess on it. ~~The spur cap keeps refusing, and its pin stays.~~ **Corrected 2026-11-23, after the review of PR 7615.** That sentence was true at the two pinned cells and argued nowhere, and it was wrong beside them. `loops_the_meridian_guard_admits`' two spur bodies fail `topo::validate_closed` (`ScaffoldingStrutVertex`): they stand outside `tessellate`'s contract (a closed solid at rest), and the join's census names a scaffolding strut as a broken precondition of its assertion. Over 96 cells (tip 0.02 to 1.0 short of the pole, δ 0.3 to 10⁻³) the short spur answered 75 `CertificateExceeded` and 21 census panics before the rectangle lane had a correction, and answers 61, 2 `UnresolvedWinding` and 33 panics with it: the correction certifies the cap's sphere face at 12 more cells, and the census then meets the strut. With the review's fix that a correction's point which cannot be inserted refuses on the rectangle lane as on the chart lane, the same scan reads 65 `Triangulation` and 31 panics: the cap's polygon is no box, a hull side that is no constraint keeps the sliver its own middle makes, and the sliver asks for that middle again. The two pinned cells stay, re-pinned to `Triangulation`, under a name and a doc that claim only that. The cure is the strut refused typed at mesh's door, which is `mesh-walk-refuses-a-face-holding-a-lone-ring`'s unit, with its conditions written there.
 5. The folds block this unit's landing, not its build: the fold's cure comes from `tesslane/join-split`, and the PR opens only when all five mesh.
 6. `the-trimmed-cylinder-lane-has-no-worst-triangle-theorem`, `the-trimmed-sphere-arm-has-no-worst-triangle-theorem` and `one-containment-lemma-for-an-oblique-boundary` close with this unit as not owed; `the-boundary-clearance-goes-to-half-a-step-with-the-boundary-run-bound` opens as a measurement.
+
+## Closed (2026-12-05, PR 7615)
+
+Built as specified: `UNPROVED_HEADROOM` is gone, every chart-lane arm sizes at δ from its cell bound, and a triangle whose certificate reads over δ adds one point (`correction::point`: the middle of the free side standing farthest from the surface) and the face is triangulated again, within `MAX_CORRECTION_ROUNDS`. The fold cure runs first and on its own count; the rectangle lane keeps its correction. PR 7615's body is the account: what was measured before it was built, what moves and why each new mesh is right, the rows, the mutants, and the integration with the join's split (PR 7573).
+
+What it leaves, each in a file:
+- `the-corrections-point-rule-is-not-shown-better-than-a-centroid` (P3): the rule is the one built; a forced grid on one body favours it and no natural face reads the difference.
+- `a-thin-cap-clipped-by-a-third-face-meshes-nearly-flat` (P2): with every chart at δ more thin caps mesh within δ and far under their volume; both scans are there. δ bounds distance, not volume.
+- `the-boundary-clearance-goes-to-half-a-step-with-the-boundary-run-bound`: opens as a measurement, now that this unit and PR 7573 are both on main.
+- `mesh-walk-refuses-a-face-holding-a-lone-ring` (P2): the strutted cap's typed refusal at the door, with its conditions.
+- `rectangle-faces-move-to-the-chart-lane` (P1, `design: true`): no longer waits on anything but its own question.
+
