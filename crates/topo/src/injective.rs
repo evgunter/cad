@@ -2837,7 +2837,9 @@ fn toward_face(tau: [Interval; 2], orientation: PolygonOrientation) -> [Interval
 /// corner's face side across that line is not decided.
 ///
 /// A **chart corner** is a vertex at which exactly two of the face's
-/// half-edges meet, coordinate lines held on different axes. It lies
+/// half-edges meet, coordinate lines held on different axes, a seam's
+/// two halves not counted: they are the chart's identification, and
+/// the face goes on across them. It lies
 /// **strictly inside** where each of its lines, moved by whole turns to
 /// the cell on a periodic axis, lies inside the cell past the touch
 /// ([`few_ulps`]) on its axis.
@@ -2855,7 +2857,7 @@ pub(crate) fn corner_cut(
 ) -> Option<f64> {
     let mut meet: BTreeMap<VertexKey, Vec<Option<(Axis, Interval, Option<f64>)>>> =
         BTreeMap::new();
-    for r in &b.edges {
+    for r in b.edges.iter().filter(|r| r.uses.len() == 1) {
         for u in &r.uses {
             let line = u
                 .iso

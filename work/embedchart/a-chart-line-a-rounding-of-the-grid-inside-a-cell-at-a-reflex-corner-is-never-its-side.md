@@ -67,3 +67,11 @@ whole-turn hull, and the cell is the L shape. This row is taken by the
 unit on `a-cell-with-a-reflex-vertex-strictly-inside-is-cut-at-the-vertexs-line`
 (W, a whole-turn window with no slack anchored in the widest gap; K,
 the walk's corner cut), which closes it when it lands.
+
+## Closed by `embedchart/grid-on-line` (2026-12-05)
+
+W gives a whole-turn channel no slack and starts it in the widest gap
+between the face's lines, so no line sits a rounding inside the cells
+along the window's end; K cuts the cell holding the corner at its line.
+The bar's `f64` rows go 10/20 → 2/20 (the mirrored pose's own row) and
+its census door 12/26 → 0/26; the reproducer is re-pinned embedded.
