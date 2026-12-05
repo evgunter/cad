@@ -3332,12 +3332,22 @@ fn turned_inside<T: Decide>(
     if geom_core::k_stats::m20::calls_mode() {
         geom_core::k_stats::m20::tag(format!("{face:?}"));
     }
-    Ok(geom_core::k_stats::check_unlogged(
+    let read = geom_core::k_stats::check_unlogged(
         ray.rows.winding(),
         (turn.abs() - T::pi()) * reach,
         ray.band,
         "F23",
-    )
+    );
+    // PROBE (M22c): `BOXFINISH_P2_FORCE_WINDING=<face>`: that face's
+    // undecided winding read as outside (its members' sign), to see what
+    // the reader would answer next.
+    if read.is_err()
+        && std::env::var("BOXFINISH_P2_FORCE_WINDING").is_ok_and(|f| f == format!("{face:?}"))
+    {
+        eprintln!("[p2-force] winding of {face:?} forced outside");
+        return Ok(false);
+    }
+    Ok(read
     .map_err(|diag| RayFault::InBand(PointInSolidError::Escalated { face, diag }))?
         == Sign::Positive)
 }
