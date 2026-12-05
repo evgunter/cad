@@ -2851,14 +2851,17 @@ fn toward_face(tau: [Interval; 2], orientation: PolygonOrientation) -> [Interval
 /// not decided).
 type LineAt = (Axis, Interval, Option<f64>, Option<f64>);
 
+/// A half-edge with its coordinate line ([`chart_corners`]).
+type HalfLine<'a> = (&'a Rim, &'a Use, Iso);
+
 /// **The face's chart corners**, each with its two half-edges and their
 /// certified coordinate lines: a vertex at which exactly two of the
 /// face's half-edges meet, on lines held on different axes. A seam's
 /// two halves are not counted: they are the chart's identification,
 /// and the face goes on across them. A half-edge whose line is not
 /// certified, or that holds no line, makes its vertex no chart corner.
-fn chart_corners(b: &Boundary) -> BTreeMap<VertexKey, [(&Rim, &Use, Iso); 2]> {
-    let mut meet: BTreeMap<VertexKey, Vec<Option<(&Rim, &Use, Iso)>>> = BTreeMap::new();
+fn chart_corners(b: &Boundary) -> BTreeMap<VertexKey, [HalfLine<'_>; 2]> {
+    let mut meet: BTreeMap<VertexKey, Vec<Option<HalfLine<'_>>>> = BTreeMap::new();
     for r in b.edges.iter().filter(|r| r.uses.len() == 1) {
         for u in &r.uses {
             for v in r.ends {
@@ -2913,7 +2916,7 @@ pub(crate) fn corner_cut(
     axis: Axis,
     cell: ChartRect,
 ) -> Option<f64> {
-    let line_at = |v: VertexKey, (r, u, iso): (&Rim, &Use, Iso)| -> LineAt {
+    let line_at = |v: VertexKey, (r, u, iso): HalfLine<'_>| -> LineAt {
         let away = forward(u, iso)
             .zip(End::of(r, v))
             .map(|(f, end)| f * end.away());
