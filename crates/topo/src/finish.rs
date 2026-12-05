@@ -1302,33 +1302,64 @@ impl NotFinished {
 
 impl NotFinished {
     /// **What this refusal is to a caller** ([`geom_core::ladder::Refusal`]),
-    /// read off its findings alone ([`ValidationError::refusal`]): any
-    /// definite finding aborts, whatever stands beside it; otherwise the
-    /// findings rank as a ladder ranks its rungs
-    /// ([`geom_core::ladder::Evidence`]), the first unbuilt or limit
-    /// finding before the first in band, so the recourse offered is one
-    /// that can clear every finding.
+    /// read off its findings alone ([`ValidationError::refusal`]), whatever
+    /// order the gate made them in:
+    ///
+    /// 1. any definite finding aborts, whatever stands beside it;
+    /// 2. else any finding unbuilt or at a limit makes the refusal a limit:
+    ///    no tolerance clears it, so none is offered for the rest;
+    /// 3. else, among the findings in band, the refusal offers a tolerance
+    ///    only where every one offers one, and then the binding one, the
+    ///    smallest, which decides every other margin too; where any offers
+    ///    none (in band with no margin, or a margin no run's tolerance
+    ///    decides), only moving the geometry clears them all, so it is in
+    ///    band with no margin;
+    /// 4. else the kernel's limit ([`Refusal::Unsettled`]).
+    ///
+    /// The ladder's [`geom_core::ladder::Evidence`] keeps the first reading
+    /// of each kind, which is a climb's order; a gate's findings are in
+    /// arena order, and its margins are independent, so this ranks them by
+    /// value instead.
     ///
     /// # Errors
     ///
     /// [`geom_core::ladder::Aborts`] where any finding is definite.
-    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
-        use geom_core::ladder::{Aborts, Evidence, Ranked};
-        let mut evidence = Evidence::default();
-        for finding in &self.findings {
-            let standing = finding.refusal();
-            if let Ok(refusal) = standing {
-                evidence.keep(refusal, refusal);
-            } else {
-                return Err(Aborts);
-            }
+    ///
+    /// [`Refusal::Unsettled`]: geom_core::ladder::Refusal::Unsettled
+    pub fn refusal(&self) -> geom_brep::recourse::Standing {
+        use geom_core::ladder::Refusal;
+        let standings = self
+            .findings
+            .iter()
+            .map(ValidationError::refusal)
+            .collect::<Result<Vec<_>, _>>()?;
+        if standings.contains(&Refusal::Limit) {
+            return Ok(Refusal::Limit);
         }
-        match evidence.ranked() {
-            Ranked::Blocked(refusal) | Ranked::InBand(refusal) | Ranked::Unsettled(refusal) => {
-                Ok(refusal)
-            }
-            Ranked::Neither => unreachable!("a gate that refused found something"),
+        let in_band: Vec<Refusal> = standings
+            .iter()
+            .copied()
+            .filter(|s| matches!(s, Refusal::Margin(_) | Refusal::InBand))
+            .collect();
+        if in_band.is_empty() {
+            return Ok(Refusal::Unsettled);
         }
+        let offers: Option<Vec<(geom_core::Indeterminate, f64)>> = in_band
+            .iter()
+            .map(|s| match s {
+                Refusal::Margin(cause) => cause.offered_band().map(|band| (*cause, band.zero())),
+                Refusal::InBand | Refusal::Limit | Refusal::Unsettled => None,
+            })
+            .collect();
+        Ok(offers
+            .and_then(|offers| {
+                offers.into_iter().min_by(|(a, x), (b, y)| {
+                    x.total_cmp(y)
+                        .then_with(|| a.predicate.cmp(&b.predicate))
+                        .then_with(|| format!("{a:?}").cmp(&format!("{b:?}")))
+                })
+            })
+            .map_or(Refusal::InBand, |(binding, _)| Refusal::Margin(binding)))
     }
 }
 
@@ -1860,16 +1891,28 @@ pub(crate) mod standing_tests {
     use geom_core::ladder::{Aborts, Refusal};
     use geom_core::{Band, Indeterminate, MarginDiag};
 
-    pub(crate) fn in_band() -> ValidationError {
+    /// An in-band tie whose parting reads `margin`.
+    fn tie_at(margin: f64) -> ValidationError {
         ValidationError::TiedVertexUnread {
             vertex: VertexKey::default(),
             edges: [EdgeKey::default(), EdgeKey::default()],
             cause: TieRefused::InBand(Indeterminate {
-                margin: MarginDiag::value(1.8e-9),
+                margin: MarginDiag::value(margin),
                 band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
                 predicate: Some("tied_vertex_parting"),
                 terminal_sliver: false,
             }),
+        }
+    }
+
+    pub(crate) fn in_band() -> ValidationError {
+        tie_at(1.8e-9)
+    }
+
+    /// In band with no margin to size a tolerance by.
+    fn unsized_in_band() -> ValidationError {
+        ValidationError::SeamRegionCoverUnresolved {
+            face: FaceKey::default(),
         }
     }
 
@@ -1893,17 +1936,36 @@ pub(crate) mod standing_tests {
         NotFinished::new(findings).refusal()
     }
 
-    /// **A refusal in band refuses typed, ranked by its margin**: the
-    /// operands' ill-conditioning, not a kernel fault.
+    /// `findings`' standing, asserted alike in either order.
+    fn alike_either_way(a: ValidationError, b: ValidationError) -> Result<Refusal, Aborts> {
+        let ab = standing(vec![a.clone(), b.clone()]);
+        assert_eq!(ab, standing(vec![b, a]), "the order of the findings");
+        ab
+    }
+
+    /// **A refusal in band refuses typed, by its binding margin**: two
+    /// ties in band at different margins, in either order, offer the
+    /// tolerance that decides both, the smaller margin's.
     #[test]
     fn a_gate_refusal_in_band_refuses_typed() {
-        let Ok(Refusal::Margin(cause)) = standing(vec![in_band(), in_band()]) else {
+        let Ok(Refusal::Margin(cause)) = alike_either_way(tie_at(1.8e-9), tie_at(1.1e-9)) else {
             panic!("in band: {:?}", standing(vec![in_band()]));
         };
         assert_eq!(
             cause.margin,
-            MarginDiag::value(1.8e-9),
-            "the finding's own margin"
+            MarginDiag::value(1.1e-9),
+            "the binding margin, the smaller"
+        );
+    }
+
+    /// **A margin beside a finding in band with no margin refuses in band,
+    /// with no tolerance offered**, in either order: no tightening is
+    /// shown to clear the one with no margin.
+    #[test]
+    fn a_margin_beside_an_unsized_finding_in_band_offers_no_tolerance() {
+        assert_eq!(
+            alike_either_way(in_band(), unsized_in_band()),
+            Ok(Refusal::InBand)
         );
     }
 
@@ -1917,7 +1979,7 @@ pub(crate) mod standing_tests {
             "Zero-unbuilt"
         );
         assert_eq!(
-            standing(vec![in_band(), narrow_zero()]),
+            alike_either_way(in_band(), narrow_zero()),
             Ok(Refusal::Limit),
             "an unbuilt finding ranks before one in band, as a ladder ranks a limit"
         );
@@ -1928,10 +1990,10 @@ pub(crate) mod standing_tests {
     /// finding as the refusal's standing gets wrong.
     #[test]
     fn a_definite_finding_beside_in_band_ones_aborts() {
+        assert_eq!(alike_either_way(in_band(), definite()), Err(Aborts));
         for findings in [
-            vec![in_band(), definite()],
-            vec![definite(), in_band()],
             vec![narrow_zero(), in_band(), definite()],
+            vec![definite(), unsized_in_band(), narrow_zero()],
         ] {
             assert_eq!(standing(findings.clone()), Err(Aborts), "{findings:?}");
         }
