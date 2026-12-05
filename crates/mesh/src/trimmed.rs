@@ -481,7 +481,10 @@ pub(crate) fn walkable(
         match edge_carrier(body, ek)? {
             geom::Curve3::Line(..) => line.push(true),
             geom::Curve3::Circle(..) => line.push(false),
-            _ => return Ok(false),
+            _ => {
+                crate::measure::walk_decline(fk, "a side neither line nor circle");
+                return Ok(false);
+            }
         }
         // The vertex's point through topo's one read of it, the read behind
         // `Body::vertex_points`, whose copy the lane's mesh position of this
@@ -503,14 +506,30 @@ pub(crate) fn walkable(
         match at_apex {
             Ok(true) => apexes += 1,
             Ok(false) => {}
-            Err(_) => return Ok(false),
+            Err(_) => {
+                crate::measure::walk_decline(fk, "apex undecided");
+                return Ok(false);
+            }
         }
     }
-    Ok(match crate::ruled_walk::rim_runs(&line) {
+    let runs = crate::ruled_walk::rim_runs(&line);
+    let ok = match runs {
         1 => apexes > 0,
         2 => apexes == 0,
         _ => false,
-    })
+    };
+    if !ok {
+        crate::measure::walk_decline(
+            fk,
+            match (runs, apexes) {
+                (1, _) => "one rim run, no apex vertex",
+                (2, _) => "two rim runs with an apex vertex",
+                (0, _) => "no rim run",
+                _ => "three or more rim runs",
+            },
+        );
+    }
+    Ok(ok)
 }
 
 /// The carrier of edge `ek`.

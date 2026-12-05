@@ -369,8 +369,17 @@ pub(crate) fn route_of(
                             (Route::Trimmed(Trim::Structural), None)
                         }
                     } else if crate::measure::rectangle_to_chart_lane(fk) {
-                        // The measurement seam: a rectangle on the chart lane.
-                        (Route::Trimmed(Trim::Structural), None)
+                        // The measurement seam: a rectangle on the chart lane,
+                        // a ruled one on its walk where the walk takes it.
+                        let ruled = matches!(surface, Surface::Cylinder { .. } | Surface::Cone { .. });
+                        if ruled
+                            && crate::measure::walk_arm()
+                            && crate::trimmed::walkable(body, fk, surface, band)?
+                        {
+                            (Route::Trimmed(Trim::Walked), None)
+                        } else {
+                            (Route::Trimmed(Trim::Structural), None)
+                        }
                     } else {
                         (Route::Curved(rectangle), None)
                     }

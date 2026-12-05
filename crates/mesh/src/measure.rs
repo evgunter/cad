@@ -40,6 +40,10 @@ thread_local! {
     /// The shadow run's switch on this thread: `None` reads the
     /// environment.
     static FORCE: Cell<Option<bool>> = const { Cell::new(None) };
+    /// The walk arm on this thread: `None` reads the environment.
+    static WALK: Cell<Option<bool>> = const { Cell::new(None) };
+    /// Why `trimmed::walkable` declined each face it was asked about.
+    static DECLINES: RefCell<Vec<(FaceKey, &'static str)>> = const { RefCell::new(Vec::new()) };
     /// Faces the switch leaves on the curved lane (a chart-lane refusal
     /// being measured around).
     static KEEP: RefCell<Vec<FaceKey>> = const { RefCell::new(Vec::new()) };
@@ -62,6 +66,21 @@ fn env_on() -> bool {
 /// lane, goes to the chart lane instead.
 pub(crate) fn rectangle_to_chart_lane(fk: FaceKey) -> bool {
     FORCE.with(Cell::get).unwrap_or_else(env_on) && !KEEP.with(|k| k.borrow().contains(&fk))
+}
+
+/// **The walk arm**: whether a cylinder or cone rectangle the switch sends
+/// to the chart lane goes to its ruled walk (`Trim::Walked`) where
+/// `trimmed::walkable` admits it. `CAD_MESH_RECTANGLES_WALK=1`.
+pub(crate) fn walk_arm() -> bool {
+    WALK.with(Cell::get).unwrap_or_else(|| {
+        static ON: OnceLock<bool> = OnceLock::new();
+        *ON.get_or_init(|| std::env::var("CAD_MESH_RECTANGLES_WALK").is_ok_and(|v| v == "1"))
+    })
+}
+
+/// Records why `walkable` declined face `fk`.
+pub(crate) fn walk_decline(fk: FaceKey, cause: &'static str) {
+    DECLINES.with(|d| d.borrow_mut().push((fk, cause)));
 }
 
 /// The cone-rows switch as the shadow run sets it: `(off, keep)`, rows
@@ -512,6 +531,7 @@ pub(crate) fn shadow(body: &Body<f64>, delta: f64, tol: Tol) {
     let Ok(band) = geom_core::Band::linear(tol) else { return };
     IN_SHADOW.with(|s| s.set(true));
     let held = SHADOW.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    WALK.with(|w| w.set(Some(false)));
     let (routes, _) = geom_core::k_stats::detached(|| crate::tessellate::Routes::of(body, band).0);
     let curved: Vec<FaceKey> = body
         .faces()
@@ -577,6 +597,43 @@ pub(crate) fn shadow(body: &Body<f64>, delta: f64, tol: Tol) {
                 }
             })
         };
+        // D: B with the walk arm, keeping each rectangle the walk arm
+        // refuses on the curved lane.
+        let ruled: Vec<FaceKey> = curved
+            .iter()
+            .copied()
+            .filter(|&f| matches!(crate::tessellate::face_surface(body, f), Ok(Surface::Cylinder { .. } | Surface::Cone { .. })))
+            .collect();
+        let mut keep_w: Vec<FaceKey> = Vec::new();
+        let mut walk_kept = Vec::new();
+        let mut declines: Vec<(FaceKey, &'static str)> = Vec::new();
+        let walk = if ruled.is_empty() {
+            None
+        } else {
+            WALK.with(|w| w.set(Some(true)));
+            let w = loop {
+                DECLINES.with(|d| d.borrow_mut().clear());
+                let r = run_once(body, d, tol, true, &keep_w, None, reps);
+                declines = DECLINES.with(|d| d.borrow().clone());
+                let culprit = match &r.outcome {
+                    Outcome::Mesh(_) => None,
+                    Outcome::Refused(e) => error_face(body, e).filter(|f| curved.contains(f) && !keep_w.contains(f)),
+                    Outcome::Panicked(_) => curved.iter().copied().filter(|f| !keep_w.contains(f)).find(|&f| {
+                        let others: Vec<FaceKey> = curved.iter().copied().filter(|&g| g != f).collect();
+                        matches!(run_once(body, d, tol, true, &others, None, 1).outcome, Outcome::Panicked(_))
+                    }),
+                };
+                match culprit {
+                    Some(f) => {
+                        walk_kept.push((f, refusal_json(&r, f)));
+                        keep_w.push(f);
+                    }
+                    None => break r,
+                }
+            };
+            WALK.with(|w| w.set(Some(false)));
+            Some(w)
+        };
         // C: B with the cone rows off, keeping rows on each cone face that
         // refuses without them.
         let mut keep_rows: Vec<FaceKey> = Vec::new();
@@ -634,7 +691,12 @@ pub(crate) fn shadow(body: &Body<f64>, delta: f64, tol: Tol) {
                 _ => None,
             }
         }
-        let meshes = [mesh_of(Some(&off)), mesh_of(on.as_ref()), mesh_of(rowless.as_ref())];
+        let meshes = [
+            mesh_of(Some(&off)),
+            mesh_of(on.as_ref()),
+            mesh_of(rowless.as_ref()),
+            mesh_of(walk.as_ref()),
+        ];
         let bounds: Vec<Option<HashSet<u32>>> = meshes.iter().map(|m| m.map(boundary_ids)).collect();
         for &fk in &measured {
             let surface = crate::tessellate::face_surface(body, fk)
@@ -665,7 +727,7 @@ pub(crate) fn shadow(body: &Body<f64>, delta: f64, tol: Tol) {
                 v.iter().find(|(f, _)| *f == fk).map_or("null".into(), |(_, j)| j.clone())
             };
             lines.push(format!(
-                "{{\"kind\":\"face\",\"ctx\":\"{context}\",\"call\":{call},\"digest\":{digest},\"delta\":\"{label}\",\"d\":{},\"face\":{},\"surface\":\"{surface}\",\"rectangle\":{},\"cone\":{},\"off\":{},\"on\":{},\"rowless\":{},\"off_mesh\":{},\"on_mesh\":{},\"rowless_mesh\":{},\"chart_refusal\":{},\"rowless_refusal\":{}}}",
+                "{{\"kind\":\"face\",\"ctx\":\"{context}\",\"call\":{call},\"digest\":{digest},\"delta\":\"{label}\",\"d\":{},\"face\":{},\"surface\":\"{surface}\",\"rectangle\":{},\"cone\":{},\"off\":{},\"on\":{},\"rowless\":{},\"off_mesh\":{},\"on_mesh\":{},\"rowless_mesh\":{},\"chart_refusal\":{},\"rowless_refusal\":{},\"walk\":{},\"walk_mesh\":{},\"walk_refusal\":{},\"walk_decline\":{}}}",
                 num(d),
                 index_of(fk),
                 curved.contains(&fk),
@@ -678,9 +740,17 @@ pub(crate) fn shadow(body: &Body<f64>, delta: f64, tol: Tol) {
                 facts(2),
                 refusal(&kept),
                 refusal(&rowless_kept),
+                rec(walk.as_ref()),
+                facts(3),
+                refusal(&walk_kept),
+                declines
+                    .iter()
+                    .find(|(f, _)| *f == fk)
+                    .map_or("null".into(), |(_, c)| format!("\"{c}\"")),
             ));
         }
     }
+    WALK.with(|w| w.set(None));
     drop(held);
     write_lines(&lines);
     IN_SHADOW.with(|s| s.set(false));
