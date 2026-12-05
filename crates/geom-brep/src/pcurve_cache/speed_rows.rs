@@ -37,6 +37,52 @@ pub(super) fn sampled(
     test_utils::rates::sampled(at, span, n, (turn(angles.0), turn(angles.1)))
 }
 
+/// `spans` rational quadratic spans, each of angle `turn`, of the conic
+/// `c + a·cos t + b·sin t` from `t = from`, over `[0, spans]`: the
+/// textbook arc (end controls on the conic with weight 1, each middle one
+/// where the end tangents meet with weight `cos(turn/2)`), its interior
+/// knots doubled.
+pub(super) fn conic_arc(
+    (c, a, b): (Vec3<f64>, Vec3<f64>, Vec3<f64>),
+    from: f64,
+    turn: f64,
+    spans: u32,
+) -> geom::NurbsCurve3<f64> {
+    let at = |t: f64, out: f64| {
+        let v = c + (a * t.cos() + b * t.sin()) * out;
+        Point3::new(v.x, v.y, v.z)
+    };
+    let weight = (0.5 * turn).cos();
+    let mut knots = vec![0.0; 3];
+    let mut controls = vec![at(from, 1.0)];
+    let mut weights = vec![1.0];
+    for j in 0..spans {
+        let start = from + turn * f64::from(j);
+        controls.extend([at(start + 0.5 * turn, 1.0 / weight), at(start + turn, 1.0)]);
+        weights.extend([weight, 1.0]);
+        if j + 1 < spans {
+            knots.extend([f64::from(j + 1); 2]);
+        }
+    }
+    knots.extend([f64::from(spans); 3]);
+    geom::NurbsCurve3::new(KnotVector::clamped(knots, 2).unwrap(), controls, weights).unwrap()
+}
+
+/// The unit sphere and the unit cylinder about `z` at the origin, their
+/// zero azimuth along `x`.
+pub(super) fn unit_sphere_and_cylinder() -> (geom::Surface<f64>, geom::Surface<f64>) {
+    let frame = geom::Frame::new(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+    );
+    let radius = geom::Radius::fixture(1.0, geom_core::Tol::witness());
+    (
+        geom::Surface::Sphere { frame, radius },
+        geom::Surface::Cylinder { frame, radius },
+    )
+}
+
 /// `sampled ≤ bound` on both axes, at a relative rounding allowance far
 /// below any chord count's `ceil`. Answers the two ratios
 /// `sampled/bound`, `0` for a zero bound, so a collapsed bound never

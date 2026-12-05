@@ -412,12 +412,10 @@ fn over(stretches: &[Stretch], lever: Lever) -> Result<f64, NoSpeedBound> {
 /// A net's stretches over `[t0, t1]`: the span cut at the net's knots and
 /// at the image's own piece breaks, each part with its knot span's own
 /// `sup|C′|` ([`geom::NurbsCurve3::span_speed_upper_bounds`], rational nets
-/// included) and the levers of the box of the net RESTRICTED to that part
-/// ([`piece_controls`] at `Interval`, the restriction the image's pieces
-/// were certified with). The restriction's controls enclose the curve on
-/// the part, so each pair bounds the image there. A net that winds round
-/// the chart's axis reads on each part the lever that part has, and the
-/// box shrinks with the asked span.
+/// included) and the levers of the net RESTRICTED to that part
+/// ([`part_stretches`]). A net that winds round the chart's axis reads on
+/// each part the lever that part has, and the levers tighten with the
+/// asked span.
 ///
 /// **Which spans a span meets**: every knot span whose closure meets
 /// it, so a span that ends on a knot, or sits on one with no width, reads
@@ -428,12 +426,10 @@ fn over(stretches: &[Stretch], lever: Lever) -> Result<f64, NoSpeedBound> {
 ///
 /// **A part that still reaches the singular set refuses**
 /// ([`NoSpeedBound::ThroughSingularSet`], in [`over`]): the image passes
-/// through or within rounding of the axis there, or a part of a net no
-/// piece break cuts is as wide as its turn round the axis. A minted
-/// image's pieces each hold their radial hull in an open half-plane, so
-/// its parts stand off the axis; that the restricted box of a part
-/// inherits that at every scalar is not proved here, and the refusal
-/// stands for where it does not.
+/// through or within rounding of the axis there. A minted image's pieces
+/// each hold their radial hull in an open half-plane, so its parts stand
+/// off the axis; that a part's levers inherit that at every scalar is not
+/// proved here, and the refusal stands for where they do not.
 ///
 /// **Cost** (measured, release): every ask rebuilds the whole net's
 /// interval speed pieces whatever span is asked, linear in the controls:
@@ -473,32 +469,7 @@ fn net_stretches(
         cuts.push(hi);
         for part in cuts.windows(2) {
             let part = ParamRange::new(part[0], part[1]).ok_or(NoSpeedBound::NotASpan)?;
-            let controls = piece_controls(&inet, part);
-            // A control that does not certify carries ordinary ends: it
-            // boxes nothing.
-            if !controls
-                .iter()
-                .all(|c| c.0.x.is_certified() && c.0.y.is_certified() && c.0.z.is_certified())
-            {
-                return Err(NoSpeedBound::NetUnbounded);
-            }
-            let range = |f: fn(&Vec3<Interval>) -> Interval| {
-                controls
-                    .iter()
-                    .map(|c| f(&c.0))
-                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| {
-                        (l.min(x.lo()), h.max(x.hi()))
-                    })
-            };
-            let (x, y, z) = (range(|p| p.x), range(|p| p.y), range(|p| p.z));
-            if !(x.0 <= x.1 && y.0 <= y.1 && z.0 <= z.1) {
-                // No controls, or a poisoned one: the part has no box.
-                return Err(NoSpeedBound::NetUnbounded);
-            }
-            stretches.push(Stretch {
-                speed: sup.hi(),
-                levers: box_levers(x, y, z),
-            });
+            stretches.extend(part_stretches(&inet, part, sup.hi())?);
         }
     }
     assert!(
@@ -506,6 +477,147 @@ fn net_stretches(
         "a span inside a net's domain meets one of its nonempty knot spans: they tile the domain"
     );
     Ok(stretches)
+}
+
+/// How far a part's upper bound on `ρ` may stand above its lever before
+/// the part is halved. A choice: on a part that is not halved the lever
+/// is then within twice the curve's least distance from the axis.
+const HALVE_PAST: f64 = 2.0;
+
+/// How many times a part is halved at most. Measured: over 400 drawn
+/// conic arcs each minted at 24 turns about the chart axis, the largest
+/// azimuth bound over the least is at most 154 at a depth of 2, 2.29 at
+/// 4, and 1.301 at 6 and at 8.
+const HALVING_DEPTH: u32 = 6;
+
+/// The stretches of one part of a net (inside one knot span, inside one
+/// piece of the image), each with `speed`: the part's levers
+/// ([`hull_levers`]) where its upper bound on `ρ` is within
+/// [`HALVE_PAST`] of its lever, and else its two halves', to
+/// [`HALVING_DEPTH`]; a part at that depth is read as it stands.
+///
+/// How loose a part's lever reads then does not follow how the chart
+/// frame is turned about its axis: the hull lever is read along the
+/// part's own direction, and a part too wide for one direction is
+/// halved until it is not. Neither does it alone. Measured on a one-span
+/// rational quarter of a parallel turned by `τ` about the axis, the box
+/// lever alone reads `sin τ` (a bound `1/τ` times the image's speed);
+/// halving alone reads 1.27 to 1.56 times it and the hull lever alone
+/// 1.41, or up to 151 times apart between two turns of one arc; both
+/// read 1.082 at every turn. This is measured, not proved.
+///
+/// **Cost**: a part that truly reaches the axis halves to the depth, 127
+/// restrictions where one served, and then refuses in [`over`].
+fn part_stretches(
+    inet: &geom::NurbsCurve3<Interval>,
+    part: ParamRange,
+    speed: f64,
+) -> Result<Vec<Stretch>, NoSpeedBound> {
+    let mut stretches = Vec::new();
+    let mut open = vec![(part, 0_u32)];
+    while let Some((part, depth)) = open.pop() {
+        let levers = hull_levers(&piece_controls(inet, part))?;
+        let (a, b) = (part.start(), part.end());
+        let mid = a + 0.5 * (b - a);
+        let wide = levers.rho_hi > HALVE_PAST * levers.rho;
+        if wide && depth < HALVING_DEPTH && a < mid && mid < b {
+            for (lo, hi) in [(mid, b), (a, mid)] {
+                let half = ParamRange::new(lo, hi).ok_or(NoSpeedBound::NotASpan)?;
+                open.push((half, depth + 1));
+            }
+        } else {
+            stretches.push(Stretch { speed, levers });
+        }
+    }
+    Ok(stretches)
+}
+
+/// The levers of a part of a net from its restricted controls: the
+/// larger, lever by lever, of the box's ([`box_levers`]) and the hull's.
+///
+/// **The hull lever.** For any direction `d`, every point `p` of the
+/// controls' convex hull has `|p| ≥ d·p/|d| ≥ minᵢ d·pᵢ/|d|`, in the
+/// plane across the axis for `ρ` and in space for the distance from the
+/// origin; and the hull's farthest point from the axis is a control, so
+/// the largest control `ρ` bounds the curve's. That holds of the curve
+/// because a rational part with every weight positive lies in the hull of
+/// its controls, and [`piece_controls`] keeps a net's positive weights
+/// positive (each restricted weight is a combination of the span's with
+/// ratios in `[0, 1]`); a weight that does not certify positive here
+/// refuses. `d` is read twice, as the mean of the controls and as the
+/// midpoint of the two end controls, at `f64`: any `d` is sound, and
+/// these turn with the part.
+///
+/// Where no direction has every control on its positive side the box's
+/// lever stands, which is what halving a wide part is for.
+fn hull_levers(controls: &[(Vec3<Interval>, Interval)]) -> Result<Levers, NoSpeedBound> {
+    let i = Interval::point;
+    // A control that does not certify carries ordinary ends and boxes
+    // nothing; a weight not certified positive leaves the hull.
+    let sound = |c: &(Vec3<Interval>, Interval)| {
+        c.0.x.is_certified()
+            && c.0.y.is_certified()
+            && c.0.z.is_certified()
+            && c.1.is_certified()
+            && c.1.lo() > 0.0
+    };
+    let (Some(first), Some(last)) = (controls.first(), controls.last()) else {
+        return Err(NoSpeedBound::NetUnbounded);
+    };
+    if !controls.iter().all(sound) {
+        return Err(NoSpeedBound::NetUnbounded);
+    }
+    let range = |f: fn(&Vec3<Interval>) -> Interval| {
+        controls
+            .iter()
+            .map(|c| f(&c.0))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| {
+                (l.min(x.lo()), h.max(x.hi()))
+            })
+    };
+    let (x, y, z) = (range(|p| p.x), range(|p| p.y), range(|p| p.z));
+    let boxed = box_levers(x, y, z);
+    let mid = |v: Interval| 0.5 * (v.lo() + v.hi());
+    let centre = |p: &Vec3<Interval>| Vec3::new(mid(p.x), mid(p.y), mid(p.z));
+    #[allow(clippy::cast_precision_loss)]
+    let count = controls.len() as f64;
+    let mean = controls
+        .iter()
+        .fold(Vec3::new(0.0, 0.0, 0.0), |m, c| m + centre(&c.0) / count);
+    let ends = (centre(&first.0) + centre(&last.0)) * 0.5;
+    // The least `d·p` over the controls on `d`'s length, where positive.
+    let support = |d: Vec3<f64>| {
+        let len = hyp(hyp(i(d.x), i(d.y)), i(d.z));
+        let least = controls
+            .iter()
+            .map(|c| (i(d.x) * c.0.x + i(d.y) * c.0.y + i(d.z) * c.0.z).lo())
+            .fold(f64::INFINITY, f64::min);
+        if least > 0.0 && len.lo() > 0.0 {
+            (i(least) / len).lo()
+        } else {
+            0.0
+        }
+    };
+    let across = |d: Vec3<f64>| Vec3::new(d.x, d.y, 0.0);
+    let rho = boxed
+        .rho
+        .max(support(across(mean)))
+        .max(support(across(ends)));
+    let far = |v: Interval| i(v.lo().abs().max(v.hi().abs()));
+    let farthest = controls
+        .iter()
+        .map(|c| hyp(far(c.0.x), far(c.0.y)).hi())
+        .fold(0.0_f64, f64::max);
+    let gap_z = i(z.0.max(-z.1).max(0.0));
+    Ok(Levers {
+        rho,
+        rho_hi: boxed.rho_hi.min(farthest),
+        norm: hyp(i(rho), gap_z)
+            .lo()
+            .max(support(mean))
+            .max(support(ends)),
+        z,
+    })
 }
 
 /// The azimuth's speed bound of an image with a pole end

@@ -14,12 +14,12 @@ test_utils::gated_to![
 use core::f64::consts::TAU;
 use std::sync::Arc;
 
-use geom_core::Point3;
 use geom_core::spline::KnotVector;
+use geom_core::{Point3, Vec3};
 use test_utils::fuzz;
 
 use super::projected::{FramedCarrier, ProjectedChart};
-use super::speed_rows::projected;
+use super::speed_rows::{conic_arc, projected, sampled, unit_sphere_and_cylinder};
 use super::*;
 use crate::offset::Nappe;
 
@@ -159,11 +159,12 @@ fn draw_asks(g: &mut fuzz::Rng, (d0, d1): (f64, f64), breaks: &[f64]) -> Vec<(f6
     asks
 }
 
-/// How many of the asks must be answered. On the head 93 in 100 are
-/// (22,725 of 24,480 at 120 nets); a lever read off the whole net's
-/// control box answers 48 in 100, and a bound that refuses everything
-/// answers none and would otherwise pass.
-const ANSWERED_FLOOR: (usize, usize) = (3, 4);
+/// How many of the asks must be answered. On the head 99 in 100 are
+/// (24,333 of 24,480 at 120 nets); with no part halved and the box's
+/// lever alone 92 in 100 are, a lever read off the whole net's control
+/// box answers 48 in 100, and a bound that refuses everything answers
+/// none and would otherwise pass.
+const ANSWERED_FLOOR: (usize, usize) = (19, 20);
 
 /// **A drawn net's bound dominates the chart map's derivative on every
 /// asked span.** 120 nets by the effort dial, each on six charts over
@@ -175,8 +176,8 @@ const ANSWERED_FLOOR: (usize, usize) = (3, 4);
 /// *Breaks if* (each a mutant run against it) one part is read for the
 /// whole span, the last stretch stands for the largest, a part's box is
 /// its neighbour's, the pieces are paired to the wrong span, a ruled
-/// chart's second channel reads the first stretch's speed, or the lever
-/// is read off the whole net's box (the floor).
+/// chart's second channel reads the first stretch's speed, the lever is
+/// read off the whole net's box, or no wide part is halved (the floor).
 #[test]
 fn a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span() {
     let mut g = fuzz::start("projected_net_speed_search");
@@ -238,4 +239,104 @@ fn a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span() 
         ANSWERED_FLOOR.1,
         fuzz::replay()
     );
+}
+
+/// How far apart the azimuth bounds of one arc may read between two
+/// turns of the chart frame about its axis. Measured 1.301 at most over
+/// 400 arcs; with the box's lever and no halving it is 808.
+const TURN_SPREAD: f64 = 1.5;
+
+/// The turns each arc is minted at: these, and as many again drawn.
+const TURNS: [f64; 8] = [0.0, 1e-6, 1e-3, 1e-2, 0.1, -1e-3, 0.5, 1.0];
+
+/// **A drawn arc's bound holds at every turn of the chart frame.** 400
+/// conic arcs by the effort dial (small circles of the unit sphere in
+/// drawn planes and plane sections of the unit cylinder, one to four
+/// rational spans of 11° to 176° each), each turned about the chart axis
+/// by [`TURNS`] and by sixteen drawn turns and minted through the
+/// kernel's own door ([`chart_pcurve`]). At every turn the bound over the
+/// whole arc answers and dominates the sampled image; and the largest
+/// azimuth bound over the turns is within [`TURN_SPREAD`] of the least,
+/// where the image's own speed does not change with the turn.
+///
+/// *Breaks if* (each a mutant run against it) no wide part is halved, the
+/// lever is the box's alone, the halving reads the box's far corner, or
+/// the halving stops at a depth of 2.
+#[test]
+fn a_drawn_arcs_bound_holds_at_every_turn_of_the_chart_frame() {
+    let mut g = fuzz::start("projected_arc_turn_spread");
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    let (sphere, cylinder) = unit_sphere_and_cylinder();
+    for trial in 0..fuzz::scaled(400) {
+        #[allow(clippy::cast_possible_truncation)]
+        let spans = 1 + g.below(4) as u32;
+        let turn = g
+            .range(11.0, 176.0)
+            .to_radians()
+            .min(350f64.to_radians() / f64::from(spans));
+        let from = g.range(0.0, TAU);
+        let (surface, conic) = if trial % 2 == 0 {
+            let normal =
+                Vec3::new(g.range(-1.0, 1.0), g.range(-1.0, 1.0), g.range(-1.0, 1.0)).normalize();
+            let height = g.range(-0.9, 0.9);
+            let radius = (1.0 - height * height).sqrt();
+            let off = if normal.x.abs() < 0.8 {
+                Vec3::new(1.0, 0.0, 0.0)
+            } else {
+                Vec3::new(0.0, 1.0, 0.0)
+            };
+            let a = normal.cross(off).normalize();
+            let b = normal.cross(a);
+            (&sphere, (normal * height, a * radius, b * radius))
+        } else {
+            let (sx, sy) = (g.range(-1.5, 1.5), g.range(-1.5, 1.5));
+            let centre = Vec3::new(0.0, 0.0, g.range(-1.0, 1.0));
+            (
+                &cylinder,
+                (centre, Vec3::new(1.0, 0.0, sx), Vec3::new(0.0, 1.0, sy)),
+            )
+        };
+        let drawn: Vec<f64> = (0..16).map(|_| g.range(0.0, TAU)).collect();
+        let (mut least, mut most) = (f64::INFINITY, 0.0f64);
+        for about in TURNS.into_iter().chain(drawn) {
+            let (sin, cos) = about.sin_cos();
+            let turned =
+                |v: Vec3<f64>| Vec3::new(v.x * cos - v.y * sin, v.x * sin + v.y * cos, v.z);
+            let arc = conic_arc(
+                (turned(conic.0), turned(conic.1), turned(conic.2)),
+                from,
+                turn,
+                spans,
+            );
+            let what = || {
+                format!(
+                    "arc {trial} ({spans} spans of {:.1}°) turned {about}; {}",
+                    turn.to_degrees(),
+                    fuzz::replay()
+                )
+            };
+            let image = chart_pcurve(&geom::Curve3::Nurbs(Arc::new(arc)), surface, band)
+                .unwrap_or_else(|e| panic!("{}: an image, got {e:?}", what()));
+            if !matches!(image, Pcurve::Projected(_)) {
+                continue;
+            }
+            let whole = (0.0, f64::from(spans));
+            let bound = image
+                .speed_bound(whole.0, whole.1)
+                .unwrap_or_else(|e| panic!("{}: a bound, got {e:?}", what()));
+            let moved = sampled(&image, whole, 2_000, (true, false));
+            assert!(
+                moved.0 <= bound.0 * (1.0 + 1e-9) && moved.1 <= bound.1 * (1.0 + 1e-9),
+                "{}: the image moves at {moved:?}, past its bound {bound:?}",
+                what()
+            );
+            least = least.min(bound.0);
+            most = most.max(bound.0);
+        }
+        assert!(
+            most <= TURN_SPREAD * least,
+            "arc {trial}: its azimuth bound reads {least} at one turn and {most} at another; {}",
+            fuzz::replay()
+        );
+    }
 }

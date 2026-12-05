@@ -7,14 +7,16 @@
 //! Static witnesses, each built to one way the reading can go wrong; the
 //! search over drawn nets is `speed_net_search`.
 
-use core::f64::consts::TAU;
+use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, FRAC_PI_4, TAU};
 use std::sync::Arc;
 
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
 
 use super::projected::{FramedCarrier, ProjectedChart};
-use super::speed_rows::{dominates, projected, projected_charts, sampled};
+use super::speed_rows::{
+    conic_arc, dominates, projected, projected_charts, sampled, unit_sphere_and_cylinder,
+};
 use super::*;
 
 /// The image of `net` on `chart`, one piece.
@@ -223,66 +225,72 @@ fn a_net_through_the_axis_refuses() {
 }
 
 /// How far above its sampled azimuth speed a rational quarter's bound
-/// may read over the whole quarter. The mint cuts the quarter into two
-/// pieces, each an eighth of a turn whose box reaches `ρ = r/√2`, and the
-/// rational parameter moves fastest at its ends: measured `1.414`, `√2`.
-const QUARTER_SLACK: f64 = 1.6;
+/// may read over the whole quarter, however the quarter is turned about
+/// the axis. Measured `1.082` at every turn, `1/cos(π/8)`: the quarter
+/// is read in eighths of a turn, and an eighth's hull stands `cos(π/8)`
+/// of its radius off the axis.
+const QUARTER_SLACK: f64 = 1.2;
 
-/// **A rational quarter of a parallel is bounded across its piece
-/// break.** The one-span quarter circle of a unit sphere's parallel
-/// (controls `(r, 0, z)`, `(r, r, z)`, `(0, r, z)`, weights `1, 1/√2, 1`),
-/// on the equator and at latitude 45°, through the kernel's own door
-/// ([`chart_pcurve`]) at the run's ε. Its one knot span's three controls
-/// box the axis; the image's two pieces do not. Over the whole quarter
-/// and over its middle fifth the bound answers, dominates the sampled
-/// image, and over the quarter reads within [`QUARTER_SLACK`] of the
-/// azimuth's sampled speed.
+/// The turns a quarter is minted at: none, the ones whose box reads a
+/// lever of `sin τ` with no piece break (a bound `1/τ` times the speed on
+/// the box alone), ones inside the band where the mint cuts the quarter,
+/// a negative one, the diagonal, and some of no account.
+const QUARTER_TURNS: [f64; 15] = [
+    0.0, 0.3, 0.1, 1e-2, 1e-3, 1e-4, 1e-6, 1e-9, 1e-12, -1e-3, FRAC_PI_4, 1.2, 2.0, 3.7, 5.5,
+];
+
+/// **A rational quarter of a parallel is bounded near its speed at every
+/// turn about the axis.** The one-span quarter circle (weights
+/// `1, 1/√2, 1`) of a unit sphere's equator, of its parallel at latitude
+/// 45° and of a unit cylinder's rim, started at each of
+/// [`QUARTER_TURNS`], through the kernel's own door ([`chart_pcurve`]) at
+/// the run's ε. Its one knot span's three controls box the axis or come
+/// within `sin τ` of it; the curve stands its whole radius off. Over the
+/// whole quarter and over its middle fifth the bound answers and
+/// dominates the sampled image, and over the quarter the azimuth bound
+/// reads within [`QUARTER_SLACK`] of the azimuth's sampled speed.
 ///
-/// *Breaks if* the lever is read off the knot span's control window, or
-/// the image's piece breaks are not cut at (the bound refuses, and a
-/// sphere face bounded by such a circle reads as passing a pole).
+/// *Breaks if* a part is not halved where its box is wide, the lever is
+/// the box's alone, the halving reads the box's far corner, or the
+/// image's piece breaks are not cut at (each a mutant run against it).
 #[test]
-fn a_rational_quarter_of_a_parallel_is_bounded_across_its_piece_break() {
-    let tol = geom_core::Tol::witness();
-    let sphere = geom::Surface::Sphere {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        radius: geom::Radius::fixture(1.0, tol),
-    };
-    let band = geom_core::Band::linear(tol).unwrap();
-    for (what, z) in [
-        ("the equator", 0.0f64),
-        ("latitude 45°", core::f64::consts::FRAC_1_SQRT_2),
+fn a_rational_quarter_of_a_parallel_is_bounded_at_every_turn() {
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    let (sphere, cylinder) = unit_sphere_and_cylinder();
+    for (what, surface, z) in [
+        ("the equator", &sphere, 0.0f64),
+        ("latitude 45°", &sphere, FRAC_1_SQRT_2),
+        ("a cylinder's rim", &cylinder, 0.3),
     ] {
-        let r = (1.0 - z * z).sqrt();
-        let quarter = geom::NurbsCurve3::new(
-            KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
-            vec![
-                Point3::new(r, 0.0, z),
-                Point3::new(r, r, z),
-                Point3::new(0.0, r, z),
-            ],
-            vec![1.0, core::f64::consts::FRAC_1_SQRT_2, 1.0],
-        )
-        .unwrap();
-        let image = chart_pcurve(&geom::Curve3::Nurbs(Arc::new(quarter)), &sphere, band)
-            .unwrap_or_else(|e| panic!("{what}: the quarter has an image, got {e:?}"));
-        assert!(matches!(image, Pcurve::Projected(_)), "{what}: {image:?}");
-        for span in [(0.0, 1.0), (0.4, 0.6)] {
-            let bound = image
-                .speed_bound(span.0, span.1)
-                .unwrap_or_else(|e| panic!("{what} over {span:?}: a bound, got {e:?}"));
-            let moved = sampled(&image, span, 20_000, (true, false));
-            dominates(&format!("{what} over {span:?}"), moved, bound);
-            assert!(
-                bound.0 <= QUARTER_SLACK * moved.0,
-                "{what} over {span:?}: the azimuth bound {} against the sampled {}",
-                bound.0,
-                moved.0
-            );
+        let r = if matches!(surface, geom::Surface::Sphere { .. }) {
+            (1.0 - z * z).sqrt()
+        } else {
+            1.0
+        };
+        let circle = (
+            Vec3::new(0.0, 0.0, z),
+            Vec3::new(r, 0.0, 0.0),
+            Vec3::new(0.0, r, 0.0),
+        );
+        for turn in QUARTER_TURNS {
+            let quarter = conic_arc(circle, turn, FRAC_PI_2, 1);
+            let image = chart_pcurve(&geom::Curve3::Nurbs(Arc::new(quarter)), surface, band)
+                .unwrap_or_else(|e| panic!("{what} turned {turn}: an image, got {e:?}"));
+            assert!(matches!(image, Pcurve::Projected(_)), "{what}: {image:?}");
+            for span in [(0.0, 1.0), (0.4, 0.6)] {
+                let name = format!("{what} turned {turn} over {span:?}");
+                let bound = image
+                    .speed_bound(span.0, span.1)
+                    .unwrap_or_else(|e| panic!("{name}: a bound, got {e:?}"));
+                let moved = sampled(&image, span, 4_000, (true, false));
+                dominates(&name, moved, bound);
+                assert!(
+                    bound.0 <= QUARTER_SLACK * moved.0,
+                    "{name}: the azimuth bound {} against the sampled {}",
+                    bound.0,
+                    moved.0
+                );
+            }
         }
     }
 }
