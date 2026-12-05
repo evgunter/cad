@@ -1,0 +1,5 @@
+ENTERS_MATERIAL_ROWS rc=101 :: error[E0308]: mismatched types    --> crates/geom-brep/src/enters.rs:380:9 
+DIHEDRAL_WEDGE_ROWS rc=101 :: error[E0308]: mismatched types     --> crates/geom-brep/src/dihedral.rs:1090:9 
+TANGENT_SECOND_ORDER_ROWS rc=101 :: error[E0308]: mismatched types     --> crates/geom-brep/src/dihedral.rs:1297:5 
+TANGENT_TUBE_MARGIN_ROWS rc=101 :: error[E0308]: mismatched types     --> crates/geom-brep/src/dihedral.rs:1457:5 
+done

@@ -1,0 +1,11 @@
+baseline rc=0
+TOUCH_SHEETS_PART rc=101 errors=2 first=error[E0308]: mismatched types     --> crates/topo/src/boolean/reduce.rs:4736:8      | 4736 |     Ok(decided) 
+RIM_FACE_OPPOSED rc=101 errors=2 first=error[E0308]: mismatched types     --> crates/topo/src/boolean/join.rs:1243:19      | 1243 |         return Ok(opposed); 
+RIDER_WALL_BEND_ACROSS_ROWS rc=101 errors=2 first=error[E0610]: `bool` is a primitive type and therefore doesn't have fields     --> crates/topo/src/boolean/slit.rs:2469:87      | 2469 |                 match bend_side((floor_bend - wall_bend).map(Re
+RIDER_WALL_SIDE_ROWS rc=101 errors=2 first=error[E0610]: `bool` is a primitive type and therefore doesn't have fields     --> crates/topo/src/boolean/slit.rs:2437:10      | 2437 |         .sign 
+SINGULAR_TURN rc=101 errors=2 first=error[E0308]: mismatched types    --> crates/topo/src/pcurves/decision.rs:437:12     | 427 |       match geom_brep::decide_past_a_zero( 
+ENTERS_MATERIAL_ROWS rc=101 errors=2 first=error[E0308]: mismatched types    --> crates/geom-brep/src/enters.rs:360:11     | 360 |     acts: crate::EverySign, 
+DIHEDRAL_WEDGE_ROWS rc=101 errors=1 first=error[E0425]: cannot find type `ZeroAsPositive` in this scope    --> crates/geom-brep/src/dihedral.rs:532:42     | 532 | pub const DIHEDRAL_WEDGE_ROWS: ReachRows<ZeroAsPositive> = ReachRows { 
+TANGENT_SECOND_ORDER_ROWS rc=101 errors=1 first=error[E0425]: cannot find type `ZeroAsPositive` in this scope    --> crates/geom-brep/src/dihedral.rs:547:48     | 547 | pub const TANGENT_SECOND_ORDER_ROWS: ReachRows<ZeroAsPositive> = ReachRows { 
+TANGENT_TUBE_MARGIN_ROWS rc=101 errors=1 first=error[E0425]: cannot find type `ZeroAsPositive` in this scope     --> crates/geom-brep/src/dihedral.rs:1440:47      | 1440 | pub const TANGENT_TUBE_MARGIN_ROWS: ReachRows<ZeroAsPositive> = ReachRows {
+done

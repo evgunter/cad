@@ -1,0 +1,96 @@
+FAR eps=1e-12 brick turned=false 1e0: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=false 1e1: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=false 1e2: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=false 1e3: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=false 1e4: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=false 1e5: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=false 1e6: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=false 1e7: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=false 1e8: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=false 1e9: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=false 1e10: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=false 1e12: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=true 1e0: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=true 1e1: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=true 1e2: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=true 1e3: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=true 1e4: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=true 1e5: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=true 1e6: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=true 1e7: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=true 1e8: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=true 1e9: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=true 1e10: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 brick turned=true 1e12: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=false 1e0: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=false 1e1: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=false 1e2: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=false 1e3: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=false 1e4: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=false 1e5: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=false 1e6: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=false 1e7: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=false 1e8: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=false 1e9: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=false 1e10: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=false 1e12: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=true 1e0: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=true 1e1: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=true 1e2: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=true 1e3: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=true 1e4: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=true 1e5: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=true 1e6: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=true 1e7: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=true 1e8: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=true 1e9: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=true 1e10: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 thin long brick turned=true 1e12: 12/12 edges bounded; holds zero=96 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=false 1e0: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=false 1e1: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=false 1e2: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=false 1e3: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=false 1e4: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=false 1e5: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=false 1e6: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=false 1e7: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=false 1e8: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=false 1e9: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=false 1e10: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=false 1e12: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=true 1e0: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=true 1e1: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=true 1e2: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=true 1e3: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=true 1e4: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=true 1e5: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=true 1e6: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=true 1e7: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=true 1e8: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=true 1e9: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=true 1e10: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 filleted block turned=true 1e12: 24/24 edges bounded; holds zero=256 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=false 1e0: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=false 1e1: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=false 1e2: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=false 1e3: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=false 1e4: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=false 1e5: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=false 1e6: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=false 1e7: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=false 1e8: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=false 1e9: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=false 1e10: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=false 1e12: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=true 1e0: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=true 1e1: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=true 1e2: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=true 1e3: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=true 1e4: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=true 1e5: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=true 1e6: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=true 1e7: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=true 1e8: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=true 1e9: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=true 1e10: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0
+FAR eps=1e-12 dome turned=true 1e12: 6/6 edges bounded; holds zero=32 positive=0 negative=0 logged-undecided=0

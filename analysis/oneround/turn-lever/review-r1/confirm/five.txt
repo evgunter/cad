@@ -1,0 +1,6 @@
+tour rc=0      Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 50s
+wild rc=0      Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 44s
+benches rc=0      Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 45s
+ws rc=0      Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 14s
+wsprobe rc=0      Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 40s
+done

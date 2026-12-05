@@ -1,0 +1,25 @@
+seal rc=101 ::       1 error: could not compile `topo` (lib) due to 1 previous error;      1 error[E0277]: the trait bound `R1Seal: reach::sealed::Sealed` is not satisfied;
+lanes f64 rc=0 
+lanes geom_core::Interval rc=0 
+lanes geom_core::Sym<f64> rc=0 
+lanes geom_core::Sym<geom_core::Interval> rc=0 
+lanes geom_core::Dual<f64> rc=0 
+lanes geom_core::Dual<geom_core::Interval> rc=0 
+lanes geom_core::Sym<geom_core::Dual<geom_core::Interval>> rc=101 error[E0271]: type mismatch resolving `<Sym<Dual<Interval>> as Real>::Value == Sym<Dual<Interval>>`
+lanes geom_core::Dual<geom_core::Sym<geom_core::Interval>> rc=101 error[E0277]: the trait bound `Dual<Sym<geom_core::Interval>>: ScalarLanes` is not satisfied
+lanes geom_core::Dual<geom_core::Dual<f64>> rc=101 error[E0277]: the trait bound `Dual<Dual<f64>>: ScalarLanes` is not satisfied
+relax_graft_disjoint rc=101 ::       1 error: could not compile `topo` (lib) due to 1 previous error;      1 error[E0277]: the trait bound `T: ScalarLanes` is not satisfied;
+relax_graft_disjoint_all rc=101 ::       1 error: could not compile `topo` (lib) due to 1 previous error;      1 error[E0277]: the trait bound `T: ScalarLanes` is not satisfied;
+relax_insert_void rc=101 ::       1 error: could not compile `topo` (lib) due to 1 previous error;      1 error[E0277]: the trait bound `T: ScalarLanes` is not satisfied;
+relax_insert_voids rc=101 ::       1 error: could not compile `topo` (lib) due to 1 previous error;      1 error[E0277]: the trait bound `T: ScalarLanes` is not satisfied;
+relax_joinable_vertices rc=101 ::       1 error: could not compile `topo` (lib) due to 1 previous error;      1 error[E0277]: the trait bound `T: ScalarLanes` is not satisfied;
+relax_edge_wedge rc=101 ::       1 error: could not compile `topo` (lib) due to 1 previous error;      1 error[E0599]: the method `bounds` exists for struct `EdgeReach<'_, '_, '_, T>`, but its trait bounds were not satisfied;
+relax_edge_wedge_description rc=101 ::       1 error: could not compile `topo` (lib) due to 1 previous error;      1 error[E0277]: the trait bound `T: ScalarLanes` is not satisfied;
+relax_face_azimuth_window_traces rc=0 :: 
+relax_run_battery rc=101 ::       1 error: could not compile `sweep` (lib) due to 1 previous error;      1 error[E0277]: the trait bound `T: ScalarLanes` is not satisfied;
+relax_run_battery_for rc=101 ::       1 error: could not compile `sweep` (lib) due to 2 previous errors;      2 error[E0277]: the trait bound `T: ScalarLanes` is not satisfied;
+collapse rc=101 ::       1 error: could not compile `topo` (lib) due to 1 previous error;      1 error[E0308]: mismatched types;
+collapse topo lib tests rc=101 
+uncharged eps=1e-9 rc=100     thread 'wedge_reach::tests::a_far_bricks_plane_covers_hold_their_vertices' (4706) panicked at crates/topo/src/wedge_reach.rs:1108:17:;     Summary [   0.390s] 1 test run: 0 passed, 1 failed, 3834 skipped;    thread 'wedge_reach::tests::a_far_bricks_plane_covers_hold_their_vertices' (4706) panick
+uncharged eps=1e-12 rc=100     thread 'wedge_reach::tests::a_far_bricks_plane_covers_hold_their_vertices' (4752) panicked at crates/topo/src/wedge_reach.rs:1108:17:;     Summary [   0.507s] 1 test run: 0 passed, 1 failed, 3834 skipped;    thread 'wedge_reach::tests::a_far_bricks_plane_covers_hold_their_vertices' (4752) panick
+done
