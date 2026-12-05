@@ -2248,3 +2248,32 @@ mod standing_tests {
         );
     }
 }
+
+/// MEASURE PROBE (not for main): logs each boolean gate refusal's standing.
+#[allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::restriction, missing_docs)]
+pub(crate) fn gate_probe(findings: NotFinished) -> NotFinished {
+    if let Ok(path) = std::env::var("GATE_STANDING_LOG") {
+        use std::io::Write;
+        let names: Vec<String> = findings
+            .as_slice()
+            .iter()
+            .map(|f| {
+                let d = format!("{f:?}");
+                let head: String = d.chars().take_while(|c| c.is_alphanumeric()).collect();
+                match f {
+                    ValidationError::TiedVertexUnread { cause, .. } => format!("{head}({})", format!("{cause:?}").chars().take_while(|c| c.is_alphanumeric()).collect::<String>()),
+                    _ => head,
+                }
+            })
+            .collect();
+        let thread = std::thread::current().name().unwrap_or("?").to_owned();
+        let standing = match findings.refusal() {
+            Ok(r) => format!("{r:?}").chars().take_while(|c| c.is_alphanumeric()).collect::<String>(),
+            Err(_) => "Aborts".to_owned(),
+        };
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = writeln!(f, "{thread}\t{standing}\t{}", names.join(","));
+        }
+    }
+    findings
+}
