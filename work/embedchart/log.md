@@ -658,3 +658,5 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   - Two reviewers dispatched.
 
 - 2026-12-05 09:19Z — extent-meet-disjoint: PR 8306 reported (head 0cce83650, gate green): `Meet::Loud` → `Meet::Enclosed`; a disjoint pair keeps the mover's own end (the unmet hull). One Opus reviewer dispatched (`briefs/review-extent-meet-disjoint.md`, single tier, fast: main red).
+
+- 2026-12-05 10:03Z — extent-meet-disjoint: review A APPROVE (all five claims hold; M1, M2 and its own M3 red; the coaxial rows pass locally, and hosted CI had selected none of them). PR 8306 merged at `e4057bb32`; main-red row closed. MINOR-1 (a disjoint pair of any width is silent) filed as `a-disjoint-end-pair-of-any-width-meets-silently-in-the-extent` (P3).
