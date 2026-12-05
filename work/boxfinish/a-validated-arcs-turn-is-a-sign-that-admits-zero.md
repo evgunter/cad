@@ -39,3 +39,33 @@ admits what its one constructor excludes):
   instead makes the line unwritable.
 - `SegmentKind::Arc.turn` beside `arc.sweep`'s sign: the two say one
   thing twice, and this row's two-valued turn is where they become one.
+
+## Ruled (2026-12-05): the arc keeps `Arc2` and the turn; the turn is the one reading of the sign
+
+The implementer measured that the only way to hold the sign in ONE
+field is to store `|Δθ|` beside the turn and derive the signed sweep
+(a turn is a decision and cannot be read back off a sweep at a generic
+scalar). The orchestrator ruled against that shape, on the design
+PR 7686 weighed for the radius (the literal its construction decided is
+what is stored; a magnitude re-signed on the way out is the detour that
+cost the symbolic tier its forms, here `−(−sweep)` for every clockwise
+arc), and because it takes the validated arc out of the one arc value
+`profile` and `geom-brep` share.
+
+What "become one" means instead: the sweep is the datum and the turn is
+the decision about its sign, taken once at classification. They are not
+one thing said twice provided that
+
+- **no reader takes a sign off the number**: every reader of a validated
+  arc's sense reads the turn (`editor-core`'s `mate::reach` and any
+  `abs`, `signum` or comparison with zero on a validated sweep move to
+  it);
+- **the pair cannot be written out of step**: who can construct
+  `(arc, turn)` is the classifier, behind a private field or
+  constructor, pinned;
+- a debug check at the one construction site that the turn is the
+  decided sign of the sweep (`[failure.taxonomy]` row 5), and no
+  run-time check elsewhere.
+
+The span-and-turn shape was built before this ruling reached the lane
+and reverted on the branch; the review is of the reverted head.
