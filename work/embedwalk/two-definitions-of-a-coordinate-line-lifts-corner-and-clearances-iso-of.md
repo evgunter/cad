@@ -2,7 +2,9 @@
 id: two-definitions-of-a-coordinate-line-lifts-corner-and-clearances-iso-of
 kind: issue
 title: Lift's corner reads a coordinate line only off an iso image, clearance::iso_of also off a harmonic with a constant channel: two definitions of one fact
-status: open
+status: closed
+closed: 2026-12-05
+pr: 8328
 opened: 2026-12-05
 priority: P3
 cost: M
@@ -71,3 +73,21 @@ parameter, `1.5e-14` short of the row's enclosure: the lift's corner
 (the held values' meet) and `extent_of`'s (the two ends' overlap) are
 then not even comparable. `extent_of` now leaves such a joint unmet. A
 reading of the corner through the lift's own meet would close both.
+
+## Closed (EMBEDCHART, 2026-12-05)
+
+`embedchart/clip-end-k`: one definition, `geom_brep::Pcurve::coordinate_line`,
+an iso image's stored line or a harmonic one of whose channels is
+constant by structure while the other moves linearly. `LiftedRow::held_line`
+(so `Lift::corner`, `runs`, `stored_corners`, `joint_point`,
+`exit_point`) and `clearance::iso_of` both read it; `Pcurve::held_line`
+stays the iso variants' stored line, which it filters. `iso_of` no longer
+admits a constant channel beside a sinusoidal one, which no mint makes.
+The callers, traced: `quad_lane`, `spline_trim` and `boolean::spline_known`
+read lifts of spline charts, which hold no harmonic image, so nothing
+moves for them; `chart_region`'s harmonic arm reads its own exact
+straight form, not the joint; `replace_face`'s row is an `IsoLine` and
+its neighbours on a spline chart are iso images too. The new reader is
+`clearance::boundary_of`'s image ends, which read the lift's joint
+points. `extent_of`'s overlap meet stays its own: its mover is in
+general no coordinate line.

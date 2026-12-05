@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-04
 priority: P1
 cost: M
-blocked_on: [a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys]
+blocked_on: [a-definite-sign-over-a-face-is-levered-past-its-displacement-arm]
 ---
 
 

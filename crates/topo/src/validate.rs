@@ -400,7 +400,7 @@ use geom::Surface;
 
 use crate::SurfaceSlot;
 use geom_brep::recourse::{Reading, Refused, RefusedArm, RefusedSide, SizedDecision, SizedPass};
-use geom_brep::{CertCheck, CertifyError};
+use geom_brep::{CertCheck, CertifyError, SideLength};
 use geom_core::one_line::on_one_line;
 use geom_core::tolerance::SESSION_BOX_EXTENT;
 use geom_core::{Band, BandError, Decide, Indeterminate, Margin, NOT_YET_ENDING, Real, Sign, Tol};
@@ -520,73 +520,20 @@ pub(crate) fn decide_reported<T: Decide>(
     geom_core::k_stats::decide_reported(name, margin, band)
 }
 
-/// **One reading taken at both bounds of its lever**: `lower` and
-/// `upper` are the reading levered at the bound from below and from
-/// above ([`geom_brep::LeverBounds`]), each decided under `name`. A
-/// verdict both give is the reading's; where they differ no verdict
-/// answers for the lever between them, and the reading is their
-/// straddle of the band under `straddle`, the site's own row
-/// ([`geom_core::k_stats::straddle`]), refused as an in-band reading is.
+/// `x`, a dimensionless reading, levered at `lever`: decided through the
+/// both-bounds door ([`geom_brep::decide_at_lever`]), once where the
+/// lever is exact, else at both its bounds.
 ///
 /// # Errors
 ///
-/// Either reading's escalation, or the straddle.
-pub(crate) fn decide_agreed<T: Decide>(
-    (name, straddle): (&'static str, &'static str),
-    lower: Margin<T>,
-    upper: Margin<T>,
-    band: Band,
-) -> Result<Sign, Indeterminate> {
-    let a = decide_reported(name, lower, band)?;
-    let b = decide_reported(name, upper, band)?;
-    if a.sign == b.sign {
-        return Ok(a.sign);
-    }
-    let (lower, upper) = if a.sign < b.sign { (a, b) } else { (b, a) };
-    Err(geom_core::k_stats::straddle(straddle, lower, upper, band))
-}
-
-/// `x`, a dimensionless reading, levered at `lever`: decided once where
-/// the lever is exact, else at both its bounds ([`decide_at_lever`]).
-///
-/// # Errors
-///
-/// As [`decide_agreed`].
+/// As [`geom_brep::decide_at_lever`].
 pub(crate) fn decide_levered<T: Decide>(
     names: (&'static str, &'static str),
     x: T,
     lever: geom_brep::LeverBounds<T>,
     band: Band,
 ) -> Result<Sign, Indeterminate> {
-    decide_at_lever(names, lever, |arm| Margin::levered(x, arm), band)
-}
-
-/// The reading `margin` gives at a length `lever` sets: decided once
-/// under `names.0` where the lever is exact, else at both its bounds
-/// ([`decide_agreed`]). `margin` is any function of the length, so it is
-/// never read from one end alone. Whether one end can answer is a
-/// question of the reading's shape, as `geom_brep`'s `reach` module
-/// states it: a coefficient fixed before the lever enters, times the
-/// lever or half its square, keeps its sign at every length, so a
-/// definite sign at one end is one at the other.
-/// [`geom_brep::decide_at_reach`] takes only readings of that shape and
-/// serves such a sign from the bound from below.
-///
-/// # Errors
-///
-/// As [`decide_agreed`].
-pub(crate) fn decide_at_lever<T: Decide>(
-    names: (&'static str, &'static str),
-    lever: geom_brep::LeverBounds<T>,
-    margin: impl Fn(geom_core::Lever<T>) -> Margin<T>,
-    band: Band,
-) -> Result<Sign, Indeterminate> {
-    match lever {
-        geom_brep::LeverBounds::Exact(arm) => decide(names.0, margin(arm), band),
-        geom_brep::LeverBounds::Between { below, above } => {
-            decide_agreed(names, margin(below), margin(above), band)
-        }
-    }
+    geom_brep::decide_at_lever(names, lever, |arm| Margin::levered(x, arm), band).map(|d| d.sign)
 }
 
 /// [`decide`] gated on a nonzero margin, for a side read off a sign
@@ -9238,89 +9185,10 @@ fn pinch_corner_errors<T: Decide>(
 }
 
 /// One corner side: the half-edge leaving the point, its edge, and
-/// its departure there.
-pub(crate) type CornerSide<T> = (HalfEdgeKey, EdgeKey, Option<Departure<T>>);
+/// how it leaves there.
+pub(crate) type CornerSide<T> = (HalfEdgeKey, EdgeKey, Option<Leaving<T>>);
 
-/// **A departure scaled to its edge's lever**, so a cross product over
-/// its length is a length ([`wedge_holds_named`]): exact where the
-/// lever is (a line's chord, a circle arc's reach), else the one
-/// direction at both bounds of the lever
-/// ([`geom_brep::edge_reach_bounds`]), each sign it levers then read at
-/// both and acted on only where they agree.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Departure<T: Real> {
-    /// Scaled to the lever itself.
-    Exact(geom_core::Vec3<T>),
-    /// Scaled to the lever's bound from below, and from above.
-    Between(geom_core::Vec3<T>, geom_core::Vec3<T>),
-}
-
-impl<T: Real> Departure<T> {
-    /// The unit direction `dir` scaled to `lever`.
-    pub(crate) fn along(dir: geom_core::Vec3<T>, lever: geom_brep::LeverBounds<T>) -> Self {
-        match lever {
-            geom_brep::LeverBounds::Exact(arm) => Self::Exact(dir * arm.length()),
-            geom_brep::LeverBounds::Between { below, above } => {
-                Self::Between(dir * below.length(), dir * above.length())
-            }
-        }
-    }
-
-    /// Scaled to the lever's bound from below.
-    pub(crate) fn below(self) -> geom_core::Vec3<T> {
-        match self {
-            Self::Exact(v) | Self::Between(v, _) => v,
-        }
-    }
-
-    /// Scaled to the lever's bound from above (the lever where exact).
-    pub(crate) fn above(self) -> geom_core::Vec3<T> {
-        match self {
-            Self::Exact(v) | Self::Between(_, v) => v,
-        }
-    }
-
-    /// `f` of each scaling.
-    #[must_use]
-    pub(crate) fn map(self, f: impl Fn(geom_core::Vec3<T>) -> geom_core::Vec3<T>) -> Self {
-        match self {
-            Self::Exact(v) => Self::Exact(f(v)),
-            Self::Between(lo, hi) => Self::Between(f(lo), f(hi)),
-        }
-    }
-
-    /// `f` of the two departures' scalings, below with below and above
-    /// with above: exact where both are.
-    #[must_use]
-    pub(crate) fn zip(
-        self,
-        other: Self,
-        f: impl Fn(geom_core::Vec3<T>, geom_core::Vec3<T>) -> geom_core::Vec3<T>,
-    ) -> Self {
-        match (self, other) {
-            (Self::Exact(a), Self::Exact(b)) => Self::Exact(f(a, b)),
-            _ => Self::Between(
-                f(self.below(), other.below()),
-                f(self.above(), other.above()),
-            ),
-        }
-    }
-}
-
-/// A departure scaled to an exact lever.
-impl<T: Real> From<geom_core::Vec3<T>> for Departure<T> {
-    fn from(v: geom_core::Vec3<T>) -> Self {
-        Self::Exact(v)
-    }
-}
-
-impl<T: Real> core::ops::Neg for Departure<T> {
-    type Output = Self;
-
-    fn neg(self) -> Self {
-        self.map(|v| -v)
-    }
-}
+pub(crate) use crate::star::corner::Leaving;
 
 /// One corner of a loop at a point: its vertex, and its leaving and
 /// arriving sides as departures from the point.
@@ -9432,7 +9300,10 @@ fn pinch_corners_at<T: Decide>(
         if [tied.turn, tied.after, tied.before].contains(&RayPair::Refused) {
             continue;
         }
-        if wedge_holds_tied(&PINCH_CORNER, nrm, a, b, d, tied, band).map_err(escalated)? {
+        let side = |l: &Leaving<T>| WedgeSide::of(l);
+        if wedge_holds_tied(&PINCH_CORNER, nrm, side(&a), side(&b), side(&d), tied, band)
+            .map_err(escalated)?
+        {
             return Err(ValidationError::PinchCornerCrossed {
                 face: face_key,
                 vertex,
@@ -9528,37 +9399,133 @@ pub(crate) fn mate<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<HalfEdgeK
     })
 }
 
-/// `he`'s edge and its departure from `he`'s start, scaled to the
-/// edge's extent so a cross product over its length is a lever: a line
-/// by its chord, a conic or spiric arc by its walk tangent there at the
-/// arc's reach from that start, its edge cover's far distance from
-/// above (`boolean::crate::cover::edge_reach_bounds`). The
-/// wedge acts on every sign, so its lever is the region's own measure
-/// from where it is read; where that is known only from both sides (an
-/// ellipse or spiric arc, whose bound from above can pass it many times
-/// over near a spiric's pinch) the departure carries both
-/// ([`Departure`]) and the wedge acts only on a sign both read.
-/// `None` for the departure of a NURBS edge, the residue.
+/// `he`'s edge and how it leaves `he`'s start, as its departure record
+/// says ([`crate::star::Departure::of`]): a line by its chord, a conic or
+/// spiric arc by its walk tangent there, each with its reach from that
+/// start and its bend. `None` for the departure of a NURBS edge, the
+/// residue.
 pub(crate) fn side<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<CornerSide<T>> {
     let h = body.half_edges.get(he)?;
     let curve = certified_carrier(body, h.edge)?;
-    let plus = body.edges.get(h.edge)?.he_plus == he;
-    let (p0, p1) = (
-        vertex_point(body, h.start)?,
-        vertex_point(body, body.half_edge_end(he)?)?,
-    );
+    vertex_point(body, h.start)?;
+    vertex_point(body, body.half_edge_end(he)?)?;
     let departure = match curve.carrier() {
-        geom::Curve3::Line(_) => Some(Departure::Exact(p1 - p0)),
-        geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) | geom::Curve3::Spiric { .. } => {
-            let lever = crate::cover::edge_reach_bounds(body, body.edge(h.edge)?, p0)?;
-            Some(Departure::along(
-                curve.walk_tangents(plus).0.normalize(),
-                lever,
-            ))
-        }
+        geom::Curve3::Line(_)
+        | geom::Curve3::Circle(..)
+        | geom::Curve3::Ellipse(..)
+        | geom::Curve3::Spiric { .. } => crate::star::Departure::of(body, h.start, he)
+            .ok()
+            .map(|d| Leaving::of_departure(&d)),
         geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => None,
     };
     Some((he, h.edge, departure))
+}
+
+/// **One side of a wedge reading** ([`wedge_holds_named`]): a unit
+/// direction out of the wedge's point and the length a sign against it
+/// is levered at, with where its ray leaves ([`geom_brep::SideLength`]):
+/// every sign between two sides carries the gap between their rays'
+/// origins, none where the two leave one point.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct WedgeSide<T: Real> {
+    dir: UnitVec3<T>,
+    length: WedgeLength<T>,
+}
+
+/// The length a [`WedgeSide`] is levered at.
+#[derive(Clone, Copy, Debug)]
+enum WedgeLength<T: Real> {
+    /// One side's length: an edge's reach, unplaced or placed at the
+    /// wedge's point, or a length alone.
+    Reach(SideLength<T>),
+    /// The middle of a corner between sides reaching `a` and `b`, its
+    /// bounds' unit difference `chord` long: `chord·ab/(a + b)`, the
+    /// length of the chord between the two bounds' points scaled to the
+    /// harmonic mean of their reaches. It leaves where `a` does.
+    Middle {
+        a: SideLength<T>,
+        b: SideLength<T>,
+        chord: T,
+    },
+}
+
+impl<T: Real> WedgeSide<T> {
+    /// How an edge leaves the wedge's point, levered at its own reach.
+    pub(crate) fn of(leaving: &Leaving<T>) -> Self {
+        Self::along_side(leaving.dir(), leaving.reach().into())
+    }
+
+    /// The unit direction `dir` levered at `length`, its ray out of the
+    /// wedge's point, for a row.
+    #[cfg(test)]
+    pub(crate) fn along(dir: UnitVec3<T>, length: geom_brep::LeverBounds<T>) -> Self {
+        Self::along_side(dir, SideLength::of_bounds(length))
+    }
+
+    /// The unit direction `dir` levered at `side`.
+    pub(crate) fn along_side(dir: UnitVec3<T>, side: SideLength<T>) -> Self {
+        Self {
+            dir,
+            length: WedgeLength::Reach(side),
+        }
+    }
+
+    /// The unit direction `dir` of a ray out of another point, levered at
+    /// its edge's reach placed at the wedge's point
+    /// ([`geom_brep::EdgeReach::placed_at`]).
+    pub(crate) fn placed(dir: UnitVec3<T>, reach: geom_brep::PlacedReach<T>) -> Self {
+        Self::along_side(dir, reach.into())
+    }
+
+    /// The side's length, where it is one side's.
+    pub(crate) fn reach(self) -> Option<SideLength<T>> {
+        match self.length {
+            WedgeLength::Reach(l) => Some(l),
+            WedgeLength::Middle { .. } => None,
+        }
+    }
+
+    /// The length whose ray origin this side's signs are read against.
+    fn origin(self) -> SideLength<T> {
+        match self.length {
+            WedgeLength::Reach(l) | WedgeLength::Middle { a: l, .. } => l,
+        }
+    }
+}
+
+impl<T: Decide> WedgeSide<T> {
+    /// **A direction strictly inside the corner swept counterclockwise
+    /// about `axis` from `from` to `to`**, wherever the corner turns under
+    /// a whole turn: `axis × (from̂ − tô)`, levered at the chord between
+    /// the bounds' unit points scaled to their reaches' harmonic mean.
+    pub(crate) fn middle(from: Self, to: Self, axis: geom_core::Vec3<T>) -> Option<Self> {
+        let (WedgeLength::Reach(a), WedgeLength::Reach(b)) = (from.length, to.length) else {
+            return None;
+        };
+        let (dir, chord) = UnitVec3::chord(axis.cross(from.dir.get() - to.dir.get()));
+        Some(Self {
+            dir,
+            length: WedgeLength::Middle { a, b, chord },
+        })
+    }
+
+    /// `x`, a reading between `other` and this side, levered at this
+    /// side's length through the both-bounds door, the gap between the two
+    /// sides' rays carried ([`geom_brep::SideLength`]).
+    fn decide(
+        self,
+        other: Self,
+        names: (&'static str, &'static str),
+        x: T,
+        band: Band,
+    ) -> Result<Sign, Indeterminate> {
+        match self.length {
+            WedgeLength::Reach(l) => l.decide_levered(other.origin(), names, x, band),
+            WedgeLength::Middle { a, b, chord } => {
+                SideLength::decide_middle((a, b), chord, other.origin(), names, x, band)
+            }
+        }
+    }
 }
 
 /// [`wedge_holds_named`] under tier 3's pinch-corner names, for the
@@ -9566,9 +9533,9 @@ pub(crate) fn side<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<CornerS
 #[cfg(test)]
 fn wedge_holds<T: Decide>(
     n: geom_core::Vec3<T>,
-    a: impl Into<Departure<T>>,
-    b: impl Into<Departure<T>>,
-    d: impl Into<Departure<T>>,
+    a: WedgeSide<T>,
+    b: WedgeSide<T>,
+    d: WedgeSide<T>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
     wedge_holds_named(&PINCH_CORNER, n, a, b, d, band)
@@ -9577,14 +9544,22 @@ fn wedge_holds<T: Decide>(
 /// Tier 3's pinch-corner names ([`wedge_holds_named`]).
 const PINCH_CORNER: WedgeNames = crate::rows::PINCH_CORNER;
 
-/// Whether `d` lies strictly inside the wedge swept counterclockwise
-/// about `n` from `a` to `b`, all three departures from one point. Each
-/// sign is a lever: `n · (x × y) / |x|`, how far `y`'s tip stands off
-/// `x`'s line, so it is levered at `y`'s length; where `y` is known only
-/// between two scalings ([`Departure::Between`]) the sign is read at
-/// both and taken only where they agree, their straddle refusing as an
-/// in-band sign does. A side along either bound is not inside. Under
-/// the caller's predicate names.
+/// **Whether `d` lies strictly inside the wedge swept counterclockwise
+/// about `n` from `a` to `b`, read at first order**, under the caller's
+/// predicate names. Each sign is how far one side's point at its length
+/// stands off another's line: `n · (x̂ × ŷ)`, levered at `y`'s length
+/// ([`WedgeSide`]), read through the both-bounds door, so where that
+/// length is known only from both sides a sign is acted on only where
+/// both read it, their straddle refusing as an in-band sign does. A side
+/// along either bound is not inside, and a wedge whose bounds leave along
+/// one tangent is a cusp, not read: nothing past first order is read. A
+/// side the turn does not need refuses nothing.
+///
+/// It is not the cut's corner reading
+/// ([`crate::star::corner::corner_holds`]), which levers a pair at the
+/// lesser of its reaches and reads a side along a bound one order down:
+/// which of the two answers a corner's question is open
+/// (`work/oneround/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
 ///
 /// # Errors
 ///
@@ -9593,9 +9568,9 @@ const PINCH_CORNER: WedgeNames = crate::rows::PINCH_CORNER;
 pub(crate) fn wedge_holds_named<T: Decide>(
     names: &WedgeNames,
     n: geom_core::Vec3<T>,
-    a: impl Into<Departure<T>>,
-    b: impl Into<Departure<T>>,
-    d: impl Into<Departure<T>>,
+    a: WedgeSide<T>,
+    b: WedgeSide<T>,
+    d: WedgeSide<T>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
     wedge_holds_tied(names, n, a, b, d, TiedPairs::UNREAD, band)
@@ -9653,9 +9628,9 @@ pub(crate) enum RayPair {
 pub(crate) fn wedge_holds_tied<T: Decide>(
     names: &WedgeNames,
     n: geom_core::Vec3<T>,
-    a: impl Into<Departure<T>>,
-    b: impl Into<Departure<T>>,
-    d: impl Into<Departure<T>>,
+    a: WedgeSide<T>,
+    b: WedgeSide<T>,
+    d: WedgeSide<T>,
     TiedPairs {
         turn,
         after,
@@ -9663,27 +9638,14 @@ pub(crate) fn wedge_holds_tied<T: Decide>(
     }: TiedPairs,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    let (a, b, d) = (a.into(), b.into(), d.into());
-    // `f(x, y)` is levered at `y`'s length: read once where it is exact,
-    // else at both its scalings.
-    let read_as =
-        |name,
-         x: Departure<T>,
-         y: Departure<T>,
-         f: &dyn Fn(geom_core::Vec3<T>, geom_core::Vec3<T>) -> T| match y {
-            Departure::Exact(y) => decide(name, Margin::of(f(x.above(), y)), band),
-            Departure::Between(lo, hi) => decide_agreed(
-                (name, names.straddle()),
-                Margin::of(f(x.below(), lo)),
-                Margin::of(f(x.above(), hi)),
-                band,
-            ),
-        };
-    let off = |x: geom_core::Vec3<T>, y: geom_core::Vec3<T>| n.dot(x.cross(y)) / x.norm();
+    let off = |x: WedgeSide<T>| move |y: WedgeSide<T>| n.dot(x.dir.get().cross(y.dir.get()));
+    let read = |name, x: WedgeSide<T>, y: WedgeSide<T>| {
+        y.decide(x, (name, names.straddle()), off(x)(y), band)
+    };
     let left_as = |name, x, y, tied: RayPair| match tied {
         RayPair::Ordered(sign) => Ok(sign == Sign::Positive),
         RayPair::Unread | RayPair::TwoRays | RayPair::Refused => {
-            read_as(name, x, y, &off).map(|s| s == Sign::Positive)
+            read(name, x, y).map(|s| s == Sign::Positive)
         }
     };
     let (after_a, before_b) = (
@@ -9700,7 +9662,7 @@ pub(crate) fn wedge_holds_tied<T: Decide>(
     }
     let turned = match turn {
         RayPair::Ordered(sign) => sign,
-        RayPair::Unread | RayPair::TwoRays | RayPair::Refused => read_as(names.turn(), a, b, &off)?,
+        RayPair::Unread | RayPair::TwoRays | RayPair::Refused => read(names.turn(), a, b)?,
     };
     match turned {
         // Under a half turn: inside both bounds.
@@ -9715,7 +9677,12 @@ pub(crate) fn wedge_holds_tied<T: Decide>(
             (Ok(false), Ok(false)) => Ok(false),
             (Err(e), _) | (_, Err(e)) => Err(e),
         },
-        Sign::Zero => match read_as(names.straight(), a, b, &|x, y| x.dot(y) / x.norm())? {
+        Sign::Zero => match b.decide(
+            a,
+            (names.straight(), names.straddle()),
+            a.dir.get().dot(b.dir.get()),
+            band,
+        )? {
             Sign::Negative => after_a,
             Sign::Zero | Sign::Positive => Ok(false),
         },
@@ -15540,6 +15507,14 @@ mod tests {
         geom_core::Vec3::new(t.cos(), t.sin(), 0.0)
     }
 
+    /// A straight side along `v`, levered at `|v|`.
+    fn lv(v: geom_core::Vec3<f64>) -> WedgeSide<f64> {
+        WedgeSide::along(
+            UnitVec3::squared(v),
+            geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(v.norm())),
+        )
+    }
+
     /// `wedge_holds` over convex, reflex, straight and cusp wedges,
     /// at bounds and off them, and mirrored through `-n`.
     #[test]
@@ -15561,9 +15536,23 @@ mod tests {
             (0., 0., 90., false), (0., 0., 270., false),
         ];
         for (a, b, d, want) in rows {
-            let got = wedge_holds(n, dir(a) * 2.0, dir(b) * 3.0, dir(d) * 0.5, band).unwrap();
+            let got = wedge_holds(
+                n,
+                lv(dir(a) * 2.0),
+                lv(dir(b) * 3.0),
+                lv(dir(d) * 0.5),
+                band,
+            )
+            .unwrap();
             assert_eq!(got, want, "a={a} b={b} d={d}");
-            let got = wedge_holds(-n, dir(b) * 2.0, dir(a) * 3.0, dir(d) * 0.5, band).unwrap();
+            let got = wedge_holds(
+                -n,
+                lv(dir(b) * 2.0),
+                lv(dir(a) * 3.0),
+                lv(dir(d) * 0.5),
+                band,
+            )
+            .unwrap();
             assert_eq!(got, want, "mirrored a={a} b={b} d={d}");
         }
     }
@@ -15589,9 +15578,9 @@ mod tests {
             wedge_holds_tied(
                 &PINCH_CORNER,
                 n,
-                a,
-                b,
-                d,
+                lv(a),
+                lv(b),
+                lv(d),
                 TiedPairs {
                     turn: RayPair::Ordered(turn),
                     after: RayPair::TwoRays,
@@ -15663,21 +15652,202 @@ mod tests {
     fn wedge_holds_escalates_in_band_only() {
         let band = Band::new(1e-6, 1e-3).unwrap();
         let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
-        let at = |lever: f64| geom_core::Vec3::new((1.0 - lever * lever).sqrt(), lever, 0.0);
-        let (a, b) = (dir(0.0), dir(90.0));
+        let at = |lever: f64| {
+            lv(geom_core::Vec3::new(
+                (1.0 - lever * lever).sqrt(),
+                lever,
+                0.0,
+            ))
+        };
+        let (a, b) = (lv(dir(0.0)), lv(dir(90.0)));
         // after_a in band, before_b positive: undecidable.
         assert!(wedge_holds(n, a, b, at(1e-4), band).is_err());
         // decided inside / on the bound.
         assert_eq!(wedge_holds(n, a, b, at(1e-2), band), Ok(true));
         assert_eq!(wedge_holds(n, a, b, at(1e-8), band), Ok(false));
         // after_a in band but before_b certifies outside: decided.
-        let back = geom_core::Vec3::new(-1.0, 1e-4, 0.0);
+        let back = lv(geom_core::Vec3::new(-1.0, 1e-4, 0.0));
         assert_eq!(wedge_holds(n, a, b, back, band), Ok(false));
         // the turn itself in band: escalates even for a side at 270.
-        assert!(wedge_holds(n, a, at(1e-4), dir(270.0), band).is_err());
+        assert!(wedge_holds(n, a, at(1e-4), lv(dir(270.0)), band).is_err());
         // a certified straight wedge reads the leaving bound alone.
-        assert_eq!(wedge_holds(n, a, dir(180.0), dir(90.0), band), Ok(true));
-        assert_eq!(wedge_holds(n, a, dir(180.0), dir(270.0), band), Ok(false));
+        assert_eq!(
+            wedge_holds(n, a, lv(dir(180.0)), lv(dir(90.0)), band),
+            Ok(true)
+        );
+        assert_eq!(
+            wedge_holds(n, a, lv(dir(180.0)), lv(dir(270.0)), band),
+            Ok(false)
+        );
+    }
+
+    /// **A side is levered at its own reach.** A direction leaving
+    /// `t = 5e-9` off a bound that reaches 0.1 stands `5e-8` off that
+    /// bound's line at its own reach, 10: inside the corner, as the merge
+    /// base read it (the cut's corner reading, levered at the lesser of
+    /// the two reaches, would read it along the bound).
+    #[test]
+    fn a_side_is_levered_at_its_own_reach() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
+        let t = 5e-9_f64;
+        let (a, b) = (lv(dir(0.0) * 0.1), lv(dir(90.0)));
+        let d = lv(geom_core::Vec3::new(t.cos(), t.sin(), 0.0) * 10.0);
+        assert_eq!(wedge_holds(n, a, b, d, band), Ok(true));
+    }
+
+    /// A side along `v`, its reach `|v|`, its ray out of `mint` and read
+    /// at the origin.
+    fn placed_side(v: geom_core::Vec3<f64>, mint: Point3<f64>) -> WedgeSide<f64> {
+        WedgeSide::placed(
+            UnitVec3::squared(v),
+            geom_brep::EdgeReach::fixture_at(
+                geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(v.norm())),
+                mint,
+            )
+            .placed_at(Point3::origin()),
+        )
+    }
+
+    /// **A side placed from another point carries the gap between its ray
+    /// and the other side's into the sign**, the sum where the two leave
+    /// either side of the point, none where they leave one point. A corner
+    /// of `+x` and `+y` reaching 1 at the origin; a side `1.25e-8` above
+    /// `+x` at reach 1, past a band escalating at `1e-8`:
+    ///
+    /// - out of the origin itself: inside;
+    /// - its ray out of `(0, 5e-9)`: the gap `5e-9` leaves it in band;
+    /// - both it and `+x` placed, out of `(0, ±2e-9)`: the gap between the
+    ///   two rays, `4e-9`, leaves it in band (the greater of the two alone,
+    ///   `2e-9`, would not);
+    /// - both out of `(0, 2e-9)`: one shift moves both, no gap: inside.
+    #[test]
+    fn a_placed_side_carries_the_gap_between_its_ray_and_the_others() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
+        let s = 1.25e-8_f64;
+        let tilted = geom_core::Vec3::new((1.0 - s * s).sqrt(), s, 0.0);
+        let (x, y) = (dir(0.0), dir(90.0));
+        let at = |h: f64| Point3::new(0.0, h, 0.0);
+        assert_eq!(wedge_holds(n, lv(x), lv(y), lv(tilted), band), Ok(true));
+        assert!(wedge_holds(n, lv(x), lv(y), placed_side(tilted, at(5e-9)), band).is_err());
+        assert!(
+            wedge_holds(
+                n,
+                placed_side(x, at(2e-9)),
+                lv(y),
+                placed_side(tilted, at(-2e-9)),
+                band
+            )
+            .is_err()
+        );
+        assert_eq!(
+            wedge_holds(
+                n,
+                placed_side(x, at(2e-9)),
+                lv(y),
+                placed_side(tilted, at(2e-9)),
+                band
+            ),
+            Ok(true)
+        );
+    }
+
+    /// **A straight corner beside an edge answers alike however far within
+    /// the band its point stands off the edge** (the review's probe of the
+    /// departure unit): two halves of one edge, minted at the foot and
+    /// placed at the point `g` off it, share their rays' origin, so their
+    /// mutual turn, exactly zero, carries no gap, and a probe well inside
+    /// the half-plane is held at `g = 0.4ε` and `0.6ε` alike.
+    #[test]
+    fn a_straight_corner_beside_an_edge_answers_alike_within_the_band() {
+        let foot = Point3::origin();
+        let read = |g: f64| {
+            let q = Point3::new(0.0, g, 0.0);
+            let half = |v: geom_core::Vec3<f64>| {
+                WedgeSide::placed(
+                    UnitVec3::squared(v),
+                    geom_brep::EdgeReach::fixture_at(
+                        geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0)),
+                        foot,
+                    )
+                    .placed_at(q),
+                )
+            };
+            wedge_holds_named(
+                &crate::rows::OVERLAP_CORNER,
+                geom_core::Vec3::new(0.0, 0.0, 1.0),
+                half(dir(0.0)),
+                half(dir(180.0)),
+                lv(dir(90.0)),
+                Band::new(1e-9, 1e-8).unwrap(),
+            )
+        };
+        assert_eq!(read(0.4e-9), Ok(true), "g = 0.4ε");
+        assert_eq!(read(0.6e-9), Ok(true), "g = 0.6ε");
+    }
+
+    /// **The middle of a corner is levered at its chord scaled to the
+    /// harmonic mean of its sides' reaches**, `chord·ab/(a + b)`, as the
+    /// merge base levered the census's middle probe: a corner of two
+    /// sides reaching 1, at `±45°` about `+x`, has its middle along `+x`
+    /// at `√2·½ ≈ 0.707`. Read against a corner whose first bound leaves
+    /// `t` below `+x`, `sin t` levered there is `0.8e-8`, in a band
+    /// escalating at `1e-8`: refused. Doubled, or at the chord times one
+    /// side's reach (`√2`), it would read `1.6e-8`, inside.
+    #[test]
+    fn a_corners_middle_is_levered_at_the_harmonic_mean_of_its_reaches() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
+        let middle = WedgeSide::middle(lv(dir(-45.0)), lv(dir(45.0)), n).expect("a middle");
+        let t = 0.8e-8 / (2.0_f64.sqrt() / 2.0);
+        let below = geom_core::Vec3::new((1.0 - t * t).sqrt(), -t, 0.0);
+        assert!(wedge_holds(n, lv(below), lv(dir(90.0)), middle, band).is_err());
+    }
+
+    /// **A cusp is not read**: two bounds leaving along one ray (the
+    /// turn between them Zero, the two along each other) hold no
+    /// direction, whichever side it leaves on; first order cannot order
+    /// them, and tier 3 leaves such a corner silent.
+    #[test]
+    fn a_cusp_holds_no_direction() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
+        let (a, b) = (lv(dir(0.0)), lv(dir(0.0)));
+        for deg in [10.0, 90.0, 180.0, 270.0] {
+            assert_eq!(
+                wedge_holds(n, a, b, lv(dir(deg)), band),
+                Ok(false),
+                "{deg}°"
+            );
+        }
+    }
+
+    /// **Tier 3's wedge reads first order only, each side at its own
+    /// reach** (the review's probes of the departure unit, at the merge
+    /// base's outcomes). A corner of two line sides reaching 1e-3 at
+    /// `(+x, +y)`; a line reaching 1 leaving `5e-9` above `+x`, past the
+    /// band at its own reach: inside (the cut's reading, at the lesser
+    /// reach, would read it along the bound). A circle arc leaving `0.9e-9`
+    /// over 1e-3 below `+x` and bending toward `+y`: along the bound to
+    /// first order, not inside (the cut's reading one order down would
+    /// read the parting `1.6e-9` alone and call it inside).
+    #[test]
+    fn the_wedge_reads_first_order_at_each_sides_own_reach() {
+        let band = Band::new(1e-9, 1.5e-9).unwrap();
+        let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
+        let (a, b) = (lv(dir(0.0) * 1e-3), lv(dir(90.0) * 1e-3));
+        let t = 5e-9_f64;
+        let line = lv(geom_core::Vec3::new(t.cos(), t.sin(), 0.0));
+        assert_eq!(wedge_holds(n, a, b, line, band), Ok(true), "inside");
+        let l = 1e-3;
+        let tilt = 0.9e-9 / l;
+        let arc = lv(geom_core::Vec3::new(tilt.cos(), -tilt.sin(), 0.0) * l);
+        assert_eq!(
+            wedge_holds(n, a, b, arc, band),
+            Ok(false),
+            "along, not inside"
+        );
     }
 
     /// **A departure whose lever is known only from both sides refuses
@@ -15744,11 +15914,19 @@ mod tests {
         );
         let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
         let theta = 1e-6_f64;
-        let d = Departure::along(geom_core::Vec3::new(theta.cos(), theta.sin(), 0.0), lever);
-        let (a, b) = (dir(0.0), dir(90.0));
+        let side = geom_core::Vec3::new(theta.cos(), theta.sin(), 0.0);
+        let d = WedgeSide::along(UnitVec3::squared(side), lever);
+        let (a, b) = (lv(dir(0.0)), lv(dir(90.0)));
         // Each bound alone reads a definite verdict, and they differ.
-        assert_eq!(wedge_holds(n, a, b, d.above(), band), Ok(true));
-        assert_eq!(wedge_holds(n, a, b, d.below(), band), Ok(false));
+        let at = |l| WedgeSide::along(UnitVec3::squared(side), geom_brep::LeverBounds::Exact(l));
+        assert_eq!(
+            wedge_holds(n, a, b, at(geom_brep::LeverBounds::above(lever)), band),
+            Ok(true)
+        );
+        assert_eq!(
+            wedge_holds(n, a, b, at(geom_brep::LeverBounds::below(lever)), band),
+            Ok(false)
+        );
         // Read at both, the wedge refuses with the straddle.
         let refused = wedge_holds(n, a, b, d, band).expect_err("the readings disagree");
         assert_eq!(refused.predicate, Some("pinch_corner_straddle"));
@@ -15887,7 +16065,7 @@ mod tests {
         recarry_full_circle(&mut body, arc_edge, Point3::new(0.0, 0.2, 0.0), axis, tol);
         // The oracle: every side of every corner at P, edges ignored.
         let len = cycle.len();
-        let corners: Vec<[Departure<f64>; 2]> = (0..len)
+        let corners: Vec<[WedgeSide<f64>; 2]> = (0..len)
             .filter(|&i| {
                 let v = body.get_half_edge(cycle[i]).unwrap().start;
                 vertex_point(&body, v).unwrap().distance(p) < 1e-12
@@ -15895,8 +16073,8 @@ mod tests {
             .map(|i| {
                 let prev = cycle[(i + len - 1) % len];
                 [
-                    side(&body, cycle[i]).unwrap().2.unwrap(),
-                    side(&body, mate(&body, prev).unwrap()).unwrap().2.unwrap(),
+                    WedgeSide::of(&side(&body, cycle[i]).unwrap().2.unwrap()),
+                    WedgeSide::of(&side(&body, mate(&body, prev).unwrap()).unwrap().2.unwrap()),
                 ]
             })
             .collect();
@@ -18771,6 +18949,392 @@ mod tests {
         // not the carrier sentence.
         assert!(!msg.contains("MarginDiag"), "{msg}");
         assert!(!msg.contains("Value("), "{msg}");
+    }
+
+    /// **A horn at an arc past a half turn reads a reflex corner, a row
+    /// at today's outcome, which is false** (the review's probe of the
+    /// departure unit; carried by
+    /// `work/oneround/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
+    /// A square lamina less a circular segment: the segment's arc, radius 1
+    /// and 270° of sweep, arrives at `P` on the square's bottom side tangent
+    /// to it but for a turn `θ = −5.5ε`, dipping across the side's line.
+    /// The face's corner at `P` is the thin horn between the side and the
+    /// arc. The arc's reach from `P` is 2 (its diametral point), so the
+    /// tilt levered there, `11ε`, is past the band's escalation, and the
+    /// star reads the corner reflex (four bounds, a divider in each face).
+    /// It is not: the arc stands below the line only for arc length under
+    /// `2|θ|`, by at most `θ²/2`, and above it, by up to 2, past that; the
+    /// point the lever is read at stands 2 off on the other side. The
+    /// merge base, levered at the arc's extent from below (about 1.71 at
+    /// 270°), leaves this `θ` in band and refuses; main serves the same
+    /// false reflex from `θ = 5.9ε` on.
+    mod a_horn_past_a_half_turn {
+        use super::*;
+
+        fn horn(theta: f64, phi: f64, tol: Tol) -> (Body<f64>, VertexKey) {
+            let p = Point3::new(0.0, 0.0, 0.0);
+            let c = Point3::new(-theta.sin(), theta.cos(), 0.0);
+            let ang = (-90.0_f64 + phi).to_radians() + theta;
+            let q = Point3::new(c.x + ang.cos(), c.y + ang.sin(), 0.0);
+            let poly = [
+                p,
+                Point3::new(3.0, 0.0, 0.0),
+                Point3::new(3.0, 3.0, 0.0),
+                Point3::new(-3.0, 3.0, 0.0),
+                Point3::new(-3.0, 0.0, 0.0),
+                Point3::new(-0.5, 0.25, 0.0),
+                q,
+            ];
+            let mut body = Body::<f64>::new();
+            let seed = body.mvfs(poly[0], true).unwrap();
+            let e0 = body
+                .mev_line(
+                    MevSite::Lone {
+                        r#loop: seed.r#loop,
+                    },
+                    poly[1],
+                    tol,
+                )
+                .unwrap();
+            let mut prev = e0;
+            let mut vs = vec![seed.vertex, e0.vertex];
+            for x in &poly[2..] {
+                prev = body
+                    .mev_line(
+                        MevSite::Fan {
+                            he1: prev.he_minus,
+                            he2: prev.he_minus,
+                        },
+                        *x,
+                        tol,
+                    )
+                    .unwrap();
+                vs.push(prev.vertex);
+            }
+            let (vlast, vprev) = (vs[vs.len() - 1], vs[vs.len() - 2]);
+            let he_close = body.find_half_edge(seed.face, vlast, vprev).unwrap();
+            let closing = body
+                .mef_chord(
+                    MefSite::Chords {
+                        he1: he_close,
+                        he2: e0.he_plus,
+                    },
+                    tol,
+                )
+                .unwrap();
+            let (vp, vq) = (vs[0], vs[5]);
+            let keep = body.get_vertex(vp).unwrap().point;
+            let gone = body.get_vertex(vq).unwrap().point;
+            body.vertices.get_mut(vq).unwrap().point = keep;
+            body.points.remove(gone);
+            plane_every_face(&mut body, tol);
+            let edges: Vec<EdgeKey> = body.edges.iter().map(|(k, _)| k).collect();
+            for e in edges {
+                if e == closing.edge {
+                    recarry_as_sweep(&mut body, e, c, true, tol);
+                } else {
+                    recarry_line(&mut body, e, tol);
+                }
+            }
+            (body, vp)
+        }
+
+        #[test]
+        fn a_horn_dipping_past_a_half_turn_reads_reflex_which_is_false() {
+            let tol = Tol::witness();
+            let band = Band::linear(tol).unwrap();
+            let (body, vp) = horn(-5.5 * tol.eps(), 270.0, tol);
+            let star =
+                crate::star::Star::walk(&body, vp, &crate::sector_shape::SlitTips::of(&body), band)
+                    .expect("today: the star is read");
+            assert_eq!(
+                star.bounds.len(),
+                4,
+                "today: reflex, a divider in each face (false: the horn is thin)"
+            );
+        }
+    }
+
+    /// **Tier 3's pinch corners on two curved sides, as the merge base
+    /// reads them** (the review's probes of the departure unit): a planar
+    /// lamina whose one loop passes the point `P = (0, 0)` twice, once between a line and a
+    /// conic arc `E` (corner A: `E` leaving along `+x`, the line `x = 0`
+    /// arriving, the face above `E`), once along a circle through `P`
+    /// tangent to the x axis there (corner B, the face below the circle).
+    mod pinched_curves {
+        use super::*;
+
+        /// The lamina. `arc_e` re-carries the edge `P → Q_E`; `c_center` is
+        /// the centre of the circle the two edges through `P` (`Q_C → P`,
+        /// `P → Q_C'`) are arcs of. `qe`, `qc`: the far ends' heights at
+        /// `x = ±5`.
+        pub(super) fn pinched(
+            xf: f64,
+            qe: f64,
+            qc: (f64, f64),
+            c_center: Point3<f64>,
+            arc_e: impl Fn(&mut Body<f64>, EdgeKey, Tol),
+            tol: Tol,
+        ) -> Body<f64> {
+            let p = Point3::new(0.0, 0.0, 0.0);
+            let stand_in = Point3::new(0.0, -2.5, 0.0);
+            let poly = [
+                p,
+                Point3::new(xf, qe, 0.0),
+                Point3::new(xf, qc.0, 0.0),
+                stand_in,
+                Point3::new(-xf, qc.1, 0.0),
+                Point3::new(-xf, -3.0, 0.0),
+                Point3::new(xf + 1.0, -3.0, 0.0),
+                Point3::new(xf + 1.0, 1.5, 0.0),
+                Point3::new(0.0, 1.5, 0.0),
+            ];
+            let mut body = Body::<f64>::new();
+            let seed = body.mvfs(poly[0], true).unwrap();
+            let e0 = body
+                .mev_line(
+                    MevSite::Lone {
+                        r#loop: seed.r#loop,
+                    },
+                    poly[1],
+                    tol,
+                )
+                .unwrap();
+            let mut prev = e0;
+            let mut vs = vec![seed.vertex, e0.vertex];
+            for q in &poly[2..] {
+                prev = body
+                    .mev_line(
+                        MevSite::Fan {
+                            he1: prev.he_minus,
+                            he2: prev.he_minus,
+                        },
+                        *q,
+                        tol,
+                    )
+                    .unwrap();
+                vs.push(prev.vertex);
+            }
+            let (vlast, vprev) = (vs[vs.len() - 1], vs[vs.len() - 2]);
+            let he_close = body.find_half_edge(seed.face, vlast, vprev).unwrap();
+            body.mef_chord(
+                MefSite::Chords {
+                    he1: he_close,
+                    he2: e0.he_plus,
+                },
+                tol,
+            )
+            .unwrap();
+            // The second pass's vertex onto P's point key.
+            let (vp, vq) = (vs[0], vs[3]);
+            let keep = body.get_vertex(vp).unwrap().point;
+            let gone = body.get_vertex(vq).unwrap().point;
+            body.vertices.get_mut(vq).unwrap().point = keep;
+            body.points.remove(gone);
+            plane_every_face(&mut body, tol);
+            let edges: Vec<EdgeKey> = body.edges.iter().map(|(k, _)| k).collect();
+            for e in edges {
+                let he = body.get_edge(e).unwrap().he_plus;
+                let (s, t) = edge_endpoints(&body, he).unwrap();
+                let at_p = |q: Point3<f64>| q.distance(p) < 1e-12;
+                let far = if at_p(s) { t } else { s };
+                if (at_p(s) || at_p(t)) && (far.x.abs() - xf).abs() < 1e-12 {
+                    if far.x > 0.0 && far.y == qe {
+                        arc_e(&mut body, e, tol);
+                    } else {
+                        recarry_as_arc(&mut body, e, c_center, tol);
+                    }
+                } else {
+                    recarry_line(&mut body, e, tol);
+                }
+            }
+            body
+        }
+
+        /// Re-carries `edge` as the short arc between its ends of the
+        /// ellipse about `center` with semi-axes `a` along x, `b` along y.
+        fn recarry_ellipse(
+            body: &mut Body<f64>,
+            edge: EdgeKey,
+            center: Point3<f64>,
+            (a, b): (f64, f64),
+            tol: Tol,
+        ) {
+            let stored = body.get_edge(edge).unwrap().clone();
+            let (start, end) = edge_endpoints(body, stored.he_plus).unwrap();
+            let u_ref = geom_core::Vec3::new(1.0, 0.0, 0.0);
+            let (axis, t0, t1) = [1.0, -1.0]
+                .into_iter()
+                .find_map(|z| {
+                    let axis = geom_core::Vec3::new(0.0, 0.0, z);
+                    let v_ref = axis.cross(u_ref);
+                    let angle = |q: Point3<f64>| {
+                        let w = q - center;
+                        (w.dot(v_ref) / b).atan2(w.dot(u_ref) / a)
+                    };
+                    let t0 = angle(start);
+                    let t1 = t0 + (angle(end) - t0).rem_euclid(std::f64::consts::TAU);
+                    (t1 - t0 < std::f64::consts::PI).then_some((axis, t0, t1))
+                })
+                .unwrap();
+            let carrier = geom::Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(center, axis, u_ref),
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
+            ));
+            let he = stored.he_plus;
+            let face = body
+                .get_loop(body.get_half_edge(he).unwrap().parent_loop)
+                .unwrap()
+                .face;
+            let surface = body.get_face(face).unwrap().surface;
+            let spec = geom_brep::EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::chart(surface),
+                carrier,
+                param_start: t0,
+                param_end: t1,
+            };
+            let surfaces = |key| body.resolve_surface(key);
+            let curve = geom_brep::EdgeCurve::certify(
+                spec,
+                start,
+                end,
+                surfaces,
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+                Band::linear(tol).unwrap(),
+                geom_brep::NurbsLane::certified(),
+            )
+            .expect("the ellipse arc certifies");
+            *body.curves.get_mut(stored.curve).unwrap() = CurveGeom::Certified(curve);
+        }
+
+        fn pinch_words(body: &Body<f64>, tol: Tol) -> Vec<String> {
+            check_9_words(body, tol)
+                .into_iter()
+                .map(|e| match e {
+                    ValidationError::PinchCornerCrossed { .. } => "PinchCornerCrossed".to_string(),
+                    ValidationError::PinchCornerEscalated { source, .. } => {
+                        format!("PinchCornerEscalated({:?})", source.predicate)
+                    }
+                    other => format!("{other:?}"),
+                })
+                .collect()
+        }
+
+        /// **Second order (the parting).** `E` is the ellipse of semi-axes
+        /// 10 (along x) and 1 from the end of its minor axis: curvature
+        /// 0.01 at `P`, height `1 − √(1 − x²/100)` over the tangent. The
+        /// circle has curvature `0.01 + δ`, `δ = 1e-8`: height
+        /// `r − √(r² − x²)`. The circle stands above the ellipse (inside
+        /// corner A) only for `x < 0.02`, by at most ~5e-13; past it the
+        /// ellipse rises away, 9.0e-3 above the circle at `x = 5`: the
+        /// circle is OUTSIDE corner A over the part where both run, and
+        /// the face is a valid pinch to any band above 1e-12.
+        ///
+        /// The merge base reads it a valid pinch (first order only: the
+        /// circle leaves along `E`'s tangent, not inside); the cut's
+        /// corner reading, one order down, would read the osculating
+        /// circles' parting `Δκ·l²/2` and call it crossed.
+        #[test]
+        fn an_osculating_circle_along_an_ellipse_is_a_valid_pinch() {
+            let tol = Tol::witness();
+            let delta = 1e-8_f64;
+            let r = 1.0 / (0.01 + delta);
+            let h_e = |x: f64| 1.0 - (1.0 - x * x / 100.0).sqrt();
+            let h_c = |x: f64| r - (r * r - x * x).sqrt();
+            // What is true: the circle's greatest height over the ellipse.
+            let mut worst = 0.0_f64;
+            for k in 1..=20_000 {
+                let x = 5.0 * f64::from(k) / 20_000.0;
+                worst = worst.max(h_c(x) - h_e(x));
+            }
+            let body = pinched(
+                5.0,
+                h_e(5.0),
+                (h_c(5.0), h_c(5.0)),
+                Point3::new(0.0, r, 0.0),
+                |b, e, tol| recarry_ellipse(b, e, Point3::new(0.0, 1.0, 0.0), (10.0, 1.0), tol),
+                tol,
+            );
+            let words = pinch_words(&body, tol);
+            // The control: the same face with the circle's curvature below
+            // the ellipse's by the same δ.
+            let r2 = 1.0 / (0.01 - delta);
+            let h_c2 = |x: f64| r2 - (r2 * r2 - x * x).sqrt();
+            let control = pinched(
+                5.0,
+                h_e(5.0),
+                (h_c2(5.0), h_c2(5.0)),
+                Point3::new(0.0, r2, 0.0),
+                |b, e, tol| recarry_ellipse(b, e, Point3::new(0.0, 1.0, 0.0), (10.0, 1.0), tol),
+                tol,
+            );
+            assert!(
+                worst < 1e-12,
+                "the circle never stands a band inside the corner"
+            );
+            assert_eq!(words, Vec::<String>::new(), "a valid pinch");
+            assert_eq!(
+                pinch_words(&control, tol),
+                Vec::<String>::new(),
+                "the control"
+            );
+        }
+
+        /// **First order (C7).** `E` is an arc of the circle of radius 2
+        /// about `(0, −2)`, bending DOWN from `P` (curvature 0.5); the
+        /// other circle (radius 1, curvature 1, also bending down) leaves
+        /// `P` tilted `θ = 1e-6` (at ε = 1e-9) ABOVE `E`'s tangent on the
+        /// `+x` side. It stands above `E` (inside corner A) only for
+        /// `s < 2θ/Δκ = 4e-6`, by at most `θ²/(2Δκ) = 1e-12`; past that it
+        /// is below `E`, by 0.19 at `x = 1`.
+        ///
+        /// A row at today's outcome, which is false: read crossed on the
+        /// merge base and here alike, the first-order tilt between the two
+        /// tangents levered at the side's reach definite, though the arcs
+        /// part the other way past `4θ`
+        /// (`work/oneround/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
+        #[test]
+        fn a_tilt_between_two_curved_sides_reads_crossed() {
+            let tol = Tol::witness();
+            // `1e-6` at ε = 1e-9, scaled as `ε^(2/3)`, so at every ε the
+            // tilt over the reach stays past the band and the stand-off
+            // inside the corner, `θ²`, inside it.
+            let theta = 1e-6_f64 * (tol.eps() / 1e-9).powf(2.0 / 3.0);
+            // E: y = −2 + √(4 − x²). The other circle: centre
+            // (sin θ, −cos θ), radius 1, through P with tangent (cos θ, sin θ).
+            let c = Point3::new(theta.sin(), -theta.cos(), 0.0);
+            let h_e = |x: f64| -2.0 + (4.0 - x * x).sqrt();
+            let h_c = |x: f64| c.y + (1.0 - (x - c.x) * (x - c.x)).sqrt();
+            let mut worst = 0.0_f64;
+            for k in 1..=20_000 {
+                let x = 0.9 * f64::from(k) / 20_000.0;
+                worst = worst.max(h_c(x) - h_e(x));
+                let x = 10.0 * theta * f64::from(k) / 20_000.0;
+                worst = worst.max(h_c(x) - h_e(x));
+            }
+            let body = pinched(
+                0.9,
+                h_e(0.9),
+                (h_c(0.9), h_c(-0.9)),
+                c,
+                |b, e, tol| recarry_as_arc(b, e, Point3::new(0.0, -2.0, 0.0), tol),
+                tol,
+            );
+            let words = pinch_words(&body, tol);
+            assert!(
+                worst < tol.eps(),
+                "the circle never stands a band inside the corner"
+            );
+            assert_eq!(
+                words,
+                vec![
+                    "PinchCornerCrossed".to_string(),
+                    "PinchCornerCrossed".to_string()
+                ],
+                "read crossed, as on the merge base"
+            );
+        }
     }
 }
 

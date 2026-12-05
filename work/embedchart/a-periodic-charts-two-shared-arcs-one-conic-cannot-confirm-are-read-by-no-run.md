@@ -48,3 +48,19 @@ graph over two runs (`graph_of`, this unit) the pair would then be asked of
 the graph; that is not measured. Or `one_conic` read up to the statement
 problem (EMBEDCONE's parked row), which would read the pencil's and the
 `Interval` wall's arcs as one conic and the existing reading would take them.
+
+## 2026-12-05: a torus's two shared wall images (the fat corner bar)
+
+Measured by `embedchart/torus-wedge` (census door on
+`embedchart/torus-wedge-measure`, dev opt-level 1):
+`germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body` has
+12 asks that refuse at depth 0 (`departure`'s both-stuck return) with the
+torus side `Structural` at a corner whose two wall images are both on
+the shared cell (`reading_in`'s both-shared arm, stamped there, then
+`beside_curve`'s unread corner) and the plane side `Local`. That arm's
+`wall_image(s, e).is_none()` guard leaves the torus's two shared walls
+to no reading. The same branch argues `curve_onward` on a torus for two
+wall images (`walls_run`: their reach on either axis is under a turn),
+which is the periodic gate lifted for wall images; whether the both-shared
+arm may take it at a straight angle is not checked.
+

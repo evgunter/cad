@@ -31,8 +31,9 @@
 //! # Two questions, one subdivision
 //!
 //! One walk, and the difference is what it does with a cell pair (the
-//! cut differs too: the injective arm bisects by metric axes and splits
-//! a cell against itself in three): the bound question DECIDES each
+//! cut differs too: the injective arm halves by metric axes, cuts a
+//! cell holding one of its face's reflex chart corners at that corner's line
+//! (`cut_at`), and splits a cell against itself in three): the bound question DECIDES each
 //! pair at a funnel site; the minimum question takes minima of
 //! enclosure endpoints. Both drop the cells decided outside their faces.
 //! Each entry point takes its readings in [`k_stats::unlogged`]'s scope
@@ -136,8 +137,7 @@ use geom_brep::{Channel, ChartAxis, Pcurve};
 use geom_core::interval::Interval;
 use geom_core::k_stats::{self, decide};
 use geom_core::{
-    Band, Bounds, CertifiedBounds, Decide, Margin, Point2, Point3, Real, RigidMotion, Sign,
-    SpanLocate, Vec3,
+    Band, Bounds, CertifiedBounds, Decide, Margin, Point2, Point3, Real, RigidMotion, Sign, Vec3,
 };
 
 use crate::Body;
@@ -3755,13 +3755,21 @@ fn lifted_ends<T: CertifiedBounds>((lo, hi): (T, T)) -> Option<(f64, f64)> {
     Some((lo.certified_bracket()?.0, hi.certified_bracket()?.1))
 }
 
-/// A periodic channel's window from its ends: their certified range, or
-/// the whole turn where that reaches a period or an end does not certify.
+/// A periodic channel's window from its ends: their certified range
+/// where that is less than a turn; the turn from its low end where it
+/// reaches one; the canonical turn where an end does not certify. Every
+/// whole-turn chart window comes here, as the turn from the widest gap
+/// ([`crate::cover::PeriodicChartWindow`], "a whole turn"), a turn and
+/// an ulp wide: this keeps its start, where the canonical turn would
+/// move it back onto a line at `0`.
 fn within_turn<T: CertifiedBounds>(lo: T, hi: T) -> (f64, f64) {
-    let turn = full_turn();
-    lifted_ends((lo, hi))
-        .filter(|&(lo, hi)| hi - lo < turn.1 - turn.0)
-        .unwrap_or(turn)
+    lifted_ends((lo, hi)).map_or(full_turn(), |(lo, hi)| {
+        if hi - lo < injective::TURN {
+            (lo, hi)
+        } else {
+            injective::turn_from(lo)
+        }
+    })
 }
 
 /// **A spindle sheet's canonical tube-angle range** `[−v*, v*]`, its
@@ -4374,21 +4382,9 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     out.unmet = hull.as_ref().map(|h| h.unmet);
                     out.corners = hull.map(|h| h.corners).unwrap_or_default();
                 }
-                let ends = image_ends(&rows, lift);
-                if std::env::var_os("PROBE_ENDS").is_some() {
-                    for (i, e) in ends.iter().enumerate() {
-                        let row = &rows.rows()[i];
-                        let (t0, t1) = row.params();
-                        let m = [row.pcurve.eval(t0), row.pcurve.eval(t1)].map(|q| Point2::new(lift.of(q.x), lift.of(q.y)));
-                        let b = |p: &Point2<Interval>| [p.x.lo(), p.x.hi(), p.y.lo(), p.y.hi()];
-                        for k in 0..2 {
-                            if b(&e[k]) != b(&m[k]) {
-                                eprintln!("PROBE end face {face:?} he {:?} end {k} map={:?} corner={:?} pc={:?}", row.half_edge, b(&m[k]), b(&e[k]), row.pcurve);
-                            }
-                        }
-                    }
-                }
+                let ends = image_ends(&rows);
                 for (row, ends) in rows.into_iter().zip(ends) {
+                    let ends = ends.map(|p| Point2::new(lift.of(p.x), lift.of(p.y)));
                     let (t0, t1) = row.params();
                     images.insert(
                         row.half_edge,
@@ -4459,25 +4455,20 @@ fn boundary_of<T: Decide + CertifiedBounds>(
     .flatten()
 }
 
-/// **Each row's two ends, in its edge's forward order**, crossed by
-/// `lift`: the lift's joint points ([`crate::pcurves::Lift::joint_point`],
+/// **Each row's two ends, in its edge's forward order**: the lift's
+/// joint points ([`crate::pcurves::Lift::joint_point`],
 /// [`crate::pcurves::Lift::exit_point`]). At a corner, where the row's
 /// coordinate line meets one on the other axis, that is the corner
 /// itself, so the end there is the other line's own held value, the one
 /// its [`iso_of`] reads; everywhere else it is the image's map at the
 /// edge's parameter.
-fn image_ends<T: Decide + CertifiedBounds>(
-    rows: &crate::pcurves::Lift<T>,
-    lift: Lift<'_, T>,
-) -> Vec<[Point2<Interval>; 2]> {
-    let at = |p: Point2<T>| Point2::new(lift.of(p.x), lift.of(p.y));
+fn image_ends<T: Decide>(rows: &crate::pcurves::Lift<T>) -> Vec<[Point2<T>; 2]> {
     (0..rows.rows().len())
         .map(|i| {
             let (entry, exit) = if std::env::var_os("CLIPK_EVAL").is_some() {
-                let (p, q) = rows.rows()[i].entry_exit_points();
-                (at(p), at(q))
+                rows.rows()[i].entry_exit_points()
             } else {
-                (at(rows.joint_point(i)), at(rows.exit_point(i)))
+                (rows.joint_point(i), rows.exit_point(i))
             };
             if rows.rows()[i].plus {
                 [entry, exit]
@@ -4553,7 +4544,7 @@ struct Row {
 /// whole span, the row crossed by `lift` and read at the interval scalar,
 /// so the box holds the row for every member of its numbers and of `t0`,
 /// `t1`. `None` where that box does not certify.
-fn row_of<T: CertifiedBounds + SpanLocate>(
+fn row_of<T: CertifiedBounds>(
     pcurve: &Pcurve<T>,
     (t0, t1): (Interval, Interval),
     ends: [[Interval; 2]; 2],
@@ -4591,7 +4582,7 @@ fn row_of<T: CertifiedBounds + SpanLocate>(
 /// chart point at a parameter, crossed by `lift`), and the vertex it is
 /// entered at (`start`, by half-edge). The closing joint of a loop that
 /// winds is no meeting of two ends on one sheet, so it is not met.
-fn lifted_rows<T: CertifiedBounds + SpanLocate>(
+fn lifted_rows<T: CertifiedBounds>(
     rows: &crate::pcurves::Lift<T>,
     lift: Lift<'_, T>,
     start: impl Fn(HalfEdgeKey) -> Option<Point3<Interval>>,
@@ -4806,16 +4797,23 @@ fn row_at_interval<T: CertifiedBounds>(
 /// `lift`, and whether its moving coordinate is an angle (a harmonic's
 /// angle channel; an iso image's moves along a spline chart's knot
 /// domain).
-fn iso_of<T: CertifiedBounds + SpanLocate>(p: &Pcurve<T>, lift: Lift<'_, T>) -> Option<IsoImage> {
+fn iso_of<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> Option<IsoImage> {
+    if !matches!(
+        p,
+        Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } | Pcurve::Harmonic { .. }
+    ) {
+        return None;
+    }
+    let p = p.map_scalar(lift.sealed());
     let held = p.coordinate_line()?.line;
-    let angle = match *p {
+    let angle = match p {
         Pcurve::Harmonic { u, v } => matches!(
             if held.axis == ChartAxis::U { v } else { u },
             Channel::Angle { .. }
         ),
         _ => false,
     };
-    Some((held.axis.into(), lift.of(held.value), angle))
+    Some((held.axis.into(), held.value, angle))
 }
 
 // --------------------------------------------------- the subdivision
@@ -5199,6 +5197,33 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
 /// (too much).
 const LEAN: f64 = 2.0;
 
+/// **Where a touching split of two cells cuts `cell` of `root` on the axis it
+/// halves** (`true` for `v`): at the line on that axis of one of the
+/// face's reflex chart corners the cell holds strictly inside
+/// ([`injective::corner_cut`]), and at the midpoint where it holds none,
+/// or where that line does not strictly split the cell.
+///
+/// No presentation reads a cell with a reflex corner strictly inside:
+/// the face's part of it is the cell less a quadrant
+/// ([`injective`]'s `sides_are_the_faces`), and halving almost never
+/// puts the corner on a side. Cut at the corner's line, the cell's two
+/// halves each hold it on their common side, where the open-side
+/// reading presents them. One axis only: cut on both, the corner is at
+/// the four quarters' common corner, and each quarter holds the face
+/// opposite it across a vertex alone. The axis is the one halving
+/// would take ([`Axes::Metric`]), so the cell still narrows along its
+/// length.
+fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis_v: bool) -> f64 {
+    let (axis, (lo, hi)) = if axis_v {
+        (Axis::V, cell.v)
+    } else {
+        (Axis::U, cell.u)
+    };
+    injective::corner_cut(&root.boundary, &root.surface, axis, (cell.u, cell.v))
+        .filter(|&at| lo < at && at < hi)
+        .unwrap_or_else(|| geom::mid_param(lo, hi))
+}
+
 /// [`split`], with the axis chosen by `axes`, and the cell by `refine`:
 /// the one side a smaller cell would help
 /// ([`injective::Outcome::Split`]), halved within [`LEAN`] and while its
@@ -5226,7 +5251,10 @@ fn split_by<T: Real>(
         let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
         let axis_v = split_axis(cell, root, axes);
         let (lo, hi) = if axis_v { cell.v } else { cell.u };
-        let mid = geom::mid_param(lo, hi);
+        let mid = match axes {
+            Axes::Metric => cut_at(cell, root, axis_v),
+            Axes::Relative => geom::mid_param(lo, hi),
+        };
         if !(lo < mid && mid < hi) {
             return None;
         }
@@ -5835,10 +5863,13 @@ mod image_end_rows {
         };
         let span = (tau / f(4.0), tau);
         let chain = Chain::stated_for_tests(
-            vec![ruling, LiftedRow::stated_for_tests(floor.clone(), span, false)],
+            vec![
+                ruling,
+                LiftedRow::stated_for_tests(floor.clone(), span, false),
+            ],
             None,
         );
-        let ends = super::certified_lift(|lift| super::image_ends(&chain, lift)).unwrap();
+        let ends = super::image_ends(&chain);
         let line = super::certified_lift(|lift| super::iso_of(&chain.rows()[0].pcurve, lift))
             .unwrap()
             .expect("the ruling is a column");

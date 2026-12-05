@@ -8301,10 +8301,10 @@ fn wedge_through_a_collar<T: Scalar>(s: f64) -> topo::AtRestBody<T> {
 /// that end, so it bounds none of them. Red if a line is read as
 /// bounding the cell past its edge (each pose at `f64` then refuses
 /// `Uncertified { Departure }` at the wall's cell, `Local` at every
-/// depth), or, turned at `Interval`, if the floor arc's end at the seam
-/// is read through its map, an enclosure reaching a rounding past the
-/// seam's line into the cell beside it, where the touch reads that line
-/// outside the cell: the wall's cell there refuses at every depth.
+/// depth). Every pose holds at both scalars: the wall's whole-turn
+/// window starts in the widest gap between its lines, so its seam at
+/// `u = 0`, where the wall's arcs end beside the end cap's ruling, is a
+/// line inside the window and not its end.
 #[test]
 fn a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose() {
     use topo::clearance::Embedding;

@@ -2895,7 +2895,7 @@ mod tests {
         }
 
         /// The two scalars a loop is read at, each reading its loop.
-        trait Reads: Real + geom_core::Decide {
+        trait Reads: geom_core::Decide {
             fn read(rows: Vec<LiftedRow<Self>>) -> Result<TrimRectangle, PropsError> {
                 Self::read_collapsed(rows, &[])
             }
