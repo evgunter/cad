@@ -775,3 +775,44 @@ fn nothing_constructs_the_two_unreachable_refusals() {
         }
     }
 }
+
+/// Probe (M22): members of the slab's box rebuilt at `f64` against the
+/// witness's vector, either side of the zero extrusion distance.
+#[test]
+#[ignore = "probe: prints"]
+fn m22_slab_members_either_side_of_zero_depth() {
+    let doc = slab_with(1.0, Distribution::Normal { sigma: 0.5 }, depth_param());
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let v = drive(
+        &doc,
+        &analyzed,
+        &DriveConfig {
+            max_leaves: 4,
+            ..DriveConfig::default()
+        },
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .expect("the nominal builds");
+    let witness = v.witness_vector().key();
+    for at in [
+        -1.45, -1.3, -1.2, -1.13, -1.1, -1.01, -0.99, -0.9, -0.76, -0.5, 0.0, 1.0,
+    ] {
+        let member = slab_with(1.0 + at, Distribution::Normal { sigma: 0.5 }, depth_param());
+        let ev = crate::blocks::run(&member);
+        let failed = ev
+            .nodes
+            .values()
+            .filter(|r| matches!(r, editor_core::NodeResult::Failed(_)))
+            .count();
+        println!(
+            "M22 slab offset {at} depth {}: f64 vector {} the witness's, failed nodes {failed}",
+            1.0 + at,
+            if editor_core::drive::certifying_vector(&member, &ev).key() == witness {
+                "EQUALS"
+            } else {
+                "DIFFERS FROM"
+            }
+        );
+    }
+}

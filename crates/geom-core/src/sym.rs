@@ -6035,6 +6035,16 @@ impl<T: Decide> Sym<T> {
             count_decision(false);
             return numeric;
         }
+        // PROBE (M22): the first-order reading asked before the tier.
+        if !domain_violation && numeric.is_err() && m16::on() {
+            if let Some(sign) = m16::first(self.node, self.value.enclosure_probe(), band) {
+                let margin = match numeric {
+                    Ok(Decided { margin, .. }) | Err(Indeterminate { margin, .. }) => margin,
+                };
+                count_decision(false);
+                return Ok(Decided { sign, margin });
+            }
+        }
         let m16_pre = (!domain_violation && m16::on()).then(|| m16::prebuild(self.node));
         let m16_t0 = std::time::Instant::now();
         // A margin the point reading refutes is no identity, and the tier

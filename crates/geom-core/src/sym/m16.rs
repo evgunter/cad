@@ -141,6 +141,13 @@ pub(super) fn prebuild(node: SymId) -> Pre {
             };
         }
         let boxed = sess.params.values().any(|&(lo, hi)| lo < hi);
+        if m22_mode() == 1 && sink().is_none() {
+            return Pre {
+                plain_ns: 0,
+                zero: false,
+                boxed,
+            };
+        }
         let t0 = std::time::Instant::now();
         let plain = plain_form(sess, node);
         Pre {
@@ -1233,6 +1240,10 @@ pub(super) fn probe17(
         let name = crate::k_stats::current_predicate();
         let boxes = moving(sess);
         memo_guard(&boxes);
+        // The affine reading answering with no sink: nothing else is computed.
+        if m22_mode() == 1 && sink().is_none() {
+            return m22_read(sess, node, enc, band).0.sign;
+        }
         let t0 = std::time::Instant::now();
         let n = forward(sess, node, &boxes, 0);
         let mv = centred(&n, &boxes);
@@ -1655,6 +1666,26 @@ fn m22b_mode() -> u8 {
 
 thread_local! {
     static M22_BOXES: RefCell<Vec<(u128, (u64, u64))>> = const { RefCell::new(Vec::new()) };
+}
+
+/// `BOXFINISH_M22_FIRST`: the affine reading is asked BEFORE the point
+/// reading and the ladder, and its answer returns at once.
+pub(super) fn first(node: SymId, enc: Option<(f64, f64)>, band: Band) -> Option<Sign> {
+    static ON: OnceLock<bool> = OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("BOXFINISH_M22_FIRST").is_some()) || m22_mode() == 0 {
+        return None;
+    }
+    let enc = enc?;
+    SESSION.with(|s| {
+        let mut slot = s.borrow_mut();
+        let sess = slot.as_mut()?;
+        let boxes = moving(sess);
+        if boxes.is_empty() {
+            return None;
+        }
+        memo_guard(&boxes);
+        m22_read(sess, node, enc, band).0.sign
+    })
 }
 
 /// The graph readings' memos hold one box: another box clears them.
