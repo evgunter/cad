@@ -2,10 +2,11 @@
 id: a-cell-just-past-a-curved-faces-line-keeps-a-sliver-of-its-extent-with-no-zero
 kind: issue
 title: A curved face's cell that lies just past one of its lines, by the touch, keeps a sliver of the face's extent (the extent read off its rows' looser end enclosures at Interval) presented with no zero, which no separator parts at any depth
-status: open
+status: dispatched
 opened: 2026-12-02
 priority: P0
 cost: M
+branch: embedchart/extent-sliver
 ---
 
 
