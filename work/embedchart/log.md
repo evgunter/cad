@@ -589,3 +589,15 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   unsound).
 - All three EMBEDCHART PRs of this round are in. Open: the grid-on-line
   design pair (A/B running).
+
+## 2026-12-05 06:32Z — two units dispatched
+
+- `the-endpoint-census-reads-injectives-count…` (P1 E): brief
+  `fix-endpoint-census.md`, branch `embedchart/endpoint-census`, single
+  review. Disposition the moved reads and drop the census pin.
+- `a-torus-corner-of-two-wall-arcs-leaving-one-side…` (P1 M): brief
+  `fix-torus-wedge.md`, branch `embedchart/torus-wedge`, dual review.
+  The wedge is read as a run over u through `curve_onward`, widened to
+  a torus's wall images; if that is a fork with EMBEDCORNER, report it.
+- Held for the grid-on-line design pair (it touches the touch): the
+  clip-end rounding row and the two reflex-adjacent rounding rows.
