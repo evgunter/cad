@@ -73,7 +73,10 @@ pub enum NoSpeedBound {
     NotASpan,
     /// A closed-form image whose coefficients give no finite bound.
     NonFinite,
-    /// A spline net whose derivative bound does not certify.
+    /// A spline net with no certified bound to read: its speed statement
+    /// refuses, a span's speed is not certified or not finite, a span's
+    /// ends do not compare, or a restricted control or weight does not
+    /// certify (a weight not certified positive among them).
     NetUnbounded,
     /// An arc rim whose breaks hold no sub-arc.
     NoSubArc,
@@ -85,9 +88,9 @@ pub enum NoSpeedBound {
     /// singular set: a cylinder's, cone's, sphere's or torus's axis, a
     /// torus's core circle) reads no positive lower bound over the span.
     /// The bound read is the closed form's for a conic or a line, and for
-    /// a net the box's of the net restricted to each part of the span
-    /// (cut at its knots and the image's piece breaks), which can reach
-    /// the singular set where the curve does not.
+    /// a net the lever of the net restricted to each part of the span
+    /// (cut at its knots and the image's piece breaks, and halved while
+    /// wide against its distance).
     ThroughSingularSet,
 }
 
@@ -95,7 +98,10 @@ pub enum NoSpeedBound {
 /// axis' `√(pa² + pb²) + |pl|`.
 pub(super) fn harmonic_speeds(u: Channel<f64>, v: Channel<f64>) -> (f64, f64) {
     let (_, pa, pb, pl) = harmonic_form_of(u, v);
-    (pa.x.hypot(pb.x) + pl.x.abs(), pa.y.hypot(pb.y) + pl.y.abs())
+    (
+        libm::hypot(pa.x, pb.x) + pl.x.abs(),
+        libm::hypot(pa.y, pb.y) + pl.y.abs(),
+    )
 }
 
 /// An arc rim's per-axis bounds: `|pd|` per axis times [`iso_arc_rate`].
@@ -120,6 +126,10 @@ pub(super) fn iso_arc_speeds(
 /// unequal end weights (`ends`) moves the chart parameter through
 /// `σ = λs/(λs + 1 − s)` on each sub-arc, whose `dσ/ds` lies between
 /// `λ` and `1/λ`, so the sup is scaled by the largest of those.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a certification file may not name Real (certification-doors): libm's trig, the same function"
+)]
 pub(super) fn iso_arc_rate(angle: f64, spans: usize, ends: &[f64]) -> f64 {
     #[allow(clippy::cast_precision_loss)]
     let m = spans as f64;
@@ -130,7 +140,7 @@ pub(super) fn iso_arc_rate(angle: f64, spans: usize, ends: &[f64]) -> f64 {
             lambda.max(1.0 / lambda)
         })
         .fold(1.0_f64, f64::max);
-    skew / (2.0 * m * (angle / (2.0 * m)).sin())
+    skew / (2.0 * m * libm::sin(angle / (2.0 * m)))
 }
 
 /// The per-axis speed sups `(s_u, s_v)` of a **general curve-in-UV**
@@ -437,7 +447,9 @@ fn over(stretches: &[Stretch], lever: Lever) -> Result<f64, NoSpeedBound> {
 /// through or within rounding of the axis there. A minted image's pieces
 /// each hold their radial hull in an open half-plane, so its parts stand
 /// off the axis; that a part's levers inherit that at every scalar is not
-/// proved here, and the refusal stands for where they do not.
+/// proved here, and the refusal stands for where they do not
+/// (`speed_net_rows::a_net_through_the_axis_refuses` holds the true
+/// case).
 ///
 /// Cost (measured, release): every ask rebuilds the whole net's
 /// interval speed pieces whatever span is asked, linear in the controls:
@@ -521,18 +533,38 @@ impl NetSpans {
 /// is then within twice the curve's least distance from the axis.
 const HALVE_PAST: f64 = 2.0;
 
-/// How many times a part is halved at most. Measured on 400 drawn conic
-/// arcs each minted at 24 turns about the chart axis, as the largest
-/// azimuth bound of an arc over its least: at 6 and at 8 it is 1.285 at
-/// most; at 4 one arc reads 1.55; at 2 a great-circle arc 0.03 from a
-/// sphere's pole reads 66 times its image's speed at one turn.
-const HALVING_DEPTH: u32 = 6;
+/// How many times a part is halved at most, against the axis and, on a
+/// torus, against the core circle alike. A part at this depth is `2⁻²⁰`
+/// of its knot span and is read as it stands. An arc that passes an axis
+/// at a distance `d` so small that such a part is still wide against it
+/// moves at about `1/d` in azimuth, and the mesh refuses its edge by
+/// count before this depth is what limits the bound (`mesh`'s
+/// `trimmed::MAX_SPHERE_EDGE_CHORDS` on a sphere, `SphereTrimShape {
+/// ChordBudget }`; `ceil_count`'s `MAX_COUNT` on the other arms). The
+/// depth costs a part that reaches the axis at a point a few
+/// restrictions a level, and a part that stays wide however it is halved
+/// a doubling a level, which [`PART_RESTRICTIONS`] ends.
+const HALVING_DEPTH: u32 = 20;
+
+/// How many restrictions one part may cost before the rest of it is read
+/// as it stands, which is what reaching [`HALVING_DEPTH`] does too: a
+/// part that reaches the singular set then refuses in [`over`], and any
+/// other reads a sound, looser bound. It guards a part that stays wide
+/// however it is halved (a stretch lying along a torus's core circle, or
+/// beside it nearer than the part is long): there both halves halve again
+/// at every level and the count doubles per level, `2²⁰` at the depth. A
+/// part that reaches the axis at a point is not that case: only the
+/// halves that reach or touch the axis halve again, so its count grows
+/// with the depth, and a segment through the axis asked whole, the worst
+/// such part counted, takes 79.
+const PART_RESTRICTIONS: usize = 512;
 
 /// The stretches of one part of a net (inside one knot span, inside one
 /// piece of the image), each with `speed`: the part's levers
 /// ([`hull_levers`]) where its upper bound on `ρ` is within
 /// [`HALVE_PAST`] of its lever, and else its two halves', to
-/// [`HALVING_DEPTH`]; a part at that depth is read as it stands. On a
+/// [`HALVING_DEPTH`] and within [`PART_RESTRICTIONS`]; a part at either
+/// is read as it stands. On a
 /// torus chart (`core` its major radius) a part is halved on the same
 /// terms against the core circle too ([`Levers::tube_far`]).
 ///
@@ -546,10 +578,8 @@ const HALVING_DEPTH: u32 = 6;
 /// 1.41, or up to 151 times apart between two turns of one arc; both
 /// read 1.082 at every turn. This is measured, not proved.
 ///
-/// **Cost**: only the halves that reach or touch the axis are halved
-/// again, so a part that truly reaches it is restricted about four times
-/// a level (23 times at a depth of 6 where once served, measured on a
-/// segment through the axis), and then refuses in [`over`].
+/// A part that truly reaches the axis halves to the depth and then
+/// refuses in [`over`].
 fn part_stretches(
     inet: &geom::NurbsCurve3<Interval>,
     part: ParamRange,
@@ -558,13 +588,16 @@ fn part_stretches(
 ) -> Result<Vec<Stretch>, NoSpeedBound> {
     let mut stretches = Vec::new();
     let mut open = vec![(part, 0_u32)];
+    let mut read = 0_usize;
     while let Some((part, depth)) = open.pop() {
+        read += 1;
         let levers = hull_levers(&piece_controls(inet, part))?;
         let (a, b) = (part.start(), part.end());
         let mid = geom::bracket_mid((a, b));
         let wide = levers.rho_hi > HALVE_PAST * levers.rho
             || core.is_some_and(|major| levers.tube_far(major) > HALVE_PAST * levers.tube(major));
-        if wide && depth < HALVING_DEPTH && a < mid && mid < b {
+        let may_halve = depth < HALVING_DEPTH && read < PART_RESTRICTIONS;
+        if wide && may_halve && a < mid && mid < b {
             for (lo, hi) in [(mid, b), (a, mid)] {
                 let half = ParamRange::new(lo, hi).ok_or(NoSpeedBound::NotASpan)?;
                 open.push((half, depth + 1));
@@ -892,11 +925,15 @@ fn root_up(x: f64) -> f64 {
 /// `c ± √(a² + b²)` where the interval may hold the phase of either
 /// extremum ([`harmonic_extremes`]).
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a certification file may not name Real (certification-doors): libm's trig, the same function"
+)]
 pub fn harmonic_range(c: f64, a: f64, b: f64, (t0, t1): (f64, f64)) -> (f64, f64) {
-    let at = |t: f64| c + a * t.cos() + b * t.sin();
+    let at = |t: f64| c + a * libm::cos(t) + b * libm::sin(t);
     let (e0, e1) = (at(t0), at(t1));
     let (mut lo, mut hi) = (e0.min(e1), e0.max(e1));
-    let m = a.hypot(b);
+    let m = libm::hypot(a, b);
     let (max, min) = harmonic_extremes(a, b, (t0, t1));
     if max {
         hi = c + m;
@@ -933,9 +970,13 @@ fn harmonic_enclosure(c: f64, a: f64, b: f64, (t0, t1): (f64, f64)) -> (f64, f64
 
 /// Whether `[t0, t1]` may hold the phase of `a·cos t + b·sin t`'s maximum,
 /// and of its minimum ([`geom::periodic_window_may_hold`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a certification file may not name Real (certification-doors): libm's trig, the same function"
+)]
 fn harmonic_extremes(a: f64, b: f64, (t0, t1): (f64, f64)) -> (bool, bool) {
     use core::f64::consts::{PI, TAU};
-    let tau = b.atan2(a);
+    let tau = libm::atan2(b, a);
     (
         geom::periodic_window_may_hold((tau, tau), (t0, t1), TAU),
         geom::periodic_window_may_hold((tau + PI, tau + PI), (t0, t1), TAU),

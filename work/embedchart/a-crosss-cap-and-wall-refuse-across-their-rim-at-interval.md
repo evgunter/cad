@@ -1,7 +1,7 @@
 ---
 id: a-crosss-cap-and-wall-refuse-across-their-rim-at-interval
 kind: issue
-title: The equal rods' cross (∪, meeting axes) holds at f64 but refuses at Interval away from the nodes, at a rod's cap against its own wall across the rim or across a seam line, in every pose but the on-grid mirror
+title: The equal rods' cross (∪, meeting axes) holds at f64 but refuses at Interval off the grid mirrored, at a rod's cap against its own wall across the rim
 status: open
 opened: 2026-12-02
 priority: P2
@@ -76,3 +76,33 @@ walls (`7v5 × 10v5` across `16v5`, `9v3 × 12v7` across `26v3`,
 across `13v7` and `17v7`, `4v3 × 10v5` across `22v3`). All are
 `Departure` or depth-floor refusals. Lists:
 `embedchart/nodes-union-repin-measure`, `measure/nodes-union/readon-*.txt`.
+
+## The difference too (embedchart/lens-pencil, 2026-12-04)
+
+Once the lens's pencil reads `∖`'s nodes, `∖`'s two solids, each asked
+alone, hold at `f64` in all eight poses (on and off the grid); at
+`Interval` a solid holds or refuses `Uncertified { Departure }` across a
+cap's rim (on the grid edge `6v1`, cap `1v1` against wall `8v3`; turned or
+off the grid also edges `1v1`, `2v1` of the other solid's cap `2v1`). The
+row `self_intersection_proves_injectivity::a_nodes_lens_is_parted_by_its_pencil`
+(renamed from `a_nodes_lens_refuses_at_second_order`) pins it.
+
+## Re-measured 2026-12-05 (`embedchart/extent-sliver`)
+
+**Six of the seven legs hold.** With a face's extent read at its
+corners (`clearance::extent_of` meets the joint into a monotone row
+with the held line's end, unit
+`a-cell-just-past-a-curved-faces-line-keeps-a-sliver-of-its-extent-with-no-zero`),
+`∪` at `Interval` holds on the grid in all four poses and off the grid
+as built, turned and a hundred units off (sweep `all`, dev profile at
+opt-level 1). Each of those legs' first exits above was a wall's cell
+past its seam line or rim keeping a sliver of the wall's extent.
+
+One leg is left, and `a_nodes_corners_hold` pins it
+(`UNION_REFUSES_AT_INTERVAL`):
+
+| leg | first exit |
+|---|---|
+| off the grid, mirrored across a generic plane | `Uncertified { Departure }`, cap `1v1 × 5v5` across the rim `6v1` |
+
+Not read on past that first exit, and not traced.

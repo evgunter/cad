@@ -8413,11 +8413,10 @@ mod normal_fault_rows {
 /// ([`crate::face_normal::NormalAtError::standing`]). On that path either
 /// row is the kernel's. The point read off the face's surface is a
 /// kernel fault (row 4) by its own row. A torus outside the ring
-/// convention is an invalid input (row 1(a)), and tier 3 refuses one
-/// before the census runs at rest (`ValidationError::DegenerateTorus`, in
-/// `tier3_local_checks`, which `census_verdict` follows only clean), so
-/// one reaching a reader here passed the kernel's own gate. That premise
-/// holds at a certifying scalar only: a dual's finished body is a
+/// convention is an invalid input (row 1(a)), and no face holds one: its
+/// ring is a [`geom::RingTorus`], decided where the surface was minted,
+/// so one reaching a reader here passed the kernel's own mint. That
+/// premise holds at a certifying scalar only: a dual's finished body is a
 /// [`crate::Replay`], tier 2 alone, and holds for it because the census
 /// does not run at a dual at all (`AtRestPolicy for Dual`: its
 /// `census_at_rest` and `flush_at_rest` are empty). The premise covers

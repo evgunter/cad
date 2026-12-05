@@ -2226,40 +2226,17 @@ pub mod bounds_allowlist {
     //! last act is that entry.
     //!
     //! **What it owes "brackets never decide", stated at the substance and
-    //! not at the grep.** ONE `lo` and ONE `hi` call appear in
-    //! `validate.rs`, and they are disclosed here rather than left to be
-    //! discovered: check 1's
-    //! [`Bounds::lo`](super::Bounds::lo) of each representability margin an
-    //! analytic surface's or edge carrier's conventions state (`geom`'s
-    //! `Surface::representability_margins` — a cylinder's, sphere's or
-    //! torus tube's radius; a carrier's sizes are held by their types; a
-    //! carrier's frame has no margin, being a `geom::Frame`, rigid by its
-    //! type, so no bracket of it is read), the representability read. Its `hi` decides nothing either: the datum
-    //! passes on `lo` alone, and `hi` only says which refusal a margin not
-    //! passed is reported as, outside the convention where the whole
-    //! bracket is, undecided where it straddles zero (ONEHOME fork 259).
-    //! The certified half's own
+    //! not at the grep.** No `lo` or `hi` call appears in `validate.rs`:
+    //! the one it held, check 1's read of each stored datum's convention
+    //! margin against zero, retired with the margins, since every scalar
+    //! datum an analytic surface or carrier stores is held inside its
+    //! convention by its type (DESIGN `[sizes]`). The certified half's own
     //! bracket read is `props`' certified quadrature, already ratified at
-    //! the `props.rs` seam; this one compares a STORED DATUM's margin inside
-    //! its convention with zero — a radius that is zero, negative or poison
-    //! does not describe a small cylinder, sphere or torus, it fails to
-    //! describe one — so the read is about whether the datum lies inside
-    //! the convention its variant states and not about where geometry lies,
-    //! and the value never crosses into a certificate. It takes no `k_stats` name and
-    //! no band of its own precisely because it meters nothing — the chamfer's
-    //! `NonpositiveSize` precedent; where a convention is itself stated to
-    //! within the run's ε (the frame's), the ε is inside the margin `geom`
-    //! computes and the read still compares with zero — and the geometric
-    //! question beside it (`R - r`) does go through `decide`. `S88`'s named blind spot (a
-    //! bracket read behind a renamed accessor) has no instance here any
-    //! more: the accessor is gone and the read is spelled `Bounds::lo`
-    //! where a grep sees it. What this entry discloses is a different
-    //! shape — a bracket read that DECIDES NOTHING — with its one in-fence
-    //! instance written down, and the count is not left to prose:
+    //! the `props.rs` seam. The count is not left to prose:
     //! `scripts/gates/bounds-allowlist.sh` pins compound BOUNDS per file,
     //! not reads, so `crates/topo/tests/r1_lane1_bracket_read_census.rs`
     //! counts the file's bracket reads over the code view against the
-    //! two disclosed here and reds on a third. The door itself carries
+    //! none disclosed here and reds on one. The door itself carries
     //! [`Bounds`](super::Bounds) beside [`CertifiedEnclosure`](super::CertifiedEnclosure)
     //! for its callee: the certified quadrature it hands the body to
     //! reads both, under the M5 PR 11 entry.
@@ -2810,6 +2787,10 @@ pub(crate) fn less_sin_series<T: Real>(x: T, tail: T) -> T {
 /// marginal predicate (D9). `sqrt` and `abs` use the std/hardware
 /// operations because IEEE 754 *requires* them to be exact/correctly
 /// rounded, so they are already bit-identical everywhere (and faster).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the one home of `libm`'s trig at f64 (clippy.toml, the system libm)"
+)]
 impl Real for f64 {
     fn same_value(self, other: Self) -> bool {
         self.to_bits() == other.to_bits()
@@ -3168,6 +3149,35 @@ impl Real for f64 {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    /// **`libm`'s trig is `<f64 as Real>`'s, bit for bit.** The
+    /// certification files, which may not name `Real`, spell trig at
+    /// `f64` as `libm::sin`/`cos`/`atan2` (`system_libm_census.py`'s
+    /// `CERTIFICATION_SITES`) on this equality. Re-pointing either side
+    /// at another function reds here.
+    #[test]
+    fn libm_trig_is_reals_f64_trig() {
+        let mut moved = Vec::new();
+        for k in -4000_i32..=4000 {
+            let x = f64::from(k) * 1.0e-3 * core::f64::consts::PI + 1.0e-7 * f64::from(k % 7);
+            let y = f64::from(k % 61) - 30.5;
+            let pairs = [
+                ("sin", <f64 as Real>::sin(x), libm::sin(x)),
+                ("cos", <f64 as Real>::cos(x), libm::cos(x)),
+                ("sin_cos.0", <f64 as Real>::sin_cos(x).0, libm::sin(x)),
+                ("sin_cos.1", <f64 as Real>::sin_cos(x).1, libm::cos(x)),
+                ("atan2", <f64 as Real>::atan2(y, x), libm::atan2(y, x)),
+            ];
+            for (name, real, pinned) in pairs {
+                if real.to_bits() != pinned.to_bits() {
+                    moved.push(format!(
+                        "{name}({x:e}, {y}): Real {real:e}, libm {pinned:e}"
+                    ));
+                }
+            }
+        }
+        assert!(moved.is_empty(), "Real's f64 trig is not libm's: {moved:?}");
+    }
 
     /// **A scalar's width about zero** ([`width`]): zero at a finite
     /// point, the enclosure's own width either side of zero at

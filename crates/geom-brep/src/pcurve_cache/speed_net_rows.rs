@@ -460,3 +460,135 @@ fn a_net_at_the_ends_of_the_floats_range_refuses() {
         }
     }
 }
+
+/// How far apart the azimuth bounds of the arc by a pole may read
+/// between its turns. Measured 1.086; at a depth of 6 the two last turns
+/// read 827.7 and 1422.1, 1.718 apart.
+const BY_A_POLE_SPREAD: f64 = 1.2;
+
+/// **An arc 0.002 from a pole reads alike at every turn of the chart
+/// frame.** Four rational spans of 87.5° each of a small circle of the
+/// unit sphere that passes 0.0018 from the pole axis (its image's azimuth
+/// moves at 567), the chart frame turned about that axis by eight turns:
+/// at each the bound answers and dominates the sampled image, and the
+/// largest azimuth bound is within [`BY_A_POLE_SPREAD`] of the least. A
+/// part beside the closest approach has to be halved until it is short
+/// against 0.0018, a thousandth of its span.
+///
+/// *Breaks if* the halving stops at a depth of 6 (a mutant run against
+/// it): a search drew this arc and those two last turns.
+#[test]
+fn an_arc_two_thousandths_from_a_pole_reads_alike_at_every_turn() {
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    let (sphere, _) = unit_sphere_and_cylinder();
+    let circle = (
+        Vec3::new(
+            0.103_060_913_213_019_04,
+            0.107_022_090_919_719_94,
+            -0.022_894_051_796_249_76,
+        ),
+        Vec3::new(0.0, 0.206_808_907_716_804_66, 0.966_762_979_382_331_6),
+        Vec3::new(
+            -0.719_742_904_613_378_2,
+            0.662_773_867_459_709_7,
+            -0.141_779_880_400_631_16,
+        ),
+    );
+    let (mut least, mut most) = (f64::INFINITY, 0.0f64);
+    for about in [
+        0.0,
+        1e-3,
+        0.5,
+        0.355_909_370_997_547_3,
+        5.536_229_360_706_578,
+        3.951_303_773_517_564_5,
+        3.930_278_811_183_088_6,
+        0.913_241_626_324_813_1,
+    ] {
+        let (sin, cos) = f64::sin_cos(about);
+        let turned = |v: Vec3<f64>| Vec3::new(v.x * cos - v.y * sin, v.x * sin + v.y * cos, v.z);
+        let arc = conic_arc(
+            (turned(circle.0), turned(circle.1), turned(circle.2)),
+            0.320_951_658_121_344_85,
+            87.5f64.to_radians(),
+            4,
+        );
+        let image = chart_pcurve(&geom::Curve3::Nurbs(Arc::new(arc)), &sphere, band)
+            .unwrap_or_else(|e| panic!("turned {about}: an image, got {e:?}"));
+        let bound = image
+            .speed_bound(0.0, 4.0)
+            .unwrap_or_else(|e| panic!("turned {about}: a bound, got {e:?}"));
+        let moved = sampled(&image, (0.0, 4.0), 8_000, (true, false));
+        dominates(&format!("turned {about}"), moved, bound);
+        least = least.min(bound.0);
+        most = most.max(bound.0);
+    }
+    assert!(
+        most <= BY_A_POLE_SPREAD * least,
+        "the azimuth bound reads {least} at one turn and {most} at another"
+    );
+}
+
+/// **A net lying along a torus's core circle refuses within its
+/// budget.** A quarter of the circle of radius 2 about the axis in the
+/// plane `z = 0`, read on a torus chart of major radius 2 (a hand-built
+/// image: no torus holds its own core circle). Every half of it is as
+/// wide against its distance from the core as the whole, so halving buys
+/// nothing at any depth: it refuses [`NoSpeedBound::ThroughSingularSet`]
+/// once its part has spent its restrictions.
+///
+/// *Breaks if* a part is halved without a budget (a mutant run against
+/// it: the row then spends a million restrictions, which is held here
+/// by the clock: 2 s, a factor of 400 above the measured 5 ms within the
+/// budget and a factor of 9 under the 18.7 s without it; the
+/// restriction count has no reader a test can ask).
+#[test]
+fn a_net_along_a_torus_core_circle_refuses_within_its_budget() {
+    let core = (
+        Vec3::new(0.0, 0.0, 0.0),
+        Vec3::new(2.0, 0.0, 0.0),
+        Vec3::new(0.0, 2.0, 0.0),
+    );
+    let net = Arc::new(conic_arc(core, 0.3, FRAC_PI_2, 1));
+    let began = std::time::Instant::now();
+    let got = image(ProjectedChart::Torus { major: 2.0 }, &net).speed_bound(0.0, 1.0);
+    assert_eq!(got, Err(NoSpeedBound::ThroughSingularSet));
+    // Measured 5 ms within the budget and 18.7 s without it.
+    assert!(
+        began.elapsed() < std::time::Duration::from_secs(2),
+        "the refusal took {:?}",
+        began.elapsed()
+    );
+}
+
+/// **A part that spends its budget still reads a bound where it stands
+/// off the singular set.** The same quarter a thousandth above the core
+/// circle's plane, on the same chart: it is wide against that thousandth
+/// until its parts are as short, about three thousand of them, so it
+/// spends its restrictions (519, counted) and the rest is read as it
+/// stands. The bound answers, dominates the sampled image on both
+/// channels, and its azimuth reads within [`QUARTER_SLACK`] of the
+/// sampled speed.
+///
+/// *Breaks if* spending the budget is a refusal of its own.
+#[test]
+fn a_net_beside_a_torus_core_circle_spends_its_budget_and_is_bounded() {
+    let beside = (
+        Vec3::new(0.0, 0.0, 1e-3),
+        Vec3::new(2.0, 0.0, 0.0),
+        Vec3::new(0.0, 2.0, 0.0),
+    );
+    let net = Arc::new(conic_arc(beside, 0.3, FRAC_PI_2, 1));
+    let image = image(ProjectedChart::Torus { major: 2.0 }, &net);
+    let bound = image
+        .speed_bound(0.0, 1.0)
+        .unwrap_or_else(|e| panic!("a bound, got {e:?}"));
+    let moved = sampled(&image, (0.0, 1.0), 4_000, (true, true));
+    dominates("beside the core circle", moved, bound);
+    assert!(
+        bound.0 <= QUARTER_SLACK * moved.0,
+        "the azimuth bound {} against the sampled {}",
+        bound.0,
+        moved.0
+    );
+}

@@ -237,9 +237,18 @@ fn a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span() 
 }
 
 /// How far apart the azimuth bounds of one arc may read between two
-/// turns of the chart frame about its axis. Measured 1.285 at most over
-/// 400 arcs; with the box's lever and no halving it is in the hundreds.
-const TURN_SPREAD: f64 = 1.5;
+/// turns of the chart frame about its axis: the factor a part's upper
+/// bound on `ρ` may stand above its lever before it is halved
+/// (`speed`'s `HALVE_PAST`). A part short of the halving depth has its
+/// lever within that factor of its true distance from the axis, and the
+/// speed charged to it is its knot span's however the span is cut. A part
+/// at the depth is outside that argument, so this is not a proved bound:
+/// the ratio to the true speed moves with the cuts, and the survey is
+/// the evidence. The allowance is where the rule's own constant sits, not
+/// what was measured, which is well under it (1.381 at most over 300
+/// seeds); a spread between the two is a drift this row does not red,
+/// and the static rows of `speed_net_rows` hold the measured numbers.
+const TURN_SPREAD: f64 = 2.0;
 
 /// The turns each arc is minted at: these, and as many again drawn.
 const TURNS: [f64; 8] = [0.0, 1e-6, 1e-3, 1e-2, 0.1, -1e-3, 0.5, 1.0];
@@ -254,8 +263,7 @@ const TURNS: [f64; 8] = [0.0, 1e-6, 1e-3, 1e-2, 0.1, -1e-3, 0.5, 1.0];
 /// azimuth bound over the turns is within [`TURN_SPREAD`] of the least,
 /// where the image's own speed does not change with the turn.
 ///
-/// *Breaks if* (each a mutant run against it) no wide part is halved, the
-/// lever is the box's alone, or the halving stops at a depth of 2.
+/// *Breaks if* (a mutant run against it) no wide part is halved.
 #[test]
 fn a_drawn_arcs_bound_holds_at_every_turn_of_the_chart_frame() {
     let mut g = fuzz::start("projected_arc_turn_spread");
@@ -336,9 +344,10 @@ fn a_drawn_arcs_bound_holds_at_every_turn_of_the_chart_frame() {
 }
 
 /// How far apart the tube bounds of one meridian arc may read between
-/// two places round the tube. Measured 1.486 at most over 600 arcs; on
-/// the box of the meridian half-plane with no halving it is 3,716.
-const TUBE_SPREAD: f64 = 1.7;
+/// two places round the tube: [`TURN_SPREAD`]'s factor on the same
+/// terms, a part halved while its meridian box's far corner stands more
+/// than that factor above its tube lever (1.497 at most over 300 seeds).
+const TUBE_SPREAD: f64 = 2.0;
 
 /// **A drawn meridian arc's bound holds wherever it sits round the
 /// tube.** 600 arcs by the effort dial of meridian circles of a torus of
