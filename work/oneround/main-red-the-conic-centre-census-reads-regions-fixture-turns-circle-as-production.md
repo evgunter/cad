@@ -1,0 +1,31 @@
+---
+id: main-red-the-conic-centre-census-reads-regions-fixture-turns-circle-as-production
+kind: issue
+title: main red: conic_centre_census reads topo region.rs's fixture_turns circle as a production frame mint
+status: open
+opened: 2026-12-05
+priority: P0
+cost: C
+---
+
+Found while verifying `oneround/rounded-fields` (PR 8247) on a tree
+merged with main. On main's tip `02f3c198d5` alone:
+
+    cargo clippy -p topo --all-targets --all-features --message-format=json \
+      -- -D warnings --force-warn clippy::disallowed_methods \
+      | python3 scripts/conic_centre_census.py --check
+
+reds with `crates/topo/src/region.rs geom::Curve3::circle: 1 production
+use(s) of a frame mint, pinned at 0`. The use is in `region.rs`'s
+`fixture_turns!` macro, whose generated fns are `#[cfg(test)]` (the
+`geom::Curve3::circle(...)` line in it, added with `oneround/turn-lever`).
+The census does not see the `#[cfg(test)]` inside the macro body, so it
+reads the line as production. Main's CI run on push at `21c014a8b` is green; I
+have not read which crates its lint job checked. A PR whose lint scope
+holds `topo` should red on it.
+
+Either the census learns that a diagnostic inside a `#[cfg(test)]` item
+of a macro's body is not production, or the fixture builds its circle
+through a door the census does not count (the frame decided, as the
+census message asks), or the pin is raised with that reason.
+

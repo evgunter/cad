@@ -77,7 +77,7 @@
 
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_brep::Pcurve;
-use geom_core::running::{Tracked, box_drift, dehomogenized, euclidean};
+use geom_core::running::{Tracked, box_drift, dehomogenized};
 use geom_core::spline::Knots;
 use geom_core::{
     Allowance, Band, Decide, Indeterminate, InfSpeed, Margin, Point3, Rounded, Sign, Vec3,

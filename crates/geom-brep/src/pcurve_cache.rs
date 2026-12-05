@@ -14189,6 +14189,7 @@ mod incidence {
     }
 
     #[cfg(test)]
+    #[allow(clippy::unwrap_used)]
     mod anchored_rows {
         use geom_core::{Point3, Vec3};
 
