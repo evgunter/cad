@@ -35,3 +35,8 @@ The second part of the departure unit's cut (`a-sector-bound-is-a-departure-reco
 - **For a curved side the gap bounds the tangent rays, not the edge**: `Origin::gap_to` is the distance between the rays' origins, and a curved edge leaves its ray at second order.
 - **Three words for one thing**: `EdgeReach::placed_at`, `PlacedReach`, `AimReach::Shifted`.
 
+
+**From the look at the merged head `b1830b4dab` (2026-12-05; `delta-report.md` on `oneround/sector-departure-review-r2` at `c25eecd299`):**
+
+- **`SideLength::unplaced()` is public and its doc claims more than it does.** Its one caller (the census's overlap line through the contact point, `Cone::Corner`) is right where the corner is an edge's two halves: the gap from the contact point to the foot is counted. Where the corner is a vertex's, `Origin::Here` resolves to the point the other side is read at, so the line through the contact point is taken to leave the vertex and the pair carries no gap: the base's reading, but "the move is counted, never dropped" is not true of it. The reviewer's probe still reads a refused placed side `Positive` after `unplaced()`.
+- **The wedge's cusp arm is reached by no production path found.** A trace planted in it over topo's and geom-brep's `ci` sets fires eight times, all from its two unit rows; after the turn lever the Boolean body that used to reach it (`union_flush_onto_edge_contact::a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op`) no longer asks the wedge that question. Sweep and editor-core were not traced. Either a production path reaches it and a body pins it, or it is an arm nothing needs.
