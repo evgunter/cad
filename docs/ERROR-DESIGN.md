@@ -555,11 +555,12 @@ the build takes the decisions this replay took decides `Zero` before
 any enclosure is consulted, at any box width. Those are the only
 values at which this body exists; a sign the construction never
 compared is not one of its decisions. Where the plain normal form is
-the zero polynomial, that is every parameter value. Every other
-margin decides on the intersection of its value's enclosure and its
-normal form's enclosure over the box's brackets, each atom enclosed
-from its own arguments; where the form cannot be enclosed, on the
-value's. A zero read so is measured, not proven.
+the zero polynomial, that is every parameter value. Everything else
+is read where it is consulted: over a box, a margin's sign, a value's
+validity and the choice of a selection's arm are each read on the
+intersection of the value's enclosure and any certified enclosure of
+the value's expression over the box's brackets; where the expression
+gives none, on the value's. A zero read so is measured, not proven.
 
 **The defect it closes** (measured by M10-3, pinned by
 `m10_3_driver_interval::a_macroscopic_box_refuses_all_of_its_mass_as_budget_today`).
@@ -636,11 +637,11 @@ mass has no valid build" — is not sayable about any macroscopic box.
 - **Soundness.** A symbolic `Zero` is a theorem about real
   arithmetic (exact coefficients, no rounding in the test), so the
   identity holds at every real parameter point in the box; every
-  other margin is decided on the intersection of two certified
-  enclosures of one real, which is one too, so E6's containment
-  claims are unchanged and hold of that real at every member of the
-  leaf (an empty intersection is a kernel bug, asserted in debug
-  builds). The f64 witness
+  other read takes the intersection of certified enclosures of one
+  real, which is one too, so E6's containment claims are unchanged
+  and hold of that real at every member of the leaf (an empty
+  intersection is a kernel bug, asserted in debug builds). The f64
+  witness
   pass still evaluates every residual numerically at a point, so a
   constructor that fails to build what it claims is still caught
   where widening cannot hide it.
