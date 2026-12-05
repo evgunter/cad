@@ -8213,7 +8213,7 @@ mod dir_rows {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod hinge_rows {
+mod probe_rows {
     use super::{Dir, Picture, Reading, Sector, Sign};
     use geom_core::{Band, Point3, Vec3};
 
@@ -8275,6 +8275,35 @@ mod hinge_rows {
                     assert_eq!(sd, sp, "h {h:e} δ {delta:e} t {t}: as the base");
                 }
             }
+        }
+    }
+
+    /// **A wedge's mid lies on the wedge's plane however wide the wedge**
+    /// (row R3). Two rays `π − δ` apart at arm 1e3: their unit sum has
+    /// length `δ`, so a reading that divides by it inflates the units'
+    /// rounding by `1/δ` (at `δ = 1e-6`, a decided side). The mid's side
+    /// is `Σwᵢ(ûᵢ·m) / Σ(wᵢ/lᵢ)`, no norm divided: the units' rounding at
+    /// the arm, Zero at every `δ` down to `1e-12`, where the form still
+    /// does not refuse.
+    #[test]
+    fn a_wedges_mid_lies_on_the_wedges_plane() {
+        let rd = Reading::plain(Band::new(1e-9, 1.5e-9).unwrap());
+        let p = Point3::<f64>::origin();
+        let m = Vec3::new(1.0, 2.0, 3.0).normalize();
+        let u0 = Vec3::new(2.0, -1.0, 0.0).normalize();
+        let v = m.cross(u0);
+        for delta in [1e-3f64, 1e-6, 1e-8, 1e-10, 1e-12] {
+            let ang = core::f64::consts::PI - delta;
+            let u1 = u0 * ang.cos() + v * ang.sin();
+            let (a, b) = (Dir::row(u0 * 1e3), Dir::row(u1 * 1e3));
+            let plane = Sector {
+                outward: m,
+                apex: p,
+                wedges: vec![(a, b)],
+                closed: false,
+            };
+            let side = Picture::side(a.mid(b), p, &plane, rd);
+            assert_eq!(side.ok(), Some(Sign::Zero), "δ {delta:e}");
         }
     }
 }
