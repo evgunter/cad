@@ -195,7 +195,11 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     // (`side_reader::SIDE`), the side the boolean's shells sort by.
     ("side_read", &BOOLEAN),
     ("sector_apex_tilt", &BOOLEAN),
+    // The apex readings' both-bounds straddles (`sector_shape`'s
+    // `decide_at_lever` over the corner's arm), the same doors' rows.
+    ("sector_apex_tilt_straddle", &BOOLEAN),
     ("sector_apex_window", &BOOLEAN),
+    ("sector_apex_window_straddle", &BOOLEAN),
     ("session_box_reach", &BOOLEAN),
     ("spline_pair_shared_corner", &BOOLEAN),
     // Whether a crossing or meeting a spline edge or face found lies on
