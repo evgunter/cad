@@ -727,7 +727,9 @@ decides nothing against ε ([intrinsic.epsilon]), and is not recorded. It
 is for a consumer that wants the number and nothing else: one that would
 compare the result against anything passes that comparison as its
 predicate instead, so a decision is never made on a bracket sized by a
-guess.
+guess. The same holds of any bound a kernel decision stands on: it is
+refined against that decision, never to a resolution chosen ahead of
+it.
 The model defines its measures only to ε of boundary displacement, so no
 finer resolution is offered. There is no default: every caller states
 its predicate, a resolution included, and its budget at the call, so the
@@ -978,10 +980,12 @@ tiers".
   nearer. That run times the angle's sine, taken as one from a right
   angle on (no point of a face is farther from the other face than
   from what they share), passes by more than the band. The run is a
-  fact of the face that tier 3 keeps, never a cell of the question's
-  own subdivision, which shrinks as the walk cuts; and a certified
-  cell is discharged whole, so the pair that holds it answers for
-  every such part in it. Where the two leave what they share along
+  fact of the two faces and what they share, measured by the question
+  from their whole boundaries and never from a cell of its own
+  subdivision, which shrinks as the walk cuts. It is an enclosure,
+  refined until each margin it enters resolves ([tolerance.measure]);
+  and a certified cell is discharged whole, so the pair that holds it
+  answers for every such part in it. Where the two leave what they share along
   one tangent ray (an edge's end, a cusp or a knife slit; at a
   vertex, two faces' corners sharing a ray, or one face's two edges
   leaving it along one), the angle is zero and the parting is read
