@@ -489,8 +489,9 @@ enum Reads {
     /// this reader).
     Iso(crate::curved::Rectangle),
     /// The trimmed lane's analytic arms read the stored row: a rim's, a
-    /// meridian's or a ruling's harmonic image, a tilted circle's projected
-    /// one, a section conic's focal-section one, a spiric's. On a chart
+    /// meridian's or a ruling's harmonic image, a tilted circle's or a
+    /// spline section's projected one, a section conic's focal-section one,
+    /// a spiric's. On a chart
     /// with singular rows an image through one has no speed bound
     /// (`SphereTrimShape { ThroughPole }`), and on the sphere each edge
     /// is held to the arm's per-edge budget
@@ -648,20 +649,21 @@ impl FaceLattice {
 
 /// What an analytic arm's row must be beyond a bounded speed: a closed
 /// form an analytic chart mints — a rim's, a meridian's or a ruling's
-/// harmonic image, a section conic's focal-section one, a spiric's, or a
-/// conic's projected one. A projected image of a spline or a line carrier
-/// refuses here: the projected speed bound is a conic's only.
+/// harmonic image, a section conic's focal-section one, a spiric's, or
+/// the projected image of a conic or of a spline (a fitted section's).
+/// A projected image of a line carrier refuses here.
 fn chart_image(image: &Pcurve<f64>, ek: EdgeKey) -> Result<(), TessellateError> {
+    use geom_brep::FramedCarrier;
     let refuse = |note| TessellateError::UnsupportedCurve { edge: ek, note };
     match image {
         Pcurve::Harmonic { .. } | Pcurve::FocalSection(_) | Pcurve::Spiric { .. } => Ok(()),
-        Pcurve::Projected(p) if matches!(p.carrier(), geom_brep::FramedCarrier::Conic { .. }) => {
-            Ok(())
-        }
-        Pcurve::Projected(_) => Err(refuse(
-            "trimmed analytic face bounded by the projected image of a spline or line carrier \
-             — the trimmed lane bounds the UV speed of a conic's image only",
-        )),
+        Pcurve::Projected(p) => match p.carrier() {
+            FramedCarrier::Conic { .. } | FramedCarrier::Net(_) => Ok(()),
+            FramedCarrier::Line { .. } => Err(refuse(
+                "trimmed analytic face bounded by the projected image of a line carrier — the \
+                 trimmed lane reads the UV speed of a conic's or a spline's image only",
+            )),
+        },
         Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } | Pcurve::General(_) | Pcurve::Fitted(_) => {
             Err(refuse(
                 "trimmed analytic face half-edge carries an iso, arc-rim, general or fitted \
@@ -940,11 +942,13 @@ pub(crate) mod tests {
         assert_eq!(settle(4, &[]), 4, "no side asks: the carrier's own count");
     }
 
-    /// **An analytic arm's projected row is a conic's.** A projected image
-    /// of a spline carrier refuses here, naming its class: the projected
-    /// speed bound the arms read is a conic's only (`chart_image`).
+    /// **An analytic arm admits a spline's projected row.** The one-span
+    /// rational quarter of a unit sphere's equator, imaged by the chart's
+    /// own door: `chart_image` takes it.
+    ///
+    /// *Breaks if* a projected image of a spline carrier is refused.
     #[test]
-    fn a_sphere_arm_row_of_a_spline_carrier_refuses() {
+    fn an_analytic_arm_admits_a_spline_carriers_projected_row() {
         let sphere = geom::Surface::Sphere {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
@@ -968,11 +972,53 @@ pub(crate) mod tests {
             geom_brep::chart_pcurve(&Curve3::Nurbs(std::sync::Arc::new(quarter)), &sphere, band)
                 .expect("a spline arc of the equator has a projected image");
         assert!(matches!(image, Pcurve::Projected(_)), "{image:?}");
+        chart_image(&image, EdgeKey::default()).expect("a spline carrier's projected row");
+    }
+
+    /// **An analytic arm refuses a line's projected row, and an iso
+    /// line.** A line a hair off a ruling of a cylinder has a projected
+    /// image, which `chart_image` refuses by its class; an `IsoLine`, a
+    /// spline chart's form, refuses as no analytic mint's.
+    ///
+    /// The line's tilt is the run's own. Over `|t| ≤ 0.2` a tilt `τ`
+    /// moves it `0.2·τ` along the wall and lifts it `(0.2·τ)²/2` off the
+    /// radius: a lift of a tenth of ε is on the chart at every ε, and its
+    /// move along the wall, `√(0.2·ε)`, is hundreds of ε or more, so no
+    /// ruling. No fixed tilt is both at ε `10⁻¹²` and at `10⁻⁶`.
+    ///
+    /// *Breaks if* a line's projected row or an iso line is admitted.
+    #[test]
+    fn an_analytic_arm_refuses_a_lines_projected_row_and_an_iso_line() {
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let cylinder = geom::Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::new(0.0, 0.0, 1.0),
+                geom_core::Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let eps = geom_core::Tol::witness().get().eps;
+        let tilt = (0.2 * eps).sqrt() / 0.2;
+        let skew = Curve3::line(
+            Point3::new(1.0, 0.0, 0.0),
+            geom_core::UnitVec3::squared(geom_core::Vec3::new(0.0, tilt, 1.0)),
+        );
+        let image = geom_brep::chart_pcurve_over(&skew, -0.2, 0.2, &cylinder, band)
+            .expect("a line off a ruling has a projected image");
+        assert!(
+            matches!(&image, Pcurve::Projected(p)
+                if matches!(p.carrier(), geom_brep::FramedCarrier::Line { .. })),
+            "{image:?}"
+        );
         match chart_image(&image, EdgeKey::default()) {
             Err(TessellateError::UnsupportedCurve { note, .. }) => {
-                assert!(note.contains("a conic's image only"), "{note}");
+                assert!(
+                    note.contains("the projected image of a line carrier"),
+                    "{note}"
+                );
             }
-            other => panic!("a spline carrier's projected row was admitted: {other:?}"),
+            other => panic!("a line carrier's projected row was admitted: {other:?}"),
         }
         let line = Pcurve::IsoLine {
             line: geom_brep::ChartLine::row(0.0),
