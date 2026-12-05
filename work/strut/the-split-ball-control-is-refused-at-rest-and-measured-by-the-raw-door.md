@@ -1,7 +1,7 @@
 ---
 id: the-split-ball-control-is-refused-at-rest-and-measured-by-the-raw-door
 kind: issue
-title: Since PR 7941 sphere_face_flips' split-ball control is refused at rest while the raw door measures it, red at every seed at default ε and 1e-6
+title: Since PR 7941 sphere_face_flips' split-ball control is refused at rest while the raw door measures it, red at every seed and every ε row
 status: open
 opened: 2026-12-05
 priority: P1
@@ -23,7 +23,8 @@ checks maximal faces") the split ball is refused at rest and the raw door
 
 The control draws nothing from the fuzz seed, so this is red at every
 seed. The nightlies of 2026-12-03, 12-04 and 12-05 show it at five
-different seeds, at default ε and at 1e-6. EMBEDCHART's PR 8049 first
+different seeds, at default ε and at 1e-6. GREEN's probe on its branch shows it
+at 1e-12 too (run 47583099965). EMBEDCHART's PR 8049 first
 saw it and read it as one seed (GREEN's row
 `a-sphere-face-flip-at-one-seed-is-refused-by-tier-3-and-measured-by-the-door`,
 closed by GREEN's `green/sweep-pins`).
@@ -49,8 +50,8 @@ control. Then remove the pin.
 
 **The pin**: GREEN moved the control out of the search into its own row,
 `sphere_face_flips_are_refused::a_split_ball_and_a_split_double_cover_read_alike_at_tier_3_and_the_door`.
-It is held with `test_utils::pinned_red` at ε default and 1e-6, and stops
-on exactly this one failure. The search
+It is held with `test_utils::pinned_red` at every ε row (default, 1e-6
+and 1e-12, each measured), and stops on exactly this one failure. The search
 (`every_sphere_face_flip_is_refused_and_named`) runs unpinned.
 
 Reproduce: on main, `cargo nextest run -p sweep -E

@@ -45,6 +45,6 @@ maximal faces", first-parent merge `641b6f38f1`): probe runs 47580139706
 GREEN (`green/sweep-pins`) moved the control into its own deterministic
 row,
 `a_split_ball_and_a_split_double_cover_read_alike_at_tier_3_and_the_door`.
-It is held with `test_utils::pinned_red` at ε default and 1e-6 on exactly
-this failure. The search runs unpinned. The fix is STRUT's
+It is held with `test_utils::pinned_red` at every ε row on exactly this
+failure (red the same way at 1e-12 too, probe run 47583099965). The search runs unpinned. The fix is STRUT's
 `the-split-ball-control-is-refused-at-rest-and-measured-by-the-raw-door`.
