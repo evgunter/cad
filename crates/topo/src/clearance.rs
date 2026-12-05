@@ -4386,6 +4386,27 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 for (row, ends) in rows.into_iter().zip(ends) {
                     let ends = ends.map(|p| Point2::new(lift.of(p.x), lift.of(p.y)));
                     let (t0, t1) = row.params();
+                    // REVIEW-A probe: the map's ends, as main read them.
+                    let mapped = [t0, t1].map(|t| {
+                        let q = row.pcurve.eval(t);
+                        Point2::new(lift.of(q.x), lift.of(q.y))
+                    });
+                    if std::env::var_os("REVA_KGAP").is_some() {
+                        for (k, (c, m)) in ends.iter().zip(mapped.iter()).enumerate() {
+                            for (ax, (ci, mi)) in [(c.x, m.x), (c.y, m.y)].into_iter().enumerate() {
+                                if ci.lo().to_bits() != mi.lo().to_bits() || ci.hi().to_bits() != mi.hi().to_bits() {
+                                    let gap = (ci.lo() - mi.lo()).abs().max((ci.hi() - mi.hi()).abs());
+                                    let disjoint = ci.hi() < mi.lo() || mi.hi() < ci.lo();
+                                    let scale = ci.hi().abs().max(1.0);
+                                    eprintln!(
+                                        "REVA_KGAP he={:?} end={k} axis={ax} corner=[{:e},{:e}] map=[{:e},{:e}] gap={:e} rel={:e} disjoint={disjoint}",
+                                        row.half_edge, ci.lo(), ci.hi(), mi.lo(), mi.hi(), gap, gap / scale
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    let ends = if std::env::var_os("REVA_CLIPK_EVAL").is_some() { mapped } else { ends };
                     images.insert(
                         row.half_edge,
                         (

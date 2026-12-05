@@ -43284,3 +43284,44 @@ mod tied_rows {
         }
     }
 }
+
+/// REVIEW-A probe: the tie at a line lifted two turns, the range's copy
+/// taken by a different `k` than the touch's.
+#[cfg(test)]
+mod reva_tie_probe {
+    use super::{few_ulps, meets, turns, within_touch, wrap};
+    use geom_core::Bounds;
+    use geom_core::interval::Interval;
+
+    #[test]
+    fn reva_tie_at_two_turns() {
+        let cell = (-5e-324, 0.0030679615757712828);
+        let near = geom::mid_param(cell.0, cell.1);
+        let mut differ = 0;
+        let mut split = 0;
+        let mut x = 6.283185307179583_f64;
+        for _ in 0..40 {
+            let seam = Interval::from_bounds(x, x.next_up().next_up());
+            for lift in [1.0, 2.0] {
+                let line_lifted = seam + turns(lift);
+                let line = wrap(line_lifted, near);
+                // A rim range ending at the corner, starting low enough that
+                // its mid is more than half a turn below the corner.
+                let r = Interval::from_bounds(line_lifted.hi() - 0.97 * std::f64::consts::TAU, line_lifted.hi());
+                let copies: Vec<Interval> = super::turned_copies(r, near, true).collect();
+                let reach_hi = copies.iter().map(|c| c.hi()).filter(|h| h.abs() < 1.0).fold(f64::NAN, f64::max);
+                if reach_hi.to_bits() != line.hi().to_bits() {
+                    differ += 1;
+                }
+                let touch_out = within_touch(line, cell.0, -1.0, (few_ulps(cell.0), f64::INFINITY));
+                let reach = meets(cell, &[r], true);
+                if touch_out == reach {
+                    split += 1;
+                    eprintln!("REVA_TIE split lift={lift} seam=[{:e},{:e}] line=[{:e},{:e}] reach_hi={:e} touch_out={touch_out} reach={reach}", seam.lo(), seam.hi(), line.lo(), line.hi(), reach_hi);
+                }
+            }
+            x = x.next_up();
+        }
+        eprintln!("REVA_TIE differ={differ} split={split}");
+    }
+}
