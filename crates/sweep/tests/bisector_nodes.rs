@@ -13,10 +13,13 @@
 //! Each operand of those rows is turned about its own axis first, so
 //! neither wall's seam passes a node; the pipe cross's rows leave the
 //! seams where the extrusion puts them, through the nodes, and build
-//! too, each seam adding its two pieces to its node. A rim through a
-//! node refuses typed, as does an edge along one of the section's
-//! ellipses, and a seam near a node answers alike in either operand
-//! order. Rods and bores build in every pairing: two crossing bores, a
+//! too, each seam adding its two pieces to its node. A rod capped at the
+//! axes' meeting point has its rim through both nodes, and builds: the
+//! tee, and two rods both capped there, whose caps cross in a line from
+//! node to node. A bore's square mouth and a rod's foot on a plate
+//! through a node refuse typed, as does an edge along one of the
+//! section's ellipses; a mouth cut steeply enough builds; and a seam or a
+//! rim near a node answers alike in either operand order. Rods and bores build in every pairing: two crossing bores, a
 //! slanted bore whose difference is one solid pinched to itself, and a
 //! rod against a bore, each in its row below. The last row turns the rod within a hair of the bore's
 //! axis, where the walls are glued and no node is read: there the
@@ -80,7 +83,7 @@ fn built(
     Built {
         solids: body.solids().count(),
         at_nodes: [at(nodes[0]), at(nodes[1])],
-        three_prime: topo::validate_pseudomanifold(body, &out.contacts, tol).map(|_| ()),
+        three_prime: topo::validate_pseudomanifold(body, out.contacts(), tol).map(|_| ()),
         body: body.clone(),
     }
 }
@@ -209,48 +212,796 @@ fn rod(z0: f64, z1: f64) -> Body<f64> {
     spin(&b, Vec3::new(0.0, 0.0, 1.0), PHI)
 }
 
-/// **A rim through a node refuses typed**: where a cap stands at the
-/// axes' meeting point, its rim circle passes through both nodes, tangent
-/// there to the partner wall. The sweep splits the rim at each node, and
-/// the node's vertex has the cap's face round it beside the wall's, which
-/// no lane builds yet: `NodeUnbuilt(OnBoundary)`, with one operand capped
-/// there or both. Every operation, both poses.
+/// One pose of two rods with a rim through the nodes ([`assert_capped`]).
+struct RimPose {
+    /// Whether each rod is capped at the axes' meeting point.
+    caps: (bool, bool),
+    /// Whether each rod's seams stand at the nodes.
+    seams: (bool, bool),
+    /// The censuses `(V, E, F)` of `∪`, `∩`, `A∖B` and `B∖A`.
+    census: [(usize, usize, usize); 4],
+}
+
+/// **A built pair with a rim through its nodes**: every operation of `a`
+/// and `b`, two unit rods whose axes meet at `theta`, each over
+/// `[−2, 2]` or capped at the meeting point and over `[0, 2]`, in both
+/// operand orders, against the closed forms, the censuses and the nodes'
+/// shape, with tiers 3 and 3′.
+///
+/// The closed forms: the two infinite walls share the bicylinder,
+/// `16/(3 sin θ)`. One cap halves it (the point reflection in the meeting
+/// point keeps both walls and swaps the cap's sides). Two caps keep the
+/// piece on the inner side of both, `4(1 + cos θ)/(3 sin θ)`: the
+/// bicylinder's slice at height `h` along the nodes' line is the
+/// parallelogram `|s|, |t| ≤ w/sin θ` in the axes' own coordinates
+/// (`w² = 1 − h²`), of which the caps keep `s + t cos θ ≥ 0`,
+/// `s cos θ + t ≥ 0`, a share `(1 + cos θ)/4`.
+///
+/// The nodes' shape, by what lies on each result's boundary there. Of the
+/// node's four arcs a capped wall reaches two, and two capped walls
+/// share one. A rim's halves lie inside the other rod where its wall
+/// reaches and outside beyond its cap. A seam leaves along its rod's
+/// axis, outside the other rod.
+///
+/// - `∪`: the tee keeps its two arcs, the capped rod's seam and the
+///   other's two halves; two caps keep the arc, each rim's outer half,
+///   the caps' line and each seam.
+/// - `∩`: valence 4 with no seam. The tee's is the two arcs and the
+///   rim's halves; two caps' the arc, each rim's inner half and the
+///   caps' line.
+/// - `x∖y`: with `y` alone capped, the two arcs, `y`'s rim and `x`'s
+///   seam halves; with `x` alone capped, the two arcs and its seam; with
+///   both, the arc, `x`'s outer half, `y`'s inner, the caps' line and
+///   `x`'s seam.
+fn assert_capped(
+    a: &Body<f64>,
+    b: &Body<f64>,
+    theta: f64,
+    pose: &RimPose,
+    nodes: [Point3<f64>; 2],
+    what: &str,
+) {
+    let tol = Tol::witness();
+    let (a, b) = (finished("A", a.clone(), tol), finished("B", b.clone(), tol));
+    let volume = |capped: bool| if capped { 2.0 * PI } else { 4.0 * PI };
+    let shared = match pose.caps {
+        (true, true) => 4.0 * (1.0 + theta.cos()) / (3.0 * theta.sin()),
+        (false, false) => panic!("{what}: a pose with no rim"),
+        _ => 8.0 / (3.0 * theta.sin()),
+    };
+    let [u_census, i_census, ab_census, ba_census] = pose.census;
+    for (x, y, (cx, cy), (sx, sy), d_census, order) in [
+        (&a, &b, pose.caps, pose.seams, ab_census, "A, B"),
+        (
+            &b,
+            &a,
+            (pose.caps.1, pose.caps.0),
+            (pose.seams.1, pose.seams.0),
+            ba_census,
+            "B, A",
+        ),
+    ] {
+        let (sx, sy) = (usize::from(sx), usize::from(sy));
+        let valence = match (cx, cy) {
+            (true, true) => [4 + sx + sy, 4, 4 + sx],
+            (false, true) => [2 + 2 * sx + sy, 4, 4 + 2 * sx],
+            _ => [2 + sx + 2 * sy, 4, 2 + sx],
+        };
+        for (k, (op, r, want, census)) in [
+            (
+                "∪",
+                topo::union(x, y, tol),
+                volume(cx) + volume(cy) - shared,
+                u_census,
+            ),
+            ("∩", topo::intersect(x, y, tol), shared, i_census),
+            (
+                "∖",
+                topo::subtract(x, y, tol),
+                volume(cx) - shared,
+                d_census,
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let cut = format!("{what} ({order}), {op}");
+            let got = built(r, nodes, &cut);
+            assert_volume(&got.body, want, &cut);
+            assert_eq!(
+                (
+                    got.body.vertices().count(),
+                    got.body.edges().count(),
+                    got.body.faces().count()
+                ),
+                census,
+                "{cut}: its census"
+            );
+            assert_eq!(got.solids, 1, "{cut}: one solid");
+            assert_eq!(
+                got.at_nodes,
+                [vec![valence[k]], vec![valence[k]]],
+                "{cut}: each node is one vertex of that valence"
+            );
+            let three = topo::validate_geometric(&got.body, tol);
+            assert!(three.is_ok(), "{cut}: tier 3: {three:?}");
+            assert!(
+                got.three_prime.is_ok(),
+                "{cut}: tier 3′ on its own records: {:?}",
+                got.three_prime
+            );
+        }
+    }
+}
+
+/// The rim poses at right angles: the tee, `A` through and `B` capped at
+/// the meeting point, and both capped there, by which rods' seams stand
+/// at the nodes.
+fn rim_poses() -> Vec<(&'static str, Body<f64>, Body<f64>, RimPose)> {
+    let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
+    let seam = |on: bool| if on { 0.0 } else { PHI };
+    let half = (2, 4, 4);
+    let mut poses = Vec::new();
+    for (what, seams, census) in [
+        (
+            "the tee",
+            (false, false),
+            [(11, 16, 7), half, (8, 13, 7), (6, 8, 4)],
+        ),
+        (
+            "the tee, the branch's seam at the nodes",
+            (false, true),
+            [(10, 15, 7), half, (8, 13, 7), (4, 6, 4)],
+        ),
+        (
+            "the tee, the main's seams at the nodes",
+            (true, false),
+            [(10, 16, 8), half, (6, 12, 8), (6, 8, 4)],
+        ),
+        (
+            "the tee, both rods' seams at the nodes",
+            (true, true),
+            [(8, 14, 8), half, (6, 12, 8), (4, 6, 4)],
+        ),
+    ] {
+        poses.push((
+            what,
+            rod_at(-2.0, 2.0, seam(seams.0)),
+            across(&rod_at(0.0, 2.0, seam(seams.1))),
+            RimPose {
+                caps: (false, true),
+                seams,
+                census,
+            },
+        ));
+    }
+    for (what, seams, census) in [
+        (
+            "both capped",
+            (false, false),
+            [(10, 16, 8), half, (6, 10, 6), (6, 10, 6)],
+        ),
+        (
+            "both capped, A's seam at the nodes",
+            (true, false),
+            [(8, 14, 8), half, (4, 8, 6), (6, 10, 6)],
+        ),
+        (
+            "both capped, both seams at the nodes",
+            (true, true),
+            [(6, 12, 8), half, (4, 8, 6), (4, 8, 6)],
+        ),
+    ] {
+        poses.push((
+            what,
+            rod_at(0.0, 2.0, seam(seams.0)),
+            across(&rod_at(0.0, 2.0, seam(seams.1))),
+            RimPose {
+                caps: (true, true),
+                seams,
+                census,
+            },
+        ));
+    }
+    poses
+}
+
+/// **The tee and the capped cross build with a rim through the nodes.**
+/// A rod capped at the axes' meeting point has its rim circle through
+/// both nodes, tangent there to the other wall. The sweep splits the rim
+/// at each node, and the node is minted at that vertex with a one-sided
+/// fan: the wall reaches two of the node's four rays, the two beyond the
+/// rim mint no germ, and one run is left between the two that remain.
+/// With both rods capped there one ray is left, and the caps cross in
+/// the line from node to node, the run's other germ.
+///
+/// - the tee: `∪` valence 2 at each node (a corner of two arcs), `∩`
+///   V2 E4 F4 with valence 4, main `∖` branch valence 4, branch `∖` main
+///   valence 2;
+/// - both capped: `∩` V2 E4 F4 with valence 4, the caps' line among its
+///   edges.
+///
+/// A seam at a node adds its pieces ([`assert_capped`]). Every operation
+/// in both operand orders, each pose beside its re-posed twin, at the
+/// closed-form volumes, with tiers 3 and 3′.
 #[test]
-fn a_rim_through_the_nodes_refuses_typed() {
+fn the_tee_and_the_capped_cross_build_with_a_rim_through_the_nodes() {
+    let nodes = [Point3::new(1.0, 0.0, 0.0), Point3::new(-1.0, 0.0, 0.0)];
+    let place = repose_map();
+    for (what, a, b, pose) in rim_poses() {
+        assert_capped(&a, &b, PI / 2.0, &pose, nodes, what);
+        assert_capped(
+            &repose(&a),
+            &repose(&b),
+            PI / 2.0,
+            &pose,
+            nodes.map(|n| place.transform_point(n)),
+            &format!("{what}, re-posed"),
+        );
+    }
+}
+
+/// **A rim through the nodes builds at an oblique angle too**: the tee
+/// and both rods capped, at 60° and 120° between the rods. Two caps keep
+/// `4(1 + cos θ)/(3 sin θ)` of the bicylinder, three times as much at 60°
+/// as at 120°.
+#[test]
+fn a_rim_through_the_nodes_builds_at_an_oblique_angle() {
+    let nodes = [Point3::new(1.0, 0.0, 0.0), Point3::new(-1.0, 0.0, 0.0)];
+    for deg in [60.0_f64, 120.0] {
+        let theta = deg.to_radians();
+        let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -theta);
+        for (what, a, caps, census) in [
+            (
+                "the tee",
+                rod(-2.0, 2.0),
+                (false, true),
+                [(11, 16, 7), (2, 4, 4), (8, 13, 7), (6, 8, 4)],
+            ),
+            (
+                "both capped",
+                rod(0.0, 2.0),
+                (true, true),
+                [(10, 16, 8), (2, 4, 4), (6, 10, 6), (6, 10, 6)],
+            ),
+        ] {
+            let pose = RimPose {
+                caps,
+                seams: (false, false),
+                census,
+            };
+            assert_capped(
+                &a,
+                &across(&rod(0.0, 2.0)),
+                theta,
+                &pose,
+                nodes,
+                &format!("{what} at {deg}°"),
+            );
+        }
+    }
+}
+
+/// **A bore's square mouth and a rod's foot through the nodes refuse
+/// typed.**
+/// Two rims the one-sided fan does not build, each a circle through both
+/// nodes as a rod's capped end is:
+///
+/// - *a bore's mouth*, opening square to its axis in its brick's face at
+///   the axes' meeting point. Along a rod's rim the rod's wall lies inside the other
+///   rod's, so its cap meets that wall at the node alone; along the
+///   mouth the bore's wall lies inside the rod's too, and its material
+///   is outside it, so the rod's wall cuts the brick's face in a curve
+///   tangent to the mouth at each node;
+/// - *a rod's foot*, where a rod stands on a plate whose top is at the
+///   meeting point: the wall meets the plate in a reflex edge, and the
+///   plate runs on under the node.
+///
+/// Each refuses `NodeUnbuilt(OnBoundary)`, naming the operand with the
+/// rim in either operand order, the other rod through or capped there
+/// itself. Every operation, both poses.
+#[test]
+fn a_bores_square_mouth_and_a_rods_foot_through_the_nodes_refuse_typed() {
     let tol = Tol::witness();
     let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
+    let bore = bored([(-3.0, 3.0), (-3.0, 3.0), (0.0, 3.0)], rod(-1.0, 4.0));
+    let plate = finished(
+        "the plate",
+        sweep::test_support::brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (-3.0, 0.0), tol),
+        tol,
+    );
+    let post = topo::union(&plate, &finished("the rod", rod(0.0, 3.0), tol), tol)
+        .expect("the post")
+        .body()
+        .expect("the post is a body")
+        .body
+        .clone()
+        .into_body();
     use topo::Operand::{A, B};
-    for (what, a, b, capped) in [
-        ("B's cap", rod(-2.0, 2.0), across(&rod(0.0, 2.0)), [B, B]),
-        ("A's cap", rod(0.0, 2.0), across(&rod(-2.0, 2.0)), [A, A]),
-        // Both rims pass: the refusal names the first operand's.
-        ("both caps", rod(0.0, 2.0), across(&rod(0.0, 2.0)), [A, B]),
-    ] {
-        for (pose, a, b) in [
-            ("direct", a.clone(), b.clone()),
-            ("re-posed", repose(&a), repose(&b)),
+    for (rim, rimmed) in [("the bore's mouth", bore), ("the rod's foot", post)] {
+        for (what, rod) in [
+            ("a rod through", across(&rod(-4.0, 4.0))),
+            ("a rod capped there", across(&rod(0.0, 4.0))),
         ] {
-            let (a, b) = (finished("A", a, tol), finished("B", b, tol));
-            // `capped` is the operand named with A first, then with B
-            // first, each in the order's own letters.
-            for (op, r, named) in [
-                ("∪", topo::union(&a, &b, tol), capped[0]),
-                ("∩", topo::intersect(&a, &b, tol), capped[0]),
-                ("A∖B", topo::subtract(&a, &b, tol), capped[0]),
-                ("B∖A", topo::subtract(&b, &a, tol), capped[1].other()),
+            for (pose, x, rod) in [
+                ("direct", rimmed.clone(), rod.clone()),
+                ("re-posed", repose(&rimmed), repose(&rod)),
             ] {
+                let (x, rod) = (
+                    finished("the rimmed", x, tol),
+                    finished("the rod", rod, tol),
+                );
+                for (op, r, named) in [
+                    ("x ∪ rod", topo::union(&x, &rod, tol), A),
+                    ("rod ∪ x", topo::union(&rod, &x, tol), B),
+                    ("x ∩ rod", topo::intersect(&x, &rod, tol), A),
+                    ("rod ∩ x", topo::intersect(&rod, &x, tol), B),
+                    ("x ∖ rod", topo::subtract(&x, &rod, tol), A),
+                    ("rod ∖ x", topo::subtract(&rod, &x, tol), B),
+                ] {
+                    assert!(
+                        matches!(
+                            r,
+                            Err(topo::BooleanError::NodeUnbuilt {
+                                why: topo::NodeWhy::OnBoundary(operand),
+                                ..
+                            }) if operand == named
+                        ),
+                        "{rim} (x), {what}, {pose}, {op}: the rim through the node, naming \
+                         {named:?}, got {r:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// How one cell of a near-node row answered.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Answer {
+    Built,
+    /// The join refused a piece of the section along which the walls
+    /// read tangent, at a chord's mint or at an edge whose end moves.
+    ArcTangent,
+    /// An escalation, by its decision's variant.
+    Escalated(core::mem::Discriminant<topo::BooleanDecision>),
+    /// Any other refusal, by its kind.
+    Refused(topo::BooleanErrorKind),
+}
+
+impl Answer {
+    fn of(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> Self {
+        match r {
+            Ok(_) => Self::Built,
+            Err(_) if arc_tangent(r).is_some() => Self::ArcTangent,
+            Err(topo::BooleanError::Escalated { decision, .. }) => {
+                Self::Escalated(core::mem::discriminant(decision))
+            }
+            Err(other) => Self::Refused(other.kind()),
+        }
+    }
+}
+
+/// **A rim near a node answers alike in either operand order.** Two unit
+/// rods at right angles, a cap or a rim's vertex standing `k` zeros of
+/// the band off a node, from within the zero, through the band, out to
+/// `2·√escalate`:
+///
+/// - *one cap*, short of the station or past it: `B` capped `k` zeros
+///   off the meeting point. Its rim's two crossings of `A`'s wall stand
+///   `2k` zeros apart: Zero is the rim through the node, which builds; in
+///   the band the vertex pair escalates;
+/// - *the rim's vertex*, `B` through or capped at the station too: `A`
+///   capped at the meeting point, its seam turned `k` zeros off the node
+///   on the side `B` lies. Past the band the seam crosses `B`'s wall
+///   beside the node, and the join refuses the arc between them, two
+///   walls tangent at its end (`JoinError::SectionArcTangent`,
+///   `work/sectarms/an-edge-within-root-band-of-a-tangency-node-has-its-transversality-escalate.md`);
+/// - *both caps*: `A` capped at the meeting point and `B` `k` zeros past
+///   it; and `B` short of it, through the band, past which that pose is
+///   another row's
+///   (`work/tang/two-caps-one-off-the-station-desync-the-join.md`).
+///
+/// Every operation in both operand orders, the differences both ways:
+/// all six build, at the closed forms, or all six refuse with one kind
+/// of refusal, and none ends in a kernel fault.
+///
+/// **Listed apart, two poses that answer by operand order**
+/// (`work/tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order.md`).
+/// Neither ends in a fault.
+///
+/// - *The partner's seam*: `A` capped at the meeting point, `B`'s seam
+///   `k` zeros off the node. In the band that seam is in band of passing
+///   through the node and of lying in `A`'s cap plane, and the sweep
+///   raises whichever its order reads first; none builds.
+/// - *The rim's vertex beyond the partner's cap*: both capped at the
+///   meeting point, `A`'s seam turned off the node on the side beyond
+///   `B`'s cap.
+///
+/// From `0.3·√escalate` each builds in four cells and refuses in two,
+/// the two where the finish moves an end of the short arc beside the
+/// node and its two walls no longer certify along it (the same refusal,
+/// naming that edge): `A ∩ B` and `A ∖ B` for the partner's seam, which
+/// builds whole from `2·√escalate`; `B ∩ A` and `B ∖ A` for the vertex
+/// beyond the cap.
+#[test]
+fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
+    use Answer::{ArcTangent, Built};
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let (zero, root) = (band.zero(), band.escalate().sqrt());
+    let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
+    let (v_through, v_capped) = (4.0 * PI, 2.0 * PI);
+    let (mut built, mut ring_refused, mut splits) = (0, 0, 0);
+    // In zeros of the band, then in `√escalate` (with that multiple).
+    let offsets = [0.3, 0.8, 1.0, 1.5, 4.0, 7.0, 15.0, 40.0]
+        .map(|k| (k * zero, None))
+        .into_iter()
+        .chain([0.03, 0.3, 1.0, 2.0].map(|f| (f * root, Some(f))));
+    for (d, roots) in offsets {
+        let k = d / zero;
+        // The shared piece beyond a plane `d` off the partner's axis.
+        let beyond = {
+            let s = (1.0 - d * d).sqrt();
+            2.0 * (s.powi(3) / 3.0 - d * d.acos() + s)
+        };
+        // What the pose owes: one answer in every cell, or the cells
+        // that refuse the arc where it answers by order.
+        enum Owes {
+            Alike,
+            ByOrder([bool; 6]),
+        }
+        let no = false;
+        for (what, a, b, (va, vb), shared, owes) in [
+            (
+                "one cap",
+                rod(-2.0, 2.0),
+                across(&rod(d, 2.0)),
+                (v_through, PI * (2.0 - d)),
+                beyond,
+                Owes::Alike,
+            ),
+            (
+                "one cap past the station",
+                rod(-2.0, 2.0),
+                across(&rod(-d, 2.0)),
+                (v_through, PI * (2.0 + d)),
+                16.0 / 3.0 - beyond,
+                Owes::Alike,
+            ),
+            (
+                "both caps",
+                rod(0.0, 2.0),
+                across(&rod(d, 2.0)),
+                (v_capped, v_capped),
+                4.0 / 3.0,
+                Owes::Alike,
+            ),
+            (
+                "both caps, B's past the station",
+                rod(0.0, 2.0),
+                across(&rod(-d, 2.0)),
+                (v_capped, v_capped),
+                4.0 / 3.0,
+                Owes::Alike,
+            ),
+            (
+                "the rim's vertex",
+                rod_at(0.0, 2.0, d),
+                across(&rod(-2.0, 2.0)),
+                (v_capped, v_through),
+                8.0 / 3.0,
+                Owes::Alike,
+            ),
+            (
+                "the rim's vertex, B capped",
+                rod_at(0.0, 2.0, d),
+                across(&rod(0.0, 2.0)),
+                (v_capped, v_capped),
+                4.0 / 3.0,
+                Owes::Alike,
+            ),
+            (
+                "the rim's vertex beyond B's cap",
+                rod_at(0.0, 2.0, -d),
+                across(&rod(0.0, 2.0)),
+                (v_capped, v_capped),
+                4.0 / 3.0,
+                Owes::ByOrder([no, no, no, true, no, true]),
+            ),
+            (
+                "the partner's seam",
+                rod(0.0, 2.0),
+                across(&rod_at(-2.0, 2.0, d)),
+                (v_capped, v_through),
+                8.0 / 3.0,
+                Owes::ByOrder([no, no, true, no, true, no]),
+            ),
+        ] {
+            // Past the band B's wall no longer holds the node (the row
+            // named above), and a cap past the station at `2·√escalate`
+            // builds a body the narrowest band cannot measure at rest.
+            if (what == "both caps" && k > 7.5)
+                || (what == "one cap past the station" && roots == Some(2.0))
+            {
+                continue;
+            }
+            let (a, b) = (finished("A", a, tol), finished("B", b, tol));
+            let cells = [
+                ("A ∪ B", topo::union(&a, &b, tol), va + vb - shared),
+                ("B ∪ A", topo::union(&b, &a, tol), va + vb - shared),
+                ("A ∩ B", topo::intersect(&a, &b, tol), shared),
+                ("B ∩ A", topo::intersect(&b, &a, tol), shared),
+                ("A ∖ B", topo::subtract(&a, &b, tol), va - shared),
+                ("B ∖ A", topo::subtract(&b, &a, tol), vb - shared),
+            ];
+            let cut = format!("{what}, {k} zeros off");
+            let answers: Vec<Answer> = cells.iter().map(|(_, r, _)| Answer::of(r)).collect();
+            for (op, r, _) in &cells {
                 assert!(
-                    matches!(
+                    !r.as_ref().is_err_and(|e| e.refusal().is_err()),
+                    "{cut}, {op}: a kernel fault: {r:?}"
+                );
+            }
+            match owes {
+                // In the band a rim's vertex beside two caps is in band
+                // of more than one decision, and the sweep raises the one
+                // its order reads first (the row named above): every cell
+                // escalates.
+                Owes::Alike
+                    if what == "the rim's vertex, B capped" && (0.9..=10.0).contains(&k) =>
+                {
+                    assert!(
+                        answers.iter().all(|x| matches!(x, Answer::Escalated(_))),
+                        "{cut}: every cell escalates: {answers:?}"
+                    );
+                }
+                Owes::Alike => assert!(
+                    answers.iter().all(|x| *x == answers[0]),
+                    "{cut}: every operation and order answers alike: {answers:?}"
+                ),
+                Owes::ByOrder(refuses) => {
+                    assert!(
+                        answers.iter().all(|x| matches!(x, Built | ArcTangent))
+                            || (k < 30.0 && !answers.contains(&Built)),
+                        "{cut}: past the band each cell builds or refuses the arc, and in \
+                         it none builds: {answers:?}"
+                    );
+                    if matches!(roots, Some(f) if f == 0.3 || f == 1.0) {
+                        let want: Vec<Answer> = refuses
+                            .iter()
+                            .map(|&refuses| if refuses { ArcTangent } else { Built })
+                            .collect();
+                        assert_eq!(answers, want, "{cut}: the cells that refuse the arc");
+                        splits += 1;
+                    }
+                    if what == "the partner's seam" && roots == Some(2.0) {
+                        assert!(
+                            answers.iter().all(|x| *x == Built),
+                            "{cut}: past the ring every cell builds: {answers:?}"
+                        );
+                    }
+                }
+            }
+            // The rim's two crossings `2k` zeros apart, in the band.
+            if what.starts_with("one cap") && (0.8..=4.0).contains(&k) {
+                assert!(
+                    cells.iter().all(|(_, r, _)| matches!(
                         r,
-                        Err(topo::BooleanError::NodeUnbuilt {
-                            why: topo::NodeWhy::OnBoundary(operand),
+                        Err(topo::BooleanError::Escalated {
+                            decision: topo::BooleanDecision::VertexOnVertex,
                             ..
-                        }) if operand == named
-                    ),
-                    "{what}, {pose}, {op}: a rim through the node, naming {named:?}, got {r:?}"
+                        })
+                    )),
+                    "{cut}: crossings in band of each other escalate as one vertex pair: \
+                     {answers:?}"
+                );
+            }
+            // Between the band and `2·√escalate` the join refuses the arc
+            // from the seam's crossing to the node.
+            if matches!(what, "the rim's vertex" | "the rim's vertex, B capped") && k > 30.0 {
+                assert!(
+                    answers.iter().all(|x| *x == ArcTangent),
+                    "{cut}: the arc beside the node is refused: {answers:?}"
+                );
+                ring_refused += 1;
+            }
+            if k < 0.5 {
+                assert!(
+                    answers.iter().all(|x| *x == Built),
+                    "{cut}: within the zero the rim passes through the node and builds: \
+                     {answers:?}"
+                );
+            }
+            for (op, r, want) in cells {
+                let Ok(r) = r else {
+                    continue;
+                };
+                let BooleanResult::Body(out) = r else {
+                    panic!("{cut}, {op}: a body");
+                };
+                built += 1;
+                let m = topo::mass_properties(
+                    &out.body,
+                    tol,
+                    topo::test_support::pinned_resolution(tol),
+                )
+                .unwrap();
+                assert!(
+                    (m.enclosure.volume - want).abs() <= m.enclosure.volume_pad + 1e-9,
+                    "{cut}, {op}: volume {} ± {}, want {want}",
+                    m.enclosure.volume,
+                    m.enclosure.volume_pad
                 );
             }
         }
+    }
+    // Eight poses within the zero, six cells each.
+    assert!(built >= 48, "the poses within the zero build: {built}");
+    assert!(
+        ring_refused >= 8,
+        "the ring's cells were read: {ring_refused}"
+    );
+    assert_eq!(splits, 4, "both poses that answer by order, at two offsets");
+}
+
+/// **An arc beside a far node refuses as itself.** `A` is three parts
+/// joined: a unit rod about `z` capped at the origin, whose rim passes
+/// through the nodes it makes with `B`; a bridge; and a second unit rod
+/// about `z` at `y = 5`, through, its seam turned `√escalate` off the
+/// node it makes with `B` there. `B` is a unit rod about `y` through
+/// both. The far rod's seam crosses `B`'s wall beside its own node, and
+/// the join refuses that arc, naming a chord (`TangentArc::Minted`), in
+/// every operation and order: nothing of it is the rim's, five units
+/// away, which builds. With the far seam `2·√escalate` off, every cell
+/// builds.
+#[test]
+fn an_arc_beside_a_far_node_refuses_as_itself() {
+    let tol = Tol::witness();
+    let root = geom_core::Band::linear(tol).unwrap().escalate().sqrt();
+    let fin = |b: Body<f64>| finished("a part", b, tol);
+    let joined = |x: Body<f64>, y: Body<f64>| {
+        topo::union(&fin(x), &fin(y), tol)
+            .expect("the parts join")
+            .body()
+            .expect("a body")
+            .body
+            .clone()
+            .into_body()
+    };
+    let along_y = geom_core::test_support::rigid(
+        &geom_core::Affine3::translation(Vec3::new(0.0, 5.0, 0.0)),
+        tol,
+    );
+    let b = fin(spin(&rod(-4.0, 9.0), Vec3::new(1.0, 0.0, 0.0), -PI / 2.0));
+    for (f, builds) in [(1.0, false), (2.0, true)] {
+        let far = topo::transform_rigid(&rod_at(-5.0, 5.5, f * root), &along_y).unwrap();
+        let bridge = sweep::test_support::brick::<f64>((-0.4, 0.4), (0.0, 5.0), (3.0, 4.0), tol);
+        let a = fin(joined(joined(rod(0.0, 5.0), bridge), far));
+        for (op, r) in [
+            ("A ∪ B", topo::union(&a, &b, tol)),
+            ("B ∪ A", topo::union(&b, &a, tol)),
+            ("A ∩ B", topo::intersect(&a, &b, tol)),
+            ("B ∩ A", topo::intersect(&b, &a, tol)),
+            ("A ∖ B", topo::subtract(&a, &b, tol)),
+            ("B ∖ A", topo::subtract(&b, &a, tol)),
+        ] {
+            let cut = format!("the far seam {f}·√escalate off, {op}");
+            if builds {
+                assert!(r.is_ok(), "{cut}: builds, got {r:?}");
+                continue;
+            }
+            let Err(topo::BooleanError::Join(join)) = &r else {
+                panic!("{cut}: the join refuses the arc, got {r:?}");
+            };
+            assert!(
+                matches!(
+                    join.error(),
+                    topo::JoinError::SectionArcTangent {
+                        arc: topo::TangentArc::Minted { .. },
+                        ..
+                    }
+                ),
+                "{cut}: the arc beside the far node, a chord, got {r:?}"
+            );
+        }
+    }
+}
+
+/// A brick with a face through both nodes at the steep plane `z = 2y`,
+/// less a unit rod about `z`: a bore whose mouth is an ellipse through
+/// the nodes, its volume `324 − 3√5·π`.
+fn steep_mouthed_bore() -> Body<f64> {
+    let tol = Tol::witness();
+    let brick = spin(
+        &sweep::test_support::brick::<f64>((-3.0, 3.0), (-9.0, 9.0), (0.0, 3.0), tol),
+        Vec3::new(1.0, 0.0, 0.0),
+        2.0_f64.atan(),
+    );
+    bored_from(finished("the brick", brick, tol), rod(-9.0, 9.0))
+}
+
+/// **A bore's steep mouth through the nodes builds.** Whether a rim
+/// builds is one reading: the partner's wall keeps out of the rim's cap
+/// (`vtxfac::rim_clear`). A rod's square end passes it and a bore's
+/// square mouth does not. A mouth cut steeper than the section's
+/// ellipses passes it too: along such a mouth the rod's wall lies
+/// outside the bore's material. The bore of [`steep_mouthed_bore`]
+/// against a rod about `y`, through or capped at the meeting point on
+/// the mouth's side, builds every operation in both orders at the closed
+/// forms: the rod and the brick share `3√5·π/2`, a slab `3` thick cut at
+/// the mouth's slope, less the half bicylinder `8/3` the bore removes.
+///
+/// The same rod capped there on the other side has its rim's gap
+/// opposite the mouth's: no ray is left to both walls, the parts touch
+/// at the nodes alone, and the node refuses `NodeUnbuilt(OnBoundary)`,
+/// naming the first operand, each having a rim there.
+#[test]
+fn a_bores_steep_mouth_through_the_nodes_builds() {
+    let tol = Tol::witness();
+    let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
+    let bore = finished("the bore", steep_mouthed_bore(), tol);
+    let v_bore = 324.0 - 3.0 * 5.0_f64.sqrt() * PI;
+    let shared = 1.5 * 5.0_f64.sqrt() * PI - 8.0 / 3.0;
+    for (what, r, v_rod) in [
+        ("a rod through", rod(-4.0, 4.0), 8.0 * PI),
+        ("a rod capped on the mouth's side", rod(-4.0, 0.0), 4.0 * PI),
+    ] {
+        let r = finished("the rod", across(&r), tol);
+        for (op, got, want) in [
+            (
+                "bore ∪ rod",
+                topo::union(&bore, &r, tol),
+                v_bore + v_rod - shared,
+            ),
+            (
+                "rod ∪ bore",
+                topo::union(&r, &bore, tol),
+                v_bore + v_rod - shared,
+            ),
+            ("bore ∩ rod", topo::intersect(&bore, &r, tol), shared),
+            ("rod ∩ bore", topo::intersect(&r, &bore, tol), shared),
+            (
+                "bore ∖ rod",
+                topo::subtract(&bore, &r, tol),
+                v_bore - shared,
+            ),
+            ("rod ∖ bore", topo::subtract(&r, &bore, tol), v_rod - shared),
+        ] {
+            let Ok(BooleanResult::Body(out)) = got else {
+                panic!("{what}, {op}: builds, got {got:?}");
+            };
+            let m =
+                topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
+                    .unwrap();
+            assert!(
+                (m.enclosure.volume - want).abs() <= m.enclosure.volume_pad + 1e-9,
+                "{what}, {op}: volume {} ± {}, want {want}",
+                m.enclosure.volume,
+                m.enclosure.volume_pad
+            );
+        }
+    }
+    let r = finished("the rod", across(&rod(0.0, 4.0)), tol);
+    for (op, got) in [
+        ("bore ∪ rod", topo::union(&bore, &r, tol)),
+        ("rod ∪ bore", topo::union(&r, &bore, tol)),
+        ("bore ∩ rod", topo::intersect(&bore, &r, tol)),
+        ("rod ∩ bore", topo::intersect(&r, &bore, tol)),
+        ("bore ∖ rod", topo::subtract(&bore, &r, tol)),
+        ("rod ∖ bore", topo::subtract(&r, &bore, tol)),
+    ] {
+        assert!(
+            matches!(
+                got,
+                Err(topo::BooleanError::NodeUnbuilt {
+                    why: topo::NodeWhy::OnBoundary(topo::Operand::A),
+                    ..
+                })
+            ),
+            "a rod capped on the far side, {op}: two rims with opposite gaps, naming the \
+             first operand, got {got:?}"
+        );
     }
 }
 
@@ -270,9 +1021,8 @@ fn rod_at(z0: f64, z1: f64, phi: f64) -> Body<f64> {
 /// planes:
 ///
 /// - `δ` in the zero band: the two crossings are one, a node on the
-///   edge. A seam is split there and the node minted at the split, every
-///   operation at its closed form; a cap's rim through the node refuses
-///   `NodeUnbuilt(OnBoundary)`;
+///   edge. A seam or a cap's rim is split there and the node minted at
+///   the split, every operation at its closed form;
 /// - `δ` a few bands: their distance in band escalates `VertexOnVertex`
 ///   (or, at a fragment's end, `VertexOnCurvedFace`);
 /// - `δ` beyond the band and short of `√band` (`30·escalate`): each
@@ -349,19 +1099,9 @@ fn an_edge_near_a_node_crosses_through_the_bisector_planes() {
                     ] {
                         let cut = format!("{what} δ = {delta:e}, {pose} ({order}), {op}");
                         match want {
-                            Want::AtTheNode if capped => assert!(
-                                matches!(
-                                    r,
-                                    Err(topo::BooleanError::NodeUnbuilt {
-                                        why: topo::NodeWhy::OnBoundary(_),
-                                        ..
-                                    })
-                                ),
-                                "{cut}: a rim through the node, got {r:?}"
-                            ),
                             Want::AtTheNode => {
                                 let Ok(BooleanResult::Body(out)) = r else {
-                                    panic!("{cut}: the seam through the node builds, got {r:?}");
+                                    panic!("{cut}: the edge through the node builds, got {r:?}");
                                 };
                                 assert_volume(&out.body, closed, &cut);
                             }
@@ -453,29 +1193,28 @@ fn an_edge_near_a_node_crosses_through_the_bisector_planes() {
     }
 }
 
-/// Whether `r` is an edge's certification refusing the two walls'
-/// transversality along it: a chord from a pierce to a node, `2δ` long
-/// at a dihedral of about `δ`, described by the two walls, whose crossing
-/// angle there reads `Zero` or in the band
+/// Whether `r` is the join's refusal, at its mint, of a piece of the
+/// section along which the two walls read tangent
+/// (`JoinError::SectionArcTangent`, `TangentArc::Minted`): a chord from a
+/// pierce to a node, `2δ` long at a dihedral of about `δ`,
+/// described by the two walls, whose crossing angle there reads `Zero`
+/// or in the band
 /// (`work/sectarms/an-edge-within-root-band-of-a-tangency-node-has-its-transversality-escalate.md`).
 fn transversality_refused(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool {
-    use geom_brep::{CertCheck, CertifyError};
-    use topo::EulerOpError;
-    use topo::JoinError;
+    matches!(arc_tangent(r), Some(topo::TangentArc::Minted { .. }))
+}
+
+/// The piece of the section `r` refuses as read tangent by its two
+/// faces (`JoinError::SectionArcTangent`): a chord at its mint, or an
+/// edge whose end an operator would move.
+fn arc_tangent(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> Option<topo::TangentArc> {
     let Err(topo::BooleanError::Join(join)) = r else {
-        return false;
+        return None;
     };
-    matches!(
-        join.error(),
-        JoinError::Euler(EulerOpError::DescriptionUncertified {
-            error: CertifyError::NotTransverse { .. }
-                | CertifyError::Escalated {
-                    check: CertCheck::Transversality,
-                    ..
-                },
-            ..
-        })
-    )
+    match join.error() {
+        topo::JoinError::SectionArcTangent { arc } => Some(*arc),
+        _ => None,
+    }
 }
 
 /// Whether `r` is a pcurve's chart map refusing its residual, at the
@@ -837,54 +1576,16 @@ fn a_pierce_with_no_recorded_branch_lies_flat_in_the_tangent_plane() {
     );
 }
 
-/// **A rim vertex on a node refuses as a node on the boundary.** A branch
-/// rod capped at the axes' meeting point with its seam turned onto the
-/// node puts its rim's one vertex there, on both bisector planes: the
-/// crossing reads an operand vertex at a node, which no lane builds yet,
-/// and names it `NodeUnbuilt(OnBoundary)` with its recourse. The same
-/// branch capped `10·√band` off the station (`1e-3` at the witness
-/// band), its seam still at the node's angle, builds at its closed form. Both operand roles, both poses,
-/// every operation.
+/// **A branch capped off the station builds with its seam at the node's
+/// angle**: the branch rod capped `10·√band` off the axes' meeting point
+/// (`1e-3` at the witness band), its seam turned onto the node's
+/// meridian, builds at its closed form in every operation. Capped at the
+/// station itself its rim's vertex stands on the node, the tee's row
+/// (`the_tee_and_the_capped_cross_build_with_a_rim_through_the_nodes`).
 #[test]
-fn a_rim_vertex_on_a_node_refuses_as_a_node_on_the_boundary() {
+fn a_branch_capped_off_the_station_builds_with_its_seam_at_the_nodes_angle() {
     let tol = Tol::witness();
     let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
-    for (what, a, b) in [
-        (
-            "A's rim vertex",
-            rod_at(0.0, 2.0, 0.0),
-            across(&rod(-2.0, 2.0)),
-        ),
-        (
-            "B's rim vertex",
-            rod(-2.0, 2.0),
-            across(&rod_at(0.0, 2.0, 0.0)),
-        ),
-    ] {
-        for (pose, a, b) in [
-            ("direct", a.clone(), b.clone()),
-            ("re-posed", repose(&a), repose(&b)),
-        ] {
-            let (a, b) = (finished("A", a, tol), finished("B", b, tol));
-            for (op, r) in [
-                ("∪", topo::union(&a, &b, tol)),
-                ("∩", topo::intersect(&a, &b, tol)),
-                ("A∖B", topo::subtract(&a, &b, tol)),
-                ("B∖A", topo::subtract(&b, &a, tol)),
-            ] {
-                assert!(
-                    matches!(
-                        r,
-                        Err(topo::BooleanError::NodeUnbuilt {
-                            why: topo::NodeWhy::OnBoundary(_),
-                            ..
-                        })
-                    ),
-                    "{what}, {pose}, {op}: a node at an operand vertex, got {r:?}"
-                );
-            }
-        }
-    }
     let dz = 10.0 * geom_core::Band::linear(tol).unwrap().escalate().sqrt();
     let (a, b) = (
         finished("A", rod_at(dz, 2.0, 0.0), tol),
@@ -977,6 +1678,12 @@ fn bored(brick: [(f64, f64); 3], rod: Body<f64>) -> Body<f64> {
         sweep::test_support::brick::<f64>(brick[0], brick[1], brick[2], tol),
         tol,
     );
+    bored_from(brick, rod)
+}
+
+/// `brick` less `rod`.
+fn bored_from(brick: topo::AtRestBody<f64>, rod: Body<f64>) -> Body<f64> {
+    let tol = Tol::witness();
     topo::subtract(&brick, &finished("the rod", rod, tol), tol)
         .expect("the bore")
         .body()
@@ -996,9 +1703,12 @@ fn rod_y(h: f64) -> Body<f64> {
 }
 
 /// A built body's volume against `want`: within its certified bracket,
-/// and within half a percent of its mesh's enclosed volume (the chordal
-/// deficit at `2e-3` is a fraction of that), an oracle independent of
-/// the quadrature.
+/// and within its mesh's chordal deficit of the mesh's enclosed volume,
+/// `δ ·` the body's surface area at `δ = 2e-3`
+/// (`mesh::validate::check_volume`, whose doc carries the argument), an
+/// oracle independent of the quadrature. Every row that reads it holds
+/// within that bound; a fitted fraction of the volume is not read, since
+/// a prism inscribed at δ passes one by itself.
 fn assert_volume(body: &topo::AtRestBody<f64>, want: f64, what: &str) {
     let tol = Tol::witness();
     let m = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol)).unwrap();
@@ -1018,11 +1728,8 @@ fn assert_volume(body: &topo::AtRestBody<f64>, want: f64, what: &str) {
     {
         panic!("{what}: a watertight mesh, got {e:?}");
     }
-    let meshed = mesh::validate::signed_volume(&mesh);
-    assert!(
-        (meshed - want).abs() <= 5e-3 * want,
-        "{what}: the mesh encloses {meshed}, want {want}"
-    );
+    mesh::validate::check_volume(&mesh, want, m.enclosure.surface_area, 2e-3)
+        .unwrap_or_else(|e| panic!("{what}: the mesh's volume against the body's, {e:?}"));
 }
 
 /// **Two crossing bores build every operation**: each brick's wall
@@ -1262,16 +1969,16 @@ fn a_rod_against_a_bore_builds_every_operation() {
     }
 }
 
-/// A built body's volume within half a percent of its mesh's enclosed
-/// volume: volume only, since the results pinch at the nodes.
+/// A built body's measured volume against its mesh's enclosed volume,
+/// within the mesh's chordal deficit, `δ ·` the body's surface area at
+/// `δ = 2e-3` (`mesh::validate::check_volume`), as [`assert_volume`]
+/// reads it: volume only, since the results pinch at the nodes.
 fn mesh_agrees(body: &topo::AtRestBody<f64>, tol: Tol, what: &str) {
     let mesh = mesh::tessellate(body, 2e-3, tol).expect("the result tessellates");
-    let meshed = mesh::validate::signed_volume(&mesh);
-    let v = topo::test_support::pinned_volume("the measured body", body, tol).volume;
-    assert!(
-        (meshed - v).abs() <= 5e-3 * v,
-        "{what}: the mesh encloses {meshed}, the body {v}"
-    );
+    let m = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap_or_else(|e| panic!("{what}: the body's mass properties, {e:?}"));
+    mesh::validate::check_volume(&mesh, m.enclosure.volume, m.enclosure.surface_area, 2e-3)
+        .unwrap_or_else(|e| panic!("{what}: the mesh's volume against the body's, {e:?}"));
 }
 
 /// **Two crossing bores at a slant, one of them turned inside its brick**:
@@ -1375,14 +2082,7 @@ fn slanted_bores_build_every_operation_one_difference_pinched_to_itself_row() {
             close(vu.0 + vi.0, vx.0 + vy.0, vu.1 + vi.1 + vx.1 + vy.1, "∪ + ∩");
             close(vd.0, vx.0 - vi.0, vd.1 + vx.1 + vi.1, "∖");
             for (got, op) in [(&i, "∩"), (&u, "∪"), (&d, "∖")] {
-                let mesh = mesh::tessellate(&got.body, 2e-3, tol).expect("the result tessellates");
-                let meshed = mesh::validate::signed_volume(&mesh);
-                let v = measure(&got.body).0;
-                assert!(
-                    (meshed - v).abs() <= 5e-3 * v,
-                    "{}: the mesh encloses {meshed}, the body {v}",
-                    cut(op)
-                );
+                mesh_agrees(&got.body, tol, &cut(op));
             }
             for (got, op) in [(&i, "∩"), (&u, "∪")] {
                 assert_eq!(got.solids, 1, "{}: one solid", cut(op));
@@ -1974,8 +2674,8 @@ fn the_pipe_cross_builds_with_its_seams_through_the_nodes() {
 /// apart; a separation in the band escalates the vertex pair; and a body
 /// that builds, a difference among them, stands at its closed form (the
 /// two rods share `16/(3 sin θ)`), the commuting two passing tier 3′ on
-/// their own records. A kernel fault is no refusal: the cells that end
-/// in one are listed, with their row.
+/// their own records. No cell ends in a kernel fault; the cells whose
+/// arc to the node the join refuses are listed, with their row.
 ///
 /// The offsets span the zero band, the band and beyond it, in units of
 /// the band's zero, at `θ = π/2`, `1`, `0.2` and `0.05`, where the same
@@ -2045,12 +2745,13 @@ fn a_seam_near_a_node_answers_alike_in_either_operand_order() {
                 ),
             ] {
                 let cut = format!("θ = {theta}, A off {ka} zero, B off {kb} zero, {op}");
-                // B's seam past the band off the node: the chord from a
-                // pierce to the node fails its own certification, a
-                // kernel fault and no refusal (`transversality_refused`'s
-                // row). Thirty zeros off it always does; ten is the
-                // band's edge, where the landing may still escalate
-                // first. No nearer cell may end in a fault.
+                // B's seam past the band off the node: the arc from a
+                // pierce to the node is described by two walls tangent
+                // at the node, and the join refuses it
+                // (`transversality_refused`'s row). Thirty zeros off it
+                // always does; ten is the band's edge, where the landing
+                // may still escalate first. No nearer cell refuses so,
+                // and no cell ends in a kernel fault.
                 for (order, r) in [("A, B", &ab), ("B, A", &ba)] {
                     // At the narrowest band alone, a body that builds may
                     // fail its at-rest volume on a chart junction in band
@@ -2063,14 +2764,18 @@ fn a_seam_near_a_node_answers_alike_in_either_operand_order() {
                     if unmeasured {
                         continue;
                     }
-                    let fault = r.as_ref().is_err_and(|e| e.refusal().is_err());
                     assert!(
-                        if fault { kb >= 10.0 } else { kb != 30.0 },
-                        "{cut} ({order}): a kernel fault at the listed cells alone: {r:?}"
+                        !r.as_ref().is_err_and(|e| e.refusal().is_err()),
+                        "{cut} ({order}): a kernel fault: {r:?}"
                     );
                     assert!(
-                        !fault || transversality_refused(r),
-                        "{cut} ({order}): the listed fault is the chord's transversality: {r:?}"
+                        if transversality_refused(r) {
+                            kb >= 10.0
+                        } else {
+                            kb != 30.0
+                        },
+                        "{cut} ({order}): the arc to the node refuses at the listed cells \
+                         alone: {r:?}"
                     );
                 }
                 let kinds = [&ab, &ba].map(|r| r.as_ref().err().map(kind));
@@ -2135,7 +2840,7 @@ fn a_seam_near_a_node_answers_alike_in_either_operand_order() {
                     // (`the_pipe_cross_builds_with_its_seams_through_the_nodes`).
                     if commutes {
                         let three_prime =
-                            topo::validate_pseudomanifold(&out.body, &out.contacts, tol);
+                            topo::validate_pseudomanifold(&out.body, out.contacts(), tol);
                         assert!(
                             three_prime.is_ok(),
                             "{cut} ({order}): tier 3′ on its own records: {:?}",

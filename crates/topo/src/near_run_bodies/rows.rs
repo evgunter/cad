@@ -468,7 +468,7 @@ fn the_revolved_notch(a_width: f64, shift: P) -> Built {
                 let c = Curve3::circle(
                     pt(moved([0.0, 0.0, z])),
                     vec(n),
-                    T::from_f64(r),
+                    geom_core::Size::fixture(T::from_f64(r)),
                     vec([1.0, 0.0, 0.0]),
                 );
                 geom_brep::EdgeCurveSpec::arc_of_circle(c, T::from_f64(t0), T::from_f64(t1))
@@ -501,7 +501,7 @@ fn the_revolved_notch(a_width: f64, shift: P) -> Built {
             "S",
             Surface::Cone {
                 frame: frame([0.0, 0.0, -t], z, x),
-                half_angle: T::from_f64((1.0 / t).atan()),
+                half_angle: geom::HalfAngle::fixture(T::from_f64((1.0 / t).atan())),
             },
             false,
         ),
@@ -509,7 +509,7 @@ fn the_revolved_notch(a_width: f64, shift: P) -> Built {
             "T",
             Surface::Cone {
                 frame: frame([0.0, 0.0, a * t - 1.0 - a], z, x),
-                half_angle: T::from_f64(core::f64::consts::FRAC_PI_4),
+                half_angle: geom::HalfAngle::fixture(T::from_f64(core::f64::consts::FRAC_PI_4)),
             },
             false,
         ),
@@ -517,7 +517,7 @@ fn the_revolved_notch(a_width: f64, shift: P) -> Built {
             "back",
             Surface::Cylinder {
                 frame: frame([0.0; 3], z, x),
-                radius: T::from_f64(2.0),
+                radius: geom::Radius::fixture(T::from_f64(2.0), tol()),
             },
             true,
         ),

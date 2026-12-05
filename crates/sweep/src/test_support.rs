@@ -131,6 +131,7 @@ use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::{Body, BooleanInputs, EdgeKey, FaceKey, LoopBoundary};
 
 use crate::blend::BlendKind;
+use crate::blend::arms::ArmRecord;
 use crate::blend::battery::{BlendRequest, Resolved, resolve_link, run_battery};
 use crate::blend::build::Blended;
 use crate::blend::chain::{Chain, Link, walk_chains};
@@ -214,6 +215,57 @@ pub fn brick<T: Decide + topo::AtRestPolicy>(
     topo::test_support::brick(x, y, z, tol)
 }
 
+/// **A sliver of a rod**: the unit disc extruded 2 along `z`, met by a
+/// slab turned 0.05 about `y` whose edge sits 0.01 inside the wall at
+/// mid-height. The intersection's cylinder face is about two lattice
+/// cells across, between two section-ellipse arcs whose plane faces have
+/// no interior point, so each joins the points of its arc freely and
+/// the tessellation splits sides of them where the patches join. One home
+/// for `mesh`'s trimmed-lane and join rows and `editor_core`'s pick-memo
+/// row.
+///
+/// # Panics
+///
+/// If a construction door refuses: a statement about the fixture.
+#[must_use]
+pub fn rod_sliver(tol: Tol) -> Body<f64> {
+    let disc = Profile::new(
+        SketchPlane::xy(),
+        vec![
+            profile::circle(Point2::new(0.0, 0.0), 1.0, tol)
+                .expect("a unit circle")
+                .into(),
+        ],
+    )
+    .validate(tol)
+    .expect("a disc");
+    let depth = Extrusion::Distance {
+        depth: 2.0,
+        side: crate::ExtrudeSide::Along,
+    };
+    let rod = finished(
+        "the rod",
+        extrude(&disc, depth, tol)
+            .expect("the rod")
+            .body
+            .into_body(),
+        tol,
+    );
+    let pose = Affine3::translation(Vec3::new(0.99, 0.0, 1.0))
+        * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), 0.05);
+    let slab = finished(
+        "the slab",
+        topo::transform_rigid(
+            &brick((0.0, 6.0), (-3.0, 3.0), (-0.4, 0.4), tol),
+            &geom_core::test_support::rigid(&pose, tol),
+        )
+        .expect("the slab placed"),
+        tol,
+    );
+    let met = topo::intersect(&rod, &slab, tol).expect("the sliver");
+    Body::clone(&met.body().expect("a sliver").body)
+}
+
 /// **Every boolean output is a legal boolean operand** (DESIGN,
 /// "Maximal faces"): asserts that `body` is a finished body and passes
 /// the next boolean's operand gates, by uniting it with a unit brick at
@@ -222,7 +274,7 @@ pub fn brick<T: Decide + topo::AtRestPolicy>(
 /// well inside `|x| < 50`; a body that reached the brick would be read
 /// as an overlap, not as a gate.
 pub fn assert_legal_operand(what: &str, body: &Body<f64>, tol: Tol) {
-    let body = topo::finish(body.clone(), tol)
+    let body = topo::finish(topo::Built::of(body.clone()), tol)
         .unwrap_or_else(|e| panic!("{what}: the result is no finished body: {e:?}"));
     let far = finished(
         "the far brick",
@@ -324,15 +376,21 @@ pub fn read_as_tangent(
         return true;
     }
     let band = Band::linear(tol).expect("the run's band");
-    edges.iter().any(
-        |&edge| match resolve_link(body, edge, size, band, BlendKind::Fillet) {
+    edges.iter().any(|&edge| {
+        match resolve_link(
+            body,
+            edge,
+            geom_core::Size::fixture(size),
+            band,
+            BlendKind::Fillet,
+        ) {
             Ok(Resolved::Smooth(..)) => true,
             Ok(Resolved::Link(link)) => {
                 link.convexity_margin.predicate == BlendDecision::KnifeEnd.predicate()
             }
             Err(e) => tangent(&e),
-        },
-    )
+        }
+    })
 }
 
 /// What a blend result is, entity for entity: its face, edge and vertex
@@ -444,7 +502,7 @@ pub fn smooth_reading(
     let req = BlendRequest {
         body,
         edges: vec![edge],
-        size,
+        size: geom_core::Size::fixture(size),
     };
     let verdict =
         run_battery(&req, band).unwrap_or_else(|e| panic!("a smooth seam is no refusal, got {e}"));
@@ -492,7 +550,7 @@ pub fn all_links(body: &Body<f64>, tol: Tol) -> Vec<Link<f64>> {
         &BlendRequest {
             body,
             edges,
-            size: R,
+            size: geom_core::Size::fixture(R),
         },
         Band::linear(tol).unwrap(),
     )
@@ -592,10 +650,15 @@ pub fn two_lunes(body: &mut Body<f64>, tol: Tol) {
             .expect("a pole vertex on the loop")
     };
     let (he1, he2) = (
-        at_point(centre + pole * radius),
-        at_point(centre - pole * radius),
+        at_point(centre + pole * radius.get()),
+        at_point(centre - pole * radius.get()),
     );
-    let circle = geom::Curve3::circle(centre, pole.cross(dir), radius, pole);
+    let circle = geom::Curve3::circle(
+        centre,
+        pole.cross(dir),
+        geom_core::Size::fixture(radius.get()),
+        pole,
+    );
     body.mef(
         MefSite::Chords { he1, he2 },
         geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::PI)
@@ -638,7 +701,7 @@ pub mod dome_rims {
 /// differential pair.
 pub fn dome_profile(r: f64) -> Vec<(Point2<f64>, f64)> {
     let a45 = core::f64::consts::FRAC_1_SQRT_2;
-    let bulge = (core::f64::consts::FRAC_PI_4 / 4.0).tan();
+    let bulge = geom_core::Real::tan(core::f64::consts::FRAC_PI_4 / 4.0);
     vec![
         (Point2::new(0.5 * r, 0.0), 0.0),
         (Point2::new(r, 0.0), bulge),
@@ -847,7 +910,7 @@ pub fn ball_poled(r: f64, c: Vec3<f64>, pole: Vec3<f64>, tol: Tol) -> Body<f64> 
                 &Affine3::rotation_about_axis(
                     Point3::new(0.0, 0.0, 0.0),
                     axis.normalize(),
-                    y.dot(pole).clamp(-1.0, 1.0).acos(),
+                    geom_core::Real::acos(y.dot(pole).clamp(-1.0, 1.0)),
                 ),
                 tol,
             ),
@@ -876,7 +939,7 @@ pub fn ball_poled(r: f64, c: Vec3<f64>, pole: Vec3<f64>, tol: Tol) -> Body<f64> 
 /// bore is on-axis at `0.5`. Takes `rev` because the partial revolve is
 /// a different refusal's fixture.
 pub fn spool(rev: crate::Revolution<f64>, tol: Tol) -> Body<f64> {
-    let bulge = (core::f64::consts::FRAC_PI_6 / 2.0).tan();
+    let bulge = geom_core::Real::tan(core::f64::consts::FRAC_PI_6 / 2.0);
     let (ex, ey) = (1.75, 0.25 * 3.0f64.sqrt());
     revolved_about_y(
         vec![
@@ -1141,7 +1204,7 @@ pub fn elbow_path() -> NurbsCurve3<f64> {
     segment_curve(bulge_arc(
         Point2::new(0.0, 0.0),
         Point2::new(ELBOW_R, ELBOW_R),
-        (core::f64::consts::PI / 8.0).tan(),
+        geom_core::Real::tan(core::f64::consts::PI / 8.0),
     ))
     .expect("the elbow path is a well-formed quarter arc")
     .map_points(|p| place.transform_point(p))
@@ -1466,7 +1529,6 @@ pub fn assert_naming_totality<T: topo::AtRestPolicy>(
         .blends
         .iter()
         .map(|(f, _)| *f)
-        .chain(rec.joined_blends.iter().map(|(f, _)| *f))
         .chain(rec.corners.iter().map(|(f, _)| *f))
         .chain(rec.bands.iter().map(|(f, _)| *f))
         .collect();
@@ -1597,19 +1659,13 @@ pub fn assert_naming_totality<T: topo::AtRestPolicy>(
             "{what}: a retired vertex does not survive: {v:?}"
         );
     }
-    // The edges a band replaced: a closed chain's arcs (`bands`), an
-    // open link's edge (`blends`) or a joined open chain's edges
-    // (`joined_blends`) — together, exactly the request.
+    // The edges a band replaced: a closed chain's arcs (`bands`) or an
+    // open link's edge (`blends`) — together, exactly the request.
     let mut banded: Vec<EdgeKey> = rec
         .bands
         .iter()
         .flat_map(|(_, edges)| edges.iter().copied())
         .chain(rec.blends.iter().map(|(_, e)| *e))
-        .chain(
-            rec.joined_blends
-                .iter()
-                .flat_map(|(_, edges)| edges.iter().copied()),
-        )
         .collect();
     // (c)
     for (k, _) in source.edges() {
@@ -1725,7 +1781,7 @@ pub mod pappus {
         let (u, v) = ((f1.0 - c.0, f1.1 - c.1), (f2.0 - c.0, f2.1 - c.1));
         let theta = angle(u, v);
         let area = 0.5 * rho.powi(2) * theta;
-        let d = 4.0 * rho * (theta / 2.0).sin() / (3.0 * theta);
+        let d = 4.0 * rho * geom_core::Real::sin(theta / 2.0) / (3.0 * theta);
         let bis = unit((u.0 + v.0, u.1 + v.1));
         (area, area * (c.0 + d * bis.0))
     }
@@ -1738,8 +1794,9 @@ pub mod pappus {
     pub fn segment(o: (f64, f64), big_r: f64, a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
         let (u, v) = ((a.0 - o.0, a.1 - o.1), (b.0 - o.0, b.1 - o.1));
         let phi = angle(u, v);
-        let area = 0.5 * big_r.powi(2) * (phi - phi.sin());
-        let d = 4.0 * big_r * (phi / 2.0).sin().powi(3) / (3.0 * (phi - phi.sin()));
+        let area = 0.5 * big_r.powi(2) * (phi - geom_core::Real::sin(phi));
+        let d = 4.0 * big_r * geom_core::Real::sin(phi / 2.0).powi(3)
+            / (3.0 * (phi - geom_core::Real::sin(phi)));
         let bis = unit((u.0 + v.0, u.1 + v.1));
         (area, area * (o.0 + d * bis.0))
     }
@@ -1754,7 +1811,7 @@ pub mod pappus {
     fn angle(u: (f64, f64), v: (f64, f64)) -> f64 {
         let dot = u.0 * v.0 + u.1 * v.1;
         let cross = u.0 * v.1 - u.1 * v.0;
-        cross.abs().atan2(dot)
+        geom_core::Real::atan2(cross.abs(), dot)
     }
 
     fn unit(v: (f64, f64)) -> (f64, f64) {
@@ -1851,11 +1908,10 @@ pub fn wedge_fill(k: (f64, f64), da: (f64, f64), db: (f64, f64), r: f64) -> f64 
         (v.0 / n, v.1 / n)
     };
     let (da, db) = (unit(da), unit(db));
-    let wedge = (da.0 * db.1 - da.1 * db.0)
-        .abs()
-        .atan2(da.0 * db.0 + da.1 * db.1);
-    let t = r / (wedge / 2.0).tan();
-    let d = r / (wedge / 2.0).sin();
+    let wedge =
+        geom_core::Real::atan2((da.0 * db.1 - da.1 * db.0).abs(), da.0 * db.0 + da.1 * db.1);
+    let t = r / geom_core::Real::tan(wedge / 2.0);
+    let d = r / geom_core::Real::sin(wedge / 2.0);
     let bis = unit((da.0 + db.0, da.1 + db.1));
     let fa = (k.0 + t * da.0, k.1 + t * da.1);
     let fb = (k.0 + t * db.0, k.1 + t * db.1);
@@ -2067,11 +2123,11 @@ pub struct RodChord {
 #[must_use]
 pub fn rod_chord_at(flat: f64) -> RodChord {
     let half = (ROD_R.powi(2) - flat.powi(2)).sqrt();
-    let wall = 2.0 * (core::f64::consts::PI - half.atan2(flat));
+    let wall = 2.0 * (core::f64::consts::PI - geom_core::Real::atan2(half, flat));
     RodChord {
         half,
-        wall_bulge: (wall / 4.0).tan(),
-        section_bulge: ((core::f64::consts::TAU - wall) / 4.0).tan(),
+        wall_bulge: geom_core::Real::tan(wall / 4.0),
+        section_bulge: geom_core::Real::tan((core::f64::consts::TAU - wall) / 4.0),
     }
 }
 
@@ -2133,9 +2189,9 @@ pub fn rod_with_flat_at(
         .collect(),
     );
     let cutter = extruded(sketch_at(-0.5 * len), vec![square], 2.0 * len, tol);
-    let rod =
-        topo::finish(rod, tol).map_err(|e| format!("the rod is not a finished body: {e:?}"))?;
-    let cutter = topo::finish(cutter, tol)
+    let rod = topo::finish(topo::Built::of(rod), tol)
+        .map_err(|e| format!("the rod is not a finished body: {e:?}"))?;
+    let cutter = topo::finish(topo::Built::of(cutter), tol)
         .map_err(|e| format!("the cutter is not a finished body: {e:?}"))?;
     Ok(topo::subtract(&rod, &cutter, tol)
         .map_err(|e| format!("the flat does not mill: {e:?}"))?
@@ -2251,9 +2307,9 @@ pub fn rod_section_cut(big_r: f64, flat: f64, r: f64) -> f64 {
         let (p, q) = (quad[i], quad[(i + 1) % 4]);
         twice += p.0 * q.1 - q.0 * p.1;
     }
-    let theta = ((flat - r) / (big_r - r)).acos();
-    let phi = theta - (flat / big_r).acos();
-    0.5 * twice - 0.5 * r.powi(2) * theta + 0.5 * big_r.powi(2) * (phi - phi.sin())
+    let theta = geom_core::Real::acos((flat - r) / (big_r - r));
+    let phi = theta - geom_core::Real::acos(flat / big_r);
+    0.5 * twice - 0.5 * r.powi(2) * theta + 0.5 * big_r.powi(2) * (phi - geom_core::Real::sin(phi))
 }
 
 /// **A disc authored as `n` equal arcs, extruded `h` along `+z`** — a
@@ -2293,6 +2349,134 @@ pub fn cylinder_of_arcs_at(
     tol: Tol,
 ) -> Body<f64> {
     prism_at(arc_polygon(n, r, c), z0, h, tol)
+}
+
+/// **The realized union at each scalar a fixture is built at** (`f64`
+/// and `Interval`), so one fixture serves both. One impl per scalar, as
+/// `topo::validate::ConstructionFacts` is, so no bound here spells the
+/// boolean door's compound scalar bound, which this file is not ratified
+/// to spell ([`rod_with_flat`]'s doc).
+pub trait Unites: Decide + topo::AtRestPolicy {
+    /// `a ∪ b` through the realized boolean: the body, `None` where the
+    /// union is empty, or the door's refusal as its text.
+    ///
+    /// # Errors
+    ///
+    /// The boolean door's refusal, as its text.
+    fn union_of(a: Body<Self>, b: Body<Self>, tol: Tol) -> Result<Option<Body<Self>>, String>;
+
+    /// `a ∪ b` through the realized boolean, as [`realized`] at `f64`.
+    ///
+    /// # Panics
+    ///
+    /// If the union refuses or is empty, a fixture bug.
+    fn united(a: Body<Self>, b: Body<Self>, tol: Tol) -> Body<Self> {
+        Self::union_of(a, b, tol)
+            .unwrap_or_else(|e| panic!("the fixture's union builds, got {e}"))
+            .expect("the fixture's union is a body")
+    }
+}
+
+/// [`Unites`] at each scalar it names.
+macro_rules! unites {
+    ($($t:ty),*) => {$(
+        impl Unites for $t {
+            fn union_of(
+                a: Body<$t>,
+                b: Body<$t>,
+                tol: Tol,
+            ) -> Result<Option<Body<$t>>, String> {
+                boolean_op_with(
+                    BooleanOp::Union,
+                    &finished("the fixture's operand A", a, tol),
+                    &finished("the fixture's operand B", b, tol),
+                    &BooleanInputs::default(),
+                    SweepStrategy::Realized,
+                    tol,
+                )
+                .map(|out| rims::RealizedBody::of(out).map(|made| made.body))
+                .map_err(|e| e.to_string())
+            }
+        }
+    )*};
+}
+unites!(f64, Interval);
+
+/// [`cylinder_of_arcs_at`] at any scalar: the `n` arcs' `f64` vertices
+/// and bulges lifted into `T`, which at `f64` are themselves.
+///
+/// # Panics
+///
+/// As [`cylinder_of_arcs_at`].
+#[must_use]
+pub fn cylinder_of_arcs_in<T: Decide + topo::AtRestPolicy>(
+    n: usize,
+    r: f64,
+    c: Point2<f64>,
+    z0: f64,
+    h: f64,
+    tol: Tol,
+) -> Body<T> {
+    let f = T::from_f64;
+    let verts = arc_polygon(n, r, c)
+        .into_iter()
+        .map(|(p, bulge)| (p.map(f), f(bulge)))
+        .collect();
+    prism_at(verts, f(z0), f(h), tol)
+}
+
+/// **A slot boss on a round post**: the three-arc unit cylinder about
+/// the origin, `z ∈ [0, 1]`, united with the block `x ∈ [-3, 0]`,
+/// `y ∈ [-1, 1]`, `z ∈ [0.5, 1]` whose top is the post's. The top rim
+/// runs from the block's lines into the post's arcs at `(0, ±1)` and on
+/// across the post's period cut at `(1, 0, 1)`, where two faces of the
+/// post's one cylinder record meet: two of its links on one support pair
+/// inside a mixed chain. At `f64`; [`slot_on_a_post_at`] at either
+/// scalar.
+///
+/// # Panics
+///
+/// If the union refuses, a fixture bug.
+#[must_use]
+pub fn slot_on_a_post(tol: Tol) -> Body<f64> {
+    slot_on_a_post_at(tol)
+}
+
+/// [`slot_on_a_post`] at `T`.
+///
+/// # Panics
+///
+/// As [`slot_on_a_post`].
+#[must_use]
+pub fn slot_on_a_post_at<T: Unites>(tol: Tol) -> Body<T> {
+    let post = cylinder_of_arcs_in(3, 1.0, Point2::new(0.0, 0.0), 0.0, 1.0, tol);
+    let slot = brick((-3.0, 0.0), (-1.0, 1.0), (0.5, 1.0), tol);
+    T::united(post, slot, tol)
+}
+
+/// **A stadium boss on a round post**: [`slot_on_a_post`] with a second
+/// three-arc cylinder about `(-3, 0)`, `z ∈ [0.5, 1]`, rounding the
+/// block's far end, so the top rim is one closed mixed chain of lines
+/// and arcs that still crosses the post's period cut at `(1, 0, 1)`. At
+/// `f64`; [`stadium_on_a_post_at`] at either scalar.
+///
+/// # Panics
+///
+/// If a union refuses, a fixture bug.
+#[must_use]
+pub fn stadium_on_a_post(tol: Tol) -> Body<f64> {
+    stadium_on_a_post_at(tol)
+}
+
+/// [`stadium_on_a_post`] at `T`.
+///
+/// # Panics
+///
+/// As [`stadium_on_a_post`].
+#[must_use]
+pub fn stadium_on_a_post_at<T: Unites>(tol: Tol) -> Body<T> {
+    let end = cylinder_of_arcs_in(3, 1.0, Point2::new(-3.0, 0.0), 0.5, 0.5, tol);
+    T::united(slot_on_a_post_at(tol), end, tol)
 }
 
 /// **A block with an `n`-arc bore through it**: the `l × l × h` block
@@ -2561,8 +2745,13 @@ pub fn realized(op: BooleanOp, a: &Body<f64>, b: &Body<f64>, tol: Tol) -> Body<f
 /// chain to close with straight legs ([`profile::test_support::bulge_loop`]).
 #[must_use]
 pub fn arc_run(c: Point2<f64>, r: f64, a0: f64, total: f64, k: usize) -> Vec<(Point2<f64>, f64)> {
-    let bulge = (total / (4.0 * k as f64)).tan();
-    let at = |a: f64| Point2::new(c.x + r * a.cos(), c.y + r * a.sin());
+    let bulge = geom_core::Real::tan(total / (4.0 * k as f64));
+    let at = |a: f64| {
+        Point2::new(
+            c.x + r * geom_core::Real::cos(a),
+            c.y + r * geom_core::Real::sin(a),
+        )
+    };
     (0..k)
         .map(|i| (at(a0 + total * i as f64 / k as f64), bulge))
         .chain(core::iter::once((at(a0 + total), 0.0)))
@@ -2574,11 +2763,17 @@ pub fn arc_run(c: Point2<f64>, r: f64, a0: f64, total: f64, k: usize) -> Vec<(Po
 #[must_use]
 pub fn arc_polygon(n: usize, r: f64, c: Point2<f64>) -> Vec<(Point2<f64>, f64)> {
     assert!(n >= 2, "a closed loop of arcs needs at least two vertices");
-    let bulge = (core::f64::consts::PI / (2.0 * n as f64)).tan();
+    let bulge = geom_core::Real::tan(core::f64::consts::PI / (2.0 * n as f64));
     (0..n)
         .map(|i| {
             let th = 2.0 * core::f64::consts::PI * (i as f64) / (n as f64);
-            (Point2::new(c.x + r * th.cos(), c.y + r * th.sin()), bulge)
+            (
+                Point2::new(
+                    c.x + r * geom_core::Real::cos(th),
+                    c.y + r * geom_core::Real::sin(th),
+                ),
+                bulge,
+            )
         })
         .collect()
 }
@@ -2599,6 +2794,49 @@ pub fn assert_full_revolve_rim(arcs: &[EdgeKey], name: &str) {
     );
 }
 
+/// **A bare arm's record, minted as the battery mints it**: predicate 3
+/// run on its own spine and ball at `tol`'s band, then the one
+/// post-battery mint ([`ArmRecord::mint`]) on its token. For rows that
+/// read a bare arm's band as an entity.
+///
+/// # Panics
+///
+/// If the arm refused, predicate 3 refuses the spine, or the mint
+/// refuses: a row minting such a band reads the refusal instead.
+#[must_use]
+pub fn minted_arm<E: core::fmt::Debug>(
+    record: Result<ArmRecord<f64>, E>,
+    tol: Tol,
+) -> crate::blend::EdgeBlend<f64> {
+    let record = record.unwrap_or_else(|e| panic!("the arm states its record, got {e:?}"));
+    let band = Band::linear(tol).expect("the run's band");
+    let token = match record.band.ball() {
+        Some(ball) => crate::blend::battery::spine_regularity(
+            record.band.spine(),
+            ball,
+            (EdgeKey::default(), band),
+        )
+        .unwrap_or_else(|e| panic!("predicate 3 passes the spine, got {e}")),
+        None => None,
+    };
+    record
+        .mint(token, band)
+        .unwrap_or_else(|e| panic!("the band mints, got {e:?}"))
+}
+
+/// **[`minted_arm`] as a method**: a bare arm's record minted as the
+/// battery mints it, at the caller's `tol`.
+pub trait Minted {
+    /// The minted band.
+    fn minted(self, tol: Tol) -> crate::blend::EdgeBlend<f64>;
+}
+
+impl<E: core::fmt::Debug> Minted for Result<ArmRecord<f64>, E> {
+    fn minted(self, tol: Tol) -> crate::blend::EdgeBlend<f64> {
+        minted_arm(self, tol)
+    }
+}
+
 /// **The chains the battery's walk builds from `edges`** — each link
 /// resolved as a fillet of `size`, then walked into maximal chains —
 /// BEFORE any predicate judges them. A suite reads a junction's vertex
@@ -2615,7 +2853,7 @@ pub fn walked_chains(
     edges: &[EdgeKey],
     size: f64,
     band: Band,
-) -> Vec<Chain<f64>> {
+) -> Vec<Chain<f64, ArmRecord<f64>>> {
     walked_links(resolved_links(body, edges, size, band))
 }
 
@@ -2632,18 +2870,24 @@ pub fn resolved_links(
     edges: &[EdgeKey],
     size: f64,
     band: Band,
-) -> Vec<Link<f64>> {
+) -> Vec<Link<f64, ArmRecord<f64>>> {
     edges
         .iter()
-        .map(
-            |&e| match resolve_link(body, e, size, band, BlendKind::Fillet) {
+        .map(|&e| {
+            match resolve_link(
+                body,
+                e,
+                geom_core::Size::fixture(size),
+                band,
+                BlendKind::Fillet,
+            ) {
                 Ok(Resolved::Link(link)) => link,
                 Ok(Resolved::Smooth(e, _)) => {
                     panic!("every requested edge resolves to a link, {e:?} is smooth")
                 }
                 Err(e) => panic!("every requested edge resolves to a link, got {e}"),
-            },
-        )
+            }
+        })
         .collect()
 }
 
@@ -2652,7 +2896,7 @@ pub fn resolved_links(
 /// `start` and `end` and nothing else, so a row can state an incidence
 /// no door builds yet.
 #[must_use]
-pub fn walked_links(links: Vec<Link<f64>>) -> Vec<Chain<f64>> {
+pub fn walked_links(links: Vec<Link<f64, ArmRecord<f64>>>) -> Vec<Chain<f64, ArmRecord<f64>>> {
     walk_chains(links)
 }
 
@@ -2679,7 +2923,7 @@ pub fn turn_readings(
     turn_readings_of(
         body,
         edges,
-        edges.map(|e| resolve_link(body, e, size, band, kind)),
+        edges.map(|e| resolve_link(body, e, geom_core::Size::fixture(size), band, kind)),
     )
 }
 
@@ -2700,7 +2944,7 @@ pub fn turn_readings_interval(
     turn_readings_of(
         body,
         edges,
-        edges.map(|e| resolve_link(body, e, size, band, kind)),
+        edges.map(|e| resolve_link(body, e, geom_core::Size::fixture(size), band, kind)),
     )
 }
 

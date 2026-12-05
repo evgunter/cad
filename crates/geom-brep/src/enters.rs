@@ -351,6 +351,46 @@ pub fn enters_material<T: Decide>(
     enters_material_reported(dir, outward_normal, arm, band).map(|(verdict, _)| verdict)
 }
 
+/// [`enters_material`]'s rows at a wedge's reach
+/// ([`crate::decide_at_reach`]): entering, exiting and tangent are three
+/// actions.
+pub const ENTERS_MATERIAL_ROWS: crate::ReachRows<crate::EverySign> = crate::ReachRows {
+    name: "enters_material",
+    straddle: "enters_material_straddle",
+    acts: crate::EverySign,
+};
+
+/// **[`enters_material`] levered at a wedge's reach**: the arm gated at
+/// the bound from below (`"enters_material_arm"`, a gate that passes only
+/// a definite sign), and the rise decided through the door, whose
+/// `Tangent` is acted on ([`crate::decide_at_reach`]).
+///
+/// # Errors
+///
+/// As [`enters_material`], and the door's straddle or missing bound from
+/// above.
+pub fn enters_material_at_reach<T: Decide>(
+    dir: Vec3<T>,
+    outward_normal: OutwardNormal<T>,
+    reach: crate::ReachBounds<'_, T>,
+    band: Band,
+) -> Result<EntersMaterial, LeverEscalation> {
+    crate::gate_at_reach(reach, |arm| departure_arm(arm, band))?;
+    let rise = dir.normalize().dot(outward_normal.vec());
+    let Decided { sign, .. } = crate::decide_at_reach(
+        ENTERS_MATERIAL_ROWS,
+        crate::Levered::first(rise),
+        reach,
+        band,
+    )
+    .map_err(LeverEscalation::reading)?;
+    Ok(match sign {
+        Sign::Negative => EntersMaterial::Enters,
+        Sign::Positive => EntersMaterial::Exits,
+        Sign::Zero => EntersMaterial::Tangent,
+    })
+}
+
 /// [`enters_material`], keeping the reporting margin the verdict was
 /// decided on: for a `Tangent` a later refusal quotes.
 ///
@@ -1007,7 +1047,7 @@ mod tests {
                 "cylinder",
                 Surface::Cylinder {
                     frame: geom::Frame::new(o, z, x),
-                    radius: 0.5,
+                    radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
                 },
                 Point3::new(0.0, 0.5, 0.3),
             ),
@@ -1015,7 +1055,7 @@ mod tests {
                 "cone, the apex below",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: half,
+                    half_angle: geom::HalfAngle::fixture(half),
                 },
                 Point3::new(0.0, 0.5, 1.0),
             ),
@@ -1023,7 +1063,7 @@ mod tests {
                 "cone, the mirror nappe",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: half,
+                    half_angle: geom::HalfAngle::fixture(half),
                 },
                 Point3::new(0.5, 0.0, -1.0),
             ),
@@ -1031,7 +1071,7 @@ mod tests {
                 "sphere",
                 Surface::Sphere {
                     frame: geom::Frame::new(o, z, x),
-                    radius: 2.0,
+                    radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
                 },
                 Point3::new(0.0, 2.0, 0.0),
             ),
@@ -1068,8 +1108,7 @@ mod tests {
         }
         let torus = Surface::Torus {
             frame: geom::Frame::new(o, z, x),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         let p = Point3::new(2.5, 0.0, 0.0);
         let n_out = OutwardNormal::from_chart(x, true);
@@ -1117,7 +1156,7 @@ mod tests {
                 "cylinder",
                 Surface::Cylinder {
                     frame: geom::Frame::new(o, z, x),
-                    radius: i(0.5),
+                    radius: geom::Radius::fixture(i(0.5), geom_core::Tol::witness()),
                 },
                 Point3::new(i(0.0), i(0.5), i(0.3)),
             ),
@@ -1125,7 +1164,7 @@ mod tests {
                 "cone, the mirror nappe",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: i(0.5).atan(),
+                    half_angle: geom::HalfAngle::fixture(i(0.5).atan()),
                 },
                 Point3::new(i(0.5), i(0.0), i(-1.0)),
             ),

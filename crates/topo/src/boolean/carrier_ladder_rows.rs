@@ -6,15 +6,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_brep::carrier_eq::fixtures::{OrientationPose, orientation_in_zero_band, torus};
-use geom_brep::{
-    CarrierEqError, CarrierRelation, CarrierVerdict, ConsumedExtent, PlaneRung, carrier_eq,
-    oriented_plane_eq,
-};
+use geom_brep::carrier_eq::fixtures::{OrientationPose, orientation_in_zero_band};
+use geom_brep::{CarrierEqError, CarrierRelation, PlaneRung, oriented_plane_eq};
 use geom_core::{Indeterminate, MarginDiag, Point3, Tol, Vec3};
 
+use super::BooleanError;
 use super::carrier_pair::{carrier_pair_decided, carrier_pair_relation};
-use super::{BooleanDecision, BooleanError, Operand, off_ring_torus};
 
 fn band() -> geom_core::Band {
     geom_core::Band::linear(Tol::witness()).unwrap()
@@ -38,8 +35,7 @@ fn the_ladder_reads_two_tori_as_their_pose_does() {
         let axis = axis.normalize();
         geom::Surface::Torus {
             frame: geom::Frame::new(center, axis, axis.orthonormal_basis().0),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         }
     };
     let ring = (Point3::origin(), Vec3::unit_z(), 2.0, 0.5);
@@ -81,7 +77,6 @@ fn the_ladder_reads_two_tori_as_their_pose_does() {
             Err(geom_brep::TorusPoseRefusal::Coincident) => Some(true),
             Err(geom_brep::TorusPoseRefusal::Undecided { .. }) => None,
             Ok(_) => Some(false),
-            Err(refusal) => panic!("{what}: the pose refused {refusal:?}"),
         };
         assert_eq!(pose, one, "{what}: the pose");
         for us in [(0.3, 1.9), (0.3, 0.9)] {
@@ -95,94 +90,12 @@ fn the_ladder_reads_two_tori_as_their_pose_does() {
             let sense = a.get_face(fa).unwrap().sense;
             o.set_face_sense(fo, !sense).unwrap();
             let read = match carrier_pair_decided(&a, fa, &o, fo, b) {
-                Ok(Ok(CarrierVerdict::One {
-                    relation: CarrierRelation::SameOpposite,
-                    ..
-                })) => Some(true),
-                Ok(Ok(CarrierVerdict::Apart(_))) => Some(false),
+                Ok(Ok(super::PairVerdict::One(verdict))) if !verdict.aligned() => Some(true),
+                Ok(Ok(super::PairVerdict::Apart(_))) => Some(false),
                 Ok(Err(CarrierEqError::Undecided { .. })) => None,
                 other => panic!("{what}: the door read {other:?}"),
             };
             assert_eq!(read, pose, "{what}: the door over {us:?}");
-        }
-    }
-}
-
-/// **A torus off its ring convention ends at the Boolean as the
-/// pierce normal ends it** (`boolean::off_ring_torus`), never as
-/// poison: the face it names refused in band as the half's
-/// escalation ([`BooleanDecision::Torus`]) and decided as
-/// [`BooleanError::DegenerateTorus`], each ending in the
-/// half's lever, on the operand and face of the torus the ladder
-/// named.
-#[test]
-fn a_torus_off_its_ring_ends_in_its_halfs_lever_at_the_boolean() {
-    use geom_brep::TorusConvention::{Ring, Tube};
-    let b = band();
-    let mid = 0.5 * (b.zero() + b.escalate());
-    let key = |n: u64| crate::entity::FaceKey::from(slotmap::KeyData::from_ffi((1 << 32) | n));
-    let ring = torus([0.0; 3], [0.0, 0.0, 1.0], 2.0, 0.5, true);
-    let tube = "reshape the torus so its tube is clearly thicker than the tolerance";
-    let ring_lever = "make the tube radius clearly smaller than the ring radius";
-    for (what, major, minor, half, in_band, lever) in [
-        ("tube in band", 2.0, mid, Tube, true, tube),
-        ("tube negative", 2.0, -0.5, Tube, false, tube),
-        ("ring in band", 0.5 + mid, 0.5, Ring, true, ring_lever),
-        ("horn", 0.5, 0.5, Ring, false, ring_lever),
-        ("spindle", 0.5, 2.0, Ring, false, ring_lever),
-    ] {
-        let off = torus([0.0; 3], [0.0, 0.0, 1.0], major, minor, true);
-        for (side, (x, y), named) in [
-            (
-                geom_brep::PairSide::Second,
-                (ring, off),
-                (Operand::B, key(2)),
-            ),
-            (
-                geom_brep::PairSide::First,
-                (off, ring),
-                (Operand::A, key(1)),
-            ),
-        ] {
-            let what = format!("{what}, {side:?}");
-            let Err(CarrierEqError::OffRing { torus, refusal }) =
-                carrier_eq(&x, &y, &ConsumedExtent::arm(1.0), b)
-            else {
-                panic!("{what}: the ladder refuses the convention");
-            };
-            assert_eq!(torus, side, "{what}");
-            let err = off_ring_torus(torus, refusal, [(Operand::A, key(1)), (Operand::B, key(2))]);
-            match (&err, in_band) {
-                (
-                    BooleanError::Escalated {
-                        decision: BooleanDecision::Torus(got),
-                        ..
-                    },
-                    true,
-                ) => assert_eq!(*got, half, "{what}"),
-                (
-                    BooleanError::DegenerateTorus {
-                        convention,
-                        operand,
-                        face,
-                        ..
-                    },
-                    false,
-                ) => {
-                    assert_eq!(*convention, half, "{what}");
-                    assert_eq!(
-                        (*operand, *face),
-                        named,
-                        "{what}: the face the ladder named"
-                    );
-                }
-                _ => panic!("{what}: the half's refusal, got {err:?}"),
-            }
-            let text = err.render(geom_brep::recourse::Reading::Build);
-            assert!(
-                text.contains(lever) && !text.contains("not finite"),
-                "{what}: the half's lever: {text}"
-            );
         }
     }
 }

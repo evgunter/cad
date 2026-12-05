@@ -460,6 +460,87 @@ pub struct Band {
     escalate: f64,
 }
 
+/// **A width the run's tolerance fixes**: a band's zero or its
+/// escalation ([`Band::zero_width`], [`Band::escalate_width`]), the
+/// run's ε ([`BandWidth::of_eps`]), or a combination of those with
+/// numbers the source wrote. The door a band enters a scalar by
+/// (the crate README, DL5.2). By type it is made only of a [`Band`]
+/// or a [`Tol`], and its one scale is a [`crate::Lit`]. That is all the
+/// type holds: a `Band` built or padded from a computed `f64`
+/// ([`Band::new`], [`Band::padded`]) has that number as its width, and
+/// nothing checks where a band's thresholds came from.
+///
+/// Its arithmetic is `f64`'s, in the order written, so a combination
+/// has the bits the same expression over `f64` thresholds has.
+///
+/// What [`BandWidth::at`] is at each scalar: the width at `f64`, its
+/// point at an enclosure scalar, a literal at [`crate::Sym`] (the
+/// tolerance is the run's, the same at every valuation of the
+/// document's unknowns), and a zero tangent at a dual (no parameter of
+/// the model moves the tolerance).
+///
+/// ```compile_fail,E0423
+/// let _ = geom_core::BandWidth(1e-9);
+/// ```
+///
+/// ```compile_fail,E0308
+/// use geom_core::{Band, Tol};
+/// let band = Band::linear(Tol::witness()).unwrap();
+/// let computed: f64 = band.zero() * 3.0;
+/// let _ = band.zero_width().times(computed);
+/// ```
+///
+/// ```
+/// use geom_core::{Band, Tol, lit};
+/// let band = Band::linear(Tol::witness()).unwrap();
+/// let pad = band.escalate_width() + band.zero_width().times(lit!(2.0));
+/// assert_eq!(pad.get(), band.escalate() + 2.0 * band.zero());
+/// assert_eq!(pad.at::<f64>(), pad.get());
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+pub struct BandWidth(f64);
+
+impl BandWidth {
+    /// The run's ε as a width.
+    #[must_use]
+    pub fn of_eps(tol: Tol) -> Self {
+        Self(tol.eps())
+    }
+
+    /// The width in metres, for what decides at `f64` (a box pad, a
+    /// floor).
+    #[must_use]
+    pub fn get(self) -> f64 {
+        self.0
+    }
+
+    /// `k` widths.
+    #[must_use]
+    pub fn times(self, k: crate::Lit) -> Self {
+        Self(k.get() * self.0)
+    }
+
+    /// The width at the scalar `T`.
+    #[must_use]
+    pub fn at<T: crate::Real>(self) -> T {
+        T::from_f64(self.0)
+    }
+}
+
+impl core::ops::Add for BandWidth {
+    type Output = Self;
+    fn add(self, other: Self) -> Self {
+        Self(self.0 + other.0)
+    }
+}
+
+impl core::ops::Sub for BandWidth {
+    type Output = Self;
+    fn sub(self, other: Self) -> Self {
+        Self(self.0 - other.0)
+    }
+}
+
 impl Band {
     /// **The least band**: its zero and its escalation the two least
     /// positive `f64`s, so a margin reads its sign alone (any nonzero
@@ -471,6 +552,23 @@ impl Band {
         Self {
             zero: f64::from_bits(1),
             escalate: f64::from_bits(2),
+        }
+    }
+
+    /// **The rounding band**: the band a dimensionless quantity computed in
+    /// a few correctly rounded steps of unit inputs is decided in, its
+    /// zero the rounding such a chain carries ([`crate::rounding_charge`]
+    /// of one, sixteen half-ulps) and its escalation twice that. A value
+    /// below it is rounding alone; the one home of that judgement for a
+    /// sine or a cosine read off unit directions (a reference's tilt off
+    /// an axis, a tangent's off a radius), which the metre band does not
+    /// measure and the least band admits as noise.
+    #[must_use]
+    pub fn rounding() -> Self {
+        let zero = crate::rounding_charge(1.0_f64);
+        Self {
+            zero,
+            escalate: 2.0 * zero,
         }
     }
 
@@ -525,7 +623,7 @@ impl Band {
     /// an offer against its margin.
     #[must_use]
     pub fn tolerance_deciding(self, margin: f64) -> f64 {
-        margin.abs() / (self.escalate / self.zero)
+        margin.abs() / self.k()
     }
 
     /// **The tolerance a refusal of `margin` offers to tighten below**,
@@ -548,7 +646,7 @@ impl Band {
     /// [`Band::offer_deciding`]'s tolerance as the sentence tells it:
     /// an offered bound, which every ending that names it writes.
     fn offer_told(self, margin: f64) -> Option<Told> {
-        let k = self.escalate / self.zero;
+        let k = self.k();
         let bound = above_floor(self.tolerance_deciding(margin), k)?;
         Some(
             Told::at_most_reading(
@@ -634,10 +732,9 @@ impl Band {
     /// because it is an INSTRUMENT rather than a door"*. The reason
     /// carries across exactly: naming your own ε beside the run's is
     /// what D4 ¶1's witness rule exists to stop in production code, and
-    /// a documented door invites it. Every consumer today is a suite
-    /// pinning a scale its row is about — `sweep`'s `common/approx.rs`
-    /// and `sf2b_r1_probes.rs`, `geom-brep`'s `pcurve_p1b_r2_probes.rs`
-    /// and `curved_torus_arc_residual.rs` (twice). It stays `pub`
+    /// a documented door invites it. Every consumer is a test pinning a
+    /// scale its row is about (`grep -rn linear_at crates` lists them).
+    /// It stays `pub`
     /// because those suites are outside this crate; a production caller
     /// that wants a band wants [`Band::linear`].
     ///
@@ -742,6 +839,27 @@ impl Band {
         self.escalate
     }
 
+    /// The band's `K`: its escalation threshold in zero thresholds,
+    /// `escalate / zero`.
+    #[must_use]
+    pub fn k(self) -> f64 {
+        self.escalate / self.zero
+    }
+
+    /// [`Band::zero`] as the width a scalar enters it by
+    /// ([`BandWidth`]).
+    #[must_use]
+    pub fn zero_width(self) -> BandWidth {
+        BandWidth(self.zero)
+    }
+
+    /// [`Band::escalate`] as the width a scalar enters it by
+    /// ([`BandWidth`]).
+    #[must_use]
+    pub fn escalate_width(self) -> BandWidth {
+        BandWidth(self.escalate)
+    }
+
     /// **The band read about a point known only within `pad` metres** of
     /// the one the reading is about: both thresholds moved out by `pad`,
     /// so a length that moves by at most `pad` with the point decides
@@ -769,7 +887,7 @@ impl Band {
     /// last subnormal.
     #[must_use]
     pub fn a_step_finer(self) -> Self {
-        Self::new(self.zero / (self.escalate / self.zero), self.zero).unwrap_or(Self::least())
+        Self::new(self.zero / self.k(), self.zero).unwrap_or(Self::least())
     }
 }
 
@@ -902,6 +1020,14 @@ impl<T: crate::real::Real> Lever<T> {
     #[must_use]
     pub fn length(self) -> T {
         self.0
+    }
+
+    /// **This arm without its tangent**, for a reading taken on the
+    /// value channel ([`crate::real::Real::without_tangent`]): the same
+    /// arm, of the same source.
+    #[must_use]
+    pub fn without_tangent(self) -> Lever<T::Value> {
+        Lever(self.0.without_tangent())
     }
 
     /// **This arm on the `Interval` lane**, its length carried through
@@ -2155,6 +2281,18 @@ pub enum MissSource {
 impl MarginDiag {
     /// A poisoned margin.
     pub const INVALID: Self = Self(Reading::Invalid);
+
+    /// The reading's bounds, `(x, x)` for a value and `(lo, hi)` for an
+    /// enclosure, exactly as classified; `None` where it was poisoned.
+    /// Read only by the margin watch ([`crate::k_stats::margin_watch`]).
+    #[cfg(feature = "test-support")]
+    pub(crate) fn bounds(self) -> Option<(f64, f64)> {
+        match self.0 {
+            Reading::Value(x, ..) => Some((x, x)),
+            Reading::Enclosure { lo, hi, .. } => Some((lo, hi)),
+            Reading::Invalid => None,
+        }
+    }
 
     /// The reading of a point margin, as `f64` classification mints it.
     #[must_use]
@@ -3503,7 +3641,7 @@ impl Indeterminate {
     /// offers no tolerance ([`Indeterminate::offers_tolerance`]).
     #[must_use]
     pub fn offered_band(&self) -> Option<Band> {
-        let k = self.band.escalate / self.band.zero;
+        let k = self.band.k();
         self.offer()?.spelled().map(|eps| {
             Band::from_thresholds(eps, k).unwrap_or_else(|e| {
                 unreachable!("an offered tolerance is above the least a run admits: {e:?}")
@@ -3749,6 +3887,35 @@ mod tests {
     use crate::tolerance::{EPS_MIN, Tol};
     use proptest::prelude::*;
 
+    /// The band door at each scalar: the width at `f64`, its point at an
+    /// interval, one literal at `Sym` and no tangent at a dual; and a
+    /// combination has the bits the `f64` expression has.
+    #[test]
+    fn a_band_width_is_a_point_a_literal_and_no_tangent() {
+        use crate::{Bounds, Dual64, Interval, Real, Sym, lit};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let pad = band.escalate_width() + band.zero_width().times(lit!(2.0));
+        let want = band.escalate() + 2.0 * band.zero();
+        assert_eq!(pad.get().to_bits(), want.to_bits());
+        assert_eq!(pad.at::<f64>().to_bits(), want.to_bits());
+        let room = band.escalate_width() - band.zero_width();
+        assert_eq!(
+            room.get().to_bits(),
+            (band.escalate() - band.zero()).to_bits()
+        );
+        assert_eq!(
+            BandWidth::of_eps(Tol::witness()).get(),
+            Tol::witness().eps()
+        );
+        let i = pad.at::<Interval>();
+        assert_eq!((Bounds::lo(i), Bounds::hi(i)), (want, want));
+        let d = pad.at::<Dual64>();
+        assert_eq!((d.value, d.deriv), (want, 0.0));
+        let s = pad.at::<Sym<f64>>();
+        assert_eq!(s.node(), <Sym<f64> as Real>::from_f64(want).node());
+        assert_ne!(s.node(), <Sym<f64> as Real>::from_computed(want).node());
+    }
+
     /// **The larger of two misses reads the larger quantity**: each end
     /// the larger of the two readings' ends at that end, so `[2, 10]` and
     /// `[5, 6]` read `[5, 10]` — wholly past `4`, as the `[5, 6]` miss is,
@@ -3822,7 +3989,7 @@ mod tests {
     #[test]
     fn the_offered_band_stands_at_the_spelled_offer_with_the_refused_bands_k() {
         let band = Band::new(1e-9, 7e-9).unwrap();
-        let k = band.escalate() / band.zero();
+        let k = band.k();
         let refused = |margin: MarginDiag| Indeterminate {
             margin,
             terminal_sliver: false,
@@ -4353,7 +4520,7 @@ mod tests {
         // The largest margin whose deciding tolerance in `band` is
         // exactly ε_min, found by ulp search.
         let exact_floor = |band: Band| {
-            let mut m = EPS_MIN * (band.escalate() / band.zero());
+            let mut m = EPS_MIN * band.k();
             while band.tolerance_deciding(m) < EPS_MIN {
                 m = m.next_up();
             }
@@ -4364,7 +4531,7 @@ mod tests {
             m
         };
         let band = band_1e9();
-        let k = band.escalate() / band.zero();
+        let k = band.k();
         let at_floor = exact_floor(band);
         assert_eq!(
             band.offer_deciding(at_floor),
@@ -4640,7 +4807,7 @@ mod tests {
         let mut offers = 0;
         for (zero, k) in [(1e-9, 10.0), (1e-9, 2.0), (1e-7, 10.0), (1e-11, 100.0)] {
             let band = Band::new(zero, zero * k).unwrap();
-            let k = band.escalate() / band.zero();
+            let k = band.k();
             let mut m = eps_min(k) * k * 0.5;
             while m < 1.0 {
                 for margin in [m, -m] {

@@ -157,7 +157,9 @@ fn a_slit_dome_answers_containment_at_interval() {
 
 /// The slit face's azimuth window walk: the one sphere face the slit
 /// leaves.
-fn window<T: Decide>(slit: &Body<T>) -> Result<Option<(T, T)>, topo::ChartWindowError> {
+fn window<T: geom_brep::ScalarLanes>(
+    slit: &Body<T>,
+) -> Result<Option<(T, T)>, topo::ChartWindowError> {
     let band = Band::linear(Tol::witness()).expect("the witness band");
     let mut spheres = slit
         .faces()
@@ -289,7 +291,7 @@ fn assert_refused_at_the_gate<T: Decide + topo::AtRestPolicy + Bounds>(
     slit: &Body<T>,
     poles: &[(f64, f64, f64)],
 ) {
-    let Err(errors) = topo::finish(slit.clone(), Tol::witness()) else {
+    let Err(errors) = topo::finish(topo::Built::of(slit.clone()), Tol::witness()) else {
         panic!("{what}: a slit body is not a finished body");
     };
     assert_eq!(
@@ -373,7 +375,8 @@ fn a_slit_body_does_not_finish_at_a_dual() {
     let tol = Tol::witness();
     let whole = dome::<Dual64>();
     let rim = whole.rim(0, DOME_BASE);
-    let whole = topo::finish(whole.into_body(), tol).expect("the unslit dome passes tier 2");
+    let whole = topo::finish(topo::Built::of(whole.into_body()), tol)
+        .expect("the unslit dome passes tier 2");
     let filleted = sweep::blend::fillet_edges(&whole, &rim, f(0.05), tol).map(|_| ());
     assert!(
         filleted.is_ok(),
@@ -381,7 +384,7 @@ fn a_slit_body_does_not_finish_at_a_dual() {
     );
     for (i, slit) in slits::<Dual64>().iter().enumerate() {
         assert_eq!(
-            topo::finish(slit.clone(), tol)
+            topo::finish(topo::Built::of(slit.clone()), tol)
                 .map(|_| ())
                 .map_err(topo::NotFinished::into_findings),
             validate_closed(slit),

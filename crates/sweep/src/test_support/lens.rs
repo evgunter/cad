@@ -36,7 +36,8 @@ pub fn disc_overlap(a: f64, b: f64, d: f64) -> f64 {
     let ca = ((d.powi(2) + a.powi(2) - b.powi(2)) / (2.0 * d * a)).clamp(-1.0, 1.0);
     let cb = ((d.powi(2) + b.powi(2) - a.powi(2)) / (2.0 * d * b)).clamp(-1.0, 1.0);
     let k = (-d + a + b) * (d + a - b) * (d - a + b) * (d + a + b);
-    a.powi(2) * ca.acos() + b.powi(2) * cb.acos() - 0.5 * k.max(0.0).sqrt()
+    a.powi(2) * geom_core::Real::acos(ca) + b.powi(2) * geom_core::Real::acos(cb)
+        - 0.5 * k.max(0.0).sqrt()
 }
 
 /// **The volume of the ball of radius `r` inside a solid of revolution**:
@@ -57,11 +58,11 @@ pub fn ball_in_revolved(
     edges.extend(
         ends.iter()
             .filter(|&&z| (z - h).abs() < r)
-            .map(|&z| ((z - h) / r).asin()),
+            .map(|&z| geom_core::Real::asin((z - h) / r)),
     );
     edges.sort_by(f64::total_cmp);
     let slice = |theta: f64| {
-        let (s, c) = theta.sin_cos();
+        let (s, c) = geom_core::Real::sin_cos(theta);
         let rho = r * c;
         annulus(h + r * s).map_or(0.0, |(inner, outer)| {
             disc_overlap(rho, outer, e) - disc_overlap(rho, inner, e)

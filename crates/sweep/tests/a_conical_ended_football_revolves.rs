@@ -147,7 +147,7 @@ fn a_conical_ended_football_revolves() {
             .body
             .faces()
             .filter_map(|(fk, _)| match built.body.face_surface(fk) {
-                Ok(geom::Surface::Spindle { major_radius, .. }) => Some(*major_radius),
+                Ok(geom::Surface::Spindle { sheet, .. }) => Some(sheet.major_radius()),
                 _ => None,
             })
             .collect();
@@ -187,8 +187,14 @@ fn a_conical_ended_football_revolves() {
 fn kinds(body: &topo::Body<f64>) -> Vec<String> {
     body.faces()
         .map(|(fk, _)| match body.face_surface(fk).unwrap() {
-            geom::Surface::Spindle { major_radius, .. } => format!("spindle({major_radius})"),
-            geom::Surface::Torus { major_radius, .. } => format!("torus({major_radius})"),
+            geom::Surface::Spindle { sheet, .. } => {
+                let major_radius = sheet.major_radius();
+                format!("spindle({major_radius})")
+            }
+            geom::Surface::Torus { ring, .. } => {
+                let major_radius = ring.major_radius();
+                format!("torus({major_radius})")
+            }
             s => format!("{:?}", s.kind()),
         })
         .collect()

@@ -2,11 +2,13 @@
 id: the-embedding-question-reads-tier-3s-class-and-the-pairs-extent-from-the-verdict
 kind: unit
 title: the embedding question reads tier 3's class and the pair's extent from the verdict, and decides neither
-status: dispatched
+status: closed
 opened: 2026-11-22
+closed: 2026-12-02
 priority: P0
 cost: H
 branch: embed/verdict-read
+pr: 7974
 ---
 
 ## Ruling
@@ -150,7 +152,7 @@ ends and its middle, and each lone vertex: points of its boundary.
   turn, the radius for a circle about its axis and no more than the
   semi-minor axis for an ellipse. The face meets the line where its boundary crosses a half-plane
   the line bounds an odd number of times
-  (`injective::crosses_oddly`): a disc's rim once, however it is cut
+  (`wedge_reach::RimPieces::crosses_oddly`): a disc's rim once, however it is cut
   into arcs; an annulus's two rims once each. No arc is compared with
   another, so the bound needs no reading of how carriers are stored
   and holds alike at a point and a box scalar. (The ruling took "one
@@ -396,8 +398,9 @@ times the sine of the angle between the faces, and unit
 tree: the landing tip's main predates it by eight minutes.
 
 **Unpinned, said plainly.** `Locus::distance_below` reading the near
-bound (`stations_upper` survives every row: a one-point cover has one
-enclosure at both ends; held by argument). `Zero::along`'s answers for
+bound about a line or a circle (`stations_upper` survives every row: a
+one-point cover has one enclosure at both ends; held by argument; the
+pieced arm's near side is pinned since the cost pass, below). `Zero::along`'s answers for
 a past side, a side through a vertex and a past curve (`along_not_past`
 and `past_along` survive by construction: nothing reaches them). The
 gradient ratio (`no_ratio`), the seam bar and the turn check are held
@@ -411,3 +414,69 @@ and at 1e-12 the fold under a seam class at 1.2 times the band, which
 the plane through the edge splits. That last is a refusal of a pair
 that parts, cause not isolated; pinned red at 1e-12 and filed
 (`work/embed/the-plane-arm-splits-a-seam-fold-at-1-2-times-the-band-at-1e-12.md`).
+
+## The cost pass (lane `embed/verdict-read`, 2026-12-01)
+
+The unit was too slow to land: the run tier 3 keeps was read, for an
+edge on an ellipse or a spline, by folding 64 whole covers per station
+(147 to 244 ms a call at `Interval` on an ellipse, 64 to 110 ms on a
+spline, dev profile; 14.6 s of the 16.1 s of
+`band_turn_overrun_fillet::the_overrun_carves_at_the_certified_scalar`).
+A line and a circle were closed form already and are untouched.
+
+**Landed** (code-final `a60dc87b17`; `5d96b9538e` re-spells three test
+rows). A curve's pieces are read through one reader
+(`geom::cover::Pieced`, `Curve3::pieces_over`) that computes once what
+every piece shares (the station's mean circle and the whole turn's
+reading on a conic, each window's trigonometry, a spiric's tube, a
+spline's whole net and each net's box, an arc-held ellipse's chords)
+and never the far side; the locus is built once per edge
+(`geom_brep::EdgeLocus`, `WedgeReach::runs_from_edge`); the question's
+raise of a spanning face's run cuts the face's rim once and reads the
+crossing count's supports and the oval's clearance through the same
+reader (`wedge_reach::RimPieces`). **No value moved**: an evidence
+build asserting new == old at every call compared 1,508,264 runs,
+5,335 crossing counts and 1,057 clearances over the fast sets, the
+unit sets and the whole suite at `f64` and `Interval`, none different;
+slots at the symbolic scalar were not compared. Standing pins hold the
+pieces to each piece's own cover and the kept runs to the old
+cover-by-cover reading (kept in the tree as a test-support reference),
+bit for bit; sixteen mutants, each built, each red (the PR body's
+table).
+
+**The bar, in the gate's profile** (the merge lane's table, 41 rows
+alone, interleaved): no row at or over 1 s, the slowest 0.629 s; sums
+6.64 s on the tip, 24.64 s before this pass, 8.15 s after.
+
+**What is left, measured.** The suite's embedding rows read 2 to 5
+times the tip, all under 0.25 s in the gate's profile. On the
+lens-walled cap (dev profile, callgrind) 52% of the row is cutting
+spline edges into 64 covers (`piece_nets`' certified restriction; 36%
+for the question's rims, 17% for tier 3's loci), which is the run's
+definition on a spline at the value it has; tier 3's battery
+(`topo::geometric`) is 41% of the row, that 17% inside it. How much of
+the battery these rows did not run on the tip was not isolated. The
+document
+door's rows pay that battery on every ask at `Sym<Interval>` (53% of
+`m10_5_clearance_interval::a_sound_prism_certifies_its_boundary_injective`;
+the run is 7.8%): filed as a design row,
+`work/embedgate/the-clearance-door-runs-tier-3s-battery-on-every-ask-of-a-body-its-finish-already-validated.md`.
+The same geometry is re-read at each of a row's finishes and for each
+face and each ask of the question; a memo across them was not built (a
+value kept across a symbolic session changes what the session
+decides).
+
+## Closed (2026-12-02)
+
+Landed by PR 7974 (stuck-typing), which carried this unit's PR 7666
+inside it. Tier 3 keeps its per-entity facts (`Tier3Facts`: each edge's
+class and turn or end, each face's run from its edges and its many-edged
+vertices, each pole or apex) on `AtRestBody`, and the embedding question
+takes them through `topo::clearance::embedded(&Geometric, ..)`: the class
+decides which separators run, the two faces' sines are summed and
+levered at the narrower face's run from what they share, and a sign
+proved across a crease that contradicts tier 3's turn refuses
+`TurnContradicted`. The cost pass's pieced reader (`Pieced`,
+`EdgeLocus`, `RimPieces`) landed with it, values unchanged. The landing
+also carries PR 8036's `bisector`, which closes the seam fold the plane
+arm split at 1e-12 (and, with main's PR 8027 heading, at the default ε).

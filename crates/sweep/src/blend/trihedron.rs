@@ -106,10 +106,10 @@ impl Trihedron {
     /// The outer error where the orbit or the third edge's faces do not
     /// read ([`BlendError::BodyNotIntact`]); the inner, the
     /// [`Misread`].
-    pub(crate) fn read<T: Real>(
+    pub(crate) fn read<T: Real, B>(
         body: &Body<T>,
         vertex: VertexKey,
-        links: [&Link<T>; 2],
+        links: [&Link<T, B>; 2],
     ) -> Result<Result<Self, Misread>, BlendError> {
         let edges = links.map(|l| l.edge);
         let Some(third) = off_edge(body, vertex, &edges)? else {
@@ -243,9 +243,15 @@ mod tests {
         }
     }
 
-    fn link(body: &Body<f64>, e: EdgeKey) -> Link<f64> {
+    fn link(body: &Body<f64>, e: EdgeKey) -> Link<f64, crate::blend::arms::ArmRecord<f64>> {
         let band = Band::linear(Tol::witness()).unwrap();
-        match resolve_link(body, e, 0.1, band, BlendKind::Fillet) {
+        match resolve_link(
+            body,
+            e,
+            geom_core::Size::fixture(0.1),
+            band,
+            BlendKind::Fillet,
+        ) {
             Ok(Resolved::Link(l)) => l,
             _ => panic!("a cube edge resolves as a link"),
         }

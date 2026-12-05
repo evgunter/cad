@@ -40,7 +40,7 @@ struct Cap {
 }
 
 fn cap(center: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>) -> Cap {
-    let carrier = Curve3::circle(center, axis, 1.0, u_ref);
+    let carrier = Curve3::circle(center, axis, geom_core::Size::fixture(1.0), u_ref);
     let (mut body, face) = crate::test_support_fixtures::arc_cap(
         carrier,
         (0.0, core::f64::consts::PI),
@@ -224,8 +224,8 @@ fn a_curves_clearance_is_a_lower_bound_on_its_carriers_distance() {
     for (semi_u, semi_v) in [(2.0, 0.7), (0.5, 1.6)] {
         let e = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(center, axis, u_ref),
-            semi_u,
-            semi_v,
+            geom_core::Size::fixture(semi_u),
+            geom_core::Size::fixture(semi_v),
         ));
         let walk: Vec<Point3<f64>> = (0..20_000)
             .map(|k| {
@@ -252,8 +252,8 @@ fn a_curves_clearance_is_a_lower_bound_on_its_carriers_distance() {
     }
     let long = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::origin(), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-        1000.0,
-        1e-3,
+        geom_core::Size::fixture(1000.0),
+        geom_core::Size::fixture(1e-3),
     ));
     let bound = long.clearance(p(1000.1, 0.0, 0.0)).unwrap();
     assert!(
@@ -359,7 +359,12 @@ fn a_keel_off_the_arcs_is_read_at_the_faces_reach_not_the_cleared_radius() {
 /// `u_ref`, bulging `1 − cos δ` toward `axis × u_ref`.
 fn sliver(chord_mid: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>, delta: f64) -> Cap {
     let w = axis.cross(u_ref);
-    let carrier = Curve3::circle(chord_mid - w * delta.cos(), axis, 1.0, u_ref);
+    let carrier = Curve3::circle(
+        chord_mid - w * delta.cos(),
+        axis,
+        geom_core::Size::fixture(1.0),
+        u_ref,
+    );
     let (mut body, face) = crate::test_support_fixtures::arc_cap(
         carrier,
         (
@@ -452,4 +457,32 @@ fn a_lone_vertex_bounds_the_cleared_disc() {
         );
     }
     assert!(!sectors.is_empty(), "the face gives a sector");
+}
+
+/// **A cleared fan's rim stands at the face's far side, and no
+/// farther**: on the half-disc cap, inside it at `(0.1, 0.3)` and inside
+/// its chord at `(0.2, 0)`, every point of the fan stands at the face's
+/// farthest boundary point from the point over `cos(π/8)`, with its
+/// hundredth to spare. Red against the face's reach read twice too long.
+#[test]
+fn a_cleared_fans_rim_stands_at_the_faces_far_side() {
+    let c = cap(Point3::origin(), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0));
+    let walk = boundary();
+    for (at, holds) in [
+        (p(0.1, 0.3, 0.0), vec![Hold::Inside]),
+        (p(0.2, 0.0, 0.0), vec![c.chord()]),
+    ] {
+        let far = walk.iter().map(|&q| (q - at).norm()).fold(0.0, f64::max);
+        let rim = far * 1.01 / core::f64::consts::FRAC_PI_8.cos();
+        let sectors = c.cleared(at, &holds).expect("the cleared disc");
+        for s in &sectors {
+            for q in fan(&s.sector) {
+                let d = (q - at).norm();
+                assert!(
+                    (d - rim).abs() <= 1e-5 * rim,
+                    "at {at:?}: a fan point {d} off, not the rim's {rim}"
+                );
+            }
+        }
+    }
 }

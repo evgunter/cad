@@ -458,70 +458,6 @@ impl core::fmt::Display for KnotVectorIssue {
     }
 }
 
-/// Why [`KnotVector::mirror_symmetric`] refuses: the vector is not its
-/// own reflection about its domain. The reflection `lo + hi` is always
-/// finite: an admitted knot lies within [`KNOT_MAGNITUDE_MAX`].
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum KnotMirrorError {
-    /// Knots `index` and `mirror_index` do not sum to `lo + hi`, so the
-    /// vector is not its own reflection.
-    AsymmetricPair {
-        /// The lower index of the offending pair.
-        index: usize,
-        /// Its partner, `m − index`, where `m` is the last knot index.
-        mirror_index: usize,
-        /// The knot at `index`.
-        knot: f64,
-        /// The knot at `mirror_index`.
-        mirror_knot: f64,
-        /// The domain's start.
-        lo: f64,
-        /// The domain's end.
-        hi: f64,
-    },
-}
-
-impl core::fmt::Display for KnotMirrorError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            KnotMirrorError::AsymmetricPair {
-                index,
-                mirror_index,
-                knot,
-                mirror_knot: _,
-                lo,
-                hi,
-            } if index == mirror_index => write!(
-                f,
-                "knot mirror: the middle knot {index} ({}) is not the midpoint of [{}, {}]. \
-                 Recourse: supply the midpoint there",
-                Readable(*knot),
-                Readable(*lo),
-                Readable(*hi)
-            ),
-            KnotMirrorError::AsymmetricPair {
-                index,
-                mirror_index,
-                knot,
-                mirror_knot,
-                lo,
-                hi,
-            } => write!(
-                f,
-                "knot mirror: knots {index} and {mirror_index} ({}, {}) do not sum to {} \
-                 exactly. Recourse: supply partners whose sum is exactly that; dyadic \
-                 fractions of the domain mirror exactly, while decimal pairs such as \
-                 0.1 and 0.9 round apart",
-                Readable(*knot),
-                Readable(*mirror_knot),
-                Readable(lo + hi)
-            ),
-        }
-    }
-}
-
-impl core::error::Error for KnotMirrorError {}
-
 /// A validated **clamped** knot vector with its degree — the structural
 /// half of every B-spline/NURBS entity whose knots are points: the `f64`
 /// vector of the knots a carrier holds in its scalar ([`super::Knots`]),
@@ -1170,87 +1106,36 @@ impl KnotVector {
         Self::clamped(knots, p)
     }
 
-    /// Refuses unless this vector is its own reflection about its
-    /// domain: `k_i + k_{m−i} = lo + hi` in ℝ for every `i`, with `m`
-    /// the last knot index. Reflecting a knot vector (`k ↦ lo + hi − k`
-    /// with the order reversed) carries each basis function to its
-    /// mirror partner, so on a vector that passes, a net read backwards
-    /// over the SAME knots is the original reparameterized by
-    /// `t ↦ lo + hi − t`.
-    ///
-    /// # What the symmetric vectors actually are
-    ///
-    /// "Symmetric" means symmetric AFTER decimal-to-binary rounding,
-    /// which is narrower than it reads: an interior pair a user types
-    /// as mirrored — thirds, `0.1/0.9`, `0.2/0.8`, `0.3/0.7`,
-    /// `0.45/0.55` — has a real sum that misses `lo + hi` by one 2Sum
-    /// residual (±5.55e−17, or half that for `0.1/0.9`) and REFUSES,
-    /// while `0.4/0.6` and every dyadic pair accept.
-    ///
-    /// # Why the test is exact, and why the clamp runs never trip it
-    ///
-    /// The condition is an identity between REAL numbers, and
-    /// `fl(k_i + k_{m−i}) == fl(lo + hi)` does not decide it: on
-    /// `lo = 0`, `hi = 1` the pair `(½, ½ + 2⁻⁵³)` rounds to `1.0` and
-    /// would pass while reflecting an ulp away from its partner. So the
-    /// two sums are compared AS EXACT SUMS — each held as a rounded
-    /// head plus its exact residual ([`two_sum`]) and both components
-    /// compared under IEEE equality, which is equality of the real sums
-    /// and nothing weaker. (IEEE equality, not bit equality: `-0.0`
-    /// equals `0.0`, so a vector carrying a `-0.0` where its partner
-    /// carries `0.0` is accepted as the symmetric vector it really is.)
-    /// Every step is one correctly-rounded binary64 operation, so the
-    /// verdict is a function of the knots' bits alone: the same answer
-    /// on every target and at every optimization level. Two knots' sum
-    /// never overflows, since no knot lies past [`KNOT_MAGNITUDE_MAX`],
-    /// so every vector is answered.
-    ///
-    /// Knots are finite by construction; a NaN or infinite knot would
-    /// in any case give a residual that compares equal to nothing, so
-    /// the test would refuse it rather than admit it.
-    ///
-    /// The clamped ends never trip it. [`Self::domain`] reads `lo` and
-    /// `hi` off `knots[p]` and `knots[m − p]`, and the end runs are
-    /// equal under `==` (the comparison [`Self::clamped`] ran), so for
-    /// every `i ≤ p` the pair `(k_i, k_{m−i})` equals `(lo, hi)` in
-    /// value and the test compares a value against itself. Only the
-    /// interior can refuse.
-    ///
-    /// # Errors
-    ///
-    /// [`KnotMirrorError::AsymmetricPair`] naming the first pair, from
-    /// the outside in, whose exact sum misses.
-    ///
-    /// [`two_sum`]: crate::exact::two_sum
-    pub fn mirror_symmetric(&self) -> Result<(), KnotMirrorError> {
-        let Some(index) = self.first_unreflected(self) else {
-            return Ok(());
-        };
-        let (lo, hi) = self.domain();
-        let mirror_index = self.knots.len() - 1 - index;
-        Err(KnotMirrorError::AsymmetricPair {
-            index,
-            mirror_index,
-            knot: self.knots[index],
-            mirror_knot: self.knots[mirror_index],
-            lo,
-            hi,
-        })
-    }
-
     /// Whether `other` is this vector reflected through a point: the
     /// same degree and length, and `k_i + k'_{m−i} = S` in ℝ for every
     /// `i`, with `S = lo + hi'` the sum of this vector's first knot and
-    /// `other`'s last. A net over `other` read backwards is then a net
-    /// over `self` reparameterized by `t ↦ S − t`. Reflected about its
-    /// own domain a vector has `S = lo + hi`, and
-    /// [`Self::mirror_symmetric`] is this test with `other = self`; its
-    /// docs say why the sums are compared exact — rebuilding the
-    /// mirror as `fl(lo + hi − k)` and comparing knots both admits a
-    /// vector an ulp off the mirror and refuses an exact one.
+    /// `other`'s last. Reflecting a knot vector carries each basis
+    /// function to its mirror partner, so a net over `other` read
+    /// backwards is then a net over `self` reparameterized by
+    /// `t ↦ S − t`. A vector that is its own reflection has
+    /// `S = lo + hi`; every vector is the reflection of its
+    /// [`negated`](Self::negated) self, with `S = 0`.
     ///
-    /// `S` is finite: no knot of either vector lies past
-    /// [`KNOT_MAGNITUDE_MAX`].
+    /// # Why the test is exact
+    ///
+    /// The condition is an identity between REAL numbers, and neither
+    /// `fl(k_i + k'_{m−i}) == fl(S)` nor a comparison against the
+    /// rebuilt mirror `fl(S − k)` decides it: on `lo = 0`, `hi = 1` the
+    /// pair `(½, ½ + 2⁻⁵³)` rounds to `1.0` and would pass while
+    /// reflecting an ulp away from its partner, and a pair typed as
+    /// mirrored — thirds, `0.1/0.9`, `0.3/0.7` — has a real sum that
+    /// misses 1 by one 2Sum residual. So the two sums are compared AS
+    /// EXACT SUMS — each held as a rounded head plus its exact residual
+    /// ([`two_sum`]) and both components compared under IEEE equality,
+    /// which is equality of the real sums and nothing weaker. (IEEE
+    /// equality, not bit equality: `-0.0` equals `0.0`.) Every step is
+    /// one correctly-rounded binary64 operation, so the verdict is a
+    /// function of the knots' bits alone: the same answer on every
+    /// target and at every optimization level. Two knots' sum never
+    /// overflows, since no knot lies past [`KNOT_MAGNITUDE_MAX`], so
+    /// `S` is finite and every pair of vectors is answered.
+    ///
+    /// [`two_sum`]: crate::exact::two_sum
     pub fn is_reflection_of(&self, other: &Self) -> bool {
         self.degree == other.degree
             && self.knots.len() == other.knots.len()
@@ -1271,9 +1156,9 @@ impl KnotVector {
     }
 
     /// The first index `i` whose knot and `other`'s `m − i` do not sum
-    /// exactly to `S`, this vector's first knot plus `other`'s last —
-    /// the one reflection rule, read by [`Self::mirror_symmetric`] and
-    /// [`Self::is_reflection_of`]. `other` has this vector's length.
+    /// exactly to `S`, this vector's first knot plus `other`'s last:
+    /// [`Self::is_reflection_of`]'s rule. `other` has this vector's
+    /// length.
     fn first_unreflected(&self, other: &Self) -> Option<usize> {
         // Indexing justified: a clamped vector is never empty.
         let (lo, hi) = (self.knots[0], other.knots[other.knots.len() - 1]);
@@ -2289,7 +2174,7 @@ mod tests {
     /// vector's interior pair sums to `1 + 2⁻⁵³`, which rounds to
     /// exactly `lo + hi` — a comparison of rounded sums would admit it.
     #[test]
-    fn a_pair_whose_rounded_sum_hits_the_midline_still_refuses() {
+    fn a_pair_whose_rounded_sum_hits_the_midline_is_still_no_reflection() {
         let half_up = f64::from_bits(0.5f64.to_bits() + 1);
         assert_eq!(
             0.5 + half_up,
@@ -2297,24 +2182,10 @@ mod tests {
             "the rounded sums agree, so only an exact test can tell these apart"
         );
         assert_ne!(half_up, 0.5, "the partner really is an ulp off the midline");
-        let e = kv(&[0.0, 0.0, 0.0, 0.5, half_up, 1.0, 1.0, 1.0], 2)
-            .mirror_symmetric()
-            .unwrap_err();
-        assert_eq!(
-            e,
-            KnotMirrorError::AsymmetricPair {
-                index: 3,
-                mirror_index: 4,
-                knot: 0.5,
-                mirror_knot: half_up,
-                lo: 0.0,
-                hi: 1.0,
-            },
-            "an exact-sum test refuses what a rounded-sum test would admit"
-        );
+        let v = kv(&[0.0, 0.0, 0.0, 0.5, half_up, 1.0, 1.0, 1.0], 2);
         assert!(
-            e.to_string().contains("do not sum to 1 exactly."),
-            "the message states the reflection it wanted, evaluated: {e}"
+            !v.is_reflection_of(&v),
+            "an exact-sum test refuses what a rounded-sum test would admit"
         );
     }
 
@@ -2364,36 +2235,18 @@ mod tests {
         );
     }
 
-    /// A self-paired middle knot is compared against itself, and its
-    /// refusal reads as a midpoint claim rather than as a pair that does
-    /// not sum to itself. The midpoint is accepted.
+    /// A self-paired middle knot is compared against itself: a vector
+    /// with one is its own reflection exactly when that knot is the
+    /// midpoint.
     #[test]
-    fn a_self_paired_knot_refuses_as_a_midpoint() {
-        assert_eq!(
-            kv(&[0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).mirror_symmetric(),
-            Ok(()),
+    fn a_self_paired_knot_reflects_only_at_the_midpoint() {
+        let mid = kv(&[0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2);
+        assert!(
+            mid.is_reflection_of(&mid),
             "the middle knot is the midpoint"
         );
-        let e = kv(&[0.0, 0.0, 0.0, 0.25, 1.0, 1.0, 1.0], 2)
-            .mirror_symmetric()
-            .unwrap_err();
-        assert_eq!(
-            e,
-            KnotMirrorError::AsymmetricPair {
-                index: 3,
-                mirror_index: 3,
-                knot: 0.25,
-                mirror_knot: 0.25,
-                lo: 0.0,
-                hi: 1.0,
-            }
-        );
-        assert!(
-            e.to_string().starts_with(
-                "knot mirror: the middle knot 3 (0.25) is not the midpoint of [0, 1]."
-            ),
-            "{e}"
-        );
+        let off = kv(&[0.0, 0.0, 0.0, 0.25, 1.0, 1.0, 1.0], 2);
+        assert!(!off.is_reflection_of(&off), "0.25 is off the midline");
     }
 
     /// **A knot past `f64::MAX / 2` is refused at admission**, so a
@@ -2434,34 +2287,6 @@ mod tests {
             }),
             "a domain carried past the bound is refused through the same door"
         );
-    }
-
-    /// Every [`KnotMirrorError`] rendering names exactly one labelled
-    /// repair, like the module's other refusals.
-    #[test]
-    fn every_knot_mirror_error_arm_names_a_recourse() {
-        let pair = |index, mirror_index| KnotMirrorError::AsymmetricPair {
-            index,
-            mirror_index,
-            knot: 0.25,
-            mirror_knot: 0.5,
-            lo: 0.0,
-            hi: 1.0,
-        };
-        let arms = [pair(3, 3), pair(3, 4)];
-        for arm in &arms {
-            let text = arm.to_string();
-            assert_eq!(
-                test_utils::refusal::recourse_markers(&text),
-                1,
-                "not exactly one labelled repair: {text}"
-            );
-            let lower = text.to_lowercase();
-            assert!(
-                ["supply", "re-express"].iter().any(|w| lower.contains(w)),
-                "no recourse in: {text}"
-            );
-        }
     }
 
     /// One of each [`KnotVectorIssue`], so the row above and the

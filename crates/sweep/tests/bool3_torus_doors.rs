@@ -653,6 +653,139 @@ fn a_disjoint_union_with_a_donut_now_assembles() {
     assert_eq!(pis(&result.body, Point3::origin()), SolidContainment::Out);
 }
 
+/// **No reader of a torus decides its ring again** (`[sizes]`): the
+/// donut's torus faces hold the ring the revolve minted, and a union
+/// with it, its containment walk and its tier-3 finish decide nothing of
+/// that ring, and tier 3 alone over its result decides nothing of it
+/// either: its check 1 reads no torus datum. Two readings of
+/// "decides":
+///
+/// - by name: the verdicts logged under `torus_tube_positive` and
+///   `ring_torus_convention`;
+/// - by value, under any name: every margin the funnel classifies whose
+///   value is the ring half `R − r` at `f64`, spelled as a reader
+///   spells it (`geom_core::k_stats::margin_watch`). A ring's decision decides the
+///   tube and then this half, so a restored one classifies it.
+///
+/// Its limits. The watch matches bit for bit, so a re-decision spelled
+/// otherwise (`r − R`, or `R − r` with a term added), or read at
+/// `Interval`, escapes it; each retired reader's door has its own row
+/// (`injective`, `slit`, `reduce`, `row_contact`, `chart_region`). The tube
+/// `r` is not watched: it is the radius of the torus's own meridian
+/// circles, which every reading of those circles' geometry classifies
+/// (`pcurve_torus_chart_axial`, `bool_join_arc_facing`). A decision of
+/// the tube alone is caught only where it keeps the tube's row
+/// (`torus_tube_positive`, the name check); under any other name it
+/// escapes this row, a gap no row here closes. `dihedral_arm` reads the
+/// tube's value as the lever arm it is handed (a torus face's reach
+/// `min(r, R − r)`), kind-blind, and is named in
+/// `work/germ/torus-arms-a-held-ring-leaves-unreached.md`.
+///
+/// Mutants: any retired reader's decision restored, under its own row or
+/// any other (the cover's chart window, the torus region's guard, the
+/// injective arm, the section certificate's guard, the shared-row reader,
+/// the chart arm's gate, tier 3's check 1), logs a watched margin or a
+/// ring row.
+#[test]
+fn a_boolean_on_a_torus_decides_no_ring() {
+    use geom_core::k_stats::margin_watch;
+    // Turned about a skew axis off the origin, so that no coordinate of
+    // either body is the tube or the ring half: only a reading of the
+    // ring classifies those values.
+    let turn = geom_core::Affine3::rotation_about_axis(
+        Point3::new(0.123, -0.456, 0.789),
+        geom_core::Vec3::new(0.3, 0.5, 0.8),
+        0.37,
+    );
+    let turned = |what: &str, body: Body<f64>| {
+        let moved = topo::transform::transform_rigid(
+            &body,
+            &geom_core::test_support::rigid(&turn, Tol::witness()),
+        )
+        .expect("a rigid motion carries the body");
+        finished(what, moved, Tol::witness())
+    };
+    let a = turned("the turned donut", donut());
+    let ring = a
+        .faces()
+        .find_map(|(fk, _)| match a.face_surface(fk) {
+            Ok(geom::Surface::Torus { ring, .. }) => Some(*ring),
+            _ => None,
+        })
+        .expect("the donut has a torus face");
+    // The half as `f64` reads it. A reader at `Interval` classifies an
+    // enclosure whose bounds may sit a rounding off it, and the readers
+    // at `Interval` have rows at their own doors.
+    let watched = [ring.major_radius() - ring.minor_radius()];
+    let ring_rows = |log: geom_core::k_stats::Bracket| -> Vec<&'static str> {
+        log.finish()
+            .verdicts
+            .iter()
+            .map(|v| v.predicate)
+            .filter(|&p| p == "torus_tube_positive" || p == "ring_torus_convention")
+            .collect()
+    };
+    for (what, b, crossing) in [
+        (
+            "a brick clear of the donut",
+            brick::<f64>((5.0, 6.0), (0.0, 1.0), (-1.0, 0.0), Tol::witness()),
+            false,
+        ),
+        (
+            "a brick through the donut's tube",
+            brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (0.137, 2.0), Tol::witness()),
+            true,
+        ),
+    ] {
+        let b = turned(what, b);
+        let log = geom_core::k_stats::Bracket::open();
+        let watch = margin_watch::watch(&watched);
+        let out = if crossing {
+            topo::subtract(&a, &b, Tol::witness())
+        } else {
+            topo::union(&a, &b, Tol::witness())
+        }
+        .unwrap_or_else(|e| panic!("{what}: the boolean builds: {e:?}"));
+        let during_values = watch.finish();
+        let during = ring_rows(log);
+        let result = out.body().expect("the boolean is not empty");
+        // Tier 3 over the result alone, check 1 with it, asks nothing of
+        // the ring.
+        let log = geom_core::k_stats::Bracket::open();
+        let watch = margin_watch::watch(&watched);
+        assert_eq!(
+            topo::validate_geometric(&result.body, Tol::witness()),
+            Ok(())
+        );
+        let tier3_values = watch.finish();
+        let tier3 = ring_rows(log);
+        assert_eq!(
+            (during, tier3),
+            (vec![], vec![]),
+            "{what}: a reader re-decided the ring, by name (the boolean, tier 3)"
+        );
+        // The one reading that classifies the ring half's value: the seam
+        // length of a parallel on the inner equator, a circle of radius
+        // `R − r` (`on_surface_circle_frame`, a frame's decision, not the
+        // ring's). Any other is a reader of the ring.
+        let named = ["on_surface_circle_frame"];
+        for (run, hits) in [("the boolean", &during_values), ("tier 3", &tier3_values)] {
+            let others: Vec<_> = hits
+                .iter()
+                .filter(|h| !named.contains(&h.predicate))
+                .collect();
+            assert!(
+                others.is_empty(),
+                "{what}: {run} decided the ring half again: {others:?}"
+            );
+        }
+        assert_eq!(
+            during_values, tier3_values,
+            "{what}: a reader decided the ring half again"
+        );
+    }
+}
+
 /// **The refusal that stays.** The torus arm retires `KindUnsupported`
 /// for `Torus` and for nothing else; a spindle sheet's kind keeps the
 /// variant (`Nurbs` and `Approx` kept it until PR 7798's spline arm), and
@@ -704,9 +837,9 @@ fn the_kind_refusal_no_longer_names_the_torus() {
 
 /// **The radii regime that is not a torus.** Issue 1011's torus half
 /// asks for both radii regimes if both are mintable through public
-/// doors. Only the ring is a torus: `Surface::Torus` carries the ring convention
-/// `R > r`, and `topo::validate`'s tier-3 check reports `DegenerateTorus`
-/// on any face carrying one at rest — so the containment arm is written
+/// doors. Only the ring is a torus: `Surface::Torus` holds a ring
+/// decided `R > r > 0` where it is minted (`geom::RingTorus`) — so the
+/// containment arm is written
 /// for ring tori and premises `R > r` where it needs it (the residual's
 /// `ρ ≥ R − r > 0`). An arc whose circle reaches the axis sweeps one
 /// sheet of a spindle torus, a kind of its own (`Surface::Spindle`).
@@ -720,8 +853,8 @@ fn the_kind_refusal_no_longer_names_the_torus() {
 /// There are three doors, not two, and the count in `validate.rs` was
 /// wrong until this unit corrected it. Besides revolve:
 ///
-/// * **`step-import`** reads `TOROIDAL_SURFACE`'s two radii verbatim, so
-///   it can carry a spindle in from a file;
+/// * **`step-import`** reads `TOROIDAL_SURFACE`'s two radii and mints
+///   their ring on the file's band, refusing a spindle at its record;
 /// * **the BLEND lane**, reachable through the public `fillet_edges`,
 ///   mints `Surface::Torus` from a spine radius `s` and a blend radius
 ///   `r`. Its own arms document predicate 3 (`SpineIrregular`) as the
@@ -732,12 +865,10 @@ fn the_kind_refusal_no_longer_names_the_torus() {
 /// Neither is measured here, and neither should be read as covered by
 /// the row below. What IS closed regardless of the door is the concrete
 /// hazard: a torus RECORD whose radii are a spindle's would send the
-/// region's legs across the axis, so the region decides the ring
-/// convention of a torus record when it is read
-/// (`geom::require_ring_torus`, in `TorusFaceRegion::contains`) and takes
-/// a typed refusal instead. A spindle sheet record is read by the
-/// sheet's own legs, which stop at its apexes. On a ring torus neither
-/// fires.
+/// region's legs across the axis, and no torus record can hold them: it
+/// holds a ring decided where it was minted (`geom::RingTorus`,
+/// `[sizes]`). A spindle sheet record is read by the sheet's own legs, which
+/// stop at its apexes.
 #[test]
 fn a_spindle_profile_revolves_to_a_sheet_and_no_torus() {
     // A shallow bulge on the same chord: sagitta 0.15, arc radius
@@ -761,8 +892,9 @@ fn a_spindle_profile_revolves_to_a_sheet_and_no_torus() {
     assert!(
         kinds.iter().any(|s| matches!(
             s,
-            geom::Surface::Spindle { major_radius, minor_radius, .. }
-                if (major_radius - big_r).abs() < 1e-12 && (minor_radius - r).abs() < 1e-12
+            geom::Surface::Spindle { sheet, .. }
+                if (sheet.major_radius() - big_r).abs() < 1e-12
+                    && (sheet.minor_radius() - r).abs() < 1e-12
         )),
         "its arc sweeps the apple sheet R = {big_r}, r = {r}: {kinds:?}"
     );

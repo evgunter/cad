@@ -529,7 +529,7 @@ fn the_mixed_arc_prism_imports_first_class_over_the_intersection_pcurve_arm() {
             println!("M8-4 seams @ eps={eps:e}: both seams charted on their boundary columns");
         }
         // The honest frontier: where the seam certifies but the
-        // rational wall's sign is still open at its work wall, check 7
+        // rational wall's sign is still open at its budget, check 7
         // refuses TYPED. That is a DIFFERENT refusal from the retired
         // bank — the lane ran, and said how far it got.
         Err(refusal @ StepImportError::TierInvalid { .. }) => {

@@ -34,7 +34,7 @@ is why this is one row rather than two.
 `census()` (`crates/pncad-py/src/prose_census.rs:963-969`) walks
 `code.match_indices("Display for ")` and reads formatting calls in
 those bodies only. But a vocabulary may compose its sentences in an
-INHERENT impl on purpose: `Refusal::affordance`, `exists_wording` and
+INHERENT impl on purpose: `Refusal::affordance_said`, `exists_wording` and
 `offer_wording` are each documented as "its one home" precisely so a
 pre-click surface and the status line cannot drift, and
 `Display for Refusal` then delegates through a bare `{}`. **A

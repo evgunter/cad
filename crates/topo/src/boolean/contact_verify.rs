@@ -69,7 +69,8 @@ use crate::contact::{
 };
 use crate::entity::FaceKey;
 
-use geom_brep::{CarrierEqError, CarrierRelation, CarrierVerdict};
+use super::PairVerdict;
+use geom_brep::CarrierEqError;
 
 /// **The `Rest` contact door**: do these two faces rest on one
 /// carrier, opposed? The table (C4): one carrier through the face-pair
@@ -90,7 +91,7 @@ use geom_brep::{CarrierEqError, CarrierRelation, CarrierVerdict};
 ///
 /// [`ContactRefusal`] — escalation, or a configuration outside the
 /// class's certificate lane.
-pub fn rest_pair_verdict<T: Decide>(
+pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
@@ -99,50 +100,33 @@ pub fn rest_pair_verdict<T: Decide>(
 ) -> Result<RestVerdict, ContactRefusal> {
     let outcome =
         super::carrier_pair::carrier_pair_decided(a, fa, b, fb, band).map_err(|unread| {
-            ContactRefusal::NotCertifiable {
-                what: match unread {
-                    super::carrier_pair::PairUnread::OutsideInventory => {
-                        geom_brep::carrier_eq::OUTSIDE_REST_INVENTORY
+            // A kind outside the inventory has no description to
+            // compare: nothing is read. An extent that cannot be read is
+            // a reading that failed.
+            match unread {
+                super::carrier_pair::PairUnread::OutsideInventory => {
+                    ContactRefusal::NotCertifiable {
+                        what: geom_brep::carrier_eq::OUTSIDE_REST_INVENTORY,
+                        reach: crate::contact::ContactReach::NoLane,
                     }
-                    super::carrier_pair::PairUnread::Extent(_) => {
-                        "a recorded face's consumed extent cannot be read (its box has no claim to \
-                     make, or its boundary cannot be walked)"
-                    }
+                }
+                super::carrier_pair::PairUnread::Extent(_) => ContactRefusal::NotCertifiable {
+                    what: crate::merge_faces::extent_unread!("a recorded face's"),
+                    reach: crate::contact::ContactReach::Unread,
                 },
             }
         })?;
     let ruled = |row, by| Ok(RestVerdict::Ruled(RestRuling { row, by }));
     match outcome {
-        Ok(CarrierVerdict::One {
-            relation: CarrierRelation::SameOpposite,
-            margin,
-        }) => Ok(RestVerdict::Rest(margin)),
-        Ok(CarrierVerdict::One {
-            relation: CarrierRelation::SameOriented,
-            ..
-        }) => ruled(RestRow::SensesAligned, None),
-        Ok(CarrierVerdict::Apart(decided)) => ruled(RestRow::TwoCarriers, Some(decided)),
-        Ok(
-            CarrierVerdict::TwoKinds
-            | CarrierVerdict::One {
-                relation: CarrierRelation::Distinct,
-                ..
-            },
-        ) => ruled(RestRow::TwoCarriers, None),
+        Ok(PairVerdict::One(verdict)) if !verdict.aligned() => {
+            Ok(RestVerdict::Rest(verdict.margin()))
+        }
+        Ok(PairVerdict::One(_)) => ruled(RestRow::SensesAligned, None),
+        Ok(PairVerdict::Apart(decided)) => ruled(RestRow::TwoCarriers, Some(decided)),
+        Ok(PairVerdict::TwoKinds) => ruled(RestRow::TwoCarriers, None),
         Err(CarrierEqError::Escalated { diag, .. }) => Err(ContactRefusal::Escalated { diag }),
         Err(CarrierEqError::Undecided { coincidence, .. }) => Err(ContactRefusal::Escalated {
             diag: coincidence.reported(),
-        }),
-        // Every caller reads a validated body, and tier 3 refuses such a
-        // torus first (`ValidationError::DegenerateTorus`), so no row
-        // reaches this arm through one; at a dual, `Replay`'s "A tier-3
-        // premise at a dual".
-        Err(CarrierEqError::OffRing { refusal, .. }) => Err(match refusal.standing() {
-            geom_brep::TorusStanding::Ranked(diag) => ContactRefusal::Escalated { diag },
-            geom_brep::TorusStanding::InvalidInput(_) => ContactRefusal::NotCertifiable {
-                what: "a recorded face's torus is outside the ring convention (a horn or \
-                       spindle torus, or one with no tube), which no carrier is compared on",
-            },
         }),
     }
 }
@@ -197,9 +181,11 @@ pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
     let (face_a, face_b) = (
         a.face(fa).ok_or(ContactRefusal::NotCertifiable {
             what: "the A-side face does not resolve",
+            reach: crate::contact::ContactReach::Unread,
         })?,
         b.face(fb).ok_or(ContactRefusal::NotCertifiable {
             what: "the B-side face does not resolve",
+            reach: crate::contact::ContactReach::Unread,
         })?,
     );
     Ok(tangent_locus_relation(
@@ -330,7 +316,7 @@ pub(in crate::boolean) fn bend_changes_sign<T: Decide>(
     let extent = geom_brep::edge_extent_sup(carrier, t0, t1);
     signs_both_ways((0..CERT_SAMPLES).map(|i| {
         let (p, tau) = carrier.ders1(schedule_param(t0, t1, i, CERT_SAMPLES));
-        let arm = geom_brep::folded_lever_arm(s1, s2, p, extent);
+        let arm = geom_brep::folded_lever(s1, s2, p, extent);
         let bend = Margin::sagitta(tangent_jet(s1, s2, p, tau).kappa_rel, arm);
         crate::validate::decide("contact_tangent_bend_sign", bend, band)
     }))
@@ -602,7 +588,7 @@ fn tangent_pass<T: Decide>(
         // positive are definite normal INDEPENDENCE, C4's first trigger;
         // whether the faces' materials agree or oppose is read against
         // the claim once the sample reads tangent (3).
-        let arm = geom_brep::folded_lever_arm(s1, s2, p, extent);
+        let arm = geom_brep::folded_lever(s1, s2, p, extent);
         let reading = geom_brep::gradient_alignment(
             "contact_tangent_opposed",
             s1,
@@ -888,7 +874,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let ruling = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
@@ -910,13 +896,13 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let equator = geom::Curve3::circle(
             Point3::origin(),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let read = tangent_locus_relation(
@@ -954,13 +940,13 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let equator = geom::Curve3::circle(
             Point3::origin(),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let span = band().zero() * 1e-3;
@@ -1000,7 +986,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: 0.5,
+            half_angle: geom::HalfAngle::fixture(0.5),
         };
         let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let along = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
@@ -1063,14 +1049,13 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 1.0,
-            minor_radius: 0.1,
+            ring: geom::RingTorus::fixture(1.0, 0.1, geom_core::Tol::witness()),
         };
         let (near, far) = (torus(0.0), torus(2.0));
         let meridian = geom::Curve3::circle(
             Point3::new(1.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
-            0.1,
+            geom_core::Size::fixture(0.1),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let tau = core::f64::consts::TAU;
@@ -1137,8 +1122,7 @@ mod tests {
             let a = a.normalize();
             Surface::Torus {
                 frame: geom::Frame::new(c, a, a.orthonormal_basis().0),
-                major_radius: big,
-                minor_radius: r,
+                ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
             }
         };
         let first = torus(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), 2.0, 0.5);
@@ -1152,7 +1136,7 @@ mod tests {
         let rim = geom::Curve3::circle(
             Point3::new(2.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
-            0.5,
+            geom_core::Size::fixture(0.5),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let pose = geom_brep::TorusTorusPose::decide(&first, &bend, b).expect("two tori");
@@ -1199,7 +1183,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let along = line([0.0, 0.0, witness], [1.0, 0.0, 0.0]);
@@ -1284,7 +1268,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         // `κ_rel = 1 − 1/R₂` across the touch, levered at the pin's
         // unit radius: the sagitta is `κ_rel / 2`.
@@ -1383,7 +1367,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let (fat, small) = (cyl(0.0, 2.0), cyl(1.0, 1.0));
         let at_two = line([2.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
@@ -1478,14 +1462,13 @@ mod tests {
         let mirror = |v: Vec3<f64>| v - m * (2.0 * v.dot(m));
         let torus = |axis: Vec3<f64>, u_ref: Vec3<f64>| Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-            major_radius: big,
-            minor_radius: small,
+            ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
         };
         let (z, x) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
         let circle = geom::Curve3::circle(
             Point3::new(0.0, small, 0.0),
             m,
-            big,
+            geom_core::Size::fixture(big),
             Vec3::new(tilt.cos(), 0.0, tilt.sin()),
         );
         let first = torus(z, x);
@@ -1603,21 +1586,20 @@ mod tests {
         };
         let cylinder = Surface::Cylinder {
             frame: frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let torus = Surface::Torus {
             frame: frame([3.0, 0.0, 2.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         let sphere = Surface::Sphere {
             frame: frame([0.0, 0.0, 2.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let rim = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 2.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let turn = std::f64::consts::TAU;

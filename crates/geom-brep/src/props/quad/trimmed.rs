@@ -514,8 +514,9 @@ const TRIM_NOT_MONOTONE: &str = "a trim piece's monotonicity over its own chord 
 /// Green's theorem is a statement about a closed curve; an open walk
 /// has no winding number and the lane's answer for one would be a
 /// certified number for no region at all. The rectangle certificate
-/// refuses the analogous shape (its shoelace must equal ±the
-/// rectangle's area), and this is that guard for a polygon whose
+/// refuses the analogous shape (`topo`'s `trim_rectangle` reads the
+/// loop's lift as a whole loop that closes in its chart and whose four
+/// sides walk a rectangle), and this is that guard for a polygon whose
 /// vertices are brackets: consecutive chords must meet inside their
 /// own brackets, and the in-bracket disagreement is PADDED rather
 /// than assumed away.
@@ -850,7 +851,7 @@ impl PolyChart {
 }
 
 /// **A rational chart as the rational patch lane states it**
-/// ([`rational_patch_face`](super::rational::rational_patch_face)):
+/// ([`rational_patch`](super::rational::rational_patch)):
 /// `S = A/w` over the homogeneous net `A = w·P` and the weight net `w`,
 /// both polynomial, with `w` constant along `v` — the hypothesis that
 /// makes `f = N/w(u)³`, `N = ⟨A, A_u×A_v⟩`, a polynomial in `v` over a
@@ -1441,7 +1442,7 @@ pub(super) enum OuterRule<'g> {
 }
 
 impl OuterRule<'_> {
-    /// Weight of one cell of this rule, in [`FACE_WORK_WALL`](super::run::FACE_WORK_WALL)'s unit.
+    /// Weight of one cell of this rule, in [`KERNEL_QUESTION_WORK`](super::run::KERNEL_QUESTION_WORK)'s unit.
     fn weight(&self, p_u: usize, p_v: usize) -> usize {
         match self {
             Self::Exact(..) => w_trimmed(p_u, p_v),
@@ -2393,7 +2394,9 @@ mod tests {
     use super::super::patch::nurbs_patch_face_rounds;
     use super::super::run::LaneEnd;
     use super::*;
-    use crate::props::quad::test_target::{self, bounds_of, encloses, met, patch, to_target};
+    use crate::props::quad::test_target::{
+        self, CALIBRATING_FACE_WORK, bounds_of, encloses, met, patch, to_target,
+    };
     use geom_core::Bounds;
     use geom_core::Tol;
 
@@ -2502,7 +2505,7 @@ mod tests {
             4.0,
             0.0,
             Band::linear(Tol::witness()).unwrap(),
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut to_target(Tol::witness().get().eps),
         )
         .map(|o| bounds_of(&o))
@@ -2548,8 +2551,12 @@ mod tests {
             iso((1.0, 0.0), (1.0, 1.0)),
             general(&[(1.0, 1.0), (0.0, 0.0)], 0.0),
         ];
-        let out =
-            trimmed(&net, &chords, RoundWindow::SCHEDULE).expect("the diagonal trim certifies");
+        let out = trimmed(
+            &net,
+            &chords,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        )
+        .expect("the diagonal trim certifies");
         let LaneRun {
             bounds: b,
             end: LaneEnd::Accepted(_),
@@ -2609,7 +2616,7 @@ mod tests {
             &patch(&ku, &kvv, &control, &w),
             chords,
             Band::linear(Tol::witness()).unwrap(),
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(CALIBRATING_FACE_WORK),
             &mut to_target(1e-9),
         )
         .expect("the n-gon of arcs has an enclosure")
@@ -2635,11 +2642,11 @@ mod tests {
         }
     }
 
-    /// **The wall bounds work, not rounds** (`FACE_WORK_WALL`'s doc): a
-    /// face costlier per round than the calibrating one gets fewer
-    /// rounds, and stops at the wall with a sound bracket. Thirty-two
-    /// curved arcs at `b = 0.03` spend round 6's work by round 5, and
-    /// the bracket round 5 hands back holds the closed form.
+    /// **A budget bounds work, not rounds**: a face costlier per round gets
+    /// fewer rounds for the same budget (here [`CALIBRATING_FACE_WORK`]),
+    /// and stops at the wall with a sound bracket. Thirty-two curved arcs
+    /// at `b = 0.03` spend round 6's work by round 5, and the bracket
+    /// round 5 hands back holds the closed form.
     #[test]
     fn a_32_gon_of_arcs_stops_at_the_wall_holding_its_closed_form() {
         let (chords, truth) = n_gon_of_arcs(32, 0.03);
@@ -2663,8 +2670,12 @@ mod tests {
             general(&[(1.0, 0.0), (0.7, 0.7), (0.0, 1.0)], 1e-2),
             iso((0.0, 1.0), (0.0, 0.0)),
         ];
-        let whole = trimmed(&net, &chords, RoundWindow::SCHEDULE)
-            .expect("the enveloped arc has an enclosure");
+        let whole = trimmed(
+            &net,
+            &chords,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        )
+        .expect("the enveloped arc has an enclosure");
         assert_eq!(
             whole.end,
             LaneEnd::Floor,
@@ -2750,8 +2761,12 @@ mod tests {
             iso((0.0, 1.0), (0.0, 0.0)),
         ];
         let mine = bounds_of(
-            &trimmed(&net, &chords, RoundWindow::SCHEDULE)
-                .expect("the rectangle loop certifies through the trimmed door"),
+            &trimmed(
+                &net,
+                &chords,
+                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            )
+            .expect("the rectangle loop certifies through the trimmed door"),
         );
         let theirs = nurbs_patch_face_rounds::<f64>(
             &net,
@@ -2759,7 +2774,7 @@ mod tests {
             4.0,
             0.0,
             Band::linear(Tol::witness()).unwrap(),
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut to_target(Tol::witness().get().eps),
         )
         .map(|o| bounds_of(&o))
@@ -2806,8 +2821,12 @@ mod tests {
         };
         let read = |e: f64| {
             bounds_of(
-                &trimmed(&net, &square(e), RoundWindow::SCHEDULE)
-                    .unwrap_or_else(|err| panic!("Q4 env {e:e}: {err:?}")),
+                &trimmed(
+                    &net,
+                    &square(e),
+                    RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+                )
+                .unwrap_or_else(|err| panic!("Q4 env {e:e}: {err:?}")),
             )
         };
         let bare = read(0.0);
@@ -2869,7 +2888,11 @@ mod tests {
             iso((1.0, 0.0), (1.0, 1.0)),
             general(&[(1.0, 1.0), (2.0, 2.0), (0.0, 0.0)], 0.0),
         ];
-        match trimmed(&net, &chords, RoundWindow::SCHEDULE) {
+        match trimmed(
+            &net,
+            &chords,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        ) {
             Err(PropsError::QuadratureUnsupported { what }) => {
                 assert!(
                     what.contains("monotonicity") && what.contains("UNRESOLVED"),
@@ -2901,8 +2924,12 @@ mod tests {
             iso((1.0, 0.0), (1.0, 1.0)),
             general(&[(1.0, 1.0), (0.2, 0.2), (0.8, 0.8), (0.0, 0.0)], 0.0),
         ];
-        let out = trimmed(&net, &chords, RoundWindow::SCHEDULE)
-            .expect("bisection resolves a monotone piece with a backward control step");
+        let out = trimmed(
+            &net,
+            &chords,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        )
+        .expect("bisection resolves a monotone piece with a backward control step");
         let b = bounds_of(&out);
         encloses(b.flux, c * 0.5, "Q5b flux");
         encloses(b.area, 0.5, "Q5b area");
@@ -2932,7 +2959,11 @@ mod tests {
             iso((1.0, 0.0), (1.0, 1.0)),
             general(&[(1.0, 1.0), (2.0, 2.0), (0.0, 0.0)], 0.0),
         ];
-        let _ = trimmed(&net, &fold, RoundWindow::SCHEDULE);
+        let _ = trimmed(
+            &net,
+            &fold,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        );
         let (ku, kvv, control, w) = flat_chart(3.0);
         let net = patch(&ku, &kvv, &control, &w);
         let looks_folded = vec![
@@ -2940,7 +2971,11 @@ mod tests {
             iso((1.0, 0.0), (1.0, 1.0)),
             general(&[(1.0, 1.0), (0.2, 0.2), (0.8, 0.8), (0.0, 0.0)], 0.0),
         ];
-        let _ = trimmed(&net, &looks_folded, RoundWindow::SCHEDULE);
+        let _ = trimmed(
+            &net,
+            &looks_folded,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        );
         let blocks = BISECTED.with(|b| b.borrow().clone());
         assert_eq!(blocks.len(), 4, "the fixtures bisect four blocks");
         let bits = |row: &[Interval]| -> Vec<(u64, u64, bool)> {
@@ -3000,7 +3035,7 @@ mod tests {
         let b = met(trimmed(
             &patch(&ku, &kvv, &control, &w),
             &chords,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
         ))
         .expect("Q6: degree (3, 2) takes the composite arm");
         encloses(b.flux, 0.5, "Q6 (3, 2) flux");
@@ -3020,7 +3055,7 @@ mod tests {
         match trimmed(
             &patch(&ku, &kvv, &control, &w),
             &chords,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
         ) {
             Err(PropsError::QuadratureUnsupported { what }) => {
                 assert!(
@@ -3088,7 +3123,7 @@ mod tests {
         let out = trimmed(
             &patch(&ku, &kvv, &control, &w),
             &chords,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
         )
         .expect("the knot-crossing diagonal certifies");
         let b = bounds_of(&out);
@@ -3117,7 +3152,7 @@ mod tests {
             trimmed(
                 &patch(&ku, &kvv, &control, w),
                 &loop_,
-                RoundWindow::SCHEDULE,
+                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             )
         };
         let rect_unit = bits(rectangle(&patch(&ku, &kvv, &control, &unit)));
@@ -3184,7 +3219,12 @@ mod tests {
             let mut sum_a = Interval::zero();
             let mut sum_f = Interval::zero();
             for (label, chords) in [("first", &first), ("second", &second)] {
-                let out = trimmed(&net, chords, RoundWindow::SCHEDULE).unwrap_or_else(|e| {
+                let out = trimmed(
+                    &net,
+                    chords,
+                    RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+                )
+                .unwrap_or_else(|e| {
                     panic!(
                         "Q8 ({pu},{pv}) {label}: a curved chart's half-patch is an \
                                 ordinary face, got {e:?}"
@@ -3374,8 +3414,12 @@ mod tests {
         let mut rim = iso((1.0, 0.0), (1.0, 1.0));
         rim.b = fat;
         let chords = vec![iso((0.0, 0.0), (1.0, 0.0)), rim, g];
-        let out =
-            trimmed(&net, &chords, RoundWindow::SCHEDULE).unwrap_or_else(|e| panic!("Q10: {e:?}"));
+        let out = trimmed(
+            &net,
+            &chords,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        )
+        .unwrap_or_else(|e| panic!("Q10: {e:?}"));
         let b = bounds_of(&out);
         // The true corner is (1,1) and the bracket's midpoint is not;
         // the truth has to stay inside.
@@ -3395,10 +3439,11 @@ mod tests {
     ///
     /// Green's theorem is a statement about a closed curve, and an open
     /// walk has no winding number: the lane used to answer one anyway.
-    /// The rectangle certificate refuses the analogous shape (its
-    /// shoelace must equal ±the rectangle's area); this is that guard
-    /// for a polygon whose vertices are brackets. Both reviewers found
-    /// it independently — a `General` whose start disagreed with the
+    /// The rectangle certificate refuses the analogous shape (`topo`'s
+    /// `trim_rectangle` reads the loop's lift as a whole loop that
+    /// closes in its chart and whose four sides walk a rectangle); this
+    /// is that guard for a polygon whose vertices are brackets. Both
+    /// reviewers found it independently — a `General` whose start disagreed with the
     /// previous iso's end by 0.05 got `Ok(Converged)` with a flux
     /// enclosing neither plausible closing.
     ///
@@ -3419,7 +3464,11 @@ mod tests {
             iso((1.0, 0.0), (1.0, 1.0)),
             general(&[(0.95, 1.0), (0.0, 0.0)], 0.0),
         ];
-        match trimmed(&net, &open, RoundWindow::SCHEDULE) {
+        match trimmed(
+            &net,
+            &open,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        ) {
             Err(PropsError::QuadratureUnsupported { what }) => {
                 assert!(
                     what.contains("does not close"),
@@ -3447,8 +3496,12 @@ mod tests {
         g.piece = g.piece.as_ref().map(|piece| first_point_at(piece, g.a));
         let closed = vec![iso((0.0, 0.0), (1.0, 0.0)), rim, g];
         let b = bounds_of(
-            &trimmed(&net, &closed, RoundWindow::SCHEDULE)
-                .unwrap_or_else(|e| panic!("Q11: an in-bracket gap is paid, not refused: {e:?}")),
+            &trimmed(
+                &net,
+                &closed,
+                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            )
+            .unwrap_or_else(|e| panic!("Q11: an in-bracket gap is paid, not refused: {e:?}")),
         );
         // The truth is the polygon the caller MEANT — the corner at
         // (1,1) — and the gap pad `|Δu|·sup|G_f|` is what reaches it
@@ -3558,16 +3611,16 @@ mod tests {
         let b = met(trimmed(
             &patch(&ku, &kvv, &control, &w),
             &chords,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
         ))
         .expect("Q14: the composite arm reaches the target");
         encloses(b.flux, truth, "Q14 converged flux");
     }
 
-    /// **Q15 — a composite face that never meets its caller stops at the
-    /// work wall, holding its closed form.** A caller that accepts no
+    /// **Q15 — a composite face that never meets its caller stops at its
+    /// budget, holding its closed form.** A caller that accepts no
     /// round runs the composite arm until the next round would pass
-    /// `FACE_WORK_WALL`; the round it hands back is the narrowest, still
+    /// its window's budget; the round it hands back is the narrowest, still
     /// an enclosure, which the door hands back as its bracket.
     #[test]
     fn q15_a_composite_face_short_of_its_caller_stops_at_the_wall() {
@@ -3576,7 +3629,7 @@ mod tests {
             &patch(&ku, &kvv, &control, &w),
             &the_triangle(),
             Band::linear(Tol::witness()).unwrap(),
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut |_, _| Ok(false),
         )
         .expect("Q15: the composite arm answers");
@@ -3983,7 +4036,11 @@ mod tests {
                         &patch(&ku, &kvv, &net, &w),
                         &chords,
                         Band::linear(Tol::witness()).unwrap(),
-                        RoundWindow { first: 0, last: 3 },
+                        RoundWindow {
+                            first: 0,
+                            last: 3,
+                            budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                        },
                         &mut |b, _| {
                             rounds.push(b.flux);
                             Ok(false)
@@ -4064,7 +4121,11 @@ mod tests {
             iso((1.0, 1.0), (0.0, 1.0)),
             general(&[(0.0, 1.0), (0.0, 1.0 + 40.0 * eps), (0.0, 0.0)], 0.0),
         ];
-        match trimmed(&net, &chords, RoundWindow::SCHEDULE) {
+        match trimmed(
+            &net,
+            &chords,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        ) {
             Err(PropsError::Escalated { cause, .. }) => {
                 assert!(
                     cause
@@ -4121,7 +4182,7 @@ mod tests {
             &trimmed(
                 &patch(&ku, &kvv, &control, &w),
                 &chords,
-                RoundWindow::SCHEDULE,
+                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             )
             .unwrap_or_else(|e| panic!("Q12: {e:?}")),
         );
@@ -4280,7 +4341,11 @@ mod tests {
             iso((1.0, 0.0), (1.0, 1.0)),
             general(&[(1.0, 1.0), (0.5, 0.5), (0.0, 0.0)], 1e-3),
         ];
-        let got = trimmed(&net, &chords, RoundWindow::SCHEDULE);
+        let got = trimmed(
+            &net,
+            &chords,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        );
         assert!(
             !matches!(
                 got,
@@ -4364,8 +4429,12 @@ mod tests {
         ];
         let moment = quarter_arc_moment(c);
         let (flux, area) = (r * r * h * moment, r * h * moment);
-        let out = trimmed(&net, &chords, RoundWindow::SCHEDULE)
-            .expect("the rational arm answers the quarter cylinder");
+        let out = trimmed(
+            &net,
+            &chords,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        )
+        .expect("the rational arm answers the quarter cylinder");
         // The net's `√½` and Greville heights are rounded to `f64`, which
         // moves the surface by about an ulp of its size.
         let slack = 1e-13 * flux;
@@ -4633,7 +4702,11 @@ mod tests {
                     &net,
                     &chords,
                     Band::linear(Tol::witness()).unwrap(),
-                    RoundWindow { first: 0, last: 4 },
+                    RoundWindow {
+                        first: 0,
+                        last: 4,
+                        budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                    },
                     &mut |b, _| {
                         rounds.push((b.flux, b.area));
                         Ok(false)
@@ -4704,7 +4777,11 @@ mod tests {
             &net,
             &chords,
             Band::linear(Tol::witness()).unwrap(),
-            RoundWindow { first: 0, last: 4 },
+            RoundWindow {
+                first: 0,
+                last: 4,
+                budget: crate::props::quad::KERNEL_QUESTION_WORK,
+            },
             &mut |b, _| {
                 widths.push(b.flux.width());
                 Ok(false)
@@ -4765,7 +4842,11 @@ mod tests {
                 &patch(&ku, &kvv, &net, &chart.weights),
                 &chords,
                 Band::linear(Tol::witness()).unwrap(),
-                RoundWindow { first: 0, last: 4 },
+                RoundWindow {
+                    first: 0,
+                    last: 4,
+                    budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                },
                 &mut |b, _| {
                     rounds.push(b.flux);
                     Ok(false)

@@ -84,7 +84,7 @@ fn corner_tag_valence_carries_its_vertex_and_valence() {
     let req = BlendRequest {
         body: &chamfered,
         edges: vec![edge],
-        size: 0.02,
+        size: geom_core::Size::fixture(0.02),
     };
     match run_battery(&req, band()) {
         Err(BlendError::UnbuiltEnd(UnbuiltEnd::Valence { vertex, valence })) => {
@@ -165,7 +165,7 @@ fn a_same_surface_smooth_split_is_a_smooth_seam_left_as_it_is() {
     let req = BlendRequest {
         body: &body,
         edges: vec![wall_edge],
-        size: 0.05,
+        size: geom_core::Size::fixture(0.05),
     };
     let verdict = run_battery(&req, band()).expect("a smooth seam is no refusal");
     let [(seam, margin)] = verdict.smooth[..] else {
@@ -223,7 +223,7 @@ fn a_planar_chain_ending_at_a_curved_neighbour_refuses_its_curved_end_face() {
         let req = BlendRequest {
             body: &body,
             edges: vec![k],
-            size: 0.05,
+            size: geom_core::Size::fixture(0.05),
         };
         match run_battery(&req, band()) {
             Err(BlendError::UnbuiltEnd(UnbuiltEnd::CurvedEndFace { .. })) => {}
@@ -259,7 +259,7 @@ fn spine_unsupported_names_the_canal_surface_unit() {
     let req = BlendRequest {
         body: &body,
         edges: vec![rim],
-        size: 0.05,
+        size: geom_core::Size::fixture(0.05),
     };
     match run_battery(&req, band()) {
         Err(e @ BlendError::SpineUnsupported { .. }) => {
@@ -293,13 +293,16 @@ fn assert_same_recourse(definite: &BlendError, escalated: &BlendError, fragment:
 #[test]
 fn trio_spine_regularity() {
     let b = band();
-    // Definitely negative: r = 1, spine curvature 2 ⇒ 1 − 2 = −1.
-    let definite = spine_regularity(2.0, 1.0, b).unwrap_err();
-    // Exactly on: r·κ = 1 ⇒ margin exactly 0 — a refusal, not a pass.
-    let exact = spine_regularity(1.0, 1.0, b).unwrap_err();
+    let size = |x: f64| geom_core::Size::new(x).unwrap();
+    let spine = sweep::blend::arms::Spine::Circle;
+    let b = (topo::EdgeKey::default(), b);
+    // Definitely negative: r = 1, spine radius 1/2 ⇒ 1 − 2 = −1.
+    let definite = spine_regularity(spine(0.5), size(1.0), b).unwrap_err();
+    // Exactly on: s = r ⇒ margin exactly 0 — a refusal, not a pass.
+    let exact = spine_regularity(spine(1.0), size(1.0), b).unwrap_err();
     assert!(matches!(exact, BlendError::SpineIrregular { .. }));
-    // In band: margin = 5ε.
-    let escalated = spine_regularity((1.0 - in_band()) / 1.0, 1.0, b).unwrap_err();
+    // In band: margin about 5ε.
+    let escalated = spine_regularity(spine(1.0 / (1.0 - in_band())), size(1.0), b).unwrap_err();
     assert_same_recourse(
         &definite,
         &escalated,
@@ -483,7 +486,11 @@ fn plane_wedge(na: Vec3<f64>, nb: Vec3<f64>) -> geom_brep::WedgeVerdict {
         sense: true,
     };
     let walk = geom_brep::WedgeWalk::along_edge(side(&a), side(&b), &axis, 0.0, 1.0);
-    geom_brep::edge_wedge_over(&walk, geom_core::test_support::fixture_lever(1.0), band())
+    geom_brep::edge_wedge_over(
+        &walk,
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+        band(),
+    )
 }
 
 /// **Predicate 5's trio**: the fold reads a definite corner by its sign,
@@ -500,7 +507,7 @@ fn trio_convexity_sign() {
     let req = BlendRequest {
         body: &body,
         edges: vec![e],
-        size: 0.1,
+        size: geom_core::Size::fixture(0.1),
     };
     let bracket = geom_core::k_stats::Bracket::open();
     let verdict = run_battery(&req, band()).expect("a cube edge resolves");
@@ -728,7 +735,7 @@ fn tilted_rim_verdict(departure: f64) -> Result<(), BlendError> {
         &BlendRequest {
             body: &body,
             edges: arcs,
-            size: 0.05,
+            size: geom_core::Size::fixture(0.05),
         },
         band(),
     )

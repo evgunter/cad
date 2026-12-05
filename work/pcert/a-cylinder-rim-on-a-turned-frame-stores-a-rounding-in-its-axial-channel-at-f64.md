@@ -168,7 +168,7 @@ another pair (`Uncertified { 3v1, 4v1, Edge(6v1), Departure }`) and at
 `sheets`, not at `curved_walls`; and the mirrored block refuses at
 `Interval` (`Budget`) where it holds at `f64`. This row's cause is an
 `f64` point off zero. The `Interval` half is EMBED's
-`work/embed/a-generic-mirror-refuses-at-interval-a-body-that-holds-at-f64.md`.
+`work/embedchart/a-generic-mirror-refuses-at-interval-a-body-that-holds-at-f64.md`.
 
 Pinned as it reads, its `f64` half:
 `self_intersection_proves_injectivity::the_ring_and_the_block_hold_mirrored_across_a_generic_plane`

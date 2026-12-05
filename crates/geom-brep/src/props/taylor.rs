@@ -459,11 +459,11 @@ pub(super) fn composite<const N: usize>(
 
 /// Weight of one piece of one spiric edge (and of any integrand read
 /// through the trig jets and one reciprocal: a projected circle), in
-/// [`super::quad::FACE_WORK_WALL`]'s unit.
+/// [`super::quad::KERNEL_QUESTION_WORK`]'s unit.
 pub(super) const W_SPIRIC: usize = 46;
 
 /// Weight of one piece of one Bézier span of a rational rim edge
-/// ([`super::rational_rim`]), in [`super::quad::FACE_WORK_WALL`]'s unit,
+/// ([`super::rational_rim`]), in [`super::quad::KERNEL_QUESTION_WORK`]'s unit,
 /// by the carrier's degree: a piece shifts four power forms of the
 /// degree's length to the piece and reads them by Horner twice, so its
 /// cost grows with the degree. Measured in release on this box (a timing

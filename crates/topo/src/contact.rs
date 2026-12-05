@@ -78,8 +78,8 @@ impl GlueClass {
     }
 
     /// **The relation that glues a face pair under this class**: the one
-    /// table between classes and relations. [`crate::Relation::glued_class`]
-    /// and [`Self::carrier_relation`] read it.
+    /// table between classes and relations, which
+    /// [`crate::Relation::glued_class`] reads.
     #[must_use]
     pub const fn relation(self) -> crate::Relation {
         match self {
@@ -90,9 +90,35 @@ impl GlueClass {
         }
     }
 
+    /// **The one-carrier class of two faces whose outward normals agree
+    /// (`aligned`, a continuation) or oppose (a `Rest` contact)**: the
+    /// one table between a one-carrier orientation and its class.
+    #[must_use]
+    pub(crate) const fn one_carrier(aligned: bool) -> Self {
+        if aligned {
+            Self::Continuation
+        } else {
+            Self::Rest
+        }
+    }
+
+    /// Whether a one-carrier class's outward normals agree, by
+    /// [`Self::one_carrier`]'s table; none for a tangency or a junction.
+    #[must_use]
+    pub(crate) const fn aligned(self) -> Option<bool> {
+        match self {
+            Self::Continuation => Some(true),
+            Self::Rest => Some(false),
+            Self::Tangent | Self::Junction => None,
+        }
+    }
+
     /// The carrier relation a one-carrier class glues under: its
     /// [`Self::relation`] as the carrier ladder spells it. `None` for a
-    /// tangency or a junction, whose carriers are distinct.
+    /// tangency or a junction, whose carriers are distinct. A row's
+    /// statement of a class: the operation reads a pair's verdict off its
+    /// glue record, never off its class.
+    #[cfg(test)]
     pub(crate) const fn carrier_relation(self) -> Option<geom_brep::CarrierRelation> {
         match self.relation() {
             crate::Relation::SameOriented => Some(geom_brep::CarrierRelation::SameOriented),
@@ -156,7 +182,25 @@ pub enum ContactRefusal {
     NotCertifiable {
         /// Why the configuration is outside the lane.
         what: &'static str,
+        /// Whether anything was read of it ([`ContactReach`]), stated where
+        /// the refusal is raised.
+        reach: ContactReach,
     },
+}
+
+/// **What stands behind a [`ContactRefusal::NotCertifiable`]**, stated
+/// by the site that raises it. A gate reads it to tell a pair nothing
+/// can speak to from a reading that ran and did not decide: only the
+/// first is a record it may hold on its citation
+/// (`[topology.tiers]`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContactReach {
+    /// No reading the kernel has speaks to the configuration: its
+    /// kinds are outside every lane's set, and nothing was measured.
+    NoLane,
+    /// A reading ran, or was handed input it could not read, and did
+    /// not decide.
+    Unread,
 }
 
 // The human-readable rendering (LIB-DOORS F6 shape): each arm states
@@ -175,6 +219,13 @@ pub enum ContactRefusal {
 // [`Self::NotCertifiable`] carries no recourse: moving the geometry
 // within the band does not move a configuration inside the certifiable
 // set, and `what` is the only honest steering there is.
+/// What follows a contact a reading ran on and did not decide
+/// ([`ContactReach::Unread`]), for both of a record's sources, as a
+/// stale record's text ends ([`crate::ValidationError::StaleContactDeclaration`]).
+pub const UNREAD_CONTACT_RECOURSE: &str = "Recourse: where you declared the contact, remove that \
+     declaration, or move the geometry so the contact is one the kernel reads; where an \
+     operation recorded it, this is a kernel defect: report it";
+
 impl core::fmt::Display for ContactRefusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
@@ -183,9 +234,26 @@ impl core::fmt::Display for ContactRefusal {
                 "whether the faces touch escalated ({}); {CONTACT_RECOURSE}",
                 diag.payload()
             ),
-            Self::NotCertifiable { what } => {
-                write!(f, "this contact cannot be certified ({what})")
-            }
+            // The two reaches end differently because a gate does: a
+            // record no reading covers is held, one a reading did not
+            // decide refuses its body, and that text owes its reader the
+            // way out.
+            Self::NotCertifiable {
+                what,
+                reach: ContactReach::NoLane,
+            } => write!(
+                f,
+                "this contact cannot be certified: no reading covers a contact of this kind \
+                 ({what}), so a record of it is held on its citation"
+            ),
+            Self::NotCertifiable {
+                what,
+                reach: ContactReach::Unread,
+            } => write!(
+                f,
+                "this contact cannot be certified: its reading ran and did not decide ({what}). \
+                 {UNREAD_CONTACT_RECOURSE}"
+            ),
         }
     }
 }
@@ -322,6 +390,27 @@ pub enum Uncertified {
 }
 
 impl Uncertified {
+    /// What stands behind it: the lane's own boundary reads nothing,
+    /// and neither does a scalar with no certification lane. A bound
+    /// the schedule ran to and did not reach (the drift's, or the
+    /// witness's between samples) is a reading that ran. So is the
+    /// drift gate: it is raised after the sample loop ran and after
+    /// both witnesses and the touch were read
+    /// (`boolean::contact_verify`), for the same drift bound
+    /// [`Self::SagUnreached`] is; and the Boolean refuses to decide such
+    /// a pair (`TangencyUnsupported`), so no door writes a record on
+    /// one and a gate holding one would hold what its deciding door
+    /// refuses to decide.
+    #[must_use]
+    pub const fn reach(self) -> ContactReach {
+        match self {
+            Self::OutsideLane | Self::NoSpanBounds | Self::NoLane => ContactReach::NoLane,
+            Self::SagUnreached | Self::WitnessUnbounded | Self::DriftUnargued(_) => {
+                ContactReach::Unread
+            }
+        }
+    }
+
     /// Why, as a clause.
     #[must_use]
     pub const fn what(self) -> &'static str {

@@ -101,9 +101,7 @@ pub enum TubeError {
     /// thickness itself: under this door's `T: Decide` bound there is
     /// no f64 door out of a `T` (that is `Bounds`, and the
     /// compound-`Bounds` seam rule keeps it out of this file), so the
-    /// arm reports the number it CAN state exactly. The chamfer's
-    /// `NonpositiveSize` reports the caller's value because its file
-    /// is an allowlisted seam.
+    /// arm reports the number it CAN state exactly.
     NonpositiveWall {
         /// The run's coincidence threshold, meters: a thickness at or
         /// under this is not a wall.
@@ -229,11 +227,12 @@ impl TubeDecision {
     /// where [`Self::sized`], the lever alone otherwise (D4 ¶1 (i)).
     #[must_use]
     pub fn ending(self, diag: &Indeterminate) -> String {
-        if self.sized() {
-            diag.ending(geom_core::COINCIDENCE_RECOURSE)
+        let kind = if self.sized() {
+            geom_core::EndingKind::Sized(geom_core::COINCIDENCE_RECOURSE)
         } else {
-            diag.lever_ending(geom_core::COINCIDENCE_RECOURSE)
-        }
+            geom_core::EndingKind::Lever(geom_core::COINCIDENCE_RECOURSE)
+        };
+        kind.end(diag)
     }
 }
 
@@ -529,7 +528,6 @@ fn build<T: Decide + topo::AtRestPolicy>(
             origin: Point2::new(T::zero(), T::zero()),
             dir: Vec2::new(T::zero(), T::one()),
         },
-        frame.w(),
         band,
     )
     .map_err(TubeError::Revolve)?;
