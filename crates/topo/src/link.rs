@@ -1020,6 +1020,20 @@ impl<T: Real> Dir<T> {
         )
     }
 
+    /// **A row's line edge** from `apex` along `v`: [`Dir::row`] with the
+    /// edge's far vertex `apex + v`, which a reader that needs a real
+    /// point takes.
+    #[cfg(test)]
+    pub(crate) fn row_line(apex: Point3<T>, v: Vec3<T>) -> Self
+    where
+        T: Decide,
+    {
+        Self {
+            far: Some(apex + v),
+            ..Self::row(v)
+        }
+    }
+
     /// A line edge's far vertex, where this is a line edge's departure.
     pub(crate) fn far(self) -> Option<Point3<T>> {
         self.far

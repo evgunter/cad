@@ -153,8 +153,8 @@ fn corner_at(
                 (-m, ring[b], ring[a], [tag(b), tag(a)])
             };
             let fan = TangentFan::Corner {
-                d0: Dir::row(d0),
-                d1: Dir::row(d1),
+                d0: Dir::row_line(p, d0),
+                d1: Dir::row_line(p, d1),
                 bounds,
                 spur: false,
             };

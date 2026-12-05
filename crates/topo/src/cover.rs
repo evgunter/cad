@@ -617,7 +617,24 @@ pub(crate) fn boundary_reach_below<T: Decide>(
     face: FaceKey,
     pivot: Point3<T>,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
-    reach_below(body, face, pivot, false)
+    reach_below(body, face, pivot, false, false)
+}
+
+/// **How far `face` reaches from `pivot`, from below, over every point
+/// of its boundary**: [`boundary_reach_below`] with a lone vertex read as
+/// the point of the face it is, its distance from `pivot`, rather than
+/// refused. The lesser bound of a tangent half or whole plane's arm
+/// (`census::tangent_sectors`).
+///
+/// # Errors
+///
+/// As [`boundary_reach_below`], but for a lone vertex.
+pub(crate) fn face_reach_below<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    pivot: Point3<T>,
+) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
+    reach_below(body, face, pivot, false, true)
 }
 
 /// [`boundary_reach_below`] of a face read mid-operation, whose boundary
@@ -635,7 +652,7 @@ pub(crate) fn boundary_reach_below_past_scaffolding<T: Decide>(
     face: FaceKey,
     pivot: Point3<T>,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
-    reach_below(body, face, pivot, true)
+    reach_below(body, face, pivot, true, false)
 }
 
 /// The fold both boundary reaches make, null scaffolding passed over
@@ -645,9 +662,13 @@ fn reach_below<T: Decide>(
     face: FaceKey,
     pivot: Point3<T>,
     past_scaffolding: bool,
+    lone_is_a_point: bool,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
     let view = body.face(face).ok_or(BoundaryReachUnread::StaleFace)?;
     let mut reaches = view.boundary().filter_map(|member| match member {
+        BoundaryMember::Isolated { point, .. } if lone_is_a_point => {
+            Some(Ok(geom_brep::ExtentBall::point(point).lever_from(pivot)))
+        }
         BoundaryMember::Isolated { .. } => Some(Err(BoundaryReachUnread::LoneVertex)),
         BoundaryMember::Edge { edge, .. } => match edge_reach_bounds(body, edge, pivot) {
             Some(reach) => Some(Ok(reach.below())),
