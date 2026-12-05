@@ -114,7 +114,7 @@ pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
     ) -> Result<(), Unsettled<T>>;
 }
 
-/// **A link of points' ball** ([`Picture::Ball`]).
+/// **A link of points' ball** ([`Pictured::Ball`]).
 #[derive(Clone, Copy, Debug)]
 pub struct PointBall<T> {
     /// The farthest wedge point from `p`.

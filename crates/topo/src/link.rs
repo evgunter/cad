@@ -983,7 +983,7 @@ pub(crate) struct Dir<T: Real> {
     u: UnitVec3<T>,
     arm: geom_brep::LeverBounds<T>,
     /// A line edge's far vertex, where the direction is one: the real
-    /// point a reader that needs one takes ([`rest::on_carrier`]).
+    /// point a reader that needs one takes (`rest::on_carrier`).
     far: Option<Point3<T>>,
 }
 
@@ -1222,7 +1222,7 @@ pub struct Link<T: Decide, R: picture::Pictured<T> = Point3<T>> {
     /// either ([`ApexLobe`], [`Link::of_tangent`]).
     lobes: Vec<ApexLobe<T>>,
     /// The ball the link's wedges fill, where its picture has one
-    /// ([`Picture::Ball`]).
+    /// ([`picture::Pictured::Ball`]).
     ball: R::Ball,
 }
 
@@ -4920,8 +4920,8 @@ pub(crate) mod rest {
     /// cylinder face's tangent sector there (outward unit `m`), lies on
     /// the face's ruling through `p`: on the plane through `p` square to
     /// the sector and holding the axis (the side of the axis's ray, in
-    /// the sector's plane, [`wedge_side`]), and on the carrier
-    /// ([`Round`]), each within the band. Such a ray is the ruling itself,
+    /// the sector's plane, [`Picture::turn`]), the line edge's far vertex
+    /// on the carrier ([`Round`]), each within the band. Such a ray is the ruling itself,
     /// which the face holds as its tangent plane does. A sphere has no
     /// ruling, and no other carrier is read.
     fn on_carrier<T: Decide>(
