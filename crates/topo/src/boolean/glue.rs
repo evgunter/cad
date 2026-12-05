@@ -3,25 +3,33 @@
 //! locus, is glued, declared or not.
 //!
 //! The operation's door ([`decided_glue`]) reads every pair of
-//! faces of the two operands whose boxes meet. A pair the carrier
-//! ladder ([`super::carrier_pair_decided`], the face-pair door's
-//! reading) decides one carrier joins the operation's glued pairs
-//! under the class its senses decide, with the margin it was decided
-//! on: opposed senses a `Rest` contact, aligned senses a continuation. A pair of distinct carriers the
-//! tangent witness lane verifies tangent along its locus joins them as
-//! one `Tangent` coincidence, which claims nothing of the materials
-//! (C4): the consumers read which side each lies on. From there the
-//! pair takes the arm its class opens, the declaration door records
-//! the decision ([`crate::coincidence`]), and every consuming site reads
-//! the pair's class from that record, measuring it nowhere again. The decision is
-//! kept only where the two faces meet, at a point, an edge or an area
-//! ([`touched`]): the boxes offer a frame-dependent superset of the
-//! pairs that do.
+//! faces of the two operands whose boxes meet. A pair is one carrier
+//! where one of its two records, A's first, holds it
+//! (`[topo.one-record.kept]`): each face that would move onto it, with
+//! the faces that move with it, reads Zero against it over itself
+//! ([`super::carrier_pair::zero_against`]). The pairs held chain into
+//! sets; each set keeps the first of its records in written order that
+//! holds it, a set none holds refusing the operation
+//! ([`BooleanError::NoRecordHolds`]), and the door acts on each set in
+//! its working copies of the operands ([`Door`]) before anything else
+//! reads them. Each pair glues under the class its senses decide, on
+//! the worst margin of its own faces' readings: opposed senses a `Rest`
+//! contact, aligned senses a continuation. A pair every record is ruled
+//! out for by a definite reading goes to the distinct lane: a pair of
+//! distinct carriers the tangent witness lane verifies tangent along its
+//! locus joins them as one `Tangent` coincidence, which claims nothing of
+//! the materials (C4): the consumers read which side each lies on. From
+//! there the pair takes the arm its class opens, the declaration door
+//! records the decision ([`crate::coincidence`]), and every consuming
+//! site reads the pair's class from that record, measuring it nowhere
+//! again. The decision is kept only where the two faces meet, at a
+//! point, an edge or an area ([`touched`]): the boxes offer a
+//! frame-dependent superset of the pairs that do.
 //!
-//! A pair whose one-carrier coincidence does not decide (in band, or
-//! poisoned) is left to the stage that meets it, which refuses it there
-//! on its own reading: two faces whose carriers do not decide one may
-//! never touch.
+//! A pair a record is passed over for on an undecided reading alone (in
+//! band, or poisoned) is left to the stage that meets it, which refuses
+//! it there on its own reading: two faces whose carriers do not decide
+//! one may never touch.
 
 use std::borrow::Cow;
 use std::collections::BTreeSet;
@@ -48,8 +56,8 @@ use crate::one_record::RuledOut;
 /// and points (`zip`), a vertex-vertex record's point
 /// (`ops::PointOwners`) — because the result arena is A's clone and the
 /// lump and the containment fallback cut only B's copies. The record a
-/// one-carrier pair's faces end on is the census's ([`GlueCensus`]),
-/// which falls back to this side where the census does not choose.
+/// set of one-carrier faces ends on is the rule's, in which this side's
+/// records are candidates first (`[topo.one-record.kept]`).
 pub(crate) const FIRST_WRITTEN: Operand = Operand::A;
 
 /// A pair's two sides as `(first-written, other)` ([`FIRST_WRITTEN`]):
@@ -62,17 +70,14 @@ pub(crate) fn written_first<X: Copy>((side, x): (Operand, X), y: X) -> (X, X) {
     }
 }
 
-/// **What a one-carrier glue of `fa` on `a` and `fb` on `b` keeps and
-/// moves**, a census of keys (`[coincidence.door]`; this crate's README
-/// `[topo.one-record.kept]`): the side whose record is kept — the one
-/// whose record alone is also worn by a face of its operand outside
-/// `decided`, each operand's faces in a pair this glue leaves on one
-/// record, else [`FIRST_WRITTEN`]'s ([`crate::one_record::kept_of`]) —
-/// and the faces of the other side the verdict moves: its decided face
-/// and that face's closure under same-record adjacency
-/// ([`crate::one_record::moved_closure`]). The verdict is read over the
-/// two decided faces and every face it moves
-/// ([`super::carrier_pair::glue_extent`]).
+/// **What a fold step's given one-carrier pair, `fa` on `a` and `fb` on
+/// `b`, keeps and moves**, a census of keys with no reading in the step:
+/// the side whose record is kept — the one whose record alone is also
+/// worn by a face of its operand outside `decided`, each operand's faces
+/// in a pair the step leaves on one record, else [`FIRST_WRITTEN`]'s
+/// ([`crate::one_record::kept_of`]) — and the faces of the other side
+/// it moves: its decided face and that face's closure under same-record
+/// adjacency ([`crate::one_record::moved_closure`]).
 #[derive(Clone, Debug)]
 pub(super) struct GlueCensus {
     /// The side whose record the moved faces are left on.
@@ -185,10 +190,8 @@ pub(crate) fn decided_glue<'o, 'd, T: Decide + Bounds + crate::props::AtRestPoli
     tol: geom_core::Tol,
 ) -> Result<Door<'o, 'd, T>, BooleanError> {
     let declared = |fa, fb| decls.pairs.iter().any(|d| d.a == fa && d.b == fb);
-    // Each pair is read over its two faces first: which pairs are one
-    // carrier is what says which faces the glue decides.
     // Each pair's slot, in enumeration order: a tangency or nothing now,
-    // a one-carrier pair once its census is read.
+    // a one-carrier pair once its set's act is done.
     let mut found: Vec<Option<GluedPair<T>>> = Vec::new();
     let mut held: Vec<(usize, FaceKey, FaceKey)> = Vec::new();
     // The circle guard, both clauses (doc above).

@@ -5,9 +5,10 @@
 //! A verdict that two faces lie on one carrier is used over the faces:
 //! one of the two is kept and the other dropped, or a sector of one is
 //! lumped with the other's material. So it is decided over a ball
-//! enclosing every face it is read over (the two decided faces, and on a
-//! glue's moving side the faces the glue moves), built here from their
-//! covers, never over the arm of a corner where they meet.
+//! enclosing every face it is read over (the two decided faces, or, where
+//! a face is read against the record another wears, that face alone),
+//! built here from their covers, never over the arm of a corner where
+//! they meet.
 //!
 //! The ball is read from above. The one-carrier verdict is a Zero, sound
 //! over the faces read at that lever. The same reading's `Apart` is a
@@ -39,13 +40,23 @@ use crate::entity::FaceKey;
 /// every face it was read over, with the orientation their senses make,
 /// and what it is a verdict about.
 ///
-/// It holds, for each of the two seats read (in the order read), the
-/// surface record the seat's decided face wore and the faces read over
-/// on that seat: the decided face, and on a glue's moving side every
-/// face the glue moves. It holds the region read, as read, and the
-/// margin that decided it. This is the two-seat reading the face-pair
-/// door takes today; a reading of one moved face against a kept record
-/// with no face of its own read is not one this type is minted for.
+/// It holds, for each of the two seats (in the order read), a surface
+/// record and a face, the region read and the margin that decided it,
+/// in one of three uses:
+///
+/// - **Two faces read over the ball of both**
+///   ([`carrier_pair_decided`](super::carrier_pair_decided)): each seat's
+///   face and the record it wore.
+/// - **One face read against the record another wears, over the first
+///   face alone** ([`super::face_against_record`]): the first seat holds
+///   the face read and its record; the second the face that names the
+///   record, which is not read over, and that record.
+/// - **A pair the glue door holds, as its act left it**
+///   ([`Self::held`]): each seat holds the pair's face on it and the
+///   record that face wears after the act (the set's kept record, or its
+///   copy in the other operand's arena); the region encloses the
+///   readings of the pair's faces that moved, and the margin is the worst
+///   of them.
 ///
 /// At each scalar the door reads at ([`ScalarLanes`]): at `f64` the
 /// region is the ball as rounded and the margin the value read; at
@@ -54,11 +65,12 @@ use crate::entity::FaceKey;
 /// the verdict is of the primal value; at the metering `Probe` it is the
 /// `f64` verdict, its readings metered.
 ///
-/// Only the face-pair door makes one
+/// Only the face-pair readings make one, and the glue door from them
 /// ([`carrier_pair_decided`](super::carrier_pair_decided),
-/// [`seated_pair_decided`](super::seated_pair_decided)), from the faces,
-/// so no reading of a corner's neighbourhood is one and no constructor
-/// takes a relation:
+/// [`seated_pair_decided`](super::seated_pair_decided),
+/// [`super::face_against_record`], [`Self::held`]), so no reading of a
+/// corner's neighbourhood is one and no public constructor takes a
+/// relation:
 ///
 /// ```compile_fail,E0451
 /// let _ = topo::boolean::SameCarrier::<f64> {

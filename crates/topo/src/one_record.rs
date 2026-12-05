@@ -3,18 +3,14 @@
 //! `[topo.one-record]`).
 //!
 //! A verdict that faces lie on one carrier ends with them on one
-//! surface record. The act's own census mints a [`OneRecord`]: the kept
+//! surface record. Which record is the rule's ([`first_held`]): the
+//! first candidate, in the act's written order, that every face moving
+//! onto it reads Zero against, over that face; an undecided reading
+//! passes a candidate over. Holding it mints a [`OneRecord`]: the kept
 //! record, and each record it retires onto it with the faces it moves
-//! there ([`moved_closure`]); the reading that decided it records its
-//! own row. [`Body::one_record`] is the one act that consumes a token;
-//! no caller hands it a record.
-//! A verdict decided from values reaches only the faces it was read
-//! over, so a face the token does not move keeps its record, whatever
-//! record it wears.
-//!
-//! Which record is kept is a census of keys ([`kept_of`]): the one
-//! alone also worn by faces outside the faces the verdicts leave on one
-//! record, else the first-written side's.
+//! there ([`moved_closure`]). [`Body::one_record`] is the one act that
+//! consumes a token; no caller hands it a record. A face the token does
+//! not move keeps its record, whatever record it wears.
 
 use std::collections::BTreeSet;
 
@@ -193,13 +189,11 @@ pub(crate) fn worn_outside<T: Real>(
         .any(|(f, g)| g.surface == record && f != face && !decided.contains(&f))
 }
 
-/// **Which side's record a verdict keeps**, the one rule every act's
-/// census runs: the side whose record alone is also worn by faces
-/// outside those the verdicts leave on one record, else `first`, the
-/// first-written side. `worn` is [`worn_outside`] per side, two for a
-/// pair, one per record for a merge's run. A key census: it reads no
-/// value, so it cannot choose by rounding between two descriptions in
-/// band of each other.
+/// **Which side's record a fold step's given pair keeps**, the census
+/// of keys `boolean::glue::GlueCensus` runs for it, with no reading in
+/// the step: the side whose record alone is also worn by faces outside
+/// those the verdicts leave on one record, else `first`, the
+/// first-written side. `worn` is [`worn_outside`] per side.
 pub(crate) fn kept_of<S: Copy>(worn: &[(S, bool)], first: S) -> S {
     let mut outside = worn.iter().filter(|&&(_, w)| w);
     match (outside.next(), outside.next()) {

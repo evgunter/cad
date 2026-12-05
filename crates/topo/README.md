@@ -317,9 +317,9 @@ exact bit. Opposed senses contradict it, as aligned senses contradict
 the merge stage reads the glue's record of the pair and measures
 nothing again (D10). The lump keeps the first-written operand's copy of
 the coincident region, A's, where A's face plugs a hole of B's as
-anywhere else; the merged face wears the record the glue's census keeps
-for the pair (`[topo.one-record.kept]`), which the act moves A's copy
-onto where it is B's.
+anywhere else; the merged face wears the record the glue door keeps
+for the pair's set (`[topo.one-record.kept]`), which the glue door's act
+left both copies on before the operation read past its door.
 
 **Seam.** A *seam* is a junction of the result whose material wedge is
 π: two faces on distinct carriers joining G1 along a curve. It is read
@@ -1252,8 +1252,9 @@ reparents only within one shell (`EulerOpError::CrossShell`).
   re-opens the record-carriage class.
 
 **C4 — A glued pair reads its record.** An operation glues a cross-operand
-face pair at its glue door (`boolean::glue`) on a margin decided Zero
-over its two faces and every face its census moves
+face pair at its glue door (`boolean::glue`) where a record of the
+pair holds it: each face that would move onto that record, with the
+faces that move with it, read Zero against it over itself
 (`[topo.one-record.boolean]`), under the class its senses make it (`GlueClass`:
 `Rest` one carrier opposed, a continuation one carrier aligned), or on
 the witness lane's tangency along a locus (`Tangent`). The declaration
@@ -2107,16 +2108,24 @@ already and reads no extent.
   them by key.
 - **`[topo.one-record.merge]` The merge is the one home.** A run the
   merge's margins decide one carrier across distinct records is the act
-  followed by the surgery (`Body::one_record_of_run`, keeping the record
-  `kept_of` keeps, else its arena-first member's); a
-  curved run whose surgery the inventory stops is the act alone, left
-  unmerged on one record. A half revolve's two caps across its axis edge
-  are the act alone on the verdict the revolve takes there: topo's
-  dihedral reading across the edge (`Body::dihedral_across`) decides two
-  planes' join smooth and hands back the verdict (`SmoothAcross`), which
-  only that reading constructs, and the act consumes it and records the
-  row (`Body::one_record_across`). No door on a body re-points faces
-  between records from an edge and a face alone.
+  followed by the surgery (`Body::one_record_of_run`, keeping by
+  `[topo.one-record.kept]` in the body's face order); a run no record
+  holds refuses the call under both of the merge's regimes
+  (`MergeCoplanarError::RunUnheld`), and a curved run whose surgery the
+  inventory stops is the act alone, left unmerged on one record. The
+  Boolean's own output merge joins only runs on one record, which its
+  glue door left them on, and refuses a run on more than one
+  (`MergeCoplanarError::OutputRunOnRecords`): it decides no carrier pair
+  from values on the pieces of faces the door declined whole. A half
+  revolve's two caps across its axis edge are the act alone, on two
+  readings: topo's dihedral reading across the edge
+  (`Body::dihedral_across`) decides two planes' join smooth and what the
+  edge stores, and hands back the verdict (`SmoothAcross`), which only
+  that reading constructs; the act consumes it, keeps by
+  `[topo.one-record.kept]`, the end cap read against the start cap's
+  record over the end cap, and records the row
+  (`Body::one_record_across`). No door on a body re-points faces between
+  records from an edge and a face alone.
   The split's flush section and the chord join keep two records of one
   carrier and are filed. Import makes two plane records whose faces read
   as one locus facing one way one record before anything is built
