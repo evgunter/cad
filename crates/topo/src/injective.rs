@@ -2875,7 +2875,8 @@ pub(crate) fn corner_cut(
     cell: ChartRect,
 ) -> Option<f64> {
     let mut meet: BTreeMap<VertexKey, Vec<Option<LineAt>>> = BTreeMap::new();
-    for r in b.edges.iter().filter(|r| r.uses.len() == 1) {
+    let mutant = |m: &str| std::env::var("MUT").is_ok_and(|v| v.split(',').any(|x| x == m));
+    for r in b.edges.iter().filter(|r| mutant("seam") || r.uses.len() == 1) {
         for u in &r.uses {
             for v in r.ends {
                 let line = u.iso.filter(|iso| iso.at.is_certified()).map(|iso| {
@@ -2895,7 +2896,8 @@ pub(crate) fn corner_cut(
         } else {
             at
         };
-        (lo + few_ulps(lo) < at.lo() && at.hi() < hi - few_ulps(hi)).then_some(at)
+        let m = if mutant("nomargin") { (0.0, 0.0) } else { (few_ulps(lo), few_ulps(hi)) };
+        (lo + m.0 < at.lo() && at.hi() < hi - m.1).then_some(at)
     };
     let (lo, hi) = axis.of(cell);
     let middle = geom::mid_param(lo, hi);
@@ -2907,7 +2909,7 @@ pub(crate) fn corner_cut(
             let reflex = |(_, _, _, away): LineAt, (_, _, face, _): LineAt| {
                 away.zip(face).is_some_and(|(away, face)| away == -face)
             };
-            if p.0 == q.0 || !(reflex(p, q) && reflex(q, p)) {
+            if p.0 == q.0 || !(reflex(p, q) && (mutant("onereflex") || reflex(q, p))) {
                 return None;
             }
             inside(p.0, p.1)?;

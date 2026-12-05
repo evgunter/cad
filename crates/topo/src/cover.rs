@@ -1322,6 +1322,7 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
                 let turn = (hi - lo)
                     .structure_bracket()
                     .is_none_or(|(_, width)| width >= crate::injective::TURN);
+                let turn = turn && !std::env::var("MUT").is_ok_and(|v| v.contains("now"));
                 let (lo, hi) = if turn {
                     let (lo, hi) = turn_window(lines);
                     (T::from_f64(lo), T::from_f64(hi))

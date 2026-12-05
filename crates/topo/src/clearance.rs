@@ -3764,6 +3764,8 @@ fn within_turn<T: CertifiedBounds>(lo: T, hi: T) -> (f64, f64) {
     lifted_ends((lo, hi)).map_or(full_turn(), |(lo, hi)| {
         if hi - lo < injective::TURN {
             (lo, hi)
+        } else if std::env::var("MUT").is_ok_and(|v| v.contains("oldturn")) {
+            full_turn()
         } else {
             (lo, (lo + injective::TURN_CEILING).next_up())
         }
@@ -5198,6 +5200,7 @@ fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis_v: bool) -> f64 {
     } else {
         (Axis::U, cell.u)
     };
+    if std::env::var("MUT").is_ok_and(|v| v.contains("nok")) { return geom::mid_param(lo, hi); }
     injective::corner_cut(&root.boundary, &root.surface, axis, (cell.u, cell.v))
         .filter(|&at| lo < at && at < hi)
         .unwrap_or_else(|| geom::mid_param(lo, hi))
