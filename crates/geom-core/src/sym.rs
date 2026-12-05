@@ -2662,16 +2662,22 @@ pub struct NodeRecord {
 /// turn would print every record once per path that reaches it.
 impl core::fmt::Debug for NodeRecord {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self {
+            brackets,
+            identities,
+            counts,
+            roots,
+            over,
+        } = self;
         f.debug_struct("NodeRecord")
-            .field("brackets", &self.brackets)
-            .field("identities", &self.identities)
-            .field("counts", &self.counts)
-            .field("roots", &self.roots)
-            .field("over", &self.over.len())
+            .field("brackets", brackets)
+            .field("identities", identities)
+            .field("counts", counts)
+            .field("roots", roots)
+            .field("over", &over.len())
             .field(
                 "identities_over",
-                &self
-                    .over
+                &over
                     .iter()
                     .map(|record| record.identities.len())
                     .sum::<usize>(),
@@ -2686,10 +2692,17 @@ impl core::fmt::Debug for NodeRecord {
 /// already lists: the comparison is linear in what the record holds.
 impl PartialEq for NodeRecord {
     fn eq(&self, other: &Self) -> bool {
+        // The other four are compared through `own`.
+        let Self {
+            brackets: _,
+            identities: _,
+            counts: _,
+            roots: _,
+            over,
+        } = self;
         self.own() == other.own()
-            && self.over.len() == other.over.len()
-            && self
-                .over
+            && over.len() == other.over.len()
+            && over
                 .iter()
                 .zip(&other.over)
                 .all(|(a, b)| Arc::ptr_eq(a, b) || a.own() == b.own())
