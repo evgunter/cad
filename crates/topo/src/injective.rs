@@ -55,7 +55,9 @@
 //! where the other is decided to leave onto its face side. Otherwise the
 //! two are read as one run, a graph over one chart axis through the
 //! vertex ([`present_corner`]): a straight other on any chart, a curved
-//! one on a chart with no periodic axis only. At a vertex the pair shares alone, a corner
+//! one on a chart with no periodic axis, and on a torus two wall images,
+//! over `u` where they leave the vertex on one side of its `v` column
+//! ([`Reading::Wedge`]). At a vertex the pair shares alone, a corner
 //! of a line and a curve, or of two curves, is the quadrant of an
 //! affine chart about it ([`present_vertex_corner`],
 //! [`present_curves_corner`]).
@@ -8009,14 +8011,16 @@ fn wedge((e, we): (&Rim, &Wall), (o, wo): (&Rim, &Wall), v: VertexKey) -> bool {
 
 /// **A curve and a curved other edge on a torus read as one run**
 /// ([`curve_onward`]): two wall images, the other spanning less than a
-/// turn. Each wall image's `v` moves with `t` at unit rate, so the other
-/// edge's runs over the columns each reach less than a turn of `v`, and
-/// [`apart`] holds each, on its nearest copy and the copies a turn
-/// either side, off `R`, which spans less than a turn of `v` and holds
-/// the run's own reach, so the run's copy a turn of `v` away misses it;
-/// its copies by turns of `u` are [`runs`]' own other runs. That is the
-/// argument a chart with no periodic axis does not need
-/// ([`runs_through`]).
+/// turn. On either column axis the other edge's reach on the other axis
+/// is under a turn: its `v` moves with `t` at unit rate over a span under
+/// a turn, and its `u = u0 + κ·atan2(f, d)`, `f ≥ 0`, stays within half
+/// a turn. So [`apart`] holds each of its other runs off `R`, on the copy
+/// nearest the cell and the copies a turn either side; `R` spans less
+/// than a turn on that axis and holds the run's own reach, so the run's
+/// copy a turn away misses it; its copies by turns of the column axis
+/// are [`runs`]' own other runs. A chart with no periodic axis needs
+/// none of this ([`runs_through`]); a cylinder's harmonic row, whose
+/// `u` can wind past a turn, is not argued.
 fn walls_run(s: &Surface<Interval>, e: &Rim, o: &Rim) -> bool {
     wall_image(s, e).is_some()
         && wall_image(s, o).is_some()
@@ -32411,8 +32415,10 @@ mod presentation_rows {
 
     /// **Two wall images on one side of the vertex's column are no graph
     /// over `v`** ([`present_walls`]' step 1): the other spiric's arc
-    /// leaves the vertex up along `v` as the wall does, a cusp in `v`,
-    /// and is read by no run, at any depth: `Structural`. So is a corner
+    /// leaves the vertex up along `v` as the wall does, a cusp in `v`, and
+    /// down along `u` as the wall does too, so no run over `u` holds the
+    /// two either ([`Reading::Wedge`], [`curve_onward`]'s piece at the
+    /// vertex): read by no run, at any depth, `Structural`. So is a corner
     /// whose two edges name opposite sides of the run for the face.
     /// Red if either is presented.
     #[test]
