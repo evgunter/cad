@@ -2644,7 +2644,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
     (bodies, vertices): PairSites<'_, T>,
     sectors: [&[BoolSector<T>]; 2],
     contacts: &super::ReductionContacts,
-    glued: impl Fn(FaceKey, FaceKey) -> Option<super::SameCarrier>,
+    glued: impl Fn(FaceKey, FaceKey) -> Option<super::CarrierUse>,
     band: Band,
 ) -> Result<Vec<PairRecord>, BooleanError> {
     let mut records = Vec::new();
@@ -3086,9 +3086,10 @@ mod tests {
             ([&body, &body], [vertex, vertex]),
             [a, b],
             &contacts,
-            |_, _| {
-                Some(super::super::SameCarrier::fixture(
+            |fa, fb| {
+                Some(super::super::CarrierUse::fixture_between(
                     geom_brep::CarrierRelation::SameOpposite,
+                    [fa, fb],
                 ))
             },
             band,

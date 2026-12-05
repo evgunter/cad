@@ -643,7 +643,7 @@ pub fn placed_against_in(
         (0.0, -1.0) => {
             Formula::neg(Formula::turn_over(4).expect("a quarter turn")).expect("an angle")
         }
-        (c, s) => ang(s.atan2(c)),
+        (c, s) => ang(geom_core::Real::atan2(s, c)),
     };
     let across = [TargetAxis::of_index(k + 1), TargetAxis::of_index(k + 2)];
     let across = if across[0] < across[1] {

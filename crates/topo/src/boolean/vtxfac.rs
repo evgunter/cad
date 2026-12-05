@@ -1116,7 +1116,10 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             tangent[k] = true;
             continue;
         }
-        let rel = match declared.glued_relation(piercing, s.face, pierced_op, contact.face) {
+        let rel = match declared.glued_use(
+            (piercing, piercing_body, s.face),
+            (pierced_op, pierced_body, contact.face),
+        ) {
             Some(rel) => rel,
             None => {
                 return Err(unglued_flat_sector(

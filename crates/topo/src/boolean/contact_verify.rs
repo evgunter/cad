@@ -118,10 +118,10 @@ pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
         })?;
     let ruled = |row, by| Ok(RestVerdict::Ruled(RestRuling { row, by }));
     match outcome {
-        Ok(PairVerdict::One { verdict, margin }) if !verdict.aligned() => {
-            Ok(RestVerdict::Rest(margin))
+        Ok(PairVerdict::One(verdict)) if !verdict.aligned() => {
+            Ok(RestVerdict::Rest(verdict.margin()))
         }
-        Ok(PairVerdict::One { .. }) => ruled(RestRow::SensesAligned, None),
+        Ok(PairVerdict::One(_)) => ruled(RestRow::SensesAligned, None),
         Ok(PairVerdict::Apart(decided)) => ruled(RestRow::TwoCarriers, Some(decided)),
         Ok(PairVerdict::TwoKinds) => ruled(RestRow::TwoCarriers, None),
         Err(CarrierEqError::Escalated { diag, .. }) => Err(ContactRefusal::Escalated { diag }),

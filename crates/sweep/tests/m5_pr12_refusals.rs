@@ -84,7 +84,7 @@ fn corner_tag_valence_carries_its_vertex_and_valence() {
     let req = BlendRequest {
         body: &chamfered,
         edges: vec![edge],
-        size: 0.02,
+        size: geom_core::Size::fixture(0.02),
     };
     match run_battery(&req, band()) {
         Err(BlendError::UnbuiltEnd(UnbuiltEnd::Valence { vertex, valence })) => {
@@ -165,7 +165,7 @@ fn a_same_surface_smooth_split_is_a_smooth_seam_left_as_it_is() {
     let req = BlendRequest {
         body: &body,
         edges: vec![wall_edge],
-        size: 0.05,
+        size: geom_core::Size::fixture(0.05),
     };
     let verdict = run_battery(&req, band()).expect("a smooth seam is no refusal");
     let [(seam, margin)] = verdict.smooth[..] else {
@@ -223,7 +223,7 @@ fn a_planar_chain_ending_at_a_curved_neighbour_refuses_its_curved_end_face() {
         let req = BlendRequest {
             body: &body,
             edges: vec![k],
-            size: 0.05,
+            size: geom_core::Size::fixture(0.05),
         };
         match run_battery(&req, band()) {
             Err(BlendError::UnbuiltEnd(UnbuiltEnd::CurvedEndFace { .. })) => {}
@@ -259,7 +259,7 @@ fn spine_unsupported_names_the_canal_surface_unit() {
     let req = BlendRequest {
         body: &body,
         edges: vec![rim],
-        size: 0.05,
+        size: geom_core::Size::fixture(0.05),
     };
     match run_battery(&req, band()) {
         Err(e @ BlendError::SpineUnsupported { .. }) => {
@@ -507,7 +507,7 @@ fn trio_convexity_sign() {
     let req = BlendRequest {
         body: &body,
         edges: vec![e],
-        size: 0.1,
+        size: geom_core::Size::fixture(0.1),
     };
     let bracket = geom_core::k_stats::Bracket::open();
     let verdict = run_battery(&req, band()).expect("a cube edge resolves");
@@ -735,7 +735,7 @@ fn tilted_rim_verdict(departure: f64) -> Result<(), BlendError> {
         &BlendRequest {
             body: &body,
             edges: arcs,
-            size: 0.05,
+            size: geom_core::Size::fixture(0.05),
         },
         band(),
     )

@@ -45,9 +45,11 @@ use test_utils::source::{NameCarrier, crate_dir, predicate_census, roster_violat
 /// An entry that matches nothing in `src` now is not a red: it reads
 /// nothing and excuses nothing, and it goes stale silently.
 const CARRIERS: &[NameCarrier] = &[
-    // `geom_core::running::dehomogenized` and `Tracked::dehomogenized`
-    // hand their caller's name to `Rounded::divisor` in geom-core.
+    // `geom_core::running::dehomogenized`, `Tracked::dehomogenized` and
+    // `Tracked::net_drift` hand their caller's name to `Rounded::divisor`
+    // in geom-core.
     NameCarrier::Call("dehomogenized"),
+    NameCarrier::Call("net_drift"),
     NameCarrier::Const("WEIGHT"),
     NameCarrier::Const("SQUARE_FOLD_HALF"),
     NameCarrier::Const("OVAL_SIDE"),
@@ -159,6 +161,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("spline_incidence_as"),
     NameCarrier::Call("spline_point_incidence_as"),
     NameCarrier::Call("spread_readings"),
+    NameCarrier::Call("rounded_readings"),
     NameCarrier::Call("harmonic_roots_as"),
     NameCarrier::Call("constant_residual_as"),
     NameCarrier::Call("plane_conic_offset_as"),

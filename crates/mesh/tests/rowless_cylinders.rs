@@ -14,8 +14,9 @@
 //! counts twice, as the polygon holds two copies of it at two azimuths);
 //! no triangle with two copies of one vertex is dropped on a cylinder,
 //! which has no singular point; and `p` is every point the lane inserted:
-//! with no lattice, the shared-side cure's points and the correction's
-//! ([`common::rowless::count`]). So `p = 0` is "no rows and nothing
+//! with no lattice, the correction's points (the winding census's) and
+//! the points the join splits the patch's sides at (`mesh::join`, where
+//! the lane's shared-side cure went) ([`common::rowless::count`]). So `p = 0` is "no rows and nothing
 //! refused", and each point the correction adds costs two triangles.
 //! The count does not cover a pinch, or a vertex a loop meets again on
 //! one branch: that is one vertex of the triangulation counted twice in

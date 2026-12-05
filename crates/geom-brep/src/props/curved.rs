@@ -776,8 +776,8 @@ impl<T: Real> IsoChart<T> {
 ///   name and the parse's own margin.
 /// * **torus — immune.** Rims are major circles at constant `v`;
 ///   meridians are minor circles in an axial plane, and on a ring torus
-///   (`major > minor`, the kind's convention, which tier 3's
-///   `DegenerateTorus` holds at rest) such a circle never meets the
+///   (`major > minor`, the kind's convention, which its ring holds,
+///   [`geom::RingTorus`]) such a circle never meets the
 ///   axis, so its `u` is constant over the whole circle and no span
 ///   can leave the branch. A spindle sheet, whose meridian circle does
 ///   cross the axis, is its own kind and refuses

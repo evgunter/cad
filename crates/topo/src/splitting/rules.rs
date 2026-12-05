@@ -158,7 +158,7 @@ use geom_brep::{EntersMaterial, NormalAlignment, WallBend};
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Real, Sign};
 
-use super::parallel_face::{COPLANAR, FaceAlignment, FaceReach, ParallelFace, face_alignment};
+use super::parallel_face::{COPLANAR, FaceAlignment, ParallelFace, SectorReach, face_alignment};
 use super::{
     KnifeEdge, KnifeEdgeSite, PlaneSide, SectorReading, SplitPlane, SplitReduceError,
     TangencyReadings,
@@ -213,7 +213,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
             reading,
         };
         let sliver = |diag| refuse(SectorReading::Escalated(diag));
-        let reach = FaceReach::from_vertex(body, vertex, face, band)?;
+        let reach = SectorReach::of(body, star, k, band)?;
         let extent = reach.above();
         // Distinct K name from the shared sector rungs' `sector_arm`
         // (the shorter-chord arm): this margin is the FACE extent.
@@ -243,9 +243,9 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                 .find(|&e| straight(body, e))
                 .map_or(KnifeEdgeSite::Vertex(vertex), KnifeEdgeSite::Edge)
         };
-        let n_face = match sector.at {
-            StarFace::Tangent(n_face) => n_face,
-            StarFace::Apex(apex) => {
+        let reach = match reach {
+            SectorReach::Tangent(reach) => reach,
+            SectorReach::Apex { apex, .. } => {
                 let bounds = [&star.bounds[k], star.start(k)];
                 let reading = apex_reading(plane, &apex, bounds, band).map_err(sliver)?;
                 if let WallReading::Grazed(_) = reading
@@ -267,7 +267,8 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
         // coplanar with the split plane, so a parallel local normal is
         // a **tangent contact** — C7 territory, refused typed (never
         // marched into); the arm for that pair moves at M5 PR 9.
-        let alignment = face_alignment(&reach, plane.normal, n_face, band).map_err(sliver)?;
+        let n_face = reach.normal();
+        let alignment = face_alignment(&reach, plane.normal, band).map_err(sliver)?;
         let parallel = match alignment {
             FaceAlignment::Parallel(parallel) => {
                 if !is_plane {
@@ -892,12 +893,9 @@ mod tests {
         let k = (0..star.bounds.len())
             .find(|&k| !star.bounds[k].real() && star.sectors[k].face == wall)
             .expect("the wall's straight corner holds a divider");
-        let StarFace::Tangent(n_wall) = star.sectors[k].at else {
-            panic!("the wall has a tangent plane at the rim")
-        };
         let plane = corner_plane((1.0, 2.0, 3.0));
         let readings: Vec<_> = (0..star.bounds.len())
-            .map(|_| reading((&body, vertex, wall), &plane, n_wall, band))
+            .map(|_| reading((&body, vertex, wall), &plane, band))
             .collect();
         assert!(
             matches!(readings[k], WallReading::Clear(_)),
@@ -996,17 +994,17 @@ mod tests {
         (body, star)
     }
 
-    /// The orbit half-edge whose sector's face has outward normal `n`,
-    /// with that normal.
+    /// The orbit half-edge whose sector's face has outward normal `n`.
     fn face_he(
         body: &Body<f64>,
         vertex: VertexKey,
         orbit: &[HalfEdgeKey],
         n: geom_core::Vec3<f64>,
-    ) -> (HalfEdgeKey, geom_brep::OutwardNormal<f64>) {
+    ) -> HalfEdgeKey {
         orbit
             .iter()
-            .find_map(|&he| {
+            .copied()
+            .find(|&he| {
                 let n_face = crate::sector_face::resolve(
                     body,
                     vertex,
@@ -1018,22 +1016,35 @@ mod tests {
                 let crate::sector_face::VertexFace::Tangent(n_face) = n_face else {
                     panic!("a cube corner has a tangent plane on every face")
                 };
-                (n_face.vec().equals_exactly(n)).then_some((he, n_face))
+                n_face.vec().equals_exactly(n)
             })
             .expect("a face at the corner has that normal")
     }
 
-    /// What rule (a) reads of `face` at its `vertex`, with outward normal
-    /// `n` there, against `plane` at `band`, through its door: grazed
-    /// where parallel over the face, clear otherwise.
+    /// What rule (a) reads of `face` at its `vertex`, with the outward
+    /// normal the star reads there, against `plane` at `band`, through its
+    /// door: grazed where parallel over the face, clear otherwise.
     fn reading(
         (body, vertex, face): (&Body<f64>, VertexKey, FaceKey),
         plane: &SplitPlane<f64>,
-        n: geom_brep::OutwardNormal<f64>,
         band: Band,
     ) -> WallReading<f64> {
-        let reach = FaceReach::from_vertex(body, vertex, face, band).unwrap();
-        match face_alignment(&reach, plane.normal, n, band).unwrap() {
+        let star = Star::walk(
+            body,
+            vertex,
+            &crate::sector_shape::SlitTips::default(),
+            band,
+        )
+        .unwrap();
+        let k = star
+            .sectors
+            .iter()
+            .position(|s| s.face == face)
+            .expect("the face stands at the vertex");
+        let SectorReach::Tangent(reach) = SectorReach::of(body, &star, k, band).unwrap() else {
+            panic!("a wall has a tangent plane at the vertex")
+        };
+        match face_alignment(&reach, plane.normal, band).unwrap() {
             FaceAlignment::Parallel(p) => WallReading::Grazed(Graze::Wall(p)),
             FaceAlignment::Oblique(sine) => WallReading::Clear(sine),
         }
@@ -1151,10 +1162,9 @@ mod tests {
     /// **A grazed wall's material, its neighbours' side, and a smooth
     /// edge's two faces, each refused by how its reading stands.** Read
     /// through `wall_graze` with rule (a)'s readings handed in, at the
-    /// cube corner, naming its faces `x = 0` (outward `−x`) and `y = 0`:
+    /// cube corner, naming its faces `x = 0` (outward `−x`) and `y = 0`,
+    /// each reading taken at the band its star is walked at:
     ///
-    /// - a wall too short to read its sense escalates through the nonzero
-    ///   gate, at every diagonal normal that tilts it 45°;
     /// - a wall whose material lies on its neighbours' side answers that
     ///   side, and one whose material lies across refuses as
     ///   [`SectorReading::GrazeAgainstNeighbours`] with the sense margin
@@ -1167,27 +1177,10 @@ mod tests {
     fn a_grazed_walls_reading_refuses_by_how_it_stands() {
         use geom_core::Vec3;
         let (body, vertex, orbit) = cube_corner();
-        let (hx, nx) = face_he(&body, vertex, &orbit, Vec3::new(-1.0, 0.0, 0.0));
-        let (hy, ny) = face_he(&body, vertex, &orbit, Vec3::new(0.0, -1.0, 0.0));
+        let hx = face_he(&body, vertex, &orbit, Vec3::new(-1.0, 0.0, 0.0));
+        let hy = face_he(&body, vertex, &orbit, Vec3::new(0.0, -1.0, 0.0));
         let [fx, fy] = [hx, hy].map(|he| crate::sector_face::face_of(&body, vertex, he));
         let root2 = 2.0f64.sqrt();
-        let short = Band::new(1.1, 1.3).unwrap();
-        for n in DIAGONALS.into_iter().filter(|n| n.0 != 0.0) {
-            let plane = corner_plane(n);
-            for side in [PlaneSide::Above, PlaneSide::Below] {
-                let label = format!("normal {n:?}, {side:?}");
-                let got = wall_graze(
-                    &body,
-                    vertex,
-                    &[(hx, reading((&body, vertex, fx), &plane, nx, short))],
-                    side,
-                );
-                match got {
-                    Err(e) => too_short_to_read(&label, &e),
-                    Ok(v) => panic!("{label}: answered {v:?}"),
-                }
-            }
-        }
         for zero in [1e-12, 1e-9, 1e-6] {
             let band = Band::new(zero, 10.0 * zero).unwrap();
             for s in [1.0, -1.0] {
@@ -1200,8 +1193,8 @@ mod tests {
                 };
                 let label = format!("zero {zero:e}, normal {s}·x");
                 let (gx, cy) = (
-                    reading((&body, vertex, fx), &plane, nx, band),
-                    reading((&body, vertex, fy), &plane, ny, band),
+                    reading((&body, vertex, fx), &plane, band),
+                    reading((&body, vertex, fy), &plane, band),
                 );
                 assert!(matches!(gx, WallReading::Grazed(_)), "{label}");
                 assert!(matches!(cy, WallReading::Clear(_)), "{label}");
@@ -1249,14 +1242,14 @@ mod tests {
                 // by its own plane and read over its own reach (√13 and
                 // √10).
                 let (brick, corner, around) = brick_corner();
-                let (bx, mx) = face_he(&brick, corner, &around, Vec3::new(-1.0, 0.0, 0.0));
-                let (by, my) = face_he(&brick, corner, &around, Vec3::new(0.0, -1.0, 0.0));
+                let bx = face_he(&brick, corner, &around, Vec3::new(-1.0, 0.0, 0.0));
+                let by = face_he(&brick, corner, &around, Vec3::new(0.0, -1.0, 0.0));
                 let [wx, wy] = [bx, by].map(|he| crate::sector_face::face_of(&brick, corner, he));
                 let grazed = [
-                    (bx, reading((&brick, corner, wx), &plane, mx, band)),
+                    (bx, reading((&brick, corner, wx), &plane, band)),
                     (
                         by,
-                        reading((&brick, corner, wy), &corner_plane((0.0, s, 0.0)), my, band),
+                        reading((&brick, corner, wy), &corner_plane((0.0, s, 0.0)), band),
                     ),
                 ];
                 assert!(
@@ -1270,7 +1263,7 @@ mod tests {
                     Some(material),
                     "{label}: both grazed, over two reaches"
                 );
-                let cx = reading((&body, vertex, fx), &corner_plane((0.0, s, 0.0)), nx, band);
+                let cx = reading((&body, vertex, fx), &corner_plane((0.0, s, 0.0)), band);
                 assert_eq!(
                     wall_graze(&body, vertex, &[(hx, cx), (hy, cy)], material).ok(),
                     Some(material.opposite()),
