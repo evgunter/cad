@@ -912,3 +912,31 @@ A measurement lane read main against the design Ev approved on PR 7991 (`origin/
 ## 2026-12-05 19:01Z: the departure-lever row closes as answered (EMBED orchestrator)
 
 `the-departure-is-levered-at-the-reach-alone-where-check-4-folds-the-faces-curvature-arms` (P1, a design row) was waiting for verdict-read to land. Read against main today: the half that made it a defect is gone (the question reads an edge's class from tier 3's verdict and decides none, so it cannot sign a crease where check 4 reads smooth), and the half that made it a design question was settled by Ev on PR 7456 (the lever is the narrower face's run, no curvature arm). What is left, two margins for one sine within an agreed class, is on three open RESTFRONT rows, named in the row's `## Closed` section. So it closes with no designers. `folded_lever_arm`'s doc comment, which still cited the row for the old claim, says what is true now, and RESTFRONT's row that cited it is corrected at the site. The trace is from the code, not from a run.
+
+## 2026-12-05 19:44Z: near-run stops on the merged head: its bound from below reads zero beside a part that is clear (EMBED orchestrator)
+
+The near-run unit (`the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs`, branch `embed/near-run`, head `c96eff0be2` = main `2247d94daf` plus the unit) hit its standing stop: bodies main certifies refuse on the head at ε 1e-9 in the gate's profile.
+
+| row (`self_intersection_proves_injectivity::`) | main | head |
+|---|---|---|
+| `a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose` | pass, 5.2 s | refuses in every pose, 347 s |
+| `a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose` | pass, 46.9 s | refuses, 94 s |
+| `a_band_across_a_rods_seam_is_embedded_in_every_pose` | pass, 49.6 s | not finished after 22 minutes, outcome unread |
+
+The unit's own control (the revolved notch) refuses too. Every refusal is `Uncertified { Departure }`, and the lane's trace shows why: the readings are levered at a near run of exactly zero. **The cause is the unit's own reading, not the composed rate at a tie** (no row of the tangent-pair or tied-vertex readings turned). Two shapes read zero where the true run is 1e-4 and 1e-3, four and five decades past the band:
+
+- a part nearer the shared cell than a piece's bulge (an ellipse in 32 pieces beside a part 1.08e-4 away; a circle in 16 chords, sagitta 9.6e-4, beside a line 1e-3 away);
+- a part off the middle of a long shared line, where `Chord::below_circle` projects the segment's two end offsets on their mean direction and gets zero.
+
+With a lever of zero no cell parts, so the walk runs to its budget: that is also where the unit's unexplained seconds go.
+
+**Class**: a bound from below built on a fixed number of pieces collapses to zero for any part nearer than a piece's bulge, and zero refuses a valid body. The spring was the only such body before main's newer rows; the piece counts (64, 32) were tuned to it.
+
+**Ruled:**
+- The unit's acceptance gains a line: no body that main certifies refuses on the head (the whole 1e-9 sweep; 1e-6, 1e-12 and the walk before the report).
+- The far run is not a fallback where the near reading is weak. That is the defect the unit removes.
+- The lane measures first, in scratch, on the four rows on both trees: a line against a stranger's circle through the clamped foot of the perpendicular; the ellipse either by a closed-form bulge or by the gauge bound the conic-run unit is building (read over the other curve's piece, so the ellipse is not cut at all; what lands is conic-run's function, not a second one); and, to end the class rather than two instances of it, bisecting a piece pair that reads zero while its sampled distance is well above the band, to a depth cap.
+- It builds only after that measurement is read. A row that still refuses after both comes back with its trace.
+- An early refusal for a pair whose kept run is under the band at any angle is not built here; it belongs to `a-pair-past-the-band-beside-a-shallow-wedge-refuses-on-its-budget`.
+
+Alternative weighed and not taken: landing the unit with the two closed forms alone. It would bring these rows back and leave the next body with a part under the next bulge refusing the same way.
