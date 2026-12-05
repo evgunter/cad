@@ -1059,3 +1059,21 @@ Ev, 23:14Z: "1. sounds great! 2. sure, sounds good". Merged: `[topology.tiers]` 
 **How it is cut.** The near side lands first, in the near-run unit (it cannot land on fixed counts). Its lane is measuring the search in the kernel in scratch and builds on the branch after that report. That lane has been the unit's implementer since 30 Nov, on Fable 5.2 from the model comparison's draw; it keeps the unit rather than hand five days of context to a fresh lane, and the unit's row says so. What remains behind it (tier 3's kept runs removed, the far side read by the same reader, the far run's fixed covers gone) is the home row's unit, on Opus 5.5, stacked on near-run once its reader exists. The alternative, one unit for all of it, was set aside: the near side is the part a main-certified body waits on.
 
 Coupled lanes: `embed/wedge-clears` reads the lever through `extent_of` (whichever lands second re-runs its sweep); `embed/spline-locus` states which points are the shared locus, which the new reader takes over unchanged.
+
+## 2026-12-05 23:34Z: the search measured in the kernel, and near-run's build is specified (EMBED orchestrator)
+
+The near-run lane's scratch prototype (gate profile, ε 1e-9, each row alone). It ran in tier 3's slot at the body's scalar with a factor-of-two stop, which is the set-aside answer's shape, so its failures on closed-form rows are that answer's known defect.
+
+| row | main | fixed counts (head as pushed) | the search |
+|---|---|---|---|
+| rounded cylinder cut clear of its torus | pass, 5.2 s | fail, 347 s | f64: all five poses hold; Interval: all five refuse; 125 s. The 1.08e-4 edge reads 7e-5 to 9e-5 in 10 to 15 cuts from four pieces |
+| band across a rod's seam | pass, 49.6 s | over 22 min | fail: one pair's low end stays zero through the cap of 64 cuts with the high end at 2.3e-3 |
+| hole a millimetre from a fillet strip | pass, 46.9 s | fail, 94 s | pass, 47 s (low 8.8e-4, high 1.75e-3, 20 cuts) |
+| Sym thread-invariance walk | 74.0 s | 109.6 s | 67.3 s |
+
+Over the unit's 472 rows: 1,323 slots cut at all, 25,290 cuts, 52 slots at the cap; most slots stop at their first reading.
+
+- **The search reads what fixed counts could not, and costs no more** (the Sym walk is faster than main's).
+- **Three breaks, traced next in scratch**: the band's stuck pair (a parallel strip cannot raise its least low end until every pair along it is cut, so a cap of 64 is too small and the search needs to prune by the high end; or a piece that loses its cover when cut small); the cylinder at Interval (suspected: the kept run is dropped where its enclosure does not certify, a path the ruled design removes); the revolved notch's S against P control, which holds on fixed counts and refuses under the search.
+
+**The build is specified to the lane** (in its session; the home row's "What the build owes" is the same list): the near side's bracket in `geom_brep::extent` (low, high, one step, pruned by the high end, deterministic), read by the question where `extent_of` is read, its margins evaluated at the two ends, the early refusal as the same decision's in-band arm, cuts counted per pair against one named constant; tier 3 keeps no near run; main's far-run slots stay for the second unit. Dual review at its report.
