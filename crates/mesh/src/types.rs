@@ -712,9 +712,15 @@ pub enum SphereTrimCause {
     /// domain (a sphere's `|v| > π/2`) mid-edge: the lane meets a row's
     /// point only at a loop vertex.
     PastPole,
-    /// A projected image comes so near a singular row that its
-    /// closed-form azimuth speed bound `|p′|/ρ` is unbounded on it: no
-    /// chord schedule is sized, because none is bounded.
+    /// A projected image whose azimuth speed bound `|p′|/ρ` reads no
+    /// positive distance from a singular row's axis over the edge
+    /// (`geom_brep::NoSpeedBound::ThroughSingularSet`): no chord schedule
+    /// is sized, because none is bounded. A conic's or a line's image
+    /// reads its closed form, so it passes through the pole or within
+    /// rounding of it. A spline's reads each part of the edge between its
+    /// knots and the image's own pieces, halved while the part is wide
+    /// against its distance from the axis, so the row run on it is a net
+    /// through the axis; no net clear of the axis was found to read it.
     ThroughPole,
     /// The sphere's tightening asks one edge for more chords than the
     /// arm's per-edge budget (`trimmed::MAX_SPHERE_EDGE_CHORDS`): a

@@ -76,3 +76,23 @@ side, presented with zero `None`; the plane `Curve(YLo)`; the meridian's
 plane reads `None`/`None`, the graph `None`/`Negative`: this row's
 shape, its side now at the line's face-side bound rather than two ulps
 short of it.
+
+## Not reached by the opposite-quadrant corner (`embedchart/opposite-quadrant`, 2026-12-05)
+
+That unit names a cell's corner its zero where a shared chart corner's
+two lines touch the rectangle's sides and no clip holds the vertex
+(`rect_corners`, read by `zero_of`'s third rule). It does not reach this
+row, measured on its measure branch through the census door (8/78
+before and after), for two reasons:
+- the end `13v1` is not in `near_vertices` (the shared cell is the
+  edge), and `rect_corners` reads only the shared vertices listed there;
+- the parallel `19v1` is a clip holding `13v1`, and the meridian's
+  enclosure lies inside the cell (its side at the line's face-side
+  bound), which the one-sided touch does not read as the side.
+
+The same unit's sweep found the shape's neighbour on a listed vertex: a
+cell holding a shared vertex at its corner on one clip, the shared edge
+leaving the corner away from the rectangle and on no clip, names no
+zero either: `zero_of`'s side through the vertex needs no shared edge in
+reach, and `rect_corners` needs no clip at the vertex. No witness was
+traced to it.
