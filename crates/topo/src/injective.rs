@@ -2298,8 +2298,12 @@ impl Along {
     /// nothing about its width.
     fn ending(&self, piece: (f64, f64), end: Option<&RunEnd>) -> Option<(f64, f64)> {
         let (a, b) = self.params?.nearest(piece)?;
+        let near_v = |end: &RunEnd| {
+            std::env::var_os("TMP_SQ_CLAMP").is_some()
+                && (end.end.pick((a, b)) - end.at).abs() <= 8.0 * f64::EPSILON * end.at.abs().max(1.0)
+        };
         Some(match end {
-            Some(end) if self.stops.contains(&end.vertex) => {
+            Some(end) if self.stops.contains(&end.vertex) || near_v(end) => {
                 end.end.pick(((a.max(end.at), b), (a, b.min(end.at))))
             }
             _ => (a, b),
@@ -13094,6 +13098,86 @@ fn first_order(
             || match graph_of(x, y, near, qx, qy) {
                 Some(sep) => {
                     let ok = apart(qx, qy, sep);
+                    if TMP_SQ_BUILT.with(|f| f.replace(false)) {
+                        let (psi, on) = graph_of(x, y, near, qx, qy).expect("again");
+                        TMP_SQ_BUILT.with(|f| f.set(false));
+                        let parts_ = TMP_SQ_PARTS.with(|f| f.get());
+                        let kind = |q: &Presented<'_>| match &q.zero {
+                            Zero::None => "None".to_string(),
+                            Zero::Side(..) => "Side".to_string(),
+                            Zero::Past(..) => "Past".to_string(),
+                            Zero::Corner(..) => "Corner".to_string(),
+                            Zero::Point(..) => "Point".to_string(),
+                            Zero::Through(..) => "Through".to_string(),
+                            Zero::Curve(s, c) => format!("Curve({:?},run={},past={})", s.axis(), c.run.is_some(), c.past.is_some()),
+                        };
+                        let show = |d: Option<Departs>| match d {
+                            None => "none".to_string(),
+                            Some(Departs::Clear(s)) => format!("clear{s:?}"),
+                            Some(Departs::At(s, r)) => format!("{s:?}[{:.3},{:.3}]", r.lo(), r.hi()),
+                        };
+                        let with = |sl: Interval| match psi {
+                            Psi::Graph { m, t, piece, .. } => Psi::Graph { m, t, slope: sl, piece },
+                            p => p,
+                        };
+                        // Localised slopes: each face read with γ′ over the
+                        // abscissae its image spans.
+                        let local_ok = (|| {
+                            let Psi::Graph { t: sl, .. } = psi else { return None };
+                            let run = on.run?;
+                            let key = *on.edges.first()?;
+                            let rim = x.boundary.edges.iter().chain(y.boundary.edges.iter()).find(|r| r.key == key)?;
+                            let (c, _) = rim.arc.as_ref()?;
+                            let sv = sl.dot(c.eval(at(run.at)) - Point3::new(at(0.0), at(0.0), at(0.0)));
+                            let oracle = std::env::var_os("TMP_SQ_ORACLE").is_some();
+                            let pick = |q: &Presented<'_>| {
+                                if oracle {
+                                    return match &q.zero { Zero::Curve(_, c) if c.run.is_some() => psi, _ => with(parts_.0) };
+                                }
+                                let sr = sl.dot(q.whole() - Point3::new(at(0.0), at(0.0), at(0.0)));
+                                if sr.hi() <= sv.lo() { with(parts_.0) } else if sr.lo() >= sv.hi() { with(parts_.1) } else { psi }
+                            };
+                            let (pa, pb) = (pick(qx), pick(qy));
+                            let a = sign_on(&pa, Some(&on), qx, Some(qy), band)?;
+                            let b = sign_on(&pb, Some(&on), qy, Some(qx), band)?;
+                            (a.side() == flip(b.side())).then_some(())?;
+                            Some(match (a, b) {
+                                (Departs::Clear(_), _) | (_, Departs::Clear(_)) => true,
+                                (Departs::At(_, ra), Departs::At(_, rb)) => parts([ra, rb], &psi, extent, band),
+                            })
+                        })();
+                        if std::env::var_os("TMP_SQ_LOCAL").is_some() && local_ok == Some(true) {
+                            TMP_SQ_LOCAL_OK.with(|f| f.set(true));
+                        }
+                        let mut line = format!("TMPSQ-apart {ok} local={local_ok:?} x={} y={}", kind(qx), kind(qy));
+                        for (name, ps) in [("hull", psi), ("own", with(parts_.0)), ("run", with(parts_.1))] {
+                            line += &format!(
+                                " {name}: {} / {}",
+                                show(sign_on(&ps, Some(&on), qx, Some(qy), band)),
+                                show(sign_on(&ps, Some(&on), qy, Some(qx), band))
+                            );
+                        }
+                        for q in [qx, qy] {
+                            if let (Zero::Curve(sd, c), Psi::Graph { piece, .. }) = (&q.zero, &psi) {
+                                if c.run.is_none() {
+                                    let f = q.leaving(*sd);
+                                    let r = psi.rate(q.whole(), f) / (psi.gradient_norm() * f.norm());
+                                    line += &format!(
+                                        " | plane: holds={} under={} params={:?} ending={:?} piece={:?} stops={} rate=[{:.4},{:.4}]",
+                                        on.holds(&c.along, false),
+                                        c.along.under_graph(*piece, on.run.as_ref()),
+                                        c.along.params.map(|p| p.t),
+                                        c.along.ending(*piece, on.run.as_ref()),
+                                        piece,
+                                        c.along.stops.len(),
+                                        r.lo(), r.hi()
+                                    );
+                                }
+                            }
+                        }
+                        eprintln!("{line}");
+                    }
+                    let ok = ok || TMP_SQ_LOCAL_OK.with(|f| f.replace(false));
                     if !ok {
                         tmp_stamp("graph_of:unsigned");
                     }
@@ -14650,6 +14734,7 @@ fn graph_of<'a>(
     let q0 = pmid(carrier.eval(middle));
     let (hx, hy) = (heading(px, q0)?, heading(py, q0)?);
     let m = bisector(hx, hy, t)?;
+    let (t64, m64) = (t, m);
     let (t, m) = (lift(t), lift(m));
     let d = arc_deriv(carrier, piece);
     let advance = t.dot(d);
@@ -14672,7 +14757,7 @@ fn graph_of<'a>(
         .try_fold(slope, |slope, s| Some(hull(slope, s?)));
     let Some(slope) = slope else {
         tmp_stamp("graph_of:graph_run");
-        return None;
+        return tmp_square(x, y, px, py, e, carrier, piece, end?, (hx, hy), t64, m64, reached);
     };
     let run = end;
     Some((
@@ -43133,5 +43218,277 @@ fn tmp_res(p: &Result<Presentation<'_>, Unpresented>) -> String {
         Err(Unpresented::Structural(s)) => format!("Structural({s:?})"),
         Err(Unpresented::Local) => "Local".into(),
         Err(_) => "Other".into(),
+    }
+}
+
+
+/// MEASUREMENT ONLY: the square run's geometry at `V`, and candidate
+/// graph separators over a direction both edges advance along.
+#[allow(clippy::too_many_arguments)]
+fn tmp_square<'a>(
+    x: &Piece<'a>,
+    y: &Piece<'a>,
+    px: &Presented<'_>,
+    py: &Presented<'_>,
+    e: &Rim,
+    carrier: &Curve3<Interval>,
+    piece: (f64, f64),
+    end: RunEnd,
+    (hx, hy): (Vec3<f64>, Vec3<f64>),
+    t: Vec3<f64>,
+    m: Vec3<f64>,
+    reached: (f64, f64),
+) -> Option<(Psi, On)> {
+    let mode = std::env::var("TMP_SQ").unwrap_or_default();
+    let b = [x.boundary, y.boundary]
+        .into_iter()
+        .find(|b| b.edges.iter().any(|r| r.key == end.edge))?;
+    let o = b.edges.iter().find(|r| r.key == end.edge)?;
+    let (oc, ospan) = o.arc.as_ref()?;
+    let oend = End::of(o, end.vertex)?;
+    let ov = oend.pick((ospan.0.lo(), ospan.1.hi()));
+    let de = unit(vmid(carrier.deriv(at(end.at))))?;
+    let dov = unit(vmid(oc.deriv(at(ov))))?;
+    // E's travel toward V, O's away from it.
+    let arrive = de * -end.end.away();
+    let away = dov * oend.away();
+    let deg = |a: Vec3<f64>, b: Vec3<f64>| a.dot(b).clamp(-1.0, 1.0).acos().to_degrees();
+    let nt = unit(arrive.cross(away));
+    let image = [px.whole(), py.whole()];
+    let oreach = image
+        .iter()
+        .filter_map(|im| edge_piece(oc, *ospan, false, &[*im]))
+        .fold(None, |a: Option<(f64, f64)>, (c, d)| Some(a.map_or((c, d), |(a, b)| (a.min(c), b.max(d)))));
+    let oadv = oreach.map(|r| lift(t).dot(arc_deriv(oc, r)) * at(oend.away() * -end.end.away()));
+    let pa = unit(perp(hx, t));
+    let pb = unit(perp(hy, t));
+    let dihedral = pa.zip(pb).map(|(a, b)| deg(a, b));
+    eprintln!(
+        "TMPSQ kinds={}x{} turn={:.2}deg t_vs_arrive={:.2}deg dihedral={:?} o_adv_t={:?} piece={:?} reached={:?} oreach={:?} ospan=({:.4},{:.4}) e_len={:.4} nT={:?}",
+        tmp_kind(x.surface),
+        tmp_kind(y.surface),
+        deg(arrive, away),
+        deg(t, arrive * end.end.away() * -1.0),
+        dihedral.map(|d| (d * 100.0).round() / 100.0),
+        oadv.map(|i| (i.lo(), i.hi())),
+        piece,
+        reached,
+        oreach,
+        ospan.0.lo(),
+        ospan.1.hi(),
+        piece.1 - piece.0,
+        nt.map(|n| (n.x, n.y, n.z)),
+    );
+    let _ = e;
+    if std::env::var_os("TMP_CREASE").is_some() {
+        tmp_crease(x, y, end, arrive, away, (hx, hy), t, m);
+    }
+    // The graph's abscissa `s` and ordinate `h`, oriented so `E` advances
+    // along `s` as its parameter grows.
+    let orient = -end.end.away();
+    let (s, h) = match mode.as_str() {
+        // G1: the bisector of the two tangents at V; h the old m less its part along s.
+        "G1" => {
+            let s = unit(arrive + away)? * orient;
+            (s, unit(perp(m, s))?)
+        }
+        // G2: keep the ruling n = t x m (the zero set along E); s bisects
+        // the two tangents' projections square to n.
+        "G2" => {
+            let n = unit(t.cross(m))?;
+            let (a, w) = (unit(perp(arrive, n))?, unit(perp(away, n))?);
+            let s = unit(a + w)? * orient;
+            let h = n.cross(s);
+            (s, if h.dot(m) < 0.0 { -h } else { h })
+        }
+        // G3: the ruling the torus normal at V: s the bisector, h = N x s.
+        "G3" => {
+            let s = unit(arrive + away)? * orient;
+            let n = nt?;
+            let h = n.cross(s);
+            (s, if h.dot(m) < 0.0 { -h } else { h })
+        }
+        _ => return None,
+    };
+    let (sl, hl) = (lift(s), lift(h));
+    let d = arc_deriv(carrier, piece);
+    let Some(slope) = graph_slope(sl.dot(d), hl.dot(d)) else {
+        eprintln!("TMPSQ-{mode} own-slope-none adv={:?}", { let a = sl.dot(d); (a.lo(), a.hi()) });
+        return None;
+    };
+    let run_of = |p: &Presented<'_>, bb: &'a Boundary| match &p.zero {
+        Zero::Curve(_, c) if c.run.is_some() => Some(graph_run(piece, bb, end, p.whole(), (sl, hl))),
+        _ => None,
+    };
+    let own = slope;
+    let Some(slope) = [run_of(px, x.boundary), run_of(py, y.boundary)]
+        .into_iter()
+        .flatten()
+        .try_fold(slope, |a, s| Some(hull(a, s?)))
+    else {
+        let past = end.end.pick((end.at - piece.0, piece.1 - end.at));
+        let oadv_s = oreach.map(|r| { let a = sl.dot(arc_deriv(oc, r)) * at(oend.away() * -end.end.away()); (a.lo(), a.hi()) });
+        eprintln!("TMPSQ-{mode} run-slope-none past={past:e} oadv_s={oadv_s:?} oreach={oreach:?}");
+        return None;
+    };
+    TMP_SQ_BUILT.with(|f| f.set(true));
+    let runs: Vec<Interval> = [run_of(px, x.boundary), run_of(py, y.boundary)].into_iter().flatten().flatten().collect();
+    TMP_SQ_PARTS.with(|f| f.set((own, runs.first().copied().unwrap_or(own))));
+    eprintln!("TMPSQ-{mode} built slope=({:.3},{:.3})", slope.lo(), slope.hi());
+    let _ = (Band::enclosure_sign,);
+    Some((
+        Psi::Graph { m: hl, t: sl, slope, piece },
+        On {
+            edges: vec![e.key],
+            vertices: Vec::new(),
+            whole: false,
+            run: Some(end),
+        },
+    ))
+}
+
+thread_local! {
+    static TMP_SQ_BUILT: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    static TMP_SQ_LOCAL_OK: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    static TMP_SQ_PARTS: core::cell::Cell<(Interval, Interval)> = core::cell::Cell::new((at(0.0), at(0.0)));
+}
+
+/// MEASUREMENT ONLY: at `V`, linearised, whether some crease line through
+/// `V` folds a plane pair (through `e` and through `o`) that parts the
+/// torus's sector from the plane's.
+#[allow(clippy::too_many_arguments)]
+fn tmp_crease(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    end: RunEnd,
+    arrive: Vec3<f64>,
+    away: Vec3<f64>,
+    (hx, hy): (Vec3<f64>, Vec3<f64>),
+    t: Vec3<f64>,
+    m: Vec3<f64>,
+) {
+    use std::collections::HashSet;
+    use std::sync::Mutex;
+    static SEEN: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+    let (pl, hp, ht) = match (x.surface, y.surface) {
+        (Surface::Plane { .. }, _) => (x, hx, hy),
+        (_, Surface::Plane { .. }) => (y, hy, hx),
+        _ => return,
+    };
+    let Surface::Plane { frame, .. } = pl.surface else { return };
+    let Some(np) = unit(vmid(frame.axis())) else { return };
+    let e = -arrive; // the ray from V along E
+    let o = away;
+    let Some(nt) = unit(e.cross(o)) else { return };
+    // The plane's other edge at V.
+    let l = pl.boundary.edges.iter().find_map(|r| {
+        if r.ends[0] == r.ends[1] || !r.ends.contains(&end.vertex) {
+            return None;
+        }
+        let (c, sp) = r.arc.as_ref()?;
+        // not the shared edge: its direction differs from e
+        let en = End::of(r, end.vertex)?;
+        let tv = en.pick((sp.0.lo(), sp.1.hi()));
+        let d = unit(vmid(c.deriv(at(tv))))? * en.away();
+        (d.dot(e) < 0.999).then_some(d)
+    });
+    let Some(l) = l else { eprintln!("TMPCREASE no-l"); return };
+    // Sector samples: rotate from `a` toward heading `h` about `axis` until `b`.
+    let rot = |a: Vec3<f64>, axis: Vec3<f64>, th: f64| {
+        let w = axis.cross(a);
+        a * th.cos() + w * th.sin()
+    };
+    let sector = |a: Vec3<f64>, b: Vec3<f64>, h: Vec3<f64>, n: Vec3<f64>| -> Option<(Vec<Vec3<f64>>, f64)> {
+        let h = unit(perp(h, a))?;
+        let axis = if n.cross(a).dot(h) > 0.0 { n } else { -n };
+        let w = axis.cross(a);
+        let mut ang = b.dot(w).atan2(b.dot(a));
+        if ang < 0.0 {
+            ang += core::f64::consts::TAU;
+        }
+        let k = 400;
+        let v = (1..k).map(|i| rot(a, axis, ang * f64::from(i) / f64::from(k))).collect();
+        Some((v, ang.to_degrees()))
+    };
+    let Some((ts, t_ang)) = sector(e, o, ht, nt) else { return };
+    let Some((ps, p_ang)) = sector(e, l, hp, np) else { return };
+    let mut ps = ps;
+    ps.push(l);
+    // For crease c: project square to c; e', o' split the plane into two sectors.
+    let side = |c: Vec3<f64>, p: Vec3<f64>| -> Option<(bool, f64)> {
+        let pr = |v: Vec3<f64>| unit(perp(v, c));
+        let (e1, o1, p1) = (pr(e)?, pr(o)?, pr(p)?);
+        let ref_ = c;
+        let ang = |v: Vec3<f64>| {
+            let w = ref_.cross(e1);
+            let a = v.dot(w).atan2(v.dot(e1));
+            if a < 0.0 { a + core::f64::consts::TAU } else { a }
+        };
+        let (ao, ap) = (ang(o1), ang(p1));
+        let inside = ap > 0.0 && ap < ao;
+        // Distance (sine) from p to each half-plane, over p's angle to the
+        // nearer of e and o: the sine at which p's ray leaves the zero set.
+        let half = |r: Vec3<f64>| -> f64 {
+            let nh = unit(r.cross(c)).unwrap_or(r);
+            let q = p - nh * p.dot(nh);
+            // in the half where q's component along perp(r, c) is >= 0
+            let rp = unit(perp(r, c)).unwrap_or(r);
+            if q.dot(rp) >= 0.0 { p.dot(nh).abs() } else { perp(p, c).norm() }
+        };
+        let d = half(e).min(half(o));
+        let a = p.dot(e).clamp(-1.0, 1.0).acos().min(p.dot(o).clamp(-1.0, 1.0).acos()).max(1e-9);
+        Some((inside, d / a.sin().max(1e-9)))
+    };
+    let score = |c: Vec3<f64>| -> Option<f64> {
+        let mut tm: Option<bool> = None;
+        let mut mg = f64::INFINITY;
+        for &p in &ts {
+            let (i, g) = side(c, p)?;
+            if *tm.get_or_insert(i) != i {
+                return None;
+            }
+            mg = mg.min(g);
+        }
+        let tin = tm?;
+        for &p in &ps {
+            let (i, g) = side(c, p)?;
+            if i == tin {
+                return None;
+            }
+            mg = mg.min(g);
+        }
+        Some(mg)
+    };
+    let mut best: Option<(f64, Vec3<f64>)> = None;
+    let mut count = 0;
+    let n = 180;
+    for i in 0..n {
+        let th = core::f64::consts::PI * (f64::from(i) + 0.5) / f64::from(n);
+        for j in 0..2 * n {
+            let ph = core::f64::consts::PI * f64::from(j) / f64::from(n);
+            let c = Vec3::new(th.sin() * ph.cos(), th.sin() * ph.sin(), th.cos());
+            if let Some(g) = score(c) {
+                count += 1;
+                if best.is_none_or(|(b, _)| g > b) {
+                    best = Some((g, c));
+                }
+            }
+        }
+    }
+    let g1 = unit(arrive + away).and_then(|s1| unit(perp(m, s1)).map(|h| s1.cross(h)));
+    let gt = unit(t.cross(m));
+    let deg = |a: Vec3<f64>, b: Vec3<f64>| a.dot(b).clamp(-1.0, 1.0).acos().to_degrees();
+    let line = format!(
+        "TMPCREASE T-sector={t_ang:.1} P-corner={p_ang:.1} e^o={:.1} e^l={:.1} o^l={:.1} nT^nP={:.1} feasible-creases={count}/{} best-margin={:?} best-c^nT={:?} G1={:?} old-ruling={:?}",
+        deg(e, o), deg(e, l), deg(o, l), deg(nt, np),
+        n * 2 * n,
+        best.map(|b| (b.0 * 10000.0).round() / 10000.0),
+        best.map(|b| (deg(b.1, nt).min(180.0 - deg(b.1, nt)) * 10.0).round() / 10.0),
+        g1.map(|c| score(c).map(|g| (g * 10000.0).round() / 10000.0)),
+        gt.map(|c| score(c).map(|g| (g * 1000.0).round() / 1000.0)),
+    );
+    let mut g = SEEN.lock().expect("seen");
+    if g.get_or_insert_with(HashSet::new).insert(line.clone()) {
+        eprintln!("{line}");
     }
 }
