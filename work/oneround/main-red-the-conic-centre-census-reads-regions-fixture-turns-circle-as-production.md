@@ -1,7 +1,7 @@
 ---
 id: main-red-the-conic-centre-census-reads-regions-fixture-turns-circle-as-production
 kind: issue
-title: main red: conic_centre_census reads topo region.rs's fixture_turns circle as a production frame mint
+title: The conic-centre census counts region.rs's fixture_turns circle as production under -p topo alone and not on hosted lint: it tells production from test by how many times a diagnostic arrives
 status: open
 opened: 2026-12-05
 priority: P3
