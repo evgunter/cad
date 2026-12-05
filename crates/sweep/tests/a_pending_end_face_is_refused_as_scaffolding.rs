@@ -66,7 +66,7 @@ fn a_pending_end_face_is_refused_as_scaffolding() {
             let req = BlendRequest {
                 body: &body,
                 edges: vec![e],
-                size: 0.1,
+                size: geom_core::Size::fixture(0.1),
             };
             match run_battery_for(&req, band, kind) {
                 Ok(_) => {}

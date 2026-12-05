@@ -71,3 +71,24 @@ An argument, on both charts of the pair:
 (the cap cut, both scalars, every placement),
 and any body through a cap cut's wall, whose crossing is not reached
 because the body refuses here first.
+
+## Note (2026-12-03, `embedchart/chart-image`, PR 8050)
+
+The certificate's `plane_conic` is deleted by that PR: a plane's chart
+curve is the image `geom_brep::chart_pcurve_over` derives
+(`injective::plane_curve`), a harmonic row for a conic. The reading
+named above would continue that row across the vertex. The claim is
+unchanged.
+
+## Since `embedchart/both-shared` (2026-12-03)
+
+`corner_of` names the corner (`Corner::both`) and `reading_in` reads it at a
+straight angle, as one conic or as one run on a chart with no periodic
+axis. The cap's side is now read; the cone wall's is not (its section arcs
+are `focalsection` rows, which `reads_curve` reads as no curve, and its chart
+is periodic), so the wall stays `Structural` at the vertex and the pair
+still refuses `Uncertified { Departure }`: at once, by `unsigned_against`,
+which holds the cap stuck against the stuck wall where its corner has no
+one-conic reading. Not closed by that unit: the wall's reading is this
+row's and EMBEDCHART's
+`a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run`.

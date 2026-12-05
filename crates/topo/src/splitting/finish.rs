@@ -696,7 +696,7 @@ pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
 /// [`SplitFinishError::NestingContradiction`] where two rings each read
 /// as enclosing the other around an island; [`SplitFinishError::Desync`]
 /// where a loop does not walk.
-fn record_islands<T: Decide>(
+fn record_islands<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     side: PlaneSide,
     naming: &mut SplitNaming,
@@ -1997,7 +1997,8 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
         let existing = body.proven_edge(edge).certified().cloned();
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
-        let reach = crate::wedge_reach(body, [face, other_face], carrier, interval);
+        let reach_read = crate::wedge_reach(body, [face, other_face], carrier, interval, band);
+        let reach = reach_read.bounds();
         let witness = draft.witness;
         let undescribed = |failure| SplitFinishError::Undescribed { edge, failure };
         let seam_face = |h, surface| {
@@ -2535,7 +2536,7 @@ mod smooth_arm_rows {
     fn cylinder_of_radius_under(mid: Point3<f64>, axis: Vec3<f64>, r: f64) -> Surface<f64> {
         Surface::Cylinder {
             frame: geom::Frame::new(mid - Vec3::unit_z() * r, axis, Vec3::unit_z()),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         }
     }
 
@@ -2591,7 +2592,10 @@ mod smooth_arm_rows {
         let band = Band::linear(tol()).unwrap();
         let reach = {
             let fx = section_edge();
-            crate::edge_wedge_reach(&fx.body, fx.edge).unwrap().length()
+            crate::edge_wedge_reach(&fx.body, fx.edge, band)
+                .unwrap()
+                .below()
+                .length()
         };
         let mean = (band.zero() * band.escalate()).sqrt();
         let (mut fx, _) = opposed_wall(reach * reach / (2.0 * mean));
@@ -2684,7 +2688,7 @@ mod smooth_arm_rows {
             let lean = Vec3::unit_z() * cos + Vec3::unit_z().cross(along) * sin;
             *body.surface_mut(s_other).unwrap() = Surface::Cylinder {
                 frame: geom::Frame::new(mid - lean, along, lean),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             };
             let refusal = super::describe_section_boundary(&mut body, face, band, tol())
                 .expect_err("a refused pairing refuses the split");
@@ -2725,7 +2729,7 @@ mod smooth_arm_rows {
             let mut body = section_edge().body;
             *body.surface_mut(s_other).unwrap() = Surface::Cylinder {
                 frame: geom::Frame::new(mid - lean, along, lean),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             };
             let tighter = Band::new(below, k * below).unwrap();
             if let Err(other) = super::describe_section_boundary(&mut body, face, tighter, tol()) {

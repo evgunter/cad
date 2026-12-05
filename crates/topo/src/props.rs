@@ -3384,8 +3384,11 @@ mod region_carry_tests {
                     iv(Point3::new(0.0, 0.0, 1.0)) - Point3::origin(),
                     iv(Point3::new(1.0, 0.0, 0.0)) - Point3::origin(),
                 ),
-                major_radius: Interval::from_f64(2.0),
-                minor_radius: Interval::from_f64(1.0),
+                ring: geom::RingTorus::fixture(
+                    Interval::from_f64(2.0),
+                    Interval::from_f64(1.0),
+                    geom_core::Tol::witness(),
+                ),
                 offset: Interval::from_f64(0.5),
             },
             Interval::from_f64(-0.5),
@@ -5505,7 +5508,7 @@ fn region_carries<T: geom_core::Certifies>(
 ) -> Vec<RegionCarry<T>> {
     let lift = |p: Point3<T>| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z));
     let lift_edge = |e: &LoopEdge<T>| LoopEdge {
-        carrier: e.carrier.map_scalar(|x| lane.lift(x)),
+        carrier: lane.lift_carrier(&e.carrier),
         carrier_id: e.carrier_id,
         t0: lane.lift(e.t0),
         t1: lane.lift(e.t1),
@@ -7104,7 +7107,7 @@ pub(crate) fn shell_role<T: AtRestPolicy>(
 }
 
 /// [`shell_role`], its volume read by `volume` where no aim reads.
-fn shell_role_reading<T: Decide>(
+fn shell_role_reading<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     shell: ShellKey,
     band: Band,
@@ -7503,6 +7506,12 @@ pub struct QuadLane<T: geom_core::Certifies> {
     /// A value of the walk's scalar as the interval holding it —
     /// `Interval::from_certified` (`wiring_rows` pins the pointer).
     lift: fn(T) -> Interval,
+    /// A carrier at the walk's scalar as the interval carrier holding
+    /// it, each scalar through [`lift`](Self::lift)'s crossing as the
+    /// sealed lift it is ([`geom_core::lift::Certified`]), which a
+    /// spiric's ring crosses with — `quad_lane::lift_carrier`
+    /// (`wiring_rows` pins the pointer).
+    lift_carrier: fn(&geom::Curve3<T>) -> geom::Curve3<Interval>,
     /// The side a cylinder or sphere face's loops encode where no
     /// closed form reads them — `quad_lane::material_sign`
     /// (`wiring_rows` pins the pointer).
@@ -7530,6 +7539,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> QuadLane<T> {
             cut_face_cells: quad_lane::cut_face_cells::<T>,
             closed_form: quad_lane::closed_form::<T>,
             lift: Interval::from_certified::<T>,
+            lift_carrier: quad_lane::lift_carrier::<T>,
             material_sign: quad_lane::material_sign::<T>,
         }
     }
@@ -7539,6 +7549,11 @@ impl<T: geom_core::Certifies> QuadLane<T> {
     /// A value of the walk's scalar as the interval holding it.
     pub(crate) fn lift(self, x: T) -> Interval {
         (self.lift)(x)
+    }
+
+    /// A carrier of the walk's scalar as the interval carrier holding it.
+    pub(crate) fn lift_carrier(self, c: &geom::Curve3<T>) -> geom::Curve3<Interval> {
+        (self.lift_carrier)(c)
     }
 }
 
@@ -7949,6 +7964,12 @@ mod wiring_rows {
             return Err("lift is not `Interval::from_certified`");
         }
         if !std::ptr::fn_addr_eq(
+            QuadLane::<T>::certified().lift_carrier,
+            quad_lane::lift_carrier::<T> as fn(_) -> _,
+        ) {
+            return Err("lift_carrier is not `quad_lane::lift_carrier`");
+        }
+        if !std::ptr::fn_addr_eq(
             QuadLane::<T>::certified().material_sign,
             quad_lane::material_sign::<T> as fn(_, _, _, _, _) -> _,
         ) {
@@ -8143,7 +8164,15 @@ mod wiring_rows {
 /// hands out a bracket door is a bound the `Bounds` scope rule's gate
 /// cannot read at its use sites, so every door that reads a bracket
 /// spells `Bounds` where the reader can see it.
-pub trait AtRestPolicy: Decide {
+///
+/// The lanes geom-brep reads off the scalar ride along as a supertrait
+/// ([`geom_brep::ScalarLanes`]): the within-band reader the pose's `Lies`
+/// comes from, at the scalar's value channel. So does the storing door
+/// ([`geom_brep::curve_face::StoresCrossing`]): how the scalar stores a
+/// searched crossing it splits at.
+pub trait AtRestPolicy:
+    Decide + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing
+{
     /// What this scalar holds [`AtRestPolicy::offset_fit_lane`]'s lane as: the
     /// lane where the scalar certifies, [`geom_core::NoLane`] at a dual.
     type OffsetFitLane: geom_brep::OffsetFitLaneOf<Self>;
@@ -8181,9 +8210,12 @@ pub trait AtRestPolicy: Decide {
     /// values, so `None` is the only answer its type has) — the ONE seam the `Some` comes from, read by every
     /// consumer: the pcurve mint ([`crate::mint_pcurves`]: its general
     /// image, its chart-foot rim arms and its `certify_general` call)
-    /// and the tier-3 pcurve pass ([`crate::pcurves::validate_pcurves`],
-    /// through [`geom_brep::PcurveCache::recertify`]), whichever
-    /// validation door reaches it.
+    /// and the row carry ([`geom_brep::PcurveCache::restated`]). The
+    /// tier-3 pcurve pass ([`crate::pcurves::validate_pcurves`]) reads
+    /// it for the rows it derives on a face that is missing some
+    /// (`derive_face`), and no longer for a stored row: that
+    /// re-certification is a certify half naming the door itself
+    /// ([`geom_brep::RowAtRest`]).
     ///
     /// `None` is certification rights (DL1), the same fact as
     /// [`AtRestPolicy::shell_door`]'s: a fitted (rung-3) pcurve's
@@ -8231,7 +8263,7 @@ pub trait AtRestPolicy: Decide {
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
         locus: &[&geom_brep::LocusCertificate<Self>],
@@ -8254,7 +8286,7 @@ pub trait AtRestPolicy: Decide {
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
     ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError>;
@@ -8655,7 +8687,7 @@ impl AtRestPolicy for f64 {
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
         locus: &[&geom_brep::LocusCertificate<Self>],
@@ -8670,7 +8702,7 @@ impl AtRestPolicy for f64 {
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
     ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
@@ -8865,7 +8897,7 @@ impl AtRestPolicy for geom_core::Probe {
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
         locus: &[&geom_brep::LocusCertificate<Self>],
@@ -8880,7 +8912,7 @@ impl AtRestPolicy for geom_core::Probe {
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
     ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
@@ -9073,7 +9105,7 @@ impl AtRestPolicy for geom_core::interval::Interval {
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
         locus: &[&geom_brep::LocusCertificate<Self>],
@@ -9088,7 +9120,7 @@ impl AtRestPolicy for geom_core::interval::Interval {
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
     ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
@@ -9272,7 +9304,7 @@ where
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
         locus: &[&geom_brep::LocusCertificate<Self>],
@@ -9287,7 +9319,7 @@ where
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
     ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
@@ -9449,7 +9481,10 @@ where
 /// pairing obligation.
 impl<T> AtRestPolicy for geom_core::Dual<T>
 where
-    geom_core::Dual<T>: Decide + geom_core::TangentTransport,
+    geom_core::Dual<T>: Decide
+        + geom_core::TangentTransport
+        + geom_brep::ScalarLanes
+        + geom_brep::curve_face::StoresCrossing,
 {
     type OffsetFitLane = geom_core::NoLane;
 
@@ -9485,7 +9520,7 @@ where
         _start: Point3<Self>,
         _end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        _reach: geom_core::Lever<Self>,
+        _reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         _stated: Option<&geom_brep::StatedImage<Self>>,
         _locus: &[&geom_brep::LocusCertificate<Self>],
@@ -9499,7 +9534,7 @@ where
         _start: Point3<Self>,
         _end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        _reach: geom_core::Lever<Self>,
+        _reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         _stated: Option<&geom_brep::StatedImage<Self>>,
     ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
@@ -10884,13 +10919,18 @@ mod shell_reference_rows {
                     mass_properties(&finished, tol, crate::test_support::pinned_resolution(tol))
                 }
                 Err(errors) => {
+                    let errors = crate::test_support::but_mergeable_at(
+                        Err(errors),
+                        &crate::test_support::glued_edges(body, geom_core::Tol::witness()),
+                    );
                     assert!(
                         errors.iter().all(|e| matches!(
                             e,
                             ValidationError::ScaffoldAtRest { .. }
                                 | ValidationError::LoopRoleInverted { .. }
                         )),
-                        "{name}: tier 3 refuses the body for more than its scaffolding: {errors:?}"
+                        "{name}: tier 3 refuses the body for more than its scaffolding and \
+                         its planted faces: {errors:?}"
                     );
                     // Raw door: a body still carrying construction scaffolding or a loop flipped against its role, which tier 3 refuses (ScaffoldAtRest, LoopRoleInverted), as the assert above admits.
                     crate::test_support::measure_unvalidated(

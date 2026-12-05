@@ -59,11 +59,11 @@ fn signed_dist(s: &Surface<f64>, p: Point3<f64>) -> f64 {
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             let d = p - origin;
-            (d - axis * d.dot(axis)).norm() - radius
+            (d - axis * d.dot(axis)).norm() - radius.get()
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            (p - center).norm() - radius
+            (p - center).norm() - radius.get()
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -98,21 +98,21 @@ fn cone(apex_y: f64, half_angle: f64) -> Surface<f64> {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     }
 }
 
 fn cyl(origin: Point3<f64>, axis: Vec3<f64>, radius: f64, u_ref: Vec3<f64>) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(origin, axis, u_ref),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
 fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(center, Vec3::new(0.0, 1.0, 0.0), Vec3::new(1.0, 0.0, 0.0)),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -245,7 +245,7 @@ impl Row {
         radius: f64,
         senses: (SurfaceSide, SurfaceSide),
     ) -> (
-        Result<sweep::blend::arms::ArmRecord<f64>, sweep::blend::arms::ArmMiss>,
+        Result<sweep::blend::arms::ArmRecord<f64>, geom_core::OrthonormalizeError>,
         Point3<f64>,
     ) {
         if let Some((origin, axis)) = self.axis {
@@ -265,7 +265,7 @@ impl Row {
                 "{}: the fixture is coaxial, departures {da}/{db}",
                 self.arm.name()
             );
-            let b = sheet.blend(ta, tb, radius, Branch::Rim).map_err(Into::into);
+            let b = Ok(sheet.blend(ta, tb, geom_core::Size::fixture(radius), Branch::Rim));
             let center = sweep::blend::arms::sheet_center(
                 self.rim,
                 sheet.sheet_normal(),
@@ -293,7 +293,7 @@ impl Row {
             let b = sheet.blend(
                 ta,
                 tb,
-                radius,
+                geom_core::Size::fixture(radius),
                 Branch::Rim,
                 geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
             );
@@ -411,11 +411,12 @@ fn every_curved_arm_mints_its_spine_from_the_ball_centre() {
                 Some((o, k)),
                 Surface::Torus {
                     frame: torus_frame,
-                    major_radius,
-                    minor_radius,
+                    ring,
                     ..
                 },
             ) => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (tc, axis) = (torus_frame.origin(), torus_frame.axis());
                 let d = center - o;
                 let along = k * d.dot(k);
@@ -449,7 +450,7 @@ fn every_curved_arm_mints_its_spine_from_the_ball_centre() {
                 let (origin, axis) = (cylinder_frame.origin(), cylinder_frame.axis());
                 assert!((origin - center).norm() < EPS, "{}", row.arm.name());
                 assert!((axis - row.tau.unwrap()).norm() < EPS, "{}", row.arm.name());
-                assert!((cr - radius).abs() < EPS, "{}", row.arm.name());
+                assert!((cr.get() - radius).abs() < EPS, "{}", row.arm.name());
                 assert!(
                     blend.record.band.spine().curvature() == 0.0,
                     "{}: a straight spine has no curvature",
@@ -503,7 +504,7 @@ fn the_shared_reduction_agrees_with_the_plane_sphere_arm() {
             Vec3::new(1.0, 0.0, 0.0),
             sphere_c,
             1.0,
-            radius,
+            geom_core::Size::fixture(radius),
             sphere_sense,
             // A CONVEX chain: the ball rests on the material side of both.
             Convexity::Convex,
@@ -534,21 +535,17 @@ fn the_shared_reduction_agrees_with_the_plane_sphere_arm() {
             )
             .unwrap();
         let new = minted_arm(
-            sheet.blend(tp, ts, radius, Branch::Rim),
+            Ok::<_, ()>(sheet.blend(tp, ts, geom_core::Size::fixture(radius), Branch::Rim)),
             geom_core::Tol::witness(),
         );
         let (
             Surface::Torus {
                 frame: torus_frame_2,
-                major_radius: m0,
-                minor_radius: n0,
-                ..
+                ring: ring_0,
             },
             Surface::Torus {
                 frame: torus_frame,
-                major_radius: m1,
-                minor_radius: n1,
-                ..
+                ring,
             },
         ) = (old.surface.clone(), new.surface.clone())
         else {
@@ -557,6 +554,8 @@ fn the_shared_reduction_agrees_with_the_plane_sphere_arm() {
         let c0 = torus_frame_2.origin();
         let c1 = torus_frame.origin();
         assert!((c0 - c1).norm() < 1e-12, "sphere_sense = {sphere_sense}");
+        let (m0, n0) = (ring_0.major_radius(), ring_0.minor_radius());
+        let (m1, n1) = (ring.major_radius(), ring.minor_radius());
         assert!((m0 - m1).abs() < 1e-12, "sphere_sense = {sphere_sense}");
         assert!((n0 - n1).abs() < 1e-12, "sphere_sense = {sphere_sense}");
         for (o, w) in [(&old.trim_a, &new.trim_a), (&old.trim_b, &new.trim_b)] {

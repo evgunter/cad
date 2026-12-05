@@ -63,7 +63,7 @@ fn a_nurbs_carrier_under_a_conventional_description_still_refuses() {
         p0,
         p1,
         |_| Err(topo::SurfaceMiss::Stale),
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         Band::linear(Tol::witness()).unwrap(),
         geom_brep::NurbsLane::certified(),
     )
@@ -84,7 +84,7 @@ fn ssi_branch() -> ssi::SsiBranch {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(
@@ -92,7 +92,7 @@ fn ssi_branch() -> ssi::SsiBranch {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 0.08,
+        radius: geom::Radius::fixture(0.08, geom_core::Tol::witness()),
     };
     let slab = SsiDomain {
         center: Point3::new(0.0, 0.0, 0.0),
@@ -152,7 +152,7 @@ fn body_with_rung3_edge() -> Rung3Scaffold {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -169,7 +169,7 @@ fn body_with_rung3_edge() -> Rung3Scaffold {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 0.08,
+                    radius: geom::Radius::fixture(0.08, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -345,7 +345,7 @@ fn a_rational_carrier_splits_with_a_metered_interiority() {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -452,7 +452,7 @@ fn a_rational_carrier_splits_with_a_metered_interiority() {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },

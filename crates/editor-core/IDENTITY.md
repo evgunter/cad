@@ -71,29 +71,40 @@ The memo is a pure function of the document, and the store is checked by
 whoever mounts it. An instantiate node served from the memo is never
 consulted against the resolver, so an evaluation with a prior may serve a part
 whose file has since changed or vanished, where the same evaluation without a
-prior refuses `PinMismatch` or `Unresolved`. That is the ruled behaviour: the memo's
+prior refuses `NotHeld`. That is the ruled behaviour: the memo's
 claim is "same content key, same value", and for an instantiate node the pin
-is the content, so the served value is exactly what the document pins. The
+is the content, so the served value is exactly what the document pins, and a
+fresh run that refuses lacks an input rather than reaching another answer. The
 alternative, memo admission checking resolver state, would make `evaluate`
 with a prior depend on the filesystem, against D9, and cost a seam crossing
 per reused node.
 
 - **A4's refusal sentence is the seam's, and only the seam's**: an
-  evaluation that crosses the seam refuses a moved pin.
+  evaluation that crosses the seam refuses a pin its store does not hold.
   `crates/editor-core/ASSEMBLY.md` A4 and `docs/guide/north-star-audit.md`
   say so in those words.
-- **The session owns store freshness.** It gates the memo on resolver
-  identity (`evalseam.rs`, `same_resolver`): a replaced resolver is a full
-  re-evaluation. A change to the mounted directory's contents has its own
-  door, the smallest complete one: **`SessionOp::Reevaluate` re-mounts the
-  store** — a fresh `DirResolver` over the same directory — which through
-  the existing gate re-evaluates fully, while ordinary edits keep the memo.
+- **The session owns the read of the store.** It holds one read of its
+  folder's store as a value: the heads of the documents it references and
+  whether each referenced pin is held. It is taken at open, after its
+  own saves, when the Add part chooser opens and at its Rescan
+  (`SessionOp::ReadFolder`), at **`SessionOp::Reevaluate`, which re-reads
+  the store and evaluates**, by the add-instance and accept doors before
+  they act, and at a landing that contradicts it
+  (`crates/viewer/src/parts.rs`'s module docs list them). Each
+  reference's standing (ASSEMBLY AQ1) and the Accept offer are read off
+  it, a new instance pins its head, and an accept moves onto it. The memo is not gated on resolver identity: a
+  version cannot change, so reuse always serves the pinned content, and
+  Save writes back any version the store lacks from the parts the
+  evaluation holds.
 - The session hands no previous evaluation as `prior`: `request_eval`
   carries none, and the memo lives in `evalseam::PriorRun`.
 
-*Built: the memo half and A4's sentence (PR 1808). Open: the re-mount door
-and its two adjacent edges (save-as into a partless directory, the chooser's
-vocabulary), `document-seam-no-in-session-change-detection`.*
+*Built: the memo half (PR 1808), the `NotHeld` refusal, and the session's
+read of the store with `Reevaluate` re-reading it (PR 8173); the memo
+ungated and Save writing back from the parts the evaluation holds
+(`Evaluation::held_version`, a version only where its canonical bytes
+hash to the pin). Open:
+`document-seam-no-in-session-change-detection`.*
 
 ## DI3 — An evaluation carries its document's identity
 

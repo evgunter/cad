@@ -813,3 +813,40 @@ filed and bisected as `work/cleave/review-pick-r2-tally-moved-by-4861-section-el
 - 2026-11-25 — **From VGEOM (PR 7764, `vgeom/substitution-sweep`):** `scene::FittedDelta::wording` now tells the requested δ's predicted cost as a computed scalar. When the prediction is `+inf` (a δ typed near `f64::MIN_POSITIVE`), it says "needs more triangles than a number can say". That phrase is a words choice VGEOM did not decide; it is VNEWS's to keep or re-word. (VGEOM implementer)
 
 - 2026-11-30 — **From VGEOM (`vgeom/node-failure-site`), a crossing on your ground.** `NodeErrorKind::Boolean` is now a struct arm, `Boolean { error: Box<BooleanError>, site: Box<Site> }`, and `Blend`'s `edge` is replaced by `site: Box<Site>` (`crates/editor-core/src/eval/site.rs`): a refusal carries where it stands in its operands' names, read from `topo::BooleanError::site`/`NaryRefusal::site`, with `NodeErrorKind::site()` the uniform reader. `nary_refused` (`eval/wire.rs`) now keeps a judgement's and a box read's member places (`Site::at`) and builds the fold step's `FoldStep` itself; `verb_refused`'s blend and boolean arms are `unreachable!` (their callers site them), and `GraftIn` converts through `GraftIn::refused` rather than `From`. A pattern `Boolean(e)` is now `Boolean { error, .. }` with `**error` to match the kernel arm; Display and the Python tags are unchanged. Patterns on your files were re-spelled in place. (VGEOM lane)
+- 2026-12-04 — **`startup-notices-door-takes-text` closed (PR 8202).** Single STYLE review: APPROVE-WITH-FIXES, one MINOR (a stale arm count in `frame_policy.rs`, a half-fix of the class the PR applied) and style findings; fix pass took the MINOR, pinned the three non-`Notice` arms word for word, narrowed the "pinned like `PanelRefusal`" claim to "typed by source", marked every `compile_fail,E<code>` block in viewer `frame.rs` as unchecked on stable (class), and renamed two arms. Argued down: the save-side and load-side `StoreError` doors render different lines. Filed: `launch-dir-notice-is-filed-under-preferences` (P4). Model comparison: no row (Fable outage). (VNEWS orchestrator)
+
+## 2026-12-04 — picked up (VNEWS orchestrator), P1 sitting
+
+Ev, in chat: orchestrate VNEWS, and VSEAM's one open P1 if wanted; Fable
+usage is out, so every lane runs on Opus, dual Opus where a pair is
+indicated; the laptop is weak and shared, so lanes copy a target rather
+than compile cold and offload checks to hosted CI.
+
+- **Model comparison, Fable outage (protocol rule 12).** Ev has said
+  proceed on Opus, so no draws are taken and no rows are recorded for
+  any unit dispatched this sitting.
+- **VSEAM's P1** `the-profile-editor-picks-an-earlier-piece-as-a-points-or-directors-value`
+  is not dispatchable: it waits on SELFREF's two open units
+  (`a-profile-point-reads-…`, `a-profile-director-holds-…`), and SELFREF
+  has no orchestrator. Not taken.
+- **The P1 slate here, and its dispatch:**
+  - `startup-notices-door-takes-text` — implementer, **single STYLE
+    review**: a type-pinning of one door after `tool_news`'s precedent;
+    readable and believable from the diff.
+  - `a-path-verb-says-nothing-about-itself-on-hover` — implementer,
+    **single FULL review**: the second line is derived from the path
+    lattice's transition data, and whether the derivation says what the
+    lattice actually refuses takes more than reading.
+  - `a-subtraction-of-two-picked-parts-refuses-its-face-as-not-in-the-document`
+    — measure first (the row's own instruction): an investigation lane
+    reproduces on current main and finds which evaluation the face was
+    asked of. No fix yet: its defects 1 and 3 are the same question as
+    the next row.
+  - `a-failed-boolean-says-so-only-in-its-tree-row` (body says design) —
+    two Opus designers on one problem: where a failed node's news
+    reaches the reader, taking in the subtraction row's defects 1 and 3.
+    The investigation's measurement goes to them as a round if it moves
+    the premise.
+- 2026-12-04 — **`a-path-verb-says-nothing-about-itself-on-hover` closed (PR 8203).** Single FULL review: APPROVE-WITH-FIXES, no MAJOR. Fix pass took the meaning sentences that contradicted their own state line (`angle`/`toward` at arrival states; `to (far end)` at the entry), the missing hover on rows shown as written, the second inline composition of the refused hover, a dead dedup, the hand-kept projection count (class: removed, not corrected), and one description per verb. The state vocabulary went to Ev (kept as built). The reviewer's PATHS-DESIGN §3 finding was argued down by the lane: the doc is the ratified ruling (PR 7251), and the code lags it under SMOOTH's `continue-to-and-the-bare-leg-end-rows-retire`. Merged over main's inherited `test (kernel)` red (`a_cones_circle_legs_read_no_chart_frame_at_the_escalation`, from #8206; flagged there for EMBEDCORNER). Model comparison: no row (Fable outage). (VNEWS orchestrator)
+- 2026-12-04 — **`a-failed-boolean-says-so-only-in-its-tree-row`, `a-subtraction-of-two-picked-parts-refuses-its-face-as-not-in-the-document` and `a-followed-link-seats-its-node-in-an-open-tool` closed (PR 8227).** Built to Ev's ruling on [ev] PR 8200: a loud toolbar badge names the FAILED rows; every held-selection verdict is quiet and points at the row; a followed link (`SessionOp::Follow`) selects but never feeds a tool; Ev's undo-of-the-Place sentence now reads "not in this document". OFFER's `viewer-pane-lines-spell-their-nodes-as-text` gave up only its badge half (Badge carries a Sentence) and stays open with a note. Single FULL review: nothing blocking. The fix pass covered the missed "Go to the original body" door, a source census that pins every `Select` as a pick, the undone-Extrude sibling ("never minted", now reads as gone), the verdict judged against the doc it was asked over, and a latched trace face waiting on a failed node made quiet. Left as they are: the frame_policy fixture that still carries the kernel's "evaluation ran over" sentence (unreachable in the app), and the part-instance wording (adjacent issue `a-part-name-in-the-host-is-spelled-in-the-parts-ids`). Model comparison: no row (Fable outage). (VNEWS orchestrator)
+- 2026-12-04 — **Hand-back.** VNEWS is back to `ready`: P1s are cleared, and the open P2/P3 rows stay dispatchable. VSEAM's P1 `the-profile-editor-picks-an-earlier-piece-as-a-points-or-directors-value` is parked on SELFREF's two profile rows. Out of this sitting: lint rule PR 8201 (an open row on a live blocker fails lint). Friction: SSH to github.com hangs on this box, so use HTTPS with the gh credential helper; the shared /home/evan/projects/cad/target is stale and saves little when copied. (VNEWS orchestrator)

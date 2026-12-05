@@ -24,12 +24,15 @@
 //!   with no value it stands in for. The stand-in's own tint is the
 //!   scene's (`SceneMesh::FLAG_STAND_IN`, read off
 //!   `PickIndex::stands_in_for`), not a lane here.
-//! - **What a failure's site is lit on.** Every drawn body a reader
-//!   with no value reads answers that reader by
-//!   `PickIndex::stands_in_for`, so the bodies a failure's site names
-//!   entities on (`crates/viewer/README.md`, *What the picture shows*)
-//!   are exactly the drawn ones that answer the failed node, or a reader
-//!   poisoned through it, and a name on any other body is not drawn.
+//! - [`site`] — **what a failure's site is lit on.** Each failed
+//!   node's site (`NodeErrorKind::site`) names entities on the bodies it
+//!   reads; [`site`] lights each named one on every drawn part that
+//!   carries that read's body — a stand-in or a body drawn as itself,
+//!   through the drawn map (`Evaluation::body_read_of`) — in a lane of
+//!   its own (`SceneMesh::FLAG_SITE` for a face, [`EdgeOverlay::site`]
+//!   for an edge or a vertex). The failed row says every entry, and why
+//!   one lights nothing (`crate::tree::site_lines`, [`SiteMark::unlit`]);
+//!   [`site_said`] is what a hover on a lit entity says.
 //! - [`focus`] — **not a cursor question at all**: which drawn
 //!   patches the side panel's selection is RESPONSIBLE for, which for
 //!   a variable means walking `doc.ids()` for the nodes it drives.
@@ -40,8 +43,8 @@
 //!
 //! **They read the index through its public doors only** —
 //! `ids`, `name_of`, `ids_of_node`, `ids_of_target`, `edges_of_target`,
-//! `edge_names_in`, `edge_polyline_for`, `stands_in_for` and
-//! `run_standing` — so no layout inside `PickIndex` is
+//! `edge_names_in`, `edge_polyline_for`, `vertex_legs_for`, `parts`,
+//! `stands_in_for` and `run_standing` — so no layout inside `PickIndex` is
 //! reachable from here and none of these answers can be tightened by
 //! reaching past one. That property is what made the module separable,
 //! and keeping it is what keeps the two files independent.
@@ -97,6 +100,233 @@ pub fn stand_in_said(
         "standing in for {}, which has no value",
         crate::tree::spelled(&doc.spoken(reader))
     ))
+}
+
+/// **A failure's site, marked on the picture**
+/// (`crates/viewer/README.md`, *What the picture shows*: "a site lane of
+/// its own"): the patches, edges and vertices the failed nodes' sites
+/// light, which failed nodes each lit entity is the site of, and why
+/// each named entry that lights nothing does not.
+///
+/// Computed once per frame from the landed run and the index
+/// (`ViewerApp::sync_scene`) and handed to every reader: the scene takes
+/// [`Self::faces`], the edge lane [`Self::segments`] under the frame's
+/// own display (so a free-move or a placement draft moves the legs with
+/// the body), the hover [`site_said`] and the failed row [`Self::unlit`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SiteMark {
+    /// The lit patches' ids.
+    pub faces: BTreeSet<u32>,
+    /// The lit edges.
+    pub edges: BTreeSet<EdgeId>,
+    /// The lit vertices.
+    pub vertices: Vec<VertexSelection>,
+    /// Each lit entity, by the drawn body it is lit on, and the failed
+    /// nodes whose sites name it.
+    pub lit: std::collections::BTreeMap<(RecipeNodeId, u32, StableName), BTreeSet<RecipeNodeId>>,
+    /// Each named operand entry that lights nothing, by its failed node
+    /// and its place in that node's site, and why.
+    pub unlit: std::collections::BTreeMap<(RecipeNodeId, usize), Unlit>,
+}
+
+/// **Why a named site entry lights nothing** ([`SiteMark::unlit`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unlit {
+    /// It names the whole body, which the site lane lights no part of.
+    WholeBody,
+    /// Every drawn part carrying its body is hidden.
+    Hidden,
+    /// The picture draws no part carrying its body.
+    NotDrawn,
+    /// A drawn part carries its body, and its name resolves to nothing
+    /// there.
+    NotOnTheBody,
+}
+
+impl Unlit {
+    /// The words the failed row says it in.
+    pub fn words(self) -> &'static str {
+        match self {
+            Unlit::WholeBody => "lit nowhere: it names the whole body",
+            Unlit::Hidden => "lit nowhere: the body it lies on is hidden",
+            Unlit::NotDrawn => "lit nowhere: the picture does not draw the body it lies on",
+            Unlit::NotOnTheBody => "lit nowhere: the drawn body does not hold it",
+        }
+    }
+}
+
+impl SiteMark {
+    /// The lit edges' and vertices' legs, two positions per segment,
+    /// under `display`, through the display seam as every edge mark is
+    /// ([`edge_id_segments`], [`vertex_segments`]).
+    pub fn segments(&self, index: &PickIndex, display: &DisplayView) -> Vec<[f32; 3]> {
+        let mut out: Vec<[f32; 3]> = self
+            .edges
+            .iter()
+            .flat_map(|id| edge_id_segments(index, display, *id))
+            .collect();
+        for vertex in &self.vertices {
+            out.extend(vertex_segments(index, display, vertex));
+        }
+        out
+    }
+}
+
+/// **Where every failure's site is lit**: for each node of `doc` that
+/// failed in `run` (as the feature tree draws it,
+/// [`crate::tree::standing_as_drawn`]), each entry its site names on an
+/// operand is lit on every drawn, unhidden part whose body is that
+/// operand's read (`Evaluation::body_read_of`): a face as its patches,
+/// an edge as its legs, a vertex as its cross. A poisoned reader lights
+/// nothing of its own: the failure it is poisoned through is lit where
+/// that failure reads.
+///
+/// `run` and `doc` are the landed pair the index stands for.
+pub fn site(
+    index: &PickIndex,
+    doc: &Doc<ProfileProgram>,
+    run: &pncad::document::Evaluation<f64>,
+    display: &DisplayView,
+) -> SiteMark {
+    use pncad::document::{NodeStanding, SiteName, SiteOn};
+    use pncad::prelude::EntityKind;
+    let mut mark = SiteMark::default();
+    for failed in doc.ids() {
+        let own = matches!(
+            run.usable(failed)
+                .map_err(|standing| crate::tree::standing_as_drawn(standing, run)),
+            Err(NodeStanding::Failed { node }) if node == failed
+        );
+        let Some(error) = run.node_error(failed).filter(|_| own) else {
+            continue;
+        };
+        for (at_entry, entry) in error.kind.site().iter().enumerate() {
+            let (SiteOn::Operand(at), SiteName::Named(name)) = (&entry.on, &entry.cited) else {
+                continue;
+            };
+            if name.kind == EntityKind::Body {
+                mark.unlit.insert((failed, at_entry), Unlit::WholeBody);
+                continue;
+            }
+            let output = run.read_port(at.read);
+            let carrying: Vec<(RecipeNodeId, u32)> = index
+                .parts()
+                .iter()
+                .map(|part| (part.node(), part.body()))
+                .filter(|&(node, body)| {
+                    output.is_some()
+                        && run
+                            .body_read_of(node, body)
+                            .and_then(|(var, _)| run.read_port(var))
+                            == output
+                })
+                .collect();
+            let shown: Vec<(RecipeNodeId, u32)> = carrying
+                .iter()
+                .copied()
+                .filter(|&(node, body)| !display.hides(node, body))
+                .collect();
+            let mut any = false;
+            for (node, body) in shown.iter().copied() {
+                let lit = match name.kind {
+                    EntityKind::Face => {
+                        let ids = index.ids_of_target(&FaceSelection {
+                            name: name.clone(),
+                            node,
+                            body,
+                        });
+                        let lit = !ids.is_empty();
+                        mark.faces.extend(ids);
+                        lit
+                    }
+                    EntityKind::Edge => {
+                        let ids = index.edges_of_target(&EdgeSelection {
+                            name: name.clone(),
+                            node,
+                            body,
+                        });
+                        let lit = !ids.is_empty();
+                        mark.edges.extend(ids);
+                        lit
+                    }
+                    EntityKind::Vertex => {
+                        let vertex = VertexSelection {
+                            name: name.clone(),
+                            node,
+                            body,
+                        };
+                        let lit = !index.vertex_legs_for(&vertex, display).is_empty();
+                        if lit && !mark.vertices.contains(&vertex) {
+                            mark.vertices.push(vertex);
+                        }
+                        lit
+                    }
+                    EntityKind::Body => false,
+                };
+                if lit {
+                    mark.lit
+                        .entry((node, body, name.clone()))
+                        .or_default()
+                        .insert(failed);
+                    any = true;
+                }
+            }
+            if !any {
+                let why = if carrying.is_empty() {
+                    Unlit::NotDrawn
+                } else if shown.is_empty() {
+                    Unlit::Hidden
+                } else {
+                    Unlit::NotOnTheBody
+                };
+                mark.unlit.insert((failed, at_entry), why);
+            }
+        }
+    }
+    mark
+}
+
+/// **Why each named site entry lights nothing, said in its failed
+/// row**: each `RowStatus::Failed` row's site entry that `mark` holds as
+/// unlit ([`SiteMark::unlit`]) takes its [`Unlit::words`]. The tree
+/// builds rows off the run alone and leaves these `None`; the features
+/// pane fills them from the frame's mark before it draws.
+pub fn say_unlit(rows: &mut [crate::tree::TreeRow], mark: &SiteMark) {
+    for row in rows {
+        if let crate::tree::RowStatus::Failed { site, .. } = &mut row.status {
+            for (entry, said) in site.iter_mut().enumerate() {
+                said.unlit = mark.unlit.get(&(row.id, entry)).map(|why| why.words());
+            }
+        }
+    }
+}
+
+/// **What hovering a lit site entity says**: where the failure that names
+/// it stands, the node as `doc` says it, and its error's words.
+/// `None` for no hover, and for a hover on anything [`SiteMark::lit`]
+/// does not hold.
+pub fn site_said(
+    mark: &SiteMark,
+    run: &pncad::document::Evaluation<f64>,
+    doc: &Doc<ProfileProgram>,
+    hover: Option<&Hovered>,
+) -> Option<String> {
+    let hover = hover?;
+    let key = (hover.node(), hover.body()?, hover.name()?.clone());
+    let said: Vec<String> = mark
+        .lit
+        .get(&key)?
+        .iter()
+        .filter_map(|&failed| {
+            let error = run.node_error(failed)?;
+            Some(format!(
+                "where {} failed: {}",
+                crate::tree::spelled(&doc.spoken(failed)),
+                error.spoken(doc, run)
+            ))
+        })
+        .collect();
+    (!said.is_empty()).then(|| said.join("; "))
 }
 
 /// Which drawn patches the viewport should mark, and how.
@@ -447,6 +677,10 @@ pub struct EdgeOverlay {
     /// Whether the hovered edge belongs to a free-moved instance. See
     /// [`EdgeOverlay::selected_probed`].
     pub hovered_probed: bool,
+    /// **A failure's site's edges and vertices** ([`site`]), two
+    /// positions per segment: the site's own lane, under every mark of
+    /// a pick.
+    pub site: Vec<[f32; 3]>,
     /// **The edges a tool HOLDS** ([`Held::edges`]), two positions per
     /// segment: the held mark. Not narrowed against the selected or
     /// hovered edge — [`Held`] states which wins.
@@ -513,6 +747,9 @@ vocabulary! {
     ///   preview: it is what the preview's kept pieces were cut from.
     /// - A preview is over the committed profiles: it is what the person
     ///   is composing now, possibly on top of one.
+    /// - A failure's site is over the preview and under the marks of a
+    ///   pick: it stands for as long as the failure does, and a pick on
+    ///   a site edge must still read as picked.
     /// - The marks are last, in [`Held`]'s precedence: a mark is the
     ///   answer to "which one is that", and it is worthless where
     ///   something else covers it.
@@ -524,6 +761,8 @@ vocabulary! {
         Construction,
         /// [`EdgeOverlay::preview`].
         Preview,
+        /// [`EdgeOverlay::site`].
+        Site,
         /// [`EdgeOverlay::held`].
         Held,
         /// [`EdgeOverlay::hovered`].
@@ -559,6 +798,7 @@ impl EdgeOverlay {
             EdgeLane::Profile => &self.profiles,
             EdgeLane::Construction => &self.construction,
             EdgeLane::Preview => &self.preview,
+            EdgeLane::Site => &self.site,
             EdgeLane::Held => &self.held,
             EdgeLane::Hovered => &self.hovered,
             EdgeLane::Selected => &self.selected,
@@ -573,7 +813,12 @@ impl EdgeOverlay {
             EdgeLane::Held => self.held_probed,
             EdgeLane::Hovered => self.hovered_probed,
             EdgeLane::Selected => self.selected_probed,
-            EdgeLane::Profile | EdgeLane::Construction | EdgeLane::Preview => false,
+            // A site's legs span every stand-in a failure is lit on, of
+            // no one instance, so they composite over the unprobed body
+            // base; the probe tint is the face's to carry.
+            EdgeLane::Profile | EdgeLane::Construction | EdgeLane::Preview | EdgeLane::Site => {
+                false
+            }
         }
     }
 }
@@ -676,6 +921,7 @@ pub fn edge_overlay(
         // whoever is composing it. Committed profiles are not derived
         // from a pick either — they are simply what the document holds
         // — so the same line covers them.
+        site: Vec::new(),
         held: Vec::new(),
         held_refused: None,
         held_probed: false,

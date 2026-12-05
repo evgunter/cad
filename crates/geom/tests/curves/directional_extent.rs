@@ -27,7 +27,7 @@ use geom_core::{Bounds, Dual64, Interval, Point3, Real, Vec3};
 fn circle(center: Point3<f64>, axis: Vec3<f64>, radius: f64, u_ref: Vec3<f64>) -> Curve3<f64> {
     Curve3::Circle(geom::Circle::new(
         geom::Frame::new(center, axis, u_ref),
-        radius,
+        geom_core::Size::fixture(radius),
     ))
 }
 
@@ -40,8 +40,8 @@ fn ellipse(
 ) -> Curve3<f64> {
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(center, axis, u_ref),
-        semi_u,
-        semi_v,
+        geom_core::Size::fixture(semi_u),
+        geom_core::Size::fixture(semi_v),
     ))
 }
 
@@ -247,7 +247,7 @@ fn the_interval_door_contains_every_realization_of_a_wide_bracket() {
             let ci: Curve3<Interval> = Curve3::circle(
                 Point3::new(iv(0.3), iv(-0.2), iv(0.1)),
                 Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
-                wide(1.5),
+                geom_core::Size::fixture(wide(1.5)),
                 Vec3::new(iv(1.0), wide(0.0), iv(0.0)),
             );
             let origin = Point3::new(iv(0.0), iv(0.0), iv(0.0));
@@ -293,7 +293,7 @@ fn the_dual_reads_the_value_channel_and_poison_stays_loud() {
     let cd: Curve3<Dual64> = Curve3::circle(
         Point3::new(k(0.4), Dual64::variable(-1.1), k(2.3)),
         Vec3::new(k(axis.x), k(axis.y), k(axis.z)),
-        Dual64::variable(1.7),
+        geom_core::Size::fixture(Dual64::variable(1.7)),
         Vec3::new(k(u.x), k(u.y), k(u.z)),
     );
     let n = Vec3::new(0.3, -0.8, 0.5);

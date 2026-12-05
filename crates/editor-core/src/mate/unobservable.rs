@@ -24,7 +24,7 @@ use geom_core::predicate::Band;
 
 use super::MateRef;
 use super::PoseSymmetry;
-use super::coset::{Arm, directions_parallel, on_the_line, slides_along, turn_line};
+use super::coset::{Arm, directions_parallel, slides_along, spun_in_place, turn_line};
 use crate::eval::{Evaluation, NodeResult};
 use crate::node::RecipeNodeId;
 use crate::pose::{PoseDef, PoseValue};
@@ -98,27 +98,6 @@ pub fn unobservable(doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> Vec<Uno
     out
 }
 
-/// The lever a verdict about a pose is decided over: the farthest a
-/// point it names sits from the origin, at least the band's own zero.
-fn arm_over(points: &[Point3<f64>], band: Band) -> Option<Arm> {
-    let datum = points
-        .iter()
-        .map(|p| (*p - Point3::origin()).norm())
-        .fold(0.0_f64, f64::max);
-    Arm::of(0.0, datum.max(1.0)).ok()?.decides_over(band).ok()
-}
-
-/// A pose's point, for its lever.
-fn point_of(pose: &PoseValue<f64>) -> Point3<f64> {
-    match *pose {
-        PoseValue::Point { position } => position,
-        PoseValue::Direction { .. } => Point3::origin(),
-        PoseValue::Axis(line) => line.foot(),
-        PoseValue::Plane { normal, offset } => PoseValue::plane_foot(normal, offset),
-        PoseValue::Frame(f) => f.origin(),
-    }
-}
-
 /// Whether a slide or a spin definition carries its pose onto itself.
 fn pose_move(doc: &ProfileDoc, ev: &Evaluation<f64>, def: &PoseDef, band: Band, tol: Tol) -> bool {
     let read = |r: &crate::pose::RoleRead<VarId>| crate::eval::read_pose_in(doc, ev, *r, tol).ok();
@@ -130,13 +109,10 @@ fn pose_move(doc: &ProfileDoc, ev: &Evaluation<f64>, def: &PoseDef, band: Band, 
             let Some(dir) = along.heading() else {
                 return false;
             };
-            // A plane slid moves its offset by `by · (along · normal)`
-            // alone, so no point of it is levered over.
-            let points = match pose {
-                PoseValue::Plane { .. } => vec![],
-                _ => vec![point_of(&pose)],
-            };
-            let Some(arm) = arm_over(&points, band) else {
+            // A slide moves every point by `by` times the sine of its
+            // tilt out of the pose's symmetry, wherever the point stands:
+            // its lever is the range of `by`, the box's diameter.
+            let Ok(arm) = Arm::over_the_session_box(1.0) else {
                 return false;
             };
             slides_along(pose.symmetry(), dir, band, arm).unwrap_or(false)
@@ -146,12 +122,14 @@ fn pose_move(doc: &ProfileDoc, ev: &Evaluation<f64>, def: &PoseDef, band: Band, 
                 return false;
             };
             let (foot, dir) = (about.foot(), about.dir());
-            let Some(arm) = arm_over(&[point_of(&pose), foot], band) else {
+            // Any point a reader reads of the pose is within the box's
+            // diameter of the line, and a half-turn doubles a tilt.
+            let Ok(arm) = Arm::over_the_session_box(2.0) else {
                 return false;
             };
             match turn_line(pose.symmetry(), dir, band, arm) {
                 Ok(Some(None)) => true,
-                Ok(Some(Some(q))) => on_the_line(q, foot, dir, band).unwrap_or(false),
+                Ok(Some(Some(q))) => spun_in_place(q, foot, dir, band).unwrap_or(false),
                 Ok(None) | Err(_) => false,
             }
         }
@@ -204,8 +182,10 @@ fn spin_moves_nothing(
         };
         reach = Some(reach.map_or(r, |h: f64| h.max(r)));
     }
-    let Some(arm) = reach.and_then(|reach| Arm::of(reach, (point - Point3::origin()).norm()).ok())
-    else {
+    // A half-turn doubles a tilt, so the turn is levered twice over, at
+    // the line's point's distance read from above.
+    let from = (point - Point3::origin()).norm().next_up();
+    let Some(arm) = reach.and_then(|reach| Arm::of(2.0 * reach, 2.0 * from).ok()) else {
         return false;
     };
     // Each body's turn is read in its own frame: the line, stated in
@@ -239,7 +219,7 @@ fn round_about(
         };
         let axis = UnitVec3::new(at.axis, topo::query::POSE_UNIT_NORM, band);
         let along = |a: UnitVec3<f64>| directions_parallel(a, dir, band, arm).unwrap_or(false);
-        let on = |p: Point3<f64>| on_the_line(p, point, dir, band).unwrap_or(false);
+        let on = |p: Point3<f64>| spun_in_place(p, point, dir, band).unwrap_or(false);
         match kind {
             K::Plane => axis.is_ok_and(along),
             K::Sphere => on(at.origin),

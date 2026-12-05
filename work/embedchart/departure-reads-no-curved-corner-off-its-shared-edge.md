@@ -1,11 +1,13 @@
 ---
 id: departure-reads-no-curved-corner-off-its-shared-edge
 kind: issue
-title: The injectivity check still reads no corner of two different conics (now measured on a sphere where a meridian meets an off-axis circle) and no spiric wall continued onto its next arc; the tee, the two drums, the torus belly and the two-arc lune now hold
-status: open
+title: A pair sharing a vertex alone where one face's corner is two curves refuses: vertex_corner reads no quadrant with both edges curved, nor a straight angle one_conic cannot confirm (a rim across, the crossing rods, the tee at Interval)
+status: closed
+closed: 2026-12-04
 opened: 2026-10-29
 priority: P0
-cost: M
+cost: H
+pr: 8138
 ---
 
 ## Finding
@@ -973,6 +975,23 @@ Measured on `embed/iso-end-measure2` (`origin/embed/gate-measure` @ `ebb2e6f8e` 
 - `sweep::all ring_carry_through_by_piece::a_lens_ring_beside_a_hole_rim_builds_in_either_order`
 - `sweep::all ring_carry_through_by_piece::a_three_arc_ring_is_metered_arc_by_arc_in_every_subtraction_order`
 
+## A plane face's corner of two curves on the shared cell (EMBEDCORNER, lane `embedcorner/curve-corner`, 2026-12-02)
+
+PR 8028 (`a-corner-of-two-curves-is-read-as-no-run`) reads this row's
+second bullet where it lies on a chart with no periodic axis (a plane
+face) and one of the two curves is on the shared cell: the curve and
+its next edge as one run through the vertex, the next edge read by its
+own runs over the columns (`curve_onward`), any other run of it held
+apart from `R`. The four-arc barrel's caps and the compound corner of
+two arcs now hold at `f64`. Still unread, typed `Structural` at the
+vertex as before: the same corner on a cylinder's, cone's, sphere's or
+torus's chart (pinned by
+`injective::presentation_rows::a_curved_next_edge_on_a_periodic_chart_is_read_alone_and_never_as_a_run`);
+a corner of two curves at a vertex the pair shares alone (this row's
+first bullet; `reading` gives an alone corner only `Reading::Conic`);
+and a corner whose two edges are a graph over neither chart axis (no
+leaving reading for a curved next edge, as `leaving` is for a line).
+
 ## 2026-11-23 — a cone's section arc meets these two corners (`embed/cone-image`)
 
 Once a cone's chart reads a section ellipse's focal image, seven of the
@@ -1006,5 +1025,126 @@ are this row's second bullet alone. Cheapest reproducers:
 
 ## 2026-11-24 — a pencil's cut cap (`embed/cone-image`)
 
-A cylinder with a coaxial frustum on its top, one revolved profile, split by a tilted plane across the seam circle between the two walls: the cut cap is bounded by an arc of the cylinder's section ellipse and an arc of the cone's, meeting at two vertices on the seam circle. Eight such bodies (four tilts, both sides) are honest and refuse `Uncertified { Departure }` at `f64`, and at `Interval` where they build, on a pair that holds the cap: its corner of two different conics has no reading. Pinned refusing, as the negative of the one-conic reading, by `self_intersection_proves_injectivity::a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner`; the pin moves when this row's corner is read.
+A cylinder with a coaxial frustum on its top, one revolved profile, split by a tilted plane across the seam circle between the two walls: the cut cap is bounded by an arc of the cylinder's section ellipse and an arc of the cone's, meeting at two vertices on the seam circle. Eight such bodies (four tilts, both sides) are honest and refuse `Uncertified { Departure }` at `f64`, and at `Interval` where they build, on a pair that holds the cap: its corner of two different conics has no reading. Pinned refusing, as the negative of the one-conic reading, by `self_intersection_proves_injectivity::a_cap_joining_arcs_of_two_ellipses_holds_above_its_cuts_and_refuses_below`; the pin moves when this row's corner is read.
 
+
+## Traced on curve-corner's head, and split (EMBEDCHART, 2026-12-02)
+
+Re-measured on main (`embedchart/remeasure-main-b`), on stuck-typing's head (`embedchart/remeasure-stuck-b`), and traced on EMBEDCORNER's `embedcorner/curve-corner` head `8fd9ded998` (PR 8028; `embedchart/trace-curved-corner` `80b1c67f5b`, `measure/embedchart-trace-curved-corner.md`). Curve-corner turns none of this row's witnesses; it moves eleven plane partners from the plane's unread corner to the cylinder's `Local` at `present_chart_in`'s reflex arm (which `embedchart/clip-end-cover` takes). The unread corners left, by shape, are cut into their own rows: the cylinder node's three corner kinds (`a-cylinder-node-reads-no-corner-of-its-two-ellipses`), the sphere's seam against an off-axis circle (`a-spheres-seam-circle-meeting-an-off-axis-circle-has-no-chart-that-reads-both`), and the torus's walls (`a-torus-wall-meeting-another-wall-or-a-parallel-reads-no-corner`).
+
+**What this row carries now** is the shapes that extend curve-corner's own reading, so it is parked on PR 8028:
+- **both edges shared** (~300 face-sides off the node): `corner_of` takes exactly one wall on the shared cell (`(true, true)` falls to `_ => None`), so a corner whose two edges are both shared is unread on any chart, plane included — the pencil's cut caps (cylinder seam × cap; one ellipse in two arcs that `one_conic`, comparing tilted frames as one value, fails to confirm in 18 of 21 asks), `a_vertex_on_a_grazing_plane::the_boolean…`, `sheets_part…::rims_crossing…`, `a_ruling_across_an_ellipse…`. Probed: `corner_of` reading the corner and its run read with no `past` turns `a_ruling_across…` (17 `Embedded`); where both faces then run over the same arcs they end unparted, since `graph_of` refuses two running faces (`(Some(_), Some(_)) => return None`).
+- **a periodic chart, one edge shared** (curve-corner's run with the whole turn carried, probed: necessary, not sufficient) and **two different ellipses at 15–177° on a cylinder, one shared** (`two_slanted_bottoms…`, `a_slanted_stub…`, ~60).
+- **the vertex alone, two curves** (plane or cylinder; ~50 face-sides: `seams_lying…`, `a_rim_across…`, the `crossing_rods` spins, the tee at `Interval`): `vertex_corner`'s quadrant with both edges curves; a straight angle `one_conic` cannot confirm needs conic-vertex's graph separator without `one_conic`. Re-measured after `embedchart/unparted-vertex` lands, which works the vertex-alone separators.
+- **a plane's four walls at one vertex** (22).
+
+## Seam note: the two drum rows no longer shell (STRUT U2, PR 7941, 2026-12-01)
+
+Tier 3 now checks maximal faces (check 12), and the collinear-cap drum's cap is one plane in three faces, so the drum is construction state and `shell` cannot take it.
+- `shell7_seam_corner::a_collinear_cap_vertex_drum_shells_to_its_closed_form` is now `a_collinear_cap_vertex_drum_cavity_is_at_its_closed_form`: it keeps the direct door's half and has no `shell` half.
+- `shell9_r1_probes::r1_drum_reverted_cavity_alone` loses its `shell` step.
+
+Neither drum is a shell-path departure witness any longer. The other rows counted here are untouched.
+
+Seam note (STRUT U2, PR 7941, 2026-12-02): check 12 now refuses hand-split curved faces at rest, so rows cited above that shelled a hand-split operand are retired or read at construction state:
+- `shell7_seam_corner::a_two_arc_sphere_shells_to_its_closed_form` is now `a_two_arc_sphere_cavity_is_at_its_closed_form`, the direct door alone;
+- `shell9_r2_probes::r2_e2e_two_arc_sphere_hollows_and_tessellates` is retired;
+- `torax_axial::torax_a_two_arc_lune_re_authors_its_equator_seam_and_hollows` is retired;
+- editor-core's `names::emit_shell::tests` are retired.
+
+The two-arc lune's hollow rows in `self_intersection_proves_injectivity` now read a hollow assembled at construction state (`common::latitude_seam::split_hollow`). The dispositions are in `work/strut/check-12-on-curved-pairs-refuses-hand-split-curved-fixtures-and-a-torus-lens.md`.
+
+## Re-measured on main after 8044, 8049, 8050, 8052 and 8053, and split again (EMBEDCHART, 2026-12-03)
+
+Lane `embedchart-remeasure-main-D` on main `5e8870016` (branch `embedchart/remeasure-main-D` `8df5531b6`, `measure/remeasure-main-D.md`; dev profile at opt-level 1; 17 sweep and 2 topo witnesses, every ask logged at the at-rest door and never acted on). Per shape of the section above:
+
+- **Both edges shared — SAME; a plane's four walls at one vertex — SAME, and always that corner's partner.** Both move to `a-corner-whose-two-edges-are-both-on-the-shared-cell-is-read-on-no-chart`. The node piece (`node_probe_rows::a_piece…`) now exits at the lens's typed `Uncertified { Vertex(1v1), SecondOrder }`.
+- **A periodic chart, one edge shared — PARTIAL, closed here.** `two_slanted_bottoms…` holds (31 `Embedded`). `a_slanted_stub…` (4 asks, was 16) now refuses at the depth floor across arc 15v1 with no vertex in reach, both faces `Local` (cylinder: `present_chart_in`'s curved-walls arm, `beside_line` empty; plane: `present_curved`, no graph in either column), which is the shape of EMBEDCORNER's `a-cell-a-shared-curve-passes-beyond-its-corner-meets-no-run-in-its-columns` (unconfirmed at `graph_read`). `verbs_germarms2_interval`'s two asks are one unparted floor and one distance budget, untraced. No ask in any witness refuses at a one-shared corner on a cylinder; the remaining one-shared corners are cones' focal section arcs (EMBEDCONE).
+- **The vertex alone, two curves — SAME (6 of 7), and this row's subject now.**
+  - `a_rim_across…`: 6 of 11 refusals, the plane's corner of a circle and a line at 90° (two both-stuck at depth 4, four at the floor).
+  - The three `crossing_rods` tests: 18 refusals, the plane's corner of a line and a circle at 78°, or the cylinder's two ellipse arcs at a straight angle with `one_conic` false against a plane presented as a point (four more are the distance budget).
+  - The tee at `Interval`: 1 at the floor, the cylinder's straight-angle corner against the plane presented as a point.
+  - The two cone-apex tests: 27 both-stuck at depth 0; the plane side is this shape, the cone side is `a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant`.
+  - MOVED: `seams_lying…`'s 16 plane-corner asks are gone (the plane is now presented as a point; those asks are unparted at the floor against the cylinder's `Through`, which is `a-vertex-alone-pair-both-read-on-through-the-vertex-refuses`'s second bullet).
+  - PR 8044 turned none of this shape's corners: where the partner is presented the exit is now the depth floor; where it is a past curve, the both-stuck return at depth 4–7.
+
+The fix this row needs: `vertex_corner`'s quadrant with both edges curves, and a straight angle that `one_conic` cannot confirm read by conic-vertex's graph separator without `one_conic`.
+
+## Traced and read: the vertex alone, two curves (EMBEDCHART, lane `embedchart/vertex-curves`, 2026-12-03)
+
+Traced on main `2e381f385` (injective.rs as at `5e8870016`) under the
+remeasure-main-D harness with corner and separator prints
+(`embedchart/vertex-curves-measure`). Three defects, one per witness
+family, none of them the angle this row's title names:
+
+- **The plane's "circle and line" corner is a half-disc.** In
+  `a_rim_across…` and the crossing rods the plane's two walls at the
+  vertex are an arc and its chord, meeting at both ends.
+  `vertex_corner_in` refused any pair whose common ends were not
+  exactly one, though `curves_corner` already read a lens: the corner
+  reached `vertex_corner` as a line and a curve and was dropped there,
+  not as two curves.
+- **The quadrant's lean parted nothing from a wall at second order.**
+  With the half-disc read, the crossing rods' cap (`x = x0`) against
+  `A`'s wall went unparted at every depth. The graph separator holds
+  the ellipse's tangent `t`. Along `t`, the cap's sector projects to
+  −98°…−16° and the wall's heading to 0°, so a separator through `t`
+  parts them by about 8° each side. The quadrant's `B` axis, leaned a
+  quarter of `A` off the rim's tangent, projected to +4°, past the
+  wall's heading, so no separator through `t` parts the quadrant as
+  presented. With a sixteenth the pair holds. The same lean was what
+  left `a_rim_across…`'s `Curve(past) × Point` asks unparted, so those
+  were not `a-vertex-alone-pair-both-read-on-through-the-vertex-refuses`'
+  second bullet.
+- **The cylinder's straight angle had only `Reading::Conic`.** Its two
+  arcs are one ellipse geometrically, but `one_conic` is never true at
+  `Interval` and fails on an edge copy at `f64`, and no other reading
+  took an alone corner. The one run through the vertex
+  (`curve_onward`) reads it with no angle and no `one_conic`. It was
+  barred from periodic charts, and its `on_vertex` compared the other
+  arc's stored row, a whole turn off on the crossing rods, with the
+  read arc's lift.
+
+**What landed** (`crates/topo/src/injective.rs`):
+- `vertex_corner_in` admits a half-disc. Its other end is refused by
+  the quadrant's reach and by the arc's leaving read alike.
+- `present_quadrant` takes the narrowest of `LEANS` (1/16, then 1/4)
+  that its cell reads, for both `present_vertex_corner` and
+  `present_curves_corner`.
+- `alone_run`: an alone corner of two conic arcs at an angle
+  `curves_lean` does not decide is `Reading::Curve`, read as one run on
+  any chart. `graph_read` always runs it on there. `present_curved`
+  refuses an alone zero that is neither a conic nor a run.
+  `curve_onward` moves the other arc's row by whole turns to the
+  vertex's lift. `stuck` types an alone run stuck, as an alone conic
+  is. `past_read`'s argument gains the case: a conic over less than a
+  turn meets the vertex once.
+
+**Census** (dev opt-level 1, every ask at the at-rest door; re-taken
+at the fix pass on main `eb01dbd02` against the head merged with it):
+48 asks moved, all `Refused → Embedded`, none from `Crosses`.
+`a_rim_across…` 73/11 → 84/0. The crossing rods 29/4 → 33/0, 29/4 →
+33/0 and 87/12 → 99/0. The tee at `Interval` 24/1 → 25/0 (both
+scalars). The two cone-apex tests 102/62 → 116/48 and 5/5 → 7/3:
+their plane side is read, the rest is the cone side and both-shared
+corners. The other ten witnesses are SAME. (Taken first on main
+`2e381f385`: 46 asks moved, the every-spin crossing rods 85/14 →
+95/4.)
+
+What this row still carries is the shapes the 2026-12-03 split moved
+out of it. The vertex-alone shape has no refusing witness left.
+
+## Closed (EMBEDCHART, 2026-12-04)
+
+PR 8138 merged at `fc60aa717` after its fix pass. The vertex-alone,
+two-curve shape has no refusing witness left on its 17 witnesses (48 asks
+`Refused → Embedded`, none from `Crosses`). Every other shape this row
+carried was moved out on 2026-12-03 and has its own row: both-shared
+corners (closed by PR 8129), the cone side of the apex tests
+(`a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant`), the
+cone's focal section arcs (EMBEDCONE), the periodic past-corner run
+(EMBEDCORNER's `a-cell-a-shared-curve-passes-beyond-its-corner-meets-no-run-in-its-columns`),
+and the through-the-vertex floor
+(`a-vertex-alone-pair-both-read-on-through-the-vertex-refuses`).
+`alone_run` is scoped to plane and cylinder charts; a sphere, cone or torus
+alone run is read by nothing yet, and has no witness.

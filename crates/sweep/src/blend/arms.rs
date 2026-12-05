@@ -117,8 +117,6 @@ use super::battery::{Convexity, ball_side, sided, signed};
 /// façade carries it, delete this paragraph and the row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArmSize {
-    /// The rolling ball's radius: the request's size, as given.
-    Ball,
     /// The circular spine's radius: the torus's major radius.
     Spine,
     /// A trim circle's radius.
@@ -132,7 +130,6 @@ impl ArmSize {
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
-            Self::Ball => "the ball's radius",
             Self::Spine => "the spine circle's radius",
             Self::Trim => "a trim circle's radius",
             Self::CornerRing => "the corner torus's major radius",
@@ -141,36 +138,13 @@ impl ArmSize {
 }
 
 /// **A size of a band that is not one**: which, and the mint's refusal
-/// of it, the value told in its role (the ball's as given, the rest as
-/// computed).
+/// of it, the value told as computed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ArmRefusal {
     /// The size.
     pub size: ArmSize,
     /// Why it is not one.
     pub refusal: SizeRefusal,
-}
-
-/// **Why an arm returned no record**: the request's radius is no size,
-/// or a frame it decided is not decided ([`frame_about`]).
-#[derive(Clone, Debug, PartialEq)]
-pub enum ArmMiss {
-    /// The ball's radius ([`ArmSize::Ball`]).
-    Size(ArmRefusal),
-    /// A band's frame.
-    Frame(OrthonormalizeError),
-}
-
-impl From<ArmRefusal> for ArmMiss {
-    fn from(refusal: ArmRefusal) -> Self {
-        Self::Size(refusal)
-    }
-}
-
-impl From<OrthonormalizeError> for ArmMiss {
-    fn from(e: OrthonormalizeError) -> Self {
-        Self::Frame(e)
-    }
 }
 
 /// `x`, a size the arm computed, through the one mint.
@@ -182,14 +156,6 @@ pub(crate) fn sized<T: Real>(x: T, size: ArmSize) -> Result<Size<T>, ArmRefusal>
 /// corner's vertex ([`super::BlendError::ComputedSize`]).
 pub(crate) fn refused_at(at: topo::EntityId) -> impl Fn(ArmRefusal) -> super::BlendError {
     move |ArmRefusal { size, refusal }| super::BlendError::ComputedSize { at, size, refusal }
-}
-
-/// The request's radius, minted by the arm at its given role.
-fn ball<T: Real>(radius: T) -> Result<Size<T>, ArmRefusal> {
-    Size::given(radius).map_err(|refusal| ArmRefusal {
-        size: ArmSize::Ball,
-        refusal,
-    })
 }
 
 /// **One link's band as numbers**: what an arm returns. The battery
@@ -320,13 +286,84 @@ impl<T: Real> TrimShape<T> {
     fn mint(self) -> Result<Curve3<T>, ArmRefusal> {
         Ok(match self {
             Self::Line(line) => Curve3::Line(line),
-            Self::Circle { frame, radius } => Curve3::Circle(geom::Circle::new(
-                frame,
-                sized(radius, ArmSize::Trim)?.get(),
-            )),
+            Self::Circle { frame, radius } => {
+                Curve3::Circle(geom::Circle::new(frame, sized(radius, ArmSize::Trim)?))
+            }
         })
     }
 }
+
+/// **A corner ball's radius as its sphere holds it**: the ball's size
+/// decided positive on the run's band, at the corner `at`.
+///
+/// # Errors
+///
+/// [`super::BlendError::SurgeryInvariant`] where the band does not
+/// decide it positive: [`BALL_PAST_THE_BAND`].
+pub(crate) fn ball_radius<T: geom_core::Decide>(
+    radius: geom_core::Size<T>,
+    at: topo::EntityId,
+    band: geom_core::Band,
+) -> Result<geom::Radius<T>, super::BlendError> {
+    geom::Radius::of_size(radius, geom::RadiusMint::Convention.site(), band).map_err(|_| {
+        super::BlendError::SurgeryInvariant {
+            at,
+            detail: BALL_PAST_THE_BAND,
+        }
+    })
+}
+
+/// **The premise a frustum's mint stands on** ([`Unminted::HalfAngle`]).
+pub(crate) const FRUSTUM_OFF_ITS_EIGHTH_TURN: &str = "a chamfer frustum's half-angle, which equal \
+     setbacks on coaxial supports put an eighth turn off the axis, is no half-angle";
+
+/// **A mixed corner's torus's ring**: the tube `r`, the ball's radius,
+/// and the ring half, which is that radius again: `R = r + r`, then the
+/// ring decided on the run's band on the numbers it holds
+/// ([`geom::RingTorus::of_halves`], the tube under the convention's tube
+/// row). At `f64` the doubling is exact and the held half reads `r`
+/// again, the size predicate 1 decided past the band, so a refusal is
+/// that premise broken: [`RING_PAST_THE_BAND`].
+///
+/// # Errors
+///
+/// [`super::BlendError::SurgeryInvariant`] where a half is not decided
+/// positive; [`super::BlendError::ComputedSize`]
+/// ([`ArmSize::CornerRing`]) where `r + r` is no finite length.
+pub(crate) fn corner_ring<T: geom_core::Decide>(
+    tube: geom_core::Size<T>,
+    at: topo::EntityId,
+    band: geom_core::Band,
+) -> Result<geom::RingTorus<T>, super::BlendError> {
+    geom::RingTorus::of_halves(tube, tube, geom::RadiusMint::TorusTube.site(), band).map_err(
+        |not| match not {
+            geom::NotARingTorus::Unbounded(refusal) => super::BlendError::ComputedSize {
+                at,
+                size: ArmSize::CornerRing,
+                refusal,
+            },
+            geom::NotARingTorus::NotARing(_) => super::BlendError::SurgeryInvariant {
+                at,
+                detail: RING_PAST_THE_BAND,
+            },
+        },
+    )
+}
+
+/// **The premise a mixed corner's ring's mint stands on**: its tube and
+/// its ring half are both the request's size, which predicate 1 decided
+/// past the run's band before any arm was built ([`BALL_PAST_THE_BAND`]'s
+/// premise).
+pub(crate) const RING_PAST_THE_BAND: &str = "a corner torus's ring, whose tube and ring half are \
+     the request's size the size gate decided past the band, was not decided a ring where its \
+     surface is minted";
+
+/// **The premise every ball's mint stands on**: predicate 1 decides the
+/// request's size past the run's band before any arm is built, so the
+/// same size read on the same band where its surface comes to exist is
+/// positive. A mint that refuses contradicts that step.
+pub(crate) const BALL_PAST_THE_BAND: &str = "a ball's radius, which the request's size gate \
+     decided past the band, was not decided positive where its surface is minted";
 
 /// A pair in support order: the FIRST support's first when
 /// `first_is_a`, else the second's. The one home of that selection,
@@ -368,6 +405,18 @@ pub enum Unminted {
     /// A size the battery passed is no size: a trim circle's radius past
     /// the float range, or exactly zero.
     Size(ArmRefusal),
+    /// A band cylinder's radius, the ball's, is not decided positive on
+    /// the run's band ([`geom::Radius::of_size`]). Only a caller that
+    /// skipped predicate 1 hands the mint such a size: a kernel defect
+    /// ([`BALL_PAST_THE_BAND`]).
+    Ball(geom_core::Indeterminate),
+    /// A frustum's half-angle is none ([`geom::HalfAngle::new`]): its
+    /// generator runs along the axis or square to it. The chamfer's
+    /// feet stand at equal setbacks on a plane and a cylinder the
+    /// battery decided coaxial, a generator an eighth turn off the axis,
+    /// so only a record no battery passed reaches the mint with one: a
+    /// kernel defect ([`FRUSTUM_OFF_ITS_EIGHTH_TURN`]).
+    HalfAngle(geom::HalfAngleRefusal),
     /// A torus band handed no spine-regularity token, or one that does
     /// not certify the record's own spine, tube and band; or a band with
     /// no circular spine handed one. Only a caller that skipped or
@@ -386,33 +435,39 @@ impl<T: Real> ArmRecord<T> {
     /// # Errors
     ///
     /// [`Unminted::Size`] for a trim circle whose radius is no size;
+    /// [`Unminted::Ball`] for a cylinder's radius the band does not
+    /// decide positive;
+    /// [`Unminted::HalfAngle`] for a frustum whose half-angle is none;
     /// [`Unminted::Unregulated`] for a token missing, crossed or
     /// superfluous.
     pub fn mint(
         self,
         regular: Option<geom::SpineRegular<T>>,
         band: geom_core::Band,
-    ) -> Result<EdgeBlend<T>, Unminted> {
+    ) -> Result<EdgeBlend<T>, Unminted>
+    where
+        T: geom_core::Decide,
+    {
         let surface = match (self.band, regular) {
             (BandRecord::Torus { frame, spine, tube }, Some(token))
                 if token.certifies(spine, tube.get(), band) =>
             {
-                let ring = geom::RingTorus::of_regular_spine(token);
                 Surface::Torus {
                     frame,
-                    major_radius: ring.major_radius(),
-                    minor_radius: ring.minor_radius(),
+                    ring: geom::RingTorus::of_regular_spine(token),
                 }
             }
             (BandRecord::Torus { .. }, _) | (_, Some(_)) => return Err(Unminted::Unregulated),
             (BandRecord::Cylinder { frame, radius }, None) => Surface::Cylinder {
                 frame,
-                radius: radius.get(),
+                radius: geom::Radius::of_size(radius, geom::RadiusMint::Convention.site(), band)
+                    .map_err(|not| Unminted::Ball(not.escalation(band)))?,
             },
             (BandRecord::Strip { frame }, None) => Surface::Plane { frame },
-            (BandRecord::Frustum { frame, half_angle }, None) => {
-                Surface::Cone { frame, half_angle }
-            }
+            (BandRecord::Frustum { frame, half_angle }, None) => Surface::Cone {
+                frame,
+                half_angle: geom::HalfAngle::new(half_angle).map_err(Unminted::HalfAngle)?,
+            },
         };
         let trim = |t: TrimRecord<T>| t.curve.mint().map(|c| (c, t.setback));
         Ok(EdgeBlend {
@@ -799,18 +854,17 @@ pub(in crate::blend) fn perp_unit<T: Real>(x: Vec3<T>, a: UnitVec3<T>) -> Vec3<T
 ///
 /// # Errors
 ///
-/// [`ArmMiss::Size`] where the radius is not a size; [`frame_about`]'s,
-/// for the cylinder's seam: `n_a` along `tau`.
+/// [`frame_about`]'s, for the cylinder's seam: `n_a` along `tau`.
 pub fn plane_plane_blend<T: Decide>(
     p: Point3<T>,
     tau: UnitVec3<T>,
     n_a: Vec3<T>,
     n_b: Vec3<T>,
-    radius: T,
+    size: Size<T>,
     convexity: Convexity,
     band: Band,
-) -> Result<ArmRecord<T>, ArmMiss> {
-    let size = ball(radius)?;
+) -> Result<ArmRecord<T>, OrthonormalizeError> {
+    let radius = size.get();
     let signed = signed(convexity, radius);
     let d = n_a.dot(n_b);
     let one = T::one();
@@ -912,8 +966,7 @@ pub fn plane_plane_blend<T: Decide>(
 ///
 /// # Errors
 ///
-/// [`ArmMiss::Size`] where the radius is not a size; [`frame_about`]'s,
-/// for the torus's frame: `plane_u_ref` along `n`.
+/// [`frame_about`]'s, for the torus's frame: `plane_u_ref` along `n`.
 #[allow(clippy::too_many_arguments)]
 pub fn plane_sphere_blend<T: Decide>(
     origin: Point3<T>,
@@ -921,12 +974,12 @@ pub fn plane_sphere_blend<T: Decide>(
     plane_u_ref: Vec3<T>,
     sphere_c: Point3<T>,
     sphere_r: T,
-    radius: T,
+    size: Size<T>,
     sphere_convex: bool,
     convexity: Convexity,
     band: Band,
-) -> Result<ArmRecord<T>, ArmMiss> {
-    let size = ball(radius)?;
+) -> Result<ArmRecord<T>, OrthonormalizeError> {
+    let radius = size.get();
     let n = normal.get();
     let PlaneSphereFold {
         signed,
@@ -1129,7 +1182,8 @@ pub enum SupportTrace<T: Real> {
     Round {
         /// The trace circle's centre, in the sheet.
         center: Point3<T>,
-        /// Its radius (positive by convention).
+        /// Its radius: the support's witness's ([`geom::Radius`]), decided
+        /// positive where the support was minted.
         radius: T,
         /// The ball's side of the support (type docs).
         side: SurfaceSide,
@@ -1554,7 +1608,7 @@ impl<T: Real> Meridian<T> {
                 Some((
                     SupportTrace::Round {
                         center: level,
-                        radius,
+                        radius: radius.get(),
                         side,
                     },
                     (center - level).norm(),
@@ -1587,18 +1641,14 @@ impl<T: Real> Meridian<T> {
     /// spine that does not exist at all never reaches this arm: the
     /// caller refuses it from [`offset_room`] first, as it does
     /// [`plane_sphere_blend`]'s.
-    ///
-    /// # Errors
-    ///
-    /// [`ArmRefusal`] where the radius is not a size.
     pub fn blend(
         &self,
         a: SupportTrace<T>,
         b: SupportTrace<T>,
-        radius: T,
+        size: Size<T>,
         branch: Branch<T>,
-    ) -> Result<ArmRecord<T>, ArmRefusal> {
-        let size = ball(radius)?;
+    ) -> ArmRecord<T> {
+        let radius = size.get();
         let radial = self.radial();
         let center = sheet_center(self.rim, self.sheet_normal(), a, b, radius, branch);
         let level = |q: Point3<T>| self.axis().foot(q);
@@ -1626,7 +1676,7 @@ impl<T: Real> Meridian<T> {
         // turned about the axis where the centre has crossed it.
         let at = self.placed(level(center));
         let frame = RigidMotion::select_le_zero(T::zero() - s, at, at.half_turned());
-        Ok(ArmRecord {
+        ArmRecord {
             band: BandRecord::Torus {
                 frame: geom::Frame::of_motion(&frame),
                 spine,
@@ -1634,7 +1684,7 @@ impl<T: Real> Meridian<T> {
             },
             trim_a: trim(a),
             trim_b: trim(b),
-        })
+        }
     }
 }
 
@@ -1685,7 +1735,7 @@ impl<T: Real> Ruling<T> {
                             dir: self.tau,
                         }
                         .square_foot(on_axis),
-                        radius,
+                        radius: radius.get(),
                         side,
                     },
                     axis.cross(self.tau.get()).norm() * self.lever,
@@ -1705,20 +1755,20 @@ impl<T: Real> Ruling<T> {
     ///
     /// # Errors
     ///
-    /// [`ArmMiss::Size`] where the radius is not a size; [`frame_about`]'s,
-    /// for the cylinder's seam: the ball's foot on `a` along the ruling.
+    /// [`frame_about`]'s, for the cylinder's seam: the ball's foot on `a`
+    /// along the ruling.
     pub fn blend(
         &self,
         a: SupportTrace<T>,
         b: SupportTrace<T>,
-        radius: T,
+        size: Size<T>,
         branch: Branch<T>,
         band: Band,
-    ) -> Result<ArmRecord<T>, ArmMiss>
+    ) -> Result<ArmRecord<T>, OrthonormalizeError>
     where
         T: Decide,
     {
-        let size = ball(radius)?;
+        let radius = size.get();
         let center = sheet_center(self.rim, self.tau.get(), a, b, radius, branch);
         let trim = |q: Point3<T>| TrimRecord {
             curve: TrimShape::Line(geom::Line {
@@ -1799,7 +1849,7 @@ pub fn corner_chart<T: Decide>(
     decided(f_x - k * f_x.dot(k), geom_core::OrthoAxis::V)?;
     // Both lengths are decided; the frame is the pole kept and the seam
     // squared to it, the same arithmetic the decided door mints by.
-    Ok(geom::Frame::of_motion(&RigidMotion::squared_about(
+    Ok(geom::Frame::of_motion(&RigidMotion::squared_about_stated(
         center, pole, f_x,
     )))
 }
@@ -1835,15 +1885,15 @@ pub fn corner_chart<T: Decide>(
 ///
 /// # Errors
 ///
-/// [`ArmMiss::Size`] where the radius is not a size; [`corner_chart`]'s.
+/// [`corner_chart`]'s.
 pub fn corner_ball<T: Decide>(
     verts: [Point3<T>; 3],
     normals: [Vec3<T>; 3],
-    radius: T,
+    size: Size<T>,
     convexity: Convexity,
     band: Band,
-) -> Result<CornerBall<T>, ArmMiss> {
-    let size = ball(radius)?;
+) -> Result<CornerBall<T>, OrthonormalizeError> {
+    let radius = size.get();
     let [n1, n2, n3] = normals;
     // The rest DEPTH: the NEGATIVE of the one fold, `battery::signed`,
     // which every consumer spells as a FOOT displacement

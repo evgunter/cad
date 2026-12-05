@@ -13,7 +13,7 @@ use std::sync::Arc;
 use geom::Surface;
 use geom_core::{Decide, RigidMotion, Tol};
 
-use super::{Results, read_named_body, select_one};
+use super::{Results, read_body, select_one};
 use crate::eval::{Frame, NodeErrorKind};
 use crate::expr::VarEnv;
 use crate::names;
@@ -105,8 +105,14 @@ impl<T: crate::mate::SolveScalar> DrawnFrame<T> {
             Self::Charted(chart) => chart.carries(reach, super::band(tol)?, tol)?,
             Self::Posed(map, charts) if !charts.is_empty() => {
                 let b = super::band(tol)?;
+                let at = map.origin();
                 for chart in charts.iter() {
-                    chart.carries(reach.clone(), map.origin(), b, tol)?;
+                    let about = |o| {
+                        reach
+                            .clone()
+                            .map(|r| crate::mate::value::reach_past(r, at, o))
+                    };
+                    chart.carries(about, b, tol)?;
                 }
             }
             Self::Posed(..) => {}
@@ -193,7 +199,7 @@ pub(crate) fn drawn_in<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             let projected = super::project_selection(doc, slot, var, results, env)?;
             let results = projected.as_ref().unwrap_or(results);
             let (node, ent) = select_one(doc, results, slot, var, env)?;
-            let framed = read_named_body(results, node, ent.body)?;
+            let framed = read_body(results, node)?;
             let Some(face) = names::EntityKey::face(ent.key) else {
                 unreachable!("the traced seat admits a face alone")
             };

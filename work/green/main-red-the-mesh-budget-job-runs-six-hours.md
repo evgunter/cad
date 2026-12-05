@@ -2,11 +2,13 @@
 id: main-red-the-mesh-budget-job-runs-six-hours
 kind: issue
 title: The PR gate's mesh budget job runs mesh's whole tests/all.rs under cargo test, now 5.7 hours: every PR whose diff selects mesh waits on it
-status: open
+status: closed
 opened: 2026-11-29
 priority: P0
 cost: M
 refs: [pr-ci-latency-median-is-32-minutes]
+closed: 2026-12-03
+pr: 8080
 ---
 
 
@@ -74,3 +76,21 @@ Find what made these tests (or the `budget` feature's instrumentation in them) a
 - Run it under nextest's `ci` profile filter, so the rows above go to
   the slow set the `test` job already runs, and the budget job keeps
   only what it meters.
+
+## Evidence from PR 7818 (GERM U4c `germ/u4c-planar-lane`, 2026-12-02)
+
+- The job was cancelled at the 6 h limit on heads `96c61bdca3` and `8c6c338b0b`. On `8c6c338b0b`, `a_loops_edges_read_simple_knots_at_every_scale` ran from about 23:22 to 04:14 UTC. Main's nightly `k-lint (dev-budget)` step was also cancelled at 6 h on 2026-11-30 and 2026-12-01.
+- Timed locally, with the job's profile env (opt-level 1, line tables) and `cargo test -p mesh --features budget --test all -- --exact quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale`, the test alone under a 45-minute cap, RSS sampled each minute:
+  - main `4966c9b680`: still running at 2700 s; RSS about 680 MB until about 950 s, then about 6.0–6.2 GB;
+  - the branch `8c6c338b0b`: the same profile, still running at 2700 s, about 690 MB until about 950 s, then about 6.0–6.2 GB.
+  
+  The step at about 1000 s is the same on both, so the test's cost is main's.
+
+## 2026-12-02: the job gets a timeout and the `ci` profile (PR 8040)
+
+PR 8040 (TESSLANE's refine-lookup unit, taken over after its lane stopped) gives `mesh-budget` `timeout-minutes: 45`. It also runs the suite as `cargo nextest run -p mesh --features budget --profile ci`, so the slow set leaves this job as it leaves the `test` job. The whole suite under this feature stays at the nightly's `dev-budget` row. The same PR makes the hot loop cheap: on one 4-core box the old `cargo test` spelling's `tests/all` finished in 705 s rather than hours (INSIDE's row has the timings, and the cost that is left). This row stays open until a hosted run of the job is read on main.
+- PR 8040's hosted run on `b30c7b9d0d` (run 46945794376): the job passed in 5 min 38 s (its test step 4 min 56 s).
+
+## Closed (2026-12-03, PR 8080)
+
+PR 8040 (`79aaa81`, merged 2026-12-02 20:28Z) is the fix: `timeout-minutes: 45` and `cargo nextest run -p mesh --features budget --profile ci`, so the slow set leaves this job and the whole suite under `budget` stays on the nightly's `dev-budget` row. The rows the job exists for (`tests/budget_meter.rs`, `tests/cert10r1_assembly_accounting.rs`) are not in the slow set and still run here. The job is skipped on main pushes, so it was read on PR runs past `79aaa81`: 23 successful runs before 2026-12-03 06Z, wall time 5.2 / 6.6 / 8.0 min (min / median / max), e.g. run 47036753495 (`9fa0904142`, 8.0 min, test step 7.5 min) and 47036662011 (`ad4a581906`, 6.2 min).

@@ -35,7 +35,7 @@ fn plane_plane_blend_on_a_right_dihedral_is_the_quarter_cylinder() {
         geom_core::UnitVec3::exact_z(),
         Vec3::new(-1.0, 0.0, 0.0),
         Vec3::new(0.0, -1.0, 0.0),
-        r,
+        geom_core::Size::fixture(r),
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
@@ -46,7 +46,7 @@ fn plane_plane_blend_on_a_right_dihedral_is_the_quarter_cylinder() {
     let (origin, axis) = (frame.origin(), frame.axis());
     assert!((origin.x - r).abs() < 1e-15 && (origin.y - r).abs() < 1e-15);
     assert!((axis - Vec3::new(0.0, 0.0, 1.0)).norm() < 1e-15);
-    assert!((radius - r).abs() < 1e-15);
+    assert!((radius.get() - r).abs() < 1e-15);
     assert_eq!(b.record.band.spine().curvature(), 0.0, "a straight spine");
     assert!((b.trim_a.1 - r).abs() < 1e-15, "the 90° setback is r");
     assert!((b.trim_b.1 - r).abs() < 1e-15);
@@ -75,7 +75,7 @@ fn plane_plane_setback_is_r_times_tan_half_the_normal_angle() {
             geom_core::UnitVec3::exact_z(),
             n_a,
             n_b,
-            r,
+            geom_core::Size::fixture(r),
             Convexity::Convex,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
@@ -102,7 +102,7 @@ fn a_concave_chain_rolls_the_ball_on_the_other_side_and_reverses_sense() {
         geom_core::UnitVec3::exact_z(),
         n_a,
         n_b,
-        r,
+        geom_core::Size::fixture(r),
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
@@ -112,7 +112,7 @@ fn a_concave_chain_rolls_the_ball_on_the_other_side_and_reverses_sense() {
         geom_core::UnitVec3::exact_z(),
         n_a,
         n_b,
-        r,
+        geom_core::Size::fixture(r),
         Convexity::Concave,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
@@ -149,7 +149,7 @@ fn the_corner_ball_is_the_point_at_depth_r_inside_all_three_planes() {
             Vec3::new(0.0, -1.0, 0.0),
             Vec3::new(0.0, 0.0, -1.0),
         ],
-        r,
+        geom_core::Size::fixture(r),
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
@@ -180,7 +180,7 @@ fn the_corner_ball_centre_lies_on_every_incident_cylinder_axis() {
     let ball = corner_ball(
         [Point3::new(0.0, 0.0, 0.0); 3],
         normals,
-        r,
+        geom_core::Size::fixture(r),
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
@@ -196,7 +196,7 @@ fn the_corner_ball_centre_lies_on_every_incident_cylinder_axis() {
             geom::stated_direction(tau),
             normals[i],
             normals[j],
-            r,
+            geom_core::Size::fixture(r),
             Convexity::Convex,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
@@ -213,7 +213,7 @@ fn the_corner_ball_centre_lies_on_every_incident_cylinder_axis() {
         let d = ball.center - origin;
         let off = (d - axis * d.dot(axis)).norm();
         assert!(off < 1e-14, "the ball centre is off the axis by {off}");
-        assert!((radius - r).abs() < 1e-15, "equal radii");
+        assert!((radius.get() - r).abs() < 1e-15, "equal radii");
     }
 }
 
@@ -233,7 +233,7 @@ fn plane_sphere_blend_is_the_rim_torus_and_it_widens_the_flat_face() {
         Vec3::new(1.0, 0.0, 0.0),
         Point3::new(0.0, 0.0, c),
         big_r,
-        r,
+        geom_core::Size::fixture(r),
         // The pip's dimple: material OUTSIDE the ball.
         false,
         // A CONVEX chain: the ball rests on the material side of both.
@@ -251,13 +251,14 @@ fn plane_sphere_blend_is_the_rim_torus_and_it_widens_the_flat_face() {
     );
     let Surface::Torus {
         frame: carrier_frame,
-        major_radius,
-        minor_radius,
+        ring: torus_ring,
         ..
     } = b.surface
     else {
         panic!("a plane–sphere blend is a torus");
     };
+    let major_radius = torus_ring.major_radius();
+    let minor_radius = torus_ring.minor_radius();
     let center = carrier_frame.origin();
     assert!((center - Point3::new(0.0, 0.0, -r)).norm() < 1e-14);
     assert!((major_radius - s).abs() < 1e-12);
@@ -303,7 +304,7 @@ fn plane_sphere_blend_takes_the_inner_offset_against_a_convex_sphere() {
         Vec3::new(1.0, 0.0, 0.0),
         Point3::new(0.0, 0.0, 0.0),
         big_r,
-        r,
+        geom_core::Size::fixture(r),
         true,
         // A CONVEX chain: the ball rests on the material side of both.
         Convexity::Convex,
@@ -315,13 +316,14 @@ fn plane_sphere_blend_takes_the_inner_offset_against_a_convex_sphere() {
     assert!(s < big_r, "s = {s} must fall inside the rim radius {big_r}");
     let Surface::Torus {
         frame: carrier_frame,
-        major_radius,
-        minor_radius,
+        ring: torus_ring,
         ..
     } = b.surface
     else {
         panic!("a plane–sphere blend is a torus");
     };
+    let major_radius = torus_ring.major_radius();
+    let minor_radius = torus_ring.minor_radius();
     let center = carrier_frame.origin();
     assert!(
         (center - Point3::new(0.0, 0.0, r)).norm() < 1e-14,
@@ -378,7 +380,7 @@ fn plane_sphere_blend_radii_hold_near_the_pole() {
         Vec3::new(1.0, 0.0, 0.0),
         Point3::new(0.0, 0.0, c),
         big_r,
-        r,
+        geom_core::Size::fixture(r),
         false,
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
@@ -425,7 +427,7 @@ fn the_rim_trimlines_are_tangency_loci_with_definite_second_order_separation() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: big_r,
+        radius: geom::Radius::fixture(big_r, geom_core::Tol::witness()),
     };
     let b = plane_sphere_blend(
         Point3::new(0.0, 0.0, 0.0),
@@ -433,7 +435,7 @@ fn the_rim_trimlines_are_tangency_loci_with_definite_second_order_separation() {
         Vec3::new(1.0, 0.0, 0.0),
         Point3::new(0.0, 0.0, c),
         big_r,
-        r,
+        geom_core::Size::fixture(r),
         // The pip's dimple: material OUTSIDE the ball.
         false,
         // A CONVEX chain: the ball rests on the material side of both.
@@ -471,6 +473,49 @@ fn the_rim_trimlines_are_tangency_loci_with_definite_second_order_separation() {
     }
 }
 
+/// **A band cylinder's radius is minted where the band is**: the
+/// post-battery mint decides the ball's radius positive on the run's
+/// band and states the cylinder at it, and a radius in the band is
+/// `Unminted::Ball`, the mint's own escalation. No request the doors
+/// admit reaches that refusal: predicate 1 escalates a radius in the
+/// band first.
+///
+/// Mutant: `ArmRecord::mint` stating the cylinder on any verdict of the
+/// band (the witness's `Positive` arm widened) mints the in-band band.
+#[test]
+fn a_band_cylinders_radius_is_minted_on_the_runs_band() {
+    use sweep::blend::arms::Unminted;
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    let record = |r: f64| {
+        plane_plane_blend(
+            Point3::new(0.0, 0.0, 0.4),
+            geom_core::UnitVec3::exact_z(),
+            Vec3::new(-1.0, 0.0, 0.0),
+            Vec3::new(0.0, -1.0, 0.0),
+            geom_core::Size::fixture(r),
+            Convexity::Convex,
+            band,
+        )
+        .expect("the ball is a size")
+    };
+    let minted = record(0.05)
+        .mint(None, band)
+        .expect("a band past the tolerance");
+    let Surface::Cylinder { radius, .. } = minted.surface else {
+        panic!("a plane–plane blend is a cylinder");
+    };
+    assert_eq!(radius.get().to_bits(), 0.05_f64.to_bits());
+
+    let in_band = 0.5 * (band.zero() + band.escalate());
+    match record(in_band).mint(None, band) {
+        Err(Unminted::Ball(source)) => {
+            assert_eq!(source.predicate, Some("surface_radius_positive"));
+            assert_eq!(source.band, band);
+        }
+        other => panic!("a radius in the band is not minted: {other:?}"),
+    }
+}
+
 /// **A torus is minted only on its own link's token.** Two pip-rim records
 /// at two radii have two spines. Predicate 3's token for the first mints
 /// the first's torus, its ring exactly the record's spine over its tube.
@@ -490,7 +535,7 @@ fn a_torus_mints_only_on_its_own_links_token() {
             Vec3::new(1.0, 0.0, 0.0),
             Point3::new(0.3, -0.2, -0.05),
             0.09,
-            r,
+            geom_core::Size::fixture(r),
             false,
             Convexity::Convex,
             band,
@@ -514,13 +559,13 @@ fn a_torus_mints_only_on_its_own_links_token() {
         .mint(Some(token(&a)), band)
         .expect("its own token mints it");
     let Surface::Torus {
-        major_radius,
-        minor_radius,
-        ..
+        ring: torus_ring, ..
     } = minted.surface
     else {
         panic!("a torus");
     };
+    let major_radius = torus_ring.major_radius();
+    let minor_radius = torus_ring.minor_radius();
     assert_eq!(
         major_radius.to_bits(),
         spine.to_bits(),
@@ -551,7 +596,7 @@ fn a_torus_mints_only_on_its_own_links_token() {
         geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
         Vec3::new(1.0, 0.0, 0.0),
         Vec3::new(0.0, 1.0, 0.0),
-        0.1,
+        geom_core::Size::fixture(0.1),
         Convexity::Convex,
         band,
     )

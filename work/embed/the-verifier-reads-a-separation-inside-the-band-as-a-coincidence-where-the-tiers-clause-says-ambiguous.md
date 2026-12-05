@@ -114,3 +114,9 @@ be told, `Crosses` or "ambiguous". Three things in it were wrong:
   the question. Both are right.
 The `Crosses` was a false rejection, the same defect as the measured
 refusals seen from another head.
+
+**Ev's answer (PR 7994, 2026-12-02):** the fix "sounds good". The
+clarifying line offered for `[topology.tiers]` is not taken: "the band"
+already means the space between ε and K·ε, so the sentence stands as it
+was. The zone is not asked for. The row is a unit to cut, with the
+trace first.

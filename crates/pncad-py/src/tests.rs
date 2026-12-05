@@ -691,7 +691,7 @@ fn picking_refusal_tags_are_stable() {
         "evaluation_of_another_document"
     );
 
-    // The certified tie between faces, under the word the name-level
+    // The tie between faces, under the word the name-level
     // interrogation already answers with for "this denotes more than
     // one thing".
     assert_eq!(
@@ -1994,7 +1994,10 @@ fn shell_refusal_tags_are_stable() {
     use crate::tags::node_error_tag;
     use pncad::document::NodeErrorKind;
     use pncad::topo::ShellError;
-    let op = NodeErrorKind::Shell(Box::new(ShellError::Thickness { thickness: -0.5 }));
+    let op = NodeErrorKind::Shell(Box::new(ShellError::Thickness {
+        thickness: 1e-12,
+        refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
+    }));
     assert_eq!(node_error_tag(op.class()), "shell");
     let lane = NodeErrorKind::ShellLaneUnsupported { scalar: "dual" };
     assert_eq!(node_error_tag(lane.class()), "shell_lane_unsupported");
@@ -2097,7 +2100,7 @@ fn node_error_tags_are_the_published_words() {
         ShellLaneUnsupported => "shell_lane_unsupported",
         WitnessBifurcation => "witness_bifurcation",
         PartNoResolver => "part_no_resolver",
-        PartPinMismatch => "part_pin_mismatch",
+        PartNotHeld => "part_not_held",
         PartEpsilonSeam => "part_epsilon_seam",
         PartUnresolved => "part_unresolved",
         PartProductFailed => "part_product_failed",
@@ -2184,7 +2187,8 @@ fn inner_arm_tags_are_stable() {
     );
     assert_eq!(
         pair(&NodeErrorKind::Shell(Box::new(ShellError::Thickness {
-            thickness: -0.5
+            thickness: 1e-12,
+            refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
         }))),
         ("shell", Some("thickness"))
     );
@@ -2198,10 +2202,12 @@ fn inner_arm_tags_are_stable() {
     assert_eq!(
         pair(&NodeErrorKind::Blend {
             verb: BlendKind::Chamfer,
-            error: BlendError::NonpositiveSize { size: -1.0 },
+            error: BlendError::Size {
+                refusal: pncad::geom_core::Size::given(-1.0).expect_err("a negative size refuses"),
+            },
             site: Box::default(),
         }),
-        ("chamfer", Some("nonpositive_size"))
+        ("chamfer", Some("size"))
     );
 
     // No inner refusal: the payload is a pair of numbers.
@@ -2988,6 +2994,7 @@ fn import_report_row_tags_are_stable() {
             "seamless_periodic_band",
         ),
         (NormalizationKind::JoinedEdges, "joined_edges"),
+        (NormalizationKind::MergedFaces, "merged_faces"),
         (
             NormalizationKind::EdgeSplitAtC0Knot,
             "edge_split_at_c0_knot",
@@ -3366,10 +3373,10 @@ fn two_python_authored_documents_are_two_parts_in_one_workspace() {
 
     let mut store = pncad::workspace::Workspace::open(&dir).expect("an empty workspace opens");
     let first = store
-        .create(&a, Tol::witness())
+        .create(&a, &[], pncad::workspace::Missing::Refuse, Tol::witness())
         .expect("the first document writes");
     let second = store
-        .create(&b, Tol::witness())
+        .create(&b, &[], pncad::workspace::Missing::Refuse, Tol::witness())
         .expect("the second document writes beside it");
     assert_ne!(first, second, "two parts, two files");
     assert_eq!(
@@ -4464,19 +4471,17 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "chamfer_arm_unsupported",
             "computed_size",
             "convexity_sign_flip",
-            "corner_ring",
             "escalated",
             "face_clearance",
             "face_clearance_uncertified",
             "knife_edge",
-            "nonpositive_size",
             "not_finished",
             "oblique_mixed_corner",
             "op",
             "radius_headroom",
             "repeated_edge",
             "ring_clearance",
-            "size_beyond_range",
+            "size",
             "spine_irregular",
             "spine_unsupported",
             "surgery_invariant",
@@ -4501,6 +4506,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "coplanar_neighbours",
             "crossing_at_cone_apex",
             "crossing_insertion",
+            "crossing_not_stored",
             "crossings_along_a_contact_line",
             "curved_boolean_unsupported",
             "curved_face_closes_across_slit",
@@ -4509,7 +4515,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "curved_pierce_unsupported",
             "curved_sector_side_unsupported",
             "cut_outline_undecided",
-            "degenerate_torus",
             "edge_carrier_unsupported",
             "edge_in_face",
             "edge_undescribed",
@@ -4996,6 +5001,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "sliver_join",
             "sliver_rim",
             "smooth_join_refuted",
+            "wall_invariant",
         ],
         delegates: &[],
     },
@@ -5124,7 +5130,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "lever_refusal_tag",
-        values: &["below_zero_band", "out_of_range"],
+        values: &["below_zero_band", "out_of_range", "past_rounding_reach"],
         delegates: &["reach_refusal_tag"],
     },
     TagEntry {
@@ -5434,6 +5440,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "edge_split_at_c0_knot",
             "face_split_at_c0_knot",
             "joined_edges",
+            "merged_faces",
             "one_record",
             "placement_re_minted",
             "seamless_periodic_band",
@@ -5763,7 +5770,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "resolve_fault_tag",
-        values: &["part_epsilon_seam", "part_pin_mismatch", "part_unresolved"],
+        values: &["part_epsilon_seam", "part_not_held", "part_unresolved"],
         delegates: &[],
     },
     TagEntry {
@@ -5796,6 +5803,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "empty_profile",
             "full_range_angle",
             "hole_touches_axis",
+            "merge_undecided",
             "non_finite_axis",
             "non_manifold_axis_contact",
             "not_finished",
@@ -5810,6 +5818,9 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "underflowed_axis",
             "vertex_crosses_axis",
             "void_insertion",
+            "wall_half_angle",
+            "wall_invariant",
+            "wall_radius",
         ],
         delegates: &[],
     },
@@ -6164,6 +6175,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "join",
             "malformed_real",
             "malformed_record",
+            "merge",
             "missing_uncertainty",
             "not_yet_supported",
             "nothing_to_import",
@@ -6221,7 +6233,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "meridian_free_curved_face",
             "missing_entity",
             "null_scaffold_edge",
-            "overused_side",
             "pinch_wedge",
             "resolution_overflow",
             "rounding_unresolved",
@@ -6232,7 +6243,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "tolerance_band_unformable",
             "triangulation",
             "trim_loop_orientation",
-            "uncleared_shared_side",
             "unresolved_winding",
             "unsupported_curve",
             "unsupported_curved_domain",
@@ -6259,7 +6269,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "not_a_run",
             "off_trace",
             "on_carrier",
-            "torus",
             "unbounded_carrier",
             "uncovered",
             "undrawn",
@@ -6350,7 +6359,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "coincident_wedges_overlap",
             "coincident_wedges_overlap_undecided",
             "contact_contradicted",
-            "curve_datum_undecided",
             "curved_sense_inverted",
             "cusp_edges_missing",
             "cycle_off_face_side",
@@ -6358,9 +6366,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "dangling_description",
             "dangling_geometry",
             "dangling_topology",
-            "degenerate_spindle",
-            "degenerate_torus",
-            "degenerate_torus_escalated",
             "description_not_adjacent",
             "edge_across_shells",
             "edge_certification",
@@ -6384,6 +6389,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "loop_cycle_overrun",
             "loop_role_inverted",
             "material_on_both_sides",
+            "merge_undecided_at_rest",
+            "mergeable_faces_at_rest",
             "missing_provenance",
             "mixed_dihedral",
             "multiply_owned",
@@ -6422,6 +6429,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "scaffolding_strut_vertex",
             "seam_region_cover_unresolved",
             "seam_region_overcovered",
+            "session_box_uncovered",
+            "session_box_unshown",
             "sheet_apex_reached",
             "shell_disconnected",
             "shell_role_undecided",
@@ -6435,16 +6444,14 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "stale_contact_declaration",
             "stale_null_face_loop",
             "stale_null_face_ownership",
-            "surface_datum_undecided",
             "tangent_not_intrinsic",
+            "tied_vertex_unread",
             "touch_interference",
             "transverse_not_intrinsic",
             "uncertifiable_surface",
             "unmovable",
             "unreachable_half_edge",
             "unrecorded_contact",
-            "unrepresentable_curve_datum",
-            "unrepresentable_surface_datum",
             "vertex_orbit_overrun",
             "volume_sign_unresolved",
             "volume_uncomputable",
@@ -6474,18 +6481,22 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "workspace_error_tag",
         values: &[
             "duplicate_id",
+            "head_moved",
             "header",
             "io",
             "load",
+            "not_held",
             "pin",
-            "pin_mismatch",
             "randomness_unavailable",
             "save",
             "save_target_not_in_store",
             "save_would_duplicate_id",
             "save_would_replace_document",
+            "store_format",
             "unknown_id",
             "update",
+            "version_hash",
+            "would_drop_head",
         ],
         delegates: &[],
     },
@@ -6556,13 +6567,6 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // segment degenerate under the band, and the skin's segment that
     // does not convert, degenerate exactly; both name the same recourse.
     ("degenerate_segment", 2),
-    // Overlapping, not one fact: at rest the word is the ring half's
-    // decided refusal alone (a nonpositive tube is
-    // `unrepresentable_surface_datum` there); in the Boolean, wherever
-    // an operand's face normal is asked (the pierce, a section chord's
-    // region or holding face), it is either half's
-    // (`topo::TorusConvention`).
-    ("degenerate_torus", 2),
     // Three, and ALL THREE are one fact: `parse_error_tag`,
     // `persist_error_tag` and `edit_error_tag` each mean "the document
     // layer's dimension checker refused", at the text door, the load
@@ -6634,6 +6638,9 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // Two vocabularies: a pose constructed where two others meet, and a
     // coincidence row whose cells share one point.
     ("meet", 2),
+    // One fact at two doors: the coplanar merge refused, at a Boolean's
+    // output stage and at the end of a STEP import.
+    ("merge", 2),
     // A split's and an inline's refusal of a name on a dropped section:
     // one fact (`editor_core::refactor::Unmapped::Section`), one word.
     ("name_on_dropped_section", 2),
@@ -6746,9 +6753,6 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // One fact at the edit door and in the skin: a loft through fewer
     // than two sections.
     ("too_few_sections", 2),
-    // A coincidence: the kind a NURBS patch was promoted to, and a trace
-    // step's fault on a torus carrier.
-    ("torus", 2),
     // One fact at two doors: a step reading a face's trace refused
     // (`TraceRefusal`), carried by the evaluation's node error and by
     // the program's own check alike.
@@ -6793,6 +6797,9 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // One fact, as `circle_circle`.
     ("vertex_on_ring_edge", 2),
     ("vertex_vertex", 4),
+    // One fact at the two sweeps: a wall whose mint contradicted the
+    // profile's validation.
+    ("wall_invariant", 2),
     ("wrong_kind", 2),
 ];
 

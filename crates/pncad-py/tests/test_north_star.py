@@ -13,6 +13,7 @@ prompt to move a NO row to YES.
 
 import inspect
 import math
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -327,7 +328,7 @@ class TestHeatsinkFins(unittest.TestCase):
         doc, row, fins = self.build()
         ev = evaluate(doc)
         # The row answers the plural family, and its union one body.
-        self.assertEqual(ev.value(row).kind, "instances")
+        self.assertEqual(ev.value(row).kind, "family")
         self.assertEqual(len(ev.value(row).bodies()), 5)
         self.assertEqual(ev.value(fins).kind, "boolean")
         self.assertEqual(len(ev.value(fins).bodies()), 1)
@@ -2545,6 +2546,15 @@ def fully_revolved(doc, axis, meridian):
     return doc.insert(Node.revolve(profile, *axis, Formula.angle_in(2 * math.pi, rad)))
 
 
+# The slow set: rows that run at the nightly (CAD_PY_SLOW=1) and not on
+# the PR gate, as nextest's `ci` filter does for the Rust suite.
+slow_set = unittest.skipUnless(
+    os.environ.get("CAD_PY_SLOW") == "1",
+    "slow set, nightly only (CAD_PY_SLOW=1): evaluating the teapot's spout union costs minutes, "
+    "QUAD row the-python-teapot-rows-spend-1600-s-evaluating-the-spout-union",
+)
+
+
 class TestTeapot(unittest.TestCase):
     """Tour scene `teapot` (row 28, demos/tour/src/teapot.rs):
     `shell`'s designated demo, as ONE document — a revolved pot
@@ -3106,6 +3116,7 @@ class TestTeapot(unittest.TestCase):
         self.assertGreater(removed, 0.0)
         self.assertLess(removed, cap)
 
+    @slow_set
     def test_the_spout_is_placed_and_the_handle_is_a_tube(self):
         doc = Doc()
         _sealed, _cup, _sharp, _lid, spout_body, spout, handle, _joins = self.teapot(doc)
@@ -3256,6 +3267,7 @@ class TestTeapot(unittest.TestCase):
         self.close(pinned(tube).volume, v_handle, "handle V")
         self.close(pinned(tube).surface_area, a_handle, "handle A")
 
+    @slow_set
     def test_the_handle_join_builds_and_the_spout_join_builds_or_refuses_typed(self):
         doc = Doc()
         _sealed, cup, _sharp, _lid, _spout_body, spout, handle, joins = self.teapot(doc)
@@ -4052,7 +4064,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
             # `random_document_id` LEFT this list when G15 closed
             # (LIB-G15) — the positive form is `tests/test_workspace.py`,
             # which opens a directory of documents, resolves a
-            # reference, and watches a moved pin refuse. What the row's
+            # reference, and watches a version not held refuse. What the row's
             # sentence still cannot say is the half below: two
             # documents a workspace accepts side by side, and no way to
             # assemble them.
@@ -4444,7 +4456,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
             Node.linear_pattern(VarName("k"), box, doc.space(box), [("x", Formula.length_in(4, m))])
         )
         doc.apply(DocEdit.set_yields(VarName("k"), [doc.output(family)]))
-        self.assertEqual(evaluate(doc).value(family).kind, "instances")
+        self.assertEqual(evaluate(doc).value(family).kind, "family")
         grouped = doc.insert(Node.union(family))
         self.assertEqual(evaluate(doc).value(grouped).kind, "boolean")
 

@@ -1653,13 +1653,13 @@ pub(crate) fn chart_tube<T: geom_core::CertifiedBounds>(
             .filter_map(|(c, h)| c.zip(h))
             .map(|((cu, cv), (hu, hv))| {
                 let (gu, gv) = (gap(hull.u, cu), gap(hull.v, cv));
-                let near = (gu / hu).hypot(gv / hv) < NODE_PAD_REACH;
+                let near = libm::hypot(gu / hu, gv / hv) < NODE_PAD_REACH;
                 let k = if near {
                     NODE_PAD_SHARE_NEAR
                 } else {
                     NODE_PAD_SHARE
                 };
-                k * (gu / pad.0).hypot(gv / pad.1)
+                k * libm::hypot(gu / pad.0, gv / pad.1)
             })
             .fold(1.0_f64, f64::min);
         let (pu, pv) = (pad.0 * share, pad.1 * share);
@@ -2055,10 +2055,10 @@ pub(crate) fn exact_certified<T: CertifiedEnclosure>(x: T) -> Option<f64> {
 /// [`SsiError::UnsupportedCertificate`]: [`CHART_TUBE_PARTNER_INEXACT`]
 /// for a widened or domain-violated scalar, [`CHART_TUBE_NEEDS_FORM`] for
 /// a partner with no form.
-pub(crate) fn chart_partner_form<T: Real>(
+pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
     partner: &Surface<T>,
-    bracket: impl Fn(T) -> Option<(f64, f64)>,
 ) -> Result<super::residual::ImplicitForm, SsiError> {
+    let bracket = CertifiedEnclosure::certified_bracket;
     let inexact = || SsiError::UnsupportedCertificate {
         what: CHART_TUBE_PARTNER_INEXACT,
     };
@@ -2112,26 +2112,29 @@ pub(crate) fn chart_partner_form<T: Real>(
             geom_core::RigidMotion::square_to_rounding(axis, u),
             "a frame's midpoint seam is square to its midpoint axis"
         );
-        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about(origin, axis, u))
+        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            origin, axis, u,
+        ))
     };
     let at_f64 = match *partner {
         Surface::Plane { .. } => Surface::Plane { frame: mid },
         Surface::Cylinder { radius, .. } => Surface::Cylinder {
             frame: mid,
-            radius: exact(radius)?,
+            radius: radius
+                .try_lifted(&geom_core::lift::CertifiedPoint)
+                .ok_or_else(inexact)?,
         },
         Surface::Sphere { radius, .. } => Surface::Sphere {
             frame: mid,
-            radius: exact(radius)?,
+            radius: radius
+                .try_lifted(&geom_core::lift::CertifiedPoint)
+                .ok_or_else(inexact)?,
         },
-        Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => Surface::Torus {
+        Surface::Torus { ring, .. } => Surface::Torus {
             frame: mid,
-            major_radius: exact(major_radius)?,
-            minor_radius: exact(minor_radius)?,
+            ring: ring
+                .try_lifted(&geom_core::lift::CertifiedPoint)
+                .ok_or_else(inexact)?,
         },
         _ => return Err(no_form()),
     };
@@ -2742,7 +2745,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                     what: "the chart uniqueness tube needs the traced pcurve",
                 });
             };
-            let form = chart_partner_form(partner, CertifiedEnclosure::certified_bracket)?;
+            let form = chart_partner_form(partner)?;
             let phi = ChartPhi(&form);
             let nodes = node_ends(p, n, &form, band);
             limb_three((widest, extent), band, |radius| {
@@ -3155,12 +3158,9 @@ mod tests {
             } else {
                 Vec3::new(iv(0.0), iv(1.0), iv(0.0))
             };
-            crate::ssi::certify::chart_partner_form(
-                &geom::Surface::Plane {
-                    frame: geom::Frame::new(origin, normal, u_ref),
-                },
-                geom_core::CertifiedEnclosure::certified_bracket,
-            )
+            crate::ssi::certify::chart_partner_form(&geom::Surface::Plane {
+                frame: geom::Frame::new(origin, normal, u_ref),
+            })
             .expect("an exact plane has a form")
         }
 
@@ -3268,10 +3268,7 @@ mod tests {
                         Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
                     ),
                 };
-                let got = crate::ssi::certify::chart_partner_form(
-                    &plane,
-                    geom_core::CertifiedEnclosure::certified_bracket,
-                );
+                let got = crate::ssi::certify::chart_partner_form(&plane);
                 assert!(
                     matches!(
                         got,
@@ -4287,7 +4284,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: radius + grow,
+                radius: geom::Radius::fixture(radius + grow, geom_core::Tol::witness()),
             };
             let lane = Lane::Chart {
                 partner: &partner,
@@ -4369,7 +4366,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let carrier = NurbsCurve3::new(
             KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
@@ -4521,6 +4518,11 @@ mod tests {
         for _ in 0..cases {
             let small = rng.log_uniform(1e-3, 1.0);
             let big = small * rng.range(0.5, 30.0);
+            // A torus holds a ring (`geom::RingTorus`): spindle and horn
+            // draws are passed over.
+            if big <= 1.05 * small {
+                continue;
+            }
             let c = [
                 rng.range(-1.0, 1.0),
                 rng.range(-1.0, 1.0),
@@ -4829,7 +4831,7 @@ mod one_reader_rows {
         let half_angle: f64 = 0.5;
         let cone = Surface::Cone {
             frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         };
         let on = |z: f64| Point3::new(z * half_angle.tan(), 0.0, z);
         let ruling = segment(on(-1.0), on(1.0));
@@ -4859,7 +4861,7 @@ mod one_reader_rows {
         let half_angle: f64 = 0.5;
         let cone = Surface::Cone {
             frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         };
         let delta = 1e-7;
         let off = |z: f64| Point3::new(z * half_angle.tan() - delta, 0.0, z);
@@ -4897,8 +4899,9 @@ mod one_reader_rows {
             ),
         };
         let at = |z: f64| {
-            segment(Point3::new(0.0, 0.0, z), Point3::new(2.0, 0.0, z))
-                .map_scalar(<Interval as geom_core::Real>::from_f64)
+            segment(Point3::new(0.0, 0.0, z), Point3::new(2.0, 0.0, z)).map_scalar(
+                geom_core::lift::Stated(<Interval as geom_core::Real>::from_f64),
+            )
         };
         let mut refused = super::Refused::default();
         let (_, sup) =

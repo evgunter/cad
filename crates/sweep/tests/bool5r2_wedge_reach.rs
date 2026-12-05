@@ -102,10 +102,12 @@ fn the_dimpled_ring_measures_its_closed_form_at_a_quarter_turn() {
 /// `mass_properties` — the public props door — refuses it typed under
 /// `props_sphere_loop_cusp` (the loop turns back at the poles),
 /// where a lune measured at `Δu = π` would have been short by
-/// `(2/3)R³(π − θ)`. The full tier-3 walk refuses too; whichever of
-/// its checks reports first (the knife-edge caps' `LaminaWedge` or the
-/// volume), the props door's own answer is the typed refusal, which is
-/// the half `point_in_solid`'s at-infinity arm asks for.
+/// `(2/3)R³(π − θ)`. The full tier-3 walk refuses too, at the poles:
+/// there the two meridians leave along one ray and curve alike to
+/// within the tolerance, two arcs that coincide, which no census lane
+/// reads, so the tie is not jet-determinate (`TiedVertexUnread`,
+/// `HigherOrder`). The props door's own answer is the typed refusal,
+/// which is the half `point_in_solid`'s at-infinity arm asks for.
 ///
 /// Stated against the run's own ε rather than a literal: the row
 /// asserts the window it uses is the window it computed.
@@ -159,8 +161,16 @@ fn a_hairline_revolve_of_a_dimpled_ring_refuses_typed_at_the_props_door() {
     );
     let tier3 = topo::validate_geometric(&t.body, Tol::witness());
     assert!(
-        tier3.is_err(),
-        "the full tier-3 walk refuses the hairline body"
+        tier3
+            .as_ref()
+            .is_err_and(|errors| errors.iter().any(|e| matches!(
+                e,
+                topo::ValidationError::TiedVertexUnread {
+                    cause: topo::TieRefused::HigherOrder,
+                    ..
+                }
+            ))),
+        "the full tier-3 walk refuses the hairline body's poles as a tie past second order: {tier3:?}"
     );
     println!("[bool5r2] tier 3 on the hairline ring: {tier3:?}");
     // Raw door: the measured body is a body tier 3 cannot measure (VolumeUncomputable), whose typed refusal is the subject.

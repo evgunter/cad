@@ -147,14 +147,14 @@ fn grazing_circle_aparts(far: f64) -> (usize, usize) {
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-            far,
-            k * far,
+            geom_core::Size::fixture(far),
+            geom_core::Size::fixture(k * far),
         ));
         let normal = geom_core::Vec3::new(tilt.cos(), 0.0, tilt.sin());
         let circle = geom::Curve3::circle(
             geom_core::Point3::new(g, 1.0, 0.0),
             normal,
-            1.0,
+            geom_core::Size::fixture(1.0),
             geom_core::Vec3::new(0.0, -1.0, 0.0),
         );
         let read = super::pose(

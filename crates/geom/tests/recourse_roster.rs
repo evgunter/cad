@@ -30,13 +30,13 @@ const CARRIERS: &[NameCarrier] = &[
     // The forwarders a `FORWARDS` line names, declared so their callers'
     // names are read (`roster_violations` holds each line to one).
     NameCarrier::Call("read_in_as"),
-    NameCarrier::Call("ring_half_as"),
-    // A spiric regime's and a ring torus's rows, named at their readers'
-    // `sites`.
+    // A spiric regime's rows, named at its readers' `sites`.
     NameCarrier::Call("rows_as"),
     NameCarrier::Call("stable_azimuth_as"),
     NameCarrier::Call("off_as"),
-    NameCarrier::Call("tube_half_as"),
+    // The ring half's row, `geom::RING_ROW`, named where the ring is
+    // decided.
+    NameCarrier::Const("RING_ROW"),
     // The blend's spine-regularity token, decided under its caller's row.
     NameCarrier::Call("regular_as"),
     NameCarrier::Call("read_as"),
@@ -44,6 +44,8 @@ const CARRIERS: &[NameCarrier] = &[
     // the name it is handed as `decide*` does, so its literal is a name,
     // declared here as every roster whose crate calls it declares it.
     NameCarrier::Call("straddle"),
+    // A spindle sheet's ends, each named at `SpindleEnd::row`.
+    NameCarrier::Table("SpindleEnd"),
 ];
 
 const ROW_FIELD: &str = "a field of a row struct, whose names are read at the struct's literal";
@@ -53,6 +55,9 @@ const CALLERS_CRATE: &str = "a public door whose caller names the row (`Ray::ahe
 const CARRIER_CALL: &str = "a declared carrier's call holding no literal name: the name comes from \
                             its enclosing function's caller or a binding, named here by the call's \
                             first argument";
+
+const CLOSED_TYPE: &str = "a closed type's `row()`, whose names the census reads where the type \
+                           spells them: a declared `NameCarrier::Table`";
 
 const CLOSURE_FORWARDS: &str = "a closure bound in this `fn` hands on its callers' names, read where \
                                 its callers call it (a declared carrier, or a `decide*` spelling); \
@@ -68,20 +73,10 @@ const INDIRECT: &[(&str, &str)] = &[
     ("curves.rs: ahead: site", CALLERS_CRATE),
     ("curves.rs: spiric_regime: sites.off_axis()", ROW_FIELD),
     ("curves.rs: spiric_regime: sites.two_ovals()", ROW_FIELD),
-    ("surfaces.rs: of_at: sites.ring()", CARRIER_CALL),
-    ("surfaces.rs: of_at: sites.tube()", ROW_FIELD),
+    ("surfaces/radius.rs: decided_positive: site", ROW_FIELD),
+    ("surfaces/ring.rs: half: site", ROW_FIELD),
+    ("surfaces/sheet.rs: decided: end.row()", CLOSED_TYPE),
     ("surfaces.rs: regular_as: site", FORWARDS),
-    ("surfaces.rs: ring_half_as: name", FORWARDS),
-    (
-        "surfaces.rs: ring_torus: RingReader::Convention.sites().ring()",
-        CARRIER_CALL,
-    ),
-    ("surfaces.rs: spindle_sheet: name", CLOSURE_FORWARDS),
-    (
-        "surfaces.rs: torus_tube: RingReader::Convention.sites().tube()",
-        ROW_FIELD,
-    ),
-    ("surfaces.rs: tube_half_as: name", FORWARDS),
 ];
 
 /// **The census meets the harness every roster shares**, and reads

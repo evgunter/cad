@@ -96,10 +96,13 @@
 //!
 //! - [`RigidMotion::squared`] — a stated axis over its length and a
 //!   stated reference's part square to it over its own, poison where
-//!   either is zero: the door a frame derived from two directions
-//!   enters through;
-//! - [`RigidMotion::squared_about`] — the same about a unit axis the
-//!   caller already holds, the axis kept bit for bit;
+//!   either is zero; [`RigidMotion::squared_about`], the same about a
+//!   unit axis the caller already holds, the axis kept bit for bit.
+//!   Both are banned in production (`clippy.toml`): a frame there is a
+//!   decided mint's or the next door's;
+//! - [`RigidMotion::squared_about_stated`] — `squared_about` with
+//!   stated directions read as `squared` reads them: the production door
+//!   for a frame about an axis the caller holds;
 //! - [`RigidMotion::with_origin`] and [`RigidMotion::carried_by`] — a
 //!   frame placed elsewhere, or its image under a motion;
 //! - [`RigidMotion::reversed`], [`RigidMotion::reversed_as_difference`],
@@ -851,6 +854,10 @@ impl<T: Real> RigidMotion<T> {
     ///   reflected, swapped or non-finite frame stands far past it.
     ///
     /// A poisoned frame keeps its origin, its axes every entry poison.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the door's own squaring of a frame past its rounding charge, Gram–Schmidt from its axis: the measured kernel the banned door shares"
+    )]
     fn measured_frame(origin: Point3<T>, u: Vec3<T>, v: Vec3<T>, w: Vec3<T>) -> Self {
         let kept = || Self {
             origin,
@@ -1274,11 +1281,32 @@ impl<T: Real> RigidMotion<T> {
     /// frame ([`RigidMotion::map_scalar`], the read a stored frame takes),
     /// `origin` kept as given. Directions that are not points (a bracket,
     /// a value over the box) are a claim about the reals they enclose and
-    /// are squared at the scalar, as above.
+    /// are squared at the scalar, as above: where the scalar offers it
+    /// ([`Real::square_frame`]), by the centered form, the squaring of a
+    /// point of the box plus its derivatives over the box times the box's
+    /// reach from it, met with the plain evaluation. It encloses the frame
+    /// every point of the box squares to and is never wider than the
+    /// plain one, whose dependency widens each step: over brackets of
+    /// half-widths `10⁻¹²` to `10⁻⁶` the plain frame's widest entry is a
+    /// median 4.4 times the centered one's (the width row,
+    /// `a_bracket_frames_squaring_is_never_wider_than_the_plain_and_narrower_where_it_counts`).
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the raw door's own body: it falls back to the interval squaring where no stated read applies"
+    )]
     pub fn squared(origin: Point3<T>, w: Vec3<T>, u: Vec3<T>) -> Self {
         if let Some(stated) = Self::squared_as_stated(w, u) {
             return Self { origin, ..stated };
+        }
+        if let Some([cu, cv, cw]) = T::square_frame([w.x, w.y, w.z], [u.x, u.y, u.z]) {
+            let axis = |[x, y, z]: [T; 3]| UnitVec3::by_construction(Vec3::new(x, y, z));
+            return Self {
+                origin,
+                u: axis(cu),
+                v: axis(cv),
+                w: axis(cw),
+            };
         }
         Self::squared_about(origin, UnitVec3::squared(w), u)
     }
@@ -1286,6 +1314,10 @@ impl<T: Real> RigidMotion<T> {
     /// The frame two stated directions name, minted at `f64` and read into
     /// `T` by its enclosure; `None` unless both are certified points of a
     /// plain enclosure ([`RigidMotion::squared`]).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the stated read mints at `f64` by the raw door, which is this door's own arithmetic"
+    )]
     fn squared_as_stated(w: Vec3<T>, u: Vec3<T>) -> Option<Self> {
         let at = |v: Vec3<T>| {
             Some(Vec3::new(
@@ -1308,15 +1340,30 @@ impl<T: Real> RigidMotion<T> {
     /// nothing is decided.
     #[must_use]
     pub fn squared_about(origin: Point3<T>, w: UnitVec3<T>, u: Vec3<T>) -> Self {
-        let a = w.get();
-        let u = UnitVec3::squared(u - a * a.dot(u));
-        Self {
-            origin,
-            u,
-            v: UnitVec3::cross_of_orthonormal(w, u),
-            w,
-        }
+        let (u, v) = squared_square_to(w, u);
+        Self { origin, u, v, w }
     }
+}
+
+/// The `u` and `v` axes [`RigidMotion::squared_about`] squares about `w`:
+/// `u − w(w·u)` over its length, then `w × u`.
+fn squared_square_to<T: Real>(w: UnitVec3<T>, u: Vec3<T>) -> (UnitVec3<T>, UnitVec3<T>) {
+    let a = w.get();
+    let u = UnitVec3::squared(u - a * a.dot(u));
+    (u, UnitVec3::cross_of_orthonormal(w, u))
+}
+
+/// The columns `[u, v, w]` of [`RigidMotion::squared_about`] of `w`
+/// squared, at any scalar: the plain squaring, the one formula both of
+/// the centered form's evaluations run ([`Real::square_frame`]).
+pub(crate) fn squared_columns<T: Real>(w: [T; 3], u: [T; 3]) -> [[T; 3]; 3] {
+    let w = UnitVec3::squared(Vec3::new(w[0], w[1], w[2]));
+    let (u, v) = squared_square_to(w, Vec3::new(u[0], u[1], u[2]));
+    let column = |d: UnitVec3<T>| {
+        let v = d.get();
+        [v.x, v.y, v.z]
+    };
+    [column(u), column(v), column(w)]
 }
 
 impl<T: Real> RigidMotion<T> {
@@ -1333,6 +1380,10 @@ impl<T: Real> RigidMotion<T> {
     /// nothing is decided, and a stated frame is no wider at an enclosure
     /// than the frame door's own. At `f64` it is `squared_about`.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the held-stated door's own fallback where no stated read applies (at `f64`, and at a bracket)"
+    )]
     pub fn squared_about_stated(origin: Point3<T>, w: UnitVec3<T>, u: Vec3<T>) -> Self {
         if let Some(stated) = Self::squared_as_stated(w.get(), u) {
             return Self { origin, ..stated };
@@ -2035,8 +2086,21 @@ impl<T: Decide> RigidMotion<T> {
     /// rather than at the call site.
     ///
     /// Evaluation order (fixed, D9): the residual
-    /// `reference − aim·(reference·aim)`, then `u` its normalize,
-    /// then `v = aim × u`, with `w` the aim itself.
+    /// `reference − aim·(reference·aim)` decided, then the frame the
+    /// pair states ([`Self::squared_about_stated`]): `u` the residual's
+    /// normalize and `v = aim × u`; where the aim and the reference are
+    /// stated points at an enclosure scalar, `u` and `v` the `f64`
+    /// frame's read by its enclosure, as every frame door reads them.
+    /// `w` is the aim verbatim at every scalar: the held door's stated
+    /// read would replace it with the `f64` squaring's axis read by its
+    /// enclosure, which can stand off the aim's own bits, so the frame's
+    /// axis and the one the caller holds beside it would part. The
+    /// frame so built is rigid to its rounding at the scalar (the
+    /// measure [`Self::check_rigid`] and the enclosure kinds' admission
+    /// read); a point box of a rounded unit aim encloses no unit vector,
+    /// so no frame keeping it verbatim encloses a rotation exactly, as
+    /// none did before the stated read. The decision is this door's; `u`
+    /// and `v` are the frame door's.
     ///
     /// # Errors
     ///
@@ -2051,12 +2115,10 @@ impl<T: Decide> RigidMotion<T> {
         site: &'static str,
         band: Band,
     ) -> Result<Self, OrthonormalizeError> {
-        let u = Self::residual(aim, reference, site, band)?;
+        Self::residual(aim, reference, site, band)?;
         Ok(Self {
-            origin,
-            u,
-            v: UnitVec3::cross_of_orthonormal(aim, u),
             w: aim,
+            ..Self::squared_about_stated(origin, aim, reference)
         })
     }
 
@@ -2069,14 +2131,25 @@ impl<T: Decide> RigidMotion<T> {
     /// that places a tube, a skin section or a ring has: a centre, an
     /// axis, and a reference radial the angles are measured from.
     ///
-    /// Evaluation order (fixed, D9): `w = normalize(axis_raw)`, then
-    /// [`Self::from_aim_and_reference`]'s order against it.
+    /// Evaluation order (fixed, D9): `axis_raw`'s length decided, then
+    /// the reference's residual square to it decided, then the frame the
+    /// pair states, built as [`Self::squared`] builds it: at `f64`, and
+    /// over directions that are not stated points, `w = normalize(axis_raw)`
+    /// and [`Self::from_aim_and_reference`]'s squaring against it; over
+    /// stated points at an enclosure scalar, the `f64` frame read by its
+    /// enclosure. The decisions are this door's; the frame is the frame
+    /// door's, so this mint and `Frame::new` state one frame bit for bit
+    /// wherever the mint decides.
     ///
     /// # Errors
     ///
     /// [`OrthonormalizeError`] under [`OrthoAxis::U`] when `axis_raw` has
     /// no decided direction, and under [`OrthoAxis::V`] when the
     /// reference's residual perpendicular to that axis has none.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the decided mint builds its frame exactly as the raw door does, after deciding it"
+    )]
     pub fn from_axis_and_reference(
         origin: Point3<T>,
         axis_raw: Vec3<T>,
@@ -2088,7 +2161,8 @@ impl<T: Decide> RigidMotion<T> {
             axis: OrthoAxis::U,
             error,
         })?;
-        Self::from_aim_and_reference(origin, aim, reference, site, band)
+        Self::residual(aim, reference, site, band)?;
+        Ok(Self::squared(origin, axis_raw, reference))
     }
 
     /// **The least turn carrying `a` onto `b`, about the axis through
@@ -2655,10 +2729,472 @@ mod tests {
         let wide = |v: Vec3<f64>| v.map(|x| Interval::from_bounds(x - 1e-9, x + 1e-9));
         let bracketed = RigidMotion::squared(origin, wide(w), wide(u));
         let schmidt = RigidMotion::squared_about(origin, UnitVec3::squared(wide(w)), wide(u));
-        assert_eq!(
-            bits(&bracketed),
-            bits(&schmidt),
-            "brackets: Gram–Schmidt at the scalar"
+        let (got, plain) = (entries(&bracketed), entries(&schmidt));
+        assert!(
+            got.iter()
+                .zip(plain)
+                .all(|(g, p)| p.lo() <= g.lo() && g.hi() <= p.hi()),
+            "brackets: squared at the scalar, inside the plain Gram–Schmidt"
+        );
+        assert!(
+            got.iter()
+                .zip(plain)
+                .any(|(g, p)| g.hi() - g.lo() < p.hi() - p.lo()),
+            "brackets: the centered form narrows the plain Gram–Schmidt"
+        );
+    }
+
+    /// A bracket box about `(w, u)`: each entry widened by its own
+    /// half-width `10^e`, `e` drawn in `[lo, hi]`.
+    fn bracket_box(
+        rng: &mut test_utils::fuzz::Rng,
+        c: Vec3<f64>,
+        lo: f64,
+        hi: f64,
+    ) -> Vec3<Interval> {
+        let mut at = |x: f64| {
+            let r = 10f64.powf(rng.range(lo, hi));
+            Interval::from_bounds(x - r, x + r)
+        };
+        Vec3::new(at(c.x), at(c.y), at(c.z))
+    }
+
+    /// How a draw's two directions stand: ordinary (unit-ish, well off
+    /// parallel), near-parallel (`u` a part `10⁻⁹` to `10⁻²` of its length
+    /// off `w`), or far from unit (each scaled by `10⁻³` to `10³`).
+    #[derive(Clone, Copy, PartialEq)]
+    enum Pair {
+        Ordinary,
+        NearParallel,
+        OffUnit,
+    }
+
+    /// Two directions a frame squares from, standing as `pair`.
+    fn bracket_pair(rng: &mut test_utils::fuzz::Rng, pair: Pair) -> (Vec3<f64>, Vec3<f64>) {
+        loop {
+            let mut v = || {
+                Vec3::new(
+                    rng.range(-1.0, 1.0),
+                    rng.range(-1.0, 1.0),
+                    rng.range(-1.0, 1.0),
+                )
+            };
+            let (w, u) = (v(), v());
+            let (nw, nu) = (w.norm(), u.norm());
+            if !(nw > 0.3 && nu > 0.3 && (w.dot(u) / (nw * nu)).abs() < 0.9) {
+                continue;
+            }
+            return match pair {
+                Pair::Ordinary => (w, u),
+                Pair::NearParallel => {
+                    let off = u - w * (w.dot(u) / (nw * nw));
+                    let part = 10f64.powf(rng.range(-9.0, -2.0));
+                    (w, w + off * (part * nw / off.norm()))
+                }
+                Pair::OffUnit => (
+                    w * 10f64.powf(rng.range(-3.0, 3.0)),
+                    u * 10f64.powf(rng.range(-3.0, 3.0)),
+                ),
+            };
+        }
+    }
+
+    /// The draw `i`'s standing: one in two ordinary, the rest split.
+    fn pair_of(i: usize) -> Pair {
+        match i % 4 {
+            0 | 1 => Pair::Ordinary,
+            2 => Pair::NearParallel,
+            _ => Pair::OffUnit,
+        }
+    }
+
+    fn columns(f: &RigidMotion<Interval>) -> [Vec3<Interval>; 3] {
+        [f.u().get(), f.v().get(), f.w().get()]
+    }
+
+    fn entries(f: &RigidMotion<Interval>) -> [Interval; 9] {
+        let [a, b, c] = columns(f);
+        [a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z]
+    }
+
+    /// **A bracket frame's squaring holds every point of its box**: over
+    /// bracket boxes of half-widths `10⁻¹⁶` to `10⁻²` about random
+    /// direction pairs (ordinary, near-parallel and far from unit,
+    /// [`Pair`]), the frame [`RigidMotion::squared`] answers holds,
+    /// entry by entry, the plain squaring of each corner of the box and
+    /// of points inside it, each an enclosure of the exact frame that
+    /// point squares to, a few ulps wide. That enclosure is the oracle's
+    /// resolution, so each is held to within its own width: the exact
+    /// frame lies inside it, and the plain evaluation cannot place it
+    /// closer. The centered form's soundness is the mean value theorem;
+    /// this is its witness. Red where the derivative term is
+    /// dropped (the frame read off the midpoint alone). A counterexample
+    /// search, so the seed varies (logged; `CAD_FUZZ_SEED` replays it).
+    #[test]
+    fn a_bracket_frames_squaring_holds_every_point_of_its_box() {
+        use test_utils::fuzz;
+        let mut rng = fuzz::start("rigid_motion::bracket_squaring::containment");
+        let origin = Point3::origin().map(Interval::from_f64);
+        for i in 0..fuzz::scaled(1_000) {
+            let (w, u) = bracket_pair(&mut rng, pair_of(i));
+            let (bw, bu) = (
+                bracket_box(&mut rng, w, -16.0, -2.0),
+                bracket_box(&mut rng, u, -16.0, -2.0),
+            );
+            let frame = RigidMotion::squared(origin, bw, bu);
+            let got = entries(&frame);
+            let pick = |rng: &mut fuzz::Rng, b: Vec3<Interval>, k: usize, corner: bool| {
+                let mut at = |x: Interval, bit: usize| {
+                    if corner {
+                        if (k >> bit) & 1 == 0 { x.lo() } else { x.hi() }
+                    } else {
+                        rng.range(x.lo(), x.hi())
+                    }
+                };
+                let (x, y, z) = (at(b.x, 0), at(b.y, 1), at(b.z, 2));
+                Vec3::new(x, y, z).map(Interval::from_f64)
+            };
+            for k in 0..72 {
+                let corner = k < 64;
+                let (pw, pu) = (
+                    pick(&mut rng, bw, k, corner),
+                    pick(&mut rng, bu, k >> 3, corner),
+                );
+                let point = RigidMotion::squared_about(origin, UnitVec3::squared(pw), pu);
+                for (j, (g, e)) in got.iter().zip(entries(&point)).enumerate() {
+                    let slack = e.hi() - e.lo();
+                    assert!(
+                        g.lo() <= e.lo() + slack && e.hi() - slack <= g.hi(),
+                        "draw {i}, sample {k}, entry {j}: [{:e}, {:e}] does not hold [{:e}, {:e}]",
+                        g.lo(),
+                        g.hi(),
+                        e.lo(),
+                        e.hi()
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A bracket frame's squaring is never wider than the plain one,
+    /// and narrower where it counts**: over the same boxes, each entry of
+    /// [`RigidMotion::squared`] lies inside the plain Gram–Schmidt at
+    /// the scalar ([`RigidMotion::squared_about`] of `w` squared), and
+    /// over boxes of half-widths `10⁻¹²` to `10⁻⁶`, where a bracket
+    /// frame's width is its inputs' and not its rounding's, the median
+    /// ratio of the widest entry to the plain one's is at most
+    /// [`CENTERED_WIDTH_RATIO`] over the ordinary pairs. Red where the
+    /// meet with the plain evaluation is dropped (wider than the plain on
+    /// some box) and where the centered form is dropped (ratio 1). With
+    /// the derivative term dropped this row's inside-the-plain half can
+    /// stay green (the midpoint's frame alone is narrow, inside the plain
+    /// one wherever the box is small) and the median reads near zero: that
+    /// mutant is the containment row's to catch.
+    #[test]
+    fn a_bracket_frames_squaring_is_never_wider_than_the_plain_and_narrower_where_it_counts() {
+        use test_utils::fuzz;
+        const CENTERED_WIDTH_RATIO: f64 = 0.35;
+        let mut rng = fuzz::start("rigid_motion::bracket_squaring::width");
+        let origin = Point3::origin().map(Interval::from_f64);
+        let widest = |a: [Interval; 9]| a.iter().fold(0f64, |m, x| m.max(x.hi() - x.lo()));
+        let mut ratios = Vec::new();
+        for i in 0..fuzz::scaled(3_000) {
+            let pair = pair_of(i / 2);
+            let (w, u) = bracket_pair(&mut rng, pair);
+            let narrow = i % 2 == 0;
+            let (lo, hi) = if narrow { (-12.0, -6.0) } else { (-16.0, -2.0) };
+            let (bw, bu) = (
+                bracket_box(&mut rng, w, lo, hi),
+                bracket_box(&mut rng, u, lo, hi),
+            );
+            let got = entries(&RigidMotion::squared(origin, bw, bu));
+            let plain = entries(&RigidMotion::squared_about(
+                origin,
+                UnitVec3::squared(bw),
+                bu,
+            ));
+            for (j, (g, p)) in got.iter().zip(plain).enumerate() {
+                assert!(
+                    p.lo() <= g.lo() && g.hi() <= p.hi(),
+                    "draw {i}, entry {j}: [{:e}, {:e}] is not inside the plain [{:e}, {:e}]",
+                    g.lo(),
+                    g.hi(),
+                    p.lo(),
+                    p.hi()
+                );
+            }
+            if narrow && pair == Pair::Ordinary {
+                ratios.push(widest(got) / widest(plain));
+            }
+        }
+        ratios.sort_by(f64::total_cmp);
+        let median = ratios[ratios.len() / 2];
+        println!(
+            "median width ratio {median:.3}, worst {:.3}, best {:.3}",
+            ratios[ratios.len() - 1],
+            ratios[0]
+        );
+        assert!(
+            median <= CENTERED_WIDTH_RATIO,
+            "median width ratio {median:.3} over {CENTERED_WIDTH_RATIO}"
+        );
+    }
+
+    /// **A bracket box reaching a zero length answers the plain
+    /// squaring**: where the box holds a `w` of zero length, or a `u`
+    /// whose part square to `w` reaches zero (`u`'s box `w`'s, or `−w`'s),
+    /// the centered form's derivatives are unbounded, so each entry of
+    /// that form that is not a finite enclosure falls back to the plain
+    /// evaluation's: every entry the plain Gram–Schmidt leaves unbounded
+    /// (a degenerate column) is the plain reading bit for bit, and every
+    /// other entry lies inside it (a column of nonzero length is still
+    /// narrowed). The same holds over 5000 random boxes leaning
+    /// degenerate. Red where the fallback is dropped (the meet of an
+    /// uncertified entry is NaI, not the plain reading), and where an entry
+    /// whose plain reading is unbounded answers anything but it.
+    #[test]
+    fn a_bracket_box_reaching_a_zero_length_answers_the_plain_squaring() {
+        let origin = Point3::origin().map(Interval::from_f64);
+        let b = |x: f64| Interval::from_bounds(x - 1e-9, x + 1e-9);
+        let dir = Vec3::new(b(0.6), b(0.8), b(0.0));
+        let flip = Vec3::new(b(-0.6), b(-0.8), b(0.0));
+        let zero = Vec3::new(b(0.0), b(0.0), b(0.0));
+        for (what, w, u) in [
+            ("u's box w's", dir, dir),
+            ("u's box −w's", dir, flip),
+            (
+                "w's box holds zero",
+                zero,
+                Vec3::new(b(1.0), b(0.0), b(0.0)),
+            ),
+        ] {
+            let got = entries(&RigidMotion::squared(origin, w, u));
+            let plain = entries(&RigidMotion::squared_about(origin, UnitVec3::squared(w), u));
+            assert!(
+                plain.iter().any(|p| !p.is_certified()),
+                "{what}: the box reaches a zero length, so some plain entry is unbounded"
+            );
+            for (j, (g, p)) in got.iter().zip(plain).enumerate() {
+                if p.is_certified() {
+                    assert!(
+                        p.lo() <= g.lo() && g.hi() <= p.hi(),
+                        "{what}, entry {j}: [{:e}, {:e}] is not inside the plain [{:e}, {:e}]",
+                        g.lo(),
+                        g.hi(),
+                        p.lo(),
+                        p.hi()
+                    );
+                } else {
+                    assert_eq!(
+                        (g.lo().to_bits(), g.hi().to_bits()),
+                        (p.lo().to_bits(), p.hi().to_bits()),
+                        "{what}, entry {j}: [{:e}, {:e}] is not the plain unbounded [{:e}, {:e}]",
+                        g.lo(),
+                        g.hi(),
+                        p.lo(),
+                        p.hi()
+                    );
+                }
+            }
+        }
+        // And over random boxes leaning degenerate: `u`'s centre `w`'s,
+        // `−w`'s, or a part `10⁻¹⁶`·`10³` of the box's half-width off it,
+        // and `w`'s own length as small as the box.
+        use test_utils::fuzz;
+        let mut rng = fuzz::start("rigid_motion::bracket_squaring::degenerate");
+        let mut unbounded = 0usize;
+        for i in 0..fuzz::scaled(5_000) {
+            let r = 10f64.powf(rng.range(-16.0, -1.0));
+            let mut v = || {
+                Vec3::new(
+                    rng.range(-0.5, 0.5),
+                    rng.range(-0.5, 0.5),
+                    rng.range(-0.5, 0.5),
+                )
+            };
+            let (w, off) = (v(), v());
+            let (w, u) = match i % 4 {
+                0 => (w, w),
+                1 => (w, -w),
+                2 => (w, w + off * (r * 10f64.powf(3.0 * rng.range(0.0, 1.0)))),
+                _ => (w * r, off),
+            };
+            let bx = |c: Vec3<f64>| c.map(|x| Interval::from_bounds(x - r, x + r));
+            let (w, u) = (bx(w), bx(u));
+            let got = entries(&RigidMotion::squared(origin, w, u));
+            let plain = entries(&RigidMotion::squared_about(origin, UnitVec3::squared(w), u));
+            for (j, (g, p)) in got.iter().zip(plain).enumerate() {
+                if !p.is_certified() {
+                    unbounded += 1;
+                    assert_eq!(
+                        (g.lo().to_bits(), g.hi().to_bits()),
+                        (p.lo().to_bits(), p.hi().to_bits()),
+                        "draw {i}, entry {j}: an entry the plain squaring leaves unbounded is \
+                         [{:e}, {:e}], not the plain [{:e}, {:e}]",
+                        g.lo(),
+                        g.hi(),
+                        p.lo(),
+                        p.hi()
+                    );
+                }
+            }
+        }
+        assert!(unbounded > 0, "no draw left a plain entry unbounded");
+    }
+
+    /// **A decided mint states the frame door's frame**
+    /// ([`RigidMotion::from_axis_and_reference`],
+    /// [`RigidMotion::from_aim_and_reference`]): it decides, then builds as
+    /// [`RigidMotion::squared`] and [`RigidMotion::squared_about_stated`]
+    /// build. At `f64` the two are one frame bit for bit over the decided
+    /// corpus. At `Interval`, over the corpus's directions stated as
+    /// points, each is the `f64` frame read by its enclosure, entry for
+    /// entry as wide as the frame door's, and narrower than the squaring
+    /// at the scalar on some entry (so a mint that squares at the
+    /// interval is red); over brackets, the squaring at the scalar alike.
+    #[test]
+    fn a_decided_mint_states_the_frame_doors_frame() {
+        let ends = |m: &RigidMotion<Interval>| {
+            [m.origin.x, m.origin.y, m.origin.z]
+                .into_iter()
+                .chain(
+                    [m.u, m.v, m.w]
+                        .iter()
+                        .flat_map(|c| [c.get().x, c.get().y, c.get().z]),
+                )
+                .map(|x| (x.lo().to_bits(), x.hi().to_bits()))
+                .collect::<Vec<_>>()
+        };
+        let width = |m: &RigidMotion<Interval>| {
+            [m.u, m.v, m.w]
+                .iter()
+                .flat_map(|c| [c.get().x, c.get().y, c.get().z])
+                .map(|x| x.hi() - x.lo())
+                .collect::<Vec<_>>()
+        };
+        let lift = |v: Vec3<f64>| v.map(Interval::from_f64);
+        let wide = |v: Vec3<f64>| v.map(|x| Interval::from_bounds(x - 1e-9, x + 1e-9));
+        let mut narrower = 0_u32;
+        for (o, w, u) in decided_corpus() {
+            let decided = RigidMotion::from_axis_and_reference(o, w, u, SITE, band()).unwrap();
+            assert_eq!(
+                bits12(&decided.to_affine()),
+                bits12(&RigidMotion::squared(o, w, u).to_affine()),
+                "f64, the axis door, at {o:?}"
+            );
+            let aim = UnitVec3::new(w, SITE, band()).unwrap();
+            let decided = RigidMotion::from_aim_and_reference(o, aim, u, SITE, band()).unwrap();
+            assert_eq!(
+                bits12(&decided.to_affine()),
+                bits12(&RigidMotion::squared_about_stated(o, aim, u).to_affine()),
+                "f64, the aim door, at {o:?}"
+            );
+
+            let oi = o.map(Interval::from_f64);
+            let (wi, ui) = (lift(w), lift(u));
+            let decided = RigidMotion::from_axis_and_reference(oi, wi, ui, SITE, band()).unwrap();
+            let door = RigidMotion::squared(oi, wi, ui);
+            assert_eq!(
+                ends(&decided),
+                ends(&door),
+                "stated points, the axis door, at {o:?}"
+            );
+            let at_scalar = RigidMotion::squared_about(oi, UnitVec3::squared(wi), ui);
+            if width(&decided)
+                .iter()
+                .zip(width(&at_scalar))
+                .any(|(d, s)| *d < s)
+            {
+                narrower += 1;
+            }
+            let aim_i = UnitVec3::new(wi, SITE, band()).unwrap();
+            let decided = RigidMotion::from_aim_and_reference(oi, aim_i, ui, SITE, band()).unwrap();
+            assert_eq!(
+                ends(&decided),
+                ends(&RigidMotion::squared_about_stated(oi, aim_i, ui)),
+                "stated points, the aim door, at {o:?}"
+            );
+
+            let (wb, ub) = (wide(w), wide(u));
+            let decided = RigidMotion::from_axis_and_reference(oi, wb, ub, SITE, band()).unwrap();
+            assert_eq!(
+                ends(&decided),
+                ends(&RigidMotion::squared(oi, wb, ub)),
+                "brackets, the axis door, at {o:?}"
+            );
+        }
+        assert!(
+            narrower > 0,
+            "the stated read narrower than the squaring at the scalar nowhere: the row cannot tell them apart"
+        );
+    }
+
+    /// **The aim door keeps a point-box aim as its `w`**
+    /// ([`RigidMotion::from_aim_and_reference`]): over 2,000 drawn aims,
+    /// each squared at `f64` and lifted as a point box (a stored unit
+    /// direction read into the lane), and a stated reference, the frame's
+    /// `w` is the aim bit for bit, its `u` and `v` the held door's stated
+    /// read ([`RigidMotion::squared_about_stated`]), and the frame is
+    /// rigid to its rounding at the scalar (the enclosure kinds'
+    /// admission, [`RigidMotion::measured_frame`], keeps every bit). The
+    /// held door's own `w` stands off the aim on some draws, so the row
+    /// reaches the case. Red against the aim door returning the held
+    /// door's frame whole.
+    #[test]
+    fn the_aim_door_keeps_a_point_box_aim_as_its_axis() {
+        let lift = |v: Vec3<f64>| v.map(Interval::from_f64);
+        let ends = |c: UnitVec3<Interval>| {
+            let v = c.get();
+            [v.x, v.y, v.z].map(|x| (x.lo().to_bits(), x.hi().to_bits()))
+        };
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut draw = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            #[allow(clippy::cast_precision_loss, reason = "a draw in [-1, 1)")]
+            let x = (seed >> 11) as f64 / (1_u64 << 52) as f64 - 1.0;
+            x
+        };
+        let mut moved = 0_u32;
+        for _ in 0..2_000 {
+            let w = Vec3::new(draw(), draw(), draw());
+            let u = Vec3::new(draw(), draw(), draw());
+            if w.norm() < 0.1 || w.normalize().cross(u).norm() < 0.1 {
+                continue;
+            }
+            let o = Point3::new(draw(), draw(), draw()).map(Interval::from_f64);
+            let aim = UnitVec3::held(lift(w.normalize()));
+            assert_eq!(
+                ends(aim),
+                lift(w.normalize())
+                    .to_array()
+                    .map(|x| (x.lo().to_bits(), x.hi().to_bits())),
+                "the aim is the point box"
+            );
+            let decided =
+                RigidMotion::from_aim_and_reference(o, aim, lift(u), SITE, band()).unwrap();
+            let held = RigidMotion::squared_about_stated(o, aim, lift(u));
+            assert_eq!(ends(decided.w), ends(aim), "w is the aim, at {w:?}");
+            assert_eq!(
+                (ends(decided.u), ends(decided.v)),
+                (ends(held.u), ends(held.v)),
+                "u and v are the stated read, at {w:?}"
+            );
+            let admitted =
+                RigidMotion::measured_frame(o, decided.u.get(), decided.v.get(), decided.w.get());
+            assert_eq!(
+                [admitted.u, admitted.v, admitted.w].map(ends),
+                [decided.u, decided.v, decided.w].map(ends),
+                "rigid to its rounding, at {w:?}"
+            );
+            if ends(held.w) != ends(aim) {
+                moved += 1;
+            }
+        }
+        assert!(
+            moved > 0,
+            "the held door's w is the aim on every draw: the row cannot see the case"
         );
     }
 

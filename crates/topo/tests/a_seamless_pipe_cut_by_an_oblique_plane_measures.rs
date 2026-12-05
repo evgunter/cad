@@ -148,13 +148,13 @@ fn try_pipe<T: Decide + AtRestPolicy>(
     let circle = Curve3::circle(
         f.p((0.0, 0.0, z0)),
         f.v((0.0, 0.0, 1.0)),
-        T::from_f64(r),
+        geom_core::Size::fixture(T::from_f64(r)),
         f.v((1.0, 0.0, 0.0)),
     );
     let ellipse = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(f.p((0.0, 0.0, z0 + h)), -f.v::<T>(n), f.v(major)),
-        T::from_f64(r / c),
-        T::from_f64(r),
+        geom_core::Size::fixture(T::from_f64(r / c)),
+        geom_core::Size::fixture(T::from_f64(r)),
     ));
     let mut body = Body::<T>::new();
     let seed = body.mvfs(f.p((r, 0.0, z0)), true).unwrap();
@@ -168,7 +168,7 @@ fn try_pipe<T: Decide + AtRestPolicy>(
                         f.v((0.0, 0.0, 1.0)),
                         f.v((1.0, 0.0, 0.0)),
                     ),
-                    radius: T::from_f64(r),
+                    radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -480,20 +480,67 @@ struct Witness {
 /// closest pair of its cells' on-face stations, evaluated afresh, is
 /// decided at distance zero; otherwise none is offered, so a
 /// coincidence refuses rather than reads `Violated`.
-fn injectivity<T: Decide + Bounds + CertifiedBounds>(
+fn injectivity<T: geom_brep::ScalarLanes + Bounds + CertifiedBounds + topo::AtRestPolicy>(
     body: &Body<T>,
     faces: Option<Vec<topo::FaceKey>>,
     witnessed: bool,
     budget: usize,
     tol: Tol,
 ) -> topo::clearance::BoundReport<Witness> {
+    let of = topo::geometric(body, tol).unwrap_or_else(|findings| {
+        panic!("tier 3's local battery refuses this body, so it is not asked: {findings:?}")
+    });
+    injectivity_on(&of, faces, witnessed, budget, tol)
+}
+
+/// [`injectivity`] of a hand-built sheet tier 3's local battery refuses
+/// with a first finding whose text holds `finding`: construction state
+/// that is no body, asked on fixture facts
+/// ([`topo::Geometric::fixture`]: the runs tier 3 would keep, no class,
+/// no pole), which is all it can be asked on. Red the day tier 3 passes
+/// it, or refuses it another way: the row then says so.
+fn injectivity_of_a_sheet<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
+    body: &Body<T>,
+    finding: &str,
+    faces: Option<Vec<topo::FaceKey>>,
+    witnessed: bool,
+    budget: usize,
+    tol: Tol,
+) -> topo::clearance::BoundReport<Witness> {
+    match topo::geometric(body, tol) {
+        Ok(_) => panic!("tier 3 passes this sheet: ask it on its verdict"),
+        Err(findings) => {
+            let first = format!("{:?}", findings.first());
+            assert!(
+                first.contains(finding),
+                "tier 3 refuses this sheet first with {first}, not {finding}"
+            );
+        }
+    }
+    injectivity_on(
+        &topo::Geometric::fixture(body),
+        faces,
+        witnessed,
+        budget,
+        tol,
+    )
+}
+
+/// [`injectivity`] on the facts `of` holds for its body.
+fn injectivity_on<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
+    of: &topo::Geometric<'_, T>,
+    faces: Option<Vec<topo::FaceKey>>,
+    witnessed: bool,
+    budget: usize,
+    tol: Tol,
+) -> topo::clearance::BoundReport<Witness> {
+    let body = of.body();
     use geom_core::k_stats::decide;
     use geom_core::{Band, Margin, Sign};
     use topo::clearance::{Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, Side, Sweep, Which};
     let band = Band::linear(tol).unwrap();
     let faces = faces.unwrap_or_else(|| body.faces().map(|(k, _)| k).collect());
-    let side = Side { body, faces };
-    let windows = side.windows(Which::First).expect("every face has a window");
+    let windows = Side::windows_of(of, faces, Which::First).expect("every face has a window");
     let bound = ClearanceBound::StrictlyPositive;
     let sweep = Sweep {
         bound,
@@ -664,13 +711,13 @@ fn mitred<T: Decide + AtRestPolicy>(pose: Pose, f: &Frame, drop: f64, tol: Tol) 
     let circle = Curve3::circle(
         f.p((0.0, 0.0, z0)),
         f.v((0.0, 0.0, 1.0)),
-        T::from_f64(r),
+        geom_core::Size::fixture(T::from_f64(r)),
         f.v((1.0, 0.0, 0.0)),
     );
     let ellipse = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(f.p((0.0, 0.0, z0 + h)), -f.v::<T>(n), f.v(major)),
-        T::from_f64(r / c),
-        T::from_f64(r),
+        geom_core::Size::fixture(T::from_f64(r / c)),
+        geom_core::Size::fixture(T::from_f64(r)),
     ));
     let mut body = Body::<T>::new();
     let seed = body.mvfs(f.p((r, 0.0, z0)), true).unwrap();
@@ -684,7 +731,7 @@ fn mitred<T: Decide + AtRestPolicy>(pose: Pose, f: &Frame, drop: f64, tol: Tol) 
                         f.v((0.0, 0.0, 1.0)),
                         f.v((1.0, 0.0, 0.0)),
                     ),
-                    radius: T::from_f64(r),
+                    radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -741,7 +788,7 @@ fn mitred<T: Decide + AtRestPolicy>(pose: Pose, f: &Frame, drop: f64, tol: Tol) 
         FaceSurface::New {
             surface: Surface::Cylinder {
                 frame: geom::Frame::new(f.p(o2), f.v(a2), f.v(u2)),
-                radius: T::from_f64(r),
+                radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
             },
             sense: band_sense,
         },
@@ -787,7 +834,12 @@ fn mitred<T: Decide + AtRestPolicy>(pose: Pose, f: &Frame, drop: f64, tol: Tol) 
         o2.1 + (along + drop) * a2.1,
         o2.2 + (along + drop) * a2.2,
     );
-    let lower = Curve3::circle(f.p(centre), f.v(a2), T::from_f64(r), f.v(u2));
+    let lower = Curve3::circle(
+        f.p(centre),
+        f.v(a2),
+        geom_core::Size::fixture(T::from_f64(r)),
+        f.v(u2),
+    );
     let strut = body
         .mev_line(
             MevSite::Fan {
@@ -866,9 +918,10 @@ fn a_mitre_between_two_cylinders_certifies_across_its_ellipse() {
     for (o, axis) in [FRAMES[0], FRAMES[2]] {
         let f = Frame::at(o, axis);
         let body = mitred::<f64>(POSES[0], &f, -1.5, tol);
-        let report = injectivity(&body, None, true, BUDGET, tol);
-        let twin = injectivity(
+        let report = injectivity_of_a_sheet(&body, "MixedDihedral", None, true, BUDGET, tol);
+        let twin = injectivity_of_a_sheet(
             &mitred::<Interval>(POSES[0], &f, -1.5, tol),
+            "MixedDihedral",
             None,
             true,
             BUDGET,
@@ -917,13 +970,20 @@ fn the_mitre_folded_back_through_the_wall_reads_violated() {
     let f = Frame::at(FRAMES[0].0, FRAMES[0].1);
     let body = mitred::<f64>(POSES[0], &f, 1.5, tol);
     let faces = walls(&body);
-    let report = injectivity(&body, Some(faces.clone()), true, BUDGET, tol);
+    let report = injectivity_of_a_sheet(
+        &body,
+        "MixedDihedral",
+        Some(faces.clone()),
+        true,
+        BUDGET,
+        tol,
+    );
     let twin = mitred::<Interval>(POSES[0], &f, 1.5, tol);
     let twin_faces = walls(&twin);
     same_class(
         "the folded mitre",
         &report,
-        &injectivity(&twin, Some(twin_faces), true, BUDGET, tol),
+        &injectivity_of_a_sheet(&twin, "MixedDihedral", Some(twin_faces), true, BUDGET, tol),
     );
     println!("[curvedep] fold: {:?} {:?}", report.verdict, report.receipt);
     match report.verdict {
@@ -964,8 +1024,14 @@ fn across_a_rim<T: Decide + AtRestPolicy>(
     let at = T::from_f64;
     let p = |x, y, z| Point3::new(at(x), at(y), at(z));
     let v = |x, y, z| Vec3::new(at(x), at(y), at(z));
-    let circle =
-        |r: f64| Curve3::circle(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), at(r), v(1.0, 0.0, 0.0));
+    let circle = |r: f64| {
+        Curve3::circle(
+            p(0.0, 0.0, 0.0),
+            v(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(at(r)),
+            v(1.0, 0.0, 0.0),
+        )
+    };
     let mut body = Body::<T>::new();
     let seed = body.mvfs(p(1.0, 0.0, 0.0), true).unwrap();
     let plane = body
@@ -1035,12 +1101,19 @@ fn a_curved_rim_folded_on_itself_refuses_never_certified() {
     use topo::clearance::BoundVerdict;
     let tol = Tol::witness();
     let (body, disk, other) = across_a_rim::<f64>(true, tol);
-    let report = injectivity(&body, Some(vec![disk, other]), false, 4096, tol);
+    let report = injectivity_of_a_sheet(
+        &body,
+        "LaminaWedge",
+        Some(vec![disk, other]),
+        false,
+        4096,
+        tol,
+    );
     let (twin, td, to) = across_a_rim::<Interval>(true, tol);
     same_class(
         "the lamina",
         &report,
-        &injectivity(&twin, Some(vec![td, to]), false, 4096, tol),
+        &injectivity_of_a_sheet(&twin, "LaminaWedge", Some(vec![td, to]), false, 4096, tol),
     );
     println!(
         "[curvedep] lamina: {:?} {:?}",
@@ -1067,12 +1140,26 @@ fn a_disk_and_its_annulus_certify_across_their_rim() {
     use topo::clearance::BoundVerdict;
     let tol = Tol::witness();
     let (body, disk, other) = across_a_rim::<f64>(false, tol);
-    let report = injectivity(&body, Some(vec![disk, other]), true, BUDGET, tol);
+    let report = injectivity_of_a_sheet(
+        &body,
+        "LoopRoleInverted",
+        Some(vec![disk, other]),
+        true,
+        BUDGET,
+        tol,
+    );
     let (twin, td, to) = across_a_rim::<Interval>(false, tol);
     same_class(
         "the annulus",
         &report,
-        &injectivity(&twin, Some(vec![td, to]), true, BUDGET, tol),
+        &injectivity_of_a_sheet(
+            &twin,
+            "LoopRoleInverted",
+            Some(vec![td, to]),
+            true,
+            BUDGET,
+            tol,
+        ),
     );
     println!(
         "[curvedep] annulus: {:?} {:?}",

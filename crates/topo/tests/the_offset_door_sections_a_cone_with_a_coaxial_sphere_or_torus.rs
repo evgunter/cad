@@ -44,13 +44,18 @@ fn a_cone_and_a_coaxial_sphere_derive_their_circle() {
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, u_ref),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), axis, u_ref),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
-    let seed = Curve3::circle(Point3::new(0.0, 0.0, 1.0), axis, 1.0, u_ref);
+    let seed = Curve3::circle(
+        Point3::new(0.0, 0.0, 1.0),
+        axis,
+        geom_core::Size::fixture(1.0),
+        u_ref,
+    );
     let c = derived(&cone, &sphere, &seed);
     on_both(&c, &cone, &sphere);
     assert!(
@@ -65,14 +70,18 @@ fn a_cone_and_a_coaxial_torus_derive_their_circle() {
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, -0.65625, 0.0), axis, u_ref),
-        half_angle: (1.0_f64 / 6.0).atan(),
+        half_angle: geom::HalfAngle::fixture((1.0_f64 / 6.0).atan()),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.109375, 0.0), axis, u_ref),
-        major_radius: 0.140625,
-        minor_radius: 0.078125,
+        ring: geom::RingTorus::fixture(0.140625, 0.078125, geom_core::Tol::witness()),
     };
-    let seed = Curve3::circle(Point3::new(0.0, 0.1875, 0.0), axis, 0.140625, u_ref);
+    let seed = Curve3::circle(
+        Point3::new(0.0, 0.1875, 0.0),
+        axis,
+        geom_core::Size::fixture(0.140625),
+        u_ref,
+    );
     let c = derived(&cone, &torus, &seed);
     on_both(&c, &cone, &torus);
     assert!(

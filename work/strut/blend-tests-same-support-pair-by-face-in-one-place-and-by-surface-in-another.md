@@ -2,12 +2,13 @@
 id: blend-tests-same-support-pair-by-face-in-one-place-and-by-surface-in-another
 kind: issue
 title: a joint is the same support FACES, a host junction's refusal the same SURFACES, so a seam-split pair is neither
-status: open
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: M
-pr: 7891
-branch: strut/ev-support-identity
+pr: 7924
+branch: strut/blend-support-is-its-surface-record
+closed: 2026-11-30
 ---
 
 
@@ -121,3 +122,16 @@ Four linked rulings, on which the two designers who weighed this agree:
    row 2), with the recourse to request the whole closed rim.
    `JUNCTION_ON_ONE_PAIR` retires, and the crate README's mixed-rim
    sentence changes with it.
+
+## Closed
+
+The blend half (rulings 2–4) landed in PR 7924. One junction verdict,
+`battery::SupportPairs` (`junction_pairs`), reads a support as its
+stored surface record. Predicate 4, both doors through
+`junction::admit`, the closed rim's routing and the reach's sections
+all read it. The open-chain joint is deleted along with
+`joined_blends`. A one-pair junction in an open or mixed chain refuses
+`BlendError::SeamCrossing`, whose recourse is to request the whole
+closed rim; a pinch refuses `UnsupportedChain` with `JUNCTION_PINCH`.
+`JUNCTION_ON_ONE_PAIR` retires. Ruling 1 (tier 3's maximal faces) is
+U2's.

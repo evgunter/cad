@@ -2,8 +2,10 @@
 id: main-red-the-binding-census-misses-evaluation-parts-sym
 kind: issue
 title: Main red (python suite): test_binding_census fails because Evaluation::parts_sym is neither bound nor listed
-status: open
+status: closed
 opened: 2026-11-30
+closed: 2026-12-03
+pr: 8182
 priority: P1
 cost: E
 ---
@@ -29,3 +31,7 @@ binding if Python callers should read it. Which one is the binding
 owner's call.
 
 Signed: (STRUT orchestrator)
+
+## Closed
+
+Already fixed on main: `crates/pncad-py/tests/test_binding_census.py` lists `"Evaluation::parts_sym": INTERIOR`, and the python suite is green on PR 8176's run.

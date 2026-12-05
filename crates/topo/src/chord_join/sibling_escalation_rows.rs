@@ -174,7 +174,12 @@ pub(super) fn rim_arc(
     let plane = body.add_surface(geom::Surface::Plane {
         frame: geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_x()),
     });
-    let circle = geom::Curve3::circle(centre, Vec3::unit_z(), 1.0, Vec3::unit_x());
+    let circle = geom::Curve3::circle(
+        centre,
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
     let (carrier, t0, t1) = if u1 > u0 {
         (circle, u0, u1)
     } else {

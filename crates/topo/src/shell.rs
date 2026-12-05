@@ -395,6 +395,29 @@ use crate::live::{BoundaryMember, NAMES_ONLY_LIVE, proven};
 use crate::props::ShellRole;
 use crate::replace_face::ReplaceFaceError;
 
+/// **Why a wall thickness builds no thin solid**: the one mint's refusal,
+/// or the band's verdict on a size.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ThicknessRefusal {
+    /// The thickness is no size ([`geom_core::Size::given`]): a zero,
+    /// a negative, NaN or an unbounded value, told as given.
+    Size(geom_core::SizeRefusal),
+    /// The thickness is a size the band does not decide positive
+    /// (`shell_thickness`).
+    Band(ThicknessVerdict),
+}
+
+/// **The band's verdict on a minted thickness, when not positive.** A
+/// minted size is above zero somewhere, so `shell_thickness` never
+/// decides it negative: what is left is zero or no decision.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ThicknessVerdict {
+    /// Decided zero: under the band's zero.
+    Zero,
+    /// Undecided: in the band, or an enclosure the band cannot sign.
+    Undecided(geom_core::Indeterminate),
+}
+
 /// Typed refusal of the shell verb (closed enum, D4 ¶3).
 #[derive(Clone, Debug)]
 pub enum ShellError<T: Real> {
@@ -406,12 +429,15 @@ pub enum ShellError<T: Real> {
         /// The band constructor's typed refusal.
         error: BandError,
     },
-    /// The wall thickness is not finite, or not certifiably positive: a
-    /// zero or negative wall is not a thin solid, and the ambiguity band
-    /// escalates rather than guessing.
+    /// The wall thickness is no size, or a size the band does not
+    /// certify positive (`shell_thickness`): a zero or negative wall is
+    /// not a thin solid, an unbounded one moves no face, and the
+    /// ambiguity band escalates rather than guessing.
     Thickness {
         /// The thickness as given, echoed as data.
         thickness: T,
+        /// Which read refused it.
+        refusal: ThicknessRefusal,
     },
     /// The body carries no solid, so there is nothing to thicken.
     /// This is an EMPTY operand, not an unsupported arity: shelling is
@@ -661,7 +687,9 @@ pub enum ShellError<T: Real> {
     /// The assembled result is not a finished body
     /// ([`crate::AtRestPolicy::finish`]), or the moved cavity's rows do
     /// not complete before its walls are asked, so it is discarded: every
-    /// finding, each read through its family.
+    /// finding, each read through its family. Also the cavity where
+    /// tier 3's local battery refuses it before it is inserted
+    /// ([`cavity_embedded`]).
     NotValid {
         /// The finish's findings.
         findings: crate::NotFinished,
@@ -677,18 +705,23 @@ impl<T: Real> ShellError<T> {
         use geom_brep::recourse::read_at;
         match self {
             Self::Band { error } => write!(f, "{error}"),
-            Self::Thickness { thickness } => {
-                let (fails, supply) = if geom_core::is_finite_length(*thickness) {
-                    ("certifiably positive", "a positive")
-                } else {
-                    ("finite", "a finite")
-                };
-                write!(
-                    f,
-                    "the wall thickness ({thickness:?} m) is not {fails}. Recourse: supply \
-                     {supply} thickness"
-                )
-            }
+            Self::Thickness {
+                thickness,
+                refusal: ThicknessRefusal::Band(_),
+            } => write!(
+                f,
+                "the wall thickness ({thickness:?} m) is not certifiably positive. Recourse: \
+                 supply a positive thickness"
+            ),
+            Self::Thickness {
+                refusal: ThicknessRefusal::Size(refusal),
+                ..
+            } => write!(
+                f,
+                "the wall thickness is no size: {refusal}. Recourse: supply a {supply} \
+                 thickness",
+                supply = refusal.wanted(),
+            ),
             Self::NoSolid => write!(
                 f,
                 "the body carries no solid, so there is no material to thicken. Recourse: shell \
@@ -727,7 +760,7 @@ impl<T: Real> ShellError<T> {
                 "whether the thin solid's inner walls stay clear of each other could not be \
                  certified: {}. {}",
                 cavity_refusal_said(refusal),
-                cavity_refusal_ending(refusal, at)
+                cavity_refusal_ending(refusal)
             ),
             Self::ChartSenseMixed { .. } => write!(
                 f,
@@ -861,8 +894,10 @@ fn cavity_refusal_said(
         )
         .into(),
         R::CollapsedChart { .. } => "a wall's chart collapses an edge to a point".into(),
-        R::TorusNotRing { refusal, .. } => {
-            format!("a wall lies on a torus not decided a ring: {refusal}").into()
+        R::TurnContradicted { .. } => {
+            "two walls leave an edge they share the other way than the validity check read \
+             there"
+                .into()
         }
         R::EmptyScope { .. } => "the cavity has no face".into(),
         R::BoxDependent { .. } => {
@@ -877,33 +912,24 @@ fn cavity_refusal_said(
 /// a refinement the band or a budget stopped is the geometry's lever, a
 /// carrier or touching pair no certificate reads yet is not yet built,
 /// and a scope with no face or a chart that did not evaluate is the
-/// op's defect, since the op built every chart it hands the engine. A
-/// wall's torus off its ring convention ends in its half's lever.
+/// op's defect, since the op built every chart it hands the engine.
 fn cavity_refusal_ending(
     refusal: &crate::clearance::EngineRefusal,
-    at: Option<geom_brep::recourse::ReadAt>,
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
     match refusal {
         R::Sliver { .. } | R::Budget { .. } | R::WitnessUnverified { .. } => {
             format!("Recourse: {WALL_OR_GEOMETRY}").into()
         }
-        // A torus off its ring convention ends in its half's lever, in band
-        // or decided, as the convention ends it at the door that reads it
-        // (`TorusRefusal::recourse`); read as the payload alone, in the
-        // lever, as this map's other arms are.
-        R::TorusNotRing { refusal, .. } => match at {
-            Some(at) => refusal.recourse(at).into(),
-            None => geom_core::lever_recourse(refusal.convention.sized().lever, None).into(),
-        },
         R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {
             NOT_YET_ENDING.into()
         }
         // The cavity asks the strict question, which has no upper bound
         // to prove, so a pointwise-only proof is the engine's defect.
-        R::PoisonEnclosure { .. } | R::EmptyScope { .. } | R::BoxDependent { .. } => {
-            KERNEL_DEFECT_ENDING.into()
-        }
+        R::PoisonEnclosure { .. }
+        | R::EmptyScope { .. }
+        | R::BoxDependent { .. }
+        | R::TurnContradicted { .. } => KERNEL_DEFECT_ENDING.into(),
     }
 }
 
@@ -1588,14 +1614,28 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     let band = Band::linear(tol).map_err(|error| ShellError::Band { error })?;
 
     // ---- Decide: the thickness. ----
-    // An infinite wall decides positive, and no offset door can move a
-    // face by it.
-    if !geom_core::is_finite_length(thickness) {
-        return Err(ShellError::Thickness { thickness });
-    }
-    match decide("shell_thickness", Margin::of(thickness), band) {
-        Ok(Sign::Positive) => {}
-        _ => return Err(ShellError::Thickness { thickness }),
+    // A size first, through the one mint: an infinite wall would decide
+    // positive, and no offset door can move a face by it. Then the band,
+    // on the size held. The offset doors below move a face by a signed
+    // distance, so the verb carries the number on, not the size.
+    let size = geom_core::Size::given(thickness).map_err(|refusal| ShellError::Thickness {
+        thickness,
+        refusal: ThicknessRefusal::Size(refusal),
+    })?;
+    let verdict = match decide("shell_thickness", Margin::of(size.get()), band) {
+        Ok(Sign::Positive) => None,
+        Ok(Sign::Zero) => Some(ThicknessVerdict::Zero),
+        Err(why) => Some(ThicknessVerdict::Undecided(why)),
+        Ok(Sign::Negative) => unreachable!(
+            "shell_thickness decided a minted size negative: the mint admits only a size \
+             above zero somewhere"
+        ),
+    };
+    if let Some(verdict) = verdict {
+        return Err(ShellError::Thickness {
+            thickness,
+            refusal: ThicknessRefusal::Band(verdict),
+        });
     }
 
     // ---- Decide: there is a solid to thicken. ----
@@ -1824,7 +1864,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     moved_walls_cross(&cavity, &partition, thickness, band)?;
 
     // ---- Decide: the cavity is embedded. ----
-    cavity_embedded(&cavity, band)?;
+    cavity_embedded(&cavity, tol, band)?;
 
     // ---- The evidence: the construction's own decides, carried. ----
     //
@@ -3667,7 +3707,7 @@ fn along<T: Decide>(
 /// it; a pair is asked the must-carry rule again over that interval
 /// ([`geom_brep::reask_pair`]), since the verdict reads the edge's
 /// extent and stations, which the shortening moves.
-fn re_anchored<T: Decide>(
+fn re_anchored<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
     moved: VertexKey,
@@ -3852,85 +3892,6 @@ mod pcurve_finding_endings {
             assert!(
                 !text.contains("FaceKey") && !text.contains("HalfEdgeKey"),
                 "{text}"
-            );
-        }
-    }
-}
-
-/// **A cavity wall's torus off its ring convention ends in its half's
-/// lever**, in band or decided, as the convention ends it at every door
-/// (`geom_brep::TorusRefusal::recourse`), and is said in the half's own
-/// words, never as a carrier that meets itself. The refusal is the
-/// engine's own: `by_kind` on an `Interval` torus, as the cavity's gate
-/// reads it.
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
-mod cavity_torus_endings {
-    use super::{cavity_refusal_ending, cavity_refusal_said};
-    use crate::clearance::EngineRefusal;
-    use geom_core::interval::Interval;
-    use geom_core::{Band, NOT_YET_ENDING, Point3, Tol, Vec3};
-
-    fn wall(major: f64, minor: f64, band: Band) -> EngineRefusal {
-        let p = |x: f64| Interval::from_bounds(x, x);
-        let torus = geom::Surface::Torus {
-            frame: geom::Frame::new(
-                Point3::new(p(0.0), p(0.0), p(0.0)),
-                Vec3::new(p(0.0), p(0.0), p(1.0)),
-                Vec3::new(p(1.0), p(0.0), p(0.0)),
-            ),
-            major_radius: p(major),
-            minor_radius: p(minor),
-        };
-        match crate::injective::by_kind(crate::FaceKey::default(), &torus, band) {
-            Err(refusal @ EngineRefusal::TorusNotRing { .. }) => refusal,
-            other => panic!("({major}, {minor}): a torus not decided a ring: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn a_cavity_torus_off_its_ring_ends_in_its_halfs_lever() {
-        let band = Band::linear(Tol::witness()).unwrap();
-        let build = Some(geom_brep::recourse::Reading::Build.into());
-        for (what, refusal, half) in [
-            (
-                "a ring half in band",
-                wall(1.0 + 0.5 * (band.zero() + band.escalate()), 1.0, band),
-                geom_brep::TorusConvention::Ring,
-            ),
-            (
-                "a tube wider than its ring",
-                wall(0.5, 1.0, band),
-                geom_brep::TorusConvention::Ring,
-            ),
-            (
-                "a horn torus",
-                wall(1.0, 1.0, band),
-                geom_brep::TorusConvention::Ring,
-            ),
-            (
-                "no tube",
-                wall(2.0, 0.0, band),
-                geom_brep::TorusConvention::Tube,
-            ),
-        ] {
-            let lever = half.sized().lever;
-            for at in [build, None] {
-                let ending = cavity_refusal_ending(&refusal, at);
-                assert!(
-                    ending.contains(lever) && ending != NOT_YET_ENDING,
-                    "{what}, {at:?}: {ending}"
-                );
-            }
-            let said = cavity_refusal_said(&refusal);
-            let EngineRefusal::TorusNotRing { refusal: torus, .. } = &refusal else {
-                unreachable!("`wall` returns a torus refusal")
-            };
-            assert!(
-                said.contains(torus.said("a torus's", None).as_str())
-                    && !said.contains("meets itself")
-                    && !said.contains("whether a wall"),
-                "{what}: said in the half's own words: {said}"
             );
         }
     }
@@ -4216,7 +4177,7 @@ fn chart_read<T: Decide>(
         if us.is_empty() {
             continue;
         }
-        let mean = us.iter().fold(T::zero(), |sum, &u| sum + u) / T::from_f64(us.len() as f64);
+        let mean = us.iter().fold(T::zero(), |sum, &u| sum + u) / T::count(us.len());
         let shift = match reference {
             None => {
                 reference = Some(mean);
@@ -4266,7 +4227,7 @@ fn centroid_of<T: Real>(runs: &[&[geom_core::Point3<T>]]) -> geom_core::Point3<T
     if n == 0 {
         return base;
     }
-    base + sum / T::from_f64(n as f64)
+    base + sum / T::count(n)
 }
 
 /// The mean distance of a point run from `centre`.
@@ -4275,7 +4236,7 @@ fn mean_radius<T: Real>(points: &[geom_core::Point3<T>], centre: geom_core::Poin
     for p in points {
         sum = sum + (*p - centre).norm();
     }
-    sum / T::from_f64(points.len() as f64)
+    sum / T::count(points.len())
 }
 
 /// Which offset door moves a body's charts — ONE decision, read on a
@@ -4305,7 +4266,7 @@ enum OffsetDoor {
 /// own faces and nothing else. An UNDECIDED axis gate is not
 /// `General`: it escalates typed, and the caller refuses with it
 /// rather than taking the other branch (`is_axial`'s docs).
-fn offset_door<T: Decide>(
+fn offset_door<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     scope: &crate::offset_together::Scope,
     band: Band,
@@ -4351,7 +4312,8 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         ReplaceFaceError::TogetherCorner { vertex, .. }
         | ReplaceFaceError::TogetherAxialCorner { vertex, .. }
         | ReplaceFaceError::CornerSection { vertex, .. }
-        | ReplaceFaceError::VertexDisagreement { vertex, .. } => {
+        | ReplaceFaceError::VertexDisagreement { vertex, .. }
+        | ReplaceFaceError::VertexBeyondRange { vertex } => {
             face_of_he(proven(&body.vertices, *vertex, EntityId::Vertex).emanating?)
         }
         ReplaceFaceError::TogetherEdgeDisagreement { edge, .. }
@@ -4366,11 +4328,11 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::NurbsLaneUnsupported { edge, .. }
         | ReplaceFaceError::NeighborPoseUnroutable { edge, .. }
         | ReplaceFaceError::EdgeUncovered { edge, .. }
-        | ReplaceFaceError::DegenerateTorus { edge, .. }
         | ReplaceFaceError::NeighborPairUnroutable { edge, .. }
         | ReplaceFaceError::FittedBoundaryUnsupported { edge, .. }
         | ReplaceFaceError::CarrierLaneUnsupported { edge, .. }
         | ReplaceFaceError::MovedCircleCollapses { edge, .. }
+        | ReplaceFaceError::MovedCircleBeyondRange { edge, .. }
         | ReplaceFaceError::IsoRow { edge, .. }
         | ReplaceFaceError::Op {
             edge: Some(edge), ..
@@ -4617,24 +4579,30 @@ const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
 /// did not certify. It asks where [`CavityGate::at`] says it does. Faces
 /// of different solids are read too: their cavities are eroded apart,
 /// so a pair of them is never touching and is decided by distance.
+///
+/// The question takes tier 3's facts, and the cavity is not finished, so
+/// tier 3's local battery is run over it here ([`crate::geometric`]). A
+/// cavity the battery refuses is [`ShellError::NotValid`] with its
+/// findings: the assembled body holds these faces and would not finish.
 fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     cavity: &Body<T>,
+    tol: Tol,
     band: Band,
 ) -> Result<(), ShellError<T>> {
-    use crate::clearance::{Budgets, Crossing, DEFAULT_MAX_CELL_DEPTH, Embedding, Side, embedded};
+    use crate::clearance::{Budgets, Crossing, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
     match CavityGate::at::<T>() {
         CavityGate::Asks => {}
         CavityGate::WaitsOnTheEngineRows => return Ok(()),
     }
-    let side = Side {
-        body: cavity,
-        faces: cavity.faces().map(|(k, _)| k).collect(),
-    };
+    let geometric = crate::geometric(cavity, tol).map_err(|findings| ShellError::NotValid {
+        findings: crate::NotFinished::new(findings),
+    })?;
+    let faces = cavity.faces().map(|(k, _)| k).collect();
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: CAVITY_MAX_CELL_PAIRS,
     };
-    match embedded(&side, band, budgets).verdict {
+    match embedded(&geometric, faces, band, budgets).verdict {
         Embedding::Embedded => Ok(()),
         Embedding::Crosses(Crossing {
             faces: (face, other),
@@ -5023,7 +4991,7 @@ fn walls_cross<T: Decide>(
     // close at the vertex they share, so a margin inside the band there
     // is the joint, not a sliver; at twice the width, a piece left
     // beside it is decided rather than borderline.
-    let w = T::from_f64(2.0 * band.escalate());
+    let w = band.escalate_width().times(geom_core::lit!(2.0)).at::<T>();
     let joined: Vec<(T, T)> = a
         .edges
         .iter()
@@ -5681,6 +5649,11 @@ mod tests {
     use super::*;
     use crate::test_support::finished;
 
+    /// The run's tolerance, for the test files mounted below.
+    fn run_tol() -> geom_core::Tol {
+        geom_core::Tol::witness()
+    }
+
     #[allow(clippy::panic)]
     mod footprint_fuzz;
     #[allow(clippy::panic)]
@@ -5844,7 +5817,9 @@ mod tests {
         };
         let frame = geom::Frame::new(o, z, x);
         let conic = |carrier, from, to| EdgeArc::Conic { carrier, from, to };
-        let circle = |radius| geom::Curve3::Circle(geom::Circle::new(frame, radius));
+        let circle = |radius| {
+            geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(radius)))
+        };
         let close = |got: Vec<(f64, f64)>, want: &[(f64, f64)], what: &str| match want {
             [] => assert!(got.is_empty(), "{what}: got {got:?}"),
             [one] => covers_exactly(&got, *one, 1e-12, what),
@@ -5930,7 +5905,11 @@ mod tests {
             start: tip,
             end: tip,
             curve: conic(
-                geom::Curve3::Ellipse(geom::Ellipse::new(frame, 2.0, 1.0)),
+                geom::Curve3::Ellipse(geom::Ellipse::new(
+                    frame,
+                    geom_core::Size::fixture(2.0),
+                    geom_core::Size::fixture(1.0),
+                )),
                 (0.0, tip.0),
                 (2.0 * pi, tip.0),
             ),
@@ -6564,8 +6543,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: big,
-            minor_radius: small,
+            ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
             offset: d,
         };
         let pi = core::f64::consts::PI;
@@ -6623,7 +6601,7 @@ mod tests {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let window = |u0: f64, u1: f64, z0: f64, z1: f64| -> Vec<geom_core::Point3<f64>> {
             let at = |u: f64, z: f64| geom_core::Point3::new(u.cos(), u.sin(), z);

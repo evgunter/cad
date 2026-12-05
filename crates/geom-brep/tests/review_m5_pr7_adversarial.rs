@@ -48,7 +48,7 @@ fn a_loop_smaller_than_the_seed_floor_is_found_or_refused_typed() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 0.008,
+        radius: geom::Radius::fixture(0.008, geom_core::Tol::witness()),
     };
     let d = SsiDomain {
         center: Point3::new(0.0, 0.0, 0.0),
@@ -91,7 +91,7 @@ fn a_loop_straddling_cell_boundaries_is_found_or_refused_typed() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 0.08,
+        radius: geom::Radius::fixture(0.08, geom_core::Tol::witness()),
     };
     let d = SsiDomain {
         center: Point3::new(0.0137, -0.0261, 0.0407),
@@ -123,7 +123,7 @@ fn one_loop_slab_seed_count_reproduces() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 0.08,
+        radius: geom::Radius::fixture(0.08, geom_core::Tol::witness()),
     };
     let d = SsiDomain {
         center: Point3::new(0.03, 0.0, 0.996),
@@ -162,7 +162,7 @@ fn the_tiny_pair_floor_variant_refuses_typed() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 0.008,
+        radius: geom::Radius::fixture(0.008, geom_core::Tol::witness()),
     };
     let d = SsiDomain {
         center: Point3::new(0.01, 0.0, 0.9999),

@@ -36,6 +36,7 @@ use super::anchor::{self, ProfilePre, ProfileValue};
 use super::slots::{self, SlotValues};
 use super::{BooleanValue, NodeErrorKind, NodeResult, PoseValue, SplitSide, ValuePayload};
 use crate::decision::Decision;
+use crate::mate::solve::distance_from;
 use crate::names::{self, NameTable, SplitHalf};
 use crate::node::{Axis3, Node, RecipeNodeId, SlotId};
 use crate::program::ProfileProgram;
@@ -385,7 +386,23 @@ where
     let unprojected = results;
     // A boolean's, a union's and a measure's reads are projected one by
     // one: two ports of one split are two bodies, which one map keyed by
-    // the split cannot hold. Every other node reads at most one body.
+    // the split cannot hold. A node whose pose is evaluated off the
+    // results as they stand (a mirror's plane, a split's tool, a datum's
+    // or an instance's mates) projects its body seat alone, or nothing:
+    // its pose may read another member of its body's own family
+    // (`mirror(xs[k], plane(xs[k + 1].f))`), and two members of one
+    // family are two bodies too. Every other node reads at most one body.
+    // A mirror's and a split's entries are pinned by rows
+    // (`member_read_shapes::a_mirror_across_another_member_of_its_own_family`,
+    // `::a_split_by_another_member_of_its_own_family`, `binder_split_halves`'
+    // two rows on one member's two halves). A datum's is not: no document
+    // reaches the difference, because the door admits no datum with two
+    // mates reading members directly (its `on` is its `xy`, `z` or origin,
+    // and any two such mates fix one equation twice), and a constructed
+    // pose's own reads are projected into no map. An instance's two mates
+    // can each read a member of one family directly (a ball and a
+    // direction), and its entry is pinned by
+    // `binder_split_halves::an_instance_mated_to_two_members_of_one_family_of_splits_evaluates`.
     let per_operand = matches!(
         node,
         Node::Subtract { .. }
@@ -395,10 +412,11 @@ where
             | Node::Measure { .. }
             | Node::Assertion(_)
             | Node::Place { .. }
+            | Node::Mirror { .. }
+            | Node::Split { .. }
+            | Node::Datum { .. }
+            | Node::InstantiatePart { .. }
     );
-    // One node's reads gather each family of halves they read once,
-    // however many of its members they read ([`Gathered`]).
-    let gathered = std::cell::RefCell::new(Gathered::new());
     let projected = if per_operand {
         None
     } else {
@@ -407,21 +425,12 @@ where
             &body_rows(node, doc),
             doc,
             (results, vals, env.lane.params),
-            &gathered,
         )?
     };
     let results = projected.as_ref().unwrap_or(results);
     let project_each = |rows: &[(O, crate::VarId)]| {
         rows.iter()
-            .map(|&row| {
-                reads_projected(
-                    node,
-                    &[row],
-                    doc,
-                    (unprojected, vals, env.lane.params),
-                    &gathered,
-                )
-            })
+            .map(|&row| reads_projected(node, &[row], doc, (unprojected, vals, env.lane.params)))
             .collect::<Result<Vec<_>, _>>()
     };
     // An operand reads an output; the op reads the operation's value.
@@ -526,12 +535,17 @@ where
             tol,
         ),
         Node::Split { target, tool } => {
+            let each = project_each(&[(O::Target, target.read)])?;
+            let results = each[0].as_ref().unwrap_or(unprojected);
             let of = at(O::Target, target.read)?;
             let posed = pose::eval_posed(doc, unprojected, O::Tool, *tool, env.lane.params, tol)?;
             // The cut lies on the plane, so its faces move with the plane
             // at the target's points: the turn once over.
-            let o = posed_origin(&posed, tol)?;
-            let reach = copy_reach(results, of, band(tol)?).map(|r| r + o);
+            let b = band(tol)?;
+            let tool_pose = posed.clone().in_its_space(b)?;
+            let reach = |about| {
+                copy_reach(results, of, about, b).map(|r| r + distance_from(&tool_pose, about))
+            };
             carries_datums(doc, unprojected, *tool, reach, false, tol)?;
             wire_split(
                 &crate::verbs::split::split(),
@@ -543,12 +557,17 @@ where
             )
         }
         Node::Mirror { body, plane } => {
+            let each = project_each(&[(O::Body, body.read)])?;
+            let results = each[0].as_ref().unwrap_or(unprojected);
             let of = at(O::Body, body.read)?;
             let posed = pose::eval_posed(doc, unprojected, O::Plane, *plane, env.lane.params, tol)?;
             // A reflection moves its image by twice the plane's tilt
             // times the offset: the turn twice over.
-            let o = posed_origin(&posed, tol)?;
-            let reach = copy_reach(results, of, band(tol)?).map(|r| r + o);
+            let b = band(tol)?;
+            let plane_pose = posed.clone().in_its_space(b)?;
+            let reach = |about| {
+                copy_reach(results, of, about, b).map(|r| r + distance_from(&plane_pose, about))
+            };
             carries_datums(doc, unprojected, *plane, reach, true, tol)?;
             wire_mirror(body.read, of, posed, results, tol)
         }
@@ -596,7 +615,7 @@ where
             let each = project_each(&[(O::Source, source.read)])?;
             let values = each[0].as_ref().unwrap_or(unprojected);
             let of = at(O::Source, source.read)?;
-            let reach = copy_reach(values, of, band(tol)?);
+            let reach = copy_reach(values, of, geom_core::linalg::Point3::origin(), band(tol)?);
             let placed = fold_with(
                 doc,
                 unprojected,
@@ -625,11 +644,16 @@ where
                 .iter()
                 .zip(&each)
                 .map(|(&(seat, read), projected)| {
+                    let of = at(seat, read)?;
+                    // A yield read whole is its family; one projected to a
+                    // member (`xs[i]`) is that member's one body.
                     Ok((
-                        at(seat, read)?,
+                        of,
                         read,
                         projected.as_ref().unwrap_or(unprojected),
-                        doc.yielding(read).is_some(),
+                        doc.yielding(read)
+                            .filter(|_| projected.is_none())
+                            .map(|_| port_of(doc, read, of)),
                     ))
                 })
                 .collect::<Result<Vec<_>, NodeErrorKind>>()?;
@@ -690,7 +714,12 @@ where
             // The copy before placement is what its mates' `on` poses
             // read: the part's product where the part put it.
             let unplaced = wire_instantiate_part(id, doc_ref, interface, None, env, tol)?;
-            let reach = payload_reach(&unplaced.payload, id, band(tol)?);
+            let reach = payload_reach(
+                &unplaced.payload,
+                id,
+                geom_core::linalg::Point3::origin(),
+                band(tol)?,
+            );
             // `on` reads the copy alone (the door's `on_reads_the_copy`),
             // so the copy is all its reads need.
             let own: Results<T> =
@@ -712,11 +741,13 @@ where
     }
 }
 
-/// **A reader carrying what reaches `reach` from its space's origin
-/// through the datums `read` reads** (`[placement.datums]`): each
+/// **A reader carrying what reaches `reach(o)` from each datum's origin
+/// `o` through the datums `read` reads** (`[placement.datums]`): each
 /// datum's chart decided where the reader uses its turn
-/// ([`pose::datum_charts`]), twice over for a reader that `reflects`.
-/// A reach not in hand is the reader's body's, carried through the turn.
+/// ([`pose::datum_charts`]), twice over for a reader that `reflects`,
+/// over the reader's reach about that datum's origin, as a profile drawn
+/// on the datum is. A reach not in hand is the reader's body's, carried
+/// through the turn.
 ///
 /// # Errors
 ///
@@ -725,7 +756,7 @@ fn carries_datums<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
     results: &Results<T>,
     read: crate::pose::RoleRead<crate::VarId>,
-    reach: Result<f64, crate::mate::LeverRefusal>,
+    reach: impl Fn(geom_core::linalg::Point3<T>) -> Result<f64, crate::mate::LeverRefusal>,
     reflects: bool,
     tol: Tol,
 ) -> Result<(), NodeErrorKind> {
@@ -734,30 +765,17 @@ fn carries_datums<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     if charts.is_empty() {
         return Ok(());
     }
-    let reach = reach.map_err(|refusal| match refusal {
-        LeverRefusal::Shape { shape, refusal } => LeverRefusal::Carried { shape, refusal },
-        other => other,
-    });
+    let reach = |about| {
+        reach(about).map_err(|refusal| match refusal {
+            LeverRefusal::Shape { shape, refusal } => LeverRefusal::Carried { shape, refusal },
+            other => other,
+        })
+    };
     let b = band(tol)?;
     charts.into_iter().try_for_each(|chart| {
         let chart = if reflects { chart.doubled() } else { chart };
-        chart.carries(reach.clone(), geom_core::linalg::Point3::origin(), b, tol)
+        chart.carries(reach, b, tol)
     })
-}
-
-/// **How far a pose stands from its space's origin**: its point, its
-/// line's or its plane's foot, its frame's origin.
-///
-/// # Errors
-///
-/// As [`pose::Posed::in_its_space`].
-fn posed_origin<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
-    posed: &pose::Posed<T>,
-    tol: Tol,
-) -> Result<f64, NodeErrorKind> {
-    let o = crate::mate::solve::pose_origin(&posed.clone().in_its_space(band(tol)?)?)
-        - geom_core::linalg::Point3::origin();
-    Ok(crate::mate::SolveScalar::upper(o.norm()))
 }
 
 /// **A construction's value in the second computing frame**, where the
@@ -792,39 +810,47 @@ fn twisted<T: Decide + topo::AtRestPolicy>(
     Ok(out)
 }
 
-/// **A copy's reach, measured from its space's origin** — a shape's
-/// body's, as [`crate::mate::part_reach`] bounds a part's, each body
-/// read in its own coordinates about where its frame puts that origin
-/// ([`body_reach`]) — for the fold's arm.
+/// **A copy's reach, measured from `about`, a point of its space** — a
+/// shape's body's, as [`crate::mate::part_reach`] bounds a part's, each
+/// body read in its own coordinates about where its frame puts `about`
+/// ([`body_reach`]) — for the arm of a fold or of a datum's reader.
 fn copy_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     results: &Results<T>,
     at: RecipeNodeId,
+    about: geom_core::linalg::Point3<T>,
     band: Band,
 ) -> Result<f64, crate::mate::LeverRefusal> {
     match results.get(&at) {
-        Some(NodeResult::Ok(value)) => payload_reach(&value.payload, at, band),
+        Some(NodeResult::Ok(value)) => payload_reach(&value.payload, at, about, band),
+        // A family reaches as far as its farthest member.
+        Some(NodeResult::Members(family)) => family
+            .members
+            .members
+            .iter()
+            .map(|(_, member)| payload_reach(&member.payload, at, about, band))
+            .try_fold(0.0_f64, |held, r| r.map(|r| held.max(r))),
         _ => Ok(0.0),
     }
 }
 
 /// [`copy_reach`] of a value's payload: its body's, or the farthest of
-/// its bodies' (copies, instances, a split's halves). A value that is no
+/// its bodies' (a split's halves). A value that is no
 /// body, or an empty boolean, reaches nowhere.
 fn payload_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     payload: &ValuePayload<T>,
     at: RecipeNodeId,
+    about: geom_core::linalg::Point3<T>,
     band: Band,
 ) -> Result<f64, crate::mate::LeverRefusal> {
     let farthest = |bodies: &mut dyn Iterator<Item = &super::Framed<T>>| {
         bodies
-            .map(|body| body_reach(body, at, band))
+            .map(|body| body_reach(body, at, about, band))
             .try_fold(0.0_f64, |held, r| r.map(|r| held.max(r)))
     };
     if let Some(body) = payload.one_body() {
-        return body.map_or(Ok(0.0), |body| body_reach(body, at, band));
+        return body.map_or(Ok(0.0), |body| body_reach(body, at, about, band));
     }
     match payload {
-        ValuePayload::Instances(bodies) => farthest(&mut bodies.iter().flatten()),
         ValuePayload::Split { above, below } => farthest(
             &mut [above, below].into_iter().filter_map(|side| match side {
                 SplitSide::Body(b) => Some(b),
@@ -835,14 +861,15 @@ fn payload_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     }
 }
 
-/// [`copy_reach`] of one body, read off the node `at`: from its space's
-/// origin.
+/// [`copy_reach`] of one body, read off the node `at`: from `about`, a
+/// point of its space.
 fn body_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     body: &super::Framed<T>,
     at: RecipeNodeId,
+    about: geom_core::linalg::Point3<T>,
     band: Band,
 ) -> Result<f64, crate::mate::LeverRefusal> {
-    body.space_origin()
+    body.point_in_body(about)
         .map_err(|_| crate::mate::ReachRefusal::NoFiniteBound)
         .and_then(|about| {
             crate::mate::reach::lever_reach(crate::mate::part_reach_from(body.body(), about, band))
@@ -997,15 +1024,14 @@ where
             refusal: Box::new(refusal),
         })
     };
-    // The read lines' farthest foot from the origin.
-    let lines = values
-        .iter()
-        .filter_map(|v| v.line)
-        .map(|line| {
-            let o = line.foot() - geom_core::linalg::Point3::origin();
-            crate::mate::SolveScalar::upper(o.norm())
-        })
-        .fold(0.0_f64, f64::max);
+    // The read lines' farthest from `about`, a point of the target space.
+    let lines = |about| {
+        values
+            .iter()
+            .filter_map(|v| v.line)
+            .map(|line| distance_from(&PoseValue::Axis(line), about))
+            .fold(0.0_f64, f64::max)
+    };
     // The chart of the one mate fixing a direction, read only where a
     // value is charted on it: a copy's decided over its reach; a datum's
     // minted over the session box's, its pole verdict alone, and left to
@@ -1070,29 +1096,16 @@ where
             FoldAs::Carries(reach) => reach.clone(),
             FoldAs::Datum => Ok(0.0),
         };
-        let arm = crate::mate::coset::Arm::of(carried.map_err(unleverable)?, lines)
-            .map_err(unleverable)?;
+        let arm = crate::mate::coset::Arm::of(
+            carried.map_err(unleverable)?,
+            lines(geom_core::linalg::Point3::origin()),
+        )
+        .map_err(unleverable)?;
         Some((arm, b))
     } else {
         None
     };
-    // A copy carries what its reads of datums use their turns at: its
-    // own points, about its target space's origin.
     let passed = crate::mate::value::distinct(passed);
-    if let FoldAs::Carries(reach) = &fold
-        && !passed.is_empty()
-    {
-        let arm = crate::mate::solve::arm_of(
-            reach.clone().map_err(unleverable)?,
-            mates.iter().map(|m| (&m.on, &m.to)),
-            &values,
-        )
-        .map_err(unleverable)?;
-        let origin = geom_core::linalg::Point3::origin();
-        for chart in &passed {
-            chart.carries(Ok(arm.get() + lines), origin, b, tol)?;
-        }
-    }
     let motion =
         match crate::mate::solve::solve_bundle(id, &equations, &mates, &values, chart, lever)? {
             // Every placement is the motion its solve composed, at every
@@ -1100,6 +1113,22 @@ where
             crate::mate::solve::Folded::Chained(motion)
             | crate::mate::solve::Folded::Pinned(motion) => motion,
         };
+    // A copy carries what its reads of datums use their turns at: its
+    // own points, which stand within its reach of where the motion puts
+    // its origin, measured about each datum's origin; and the read lines
+    // it spins about.
+    if let FoldAs::Carries(reach) = &fold
+        && !passed.is_empty()
+    {
+        let reach = reach.clone().map_err(unleverable)?;
+        let placed = motion.origin();
+        for chart in &passed {
+            let about = |o: geom_core::linalg::Point3<T>| {
+                Ok(crate::mate::value::reach_past(reach, placed, o) + lines(o))
+            };
+            chart.carries(about, b, tol)?;
+        }
+    }
     Ok(FoldOut {
         motion: Some(motion),
         own,
@@ -1109,8 +1138,10 @@ where
 
 /// **How a placement's fold decides its chart** ([`fold_with`]).
 enum FoldAs {
-    /// A copy, reaching this far from its space's origin: its chart, and
-    /// those of the datums its reads hold, decided over it.
+    /// A copy, reaching this far from its source's origin: its own chart
+    /// decided over its fold's arm, and those of the datums its reads
+    /// hold over its reach about each datum's origin, where its motion
+    /// stands it.
     Carries(Result<f64, crate::mate::LeverRefusal>),
     /// A datum, which carries nothing: its turn minted over the session
     /// box, its chart and those of the datums it reads passed on.
@@ -1238,39 +1269,58 @@ fn place<T: topo::AtRestPolicy + Decide>(
     }
 }
 
-/// **The members of the family a read takes one member out of**: a
-/// family of bodies' (its value's, or in a member's view its family's),
-/// or a family that is no one value's ([`super::NodeResult::Members`]),
-/// whose members are each one value; a value with no members refuses
-/// as no family of bodies.
-fn family_members<T: topo::AtRestPolicy + Decide>(
+/// **The family a read of `at` reaches whole** (D10 `[repetition]`):
+/// the family that stands at `at` outside its binder, or, in a member's
+/// view, the family the member stands for ([`super::NodeValue::whole`]);
+/// `None` where `at` is one value — a projected member (`xs[i]`)
+/// among them, which is that member and never the family read whole.
+fn family_of<T: topo::AtRestPolicy + Decide>(
     results: &Results<T>,
-    family: RecipeNodeId,
-) -> Result<&Arc<super::members::Members<T>>, NodeErrorKind> {
-    if let Some(super::NodeResult::Members(held)) = results.get(&family) {
-        return Ok(&held.members);
+    at: RecipeNodeId,
+) -> Option<&super::FamilyResult<T>> {
+    match results.get(&at)? {
+        super::NodeResult::Members(family) => Some(family),
+        super::NodeResult::Ok(value) => value.whole().map(Arc::as_ref),
+        super::NodeResult::Failed(_) | super::NodeResult::Poisoned { .. } => None,
     }
-    let value = value_as(results, family, super::family::INSTANCES)?;
-    value
-        .whole_members()
-        .ok_or_else(|| wrong_operand(value, family, super::family::INSTANCES))
 }
 
-/// **The family of splits an indexed read of one of its halves reads**:
-/// the split's family that is no one value (D10 `[repetition]`), as it
-/// stands outside its binder ([`super::NodeResult::family`]) or, in a
-/// member's view, read whole ([`super::NodeValue::whole`]); `None` where
-/// it is one split. [`yielded_half`] asks the first alone: a plain read
-/// of a half inside the binder is the reader's own member's half.
-fn split_family<T: topo::AtRestPolicy + Decide>(
+/// **Whether `at` stands as a family** outside its binder
+/// ([`super::NodeResult::Members`]): a family of placements placed its
+/// members, each by its own motion, so it carries no one motion. In a
+/// member's view `at` is that member's value, with its motion, and this
+/// is `false` — where [`family_of`] answers the family the member
+/// stands for, which is a read of the family whole.
+fn placed_family<T: topo::AtRestPolicy + Decide>(results: &Results<T>, at: RecipeNodeId) -> bool {
+    matches!(results.get(&at), Some(super::NodeResult::Members(_)))
+}
+
+/// **The family a member read of `at` takes its member out of**:
+/// [`family_of`], or, where a read of the same results already
+/// projected a member of it (`xs[i]`), the family that member was read
+/// out of ([`super::NodeValue::projected_from`]) — so a selection read
+/// again in projected results finds its member there.
+fn family_holding<T: topo::AtRestPolicy + Decide>(
     results: &Results<T>,
-    split: RecipeNodeId,
-) -> Option<&Arc<super::members::Members<T>>> {
-    let result = results.get(&split)?;
-    result
-        .family()
-        .or_else(|| result.value()?.whole().err())
-        .map(|family| &family.members)
+    at: RecipeNodeId,
+) -> Option<&super::FamilyResult<T>> {
+    family_of(results, at).or_else(|| match results.get(&at)? {
+        super::NodeResult::Ok(value) => value.projected_from.as_deref(),
+        _ => None,
+    })
+}
+
+/// **The port of `at` the read `var` reads**: a split's half by its
+/// variable, 0 for every other read.
+fn port_of<P: crate::ProfilePayload>(
+    doc: &crate::doc::Doc<P>,
+    var: crate::VarId,
+    at: RecipeNodeId,
+) -> u8 {
+    doc.var(var)
+        .and_then(|held| held.def().output())
+        .filter(|&(node, _)| node == at)
+        .map_or(0, |(_, port)| port)
 }
 
 // OPERAND-DOOR BEGIN — the region the `wire_operand_door` suite's
@@ -1351,17 +1401,102 @@ fn value_as<'v, T: topo::AtRestPolicy + Decide>(
     }
 }
 
-/// **`value` read whole, as `expected`** ([`super::NodeValue::whole`]):
-/// in a member's view, its family; a family that is no one value is
-/// refused as [`value_as`] refuses it.
-fn whole_as<'v, T: topo::AtRestPolicy + Decide>(
-    value: &'v super::NodeValue<T>,
-    input: RecipeNodeId,
-    expected: &'static str,
-) -> Result<&'v super::NodeValue<T>, NodeErrorKind> {
-    value
-        .whole()
-        .map_err(|family| operand_refusal(input, expected, family.kind_name()))
+/// **What one member of `family` holds at its port `port`**: its body,
+/// `None` where it holds none (a boolean's empty result, a split's empty
+/// half), what that body carries, and its own names. One sentence per
+/// member kind: a body, a copy or a boolean gives its body; a split gives
+/// its half at the port; a measure, an assertion, a profile or a datum
+/// holds no body and is refused in its own word.
+///
+/// # Errors
+///
+/// [`NodeErrorKind::WrongOperand`] for a member that holds no body.
+pub(super) fn member_port<T: topo::AtRestPolicy + Decide>(
+    family: RecipeNodeId,
+    member: &super::NodeValue<T>,
+    port: u8,
+) -> Result<super::FamilyPlace<T>, NodeErrorKind> {
+    let names = || member.output(port).cloned().unwrap_or_default();
+    match (&member.payload, member.payload.one_body()) {
+        (ValuePayload::Split { above, below }, _) => {
+            let half = SplitHalf::of_output_body(u32::from(port))
+                .unwrap_or_else(|| unreachable!("a split defines a port per half"));
+            let side = match half {
+                SplitHalf::Above => above,
+                SplitHalf::Below => below,
+            };
+            Ok(super::FamilyPlace {
+                at: Vec::new(),
+                body: match side {
+                    SplitSide::Body(body) => Some(body.clone()),
+                    SplitSide::Empty => None,
+                },
+                carry: member.carry.member(half.output_body() as usize).clone(),
+                names: names(),
+            })
+        }
+        (_, Some(body)) if port == 0 => Ok(super::FamilyPlace {
+            at: Vec::new(),
+            body: body.cloned(),
+            carry: member.carry.clone(),
+            names: names(),
+        }),
+        // A port past a one-body member's one is a split's.
+        (_, Some(_)) => Err(wrong_operand(member, family, super::family::SPLIT)),
+        _ => Err(wrong_operand(member, family, super::family::BODY)),
+    }
+}
+
+/// **The refusal of a family that is not of bodies**, read by place
+/// alone ([`super::FamilyResult::bodies_of_family`]): a family of splits,
+/// of measures or of anything else, which no `(node, index)` address
+/// reads, in the family's own word.
+pub(super) fn not_of_bodies<T: topo::AtRestPolicy + Decide>(
+    family: &super::FamilyResult<T>,
+) -> NodeErrorKind {
+    operand_refusal(family.node, super::family::BODY, family.kind_name())
+}
+
+/// **The family of bodies `family`'s port `port` yields, gathered**
+/// ([`super::FamilyResult::bodies`], the one door): each member's
+/// [`member_port`] at its place, and the family's one name table over
+/// them ([`names::name_family`]).
+///
+/// # Errors
+///
+/// [`member_port`]'s refusal of the first member that holds no body, or
+/// the naming's.
+pub(super) fn gather_bodies<T: topo::AtRestPolicy + Decide>(
+    family: &super::FamilyResult<T>,
+    port: u8,
+) -> Result<super::FamilyBodies<T>, NodeErrorKind> {
+    let members = &family.members;
+    let places = members
+        .members
+        .iter()
+        .map(|(at, member)| {
+            member_port(family.node, member, port).map(|place| super::FamilyPlace {
+                at: at.clone(),
+                ..place
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let tables: Vec<(names::MemberAt, &NameTable)> = places
+        .iter()
+        .map(|place| (members.member_at(&place.at), place.names.table()))
+        .collect();
+    let raw: Vec<Option<&topo::Body<T>>> = places
+        .iter()
+        .map(|place| place.body.as_ref().map(super::Framed::body))
+        .collect();
+    let table = names::name_family(family.node, &tables, &raw).map_err(NodeErrorKind::Naming)?;
+    let carry = super::Carry::of_family(places.iter().map(|place| place.carry.clone()).collect());
+    Ok(super::FamilyBodies {
+        over: members.over.clone(),
+        places,
+        names: super::OutputNames::new(table, Arc::default()),
+        carry,
+    })
 }
 
 /// [`operand`]'s refusal alone, for callers that already hold the
@@ -1377,124 +1512,58 @@ fn wrong_operand<T: topo::AtRestPolicy + Decide>(
 // OPERAND-DOOR END
 
 /// **A body read for its geometry**: a Body value, or a boolean's
-/// non-empty result — [`placeable_operand`]'s `Body` arm, refusing the
-/// other in its own one-body word. A reader consumes no material (a
-/// pose read off a face reads a face).
-fn read_body<T: topo::AtRestPolicy + Decide>(
+/// non-empty result, refusing the other in its own one-body word. A
+/// reader consumes no material (a pose read off a face reads a face).
+/// A selection's resolved name lives here too: a selection reads one
+/// body — a member's own, projected ([`project_selection`]), where its
+/// body read is a family (`selection_table` refuses a family read
+/// whole).
+pub(super) fn read_body<T: topo::AtRestPolicy + Decide>(
     results: &Results<T>,
     input: RecipeNodeId,
 ) -> Result<super::Framed<T>, NodeErrorKind> {
     let v = value_as(results, input, super::family::BODY)?;
-    match placeable_operand(v, input) {
-        Ok(Placeable::Body(b)) => Ok(b),
-        Ok(Placeable::Instances(_)) | Err(NodeErrorKind::WrongOperand { .. }) => {
-            Err(wrong_operand(v, input, super::family::BODY))
-        }
-        Err(other) => Err(other),
+    match v.payload.one_body() {
+        Some(Some(b)) => Ok(b.clone()),
+        Some(None) => Err(NodeErrorKind::EmptyOperand { input }),
+        None => Err(wrong_operand(v, input, super::family::BODY)),
     }
 }
 
-/// **The body a resolved name lives in**: [`read_body`] for a value of
-/// one body, else the output body the name's row indexes — member `i`
-/// of a family — since a selection names an entity of one body of the
-/// value it reads.
-pub(super) fn read_named_body<T: topo::AtRestPolicy + Decide>(
+/// **The family of bodies a read of `at`'s port `port` reaches whole**
+/// (the one door, [`super::FamilyResult::bodies`]): `at`'s family, as it
+/// stands or in a member's view; a read of one value is no family, and
+/// refuses as the family it is not.
+fn family_read<T: topo::AtRestPolicy + Decide>(
     results: &Results<T>,
-    input: RecipeNodeId,
-    body: u32,
-) -> Result<super::Framed<T>, NodeErrorKind> {
-    let v = value_as(results, input, super::phrase::BODY_OR_INSTANCES)?;
-    match placeable_operand(v, input) {
-        Ok(Placeable::Instances(bodies)) => {
-            match usize::try_from(body).ok().and_then(|k| bodies.get(k)) {
-                Some(Some(body)) => Ok(body.clone()),
-                Some(None) => Err(NodeErrorKind::EmptyOperand { input }),
-                None => Err(wrong_operand(v, input, super::family::BODY)),
-            }
-        }
-        Ok(Placeable::Body(b)) => Ok(b),
-        Err(NodeErrorKind::WrongOperand { .. }) => {
-            Err(wrong_operand(v, input, super::family::BODY))
-        }
-        Err(other) => Err(other),
-    }
-}
-
-/// **What a placer places**: the two value shapes a rigid map is
-/// defined over. A pattern is shape-preserving — `Body → Body`,
-/// `Instances → Instances`.
-enum Placeable<T: topo::AtRestPolicy + Decide> {
-    /// One body: a `Body` value or a boolean's non-empty result.
-    Body(super::Framed<T>),
-    /// A family of bodies, in the input's own member order, `None` at
-    /// an empty member; the input's name table indexes them by that
-    /// order.
-    Instances(Vec<Option<super::Framed<T>>>),
-}
-
-/// The operand of a placer, read off its evaluated value: one body
-/// (a `Body` value or a boolean's non-empty result), or an `Instances`
-/// value taken whole. Everything else refuses typed naming both
-/// admitted shapes; an empty boolean is a typed absence.
-fn placeable_operand<T: topo::AtRestPolicy + Decide>(
-    v: &super::NodeValue<T>,
-    input: RecipeNodeId,
-) -> Result<Placeable<T>, NodeErrorKind> {
-    match (v.payload.one_body(), &v.payload) {
-        (Some(Some(b)), _) => Ok(Placeable::Body(b.clone())),
-        (Some(None), _) => Err(NodeErrorKind::EmptyOperand { input }),
-        (None, ValuePayload::Instances(bodies)) => Ok(Placeable::Instances(bodies.clone())),
-        (None, _) => Err(wrong_operand(v, input, super::phrase::BODY_OR_INSTANCES)),
-    }
-}
-
-/// **A family read whole, as its bodies**, in index order; `None` for a
-/// value that is no family of bodies, which its caller refuses in its
-/// own word. An
-/// absent member refuses [`NodeErrorKind::EmptyMember`] naming the
-/// family and the member's index values, as an empty operand read at
-/// one seat refuses: ∅ is a typed result (`docs/DESIGN.md`
-/// `[topology.conventions]`), and no seat absorbs it
-/// (`[loud-failure]`).
-fn whole_bodies<T: topo::AtRestPolicy + Decide>(
-    value: &super::NodeValue<T>,
     at: RecipeNodeId,
-) -> Result<Option<Vec<&super::Framed<T>>>, NodeErrorKind> {
-    let ValuePayload::Instances(bodies) = &value.payload else {
-        return Ok(None);
-    };
+    port: u8,
+) -> Result<&super::FamilyBodies<T>, NodeErrorKind> {
+    match family_of(results, at) {
+        Some(family) => family.bodies(port),
+        None => {
+            let value = value_as(results, at, super::family::FAMILY)?;
+            Err(wrong_operand(value, at, super::family::FAMILY))
+        }
+    }
+}
+
+/// **A family of bodies read whole, as its bodies** (a splice, `…xs`, an
+/// assemble's yield), in index order. An empty place refuses
+/// [`NodeErrorKind::EmptyMember`] naming the family and the member's
+/// index values, as an empty operand read at one seat refuses: ∅ is a
+/// typed result (`docs/DESIGN.md` `[topology.conventions]`), and no seat
+/// absorbs it (`[loud-failure]`).
+fn spliced_bodies<T: topo::AtRestPolicy + Decide>(
+    bodies: &super::FamilyBodies<T>,
+    at: RecipeNodeId,
+) -> Result<Vec<super::Framed<T>>, NodeErrorKind> {
     bodies
+        .places
         .iter()
         .enumerate()
-        .map(|(i, body)| body.as_ref().ok_or_else(|| empty_member(value, at, i)))
-        .collect::<Result<Vec<_>, _>>()
-        .map(Some)
-}
-
-/// [`NodeErrorKind::EmptyMember`] for the member at place `i` of the
-/// family `value`, at that member's index values. A family is built
-/// from its members and keeps them, so one that keeps none, or no
-/// member at a place it holds, is a kernel bug.
-fn empty_member<T: topo::AtRestPolicy + Decide>(
-    value: &super::NodeValue<T>,
-    at: RecipeNodeId,
-    i: usize,
-) -> NodeErrorKind {
-    let Some((members, (values, _))) = value
-        .members
-        .as_deref()
-        .and_then(|members| Some((members, members.members.get(i)?)))
-    else {
-        unreachable!("family {at:?} holds an empty member {i} it does not keep")
-    };
-    NodeErrorKind::EmptyMember {
-        input: at,
-        at: members
-            .member_at(values)
-            .into_iter()
-            .map(|(index, v)| (index, i64::from(v)))
-            .collect(),
-    }
+        .map(|(i, place)| place.body.clone().ok_or_else(|| bodies.empty_member(at, i)))
+        .collect()
 }
 
 /// The linear classification band (kernel-ambient tolerance).
@@ -2524,7 +2593,8 @@ fn select<T: topo::AtRestPolicy + Decide, K: names::interrogate::Denoted>(
     };
     let member = selection_member(doc, slot, selection, params)?;
     let at = super::read_at(doc, slot, selection.body.read)?;
-    let table = selection_table(member.as_ref(), results, at)?;
+    let port = port_of(doc, selection.body.read, at);
+    let table = selection_table(member.as_ref(), results, (at, port))?;
     resolve_selection(doc, &table, slot, var, at)
 }
 
@@ -2564,7 +2634,8 @@ fn select_one<T: topo::AtRestPolicy + Decide>(
     }
     let member = selection_member(doc, slot, selection, params)?;
     let at = super::read_at(doc, slot, selection.body.read)?;
-    let table = selection_table(member.as_ref(), results, at)?;
+    let port = port_of(doc, selection.body.read, at);
+    let table = selection_table(member.as_ref(), results, (at, port))?;
     let refuse = |error| NodeErrorKind::SelectResolve {
         slot,
         var,
@@ -2598,7 +2669,13 @@ pub(crate) fn resolve_name<P: crate::ProfilePayload, T: Decide + topo::AtRestPol
     refuse: impl Fn(Box<crate::resolve::ResolveError>) -> NodeErrorKind,
 ) -> Result<(RecipeNodeId, names::EntityRef), NodeErrorKind> {
     let at = super::read_at(doc, slot, read)?;
-    let table = read_table(value_as(results, at, super::phrase::BODY_OR_INSTANCES)?);
+    // A family read whole names its bodies in the one table its read
+    // gathers (`FamilyResult::bodies`), member `i` at body `i`.
+    if let Some(super::NodeResult::Members(family)) = results.get(&at) {
+        let bodies = family.bodies(port_of(doc, read, at))?;
+        return Ok((at, resolve_in(name, doc, read, bodies.table(), refuse)?));
+    }
+    let table = read_table(value_as(results, at, super::family::BODY)?);
     Ok((at, resolve_in(name, doc, read, &table, refuse)?))
 }
 
@@ -2642,14 +2719,27 @@ fn resolve_in<P: crate::ProfilePayload>(
 /// [`NodeErrorKind::MissingInput`] for `at` with no value,
 /// [`NodeErrorKind::MeasureRefUnreadable`] for a value holding no such
 /// body.
-pub(crate) fn reference_body<T: topo::AtRestPolicy + Decide>(
-    results: &Results<T>,
+pub(crate) fn reference_body<'r, P: crate::ProfilePayload, T: topo::AtRestPolicy + Decide>(
+    doc: &crate::doc::Doc<P>,
+    results: &'r Results<T>,
     slot: crate::OperandSlot,
     var: crate::VarId,
     (at, ent): (RecipeNodeId, names::EntityRef),
-) -> Result<&super::Framed<T>, NodeErrorKind> {
+) -> Result<&'r super::Framed<T>, NodeErrorKind> {
+    // A family read whole holds its member `i`'s body at body `i` of the
+    // bodies its read gathers (`FamilyResult::bodies`).
+    if let Some(super::NodeResult::Members(family)) = results.get(&at) {
+        let bodies = family.bodies(port_of(doc, var, at))?;
+        return bodies
+            .body_at(ent.body)
+            .ok_or(NodeErrorKind::MeasureRefUnreadable {
+                slot,
+                var,
+                error: crate::InterrogateError::NoSuchBody { index: ent.body },
+            });
+    }
     crate::names::interrogate::output_body(
-        &value_as(results, at, super::phrase::BODY_OR_INSTANCES)?.payload,
+        &value_as(results, at, super::family::BODY)?.payload,
         ent.body,
     )
     .map_err(|error| NodeErrorKind::MeasureRefUnreadable { slot, var, error })
@@ -2777,7 +2867,7 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
                 },
             )
         };
-        let body = reference_body(results, slot, read, (at, ent))?;
+        let body = reference_body(doc, results, slot, read, (at, ent))?;
         cells.push((index, at, ent, kind, body));
     }
     // Its two references are in one space (D′1): it measures in the
@@ -2798,29 +2888,39 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
         })
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
     let b = band(tol)?;
-    // A datum's chart a pose reference reads is decided over the farthest
-    // either reference reaches from the space's origin: a measure reads
-    // the turn where it reads the other reference.
-    let reach = {
-        let cells = cells
+    // A datum's chart a pose reference reads is decided where the measure
+    // reads the turn: at a point (a cell, bounded by its body's reach, or
+    // a point pose), and at that point's foot on an axis or a plane pose.
+    // The foot of `p` stands within `|p − o| + dist(o, pose)` of the
+    // datum's origin `o` (projection onto a line or plane moves no two
+    // points apart), so the reach is the farthest point and the farthest
+    // such pose added.
+    let at_rest = poses
+        .iter()
+        .map(|(_, _, posed)| posed.clone().in_its_space(b))
+        .collect::<Result<Vec<_>, NodeErrorKind>>()?;
+    let reach = |about| {
+        let (points, extents): (Vec<_>, Vec<_>) = at_rest
             .iter()
-            .map(|&(index, at, ..)| copy_reach(results_at(index), at, b));
-        let poses = poses.iter().map(|(_, _, posed)| posed_origin(posed, tol));
-        cells
-            .chain(
-                poses
-                    .collect::<Result<Vec<_>, NodeErrorKind>>()?
-                    .into_iter()
-                    .map(Ok),
-            )
-            .try_fold(0.0_f64, |held, r| r.map(|r| held.max(r)))
+            .partition(|pose| matches!(pose, PoseValue::Point { .. }));
+        let farthest = |poses: Vec<&PoseValue<T>>| {
+            poses
+                .into_iter()
+                .map(|pose| distance_from(pose, about))
+                .fold(0.0_f64, f64::max)
+        };
+        let point = cells
+            .iter()
+            .map(|&(index, at, ..)| copy_reach(results_at(index), at, about, b))
+            .try_fold(farthest(points), |held, r| r.map(|r| held.max(r)))?;
+        Ok(point + farthest(extents))
     };
     for (index, var, _) in &poses {
         carries_datums(
             doc,
             results_at(*index),
             crate::pose::RoleRead::plain(*var),
-            reach.clone(),
+            reach,
             false,
             tol,
         )?;
@@ -2935,7 +3035,7 @@ where
                 },
             )
         };
-        let framed = reference_body(results, slot, var, (at, ent))?;
+        let framed = reference_body(doc, results, slot, var, (at, ent))?;
         // A member read is its body alone where it is read, and its
         // place among the family's bodies where the pair is reported and
         // the rebuild reads it.
@@ -3065,10 +3165,16 @@ impl Witnessing<'_> {
     /// The prose of what the rebuild could not read.
     fn bodies(&self, sides: [(RecipeNodeId, u32); 2]) -> Result<[topo::Seat<'_, f64>; 2], String> {
         let framed = |(at, index): (RecipeNodeId, u32)| {
-            let value = value_as(self.results, at, super::phrase::BODY_OR_INSTANCES)
+            let no_body = |e| format!("the f64 rebuild has no body for a seat: {e:?}");
+            // A family's seat is its member at `index`, among the bodies
+            // its read gathers (`FamilyResult::bodies`).
+            if let Some(super::NodeResult::Members(family)) = self.results.get(&at) {
+                return crate::names::interrogate::family_output_body(family, index)
+                    .map_err(no_body);
+            }
+            let value = value_as(self.results, at, super::family::BODY)
                 .map_err(|kind| format!("the f64 rebuild has no value for a seat: {kind}"))?;
-            crate::names::interrogate::output_body(&value.payload, index)
-                .map_err(|e| format!("the f64 rebuild has no body for a seat: {e:?}"))
+            crate::names::interrogate::output_body(&value.payload, index).map_err(no_body)
         };
         let (fa, fb) = (framed(sides[0])?, framed(sides[1])?);
         let computing =
@@ -3403,7 +3509,13 @@ fn member_place<T: topo::AtRestPolicy + Decide>(
     let Some((family, at)) = selection_member(doc, slot, select, params)? else {
         return Ok(None);
     };
-    let members = family_members(results, family)?;
+    let members = match family_holding(results, family) {
+        Some(of) => &of.members,
+        None => {
+            let value = value_as(results, family, super::family::FAMILY)?;
+            return Err(wrong_operand(value, family, super::family::FAMILY));
+        }
+    };
     member_at(family, members, &at).map(|(place, _)| Some(place))
 }
 
@@ -3414,21 +3526,23 @@ fn member_place<T: topo::AtRestPolicy + Decide>(
 fn selection_table<T: topo::AtRestPolicy + Decide>(
     member: Option<&(RecipeNodeId, Vec<i64>)>,
     results: &Results<T>,
-    at: RecipeNodeId,
+    (at, port): (RecipeNodeId, u8),
 ) -> Result<Arc<NameTable>, NodeErrorKind> {
     let Some((family, at)) = member else {
-        return Ok(read_table(value_as(
-            results,
-            at,
-            super::phrase::BODY_OR_INSTANCES,
-        )?));
+        return Ok(read_table(value_as(results, at, super::family::BODY)?));
     };
-    let members = family_members(results, *family)?;
-    let (_, own) = member_at(*family, members, at)?;
-    if matches!(own.payload.one_body(), Some(None)) {
+    let Some(of) = family_holding(results, *family) else {
+        let value = value_as(results, *family, super::family::FAMILY)?;
+        return Err(wrong_operand(value, *family, super::family::FAMILY));
+    };
+    let (_, own) = member_at(*family, &of.members, at)?;
+    // The member's own names at the port the selection reads: a split's
+    // half's own, at its half's port.
+    let place = member_port(*family, own, port)?;
+    if place.body.is_none() {
         return Err(NodeErrorKind::EmptyOperand { input: *family });
     }
-    Ok(read_table(own))
+    Ok(place.names.shared_table())
 }
 
 /// One half of a split's value, or [`NodeErrorKind::EmptyHalf`].
@@ -3723,16 +3837,18 @@ fn selection_read<T: Decide>(
 /// of it give one value. `results` with each such operation's entry
 /// replaced, or `None` when no read in `rows` is either.
 ///
-/// Every body seat resolves through here: the one-body nodes over all
-/// their reads at once, a subtract, a union and an intersect read by
-/// read (two reads of one operation are two bodies, which one map
-/// keyed by the operation cannot hold).
+/// Every body seat resolves through here. A node in `run_op`'s
+/// `per_operand` (a boolean, a union, an assemble, a measure, an
+/// assertion, a placement, a mirror, a split, a datum, an instance) is
+/// projected read by read, or its body seat alone: two reads of one
+/// operation are two bodies, which one map keyed by the operation cannot
+/// hold. Every other one-body node is projected over all its reads at
+/// once.
 fn reads_projected<T: topo::AtRestPolicy + Decide>(
     node: &Node<ProfileProgram>,
     rows: &[(crate::OperandSlot, crate::VarId)],
     doc: &crate::doc::Doc<ProfileProgram>,
     (results, vals, params): (&Results<T>, &SlotValues<T>, &crate::expr::VarEnv<T>),
-    gathered: &std::cell::RefCell<Gathered<T>>,
 ) -> Result<Option<Results<T>>, NodeErrorKind> {
     let mut replaced: Vec<(RecipeNodeId, u32, super::NodeValue<T>)> = Vec::new();
     for &(seat, row) in rows {
@@ -3758,21 +3874,16 @@ fn reads_projected<T: topo::AtRestPolicy + Decide>(
             continue;
         }
         if let Some((family, at)) = member_read(node, doc, (seat, row), vals, params)? {
-            // A member of a yielded half of a split of each member is
-            // that member's half (D10 `[repetition]`), the family of
-            // halves gathered once per node.
-            let halves = split_halves(var, doc, family, results, &mut gathered.borrow_mut())?;
-            let held = match halves {
-                // Outside its binder a family of splits is no one value.
-                Some(_) => results.get(&family).and_then(super::NodeResult::value),
-                None => Some(value_as(results, family, super::family::INSTANCES)?),
+            // A member read reads the member at its port alone, the half
+            // of a split of each member at its half's port (D10
+            // `[repetition]`); a read of one value takes no member.
+            let port = port_of(doc, var, family);
+            let held = results.get(&family).and_then(super::NodeResult::value);
+            let Some(of) = family_holding(results, family) else {
+                let value = value_as(results, family, super::family::FAMILY)?;
+                return Err(wrong_operand(value, family, super::family::FAMILY));
             };
-            let whole = match (&halves, held) {
-                (Some((_, halves)), _) => halves,
-                (None, Some(held)) => whole_as(held, family, super::family::INSTANCES)?,
-                (None, None) => unreachable!("a read with no halves holds its value (above)"),
-            };
-            let (family, index, mut value) = member_projected(family, whole, &at)?;
+            let (family, index, mut value) = member_projected(of, port, &at)?;
             // A member read at its binder's own indices, inside the
             // binder, is the member the reader stands at (D10
             // `[repetition]`): it answers that member's own table, as
@@ -3796,14 +3907,8 @@ fn reads_projected<T: topo::AtRestPolicy + Decide>(
                     .iter()
                     .find_map(|&out| doc.yielding(out))
                     .is_some_and(|binder| doc.binder_indices(binder) == written.at);
-            if let Some(held) = held.filter(|_| own) {
-                value.outputs = match halves {
-                    Some((port, _)) => held
-                        .output(port)
-                        .map(|names| Arc::from([names.clone()]))
-                        .unwrap_or_else(|| held.outputs.clone()),
-                    None => held.outputs.clone(),
-                };
+            if let Some(names) = held.filter(|_| own).and_then(|held| held.output(port)) {
+                value.outputs = Arc::from([names.clone()]);
             }
             replaced.push((family, index, value));
             continue;
@@ -3813,56 +3918,77 @@ fn reads_projected<T: topo::AtRestPolicy + Decide>(
     Ok(with_replaced(results, replaced))
 }
 
-/// **The member of the family `value` at the index values `at`, as a
-/// read of it holds it** ([`reads_projected`]'s member): the body alone
-/// at the family's place, with the family's table projected onto it
-/// ([`NameTable::project`]) and the member's own carry, or the empty
-/// value at a member that is a boolean's empty result.
+/// **The table a read of member `at` of `family` at its port `port`
+/// holds** ([`member_projected`], `xs[i]`): for the test support only.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn projected_table<T: topo::AtRestPolicy + Decide>(
+    family: &super::FamilyResult<T>,
+    port: u8,
+    at: &[i64],
+) -> Result<Arc<NameTable>, NodeErrorKind> {
+    let (_, _, value) = member_projected(family, port, at)?;
+    Ok(value
+        .output(0)
+        .map_or_else(Arc::default, |names| Arc::new(names.table().clone())))
+}
+
+/// **The member of `family` at the index values `at`, as a read of its
+/// port `port` holds it** (`xs[i]`, D10 `[repetition]`): the member's own
+/// body at that port, alone at output 0, named as the family names it at
+/// its place ([`names::name_member`]), with the member's own carry; the
+/// empty value at a place that holds no body. The member alone is read:
+/// no other member's body is gathered.
+///
+/// # Errors
+///
+/// [`NodeErrorKind::MemberOutOfRange`] where no member stands at `at`;
+/// [`member_port`]'s refusal of a member that holds no body.
 fn member_projected<T: topo::AtRestPolicy + Decide>(
-    family: RecipeNodeId,
-    value: &super::NodeValue<T>,
+    family: &super::FamilyResult<T>,
+    port: u8,
     at: &[i64],
 ) -> Result<(RecipeNodeId, u32, super::NodeValue<T>), NodeErrorKind> {
-    let ValuePayload::Instances(bodies) = &value.payload else {
-        return Err(wrong_operand(value, family, super::family::INSTANCES));
-    };
-    let Some(members) = &value.members else {
-        unreachable!("family {family:?} keeps no members")
-    };
-    let (index, _) = member_at(family, members, at)?;
-    // A member carries its own carry: its records, the pieces and the
-    // census its copy holds where it stands.
-    let carry = value.carry.member(index as usize).clone();
-    // `member_at` finds a member among `members`, whose bodies the
-    // payload holds one per member: a place past them is a kernel bug.
-    let Some(place) = bodies.get(index as usize) else {
-        unreachable!(
-            "family {family:?}: member place {index} past its {} bodies",
-            bodies.len()
-        )
-    };
-    let Some(body) = place.clone() else {
+    let node = family.node;
+    let (index, member) = member_at(node, &family.members, at)?;
+    let place = member_port(node, member, port)?;
+    let values: Vec<u32> = family.members.members[index as usize].0.clone();
+    let Some(body) = place.body else {
         // An absent member is the empty value, as its one read sees it:
         // each seat takes it as it takes an empty result.
         let empty = OpOut::<T>::empty();
         return Ok((
-            family,
+            node,
             index,
             super::NodeValue {
                 payload: empty.payload,
                 outputs: empty.outputs.into(),
-                carry,
-                ..value.clone()
+                carry: place.carry,
+                family: None,
+                projected_from: Some(Arc::new(family.clone())),
+                ..member.clone()
             },
         ));
     };
-    // A family's one table holds every member at its place.
-    let table = read_table(value)
-        .project(index)
-        .map_err(|dup| NodeErrorKind::Naming(names::NamingError::from(dup)))?;
-    let names = super::OutputNames::new(Arc::new(table), Arc::default());
-    let (_, index_at, projected) = projected(family, value, body, names, index)?;
-    Ok((family, index_at, super::NodeValue { carry, ..projected }))
+    let table = names::name_member(
+        node,
+        &family.members.member_at(&values),
+        place.names.table(),
+        Some(body.body()),
+    )
+    .map_err(NodeErrorKind::Naming)?;
+    let names = super::OutputNames::new(table, Arc::default());
+    Ok((
+        node,
+        index,
+        super::NodeValue {
+            payload: ValuePayload::Body(body),
+            outputs: Arc::new([names]),
+            carry: place.carry,
+            family: None,
+            projected_from: Some(Arc::new(family.clone())),
+            ..member.clone()
+        },
+    ))
 }
 
 /// **One piece of a copy, read by its pick** ([`crate::VarDef::Pick`]):
@@ -3879,7 +4005,7 @@ fn pick_of<T: topo::AtRestPolicy + Decide>(
     seat: crate::OperandSlot,
     (results, vals): (&Results<T>, &SlotValues<T>),
 ) -> Result<(RecipeNodeId, u32, super::NodeValue<T>), NodeErrorKind> {
-    let value = value_as(results, placement, super::phrase::BODY_OR_INSTANCES)?;
+    let value = value_as(results, placement, super::family::BODY)?;
     let mut pieces = value.carry.pieces.as_ref();
     let mut reached: Option<&super::Piece<T>> = None;
     for (at, &step) in path.iter().enumerate() {
@@ -3946,12 +4072,18 @@ pub(super) fn project_selection<T: topo::AtRestPolicy + Decide>(
         Some((family, at)) => Ok(with_replaced(
             results,
             vec![member_projected(
-                family,
-                whole_as(
-                    value_as(results, family, super::family::INSTANCES)?,
+                family_holding(results, family).ok_or_else(|| {
+                    match value_as(results, family, super::family::FAMILY) {
+                        Ok(value) => wrong_operand(value, family, super::family::FAMILY),
+                        Err(refusal) => refusal,
+                    }
+                })?,
+                port_of(
+                    doc,
+                    doc.selection(var)
+                        .map_or(var, |s| doc.selected_body(s).read),
                     family,
-                    super::family::INSTANCES,
-                )?,
+                ),
                 &at,
             )?],
         )),
@@ -3996,11 +4128,13 @@ fn split_port<T: topo::AtRestPolicy + Decide>(
     let half = SplitHalf::of_output_body(u32::from(port))
         .unwrap_or_else(|| unreachable!("a split defines a port per half"));
     // A split inside a binder, `{k in xs: split(xs[k])}`, is a family
-    // of splits (D10 `[repetition]`); a reader of its yielded half
-    // outside the binder reads that half of every member, a family of
-    // bodies. Inside it, the split read is the reader's own member.
-    if let Some(family) = yielded_half(results, split, port) {
-        return family.map(|family| Some((split, half.output_body(), family)));
+    // of splits (D10 `[repetition]`): a reader of its yielded half
+    // outside the binder reads the family of bodies it yields through
+    // the one door ([`super::FamilyResult::bodies`]), at a seat that
+    // takes a family; inside it, the split read is the reader's own
+    // member, read here.
+    if let Some(super::NodeResult::Members(_)) = results.get(&split) {
+        return Ok(None);
     }
     let value = value_as(results, split, super::family::SPLIT)?;
     let ValuePayload::Split { above, below } = &value.payload else {
@@ -4019,153 +4153,6 @@ fn split_port<T: topo::AtRestPolicy + Decide>(
     let at = half.output_body() as usize;
     let carry = value.carry.member(at).clone();
     Ok(Some((of, index, super::NodeValue { carry, ..projected })))
-}
-
-/// **A yielded half of a family of splits, read outside its binder**:
-/// the half at `port` of each member of the split `split`, where it is
-/// evaluated once per member (D10 `[repetition]`), as the family of
-/// those halves ([`half_of_each`]); `None` where `split` is no family
-/// evaluated once per member. Its callers ask it of a split's node alone
-/// ([`split_port`], the product's gather): a family of anything else is
-/// refused as no split by its members. The one reading of a yielded
-/// half for a plain read of it and the product; an indexed read takes
-/// its member out of the same family ([`split_halves`]).
-pub(super) fn yielded_half<T: topo::AtRestPolicy + Decide>(
-    results: &Results<T>,
-    split: RecipeNodeId,
-    port: u8,
-) -> Option<Result<super::NodeValue<T>, NodeErrorKind>> {
-    let family = results.get(&split)?.family()?;
-    let half = SplitHalf::of_output_body(u32::from(port))
-        .unwrap_or_else(|| unreachable!("a split defines a port per half"));
-    Some(half_of_each(split, port, half, &family.members))
-}
-
-/// **The halves one node's reads have gathered**, by split and port: a
-/// family of halves is gathered over every member of its family of
-/// splits, so one node reading several of its members
-/// (`[xs[0], xs[1], xs[2]]`), whether its reads are projected at once or
-/// read by read, gathers it once. Its scope is that node's indexed reads
-/// ([`reads_projected`]): a plain read of a split's port ([`split_port`])
-/// and the product's gather each gather the halves they read once more.
-type Gathered<T> = BTreeMap<(RecipeNodeId, u8), super::NodeValue<T>>;
-
-// Families of halves this thread has gathered, the debug-only witness
-// that one node's reads gather a family of halves once ([`Gathered`]).
-// Thread-local, as the product's gather count is, so two tests in one
-// process cannot read each other's.
-#[cfg(debug_assertions)]
-thread_local! {
-    static HALVES_GATHERED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-}
-
-/// **How many families of halves this thread has gathered**
-/// ([`half_of_each`]): a caller reads a difference across the evaluation
-/// it asks about; the absolute value means nothing.
-#[cfg(debug_assertions)]
-#[must_use]
-pub fn halves_gathered_on_this_thread() -> u64 {
-    HALVES_GATHERED.with(std::cell::Cell::get)
-}
-
-/// **The family of halves a read of `var` reads off the split `split`**,
-/// with the split's port: `Some` where `var` is a half of `split` and
-/// `split` is a family of splits, a split inside a binder
-/// ([`split_family`]); `None` for any other read, which reads the
-/// split's value itself. Each family of halves is gathered once into
-/// `gathered`.
-fn split_halves<T: topo::AtRestPolicy + Decide>(
-    var: crate::VarId,
-    doc: &crate::doc::Doc<ProfileProgram>,
-    split: RecipeNodeId,
-    results: &Results<T>,
-    gathered: &mut Gathered<T>,
-) -> Result<Option<(u8, super::NodeValue<T>)>, NodeErrorKind> {
-    let Some(members) = split_family(results, split) else {
-        return Ok(None);
-    };
-    let Some(port) = doc
-        .var(var)
-        .and_then(|v| v.def().output())
-        .filter(|&(at, _)| at == split && matches!(doc.node(at), Some(Node::Split { .. })))
-        .map(|(_, port)| port)
-    else {
-        return Ok(None);
-    };
-    if let Some(family) = gathered.get(&(split, port)) {
-        return Ok(Some((port, family.clone())));
-    }
-    let half = SplitHalf::of_output_body(u32::from(port))
-        .unwrap_or_else(|| unreachable!("a split defines a port per half"));
-    let family = half_of_each(split, port, half, members)?;
-    gathered.insert((split, port), family.clone());
-    Ok(Some((port, family)))
-}
-
-/// **The half `half` (the split's port `port`) of each member of a
-/// family of splits**, as the family of those halves: each member's half
-/// projected as one split's half is ([`projected`]), then gathered as
-/// any family of bodies is ([`super::members::family_value`]), each
-/// half named at its member's place. A member whose half is empty
-/// refuses the family, naming the member
-/// ([`NodeErrorKind::MemberRefused`] over [`NodeErrorKind::EmptyHalf`]).
-fn half_of_each<T: topo::AtRestPolicy + Decide>(
-    split: RecipeNodeId,
-    port: u8,
-    half: SplitHalf,
-    members: &super::members::Members<T>,
-) -> Result<super::NodeValue<T>, NodeErrorKind> {
-    #[cfg(debug_assertions)]
-    HALVES_GATHERED.with(|gathered| gathered.set(gathered.get().saturating_add(1)));
-    let halves = members
-        .members
-        .iter()
-        .map(|(at, member)| {
-            let ValuePayload::Split { above, below } = &member.payload else {
-                return Err(wrong_operand(member, split, super::family::SPLIT));
-            };
-            // A member whose half is empty refuses the family, naming
-            // the member, as a member that refuses does.
-            let body = split_side(split, half, above, below).map_err(|source| {
-                NodeErrorKind::MemberRefused {
-                    at: members
-                        .member_at(at)
-                        .into_iter()
-                        .map(|(index, value)| (index, i64::from(value)))
-                        .collect(),
-                    source: Box::new(source),
-                }
-            })?;
-            let names = member.output(port).cloned().unwrap_or_else(|| {
-                unreachable!("a member of split {split:?} names its {half:?} half (port {port})")
-            });
-            let (_, _, projected) = projected(split, member, body, names, 0)?;
-            let carry = member.carry.member(half.output_body() as usize).clone();
-            Ok((
-                at.clone(),
-                super::NodeValue {
-                    carry,
-                    members: None,
-                    family: None,
-                    ..projected
-                },
-            ))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    match super::members::family_value(
-        split,
-        super::members::Members {
-            over: members.over.clone(),
-            members: halves,
-        },
-    )? {
-        super::NodeResult::Ok(family) => Ok(family),
-        super::NodeResult::Members(_)
-        | super::NodeResult::Failed(_)
-        | super::NodeResult::Poisoned { .. } => {
-            unreachable!("split {split:?}'s halves are bodies, so their family is one value")
-        }
-    }
 }
 
 /// `value`'s output `index` as the body alone, at output 0, with that
@@ -4742,7 +4729,7 @@ fn in_member_space(
 /// `[topology.conventions]`, `[loud-failure]`). A member that evaluates
 /// to an empty boolean refuses `EmptyOperand` naming that member, and a
 /// family read whole whose member is empty refuses `EmptyMember`
-/// naming it ([`whole_bodies`]). An
+/// naming it ([`spliced_bodies`]). An
 /// intersect whose pair or fold step is empty is the typed empty
 /// result. A union fold step that returns empty from two real bodies is
 /// a kernel bug, at every step including the last: it panics and names
@@ -4802,37 +4789,37 @@ fn member_reads<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<Vec<MemberRead<T>>, NodeErrorKind> {
     use crate::OperandSlot as O;
-    // Each member of a family read whole, in index order, its table the
-    // family's rows for that member.
-    let whole = |read: crate::VarId, at: RecipeNodeId, value: &super::NodeValue<T>| {
-        let Some(bodies) = whole_bodies(value, at)? else {
-            return Err(wrong_operand(value, at, super::family::INSTANCES));
-        };
-        bodies
-            .into_iter()
+    // Each member of a family of bodies read whole (the one door,
+    // [`super::FamilyResult::bodies`]), in index order, each named as the
+    // family names it at its place, that member alone
+    // ([`names::name_member`]).
+    let whole = |read: crate::VarId, at: RecipeNodeId, results: &Results<T>| {
+        let bodies = family_read(results, at, port_of(doc, read, at))?;
+        let held = spliced_bodies(bodies, at)?;
+        held.into_iter()
+            .zip(&bodies.places)
             .enumerate()
-            .map(|(i, body)| {
-                let index =
-                    names::narrow(i, names::Numbered::OutputBody).map_err(NodeErrorKind::Naming)?;
-                let table = read_table(value)
-                    .project(index)
-                    .map_err(|dup| NodeErrorKind::Naming(names::NamingError::from(dup)))?;
-                let table = names::finish(table, body.body(), 0).map_err(NodeErrorKind::Naming)?;
+            .map(|(i, (body, place))| {
+                let table = names::name_member(
+                    at,
+                    &bodies.member_at(i),
+                    place.names.table(),
+                    Some(body.body()),
+                )
+                .map_err(NodeErrorKind::Naming)?;
                 Ok(MemberRead {
                     read,
                     node: at,
-                    framed: body.clone(),
-                    table: Arc::new(table),
+                    framed: body,
+                    table,
                     // Each member's own, its records keyed in its arena.
-                    carry: value.carry.member(i).kept(doc, tol),
+                    carry: place.carry.kept(doc, tol),
                     pieces: None,
                 })
             })
             .collect::<Result<Vec<_>, NodeErrorKind>>()
     };
     let mut members = Vec::new();
-    // The node's reads gather each family of halves once ([`Gathered`]).
-    let gathered = std::cell::RefCell::new(Gathered::new());
     match bodies {
         crate::Bodies::Family(family) => {
             // Every door refuses an indexed family argument
@@ -4846,13 +4833,7 @@ fn member_reads<T: Decide + topo::AtRestPolicy>(
             }
             let slot = seats.of(O::Members);
             let at = super::read_at(doc, slot, family.read)?;
-            let held = value_as(results, at, super::phrase::BODY_OR_INSTANCES)?;
-            let value = if doc.yielding(family.read).is_some() {
-                whole_as(held, at, super::phrase::BODY_OR_INSTANCES)?
-            } else {
-                held
-            };
-            members.extend(whole(family.read, at, value)?);
+            members.extend(whole(family.read, at, results)?);
         }
         crate::Bodies::Spelled(entries) => {
             for (i, entry) in entries.iter().enumerate() {
@@ -4860,29 +4841,19 @@ fn member_reads<T: Decide + topo::AtRestPolicy>(
                 let read = member.read;
                 let slot = seats.of(O::Member(i));
                 let at = super::read_at(doc, slot, read)?;
-                let projected = reads_projected(
-                    node,
-                    &[(slot, read)],
-                    doc,
-                    (results, vals, params),
-                    &gathered,
-                )?;
+                let projected =
+                    reads_projected(node, &[(slot, read)], doc, (results, vals, params))?;
                 let results = projected.as_ref().unwrap_or(results);
-                // A yield is a family to every reader, and a member read
-                // takes its member out of it; any other read inside a
-                // binder is of the member at the reader's own values
-                // (D10 `[repetition]`).
-                let held = value_as(results, at, super::phrase::BODY_OR_INSTANCES)?;
-                let value = if member.is_member() || doc.yielding(read).is_some() {
-                    whole_as(held, at, super::phrase::BODY_OR_INSTANCES)?
-                } else {
-                    held
-                };
-                // A splice, `…xs`, is the family's every member.
+                // A splice, `…xs`, is the family's every member (D10
+                // `[repetition]`); a member read is the member its index
+                // takes out of the family, projected above; any other read
+                // inside a binder is of the member at the reader's own
+                // values.
                 if entry.is_splice() {
-                    members.extend(whole(read, at, value)?);
+                    members.extend(whole(read, at, results)?);
                     continue;
                 }
+                let value = value_as(results, at, super::family::BODY)?;
                 let pieces = match op {
                     BooleanOp::Intersect if value.carry.pieces.is_some() => Some(Arc::new(
                         distribute::Operand::read(results, at, read, doc, tol)?,
@@ -5716,15 +5687,12 @@ fn wire_place<T: Decide + topo::AtRestPolicy>(
     map: Option<&RigidMotion<T>>,
     tol: Tol,
 ) -> OpResult<T> {
-    let value = value_as(results, of, super::phrase::BODY_OR_INSTANCES)?;
+    let value = value_as(results, of, super::family::BODY)?;
     let cites = crate::coincide::CitedInput::Read(read);
     let body = match (value.payload.one_body(), &value.payload) {
         (Some(None), _) => return Ok(OpOut::empty()),
         (Some(Some(body)), _) => body,
-        (None, ValuePayload::Instances(_)) => {
-            unreachable!("placement {id:?} met its source {of:?}'s family whole")
-        }
-        (None, _) => return Err(wrong_operand(value, of, super::phrase::BODY_OR_INSTANCES)),
+        (None, _) => return Err(wrong_operand(value, of, super::family::BODY)),
     };
     let table = read_table(value)
         .project(0)
@@ -5744,47 +5712,58 @@ fn wire_place<T: Decide + topo::AtRestPolicy>(
 /// each member's records keyed in its own arena.
 fn wire_assemble<T: Decide + topo::AtRestPolicy>(
     id: RecipeNodeId,
-    members: &[(RecipeNodeId, crate::VarId, &Results<T>, bool)],
+    members: &[(RecipeNodeId, crate::VarId, &Results<T>, Option<u8>)],
     tol: Tol,
 ) -> OpResult<T> {
     let mut fused = topo::Assembled::new();
-    // Each operand's bodies, read once: a yield is its family's every
-    // body, and an empty one refuses; any other read is one body.
+    // Each operand's bodies, read once, with its table and what it
+    // carries: a yield is the family of bodies its port yields (the one
+    // door, [`super::FamilyResult::bodies`]), and an empty place refuses;
+    // any other read is one body.
     let operands = members
         .iter()
         .map(|&(of, read, results, yielded)| {
-            let held = value_as(results, of, super::phrase::BODY_OR_INSTANCES)?;
-            let value = if yielded {
-                whole_as(held, of, super::phrase::BODY_OR_INSTANCES)?
-            } else {
-                held
-            };
-            let (bodies, family) = match value.payload.one_body() {
-                Some(Some(body)) => (vec![body.clone()], false),
+            if let Some(port) = yielded {
+                let bodies = family_read(results, of, port)?;
+                let held = spliced_bodies(bodies, of)?;
+                return Ok((
+                    read,
+                    bodies.names.shared_table(),
+                    bodies.carry.clone(),
+                    held,
+                    true,
+                ));
+            }
+            let value = value_as(results, of, super::family::BODY)?;
+            let body = match value.payload.one_body() {
+                Some(Some(body)) => body.clone(),
                 Some(None) => return Err(NodeErrorKind::EmptyOperand { input: of }),
-                None => match whole_bodies(value, of)? {
-                    Some(bodies) => (bodies.into_iter().cloned().collect(), true),
-                    None => {
-                        return Err(wrong_operand(value, of, super::phrase::BODY_OR_INSTANCES));
-                    }
-                },
+                None => return Err(wrong_operand(value, of, super::family::BODY)),
             };
-            Ok((read, value, bodies, family))
+            Ok((
+                read,
+                read_table(value),
+                value.carry.clone(),
+                vec![body],
+                false,
+            ))
         })
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
     // The frame it computes in, its first operand's
     // ([`super::Framed::computing_among`]); every body is grafted into it
     // through its own placement ([`super::Framed::graft_into`]).
-    let frame =
-        super::Framed::computing_among(operands.iter().flat_map(|(_, _, bodies, _)| bodies.iter()))
-            .map_or(super::Frame::Own, |first| first.frame().clone());
+    let frame = super::Framed::computing_among(
+        operands
+            .iter()
+            .flat_map(|(_, _, _, bodies, _)| bodies.iter()),
+    )
+    .map_or(super::Frame::Own, |first| first.frame().clone());
     let mut named: Vec<(crate::VarId, Arc<NameTable>, Vec<topo::GraftKeys>)> =
         Vec::with_capacity(members.len());
     let mut pieces: Vec<super::Piece<T>> = Vec::with_capacity(members.len());
     let mut citing: Vec<crate::coincide::CitedInput> = Vec::with_capacity(members.len());
     let mut parts = 0;
-    for (place, (read, value, bodies, family)) in operands.into_iter().enumerate() {
-        let table = read_table(value);
+    for (place, (read, table, carry, bodies, family)) in operands.into_iter().enumerate() {
         let input =
             names::narrow(place, names::Numbered::InputPosition).map_err(NodeErrorKind::Naming)?;
         let mut bridges = Vec::with_capacity(bodies.len());
@@ -5815,13 +5794,13 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
                 .iter()
                 .map(|_| crate::coincide::CitedInput::Read(read)),
         );
-        parts += value.carry.parts;
+        parts += carry.parts;
         pieces.push(super::Piece {
             read,
             bodies,
             family,
             table: Arc::clone(&table),
-            carry: value.carry.clone(),
+            carry,
         });
         named.push((read, table, bridges));
     }

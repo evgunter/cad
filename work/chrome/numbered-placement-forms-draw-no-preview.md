@@ -4,6 +4,8 @@ kind: issue
 title: the transform, pattern and sketch-on-face forms place geometry by typed numbers with no viewport preview
 status: open
 opened: 2026-11-01
+priority: P2
+cost: M
 ---
 
 
@@ -11,7 +13,7 @@ opened: 2026-11-01
 
 Found by the sweep in PR 6240, which draws the split tool's plane while the tool is open (`splitplane::push_split_plane`, beside the revolve tool's axis, `pane/viewport.rs`). Three other forms place geometry from numbers the person types, and draw nothing of them before commit:
 
-- the transform tool's translation and rotation (`ViewerBehavior::transform_tool_ui`, `pane/create.rs`);
+- the Place tool's translation and rotation (`ViewerBehavior::transform_tool_ui`, `pane/create.rs`);
 - the pattern tool's linear step and circular axis (`ViewerBehavior::pattern_tool_ui`);
 - the sketch-on-face form's distance and spin (`sketch_face_rows`).
 

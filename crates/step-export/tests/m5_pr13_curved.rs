@@ -557,7 +557,7 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                     assert_eq!(l, origin.to_array(), "FRAME: {name} cylinder origin");
                     assert_eq!(z, axis.to_array(), "FRAME: {name} cylinder axis");
                     assert_eq!(x, u_ref.to_array(), "FRAME: {name} cylinder u_ref");
-                    assert_eq!(real(&a[2]), radius, "FRAME: {name} cylinder radius");
+                    assert_eq!(real(&a[2]), radius.get(), "FRAME: {name} cylinder radius");
                 }
                 Surface::Cone { frame, half_angle } => {
                     let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
@@ -567,7 +567,11 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                     assert_eq!(z, axis.to_array(), "FRAME: {name} cone axis");
                     assert_eq!(x, u_ref.to_array(), "FRAME: {name} cone u_ref");
                     assert_eq!(real(&a[2]), 0.0, "FRAME: {name} cone radius at the apex");
-                    assert_eq!(real(&a[3]), half_angle, "FRAME: {name} cone semi-angle");
+                    assert_eq!(
+                        real(&a[3]),
+                        half_angle.get(),
+                        "FRAME: {name} cone semi-angle"
+                    );
                 }
                 Surface::Sphere { frame, radius } => {
                     let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
@@ -576,13 +580,11 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                     assert_eq!(l, center.to_array(), "FRAME: {name} sphere centre");
                     assert_eq!(z, axis.to_array(), "FRAME: {name} sphere axis");
                     assert_eq!(x, u_ref.to_array(), "FRAME: {name} sphere u_ref");
-                    assert_eq!(real(&a[2]), radius, "FRAME: {name} sphere radius");
+                    assert_eq!(real(&a[2]), radius.get(), "FRAME: {name} sphere radius");
                 }
-                Surface::Torus {
-                    frame,
-                    major_radius,
-                    minor_radius,
-                } => {
+                Surface::Torus { frame, ring } => {
+                    let major_radius = ring.major_radius();
+                    let minor_radius = ring.minor_radius();
                     let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                     assert_eq!(kw, "TOROIDAL_SURFACE", "FRAME: {name}");
                     let (l, z, x) = place(&recs);

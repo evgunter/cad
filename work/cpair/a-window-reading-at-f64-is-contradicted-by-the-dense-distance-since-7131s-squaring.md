@@ -61,3 +61,65 @@ The same row is red on main `61a3d77a0b`'s sources on seed `0x856e9c81e4b404d1` 
 - 2026-11-23 (GERM, PR 7553's fix pass): another seed. At `CAD_FUZZ_SEED=0xabba8ad2f01a1859`, ε 1e-12, `each_window_reading_holds_on_a_dense_distance` reads draw 34 at `f64` as `Recedes` on `(1.68e-8, 2.66e-8)` where the dense distance contradicts it. It does the same on main `9eb483e0c7`.
 - 2026-11-23 (GERM, PR 7553): seed `0x1` reds the row too, at ε 1e-12. Draw 58 at `f64` is read `Recedes` against the dense distance, the same on main `64aeba04f9`.
 - 2026-11-30 (ONEROUND, PR 7661's hosted run 46493441575, slow-set step): seed `0xb0b8f23e852c2ff1`, at ε 1e-12. Draw 17 is read `Recedes` at `f64` on `(-4.43e-8, -4.31e-8)`, an ellipse about 202 m out. Replayed locally on main `43a63ae34a`, it reds the same way. The diff's one edit in `curve_pair/pose.rs` (`span_reaches`) is a refactor onto `span_reach_bounds`, which has the same body.
+
+## Another seed (2026-11-24)
+
+The slow-set step of `test (kernel)` on PR 7721's head 178df821 (the `from_f64` split), run 45491038880, at ε 1e-12:
+
+    ε 0.000000000001: 1 readings contradicted (reproduce with CAD_FUZZ_SEED=0xf1a52b3870a3ff2d CAD_FUZZ_EFFORT=1): [
+      "draw 2 f64: Recedes on (-8.294407381257752e-8, -7.49411029936634e-8) ring None: a Circle(Circle { at: Frame {
+        origin: (-34.31712592948188, -520.0918498430135, -6.57769710515127e-7), axis: (-4.416980757276639e-10, 1.2879276924040873e-9, -1.0),
+        u_ref: (0.013641054092152391, 0.9999069564930805, 1.2817826317515264e-9) }, radius: 513.1685708671345 }) b (121.2632798098247, 7.154933522639548)" ]
+
+That PR edits `curve_pair/pose/window.rs` (six band widths now enter through `BandWidth::at`, the same `f64` each), so the row ran on it. Replayed locally with that seed at ε 1e-12 on that head and on main `f21ca495`: both fail, with the same contradicted reading to the last digit, so the draw is main's and the PR moves nothing in it.
+
+**Measured failure rate, left enabled (GREEN U27, 2026-12-03).** Over
+the ten nightlies from 11-23 to 12-02 (45095384717 to 46817639255), the
+random sweep ran on 25 legs that reported it and failed on 2: the 11-28
+1e-6 leg (46111899439, seed `0x3ce4a83aae5e47ac`) and the 11-29 1e-12
+leg (46228948040, seed `0xb2f5a516b6952492`), both at `oracle.rs:406`.
+That is about 8%, under the 20% Ev set for leaving a fuzzer enabled
+(2026-12-02, "fuzzers that fail < 20%ish of the time can be left
+as-is"), so the sweep stays in the slow set unchanged and GREEN's row
+`main-red-the-window-oracle-fuzzer-is-red-at-random-seeds-at-every-eps-since-7131`
+is closed onto this one.
+
+
+## The fuzz draw changed under this row's seeds (2026-12-05)
+
+From ONEROUND's system-libm unit (PR 8258). `test_utils::fuzz::Rng::log_uniform`
+reads `libm::pow(10, range(libm::log10(lo), libm::log10(hi)))` from that PR
+on, where it read std's `powf`/`log10` (the system libm); about one draw in
+ten changes in its last bit, so a recorded seed can draw another input than
+it did. Each seed this row records was replayed with the row's test on main
+at `f7619cccd` (before) and on PR 8258's fix head (after), at the default ε,
+1e-6 and 1e-12 (a test that sets its own band reads it at every row), on
+glibc 2.39; red/green before → after, and whether the output is the same:
+
+- `each_window_reading_holds_on_a_dense_distance`, `CAD_FUZZ_SEED=0x4071461b4c688a45` (effort 1): default: red → red (same failure text), 1e-6: red → red (same failure text), 1e-12: red → red (same failure text).
+- `each_window_reading_holds_on_a_dense_distance`, `CAD_FUZZ_SEED=0xfe838f340344caed` (effort 1): default: red → red (output differs), 1e-6: red → red (output differs), 1e-12: red → red (output differs).
+- `each_window_reading_holds_on_a_dense_distance`, `CAD_FUZZ_SEED=0x22eb45feecea31d9` (effort 1): default: red → red, 1e-6: red → red, 1e-12: red → red.
+- `each_window_reading_holds_on_a_dense_distance`, `CAD_FUZZ_SEED=0x856e9c81e4b404d1` (effort 1): default: red → red (output differs), 1e-6: red → red (output differs), 1e-12: red → red (output differs).
+- `each_window_reading_holds_on_a_dense_distance`, `CAD_FUZZ_SEED=0x11467e023845fce7` (effort 1): default: red → red (output differs), 1e-6: red → red (output differs), 1e-12: red → red (output differs).
+- `each_window_reading_holds_on_a_dense_distance`, `CAD_FUZZ_SEED=0x5e2dc7549959d0a2` (effort 1): default: red → red, 1e-6: red → red, 1e-12: red → red.
+- `each_window_reading_holds_on_a_dense_distance`, `CAD_FUZZ_SEED=0xc960ef101b854219` (effort 1): default: red → red (same failure text), 1e-6: red → red (same failure text), 1e-12: red → red (same failure text).
+- `each_window_reading_holds_on_a_dense_distance`, `CAD_FUZZ_SEED=0xabba8ad2f01a1859` (effort 1): default: red → red (output differs), 1e-6: red → red (output differs), 1e-12: red → red (output differs).
+- `each_window_reading_holds_on_a_dense_distance`, `CAD_FUZZ_SEED=0xb0b8f23e852c2ff1` (effort 1): default: red → red (output differs), 1e-6: red → red (output differs), 1e-12: red → red (output differs).
+- `each_window_reading_holds_on_a_dense_distance`, `CAD_FUZZ_SEED=0xf1a52b3870a3ff2d` (effort 1): default: red → red (same failure text), 1e-6: red → red (same failure text), 1e-12: red → red (same failure text).
+- `each_window_reading_holds_on_a_dense_distance`, `CAD_FUZZ_SEED=0x3ce4a83aae5e47ac` (effort 1): default: red → red, 1e-6: red → red, 1e-12: red → red.
+- `each_window_reading_holds_on_a_dense_distance`, `CAD_FUZZ_SEED=0xb2f5a516b6952492` (effort 1): default: red → red (same failure text), 1e-6: red → red (same failure text), 1e-12: red → red (same failure text).
+
+Where a seed is red on both sides on a different input, the input as
+main drew it, before the change, so the counterexample survives it (and
+what the PR's head draws instead):
+
+- `0xfe838f340344caed` at default, before: `draw 10 f64: Recedes on (-6.599691873753483e-8, -6.592501423312038e-8) ring None: a Circle(Circle { at: Frame { origin: Point3 { x: 20.366085639548217, y: 721.5460863599857, z: -8.976884614389529e-10 }, axis: Vec3 { x: 3.0741945269069587e-12, y: 1.5438059529848632e-12, z: 1.0 }, u_ref: Vec3 { x: 0.10148003801390731, y: -0.9948375756296582, z: 1.2238667940574316e-12 } }, radius: Size(734.0356708285077) }) b (130.7209487601594, 12.644197664141103)`
+  after: `draw 10 f64: Recedes on (-6.599691873753483e-8, -6.592501423312038e-8) ring None: a Circle(Circle { at: Frame { origin: Point3 { x: 20.36608563954823, y: 721.5460863599857, z: -8.976884614389529e-10 }, axis: Vec3 { x: 3.0741945269069587e-12, y: 1.5438059529848632e-12, z: 1.0 }, u_ref: Vec3 { x: 0.10148003801390729, y: -0.9948375756296582, z: 1.2238667940574318e-12 } }, radius: Size(734.0356708285077) }) b (130.7209487601594, 12.644197664141101)`
+- `0x856e9c81e4b404d1` at default, before: `draw 18 f64: Recedes on (-3.5996696161571416e-9, -3.593708791333677e-9) ring None: a Circle(Circle { at: Frame { origin: Point3 { x: 329.8571942745354, y: -238.66985405536863, z: -5.149149287453365e-7 }, axis: Vec3 { x: 1.3447031438798332e-9, y: 1.7796935909113367e-10, z: 1.0 }, u_ref: Vec3 { x: -0.8563530413292436, y: 0.5163908099551685, z: 1.059638885458218e-9 } }, radius: Size(485.9343835485745) }) b (89.89532244544982, 43.64333561575498)`
+  after: `draw 18 f64: Recedes on (4.926460500258165e-8, 5.499258852987422e-8) ring None: a Circle(Circle { at: Frame { origin: Point3 { x: 329.8571942745354, y: -238.6698540553686, z: -5.149149287453365e-7 }, axis: Vec3 { x: 1.3447031438798332e-9, y: 1.7796935909113367e-10, z: 1.0 }, u_ref: Vec3 { x: -0.8563530413292436, y: 0.5163908099551685, z: 1.059638885458218e-9 } }, radius: Size(485.93438354857443) }) b (89.89532244544982, 43.64333561575498)`
+- `0x11467e023845fce7` at default, before: `draw 48 f64: Recedes on (-1.0526037298886871e-8, -1.051929039873587e-8) ring None: a Ellipse(Ellipse { at: Frame { origin: Point3 { x: 654.127916973913, y: 383.367681889126, z: 2.5796039455545014e-5 }, axis: Vec3 { x: 2.843080481077086e-9, y: -5.991306644375768e-8, z: 0.9999999999999982 }, u_ref: Vec3 { x: -0.868328953887605, y: -0.4959887376145319, z: -2.7247477092103056e-8 } }, held: Centre, semi_u: Size(946.7312937145446), semi_v: Size(1137.5584540215098) }) b (190.98485943151033, 181.04005039675624)`
+  after: `draw 48 f64: Recedes on (-1.052603729888687e-8, -1.0519290398735868e-8) ring None: a Ellipse(Ellipse { at: Frame { origin: Point3 { x: 654.127916973913, y: 383.367681889126, z: 2.5796039455545014e-5 }, axis: Vec3 { x: 2.843080481077086e-9, y: -5.991306644375768e-8, z: 0.9999999999999982 }, u_ref: Vec3 { x: -0.868328953887605, y: -0.4959887376145319, z: -2.7247477092103056e-8 } }, held: Centre, semi_u: Size(946.7312937145446), semi_v: Size(1137.5584540215098) }) b (190.98485943151033, 181.04005039675624)`
+- `0xabba8ad2f01a1859` at default, before: `draw 34 f64: Recedes on (1.677585821052264e-8, 2.6621070871732315e-8) ring None: a Ellipse(Ellipse { at: Frame { origin: Point3 { x: 602.4292560893632, y: -486.4329152900221, z: -1.7831775913015305e-5 }, axis: Vec3 { x: 1.2207874188301708e-8, y: -1.8226067260805963e-8, z: 0.9999999999999998 }, u_ref: Vec3 { x: -0.785174878093021, y: 0.6192740999037578, z: 2.0872247525295697e-8 } }, held: Centre, semi_u: Size(854.3294441882035), semi_v: Size(471.18029679853066) }) b (83.50501528380322, 74.24878217946392)`
+  after: `draw 34 f64: Recedes on (1.677585821052264e-8, 2.6621070871732315e-8) ring None: a Ellipse(Ellipse { at: Frame { origin: Point3 { x: 602.4292560893632, y: -486.4329152900221, z: -1.783177591301531e-5 }, axis: Vec3 { x: 1.220787418830171e-8, y: -1.8226067260805966e-8, z: 0.9999999999999998 }, u_ref: Vec3 { x: -0.785174878093021, y: 0.6192740999037578, z: 2.0872247525295697e-8 } }, held: Centre, semi_u: Size(854.3294441882035), semi_v: Size(471.18029679853066) }) b (83.50501528380322, 74.24878217946392)`
+- `0xb0b8f23e852c2ff1` at default, before: `draw 17 f64: Recedes on (-4.428749733424251e-8, -4.3102197854495696e-8) ring None: a Ellipse(Ellipse { at: Frame { origin: Point3 { x: 202.05269192809396, y: -13.243226428202531, z: -1.4859569135050482e-10 }, axis: Vec3 { x: 4.723773518056451e-13, y: -1.3181218593464998e-12, z: 1.0 }, u_ref: Vec3 { x: -0.9978607217761606, y: 0.065375683066105, z: 5.575399221426342e-13 } }, held: Centre, semi_u: Size(267.8699079314072), semi_v: Size(527.8471721592031) }) b (65.38386017676014, 65.34121082433343)`
+  after: `draw 17 f64: Recedes on (-4.428749733424251e-8, -4.3102197854495696e-8) ring None: a Ellipse(Ellipse { at: Frame { origin: Point3 { x: 202.05269192809396, y: -13.243226428202531, z: -1.4859569135050482e-10 }, axis: Vec3 { x: 4.723773518056451e-13, y: -1.3181218593464996e-12, z: 1.0 }, u_ref: Vec3 { x: -0.9978607217761606, y: 0.065375683066105, z: 5.575399221426342e-13 } }, held: Centre, semi_u: Size(267.8699079314072), semi_v: Size(527.8471721592031) }) b (65.38386017676014, 65.34121082433343)`

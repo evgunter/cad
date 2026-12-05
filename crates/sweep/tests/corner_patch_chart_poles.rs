@@ -104,7 +104,7 @@ fn every_corner_encodes_and_holds_no_pole<T: topo::AtRestPolicy + Decide + Bound
             })
             .collect();
         assert!(verts.len() >= 3, "{tag}: a corner patch has three corners");
-        let r = mid(radius);
+        let r = mid(radius.get());
         let axis = mid3(Point3::new(axis.x, axis.y, axis.z));
         let u_ref = mid3(Point3::new(u_ref.x, u_ref.y, u_ref.z));
         assert!(
@@ -305,7 +305,7 @@ fn the_corner_balls_pole_is_a_foot_or_its_antipode_on_either_side() {
             let f64_axis = corner_ball(
                 [Point3::origin(); 3],
                 normals,
-                0.1,
+                geom_core::Size::fixture(0.1),
                 side,
                 geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
             )
@@ -316,7 +316,7 @@ fn the_corner_balls_pole_is_a_foot_or_its_antipode_on_either_side() {
             let iv_axis = corner_ball(
                 [Point3::origin().map(iv); 3],
                 iv_normals,
-                iv(0.1),
+                geom_core::Size::fixture(iv(0.1)),
                 side,
                 geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
             )

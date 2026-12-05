@@ -203,7 +203,7 @@ impl<T: Decide + Bounds> EndCut<T> {
                     (foot_a - center).dot(frame.u_ref()).lo() > 0.0,
                     "the band's seam reference points at face_a's foot"
                 );
-                let circle = Curve3::Circle(geom::Circle::new(frame, radius));
+                let circle = Curve3::Circle(geom::Circle::new(frame, radius.size()));
                 round(Some(circle), center)?
             }
             (EndSection::Ellipse(ellipse), Some((spine, ..))) => {
@@ -1385,8 +1385,8 @@ mod tests {
                             Vec3::new(f(0.0), f(0.0), f(1.0)),
                             v(a.cos(), a.sin()),
                         ),
-                        f(major),
-                        f(minor),
+                        geom_core::Size::fixture(f(major)),
+                        geom_core::Size::fixture(f(minor)),
                     )),
                 }),
                 reach: f(self.reach),
@@ -1757,8 +1757,8 @@ mod tests {
             inside: Some(SectionFrame {
                 shape: super::SectionShape::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(p(0.0, 0.0), Vec3::unit_z(), v(1.0, 0.0)),
-                    1.0,
-                    1.0,
+                    geom_core::Size::fixture(1.0),
+                    geom_core::Size::fixture(1.0),
                 )),
             }),
             reach: 2f64.sqrt(),
@@ -1779,7 +1779,7 @@ mod tests {
         Curve3::circle(
             Point3::new(x, y, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            r,
+            geom_core::Size::fixture(r),
             Vec3::new(1.0, 0.0, 0.0),
         )
     }

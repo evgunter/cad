@@ -24,7 +24,8 @@ use pncad::document::{Doc, DocumentId, Node, NodeResult, RecipeNodeId, SlotId};
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
 use viewer::display::{AdmissionFault, DisplayFault};
-use viewer::parts::{PartChooser, PartEntry};
+use viewer::parts::{PartChooser, PartEntry, Standing, StoreRead};
+use viewer::recourse::Offer;
 use viewer::session::{DocSession, Refusal, SessionOp};
 use viewer::tree::{self, RowStatus};
 
@@ -175,7 +176,7 @@ fn an_assembly_authored_into_a_directory_of_parts_round_trips() {
     };
     probe(&mut session);
 
-    // The shipped mate tool's op takes them from here. A fresh instance
+    // The shipped placement editor's op takes them from here. A fresh instance
     // stands by the identity bundle, values and no mate: the mate moves
     // the post into the shelf's space, drops the values it fixes, and
     // the seat's values set the ones it leaves. The shelf stands at the
@@ -267,7 +268,7 @@ fn a_session_with_no_backing_file_refuses_and_names_the_recourse() {
     let session = DocSession::inline(Doc::empty_derived("gauth3-unsaved", tol), tol);
 
     // The catalogue: there is no directory to list.
-    match session.part_catalogue() {
+    match PartChooser::opened(session.part_census()).offered() {
         Err(refusal @ Refusal::NoDocumentDirectory) => {
             let said = refusal.to_string();
             assert!(
@@ -310,7 +311,9 @@ fn the_catalogue_lists_the_directory_and_marks_the_open_document() {
     let bench = asm::bench("gauth3-catalogue", tol);
     let (session, _) = authored_session(&bench, "gauth3-listing", tol);
 
-    let entries = session.part_catalogue().expect("the directory scans");
+    let entries = PartChooser::opened(session.part_census())
+        .offered()
+        .expect("the directory scans");
     let ids: Vec<DocumentId> = entries.iter().map(|entry| entry.id).collect();
     assert!(
         ids.contains(&bench.post.id) && ids.contains(&bench.shelf.id),
@@ -345,7 +348,9 @@ fn the_listing_is_ordered_by_file_name_not_by_identity() {
     let bench = asm::bench("gauth3-order", tol);
     let (session, _) = authored_session(&bench, "gauth3-order-asm", tol);
 
-    let entries = session.part_catalogue().expect("the directory scans");
+    let entries = PartChooser::opened(session.part_census())
+        .offered()
+        .expect("the directory scans");
     let names: Vec<String> = entries.iter().map(PartEntry::file_name).collect();
     let mut sorted = names.clone();
     sorted.sort();
@@ -409,7 +414,10 @@ fn an_unreadable_sibling_refuses_with_the_scans_own_header_message() {
         "{expected:?}"
     );
 
-    match session.part_catalogue() {
+    // The catalogue is the session's read, so the folder is re-read.
+    let reread = session.perform(SessionOp::Reevaluate);
+    assert!(reread.refusal.is_none(), "{:?}", reread.refusal);
+    match PartChooser::opened(session.part_census()).offered() {
         Err(refusal @ Refusal::Workspace(_)) => {
             assert_eq!(refusal.to_string(), expected.to_string());
         }
@@ -451,7 +459,7 @@ fn two_instances_of_one_part_insert_and_evaluate() {
 fn a_directory_that_lost_the_open_documents_own_file_lists_nothing() {
     let tol = Tol::witness();
     let bench = asm::bench("gauth3-vanished-dir", tol);
-    let (session, path) = authored_session(&bench, "gauth3-vanished-asm", tol);
+    let (mut session, path) = authored_session(&bench, "gauth3-vanished-asm", tol);
 
     // The only state that reaches the chooser's empty arm: a scan that
     // succeeds and finds nothing, which needs even the open document's
@@ -463,8 +471,12 @@ fn a_directory_that_lost_the_open_documents_own_file_lists_nothing() {
         }
     }
     assert!(!path.exists(), "the session's own file is gone too");
+    let reread = session.perform(SessionOp::Reevaluate);
+    assert!(reread.refusal.is_none(), "{:?}", reread.refusal);
 
-    let entries = session.part_catalogue().expect("an empty directory scans");
+    let entries = PartChooser::opened(session.part_census())
+        .offered()
+        .expect("an empty directory scans");
     assert!(
         entries.is_empty(),
         "nothing on offer, not even the open document: {entries:?}"
@@ -503,7 +515,8 @@ fn an_id_the_directory_does_not_hold_refuses_in_the_stores_own_words() {
         Some(Refusal::Workspace(error)) => {
             let expected = Workspace::open(&bench.dir)
                 .expect("the directory scans")
-                .current_pin(absent, tol)
+                .head(absent, tol)
+                .map(|(_, pin)| pin)
                 .expect_err("no such document");
             assert_eq!(
                 error.to_string(),
@@ -539,7 +552,10 @@ fn a_duplicate_id_refuses_at_the_chooser_and_at_the_op() {
         "{expected:?}"
     );
 
-    // At the chooser: no list, the store's sentence in its place.
+    // At the chooser, once the folder is re-read: no list, the store's
+    // sentence in its place.
+    let reread = session.perform(SessionOp::Reevaluate);
+    assert!(reread.refusal.is_none(), "{:?}", reread.refusal);
     let chooser = PartChooser::opened(session.part_census());
     match chooser.offered() {
         Err(refusal @ Refusal::Workspace(_)) => {
@@ -559,11 +575,13 @@ fn a_duplicate_id_refuses_at_the_chooser_and_at_the_op() {
     }
 }
 
+/// **The chooser lists the session's read**: a part stored while it is
+/// open is listed once the session re-reads its folder, and not before.
 #[test]
-fn the_chooser_holds_a_snapshot_and_rescan_re_reads_it() {
+fn the_chooser_lists_the_sessions_read_and_a_re_read_lists_the_folder_again() {
     let tol = Tol::witness();
     let bench = asm::bench("gauth3-snapshot", tol);
-    let (session, _) = authored_session(&bench, "gauth3-snapshot-asm", tol);
+    let (mut session, _) = authored_session(&bench, "gauth3-snapshot-asm", tol);
 
     let mut chooser = PartChooser::opened(session.part_census());
     let before = chooser.offered().expect("the directory scans").len();
@@ -572,16 +590,22 @@ fn the_chooser_holds_a_snapshot_and_rescan_re_reads_it() {
     // A part arrives while the chooser is open.
     let extra = Doc::empty_derived("gauth3-latecomer", tol);
     let mut ws = Workspace::open(&bench.dir).expect("the directory scans");
-    ws.create(&extra, tol).expect("the latecomer stores");
+    ws.create(&extra, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the latecomer stores");
+    let open = session.committed_doc().id();
+    chooser.follow(session.store_read(), open);
     assert_eq!(
-        chooser.offered().expect("still the snapshot").len(),
+        chooser.offered().expect("still the read").len(),
         before,
-        "the held listing is the scan it was taken from"
+        "the listing is the session's read, taken before the part arrived"
     );
 
-    chooser.rescan(session.part_census());
-    let after = chooser.offered().expect("the directory scans").len();
-    assert_eq!(after, before + 1, "rescan re-reads the directory");
+    let reread = session.perform(SessionOp::Reevaluate);
+    assert!(reread.refusal.is_none(), "{:?}", reread.refusal);
+    chooser.follow(session.store_read(), open);
+    let after = chooser.offered().expect("the directory scans");
+    assert_eq!(after.len(), before + 1, "the re-read lists the latecomer");
+    assert!(after.iter().any(|entry| entry.id == extra.id()));
 }
 
 // --- what an authored reference can end up badging -----------------
@@ -612,19 +636,27 @@ fn post_file(bench: &asm::Bench) -> PathBuf {
         .clone()
 }
 
-/// The referenced part gains a feature — A4's Cargo.lock semantics
-/// mean the assembly is NOT retargeted, so its pin no longer holds.
+/// The referenced part gains a feature, written over its file past
+/// every store door, in a folder whose store is gone, as a hand copy of
+/// the documents alone would leave it: the version the assembly pins is
+/// held nowhere, and A4's Cargo.lock semantics mean the assembly is NOT
+/// retargeted.
 fn move_the_posts_pin(bench: &asm::Bench, tol: Tol) {
-    let text = std::fs::read_to_string(post_file(bench)).expect("the post reads");
+    asm::drop_store(bench);
+    let file = post_file(bench);
+    let text = std::fs::read_to_string(&file).expect("the post reads");
     let loaded = pncad::document::load(&text, tol).expect("the post loads");
     let (edited, _) = common::square_profile(&loaded, 0.005, tol);
-    let mut ws = Workspace::open(&bench.dir).expect("the directory scans");
-    ws.resave(&edited, tol).expect("the post rewrites");
+    let saved = pncad::document::save(&edited, tol).expect("the post serializes");
+    std::fs::write(&file, saved).expect("the post rewrites");
 }
 
 /// The post document as a process at a different ε wrote it: one
 /// process, one ε, so the seam refuses at resolution (A2).
 fn record_another_epsilon(bench: &asm::Bench) {
+    // Without its store, so the version the assembly pins is the
+    // rewritten file's alone.
+    asm::drop_store(bench);
     // **Editing the saved text is the only door, and this is why.** ε
     // is a process-global commitment: a document records the ε of the
     // process that authored it, `Tol` cannot be re-witnessed at a
@@ -692,18 +724,18 @@ fn failed_badge(path: &Path, node: RecipeNodeId, tol: Tol) -> String {
 }
 
 #[test]
-fn an_authored_instance_whose_part_moved_badges_the_pin_mismatch() {
+fn an_authored_instance_whose_pinned_version_is_not_held_badges_it() {
     let tol = Tol::witness();
     let (bench, path, instance) = one_instance("gauth3-pin", "gauth3-pin-asm", tol);
     move_the_posts_pin(&bench, tol);
 
     let message = failed_badge(&path, instance, tol);
     assert!(
-        message.contains("the reference's pin does not hold"),
-        "the fault is classified as a pin mismatch: {message}"
+        message.contains("the referenced version is not held"),
+        "the fault is classified as a version not held: {message}"
     );
     assert!(
-        message.contains(pncad::workspace::PIN_MISMATCH_RECOURSE),
+        message.contains(pncad::workspace::NOT_HELD_RECOURSE),
         "and the badge carries the store's recourse: {message}"
     );
 }
@@ -712,6 +744,7 @@ fn an_authored_instance_whose_part_moved_badges_the_pin_mismatch() {
 fn an_authored_instance_whose_part_vanished_badges_unresolved() {
     let tol = Tol::witness();
     let (bench, path, instance) = one_instance("gauth3-gone", "gauth3-gone-asm", tol);
+    asm::drop_store(&bench);
     std::fs::remove_file(post_file(&bench)).expect("the post is removed");
 
     let message = failed_badge(&path, instance, tol);
@@ -755,6 +788,7 @@ fn every_unresolved_part_badge_meets_the_refusal_standard() {
     // part's file put back, and the held assembly saved beside its
     // parts, each resolves.
     let (bench, path, instance) = one_instance("std-gone", "std-gone-asm", tol);
+    asm::drop_store(&bench);
     let file = post_file(&bench);
     let kept = std::fs::read_to_string(&file).expect("the post reads");
     std::fs::remove_file(&file).expect("the post is removed");
@@ -781,10 +815,11 @@ fn every_unresolved_part_badge_meets_the_refusal_standard() {
     move_the_posts_pin(&bench, tol);
     let moved = Workspace::open(&bench.dir)
         .expect("the directory scans")
-        .current_pin(bench.post.id, tol)
+        .head(bench.post.id, tol)
+        .map(|(_, pin)| pin)
         .expect("the moved post pins");
     rows.push((
-        "Part/Unresolved(PinMismatch)",
+        "Part/Unresolved(NotHeld)",
         failed_badge(&path, instance, tol),
         vec![
             bench.post.id.to_string(),
@@ -804,7 +839,9 @@ fn every_unresolved_part_badge_meets_the_refusal_standard() {
     // Saved over its own file: a second file would claim the same id,
     // which the store's scan refuses.
     let (_bench, path, instance) = one_instance("std-none", "std-none-asm", tol);
-    let held = viewer::docio::open(&path, tol).expect("the assembly opens");
+    let held = viewer::docio::open(&path, tol)
+        .expect("the assembly opens")
+        .0;
     let mut session = DocSession::inline(held.doc().clone(), tol);
     session.pump();
     let none = match &common::status_of(&session.tree_rows(), instance) {
@@ -849,10 +886,9 @@ fn every_unresolved_part_badge_meets_the_refusal_standard() {
 //
 // The bench holds two instances of the post and one of the shelf, so
 // moving the post's pin gives one part with two refusing sites beside
-// one that still resolves. The session is opened AFTER the move: the
-// memo keys an instance on its reference, not on the store, so an open
-// session would not see the file change (the badge rows above reopen
-// for the same reason).
+// one that still resolves. These sessions are opened AFTER the move, so
+// the posts refuse; the in-session row below moves it under an open
+// session, where the memo keeps drawing them.
 
 /// The bench, its post moved on disk, opened fresh.
 fn bench_with_the_post_moved(tag: &str, tol: Tol) -> (asm::Bench, DocSession) {
@@ -868,14 +904,14 @@ fn row_of(session: &DocSession, node: RecipeNodeId) -> tree::TreeRow {
 }
 
 /// **Offer → accept → one undo**, on the real session over the bench's
-/// directory. Red if a pin-mismatched instance offers nothing, or an
+/// directory. Red if an instance whose version is not held offers nothing, or an
 /// offer names another part or file; if the resolving shelf offers
 /// anything; if accepting commits anything but `update_to_store`'s
 /// edits, or as more than one history step; if the posts do not then
 /// evaluate; or if one undo does not bring back the document, the
-/// mismatch and the offer.
+/// refusal and the offer.
 #[test]
-fn a_pin_mismatched_instance_offers_the_accept_and_accepting_is_one_undo() {
+fn an_unheld_instance_offers_the_accept_and_accepting_is_one_undo() {
     let tol = Tol::witness();
     let (bench, mut session) = bench_with_the_post_moved("auth15-accept", tol);
     let post_file_name = post_file(&bench)
@@ -889,7 +925,7 @@ fn a_pin_mismatched_instance_offers_the_accept_and_accepting_is_one_undo() {
             let row = row_of(session, post);
             assert_eq!(row.status.badge(), "FAILED", "the post refuses: {row:?}");
             let [viewer::recourse::Offer::Commit(offer)] = &row.offers[..] else {
-                panic!("a pin-mismatched instance offers the accept alone: {row:?}")
+                panic!("an instance whose version is not held offers the accept alone: {row:?}")
             };
             assert!(
                 matches!(offer.op, SessionOp::AcceptPartVersion { id } if id == bench.post.id),
@@ -955,7 +991,7 @@ fn a_pin_mismatched_instance_offers_the_accept_and_accepting_is_one_undo() {
     );
     session.pump();
     let [again, _] = offered(&session);
-    assert_eq!(again, offer, "and with them the mismatch and its offer");
+    assert_eq!(again, offer, "and with them the refusal and its offer");
 }
 
 /// **What the store answers is said as-is**: accepting when every
@@ -1008,7 +1044,8 @@ fn accepting_with_no_newer_version_or_no_file_says_the_kernels_refusal() {
         "{kernel:?}"
     );
 
-    // An offer drawn, then its part's file removed.
+    // An offer drawn, then its part's file removed: the accept reads
+    // the folder, which holds no post now.
     let (bench, mut session) = bench_with_the_post_moved("auth15-gone", tol);
     assert!(!row_of(&session, bench.post_a).offers.is_empty());
     std::fs::remove_file(post_file(&bench)).expect("the post is removed");
@@ -1074,12 +1111,491 @@ fn the_accept_reads_the_committed_document_before_its_run_lands() {
     );
 }
 
+/// **A part re-saved while its assembly is open is offered at the
+/// re-read, and stays drawn** (`document-seam-no-in-session-change-detection`):
+/// the post is re-saved through a second handle on the folder while the
+/// bench is open. Red if anything is offered before the re-read; if after
+/// `Reevaluate` a post stops drawing, is not marked behind, or does not
+/// offer the accept of the post; if the shelf offers anything; if the
+/// accept does not move both pins onto the head as one undoable step; or
+/// if one undo does not bring the offer back.
+#[test]
+fn a_part_re_saved_while_open_is_offered_at_the_re_read_and_stays_drawn() {
+    let tol = Tol::witness();
+    let bench = asm::bench("versions-heads-offer", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    let posts = [bench.post_a, bench.post_b];
+    let quiet = |session: &DocSession, when: &str| {
+        let rows = session.tree_rows();
+        assert!(
+            !tree::has_faults(&rows),
+            "{when}: every instance draws: {rows:?}"
+        );
+        for post in posts {
+            let row = row_of(session, post);
+            assert_eq!(
+                row.standing,
+                Some(Standing::Current),
+                "{when}: the post is current: {row:?}"
+            );
+            assert!(row.offers.is_empty(), "{when}: nothing offered: {row:?}");
+        }
+    };
+    quiet(&session, "opened");
+
+    move_the_posts_pin(&bench, tol);
+    quiet(&session, "re-saved, not yet re-read");
+
+    let reread = session.perform(SessionOp::Reevaluate);
+    assert!(reread.refusal.is_none(), "{:?}", reread.refusal);
+    session.pump();
+    let head = Workspace::open(&bench.dir)
+        .expect("the directory scans")
+        .head(bench.post.id, tol)
+        .map(|(_, pin)| pin)
+        .expect("the post loads");
+    assert_ne!(head, bench.post.pin, "the premise: the post's head moved");
+    let mut offered = Vec::new();
+    for post in posts {
+        let row = row_of(&session, post);
+        assert_eq!(row.status, RowStatus::Ok, "the post stays drawn: {row:?}");
+        assert_eq!(row.standing, Some(Standing::Behind), "{row:?}");
+        assert_eq!(
+            row.standing.and_then(Standing::badge),
+            Some(Standing::ANOTHER_VERSION),
+            "the row says its file holds another version"
+        );
+        let [Offer::Commit(offer)] = &row.offers[..] else {
+            panic!("a post behind its head offers the accept alone: {row:?}")
+        };
+        assert_eq!(offer.op, SessionOp::AcceptPartVersion { id: bench.post.id });
+        offered.push((**offer).clone());
+    }
+    let shelf = row_of(&session, bench.shelf_i);
+    assert_eq!(shelf.standing, Some(Standing::Current), "{shelf:?}");
+    assert!(
+        shelf.offers.is_empty(),
+        "the shelf offers nothing: {shelf:?}"
+    );
+
+    let before = session.committed_doc().clone();
+    let steps = session.history().len();
+    let accepted = session.perform(offered[0].op.clone());
+    assert!(accepted.refusal.is_none(), "{:?}", accepted.refusal);
+    assert_eq!(session.history().len(), steps + 1, "as one action");
+    session.pump();
+    for post in posts {
+        assert_eq!(instance_of(&session, post).0.pin, head, "the pin moved");
+    }
+    quiet(&session, "accepted");
+
+    let undone = session.perform(SessionOp::Undo);
+    assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
+    assert!(
+        session.committed_doc().bit_eq(&before),
+        "one undo restores the old pins"
+    );
+    session.pump();
+    for post in posts {
+        let row = row_of(&session, post);
+        assert_eq!(row.standing, Some(Standing::Behind), "{row:?}");
+        assert!(
+            matches!(&row.offers[..], [Offer::Commit(offer)] if offer.op == offered[0].op),
+            "and the offer is back: {row:?}"
+        );
+    }
+}
+
+// --- the read, against everything that reads the folder later ------
+//
+// The session reads its folder once at a time; the evaluation resolves
+// a reference whenever the memo cannot serve it, which can be later than
+// the read. These rows move the post's file from outside the session
+// and then reach a resolution by every route that re-resolves, and hold
+// the session to one rule: what the rows say agrees with itself.
+
+/// **The standing each of `posts` reads**, held to the one rule no
+/// row may break: an instance that fails on its pin reads behind.
+fn standings(session: &DocSession, posts: &[RecipeNodeId]) -> Vec<Option<Standing>> {
+    let evaluation = session.evaluation().expect("a run landed");
+    posts
+        .iter()
+        .map(|&post| {
+            let row = row_of(session, post);
+            if tree::own_error(post, evaluation).is_some_and(|error| error.kind.fails_on_its_pin())
+            {
+                assert_eq!(
+                    row.standing,
+                    Some(Standing::Behind),
+                    "a pin that does not hold reads behind: {row:?}"
+                );
+            }
+            row.standing
+        })
+        .collect()
+}
+
+/// Whether `post`'s row offers the post's accept, and nothing else.
+fn offers_the_accept(session: &DocSession, bench: &asm::Bench, post: RecipeNodeId) -> bool {
+    matches!(
+        &row_of(session, post).offers[..],
+        [Offer::Commit(offer)] if offer.op == SessionOp::AcceptPartVersion { id: bench.post.id }
+    )
+}
+
+/// The head the post's file holds now.
+fn the_posts_head(bench: &asm::Bench, tol: Tol) -> pncad::document::ContentPin {
+    Workspace::open(&bench.dir)
+        .expect("the directory scans")
+        .head(bench.post.id, tol)
+        .map(|(_, pin)| pin)
+        .expect("the post loads")
+}
+
+/// **An outside save under deleted instances is offered when their undo
+/// lands**: both posts deleted, the post re-saved from outside, both
+/// deletes undone. The restored references re-resolve against the new
+/// file and fail on their pins, which the read called current. Red if
+/// they do not then read behind and offer the accept, or if accepting
+/// does not resolve them.
+#[test]
+fn an_outside_save_under_deleted_instances_is_offered_when_their_undo_lands() {
+    let tol = Tol::witness();
+    let bench = asm::bench("versions-undo-delete", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    let posts = [bench.post_a, bench.post_b];
+    for post in [bench.post_b, bench.post_a] {
+        let deleted = session.perform(SessionOp::DeleteNode { node: post });
+        assert!(deleted.refusal.is_none(), "{:?}", deleted.refusal);
+        session.pump();
+    }
+    move_the_posts_pin(&bench, tol);
+    for _ in 0..2 {
+        let undone = session.perform(SessionOp::Undo);
+        assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
+        session.pump();
+    }
+    for post in posts {
+        assert_eq!(
+            row_of(&session, post).status.badge(),
+            "FAILED",
+            "the premise"
+        );
+        assert!(
+            offers_the_accept(&session, &bench, post),
+            "the accept is offered"
+        );
+    }
+    assert_eq!(standings(&session, &posts), [Some(Standing::Behind); 2]);
+    let accepted = session.perform(SessionOp::AcceptPartVersion { id: bench.post.id });
+    assert!(accepted.refusal.is_none(), "{:?}", accepted.refusal);
+    session.pump();
+    assert!(!tree::has_faults(&session.tree_rows()), "the posts resolve");
+    assert_eq!(standings(&session, &posts), [Some(Standing::Current); 2]);
+}
+
+/// **A part the read never looked at is read when its instances come
+/// back**: both posts deleted, the folder read again (for an assembly
+/// that places no post), both deletes undone. Red if the restored posts
+/// read no standing, which is what the read taken without them says.
+#[test]
+fn instances_restored_after_a_read_without_them_are_read_again() {
+    let tol = Tol::witness();
+    let bench = asm::bench("versions-unlooked", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    let posts = [bench.post_a, bench.post_b];
+    for post in [bench.post_b, bench.post_a] {
+        let deleted = session.perform(SessionOp::DeleteNode { node: post });
+        assert!(deleted.refusal.is_none(), "{:?}", deleted.refusal);
+        session.pump();
+    }
+    let reread = session.perform(SessionOp::ReadFolder);
+    assert!(reread.refusal.is_none(), "{:?}", reread.refusal);
+    assert!(
+        !session.store_read().looked_at(bench.post.id),
+        "the premise: the read holds nothing of the post"
+    );
+    for _ in 0..2 {
+        let undone = session.perform(SessionOp::Undo);
+        assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
+        session.pump();
+    }
+    assert_eq!(standings(&session, &posts), [Some(Standing::Current); 2]);
+}
+
+/// **An instance added after an outside save pins the file's version**:
+/// adding reads the folder, so the new instance pins the head the file
+/// holds, and the two placed before read behind it. Red if the new
+/// instance pins anything else, if the three do not read behind, behind
+/// and current, or if accepting does not move all three onto it.
+#[test]
+fn an_instance_added_after_an_outside_save_pins_the_files_version() {
+    let tol = Tol::witness();
+    let bench = asm::bench("versions-add-after", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    move_the_posts_pin(&bench, tol);
+    let head = the_posts_head(&bench, tol);
+    assert_ne!(head, bench.post.pin, "the premise");
+    let third = common::instance_in(&mut session, bench.post.id);
+    let posts = [bench.post_a, bench.post_b, third];
+    assert_eq!(
+        instance_of(&session, third).0.pin,
+        head,
+        "the file's version"
+    );
+    assert_eq!(
+        standings(&session, &posts),
+        [
+            Some(Standing::Behind),
+            Some(Standing::Behind),
+            Some(Standing::Current)
+        ]
+    );
+
+    let accepted = session.perform(SessionOp::AcceptPartVersion { id: bench.post.id });
+    assert!(accepted.refusal.is_none(), "{:?}", accepted.refusal);
+    session.pump();
+    for post in posts {
+        assert_eq!(
+            instance_of(&session, post).0.pin,
+            head,
+            "onto the file's version"
+        );
+    }
+    assert!(!tree::has_faults(&session.tree_rows()));
+    assert_eq!(standings(&session, &posts), [Some(Standing::Current); 3]);
+}
+
+/// **An accept made after a second outside save moves onto the file's
+/// version, in one step**: the read offered the first re-save, the file
+/// has moved again, and the accept reads the folder before it acts.
+/// Red if the accept moves anywhere but the file's version now, takes
+/// more than one history step, or leaves a post unresolved or behind.
+#[test]
+fn an_accept_after_a_second_outside_save_moves_onto_the_files_version() {
+    let tol = Tol::witness();
+    let (bench, mut session) = bench_with_the_post_moved("versions-accept-twice", tol);
+    let posts = [bench.post_a, bench.post_b];
+    move_the_post_again(&bench, tol);
+    let head = the_posts_head(&bench, tol);
+    let steps = session.history().len();
+    let accepted = session.perform(SessionOp::AcceptPartVersion { id: bench.post.id });
+    assert!(accepted.refusal.is_none(), "{:?}", accepted.refusal);
+    session.pump();
+    assert_eq!(session.history().len(), steps + 1, "one step");
+    for post in posts {
+        assert_eq!(
+            instance_of(&session, post).0.pin,
+            head,
+            "onto the file's version"
+        );
+    }
+    assert!(!tree::has_faults(&session.tree_rows()), "the posts resolve");
+    assert_eq!(standings(&session, &posts), [Some(Standing::Current); 2]);
+}
+
+/// **A redo that re-lands an accept after an outside save is offered the
+/// newer version**: accepted, undone, the post re-saved again, redone.
+/// Red if the posts do not read behind.
+#[test]
+fn a_redone_accept_after_an_outside_save_reads_behind() {
+    let tol = Tol::witness();
+    let (bench, mut session) = bench_with_the_post_moved("versions-redo-accept", tol);
+    let posts = [bench.post_a, bench.post_b];
+    for op in [
+        SessionOp::AcceptPartVersion { id: bench.post.id },
+        SessionOp::Undo,
+    ] {
+        let outcome = session.perform(op);
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+        session.pump();
+    }
+    move_the_post_again(&bench, tol);
+    let redone = session.perform(SessionOp::Redo);
+    assert!(redone.refusal.is_none(), "{:?}", redone.refusal);
+    session.pump();
+    assert_eq!(standings(&session, &posts), [Some(Standing::Behind); 2]);
+    for post in posts {
+        assert!(
+            offers_the_accept(&session, &bench, post),
+            "the accept is offered"
+        );
+    }
+}
+
+/// **A redo that re-lands an added instance after an outside save keeps
+/// its pin, and reads one standing with the rest**: a third post placed,
+/// undone, the post re-saved, redone, then the folder read. Red if the
+/// redone instance pins anything but the version it was added at; if
+/// the three read different standings; or if after the read they do not
+/// all read behind.
+#[test]
+fn a_redone_instance_after_an_outside_save_keeps_its_pin() {
+    let tol = Tol::witness();
+    let bench = asm::bench("versions-redo-add", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    let third = common::instance_in(&mut session, bench.post.id);
+    let undone = session.perform(SessionOp::Undo);
+    assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
+    session.pump();
+    move_the_posts_pin(&bench, tol);
+    let redone = session.perform(SessionOp::Redo);
+    assert!(redone.refusal.is_none(), "{:?}", redone.refusal);
+    session.pump();
+    let posts = [bench.post_a, bench.post_b, third];
+    for post in posts {
+        assert_eq!(
+            instance_of(&session, post).0.pin,
+            bench.post.pin,
+            "the version it was added at"
+        );
+    }
+    let read = standings(&session, &posts);
+    assert!(read.iter().all(|standing| *standing == read[0]), "{read:?}");
+    let reread = session.perform(SessionOp::ReadFolder);
+    assert!(reread.refusal.is_none(), "{:?}", reread.refusal);
+    assert_eq!(standings(&session, &posts), [Some(Standing::Behind); 3]);
+}
+
+/// The post re-saved once more, at another size than
+/// [`move_the_posts_pin`]'s.
+fn move_the_post_again(bench: &asm::Bench, tol: Tol) {
+    resave_the_post_in(&bench.dir, bench.post.id, 0.007, tol);
+}
+
+/// The post document `id` in the folder `dir`, given a square profile
+/// of side `size` and written over its file past every store door, as
+/// [`move_the_posts_pin`] writes it: no store keeps the version the
+/// file held.
+fn resave_the_post_in(dir: &Path, id: DocumentId, size: f64, tol: Tol) {
+    let ws = Workspace::open(dir).expect("the directory scans");
+    let file = ws.documents().get(&id).expect("the post is stored").clone();
+    let text = std::fs::read_to_string(&file).expect("the post reads");
+    let loaded = pncad::document::load(&text, tol).expect("the post loads");
+    let (edited, _) = common::square_profile(&loaded, size, tol);
+    let saved = pncad::document::save(&edited, tol).expect("the post serializes");
+    std::fs::write(&file, saved).expect("the post rewrites");
+}
+
+/// **A save into another folder reads that folder**: the bench's files
+/// copied into a second folder whose post has moved on, and the open
+/// assembly saved there, by Save and by Save as a new document. Red if
+/// either leaves the posts reading the first folder (current, nothing
+/// offered) rather than behind the second folder's post with the accept.
+#[test]
+fn a_save_into_a_folder_holding_another_version_reads_that_folder() {
+    let tol = Tol::witness();
+    let bench = asm::bench("versions-save-elsewhere", tol);
+    let posts = [bench.post_a, bench.post_b];
+    for (tag, fork) in [("save", false), ("fork", true)] {
+        let other = common::tempdir(&format!("versions-save-elsewhere-{tag}"));
+        for entry in std::fs::read_dir(&bench.dir).expect("the bench reads") {
+            let path = entry.expect("the entry reads").path();
+            if path.extension().is_some_and(|ext| ext == "pncad") {
+                let to = other.join(path.file_name().expect("a file"));
+                std::fs::copy(&path, to).expect("the file copies");
+            }
+        }
+        resave_the_post_in(&other, bench.post.id, 0.005, tol);
+        let mut session = asm::open_bench(&bench, tol);
+        assert_eq!(standings(&session, &posts), [Some(Standing::Current); 2]);
+        let to = other.join(
+            bench
+                .asm_path
+                .file_name()
+                .expect("the assembly's file has a name"),
+        );
+        let op = if fork {
+            SessionOp::SaveAsNewDocument(other.join("forked.pncad"))
+        } else {
+            SessionOp::Save(to)
+        };
+        let saved = session.perform(op);
+        assert!(saved.refusal.is_none(), "{tag}: {:?}", saved.refusal);
+        session.pump();
+        assert_eq!(
+            standings(&session, &posts),
+            [Some(Standing::Behind); 2],
+            "{tag}: the posts read the second folder's post"
+        );
+    }
+}
+
+/// **What one read of a folder holds** (`StoreRead::taken`): the head
+/// of each part the open document references and, through a nested
+/// assembly, each part that one references; no head for a document no
+/// reference names; and never the open document's own, even where a
+/// part refers back to it. Red if any of those is otherwise, or if a
+/// part that refers back loops the read.
+#[test]
+fn a_read_holds_the_heads_of_the_referenced_parts_through_nesting_and_no_others() {
+    let tol = Tol::witness();
+    let bench = asm::bench("versions-read-heads", tol);
+    let assembly = asm::open_bench(&bench, tol).committed_doc().clone();
+    let resolver = viewer::docio::DirResolver::new(bench.dir.clone());
+
+    // A document no reference names.
+    let loose = Doc::empty_derived("versions-read-loose", tol);
+    Workspace::open(&bench.dir)
+        .expect("the directory scans")
+        .create(&loose, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the loose document stores");
+    let read = StoreRead::taken(Some(&resolver), &assembly, None, tol);
+    assert_eq!(
+        read.head(bench.post.id),
+        Some(bench.post.pin),
+        "the post's head"
+    );
+    assert_eq!(
+        read.head(bench.shelf.id),
+        Some(bench.shelf.pin),
+        "the shelf's head"
+    );
+    assert!(
+        !read.looked_at(loose.id()),
+        "no head for a document no reference names"
+    );
+
+    // An outer assembly placing the bench's: the posts and the shelf are
+    // read through it.
+    let (mut outer, _) = authored_session(&bench, "versions-read-outer", tol);
+    common::instance_in(&mut outer, assembly.id());
+    let read = StoreRead::taken(Some(&resolver), outer.committed_doc(), None, tol);
+    assert!(
+        read.head(assembly.id()).is_some(),
+        "the nested assembly's head"
+    );
+    assert_eq!(
+        read.head(bench.post.id),
+        Some(bench.post.pin),
+        "a part through it"
+    );
+    assert_eq!(read.head(bench.shelf.id), Some(bench.shelf.pin));
+
+    // The post comes to place the bench's assembly: reading for that
+    // assembly reaches the post, whose reference names the assembly
+    // back, and stops there.
+    let mut post = DocSession::inline(Doc::empty_derived("versions-read-boot", tol), tol);
+    let opened = post.perform(SessionOp::Open(post_file(&bench)));
+    assert!(opened.refusal.is_none(), "{:?}", opened.refusal);
+    post.pump();
+    common::instance_in(&mut post, assembly.id());
+    let saved = post.perform(SessionOp::Save(post_file(&bench)));
+    assert!(saved.refusal.is_none(), "{:?}", saved.refusal);
+    let read = StoreRead::taken(Some(&resolver), &assembly, None, tol);
+    assert!(read.head(bench.post.id).is_some(), "the post is read");
+    assert!(
+        !read.looked_at(assembly.id()),
+        "the open document is never read as its own part"
+    );
+}
+
 /// **A free-move gesture whose space's root comes to refuse dies at the
 /// landing, through its own copy** (`a-gesture-under-a-refused-root-is-unchecked`).
 /// post_b is seated onto the shelf in a space of its own, which post_b joins.
-/// The shelf's file then moves on, so the saved reference mismatches
-/// and the shelf refuses; accepting the new version resolves it, a
-/// gesture opens on post_b, and undoing the accept puts the mismatch,
+/// The shelf's file is then rewritten past the store, so the version the
+/// saved reference pins is held nowhere and the shelf refuses; accepting the new version resolves it, a
+/// gesture opens on post_b, and undoing the accept puts the old pin,
 /// and the refusal, back under the gesture. The copy mated onto a
 /// refused root refuses too — its mate reads the root's pose — so the
 /// gesture's own-copy check answers, and the root needs no question of
@@ -1100,7 +1616,9 @@ fn a_gesture_under_a_root_that_comes_to_refuse_dies_at_the_landing() {
         let saved = session.perform(SessionOp::Save(bench.asm_path.clone()));
         assert!(saved.refusal.is_none(), "{:?}", saved.refusal);
     }
-    // The shelf's file moves on: the saved reference no longer matches.
+    // The shelf's file moves on past the store, in a folder whose store
+    // is gone: the version the saved reference pins is held nowhere.
+    asm::drop_store(&bench);
     let shelf_file = Workspace::open(&bench.dir)
         .expect("the directory scans")
         .documents()
@@ -1110,10 +1628,8 @@ fn a_gesture_under_a_root_that_comes_to_refuse_dies_at_the_landing() {
     let text = std::fs::read_to_string(&shelf_file).expect("the shelf reads");
     let loaded = pncad::document::load(&text, tol).expect("the shelf loads");
     let (edited, _) = common::square_profile(&loaded, 0.005, tol);
-    Workspace::open(&bench.dir)
-        .expect("the directory scans")
-        .resave(&edited, tol)
-        .expect("the shelf rewrites");
+    let saved = pncad::document::save(&edited, tol).expect("the shelf serializes");
+    std::fs::write(&shelf_file, saved).expect("the shelf rewrites");
 
     let mut session = asm::open_bench(&bench, tol);
     assert!(
@@ -1121,7 +1637,7 @@ fn a_gesture_under_a_root_that_comes_to_refuse_dies_at_the_landing() {
             row_of(&session, bench.shelf_i).status,
             RowStatus::Failed { .. }
         ),
-        "the mismatched shelf refuses"
+        "the shelf whose version is not held refuses"
     );
     let accepted = session.perform(SessionOp::AcceptPartVersion { id: bench.shelf.id });
     assert!(accepted.refusal.is_none(), "{:?}", accepted.refusal);

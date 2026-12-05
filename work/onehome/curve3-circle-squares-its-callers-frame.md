@@ -2,8 +2,9 @@
 id: curve3-circle-squares-its-callers-frame
 kind: issue
 title: Curve3::circle squares a frame from raw directions for its callers, a Frame::new behind a second name
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-01
 priority: P2
 cost: M
 refs: [carrier-frames-the-production-mints]
@@ -39,12 +40,12 @@ gives 43 library uses:
 |---|---|---|---|
 | geom | `pole_form::sphere_meridian` | carry, then square | done (PR 7935); `half_turn_curve` left main with the two-half pole form |
 | geom-brep | `curve_face/conic_oracle.rs` `graze` | none | already under `cfg(any(test, feature = "test-support"))`, counted only because of `--all-features` |
-| geom-brep | `intersect.rs` (10), `pair_section.rs` and `pair_section/torus.rs` (3) | 10 A, 2 B | open, after `onehome/mints-g3` (PR 7631) |
+| geom-brep | `intersect.rs` (10), `pair_section.rs` and `pair_section/torus.rs` (3) | 10 A, 2 B | done (`onehome/circle-held-frames-geom-brep`); the two fallbacks decided through `frame_seam` |
 | step-import | `build.rs`: 2 meridians, 2 parallels, `column_circle`; `normalize.rs` torus seam; `recognize_curve.rs` | B carried, A, A, A, B carried | done (PR 7935) |
 | sweep | `blend/arms.rs` and `blend/surgery.rs` (5) | 4 A, 1 B | the sweep lane's (`onehome/circle-held-frames-sweep`); `blend/open/end_face.rs:205` already decided by PR 7625 |
 | topo | `offset_axial.rs` `latitude_circle` | A | done (PR 7935) |
 | topo | `boolean/ops.rs`, the sphere cut's meridian arc | B, decided | done (PR 7935): `meridian_arc`, `bool_sphere_cut_arc_seam` |
-| topo | `boolean/mod.rs:8788` and `:9040`, `rim_wedge.rs:1392` | A, once `Rim` holds its frame | open, after PR 7631 |
+| topo | `boolean/mod.rs` (2), `rim_wedge.rs` `classify_shared_rim` | the frame the rim holds | done (`onehome/circle-held-frames-geom-brep`): `Rim::circle` |
 
 **Class A** is a frame a carrier already holds, kept or moved rigidly
 (`with_origin`, `placed(Frame::reversed)`, `rolled`). **Class B** is
@@ -67,35 +68,41 @@ refusal routed to the door's typed error.
   `band/a-blend-arcs-seam-reference-is-read-off-its-vertex-less-its-centre`
   already names. Class B.
 
-**The `Rim` sites.** `Rim { center, axis, radius, u_ref }` is filled
-from a held circle frame (`rim_of`) and rebuilt through
-`Curve3::circle`. PR 7631 adds `Rim::frame()` and rewrites `rim_wedge`;
-after it, these sites are class A. (`rim_wedge.rs:1415` is under
-`cfg(test)`.)
+**The `Rim` sites.** A rim is read from a circle's frame through
+`rim_of`, which states its centre, axis and seam to `Rim::about`. That
+mints the rim's frame once (`squared_about_stated`), so it is not the
+circle's own bit for bit: over 2,000 oblique frames, 1,884 differ. The
+three sites build on that one frame (`Rim::circle`) rather than
+re-squaring it at each. Neither class names this exactly: it is one
+decided mint, read alike at every site. (`rim_wedge.rs`'s two other
+uses are under `cfg(test)`.)
 
-**`intersect.rs`'s two silent fallbacks** (about lines 1515 and 1701 in
-the census) are to be decided, not proved.
+**`intersect.rs`'s two silent fallbacks** are decided: one `frame_seam`
+helper whose escalation routes to `SectionError::Escalated`, its in-band
+tie-break kept.
 
 ## The narrowing
 
-Once the production sites are gone:
+**First half, done** (`onehome/narrow-frame-mints`): `Frame::new`, `Curve3::circle` and `Ellipse::anchored` are in `clippy.toml`'s `disallowed-methods`, each with the door to use. Each library root's `#![cfg_attr(not(test), deny(clippy::disallowed_methods))]` makes a production use an error. Tests and `test-support` fixtures keep the raw constructors, under an `allow` on each fixture module and an `#[expect]` on the two fixtures in production files. One library use stands outside them, under an `#[expect]` on its row: `geom_brep::newell_plane`, which is test-support, compiled only under `cfg(any(test, feature = "test-support"))` (`work/onehome/newell-plane-squares-its-normal-and-reference-undecided.md`).
 
-- `Frame::new` and `Curve3::circle` are added to `clippy.toml`
-  `disallowed-methods`, which today names only the conic-centre doors.
-  The anchored ellipse constructor
-  (`at: Frame::new(anchor, axis, toward)`) goes with them.
-- Each library root's
-  `#![cfg_attr(not(test), deny(clippy::disallowed_methods))]` then
-  makes a production use an error.
-- Tests and `test-support` fixtures keep the raw constructor.
-- The inline spelling `Circle::new(Frame::of_motion(&RigidMotion::squared(..)), r)`
-  is `Frame::new` under another name, and a ban on `Curve3::circle`
-  does not see it. The final narrowing step takes it up. PR 7935 left
-  four such sites:
-  - `geom/src/pole_form.rs` `sphere_meridian`;
-  - `step-import/src/build.rs` `meridian`;
-  - `step-import/src/recognize_curve.rs`, the recognized circle;
-  - `topo/src/boolean/ops.rs` `meridian_arc`.
+**Second half, done** (`onehome/decided-mint-stated-read`): the inline spelling `Frame::of_motion(&RigidMotion::squared(..))` is `Frame::new` under another name, and the ban does not see it. Each site carries or decides its directions. The census of production sites:
+
+- `geom/src/pole_form.rs` `sphere_meridian`;
+- `geom-brep/src/intersect.rs` `section_circle` (plane × sphere, sphere × sphere, plane × torus's meridians);
+- `step-import/src/build.rs` `meridian`;
+- `step-import/src/recognize_curve.rs`, the recognized circle;
+- `topo/src/boolean/ops.rs`, two: `meridian_arc` and the frame below it;
+- `topo/src/boolean/trace.rs`, one;
+- `topo/src/splitting/containment.rs`, one;
+- `topo/src/splitting/mod.rs`, one;
+- `topo/src/ring_path.rs`, three: `great_circle`, `parallel` and the crest meet's plane;
+- `topo/src/injective.rs` `pose_frame`.
+
+`trace.rs`, `meridian_arc` and the recognized circle decide their directions, and go through the decided mints (`RigidMotion::from_axis_and_reference`, `from_aim_and_reference`), which now build the frame as `RigidMotion::squared` does, its stated-point read at an enclosure scalar kept. The rest hold an axis the caller already settled, and state the frame about it with `RigidMotion::squared_about_stated`, deciding nothing again. The production callers of the plain `RigidMotion::squared_about` were moved to `squared_about_stated` as well, since the plain one drops the stated read. `RigidMotion::squared` and `RigidMotion::squared_about` are in `disallowed-methods`. Two production doors are left: the decided mints, and the held-stated one. The viewer's `rigid_of` holds its rigid map's image of `z` the same way.
 
 The held door is `Circle::new(frame, radius)` on a frame the caller
 holds, moves or decides.
+
+## Closed
+
+Both halves are done (`## The narrowing`). No production code mints a frame raw. The one raw mint left in a library is the test-support `geom_brep::newell_plane`, under its own row (`work/onehome/newell-plane-squares-its-normal-and-reference-undecided.md`). The frame mints' remaining library uses (the door bodies and the test-support fixtures) are pinned per file in `scripts/gates/frame-mint-doors.counts`, so a new one is red even under an `#[expect]` written for something else.
