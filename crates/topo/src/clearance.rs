@@ -4371,16 +4371,60 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     out.unmet = hull.as_ref().map(|h| h.unmet);
                     out.corners = hull.map(|h| h.corners).unwrap_or_default();
                 }
-                for row in rows {
+                if std::env::var_os("PROBE_CLIP").is_some() {
+                    for i in 0..rows.rows().len() {
+                        let row = &rows.rows()[i];
+                        let (t0, t1) = row.params();
+                        let ends = [row.pcurve.eval(t0), row.pcurve.eval(t1)]
+                            .map(|q| [lift.of(q.x), lift.of(q.y)]);
+                        let jp = rows.joint_point(i);
+                        let xp = rows.exit_point(i);
+                        let w = |x: Interval| x.hi() - x.lo();
+                        let wide = ends.iter().flatten().any(|x| w(*x) > 2e-15);
+                        if wide {
+                            eprintln!(
+                                "PROBE face {face:?} he {:?} t=({:?},{:?}) ends={:?} joint={:?} exit={:?} pc={:?}",
+                                row.half_edge,
+                                lift.of(t0),
+                                lift.of(t1),
+                                ends,
+                                [lift.of(jp.x), lift.of(jp.y)],
+                                [lift.of(xp.x), lift.of(xp.y)],
+                                row.pcurve
+                            );
+                        }
+                    }
+                }
+                let probe_k = std::env::var_os("PROBE_K").is_some();
+                let n = rows.rows().len();
+                let isos: Vec<Option<IsoImage>> =
+                    rows.rows().iter().map(|r| iso_of(&r.pcurve, lift)).collect();
+                let closes = rows.closes_in_chart();
+                for (i, row) in rows.into_iter().enumerate() {
                     let (t0, t1) = row.params();
                     let end = |t: T| {
                         let q = row.pcurve.eval(t);
                         Point2::new(lift.of(q.x), lift.of(q.y))
                     };
+                    let mut ends = [end(t0), end(t1)];
+                    if probe_k && let Some((held, _, _)) = isos[i] {
+                        let prev = if i > 0 { Some(i - 1) } else if closes { n.checked_sub(1) } else { None };
+                        let next = if i + 1 < n { Some(i + 1) } else if closes { Some(0) } else { None };
+                        // entry is t0 where the chain runs the row forward.
+                        let (entry_k, exit_k) = if row.plus { (0, 1) } else { (1, 0) };
+                        for (nb, k) in [(prev, entry_k), (next, exit_k)] {
+                            let Some(Some((nheld, nat, _))) = nb.map(|j| isos[j]) else { continue };
+                            if nheld == held { continue; }
+                            let cur = if nheld == injective::Axis::U { ends[k].x } else { ends[k].y };
+                            if (cur.lo() - nat.lo()).abs() < 1e-9 {
+                                if nheld == injective::Axis::U { ends[k].x = nat; } else { ends[k].y = nat; }
+                            }
+                        }
+                    }
                     images.insert(
                         row.half_edge,
                         (
-                            [end(t0), end(t1)],
+                            ends,
                             iso_of(&row.pcurve, lift),
                             row_at_interval(&row.pcurve, (lift.of(t0), lift.of(t1)), lift),
                         ),

@@ -2904,10 +2904,19 @@ fn meets(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
         return true;
     }
     let near = geom::mid_param(want.0, want.1);
-    ranges
+    let hit = ranges
         .iter()
         .flat_map(|&r| turned_copies(r, near, periodic))
-        .any(|r| r.lo() < want.1 && want.0 < r.hi())
+        .find(|r| r.lo() < want.1 && want.0 < r.hi());
+    if std::env::var_os("PROBE_CLIP").is_some() {
+        if let Some(r) = hit {
+            let depth = (want.1 - r.lo()).min(r.hi() - want.0);
+            if depth < 1e-12 {
+                eprintln!("PROBE meets want={want:?} copy=({:e},{:e}) depth={depth:e} ranges={ranges:?}", r.lo(), r.hi());
+            }
+        }
+    }
+    hit.is_some()
 }
 
 /// One line a presentation clips its rectangle by.
@@ -4108,8 +4117,11 @@ fn present_chart_in<'a>(
         if let Some(read) = curved_walls(piece, &walls, sheet, near_edges, near_vertices, band) {
             return match read {
                 Err(Unpresented::Local) => {
-                    beside_line(piece, &walls, sheet, near_edges, near_vertices, band, posed)
-                        .ok_or(Unpresented::Local)
+                    let r = beside_line(piece, &walls, sheet, near_edges, near_vertices, band, posed);
+                    if std::env::var_os("PROBE_CLIP").is_some() && r.is_none() {
+                        eprintln!("PROBE curvedlocal cell={cell:?} walls={walls:?} extent={:?}", b.extent);
+                    }
+                    r.ok_or(Unpresented::Local)
                 }
                 read => read,
             };
@@ -4348,6 +4360,14 @@ fn present_chart_in<'a>(
     // and every corner convex ([`sides_are_the_faces`]).
     if !piece.whole {
         let Some(open) = sides_are_the_faces(b, lines, &merged, (x, y), cell) else {
+            if std::env::var_os("PROBE_CLIP").is_some() {
+                let cs: Vec<_> = merged.iter().map(|c| (c.side, c.at, c.edges.clone(), on_cell_side(c, cell))).collect();
+                let rs: Vec<_> = beside.iter().map(|&(side, line, ei, clips_it)| {
+                    let same = same_side(side, beside.iter().map(|&(s, _, e, _)| (s, e)));
+                    (side, line, ei, clips_it, line_ranges(b, lines, &same, side.axis(), Some(ei)))
+                }).collect();
+                eprintln!("PROBE local cell={cell:?} rect={:?} clips={cs:?} outside={outside:?} beside={rs:?} extent={:?}", (x, y), b.extent);
+            }
             return Err(Unpresented::Local);
         };
         for (c, open) in merged.iter_mut().zip(open) {
