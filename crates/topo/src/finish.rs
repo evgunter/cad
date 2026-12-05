@@ -143,7 +143,15 @@ impl<T: AtRestPolicy> fmt::Debug for KeptArrival<T> {
 /// **A finished body's tier-3 verdict, as the kernel reads it**
 /// ([`FinishedBody::kept_verdict`]): what a `⊔`'s gate carries of an
 /// arrival in place of deriving it again. No field is public, so no
-/// caller outside the kernel reads or builds one.
+/// caller outside the kernel reads or builds one:
+///
+/// ```compile_fail,E0451
+/// let _ = topo::KeptVerdict::<f64> {
+///     sign: todo!(),
+///     facts: todo!(),
+///     held: None,
+/// };
+/// ```
 pub struct KeptVerdict<T: AtRestPolicy> {
     pub(crate) sign: Arc<crate::props::KeptSign<T>>,
     pub(crate) facts: Arc<crate::Tier3Facts<T>>,

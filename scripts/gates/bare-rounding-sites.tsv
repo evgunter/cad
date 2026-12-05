@@ -7,6 +7,7 @@ crates/editor-core/src/mate/value.rs	prod	1	pose
 crates/editor-core/src/mate/value.rs	test	2	oracle
 crates/editor-core/src/placement.rs	test	1	oracle
 crates/editor-core/src/range.rs	test	1	oracle
+crates/editor-core/tests/a_gather_carries_its_finished_members.rs	test	1	oracle
 crates/editor-core/tests/asm2a_instantiate.rs	test	2	oracle
 crates/editor-core/tests/intent_s2_c_world.rs	test	1	oracle
 crates/editor-core/tests/intent_s3_a_poses.rs	test	3	oracle
@@ -244,6 +245,7 @@ crates/topo/src/spline_trim.rs	prod	36	re-pose,door
 crates/topo/src/test_support_samples.rs	test	1	oracle
 crates/topo/src/transform.rs	test	1	oracle
 crates/topo/src/vertex_section.rs	prod	6	re-pose
+crates/topo/tests/a_gather_carries_its_finished_members_verdicts.rs	test	2	oracle
 crates/topo/tests/a_seamless_pipe_cut_by_an_oblique_plane_measures.rs	test	1	oracle
 crates/topo/tests/census_g2_carrier.rs	test	2	oracle
 crates/topo/tests/join_star_fixture.rs	test	1	oracle
