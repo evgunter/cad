@@ -41,7 +41,7 @@ const BESIDE: f64 = 0.1;
 
 /// The block, its drawn copy at [`AT`], the small block's copy, and a
 /// landed session in which the small block's underside is rested on
-/// `face` of the block's copy by the mate tool's flow.
+/// `face` of the block's copy by the placement editor's flow.
 fn seated(face: impl FnOnce(&DocSession) -> FaceSelection) -> Seated {
     let tol = Tol::witness();
     let mut session = common::inline_without_door(Doc::empty_derived("takeover", tol), tol);
@@ -178,6 +178,14 @@ fn takeovers(
             },
         ),
         ("split", split_at_half_height(session, block)),
+        (
+            "shell opening the -x wall",
+            SessionOp::AddShell {
+                target: block,
+                thickness: len(0.001),
+                open: vec![on_the_body(minus_x_wall(session), block).name],
+            },
+        ),
     ]
 }
 
@@ -231,7 +239,12 @@ fn taken_over(
         .find_map(|&node| {
             Some((
                 node,
-                viewer::world::repoint_offer(doc, node, pncad::geom_core::Tol::witness())?,
+                viewer::world::repoint_offer(
+                    doc,
+                    &session.run_standing(),
+                    node,
+                    pncad::geom_core::Tol::witness(),
+                )?,
             ))
         })
         .expect("the gesture's result offers the re-point");
@@ -262,74 +275,89 @@ fn on_the_body(face: FaceSelection, body: RecipeNodeId) -> FaceSelection {
 #[test]
 fn a_mate_on_the_taken_copys_face_stays_seated() {
     for at in 0..5 {
-        let Seated {
-            mut session,
-            block,
-            copy,
-            small_copy,
-        } = seated(top);
-        let face = on_the_body(top(&session), block);
-        let boss = boss_on(&mut session, face);
-        let (name, op) = takeovers(&session, block, boss).swap_remove(at);
-        let held = top(&session);
-        session.perform(SessionOp::Select(Selection::Face(held.clone())));
-        let seated_at = drawn::extent(&mut session, small_copy);
-        let made = session.perform(op);
-        assert!(made.refusal.is_none(), "{name}: {:?}", made.refusal);
-        session.pump();
-        assert!(
-            rebinds(&made.committed).is_empty(),
-            "{name}: the gesture moves no copy, so rebinds nothing"
-        );
-        assert_eq!(
-            drawn::extent(&mut session, small_copy),
-            seated_at,
-            "{name}: the small block stands where it stood"
-        );
-        let undone = session.perform(SessionOp::Undo);
-        assert!(undone.refusal.is_none(), "{name}: {:?}", undone.refusal);
-        session.pump();
-        let (_, op) = takeovers(&session, block, boss).swap_remove(at);
-
-        let (before, outcome) = taken_over(&mut session, op);
-        assert!(outcome.refusal.is_none(), "{name}: {:?}", outcome.refusal);
-        session.pump();
-        assert_eq!(
-            rebinds(&outcome.committed).len(),
-            1,
-            "{name}: one rebind, the mate's face: {:?}",
-            outcome.committed
-        );
-        let Selection::Face(now) = session.selection().clone() else {
-            panic!("{name}: a face is held")
-        };
-        assert_eq!(now.node, copy, "{name}: on the same drawn copy");
-        assert_ne!(
-            now.name, held.name,
-            "{name}: the held top followed, at the commit"
-        );
-        assert_eq!(
-            drawn::extent(&mut session, small_copy),
-            seated_at,
-            "{name}: the small block stands where it stood"
-        );
-        for row in session.tree_rows() {
-            assert_eq!(row.status, RowStatus::Ok, "{name}: {row:?}");
-        }
-
-        let undone = session.perform(SessionOp::Undo);
-        assert!(undone.refusal.is_none(), "{name}: {:?}", undone.refusal);
-        session.pump();
-        assert!(
-            *session.committed_doc() == before,
-            "{name}: one undo takes the re-point back"
-        );
-        assert_eq!(
-            drawn::extent(&mut session, small_copy),
-            seated_at,
-            "{name}: and the small block stands where it stood"
-        );
+        stays_seated_through(at);
     }
+}
+
+/// **The same through a shell opening the block's `−x` wall**, the sixth
+/// row of [`takeovers`], run on its own so each test stays under the
+/// suite's time bar: the shell's outer top is the top's successor, so
+/// the re-point rebinds the mate onto it and the small block stays put.
+#[test]
+fn a_mate_on_the_shelled_copys_face_stays_seated() {
+    stays_seated_through(5);
+}
+
+/// [`a_mate_on_the_taken_copys_face_stays_seated`]'s claim for the
+/// `at`th row of [`takeovers`].
+fn stays_seated_through(at: usize) {
+    let Seated {
+        mut session,
+        block,
+        copy,
+        small_copy,
+    } = seated(top);
+    let face = on_the_body(top(&session), block);
+    let boss = boss_on(&mut session, face);
+    let (name, op) = takeovers(&session, block, boss).swap_remove(at);
+    let held = top(&session);
+    session.perform(SessionOp::Select(Selection::Face(held.clone())));
+    let seated_at = drawn::extent(&mut session, small_copy);
+    let made = session.perform(op);
+    assert!(made.refusal.is_none(), "{name}: {:?}", made.refusal);
+    session.pump();
+    assert!(
+        rebinds(&made.committed).is_empty(),
+        "{name}: the gesture moves no copy, so rebinds nothing"
+    );
+    assert_eq!(
+        drawn::extent(&mut session, small_copy),
+        seated_at,
+        "{name}: the small block stands where it stood"
+    );
+    let undone = session.perform(SessionOp::Undo);
+    assert!(undone.refusal.is_none(), "{name}: {:?}", undone.refusal);
+    session.pump();
+    let (_, op) = takeovers(&session, block, boss).swap_remove(at);
+
+    let (before, outcome) = taken_over(&mut session, op);
+    assert!(outcome.refusal.is_none(), "{name}: {:?}", outcome.refusal);
+    session.pump();
+    assert_eq!(
+        rebinds(&outcome.committed).len(),
+        1,
+        "{name}: one rebind, the mate's face: {:?}",
+        outcome.committed
+    );
+    let Selection::Face(now) = session.selection().clone() else {
+        panic!("{name}: a face is held")
+    };
+    assert_eq!(now.node, copy, "{name}: on the same drawn copy");
+    assert_ne!(
+        now.name, held.name,
+        "{name}: the held top followed, at the commit"
+    );
+    assert_eq!(
+        drawn::extent(&mut session, small_copy),
+        seated_at,
+        "{name}: the small block stands where it stood"
+    );
+    for row in session.tree_rows() {
+        assert_eq!(row.status, RowStatus::Ok, "{name}: {row:?}");
+    }
+
+    let undone = session.perform(SessionOp::Undo);
+    assert!(undone.refusal.is_none(), "{name}: {:?}", undone.refusal);
+    session.pump();
+    assert!(
+        *session.committed_doc() == before,
+        "{name}: one undo takes the re-point back"
+    );
+    assert_eq!(
+        drawn::extent(&mut session, small_copy),
+        seated_at,
+        "{name}: and the small block stands where it stood"
+    );
 }
 
 /// **A face the result consumes leaves its mate stale**: the small
@@ -773,7 +801,7 @@ fn rv2_a_fresh_pick_off_the_older_picture() {
 /// document is in hand), both undone before they land, and the top
 /// picked afresh. The shown document is the
 /// one the landed run answers again, so that run judges the pick: an
-/// open mate tool keeps it, and the selection stands live. Goes red if a
+/// open placement editor keeps it, and the selection stands live. Goes red if a
 /// name is judged by a run of a document that is no longer shown (the
 /// newer, undone one).
 #[test]
@@ -815,7 +843,7 @@ fn rv3_a_fresh_pick_after_undoing_an_unlanded_takeover() {
         "the fresh pick resolves in the shown document: {shown:?}"
     );
     let mut tools = Tools::new();
-    tools.open(ToolKind::Mate);
+    tools.open(ToolKind::Place);
     let _ = tools.feed(
         session.committed_doc(),
         Err(viewer::pickcache::NotIndexed::Absent),
@@ -860,7 +888,7 @@ fn a_selection_keeps_its_verdict_while_no_run_answers_the_shown_document() {
 }
 
 /// **A pick downstream of a rebound reader survives the window**: the
-/// small block mated on the copy's top, a mate tool holding the small
+/// small block mated on the copy's top, a placement editor holding the small
 /// block's top, and the selection on it. A fillet takes the copy over;
 /// its door evaluated once and then rebound the mate, so its run is of
 /// the document before the rebind, in which the small block's placement
@@ -883,7 +911,7 @@ fn rv4_a_pick_downstream_of_a_rebound_reader_while_seeded() {
     session.perform(SessionOp::Select(Selection::Face(small_top.clone())));
     assert!(session.standing().live(), "the small top stands before");
     let mut tools = Tools::new();
-    tools.open(ToolKind::Mate);
+    tools.open(ToolKind::Place);
     let _ = tools.feed(
         session.committed_doc(),
         Err(viewer::pickcache::NotIndexed::Absent),
@@ -1064,7 +1092,7 @@ fn a_split_of_a_world_copy_draws_its_halves_where_the_copy_stood() {
     };
     session.pump();
     assert_eq!(
-        viewer::world::drawn_nodes(session.committed_doc()),
+        viewer::world::drawn_nodes(session.committed_doc(), &session.run_standing()),
         [split],
         "the split alone is drawn: neither the copy nor the block"
     );
@@ -1248,7 +1276,7 @@ fn a_split_of_a_body_a_union_operand_reads_re_points_the_operand() {
     };
     assert_reads_the_halves(doc, operand.read, split, "the operand");
     assert_eq!(
-        viewer::world::drawn_nodes(doc),
+        viewer::world::drawn_nodes(doc, &session.run_standing()),
         [copy],
         "the copy of the `⊔` is the one body drawn"
     );
@@ -1340,7 +1368,7 @@ fn a_split_of_a_body_nothing_reads_writes_the_split_alone() {
         "the split is what was made"
     );
     assert_eq!(
-        viewer::world::drawn_nodes(session.committed_doc()),
+        viewer::world::drawn_nodes(session.committed_doc(), &session.run_standing()),
         [split],
         "and it is drawn in the block's place"
     );

@@ -235,7 +235,7 @@ fn a_copy_mirrored_across_its_own_face_becomes_its_symmetric_part() {
         outcome.committed
     );
     assert_eq!(
-        viewer::world::drawn_nodes(doc),
+        viewer::world::drawn_nodes(doc, &session.run_standing()),
         [part],
         "the symmetric part is drawn where the copy stood"
     );
@@ -397,7 +397,7 @@ fn a_mirror_on_one_of_two_copies_is_that_copys_part_alone() {
         [first, second],
         "both copies still place the block"
     );
-    let mut drawn = viewer::world::drawn_nodes(doc);
+    let mut drawn = viewer::world::drawn_nodes(doc, &session.run_standing());
     drawn.sort_unstable();
     let mut want = vec![second, part];
     want.sort_unstable();
@@ -426,7 +426,7 @@ fn a_mirror_on_one_of_two_copies_is_that_copys_part_alone() {
 
 /// **A mated copy becomes its part where the mate seats it**: a small
 /// block standing 0.1 m along x is rested on the plane of the block's
-/// top by the mate tool's flow (its slides keep their 0.1 and 0), then
+/// top by the placement editor's flow (its slides keep their 0.1 and 0), then
 /// mirrored across its own `−x` wall. The mate still places the copy,
 /// and the part, which reads the copy, is drawn seated on that plane.
 #[test]
@@ -527,8 +527,14 @@ fn an_unplaced_body_becomes_its_symmetric_part() {
         .iter()
         .find(|&&n| matches!(doc.node(n), Some(Node::Union { .. })))
         .expect("the symmetric part");
-    assert!(viewer::world::is_drawn(doc, union), "the union is drawn");
-    assert!(!viewer::world::is_drawn(doc, loose), "in the body's place");
+    assert!(
+        viewer::world::is_drawn(doc, &session.run_standing(), union),
+        "the union is drawn"
+    );
+    assert!(
+        !viewer::world::is_drawn(doc, &session.run_standing(), loose),
+        "in the body's place"
+    );
     assert_eq!(common::world(doc), world, "the world stands");
 }
 
@@ -611,7 +617,7 @@ fn a_body_mirrored_across_another_bodys_face_reads_that_faces_plane() {
     let stand_in = common::placed_by(&mut session, place_stand_in);
     let place_copy = common::place_named(session.committed_doc(), block, "bracket");
     let copy = common::placed_by(&mut session, place_copy);
-    let op = common::transformed(
+    let op = common::placed_with(
         &mut session,
         copy,
         &common::slides([8.0 * HALF_X, 0.0, 0.0]),
@@ -654,7 +660,7 @@ fn a_body_mirrored_across_another_bodys_face_reads_that_faces_plane() {
     );
     let part = part.expect("the symmetric part");
     assert!(
-        viewer::world::is_drawn(session.committed_doc(), part),
+        viewer::world::is_drawn(session.committed_doc(), &session.run_standing(), part),
         "the symmetric part is drawn"
     );
 }

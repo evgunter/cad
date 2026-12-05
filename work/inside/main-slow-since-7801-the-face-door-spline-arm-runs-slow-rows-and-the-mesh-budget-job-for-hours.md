@@ -60,3 +60,111 @@ The failure on main, as PR 7808's evidence lane reported it, reads `outer equato
 HELDRECORDS's `heldrecords/interior-minted` lane (PR 7832) saw the PR gate's `mesh budget meter + certificate falsifier` job cancelled at 6 h on two heads, a258c91 and f9a6cc7. The test that sticks is `quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale` (`quadric_pair_sections.rs:288`).
 
 The lane ran that test locally, in release with the budget feature and a 1500 s cap. It **timed out on main `91f1ee7873` as well as on its head**, so the hang is main's. Evidence is on https://github.com/evgunter/cad/pull/7832#issuecomment-7240767550. It has not been bisected to PR 7801. If it turns out not to be PR 7801's, split it into its own row.
+
+## 2026-11-29: a second witness, the unit ball ∪ rod (QUAD ball-cylinder lane)
+
+The unit ball ∪ the rod of
+`crates/sweep/tests/the_door_reads_seam_regions_as_tier_3_does.rs` is
+`ball_poled(1.0, 0, +z)` ∪ `cyl(0.1, 0, r 0.3, z −2..2)`. It cost 2.43 s
+at `afa8184d` (SECT's P1 row, 2026-11-21). It was measured on main
+`20dc54cd`, on an idle 4-core box, at opt-level 2 with debug assertions
+and overflow checks off, timed alone by a throwaway example with
+temporary in-process timers in `validate.rs` (not committed). Three runs
+of each build:
+
+| stage | incremental build (cargo's default) | `CARGO_INCREMENTAL=0` |
+|---|---|---|
+| the whole `union` | 36.7–43.2 s | 19.8–22.3 s |
+| check 7's side reader (`plus_v_errors` → `side_reader::side_at_infinity` → `cast_aims`) | 24.5–29.7 s | 12.8–15.2 s |
+| the structural pass before check 7 (`structural_via(…, BeforeCertifiedCheck7)`) | 8.8–10.6 s | 4.9–5.0 s |
+| the volume's round 0 (`SignCertificate::at_round_zero`) | 0.66–0.78 s | 0.61–0.69 s |
+
+gdb samples of the main thread put both readers in ray walks:
+- **side reader**: `cast_aims` → `solid_contain.rs` → `ruled_region.rs`/`sphere_region.rs` → `ray_walk.rs` → `geom_core::ladder`, its leaves in `pcurve_cache/spline_incidence.rs` and `geom_core::spline::locate`;
+- **structural pass**: `validate.rs` → `one_region.rs` → `contain.rs` → `sphere_region.rs` → `ray_walk.rs`.
+
+These are the point-in-solid and ray paths PR 7801 reaches. The commits
+between `afa8184d` and `20dc54cd` were not bisected for this witness.
+
+**Compare like builds.** An incremental build at the same opt level
+reads this op twice as slow as a fresh non-incremental one. Two
+incremental binaries that differed only in code the side reader never
+runs read its stage 5 s apart.
+
+
+## The mesh budget job, on a branch base (2026-11-30, `splice/seam-on-edge`)
+
+PR 7876's run 46300487751 held `mesh budget meter` (`cargo test -p mesh
+--features budget`) for more than five hours. Locally, a debug build
+(`cargo nextest run -p mesh --features budget`) of that PR's base
+`071f6ccd6` (main, 2026-11-29) runs
+`mesh::all lift_probes::the_spline_section_bodies_read_lifts_that_close`
+past 600 s without finishing, and the PR's head past 1200 s; the slow
+set's note beside that test (`.config/nextest.toml`) puts it at 15.62 s
+on a 4-vCPU local run. Not bisected, and not timed to completion.
+
+## 2026-11-30: the hot loop named, and a sweep row a PR gate selects (ONEROUND, PR 7543's lane)
+
+Evidence from the `oneround/conic-pair-readers` implementer, on main
+`812374b83` and on that PR's head, debug profile, a 4-core box.
+
+- **The hot spot** by gdb, on every stuck test and every sample:
+  `pcurve_cache/spline_incidence.rs`, `refined`, its `held` closure (about
+  line 1047). It runs `runs.iter().find(...)` once per knot value, inside
+  `plan.knots().knots().iter().map(held)`, for every refine plan: quadratic
+  in the knots. Reached under `curve_face::composite::walk::pieces` →
+  `curve_face::cross` → `OnSurface::meet` / `co_surface` →
+  `topo::region::landings` (`torus_region` and `ruled_region`), with
+  `spline::locate` below it. Last touched on main by `00a590365`,
+  `83118f42d` and `59d7f3754` (2026-11-20 to 2026-11-26).
+- **A sweep slow-set row that a PR gate selects:** `sweep::all`
+  `section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds`
+  at ε = 1e-9 did not finish in 50 minutes on main `812374b83` (nextest
+  cut off at 2999 s), nor in 24 minutes on PR 7543's head. The same stack.
+  Any PR whose diff edits `crates/sweep/tests/section_end_poses.rs` selects
+  it per PR.
+- **mesh, `cargo test -p mesh --features budget`, `tests/all`:** did not
+  finish in 50 minutes on PR 7543's head. The rows: six of
+  `quadric_pair_sections`
+  (`a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders`,
+  `a_ball_and_a_rod_against_a_donut_build_on_periodic_loops`,
+  `a_loops_edges_read_simple_knots_at_every_scale`,
+  `two_rods_crossing_build_and_mesh`,
+  `a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin`,
+  `a_loop_with_no_site_takes_one_from_a_cut_in`),
+  `lift_probes::the_spline_section_bodies_read_lifts_that_close` and
+  `reach_probes::a_sphere_face_bounded_by_a_spline_section_refuses_in_the_chord_pass`.
+  On main `812374b83`, `two_rods_crossing_build_and_mesh` did not finish in
+  15 minutes either.
+
+- 2026-12-01 (EMBED's merge lane, verifying the landing branch `embed/wave3-land`): four of sweep's slow-set rows do not finish in 180 s on bare main `2f92f7ad7b` (one test per invocation, its own target, `timeout -k 5 180`), and behave the same on the landing tip: `a_cone_with_a_tilted_seam::a_cone_with_a_tilted_seam_builds_its_true_body_or_refuses_typed` (0.883 s on 24 November at `087aa09ff6`, same profile), `a_closed_conic_in_the_partners_face::a_tube_through_a_ball_across_its_wrap_edge_builds_every_op` (234 s on 24 November), `a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order`, `a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_loops_cut_beside_a_first_pass_section_builds`. Not traced to this row's cause; filed here as sightings because the dates and the kind (a ball or a cone against a curved partner) fit. The tilted-seam cone going from under a second to a kill is the one a cylinder × sphere slowdown would not obviously explain. (EMBED orchestrator)
+
+## 2026-12-02: three more `mesh` witnesses, and a lane on the hot loop (TESSLANE)
+
+- Sightings from TESSLANE's lanes on main `985009a7b7`, each a build of bare main: `mesh` `lift_probes::the_spline_section_bodies_read_lifts_that_close` 1,096.6 s (15.9 s on the main of 2026-11-23; 1,177 s and 1,181 s on a branch holding that main); `quadric_pair_sections`' rows 20 to 37 minutes each, four still running at 37; a `sweep` torus × rod body at ε 1e-12 not built after 21 minutes. The same stack as the 2026-11-30 section above.
+- The hot loop read in the tree: `refined`'s `held` scans every run, once per knot of every insertion plan. If there is a plan per inserted knot (not yet counted), that is about N·p × N × N for a net of N breakpoints, on section loops of 160 to 2,937 controls.
+- **TESSLANE has dispatched a lane on that loop alone**, and on the mesh-budget job's missing `timeout-minutes`: unit `work/tesslane/the-spline-incidence-refine-scans-every-run-for-every-knot-of-every-plan.md`, branch `tesslane/spline-incidence-refine-cost`. It changes no answer. The wrong `point_in_solid` answer above, and whatever cost remains once the loop is cheap, stay on this row.
+
+## 2026-12-02: another row, on main (GERM S4, PR 8014's fix pass)
+
+`sweep::all reach_cone_root_lane::every_op_on_a_cone_wall_answers_its_truth_or_refuses_typed`
+reached no verdict in 30 minutes on clean `origin/main` `8322ecca16`, run alone
+(`cargo test -p sweep --test all -- --exact …`, one test thread) on the dev
+profile at `opt-level = 2` (`CARGO_PROFILE_{DEV,TEST}_OPT_LEVEL=2`), on a
+4-core box sharing it with one other 2-thread nextest run. A gdb sample at
+6 minutes: `spline_incidence::refined` ← `curve_face::composite::walk::method`
+← `curve_face::cross` ← `OnSurface::meet` ← `topo::region::landings` ←
+`RuledFaceRegion::contains` ← `solid_contain::point_in_solid`, the hot loop
+TESSLANE's unit `the-spline-incidence-refine-scans-every-run-for-every-knot-of-every-plan`
+takes. PR 8014's head ran the same row 58 minutes without a verdict, with the
+same stack, so the cost is main's and not that PR's. A tracker note prices
+this row at about 20 s (`work/embedchart/departure-reads-no-curved-corner-off-its-shared-edge.md`).
+
+## 2026-12-02: the refine lookup made cheap (TESSLANE's unit, PR 8040), and what is left
+
+Timed on one 4-core box at the mesh budget job's profile env (opt-level 1, line tables), with an incremental build, on the branch after it merged main `2e4f3fdb`:
+
+- `mesh` `lift_probes::the_spline_section_bodies_read_lifts_that_close` alone under nextest: **31.0 s**. That compares with 1,096.6 s on main `985009a7b7` (TESSLANE's sighting above, another box) and 15.62 s before PR 7801 (the slow-set note in `.config/nextest.toml`).
+- `cargo test -p mesh --features budget --no-fail-fast`, the job's old spelling: **`tests/all` 322 passed in 705.2 s**, against 20,575 s on 2026-11-26 (GREEN's row) and 137 s on 2026-11-21. Nine rows still ran past 60 s, among them five of `quadric_pair_sections`, `reach_probes::crossing_rods_keep_no_side_a_neighbour_can_make` and `winding_rows::the_whole_frustum_refuses_in_its_window_and_meshes_outside_it`.
+
+**What is left, sampled by gdb** during that run's last single-threaded minutes (one `quadric_pair_sections` row, RSS about 6 GB): the stack is the same (`refined` ← `curve_face::composite::walk::pieces` ← `curve_face::cross` ← `OnSurface::meet` ← `topo::region::landings`). Its leaves are now `geom_core::spline::algebra::insert_knot_plan` (cloning the knot vector, `KnotVector::multiplicity_of`) and `CurvePlan::apply_homogeneous`, not the lookup. `algebra::refine_plan` composes single insertions: one `CurvePlan` per inserted knot, each holding a whole knot vector, weight vector and step list, all materialised before the first is applied. So one refine still costs about (N·p)² in time and in memory for N breakpoints. Folding those plans into one (the Book's A5.4), or applying them as they are made, changes the arithmetic, so it is not a bit-for-bit change and was not made here. Whether one net is refined again and again (and so wants keeping) was not measured.

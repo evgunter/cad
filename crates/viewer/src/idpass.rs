@@ -342,10 +342,10 @@ pub struct Disagreement {
     /// What the id buffer said ([`IdAnswer`]).
     pub from_gpu: IdAnswer,
     /// What the ray path named: **a SET**, because the kernel's door
-    /// answers one face, nothing, or a certified TIE between several
+    /// answers one face, nothing, or a TIE between several
     /// ([`pncad::select::HitTestError::Ambiguous`]). Empty is nothing
     /// under the cursor; one name is an ordinary answer; several are
-    /// faces the arithmetic cannot order, and the rasterizer cannot
+    /// faces the band does not order, and the rasterizer cannot
     /// either — the pixel there falls to depth rounding, so the id
     /// pass naming ONE of them is not a disagreement
     /// ([`compare`]).

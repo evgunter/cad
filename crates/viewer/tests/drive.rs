@@ -187,10 +187,13 @@ mod driven {
         );
         let (doc, _) = driver.session().landed_pair().expect("landed");
         // Each revolve lands unplaced and is drawn itself.
-        let copies: Vec<_> = viewer::world::drawn_nodes(doc)
-            .into_iter()
-            .filter(|&node| matches!(doc.node(node), Some(pncad::document::Node::Revolve { .. })))
-            .collect();
+        let copies: Vec<_> =
+            viewer::world::drawn_nodes(doc, &viewer::world::RunStanding::healthy())
+                .into_iter()
+                .filter(|&node| {
+                    matches!(doc.node(node), Some(pncad::document::Node::Revolve { .. }))
+                })
+                .collect();
         assert_eq!(copies.len(), 2, "both revolves are drawn: {said:#?}");
         let index = driver
             .index()
@@ -377,7 +380,9 @@ mod missed_pick_bounds {
     #[test]
     fn an_edges_only_tool_says_no_edge_was_under_the_cursor() {
         let mut driver = started("missed-pick-blend");
-        driver.click("Blend edges", 0).expect("the section opens");
+        driver
+            .click("Reshape a body", 0)
+            .expect("the section opens");
         driver.settle().expect("settles");
         driver.click("Blend tool…", 0).expect("the tool opens");
         driver.settle().expect("settles");

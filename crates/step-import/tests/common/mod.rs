@@ -206,7 +206,7 @@ pub fn halfcap_with_its_arc_through_the_pole(tol: Tol) -> Body<f64> {
         .expect("a sphere face");
     let pole = body
         .vertex_points()
-        .find(|(_, p)| (*p - (centre + axis * radius)).norm() < 1e-12)
+        .find(|(_, p)| (*p - (centre + axis * radius.get())).norm() < 1e-12)
         .map(|(v, _)| v)
         .expect("the pole vertex import mints");
     // The two meridian halves meeting at the pole, as (edge, carrier,
@@ -387,7 +387,7 @@ pub fn assert_singular_points_are_vertices(name: &str, b: &Body<f64>) {
         let singular: Vec<geom_core::Point3<f64>> = match *b.face_surface(fk).unwrap() {
             geom::Surface::Sphere { frame, radius } => {
                 let (center, axis) = (frame.origin(), frame.axis());
-                vec![center + axis * radius, center - axis * radius]
+                vec![center + axis * radius.get(), center - axis * radius.get()]
             }
             geom::Surface::Cone { frame, .. } => vec![frame.origin()],
             _ => continue,

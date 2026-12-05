@@ -138,12 +138,13 @@ fn the_whole_frustum_refuses_in_its_window_and_meshes_outside_it() {
 /// **The cut frustum does not refuse: a triangle may be thin, and small
 /// beside ε.** [`needle_frustum`] split by the tilted plane through
 /// `(0, 0.5, 0)` meshes on both sides at `δ = 10⁻⁴`, and the mesh is the
-/// body's ([`geometry`]). At the default ε the half above keeps 229
+/// body's ([`geometry`]). At the default ε the half above keeps 165
 /// certified triangles with a lattice corner whose height is at or under
-/// ε (the least `5.2·10⁻¹⁰` m, about 4·10³ rounding allowances): the small rim's
+/// ε (the least between `7·10⁻¹⁰` and `8·10⁻¹⁰` m, thousands of rounding
+/// allowances): the small rim's
 /// chords are `r·θ` long, so no clearance in lattice steps makes them
 /// taller, and the promise does not ask it to. The trimmed lane's rows
-/// graded beside that rim (`trimmed::reach_graded`) lay four of them.
+/// graded beside that rim (`trimmed::reach_graded`) lay some of them.
 ///
 /// **By ε.** The count is the default row's. At ε `10⁻⁶` and `10⁻¹²`
 /// the rim is another width and the row asserts the mesh and its
@@ -177,11 +178,11 @@ fn the_cut_frustum_meshes_with_thin_triangles_resolved() {
             let least = thin.iter().copied().fold(f64::INFINITY, f64::min);
             assert_eq!(
                 thin.len(),
-                229,
+                165,
                 "triangles with a lattice corner at or under ε in height"
             );
             assert!(
-                (5e-10..6e-10).contains(&least),
+                (7e-10..8e-10).contains(&least),
                 "the least of them stands {least:e} m"
             );
         }
@@ -226,8 +227,8 @@ fn a_node_within_rounding_of_a_loop_vertex_is_not_laid() {
 /// the body's.** A rod's wall between two parallel tilted cuts `w` apart
 /// is a band oblique to the chart, far narrower than a lattice row at
 /// the widths below, so its triangles stand on the two cuts' chord points
-/// and on the points the shared-side cure adds, and each is certified within δ
-/// as any other ([`geometry`]). What the row holds is that such a face
+/// and on any point the join's split adds (`mesh::join`), and each is
+/// certified within δ as any other ([`geometry`]). What the row holds is that such a face
 /// does not refuse; which of its nodes are laid is `mesh::trimmed`'s
 /// `lay` rows' to hold.
 #[test]

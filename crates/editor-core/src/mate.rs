@@ -55,8 +55,8 @@ pub use solve::{
 pub use turn::{SNAP_TURN, slides_across, slides_left_along, turn_onto};
 pub use unobservable::{Unobservable, unobservable};
 pub use value::{
-    ChainTurn, Charted, MatedDirection, MatedHold, chain_turns, face_chart_slides, flipped,
-    mated_direction, read_back, side_flipped, spin_as_chain_turn,
+    ChainTurn, Charted, DatumFrame, MatedDirection, MatedHold, chain_turns, face_chart_slides,
+    flipped, mated_direction, read_back, side_flipped, spin_as_chain_turn,
 };
 
 /// Which side of a mate a diagnostic is about.
@@ -866,6 +866,16 @@ pub enum LeverRefusal {
         /// Why its reach is not in hand.
         refusal: ReachRefusal,
     },
+    /// **A carriage's reach**, refused: what a reader of a frame's turn
+    /// carries through it (a profile's loops or sweep on a face's chart
+    /// or a datum's frame; a mirror's, a split's or a measure's body
+    /// through a datum's) has no finite extent to lever the turn over.
+    Carried {
+        /// The node whose body it is.
+        shape: RecipeNodeId,
+        /// Why its reach is not in hand.
+        refusal: ReachRefusal,
+    },
     /// Both parts' reach is in hand, but the lever they form with the
     /// datum's own terms is a length the format cannot decide a tilt
     /// over ([`coset::Arm::of`]): each half is finite where it is
@@ -878,13 +888,28 @@ pub enum LeverRefusal {
     },
     /// The lever is formed, but it is no longer than the band's zero
     /// threshold, so every tilt levered over it reads zero and no
-    /// angle can be decided ([`coset::Arm::decides_over`]): the parts
-    /// are smaller than the tolerance can see.
+    /// angle can be decided ([`coset::Arm::decides_over`]): what the
+    /// turn carries is smaller than the tolerance can see.
     BelowZeroBand {
         /// The lever, in metres.
         arm: f64,
         /// The band's zero threshold, in metres.
         zero: f64,
+    },
+    /// **The turn's lever on its own two directions passes the run's
+    /// rounding reach under every orientation** (`[placement.values]`;
+    /// the geom-core README, "Float rounding"): twice the arm over the
+    /// chord from the pole, at the orientation that puts the copy's
+    /// mated direction nearest the target's, is longer than the run's
+    /// rounding can hold, or cannot be decided shorter. What the turn
+    /// carries reaches too far for this `ε`; no orientation to write
+    /// clears it.
+    PastRoundingReach {
+        /// The lever at the nearest orientation, in metres, read for the
+        /// report.
+        lever: f64,
+        /// The run's rounding reach, in metres.
+        reach: f64,
     },
 }
 
@@ -909,6 +934,14 @@ impl crate::spoken::Say for LeverRefusal {
                     sentence!(" copies ", Said(&refusal, by))
                 )
             }
+            Self::Carried { shape, refusal } => {
+                say!(
+                    f,
+                    "the body ",
+                    by.node(*shape),
+                    sentence!(", carried through a frame's turn, ", Said(&refusal, by))
+                )
+            }
             Self::OutOfRange { parts, datum } => {
                 // A half that is not finite has no metre figure to print.
                 let length = |f: &mut crate::Sentence, x: f64, of: &str| {
@@ -931,8 +964,17 @@ impl crate::spoken::Say for LeverRefusal {
             Self::BelowZeroBand { arm, zero } => write!(
                 f,
                 "its lever, {arm} m, is no longer than the tolerance's zero threshold, {zero} m, \
-                 so no tilt can be decided over it: the mated parts are smaller than the \
-                 tolerance can see. Recourse: commit a tolerance finer than the parts"
+                 so no tilt can be decided over it: what the turn carries is smaller than the \
+                 tolerance can see. Recourse: commit a tolerance finer than what it carries"
+            ),
+            Self::PastRoundingReach { lever, reach } => write!(
+                f,
+                "its turn's lever, {lever} m at the orientation nearest the target, passes, or \
+                 cannot be decided within, the run's rounding reach, {reach} m, so no \
+                 orientation decides the turn: what it \
+                 carries reaches too far from its origin for this tolerance's rounding. \
+                 Recourse: bring what the turn carries nearer its origin, or commit a coarser \
+                 tolerance"
             ),
         }
     }
@@ -1181,12 +1223,20 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
         "whether the mated direction lies opposite to where the orientation puts the copy's",
     ),
     (
+        "mate_chart_nearest",
+        "whether the mated direction lies opposite to where the orientation nearest the target puts the copy's",
+    ),
+    (
         geom_core::LEAST_TURN_CONDITIONING,
         "whether a chart's least turn is determined at the tolerance by the two directions it turns between",
     ),
     (
         value::FACE_CHART_SELECTION_POLE,
         "whether a face's chart's least turn has an answer over the session box, before what it carries is read",
+    ),
+    (
+        value::DATUM_SELECTION_POLE,
+        "whether a datum's least turn has an answer over the session box, before its readers decide it",
     ),
     (
         "mate_chart_slides_span",

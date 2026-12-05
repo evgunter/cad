@@ -246,7 +246,10 @@ fn the_sweep_documents_evaluate_to_their_committed_digests() {
         // Holds PR 7354's move unjudged; SECTCONE owes the judgement
         // (`work/green/main-red-eleven-editor-core-and-sweep-rows-moved-on-main-after-c390e1f9.md`).
         ("boss_union", 0x8d1b_fa79_663f_e8f1),
-        ("kitchen_sink", 0x0027_ff77_60b2_466b),
+        // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
+        // its `Instances` value fed `instances` (every per-member node is
+        // `NodeResult::Members`); fed `instances` instead, the old pin holds.
+        ("kitchen_sink", 0x49e9_cbfd_747c_40dd),
     ];
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in rows {
@@ -314,7 +317,7 @@ fn cylinder_walls(body: &Body<f64>) -> Vec<(FaceKey, f64)> {
         .filter_map(|f| {
             let s = body.face_surface(f).ok()?;
             match s {
-                geom::Surface::Cylinder { radius, .. } => Some((f, *radius)),
+                geom::Surface::Cylinder { radius, .. } => Some((f, radius.get())),
                 _ => None,
             }
         })
@@ -395,7 +398,8 @@ fn a_revolve_over_an_on_axis_edge_mints_no_wall_for_it() {
     let mut tori = 0;
     for face in topo::query::all_faces(&body) {
         let carrier = body.face_surface(face).expect("a live face on a carrier");
-        if let geom::Surface::Torus { minor_radius, .. } = carrier {
+        if let geom::Surface::Torus { ring, .. } = carrier {
+            let minor_radius = ring.minor_radius();
             assert!(
                 (minor_radius - R).abs() < 1e-9,
                 "{face:?}: the arc's wall has minor radius {minor_radius}, not the arc's {R}"
@@ -480,7 +484,7 @@ fn the_memo_never_serves_a_sweep_a_stale_spelling() {
     let rb = cylinder_walls(&(body_of(&ev3, b)))[0].1;
     assert_eq!(
         ra, R,
-        "A is the literal {R}; a memo-served A would follow `r`"
+        "A is the literal {R}; let minor_radius = ring.minor_radius(); a memo-served A would follow `r`"
     );
     assert_eq!(rb, 2.0 * R, "B is `r`, which moved to {}", 2.0 * R);
 }
@@ -757,12 +761,11 @@ fn decides_equal_radii<'c>(
 /// circles, one boolean — and the germ decides the radii equal, as it
 /// does for the kernel-built twin at bit-identical radii.
 ///
-/// The pose is the germ fixture's own (`sweep`'s `verbs_germarms2`):
-/// the classic Steinmetz pair never reaches the join at all, because
-/// both operands' seams sit ON the section's nodes and die a layer
-/// earlier at the tangency door, so each operand is spun about its OWN
-/// axis — a motion a cylinder of revolution is invariant under, which
-/// moves the charts and not the surfaces.
+/// The pose is the germ fixture's seams-off one (`sweep`'s
+/// `verbs_germarms2`): each operand is spun about its OWN axis — a
+/// motion a cylinder of revolution is invariant under, which moves the
+/// charts and not the surfaces — so each of the section's nodes lies
+/// inside a face of both walls.
 ///
 /// The union BUILDS: the equal-radius intersecting-axes locus is two
 /// ellipses crossing at two nodes, each minted as a ring in both walls.

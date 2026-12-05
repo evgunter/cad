@@ -901,7 +901,7 @@ impl<T: Real> ProfileLoop<T> {
 /// out-of-range index passes through untouched, so code carrying one
 /// stays total and validation refuses it typed.
 #[must_use]
-pub(crate) fn reversed_joint(j: usize, n: usize) -> usize {
+pub fn reversed_joint(j: usize, n: usize) -> usize {
     if j < n { (n - j) % n } else { j }
 }
 

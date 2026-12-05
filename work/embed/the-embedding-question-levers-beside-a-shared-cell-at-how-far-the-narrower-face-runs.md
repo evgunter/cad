@@ -1,0 +1,142 @@
+---
+id: the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs
+kind: unit
+title: the embedding question levers beside a shared cell at how far the narrower face runs to where it first ends, at the sine of the angle between the faces
+status: dispatched
+opened: 2026-11-30
+priority: P1
+cost: H
+branch: embed/near-run
+---
+
+## Ruling
+
+Ev on PR 7673 (2026-11-30): "looks good!", on the text restated from
+its rules after Ev's question of 25 Nov ("can it state the rules and
+considerations that necessitate this design"). The text is
+`docs/DESIGN.md` `[topology.tiers]`:
+
+> Beside what two faces share they are within the band of each other
+> whatever their angle ([topology.census]), and so are the edges that
+> meet there, so there the question cannot ask for distance between
+> what meets. It asks what it asks of pieces that do not meet: each
+> part of either face's boundary that does not meet what they share
+> (an edge with no vertex on it, a vertex off it) is more than the band
+> from the other face, and neither face lies wholly within the band of
+> the other. It reads both through the angle between the two faces
+> (across an edge, the wedge or what is left of the turn, whichever is
+> less; that it is an angle at all is the edge's class, tier 3's),
+> levered as every angle is at the reach of the geometry it governs
+> ([tolerance.epsilon]): how far the narrower face runs out from what
+> they share to where it first ends, at the nearest such part or at its
+> own far side, whichever is nearer. That run times the angle's sine,
+> taken as one from a right angle on (no point of a face is farther
+> from the other face than from what they share), passes by more than
+> the band. The run is a fact of the face that tier 3 keeps, never a
+> cell of the question's own subdivision, which shrinks as the walk
+> cuts; and a certified cell is discharged whole, so the pair that
+> holds it answers for every such part in it.
+
+Two designers agreed on it after four rounds and two checks of the
+restatement (fork-log row 7673; PR 7673's body holds the rules, the
+considerations, the worked cases and each designer's final section).
+
+## What is built today, and what the text changes
+
+PR 7666 (`embed/verdict-read`) builds the sentence this replaces: tier
+3 keeps, per face and shared edge (and per vertex shared alone), the
+FARTHEST the face's boundary stands from the shared locus's whole
+carrier; the question takes the lesser of the two faces' runs and
+multiplies it by the two faces' sines off the separator, SUMMED
+(`Tier3Facts` in `rest_facts.rs`, the runs kept in `validate.rs`,
+`Locus::distance_below` in `geom-brep/src/extent.rs`, `Facts::of`,
+`extent_of`, `parts` and `departure` in `injective.rs`).
+
+1. **The lever.** The run is the lesser of two lengths: the least
+   distance from the shared cell's own span to each part of the face's
+   boundary that does not meet it (a boundary edge sharing no vertex
+   with it, a vertex not on it), and the face's own far side (what is
+   built today), which is also what a face with no such part reads (an
+   end cap on its rim, a half-disc, a lune, a lens). "Meets" is by key,
+   never by distance.
+2. **The rate.** The sine of the angle between the two faces (across
+   an edge: the wedge or what is left of the turn, whichever is less),
+   taken as one from a right angle on, in place of the two rates
+   summed. For plane faces it composes from the two faces' angles off
+   the separator (sin(α+β), one where α+β is a right angle or more) and
+   reads the same under the carrier and under the bisecting plane.
+3. **Tier 3 keeps the same slots**; the recipe behind the number
+   changes. The question still decides no class.
+
+## Spec
+
+- **Read from below.** A least distance is bounded from the unsafe side
+  by stations: three stations of a stranger edge bound its least
+  distance from ABOVE. Each stranger edge's whole cover is read, and
+  where a term cannot be bounded from below it under-reads; it is never
+  skipped. The far-side term stays as built (`BoundaryStations`,
+  `injective::spanned` with `geom_brep::centre_line`).
+- **The cap is explicit**: lever = min(near, far). A stranger vertex
+  past the shared edge's end can stand farther from the edge's span
+  than the face's far side (the sector sliver: about 10.05 m against
+  9.6 m).
+- **A vertex shared alone** takes the same recipe from the vertex. The
+  ratified text is true there and defines no angle "between the faces"
+  at a lone vertex: say in the design note what the built vertex arm
+  reads as its angle, and stop if it needs a choice.
+- **The Sym scalar.** PR 7666's fix pass measured that a crossing count
+  run in tier 3 at the body's scalar freezes at Sym and breaks another
+  program's coverage floor
+  (`mass_props_are_thread_count_invariant…`). Whatever tier 3 reads for
+  the near run must not `decide` per station at the body's scalar; say
+  in the design note how it reads a lower bound at each scalar.
+- **Cases the unit pins, each as it reads under the text** (ε = 1e-9,
+  K = 10): the flat strip 1e-7 wide at a sine of 5e-5 refuses; the same
+  strip with a vertex a metre off the edge's line REFUSES (certified
+  today); a strip 0.6·K·ε wide at 2.6 rad and one 0.8·K·ε wide at a
+  right angle REFUSE under every separator (certified today); a strip
+  1.5·K·ε wide at 2.6 rad is certified; a face 2·K·ε wide at 2.8 rad is
+  certified; the nine-contact body's sector sliver stays `Embedded`; an
+  end cap, a half-disc, a D-shaped face and a tangent seam read as
+  today; a lens inside the band between two shared edges refuses; an
+  L-shaped face and a hole beside the edge read the arm's width and the
+  distance to the rim.
+- **Finished bodies**: `origin/embed/run-probe`
+  (`crates/topo/src/run_probe_embed.rs`) builds four closed solids with
+  a far boundary inside the band of the neighbour, and their controls,
+  by Euler ops. Under the text the pair holding the shared edge refuses
+  each; the controls hold. Take them in as body rows.
+- **Newly refused valid bodies.** Nothing has measured whether an
+  ordinary valid body is newly refused (a short chamfer beside a
+  moderate wedge, a fillet's end, a hexagon-like face near the band, a
+  notched shallow wedge). Before the unit is reported: the whole suite
+  at three ε, topo's and sweep's slow sets and the tour walk against
+  the base, every verdict that moves listed. A valid body that moves
+  from holding to refusing stops the unit: it goes to the orchestrator,
+  who takes it to Ev.
+- **Re-pins and words**: `the_pairs_sines_are_summed_and_each_side_is_its_enclosures_sign`,
+  `an_eared_strip_in_band_reads_its_ears_run`,
+  `a_wide_wedge_reads_its_chord_under_the_plane_arm`,
+  `a_flat_strip_inside_the_band_of_its_plate_refuses`'s doc ("the right
+  verdict at the wrong door": under the text it is the right door),
+  `parts`' doc, `rest_facts.rs`'s module doc, and spec item 5 of
+  `the-embedding-question-reads-tier-3s-class-and-the-pairs-extent-from-the-verdict`.
+- **Rows the unit files** (or finds filed): the shallow pinch (an edge
+  that meets the shared edge at its end, swings away and returns into
+  the band beside it: read by nothing; needs a body); the census's
+  vertex-against-face and edge-against-face passes reading, for plane
+  faces within one solid, the number the question now reads for every
+  kind; a refusal that carries the run and the sine (today a failed
+  lever reading surfaces as `Uncertified` or `Budget` with no length);
+  and the spline shared edge, on
+  `work/honeone/the-wedge-reach-counts-a-faces-run-along-its-edge.md`.
+  `a-pair-past-the-band-beside-a-shallow-wedge-refuses-on-its-budget`
+  is this unit's to re-measure (both designers expect the 20ε sliver to
+  certify).
+- **Not this unit's:** tier 3's own check of an edge's class, which
+  levers at the farther face's reach (RESTFRONT's rows); it keeps its
+  lever.
+
+Letter H. Tier: dual, because it changes what a certifying reading
+accepts beside every shared edge of every body and the lever's lower
+bound is the kind of logic that is easy to get subtly wrong.

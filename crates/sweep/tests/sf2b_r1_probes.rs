@@ -257,7 +257,7 @@ fn r1p3_the_cone_mint_is_nappe_blind_and_the_door_corrects_it() {
             geom_core::Vec3::new(0.0, 1.0, 0.0),
             geom_core::Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let moved = geom_brep::offset_surface(&cone, -T, band).expect("the cone offsets");
     let Surface::Cone {

@@ -223,13 +223,18 @@ fn a_parallel_clear_of_the_equators_plane_reads_apart() {
     let c = Point3::new(3.0, -2.0, 5.0);
     let r = 8.726e-4;
     let z = Vec3::new(0.0, 0.0, 1.0);
-    let edge = Curve3::circle(c, z, r, Vec3::new(1.0, 0.0, 0.0));
+    let edge = Curve3::circle(c, z, geom_core::Size::fixture(r), Vec3::new(1.0, 0.0, 0.0));
     let edge_span = (1.0, 1.0 + 1f64.to_radians());
     let target = sph(0.75 * PI, 1.0);
     for off in [0.0, 1e-3, 3e-3, 1e-2] {
         let p = sph(off, 3.0);
         let (cos, sin) = (p.dot(target), p.cross(target).norm());
-        let leg = Curve3::circle(c + p * (r * cos), p, r * sin, u_for(p));
+        let leg = Curve3::circle(
+            c + p * (r * cos),
+            p,
+            geom_core::Size::fixture(r * sin),
+            u_for(p),
+        );
         let label = format!("off {off:e}");
         for (got, order) in [
             (
@@ -272,7 +277,7 @@ fn a_great_circle_crosses_a_tiny_rim_in_either_order() {
     let rim = Curve3::circle(
         o + z * polar.cos(),
         z,
-        polar.sin(),
+        geom_core::Size::fixture(polar.sin()),
         Vec3::new(1.0, 0.0, 0.0),
     );
     for off in [5e-5, 2e-5] {
@@ -280,7 +285,7 @@ fn a_great_circle_crosses_a_tiny_rim_in_either_order() {
         for az in [0.0f64, 1.0, 2.0] {
             let e1 = u_for(p);
             let t = e1 * az.cos() + p.cross(e1) * az.sin();
-            let ray = Curve3::circle(o, p.cross(t).normalize(), 1.0, p);
+            let ray = Curve3::circle(o, p.cross(t).normalize(), geom_core::Size::fixture(1.0), p);
             let label = format!("off {off:e}, az {az}");
             let got = read((&ray, (0.0, TAU)), (&rim, (0.0, TAU)), band);
             let back = read((&rim, (0.0, TAU)), (&ray, (0.0, TAU)), band);
@@ -388,7 +393,7 @@ fn a_tied_across_choice_records_no_escalation() {
         Curve3::circle(
             Point3::new(i(0.3), i(-0.2), i(0.1)),
             Vec3::new(i(n.x), i(n.y), i(n.z)),
-            i(1.0),
+            geom_core::Size::fixture(i(1.0)),
             Vec3::new(i(u.x), i(u.y), i(u.z)),
         )
     };
@@ -539,8 +544,8 @@ fn needle_pair() -> Pair {
                 Vec3::from_array(n),
                 Vec3::from_array(u),
             ),
-            a,
-            b,
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
         ))
     };
     let long = conic(
@@ -629,10 +634,16 @@ fn spun(c: &Curve3<f64>, at: Point3<f64>, k: Vec3<f64>, t: f64) -> Curve3<f64> {
     let origin = at + turned(f.origin() - at, k, t);
     let (axis, u) = (turned(f.axis(), k, t), turned(f.u_ref(), k, t));
     match c {
-        Curve3::Circle(_) => Curve3::circle(origin, axis, k_.semi_axes().0, u),
+        Curve3::Circle(_) => {
+            Curve3::circle(origin, axis, geom_core::Size::fixture(k_.semi_axes().0), u)
+        }
         _ => {
             let (a, b) = k_.semi_axes();
-            Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(origin, axis, u), a, b))
+            Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(origin, axis, u),
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
+            ))
         }
     }
 }
@@ -768,13 +779,13 @@ fn a_near_miss_in_the_gap_beside_no_meeting_escalates() {
         let a = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let b = Curve3::circle(
             Point3::new(2.0 + d, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(-1.0, 0.0, 0.0),
         );
         for (sa, sb) in [((-0.5, 0.5), (-0.5, 0.5)), ((-PI, PI), (-PI, PI))] {
@@ -840,7 +851,12 @@ fn oracle_least(f: &dyn Fn(f64) -> f64, (lo, hi): (f64, f64)) -> f64 {
 /// a point up to `8·10⁻³` off.
 #[test]
 fn the_oracle_reads_a_least_across_a_whole_turns_seam() {
-    let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+    let c = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
     for theta in [4.6e-3 - PI, 1.6e-3 - PI, PI - 1e-3, PI, -PI, PI - 1.16e-2] {
         let gap = point_gap(c.eval(theta), &c, (-PI, PI));
         assert!(gap < 1e-12, "angle {theta}: read {gap:e} off the circle");
@@ -876,9 +892,13 @@ fn through(
     let v = n.cross(u);
     let origin = at - (u * (a * theta.cos()) + v * (b * theta.sin()));
     if a == b {
-        Curve3::circle(origin, n, a, u)
+        Curve3::circle(origin, n, geom_core::Size::fixture(a), u)
     } else {
-        Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(origin, n, u), a, b))
+        Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(origin, n, u),
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
+        ))
     }
 }
 
@@ -963,13 +983,13 @@ fn the_leaning_rims_tangent_at_a_shared_end_meet_once_in_either_order() {
             Vec3::new(0.707_106_781_186_547_5, 0.707_106_781_186_547_5, 0.0),
             Vec3::new(-0.707_106_781_186_547_5, 0.707_106_781_186_547_5, 0.0),
         ),
-        7.071_067_811_865_475,
-        5.0,
+        geom_core::Size::fixture(7.071_067_811_865_475),
+        geom_core::Size::fixture(5.0),
     ));
     let b = Curve3::circle(
         Point3::new(-178.819_660_112_501_03, 0.0, 95.0),
         Vec3::new(0.0, 1.0, 0.0),
-        5.0,
+        geom_core::Size::fixture(5.0),
         Vec3::new(0.0, 0.0, 1.0),
     );
     let (sa, sb) = (
@@ -1010,8 +1030,8 @@ fn thin_ellipses_tangent_at_a_vertex_meet_once_on_the_local_distance() {
                 Vec3::from_array(n),
                 Vec3::from_array(u),
             ),
-            a,
-            b,
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
         ))
     };
     let small = conic(
@@ -1222,13 +1242,13 @@ fn a_thin_ellipse_and_a_small_circle_touching_at_its_vertex_meet_once() {
         let normal = Vec3::new(0.0, 0.0, 1.0);
         let e = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(o, normal, Vec3::new(1.0, 0.0, 0.0)),
-            a,
-            b,
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
         ));
         let c = Curve3::circle(
             o + Vec3::new(a + 1.0, 0.0, 0.0),
             normal,
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let (se, sc) = ((-0.5, 0.5), (PI - 1.0, PI + 1.0));
@@ -1387,7 +1407,12 @@ fn a_height_in_the_gap_beside_a_definite_gap_in_the_plane_reads_apart() {
     for k in [0.5, 3.0, 5.0, 8.0] {
         let mut pairs: Vec<(String, Curve3<f64>, (f64, f64))> = Vec::new();
         for d in [2.0, 2.5, 3.0] {
-            let b = Curve3::circle(Point3::new(d, 0.0, k * z), axis, 1.0, u_for(axis));
+            let b = Curve3::circle(
+                Point3::new(d, 0.0, k * z),
+                axis,
+                geom_core::Size::fixture(1.0),
+                u_for(axis),
+            );
             pairs.push((format!("circle {d} m off"), b, whole));
         }
         for x in [1.0, 4.0] {

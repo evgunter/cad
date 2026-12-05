@@ -32,13 +32,14 @@
 
 use crate::common::approx::band;
 use geom::{Curve3, Surface};
-use geom_core::{Point3, Tol, Vec3};
+use geom_core::{Point3, Tol, UnitVec3, Vec3};
 use sweep::blend::arms::plane_sphere_blend;
 use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{Convexity, blend_sense};
+use sweep::test_support::Minted;
 use sweep::test_support::pappus::{pappus_volume, sector, segment, triangle};
-use sweep::test_support::{domed_cavity, rim_arcs_at, waisted};
+use sweep::test_support::{domed_cavity_rims, keyed, waisted_rims};
 use topo::{Body, EdgeKey, validate_geometric};
 
 fn tol() -> Tol {
@@ -48,11 +49,11 @@ fn tol() -> Tol {
 const WAIST_R: f64 = 0.05;
 
 /// The one link the battery resolves for a rim, with its arm's blend.
-fn rim_link(body: &Body<f64>, arcs: &[EdgeKey], r: f64) -> sweep::blend::battery::Link<f64> {
+fn rim_link(body: &Body<f64>, arcs: &[EdgeKey], r: f64) -> sweep::blend::Link<f64> {
     let req = BlendRequest {
         body,
         edges: arcs.to_vec(),
-        size: r,
+        size: geom_core::Size::fixture(r),
     };
     let verdict = run_battery(&req, band()).unwrap_or_else(|e| panic!("the battery passes: {e:?}"));
     verdict
@@ -83,8 +84,8 @@ fn rim_link(body: &Body<f64>, arcs: &[EdgeKey], r: f64) -> sweep::blend::battery
 /// waist, the lower cone's below.
 #[test]
 fn the_waist_arm_rests_the_ball_on_the_void_side_at_the_hand_value() {
-    let body = waisted(tol());
-    let arcs = rim_arcs_at(&body, 0.5, 0.5);
+    let body = keyed::waisted(tol());
+    let arcs = body.rim(0, waisted_rims::WAIST);
     assert_eq!(arcs.len(), 1, "the waist rim is one closed edge");
     let link = rim_link(&body, &arcs, WAIST_R);
 
@@ -92,8 +93,7 @@ fn the_waist_arm_rests_the_ball_on_the_void_side_at_the_hand_value() {
     let mirror = 0.5 - WAIST_R * 2f64.sqrt();
     let Surface::Torus {
         frame: carrier_frame,
-        major_radius,
-        minor_radius,
+        ring,
         ..
     } = link.blend.surface
     else {
@@ -102,6 +102,8 @@ fn the_waist_arm_rests_the_ball_on_the_void_side_at_the_hand_value() {
             link.blend.surface
         )
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let center = carrier_frame.origin();
     assert_eq!(
         major_radius, want_spine,
@@ -193,15 +195,27 @@ fn the_plane_sphere_fold_is_an_xnor_in_all_four_quadrants() {
         (false, Convexity::Concave),
     ] {
         let convex = blend_sense(convexity);
-        let blend = plane_sphere_blend(origin, n, u, sphere_c, big_r, r, sphere_convex, convexity);
+        let blend = plane_sphere_blend(
+            origin,
+            UnitVec3::exact_z(),
+            u,
+            sphere_c,
+            big_r,
+            geom_core::Size::fixture(r),
+            sphere_convex,
+            convexity,
+            geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
+        )
+        .minted(geom_core::Tol::witness());
         let Surface::Torus {
             frame: carrier_frame,
-            major_radius,
+            ring,
             ..
         } = blend.surface
         else {
             panic!("the plane–sphere arm mints a torus")
         };
+        let major_radius = ring.major_radius();
         let center = carrier_frame.origin();
         // The ball centre, anywhere on the spine: `major_radius` out
         // along `u` from the spine's centre.
@@ -287,12 +301,14 @@ fn the_plane_sphere_fold_is_an_xnor_in_all_four_quadrants() {
 #[test]
 fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
     let (big_r, floor, r) = (0.5_f64, 0.3_f64, 0.05_f64);
-    let body = topo::test_support::finished("body", domed_cavity(tol()), tol());
+    let made = keyed::domed_cavity(tol());
+    let body = topo::test_support::finished("body", made.body.clone(), tol());
     validate_geometric(&body, tol()).unwrap_or_else(|e| panic!("valid at rest, got {e:?}"));
     let mut spheres = 0;
     for (fk, f) in body.faces() {
         if let Ok(Surface::Sphere { frame, radius, .. }) = body.face_surface(fk) {
             let center = frame.origin();
+            let radius = radius.get();
             spheres += 1;
             assert!(
                 center.x.abs() < 1e-12
@@ -307,7 +323,7 @@ fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
         }
     }
     assert_eq!(spheres, 1, "the ceiling is one sphere face");
-    let arcs = rim_arcs_at(&body, big_r, floor);
+    let arcs = made.rim_in(&body, 0, domed_cavity_rims::FLOOR);
     assert_eq!(arcs.len(), 1, "the floor rim is one closed edge");
 
     // The arm, against the hand values.
@@ -315,8 +331,7 @@ fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
     let s = ((big_r - r).powi(2) - r * r).sqrt();
     let Surface::Torus {
         frame: carrier_frame,
-        major_radius,
-        minor_radius,
+        ring,
         ..
     } = link.blend.surface
     else {
@@ -325,6 +340,8 @@ fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
             link.blend.surface
         )
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let center = carrier_frame.origin();
     assert!(
         (center.y - (floor + r)).abs() < 1e-15 && center.x.abs() < 1e-15,

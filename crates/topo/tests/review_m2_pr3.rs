@@ -514,19 +514,27 @@ fn lamina() -> (
     (body, seed, split)
 }
 
-/// The lamina's one tier-3 finding once every other check passes: its two
+/// The lamina's tier-3 findings once every other check passes: its two
 /// faces are digons of zero area on one plane, so no face offers a ray
 /// to aim and its volume is zero, and check 7 refuses a solid whose
-/// orientation no reading decides.
+/// orientation no reading decides; both wear the plane facing one way,
+/// so check 12 reads them one face across each chord.
 fn assert_only_its_orientation_unread(body: &Body<f64>) {
     let found = validate_geometric(body, Tol::witness());
+    let found = topo::test_support::but_mergeable_at(
+        found,
+        // Both of its edges: the merge's surgery refuses two digons of
+        // zero area (an outline would shrink to a vertex), so its kill set
+        // is not there to read, and check 12 reads each chord a glue.
+        &body.edges().map(|(k, _)| k).collect::<Vec<_>>(),
+    );
     assert!(
         matches!(
-            found.as_ref().map_err(Vec::as_slice),
-            Err([ValidationError::OrientationUndecided {
+            found.as_slice(),
+            [ValidationError::OrientationUndecided {
                 reading: topo::OrientationUnread::Volume { .. },
                 ..
-            }])
+            }]
         ),
         "the lamina's one finding is its unread orientation: {found:?}"
     );
@@ -605,9 +613,11 @@ fn survives_sliver_dihedral_isolated_at_rest() {
     let errs = validate_geometric(&body, Tol::witness()).unwrap_err();
     assert!(!errs.is_empty());
     assert!(
-        errs.iter()
-            .all(|e| matches!(e, ValidationError::SliverDihedral { .. })),
-        "only sliver reports expected: {errs:?}"
+        errs.iter().all(|e| matches!(
+            e,
+            ValidationError::SliverDihedral { .. } | ValidationError::MergeUndecidedAtRest { .. }
+        )),
+        "only sliver reports expected, the dihedral's and the merge's: {errs:?}"
     );
 
     // Coplanar variant through Shared (the ratified sharing story):
@@ -645,7 +655,8 @@ fn survives_nurbs_seed_gate_and_clear() {
         "gate breached — geometric report on a structurally open body: {errs:?}"
     );
     // Closed lamina with the seed's Nurbs still in place: refused by
-    // name at tier 3.
+    // name at tier 3, by the session box, which cannot bound a face
+    // whose net bounds no region.
     let (mut body, seed, split) = lamina();
     let flat = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -664,8 +675,9 @@ fn survives_nurbs_seed_gate_and_clear() {
     describe_every_edge_in(&mut body, key);
     let errs = validate_geometric(&body, Tol::witness()).unwrap_err();
     assert!(
-        errs.iter().any(
-            |e| matches!(e, ValidationError::UncertifiableSurface { face } if *face == seed.face)
+        matches!(
+            &errs[..],
+            [ValidationError::SessionBoxUncovered { face, .. }] if *face == seed.face
         ),
         "{errs:?}"
     );
@@ -721,7 +733,7 @@ fn fixed_planar_face_arc_boundary_bulge_reported_at_tier3() {
         carrier: Curve3::circle(
             Point3::new(0.5, 0.0, 0.0),
             Vec3::unit_z(),
-            0.5,
+            geom_core::Size::fixture(0.5),
             Vec3::new(-1.0, 0.0, 0.0),
         ),
         param_start: 0.0,
@@ -782,7 +794,7 @@ fn fixed_aliased_interval_refused_at_public_setter() {
         carrier: Curve3::circle(
             Point3::new(0.5, 0.0, 0.0),
             Vec3::unit_z(),
-            0.5,
+            geom_core::Size::fixture(0.5),
             Vec3::new(-1.0, 0.0, 0.0),
         ),
         param_start: 0.0,

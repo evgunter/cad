@@ -24,7 +24,9 @@ use geom::Surface;
 use geom_core::Tol;
 use sweep::blend::FILLET3_ASSEMBLY_RECOURSE;
 use sweep::blend::build::fillet_edges;
-use sweep::test_support::{assert_full_revolve_rim, rim_arcs_at};
+use sweep::test_support::boss_rims::{BASE, TOP_OUTER};
+use sweep::test_support::lantern_rims::{LIP, NECK};
+use sweep::test_support::{RevolvedBody, assert_full_revolve_rim, keyed};
 use topo::{Body, EdgeKey, FaceKey, LoopBoundary, validate_geometric};
 
 fn tol() -> Tol {
@@ -32,8 +34,8 @@ fn tol() -> Tol {
 }
 
 /// The boss, repaired ([`sweep::test_support::boss`]).
-fn boss() -> Body<f64> {
-    let mut b = sweep::test_support::boss(true, tol());
+fn boss() -> RevolvedBody<f64> {
+    let mut b = keyed::boss(true, tol());
     b.merge_coplanar_faces(tol())
         .expect("the pole-split caps repair");
     b
@@ -83,7 +85,7 @@ fn loop_edges(body: &Body<f64>, lp: topo::LoopKey) -> Vec<EdgeKey> {
 #[test]
 fn r1_the_bosss_base_rim_is_hostless_and_carves() {
     let body = boss();
-    let arcs = rim_arcs_at(&body, 1.0, 0.0);
+    let arcs = body.rim(0, BASE);
     assert_full_revolve_rim(&arcs, "the repaired base rim");
     let host = plane_host(&body, &arcs);
     let fd = body.get_face(host).unwrap();
@@ -134,7 +136,7 @@ fn r1_the_bosss_base_rim_is_hostless_and_carves() {
 #[test]
 fn r1_a_hostless_rim_on_a_ringed_host_carves_under_the_recourse_that_promises_it() {
     let body = boss();
-    let arcs = rim_arcs_at(&body, 1.0, 1.0);
+    let arcs = body.rim(0, TOP_OUTER);
     assert_full_revolve_rim(&arcs, "the repaired top outer rim");
     let host = plane_host(&body, &arcs);
     let fd = body.get_face(host).unwrap();
@@ -194,12 +196,12 @@ fn r1_a_hostless_rim_on_a_ringed_host_carves_under_the_recourse_that_promises_it
 #[test]
 fn r1_two_hostless_rims_of_one_body_compose_in_one_call() {
     let source = {
-        let mut b = sweep::test_support::lantern(tol());
+        let mut b = keyed::lantern(tol());
         b.merge_coplanar_faces(tol()).expect("the caps repair");
         b
     };
-    let mut both = rim_arcs_at(&source, 1.0, 0.0);
-    both.extend(rim_arcs_at(&source, 0.2, 1.2));
+    let mut both = source.rim(0, NECK);
+    both.extend(source.rim(0, LIP));
     assert_eq!(both.len(), 2, "two hostless rims of one edge each");
     let one_call = fillet_edges(
         &sweep::test_support::at_rest(&source, tol()),
@@ -222,21 +224,20 @@ fn r1_two_hostless_rims_of_one_body_compose_in_one_call() {
     .unwrap();
     assert_eq!(one.enclosure.volume_pad, 0.0, "closed-form faces only");
 
-    for order in [[(1.0, 0.0), (0.2, 1.2)], [(0.2, 1.2), (1.0, 0.0)]] {
-        let mut body = {
-            let mut b = sweep::test_support::lantern(tol());
-            b.merge_coplanar_faces(tol()).expect("the caps repair");
-            b
-        };
-        for (rr, ry) in order {
-            let arcs = rim_arcs_at(&body, rr, ry);
+    for order in [
+        [("neck", NECK), ("lip", LIP)],
+        [("lip", LIP), ("neck", NECK)],
+    ] {
+        let mut body = source.body.clone();
+        for (rim, v) in order {
+            let arcs = source.rim_in(&body, 0, v);
             body = fillet_edges(
                 &sweep::test_support::at_rest(&body, tol()),
                 &arcs,
                 0.05,
                 tol(),
             )
-            .unwrap_or_else(|e| panic!("the ({rr}, {ry}) rim carves alone, got {e:?}"))
+            .unwrap_or_else(|e| panic!("the {rim} rim carves alone, got {e:?}"))
             .body
             .into_body();
         }

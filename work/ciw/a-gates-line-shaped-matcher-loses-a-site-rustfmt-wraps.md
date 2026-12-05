@@ -46,3 +46,10 @@ check (`escalation-question-marks.counts`' `decide*(… )?` rule, the rung
 register). `lib.sh`'s Rust reader may already offer a statement view to
 build on. Add a selftest plant whose `band` argument and `)?` sit on
 different lines.
+
+**Evidence from TANG U2b (2026-11-30).** `factored_crossing`'s endpoint
+posture call, `vertex_on_curved_face(..)?`, wrapped over several lines
+and stood outside the callee register; the same read renamed
+`vertex_on_curved_face_at` fits one line and is counted
+(`crates/topo/src/boolean/factored_crossing.rs` went from 1 to 3 in
+`escalation-question-marks-callee.counts` with one new read).

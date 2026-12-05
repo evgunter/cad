@@ -26,11 +26,12 @@ rung:crates/topo/src/rim_wedge.rs:at 1
 # path_parity's piece against an arc: `misses_in_plane` read only where
 # `plane_roots` found the planes grazing (its apart arm also answers past
 # a plane meeting in band, with no `?`); the meridian arm's
-# `plane_roots`; `segment_misses` and the lead's length on an end
-# already decided on the plane; and `spline_crossings` alone in its arm:
-# PREMISE. Both arms that read a segment's two ends read them together,
-# since an end decided on the cylinder or the plane answers alone.
-rung:crates/topo/src/ring_path.rs:path_parity 4
+# `plane_roots`; and `segment_misses` and the lead's length on an end
+# already decided on the plane: PREMISE. Both arms that read a segment's
+# two ends read them together, since an end decided on the cylinder or
+# the plane answers alone. A piece against a spline arc, a quadric's or
+# a wall's, is `spline_flips`' one read and holds no `?` in the rung.
+rung:crates/topo/src/ring_path.rs:path_parity 3
 # ruled_region's apex walk, a reader `ray_walk::walk` reads through its
 # parameter: `apex_generator` builds the generator `read_leg` reads:
 # PREMISE.

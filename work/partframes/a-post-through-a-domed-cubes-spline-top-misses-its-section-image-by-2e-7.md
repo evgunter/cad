@@ -49,3 +49,21 @@ closed, `edge_nurbs::PXN_IMAGE_DEGREE`). If the minted edge's image is
 that coarse image, the row belongs on pcert's slate with that limb
 work, not here. Which image the minted edge carries is the first thing
 to read.
+
+## A plane across the lofted cylinder's rational walls misses by 1.2e-4 (2026-11-29)
+
+Found by `quad/rational-trimmed-arm` while building a closed body on a
+rational wall. `sweep::test_support::lofted_cylinder(2.0, tol)` (the unit
+circle over `z ∈ [0, 2]`, four rational quarter walls) less
+`topo::test_support::brick_with_fresh_keys((-5, 5), (-5, 5), (c, c + 10))`
+with `c = 1.2`, through `topo::subtract` at ε 1e-9, refuses in the join:
+
+`Join(BooleanJoin(Euler(DescriptionUncertified { edge: Minted, error: PlaneNurbs(Limb { limb: ImageMiss, margin: Value(1.20e-4) }) })))`
+
+The same brick turned about the line `(0, 0, c) + t·ŷ` by 0.05, 0.1, 0.2,
+0.3 and 0.5 rad misses by 1.21e-4, 1.25e-4, 1.37e-4, 1.59e-4 and 2.35e-4.
+The level plane cuts each wall in a circle at an interior `v`, so the
+miss is not the tilt's: it is five hundred times the dome's and six
+orders above ε, on a section any loft wall meets. A ball cutting the same
+walls (`sweep/tests/a_lofted_cylinder_less_a_ball_holds_its_volume.rs`)
+builds, so the plane × NURBS mint is the class, not the wall.

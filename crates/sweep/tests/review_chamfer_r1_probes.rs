@@ -518,8 +518,8 @@ fn an_overrunning_sliver_corner_refuses_or_stays_valid() {
 /// metered, through the one gate they share.
 ///
 /// **This row's expectation was amended when the finding was adopted**
-/// (review r1, MINOR-1): the door now refuses `BlendError::
-/// NonpositiveSize` before anything resolves. What the row pins is
+/// (review r1, MINOR-1): the door now refuses `BlendError::Size`
+/// before anything resolves. What the row pins is
 /// unchanged in substance — a nonpositive setback must refuse, and
 /// must refuse by naming the request rather than the geometry — so the
 /// assertion moved to the honest verdict rather than the row being
@@ -538,7 +538,7 @@ fn a_nonpositive_setback_refuses_as_invalid_input() {
         let err = chamfer_edges(&pad, &edges, d, Tol::witness())
             .expect_err("a nonpositive setback must not mint a body");
         assert!(
-            matches!(err.error, BlendError::NonpositiveSize { .. }),
+            matches!(err.error, BlendError::Size { .. }),
             "a nonpositive setback names the request, not the corner, at d = {d}: {err:?}"
         );
         let text = err.render(geom_brep::recourse::Reading::Build);

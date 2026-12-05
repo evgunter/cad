@@ -569,3 +569,4 @@ if it is ever revisited.
   - **The nightly step stays pinned red, at exit 2.** The row is demoted to P2: it is blocked on its owners' rows.
   - **Filed:** P3 design row `the-large-k-pin-cannot-see-a-new-rule-1-family-inside-its-count`.
   - **Track handed back.** INSTR has no open P0/P1 rows. (INSTR orchestrator)
+- 2026-12-03 — (GREEN, lane `green-p1-batch-a`, PR 8086) Closed `main-red-the-baseline-census-sums-427802-triangles-against-its-pin-of-428290`: every literal of tess-lint's `the_committed_baseline_sizes_this_much` is re-taken from the committed baseline.
