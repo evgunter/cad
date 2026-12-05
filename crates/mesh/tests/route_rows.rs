@@ -231,20 +231,15 @@ fn no_non_iso_form(body: &Body<f64>, fk: topo::FaceKey) -> bool {
 /// the door. Each cell meshes, passes `check_mesh`, and digests to the
 /// bytes pinned here. The four `x0 = 0.3` cells' bytes are read with
 /// the body's vertices as the boolean rounds them on unit carrier
-/// directions (a few ulps from the rounding before them, the mesh's
-/// counts the same). PR 7543's conic readers moved the four `x0 = 0.3`
-/// cells (from `0xfe73_0cfb_6f43_27ad`, `0x5e6b_f545_8933_1d7c`,
-/// `0x3291_1c0a_47a1_aeaa` and `0x018d_08e3_72f2_6f85`, measured against
-/// main with nothing else changed): in each, one vertex by 2.2e-16 m, and
-/// in three of them three to eight triangles of the slab face's fan
-/// turned, the same 185 vertices, 366 triangles and volume.
+/// directions, and with the section's chord schedule graded along it
+/// (`mesh`'s `chords::Schedule`): 165 vertices and 326 triangles each.
 #[test]
 fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
     const PINNED: [(f64, f64, u64); 8] = [
-        (0.3, 2e-9, 0xe74d_fd3b_9aee_4a4f),
-        (0.3, 3e-9, 0x6498_bc96_c17a_ae04),
-        (0.3, 5e-9, 0xd96b_84f3_db37_6b98),
-        (0.3, 8e-9, 0xb8d5_04c7_722c_3c91),
+        (0.3, 2e-9, 0x112e_3795_1b43_59d0),
+        (0.3, 3e-9, 0xeae4_54a3_fafe_be97),
+        (0.3, 5e-9, 0xa825_2789_3f93_f7fa),
+        (0.3, 8e-9, 0x994e_89e2_dc57_cd1c),
         (0.6, 2e-9, 0x992a_1dd8_5fac_89cc),
         (0.6, 3e-9, 0x0a0f_3a92_b511_90c8),
         (0.6, 5e-9, 0xe13e_b4ca_24a6_f2f2),
@@ -352,7 +347,7 @@ fn a_body_that_meshes_records_mains_k_stream() {
             "ball less a slab turned 0.3",
             0x1587_ba3b_91f0_f3a5,
             0xcbf2_9ce4_8422_2325,
-            0x64f4_4265_6ecd_b1f0,
+            0x971c_1a48_0bb1_7c4b,
         ),
         (
             "pipe cut on a tilt",
@@ -364,7 +359,7 @@ fn a_body_that_meshes_records_mains_k_stream() {
             "ball less a slab at 0.3 turned 2e-9",
             0x1587_ba3b_91f0_f3a5,
             0xcbf2_9ce4_8422_2325,
-            0xe74d_fd3b_9aee_4a4f,
+            0x112e_3795_1b43_59d0,
         ),
         (
             "ball less a slab at 0.6 turned 8e-9",
