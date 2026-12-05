@@ -737,6 +737,7 @@ impl<T: Real> Body<T> {
         vertices: &[VertexKey],
         point: Point3<T>,
     ) -> Option<PointKey> {
+        crate::null_probe::rebind_any("move_vertices", self, vertices, point);
         let old: Vec<PointKey> = vertices
             .iter()
             .map(|&v| self.vertices.get(v).map(|d| d.point))
@@ -766,6 +767,9 @@ impl<T: Real> Body<T> {
     /// decided Zero there first (`boolean::ops::record_classes`).
     pub(crate) fn share_point(&mut self, vertices: &[VertexKey], onto: PointKey) -> Option<()> {
         self.points.get(onto)?;
+        if let Some(p) = self.points.get(onto).copied() {
+            crate::null_probe::rebind_any("share_point", self, vertices, p);
+        }
         let old: Vec<PointKey> = vertices
             .iter()
             .map(|&v| self.vertices.get(v).map(|d| d.point))

@@ -48,3 +48,52 @@ fn null_joint_probe_endpoint_pin_is_a_band_read() {
         }
     }
 }
+
+fn certify_at(spec: Option<EdgeCurveSpec<f64>>, a: Point3<f64>) -> String {
+    let Some(spec) = spec else { return "NO SPEC (arc_of_circle refused)".into() };
+    match EdgeCurve::certify(
+        spec,
+        a,
+        a,
+        |_| Err(geom_brep::SurfaceMiss::Stale),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
+        band(),
+        geom_brep::NurbsLane::certified(),
+    ) {
+        Ok(c) => format!("CERTIFIES (max_residual {:e})", c.certificate().max_residual),
+        Err(e) => format!("REFUSED {e:?}").chars().take(200).collect(),
+    }
+}
+
+/// Q4(a): a whole-turn arc whose start is its end, near the session
+/// box's +x face, through `arc_of_circle`, beside the placeholder there.
+#[test]
+fn null_joint_probe_whole_turn_arc_by_the_box_face() {
+    let tau = core::f64::consts::TAU;
+    for (cx, r) in [(999.0, 0.5), (999.0, 0.9), (999.0, 1.0), (998.5, 1.0), (0.0, 1.0)] {
+        for t0 in [0.0, 1.0] {
+            let carrier = geom::Curve3::circle(
+                Point3::new(cx, 0.0, 0.0),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(r),
+                Vec3::unit_x(),
+            );
+            let start = carrier.eval(t0);
+            let spec = EdgeCurveSpec::arc_of_circle(carrier, t0, t0 + tau);
+            let end = spec.as_ref().map(|s| s.carrier.eval(s.param_end));
+            println!(
+                "PROBE4A arc centre x={cx} r={r} t0={t0}: start={start:?} end==start bitwise:{:?} -> {}",
+                end.map(|e| (e.x.to_bits(), e.y.to_bits(), e.z.to_bits()) == (start.x.to_bits(), start.y.to_bits(), start.z.to_bits())),
+                certify_at(spec, start)
+            );
+        }
+    }
+    for px in [997.0, 998.5, 999.5, 1000.0] {
+        let p = Point3::new(px, 0.0, 0.0);
+        println!(
+            "PROBE4A placeholder at x={px} (circle reaches x={}): {}",
+            px + 2.0,
+            certify_at(Some(EdgeCurveSpec::self_loop_circle_at(p)), p)
+        );
+    }
+}

@@ -86,9 +86,21 @@ pub(crate) fn fuse<T: Decide + crate::props::AtRestPolicy, E: From<EulerOpError>
     tol: Tol,
 ) -> Result<Fused, E> {
     let carrier = EdgeCurveSpec::self_loop_circle_at(p);
+    {
+        let (h1, h2) = match joint {
+            Joint::Loops { target, ring } => (target, ring),
+            Joint::Chord { he1, he2 } => (he1, he2),
+        };
+        let st = |h: HalfEdgeKey| body.get_half_edge(h).map(|d| d.start);
+        if let (Some(a), Some(b)) = (st(h1), st(h2)) {
+            crate::null_probe::fuse_pre(body, (a, b), keep, p, tol);
+        }
+    }
     let (plus, minus, divided) = match joint {
         Joint::Loops { target, ring } => {
-            let made = body.mekr(MekrSite::Cycles { target, ring }, carrier, tol)?;
+            let made = body.mekr(MekrSite::Cycles { target, ring }, carrier, tol);
+            crate::null_probe::fuse_post("mint", made.as_ref().map(|_| ()).map_err(|e| format!("{e:?}")));
+            let made = made?;
             crate::null_probe::mint_he("fuse.rs:loops-mekr", body, made.he_plus, p, tol);
             (made.he_plus, made.he_minus, None)
         }
@@ -98,7 +110,9 @@ pub(crate) fn fuse<T: Decide + crate::props::AtRestPolicy, E: From<EulerOpError>
                 carrier,
                 FaceSurface::Inherit,
                 tol,
-            )?;
+            );
+            crate::null_probe::fuse_post("mint", made.as_ref().map(|_| ()).map_err(|e| format!("{e:?}")));
+            let made = made?;
             crate::null_probe::mint_he("fuse.rs:chord-mef", body, made.he_plus, p, tol);
             (made.he_plus, made.he_minus, Some(made.face))
         }
@@ -112,7 +126,9 @@ pub(crate) fn fuse<T: Decide + crate::props::AtRestPolicy, E: From<EulerOpError>
     let dead = body
         .half_edge_end(he)
         .ok_or_else(|| desync(Unresolved::Walk(EntityId::HalfEdge(he))))?;
-    body.kev_describing(he, &[], tol)?;
+    let killed = body.kev_describing(he, &[], tol);
+    crate::null_probe::fuse_post("kev", killed.as_ref().map(|_| ()).map_err(|e| format!("{e:?}")));
+    killed?;
     Ok(Fused {
         dead,
         kept: keep,

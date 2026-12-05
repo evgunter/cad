@@ -104,3 +104,144 @@ pub fn chord_mint<T: SpanLocate>(site: &str, body: &Body<T>, he: HalfEdgeKey, to
     let Some(p) = body.get_vertex(h.start).and_then(|v| body.get_point(v.point)).copied() else { return };
     mint(site, body, h.edge, p, tol);
 }
+
+fn short(s: String) -> String {
+    s.chars().take(220).collect::<String>().replace('\t', " ")
+}
+
+/// Q1/Q2: before `fuse` mints its placeholder between `pa` (the joint's
+/// first vertex) and `pb`, with `keep` surviving: the two keys, the
+/// kernel's vertex-vertex verdict on the stored points (`boolean::ops`
+/// `vertices_meet`'s door), the placeholder's two endpoint residuals,
+/// and the dead vertex's fan re-certified at the kept point BEFORE the
+/// mint (the move-first order).
+pub fn fuse_pre<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    (pa, pb): (crate::VertexKey, crate::VertexKey),
+    keep: crate::VertexKey,
+    p: Point3<T>,
+    tol: Tol,
+) {
+    if !enabled() {
+        return;
+    }
+    let eps = tol.eps();
+    let vtx = |v: crate::VertexKey| body.get_vertex(v).map(|d| (d.point, d.emanating));
+    let (Some((ka, _)), Some((kb, _))) = (vtx(pa), vtx(pb)) else {
+        emit("FUSEPRE\tstale");
+        return;
+    };
+    let pt = |k| body.get_point(k).copied();
+    let (Some(a), Some(b)) = (pt(ka), pt(kb)) else {
+        emit("FUSEPRE\tstale-point");
+        return;
+    };
+    let keys = if ka == kb { "one-key" } else { "two-keys" };
+    let band = geom_core::Band::linear(tol).ok();
+    let verdict = match band {
+        Some(band) => match geom_core::k_stats::detached(|| geom_core::k_stats::decide_magnitude_reported(
+            "probe_null_joint_vertices_meet",
+            geom_core::Margin::norm3(a - b),
+            band,
+        )).0 {
+            Ok((m, d)) => format!("{m:?} margin={d:e}"),
+            Err(e) => short(format!("Escalated {e:?}")),
+        },
+        None => "no-band".into(),
+    };
+    let spec = geom_brep::EdgeCurveSpec::self_loop_circle_at(p);
+    let c0 = spec.carrier.eval(spec.param_start);
+    let c1 = spec.carrier.eval(spec.param_end);
+    let ends = format!(
+        "|c0-a|/eps={:?} |c1-b|/eps={:?}",
+        dist(&c0, &a).map(|d| d / eps),
+        dist(&c1, &b).map(|d| d / eps)
+    );
+    let dead = if keep == pa { pb } else { pa };
+    let move_first = match (vtx(dead), body.get_vertex(keep).and_then(|d| body.get_point(d.point)).copied()) {
+        (Some((_, Some(he))), Some(kp)) => match body.vertex_orbit(he) {
+            Some(run) => match geom_core::k_stats::detached(|| body.certify_rebased_run(&run, kp, tol)).0 {
+                Ok(()) => format!("Ok fan={}", run.len()),
+                Err(e) => short(format!("Err {e:?}")),
+            },
+            None => "no-orbit".into(),
+        },
+        (Some((_, None)), _) => "no-fan".into(),
+        _ => "stale".into(),
+    };
+    emit(&format!(
+        "FUSEPRE\t{keys}\tbitwise={:?}\tdist/eps={:?}\tverdict={verdict}\t{ends}\tmovefirst={move_first}",
+        bits3(&a, &b),
+        dist(&a, &b).map(|d| d / eps),
+    ));
+}
+
+/// Q1/Q2: what `fuse`'s mint and kill answered.
+pub fn fuse_post(stage: &str, outcome: Result<(), String>) {
+    if !enabled() {
+        return;
+    }
+    match outcome {
+        Ok(()) => emit(&format!("FUSEPOST\t{stage}\tOk")),
+        Err(e) => emit(&format!("FUSEPOST\t{stage}\tErr {}", short(e))),
+    }
+}
+
+/// Q3/Q4c: a rebind (`share_point`) or move (`move_vertices`) of
+/// `vertices` onto `onto`'s point: per vertex whose stored point
+/// differs from it, the distance, and every edge ending there with its
+/// carrier's endpoint residual at the new point; any null edge touched.
+pub fn rebind<T: SpanLocate>(door: &str, body: &Body<T>, vertices: &[crate::VertexKey], onto: Point3<T>) {
+    if !enabled() {
+        return;
+    }
+    let eps = Tol::witness().eps();
+    let mut differ = 0usize;
+    let mut maxd = 0.0f64;
+    let mut worst_end = 0.0f64;
+    let mut nulls = 0usize;
+    let mut edges = 0usize;
+    for &v in vertices {
+        let Some(d) = body.get_vertex(v) else { continue };
+        let Some(old) = body.get_point(d.point).copied() else { continue };
+        let moved = bits3(&old, &onto) != Some(true);
+        if moved {
+            differ += 1;
+            maxd = maxd.max(dist(&old, &onto).unwrap_or(f64::NAN) / eps);
+        }
+        let Some(he) = d.emanating else { continue };
+        let Some(orbit) = body.vertex_orbit(he) else { continue };
+        for h in orbit {
+            let Some(hd) = body.get_half_edge(h) else { continue };
+            let Some(e) = body.get_edge(hd.edge) else { continue };
+            match body.get_curve_geom(e.curve) {
+                Some(crate::null::CurveGeom::NullScaffold(_)) => nulls += 1,
+                Some(crate::null::CurveGeom::Certified(c)) if moved => {
+                    edges += 1;
+                    let (t0, t1) = c.params();
+                    let t = if e.he_plus == h { t0 } else { t1 };
+                    let at = c.stored_carrier().eval(t);
+                    worst_end = worst_end.max(dist(&at, &onto).unwrap_or(f64::NAN) / eps);
+                }
+                _ => {}
+            }
+        }
+    }
+    emit(&format!(
+        "REBIND\t{door}\tvertices={}\tdiffer={differ}\tmax_dist/eps={maxd:e}\tedges_at_moved={edges}\tworst_end_residual/eps={worst_end:e}\tnull_edges_touched={nulls}",
+        vertices.len()
+    ));
+}
+
+/// [`rebind`] from a `T: Real` door: measured at `f64` only.
+pub fn rebind_any<T: Real>(door: &str, body: &Body<T>, vertices: &[crate::VertexKey], onto: Point3<T>) {
+    if !enabled() {
+        return;
+    }
+    let any: &dyn std::any::Any = body;
+    let onto_any: &dyn std::any::Any = &onto;
+    match (any.downcast_ref::<Body<f64>>(), onto_any.downcast_ref::<Point3<f64>>()) {
+        (Some(b), Some(p)) => rebind(door, b, vertices, *p),
+        _ => emit(&format!("REBIND\t{door}\tnot-f64")),
+    }
+}
