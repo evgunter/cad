@@ -8026,7 +8026,9 @@ fn walls_run(s: &Surface<Interval>, e: &Rim, o: &Rim) -> bool {
         && wall_image(s, o).is_some()
         && o.arc
             .as_ref()
-            .is_some_and(|(_, span)| span_width(*span) < TURN)
+            .is_some_and(|(_, span)| {
+                std::env::var_os("MUT_TURN").is_some() || span_width(*span) < TURN
+            })
 }
 
 /// **Both arcs of a wedge advance along `u` on their pieces at the
@@ -8039,6 +8041,9 @@ fn walls_run(s: &Surface<Interval>, e: &Rim, o: &Rim) -> bool {
 /// near its oval's azimuth extremes (`u = u0 + κ·atan2(f(t), d)` turns at
 /// `t = 0, π`), is read by no run over `u` either.
 fn wedge_advances(piece: &Piece<'_>, c: Corner, band: Band) -> bool {
+    if std::env::var_os("MUT_WA").is_some() {
+        return true;
+    }
     let lever = speeds(rect_jet(piece.surface, piece.u, piece.v))[Axis::U.index()];
     [c.read, c.other].into_iter().all(|i| {
         let Some(r) = piece.boundary.edges.get(i) else {
@@ -8570,7 +8575,7 @@ fn reading_in(
                     (Some(we), Some(ww)) => wedge((e, &we), (o, &ww), c.vertex),
                     _ => false,
                 };
-                if one_side
+                if (one_side || std::env::var_os("MUT_WEDGE_ANY").is_some())
                     && reads_curve(s, e, band)
                     && reads_curve(s, o, band)
                     && walls_run(s, e, o)
@@ -9474,6 +9479,8 @@ fn curve_onward(
     for (i, member) in run.iter().enumerate() {
         match advance(&p, p.params(member), speed[column.index()], band) {
             Some(s) if s == wanted => {}
+            _ if i == 0 && std::env::var_os("MUT_FIRST").is_some() => {}
+            _ if i > 0 && std::env::var_os("MUT_LATER").is_some() => {}
             Some(_) if i == 0 => return Err(Unpresented::Structural(Stuck::at(th.corner.vertex))),
             _ => return Err(Unpresented::Local),
         }
@@ -11295,7 +11302,9 @@ fn graph_read(
                 // from `R`, each on the copy nearest the cell, as the
                 // curve's own are.
                 let others: Vec<Interval> = on.others.iter().map(|&g| nearest(g)).collect();
-                if !beside.is_empty() || !apart(other.of((x, y)), &others, periodic(surface, other))
+                if !beside.is_empty()
+                    || (std::env::var_os("MUT_APART2").is_none()
+                        && !apart(other.of((x, y)), &others, periodic(surface, other)))
                 {
                     return None;
                 }
@@ -32656,6 +32665,173 @@ mod presentation_rows {
             "{:?}",
             curve_run(&got)
         );
+    }
+
+    /// REVIEW B probe (claim 1): the other arc leaves the vertex up `u`,
+    /// the right way for the run, and turns at `π` a tenth of a radian
+    /// on, inside the columns (`hi` 3e-4) or just past their far end
+    /// (`hi` 3e-5). Printed, and the turn-inside case must not be read as
+    /// a run.
+    #[test]
+    fn review_b_wedge_other_turning_past_its_vertex_piece() {
+        let s = ring(2.0);
+        let local = at_the_corner();
+        let pi = core::f64::consts::PI;
+        let tv = pi - 0.1;
+        for hi in [3e-4, 3e-5] {
+            for sense in [true, false] {
+                let (other, far) = spiric_rim(
+                    2,
+                    [3, 1],
+                    spiric_through(0.1, tv, true),
+                    (-tv - 0.7, -tv),
+                    true,
+                );
+                let mut b = walled(
+                    vec![wall_rim(1, [1, 2], (tv, pi - 0.03), true), other],
+                    &[
+                        (1, on_ring(g(tv), tv)),
+                        (2, on_ring(g(pi - 0.03), pi - 0.03)),
+                        (3, far),
+                    ],
+                    sense,
+                );
+                b.extent = Some([(g(tv) - 0.6, g(tv) + 0.6), (tv - 0.5, pi + 1.0)]);
+                let cell = ((g(tv) - 2e-4, g(tv) + hi), (tv - 0.01, tv + 0.01));
+                let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell);
+                eprintln!(
+                    "REVIEWB p1 hi={hi:e} sense={sense}: run={:?} err={:?}",
+                    curve_run(&got),
+                    got.as_ref().err()
+                );
+                if hi > 1e-4 {
+                    assert!(
+                        curve_run(&got).is_none_or(|(r, _)| r.is_none()),
+                        "a run read over a turning arc"
+                    );
+                }
+            }
+        }
+    }
+
+    /// REVIEW B probe (claim 6's near-miss): a wedge at `t = π − 0.005`
+    /// whose two arcs both turn at `π` and truly cross again at
+    /// `v = π + 0.005`, inside the cell. Must not be presented.
+    #[test]
+    fn review_b_wedge_whose_arcs_cross_again_in_the_cell() {
+        let s = ring(2.0);
+        let local = at_the_corner();
+        let pi = core::f64::consts::PI;
+        let tv = pi - 0.005;
+        for sense in [true, false] {
+            let (other, far) = spiric_rim(
+                2,
+                [3, 1],
+                spiric_through(0.1, tv, true),
+                (-tv - 0.02, -tv),
+                true,
+            );
+            let mut b = walled(
+                vec![wall_rim(1, [1, 2], (tv, pi + 0.02), true), other],
+                &[
+                    (1, on_ring(g(tv), tv)),
+                    (2, on_ring(g(pi + 0.02), pi + 0.02)),
+                    (3, far),
+                ],
+                sense,
+            );
+            b.extent = Some([(g(tv) - 0.6, g(tv) + 0.6), (tv - 0.5, pi + 1.0)]);
+            for cell in [
+                ((g(tv) - 3e-6, g(tv) + 3e-6), (tv - 0.001, tv + 0.012)),
+                ((g(tv) - 3e-5, g(tv) + 3e-5), (tv - 0.001, tv + 0.012)),
+            ] {
+                let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell);
+                eprintln!(
+                    "REVIEWB p2 sense={sense} cell={cell:?}: run={:?} err={:?}",
+                    curve_run(&got),
+                    got.as_ref().err()
+                );
+                assert!(got.is_err(), "a crossing wedge presented: {:?}", curve_run(&got));
+            }
+        }
+    }
+
+    /// REVIEW B probe (claim 1 / `wedge_advances`): the turning row's
+    /// fixture on both loop senses. Printed.
+    #[test]
+    fn review_b_wedge_turning_at_its_vertex_both_senses() {
+        let s = ring(2.0);
+        let local = at_the_corner();
+        for sense in [true, false] {
+            let (other, far) =
+                spiric_rim(2, [3, 1], spiric_through(0.2, 0.0, true), (-0.6, 0.0), true);
+            let mut b = walled(
+                vec![wall_rim(1, [1, 2], (0.0, 1.0), true), other],
+                &[
+                    (1, on_ring(g(0.0), 0.0)),
+                    (2, on_ring(g(1.0), 1.0)),
+                    (3, far),
+                ],
+                sense,
+            );
+            b.extent = Some([(g(0.0) - 0.6, g(0.0) + 0.6), (-0.5, 1.5)]);
+            for cell in [
+                ((g(0.0) - 0.01, g(0.0) + 0.01), (-0.01, 0.01)),
+                ((g(0.0) - 0.01, g(0.0) + 0.01), (0.0, 0.01)),
+            ] {
+                let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell);
+                eprintln!(
+                    "REVIEWB p3 sense={sense} cell={cell:?}: run={:?} err={:?}",
+                    curve_run(&got),
+                    got.as_ref().err()
+                );
+            }
+        }
+    }
+
+    /// REVIEW B probe (claim 2, the copy argument on a torus): the
+    /// reflex side of p1's wedge, the other arc passing the columns' far
+    /// end, turning at `π` and coming back down across the columns at
+    /// `v` about `tv + 0.15 .. 0.27`, in a cell tall enough that `R`
+    /// holds that return. Must not be presented as the run.
+    #[test]
+    fn review_b_wedge_other_comes_back_into_r() {
+        let s = ring(2.0);
+        let local = at_the_corner();
+        let pi = core::f64::consts::PI;
+        let tv = pi - 0.1;
+        for top in [0.05, 0.3] {
+            let (other, far) = spiric_rim(
+                2,
+                [3, 1],
+                spiric_through(0.1, tv, true),
+                (-tv - 0.7, -tv),
+                true,
+            );
+            let mut b = walled(
+                vec![wall_rim(1, [1, 2], (tv, pi - 0.03), true), other],
+                &[
+                    (1, on_ring(g(tv), tv)),
+                    (2, on_ring(g(pi - 0.03), pi - 0.03)),
+                    (3, far),
+                ],
+                true,
+            );
+            b.extent = Some([(g(tv) - 0.6, g(tv) + 0.6), (tv - 0.5, pi + 1.0)]);
+            let cell = ((g(tv) - 2e-4, g(tv) + 3e-5), (tv - 0.01, tv + top));
+            let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell);
+            eprintln!(
+                "REVIEWB p4 top={top}: run={:?} err={:?}",
+                curve_run(&got),
+                got.as_ref().err()
+            );
+            if top > 0.2 {
+                assert!(
+                    curve_run(&got).is_none_or(|(r, _)| r.is_none()),
+                    "the run read with the other arc back in R"
+                );
+            }
+        }
     }
 
     /// **A line corner on a torus whose cell stops at the line on its
