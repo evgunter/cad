@@ -1181,12 +1181,13 @@ pub struct HeldLine<T> {
 }
 
 impl<T: Real> Pcurve<T> {
-    /// **The chart line the image lies on** ([`HeldLine`]): what an
+    /// **The chart line an iso image stores** ([`HeldLine`]): what an
     /// [`Pcurve::IsoLine`] or an [`Pcurve::IsoArc`] stores as its
-    /// [`ChartLine`], with the rate it moves along it. The one reading
-    /// of a held line; a reader that admits fewer images filters this
-    /// one. `None` for every image that is not an iso image: no other
-    /// variant states a line.
+    /// [`ChartLine`], with the rate it moves along it. `None` for every
+    /// image that is not an iso image. A harmonic image may lie on a
+    /// coordinate line too: [`Pcurve::coordinate_line`] is the reading
+    /// of every image that does, and this one filters it to the iso
+    /// variants (a spline chart's rows).
     pub fn held_line(&self) -> Option<HeldLine<T>> {
         let (line, rate) = match *self {
             Pcurve::IsoLine { line, rate, .. } => (line, rate),
@@ -1675,6 +1676,46 @@ impl<T: Real> Pcurve<T> {
 }
 
 impl<T: SpanLocate> Pcurve<T> {
+    /// **The coordinate line the image lies on, and its rate along it**:
+    /// the one definition of an image that holds one chart coordinate.
+    /// An iso image's stored line ([`Pcurve::held_line`]), or a
+    /// [`Pcurve::Harmonic`] one of whose channels is constant by
+    /// structure (an angle of no windings, or a free channel whose
+    /// `cos`, `sin` and linear coefficients are exact zeros) while the
+    /// other moves linearly (an angle, whose rate is its windings', or a
+    /// free channel with no `cos` or `sin` term, whose rate is its
+    /// linear coefficient): the C5 table's rims, rulings and meridians.
+    /// `u` is read first, so an image holding both is a column. `None`
+    /// for every other image.
+    pub fn coordinate_line(&self) -> Option<HeldLine<T>> {
+        if let Some(held) = self.held_line() {
+            return Some(held);
+        }
+        let Pcurve::Harmonic { u, v } = *self else {
+            return None;
+        };
+        let zero = |x: T| x.structure_bracket() == Some((0.0, 0.0));
+        let constant = |ch: Channel<T>| match ch {
+            Channel::Angle { phase, winding: 0 } => Some(phase),
+            Channel::Free { c, a, b, l } if zero(a) && zero(b) && zero(l) => Some(c),
+            _ => None,
+        };
+        let rate = |ch: Channel<T>| match ch {
+            Channel::Angle { winding, .. } => Some(angle_rate(winding)),
+            Channel::Free { a, b, l, .. } if zero(a) && zero(b) => Some(l),
+            Channel::Free { .. } => None,
+        };
+        let (line, moving) = match (constant(u), constant(v)) {
+            (Some(at), _) => (ChartLine::column(at), v),
+            (None, Some(at)) => (ChartLine::row(at), u),
+            (None, None) => return None,
+        };
+        Some(HeldLine {
+            line,
+            rate: rate(moving)?,
+        })
+    }
+
     /// **This image read on a parameter `k` times its carrier's**:
     /// `q(s) = p(s/k)`, for a line carrier whose image direction a map
     /// squared and whose parameter it stretched by `k`

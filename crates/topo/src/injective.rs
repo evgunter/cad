@@ -98,7 +98,10 @@
 //!   stops that short of the cell's side reads as reaching it, here one
 //!   that runs that far into the cell reads as stopping short. What it
 //!   drops is the face beside that stub, within [`few_ulps`] of the
-//!   cell's side the edge enters by;
+//!   cell's side the edge enters by. An end at a corner, where the edge's
+//!   line meets a line on the other axis, is read as the corner, the
+//!   other line's own value (`crate::pcurves::Lift::joint_point`), so
+//!   there the reach is the touch;
 //! - **the joint** ([`joints`], read by [`vacuous`], [`run_on`] and
 //!   [`present_chart`]'s merge and zero side): two edges of one family
 //!   of coordinate lines, the face on the same side of each, the one
