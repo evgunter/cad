@@ -321,6 +321,10 @@ impl<T: Real> Channel<T> {
 /// this site; a chart whose angle had another period would have to pass
 /// its own.
 pub fn angle_rate<T: Real>(winding: i32) -> T {
+    static EXACT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *EXACT.get_or_init(|| std::env::var_os("CLIPEND_RATE_EXACT").is_some()) {
+        return T::count(winding);
+    }
     let tau = Period::angle();
     tau.rate(winding, tau)
 }

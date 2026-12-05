@@ -4109,7 +4109,7 @@ fn present_chart_in<'a>(
             return match read {
                 Err(Unpresented::Local) => {
                     beside_line(piece, &walls, sheet, near_edges, near_vertices, band, posed)
-                        .ok_or(Unpresented::Local)
+                        .ok_or_else(|| { if std::env::var_os("CLIPEND_LOCAL").is_some() { eprintln!("CLIPEND local line={} cell={:?}", line!(), (piece.u, piece.v)); } Unpresented::Local })
                 }
                 read => read,
             };
@@ -4134,7 +4134,7 @@ fn present_chart_in<'a>(
     let mut beside: Vec<(Side, Interval, usize, bool)> = Vec::new();
     for &ei in &piece.local.edges {
         let Some(e) = b.edges.get(ei) else {
-            return Err(Unpresented::Local);
+            return { if std::env::var_os("CLIPEND_LOCAL").is_some() { eprintln!("CLIPEND local line={} cell={:?}", line!(), (piece.u, piece.v)); } Err(Unpresented::Local) };
         };
         if e.arc.is_none() {
             if piece.whole {
@@ -4172,7 +4172,7 @@ fn present_chart_in<'a>(
                     }
                     // Every read below, and the merge's folds, see only a
                     // certified line.
-                    Err(Unplaced::Uncertified) => return Err(Unpresented::Local),
+                    Err(Unplaced::Uncertified) => return { if std::env::var_os("CLIPEND_LOCAL").is_some() { eprintln!("CLIPEND local line={} cell={:?}", line!(), (piece.u, piece.v)); } Err(Unpresented::Local) },
                 };
             let side = Side::of(iso.held, sigma > 0.0);
             // A cell past the line on its face side by no more than
@@ -4200,9 +4200,16 @@ fn present_chart_in<'a>(
         let along = held.other();
         let same = same_side(side, beside.iter().map(|&(s, _, e, _)| (s, e)));
         let Some(ranges) = line_ranges(b, lines, &same, held, Some(ei)) else {
-            return Err(Unpresented::Local);
+            return { if std::env::var_os("CLIPEND_LOCAL").is_some() { eprintln!("CLIPEND local line={} cell={:?}", line!(), (piece.u, piece.v)); } Err(Unpresented::Local) };
         };
-        if !meets(along.of((x, y)), &ranges, lines.periodic[along.index()]) {
+        let reach = meets(along.of((x, y)), &ranges, lines.periodic[along.index()]);
+        if std::env::var_os("CLIPEND_PROBE").is_some() {
+            eprintln!(
+                "CLIPEND meets cell={cell:?} side={side:?} line={line:?} edge={ei} span={:?} ranges={ranges:?} -> {reach}",
+                along.of((x, y))
+            );
+        }
+        if !reach {
             continue;
         }
         inside = true;
@@ -4214,7 +4221,7 @@ fn present_chart_in<'a>(
         return if vacuous(b, piece.surface, cell, &outside, posed) {
             Ok(Presentation::Vacuous)
         } else {
-            Err(Unpresented::Local)
+            { if std::env::var_os("CLIPEND_LOCAL").is_some() { eprintln!("CLIPEND local line={} cell={:?}", line!(), (piece.u, piece.v)); } Err(Unpresented::Local) }
         };
     }
     // Lines on one side are one line where they hold one common value,
@@ -4237,7 +4244,7 @@ fn present_chart_in<'a>(
             let joints = joints(b, lines, &edges, side.axis());
             let run = run_through(&joints, first.edges[0]);
             if !edges.iter().all(|e| run.contains(e)) {
-                return Err(Unpresented::Local);
+                return { if std::env::var_os("CLIPEND_LOCAL").is_some() { eprintln!("CLIPEND local line={} cell={:?}", line!(), (piece.u, piece.v)); } Err(Unpresented::Local) };
             }
         }
         let hull = Interval::from_bounds(
@@ -4323,7 +4330,7 @@ fn present_chart_in<'a>(
                     m.collapsed = Some(v);
                     m.ends_here = ends_on_collapse(piece.surface, b, v, point, band);
                 }
-                Some(_) => return Err(Unpresented::Local),
+                Some(_) => return { if std::env::var_os("CLIPEND_LOCAL").is_some() { eprintln!("CLIPEND local line={} cell={:?}", line!(), (piece.u, piece.v)); } Err(Unpresented::Local) },
                 None => merged.push(Clip {
                     collapsed: Some(v),
                     ends_here: ends_on_collapse(piece.surface, b, v, point, band),
@@ -4342,13 +4349,20 @@ fn present_chart_in<'a>(
     // `a_filleted_drum_certifies_across_its_fillet` pins.
     let no_width = |(lo, hi): (f64, f64)| hi - lo <= few_ulps(lo).max(few_ulps(hi));
     if !piece.whole && (no_width(x) || no_width(y)) {
-        return Err(Unpresented::Local);
+        return { if std::env::var_os("CLIPEND_LOCAL").is_some() { eprintln!("CLIPEND local line={} cell={:?}", line!(), (piece.u, piece.v)); } Err(Unpresented::Local) };
     }
     // Every clip's side must be the edges' own, run on past its corners,
     // and every corner convex ([`sides_are_the_faces`]).
     if !piece.whole {
         let Some(open) = sides_are_the_faces(b, lines, &merged, (x, y), cell) else {
-            return Err(Unpresented::Local);
+            if std::env::var_os("CLIPEND_SIDES").is_some() {
+                let desc: Vec<_> = merged.iter().map(|c| {
+                    let axis = c.side.axis().other();
+                    (c.side, c.at, c.edges.clone(), run_on(b, lines, c, &merged), on_cell_side(c, cell), axis.of((x, y)))
+                }).collect();
+                eprintln!("CLIPEND sides posed={posed} surface={:?} cell={cell:?} rect={:?} merged={desc:?}", core::mem::discriminant(piece.surface), (x, y));
+            }
+            return { if std::env::var_os("CLIPEND_LOCAL").is_some() { eprintln!("CLIPEND local line={} cell={:?}", line!(), (piece.u, piece.v)); } Err(Unpresented::Local) };
         };
         for (c, open) in merged.iter_mut().zip(open) {
             c.open = open;

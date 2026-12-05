@@ -4371,6 +4371,20 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     out.unmet = hull.as_ref().map(|h| h.unmet);
                     out.corners = hull.map(|h| h.corners).unwrap_or_default();
                 }
+                let probe = std::env::var_os("CLIPEND_PROBE").is_some();
+                if probe {
+                    for (i, row) in rows.iter().enumerate() {
+                        let (t0, t1) = row.params();
+                        let (en, ex) = row.entry_exit_points();
+                        let (jp, xp) = (rows.joint_point(i), rows.exit_point(i));
+                        eprintln!("CLIPEND held i={i} closes={} deck={:?} held={:?}", rows.closes_in_chart(), (row.lift, &row.pcurve), row.held_line().map(|h| (h.line.axis, lift.of(h.line.value))));
+                        let q = |p: Point2<T>| (lift.of(p.x), lift.of(p.y));
+                        eprintln!(
+                            "CLIPEND row face={face:?} he={:?} plus={} t=({:?},{:?}) eval_entry={:?} eval_exit={:?} joint={:?} exit={:?} iso={:?}",
+                            row.half_edge, row.plus, lift.of(t0), lift.of(t1), q(en), q(ex), q(jp), q(xp), iso_of(&row.pcurve, lift)
+                        );
+                    }
+                }
                 for row in rows {
                     let (t0, t1) = row.params();
                     let end = |t: T| {
