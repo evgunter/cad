@@ -739,6 +739,10 @@ failure-output = "immediate-final"
 # bar for a test its diff edits (PR 7609's kernel job 145334377596; alone,
 # on a runner at the median):
 #    0.28 s  sweep::all a_ring_on_a_cone_face::the_overlap_is_its_grid_integral
+# A source walk whose literals name files a branch edits, so it reads as
+# edited on a diff that does not touch its file, past the 0.25 s bar for
+# such a test (PR 7634's kernel job, run 47491696706, step 11):
+#    0.257 s  topo face_normal::tests::no_caller_hands_the_pierce_door_a_reader
 # The cone certificate's adversarial triangles, at the bar for a test in a
 # file its diff edits (PR 8258's app job, run 47496026938: 0.250 s scaled,
 # 0.274 s alone); that diff respells `cert.rs`'s trig and does not slow it
@@ -747,6 +751,7 @@ failure-output = "immediate-final"
 #    0.27 s  mesh cert::tests::cert_cone_bounds_the_true_deviation_on_triangles_built_to_break_it
 default-filter = """
 not (
+  (binary_id(topo) & test(=face_normal::tests::no_caller_hands_the_pierce_door_a_reader)) |
   (binary_id(mesh) & test(=cert::tests::cert_cone_bounds_the_true_deviation_on_triangles_built_to_break_it)) |
   (binary_id(sweep::all) & (test(=review_3701_probes::a_joined_run_blends_as_one_edge_at_every_radius_it_does_unjoined) | test(=review_3701_probes::joined_bands_build_across_link_counts_and_by_corners) | test(=blend_junction_verdict::a_band_crossing_a_period_cut_carries_on_as_one_face) | test(=blend_junction_verdict::a_rim_on_one_support_pair_across_its_period_cuts_carves_whole) | test(=blend_recourse_followability::the_assembly_recourse_names_four_doors_that_all_carve) | test(=review_3701_probes::a_joint_anywhere_in_a_corners_reach_is_construction_state_and_builds_joined) | test(=band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face) | test(=band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval) | test(=band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face) | test(=band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face_at_interval))) |
   (binary_id(sweep) & test(=blend::reach::tests::the_sections_are_the_junctions_on_two_support_pairs)) |
@@ -928,7 +933,7 @@ not (
   (binary_id(sweep::all) & (test(=germ_sphere_torus_placements::a_ball_against_a_donut_carries_onto_the_torus_and_builds) | test(=germ_sphere_torus_placements::the_spline_edge_placement_under_every_op))) |
   (binary_id(sweep::all) & test(=cylinder_sphere_frame::a_rod_through_a_ball_pairs_both_loops_alike)) |
   (binary_id(sweep::all) & (test(=a_reflex_corner_on_a_cells_side::the_coaxial_seam_is_embedded_at_f64) | test(=a_reflex_corner_on_a_cells_side::the_coaxial_seam_refuses_at_interval) | test(=a_reflex_corner_on_a_cells_side::the_bar_on_the_meridian_plane_at_f64) | test(=a_reflex_corner_on_a_cells_side::the_bar_on_the_meridian_plane_at_interval) | test(=a_reflex_corner_on_a_cells_side::the_vertex_on_the_box_face_is_embedded_at_f64) | test(=a_reflex_corner_on_a_cells_side::the_vertex_on_the_box_face_at_interval) | test(=a_reflex_corner_on_a_cells_side::the_coaxial_seam_off_the_grid_refuses_at_its_reflex_vertex))) |
-  (binary_id(sweep::all) & (test(=a_torus_wall_corner_waits_on_the_planes_side::the_pierced_ring_waits_on_its_caps_plane) | test(=a_torus_wall_corner_waits_on_the_planes_side::the_lens_waits_on_its_caps_plane))) |
+  (binary_id(sweep::all) & (test(=a_torus_wall_corner_against_its_cutting_plane::the_pierced_ring_waits_on_its_caps_plane) | test(=a_torus_wall_corner_against_its_cutting_plane::the_lens_holds_in_every_pose))) |
   (binary_id(sweep::all) & test(=germ_sphere_no_crossings::a_ball_scraping_the_tube_builds_through_a_cut_in)) |
   (binary_id(sweep::all) & test(=cylinder_sphere_frame::a_brick_into_the_chorded_cap_combines_with_a_result_holding_it)) |
   (binary_id(sweep::all) & (test(=a_plane_through_a_pole_cuts_a_cap::a_plane_through_the_pole_cuts_each_hemisphere_at_its_cap) | test(=a_plane_through_a_pole_cuts_a_cap::a_cap_cut_again_through_its_pole_halves))) |
