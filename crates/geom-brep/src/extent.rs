@@ -3046,3 +3046,155 @@ mod geometry_door_rows {
         assert!((d - 2.0 * 3.0_f64.sqrt()).abs() < 1e-9, "{d}");
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod rv_probe {
+    //! REVIEW PROBE: the pieced locus against the cover-by-cover
+    //! reference on random carriers, spans and stations, both scalars.
+    use super::*;
+    use geom_core::{Bounds, Interval};
+
+    struct Lcg(u64);
+    impl Lcg {
+        fn next(&mut self) -> f64 {
+            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((self.0 >> 11) as f64) / ((1u64 << 53) as f64)
+        }
+        fn in_(&mut self, lo: f64, hi: f64) -> f64 {
+            lo + (hi - lo) * self.next()
+        }
+    }
+
+    fn band() -> geom_core::Band {
+        geom_core::Band::linear(geom_core::Tol::witness()).unwrap()
+    }
+
+    fn carrier(r: &mut Lcg, kind: usize) -> Option<(Curve3<f64>, (f64, f64))> {
+        let p = |r: &mut Lcg, s: f64| Point3::new(r.in_(-s, s), r.in_(-s, s), r.in_(-s, s));
+        let v = |r: &mut Lcg| Vec3::new(r.in_(-1.0, 1.0), r.in_(-1.0, 1.0), r.in_(-1.0, 1.0));
+        let scale = [1e-3, 1.0, 50.0][(r.next() * 3.0) as usize % 3];
+        let span = match (r.next() * 6.0) as usize {
+            0 => (0.0, core::f64::consts::TAU),
+            1 => (r.in_(4.0, 6.0), r.in_(6.5, 9.0)),
+            2 => (r.in_(-2.0, -0.1), r.in_(0.1, 2.0)),
+            3 => {
+                let t = r.in_(0.0, 6.0);
+                (t, t)
+            }
+            4 => (r.in_(1.0, 3.0), r.in_(0.0, 1.0)),
+            _ => (r.in_(0.0, 3.0), r.in_(3.0, 6.0)),
+        };
+        match kind {
+            0 => {
+                let (a, b) = (scale * r.in_(0.2, 3.0), scale * r.in_(0.2, 3.0));
+                let b = if r.next() < 0.25 { a } else { b };
+                let axis = v(r);
+                let u = axis.cross(v(r));
+                Curve3::ellipse(p(r, scale), axis, a, b, u, band()).ok().map(|c| (c, span))
+            }
+            1 => {
+                let (a, b) = (scale * r.in_(0.5, 3.0), scale * r.in_(0.2, 0.5));
+                Curve3::ellipse_anchored(
+                    p(r, 3.0 * scale),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                    (a, b),
+                    band(),
+                )
+                .ok()
+                .map(|c| (c, span))
+            }
+            2 => {
+                let major = r.in_(1.0, 3.0);
+                let minor = r.in_(0.1, 0.9);
+                // Near and at the tube's self-touch too.
+                let offset = if r.next() < 0.3 { major - minor } else { r.in_(0.05, 0.8) * minor };
+                Curve3::spiric(
+                    p(r, 1.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                    major,
+                    minor,
+                    offset,
+                    band(),
+                )
+                .ok()
+                .map(|c| (c, span))
+            }
+            _ => {
+                let knots = geom_core::KnotVector::clamped(
+                    vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.6, 1.0, 1.0, 1.0, 1.0],
+                    3,
+                )
+                .ok()?;
+                let control: Vec<_> = (0..6).map(|_| p(r, scale)).collect();
+                let weights: Vec<f64> = (0..6)
+                    .map(|_| if r.next() < 0.5 { 1.0 } else { r.in_(0.05, 20.0) })
+                    .collect();
+                let (a, b) = (r.in_(0.0, 0.5), r.in_(0.5, 1.0));
+                let span = if r.next() < 0.2 { (a, a) } else { (a, b) };
+                geom::NurbsCurve3::new(knots, control, weights)
+                    .ok()
+                    .map(|s| (Curve3::Nurbs(std::sync::Arc::new(s)), span))
+            }
+        }
+    }
+
+    #[test]
+    fn rv_probe_random_loci_read_as_their_covers_do() {
+        let mut r = Lcg(0x5eed_c057);
+        let (mut built, mut compared, mut boxed_compared) = ([0usize; 4], 0usize, 0usize);
+        let ends = |x: Interval| (x.lo().to_bits(), x.hi().to_bits(), x.is_certified());
+        for trial in 0..240 {
+            let kind = trial % 4;
+            let Some((c, span)) = carrier(&mut r, kind) else {
+                continue;
+            };
+            built[kind] += 1;
+            let far = [1e-6, 1.0, 100.0][trial / 4 % 3];
+            let stations: Vec<Point3<f64>> = (0..6)
+                .map(|_| Point3::new(r.in_(-far, far), r.in_(-far, far), r.in_(-far, far)))
+                .chain([c.eval(span.0), c.mid_point(span.0, span.1)])
+                .collect();
+            for at in &stations {
+                let one = BoundaryStations(vec![*at]);
+                let (run, reference) = (
+                    one.run_from_edge(&c, span).length(),
+                    one.run_from_edge_by_covers(&c, span).length(),
+                );
+                assert_eq!(
+                    run.to_bits(),
+                    reference.to_bits(),
+                    "f64 trial {trial} kind {kind} span {span:?} at {at:?}: {run} against {reference}"
+                );
+                compared += 1;
+            }
+            // Interval: one station, wide and narrow, on a third of the trials.
+            if trial % 3 == 0 {
+                let lifted = c.map_scalar(Interval::from_f64);
+                let ispan = (
+                    Interval::from_bounds(span.0, span.0),
+                    Interval::from_bounds(span.1, span.1),
+                );
+                for pad in [0.0, 1e-9, 0.3 * far] {
+                    let at = stations[trial % stations.len()];
+                    let b = |x: f64| Interval::from_bounds(x - pad, x + pad);
+                    let one = BoundaryStations(vec![Point3::new(b(at.x), b(at.y), b(at.z))]);
+                    let (run, reference) = (
+                        one.run_from_edge(&lifted, ispan).length(),
+                        one.run_from_edge_by_covers(&lifted, ispan).length(),
+                    );
+                    assert_eq!(
+                        ends(run),
+                        ends(reference),
+                        "Interval trial {trial} kind {kind} pad {pad}: {run:?} against {reference:?}"
+                    );
+                    boxed_compared += 1;
+                }
+            }
+        }
+        println!("[rv] built per kind {built:?}; f64 compared {compared}; Interval compared {boxed_compared}");
+        assert!(built.iter().all(|&n| n > 10), "{built:?}");
+    }
+}

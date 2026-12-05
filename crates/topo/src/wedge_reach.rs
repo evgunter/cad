@@ -528,3 +528,148 @@ pub(crate) fn spanned<T: Decide>(rim: &RimPieces<'_, T>, carrier: &Curve3<T>) ->
     }
     geom_brep::oval_clearance(carrier, line)
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod rv_probe {
+    //! REVIEW PROBE: the crossing count on `RimPieces` against the
+    //! function it replaced, on random rims and lines, both scalars.
+    use super::*;
+    use geom_core::{Interval, Real};
+
+    struct Lcg(u64);
+    impl Lcg {
+        fn next(&mut self) -> f64 {
+            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((self.0 >> 11) as f64) / ((1u64 << 53) as f64)
+        }
+        fn in_(&mut self, lo: f64, hi: f64) -> f64 {
+            lo + (hi - lo) * self.next()
+        }
+    }
+
+    fn rim(r: &mut Lcg) -> Vec<Used<f64>> {
+        use core::f64::consts::TAU;
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let n = 1 + (r.next() * 4.0) as usize;
+        (0..n)
+            .filter_map(|_| {
+                let p = Point3::new(r.in_(-2.0, 2.0), r.in_(-2.0, 2.0), r.in_(-2.0, 2.0));
+                let axis = if r.next() < 0.5 {
+                    Vec3::new(0.0, 0.0, 1.0)
+                } else {
+                    Vec3::new(r.in_(-1.0, 1.0), r.in_(-1.0, 1.0), r.in_(0.2, 1.0))
+                };
+                let u = axis.cross(Vec3::new(0.3, -0.8, 0.1));
+                let span = match (r.next() * 5.0) as usize {
+                    0 => (0.0, TAU),
+                    1 => (r.in_(4.0, 6.0), r.in_(6.5, 9.0)),
+                    2 => (r.in_(-2.0, -0.1), r.in_(0.1, 2.0)),
+                    3 => (r.in_(1.0, 3.0), r.in_(0.0, 1.0)),
+                    _ => (0.0, core::f64::consts::PI),
+                };
+                let uses = 1 + (r.next() * 2.2) as usize;
+                let curve = match (r.next() * 4.0) as usize {
+                    0 => Curve3::circle(p, axis, r.in_(0.3, 3.0), u),
+                    1 => Curve3::ellipse(p, axis, r.in_(0.3, 3.0), r.in_(0.3, 3.0), u, band).ok()?,
+                    2 => Curve3::circle(Point3::new(0.0, 0.0, r.in_(-1.0, 1.0)), Vec3::new(0.0, 0.0, 1.0), r.in_(0.3, 3.0), Vec3::new(1.0, 0.0, 0.0)),
+                    _ => {
+                        let (dir, _) = geom_core::UnitVec3::chord(Vec3::new(r.in_(-1.0, 1.0), r.in_(-1.0, 1.0), r.in_(-1.0, 1.0)));
+                        return Some((Curve3::line(p, dir), (0.0, r.in_(0.5, 4.0)), uses));
+                    }
+                };
+                Some((curve, span, uses))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn rv_probe_random_rims_count_as_the_old_function_did() {
+        let mut r = Lcg(0xc0de_5eed);
+        let (mut some_true, mut some_false, mut none, mut total) = (0, 0, 0, 0);
+        for trial in 0..400 {
+            let edges = rim(&mut r);
+            let (dir, _) = if trial % 3 == 0 {
+                geom_core::UnitVec3::chord(Vec3::new(0.0, 0.0, 1.0))
+            } else {
+                geom_core::UnitVec3::chord(Vec3::new(r.in_(-1.0, 1.0), r.in_(-1.0, 1.0), r.in_(0.1, 1.0)))
+            };
+            let origin = if trial % 3 == 0 {
+                Point3::new(0.0, 0.0, 0.0)
+            } else {
+                Point3::new(r.in_(-1.0, 1.0), r.in_(-1.0, 1.0), r.in_(-1.0, 1.0))
+            };
+            let line = geom::Line { origin, dir };
+            for off in [world_off::<f64>(), Vec3::new(1.0, 0.0, 0.0), Vec3::new(r.in_(-1.0, 1.0), r.in_(-1.0, 1.0), r.in_(-1.0, 1.0))] {
+                let new = RimPieces::of(&edges).crossings(&line, off);
+                let old = old_crossings(&edges, &line, off);
+                assert_eq!(new, old, "f64 trial {trial}: {edges:?} {line:?} {off:?}");
+                match new {
+                    Some(true) => some_true += 1,
+                    Some(false) => some_false += 1,
+                    None => none += 1,
+                }
+                total += 1;
+            }
+            if trial % 4 == 0 {
+                let lift = Interval::from_f64;
+                let edges: Vec<Used<Interval>> = edges
+                    .iter()
+                    .map(|(c, (a, b), u)| (c.map_scalar(lift), (lift(*a), lift(*b)), *u))
+                    .collect();
+                let line = geom::Line {
+                    origin: origin.map(lift),
+                    dir: geom_core::UnitVec3::chord(line.dir.get().map(lift)).0,
+                };
+                let off = world_off::<Interval>();
+                let rim = RimPieces::of(&edges);
+                // Asked twice of one rim: the pieces are cut once.
+                let new = rim.crossings(&line, off);
+                assert_eq!(new, old_crossings(&edges, &line, off), "Interval trial {trial}");
+                assert_eq!(rim.crossings(&line, off), new, "Interval trial {trial}, asked again");
+            }
+        }
+        println!("[rv] counts compared {total}: odd {some_true}, even {some_false}, no count {none}");
+        assert!(some_true > 5 && some_false > 5 && none > 5);
+    }
+
+    /// The crossing count as it stood at 330642ad20, unchanged.
+    fn old_crossings<T: Decide>(
+        edges: &[Used<T>],
+        line: &geom::Line<T>,
+        off: Vec3<T>,
+    ) -> Option<bool> {
+        let dir = line.dir.get();
+        let normal = dir.cross(off);
+        let toward = normal.cross(dir);
+        let height = |n: Vec3<T>, p: Point3<T>| n.dot(p - line.origin);
+        let floor = |n: Vec3<T>| n.dot(line.origin - Point3::origin());
+        let mut odd = false;
+        for e in edges {
+            let (carrier, span, uses) = e;
+            if uses % 2 == 0 {
+                continue;
+            }
+            for ((t0, t1), cover) in geom_brep::span_pieces(carrier, *span) {
+                let cover = cover?;
+                let side_of = |n: Vec3<T>| {
+                    let (lo, hi) = cover.range_along(n);
+                    match (enclosure_side(lo - floor(n)), enclosure_side(hi - floor(n))) {
+                        (Some(Sign::Positive), _) => Some(Sign::Positive),
+                        (_, Some(Sign::Negative)) => Some(Sign::Negative),
+                        _ => None,
+                    }
+                };
+                if side_of(normal).is_some() {
+                    continue;
+                }
+                if side_of(toward)? == Sign::Positive {
+                    let a = enclosure_side(height(normal, carrier.eval(t0)))?;
+                    let b = enclosure_side(height(normal, carrier.eval(t1)))?;
+                    odd ^= a != b;
+                }
+            }
+        }
+        Some(odd)
+    }
+}
