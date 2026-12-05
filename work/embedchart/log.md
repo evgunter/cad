@@ -741,3 +741,11 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
     - Its row is closed.
   - **Clip-end-k (8328)** is ready but conflicts with main after 8336; the implementer is merging main in.
   - **Dispatched the corner-extreme stop** on `embedchart/corner-extreme-stop`, dual review. Its row is the face-box row, now re-titled.
+- 2026-12-05 22:45 — **merged 8328 (clip-end K)**, dual review.
+  - **What it changes:** a coordinate line now has one definition (`Pcurve::coordinate_line`). An image's end at a corner is read as the other line's held value, by `corner_or_map`, only where the map's end lies within few_ulps of that value; otherwise the end keeps the map's reading.
+  - **Soundness:** this rests on the joint concession (review A measured the corner and the map ends disjoint in 3877 cases, so it is not "by structure").
+  - **Measured:**
+    - Rods ×2 and the node: refused → Embedded.
+    - Wedge ×1.1 at Interval: Embedded → pinned refusal. Main's cover there was an unargued over-read.
+  - **Filed** (P1): `a-cylinder-windows-strip-past-its-rim-is-covered-by-no-edge-once-its-rulings-end-at-their-corners`, which names the split between Use.image (corner ends) and Use.curve/extent (map ends).
+  - Its CI gate is red only on flush_union, a known main-red.

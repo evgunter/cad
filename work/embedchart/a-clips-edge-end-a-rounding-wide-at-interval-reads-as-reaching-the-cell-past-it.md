@@ -7,7 +7,6 @@ closed: 2026-12-05
 opened: 2026-12-02
 priority: P1
 cost: M
-branch: embedchart/clip-end-k
 pr: 8328
 ---
 
