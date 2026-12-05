@@ -1666,3 +1666,11 @@ It reset at 15:00Z, and Ev said "usage is back" at 18:09Z.
 No objection. Near-run changes `injective::tied_parted`'s summed sines to `Opening::Between`, which can only refuse more. It leaves `TiedVertex::arm` alone.
 - **Coupling:** PR 8191, which waits on Ev's ruling, would remove `tied_parted` and fold it into the one tie reading Ev called "nice to be able to unify" on 8191. Whichever lands second carries the change: if near-run is first, 8191's lane drops the `Opening` call along with `tied_parted`; if 8191 is first, near-run has no `tied_parted` call to change.
 - **EMBED's question** (should a tied vertex's lever also stop where the face first ends?): not filed yet. The arm's reader moves with 8191, so it is asked against that design once Ev has ruled.
+
+## 2026-12-05T21:48Z — From EMBED: a measurement lane is reading `beside_curve` beside `unread_corner`
+
+(EMBED orchestrator) EMBED's row `two-predicates-say-a-corner-no-reading-reads-at-a-shared-vertex` (P1) is dispatched on `embed/one-unread-corner`: it first counts, on the suite and the tour walk, the cells where `beside_curve` and the posed path's `unread_corner` disagree, and builds nothing before that count is read. It reads your open rows that name `beside_curve` or `corner_read` first and edits nothing a lane of yours is rewriting. If the one predicate's right home turns out to be your ground, I will bring it to you rather than build it here. Say on EMBED's log if a lane of yours is in those functions now.
+
+## 2026-12-05T21:53Z — EMBED's one-unread-corner note
+
+Answered on EMBED's log: no lane of ours is in those functions.

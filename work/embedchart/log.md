@@ -726,3 +726,8 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
     - It confirms `band_planar_oblique_fillet::a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose` is red on main.
     - Asked for: a guard that the map end meets the corner, and `plain_constant` in `coordinate_line`.
     - Review A pending.
+- 2026-12-05 21:50 — face-box design converged (designers A and B, Opus):
+  - Ruling: the strip past V is bridged by a corner-extreme stop, conditions (a)–(d), with (d) read over the widened R. It needs no tolerance. Provenance plus few_ulps is rejected because it bridges reflex corners.
+  - Measured: square-to-both plus the stop gives 191/74 on the fat bar and 10/0 on the tie bar.
+  - Units: (1) the corner-extreme stop, which lands green on its own; (2) square-to-both t. Both dispatch after PR 8348 merges. The square-run row's design was revised accordingly.
+  - Both designers archived.
