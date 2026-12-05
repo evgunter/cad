@@ -485,7 +485,6 @@ fn the_planar_lane_reads_neither_the_stored_plane_nor_the_sense() {
     let mut flipped = base.clone();
     let sense = flipped.get_face(fk).unwrap().sense;
     flipped.set_face_sense(fk, !sense).unwrap();
-    crate::common::at_rest_probe::report("patch_memo sense-flipped", &flipped, &[0.05]);
     assert!(
         misses_between(&base, &flipped).is_empty(),
         "a flipped sense hits on a planar face"
@@ -535,6 +534,7 @@ fn the_curved_lane_misses_when_its_chart_or_sense_changes_and_nothing_else_does(
     let mut flipped = base.clone();
     let sense = flipped.get_face(fk).unwrap().sense;
     flipped.set_face_sense(fk, !sense).unwrap();
+    crate::common::at_rest_probe::report("patch_memo sense-flipped", &flipped, &[0.05]);
     assert_eq!(
         misses_between(&base, &flipped),
         vec![at],

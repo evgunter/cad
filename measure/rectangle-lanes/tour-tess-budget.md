@@ -1,4 +1,4 @@
-# source: /home/user/rm-data/tour; bodies (distinct by base digest): 52; body rows 156; face rows 1278; fine-δ skips 0
+# source: /home/user/rm-data/re-tour-tess-budget; bodies (distinct by base digest and chart-lane outcome): 52; body rows 156; face rows 1278; fine-δ skips 0
 
 ## 1. triangles, chart lane over curved lane, per face (both lanes meshed the face)
 | chart | δ | faces | median | p90 | max | min | total/total | =1 | >1 | <1 |
@@ -41,6 +41,10 @@
 ## 3. refusals and folds
 ### chart lane refuses or panics where the curved lane meshed (faces kept on the curved lane to measure the rest)
 | δ | chart | variant | faces | example test | payload (first 220 chars) |
+|---|---|---|---|---|---|
+
+### the curved lane refuses the same face too (its body's refusal, then the chart lane's)
+| δ | chart | curved lane | chart lane | faces | example test |
 |---|---|---|---|---|---|
 
 ### bodies whose chart-lane run still refused after keeping every named face

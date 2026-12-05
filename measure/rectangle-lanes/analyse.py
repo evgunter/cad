@@ -17,10 +17,22 @@ for p in sorted(glob.glob(f"{d}/*.jsonl")):
             rows.append(json.loads(line))
 
 # Deduplicate by digest: keep the first call seen per digest.
+# A body is its curved-lane base mesh digest and its chart-lane outcome:
+# two bodies whose curved meshes agree byte for byte (a re-charted copy)
+# can still differ on the chart lane, which reads their stored rows.
+chart_outcome = {}
+for r in rows:
+    if r.get("kind") == "body" and r["delta"] == "base":
+        on = r.get("on") or {}
+        chart_outcome[(r["ctx"], r["call"])] = ("ok" if on.get("ok") else on.get("error", "")[:120], r.get("kept"))
+for r in rows:
+    if r.get("kind") == "face" and r["delta"] == "base" and r.get("chart_refusal"):
+        k = (r["ctx"], r["call"])
+        chart_outcome[k] = chart_outcome.get(k, ()) + (r["chart_refusal"]["variant"],)
 first_call = {}
 for r in rows:
     if r.get("kind") in ("body", "face"):
-        key = r["digest"] or f"nodigest:{r['ctx']}:{r['call']}"
+        key = (r["digest"] or f"nodigest:{r['ctx']}:{r['call']}", chart_outcome.get((r["ctx"], r["call"])))
         first_call.setdefault(key, (r["ctx"], r["call"]))
 keep = set(first_call.values())
 rows = [r for r in rows if r.get("kind") == "skip" or (r["ctx"], r["call"]) in keep]
@@ -45,7 +57,7 @@ def test_of(ctx):
     return parts[0].split("/")[-1] if parts else ctx
 
 
-print(f"# source: {d}; bodies (distinct by base digest): {len(set(first_call))}; "
+print(f"# source: {d}; bodies (distinct by base digest and chart-lane outcome): {len(set(first_call))}; "
       f"body rows {len(bodies)}; face rows {len(faces)}; fine-δ skips {len(skips)}")
 
 charts = sorted({f["surface"] for f in faces})
@@ -95,13 +107,24 @@ for f in fs[:12]:
 print("\n## 3. refusals and folds")
 print("### chart lane refuses or panics where the curved lane meshed (faces kept on the curved lane to measure the rest)")
 grp = collections.defaultdict(list)
+both_ref = collections.defaultdict(list)
+body_of = {(b["ctx"], b["call"], b["delta"]): b for b in bodies}
 for f in faces:
     if f["chart_refusal"]:
-        grp[(f["delta"], f["surface"], f["chart_refusal"]["variant"])].append(f)
+        if f["off"] and f["off"]["ok"]:
+            grp[(f["delta"], f["surface"], f["chart_refusal"]["variant"])].append(f)
+        else:
+            curved = body_of.get((f["ctx"], f["call"], f["delta"]), {}).get("off", {}).get("variant", "?")
+            both_ref[(f["delta"], f["surface"], curved, f["chart_refusal"]["variant"])].append(f)
 print("| δ | chart | variant | faces | example test | payload (first 220 chars) |")
 print("|---|---|---|---|---|---|")
 for k, v in sorted(grp.items()):
     print(f"| {k[0]} | {k[1]} | {k[2]} | {len(v)} | {test_of(v[0]['ctx'])} | `{v[0]['chart_refusal']['error'][:220]}` |")
+print("\n### the curved lane refuses the same face too (its body's refusal, then the chart lane's)")
+print("| δ | chart | curved lane | chart lane | faces | example test |")
+print("|---|---|---|---|---|---|")
+for k, v in sorted(both_ref.items()):
+    print(f"| {k[0]} | {k[1]} | {k[2]} | {k[3]} | {len(v)} | {test_of(v[0]['ctx'])} |")
 print("\n### bodies whose chart-lane run still refused after keeping every named face")
 for b in bodies:
     if b["off"]["ok"] and not b["on"]["ok"]:

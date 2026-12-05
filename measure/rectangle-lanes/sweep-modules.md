@@ -1,4 +1,4 @@
-# source: /home/user/rm-data/sweep; bodies (distinct by base digest): 1451; body rows 4353; face rows 10398; fine-δ skips 0
+# source: /home/user/rm-data/re-sweep-modules; bodies (distinct by base digest and chart-lane outcome): 1451; body rows 4353; face rows 10398; fine-δ skips 0
 
 ## 1. triangles, chart lane over curved lane, per face (both lanes meshed the face)
 | chart | δ | faces | median | p90 | max | min | total/total | =1 | >1 | <1 |
@@ -49,6 +49,10 @@
 | base | Spindle | panic | 6 | the_football_revolves::a_thin_lemon_drawn_as_two_arcs_meshes_closed_and_wound | `chord segment Some((0, 2)) is an edge of 0 face triangles, not two per chord carrying it. The census counts and cannot say why. Known causes: the faces meeting on that edge emitted the segment under different ids, or a f` |
 | coarse | Spindle | panic | 6 | the_football_revolves::a_thin_lemon_drawn_as_two_arcs_meshes_closed_and_wound | `chord segment Some((0, 2)) is an edge of 0 face triangles, not two per chord carrying it. The census counts and cannot say why. Known causes: the faces meeting on that edge emitted the segment under different ids, or a f` |
 | fine | Spindle | panic | 6 | the_football_revolves::a_thin_lemon_drawn_as_two_arcs_meshes_closed_and_wound | `chord segment Some((0, 2)) is an edge of 0 face triangles, not two per chord carrying it. The census counts and cannot say why. Known causes: the faces meeting on that edge emitted the segment under different ids, or a f` |
+
+### the curved lane refuses the same face too (its body's refusal, then the chart lane's)
+| δ | chart | curved lane | chart lane | faces | example test |
+|---|---|---|---|---|---|
 
 ### bodies whose chart-lane run still refused after keeping every named face
 

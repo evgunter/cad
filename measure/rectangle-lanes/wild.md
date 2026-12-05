@@ -1,4 +1,4 @@
-# source: /home/user/rm-data/wild; bodies (distinct by base digest): 4; body rows 12; face rows 51; fine-δ skips 0
+# source: /home/user/rm-data/re-wild; bodies (distinct by base digest and chart-lane outcome): 4; body rows 12; face rows 51; fine-δ skips 0
 
 ## 1. triangles, chart lane over curved lane, per face (both lanes meshed the face)
 | chart | δ | faces | median | p90 | max | min | total/total | =1 | >1 | <1 |
@@ -33,6 +33,10 @@
 ## 3. refusals and folds
 ### chart lane refuses or panics where the curved lane meshed (faces kept on the curved lane to measure the rest)
 | δ | chart | variant | faces | example test | payload (first 220 chars) |
+|---|---|---|---|---|---|
+
+### the curved lane refuses the same face too (its body's refusal, then the chart lane's)
+| δ | chart | curved lane | chart lane | faces | example test |
 |---|---|---|---|---|---|
 
 ### bodies whose chart-lane run still refused after keeping every named face

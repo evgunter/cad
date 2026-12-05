@@ -1,4 +1,4 @@
-# source: /home/user/rm-data/mesh; bodies (distinct by base digest): 7192; body rows 21594; face rows 26196; fine-δ skips 0
+# source: /home/user/rm-data/re-mesh-suite; bodies (distinct by base digest and chart-lane outcome): 7194; body rows 21600; face rows 26220; fine-δ skips 0
 
 ## 1. triangles, chart lane over curved lane, per face (both lanes meshed the face)
 | chart | δ | faces | median | p90 | max | min | total/total | =1 | >1 | <1 |
@@ -6,9 +6,9 @@
 | Cone | base | 1735 | 11.538 | 51.286 | 6151.000 | 1.000 | 29.026 | 96 | 1639 | 0 |
 | Cone | coarse | 1735 | 8.500 | 35.500 | 6151.000 | 1.000 | 20.633 | 123 | 1612 | 0 |
 | Cone | fine | 1735 | 15.853 | 70.000 | 6151.000 | 1.000 | 40.960 | 76 | 1659 | 0 |
-| Cylinder | base | 3466 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 3466 | 0 | 0 |
-| Cylinder | coarse | 3466 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 3466 | 0 | 0 |
-| Cylinder | fine | 3467 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 3467 | 0 | 0 |
+| Cylinder | base | 3472 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 3472 | 0 | 0 |
+| Cylinder | coarse | 3472 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 3472 | 0 | 0 |
+| Cylinder | fine | 3473 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 3473 | 0 | 0 |
 | Sphere | base | 1527 | 1.000 | 1.000 | 1.333 | 1.000 | 1.000 | 1442 | 85 | 0 |
 | Sphere | coarse | 1527 | 1.000 | 1.000 | 1.333 | 0.806 | 1.001 | 1404 | 122 | 1 |
 | Sphere | fine | 1527 | 1.000 | 1.000 | 1.333 | 1.000 | 1.000 | 1477 | 50 | 0 |
@@ -46,30 +46,50 @@
 ### chart lane refuses or panics where the curved lane meshed (faces kept on the curved lane to measure the rest)
 | δ | chart | variant | faces | example test | payload (first 220 chars) |
 |---|---|---|---|---|---|
-| base | Cone | DomainUnread | 2 | meridian_free_face::a_cone_apex_cap_and_a_one_rim_cylinder_face_refuse_by_kind | `DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }` |
 | base | Cone | SphereTrimShape | 2 | split_rulings::a_cone_band_shorter_than_the_developments_resolution_meshes | `SphereTrimShape { face: FaceKey(5v1), edge: EdgeKey(8v1), cause: DevelopedMerge }` |
-| base | Cylinder | DomainUnread | 9 | d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest | `DomainUnread { face: FaceKey(1v1), cause: Gap(LiftGap { half_edge: HalfEdgeKey(9v1) }) }` |
-| base | Sphere | CertificateExceeded | 2 | curved::tests::an_over_delta_grid_is_corrected_and_refuses_typed_without_the_correction | `CertificateExceeded { face: FaceKey(3v1), bound: 0.03229827928305862, requested: 0.01 }` |
-| base | Sphere | DomainUnread | 12 | loops_the_meridian_guard_admits::a_strutted_cap_outside_the_contract_and_the_valid_seamed_cap_answer_as_pinned | `DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }` |
-| base | Sphere | SelfTouchingTrimLoop | 1 | the_one_face_ball::a_slit_between_the_tips_is_not_the_strip | `SelfTouchingTrimLoop { face: FaceKey(2v1) }` |
-| base | Torus | DomainUnread | 1 | loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_single_column | `DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 0, v: 1, twin: false } } } }` |
+| base | Cylinder | DomainUnread | 1 | patch_memo::the_curved_lane_misses_when_its_chart_or_sense_changes_and_nothing_else_does | `DomainUnread { face: FaceKey(4v1), cause: Gap(LiftGap { half_edge: HalfEdgeKey(36v1) }) }` |
+| base | Cylinder | TrimLoopOrientation | 1 | patch_memo::the_curved_lane_misses_when_its_chart_or_sense_changes_and_nothing_else_does | `TrimLoopOrientation { face: FaceKey(4v1) }` |
 | base | Torus | FoldedTriangle | 1 | review_m2_pr6_errors::survives_certificate_exceeded_unreachable_over_body_sweep | `FoldedTriangle { face: FaceKey(4v1) }` |
-| coarse | Cone | DomainUnread | 2 | meridian_free_face::a_cone_apex_cap_and_a_one_rim_cylinder_face_refuse_by_kind | `DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }` |
 | coarse | Cone | SphereTrimShape | 2 | split_rulings::a_cone_band_shorter_than_the_developments_resolution_meshes | `SphereTrimShape { face: FaceKey(5v1), edge: EdgeKey(8v1), cause: DevelopedMerge }` |
-| coarse | Cylinder | DomainUnread | 9 | d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest | `DomainUnread { face: FaceKey(1v1), cause: Gap(LiftGap { half_edge: HalfEdgeKey(9v1) }) }` |
-| coarse | Sphere | CertificateExceeded | 2 | curved::tests::an_over_delta_grid_is_corrected_and_refuses_typed_without_the_correction | `CertificateExceeded { face: FaceKey(3v1), bound: 0.04111130349654368, requested: 0.02 }` |
-| coarse | Sphere | DomainUnread | 12 | loops_the_meridian_guard_admits::a_strutted_cap_outside_the_contract_and_the_valid_seamed_cap_answer_as_pinned | `DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }` |
-| coarse | Sphere | SelfTouchingTrimLoop | 1 | the_one_face_ball::a_slit_between_the_tips_is_not_the_strip | `SelfTouchingTrimLoop { face: FaceKey(2v1) }` |
-| coarse | Torus | DomainUnread | 1 | loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_single_column | `DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 0, v: 1, twin: false } } } }` |
+| coarse | Cylinder | DomainUnread | 1 | patch_memo::the_curved_lane_misses_when_its_chart_or_sense_changes_and_nothing_else_does | `DomainUnread { face: FaceKey(4v1), cause: Gap(LiftGap { half_edge: HalfEdgeKey(36v1) }) }` |
+| coarse | Cylinder | TrimLoopOrientation | 1 | patch_memo::the_curved_lane_misses_when_its_chart_or_sense_changes_and_nothing_else_does | `TrimLoopOrientation { face: FaceKey(4v1) }` |
+| coarse | Sphere | DomainUnread | 1 | loops_the_meridian_guard_admits::a_strutted_cap_outside_the_contract_and_the_valid_seamed_cap_answer_as_pinned | `DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }` |
 | coarse | Torus | FoldedTriangle | 2 | review_m2_pr6_errors::survives_certificate_exceeded_unreachable_over_body_sweep | `FoldedTriangle { face: FaceKey(4v1) }` |
-| fine | Cone | DomainUnread | 2 | meridian_free_face::a_cone_apex_cap_and_a_one_rim_cylinder_face_refuse_by_kind | `DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }` |
 | fine | Cone | SphereTrimShape | 2 | split_rulings::a_cone_band_shorter_than_the_developments_resolution_meshes | `SphereTrimShape { face: FaceKey(5v1), edge: EdgeKey(8v1), cause: DevelopedMerge }` |
-| fine | Cylinder | DomainUnread | 9 | d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest | `DomainUnread { face: FaceKey(1v1), cause: Gap(LiftGap { half_edge: HalfEdgeKey(9v1) }) }` |
-| fine | Sphere | CertificateExceeded | 2 | curved::tests::an_over_delta_grid_is_corrected_and_refuses_typed_without_the_correction | `CertificateExceeded { face: FaceKey(3v1), bound: 0.016160442101096684, requested: 0.005 }` |
-| fine | Sphere | DomainUnread | 12 | loops_the_meridian_guard_admits::a_strutted_cap_outside_the_contract_and_the_valid_seamed_cap_answer_as_pinned | `DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }` |
-| fine | Sphere | SelfTouchingTrimLoop | 1 | the_one_face_ball::a_slit_between_the_tips_is_not_the_strip | `SelfTouchingTrimLoop { face: FaceKey(2v1) }` |
-| fine | Torus | DomainUnread | 1 | loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_single_column | `DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 0, v: 1, twin: false } } } }` |
+| fine | Cylinder | DomainUnread | 1 | patch_memo::the_curved_lane_misses_when_its_chart_or_sense_changes_and_nothing_else_does | `DomainUnread { face: FaceKey(4v1), cause: Gap(LiftGap { half_edge: HalfEdgeKey(36v1) }) }` |
+| fine | Cylinder | TrimLoopOrientation | 1 | patch_memo::the_curved_lane_misses_when_its_chart_or_sense_changes_and_nothing_else_does | `TrimLoopOrientation { face: FaceKey(4v1) }` |
 | fine | Torus | FoldedTriangle | 1 | review_m2_pr6_errors::survives_certificate_exceeded_unreachable_over_body_sweep | `FoldedTriangle { face: FaceKey(4v1) }` |
+
+### the curved lane refuses the same face too (its body's refusal, then the chart lane's)
+| δ | chart | curved lane | chart lane | faces | example test |
+|---|---|---|---|---|---|
+| base | Cone | MeridianFreeCurvedFace | DomainUnread | 2 | meridian_free_face::a_cone_apex_cap_and_a_one_rim_cylinder_face_refuse_by_kind |
+| base | Cylinder | MeridianFreeCurvedFace | DomainUnread | 1 | meridian_free_face::a_cone_apex_cap_and_a_one_rim_cylinder_face_refuse_by_kind |
+| base | Cylinder | SingleColumnCurvedFace | DomainUnread | 1 | loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_single_column |
+| base | Cylinder | UnsupportedCurvedDomain | DomainUnread | 7 | d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest |
+| base | Sphere | CertificateExceeded | CertificateExceeded | 2 | curved::tests::an_over_delta_grid_is_corrected_and_refuses_typed_without_the_correction |
+| base | Sphere | MeridianFreeCurvedFace | DomainUnread | 10 | meridian_free_face::a_rim_only_sphere_cap_refuses_at_either_pole_and_any_latitude |
+| base | Sphere | SingleColumnCurvedFace | SelfTouchingTrimLoop | 1 | the_one_face_ball::a_slit_between_the_tips_is_not_the_strip |
+| base | Sphere | Triangulation | DomainUnread | 2 | loops_the_meridian_guard_admits::a_strutted_cap_outside_the_contract_and_the_valid_seamed_cap_answer_as_pinned |
+| base | Torus | SingleColumnCurvedFace | DomainUnread | 1 | loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_single_column |
+| coarse | Cone | MeridianFreeCurvedFace | DomainUnread | 2 | meridian_free_face::a_cone_apex_cap_and_a_one_rim_cylinder_face_refuse_by_kind |
+| coarse | Cylinder | MeridianFreeCurvedFace | DomainUnread | 1 | meridian_free_face::a_cone_apex_cap_and_a_one_rim_cylinder_face_refuse_by_kind |
+| coarse | Cylinder | SingleColumnCurvedFace | DomainUnread | 1 | loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_single_column |
+| coarse | Cylinder | UnsupportedCurvedDomain | DomainUnread | 7 | d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest |
+| coarse | Sphere | CertificateExceeded | CertificateExceeded | 2 | curved::tests::an_over_delta_grid_is_corrected_and_refuses_typed_without_the_correction |
+| coarse | Sphere | MeridianFreeCurvedFace | DomainUnread | 10 | meridian_free_face::a_rim_only_sphere_cap_refuses_at_either_pole_and_any_latitude |
+| coarse | Sphere | SingleColumnCurvedFace | SelfTouchingTrimLoop | 1 | the_one_face_ball::a_slit_between_the_tips_is_not_the_strip |
+| coarse | Sphere | Triangulation | DomainUnread | 1 | loops_the_meridian_guard_admits::a_strutted_cap_outside_the_contract_and_the_valid_seamed_cap_answer_as_pinned |
+| coarse | Torus | SingleColumnCurvedFace | DomainUnread | 1 | loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_single_column |
+| fine | Cone | MeridianFreeCurvedFace | DomainUnread | 2 | meridian_free_face::a_cone_apex_cap_and_a_one_rim_cylinder_face_refuse_by_kind |
+| fine | Cylinder | MeridianFreeCurvedFace | DomainUnread | 1 | meridian_free_face::a_cone_apex_cap_and_a_one_rim_cylinder_face_refuse_by_kind |
+| fine | Cylinder | SingleColumnCurvedFace | DomainUnread | 1 | loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_single_column |
+| fine | Cylinder | UnsupportedCurvedDomain | DomainUnread | 7 | d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest |
+| fine | Sphere | CertificateExceeded | CertificateExceeded | 2 | curved::tests::an_over_delta_grid_is_corrected_and_refuses_typed_without_the_correction |
+| fine | Sphere | MeridianFreeCurvedFace | DomainUnread | 10 | meridian_free_face::a_rim_only_sphere_cap_refuses_at_either_pole_and_any_latitude |
+| fine | Sphere | SingleColumnCurvedFace | SelfTouchingTrimLoop | 1 | the_one_face_ball::a_slit_between_the_tips_is_not_the_strip |
+| fine | Sphere | Triangulation | DomainUnread | 2 | loops_the_meridian_guard_admits::a_strutted_cap_outside_the_contract_and_the_valid_seamed_cap_answer_as_pinned |
+| fine | Torus | SingleColumnCurvedFace | DomainUnread | 1 | loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_single_column |
 
 ### bodies whose chart-lane run still refused after keeping every named face
 
@@ -117,18 +137,18 @@
 - ('fine', 'UnsupportedCurvedShape', 'UnsupportedCurvedShape'): 12
 
 ## 4. is each mesh right
-- base: bodies 7198, both meshed 7124; closed curved/chart 7124/7124; wound 7124/7124; |ΔV|/|V| max 2.536e+00
-- coarse: bodies 7198, both meshed 7124; closed curved/chart 7124/7124; wound 7124/7124; |ΔV|/|V| max 3.696e-01
-- fine: bodies 7198, both meshed 7125; closed curved/chart 7125/7125; wound 7125/7125; |ΔV|/|V| max 1.303e+00
+- base: bodies 7200, both meshed 7126; closed curved/chart 7126/7126; wound 7126/7126; |ΔV|/|V| max 2.536e+00
+- coarse: bodies 7200, both meshed 7126; closed curved/chart 7126/7126; wound 7126/7126; |ΔV|/|V| max 3.696e-01
+- fine: bodies 7200, both meshed 7127; closed curved/chart 7127/7127; wound 7127/7127; |ΔV|/|V| max 1.303e+00
 
 | chart | δ | faces | curved dev/δ max | chart dev/δ max | curved >δ | chart >δ | chart coarser & ≤δ |
 |---|---|---|---|---|---|---|---|
 | Cone | base | 1735 | 0.9981 | 0.9981 | 0 | 0 | 0 |
 | Cone | coarse | 1735 | 0.9958 | 0.9958 | 0 | 0 | 0 |
 | Cone | fine | 1735 | 0.9963 | 0.9963 | 0 | 0 | 0 |
-| Cylinder | base | 3466 | 1.0000 | 1.0000 | 0 | 0 | 0 |
-| Cylinder | coarse | 3466 | 1.0000 | 1.0000 | 0 | 0 | 0 |
-| Cylinder | fine | 3467 | 1.0000 | 1.0000 | 0 | 0 | 0 |
+| Cylinder | base | 3472 | 1.0000 | 1.0000 | 0 | 0 | 0 |
+| Cylinder | coarse | 3472 | 1.0000 | 1.0000 | 0 | 0 | 0 |
+| Cylinder | fine | 3473 | 1.0000 | 1.0000 | 0 | 0 | 0 |
 | Sphere | base | 1527 | 0.9967 | 0.9967 | 0 | 0 | 0 |
 | Sphere | coarse | 1527 | 0.9967 | 0.9967 | 0 | 0 | 1 |
 | Sphere | fine | 1527 | 0.9979 | 0.9979 | 0 | 0 | 0 |
@@ -145,9 +165,9 @@
 | Cone | base | 1735 | 51 | 351 | 5.96 | 27.86 | 281.5 | 3927.2 |
 | Cone | coarse | 1735 | 44 | 194 | 4.26 | 17.34 | 190.3 | 1980.7 |
 | Cone | fine | 1735 | 62 | 626 | 7.85 | 42.59 | 439.5 | 7698.6 |
-| Cylinder | base | 3493 | 226 | 207 | 0.82 | 1.28 | 4618.2 | 2032.5 |
-| Cylinder | coarse | 3493 | 160 | 161 | 0.88 | 1.28 | 2500.9 | 1435.2 |
-| Cylinder | fine | 3493 | 326 | 288 | 0.75 | 1.26 | 7468.1 | 2868.9 |
+| Cylinder | base | 3499 | 225 | 205 | 0.82 | 1.28 | 4618.2 | 2032.6 |
+| Cylinder | coarse | 3499 | 158 | 160 | 0.89 | 1.28 | 2501.0 | 1435.3 |
+| Cylinder | fine | 3499 | 324 | 287 | 0.75 | 1.26 | 7468.2 | 2869.0 |
 | Sphere | base | 1528 | 517 | 704 | 1.25 | 1.53 | 3652.8 | 4576.0 |
 | Sphere | coarse | 1528 | 307 | 320 | 1.11 | 1.49 | 1903.7 | 2285.6 |
 | Sphere | fine | 1528 | 1103 | 1297 | 1.14 | 1.56 | 7579.0 | 9335.9 |
