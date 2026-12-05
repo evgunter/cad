@@ -21,34 +21,94 @@ use super::*;
 use crate::offset::Nappe;
 
 /// The image's largest difference quotient per axis over `[t0, t1]` on
-/// `n` steps, an angle channel's differences read in `(−π, π]` (a
-/// projected image's azimuth is named on one branch per piece, so one
-/// step can cross its cut while the angle moves a little).
-fn sampled(image: &Pcurve<f64>, (t0, t1): (f64, f64), n: u32, angles: (bool, bool)) -> (f64, f64) {
-    let wrap = |d: f64, angle: bool| {
-        if angle {
-            (d + PI).rem_euclid(TAU) - PI
-        } else {
-            d
-        }
+/// `n` steps ([`test_utils::rates::sampled`]), an angle channel's
+/// differences read across its turn.
+pub(super) fn sampled(
+    image: &Pcurve<f64>,
+    span: (f64, f64),
+    n: u32,
+    angles: (bool, bool),
+) -> (f64, f64) {
+    let at = |t: f64| {
+        let p = image.eval(t);
+        (p.x, p.y)
     };
-    let h = (t1 - t0) / f64::from(n);
-    let mut prev = image.eval(t0);
-    let (mut su, mut sv) = (0.0f64, 0.0f64);
-    for i in 1..=n {
-        let p = image.eval(t0 + (t1 - t0) * f64::from(i) / f64::from(n));
-        su = su.max(wrap(p.x - prev.x, angles.0).abs() / h);
-        sv = sv.max(wrap(p.y - prev.y, angles.1).abs() / h);
-        prev = p;
+    let turn = |angle: bool| angle.then_some(TAU);
+    test_utils::rates::sampled(at, span, n, (turn(angles.0), turn(angles.1)))
+}
+
+/// `spans` rational quadratic spans, each of angle `turn`, of the conic
+/// `c + a·cos t + b·sin t` from `t = from`, over `[0, spans]`: the
+/// textbook arc (end controls on the conic with weight 1, each middle one
+/// where the end tangents meet with weight `cos(turn/2)`), its interior
+/// knots doubled.
+pub(super) fn conic_arc(
+    (c, a, b): (Vec3<f64>, Vec3<f64>, Vec3<f64>),
+    from: f64,
+    turn: f64,
+    spans: u32,
+) -> geom::NurbsCurve3<f64> {
+    let at = |t: f64, out: f64| {
+        let v = c + (a * t.cos() + b * t.sin()) * out;
+        Point3::new(v.x, v.y, v.z)
+    };
+    let weight = (0.5 * turn).cos();
+    let mut knots = vec![0.0; 3];
+    let mut controls = vec![at(from, 1.0)];
+    let mut weights = vec![1.0];
+    for j in 0..spans {
+        let start = from + turn * f64::from(j);
+        controls.extend([at(start + 0.5 * turn, 1.0 / weight), at(start + turn, 1.0)]);
+        weights.extend([weight, 1.0]);
+        if j + 1 < spans {
+            knots.extend([f64::from(j + 1); 2]);
+        }
     }
-    (su, sv)
+    knots.extend([f64::from(spans); 3]);
+    geom::NurbsCurve3::new(KnotVector::clamped(knots, 2).unwrap(), controls, weights).unwrap()
+}
+
+/// The unit sphere and the unit cylinder about `z` at the origin, their
+/// zero azimuth along `x`.
+pub(super) fn unit_sphere_and_cylinder() -> (geom::Surface<f64>, geom::Surface<f64>) {
+    let frame = geom::Frame::new(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+    );
+    let radius = geom::Radius::fixture(1.0, geom_core::Tol::witness());
+    (
+        geom::Surface::Sphere { frame, radius },
+        geom::Surface::Cylinder { frame, radius },
+    )
+}
+
+/// The torus of major radius 1 and minor `minor` about `z` at the origin,
+/// and the meridian circle round its tube at azimuth `at`, its tube angle
+/// zero on the outer equator.
+#[allow(clippy::type_complexity)]
+pub(super) fn unit_torus_and_meridian(
+    minor: f64,
+    at: f64,
+) -> (geom::Surface<f64>, (Vec3<f64>, Vec3<f64>, Vec3<f64>)) {
+    let frame = geom::Frame::new(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+    );
+    let ring = geom::RingTorus::fixture(1.0, minor, geom_core::Tol::witness());
+    let out = Vec3::new(at.cos(), at.sin(), 0.0);
+    (
+        geom::Surface::Torus { frame, ring },
+        (out, out * minor, Vec3::new(0.0, 0.0, minor)),
+    )
 }
 
 /// `sampled ≤ bound` on both axes, at a relative rounding allowance far
 /// below any chord count's `ceil`. Answers the two ratios
 /// `sampled/bound`, `0` for a zero bound, so a collapsed bound never
 /// reads as attained.
-fn dominates(what: &str, sampled: (f64, f64), bound: (f64, f64)) -> (f64, f64) {
+pub(super) fn dominates(what: &str, sampled: (f64, f64), bound: (f64, f64)) -> (f64, f64) {
     for (axis, s, b) in [("u", sampled.0, bound.0), ("v", sampled.1, bound.1)] {
         assert!(
             s <= b * (1.0 + 1e-9) + 1e-12,
@@ -557,18 +617,33 @@ fn a_focal_section_images_bound_dominates_it_and_is_attained() {
 
 /// A one-piece projected image of `carrier` on `chart`, its branch
 /// centres at zero.
-fn projected(
+pub(super) fn projected(
     chart: ProjectedChart<f64>,
     carrier: FramedCarrier<f64>,
     lo: f64,
     hi: f64,
 ) -> Pcurve<f64> {
+    projected_in_pieces(chart, carrier, &[lo, hi])
+}
+
+/// [`projected`] cut into pieces at `breaks` (ascending, its two ends
+/// the image's), every piece on the branch at zero: a speed is the same
+/// on every branch.
+pub(super) fn projected_in_pieces(
+    chart: ProjectedChart<f64>,
+    carrier: FramedCarrier<f64>,
+    breaks: &[f64],
+) -> Pcurve<f64> {
+    let (lo, hi) = (breaks[0], breaks[breaks.len() - 1]);
+    let mut knots = vec![lo];
+    knots.extend(breaks);
+    knots.push(hi);
     Pcurve::Projected(Box::new(ProjectedImage {
         chart,
         carrier,
-        breaks: KnotVector::clamped(vec![lo, lo, hi, hi], 1).unwrap(),
-        azimuth: vec![Quarter(0)],
-        tube: vec![Quarter(0)],
+        breaks: KnotVector::clamped(knots, 1).unwrap(),
+        azimuth: vec![Quarter(0); breaks.len() - 1],
+        tube: vec![Quarter(0); breaks.len() - 1],
         u_off: 0.25,
         v_off: -0.5,
         v_sign: -1.0,
@@ -578,32 +653,8 @@ fn projected(
 
 /// The charts the projected rows sweep, each with which of its channels
 /// are angles.
-fn projected_charts() -> Vec<(&'static str, ProjectedChart<f64>, (bool, bool))> {
-    let (sin, cos) = 0.4f64.sin_cos();
-    vec![
-        ("plane", ProjectedChart::Plane, (false, false)),
-        ("cylinder", ProjectedChart::Cylinder, (true, false)),
-        (
-            "cone",
-            ProjectedChart::Cone {
-                sin,
-                cos,
-                nappe: Nappe::Opening,
-            },
-            (true, false),
-        ),
-        (
-            "mirror cone",
-            ProjectedChart::Cone {
-                sin,
-                cos,
-                nappe: Nappe::Mirror,
-            },
-            (true, false),
-        ),
-        ("sphere", ProjectedChart::Sphere, (true, false)),
-        ("torus", ProjectedChart::Torus { major: 2.0 }, (true, true)),
-    ]
+pub(super) fn projected_charts() -> Vec<(&'static str, ProjectedChart<f64>, (bool, bool))> {
+    super::rate_rows::charts_about(2.0)
 }
 
 /// The conics the projected rows sweep, in the chart frame: tilted

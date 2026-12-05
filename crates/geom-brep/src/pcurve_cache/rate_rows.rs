@@ -348,9 +348,13 @@ fn charts<T: Real>() -> Vec<(&'static str, ProjectedChart<T>, (bool, bool))> {
     charts_about(2.0)
 }
 
-/// [`charts`], the torus's major radius `major`.
+/// [`charts`], the torus's major radius `major` The one spelling of the
+/// six charts a projected image is read on, each with which of its
+/// channels are angles; `speed_rows` and `speed_net_search` read it.
 #[allow(clippy::type_complexity)]
-fn charts_about<T: Real>(major: f64) -> Vec<(&'static str, ProjectedChart<T>, (bool, bool))> {
+pub(super) fn charts_about<T: Real>(
+    major: f64,
+) -> Vec<(&'static str, ProjectedChart<T>, (bool, bool))> {
     let (sin, cos) = 0.4f64.sin_cos();
     let cone = |nappe| ProjectedChart::Cone {
         sin: T::from_f64(sin),

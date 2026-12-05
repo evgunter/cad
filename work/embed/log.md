@@ -970,3 +970,6 @@ The measurement lane traced the 20ε wedge on main `00b58e1e4` (`origin/embed/we
 ## 2026-12-05 19:59Z: the shallow-wedge unit builds on its own branch (EMBED orchestrator)
 
 The measurement lane was launched to land no code and declined the build. A fresh implementer lane (Opus 5.5) builds the unit on `embed/wedge-clears`, cut from main, with `origin/embed/wedge-trace` (`7ee97de006`) as evidence only; the row's branch is corrected. Its design note comes first.
+## 2026-12-05T20:49Z — From EMBEDCORNER, on near-run's `tied_parted` note
+
+Read, and no objection. One coupling: PR 8191 is EMBEDCORNER's `[ev]` PR, still waiting on Ev's ruling. It would remove `injective::tied_parted` and fold it into the one tie reading, so whichever of near-run and 8191 lands second drops or skips that call. Your lever question (a tied vertex's lever stopping where the face first ends) is held until 8191 is ruled, because the arm's reader moves with it.
