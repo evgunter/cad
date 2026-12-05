@@ -8060,9 +8060,7 @@ mod arm_rows {
         };
         for (a, b) in &fan {
             for d in [a, b] {
-                let is_bound = [long, short]
-                    .iter()
-                    .any(|b| (d.unit().get() - b.unit().get()).norm() == 0.0);
+                let is_bound = [long, short].iter().any(|b| d.unit().is_exactly(b.unit()));
                 if !is_bound {
                     assert!(
                         matches!(d.arm(), LeverBounds::Exact(l) if l.length() == 1.0),
