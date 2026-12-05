@@ -1897,11 +1897,15 @@ pub struct BoundaryStations<T: Real>(Vec<Point3<T>>);
 impl<T: SpanLocate> BoundaryStations<T> {
     /// The stations of a face bounded by `edges` (each its carrier and
     /// span) and holding the `lone` vertices of its edgeless loops: each
-    /// edge's two ends and its middle ([`Curve3::mid_point`], on the
-    /// curve whatever its kind). An end alone misses a face whose
-    /// vertices all lie on the shared locus: a half-disc's two vertices
-    /// lie on its arc's circle, and its diameter's middle shows the
-    /// radius.
+    /// edge's two ends, its middle and its quarters
+    /// ([`Curve3::mid_point`] of the span and of each half, on the curve
+    /// whatever its kind). An end alone misses a face whose vertices all
+    /// lie on the shared locus: a half-disc's two vertices lie on its
+    /// arc's circle, and its diameter's middle shows the radius. The
+    /// middle alone misses a closed edge, whose two ends are one point:
+    /// a circle crossing the shared one at its seam and opposite it has
+    /// both its end and its middle on the shared locus, and its quarters
+    /// show how far it leaves.
     pub fn of_boundary<'a>(
         edges: impl IntoIterator<Item = (&'a Curve3<T>, (T, T))>,
         lone: impl IntoIterator<Item = Point3<T>>,
@@ -1911,9 +1915,12 @@ impl<T: SpanLocate> BoundaryStations<T> {
     {
         let mut stations: Vec<Point3<T>> = lone.into_iter().collect();
         for (carrier, (t0, t1)) in edges {
+            let mid = geom::mid_param(t0, t1);
             stations.extend([
                 carrier.eval(t0),
-                carrier.mid_point(t0, t1),
+                carrier.mid_point(t0, mid),
+                carrier.eval(mid),
+                carrier.mid_point(mid, t1),
                 carrier.eval(t1),
             ]);
         }
@@ -1950,15 +1957,18 @@ impl<T: SpanLocate> BoundaryStations<T> {
             .collect();
         let below = |p: Point3<T>| match &locus {
             Locus::About(_) => locus.distance_below(p),
-            Locus::Pieces(_) => covers
-                .iter()
-                .map(|cover| {
-                    cover
-                        .as_ref()
-                        .map_or_else(T::zero, |c| c.distance_range(&Site::Point(p)).0)
-                })
-                .reduce(T::min)
-                .unwrap_or_else(T::zero),
+            Locus::Pieces(_, gauge) => {
+                let near = covers
+                    .iter()
+                    .map(|cover| {
+                        cover
+                            .as_ref()
+                            .map_or_else(T::zero, |c| c.distance_range(&Site::Point(p)).0)
+                    })
+                    .reduce(T::min)
+                    .unwrap_or_else(T::zero);
+                gauge.map_or(near, |gauge| near.max(gauge.distance_below(p)))
+            }
         };
         Lever::of_consumed_extent(self.0.iter().fold(T::zero(), |far, &p| far.max(below(p))))
     }
@@ -2109,7 +2119,91 @@ enum Locus<T: Real> {
     /// spline is read over the edge's own span: there the locus is the
     /// edge's arc, not the carrier past its ends, so a face's run along
     /// a spline edge past an end still counts.
-    Pieces(Pieced<T>),
+    ///
+    /// An ellipse's pieces read it about its mean circle, within half
+    /// the difference of its semi-axes ([`Cover::arc`]): each piece's
+    /// cover is the annulus between the two semi-axes over the piece's
+    /// angle, and a station inside that annulus reads zero, though it
+    /// can stand far from the ellipse (the middle of a chord across a
+    /// long ellipse). So an ellipse is read by its [`Gauge`] too, and
+    /// a station's distance is the greater of the two readings, each a
+    /// distance from below.
+    Pieces(Pieced<T>, Option<Gauge<T>>),
+}
+
+/// **An ellipse's gauge, as a distance from below is read from it**.
+/// The ellipse is `c + A·cos t + B·sin t`; a point `p` at height `h`
+/// off its plane, whose foot is `c + s·A + t·B`, has gauge
+/// `g = √(s² + t²)`, which is a norm of the foot's offset and is 1
+/// exactly on the ellipse. With `σ` the least singular value of
+/// `[A B]`, `g(v) ≤ |v|/σ` for every offset `v` in the plane, so for
+/// every point `q` of the ellipse `|1 − g(p)| = |g(q − c) − g(foot − c)|
+/// ≤ g(q − foot) ≤ |q − foot|/σ`, and `|p − q|² = h² + |q − foot|²`:
+/// the distance from `p` to the ellipse is at least
+/// `√(h² + σ²·(1 − g)²)`. On a circle it is the exact `√(h² + (ρ − r)²)`.
+///
+/// `c`, `A` and `B` are read off the curve's points at `0`, `π/2` and
+/// `π` ([`centre_line`] reads its line so), never off a stored centre.
+/// At `f64` they carry the rounding of those points, and the bound is
+/// the kernel's usual exact-arithmetic reading; at a box scalar every
+/// step is enclosed.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Gauge<T: Real> {
+    centre: Point3<T>,
+    a: Vec3<T>,
+    b: Vec3<T>,
+    /// The Gram matrix of `A` and `B`, `[[aa, ab], [ab, bb]]`, and its
+    /// determinant.
+    gram: (T, T, T),
+    det: T,
+    /// `σ²`, the least eigenvalue of the Gram matrix.
+    least: T,
+}
+
+impl<T: SpanLocate> Gauge<T> {
+    /// The gauge of an ellipse; `None` for any other carrier.
+    pub(crate) fn of(carrier: &Curve3<T>) -> Option<Self> {
+        carrier.as_ellipse()?;
+        let (start, far) = (carrier.eval(T::zero()), carrier.eval(T::pi()));
+        let centre = start.mid(far);
+        let a = start - centre;
+        let b = carrier.eval(T::pi() * T::from_f64(0.5)) - centre;
+        let (aa, ab, bb) = (a.dot(a), a.dot(b), b.dot(b));
+        let det = aa * bb - ab * ab;
+        let trace = aa + bb;
+        let spread = (trace * trace - det * T::from_f64(4.0))
+            .max(T::zero())
+            .sqrt();
+        // The least root of `x² − trace·x + det`, as `det` over the
+        // greatest, so a thin ellipse's does not cancel.
+        let least = (det * T::from_f64(2.0) / (trace + spread)).max(T::zero());
+        Some(Self {
+            centre,
+            a,
+            b,
+            gram: (aa, ab, bb),
+            det,
+            least,
+        })
+    }
+
+    /// How far `p` stands from the ellipse, from below. At a box
+    /// scalar `p` may be a box, and the reading is below the distance
+    /// of every point in it: `|1 − g|` is enclosed, so its low end is
+    /// zero where the box straddles the ellipse.
+    pub(crate) fn distance_below(&self, p: Point3<T>) -> T {
+        let w = p - self.centre;
+        let (aa, ab, bb) = self.gram;
+        let (wa, wb) = (w.dot(self.a), w.dot(self.b));
+        // The foot's coordinates `(s, t)` on `A`, `B`: the Gram system.
+        let s = (bb * wa - ab * wb) / self.det;
+        let t = (aa * wb - ab * wa) / self.det;
+        let gauge = (s * s + t * t).sqrt();
+        let foot = self.a * s + self.b * t;
+        let height = (w - foot).norm();
+        let across = self.least.sqrt() * (T::one() - gauge).abs();
+        (height * height + across * across).sqrt()
+    }
 }
 
 /// The span a pieced locus is cut over: an ellipse and a spiric oval
@@ -2136,7 +2230,10 @@ impl<T: SpanLocate> Locus<T> {
                 radius: circle.radius(),
             }));
         }
-        Self::Pieces(span_pieced(carrier, locus_span(carrier, span)).1)
+        Self::Pieces(
+            span_pieced(carrier, locus_span(carrier, span)).1,
+            Gauge::of(carrier),
+        )
     }
 
     /// A distance `p` stands from the locus, never past the true one.
@@ -2147,12 +2244,15 @@ impl<T: SpanLocate> Locus<T> {
             Self::About(around) => {
                 Cover::points(vec![p]).map_or_else(T::zero, |at| at.range_about(around).0)
             }
-            Self::Pieces(pieces) => pieces
-                .nearest_from(&Site::Point(p))
-                .into_iter()
-                .map(|near| near.unwrap_or_else(T::zero))
-                .reduce(T::min)
-                .unwrap_or_else(T::zero),
+            Self::Pieces(pieces, gauge) => {
+                let near = pieces
+                    .nearest_from(&Site::Point(p))
+                    .into_iter()
+                    .map(|near| near.unwrap_or_else(T::zero))
+                    .reduce(T::min)
+                    .unwrap_or_else(T::zero);
+                gauge.map_or(near, |gauge| near.max(gauge.distance_below(p)))
+            }
         }
     }
 }
@@ -3334,9 +3434,9 @@ mod tests {
     ///
     /// - A half-ellipse of semi-axes 3 and 1 on its major axis, read
     ///   from its arc: its chord's middle is the centre, 1 from the
-    ///   ellipse. The mean-circle bound reads a centre-held ellipse to
-    ///   within half its axes' difference, so the run is zero there:
-    ///   the reading is a floor, and is pinned as one.
+    ///   ellipse. The mean-circle bound reads zero there (the centre is
+    ///   within half the axes' difference of the mean circle); the gauge
+    ///   reads the minor semi-axis, the true run.
     /// - The same shape at semi-axes 2 and 1.9: the run is at least
     ///   1.9 less 0.05.
     /// - A face whose far edge is a segment 5 above an ellipse's plane:
@@ -3379,7 +3479,9 @@ mod tests {
         };
         let (flat, flat_box) = both(&half(3.0, 1.0), 0);
         assert!(
-            flat <= 1.0 && flat_box.1 <= 1.0,
+            (1.0 - 1e-12..=1.0).contains(&flat)
+                && flat_box.0 >= 1.0 - 1e-9
+                && flat_box.1 <= 1.0 + 1e-9,
             "a half-ellipse runs 1 from its arc: {flat}, {flat_box:?}"
         );
         let (round, round_box) = both(&half(2.0, 1.9), 0);
