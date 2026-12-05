@@ -31,7 +31,7 @@ stand with no row:
   - `sweep` `verbs_arms1_annulus::a_planted_horn_torus_is_reported_by_tier_3`;
   - `sweep` `verbs_arms1_r1_probes::a_torus_on_the_ring_convention_boundary_escalates_at_tier_3`.
 
-  `[sizes]` S7 retires the arm (`docs/GERM-SIZES-BUILD-SPEC.md`).
+  `[sizes]` S7 retires the arm (the `[sizes]` build spec, `docs/GERM-SIZES-BUILD-SPEC.md`, deleted when its last stage merged; read it at `358240c112`).
 - **The Villarceau tube-rate gate's rejected Zero.**
   `crates/geom-brep/src/pcurve_cache.rs`'s
   `pcurve_torus_villarceau_tube_rate` (`decide_positive`). Its one row
