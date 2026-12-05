@@ -139,20 +139,20 @@ the end of the session (the badge paragraph above).
 
 ## The recipe graph (G6)
 
-The viewer draws the document's recipe DAG as a graph beside the
-feature tree: **the tree is the list and the graph is the shape.** The
-tree stays one row per node in evaluation order and carries the words
-(failures, readouts, toggles); the graph carries what a list cannot
-show: what the product is made from, which branches are independent,
-what an edit recomputes, how far a failure reached. The result DAG
-(GQ2) is not a second graph: it is this one, each node wearing its
-result. A box is one recipe node, and its status is the tree's answer
-to which row a failure belongs to, so the graph never blames a
-different node and writes no failure words of its own (G4). An arrow
-is one read, and the arrows are exactly the edges evaluation schedules
-by. The layout is a pure function of the recipe's structure, never of
-values or results, and is never stored. A box selects as its tree row
-does; the graph holds no edit doors, so edits stay in the forms.
+The viewer shows a document as its recipe graph; there is no feature
+tree. A box is one recipe node and an arrow is one read: the arrows
+are exactly the edges evaluation schedules by, and the result DAG
+(GQ2) is this graph with each box wearing its node's result. The
+layout is a pure function of the recipe's structure, never of values
+or results, and is never stored. A box says which node it is, by its
+name and, where its value has a shape, by a picture of it, and wears
+a status. Which box a failure belongs to is one answer every surface
+reads; it is wider than the DAG where a mate solve refuses across
+placements (GQ2). A failure is said in words once, in its node's
+status, which a click on the box's status opens with the node's
+properties; every other surface points at that box (G4). A box
+selects as a viewport pick does, and seats an open tool the same
+way. The graph holds no edit doors: edits stay in the forms.
 
 ## The GUI questions
 
