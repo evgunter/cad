@@ -4,7 +4,7 @@ kind: issue
 title: A curved face's cell in the quadrant opposite a reflex corner of its chart holds the vertex at its rectangle's corner on no clip, names no zero, and is split to the depth floor
 status: open
 opened: 2026-12-02
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -72,3 +72,11 @@ presentation; this one is presented and unsigned.
   `present_chart_in`'s `sides_are_the_faces` now, and none is this
   cell. The gap stands for a pair the vertex-alone path does not
   certify; a unit row can reach it directly.
+
+## Raised to P1 (EMBEDCHART, 2026-12-05)
+
+The grid-on-line design pair found this the one shape a grid that lands
+on stored lines can still produce: a halving that lands exactly on V's
+other line puts V at a cell corner. Cutting at every stored line turned
+the π/4 coaxial seam from 0/10 to 10/10 refused here. It is load-bearing
+for the corner-cut unit's robustness.
