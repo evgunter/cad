@@ -626,3 +626,15 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   on landing. The opposite-quadrant row is raised to P1 (load-bearing
   for K).
 - No ratified text is touched, so no `[ev]` PR. Designers archived.
+
+## 2026-12-05 08:23Z — main red from PR 8266; fix lane
+
+- The grid-on-line lane found that the extent's loud meet (PR 8266)
+  panics on main in debug at `Interval` on the coaxial seam: two end
+  enclosures are disjoint by about 1.5e-14. Release is fail-closed (no
+  extent). Row `main-red-the-extents-loud-meet-panics…` (P0) is
+  dispatched to `embedchart/extent-meet-disjoint` (single review): trace
+  it, fail closed without a panic, and find why PR 8266's slow set
+  missed it.
+- Grid-on-line: K + W built, and the witnesses match the design's
+  expected column. It continues.
