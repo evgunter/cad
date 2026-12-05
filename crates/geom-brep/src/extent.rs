@@ -954,6 +954,9 @@ impl<T: Real> EdgeReach<T> {
     ///
     /// - `topo::splitting::neighborhood`'s section germs, at the
     ///   departure's reach;
+    /// - `topo::link::Dir`, a bound's direction in a cone of directions,
+    ///   every reading of which is levered at its two bounds or at the
+    ///   lesser of two directions' (`topo::link::metric::settle_at_arm`);
     /// - `topo::boolean::fate::tip_wraps`, the least of a loop's half-turn
     ///   corners' levers from below, a corner's arm read at one bound
     ///   outside the door until part B
@@ -1343,11 +1346,37 @@ pub fn decide_at_lever_off<T: geom_core::Decide>(
     margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
     band: geom_core::Band,
 ) -> Result<geom_core::Decided, geom_core::Indeterminate> {
-    let read = |m| read_off(names, m, gap, band);
+    settle_at_bounds(
+        names.1,
+        lever,
+        |l| read_off(names, margin(l), gap, band),
+        band,
+    )
+}
+
+/// **One reading at both bounds of the length it is levered at**: `settle`
+/// decides the reading at a length by its caller's own rule (the band
+/// alone; a gap, [`decide_at_lever_off`]; a slack), once where the length
+/// is exact, else at each bound, and the two are agreed: a definite sign
+/// served at the bound from below, a Zero at the bound from above, and
+/// two that differ refused as their straddle under `straddle_name`
+/// (`geom_core::k_stats::straddle`). The one implementation of "both and
+/// agree": every both-bounds reading comes through it, whatever rule
+/// decides it at one length.
+///
+/// # Errors
+///
+/// Either bound's refusal, or the straddle.
+pub fn settle_at_bounds<T: geom_core::Real, E: From<geom_core::Indeterminate>>(
+    straddle_name: &'static str,
+    lever: LeverBounds<T>,
+    settle: impl Fn(Lever<T>) -> Result<geom_core::Decided, E>,
+    band: geom_core::Band,
+) -> Result<geom_core::Decided, E> {
     match lever {
-        LeverBounds::Exact(arm) => read(margin(arm)),
+        LeverBounds::Exact(arm) => settle(arm),
         LeverBounds::Between { below, above } => {
-            agreed(names.1, read(margin(below))?, read(margin(above))?, band)
+            Ok(agreed(straddle_name, settle(below)?, settle(above)?, band)?)
         }
     }
 }

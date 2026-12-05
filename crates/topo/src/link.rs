@@ -516,6 +516,29 @@ pub(crate) mod metric {
         }
     }
 
+    impl From<Indeterminate> for Refusal {
+        fn from(why: Indeterminate) -> Self {
+            Refusal::InBand(why)
+        }
+    }
+
+    /// **A distance of a cone of directions, at both bounds of its arm**
+    /// ([`super::Dir`]): `d` gives the distance the reading stands off by
+    /// at an arm (an arm times a quantity of unit vectors), settled at
+    /// each bound as [`settle_reported`] settles any distance, the
+    /// reading's slack and charged residue at each, and the two agreed by
+    /// the one both-bounds door ([`geom_brep::settle_at_bounds`]): a
+    /// definite sign where both read it, a Zero where both read Zero, and
+    /// two that differ refused as their straddle under `names.1`.
+    pub(crate) fn settle_at_arm<T: Decide>(
+        names: (&'static str, &'static str),
+        arm: geom_brep::LeverBounds<T>,
+        d: impl Fn(geom_core::Lever<T>) -> Distance<T>,
+        r: Reading<T>,
+    ) -> Result<Decided, Refusal> {
+        geom_brep::settle_at_bounds(names.1, arm, |l| settle_reported(names.0, d(l), r), r.band)
+    }
+
     /// The nonzero gate's rejection of a distance the band decides zero
     /// where only a side would do, as the K row `name`, with its margin
     /// ([`crate::validate::decide_nonzero`]): minted, and logged, only
@@ -868,6 +891,111 @@ pub(crate) struct Bound<T: Real> {
     /// curvature vector fix (`rest::kept_bound`).
     pub(crate) circle: bool,
     pub(crate) bend: Vec3<T>,
+}
+
+/// **A direction of a cone of directions**: a unit vector out of the
+/// cone's point and the arm it is read at, known from below and from
+/// above. A bound's is its departure's (its direction and its edge's
+/// reach from the vertex, [`crate::star::Departure`]); a direction drawn
+/// between two takes the lesser of their arms ([`Dir::drawn`]). It holds
+/// no point: nothing in a cone of directions is a direction times a
+/// lever, and every reading of one is an arm times a quantity of unit
+/// vectors, decided at both bounds of the arm ([`metric::settle_at_arm`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Dir<T: Real> {
+    u: UnitVec3<T>,
+    arm: geom_brep::LeverBounds<T>,
+}
+
+impl<T: Real> Dir<T> {
+    /// A bound's direction: its departure's unit direction at its edge's
+    /// reach from the vertex.
+    pub(crate) fn of_departure(d: &crate::star::Departure<T>) -> Self {
+        Self {
+            u: d.dir(),
+            arm: d.reach().outside_the_arm(),
+        }
+    }
+
+    /// A direction stated with its arm, for a row or a face's reach.
+    pub(crate) fn at(u: UnitVec3<T>, arm: geom_brep::LeverBounds<T>) -> Self {
+        Self { u, arm }
+    }
+
+    /// **The unit direction `u` drawn between `a` and `b`** (a turned
+    /// ray, a bisector, a probe): it takes the lesser of their arms.
+    pub(crate) fn drawn(u: UnitVec3<T>, a: Self, b: Self) -> Self {
+        Self {
+            u,
+            arm: a.arm.min(b.arm),
+        }
+    }
+
+    /// The unit direction.
+    pub(crate) fn unit(self) -> UnitVec3<T> {
+        self.u
+    }
+
+    /// The arm, from below and from above.
+    pub(crate) fn arm(self) -> geom_brep::LeverBounds<T> {
+        self.arm
+    }
+}
+
+impl<T: Decide> Dir<T> {
+    /// **This direction's side of the plane through the cone's point of
+    /// unit normal `n`**, at its own arm: `(u·n)·arm`.
+    pub(crate) fn side(
+        self,
+        names: (&'static str, &'static str),
+        n: Vec3<T>,
+        rd: Reading<T>,
+    ) -> Result<Sign, metric::Refusal> {
+        metric::settle_at_arm(
+            names,
+            self.arm,
+            |l| Distance::departure(metric::Departure::Rise(self.u.get()), n, l),
+            rd,
+        )
+        .map(|d| d.sign)
+    }
+
+    /// **`x`'s side of the ray along `self`**, in the plane of unit
+    /// normal `m`: Positive to its left about `m`, `((m × u)·x̂)` at the
+    /// lesser of the two arms, the stretch both run.
+    pub(crate) fn turn(
+        self,
+        names: (&'static str, &'static str),
+        m: Vec3<T>,
+        x: Self,
+        rd: Reading<T>,
+    ) -> Result<Sign, metric::Refusal> {
+        let left = m.cross(self.u.get());
+        metric::settle_at_arm(
+            names,
+            self.arm.min(x.arm),
+            |l| Distance::departure(metric::Departure::Rise(x.u.get()), left, l),
+            rd,
+        )
+        .map(|d| d.sign)
+    }
+
+    /// **Whether `x` leads ahead along `self` or behind**: `(u·x̂)` at
+    /// the lesser of the two arms.
+    pub(crate) fn ahead(
+        self,
+        names: (&'static str, &'static str),
+        x: Self,
+        rd: Reading<T>,
+    ) -> Result<Sign, metric::Refusal> {
+        metric::settle_at_arm(
+            names,
+            self.arm.min(x.arm),
+            |l| Distance::departure(metric::Departure::Rise(x.u.get()), self.u.get(), l),
+            rd,
+        )
+        .map(|d| d.sign)
+    }
 }
 
 impl<T: Real> Bound<T> {
@@ -7561,6 +7689,86 @@ mod turn_unread_rows {
                 Ok(Ordering::Less | Ordering::Greater)
             ),
             "two sides decided apart order"
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod dir_rows {
+    use super::{Dir, Reading, Sign, metric};
+    use geom_brep::LeverBounds;
+    use geom_core::test_support::fixture_lever;
+    use geom_core::{Band, UnitVec3, Vec3};
+
+    fn band() -> Band {
+        Band::new(1e-9, 1.5e-9).unwrap()
+    }
+
+    fn between(below: f64, above: f64) -> LeverBounds<f64> {
+        LeverBounds::Between {
+            below: fixture_lever(below),
+            above: fixture_lever(above),
+        }
+    }
+
+    fn unit(x: f64, y: f64, z: f64) -> UnitVec3<f64> {
+        UnitVec3::squared(Vec3::new(x, y, z))
+    }
+
+    const NAMES: (&str, &str) = ("link_plane", "link_plane_straddle");
+
+    /// **A direction's side of a plane is read at both bounds of its arm,
+    /// and only where they agree.** A tilt `t` off the plane at an arm
+    /// known within `[1, 2]`: definite at both bounds reads its sign;
+    /// within the band's zero at both reads Zero; within the zero at the
+    /// bound from below and past the escalation at the bound from above
+    /// is no verdict (the straddle), where a reading at either bound alone
+    /// would have answered.
+    #[test]
+    fn a_directions_side_is_agreed_at_both_bounds_of_its_arm() {
+        let n = Vec3::new(0.0, 0.0, 1.0);
+        let rd = Reading::plain(band());
+        let side = |t: f64| Dir::at(unit(1.0, 0.0, t), between(1.0, 2.0)).side(NAMES, n, rd);
+        assert_eq!(
+            side(1e-6).ok(),
+            Some(Sign::Positive),
+            "definite at both bounds"
+        );
+        assert_eq!(
+            side(-1e-6).ok(),
+            Some(Sign::Negative),
+            "definite at both bounds"
+        );
+        assert_eq!(side(1e-10).ok(), Some(Sign::Zero), "Zero at both bounds");
+        let straddle = side(8e-10);
+        assert!(
+            matches!(straddle, Err(metric::Refusal::InBand(_))),
+            "Zero at 1, past the escalation at 2: the straddle, not a verdict: {straddle:?}"
+        );
+    }
+
+    /// **A turn between two rays is levered at the lesser of their arms**:
+    /// a ray of arm 1e3 and one of arm 1, `5e-10` apart, read Zero, the
+    /// stretch both run; read at the greater arm (the mutant `self.arm`
+    /// in place of `self.arm.min(x.arm)` in [`Dir::turn`]) it would be a
+    /// definite turn of half a micron.
+    #[test]
+    fn a_turn_is_levered_at_the_lesser_of_its_two_arms() {
+        let m = Vec3::new(0.0, 0.0, 1.0);
+        let rd = Reading::plain(band());
+        let long = Dir::at(unit(1.0, 0.0, 0.0), LeverBounds::Exact(fixture_lever(1e3)));
+        let short = Dir::at(
+            unit(1.0, 5e-10, 0.0),
+            LeverBounds::Exact(fixture_lever(1.0)),
+        );
+        assert_eq!(long.turn(NAMES, m, short, rd).ok(), Some(Sign::Zero));
+        assert_eq!(short.turn(NAMES, m, long, rd).ok(), Some(Sign::Zero));
+        let drawn = Dir::drawn(unit(0.0, 1.0, 0.0), long, short);
+        assert!(
+            matches!(drawn.arm(), LeverBounds::Exact(l) if l.length() == 1.0),
+            "a drawn direction takes the lesser arm: {:?}",
+            drawn.arm()
         );
     }
 }
