@@ -89,5 +89,7 @@ vertex the pair shares alone
 (`a-torus-corner-of-two-wall-images-at-a-vertex-alone-reads-no-run`),
 12 at two shared wall images
 (`a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run`),
-and 12 torus × torus pairs at depth 10, not traced here.
+and 12 torus × torus pairs at depth 10, both faces unplaced on a shared
+coordinate line
+(`work/embedwalk/a-coordinate-line-on-a-face-of-unknown-extent-is-unplaced.md`).
 
