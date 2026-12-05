@@ -5,7 +5,8 @@ title: The link's gathered cone, tangent fan, horn and apex lobe take departures
 status: dispatched
 opened: 2026-11-30
 priority: P1
-cost: H
+cost: X
+points: 16
 parent: unsourced-levers-await-a-source
 branch: oneround/link-departure
 ---
@@ -31,7 +32,9 @@ Built on PR 7634's branch (`oneround/ev-sector-bound`, at `7202169fe5`, which ho
 
 **Not this unit:** part B (`the-bound-side-reading-takes-the-departure-record`: `bound_side::first_order_as`, `Behind::CurvedEdge.extent`, `conic_bend_side`); the three claim types of PR 8239 (nothing here mints or names them); the other records (`PlannedRun.order`, editor-core's carrier reach, `Leg::arm`, `SectionOval::extent`); the removal of `Lever::length`; the bare arms of `Margin::over_lever`; the deletion of the `unsourced` doors (a site that falls lowers its count). No door is added to `geom_core::running` and no formula moves into one (PR 8299).
 
-**Acceptance.** No reader of a cone of directions forms a point from a lever or from two rays; each reader's lever is named in its doc as the lesser of its operands' arms; `Link.ball` and `Link.reach` do not exist for a cone of directions; the seam is gone; no site of either cone reads one bound; the lever gates fall and rise nowhere. Measured verdict by verdict (`TouchVerdict`, `Material`, `SideCode`) against the base on f64 and `Interval` at 1e-9 and 1e-12 (the suite also at 1e-6), with decision counts by reader, under both lever functions (the lesser of the two operands'; the least of the whole cone), each's new refusals and new Zeros reported, and the body of two unit cubes touching at a corner, one with an edge of 1e-6 at that corner and a 1e-3 rad tilt between two other faces, at 1e-9, under both. Every verdict that moves is reported with its direction; **a class of valid bodies that newly refuses goes to Ev on the PR before it lands** (PR 7140).
+**Cut in two (2026-12-05).** This unit is the census tangent link; the Boolean's four sites are `the-booleans-cones-take-the-direction-picture`. The cone's readers are made generic over the picture here, once: the picture of points stays for the real-point link (`FaceSector::of_face`, `cleared`, the chord reading), whose lengths are geometry, and the Boolean's `Cone::gathered` reads through the same readers on that picture until the second unit moves it. One reader set, two pictures, so nothing is kept in step by hand. Priced X at 16 points: every reader is re-derived over direction primitives and about 6k lines of rows and fuzz are re-fed, twice a hard row.
+
+**Acceptance.** For the census tangent link, with its horns and lobes: no reader of a cone of directions forms a point from a lever or from two rays; each reader's lever is named in its doc as the lesser of its operands' arms; `Link.ball` and `Link.reach` do not exist for a cone of directions; the seam is gone; no site of the census tangent link reads one bound; the lever gates fall and rise nowhere. The Boolean's cones keep their verdicts, measured: a per-verdict differential of them, base against head, zero moves or each move named. The unit's own rows hold bodies the suite cannot tell apart (706 of 706 departures read the old lever equal to the record's reach on the base): a curved edge whose far distance from the vertex is short of its extent from below (the ellipse from its minor axis's end), a corner whose two reaches differ by 1e3 with a third direction read against the short one, and the ruling's two cubes; each red on the base or under a named mutant. Measured verdict by verdict (`TouchVerdict`, `Material`) against the base on f64 and `Interval` at 1e-9 and 1e-12 (the suite also at 1e-6), with decision counts by reader, under both lever functions (the lesser of the two operands'; the least of the whole cone), each's new refusals and new Zeros reported, and the body of two unit cubes touching at a corner, one with an edge of 1e-6 at that corner and a 1e-3 rad tilt between two other faces, at 1e-9, under both. Every verdict that moves is reported with its direction; **a class of valid bodies that newly refuses goes to Ev on the PR before it lands** (PR 7140).
 
 ## Read against the tree (2026-12-05)
 
