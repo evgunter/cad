@@ -6564,8 +6564,8 @@ mod extent_rows {
             stated([[(0.0, 0.0), p], [(q, q), p]], Some(Axis::V), None),
             stated([[(q, q), p], [(q, q), held]], Some(Axis::U), None),
         ];
-        let h = extent_of([true, true], super::Meet::Enclosed, chain.into_iter())
-            .expect("an extent");
+        let h =
+            extent_of([true, true], super::Meet::Enclosed, chain.into_iter()).expect("an extent");
         assert_eq!(h.met, h.unmet, "the disjoint joint is not met");
         assert_eq!(h.met[1], (-PI, held.1), "v from −π to the held line");
     }
