@@ -443,7 +443,7 @@ pub(crate) fn cap_angular(step: f64) -> f64 {
 /// walked triangle, a rim chord's, at δ.
 pub(crate) fn sagitta_step(target: f64, rho: f64) -> f64 {
     if target < rho {
-        cap_angular(2.0 * (1.0 - target / rho).acos())
+        cap_angular(2.0 * geom_core::Real::acos(1.0 - target / rho))
     } else {
         MAX_ANGULAR_STEP
     }
@@ -531,7 +531,7 @@ pub(crate) fn spiric_step(target: f64, major: f64, minor: f64, offset: f64) -> f
 /// walked triangle it divides, in its plane. The worst walked triangle is a chord of the largest rim against
 /// the next row, certifying at δ where that rim's chords span `h`.
 pub(crate) fn cone_grid_step(target: f64, half_angle: f64, rho_max: f64) -> f64 {
-    sagitta_step(target, rho_max * half_angle.cos())
+    sagitta_step(target, rho_max * geom_core::Real::cos(half_angle))
 }
 
 /// The sphere chart's two grid steps `(h_u, h_v)` — azimuth and
@@ -692,8 +692,9 @@ pub(crate) fn sphere_face_widest_cos(
                 )?;
                 let lat = |v: f64| {
                     radius.get()
-                        * v.clamp(-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2)
-                            .sin()
+                        * geom_core::Real::sin(
+                            v.clamp(-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2),
+                        )
                 };
                 (lat(w.v_min), lat(w.v_max))
             }
@@ -918,7 +919,7 @@ pub(crate) fn cone_face_rho_max(
                     "a cone face's edge that is neither a circle nor a ruling carries no \
                      stored chart image, so the face's radius range is unread",
                 )?;
-                w.v_min.abs().max(w.v_max.abs()) * half_angle.sin()
+                w.v_min.abs().max(w.v_max.abs()) * geom_core::Real::sin(half_angle)
             }
         };
         rho_max = Some(rho_max.map_or(rho, |m: f64| m.max(rho)));

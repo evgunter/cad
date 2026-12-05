@@ -91,6 +91,7 @@ pub fn view_of(camera: &Camera, viewport: ViewportSize) -> Result<View, CameraEr
     }
     Ok(View {
         eye: camera.eye(),
-        metres_per_pixel_at_one_metre: 2.0 * (camera.fov_y() * 0.5).tan() / height,
+        metres_per_pixel_at_one_metre: 2.0 * pncad::geom_core::Real::tan(camera.fov_y() * 0.5)
+            / height,
     })
 }

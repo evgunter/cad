@@ -279,6 +279,18 @@ pub(crate) struct UvPoint {
     pub pole: bool,
 }
 
+/// A curved face's loop walked into its UV polygon, with the one decision
+/// the walk takes on the way that the lane's grid reads.
+#[derive(Clone, Debug)]
+pub(crate) struct LoopPolygon {
+    /// The entries, in walk order.
+    pub points: Vec<UvPoint>,
+    /// Whether the loop is the wrap strip ([`wrap_strip`]): all spurs, its
+    /// two tips on two singular points, so both rows are singular and the
+    /// two sides are one meridian's points.
+    pub wrap_strip: bool,
+}
+
 /// The undirected key of the edge `(a, b)`: endpoints ascending.
 ///
 /// One home for the spelling every edge census in this crate uses —
@@ -906,8 +918,9 @@ fn closing_side(starts: &[bool]) -> usize {
     (0..starts.len()).rev().find(|&k| starts[k]).unwrap_or(0)
 }
 
-/// **The wrap strip**: where a loop walks one wrap edge from pole to pole
-/// and back (the one-face ball), how the walk places its two sides.
+/// **The wrap strip**: where a loop walks its meridian from one singular
+/// point to another and back (the one-face ball, a lemon revolved full),
+/// how the walk places its two sides.
 #[derive(Clone, Copy, Debug)]
 struct WrapStrip {
     /// The far side's column less the near side's: `±τ`.
@@ -930,12 +943,13 @@ struct WrapStrip {
 ///    tip is the far one.
 ///
 /// The far side stands one period from the near side, and the loop's lift
-/// (`topo::Body::loop_lift`) says which: the strip's two traversals are
-/// one edge's two halves, so they share a chart image, and the lift moves
-/// the far half's by the turn the face takes round the far tip, the joint's
-/// stored element there (`topo::pcurves`' singular turn: the walk leaves
-/// along the edge it arrived on, a whole turn on the face's side). The
-/// period is that move less the near half's. No height, side or area is
+/// (`topo::Body::loop_lift`) says which: the strip walks each of its
+/// meridian's edges once each way, so its two sides share a chart image,
+/// and the lift moves the side the far tip opens by the turn the face
+/// takes round the far tip, the joint's stored element there
+/// (`topo::pcurves`' singular turn: the walk leaves along the edge it
+/// arrived on, a whole turn on the face's side). The period is that
+/// move less the near side's. No height, side or area is
 /// read here. The loop's shape is the strip's, so a lift that does not
 /// move the far half one whole turn of the azimuth, and by nothing else,
 /// contradicts it.
@@ -1199,7 +1213,7 @@ pub(crate) fn loop_polygon(
     lk: LoopKey,
     eps: Eps,
     band: Band,
-) -> Result<Vec<UvPoint>, TessellateError> {
+) -> Result<LoopPolygon, TessellateError> {
     let mut travs = traversals(body, chart, rectangle, chords, face, lk)?;
     let kinds = LoopKinds::of(&travs);
     let surface = crate::tessellate::face_surface(body, face)?;
@@ -1622,7 +1636,10 @@ pub(crate) fn loop_polygon(
              the closing vertex's own azimuth, so these are the same f64"
         );
     }
-    Ok(out)
+    Ok(LoopPolygon {
+        points: out,
+        wrap_strip: strip.is_some(),
+    })
 }
 
 /// **Edge `ek`'s certified curve, every miss typed**: the one mesh read

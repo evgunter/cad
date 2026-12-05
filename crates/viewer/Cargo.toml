@@ -9,6 +9,8 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
+# D9: the kernel's transcendentals are the pure-Rust libm (clippy.toml's system-libm entries).
+libm = { workspace = true }
 # The authoring façade is the ONLY door this crate uses to reach the
 # kernel: the scene is an evaluated document's product, tessellated at a
 # display tolerance, exactly as an outside consumer would write it.
