@@ -1463,3 +1463,4 @@
     - **Wrong in my brief, by both reviewers:** the tallies are at 1e-9 and 1e-12, not 1e-6 (the lane's report said 1e-6 and I passed it on unread).
     - **Sequencing:** `sector-departure` lands on `ev-sector-bound` first if it is ready first (I told its lane the base holds until then); `verdict-use` pushes without waiting and merges the moved base when told.
     - A confirming read of the second fix pass follows, by one of the pair's reviewers.
+  - **Correction to the entry above, mine (06:14Z):** "the fifth this week" is a count I did not take. What is recorded: the class (a structural fix minting a small instance of what it closed) is logged on `sector-departure`'s second fix pass, on `rounded-fields`' fix pass and on this unit's two fix passes.
