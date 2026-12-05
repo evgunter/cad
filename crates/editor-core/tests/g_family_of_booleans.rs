@@ -279,6 +279,57 @@ fn a_family_with_an_empty_member_reads_by_its_algebra_whole_and_by_index() {
     );
 }
 
+/// **∅ absorbs an intersect over a family read whole, its other
+/// members overlapping** (`F[k] − F[0]`): member 0 is ∅, and members 1
+/// and 2 overlap, so their intersect alone is a body. An intersect of
+/// the family as its argument, and one splicing it, `∩[…cut]`, are ∅.
+/// Red if the ∅ a family read whole meets is dropped rather than
+/// absorbing, which leaves members 1 and 2's overlap.
+#[test]
+fn an_intersect_over_a_family_with_an_empty_member_is_empty_though_the_rest_overlap() {
+    let (doc, _, cut) =
+        cut_row(|doc, _, row| (doc, BodyRead::indexed(row, vec![Formula::count(0)])));
+    let (doc, whole) = insert(
+        doc,
+        Node::Intersect {
+            members: Bodies::Family(BodyRead::plain(Operand::Node(cut))),
+        },
+    );
+    let (doc, spliced) = insert(
+        doc,
+        Node::Intersect {
+            members: Bodies::Spelled(vec![editor_core::Spell::All(BodyRead::plain(
+                Operand::Node(cut),
+            ))]),
+        },
+    );
+    let indexed = |i| BodyRead::indexed(cut, vec![Formula::count(i)]);
+    let (doc, rest) = insert(
+        doc,
+        Node::Intersect {
+            members: Bodies::spelled(vec![indexed(1), indexed(2)]),
+        },
+    );
+    let ev = run(&doc);
+    assert!(
+        matches!(fixture::gathered(&ev, cut)[..], [None, Some(_), Some(_)]),
+        "member 0 is ∅, members 1 and 2 bodies: {:?}",
+        ev.result(cut)
+    );
+    assert_eq!(
+        body(&ev, rest).solids().count(),
+        1,
+        "members 1 and 2 alone overlap in one solid"
+    );
+    for (what, id) in [("whole", whole), ("spliced", spliced)] {
+        assert!(
+            is_empty(&ev, id),
+            "the intersect of the family {what} is ∅: {:?}",
+            ev.result(id)
+        );
+    }
+}
+
 /// **A family with an empty member is a family of bodies to every
 /// reader past the evaluator** (`F[k] − F[1]`): it is a family of
 /// bodies; an interrogator reads member 2's body at its place and its
