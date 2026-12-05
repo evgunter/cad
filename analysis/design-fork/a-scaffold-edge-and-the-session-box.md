@@ -12,3 +12,18 @@ Both dispatched concurrently as subagents of the orchestrator's session, on one 
 
 - A: Fable 5.2 (the Agent tool's `fable` model)
 - B: Opus 5.5 (the Agent tool's `opus` model)
+
+Dispatched 2026-12-05 at 02:08Z; agents `ac59c04eb8db3eade` (A) and `a665a44e8c2914fba` (B). First reports as delivered: `A-first.md`, `B-first.md` in the directory of this name.
+
+## Tokens and time, as the harness reports them
+
+| | A | B |
+|---|---|---|
+| first report | 198,139 tokens, 575 s, 57 tool uses | 132,526 tokens, 203 s, 31 tool uses |
+
+## First reports (recorded before any reconciliation)
+
+- A: retire the placeholder circle; every edge with no locus is the carrier-less entry (`CurveGeom::NullScaffold`), a joint asking that its two vertices hold one point exactly; the box clause unchanged. One line: one concept, "an edge with no geometry", has two representations and one of them states a region the edge does not occupy. Confidence likely. Rejected the framing (the finding is not about the box). Proposed changing ratified-looking text: the scaffolding convention's doc (retired) and `null.rs`'s F9 representation (widened); the box clause kept.
+- B: the same final state: retire the made-up circle, one carrier-less placeholder everywhere a construction makes an edge whose geometry is not known yet, `fuse` deciding "one point" structurally; the box asked when the geometry arrives. One line: nothing invented is placed in the world, so nothing needs an exemption. Confidence likely. Rejected the framing (not about the box). Proposed changing the same two texts, and a rename (the entry says "no carrier yet", not "zero-length"); the box clause kept.
+
+They agree on the final state at the first report: no reconciliation round. Where they differ is inside it and goes to the unit's spec: the blend's lone trim (A: state its real trim circle at the mint, or carrier-less until described; B: carrier-less between its mint and its description), the name (B), the interim for PR 7272 (A: the row pinned to the refusal and the class reported; B silent).
