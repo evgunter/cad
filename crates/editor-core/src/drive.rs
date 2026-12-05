@@ -1512,7 +1512,76 @@ pub fn drive(
     stop: &crate::Stop,
     tol: Tol,
 ) -> Result<ParamBoxVerdict, DriveRefusal> {
-    drive_scheduled(doc, analyzed, config, Schedule::Natural, stop, tol)
+    let base = drive_scheduled(doc, analyzed, config, Schedule::Natural, stop, tol);
+    // REVIEW PROBE (not for merge): every drive re-run at each dial and
+    // schedule, duplicates forced too, and compared with the one asked.
+    thread_local! { static IN_PROBE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(log) = std::env::var_os("CAD_PROBE_DRIVE_DIFF")
+        && !IN_PROBE.with(std::cell::Cell::get)
+        && !matches!(base, Err(DriveRefusal::Stopped(_)))
+    {
+        use std::io::Write as _;
+        IN_PROBE.with(|c| c.set(true));
+        let show = |v: &Result<ParamBoxVerdict, DriveRefusal>| match v {
+            Ok(v) => format!(
+                "{}\n{:?}\n{:?}\n{:?}\n{:?}",
+                v.serialize(),
+                v.certified(),
+                v.refused(),
+                v.decisions(),
+                v.receipt()
+            ),
+            Err(e) => format!("ERR {e:?}"),
+        };
+        let want = show(&base);
+        let mut line = String::new();
+        for (memo, schedule) in [
+            (MemoDial::Off, Schedule::Natural),
+            (MemoDial::Table, Schedule::Natural),
+            (MemoDial::Nodes, Schedule::Natural),
+            (MemoDial::Nodes, Schedule::EveryHeldADuplicate),
+        ] {
+            for parallel in [false, true] {
+                let cfg = DriveConfig {
+                    memo,
+                    parallel,
+                    ..config.clone()
+                };
+                let got = drive_scheduled(doc, analyzed, &cfg, schedule, stop, tol);
+                if matches!(got, Err(DriveRefusal::Stopped(_))) {
+                    continue;
+                }
+                if let (MemoDial::Nodes, Schedule::Natural, Ok(v)) = (memo, schedule, &got) {
+                    line = format!(
+                        "leaves={} entries={} refusals={} par={parallel}",
+                        v.certified().len() + v.refused().len(),
+                        v.node_store().entries,
+                        v.node_store().refusals
+                    );
+                }
+                let got = show(&got);
+                if got != want {
+                    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(&log) {
+                        let _ = writeln!(
+                            f,
+                            "DIFF thread={:?} asked={:?}/{} got={memo:?}/{schedule:?}/{parallel}\n--- want\n{want}\n--- got\n{got}\n===",
+                            std::thread::current().name(),
+                            config.memo,
+                            config.parallel
+                        );
+                    }
+                    IN_PROBE.with(|c| c.set(false));
+                    panic!("REVIEW PROBE: a drive differs at {memo:?} {schedule:?} parallel={parallel}");
+                }
+            }
+        }
+        if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(&log) {
+            let _ = writeln!(f, "OK thread={:?} {line}", std::thread::current().name());
+        }
+        IN_PROBE.with(|c| c.set(false));
+    }
+    base
 }
 
 /// **How a parallel drive's leaves meet the store's claims**: as the

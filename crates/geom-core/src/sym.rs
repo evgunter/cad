@@ -2591,7 +2591,13 @@ impl EachOnce {
     /// Puts `record` unless one with its identity is held; whether it
     /// was put.
     fn put(&mut self, record: &Arc<NodeRecord>) -> bool {
-        let new = self.held.insert(record.id);
+        // REVIEW PROBE (not for merge): the mutant keys by address.
+        let key = if review_mutant("eachonce_addr") {
+            Arc::as_ptr(record) as usize as u128
+        } else {
+            record.id
+        };
+        let new = self.held.insert(key);
         if new {
             self.list.push(Arc::clone(record));
         }
@@ -8071,4 +8077,12 @@ mod tests {
             "it was replaced, not kept"
         );
     }
+}
+
+/// REVIEW PROBE (not for merge): whether `CAD_MUTANT` names `name`.
+#[doc(hidden)]
+#[must_use]
+pub fn review_mutant(name: &str) -> bool {
+    static MUTANT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    MUTANT.get_or_init(|| std::env::var("CAD_MUTANT").unwrap_or_default()) == name
 }

@@ -145,7 +145,10 @@ impl ReadSets {
                 (var, lo.to_bits(), hi.to_bits())
             })
         };
-        let brackets = if self.rebuild.contains(&node) {
+        // REVIEW PROBE (not for merge): mutants.
+        let brackets = if geom_core::sym::review_mutant("no_brackets") {
+            Box::default()
+        } else if self.rebuild.contains(&node) && !geom_core::sym::review_mutant("no_whole") {
             box_.order().iter().filter_map(|&var| span(var)).collect()
         } else {
             self.reads

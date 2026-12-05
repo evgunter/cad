@@ -979,9 +979,34 @@ pub fn certified_range(
     stop: &crate::Stop,
     tol: Tol,
 ) -> Result<CertifiedRange, RangeRefusal> {
-    let mut search = RangeSearch::new(doc, field, seed, budget, resolver, stop, tol)?;
-    while search.step(stop) == Step::Advanced {}
-    Ok(search.answer())
+    let run = |budget: &RangeBudget| -> Result<CertifiedRange, RangeRefusal> {
+        let mut search = RangeSearch::new(doc, field, seed, budget, resolver.clone(), stop, tol)?;
+        while search.step(stop) == Step::Advanced {}
+        Ok(search.answer())
+    };
+    let base = run(budget);
+    // REVIEW PROBE (not for merge): the search at each dial.
+    if let Some(log) = std::env::var_os("CAD_PROBE_DRIVE_DIFF") {
+        use std::io::Write as _;
+        let want = format!("{base:?}");
+        for memo in [
+            crate::drive::MemoDial::Off,
+            crate::drive::MemoDial::Table,
+            crate::drive::MemoDial::Nodes,
+        ] {
+            let got = format!("{:?}", run(&RangeBudget { memo, ..*budget }));
+            if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(&log) {
+                let _ = writeln!(
+                    f,
+                    "{} RANGE thread={:?} {memo:?}",
+                    if got == want { "OK" } else { "DIFF" },
+                    std::thread::current().name()
+                );
+            }
+            assert!(got == want, "REVIEW PROBE: a range search differs at {memo:?}");
+        }
+    }
+    base
 }
 
 /// How many halvings past the interval that last moved an end of a
