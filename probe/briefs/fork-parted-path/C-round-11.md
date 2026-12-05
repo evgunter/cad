@@ -1,0 +1,36 @@
+DESIGNER REPORT, round 11 (label C): three things to settle
+
+## For Ev
+
+**Recommendation (likely).** You have round 10 right. On your question: `Parted` should be a debug assertion that fails loud in every test and development build, and a typed refusal in a shipped build. Not a panic for the person driving a document.
+
+**Terms.** *Reader*: code that answers one question and may try several sufficient readings in turn. *Attempt*: one of those readings, tried. *Record*: the decisions a node logged, which a leaf must share with the nominal run. *Escalation*: a reading that came back undecided over the box, left on a node's log as the driver's cue to split. *Parted*: a decided leaf whose record differs from the nominal's with no decision turned. *Route*: which attempt answered, and its steps.
+
+**1. What can still make a decided leaf part, and what `Parted` is.** Three causes remain after the repair:
+- the two arithmetics logging different work at one point (measured: the plates; a mate's frame renormalized at `f64` only, 1,991 builds, none driven yet);
+- another reader whose route is still on the record (the side reader is repaired; the point-in-solid rays and the other readers of this shape are not yet swept);
+- a box-overlap test that decides nothing and hands on a pair one run examines and the other prunes, whose decisions are then logged. Never measured on a decided leaf.
+
+The first two are kernel defects. The third is a defect only under the principle all three reports now hold, that the record holds answers and not routes; as the kernel stands, a correct build can reach it from a document in which one part slides past another. So today "always a kernel defect" is a position, not yet a fact, and the measured count of zero covers documents that do not exercise the third cause.
+
+Under `[failure.taxonomy]` a parting is found only by comparing two runs, which is row 5 (a kernel bug detectable only by re-derivation: a debug assertion), not row 4 (`unreachable!` in a branch). That is also the right product. With the assertion, every parting on any test document turns a test red, naming the node and step. In a shipped build the person sees the refused share of their tolerance, "not proven here: the kernel recorded different work at this node and step", and the rest of the box is still certified and reported. A panic would lose the whole study for one leaf, on a cause already known to be reachable (the first mate that is driven). What a panic would gain, loudness, the assertion already gives where developers are. **One number would change this:** a decided leaf made to part by the third cause on a correct build. Then `Parted` is reachable by input, the assertion goes, and only the typed refusal stays.
+
+**2. An escalation on the log of a node that built.** In the final state it means one thing: a question the node's build asked ended unanswered. A node that built has no such question, so a built node carries none. Who is responsible for one not being there: the reader that caught the undecided outcome and went on to answer. It withdraws its abandoned attempt's escalation along with its steps. The driver's per-node rule (the first escalation is the leaf's reason) is then correct as written and does not change; what changes is the readers. The second reader measured (`Foot::on_carrier`: gap undecided, clearance decides, answer given, the gap's escalation left behind) is exactly a reader not doing this, and the leaf bisects on a reading its reader overruled. The answering attempt's own escalation does not differ: an attempt that answered definitely has no unanswered question, so an escalation inside it belongs to something it tried and abandoned in turn. I cannot accept the clause that keeps those on the node; the run that dropped them certified the tilted cut one width earlier with every rebuilt member equal (590 of 590).
+
+**3. The unit of account is the reader, and it should be recognisable by construction.** There should be one door through which code may catch an undecided outcome and carry on: it runs an attempt in its own frame, returns the attempt's result, and on abandonment or on an answer drops that frame's steps and escalations (keeping the K samples). A lint then flags any place that catches an undecided result outside that door. The list a reviewer checks a new reader against is the door's call sites, with two questions each: is the answer recorded once, and is anything built from an attempt's internals. The ledger rows of the unlogged door stay for their own purpose; they are not the list, because the second reader measured uses no unlogged door at all.
+
+**4. The one text for PR 7700's body and E6's diff:**
+
+> A leaf is decided when every question its build asked ended answered by a reading definite over the leaf. A reader that tries sufficient readings in turn owns its attempts: an attempt, abandoned or answering, leaves no step and no escalation on the node, and the reader records its answer once. An escalation on a node's log therefore means a question ended unanswered, and the leaf bisects (E6); an assertion's undecided bound is the assertion's report (E10). A decided leaf whose record parts from the witness's with no decision turned is refused at once as `Parted`, naming the node and step: not proven either way, never a flip; it fails a debug assertion, as a defect of the kernel.
+
+I take "the scope whose answer it could change" as the same rule in other words and do not need it. I would leave the four kinds of exempt row out of E6: they belong in the ledger's preamble, and E6 should not restate it.
+
+**Confidence.** Debug assertion plus typed refusal: likely. That the third cause is reachable on a correct build: unsure, unmeasured. One meaning for an escalation on a node: likely. The door and lint: likely as a design, not sized.
+
+## For the orchestrator
+
+- **Read this round:** the two round-10 replies, the three answer-only notes, the gap-after-clear interim, and `[failure.taxonomy]` on `origin/main`. Nothing run.
+- **The measurement I would ask for before the assertion lands:** a document where one body slides past another so that a face pair is box-overlapping at the nominal and pruned over a decided leaf (or the reverse), driven; does any decided leaf part? M13 tried two blocks and every leaf past the parting was undecided, so this needs a pose where the pair, once examined, decides "apart" definitely.
+- **The failing test** (`every_predicate_a_subtract_logs_has_words_or_a_reason`) is the repair working: the casts' steps are no longer the subtract's. Its census should move to the reader's own predicates, since a refusal can still name them.
+- **The gap-after-clear lane's question (c)**, a leaf turning from undecided to settled when the overruled escalation goes: under answer 2 that is the right direction, and it is the same turn the answer-only run measured on the tilted cut. It should be built through the same door, not as a second mechanism.
+- **Sweep, by reader:** the side reader (done in the probe), the point-in-solid schedule rays, `Foot::on_carrier`, the closed-form-then-general readers (`closed_form_shown`), the cast ladder's detached run, `restart` with `splice_superseded`. The last two already do half of this by hand.
