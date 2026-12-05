@@ -1758,7 +1758,9 @@ fn tied_apart(
 ///    piece leaves `ψ` across it at a sine decided one strict sign over
 ///    the rectangle ([`departing`]), the two to opposite sides. So a
 ///    point of both lies on both tied sides.
-/// 2. The two sines, summed, levered at the tie's arm, part past the
+/// 2. The sine of the angle between the two pieces, composed from their
+///    two sines off `ψ` and one from a right angle on
+///    ([`Opening::Between`]), levered at the tie's arm, parts past the
 ///    band ([`parts`]), as every first-order separator in [`departure`]
 ///    holds the pair's opening.
 /// 3. Each tied side is read as its arms out of the vertex: a corner's
