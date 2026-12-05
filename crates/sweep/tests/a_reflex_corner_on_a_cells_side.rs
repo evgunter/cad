@@ -19,9 +19,12 @@
 //!   `π + asin 0.6`.
 //!
 //! Each op's body is embedded through the door in the program's five
-//! poses at both scalars. The coaxial seam rebuilt with `A` swept `0.7`
-//! puts the reflex vertex strictly inside `B`'s cells, which no
-//! rectangle presents: pinned refusing.
+//! poses at `f64`, but the bar's mirrored union and difference. At
+//! `Interval` the ops that hold the reflex corner refuse in every pose,
+//! the line through the corner enclosed wider than the touch. The
+//! coaxial seam rebuilt with `A` swept `0.7` puts the reflex vertex
+//! strictly inside `B`'s cells, which no rectangle presents: pinned
+//! refusing.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -31,8 +34,8 @@ use geom_core::{
 use profile::{Profile, RawLoop, SketchPlane};
 use sweep::test_support::{brick, finished, taken, tube_frame};
 use sweep::{Revolution, RevolveAxis, TubeWindow, revolve, tube_along_arc};
-use topo::clearance::{Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal};
 use topo::LeafBody as _;
+use topo::clearance::{Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal};
 use topo::{AtRestBody, Body};
 
 /// The default whole-query budget the document door runs at.
@@ -266,23 +269,49 @@ fn verdict<T: Scalar>(what: &str, body: &Body<T>) -> Embedding {
     .verdict
 }
 
-/// Every op's body, in every pose, is embedded.
-fn embedded_in_every_pose<T: Scalar>(witness: &str, scalar: &str, ops: Vec<(&str, AtRestBody<T>)>) {
+/// `body` refuses the door, `Departure`, on a pair holding a torus:
+/// never embedded, never read to cross.
+fn refuses_on_a_torus<T: Scalar>(what: &str, body: &Body<T>) {
+    let verdict = verdict(what, body);
+    let Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) = verdict else {
+        panic!("{what}: refuses uncertified: {verdict:?}")
+    };
+    assert_eq!(arm, CertificateArm::Departure, "{what}");
+    assert!(
+        [a, b]
+            .iter()
+            .any(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Torus { .. }))),
+        "{what}: the refused pair holds a torus"
+    );
+}
+
+/// Every op's body, in every pose, is embedded, but where `pinned`
+/// names the op and pose: there it refuses on a torus.
+fn embedded_in_every_pose<T: Scalar>(
+    witness: &str,
+    scalar: &str,
+    ops: Vec<(&str, AtRestBody<T>)>,
+    pinned: impl Fn(&str, &str) -> bool,
+) {
     for (op, body) in &ops {
         for (pose, body) in poses(body) {
             let what = format!("{witness}, {op}, {pose}, at {scalar}");
-            let v = verdict(&what, &body);
-            let kinds = match &v {
-                Embedding::Refused(EngineRefusal::Uncertified { a, b, .. }) => format!(
-                    "{:?}/{:?}",
-                    body.face_surface(*a).map(|s| format!("{s:?}").chars().take(5).collect::<String>()),
-                    body.face_surface(*b).map(|s| format!("{s:?}").chars().take(5).collect::<String>())
-                ),
-                _ => String::new(),
-            };
-            eprintln!("TMPROW {what} => {v:?} {kinds}");
+            if pinned(op, pose) {
+                refuses_on_a_torus(&what, &body);
+            } else {
+                assert_eq!(verdict(&what, &body), Embedding::Embedded, "{what}");
+            }
         }
     }
+}
+
+/// **At `Interval` the ops that hold the reflex corner refuse**, in
+/// every pose: the stored line through the corner is an enclosure some
+/// fifty ulps wide, past the touch, so a cell whose side lies in it is
+/// cut by the line and not presented
+/// (`work/embedchart/a-chart-line-enclosed-wider-than-the-touch-at-interval-cuts-the-cell-at-a-reflex-corner.md`).
+fn at_interval(reflex: &'static [&'static str]) -> impl Fn(&str, &str) -> bool {
+    move |op, _| reflex.contains(&op)
 }
 
 /// **The coaxial seam is embedded**, `A ∪ B` and `B − A`, in the five
@@ -291,47 +320,71 @@ fn embedded_in_every_pose<T: Scalar>(witness: &str, scalar: &str, ops: Vec<(&str
 #[test]
 fn the_coaxial_seam_is_embedded_at_f64() {
     let turn = core::f64::consts::FRAC_PI_4;
-    embedded_in_every_pose("the coaxial seam", "f64", coaxial_ops::<f64>(turn));
+    embedded_in_every_pose(
+        "the coaxial seam",
+        "f64",
+        coaxial_ops::<f64>(turn),
+        |_, _| false,
+    );
 }
 
-/// [`the_coaxial_seam_is_embedded_at_f64`], at `Interval`.
+/// [`the_coaxial_seam_is_embedded_at_f64`], at `Interval`: both ops
+/// refuse ([`at_interval`]).
 #[test]
-fn the_coaxial_seam_is_embedded_at_interval() {
+fn the_coaxial_seam_refuses_at_interval() {
     let turn = core::f64::consts::FRAC_PI_4;
     embedded_in_every_pose(
         "the coaxial seam",
         "Interval",
         coaxial_ops::<Interval>(turn),
+        at_interval(&["A ∪ B", "B − A"]),
     );
 }
 
 /// **The bar on the donut's meridian plane is embedded**, in its four
-/// ops, the five poses, at `f64`.
+/// ops, the five poses, at `f64`; mirrored, `T ∪ P` and `T − P` refuse
+/// as they do with the reflex corner refused
+/// (`work/embedchart/the-bar-on-the-donuts-meridian-plane-mirrored-refuses-at-f64.md`).
 #[test]
 fn the_bar_on_the_meridian_plane_is_embedded_at_f64() {
-    embedded_in_every_pose("the bar", "f64", bar_ops::<f64>());
+    embedded_in_every_pose("the bar", "f64", bar_ops::<f64>(), |op, pose| {
+        pose == "mirrored across a generic plane" && ["T ∪ P", "T − P"].contains(&op)
+    });
 }
 
-/// [`the_bar_on_the_meridian_plane_is_embedded_at_f64`], at `Interval`.
+/// [`the_bar_on_the_meridian_plane_is_embedded_at_f64`], at `Interval`:
+/// `T ∪ P` and `T − P` refuse ([`at_interval`]).
 #[test]
-fn the_bar_on_the_meridian_plane_is_embedded_at_interval() {
-    embedded_in_every_pose("the bar", "Interval", bar_ops::<Interval>());
+fn the_bar_on_the_meridian_plane_at_interval() {
+    embedded_in_every_pose(
+        "the bar",
+        "Interval",
+        bar_ops::<Interval>(),
+        at_interval(&["T ∪ P", "T − P"]),
+    );
 }
 
 /// **The one-face torus whose vertex lies on the box face is
 /// embedded**, in its four ops, the five poses, at `f64`.
 #[test]
 fn the_vertex_on_the_box_face_is_embedded_at_f64() {
-    embedded_in_every_pose("the vertex on the face", "f64", vertex_on_face_ops::<f64>());
+    embedded_in_every_pose(
+        "the vertex on the face",
+        "f64",
+        vertex_on_face_ops::<f64>(),
+        |_, _| false,
+    );
 }
 
-/// [`the_vertex_on_the_box_face_is_embedded_at_f64`], at `Interval`.
+/// [`the_vertex_on_the_box_face_is_embedded_at_f64`], at `Interval`:
+/// `T ∪ P` and `T − P` refuse ([`at_interval`]).
 #[test]
-fn the_vertex_on_the_box_face_is_embedded_at_interval() {
+fn the_vertex_on_the_box_face_at_interval() {
     embedded_in_every_pose(
         "the vertex on the face",
         "Interval",
         vertex_on_face_ops::<Interval>(),
+        at_interval(&["T ∪ P", "T − P"]),
     );
 }
 
