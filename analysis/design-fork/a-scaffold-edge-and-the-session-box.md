@@ -31,3 +31,11 @@ They agree on the final state at the first report: no reconciliation round. Wher
 ## Round 1 (dispatched 2026-12-05 at 03:33Z)
 
 Not a disagreement: new evidence. The measurement both first reports asked for (`measurement.md`, from `oneround/null-joint-probe` at `0eef3ca8c2`) found that `fuse`'s joined pairs are not always one point bit for bit (192 of 53,232), which the agreed final state assumed. Each designer was resumed with `round1-ask.md`, the measurement and the other's first report.
+
+Round 1 replies (03:36Z): `A-round1.md`, `B-round1.md`. Harness figures for the resumed invocations: A 239,519 tokens as reported, 232 s, 14 tool uses; B 149,370 as reported, 64 s, 2 tool uses (both read as cumulative).
+
+What moved: both withdrew the exact-equality ask and both now decide the coincidence in the band on the two points, with the fan re-certified where a vertex moves; both have the blend state its real circle. They differ on what the joint is: B, one act (a carrier-less joint between the two vertices whose kill moves the dead one, a same-bits join being the case with nothing to move); A, two things (one point key is structure and the only null joint; two keys is a move with its own decision, made by `fuse` first), citing the retirement of bit-identity checks.
+
+## Round 2 (dispatched 03:36Z)
+
+Each resumed with `round2-ask.md` and the other's round-1 reply: is your argument answered; three checkable points; position now, or the difference as one question.
