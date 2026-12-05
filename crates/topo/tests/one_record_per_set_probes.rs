@@ -332,15 +332,21 @@ fn a_set_from_both_operands_ends_on_one_record_in_the_result() {
 }
 
 /// **A face the result holds is read back to the operands as the glue
-/// door's act left them**: the slab pair at `L = 100`, the short slab
-/// leaning `0.5 ε` per unit. The kept top is the level one's; the short
-/// slab's top read as given lies past the band of it over the two, but
-/// on the level record after the act. Every finished face holds the
-/// operand faces it is a piece of. Red where the holdings are read
-/// against the operands as given.
+/// door's act left them**: a short slab leaning `0.5 ε` per unit over
+/// `x ∈ [0.2, 0.8]`, inside a level one `100` long from `x = 0`, their
+/// tops one set on the level record (the leaning top reads within
+/// `0.4 ε` of it over itself; the level top reads `50 ε` apart from the
+/// leaning one). Where the level slab is written first the union keeps
+/// its copy of the shared region and drops the short top whole, which
+/// the kept face holds; that holding is read against the dropped face's
+/// carrier. On the operands as given the leaning top lies `50 ε` off the
+/// finished level face over the two; on the operands as the act left
+/// them it wears the level record.
+/// Every finished face holds the operand faces it is a piece of. Red
+/// where the holdings are read against the operands as given.
 #[test]
 fn the_holdings_read_the_operands_as_the_act_left_them() {
-    let x = slab(-1.0, 0.0, 0.5 * tol().eps());
+    let x = slab(0.2, 0.8, 0.5 * tol().eps());
     let y = slab(0.0, 100.0, 0.0);
     for (order, p, q) in [("X ∪ Y", &x, &y), ("Y ∪ X", &y, &x)] {
         let out = match topo::union(p, q, tol()) {

@@ -163,6 +163,10 @@ failure-output = "immediate-final"
 #    1.15 s  mesh::all the_one_slit_band::a_revolved_one_slit_band_meshes_with_its_slit_points_between_rows
 #    0.55 s  mesh::all the_one_slit_band::the_filleted_holes_meshes_are_byte_identical_at_every_eps
 #    0.22 s  mesh::all the_one_slit_band::a_filleted_holes_one_slit_band_meshes_with_its_slit_points_between_rows
+# A wedge flush on a block's top, six ops in two poses at every tilt,
+# the sixty that rest on the block each held to tier 3 (a local run,
+# 4 vCPUs, beside the four crates' whole set):
+#    3.76 s  topo::all wedge_flush_on_a_block_top::a_wedge_tilted_over_a_block_top_rests_on_it_or_refuses_every_op_on_its_bounds_margin
 # The filter's own entries are its count; the last measured total, under
 # 817 s of test time on 4 vCPU, was taken when it held 145.
 # The tessellation reach pins: bodies built by a shell, a split, booleans
@@ -1177,7 +1181,8 @@ not (
   (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::the_envelope_dominates_where_no_circle_reaches)) |
   (binary_id(sweep::all) & test(=a_ruling_lying_on_a_wall::a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on)) |
   (binary_id(sweep::all) & (test(=wedge_end_doors::a_box_over_the_cusp_line_answers_every_op) | test(=wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op) | test(=self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm) | test(=wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image) | test(=a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order))) |
-  (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses)))
+  (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses))) |
+  (binary_id(topo::all) & test(=wedge_flush_on_a_block_top::a_wedge_tilted_over_a_block_top_rests_on_it_or_refuses_every_op_on_its_bounds_margin))
 )
 """
 
