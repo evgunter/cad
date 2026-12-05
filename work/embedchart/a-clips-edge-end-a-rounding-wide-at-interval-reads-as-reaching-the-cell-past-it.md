@@ -104,3 +104,14 @@ other two refused first at a vertex alone, which
 `embedchart/vertex-curves` reads. This matches this row's shape (a wall
 cell `Local` at every depth at `Interval` in a moved frame), but it is
 not confirmed at the clip's end read.
+
+## 2026-12-05: note from `embedchart/extent-sliver`
+
+`clearance::boundary_of`'s `images` read each half-edge's two ends by
+`pcurve.eval` at `(t0, t1)`, and those ends feed the cover and a clip's
+reach. The extent unit
+(`a-cell-just-past-a-curved-faces-line-keeps-a-sliver-of-its-extent-with-no-zero`)
+meets the joint into a monotone row with the held line's end in
+`extent_of` only; the same joint meet on the images likely closes this
+row (an end read a rounding past its line by the moving row's looser
+enclosure). Not folded into that unit.

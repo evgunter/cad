@@ -32,3 +32,10 @@ the refusal from the line's edge to its vertex. The row is in the slow
 set (`.config/nextest.toml`), so no per-PR gate sees it. Either the pin
 widens to the vertex, citing the row that moved it, or the vertex
 reading is the red to fix.
+
+## 2026-12-05: re-pinned by EMBEDCHART's extent unit
+
+The row is re-pinned by
+`work/embedchart/a-cell-just-past-a-curved-faces-line-keeps-a-sliver-of-its-extent-with-no-zero.md`
+(branch `embedchart/extent-sliver`), whose fix moves the pocket's
+pinned legs; this row closes when that PR lands.
