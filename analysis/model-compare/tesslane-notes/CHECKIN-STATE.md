@@ -356,3 +356,10 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Heads unchanged (8033 24cb41990c5; 7615 0c8419b36df; lemon 5b65b270bed; pole 6641e5a451e; 8244 ef56ce70a01, 0 comments). incoming 0. Disk 6.0G.
 - 7615 lane alive at 07:43Z: on its pre-push list (mesh at default ε leg, log p9). Near-pole lane running on claude-opus-5-5: probe written, release build.
 - Re-armed +25.
+
+## 08:05Z 2026-12-05 thin lemon → PR 8301, review dispatched
+- 08:03Z lemon final report (saved lemon-final-report.md): head 5b65b270bedcaed8070246e1b824bd850a420386, fix = curved::meridian_rows (nv floored at 2 when one_meridian), two rows in sweep the_football_revolves.rs, 3 mutants, nothing pinned moved; wrap edge single segment unbuildable (short_loop_floors); trimmed spindle unreached (operand gate), evidence on no-door-builds-a-trimmed-spindle-face.
+- Opened **PR 8301** (base main, merge-base 48454945ffc), subscribed. Body from scratchpad lemon-body.md.
+- Review: single FULL on Fable 5.2 (not in the second-reviewer experiment; no draw). Brief briefs/PR-8301-review-brief.md @ 2b2147b6143 (15 claims). Reviewer session_01BJC3B39BCDgXEFt5wfpk6F, dispatched 08:05Z.
+- Implementer session_01BJC3B1EUt5vniYN9ZbZbVH (Opus 5.5) told to hold pushes until the fix list.
+- Then: adjudicate, fix list as a brief file to the implementer, closing (state-sync last: unit closed pr=8301 with ## Closed, log entry; no experiment row), merge. If 7615 merges first, 8301 merges main (curved.rs overlap by file).
