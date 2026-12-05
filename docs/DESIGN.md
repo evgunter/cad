@@ -2035,7 +2035,10 @@ the cut and `h1 ∪ h2` glues it; and in `(A ∩ B) ∪ (A ∩ C)` the cells
 of `A` both operands carry are glued structurally.
 
 Where its verdicts decide Zero, a union, a cut or a meet glues where
-an arm exists for the carrier pair ([topology]'s frontier), keeping
+an arm exists for the carrier pair ([topology]'s frontier) and one
+description holds every face the glue brings together (faces that only
+touch, where none does, stay two surfaces, and the output stage reads
+them in the result), keeping
 one fixed operand's description for a merged face (the first written
 that holds every face moved onto it: values rule a description out,
 and between two that hold the written order chooses), and an assemble

@@ -2098,9 +2098,16 @@ already and reads no extent.
   where every candidate is ruled out by a definite reading it goes to
   the distinct-carrier lane, and where one is ruled out only by an
   undecided reading the stage that meets the pair refuses it, with the
-  coincidence decision's own lever. The pairs a record holds chain into
-  sets of faces, and the door picks each set's kept record by the same
-  rule; a set no record holds refuses the operation.
+  coincidence decision's own lever. The pairs a record holds, of faces
+  that meet, chain into sets of faces, and the door picks each set's
+  kept record by the same rule. A chain no record holds is not one
+  surface. Its pairs whose faces only touch, along an edge or at a
+  point, are not glued: their faces keep their records and are two
+  surfaces to every later stage. Its pairs whose faces share area chain
+  again, and such a set no record holds refuses the operation. Two
+  faces only touch where a reading in the chart of a record that holds
+  the pair certifies their interiors apart; a pair with no such
+  certificate shares area.
   The door then acts on each set's token (`[topo.one-record.act]`) in its
   working copies of the operands, before it reads anything else, so the
   operation meets a set's faces on one record and every later stage reads
@@ -2117,6 +2124,11 @@ already and reads no extent.
   only that reading constructs, and the act consumes it and records the
   row (`Body::one_record_across`). No door on a body re-points faces
   between records from an edge and a face alone.
+  The Boolean's output merge is this merge. Its glue door left each set
+  on one record, so a set's pieces reach it on one key; a run its
+  margins decide one carrier across records is read on the result's
+  faces, which the door never read, and is the act followed by the
+  surgery like any other.
   The split's flush section and the chord join keep two records of one
   carrier and are filed. Import makes two plane records whose faces read
   as one locus facing one way one record before anything is built
