@@ -563,8 +563,14 @@ pub(crate) fn decide_levered<T: Decide>(
 
 /// The reading `margin` gives at a length `lever` sets: decided once
 /// under `names.0` where the lever is exact, else at both its bounds
-/// ([`decide_agreed`]), so a margin that grows with the length (a
-/// second-order departure's `l²`) is never read from one end alone.
+/// ([`decide_agreed`]). `margin` is any function of the length, so it is
+/// never read from one end alone. Whether one end can answer is a
+/// question of the reading's shape, as `geom_brep`'s `reach` module
+/// states it: a coefficient fixed before the lever enters, times the
+/// lever or half its square, keeps its sign at every length, so a
+/// definite sign at one end is one at the other.
+/// [`geom_brep::decide_at_reach`] takes only readings of that shape and
+/// serves such a sign from the bound from below.
 ///
 /// # Errors
 ///
@@ -1231,48 +1237,6 @@ pub enum ValidationError {
         /// The scalar the check ran at ([`geom_core::Real::NAME`]).
         scalar: &'static str,
     },
-    /// Tier 3: a face's torus violates D3's ring convention `R > r > 0`
-    /// — a horn (`R == r`) or spindle (`R < r`) torus, whose axis
-    /// carries a singular point the chart machinery has no
-    /// representation for (`geom::Surface::Torus`'s own contract: the
-    /// chart normal derivation assumes `R + r·cos v > 0`, and
-    /// `crate::chart::Chart::poles` is empty for a torus because a ring
-    /// torus has none).
-    ///
-    /// This is the net every door that can mint a torus passes through,
-    /// and there are THREE of them rather than the two this comment used
-    /// to name:
-    ///
-    /// * `sweep::revolve` refuses the configuration at construction;
-    /// * `step-import` reads `TOROIDAL_SURFACE`'s two radii verbatim,
-    ///   so it can carry one in;
-    /// * the BLEND lane (`sweep::blend`, reachable through the public
-    ///   `fillet_edges`) mints `Surface::Torus` from a spine radius `s`
-    ///   and the blend radius `r`. Its own arms document predicate 3
-    ///   (`SpineIrregular`) as the refusal for `0 < s ≤ r` — the spindle
-    ///   and horn configurations — but that is the blend lane's claim
-    ///   about itself, not something measured here, and the surgery
-    ///   arms mint tori too.
-    ///
-    /// Which is why this check is at REST and not at any one mint: it is
-    /// the net under all three, whatever each of them believes about
-    /// itself.
-    DegenerateTorus {
-        /// The face whose torus is a horn or spindle.
-        face: FaceKey,
-        /// `R − r`'s verdict: zero at this tolerance (a horn), or
-        /// definitely negative (a spindle), with its reporting margin.
-        verdict: Refused,
-    },
-    /// Tier 3: the ring-torus convention margin `R − r` landed in the
-    /// ambiguity band (or was poison) — the classification is not
-    /// available at this tolerance.
-    DegenerateTorusEscalated {
-        /// The face whose torus could not be classified.
-        face: FaceKey,
-        /// The predicate-layer escalation.
-        cause: Indeterminate,
-    },
     /// Tier 3: a spindle face is not shown clear of an apex of its sheet
     /// that is not one of its vertices: the walk of its loops through
     /// the sheet's chart did not read, or its loops did not flatten. A
@@ -1307,55 +1271,6 @@ pub enum ValidationError {
         kind: geom::SurfaceKind,
         /// The datum that describes no locus.
         datum: geom::SurfaceDatum,
-    },
-    /// Tier 3: a face's analytic surface stores a finite datum outside
-    /// its variant's convention — a cylinder or sphere radius, or a
-    /// torus tube radius, that is not definitely positive
-    /// ([`geom::Surface::representability_margins`], the one place in
-    /// code the at-rest bounds are computed). A surface's frame has no
-    /// margin: it is a [`geom::Frame`], rigid by its type.
-    ///
-    /// **Refused on representability, the torus ring convention's
-    /// reason**: such a datum describes no 2-manifold a face can bound
-    /// — a radius of zero is a line or a point, not a small cylinder or
-    /// sphere. That
-    /// `geom` evaluates it as "well-defined garbage" is `geom`'s
-    /// contract with its callers, not a statement that the face is
-    /// valid.
-    ///
-    /// **Not a metered predicate, deliberately** (the chamfer's
-    /// `NonpositiveSize` precedent): whether a stored datum lies inside
-    /// its convention is a fact about the DATUM, not a geometric
-    /// quantity of the body, so it takes no `k_stats` name and no band
-    /// of its own. The read compares with zero; a zero-straddling
-    /// enclosure is [`ValidationError::SurfaceDatumUndecided`].
-    UnrepresentableSurfaceDatum {
-        /// The face whose surface stores the datum.
-        face: FaceKey,
-        /// The surface kind.
-        kind: geom::SurfaceKind,
-        /// The datum outside its convention.
-        datum: geom::SurfaceDatum,
-        /// Which end of the convention it fails: `Lower`, a radius that
-        /// is not positive. A cone's half-angle draws no margin here: its
-        /// [`geom::HalfAngle`] holds it inside its range from the mint.
-        end: geom::ConventionEnd,
-    },
-    /// Tier 3: whether a datum a face's surface stores lies inside its
-    /// convention is undecided — its margin's bracket straddles zero
-    /// ([`analytic_datum_verdicts`]). Reported as undecided, not as
-    /// outside.
-    SurfaceDatumUndecided {
-        /// The face whose surface stores the datum.
-        face: FaceKey,
-        /// The surface kind.
-        kind: geom::SurfaceKind,
-        /// The datum.
-        datum: geom::SurfaceDatum,
-        /// Which end of the convention it may fail.
-        end: geom::ConventionEnd,
-        /// The reading.
-        verdict: geom_core::Indeterminate,
     },
     /// Tier 3: an edge's carrier stores a datum that is not a finite
     /// number — a `Nurbs` carrier's control net included — or a
@@ -3501,10 +3416,6 @@ fn own_close(margin: &geom_core::MarginDiag, lever: &'static str) -> &'static st
     if margin.is_invalid() { DEFECT } else { lever }
 }
 
-/// The ring-torus convention `R − r > 0`: a size the user may intend, and
-/// the stored radii are what the lever edits.
-const RING_TORUS: SizedDecision = geom_brep::TorusConvention::Ring.sized();
-
 /// A hole against its face's outline: the lever of check 9's contact
 /// arms, whose refusals do not carry which of their gaps decided.
 const HOLE_INSIDE: &str = "Recourse: move the hole so it lies strictly inside the outline";
@@ -3565,17 +3476,10 @@ pub(crate) fn with_article(words: &str) -> String {
     format!("{article} {words}")
 }
 
-/// What a datum's undecided convention reading is, as the clause after
-/// "whether": its value inside its range.
-fn convention_question(field: &'static str) -> String {
-    format!("its {} lies inside the range it allows", datum_words(field))
-}
-
 /// **The recourse of a reading left undecided, where the decision has no
-/// lever of its own** ([`ValidationError::SurfaceDatumUndecided`],
-/// [`ValidationError::PinchCornerEscalated`]): the scalar's own, never the
-/// defect ending, which is for a stored contradiction (an undecided
-/// reading may be on either side). Read over a box, a narrower box or the
+/// lever of its own** ([`ValidationError::PinchCornerEscalated`]): the
+/// scalar's own, never the defect ending, which is for a stored
+/// contradiction (an undecided reading may be on either side). Read over a box, a narrower box or the
 /// symbolic scalar decides it ([`geom_brep::recourse::BOX_SCALAR_RECOURSE`]);
 /// read at a point, in the band, the last resort.
 fn undecided_scalar_recourse(margin: &geom_core::MarginDiag) -> &'static str {
@@ -3585,26 +3489,6 @@ fn undecided_scalar_recourse(margin: &geom_core::MarginDiag) -> &'static str {
             geom_core::KERNEL_LIMIT_RECOURSE
         }
     }
-}
-
-/// What is wrong with a stored datum that fails its convention, as the
-/// object of "stores …": its value out of range.
-fn convention_breach(field: &'static str, end: geom::ConventionEnd) -> String {
-    format!(
-        "{} {} the range it allows",
-        with_article(&datum_words(field)),
-        match end {
-            geom::ConventionEnd::Lower => "at or below",
-        }
-    )
-}
-
-/// The recourse for a surface datum outside its convention.
-fn convention_recourse(field: &'static str) -> String {
-    format!(
-        "Recourse: give the {} a value inside its range",
-        datum_words(field)
-    )
 }
 
 /// A poisoned datum's defect in words: a direction that is not finite
@@ -4924,26 +4808,12 @@ impl ValidationError {
                  {holders}",
                 holders = geom_brep::ScalarList(geom_brep::OFFSET_FIT_DOOR_HOLDERS),
             ),
-            Self::DegenerateTorus { verdict, .. } => f.write_str(
-                &geom_brep::TorusRefusal::decided(geom_brep::TorusConvention::Ring, *verdict)
-                    .said("a torus face's", at),
-            ),
             Self::SheetApexReached { point, .. } => write!(
                 f,
                 "a spindle face is not shown clear of {}, which is not one of its vertices, \
                  and no lane reads its side there yet. Recourse: end the face at the apex, as \
                  a vertex, or keep its boundary clear of the axis",
                 singularity_noun(*point)
-            ),
-            Self::DegenerateTorusEscalated { cause, .. } => write!(
-                f,
-                concat!(
-                    geom_core::undecided!(
-                        "whether a torus face's tube radius is smaller than its ring radius"
-                    ),
-                    "{}"
-                ),
-                ended(at.map(|at| RING_TORUS.recourse(RefusedArm::Undecided(cause), at)))
             ),
             Self::PoisonedSurfaceDatum { kind, datum, .. } => write!(
                 f,
@@ -4956,29 +4826,6 @@ impl ValidationError {
                         | geom::SurfaceDatum::Axis
                         | geom::SurfaceDatum::URef
                 )),
-            ),
-            Self::UnrepresentableSurfaceDatum {
-                kind, datum, end, ..
-            } => write!(
-                f,
-                "{} face's surface stores {}, so it does not describe the surface its \
-                 kind names. {}",
-                with_article(kind.adjective()),
-                convention_breach(datum.name(), *end),
-                convention_recourse(datum.name()),
-            ),
-            Self::SurfaceDatumUndecided {
-                kind,
-                datum,
-                verdict,
-                ..
-            } => write!(
-                f,
-                "{} face's surface stores {}, and whether {} is undecided at this scalar. {}",
-                with_article(kind.adjective()),
-                with_article(&datum_words(datum.name())),
-                convention_question(datum.name()),
-                undecided_scalar_recourse(&verdict.margin),
             ),
             Self::PoisonedCurveDatum { kind, datum, .. } => write!(
                 f,
@@ -6286,13 +6133,10 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    [`ValidationError::PoisonedSurfaceDescription`], any other net
 ///    passes; every analytic surface's stored datums
 ///    are numbers, and none of its directions is the zero vector
-///    ([`ValidationError::PoisonedSurfaceDatum`]); each datum lies
-///    inside its convention
-///    ([`ValidationError::UnrepresentableSurfaceDatum`], the bounds
-///    being [`geom::Surface::representability_margins`]'s); and every
-///    torus honours D3's ring convention `R > r > 0`
-///    ([`ValidationError::DegenerateTorus`] /
-///    [`ValidationError::DegenerateTorusEscalated`]). Then the same
+///    ([`ValidationError::PoisonedSurfaceDatum`]). Each scalar datum
+///    lies inside its convention by its type (a radius, D3's ring
+///    `R > r > 0`, a sheet's range, a half-angle), decided where the
+///    surface was minted, so none is read here. Then the same
 ///    datum read over every edge's carrier, a `Nurbs` carrier's control
 ///    net included (edges, arena order):
 ///    [`ValidationError::PoisonedCurveDatum`]; a carrier's sizes are held
@@ -6554,10 +6398,9 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   any length, so a non-unit one mis-scales a metric rather than
 ///   moving a locus), and a plane's `u_ref ⊥ normal` and a cone's
 ///   frame, whose locus movement grows with the face's extent rather
-///   than with any stored datum. Check 1 refuses a zero one and
-///   certifies the rest of the frame for the axisymmetric kinds
-///   ([`geom::Surface::representability_margins`]); these are not
-///   certified: `work/restfront/unlevered-frame-conventions-are-uncertified-at-rest.md`.
+///   than with any stored datum. Check 1 refuses a zero one; the
+///   axisymmetric kinds' frames are a [`geom::Frame`], rigid by its
+///   type. These are not certified: `work/restfront/unlevered-frame-conventions-are-uncertified-at-rest.md`.
 ///   An ellipse's semi-axes carry no order to certify: its `u_ref` is
 ///   either principal direction.
 ///
@@ -7695,106 +7538,6 @@ pub(crate) enum PlusVCheck<T: crate::props::AtRestPolicy> {
     Through(Option<T::QuadLane>),
 }
 
-/// **Check 1's DATUM verdict on one analytic surface or edge carrier**,
-/// the second question gated on the first having found nothing. (The
-/// torus's ring half `R > r` is a decided geometric margin and is asked
-/// at the call site, after this.)
-///
-/// 1. **Poison** (`poisoned`, the caller's read — [`poisoned_datums`]
-///    for a surface, [`poisoned_curve_datums`] for a carrier): `geom`'s
-///    totality-and-poison rule is about no particular kind, so a stored
-///    datum that is not a number is named here exactly as a poisoned
-///    net is named by the `Nurbs` arm. Every such datum is named, and
-///    the convention is not read over any of them — a margin of poison
-///    is poison.
-/// 2. **The convention, on REPRESENTABILITY**: each of `margins`
-///    ([`geom::Surface::representability_margins`]) must be definitely
-///    positive. A datum outside its variant's convention describes no
-///    locus of the kind its variant names. The first margin definitely
-///    outside (its bracket at or below zero) is named, with the end of the
-///    convention it fails. A bracket that straddles zero is undecided,
-///    and is reported as undecided (Ev, fork 144): the datum may lie
-///    inside its convention, so it is not named as outside it. At `f64` a
-///    margin is a point and never straddles. Why this is a
-///    bracket read that decides nothing, unmetered: the `Bounds` scope
-///    rule's entry for this file (`geom_core::real`, `bounds_allowlist`,
-///    the 2026-09-02 certified at-rest entry) — one home, not restated
-///    here.
-///
-/// One function for both kinds, so the file's two bracket reads (the
-/// bracket's `lo` and `hi`) have one site. A SOLE bracket bound, deliberately: nothing here decides.
-pub(crate) fn analytic_datum_verdicts<T: geom_core::Bounds, D: Copy>(
-    poisoned: Vec<D>,
-    margins: Vec<geom::RepresentabilityMargin<T, D>>,
-    band: Band,
-) -> Option<DatumVerdict<D>> {
-    if !poisoned.is_empty() {
-        return Some(DatumVerdict::Poisoned(poisoned));
-    }
-    let above = |x: f64| matches!(x.partial_cmp(&0.0), Some(core::cmp::Ordering::Greater));
-    let mut undecided = None;
-    for m in margins {
-        let (lo, hi) = (
-            geom_core::Bounds::lo(m.margin),
-            geom_core::Bounds::hi(m.margin),
-        );
-        if above(lo) {
-            continue;
-        }
-        if !above(hi) {
-            return Some(DatumVerdict::Unrepresentable(m.datum, m.end));
-        }
-        // The bracket straddles zero: reported as read, in the refusal
-        // and nothing else.
-        undecided.get_or_insert(DatumVerdict::Undecided(
-            m.datum,
-            m.end,
-            geom_core::Indeterminate {
-                margin: geom_core::MarginDiag::enclosure(lo, hi),
-                band,
-                predicate: None,
-                terminal_sliver: false,
-            },
-        ));
-    }
-    undecided
-}
-
-/// What [`analytic_datum_verdicts`] found, before the caller names the
-/// face or edge that carries it.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum DatumVerdict<D> {
-    /// Every datum that describes no locus, in field order.
-    Poisoned(Vec<D>),
-    /// The first datum outside its convention: the datum and the end it
-    /// fails.
-    Unrepresentable(D, geom::ConventionEnd),
-    /// No datum definitely outside, and the first whose margin straddles
-    /// zero: the datum, the end it may fail, and the reading.
-    Undecided(D, geom::ConventionEnd, geom_core::Indeterminate),
-}
-
-impl<D> DatumVerdict<D> {
-    /// The findings this verdict is, named by the caller's two
-    /// constructors — the one mapping from a verdict to its refusals,
-    /// for the surface pair and the carrier pair alike.
-    pub(crate) fn into_errors(
-        verdict: Option<Self>,
-        poisoned: impl Fn(D) -> ValidationError,
-        unrepresentable: impl Fn(D, geom::ConventionEnd) -> ValidationError,
-        undecided: impl Fn(D, geom::ConventionEnd, geom_core::Indeterminate) -> ValidationError,
-    ) -> Vec<ValidationError> {
-        match verdict {
-            None => Vec::new(),
-            Some(Self::Poisoned(datums)) => datums.into_iter().map(poisoned).collect(),
-            Some(Self::Unrepresentable(datum, end)) => vec![unrepresentable(datum, end)],
-            Some(Self::Undecided(datum, end, verdict)) => {
-                vec![undecided(datum, end, verdict)]
-            }
-        }
-    }
-}
-
 /// Is every coordinate of a stored point a finite number? The value
 /// channel of [`geom_core::is_finite_length`], per coordinate.
 fn is_finite_point<T: Real>(p: &geom_core::Point3<T>) -> bool {
@@ -7811,8 +7554,7 @@ fn is_finite_point<T: Real>(p: &geom_core::Point3<T>) -> bool {
 /// are finite but whose NORM overflows (`(1e200, 0, 0)` at `f64`) is a
 /// direction, not the zero vector, and passes. Underflowed vectors pass
 /// too: not unit, but a direction. Unit-ness and orthogonality are the
-/// frame's convention, read by the representability question at check 1
-/// ([`geom::Surface::representability_margins`]), not poison.
+/// frame's convention, held by [`geom::Frame`]'s type, not poison.
 pub(crate) fn is_direction<T: Real>(v: &geom_core::Vec3<T>) -> bool {
     geom::cover::is_direction(*v)
 }
@@ -7848,7 +7590,7 @@ pub(crate) fn is_direction<T: Real>(v: &geom_core::Vec3<T>) -> bool {
 /// scalar through `Interval::from_f64` (NaN and `±∞` become NaI, which
 /// is refused), so the difference bites only a datum that was COMPUTED
 /// at interval type; filed as
-/// `work/germ/the-tube-and-radius-guards-decide-on-the-band-where-check-1-reads-lo`.
+/// `work/germ/check-1s-poison-read-takes-an-overflowed-interval-enclosure-for-a-number`.
 pub(crate) fn poisoned_datums<T: Real>(surface: &Surface<T>) -> Vec<geom::SurfaceDatum> {
     let data = match surface.data() {
         geom::SurfaceData::Analytic(data) => data,
@@ -7909,36 +7651,17 @@ fn datum_is_number<T: Real>(value: geom::DatumValue<T>) -> bool {
     }
 }
 
-/// Check 1's datum findings on one analytic surface, named for `face`
-/// ([`analytic_datum_verdicts`] over [`poisoned_datums`] and the
-/// surface's representability margins).
-pub(crate) fn surface_datum_errors<T: geom_core::Bounds>(
+/// Check 1's datum findings on one analytic surface, named for `face`:
+/// every datum [`poisoned_datums`] reads.
+pub(crate) fn surface_datum_errors<T: Real>(
     face: FaceKey,
     surface: &Surface<T>,
-    band: Band,
 ) -> Vec<ValidationError> {
     let kind = surface.kind();
-    DatumVerdict::into_errors(
-        analytic_datum_verdicts(
-            poisoned_datums(surface),
-            surface.representability_margins(),
-            band,
-        ),
-        |datum| ValidationError::PoisonedSurfaceDatum { face, kind, datum },
-        |datum, end| ValidationError::UnrepresentableSurfaceDatum {
-            face,
-            kind,
-            datum,
-            end,
-        },
-        |datum, end, verdict| ValidationError::SurfaceDatumUndecided {
-            face,
-            kind,
-            datum,
-            end,
-            verdict,
-        },
-    )
+    poisoned_datums(surface)
+        .into_iter()
+        .map(|datum| ValidationError::PoisonedSurfaceDatum { face, kind, datum })
+        .collect()
 }
 
 /// Check 1's datum findings on one edge carrier, named for `edge` —
@@ -8033,20 +7756,14 @@ pub(crate) fn tier3_local_checks_marked<
     // and an analytic surface's stored datums are answered by name,
     // poison first.
     //
-    // An analytic surface is implemented only inside its datum
-    // conventions — a radius that is positive, and D3's ring
-    // convention `R > r > 0` for a torus (a cone's half-angle is inside
-    // `(0, π/2)` by its type, [`geom::HalfAngle`]),
-    // whose horn or spindle configuration puts a singular point on the
-    // axis that no chart in the tree represents. The check lives HERE,
-    // at rest, because that is the one place every door that can mint a
-    // surface passes through, whatever each door checks for itself —
-    // `sweep::revolve` refuses a horn or spindle at construction,
-    // `step-import` reads a torus's two radii verbatim.
-    //
-    // Checks 3–5 still read these surfaces for their own questions, and
-    // a datum refused here may draw their escalations as well; the
-    // named refusal is the one reported first.
+    // An analytic surface's datum conventions (a radius above zero,
+    // D3's ring `R > r > 0`, a sheet's range, a cone's half-angle inside
+    // `(0, π/2)`) are held by its types, each decided where the surface
+    // was minted (DESIGN `[sizes]`): a radius, ring or sheet a producer's
+    // on the run's band and an import's on the file's band (the wider of
+    // `ε_in` and the run's ε), a half-angle exactly, on no band.
+    // Every door that mints a surface passes that mint. So check 1
+    // reads only what no type holds, a datum that is no number.
     // ------------------------------------------------------------------
     for (face_key, face) in body.faces.iter() {
         match body.surfaces.get(face.surface) {
@@ -8097,9 +7814,9 @@ pub(crate) fn tier3_local_checks_marked<
                     });
                 }
             },
-            // Every analytic kind: its datums first, then its
-            // convention (`analytic_datum_verdicts`), then — for the
-            // torus — the one convention that relates two datums.
+            // Every analytic kind: its datums that are no number. Every
+            // scalar datum a kind stores is held inside its convention by
+            // its type, decided where the surface was minted.
             Some(SurfaceSlot::Described(
                 surface @ (Surface::Plane { .. }
                 | Surface::Cylinder { .. }
@@ -8107,37 +7824,7 @@ pub(crate) fn tier3_local_checks_marked<
                 | Surface::Sphere { .. }
                 | Surface::Torus { .. }
                 | Surface::Spindle { .. }),
-            )) => {
-                let verdicts = surface_datum_errors(face_key, surface, band);
-                if !verdicts.is_empty() {
-                    errors.extend(verdicts);
-                    continue;
-                }
-                // The torus's ring half `R > r` is a GEOMETRIC question
-                // — two datums of the body compared, not one against its
-                // bound — so it goes through `decide`. It is asked only
-                // after `r > 0` has held, because `R − r` metered against
-                // a nonpositive `r` would quote it: at `r = −R` the
-                // difference reads `2R`, definitely positive.
-                if let Surface::Torus { ring, .. } = surface {
-                    match geom::ring_torus(ring.major_radius(), ring.minor_radius(), band) {
-                        Ok(decided) => {
-                            if let Some(verdict) = Refused::of(decided, band) {
-                                errors.push(ValidationError::DegenerateTorus {
-                                    face: face_key,
-                                    verdict,
-                                });
-                            }
-                        }
-                        Err(cause) => {
-                            errors.push(ValidationError::DegenerateTorusEscalated {
-                                face: face_key,
-                                cause,
-                            });
-                        }
-                    }
-                }
-            }
+            )) => errors.extend(surface_datum_errors(face_key, surface)),
             // Cascade discipline: a face whose surface key does not
             // resolve is tier 1's `DanglingGeometry`, already reported,
             // and the coarse gate means we never reach here in that
@@ -8148,9 +7835,8 @@ pub(crate) fn tier3_local_checks_marked<
 
     // ------------------------------------------------------------------
     // Tier 3, check 1, CARRIER half (edge-arena order): every analytic
-    // edge carrier's stored datums, read exactly as a surface's are —
-    // poison first, then the representability convention
-    // (`analytic_datum_verdicts`). Certification meters a carrier
+    // edge carrier's stored datums, read exactly as a surface's are,
+    // for poison. Certification meters a carrier
     // against its endpoints and description, and a carrier whose datum
     // describes no curve of its kind can pass that (a circle whose
     // `axis` is zero traces the diameter it spans), so the datum is asked
@@ -8166,8 +7852,8 @@ pub(crate) fn tier3_local_checks_marked<
     // One wedge reader for checks 2 and 4: each face's boundary is
     // collected once, and each edge's reach is read once and shared by
     // its re-certification and its dihedral check (`crate::WedgeReach`).
-    let wedges = crate::WedgeReach::new(body);
-    let mut reaches: slotmap::SecondaryMap<EdgeKey, geom_core::Lever<T>> =
+    let wedges = crate::WedgeReach::new(body, band);
+    let mut reaches: slotmap::SecondaryMap<EdgeKey, crate::wedge_reach::EdgeReach<'_, '_, '_, T>> =
         slotmap::SecondaryMap::new();
 
     // ------------------------------------------------------------------
@@ -8220,7 +7906,7 @@ pub(crate) fn tier3_local_checks_marked<
             p_start,
             p_end,
             |k| body.resolve_surface(k),
-            reach,
+            reaches[edge_key].bounds(),
             band,
             stated.as_ref(),
         ) {
@@ -8340,9 +8026,12 @@ pub(crate) fn tier3_local_checks_marked<
         // The wedge is levered at the farther face's extent, never the
         // edge's own (`crate::wedge_reach`), read once by check 2 under
         // the same three guards as this loop's.
-        let reach = reaches.get(edge_key).copied().unwrap_or_else(|| {
-            unreachable!("check 2 read {edge_key:?}'s reach under this loop's guards")
-        });
+        let reach = reaches
+            .get(edge_key)
+            .map(|r| r.bounds())
+            .unwrap_or_else(|| {
+                unreachable!("check 2 read {edge_key:?}'s reach under this loop's guards")
+            });
         // Check 4: the whole-edge wedge fold over the stations
         // (`geom_brep::edge_wedge_over`), read by `wedge_reading`: a
         // crease, the π seam, a wedge end or the lamina, a split or a
@@ -9388,7 +9077,7 @@ pub(crate) fn mergeable_at_rest_errors<T: crate::props::AtRestPolicy>(
 /// [`ValidationError::JoinUndecidedAtRest`] for every one it reads in
 /// `band`, in vertex-arena order. Answers at every scalar the join
 /// reads at, so the dual result gate asks it too.
-pub(crate) fn joinable_at_rest_errors<T: geom_core::Decide>(
+pub(crate) fn joinable_at_rest_errors<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
 ) -> Vec<ValidationError> {
@@ -12882,15 +12571,15 @@ mod tests {
     /// ([`geom::HalfAngle`]), and check 1 reads no margin and no poison
     /// on it.
     ///
-    /// Mutant: `representability_margins` returning the cone's lower
-    /// margin again reads the straddle of zero undecided.
+    /// Mutant: the poison read taking a direction for a number
+    /// (`is_direction` reading its components alone) passes the zero
+    /// normal at both scalars.
     #[test]
     fn check_1_analytic_verdicts_agree_at_f64_and_interval() {
         use geom::SurfaceDatum as D;
         use geom::SurfaceKind as K;
         use geom_core::{Interval, Vec3};
         let face = FaceKey::default();
-        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let plane = |normal: Vec3<f64>| Surface::Plane {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), normal, Vec3::unit_y()),
         };
@@ -12942,9 +12631,9 @@ mod tests {
             ("cone one ulp above 0", cone(f64::from_bits(1)), vec![]),
         ];
         for (name, surface, expected) in rows {
-            let at_f64 = surface_datum_errors(face, &surface, band);
+            let at_f64 = surface_datum_errors(face, &surface);
             let lifted: Surface<Interval> = surface.map_scalar(geom_core::lift::Embed);
-            let at_interval = surface_datum_errors(face, &lifted, band);
+            let at_interval = surface_datum_errors(face, &lifted);
             assert_eq!(at_f64, expected, "{name}, at f64");
             assert_eq!(at_interval, expected, "{name}, at Interval");
         }
@@ -12964,7 +12653,7 @@ mod tests {
                 half_angle: geom::HalfAngle::fixture(Interval::from_bounds(lo, hi)),
             };
             assert_eq!(
-                surface_datum_errors(face, &wide, band),
+                surface_datum_errors(face, &wide),
                 vec![],
                 "a cone over [{lo}, {hi}]"
             );
@@ -14345,54 +14034,6 @@ mod tests {
                     .to_owned(),
             ),
             (
-                "torus radii, in band",
-                ValidationError::DegenerateTorusEscalated {
-                    face,
-                    cause: in_band,
-                },
-                "Recourse: make the tube radius clearly smaller than the ring radius, or, if this \
-                 difference between the radii is intended, tighten the tolerance below 5e-10 m"
-                    .to_owned(),
-            ),
-            (
-                "horn torus",
-                ValidationError::DegenerateTorus {
-                    face,
-                    verdict: Refused::Zero(Classified {
-                        margin: MarginDiag::value(5e-10),
-                        band,
-                    }),
-                },
-                "Recourse: make the tube radius clearly smaller than the ring radius, or, if this \
-                 difference between the radii is intended, tighten the tolerance below 5e-11 m"
-                    .to_owned(),
-            ),
-            (
-                "horn torus, radii equal",
-                ValidationError::DegenerateTorus {
-                    face,
-                    verdict: Refused::Zero(Classified {
-                        margin: MarginDiag::value(0.0),
-                        band,
-                    }),
-                },
-                "a torus face's tube radius is not shown smaller than its ring's (margin 0 m). \
-                 Recourse: make the tube radius clearly smaller than the ring radius"
-                    .to_owned(),
-            ),
-            (
-                "spindle torus",
-                ValidationError::DegenerateTorus {
-                    face,
-                    verdict: Refused::Negative {
-                        margin: MarginDiag::value(-1e-3),
-                    },
-                },
-                "a torus face's tube radius is larger than its ring's (margin -0.001 m). \
-                 Recourse: make the tube radius clearly smaller than the ring radius"
-                    .to_owned(),
-            ),
-            (
                 "hole against its outline, in band",
                 ValidationError::RingContactEscalated {
                     face,
@@ -14569,8 +14210,14 @@ mod tests {
         ];
         for (row, s1, s2, extent, want) in rows {
             let extent = geom_core::test_support::fixture_lever(extent);
-            let escalation = geom_brep::classify_dihedral(s1, s2, Point3::origin(), extent, band)
-                .expect_err("each pose escalates");
+            let escalation = geom_brep::classify_dihedral(
+                s1,
+                s2,
+                Point3::origin(),
+                geom_brep::ReachBounds::exact(extent),
+                band,
+            )
+            .expect_err("each pose escalates");
             let finding = dihedral_finding(EdgeKey::default(), escalation);
             let text = finding.render(geom_brep::recourse::Reading::AtRest);
             let got = match finding {
@@ -16116,7 +15763,7 @@ mod tests {
             s,
             t,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             Band::linear(tol).unwrap(),
             geom_brep::NurbsLane::certified(),
         )
@@ -16149,7 +15796,7 @@ mod tests {
             s,
             t,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             Band::linear(tol).unwrap(),
             geom_brep::NurbsLane::certified(),
         )
@@ -16904,7 +16551,7 @@ mod tests {
             start,
             end,
             surfaces,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             Band::linear(tol).unwrap(),
             geom_brep::NurbsLane::certified(),
         )
@@ -17504,7 +17151,7 @@ mod tests {
             start,
             end,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             Band::linear(tol).unwrap(),
             geom_brep::NurbsLane::certified(),
         )

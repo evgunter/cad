@@ -393,19 +393,14 @@ fn a_rounded_pockets_floor_and_mouth_chamfer_whole() {
 /// only at the vertex: the graph separator runs on along it
 /// (`topo::injective`'s `graph_run`).
 ///
-/// At `Interval` on the grid, as built, turned and a hundred units
-/// out, it is pinned refusing across the top's line and its fillet
-/// cylinder: a cell just past the cylinder's seam line keeps a sliver of
-/// its extent with no zero
-/// (`work/embed/a-cell-just-past-a-curved-faces-line-keeps-a-sliver-of-its-extent-with-no-zero.md`);
-/// mirrored, and off the grid in every pose, it is embedded.
-///
-/// Red if a pair at a tangent vertex is refused in a pose not pinned
+/// Red if a pair at a tangent vertex is refused
 /// (`work/embed/a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving.md`):
 /// at `f64` as built, where the arc's advance was a length held
 /// against the band (editor-core's
 /// `every_edge_of_a_rounded_pocket_fillets_at_its_closed_form`). Red
-/// too when the sliver row lands, to re-pin.
+/// at `Interval` on the grid if a fillet cylinder's extent reaches past
+/// its seam line by its rows' looser end enclosures, so a cell just past
+/// the line keeps a sliver of it with no zero (`clearance::extent_of`).
 #[test]
 fn every_edge_of_a_rounded_pocket_filleted_is_embedded_in_every_pose() {
     use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
@@ -450,37 +445,12 @@ fn every_edge_of_a_rounded_pocket_filleted_is_embedded_in_every_pose() {
             for (pose, report) in crate::band_open_mixed_chain::door_in_every_pose(
                 sweep::test_support::finished(&what, out.body, tol()),
             ) {
-                let pinned = scalar == "Interval"
-                    && grid == "on the grid"
-                    && [
-                        "as built",
-                        "turned about a generic axis",
-                        "a hundred units off",
-                    ]
-                    .contains(&pose);
-                if pinned {
-                    assert!(
-                        matches!(
-                            report.verdict,
-                            Embedding::Refused(topo::clearance::EngineRefusal::Uncertified {
-                                shared: topo::clearance::SharedCell::Edge(_),
-                                arm: topo::clearance::CertificateArm::Departure,
-                                ..
-                            })
-                        ),
-                        "{what}, {pose}: pinned refusing across the top's line and its fillet \
-                         (work/embed/a-cell-just-past-a-curved-faces-line-keeps-a-sliver-of-its-extent-with-no-zero.md), \
-                         got {:?}",
-                        report.verdict
-                    );
-                } else {
-                    assert!(
-                        matches!(report.verdict, Embedding::Embedded),
-                        "{what}, {pose}: {:?} {:?}",
-                        report.verdict,
-                        report.receipt
-                    );
-                }
+                assert!(
+                    matches!(report.verdict, Embedding::Embedded),
+                    "{what}, {pose}: {:?} {:?}",
+                    report.verdict,
+                    report.receipt
+                );
             }
         }
     }

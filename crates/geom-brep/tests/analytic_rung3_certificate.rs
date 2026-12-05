@@ -100,7 +100,7 @@ fn certify<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         c.eval(t0),
         c.eval(t1),
         |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        geom_core::test_support::fixture_lever(T::from_f64(1.0)),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(T::from_f64(1.0))),
         band(),
         NurbsLane::certified(),
     )
@@ -249,7 +249,7 @@ fn a_schedule_defect_refuses_as_itself() {
             start,
             end,
             surfaces,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -291,7 +291,7 @@ fn rest_re_derives_an_analytic_rung3_edges_certificate() {
         start,
         end,
         surfaces,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         NurbsLane::certified(),
     )
@@ -301,7 +301,7 @@ fn rest_re_derives_an_analytic_rung3_edges_certificate() {
             start,
             end,
             surfaces,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -420,7 +420,7 @@ fn certify_over(
         c.eval(t0),
         c.eval(t1),
         |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         NurbsLane::certified(),
     )
@@ -737,7 +737,7 @@ fn certify_kept(
         c.eval(t0),
         c.eval(t1),
         |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         NurbsLane::certified(),
         None,
@@ -791,7 +791,7 @@ fn rest_reads_a_locus_only_at_its_own_band_and_surfaces() {
             c.eval(t0),
             c.eval(t1),
             |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             b,
             NurbsLane::certified(),
         )

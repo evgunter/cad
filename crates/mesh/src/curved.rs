@@ -287,7 +287,10 @@ pub(crate) fn tessellate_curved(
     let chart = Chart::of(surface).ok_or(TessellateError::MissingEntity {
         what: "curved chart",
     })?;
-    let polygon = loop_polygon(
+    let crate::walk::LoopPolygon {
+        points: polygon,
+        wrap_strip,
+    } = loop_polygon(
         body, &chart, rectangle, chords, shared, fk, face.outer, tol.eps, tol.band,
     )?;
     // A COUNT, and only a count. Every loop measured into this line came
@@ -387,6 +390,7 @@ pub(crate) fn tessellate_curved(
         (u1 - u0, v1 - v0),
         has_pole,
         meridian_interior,
+        wrap_strip,
     )?;
 
     // `meta`, the grid and every certificate read UV.
@@ -487,6 +491,7 @@ pub(crate) fn tessellate_curved(
     let mut triangles = Vec::new();
     // The face's verdict over its triangles (`cert::FaceVerdict`).
     let mut verdict = cert::FaceVerdict::new();
+    let mut book = crate::join::Book::default();
     for f in cdt.inner_faces() {
         let vs = f.vertices();
         let m: Vec<(f64, f64, PatchVertex, bool)> =
@@ -505,7 +510,8 @@ pub(crate) fn tessellate_curved(
         // A pole or apex entry has no azimuth (`crate::chart_table`).
         let (bound, scale) = row.cert(tri, uv, pole);
         verdict.read(bound, tol.delta, scale, tol.eps);
-        triangles.push(if flip { [ids[0], ids[2], ids[1]] } else { ids });
+        let wound = crate::tessellate::Wound(flip);
+        book.push(&mut triangles, wound.of(ids), wound.of(uv), wound.of(pole));
     }
 
     // D2 addendum row 5 (`DESIGN.md`: kernel bug detectable only by
@@ -547,9 +553,12 @@ pub(crate) fn tessellate_curved(
     // on top of that and is not separately measured. Under the price
     // already paid for the pole half, and it buys the case a
     // mechanical check.
+    // This lane reads no fold.
+    let splits = book.splits(&triangles);
     let patch = Patch {
         interior,
         triangles,
+        splits,
     };
     #[cfg(debug_assertions)]
     {
@@ -762,10 +771,9 @@ pub(crate) fn iso_rectangle_shape(
 /// the tree is a `lu` at a pole, so the payload's `(true, false)` and
 /// `(false, false)` arms below are argued and not measured. The route
 /// that would exercise them — a torus whose `R < r` gives a horn or
-/// spindle axis point — is refused by `sweep::revolve` at construction
-/// and, on the import door which reads both radii verbatim, by
-/// `topo::validate`'s tier-3 `DegenerateTorus`; so no body reaching a
-/// mesh at rest carries one, and this guard REFUSES such a face rather
+/// spindle axis point — cannot be held: a torus's ring is a
+/// [`geom::RingTorus`], decided at every door that mints one, the
+/// import's included; so no body reaching a mesh at rest carries one, and this guard REFUSES such a face rather
 /// than meshing it in any case.
 fn entries_off_bbox(
     poly: &[UvPoint],
@@ -1048,6 +1056,15 @@ fn pole_columns(nu: usize, has_pole: bool) -> usize {
     if has_pole && nu == 2 { 3 } else { nu }
 }
 
+/// **The row floor**: the wrap strip ([`crate::walk::LoopPolygon::wrap_strip`])
+/// has every boundary point on one meridian, so with no interior row the
+/// CDT lays no triangle whose corners are three mesh points, and the
+/// patch is empty. One row puts `nu − 1` points off that meridian, and one
+/// is all it takes: no margin (`[mesh.sizing]`).
+fn meridian_rows(nv: usize, wrap_strip: bool) -> usize {
+    if wrap_strip { nv.max(2) } else { nv }
+}
+
 /// The mesh ids this patch's boundary walk IDENTIFIES: an id the walk
 /// placed at two or more DISTINCT UV locations, together with the
 /// pole/apex entries. Empty ⟺ no boundary vertex of this patch is
@@ -1128,28 +1145,37 @@ pub(crate) fn cdt_metric(
 /// `has_pole` and `meridian_interior` describe the boundary walk's
 /// chart singularity: whether it carries a pole/apex entry at all, and
 /// how many interior chord points its meridian sides carry between the
-/// pole row and the opposite row ([`pole_columns`]). The sphere and
-/// spindle arms read them; the ruled arms take no rows whatever the walk
-/// carries, and a cylinder's and a torus's rows list no singular point
-/// ([`AnalyticRow::singular_points`]), so `has_pole` is false on those
-/// two arms for every input there is, and the `debug_assert`s below say
-/// so in a form that fails if it ever stops being true.
+/// pole row and the opposite row ([`pole_columns`]). `wrap_strip` is the
+/// walk's answer that the loop is the wrap strip, both rows singular
+/// ([`meridian_rows`]). The sphere and spindle arms read them; the ruled
+/// arms take no rows whatever the walk carries, and a cylinder's, a
+/// cone's and a torus's rows carry no two singular points (the cone has
+/// one apex, the others none, [`AnalyticRow::singular_points`]), so on
+/// those arms `has_pole` is false where stated and `wrap_strip` false on
+/// all three, for every input there is, and the `debug_assert`s below
+/// say so in a form that fails if it ever stops being true. The spindle
+/// arm floors its rows; the sphere's wrap strip spans `π` in `v`, which
+/// the angular cap on its step (`sizing::MAX_ANGULAR_STEP`) sizes to four
+/// rows or more, and its arm asserts that the floor has nothing to do.
 ///
-/// KNOWN SIBLING CLASS, recorded and scheduled rather than decided
-/// here: a count of 1 on either axis empties the interior grid's
-/// `1..nu × 1..nv` ranges, so the OTHER axis' schedule is computed
-/// and dropped — the sphere and torus arms at `nu == 1`, and
-/// `trimmed::lattice_candidates`, are the members. The cylinder and
-/// cone arms take no rows by their theorems, so their `nu` is the
-/// face's column count and nothing more; the rest stay
-/// certificate-backstopped (measured watertight and in-tolerance —
-/// PR 1507's class sweep) and are the follow-up issue's to decide.
+/// A count of 1 on either axis empties the interior grid's
+/// `1..nu × 1..nv` ranges, so the OTHER axis' schedule is computed and
+/// dropped, and the patch is the CDT of the boundary alone. Where that
+/// boundary gives triangles, the patch is that triangulation, held by the
+/// face certificate: the cylinder and cone arms always (no rows, by their
+/// theorems), the torus between two rims at `nv == 1`, the sphere and
+/// torus at `nu == 1`, a spindle lune between its two meridians and a
+/// spindle band from one apex to a rim at `nv == 1`. Where it gives none,
+/// the wrap strip at `nv == 1`, [`meridian_rows`] lays the row.
+/// `trimmed::lattice_candidates` is the trimmed lane's member, and its
+/// own to decide.
 fn grid_counts(
     row: &AnalyticRow<'_>,
     delta: f64,
     (uspan, vspan): (f64, f64),
     has_pole: bool,
     meridian_interior: usize,
+    wrap_strip: bool,
 ) -> Result<(usize, usize), TessellateError> {
     let steps = row.steps(delta);
     let (hu, hv) = steps;
@@ -1159,6 +1185,7 @@ fn grid_counts(
     match row.kind() {
         Analytic::Cylinder { .. } => {
             debug_assert!(!has_pole, "a cylinder's row lists no singular point");
+            debug_assert!(!wrap_strip, "a cylinder's row lists no singular point");
             // `(nu, 1)`: ruled in v at constant radius, so no rows in
             // any column count; the cone arm below has the same shape.
             Ok((ceil_count(uspan, hu)?, 1))
@@ -1172,7 +1199,10 @@ fn grid_counts(
         // so the worst one is a rim-chord triangle on the largest rim at
         // δ (`sizing::cone_grid_step`'s theorem). A row would add
         // triangles and move no bound.
-        Analytic::Cone { .. } => Ok((ceil_count(uspan, hu)?, 1)),
+        Analytic::Cone { .. } => {
+            debug_assert!(!wrap_strip, "a cone's row lists one singular point");
+            Ok((ceil_count(uspan, hu)?, 1))
+        }
         Analytic::Sphere { .. } => {
             let (nu, nv) = (ceil_count(uspan, hu)?, ceil_count(vspan, hv)?);
             // D2 addendum row 5 — and the whole warrant for calling
@@ -1192,17 +1222,23 @@ fn grid_counts(
                  #678's unreachability argument needs >= 2 (one per \
                  meridian side)"
             );
+            debug_assert!(
+                meridian_rows(nv, wrap_strip) == nv,
+                "a sphere's wrap strip spans π in v and sized to {nv} rows"
+            );
             Ok((pole_columns(nu, has_pole), nv))
         }
         Analytic::Torus { .. } => {
             debug_assert!(!has_pole, "a torus's row lists no singular point");
+            debug_assert!(!wrap_strip, "a torus's row lists no singular point");
             Ok((ceil_count(uspan, lu)?, ceil_count(vspan, lv)?))
         }
         // The torus's steps; an apex is a pole entry, so a face at one
-        // takes the pole column rule as the sphere's does.
+        // takes the pole column rule as the sphere's does, and a wrap
+        // strip between its two apexes the row floor.
         Analytic::Spindle { .. } => Ok((
             pole_columns(ceil_count(uspan, lu)?, has_pole),
-            ceil_count(vspan, lv)?,
+            meridian_rows(ceil_count(vspan, lv)?, wrap_strip),
         )),
     }
 }
@@ -1291,7 +1327,7 @@ mod tests {
             let has_pole = sphere_face && (v1 >= FRAC_PI_2 || v0 <= -FRAC_PI_2);
             for delta in [1e-1, 3e-2, 1e-2, 3e-3, 1e-3, 1e-4] {
                 let (nu, nv) =
-                    grid_counts(&row, delta, (uspan, v1 - v0), has_pole, 2 * 64).unwrap();
+                    grid_counts(&row, delta, (uspan, v1 - v0), has_pole, 2 * 64, false).unwrap();
                 if nv < 2 {
                     continue;
                 }
@@ -1722,7 +1758,8 @@ mod tests {
             let walk = loop_polygon(
                 body, &chart, rectangle, &chords, &positions, fk, face.outer, eps, band,
             )
-            .map(|poly| {
+            .map(|walked| {
+                let poly = walked.points;
                 // The same lever arms `tessellate_curved` builds.
                 let levers = poly
                     .iter()
@@ -3077,7 +3114,7 @@ mod tests {
         for (delta, nu) in [(0.1, 1), (0.0125, 2), (0.001, 5)] {
             for has_pole in [true, false] {
                 assert_eq!(
-                    grid_counts(&row, delta, (uspan, vspan), has_pole, 0).unwrap(),
+                    grid_counts(&row, delta, (uspan, vspan), has_pole, 0, false).unwrap(),
                     (nu, 1),
                     "δ {delta}, has_pole {has_pole}: {nu} columns and no rows"
                 );

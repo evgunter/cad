@@ -2,10 +2,11 @@
 id: two-both-bounds-doors-and-two-edge-reaches-are-in-flight-on-two-units
 kind: issue
 title: Two both-bounds doors and two EdgeReach types are in flight on two units: decide_at_reach over ReachBounds (the turn lever) beside decide_at_lever over LeverBounds (sector-departure, from validate)
-status: open
+status: parked
 opened: 2026-12-01
 priority: P1
 cost: M
+blocked_on: [a-definite-sign-over-a-face-is-levered-past-its-displacement-arm]
 ---
 
 
@@ -19,3 +20,28 @@ Found by the orchestrator on 2026-12-01, writing the review brief for the turn l
 **The reaches.** The turn lever adds `topo::wedge_reach::EdgeReach<'w, 'a, 'c, T>` (an edge's reach inside a wedge reader: points read eagerly, covers on first ask). `sector-departure` adds `geom_brep::EdgeReach<T>` (a reach from a vertex along an edge, holding its pivot). One name, two things, two crates.
 
 **What is owed.** Once both have landed: one both-bounds door in `geom_brep` (the lazy second read is an evaluation order of the same decision where the margin is monotone in the lever; where it is not, neither door's result at one bound stands between the bounds, which `sector-departure`'s report says of `bound_side`'s jet), one bounds type, and two names for the two reaches. The second unit to land says in its body what it met of the first; the unifying is this row's. The turn lever's reviewers are asked (claim C10 of their brief, `analysis/oneround/turn-lever-review-brief`) for which margins the two doors decide differently.
+
+## 2026-12-04: `decide_past_a_zero` takes a Zero nothing ties to its reading
+
+Found by the turn lever's delta review (reviewer r1 D4, reviewer r2 m3,
+both by inspection). `geom_brep::decide_past_a_zero(rows, lower, reading,
+reach, band)` (`crates/geom-brep/src/reach.rs`) resumes the door after a
+Zero decided elsewhere. Only a `debug_assert` checks that `lower` is a
+Zero, and nothing checks that it is `reading`'s, read at the reach's bound
+from below.
+
+It has one caller, the singular-set turn (`turn_at_reach`,
+`crates/topo/src/pcurves/decision.rs`):
+- it hands the walk's own Zero (`BranchMiss::OnMark`, decided by
+  `geom_core::period`'s walk over the gap levered at the bound from below);
+- it re-reads `Levered::first(mark)`.
+
+The two agree by the caller's care: the mark is the gap less the
+branches' multiple, read at the same lever. The reading is decided once,
+as T9 ruled.
+
+Tying them is not a small change. The door would have to take the first
+read itself, which decides the mark twice, or take a value only that
+read mints, which `geom_core::period`'s walk mints in another crate from
+another margin. That is a design for whichever unit unifies the two
+doors.

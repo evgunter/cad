@@ -91,12 +91,23 @@ use crate::m10_9_pins_interval::measured_studies;
 /// theorems gone numeric, since their symbolic columns rose with them
 /// (the link 805 → 829 symbolic, its frozen ceiling 670, covering 669;
 /// the bracket 1310 → 1342, 374 → 376).
+///
+/// With a reading levered at a wedge's reach decided at both bounds of
+/// the reach (`geom_brep::decide_at_reach`), a Zero at the bound from
+/// below is asked again at the bound from above. On these documents that
+/// bound is the fold's curvature arm, which sets the reach
+/// (`geom_brep::REACH_FOLD_BINDS`, one numeric reading each), so no cover
+/// is read and no form newly freezes. The floors rise by the Zeros asked
+/// again, the link 28, the bracket 14, the pad 56, each a `dihedral_wedge`
+/// Zero (805 → 833, 1310 → 1324, 1471 → 1527); the ceilings are main's.
+/// The documents read 857, 1356 and 1563, frozen 670, 376 and 59, at ε
+/// 1e-6, 1e-9 and 1e-12.
 const PAST_THE_CEILING: [(&str, Option<&str>, u64, u64); 5] = [
     ("two_hole_plate", None, 951, 36),
     ("r1_annulus", None, 511, 36),
-    ("r2_link", None, 805, 670),
-    ("r2_filleted_bracket", None, 1310, 376),
-    ("r2_rounded_pad", None, 1471, 59),
+    ("r2_link", None, 833, 670),
+    ("r2_filleted_bracket", None, 1324, 376),
+    ("r2_rounded_pad", None, 1527, 59),
 ];
 
 /// The scale, in multiples of ε, a document with no measured refusal

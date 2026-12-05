@@ -154,7 +154,10 @@ impl<T: Decide> Body<T> {
         edge: EdgeKey,
         spec: EdgeCurveSpec<T>,
         band: Band,
-    ) -> Result<EdgeCurveSpec<T>, EulerOpError> {
+    ) -> Result<EdgeCurveSpec<T>, EulerOpError>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let surface = |k| {
             self.get_surface(k).unwrap_or_else(|miss| {
                 crate::live::described_link(EntityId::Edge(edge), "curve's description", k, miss)
@@ -238,7 +241,9 @@ impl<T: Decide> Body<T> {
                     crate::edge_faces(self, edge),
                     &spec.carrier,
                     (spec.param_start, spec.param_end),
-                ),
+                    band,
+                )
+                .bounds(),
                 witness,
             },
             band,

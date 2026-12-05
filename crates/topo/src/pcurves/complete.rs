@@ -167,7 +167,7 @@ fn fill_face<T: AtRestPolicy>(
         };
     }
     let sense = view.sense();
-    let wedges = crate::wedge_reach::WedgeReach::new(body);
+    let wedges = crate::wedge_reach::WedgeReach::new(body, band);
     let fitted = |w: &Walked<T>| fitted_door(w, surface, band);
     let mut face_fills: Vec<(HalfEdgeKey, Fill<T>)> = Vec::new();
     let mut derived: Vec<Walked<T>> = Vec::new();

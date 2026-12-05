@@ -405,13 +405,7 @@ fn the_finiteness_ladder_decides_check_1s_verdict() {
 /// The check-1 datum verdicts a body draws, in report order.
 fn datum_verdicts(errs: &[ValidationError]) -> Vec<ValidationError> {
     errs.iter()
-        .filter(|e| {
-            matches!(
-                e,
-                ValidationError::PoisonedSurfaceDatum { .. }
-                    | ValidationError::UnrepresentableSurfaceDatum { .. }
-            )
-        })
+        .filter(|e| matches!(e, ValidationError::PoisonedSurfaceDatum { .. }))
         .cloned()
         .collect()
 }
@@ -456,12 +450,11 @@ fn plane(origin: Point3<f64>, normal: Vec3<f64>) -> Surface<f64> {
 /// before the checks that read the surface for other questions — and it
 /// names the face, the kind and the datum.
 ///
-/// Two halves. A datum that is not a number (NaN or `±∞`), or a stored
-/// direction (`normal`, `axis`, `u_ref`) that is the zero vector, is
-/// `PoisonedSurfaceDatum`; a finite datum outside its variant's
-/// convention is `UnrepresentableSurfaceDatum`, which no surface a face
-/// holds now states: each kind's convention is held by its type (a
-/// radius, a ring, a sheet, a half-angle). The first six rungs are the
+/// A datum that is not a number (NaN or `±∞`), or a stored direction
+/// (`normal`, `axis`, `u_ref`) that is the zero vector, is
+/// `PoisonedSurfaceDatum`. No scalar datum is read: each kind's
+/// convention is held by its type (a radius, a ring, a sheet, a
+/// half-angle). The first six rungs are the
 /// measurement the carried row took before check 1 read any analytic
 /// datum, when every one of them was refused only by checks 3–5's
 /// escalations.
@@ -820,7 +813,7 @@ fn check_1_names_the_carrier_datum_that_describes_no_curve() {
 /// kinds the body row cannot mint (a line, a spiric) are covered.
 #[test]
 fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
-    use crate::validate::{DatumVerdict as V, analytic_datum_verdicts, poisoned_curve_datums};
+    use crate::validate::poisoned_curve_datums;
     use geom::Curve3;
     use geom::CurveDatum as D;
     let nan = f64::NAN;
@@ -840,11 +833,7 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
         ring: geom::RingTorus::fixture(2.0, minor_radius, geom_core::Tol::witness()),
         offset,
     };
-    let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let verdict = |c: &Curve3<f64>| {
-        analytic_datum_verdicts::<f64, D>(poisoned_curve_datums(c), Vec::new(), band)
-    };
-    type Row = (&'static str, Curve3<f64>, Option<V<D>>);
+    type Row = (&'static str, Curve3<f64>, Vec<D>);
     let cases: Vec<Row> = vec![
         (
             "honest line",
@@ -852,7 +841,7 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
                 origin: o,
                 dir: geom::stated_direction(x),
             }),
-            None,
+            vec![],
         ),
         (
             // A zero vector has no direction: squared, it is poison.
@@ -861,7 +850,7 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
                 origin: o,
                 dir: geom_core::UnitVec3::squared(zero),
             }),
-            Some(V::Poisoned(vec![D::Dir])),
+            vec![D::Dir],
         ),
         (
             "line, NaN origin and infinite dir squared",
@@ -869,39 +858,31 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
                 Point3::new(nan, 0.0, 0.0),
                 geom_core::UnitVec3::squared(Vec3::new(inf, 0.0, 0.0)),
             ),
-            Some(V::Poisoned(vec![D::Origin, D::Dir])),
+            vec![D::Origin, D::Dir],
         ),
-        ("honest circle", circle(o, z, 1.0, x), None),
+        ("honest circle", circle(o, z, 1.0, x), vec![]),
         (
             "circle, infinite center",
             circle(Point3::new(0.0, inf, 0.0), z, 1.0, x),
-            Some(V::Poisoned(vec![D::Center])),
+            vec![D::Center],
         ),
-        (
-            "circle, zero u_ref",
-            circle(o, z, 1.0, zero),
-            Some(V::Poisoned(vec![D::URef])),
-        ),
-        ("honest spiric", spiric(0.5, 0.3), None),
-        (
-            "spiric, NaN offset",
-            spiric(0.5, nan),
-            Some(V::Poisoned(vec![D::Offset])),
-        ),
+        ("circle, zero u_ref", circle(o, z, 1.0, zero), vec![D::URef]),
+        ("honest spiric", spiric(0.5, 0.3), vec![]),
+        ("spiric, NaN offset", spiric(0.5, nan), vec![D::Offset]),
         (
             "finite NURBS carrier",
             line_net(Point3::new(1.0, 0.0, 0.0)),
-            None,
+            vec![],
         ),
         (
             "NURBS carrier, infinite control point",
             line_net(Point3::new(inf, 0.0, 0.0)),
-            Some(V::Poisoned(vec![D::Control])),
+            vec![D::Control],
         ),
         (
             "NURBS carrier, NaN control point",
             line_net(Point3::new(0.0, nan, 0.0)),
-            Some(V::Poisoned(vec![D::Control])),
+            vec![D::Control],
         ),
     ];
     // The carriers whose frame, stated with a poisoned column, names no
@@ -911,21 +892,17 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
     // poisoned.
     let lift_poisons_the_frame = ["circle, zero u_ref"];
     for (name, carrier, expected) in cases {
-        assert_eq!(verdict(&carrier), expected, "{name}, at f64");
+        assert_eq!(poisoned_curve_datums(&carrier), expected, "{name}, at f64");
         let lifted: Curve3<geom_core::Interval> = carrier.map_scalar(geom_core::lift::Stated(
             <geom_core::Interval as geom_core::Real>::from_f64,
         ));
         let expected = if lift_poisons_the_frame.contains(&name) {
-            Some(V::Poisoned(vec![D::Axis, D::URef]))
+            vec![D::Axis, D::URef]
         } else {
             expected
         };
         assert_eq!(
-            analytic_datum_verdicts::<geom_core::Interval, D>(
-                poisoned_curve_datums(&lifted),
-                Vec::new(),
-                band,
-            ),
+            poisoned_curve_datums(&lifted),
             expected,
             "{name}, at Interval"
         );
@@ -1114,7 +1091,7 @@ fn a_planted_arc_past_a_turn_is_typed_at_rest() {
         start,
         end,
         |_| Err(crate::SurfaceMiss::Stale),
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         coarse,
         geom_brep::NurbsLane::certified(),
     )
@@ -1207,7 +1184,7 @@ fn pillow_with_an_arc_past_a_turn_in(
         start,
         end,
         |k| body.get_surface(k).cloned(),
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         coarse,
         geom_brep::NurbsLane::certified(),
     )
@@ -2326,7 +2303,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
             &carrier,
             0.0,
             1.0,
-            geom_core::test_support::fixture_lever(reach),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(reach)),
             band,
         )
     };
@@ -2733,9 +2710,11 @@ fn material_reads_stop_with_their_decided_margin_and_end_as_their_decision() {
             sense: true,
         };
         let walk = geom_brep::WedgeWalk::along_edge(side(&floor), side(&wall), &axis, 0.0, 1.0);
-        let geom_brep::WedgeVerdict::InBand(stop) =
-            geom_brep::edge_wedge_over(&walk, geom_core::test_support::fixture_lever(arm), band)
-        else {
+        let geom_brep::WedgeVerdict::InBand(stop) = geom_brep::edge_wedge_over(
+            &walk,
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(arm)),
+            band,
+        ) else {
             panic!("{label}: the pairing stops the walk");
         };
         assert_eq!(stop.rung(), geom_brep::WedgeRung::Pairing, "{label}");

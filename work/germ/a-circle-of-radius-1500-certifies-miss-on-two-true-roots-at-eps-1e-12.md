@@ -88,3 +88,29 @@ It reproduces locally, identically with and without PR 7609's change (`Real::squ
       -E 'test(=curve_face::conic_quadric::in_band_sweep::a_circle_of_radius_1500_places_its_roots_within_the_zero_band)'
 
 Here `b` is within 4e-4 of π/2 (1.57039), not 3π/2, and the depth is again far outside the band. A certified count that omits two true roots is a wrong answer, the same as a certified `Miss`, so this draw adds to the case for raising the row to P0.
+
+
+## The fuzz draw changed under this row's seeds (2026-12-05)
+
+From ONEROUND's system-libm unit (PR 8258). `test_utils::fuzz::Rng::log_uniform`
+reads `libm::pow(10, range(libm::log10(lo), libm::log10(hi)))` from that PR
+on, where it read std's `powf`/`log10` (the system libm); about one draw in
+ten changes in its last bit, so a recorded seed can draw another input than
+it did. Each seed this row records was replayed with the row's test on main
+at `f7619cccd` (before) and on PR 8258's fix head (after), at the default ε,
+1e-6 and 1e-12 (a test that sets its own band reads it at every row), on
+glibc 2.39; red/green before → after, and whether the output is the same:
+
+- `a_circle_of_radius_1500_places_its_roots_within_the_zero_band`, `CAD_FUZZ_SEED=0x8b36961a61c3e5d1` (effort 1): default, 1e-6 and 1e-12: red → red, on a drawn depth that differs in its last digit (below).
+- `a_circle_of_radius_1500_places_its_roots_within_the_zero_band`, `CAD_FUZZ_SEED=0x0ca449810f9ad01d` (effort 1): default: red → red, 1e-6: red → red, 1e-12: red → red.
+- `a_circle_of_radius_1500_places_its_roots_within_the_zero_band`, `CAD_FUZZ_SEED=0x6038ba4ccdc8fbcd` (effort 1): default: red → red, 1e-6: red → red, 1e-12: red → red.
+- `a_circle_of_radius_1500_places_its_roots_within_the_zero_band`, `CAD_FUZZ_SEED=0x291ac36f7167dc59` (effort 1): default: red → red, 1e-6: red → red, 1e-12: red → red.
+- `a_circle_of_radius_1500_places_its_roots_within_the_zero_band`, `CAD_FUZZ_SEED=0x64c3d6bafbc359ef` (effort 1): default: red → red, 1e-6: red → red, 1e-12: red → red.
+- `a_circle_of_radius_1500_places_its_roots_within_the_zero_band`, `CAD_FUZZ_SEED=0x2f0dae5d6bae9e19` (effort 1): default: red → red, 1e-6: red → red, 1e-12: red → red.
+
+Where a seed is red on both sides on a different input, the input as
+main drew it, before the change, so the counterexample survives it (and
+what the PR's head draws instead):
+
+- `0x8b36961a61c3e5d1` at 1e-12, before: `ε 1e-12, depth 6.335210560086177e-4, g 3.9456287479666026, b 4.713041627663133: Miss on 2 true roots`
+  after: `ε 1e-12, depth 6.335210560086178e-4, g 3.9456287479666026, b 4.713041627663133: Miss on 2 true roots`
