@@ -2,11 +2,13 @@
 id: a-thin-lemons-one-band-meshes-no-triangle-along-its-wrap-edge-and-trips-the-chord-census
 kind: issue
 title: A thin lemon's one band, narrower than the mesh δ, emits no triangle along its wrap edge and trips the chord census's debug assert
-status: review
+status: closed
 opened: 2026-11-25
 priority: P1
 cost: M
 branch: tesslane/thin-lemon-band
+pr: 8301
+closed: 2026-12-05
 ---
 
 
@@ -84,3 +86,10 @@ Dispatched on branch `tesslane/thin-lemon-band`, cut from main with the join's s
   panicked at δ ≥ `2h`, `R = −0.99` included (310 of the reviewer's 878
   cells), and so did the lemon drawn as two arcs meeting at its widest
   point (one band, its wrap meridian two edges).
+
+## Closed (2026-12-05, PR 8301)
+
+- **The fix.** The walk hands the rectangle lane its own answer that a loop is the wrap strip (`walk::LoopPolygon::wrap_strip`), and the spindle arm of `curved::grid_counts` floors its rows at 2 for it (`curved::meridian_rows`): one row, which is all it takes for the patch to have triangles. The other arms assert they never need it. The chord census is unchanged and stays under #884.
+- **The rows** are in `crates/sweep/tests/the_football_revolves.rs`: the witness (closed, wound, within δ, one row), the lemon drawn as two arcs, and the lune and half lemon that take no row.
+- **Where the floor fires the mesh is an octagonal bipyramid**, within δ and 0.563 of the lemon's volume; `tessellate` does not promise volume (`crates/mesh/README.md`).
+- Left open on its own row: a trimmed spindle face, which no door builds (`no-door-builds-a-trimmed-spindle-face`).
