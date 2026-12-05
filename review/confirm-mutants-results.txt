@@ -1,0 +1,11 @@
+== baseline
+     Summary [  76.728s] 4707 tests run: 4707 passed, 498 skipped
+== E2-the-lowering-checks-only-where-the-first-operand-moves
+     Summary [  74.887s] 4707 tests run: 4707 passed, 498 skipped
+== E4-a-given-glues-failed-check-answers-not-glued
+     Summary [  74.322s] 4707 tests run: 4707 passed, 498 skipped
+== E10-the-meeting-never-turns-a-b-first-pair
+     Summary [  71.235s] 4707 tests run: 4707 passed, 498 skipped
+== E13-the-moved-face-check-passes-every-given-glue
+     Summary [  75.193s] 4707 tests run: 4707 passed, 498 skipped
+ALL-DONE

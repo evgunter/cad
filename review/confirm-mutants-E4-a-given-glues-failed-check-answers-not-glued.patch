@@ -1,0 +1,13 @@
+diff --git a/crates/topo/src/boolean/mod.rs b/crates/topo/src/boolean/mod.rs
+index 88726c30e32..466dd8236cd 100644
+--- a/crates/topo/src/boolean/mod.rs
++++ b/crates/topo/src/boolean/mod.rs
+@@ -2611,7 +2611,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
+         };
+         let used = match glue.verdict() {
+             Some(verdict) => verdict.used_on(a, b),
+-            None => glue.unread_use_on(a, b),
++            None => return glue.unread_use_on(a, b),
+         };
+         Some(used.unwrap_or_else(|| {
+             unreachable!("the one-carrier glue of {key:?} is no use on those faces as they stand")

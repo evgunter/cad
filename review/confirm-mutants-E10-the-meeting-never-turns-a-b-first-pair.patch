@@ -1,0 +1,18 @@
+diff --git a/crates/topo/src/boolean/fan.rs b/crates/topo/src/boolean/fan.rs
+index d8b647363c0..9ff18ef1887 100644
+--- a/crates/topo/src/boolean/fan.rs
++++ b/crates/topo/src/boolean/fan.rs
+@@ -242,11 +242,8 @@ pub(super) fn meeting<T: geom_brep::ScalarLanes>(
+     use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
+     // The use is the one minted on this pair's two faces, A's then B's.
+     let glued = glued.map(|verdict| {
+-        let (fa, fb) = if a_op == Operand::A {
+-            (a.face, b.face)
+-        } else {
+-            (b.face, a.face)
+-        };
++        let (fa, fb) = (a.face, b.face);
++        let _ = a_op;
+         verdict.on(fa, fb)
+     });
+     if let Some(fan) = Fan::of(a, b) {

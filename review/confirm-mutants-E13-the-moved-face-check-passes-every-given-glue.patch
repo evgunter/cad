@@ -1,0 +1,13 @@
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index b5fccea6e1b..de1d527f0bd 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -6483,7 +6483,7 @@ pub(super) fn used_on_every_moved_face<T: geom_brep::ScalarLanes>(
+         };
+         let used = match glue.verdict() {
+             Some(verdict) => verdict.used_on(x, y),
+-            None => glue.unread_use_on(x, y),
++            None => return,
+         };
+         if used.is_none() {
+             unreachable!(

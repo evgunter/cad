@@ -1,0 +1,15 @@
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index b5fccea6e1b..bdd17ec8838 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -6575,7 +6575,9 @@ impl OneRecordTokens {
+                         [fa.sense, b_sense],
+                     );
+                     let side = census.moving();
+-                    used_on_every_moved_face(&glue, (a, b), (pair.a, pair.b), &census);
++                    if census.kept == Operand::B {
++                        used_on_every_moved_face(&glue, (a, b), (pair.a, pair.b), &census);
++                    }
+                     let view = &views[side.index()];
+                     let moved: BTreeSet<FaceKey> = census
+                         .moved
