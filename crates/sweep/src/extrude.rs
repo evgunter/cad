@@ -106,8 +106,8 @@ use geom::Curve3;
 use geom::Surface;
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, MappedCurve, MappedSource, WedgeRefusal};
 use geom_core::{
-    Band, BandError, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion, Sign, Tol,
-    UnitVec3Error, Vec3,
+    ArcSweep, Band, BandError, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion,
+    Sign, Tol, UnitVec3Error, Vec3,
 };
 use profile::{SegmentKind, ValidatedLoop, ValidatedProfile};
 use topo::construction::{FaceSurface, MefSite, MevCreated, MevSite};
@@ -1427,13 +1427,12 @@ fn side_surface<T: Decide>(
             // the drift and identical inputs replay identical bits.
             let c_world = place.point(arc.centre);
             // The sketch frame turned onto the arc's start radial, its
-            // normal the turn-signed plane normal ([`swept::turn_negates`]'s sign,
-            // the frame run back): rigid by construction.
+            // normal the turn-signed plane normal (a clockwise turn's frame
+            // run back): rigid by construction.
             let turned = place.frame_onto(sketch_direction(&segs[j]));
-            let turned = if swept::turn_negates(turn) {
-                turned.reversed_as_difference()
-            } else {
-                turned
+            let turned = match turn {
+                ArcSweep::Cw => turned.reversed_as_difference(),
+                ArcSweep::Ccw => turned,
             };
             // The wall comes to exist here: its radius is the arc's,
             // which the profile's gate decided positive on this band.
