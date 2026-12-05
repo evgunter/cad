@@ -135,6 +135,8 @@ a strip crossing at a tube circle's top: R 62.79382200103899, r 44.5559650251369
 
 The next two runs of PR 7721 drew `CAD_FUZZ_SEED=0x7524c41ade058619` (run 45485049297) and `CAD_FUZZ_SEED=0x03acbac5e63306b2` (run 45491038880, three mismatches): three consecutive draws failing on a PR whose diff does not touch `section_cert`.
 
+2026-12-05, the EMBEDCORNER lune-width lane, locally on main `e503d293f` (dev profile): `CAD_FUZZ_SEED=0x44c75a69443fee3d CAD_FUZZ_EFFORT=1` gives two mismatches, both a strip crossing at a tube circle's top read `Tangent("section_torus_square_wall_fold_half")` (`R 0.2869, r 0.02305, top 6.08e-10`; `R 14.92, r 14.05, top 1.49e-9`).
+
 PR 8242 (ONEROUND, a diff that does not touch `section_cert`) drew `CAD_FUZZ_SEED=0x7b80ef009e1b52bd` on run 47439876293: four mismatches, each "a strip crossing at a tube circle's top", R-tan at `Degeneracy`. The same seed on the PR's base `d64513bad` (origin/oneround/whole-face-verdicts) gives the same four lines.
 
 **Another seed (2026-12-05, ONEROUND's `oneround/verdict-use` lane).** PR 8242's hosted run 47478249609 (slow set, default ε) hit this row at `CAD_FUZZ_SEED=0xb5ec207f617d4080 CAD_FUZZ_EFFORT=1`, 3 mismatches, all "a strip crossing at a tube circle's top" (first: `R 0.0868, r 0.0615, (e, z0, rc) (0.0821, 0.0709, 0.0105)`). Replayed on the lane's base `oneround/ev-sector-bound` at `10905a9713`, the same 3 mismatches come out; the lane does not touch this arm.
