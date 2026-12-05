@@ -1,12 +1,13 @@
-"""Patterns are index variables, from Python (D10 `[repetition]`).
+"""Patterns are binders, from Python (D10 `[repetition]`).
 
-`k = index(N)` is a variable (`VarDecl.index`); a placement whose values
-read it is evaluated once per value of `k`, so its copy is a family of
-`N` members. The pattern writers (`Node.linear_pattern`, `Node.grid`,
-`Node.circular_pattern`, `Node.bolt_circle`) author that placement and
-nothing else; one member is read `row[i]` (`row[i, j]` for a grid), the
-family whole is `Node.union(row)`, and `Doc.recognise` reads a placement
-back as the row or ring it is.
+A binder `{k in 0..N: …}` declares the index `k` and yields what reads
+it, each yield a family of `N` members. The pattern writers
+(`Node.linear_pattern`, `Node.grid`, `Node.circular_pattern`,
+`Node.bolt_circle`) author the placement inside one, and the presets on
+`Doc` (`Doc.linear_pattern` and its kin) write the whole binder; one
+member is read `row[i]` (`row[i, j]` for a grid), the family whole is
+`Node.union(row)`, and `Doc.recognise` reads a placement back as the row
+or ring it is.
 
 The Python mirror of `crates/editor-core/tests/lib_placedunion.rs` and
 the member rows of `crates/editor-core/tests/docm2_part.rs`, asserted
@@ -48,22 +49,24 @@ COUNT = 3
 PITCH = 3.0
 
 
-def index(doc, name, count, within=None):
+def index(doc, name, count, after=None):
     """`name = index(count)`, declared in `doc`; answers its name."""
     k = VarName(name)
-    doc.apply(DocEdit.declare_var(k, VarDecl.index(count, within)))
+    doc.apply(DocEdit.declare_var(k, VarDecl.index(count, after)))
     return k
 
 
 def row_of(doc, prototype, count=COUNT, pitch=PITCH, name="k"):
     """`count` copies of `prototype` in its own space, member `k` slid
-    `k` pitches along x."""
-    k = index(doc, name, count)
-    row = doc.insert(
-        Node.linear_pattern(k, prototype, doc.space(prototype), [("x", Formula.length_in(pitch, m))])
+    `k` pitches along x: the binder `{k in 0..count: place(…)}`
+    `Doc.linear_pattern` writes."""
+    return doc.linear_pattern(
+        count,
+        prototype,
+        doc.space(prototype),
+        [("x", Formula.length_in(pitch, m))],
+        name=VarName(name),
     )
-    doc.apply(DocEdit.set_yields(k, [doc.output(row)]))
-    return row
 
 
 def slab(doc, x, y, z):
@@ -134,9 +137,7 @@ class TestTheRowIsAFamily(unittest.TestCase):
         member's body, the empty member's place denoting none."""
         doc = Doc()
         family = row_of(doc, box(doc))
-        k = doc.var(VarName("k"))
-        cut = doc.insert(Node.subtract(family[k], family[1]))
-        doc.apply(DocEdit.set_yields(k, [doc.output(family), doc.output(cut)]))
+        cut = doc.each(family, lambda k: doc.insert(Node.subtract(family[k], family[1])))
         ev = evaluate(doc)
         value = ev.value(cut)
         self.assertEqual(value.kind, "family")
@@ -153,9 +154,7 @@ class TestTheRowIsAFamily(unittest.TestCase):
         is still a family of bodies, holding none."""
         doc = Doc()
         family = row_of(doc, box(doc))
-        k = doc.var(VarName("k"))
-        cut = doc.insert(Node.subtract(family[k], family[k]))
-        doc.apply(DocEdit.set_yields(k, [doc.output(family), doc.output(cut)]))
+        cut = doc.each(family, lambda k: doc.insert(Node.subtract(family[k], family[k])))
         value = evaluate(doc).value(cut)
         self.assertEqual(value.kind, "family")
         self.assertEqual(len(value.members()), COUNT)
@@ -317,14 +316,23 @@ class TestTheRefusalsAreTyped(unittest.TestCase):
         self.assertTrue(evaluate(doc).succeeded(family), "the row is Ok at two")
         self.assertEqual(refusal(self, doc, live), "member_out_of_range")
 
-    def test_an_index_is_declared_as_a_count_within_an_index(self):
+    def test_an_index_says_the_index_it_comes_after(self):
+        """`VarDecl.index(n, after=…)` reads back as it is written: its
+        `after` is the outer index read as a count, its repr spells the
+        keyword, and a binder's first index comes after none."""
+        inner = VarDecl.index(3, after=VarName("k"))
+        self.assertEqual(str(inner.after), 'Formula("k", count)', "the outer index read as a count")
+        self.assertIn("after=k", repr(inner))
+        self.assertIsNone(VarDecl.index(3).after)
+
+    def test_an_index_is_declared_as_a_count_after_an_index(self):
         """`declare_var` refuses an index whose count is no count, or
-        which is declared within a variable that is no index."""
+        which is declared after a variable that is no index."""
         doc = Doc()
         doc.apply(DocEdit.declare_var(VarName("n"), FreeVar.count(2)))
         for decl, inner, found in (
             (VarDecl.index(Formula.length_in(2, m)), "count_not_count", "length"),
-            (VarDecl.index(2, within=VarName("n")), "after_no_index", None),
+            (VarDecl.index(2, after=VarName("n")), "after_no_index", None),
         ):
             with self.subTest(case=inner):
                 with self.assertRaises(EditError) as caught:
@@ -407,7 +415,7 @@ class TestTheGridAndTheRing(unittest.TestCase):
         doc = Doc()
         cube = box(doc)
         i = index(doc, "i", 2)
-        j = index(doc, "j", 3, within=i)
+        j = index(doc, "j", 3, after=i)
         grid = doc.insert(
             Node.grid(
                 (i, "x", Formula.length_in(PITCH, m)),
@@ -538,7 +546,7 @@ class TestTheReadSide(unittest.TestCase):
         doc = Doc()
         cube = box(doc)
         i = index(doc, "i", 2)
-        j = index(doc, "j", 3, within=i)
+        j = index(doc, "j", 3, after=i)
         grid = doc.insert(
             Node.grid(
                 (i, "x", Formula.length_in(PITCH, m)),

@@ -76,12 +76,16 @@ a value with no exact spelling in the unit asked for falls back to
 metres or radians, so read the suffix off the text.
 
 Deliberately ABSENT, and tracked as named gaps in
-`docs/guide/north-star-audit.md`: sweep. A pattern is an index
-variable (`VarDecl.index`) read by one placement's values, so its copy
-is a family: `Node.union(row)` fuses it, and `row[i]` reads one member.
+`docs/guide/north-star-audit.md`: sweep. Repetition is written in a
+binder (`Doc.each`, D10 `[repetition]`): a pattern is one placement
+inside a binder whose values read its index, yielded so that every
+reader outside sees its copy as a family. `Node.union(row)` fuses it,
+and `row[i]` reads one member. `Doc.linear_pattern` and its kin write
+the whole binder; `VarDecl.index` and `DocEdit.set_yields` write it
+edit by edit.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, Final, Generic, Literal, Optional, TypeAlias, TypeVar, overload
 
 # --- errors -----------------------------------------------------------
@@ -2507,7 +2511,7 @@ class Node:
 
     @staticmethod
     def linear_pattern(
-        index: VarName,
+        index: Var | VarName,
         source: _BodyArg,
         target: _SpaceArg,
         steps: Sequence[tuple[Literal["x", "y", "z"] | _PoseRead, _LengthArg]],
@@ -2516,8 +2520,10 @@ class Node:
         """A ROW: `source` copied into `target`, member `k` slid
         `scalar(k)·pitch` along each `(direction, pitch)` of `steps`,
         with no mate — a `Node.place` whose values read the index
-        `index` (`VarDecl.index(n)`), so its copy is a family of `n`
-        members. A direction is a target axis (`"x"`, `"y"`, `"z"`) or
+        `index`: a `Var` (the handle `Doc.each` hands its body) or the
+        name of one the document declares. This is the step a binder
+        holds: `Doc.linear_pattern` writes it inside a binder that
+        yields it, so its copy is a family of `n` members. A direction is a target axis (`"x"`, `"y"`, `"z"`) or
         a `Direction` or `Axis` read off a body in the target space,
         plainly or through a role, so the row follows that body. Every
         other freedom is the constant `0`, its slides along the target
@@ -2527,22 +2533,23 @@ class Node:
 
     @staticmethod
     def grid(
-        outer: tuple[VarName, Literal["x", "y", "z"] | _PoseRead, _LengthArg],
-        inner: tuple[VarName, Literal["x", "y", "z"] | _PoseRead, _LengthArg],
+        outer: tuple[Var | VarName, Literal["x", "y", "z"] | _PoseRead, _LengthArg],
+        inner: tuple[Var | VarName, Literal["x", "y", "z"] | _PoseRead, _LengthArg],
         source: _BodyArg,
         target: _SpaceArg,
         across: Optional[Sequence[Literal["x", "y", "z"]]] = None,
     ) -> Node:
         """A GRID: `linear_pattern` over two indices, each
-        `(index, direction, pitch)`, `inner`'s declared within `outer`'s
-        (`VarDecl.index(n, within=outer)`) — the family indexed
+        `(index, direction, pitch)`, `inner`'s the binder's second index
+        after `outer`'s (`Doc.grid`, or `VarDecl.index(n, after=outer)`
+        edit by edit) — the family indexed
         `[outer, inner]`; along two read directions, a parallelogram
         lattice."""
 
     @staticmethod
     def circular_pattern(
         doc: Doc,
-        index: VarName,
+        index: Var | VarName,
         source: _BodyArg,
         target: _SpaceArg,
         axis: tuple[_Operand, _Operand] | _PoseRead,
@@ -2564,7 +2571,7 @@ class Node:
     @staticmethod
     def bolt_circle(
         doc: Doc,
-        index: VarName,
+        index: Var | VarName,
         count: _CountArg,
         source: _BodyArg,
         target: _SpaceArg,
@@ -3667,15 +3674,17 @@ class VarDecl:
         moves, and it takes no value, unit or distribution of its
         own."""
     @staticmethod
-    def index(count: _CountArg, within: Optional[Var | VarName] = None) -> VarDecl:
+    def index(count: _CountArg, after: Optional[Var | VarName] = None) -> VarDecl:
         """An INDEX `k = index(count)` (D10 `[repetition]`): a count
         taking each value `0 .. count`, so a placement whose values read
-        it is a family of `count` members. `within` names the index this
-        one follows in one binder (a grid's first); an index within none
-        opens a binder of its own. `declare_var` refuses a count of
-        another dimension, a `within` that is no index, or one another
-        index already follows (`index`); one node reading the indices of
-        two binders refuses `two_binders`."""
+        it is a family of `count` members. `after` names the index this
+        one comes after in one binder (a grid's first); an index after
+        none opens a binder of its own. `Doc.each((m, n), …)` writes such
+        a binder as one action; this is its edit-by-edit spelling.
+        `declare_var` refuses a count of another dimension, an `after`
+        that is no index, or one another index already comes after
+        (`index`); one node reading the indices of two binders refuses
+        `two_binders`."""
     @staticmethod
     def source(body: _BodyArg) -> VarDecl:
         """A SOURCE `bracket = B` (VARIABLES VR4): a body variable defined
@@ -3695,9 +3704,9 @@ class VarDecl:
     def count(self) -> Formula | None:
         """An index's count, or None for any other declaration."""
     @property
-    def within(self) -> Formula | None:
-        """The index an index is declared within, read as a count, or
-        None."""
+    def after(self) -> Formula | None:
+        """The index an index comes after in its binder, read as a
+        count, or None for a binder's first index."""
     def __repr__(self) -> str: ...
 
 class FreeVar:
@@ -4140,7 +4149,7 @@ class DocEdit:
         order: `binder` is its first index, each of `yields` a variable
         inside it (a pattern's copy, `Doc.output(row, 0)`) that every
         reader outside reads as a family. A binder that yields nothing
-        refuses at evaluation (`yields_nothing`).
+        is refused at the edit door (`EditError` `yields`).
 
         Refuses typed (`yields`) an index that opens no binder
         (`not_a_binder`), a yield that is an index (`yield_is_index`), is
@@ -4164,6 +4173,18 @@ class DocEdit:
         parameter. The kernel's rule on the VALUE
         (`1 <= v_degree <= len(profiles) - 1`) is checked at
         `evaluate`, bound or literal alike."""
+
+class Each:
+    """A binder over a block, `with doc.each(n) as k:` (`Doc.each`
+    without a body). Entering declares the binder and answers its index
+    (a `Var`, or a tuple of them); leaving writes the block's ends as
+    its yields: each node the block inserted inside the binder whose
+    outputs nothing else in the block reads; an assertion in it is no
+    yield. A raise in the block, or a refusal of the yields, leaves the
+    document as it was. A block is entered once (ValueError after)."""
+
+    def __enter__(self) -> Any: ...
+    def __exit__(self, kind: Any, value: Any, traceback: Any) -> bool: ...
 
 class Doc:
     """A parametric document: the recipe, not the geometry."""
@@ -4375,6 +4396,96 @@ class Doc:
         Set or cleared by `DocEdit.set_label`, or by `label=` at
         insert. A node this document does not hold raises EditError
         (`unknown_node`): `None` answers only for a held node."""
+
+    @overload
+    def each(
+        self,
+        domain: _CountArg | Sequence[_CountArg] | NodeId,
+        body: Callable[[Any], _T],
+        *,
+        name: Optional[VarName] = None,
+    ) -> _T:
+        """A BINDER `{k in domain: …}` (D10 `[repetition]`), written as
+        one action: its indices, its steps and its yields land together
+        or not at all (`VarDecl.index` and `DocEdit.set_yields` write
+        the same binder edit by edit). `domain` is a count, a sequence of counts
+        (one binder of several indices, outermost first), or a family (a
+        pattern's node or a yield's `Var`) whose own binder is re-entered
+        so its members are read in lockstep.
+
+        With `body`, declares the binder's indices (named `name`,
+        default `k`, made fresh where taken), calls `body` with the
+        index (a `Var`, or a tuple of them), writes what it returns — a
+        node, a variable, or a sequence of them — as the binder's
+        yields, and answers it. Without `body`, answers a block
+        (`with doc.each(n) as k:`) whose yields are its ends. One
+        action: a raise, or a refusal (`index`, `yields`,
+        `slot_var_kind`), leaves the document as it was. A binder that
+        yields nothing is refused there too (`yields`); an assertion in
+        a block is no yield. ValueError for `name=` with a family (its
+        binder keeps its own indices), an empty sequence of counts, or
+        a node that is no family a binder yields; TypeError for a
+        `domain` of another type or a body's return that is not a node,
+        a variable or a sequence of them. `last_maintenance` afterwards
+        reports the whole action."""
+    @overload
+    def each(
+        self,
+        domain: _CountArg | Sequence[_CountArg] | NodeId,
+        body: None = None,
+        *,
+        name: Optional[VarName] = None,
+    ) -> Each: ...
+    def linear_pattern(
+        self,
+        count: _CountArg,
+        source: _BodyArg,
+        target: _SpaceArg,
+        steps: Sequence[tuple[Literal["x", "y", "z"] | _PoseRead, _LengthArg]],
+        across: Optional[Sequence[Literal["x", "y", "z"]]] = None,
+        *,
+        name: Optional[VarName] = None,
+    ) -> NodeId:
+        """A ROW, as a binder: `Node.linear_pattern`'s placement inside
+        a binder of `count` members that yields it. Answers the
+        placement, a family."""
+    def grid(
+        self,
+        outer: tuple[_CountArg, Literal["x", "y", "z"] | _PoseRead, _LengthArg],
+        inner: tuple[_CountArg, Literal["x", "y", "z"] | _PoseRead, _LengthArg],
+        source: _BodyArg,
+        target: _SpaceArg,
+        across: Optional[Sequence[Literal["x", "y", "z"]]] = None,
+        *,
+        name: Optional[VarName] = None,
+    ) -> NodeId:
+        """A GRID, as one binder of two indices, each `(count,
+        direction, pitch)`, outermost first. Answers the placement, the
+        family indexed `[i, j]`."""
+    def circular_pattern(
+        self,
+        count: _CountArg,
+        source: _BodyArg,
+        target: _SpaceArg,
+        axis: tuple[_Operand, _Operand] | _PoseRead,
+        *,
+        step: Optional[_AngleArg] = None,
+        slide: Optional[_LengthArg] = None,
+        name: Optional[VarName] = None,
+    ) -> NodeId:
+        """A RING, as a binder of `count` members: full (`turn /
+        count`) without `step`, `step` apart with it."""
+    def bolt_circle(
+        self,
+        count: _CountArg,
+        source: _BodyArg,
+        target: _SpaceArg,
+        axis: tuple[_Operand, _Operand] | _PoseRead,
+        *,
+        name: Optional[VarName] = None,
+    ) -> NodeId:
+        """A BOLT CIRCLE, as a binder: a full ring of `count` copies of
+        `source` about `axis`."""
 
     def insert(
         self,

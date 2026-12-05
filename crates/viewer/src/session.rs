@@ -610,11 +610,11 @@ pub struct DocSession {
     /// change, and a scratch solve is a whole evaluation.
     bundles: crate::generation::GenerationMemo<SessionOp, BundleJudgement>,
     /// **The placement editor's bundle last derived**
-    /// ([`DocSession::mate_proposal`]), kept per landed generation and
+    /// ([`DocSession::placement_proposal`]), kept per landed generation and
     /// the draft it reads: the panel draws its value rows every frame.
     proposals: crate::generation::GenerationMemo<
-        crate::matetool::ProposalInputs,
-        crate::matetool::Proposed,
+        crate::placement::ProposalInputs,
+        crate::placement::Proposed,
     >,
     /// **The last `SetBundle` committed**, with where the door's scratch
     /// solve of it stands each copy ([`DocSession::bundle_landing`]).
@@ -1886,7 +1886,7 @@ impl DocSession {
     /// **The options this session's document evaluates under**: its
     /// resolver (the directory rule, above), the defaults otherwise —
     /// the same options the evaluation seam submits, so a caller that
-    /// solves the document outside a run (the mate tool's proposal,
+    /// solves the document outside a run (the placement editor's proposal,
     /// a suite reading the solve back) resolves each mated part the
     /// way the landed evaluation resolved it.
     pub fn eval_options(&self) -> EvalOptions {
@@ -4378,10 +4378,9 @@ impl DocSession {
                         node: doc.spoken(face.node),
                     }
                 })?;
-                Ok(RoleRead::plain(crate::matetool::plane_of(Operand::select(
-                    on,
-                    vec![name],
-                ))))
+                Ok(RoleRead::plain(crate::placement::plane_of(
+                    Operand::select(on, vec![name]),
+                )))
             }
             ToolPlane::Read(read) => Ok(read.clone()),
         }
@@ -4608,10 +4607,7 @@ impl DocSession {
         let declare = move |run: &mut Recording<'_, ProfileProgram>| {
             run.declare(
                 index,
-                pncad::document::VarDecl::Index {
-                    count: Formula::count(count),
-                    after: after.map(|at| Formula::var(at, pncad::document::Dimension::Count)),
-                },
+                pncad::pattern::index_def(Formula::count(count), after.as_ref()),
             )
         };
         let takeover = self.takeover(&input)?;
@@ -5523,7 +5519,7 @@ impl DocSession {
                 node: doc.spoken(mate.placement),
             });
         }
-        let op = crate::matetool::MateTool::edit_striking(doc, mate)
+        let op = crate::placement::PlacementEditor::edit_striking(doc, mate)
             .map_err(|error| Refusal::Draft(Box::new(error)))
             .and_then(|tool| self.drafted(&tool));
         self.perform_bundle(op)
@@ -5539,7 +5535,7 @@ impl DocSession {
         values: Vec<(pncad::document::Coord<Operand>, Formula)>,
     ) -> OpOutcome {
         let doc = self.committed_doc();
-        let op = crate::matetool::MateTool::edit(doc, placement)
+        let op = crate::placement::PlacementEditor::edit(doc, placement)
             .map(|mut tool| {
                 tool.add_written(doc, mate);
                 for (coord, by) in values {
@@ -5554,7 +5550,7 @@ impl DocSession {
 
     /// **The bundle the placement editor's draft `tool` writes**,
     /// derived against the committed document and its evaluation.
-    fn drafted(&self, tool: &crate::matetool::MateTool) -> Result<SessionOp, Refusal> {
+    fn drafted(&self, tool: &crate::placement::PlacementEditor) -> Result<SessionOp, Refusal> {
         let doc = self.committed_doc();
         let ev: Evaluation<f64> = pncad::document::evaluate(
             doc,
@@ -5621,7 +5617,7 @@ impl DocSession {
         let doc = self.committed_doc();
         let Some(base) = held_placement(doc, placement) else {
             return OpOutcome::refused(Refusal::Draft(Box::new(
-                crate::matetool::MateToolError::NotAPlacement {
+                crate::placement::PlacementError::NotAPlacement {
                     node: doc.spoken(placement),
                 },
             )));
@@ -5783,21 +5779,21 @@ impl DocSession {
         })
     }
 
-    /// **The placement editor's bundle** ([`crate::matetool::MateTool::proposal`])
+    /// **The placement editor's bundle** ([`crate::placement::PlacementEditor::proposal`])
     /// against the landed pair, kept per landed generation and the draft
     /// `tool` holds, so the panel's frames, the picture and the offer
     /// derive one draft state once; with the landed document it was
     /// derived against. `None` before any run lands.
-    pub fn mate_proposal(
+    pub fn placement_proposal(
         &self,
-        tool: &crate::matetool::MateTool,
-    ) -> Option<crate::matetool::LandedProposal<'_>> {
+        tool: &crate::placement::PlacementEditor,
+    ) -> Option<crate::placement::LandedProposal<'_>> {
         let landed = self.landed_generation()?;
         let (doc, ev) = self.landed_pair()?;
         let proposed = self.proposals.get_or(landed, &tool.proposal_inputs(), || {
             Arc::new(tool.proposal(doc, ev, self.tol))
         });
-        Some(crate::matetool::LandedProposal { doc, proposed })
+        Some(crate::placement::LandedProposal { doc, proposed })
     }
 
     /// **Where the last `SetBundle` committed stands every copy, until
@@ -7126,7 +7122,7 @@ pub(crate) fn picked_selection(
 }
 
 /// **The entity a pick selects, as an operand** — a face, or for the
-/// mate tool an edge or a vertex: its name on the body the pick is read
+/// placement editor an edge or a vertex: its name on the body the pick is read
 /// on ([`picked_body`]); `None` where no selection reads it.
 pub(crate) fn pick_read(
     doc: &Doc<ProfileProgram>,

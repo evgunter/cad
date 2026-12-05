@@ -242,9 +242,9 @@ use crate::camera::Folded;
 use crate::display::{PruneReport, Withdrawn};
 use crate::idpass::IdStep;
 use crate::layout::LayoutReport;
-use crate::matetool::MateToolEvent;
 use crate::pickcache::{IndexSeam, NotIndexed};
 use crate::pickindex::{EdgeNamesRefused, PickError, PickIndex, PickIndexError, UndrawnBody};
+use crate::placement::PlacementEvent;
 use crate::prefs::{Notice, PrefsError, StoreError, Unusable};
 use crate::recourse::Failure;
 use crate::scene::FittedDelta;
@@ -2326,7 +2326,7 @@ pub fn tool_notice(
     // A miss is about the open tool, so it retires with it.
     let subject = match notice {
         ToolNotice::Missed { .. } => Subject::Tool,
-        ToolNotice::Mate(_)
+        ToolNotice::Place(_)
         | ToolNotice::Blend(_)
         | ToolNotice::Shell(_)
         | ToolNotice::Mirror(_)
@@ -2335,13 +2335,12 @@ pub fn tool_notice(
         | ToolNotice::Seated { .. } => Subject::Document,
     };
     let retold = match notice {
-        ToolNotice::Mate(
-            MateToolEvent::PickLost { .. }
-            | MateToolEvent::Reloaded { .. }
-            | MateToolEvent::PlacementGone { .. }
-            | MateToolEvent::NotPlaceable { .. }
-            | MateToolEvent::HalfUnchosen { .. }
-            | MateToolEvent::PatternFamily { .. },
+        ToolNotice::Place(
+            PlacementEvent::PickLost { .. }
+            | PlacementEvent::Reloaded { .. }
+            | PlacementEvent::PlacementGone { .. }
+            | PlacementEvent::NotPlaceable { .. }
+            | PlacementEvent::ChangeDropped { .. },
         ) => Retold::Never,
         ToolNotice::Mirror(
             crate::combine::PlaneEvent::PlaneLost { .. }
@@ -2354,7 +2353,8 @@ pub fn tool_notice(
         ToolNotice::Assertion(crate::combine::AssertionEvent::FaceLost { .. }) => Retold::Never,
         // A declined pick: the same pick says it again.
         ToolNotice::Mirror(crate::combine::PlaneEvent::NotAPlane { .. })
-        | ToolNotice::Split(crate::combine::PlaneEvent::NotAPlane { .. }) => Retold::Again,
+        | ToolNotice::Split(crate::combine::PlaneEvent::NotAPlane { .. })
+        | ToolNotice::Place(PlacementEvent::NotADatum { .. }) => Retold::Again,
         ToolNotice::Assertion(crate::combine::AssertionEvent::SeveralCopies { .. }) => {
             Retold::Again
         }
@@ -2433,7 +2433,7 @@ pub fn tool_status(before: Option<ToolKind>, now: Option<ToolKind>) -> StatusUpd
 /// use viewer::frame::tool_news;
 /// use viewer::tools::ToolKind;
 ///
-/// tool_news(&ToolKind::Mate.refuses(&"no landed evaluation to derive frames from"));
+/// tool_news(&ToolKind::Place.refuses(&"no landed evaluation to derive frames from"));
 /// ```
 pub fn tool_news(refusal: &PanelRefusal) -> Message {
     Message::new(Subject::Document, refusal.to_string(), Retold::Again)
