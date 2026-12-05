@@ -1,0 +1,7 @@
+//! PLANT 3 (review): production code in a file named like a fixture.
+
+/// Ungated, compiled into every build.
+#[must_use]
+pub fn plant_fixture_path(x: f64) -> f64 {
+    x.tan()
+}

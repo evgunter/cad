@@ -1,0 +1,18 @@
+diff --git a/crates/stl/src/lib.rs b/crates/stl/src/lib.rs
+index 35b0b2769a..61c6b6f9fa 100644
+--- a/crates/stl/src/lib.rs
++++ b/crates/stl/src/lib.rs
+@@ -202,3 +202,13 @@ pub(crate) fn facets(mesh: &mesh::Mesh) -> Result<Vec<Facet>, StlError> {
+     }
+     Ok(out)
+ }
++
++/// PLANT 1 (review): production-only code, compiled out of the test harness.
++#[cfg(not(test))]
++#[must_use]
++pub fn plant_not_test(x: f64) -> f64 {
++    x.sin()
++}
++
++/// PLANT 3 (review): an ungated production module whose file name reads as a fixture.
++pub mod test_support_plant;
