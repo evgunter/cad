@@ -810,75 +810,37 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     (
         "crates/topo/src/injective.rs",
         284,
-        91,
-        "the 91 that ask: `exactly` (2), `iso_params` (4), `run_params` (2) and \
-         `segment_params` (4), each side's parameter enclosure read behind its own \
-         `is_certified()` and finiteness ask; `forward` (2), `along` (4), `face_extent` (4), \
-         each line it takes certified and placed by whole turns; `ends_on_collapse` (3); the \
-         pose's four, each behind its own ask: `pose_frame` a norm's low end (1), \
-         `posed_extent` its rows' and pieces' parameters (4) and the lift's signed area less or \
-         plus its margin at the end that decides its sign (2), `on_sphere` its residuals \
-         against their rounding (2) and the radius's and its square's upper ends (2), \
-         `posed_cell` the box's `Z/r` clamped to `[-1, 1]` (2) and the placed rectangle (4); \
-         `present_plane` (18: a line's cell placement, wholly off, the two-line corner's piece \
-         read only once both ends are `is_certified()`, the chart ranges `segment_params` asks \
-         of, and the rectangle's outer ends, a superset; its readings are closures inside it); \
-         `Trig::psi` (3) and `Psi::lipschitz` (2), behind their own asks; `ChartCurve::of`'s \
-         focal `β` against `±1` (2), behind its ask of every number; `present_plane_corner` (6: \
-         the cell's 4 ends behind its `cell` ask, its arc's parameter span 2) and `quadrant` (8: \
-         the cell's 4, the rectangle's chart footprint 4); `bounds` (2), a chart row's box, \
-         read as no box where an end does not certify; `one_value` (6), a bracket that does \
-         not certify being no one value; and `stays_behind` (2), a step that is exactly zero \
-         only where it certifies. \
-         Of the other 193, each safe at its site, by class. \
-         BEHIND AN ASK ELSEWHERE, the value read certified where it was made. \
-         `present_chart_in`'s 20: 12 read lines `placed_line` admits only where they certify \
-         (`Unplaced::Uncertified` refuses the cell), or a whole patch's knot line `exactly` \
-         asks: the clip test (2), the merge's folds (6) and the rectangle's sides (4); the \
-         other 8 read a singular latitude (`singular_ends`: a sphere pole's `±π/2`, a cone \
-         apex's `0`, a spindle sheet's `±v*`, an `atan2` of a clamped root and the exact `−R`, \
-         decorated only at the origin, which a sheet's `R` decided clear of zero bars) against \
-         the rectangle and a merged clip, a constant. `within_touch` (2) reads a placed line or \
-         a merged clip; `vacuous` (2) a placed line; `present_line_corner` its placed line (4) \
-         and its vertices' stored chart coordinates on the line (2); `wall_past` (2) a placed \
-         line, a line corner's, or the exact `0`; `joints` (4) the hull of a joint's two \
-         readings, behind `forward`'s ask in `line_ends`; `run_on` (8) an edge end `along` \
-         asked and a merged clip, its copy chosen at their middle (2) and run on outward (6); \
-         `covered` and `meets` (2 each) those ranges, their ends taken inward, the ε \
-         concessions they name; `continues`, `lies_back` and `alone_run` (1 each) \
-         `away_product`, which answers only where the product certifies. \
-         PARAMETER READS, of an edge's lifted span (`clearance`'s `boundary_of` admits a face \
-         only where every lifted value certifies), of pieces cut from it, or of a parameter \
-         enclosure formed by sums and a product by an exact `±1` (`Wall::at_v`): \
-         `wall_paths` (4), `plane_curve`, `present_curved`, `end_param`, `edge_piece`, \
-         `graph_of`, `span_width` and `planes_through` (2 each, the last a line edge's middle, \
-         a seed); `wall_told`, `walk_from_vertex`, `copy_misses` and `graph_beside` (2 each, \
-         their pieces); `advance` (2, a piece's width, its sign decided at \
-         `SELF_INTERSECTION_COLUMN`); `monotone_run` (4) and `narrowed` (2); \
-         `ChartCurve::reduced` (6), `raw` (2) and `rate` (2), a parameter read on the row's \
-         laps; `Params::nearest` (2), shifted by whole turns and read outward; `leaving` (2) \
-         and `line_onward` (3, each a refusal when not met); `present_wall` (10 of its 14: the \
-         span, the lift's choice, the vertex's parameter among the columns', and the zero's \
-         stored parameters), `present_walls` (8 of 12, likewise) and `curve_onward` (8 of 10). \
-         A CHART ROW'S IMAGE OR RATE, which `bounds` admits only where the row's box certifies \
-         and `ChartCurve::at` and `rate` otherwise read as the whole line, that no strict read \
-         passes: `ChartCurve::deck` (3, its ends' magnitudes and the gap it classifies by, not \
-         an enclosure), `narrow` (4, the narrower of two such enclosures), `reach_of` (2, \
-         also a straight edge's stored chart points), `runs` (2), `Ends::before` and `after` (2 \
-         each), `apart` (2), `present_wall`'s other 4 (the lift's reach and `g`), \
-         `present_walls`' other 4 and `curve_onward`'s other 2. \
-         SELECTIONS, SEEDS AND CONSTANTS: `mid` (2) and `overlap` (4, two rigorous enclosures \
-         called disjoint are disjoint), selecting what is examined; `meets_range`, `widened` \
-         and `within` (2 each), helpers over the classes above (a chart row's image, a stored \
-         vertex's chart point); `graph_read` (12: the run nearest the columns by its gap, NaN \
-         ranked last, 4, a selection `apart` then decides; `R`'s reach over the run's image \
-         and over the other edge's, 4, refused unless bounded; its run's parameters, 2; and \
-         the hull of the vertex's chart point and the other edge's stored near end, 2); \
-         `pencil` (2), which chooses between two refusals; `chart_regular` (2) and \
-         `reaching_its_singular_points` (4), a pole's or an apex's latitude, a constant; \
-         `curves_lean` (4), the chords between stored vertices, a norm of exact differences. \
-         NOT DISPOSITIONED: `speeds` (2), the jet bound's norms' upper ends, minted as `f64` \
-         levers, which no ask covers: \
+        95,
+        "the reads that ask are each read behind their own `is_certified()`: the side \
+         parameters (`iso_params`, `segment_params`), the placements and clips \
+         (`present_plane`, `face_extent`, `along`, `forward`), the pose's (`on_sphere`, \
+         `posed_cell`, `posed_extent`), the corners' cells (`present_plane_corner`, \
+         `quadrant`), a chart row's box (`bounds`, read as no box where an end does not \
+         certify), a one value (`one_value`), a lean (`curves_lean`, none where it does not \
+         certify or is unbounded) and an exact-zero step (`stays_behind`). The others are \
+         safe at their sites by four classes. \
+         (1) BEHIND AN ASK WHERE THE VALUE WAS MADE: `present_chart_in` reads only lines \
+         `placed_line` admits (`Unplaced::Uncertified` refuses the cell), and a singular \
+         latitude, a sphere pole's `±π/2`, a cone apex's `0` or a spindle sheet's `±v*` \
+         (`atan2(√max(radicand, 0), −R)`, sound because the radicand is positive on a \
+         spindle and `R` is decided clear of zero, so the origin box never arises), as do \
+         `within_touch`, `vacuous`, `present_line_corner` and `wall_past` of a placed line; \
+         `joints` and `run_on` read behind `forward`'s and `along`'s asks; `continues`, \
+         `lies_back` and `alone_run` read `away_product`, which answers only a certified \
+         product, and `lies_back` reads an undecided one as lying back, its callers' \
+         refusing answer. \
+         (2) PARAMETER READS: an edge's lifted span (`clearance`'s `boundary_of` admits a face \
+         only where every lifted value certifies), pieces cut from it, or a parameter formed \
+         by sums and an exact `±1` product (`Wall::at_v`): `wall_paths`, `present_wall`, \
+         `monotone_run`, `ChartCurve::reduced`. \
+         (3) A CHART ROW'S IMAGE OR RATE: `ChartCurve::at` and `rate` read a box `bounds` \
+         refused as the whole line, which no strict read passes (`present_walls`' far ends, \
+         `runs`, `Ends::before`); its one reader that would admit on it, a lean, asks. \
+         (4) SELECTIONS, SEEDS AND CONSTANTS, which choose what is examined and decide \
+         nothing (`mid`, `overlap`, `graph_read`'s nearest run, which `apart` then decides), \
+         choose between two refusals (`pencil`), or read a constant latitude \
+         (`chart_regular`). \
+         NOT DISPOSITIONED: `speeds`, the jet norms' upper ends minted as `f64` levers, \
          `work/embed/injective-reads-past-the-trv-census-decide-on-clamped-enclosures`",
     ),
     (
