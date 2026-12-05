@@ -255,10 +255,9 @@ pub(crate) fn loops_reach_from<T: Decide>(
                 // radial, a sketch radial square to it: squared about the
                 // normal, nothing decided.
                 let up = geom_core::UnitVec3::exact_z();
-                let axis = if turn == geom_core::Sign::Negative {
-                    -up
-                } else {
-                    up
+                let axis = match turn {
+                    geom_core::ArcSweep::Cw => -up,
+                    geom_core::ArcSweep::Ccw => up,
                 };
                 let start = geom_core::Vec3::new(start.x, start.y, T::zero());
                 debug_assert!(
