@@ -428,3 +428,11 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - 10:36Z near-pole lane receipt of the second-interim ruling. Heads: pole 07c67b2a883; others unchanged. incoming 0; disk 6.2G; 8244 0 comments.
 - 8033 lane (10:28Z): "all 7 eps 1e-12 rows pass; timing split at 1e-9 running". 7615 lane (10:34Z): "merged tree green through sweep; 6 mutant builds running".
 - Re-armed +25 (11:17Z).
+
+## 11:17Z 2026-12-05 check-in
+- Heads unchanged; incoming 0; disk 6.2G; 8244 0 comments. Lanes last seen 10:28–10:36Z. Re-armed +25 (11:43Z): get_session on 8033 and 7615 then.
+
+## 11:44Z 2026-12-05 check-in
+- Heads unchanged; incoming 0; disk 6.2G; 8244 0 comments.
+- 7615 lane (11:39Z): main merged, on the short re-run list (mesh + football). 8033 lane (11:36Z): polling its final three-ε rows (verify4: topo, fast/search at 1e-6 and 1e-12, trims 1e-6).
+- Re-armed +25 (12:09Z).
