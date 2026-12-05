@@ -1625,3 +1625,12 @@ Adjudication:
 ## 2026-12-05 — From TESSLANE (PR 7615's state-sync)
 
 `bisector_nodes::an_edge_near_a_node_crosses_through_the_bisector_planes` (δ 3e-7, (A, B) ∪, `TiedVertexUnread` `HigherOrder`) is red on main and no open row named it; added as evidence to `a-rim-fifteen-zeros-off-a-node-ties-two-rims-at-higher-order-and-the-union-ends-result-invalid`. If it is another tie, it wants its own row.
+
+## 2026-12-05T18:12Z — Resumed after the weekly limit
+
+Both lanes and this session hit the weekly usage limit at about 03:45Z.
+It reset at 15:00Z, and Ev said "usage is back" at 18:09Z.
+- Sent both lanes a resume message: lune-width for its fix pass, gate-standing to measure and fill PR 8269's body.
+- Main brought in, with 13 incoming commits:
+  - TESSLANE added a second red to the rim row: `an_edge_near_a_node_crosses_through_the_bisector_planes`, δ 3e-7, `HigherOrder`. I forwarded it to gate-standing, which should read it as `Narrow(Zero)` and report what it ends as.
+  - EMBEDCHART filed `tier-3-keeps-no-tie-at-a-lens-node`: should a lens node be a tier-3 fact? Both of PR 8236's reviewers called it Ev's question and non-blocking. It is not dispatchable without an `[ev]` PR, and it doesn't block a P0 or P1 row, so I'm leaving it untriaged here and will raise it with Ev once the rim row lands.
