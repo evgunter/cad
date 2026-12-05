@@ -63,3 +63,24 @@ stand between a wedge and `curve_onward` today, not one: that dispatch
 order, and `onward`'s own scope (`periodic_axes(s) == [false; 2]`),
 which a torus never meets. Left as it is in that pass; reading the
 wedge as a run over `u` changes both.
+
+## Closed
+
+`embedchart/torus-wedge`. `reading` gives a wedge of two wall images
+`Reading::Wedge` (the one test, `wedge`, that `present_walls` asks too)
+where both read as curves and the other spans less than a turn
+(`walls_run`). It is presented by the shared wall as a curve
+(`present_curved`): over `u`, the wall up to `V` and the other wall on
+from it as one run (`curve_onward`, its periodic scope widened to two
+wall images, whose reach on either axis is under a turn), or the wall
+alone where the other is decided onto its face side. Where either arc's
+piece at `V` is not decided to advance along `u` (near `t = 0, π`) the
+corner stays `Structural` (`wedge_advances`).
+
+On the fat corner bar 160 of the 184 asks that refused at the wedge now
+hold (25 → 185 `Embedded` of 265); the other 24 present the run and
+refuse at `graph_run`, filed on
+`a-run-turning-square-at-its-vertex-is-signed-by-no-separator`. The lens
+body row holds in all ten runs, re-pinned there. The pierced ring is
+unchanged (`the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric`).
+

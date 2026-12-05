@@ -47,3 +47,24 @@ the square run
 at that named exit (and rename the suite), and decide whether the
 lens's 74 s is the depth walk of an unsigned `Form::Row` side or
 expected cost.
+
+## 2026-12-05: the lens holds; the pierced ring's exit is the torus side
+
+`embedchart/torus-wedge` reads the lens's torus corners (wedges of two
+wall images) over `u` as one run. Measured on
+`embedchart/torus-wedge-measure` (census door `TMP_GATE`, dev opt-level
+1), before and after the fix:
+
+- **The lens** refused `Departure` in all ten runs, torus × plane, the
+  torus `Structural` at `present_walls`' wedge return. It is now
+  `Embedded` in all ten, about 2 s each. Its row is re-pinned there
+  (`the_lens_holds_in_every_pose`).
+- **The pierced ring** is unchanged: `Departure`, plane × torus, in all
+  ten runs. The refusing pair reaches the depth floor (`Depth { 40 }`)
+  with the plane presented and the torus side `Local`; no reading of a
+  wedge is reached (it has none). Which arm leaves the torus `Local`
+  there is not traced.
+
+Still owed here: the pierced ring's torus exit, and the suite's name,
+which describes neither body now.
+
