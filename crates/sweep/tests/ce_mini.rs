@@ -44,3 +44,5 @@ mod band_turn_overrun_probe;
 mod band_turn_overrun_verdict;
 #[path = "a_reflex_corner_on_a_cells_side.rs"]
 mod a_reflex_corner_on_a_cells_side;
+#[path = "contact11_torus_chart_l.rs"]
+mod contact11_torus_chart_l;
