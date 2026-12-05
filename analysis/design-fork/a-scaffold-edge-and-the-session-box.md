@@ -40,7 +40,7 @@ What moved: both withdrew the exact-equality ask and both now decide the coincid
 
 Each resumed with `round2-ask.md` and the other's round-1 reply: is your argument answered; three checkable points; position now, or the difference as one question.
 
-Round 2 replies (03:41Z recorded; B's arrived 03:37Z, A's 03:44Z): `A-round2.md`, `B-round2.md`. Harness figures for the resumed invocations: A 268,871 tokens as reported, 415 s, 28 tool uses; B 161,946 as reported, 37 s, 5 tool uses (read as cumulative for tokens).
+Round 2 replies (03:41Z recorded; the reply files were written at 03:36Z (B) and 03:38Z (A), by their mtimes): `A-round2.md`, `B-round2.md`. Harness figures for the resumed invocations: A 268,871 tokens as reported, 415 s, 28 tool uses; B 161,946 as reported, 37 s, 5 tool uses (read as cumulative for tokens).
 
 What moved: B moved to A's position ("Left between us: nothing"), on the sentence that a read of "do the bits differ" is the retired bit-identity check, which B checked in the tree (`scripts/gates/bit-identity-consumer.sh`; `Body::certify_rebased_run`'s docs). A's position is unchanged and narrower; A adds Ev's ruling on PR 3156 ("no bit-identity door for the re-basing gate", `work/topo/the-re-basing-gate-refuses-m7-8-where-nothing-moves.md`, read by the orchestrator on main) and that `zip::share_points` already is the move as an act of its own, with its re-certification unpaid. A's reply puts one question for Ev that stands only if B held move-at-kill; B does not, so it is not put.
 
