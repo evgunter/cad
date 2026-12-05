@@ -940,3 +940,17 @@ With a lever of zero no cell parts, so the walk runs to its budget: that is also
 - An early refusal for a pair whose kept run is under the band at any angle is not built here; it belongs to `a-pair-past-the-band-beside-a-shallow-wedge-refuses-on-its-budget`.
 
 Alternative weighed and not taken: landing the unit with the two closed forms alone. It would bring these rows back and leave the next body with a part under the next bulge refusing the same way.
+
+## 2026-12-05 19:45Z: the cost pass's post-merge re-read: approve, no value moved; three test gaps routed (EMBED orchestrator)
+
+PR 7666's cost pass (`330642ad20..70cad02f45`) landed on 2 Dec without the re-read it owed. A reviewer has now read it on main: **APPROVE, no MAJOR**. The lane's own evidence re-ran equal (472 of 472 rows; 62,084 runs at `f64`, 23,474 at `Interval`, 232 at `Sym`; 4,718 crossing counts; 900 clearances), and two random probes of the reviewer's own (222 random carriers; 400 random rims) found no difference either. Probes: `origin/embed/verdict-read-review-b7c710`.
+
+Three MINORs, all about what the pins can catch:
+
+- **A pin that cannot see the P0.** `a_run_from_an_ellipse_stays_under_the_faces_true_run` asserts the run is at most 1.0 where the reading is zero: an upper bound alone passes more easily as the reading degrades. The pass did not cause the mean-circle zero; it wrote a pin that cannot see it. Routed to the conic-run unit, whose fix changes that reading and replaces the pin.
+- **The equality pins are over fixed bodies.** Routed to a tests-and-text follow-up, branch `embed/verdict-read-pins`, by the lane that wrote the pass: the reviewer's first random probe lands as an ordinary row; the second only if it can be stated without keeping a copy of the old function. Tier: the orchestrator's read (no source change outside test modules and comments).
+- **"Verbatim" overstates the crossing count's move**: same calls, arguments and order; the cut of every odd-use edge is now up front. Text corrected in the same follow-up.
+
+**Class**, for whoever writes the next bound from below: a row that pins such a bound from above only is no pin. Each needs a side that goes red when the bound degrades. The conic-run lane sweeps its own new rows for the shape.
+
+Filed by the follow-up: two homes for "a piece's nearest from a point" (`Near::from` and `Node::distance_range` in geom's `cover.rs`), kept in step by three test rows.
