@@ -3635,6 +3635,9 @@ fn sheets(
                     }
                     on[axis.index()] = Sheet::Within(lo, hi);
                 }
+                if std::env::var_os("PROBE_LOOPS_DUMP").is_some() && cell.1 .0 < 0.0 {
+                    eprintln!("PROBE sheets cell {cell:?} -> {on:?}");
+                }
             }
             return Ok(Sheets::On(on));
         }
@@ -3756,6 +3759,9 @@ fn vacuous(
     posed: bool,
 ) -> bool {
     let lines = Lines::of(surface);
+    if std::env::var_os("PROBE_LOOPS_DUMP").is_some() {
+        eprintln!("PROBE vacuous cell {cell:?} outside {outside:?}");
+    }
     outside.iter().any(|&(side, line, ei)| {
         let (lo, hi) = side.axis().of(cell);
         // Which end of the line is read. The stored branch reads its near
