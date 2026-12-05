@@ -10551,7 +10551,14 @@ fn tier_3s_kept_runs_are_the_runs_read_cover_by_cover() {
                 .into_iter()
                 .enumerate()
             {
-                let bits = |x: T| (x.lo().to_bits(), x.hi().to_bits());
+                // Each end's `f64` bits, and whether it certifies.
+                let bits = |x: T| {
+                    (
+                        x.lo().to_bits(),
+                        x.hi().to_bits(),
+                        geom_core::CertifiedEnclosure::certified_bracket(x).is_some(),
+                    )
+                };
                 assert_eq!(
                     bits(kept.length()),
                     bits(reference.length()),
