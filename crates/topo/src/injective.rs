@@ -36920,6 +36920,26 @@ mod presentation_rows {
         assert_eq!(sign(&sphere, short), None, "a cell short of the vertex");
     }
 
+    /// PROBE (review B): the opposite quadrant a turn away on a cylinder,
+    /// its side at the wrapped line's low bound. The rectangle's corner is
+    /// moved to the line's high bound, past the vertex's true `u` by the
+    /// enclosure's width, while the face (edge 2, `v = 1/2`, `u` in
+    /// `[1/2, 1]`) has points between.
+    #[test]
+    fn probe_b_a_turn_away_the_corner_lies_past_the_vertex() {
+        let s = cylinder();
+        let line = iv0(0.5) + turns(1.0);
+        let cell = ((0.25 + TURN, line.lo()), (0.25, 0.5));
+        let got = notched_read(&s, cell);
+        eprintln!("line {:?} width {:e} got {got:?}", line, line.hi() - line.lo());
+        let Some((Zero::Point(Side::XHi, Side::YHi, _), r)) = got else {
+            panic!("no corner: {got:?}");
+        };
+        assert!(r.0.1 > line.lo(), "corner at the line's high bound: {r:?}");
+        let cell = ((0.25 + TURN, line.lo().next_down()), (0.25, 0.5));
+        eprintln!("an ulp short: {:?}", notched_read(&s, cell));
+    }
+
     /// **Of two reflex corners in a cell, the cut is at the one nearest
     /// its middle**: the staircase's corners at `u = 1` and `u = 2`, the
     /// cell `u ∈ [0, 3.2]`, its middle `1.6`. Red if the choice is the
