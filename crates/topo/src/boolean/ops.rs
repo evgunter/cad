@@ -6545,6 +6545,17 @@ impl OneRecordTokens {
                             })
                         })
                         .collect();
+                    if std::env::var_os("REVIEW_TOKEN_PROBE").is_some() {
+                        eprintln!(
+                            "PROBE token: glue={} kept={:?} token(kept,other)=({kept:?},{other:?}) read_on={:?}",
+                            match &glue {
+                                super::OneCarrierGlue::Read(_) => "Read",
+                                super::OneCarrierGlue::Given { .. } => "Given",
+                            },
+                            census.kept,
+                            uses.iter().map(|u| u.read_on()).collect::<Vec<_>>()
+                        );
+                    }
                     let view = &views[side.index()];
                     let moved: BTreeSet<FaceKey> = census
                         .moved
