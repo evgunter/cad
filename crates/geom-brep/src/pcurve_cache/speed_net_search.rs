@@ -244,7 +244,10 @@ fn a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span() 
 /// speed charged to it is its knot span's however the span is cut. A part
 /// at the depth is outside that argument, so this is not a proved bound:
 /// the ratio to the true speed moves with the cuts, and the survey is
-/// the evidence (1.381 at most over 300 seeds, in the PR that set it).
+/// the evidence. The allowance is where the rule's own constant sits, not
+/// what was measured, which is well under it (1.381 at most over 300
+/// seeds); a spread between the two is a drift this row does not red,
+/// and the static rows of `speed_net_rows` hold the measured numbers.
 const TURN_SPREAD: f64 = 2.0;
 
 /// The turns each arc is minted at: these, and as many again drawn.

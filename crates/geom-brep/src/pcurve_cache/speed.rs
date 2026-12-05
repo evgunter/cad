@@ -505,17 +505,22 @@ const HALVE_PAST: f64 = 2.0;
 /// count before this depth is what limits the bound (`mesh`'s
 /// `trimmed::MAX_SPHERE_EDGE_CHORDS` on a sphere, `SphereTrimShape {
 /// ChordBudget }`; `ceil_count`'s `MAX_COUNT` on the other arms). The
-/// depth costs little: only the halves that reach or touch the axis are
-/// halved again, so the restrictions of a part that truly reaches it
-/// grow with the depth and not with `2^depth`.
+/// depth costs a part that reaches the axis at a point a few
+/// restrictions a level, and a part that stays wide however it is halved
+/// a doubling a level, which [`PART_RESTRICTIONS`] ends.
 const HALVING_DEPTH: u32 = 20;
 
-/// How many restrictions one part may cost. A part that reaches the axis
-/// at a point costs a few a level (79 at the depth for a segment through
-/// it, counted), since only the halves that reach or touch the axis are
-/// halved again. A part that is wide however it is cut (a stretch lying
-/// along the axis) would be halved at every level, `2²⁰` times: past this
-/// many the rest of the part is read as it stands.
+/// How many restrictions one part may cost before the rest of it is read
+/// as it stands, which is what reaching [`HALVING_DEPTH`] does too: a
+/// part that reaches the singular set then refuses in [`over`], and any
+/// other reads a sound, looser bound. It guards a part that stays wide
+/// however it is halved (a stretch lying along a torus's core circle, or
+/// beside it nearer than the part is long): there both halves halve again
+/// at every level and the count doubles per level, `2²⁰` at the depth. A
+/// part that reaches the axis at a point is not that case: only the
+/// halves that reach or touch the axis halve again, so its count grows
+/// with the depth, and a segment through the axis asked whole, the worst
+/// such part counted, takes 79.
 const PART_RESTRICTIONS: usize = 512;
 
 /// The stretches of one part of a net (inside one knot span, inside one

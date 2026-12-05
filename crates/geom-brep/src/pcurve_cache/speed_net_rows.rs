@@ -513,7 +513,9 @@ fn an_arc_two_thousandths_from_a_pole_reads_alike_at_every_turn() {
 ///
 /// *Breaks if* a part is halved without a budget (a mutant run against
 /// it: the row then spends a million restrictions, which is held here
-/// by the clock, 2 s against a measured 5 ms and 18.7 s).
+/// by the clock: 2 s, a factor of 400 above the measured 5 ms within the
+/// budget and a factor of 9 under the 18.7 s without it; the
+/// restriction count has no reader a test can ask).
 #[test]
 fn a_net_along_a_torus_core_circle_refuses_within_its_budget() {
     let core = (
@@ -530,5 +532,37 @@ fn a_net_along_a_torus_core_circle_refuses_within_its_budget() {
         began.elapsed() < std::time::Duration::from_secs(2),
         "the refusal took {:?}",
         began.elapsed()
+    );
+}
+
+/// **A part that spends its budget still reads a bound where it stands
+/// off the singular set.** The same quarter a thousandth above the core
+/// circle's plane, on the same chart: it is wide against that thousandth
+/// until its parts are as short, about three thousand of them, so it
+/// spends its restrictions (519, counted) and the rest is read as it
+/// stands. The bound answers, dominates the sampled image on both
+/// channels, and its azimuth reads within [`QUARTER_SLACK`] of the
+/// sampled speed.
+///
+/// *Breaks if* spending the budget is a refusal of its own.
+#[test]
+fn a_net_beside_a_torus_core_circle_spends_its_budget_and_is_bounded() {
+    let beside = (
+        Vec3::new(0.0, 0.0, 1e-3),
+        Vec3::new(2.0, 0.0, 0.0),
+        Vec3::new(0.0, 2.0, 0.0),
+    );
+    let net = Arc::new(conic_arc(beside, 0.3, FRAC_PI_2, 1));
+    let image = image(ProjectedChart::Torus { major: 2.0 }, &net);
+    let bound = image
+        .speed_bound(0.0, 1.0)
+        .unwrap_or_else(|e| panic!("a bound, got {e:?}"));
+    let moved = sampled(&image, (0.0, 1.0), 4_000, (true, true));
+    dominates("beside the core circle", moved, bound);
+    assert!(
+        bound.0 <= QUARTER_SLACK * moved.0,
+        "the azimuth bound {} against the sampled {}",
+        bound.0,
+        moved.0
     );
 }
