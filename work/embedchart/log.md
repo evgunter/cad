@@ -709,3 +709,8 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
     - A: a candidate list of the graph's direction `t`; measured bar 185 → 191 with U.
     - B: G1/G2/G3 move none of the 24 even with U. B wants the slope read by abscissa first (tie bar 1/3), and leans toward presenting the sharp notch as two convex pieces (unprobed).
   - A second reconciliation round is sent. Both agree a frame choice is not a soundness question.
+- 2026-12-05 square-run design converged (A and B, Opus):
+  - A's 191 is real under the sound U rule: a `past.is_none()` zero is read within its edge span at any width. A's earlier broad trim was unsound only for `past`-read zeros. B's 8-ulp clamp is too narrow: the overrun is 30–100 ulps. This was relayed to the U implementer.
+  - With `t` square to both faces' leaving directions, the fat bar goes 185 → 191 and the tie bar goes 7/3 → 10/0. The candidate list adds no ask, and slope by abscissa is dropped.
+  - The square-run row carries the fix (square-to-both `t` in `graph_of` plus a doc correction), to be dispatched after U merges.
+  - Filed `a-sharp-notch-at-a-runs-vertex-needs-a-two-piece-presentation` (P2, M) for the 12 left at `graph_run`. Designers archived.
