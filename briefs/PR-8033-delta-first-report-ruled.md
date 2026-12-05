@@ -1,4 +1,4 @@
-# PR 8033 — the first delta report's findings, ruled (2026-12-05 02:20Z)
+# PR 8033 — the first delta report's findings, ruled (2026-12-05 02:16Z)
 
 One delta reviewer has reported on e9e285cdbf (APPROVE-WITH-FIXES, no
 MAJOR). The other is still running, so more may follow. These go into
