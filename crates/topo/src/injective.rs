@@ -4295,6 +4295,17 @@ fn present_chart_in<'a>(
     // and every corner convex ([`sides_are_the_faces`]).
     if !piece.whole {
         let Some(open) = sides_are_the_faces(b, lines, &merged, (x, y), cell) else {
+            if std::env::var_os("TMP_TR3").is_some() {
+                eprintln!(
+                    "TMPRX3 face={:?} cell u{:?} v{:?} clips={:?}",
+                    piece.face, piece.u, piece.v,
+                    merged.iter().map(|c| {
+                        let (lo, hi) = c.side.axis().of(cell);
+                        let at = if c.side.into() > 0.0 { lo } else { hi };
+                        (c.side, c.at.lo() - at, c.at.hi() - at, on_cell_side(c, cell), c.edges.clone())
+                    }).collect::<Vec<_>>()
+                );
+            }
             return Err(Unpresented::Local);
         };
         for (c, open) in merged.iter_mut().zip(open) {
