@@ -83,4 +83,10 @@ refuse at `graph_run`, filed on
 `a-run-turning-square-at-its-vertex-is-signed-by-no-separator`. The lens
 body row holds in all ten runs, re-pinned there. The pierced ring is
 unchanged (`the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric`).
+The bar's other 56 refusals did not move: 32 at a two-wall corner at a
+vertex the pair shares alone
+(`a-torus-corner-of-two-wall-images-at-a-vertex-alone-reads-no-run`),
+12 at two shared wall images
+(`a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run`),
+and 12 torus × torus pairs at depth 10, not traced here.
 

@@ -8550,7 +8550,7 @@ fn reading_in(
     // chart, where no run is read, and a next edge lying back over the
     // curve. The wall-image guard is scope only: a torus's two shared
     // walls are left to [`present_wall`]'s readings, none of which takes
-    // them, and no row reaches the case.
+    // them (the fat corner bar's, `work/embedchart/a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run.md`).
     if c.on == OnShared::Both {
         let run = curved(e)
             && reads_curve(s, e, band)
