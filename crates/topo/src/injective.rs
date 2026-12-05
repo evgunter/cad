@@ -7808,7 +7808,9 @@ fn present_wall<'a>(
 /// 1. Each wall image's `v = v0 + σ·t`, `σ = ±1`, is strictly monotone
 ///    in `t`, so each edge is a graph over `v`. `E` comes to `V` with `v`
 ///    moving the way `O` leaves it with, or the two lie on one side of
-///    `V`'s column and are no graph at any depth (`Structural`). Read on
+///    `V`'s column, a [`wedge`], and are no graph over `v` at any depth
+///    (`Structural`; [`reading`] reads a wedge over `u` where it can,
+///    [`Reading::Wedge`]). Read on
 ///    the copies of the two that meet at `V`'s chart point nearest the
 ///    cell ([`on_vertex`]), `E` from `V` back past the columns' far end on
 ///    its side and `O` from `V` on past the other, each within its own
@@ -7867,13 +7869,11 @@ fn present_walls<'a>(
     // Step 1: which way each edge moves `v` through `V`.
     let (e_start, o_start) = (e.ends[0] == c.vertex, o.ends[0] == c.vertex);
     let (te, to) = (if e_start { e0 } else { e1 }, if o_start { o0 } else { o1 });
-    let arrives = if e_start { -we.sigma } else { we.sigma };
-    let leaves = if o_start { wo.sigma } else { -wo.sigma };
-    if arrives != leaves {
+    if wedge((e, &we), (o, &wo), c.vertex) {
         tmp_stamp("walls-wedge");
         return Err(Unpresented::Structural(Stuck::at(c.vertex)));
     }
-    let rising = arrives > 0.0;
+    let rising = if e_start { -we.sigma } else { we.sigma } > 0.0;
     // `V` on the copy nearest the cell, and `O`'s copy through it.
     let cell = (piece.u, piece.v);
     let m = |(l, h): (f64, f64)| geom::mid_param(l, h);
@@ -7995,6 +7995,64 @@ fn present_walls<'a>(
         corner: true,
         cache: Cache::default(),
     })))
+}
+
+/// **Two wall images through a torus vertex `v` leave it on one side of
+/// its `v` column**, a wedge: `E` comes to `v` moving `v` one way and `O`
+/// leaves it moving `v` the other, each `v = v0 + σ·t`. Such a corner is
+/// no graph over `v` at any depth ([`present_walls`]); near `v` it is
+/// one over `u` where both arcs advance along `u` there
+/// ([`Reading::Wedge`]).
+fn wedge((e, we): (&Rim, &Wall), (o, wo): (&Rim, &Wall), v: VertexKey) -> bool {
+    let arrives = if e.ends[0] == v { -we.sigma } else { we.sigma };
+    let leaves = if o.ends[0] == v { wo.sigma } else { -wo.sigma };
+    arrives != leaves
+}
+
+/// **A curve and a curved other edge on a torus read as one run**
+/// ([`curve_onward`]): two wall images, the other spanning less than a
+/// turn. Each wall image's `v` moves with `t` at unit rate, so the other
+/// edge's runs over the columns each reach less than a turn of `v`, and
+/// [`apart`] holds each, on its nearest copy and the copies a turn
+/// either side, off `R`, which spans less than a turn of `v` and holds
+/// the run's own reach, so the run's copy a turn of `v` away misses it;
+/// its copies by turns of `u` are [`runs`]' own other runs. That is the
+/// argument a chart with no periodic axis does not need
+/// ([`runs_through`]).
+fn walls_run(s: &Surface<Interval>, e: &Rim, o: &Rim) -> bool {
+    wall_image(s, e).is_some()
+        && wall_image(s, o).is_some()
+        && o.arc
+            .as_ref()
+            .is_some_and(|(_, span)| span_width(*span) < TURN)
+}
+
+/// **Both arcs of a wedge advance along `u` on their pieces at the
+/// vertex** ([`Reading::Wedge`]): each edge's [`PIECES`] piece there, its
+/// advance decided ([`advance`]) at the lever of the cell, which is no
+/// more than the lever of any `R` the run is read in, which holds the
+/// cell ([`graph_read`], [`curve_onward`]). The pieces are the edge's
+/// own at every depth and a smaller cell's lever is no larger, so a piece
+/// not decided here is decided by no cell: an arc turning in `u` there,
+/// near its oval's azimuth extremes (`u = u0 + κ·atan2(f(t), d)` turns at
+/// `t = 0, π`), is read by no run over `u` either.
+fn wedge_advances(piece: &Piece<'_>, c: Corner, band: Band) -> bool {
+    let lever = speeds(rect_jet(piece.surface, piece.u, piece.v))[Axis::U.index()];
+    [c.read, c.other].into_iter().all(|i| {
+        let Some(r) = piece.boundary.edges.get(i) else {
+            return false;
+        };
+        let ([u], Some((_, span)), Some(end)) =
+            (r.uses.as_slice(), r.arc.as_ref(), End::of(r, c.vertex))
+        else {
+            return false;
+        };
+        let Some(chart) = chart_curve(piece.surface, r, u, band) else {
+            return false;
+        };
+        let p = Pieces::of(&chart, Axis::U, (span.0.lo(), span.1.hi()), false);
+        advance(&p, p.t[end.pick((0, PIECES - 1))], lever, band).is_some()
+    })
 }
 
 // -------------------------------------------------- the curved corner
@@ -8340,6 +8398,14 @@ fn present_corner<'a>(
             tmp_stamp("reading-walls");
             present_walls(piece, c, (we, wo), near_edges, near_vertices, band)
         }
+        Reading::Wedge => {
+            tmp_stamp("reading-wedge");
+            if !wedge_advances(piece, c, band) {
+                tmp_stamp("wedge-turns");
+                return Some(Err(Unpresented::Structural(Stuck::at(c.vertex))));
+            }
+            present_curved(piece, c.read, Some(c), near_edges, near_vertices, band)
+        }
         Reading::Line(o, reflex) => {
             present_line_corner(piece, c, sheet, &o, band).or_else(|unread| match reflex {
                 Reflex::OneRun => run_from_line(piece, c, unread, near_edges, near_vertices, band),
@@ -8393,7 +8459,8 @@ enum Reading {
     /// The shared edge is a curve [`present_curved`] reads, the other
     /// edge straight in the chart, or another such curve: read alone
     /// where it is decided onto the face's side ([`leaves_curve`]), else,
-    /// on a chart with no periodic axis, as one run ([`curve_onward`]).
+    /// on a chart with no periodic axis, as one run ([`curve_onward`]),
+    /// as a torus's [`Reading::Wedge`] is.
     /// At a vertex the pair shares alone, two conic arcs at an angle no
     /// quadrant reads, as one run on any chart ([`alone_run`]).
     Curve,
@@ -8406,8 +8473,17 @@ enum Reading {
     /// ([`present_wall`]), the other edge a parallel of it.
     Wall(ChartCurve),
     /// The shared edge and the other are wall images on a torus, of one
-    /// spiric's oval or of two: read as one run ([`present_walls`]).
+    /// spiric's oval or of two: read as one run over `v`
+    /// ([`present_walls`]).
     Walls(ChartCurve, ChartCurve),
+    /// Two wall images on a torus that leave the vertex on one side of
+    /// its `v` column ([`wedge`]), the other spanning less than a turn
+    /// ([`walls_run`]): read by the shared one as a curve
+    /// ([`present_curved`]), over `u` as one run with the other
+    /// ([`curve_onward`]), or alone where the other is decided onto its
+    /// face side. `Structural` where either arc's piece at the vertex is
+    /// not decided to advance along `u` ([`wedge_advances`]).
+    Wedge,
     /// The shared edge is a coordinate line of a cylinder's chart, the
     /// other edge a harmonic or projected chart curve; or a parallel of a
     /// torus's, the other edge a wall image; or a ruling or a rim's arc
@@ -8491,6 +8567,14 @@ fn reading_in(
         let straight = straight(s, o, c.vertex).is_some();
         if let Some(w) = wall_image(s, e) {
             if let Some(wo) = wall_image(s, o) {
+                let one_side = match (w.wall(), wo.wall()) {
+                    (Some(we), Some(ww)) => wedge((e, &we), (o, &ww), c.vertex),
+                    _ => false,
+                };
+                if one_side && reads_curve(s, e, band) && reads_curve(s, o, band) && walls_run(s, e, o)
+                {
+                    return Some(Reading::Wedge);
+                }
                 return Some(Reading::Walls(w, wo));
             }
             return (straight && parallel(o)).then_some(Reading::Wall(w));
@@ -9297,9 +9381,10 @@ fn line_onward(
 /// from `R` ([`apart`]): an edge that leaves the columns and comes back
 /// into them is in reach of `R` there, and [`alone`] admits it by index.
 /// On a chart with a periodic axis ([`reading`] gives a corner this
-/// reading there only at a vertex the pair shares alone, [`alone_run`])
-/// the edge's row is first moved by the whole turns that bring its end
-/// to the vertex's chart point. Its lifts across the column axis are
+/// reading there only at a vertex the pair shares alone, [`alone_run`],
+/// and at a torus's [`wedge`] of two wall images, [`walls_run`]) the
+/// edge's row is first moved by the whole turns that bring its end to
+/// the vertex's chart point. Its lifts across the column axis are
 /// [`runs`]' own, each held apart as above; across the other, `R` spans
 /// less than a turn and holds the run's reach, so a copy a turn away
 /// lies past it ([`apart`]).
@@ -9387,7 +9472,10 @@ fn curve_onward(
     for (i, member) in run.iter().enumerate() {
         match advance(&p, p.params(member), speed[column.index()], band) {
             Some(s) if s == wanted => {}
-            Some(_) if i == 0 => return Err(Unpresented::Structural(Stuck::at(th.corner.vertex))),
+            Some(_) if i == 0 => {
+                tmp_stamp("onward-back");
+                return Err(Unpresented::Structural(Stuck::at(th.corner.vertex)));
+            }
             _ => return Err(Unpresented::Local),
         }
     }
@@ -10873,9 +10961,11 @@ fn graph(
 /// vertex runs back across the columns. A curved other edge decided onto
 /// the face's side ([`leaves_curve`]) is read alone, as a straight one
 /// is; on a chart with a periodic axis it is read no other way, decided
-/// reflex `Some(Err(Structural))`, else `None`. At a vertex the pair
-/// shares alone the curved other edge is read as one run on any chart,
-/// at any angle: the curve alone has no zero on the shared cell there.
+/// reflex `Some(Err(Structural))`, else `None`, but for two wall images
+/// on a torus ([`walls_run`]), read as one run there too. At a vertex the
+/// pair shares alone the curved other edge is read as one run on any
+/// chart, at any angle: the curve alone has no zero on the shared cell
+/// there.
 ///
 /// **A curve with no form past the vertex** ([`Through::stops`]) is read
 /// up to it and never past it. Its run stops at the vertex
@@ -11168,14 +11258,22 @@ fn graph_read(
                 // the face's side, but past a curve with no form past the
                 // vertex or at a vertex the pair shares alone, which are
                 // read on only as one run; else, on a chart with no
-                // periodic axis or at a vertex the pair shares alone, with
-                // the curve as one run, or not at all. A curved other edge
+                // periodic axis, at a vertex the pair shares alone or for
+                // two wall images on a torus ([`walls_run`]), with the
+                // curve as one run, or not at all. A curved other edge
                 // is no plane's line, so no `OnShared::Run` here.
                 let leaves =
                     leaves_curve(piece, th, column, tau, rising, above, vertex, (x, y), band);
+                let runs_on = runs_through(surface)
+                    || th.corner.on == OnShared::Alone
+                    || piece
+                        .boundary
+                        .edges
+                        .get(ei)
+                        .is_some_and(|e| walls_run(surface, e, o));
                 if leaves == Some(Leaves::Face) && !th.stops && th.corner.on != OnShared::Alone {
                     None
-                } else if !runs_through(surface) && th.corner.on != OnShared::Alone {
+                } else if !runs_on {
                     tmp_stamp("curve-periodic");
                     return match leaves {
                         Some(Leaves::Reflex) => {
@@ -32375,6 +32473,190 @@ mod presentation_rows {
             "two faces' sides: {:?}",
             got.as_ref().err()
         );
+    }
+
+    /// A spiric of [`ring`]`(2)` cut by the plane at `d` from its axis,
+    /// turned about the axis so its wall image is at [`wall`]'s point of
+    /// `t = at` where its own parameter is `at`. `flip` reverses the
+    /// carrier's axis: its image is then `u = u0 − atan2(f(t), d)`,
+    /// `v = −t` (`σ = κ = −1`), there at its parameter `−at`.
+    fn spiric_through(d: f64, at: f64, flip: bool) -> (Curve3<Interval>, Wall) {
+        let rho = 2.0 + 0.5 * at.cos();
+        let a = (rho * rho - d * d).sqrt().atan2(d);
+        let (u0, sense) = if flip {
+            (g(at) + a, -1.0)
+        } else {
+            (g(at) - a, 1.0)
+        };
+        let frame = geom::Frame::new(
+            origin(),
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(sense)),
+            Vec3::new(iv0(u0.cos()), iv0(u0.sin()), iv0(0.0)),
+        );
+        let carrier = Curve3::Spiric {
+            frame,
+            ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
+            offset: iv0(d),
+        };
+        let w = Wall {
+            u0: iv0(u0),
+            offset: iv0(d),
+            sigma: sense,
+            kappa: sense,
+            ..wall()
+        };
+        (carrier, w)
+    }
+
+    /// `spiric` over `t` as a wall rim of [`ring`], from vertex `ends[0]`
+    /// at `t.0`, and its chart point at `t.1`.
+    fn spiric_rim(
+        n: u64,
+        ends: [u64; 2],
+        (carrier, w): (Curve3<Interval>, Wall),
+        t: (f64, f64),
+        plus: bool,
+    ) -> (Rim, Point3<Interval>) {
+        let at = |t: f64| {
+            let [u, v] = ChartCurve::wall_for_tests(w).at(iv0(t));
+            (mid(u), mid(v))
+        };
+        let rim = Rim {
+            stated: None,
+            key: edge(n),
+            arc: Some((carrier, (iv0(t.0), iv0(t.1)))),
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus,
+                image: Some([p2(at(t.0)), p2(at(t.1))]),
+                iso: None,
+                curve: Some(ChartCurve::wall_for_tests(w)),
+            }],
+        };
+        let (u, v) = at(t.0);
+        let (u1, v1) = at(t.1);
+        (rim, if ends[0] == 1 { on_ring(u1, v1) } else { on_ring(u, v) })
+    }
+
+    /// **A wedge of two wall images is read as one run over `u`**
+    /// ([`Reading::Wedge`], [`curve_onward`] on a torus): [`wall`] over
+    /// `[1, 2]` leaves the vertex up `v` and down `u`, and a flipped
+    /// spiric leaves it up `v` and up `u`, both on one side of the
+    /// vertex's column, so no graph over `v` holds them. Read over `u`,
+    /// the cell at the vertex is presented by the shared wall run on
+    /// along the other arc, the face on the side the loop names: below the
+    /// run for one sense of the loop, above it for the other. Red if a
+    /// wedge is typed `Structural` as no run over `v` reads it, or if
+    /// either side is read wrong.
+    #[test]
+    fn a_wedge_of_two_wall_images_is_read_as_one_run_over_u() {
+        let s = ring(2.0);
+        let local = at_the_corner();
+        let cell = ((g(1.0) - 0.01, g(1.0) + 0.01), (0.99, 1.01));
+        let run = Some(RunOn {
+            edge: edge(2),
+            end: End::Start,
+        });
+        for (sense, side) in [(true, Side::YLo), (false, Side::YHi)] {
+            let (other, far) = spiric_rim(
+                2,
+                [3, 1],
+                spiric_through(0.2, 1.0, true),
+                (-1.6, -1.0),
+                true,
+            );
+            let mut b = walls_corner(other, far);
+            b.sense = sense;
+            let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell);
+            assert_eq!(
+                curve_run(&got),
+                Some((run, side)),
+                "sense {sense}: {:?}",
+                got.as_ref().err()
+            );
+        }
+    }
+
+    /// **A wedge whose arc turns in `u` on its piece at the vertex is
+    /// typed `Structural`** ([`wedge_advances`]): the wall from the
+    /// vertex at `t = 0`, where its azimuth turns, and a flipped spiric
+    /// coming down to it, which turns there too. No run over `u` holds
+    /// the piece at the vertex at any depth, and none over `v` holds a
+    /// wedge. Red if the corner is left `Local`, to be split to the
+    /// budget.
+    #[test]
+    fn a_wedge_turning_in_u_at_its_vertex_refuses_typed() {
+        let s = ring(2.0);
+        let local = at_the_corner();
+        let (other, far) = spiric_rim(
+            2,
+            [3, 1],
+            spiric_through(0.2, 0.0, true),
+            (-0.6, 0.0),
+            true,
+        );
+        let mut b = walled(
+            vec![wall_rim(1, [1, 2], (0.0, 1.0), true), other],
+            &[
+                (1, on_ring(g(0.0), 0.0)),
+                (2, on_ring(g(1.0), 1.0)),
+                (3, far),
+            ],
+            true,
+        );
+        b.extent = Some([(g(0.0) - 0.6, g(0.0) + 0.6), (-0.5, 1.5)]);
+        let cell = ((g(0.0) - 0.01, g(0.0) + 0.01), (-0.01, 0.01));
+        let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell);
+        assert_eq!(
+            got.as_ref().err(),
+            Some(&Unpresented::Structural(Stuck::at(vertex(1)))),
+            "turning at the vertex"
+        );
+    }
+
+    /// **A wedge whose other arc leaves the vertex against the run is
+    /// read by no run over `u`, though it comes round past the columns**
+    /// ([`curve_onward`]'s piece at the vertex): near the torus's inner
+    /// equator, [`wall`] leaves the vertex at `t = π − 0.1` down `u`,
+    /// passing the columns' low end before its azimuth turns at `π`, and
+    /// a spiric of the plane at `0.1` leaves it down `u` too, turns at
+    /// `π` within the columns and comes back up past their high end. One
+    /// run of the other arc crosses the columns, but it is no graph over
+    /// `u` with the wall: the corner is `Structural`. Red if the other
+    /// arc's advance at the vertex is not read.
+    #[test]
+    fn a_wedge_whose_other_arc_leaves_against_the_run_refuses_typed() {
+        let s = ring(2.0);
+        let local = at_the_corner();
+        let pi = core::f64::consts::PI;
+        let tv = pi - 0.1;
+        let (other, far) = spiric_rim(
+            2,
+            [1, 3],
+            spiric_through(0.1, tv, false),
+            (tv, pi + 0.6),
+            false,
+        );
+        for sense in [true, false] {
+            let mut b = walled(
+                vec![wall_rim(1, [1, 2], (tv, pi - 0.03), true), other.clone()],
+                &[
+                    (1, on_ring(g(tv), tv)),
+                    (2, on_ring(g(pi - 0.03), pi - 0.03)),
+                    (3, far),
+                ],
+                sense,
+            );
+            b.extent = Some([(g(tv) - 0.6, g(tv) + 0.6), (tv - 0.5, pi + 1.0)]);
+            let cell = ((g(tv) - 2e-4, g(tv) + 1e-4), (tv - 0.01, tv + 0.01));
+            let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell);
+            assert_eq!(
+                got.as_ref().err(),
+                Some(&Unpresented::Structural(Stuck::at(vertex(1)))),
+                "sense {sense}: {:?}",
+                curve_run(&got)
+            );
+        }
     }
 
     /// **A line corner on a torus whose cell stops at the line on its
