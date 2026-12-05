@@ -838,6 +838,75 @@ mod rows {
         );
     }
 
+    /// The two sides leaving the start of an arc cap's arc
+    /// ([`crate::test_support_fixtures::arc_cap`]): the unit circle's arc
+    /// over `±half`, closed by its chord, a face of two edges that meet at
+    /// both ends.
+    fn cap_sides(half: f64) -> (crate::Body<f64>, [Leaving<f64>; 2]) {
+        let tol = geom_core::Tol::witness();
+        let circle = geom::Curve3::circle(
+            geom_core::Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let (body, _) =
+            crate::test_support_fixtures::arc_cap(circle, (-half, half), Vec3::zero(), tol);
+        let start = circle_start(&body, half);
+        let sides: Vec<_> = body
+            .half_edges
+            .iter()
+            .filter(|(_, h)| h.start == start)
+            .filter_map(|(he, _)| super::leaving(&body, he))
+            .collect();
+        let [x, y] = sides.try_into().expect("two sides leave the arc's start");
+        (body, [x, y])
+    }
+
+    /// The vertex at the arc's start, `(cos half, −sin half)`.
+    fn circle_start(body: &crate::Body<f64>, half: f64) -> crate::entity::VertexKey {
+        let p = geom_core::Point3::new(half.cos(), -half.sin(), 0.0);
+        body.vertex_points()
+            .find(|(_, q)| (*q - p).norm() < 1e-12)
+            .map(|(v, _)| v)
+            .expect("the arc's start is a vertex")
+    }
+
+    /// **A lune is read at its width, tied or not.** An arc cap over
+    /// `±half` is `half²/2` wide, near enough. Past the band's
+    /// escalation it reads definite, in band it refuses in band, inside
+    /// the zero it refuses Zero, from whichever side the pair is read
+    /// first; a half disc's two sides leave their ends square, not the
+    /// same way, and are no lune. Red if the width is not read, or the
+    /// half disc is (its height off the diameter is 1, which would pass).
+    #[test]
+    fn a_lune_is_read_at_its_width_and_a_half_disc_is_no_lune() {
+        let band = band();
+        let width = |w: f64| (2.0 * w).sqrt();
+        for (half, want) in [
+            (width(3.0 * band.escalate()), "definite"),
+            (width(3.0 * band.zero()), "in band"),
+            (width(0.3 * band.zero()), "zero"),
+        ] {
+            let (body, [x, y]) = cap_sides(half);
+            for (a, b) in [(&x, &y), (&y, &x)] {
+                let got = super::lune(&body, a, b, band);
+                assert!(
+                    match want {
+                        "definite" => matches!(got, Some(Ok(()))),
+                        "in band" => {
+                            matches!(got, Some(Err(TieRefused::Narrow(TieGap::InBand(_)))))
+                        }
+                        _ => got == Some(Err(TieRefused::Narrow(TieGap::Zero))),
+                    },
+                    "half {half:e}, {want}: {got:?}"
+                );
+            }
+        }
+        let (body, [x, y]) = cap_sides(core::f64::consts::FRAC_PI_2);
+        assert_eq!(super::lune(&body, &x, &y, band), None, "a half disc");
+    }
+
     /// **The both-bounds guard at the band's edge.** A line and an arc
     /// whose shorter side's extent is 1 from below and 2 from above, their
     /// curvatures apart by one ulp less than the escalation's over a
