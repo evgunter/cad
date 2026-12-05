@@ -1571,6 +1571,58 @@ pub(crate) mod tests {
         );
     }
 
+    /// **Near a cone's apex the count does not grow as `1/d` either.** A
+    /// cone of base radius 1.2 and half angle 30° about `y`, and a ball of
+    /// radius 0.05 whose circle on the cone passes about `d` from the apex
+    /// (its centre `0.05 + d` down a meridian turned 0.7 off the seam),
+    /// unioned at `d` of `10⁻²` and `10⁻⁵`, δ `10⁻²` (at `10⁻⁶` the
+    /// boolean's march trips its coverage check,
+    /// `work/ssiarith/a-ball-beside-a-cone-apex-misses-a-march-component.md`). The cone's azimuth
+    /// speed grows as `1/ρ` toward its apex as a sphere's does toward its
+    /// pole, and the same halving closes in on it: the busiest edge's count
+    /// at `10⁻⁵` is under twice its count at `10⁻²`, where a schedule
+    /// uniform along the circle multiplies it by about `10³`.
+    #[test]
+    fn near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks() {
+        use geom_core::Point2;
+        use profile::RawLoop;
+        let tol = geom_core::Tol::witness();
+        let height = 1.2 / core::f64::consts::FRAC_PI_6.tan();
+        let cone = sweep::test_support::finished(
+            "the cone",
+            revolved(profile::ProfileLoop::polygon([
+                Point2::new(0.0, 0.0),
+                Point2::new(1.2, 0.0),
+                Point2::new(0.0, height),
+            ])),
+            tol,
+        );
+        let down = geom_core::Vec3::new(1.2, -height, 0.0);
+        let down = down / down.norm();
+        let (c, s) = (0.7f64.cos(), 0.7f64.sin());
+        let down = geom_core::Vec3::new(down.x * c, down.y, -down.x * s);
+        let count = |d: f64| {
+            let centre = geom_core::Vec3::new(0.0, height, 0.0) + down * (0.05 + d);
+            let ball = sweep::test_support::finished(
+                "the ball",
+                sweep::test_support::ball_poled_y(0.05, centre, tol),
+                tol,
+            );
+            let body = topo::boolean::union(&cone, &ball, tol)
+                .expect("the cone and the ball union")
+                .body()
+                .expect("a body")
+                .body
+                .clone()
+                .into_body();
+            crate::tessellate(&body, 1e-2, tol)
+                .unwrap_or_else(|e| panic!("d {d:e}: the union meshes, got {e:?}"));
+            busiest(&body, 1e-2).1.count()
+        };
+        let (far, near) = (count(1e-2), count(1e-5));
+        assert!(near < 2 * far, "d 1e-2 asks {far}, d 1e-5 asks {near}");
+    }
+
     /// A revolved profile loop, about `y`.
     fn revolved(lp: profile::ProfileLoop<f64>) -> Body<f64> {
         let tol = geom_core::Tol::witness();
