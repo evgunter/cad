@@ -8691,6 +8691,10 @@ mod lens_pencil_rows {
     }
 
     fn ask(delta: f64, band: Band, runs: Option<f64>) -> Outcome {
+        ask_h(delta, band, runs, H)
+    }
+
+    fn ask_h(delta: f64, band: Band, runs: Option<f64>, hh: f64) -> Outcome {
         let done = crate::node_lens::node_lens(delta);
         let of = done.geometric();
         let body = of.body();
@@ -8733,7 +8737,7 @@ mod lens_pencil_rows {
         let (wa, wb) = (&windows.of[i], &windows.of[j]);
         let cell = |w: &super::Window<'_, f64>, u: f64| {
             let clamp = |(lo, hi): (f64, f64), (a, b): (f64, f64)| (lo.max(a), hi.min(b));
-            Cell::on(&w.surface, clamp((u - H, u + H), w.u), clamp((-H, H), w.v))
+            Cell::on(&w.surface, clamp((u - hh, u + hh), w.u), clamp((-hh, hh), w.v))
         };
         let (ca, cb) = (cell(wa, ui), cell(wb, uj));
         let la = Local::of(&wa.boundary, ball_of(&wa.surface, ca), band);
@@ -8815,5 +8819,46 @@ mod lens_pencil_rows {
         refuses_at_the_node("moved past the band", &ask(delta, past, None));
         let straddle = Band::new(delta, 4.0 * delta).unwrap();
         refuses_at_the_node("moved into the band", &ask(delta, straddle, None));
+    }
+
+
+    /// REVIEW-B PROBE: wider cells about the node.
+    #[test]
+    fn review_b_probe_wide() {
+        for hh in [1e-2, 5e-2, 0.2, 0.5, 1.0, 1.6] {
+            for d in [0.0, 0.4 * eps()] {
+                let r = std::panic::catch_unwind(|| ask_h(d, band(), None, hh));
+                println!("PROBE h={hh} delta={d:e} -> {r:?}");
+            }
+        }
+    }
+
+    /// REVIEW-B PROBE: sweep B's radius move at the default band and at
+    /// tighter bands; print every outcome.
+    #[test]
+    fn review_b_probe_sweep() {
+        let e = eps();
+        for f in [0.1, 0.25, 0.4, 0.5, 0.6, 0.9, 1.0, 1.5, 2.0, 4.0] {
+            let d = e * f;
+            let r = std::panic::catch_unwind(|| ask(d, band(), None));
+            match r {
+                Ok(o) => println!("PROBE default band delta={f}eps -> {o:?}"),
+                Err(_) => println!("PROBE default band delta={f}eps -> fixture did not finish"),
+            }
+            let r = std::panic::catch_unwind(|| ask(-d, band(), None));
+            match r {
+                Ok(o) => println!("PROBE default band delta=-{f}eps -> {o:?}"),
+                Err(_) => println!("PROBE default band delta=-{f}eps -> fixture did not finish"),
+            }
+        }
+        let delta = e / 4.0;
+        for (z, k) in [(delta / 2.0, delta), (delta, 2.0 * delta), (2.0 * delta, 4.0 * delta), (4.0*delta, 8.0*delta)] {
+            let b = Band::new(z, k).unwrap();
+            println!("PROBE delta=eps/4 band=({z:e},{k:e}) -> {:?}", ask(delta, b, None));
+        }
+        for runs in [1e-4, 3e-4, 5e-4, 1e-3] {
+            println!("PROBE exact run={runs:e} -> {:?}", ask(0.0, band(), Some(runs)));
+        }
+        println!("PROBE eps={e:e}");
     }
 }
