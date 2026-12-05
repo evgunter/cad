@@ -597,7 +597,10 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   plus two vectors times two functions of its parameter, and every
   reading of where the conic is (at a parameter, along it, or of a
   point against it) is read from that position. Its centre is a datum
-  of the whole conic, stored or derived. No
+  of the whole conic, stored or derived. A rounding bound is not a
+  value a site holds: at `f64` nothing reads, combines or decides one.
+  What must account for rounding is evaluated at `Interval`, whose
+  enclosure is the bound. No
   `Margin` door takes hand-written slack. The backstop is a
   tree gate on bare `f64::EPSILON` and on every use of
   `running`'s charge doors (its `pub` items, and every call of a
