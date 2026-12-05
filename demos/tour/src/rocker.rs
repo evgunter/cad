@@ -34,7 +34,7 @@ use pncad::prelude::{
     mass_properties, query, validate_geometric,
 };
 use pncad::profile::{
-    ArcSide, ArcSweep, Center, Open, Profile, ProfileLoop, Radius, SegmentKind, SketchPlane, Start,
+    ArcSide, ArcSweep, Center, ConstructedLoop, Open, Radius, SegmentKind, SketchPlane, Start,
     ValidatedProfile,
 };
 use pncad::sweep::ExtrudeSide;
@@ -44,7 +44,7 @@ use pncad::topo::readback::euler_counts;
 use crate::booleans::finished;
 use crate::scalar::Scalar;
 use crate::{SceneBody, TourStop, View};
-use pncad::authoring::p2;
+use pncad::authoring::{p2, validated};
 use pncad::geom_core::{Arc2, Tol};
 
 /// Hub circle: centre (0, 0), R = 2.5 — the plate's big bearing boss.
@@ -114,7 +114,7 @@ fn eye_fillet_center_y() -> f64 {
 /// oracle, verified at its own tolerances — never byte-identity with a
 /// previous spelling, and nothing in this file is fitted to make a
 /// rounding cancel.
-fn outline<S: Scalar>(tol: Tol) -> ProfileLoop<S> {
+fn outline<S: Scalar>(tol: Tol) -> ConstructedLoop<S> {
     let (hx, hy, hr) = HUB;
     let (bx, by, br) = BOSS;
     let blend = S::from_f64(R_BLEND);
@@ -217,7 +217,7 @@ fn outline<S: Scalar>(tol: Tol) -> ProfileLoop<S> {
 /// two-carrier junction (`to(Start)` would retrim it away).
 /// Bit-identity with the raw `fillet_corner` chain is pinned in
 /// `profile`'s differential suite.
-fn eye<S: Scalar>(tol: Tol) -> ProfileLoop<S> {
+fn eye<S: Scalar>(tol: Tol) -> ConstructedLoop<S> {
     let tip = eye_tip();
     Open.arc_fillet_arc(
         Center {
@@ -240,7 +240,7 @@ fn eye<S: Scalar>(tol: Tol) -> ProfileLoop<S> {
 /// The keyhole through the arm: the [`KEY`] disc and a slot of
 /// half-width [`KEY_W`] running east to [`KEY_SLOT`] past the disc's
 /// centre.
-fn keyhole<S: Scalar>(tol: Tol) -> ProfileLoop<S> {
+fn keyhole<S: Scalar>(tol: Tol) -> ConstructedLoop<S> {
     let (kx, ky, kr) = KEY;
     let x0 = kx + (kr * kr - KEY_W * KEY_W).sqrt();
     let x1 = kx + KEY_SLOT;
@@ -289,7 +289,7 @@ impl PlateLoop {
             .expect("every loop is in ALL")
     }
 
-    fn build<S: Scalar>(self, tol: Tol) -> ProfileLoop<S> {
+    fn build<S: Scalar>(self, tol: Tol) -> ConstructedLoop<S> {
         match self {
             Self::Outline => outline(tol),
             Self::Eye => eye(tol),
@@ -300,11 +300,11 @@ impl PlateLoop {
 
 /// The validated rocker profile: outline, eye slot, keyhole.
 pub fn profile<S: Scalar>(tol: Tol) -> ValidatedProfile<S> {
-    Profile::new(
+    validated(
         SketchPlane::xy(),
         PlateLoop::ALL.iter().map(|l| l.build(tol)).collect(),
+        tol,
     )
-    .validate(tol)
     .expect("the fillet-authored rocker profile validates")
 }
 
