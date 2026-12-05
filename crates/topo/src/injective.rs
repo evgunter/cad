@@ -8653,23 +8653,44 @@ fn span_width((t0, t1): (Interval, Interval)) -> f64 {
 /// where a frame's axis is the one value of its polar factor. The two
 /// parametrizations may differ; the reading never maps one onto the
 /// other ([`continues`]).
+fn one_conic(e: &Rim, o: &Rim) -> bool {
+    one_conic_read(e, o) == Some(true)
+}
+
+/// [`one_conic`], three-valued: `None` where the two are not found one
+/// conic and some number it compares does not certify, so [`one_value`]
+/// refused it and the `false` decides nothing. A carrier that is no
+/// circle or ellipse is decided no one conic by its kind.
 #[expect(
     clippy::disallowed_methods,
     reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
-fn one_conic(e: &Rim, o: &Rim) -> bool {
+fn one_conic_read(e: &Rim, o: &Rim) -> Option<bool> {
     if let (Some(se), Some(so)) = (e.stated.as_ref(), o.stated.as_ref())
         && one_stated_conic(se, so)
     {
-        return true;
+        return Some(true);
     }
     let (Some((ce, _)), Some((co, _))) = (e.arc.as_ref(), o.arc.as_ref()) else {
-        return false;
+        return Some(false);
+    };
+    let all = |xs: &[Interval]| xs.iter().all(|x| x.is_certified());
+    let framed = |f: geom::Frame<Interval>| {
+        let (p, n) = (f.origin(), f.axis());
+        all(&[p.x, p.y, p.z, n.x, n.y, n.z])
+    };
+    let certifies = |c: &Curve3<Interval>| match c {
+        Curve3::Circle(a) => framed(a.frame()) && all(&[a.radius()]),
+        Curve3::Ellipse(a) => {
+            let u = a.u_ref();
+            framed(a.frame()) && all(&[u.x, u.y, u.z, a.semi_u(), a.semi_v()])
+        }
+        _ => true,
     };
     let plane = |f: &geom::Frame<Interval>, g: &geom::Frame<Interval>| {
         one_plane((f.origin(), f.axis()), (g.origin(), g.axis()))
     };
-    match (ce, co) {
+    let one = match (ce, co) {
         (Curve3::Circle(a), Curve3::Circle(b)) => {
             plane(&a.frame(), &b.frame()) && one_value(a.radius(), b.radius(), false)
         }
@@ -8680,7 +8701,8 @@ fn one_conic(e: &Rim, o: &Rim) -> bool {
                 && one_value(a.semi_v(), b.semi_v(), false)
         }
         _ => false,
-    }
+    };
+    (one || (certifies(ce) && certifies(co))).then_some(one)
 }
 
 /// [`one_conic`] on two carriers as a point-scalar body stores them: two
@@ -8774,37 +8796,13 @@ fn continues(e: &Rim, o: &Rim, v: VertexKey) -> bool {
 /// **Undecided reads as lying back.** Both callers ([`reading_in`])
 /// admit a reading only on `!lies_back`, so the refusing answer here is
 /// `true`: `false` only where the two are decided no one conic (every
-/// number [`one_conic`] compares certifies, [`conic_reads_certify`]) or
+/// number [`one_conic`] compares certifies, [`one_conic_read`]) or
 /// the directions' product is certified and not positive at its low end.
 fn lies_back(e: &Rim, o: &Rim, v: VertexKey) -> bool {
-    if !one_conic(e, o) {
-        return !(conic_reads_certify(e) && conic_reads_certify(o));
-    }
-    away_product(e, o, v).is_none_or(|p| p.lo() > 0.0)
-}
-
-/// **Whether every number [`one_conic`] compares of `r`'s carrier
-/// certifies**: a circle's centre, axis and radius, an ellipse's also
-/// its seam direction and semi-axes; any other carrier, whose kind alone
-/// decides it no one conic with a conic, trivially. Where one does not,
-/// [`one_value`] refuses it, and `one_conic`'s `false` decides nothing.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
-fn conic_reads_certify(r: &Rim) -> bool {
-    let all = |xs: &[Interval]| xs.iter().all(|x| x.is_certified());
-    let framed = |f: geom::Frame<Interval>| {
-        let (p, n) = (f.origin(), f.axis());
-        all(&[p.x, p.y, p.z, n.x, n.y, n.z])
-    };
-    match r.arc.as_ref().map(|(c, _)| c) {
-        Some(Curve3::Circle(a)) => framed(a.frame()) && all(&[a.radius()]),
-        Some(Curve3::Ellipse(a)) => {
-            let u = a.u_ref();
-            framed(a.frame()) && all(&[u.x, u.y, u.z, a.semi_u(), a.semi_v()])
-        }
-        _ => true,
+    match one_conic_read(e, o) {
+        Some(false) => false,
+        Some(true) => away_product(e, o, v).is_none_or(|p| p.lo() > 0.0),
+        None => true,
     }
 }
 
@@ -31199,7 +31197,7 @@ mod presentation_rows {
     }
 
     /// **A conic whose compared numbers do not certify is not decided
-    /// apart** ([`lies_back`], [`conic_reads_certify`]): two arcs of one
+    /// apart** ([`lies_back`], [`one_conic_read`]): two arcs of one
     /// unit circle meeting end to end, and the second again with its
     /// radius a refused crossing of the same value ([`trv`]). [`one_conic`]
     /// then answers `false`, refusing the one value ([`one_value`]), and

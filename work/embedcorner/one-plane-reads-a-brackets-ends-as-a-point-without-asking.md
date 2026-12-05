@@ -36,7 +36,7 @@ it. That is the refusing direction for `one_plane`'s readers (a plane
 lists fewer cells it vanishes on) and for `continues` (no conic
 reading), but not for `lies_back`, whose callers admit on its `false`:
 there `one_conic`'s refusal reads as undecided, so as lying back
-(`conic_reads_certify`, fixed in the same PR after review). `one_plane`, `one_line` and `one_conic`'s
+(`one_conic_read`, fixed in the same PR after review). `one_plane`, `one_line` and `one_conic`'s
 radius and semi-axis reads all go through it. Its six reads now count
 as asking in the census. The row
 `presentation_rows::a_refused_point_is_no_one_value` goes red with the
