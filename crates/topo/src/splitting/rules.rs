@@ -154,7 +154,7 @@
 //! manifold results; `Below` is kept for both witnesses' agreement and
 //! for rule (a)'s Fig. 14.8 coplanar-edge-goes-below choice.
 
-use geom_brep::{EntersMaterial, NormalAlignment, WallBend, enters_material};
+use geom_brep::{EntersMaterial, NormalAlignment, WallBend};
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Real, Sign};
 
@@ -494,7 +494,7 @@ fn straight<T: Decide>(body: &Body<T>, edge: EdgeKey) -> bool {
 /// (module docs). Checks the no-consecutive-ONs invariant loudly first
 /// (the book assumes it; we refuse if it fails). `readings` is rule
 /// (a)'s per-entry report of what it read of each face.
-pub(super) fn apply_rule_b<T: Decide>(
+pub(super) fn apply_rule_b<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     star: &Star<T>,
     (classes, unresolved): (&mut [PlaneSide], &[bool]),
@@ -558,12 +558,12 @@ pub(super) fn apply_rule_b<T: Decide>(
 /// through [`geom_brep::classify_dihedral`] levered at the faces' extent
 /// ([`crate::edge_wedge_reach`]), the lever tier 3's check 4 reads it
 /// at. That classifier is unsigned, and which side of 180° a corner is
-/// on is not its question: that sign is [`enters_material`] of the
-/// direction into the mate's face, across the edge, against the own
-/// face's outward normal, metered over the folded lever arm of the same
-/// extent. Where either face is a cone at its apex, both are read along
+/// on is not its question: that sign is whether the direction into the
+/// mate's face, across the edge, enters the own face's material against
+/// its outward normal, decided at the same extent's reach
+/// ([`geom_brep::enters_material_at_reach`]). Where either face is a cone at its apex, both are read along
 /// the edge's ray ([`StarFace::normal_along`]).
-fn edge_wedge<T: Decide>(
+fn edge_wedge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     star: &Star<T>,
     k: usize,
@@ -583,9 +583,10 @@ fn edge_wedge<T: Decide>(
     let along = star.bounds[k].dir.get();
     let he = star.bounds[k].he;
     let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-    let Some(extent) = crate::edge_wedge_reach(body, edge) else {
+    let Some(extent_read) = crate::edge_wedge_reach(body, edge, band) else {
         unreachable!("the star read {edge:?}'s departure off its certified carrier")
     };
+    let extent = extent_read.bounds();
     // Both faces are read along the edge: at the vertex where each has a
     // tangent plane, and where either is a cone at its apex, whose normal
     // is constant along the ruling the edge leaves on and undefined at the
@@ -608,8 +609,10 @@ fn edge_wedge<T: Decide>(
     // `n_mate × (−along)` (interior-left, the orbit conventions in
     // `neighborhood`).
     let into_mate = along.cross(n_mate.vec());
+    // Its Tangent is acted on, so it is decided against both bounds of
+    // the reach ([`geom_brep::enters_material_at_reach`]).
     let arm = geom_brep::folded_lever_arm(s_own, s_mate, p, extent);
-    match enters_material(into_mate, n_own, arm, band) {
+    match geom_brep::enters_material_at_reach(into_mate, n_own, arm, band) {
         Ok(EntersMaterial::Enters) => Ok(Some(true)),
         Ok(EntersMaterial::Exits) => Ok(Some(false)),
         // The same wedge over the same arm read transverse just above,

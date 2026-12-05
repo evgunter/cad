@@ -4728,17 +4728,31 @@ fn sheets_part<T: crate::props::AtRestPolicy>(
         along(curve.carrier().deriv(t), h_x == edge.he_plus).normalize(),
     );
     let into_y = crate::stands::inward(n_y, along(tau_y, h_y == d_y.record().he_plus).normalize());
-    let arm = crate::wedge_reach(x, [f_x, f_x], curve.carrier(), curve.params()).max(
-        crate::wedge_reach(y, [face, face], c_y.carrier(), c_y.params()),
+    let (rx, ry) = (
+        crate::wedge_reach(x, [f_x, f_x], curve.carrier(), curve.params(), band),
+        crate::wedge_reach(y, [face, face], c_y.carrier(), c_y.params(), band),
     );
-    let sign = decide(
-        "bool_touch_sheets_part",
-        Margin::levered(into_x.dot(into_y), arm),
+    let farther = crate::wedge_reach::Farther(&rx, &ry);
+    let parting = into_x.dot(into_y);
+    let decided = geom_brep::decide_at_reach(
+        TOUCH_SHEETS_PART,
+        geom_brep::Levered::first(parting),
+        farther.bounds(),
         band,
     )
     .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag))?;
-    Ok(sign == Sign::Negative)
+    Ok(decided)
 }
+
+/// Two touching sheets' parting at the farther of their reaches
+/// ([`geom_brep::decide_at_reach`]): only a Negative parts them, so a
+/// Zero is acted on as a Positive is, and a Zero over a Positive is no
+/// straddle.
+const TOUCH_SHEETS_PART: geom_brep::ReachRows<geom_brep::ZeroAsPositive> = geom_brep::ReachRows {
+    name: "bool_touch_sheets_part",
+    straddle: "bool_touch_sheets_part_straddle",
+    acts: geom_brep::ZeroAsPositive,
+};
 
 /// An arc of `x` lying on `face`'s carrier, as [`lying_on`] reads it.
 struct ArcOnCarrier<'a, T: geom_core::Real> {
@@ -11512,6 +11526,48 @@ mod junction_end_rows {
 #[cfg(test)]
 #[path = "curved_posture_rows.rs"]
 mod curved_posture_rows;
+
+/// **Two touching sheets' parting acts on a Zero as on a Positive**: [`TOUCH_SHEETS_PART`] at a reach whose bound from below reads its
+/// reading in band and whose bound from above reads it Positive serves
+/// the Zero, the action a Positive takes too. A Zero over a Negative,
+/// two actions, is a straddle.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod touch_sheets_part_rows {
+    use geom_core::test_support::fixture_lever;
+    use geom_core::{Band, Lever, Tol};
+
+    struct Far;
+
+    impl geom_brep::ReadAbove<f64> for Far {
+        fn above(&self) -> Option<Lever<f64>> {
+            Some(fixture_lever(1e3))
+        }
+    }
+
+    #[test]
+    fn touching_sheets_zero_over_a_positive_do_not_part_and_are_served() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let small = Tol::witness().eps() / 10.0;
+        let read = |x: f64| {
+            geom_brep::decide_at_reach(
+                super::TOUCH_SHEETS_PART,
+                geom_brep::Levered::first(x),
+                geom_brep::ReachBounds::lazy(fixture_lever(1.0), &Far),
+                band,
+            )
+        };
+        assert!(
+            !read(small).unwrap(),
+            "a Zero over a Positive is served: the sheets do not part"
+        );
+        assert_eq!(
+            read(-small).unwrap_err().predicate,
+            Some(super::TOUCH_SHEETS_PART.straddle),
+            "a Zero over a Negative straddles"
+        );
+    }
+}
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]

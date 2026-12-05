@@ -3052,6 +3052,12 @@ NOT_BOUND = {
     # leaf (the switch at `topo::AtRestPolicy::leaf`): Python reads it as
     # the `Body` it derefs to, never as the enum.
     "Held": INTERIOR,
+    # What an evaluation holds for one pinned version, checked against
+    # the pin (`Evaluation::held_version`): the viewer session's Save
+    # copies a version the folder lacks from it. Python's write doors
+    # take the caller's sources and hold no session evaluation, so no
+    # Python caller has a question it answers.
+    "HeldVersion": INTERIOR,
     "in_space": INTERIOR,
     "Composing": INTERIOR,
     # What an evaluation built, counted (debug builds only): a row's
@@ -4163,6 +4169,8 @@ MEMBERS_BOUND_AS = {
     # failure_count`, one `variant` each (`crates/pncad-py/src/
     # validation.rs`).
     "ValidationError::OutsideSessionBox": "ValidationFinding.variant",
+    "ValidationError::SessionBoxUnshown": "ValidationFinding.variant",
+    "ValidationError::SessionBoxUncovered": "ValidationFinding.variant",
     "ValidationError::Band": "ValidationFinding.variant",
     "ValidationError::Unmovable": "ValidationFinding.variant",
     "ValidationError::SurfaceDatumUndecided": "ValidationFinding.variant",

@@ -2,10 +2,11 @@
 id: viewer-free-move-decides-rigidity-by-its-own-predicate
 kind: issue
 title: viewer: the free-move probe admits a frame by its own rigidity test (RIGID_SLACK), not the kernel's topo::check_rigid
-status: open
+status: closed
 opened: 2026-09-30
 priority: P3
 cost: E
+closed: 2026-12-04
 ---
 
 
@@ -33,3 +34,7 @@ refuses as `non_rigid_placement`, and the two answers are about one frame.
 Admit a preview by the document's predicate, so a shown frame is a
 placeable one; keep `DisplayFault::NonRigidFrame` as the probe's sentence.
 Do it with P3, which is where the frame first crosses.
+
+## Closed (2026-12-04)
+
+Already fixed on main by `4e28c88533` ("the rigidity guards and docs made true"): `RIGID_SLACK` and the viewer's own `is_rigid` are gone, and `DisplayState::preview_free_move` admits a frame by `Frame::admission_fault` (`crates/editor-core/src/placement.rs`), which calls `RigidMotion::check_rigid`; `DisplayFault::NonRigidFrame` stays as the probe's sentence. Found by the DOORS lane `doors-group-move`.
