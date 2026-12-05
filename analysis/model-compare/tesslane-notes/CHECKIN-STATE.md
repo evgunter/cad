@@ -344,3 +344,9 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - PR 8033 lane 07:17Z note (saved pst-depth20-progress.md): depth 20 built, re-survey clean; two additions (PART_RESTRICTIONS=512; fuzz allowance 2.0). RULED both stand with conditions: briefs/PR-8033-depth-20-additions-ruled.md @ 2759318222b, pointer sent priority now 07:20Z. I owe the addendum review: "the choice of 2.0 is a judgement of mine to attack"; and the budget's exhaust behaviour (must not be a refusal of its own).
 - Heads: 8033 24cb41990c5 (unchanged, mutants running locally); 7615 0c8419b36df (unchanged, integrating); thin-lemon 5b65b270bed (07:04Z); 8244 ef56ce70a01, 0 comments. incoming 0. Disk 6.3G free.
 - Check-in re-armed +25 min.
+
+## 07:23Z 2026-12-05 near-pole circle dispatched
+- Unit a-tilted-circle-near-a-sphere-pole-refuses-at-the-sphere-arm (P1, M): branch tesslane/near-pole-circle cut from 8033's head 24cb41990c5 (NOT merged with main: .config/nextest.toml and the row file conflict, the 8033 lane is resolving the same), tracker commit 6641e5a451e (status dispatched; "Letter M. Tier: dual review, sequential"; log line). Worktree ~/.local/share/cad-work/tesslane-pole.
+- Brief briefs/near-pole-circle.md @ d0bd5939a05. Implementer session_01BJC3B4T9DZqioYSiCAE9GA (Opus). Stage 1 = measure + interim, then it STOPS for my ruling (possible design fork: graded schedule changes the chord pass's uniform contract; face-local chart changes what reads the stored image).
+- Review when due: dual sequential per SECOND-REVIEWER-PROTOCOL: first review Fable 5.2 on a frozen head; ONE /dev/urandom byte at the first review's dispatch, committed at once to a branch under analysis/second-reviewer/; second review only if the first raises a MAJOR, after the fix pass, whole unit. Row docs/second-reviewer-log/rows/PR-<n>.md rides the unit PR last.
+- I owe this lane: tell it when 8033's integrated head and 7615's integrated head are pushed.
