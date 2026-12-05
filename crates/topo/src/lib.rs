@@ -226,6 +226,8 @@ pub mod movefac;
 #[cfg(test)]
 mod n2r1_probes;
 pub mod null;
+#[doc(hidden)]
+pub mod null_probe;
 pub mod offset_axial;
 pub mod offset_derive;
 pub mod offset_general;

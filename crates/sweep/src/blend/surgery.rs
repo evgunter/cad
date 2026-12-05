@@ -4966,6 +4966,7 @@ fn mef_trim<T: Decide + Bounds + topo::AtRestPolicy>(
     ) else {
         return Err(unresolved(EntityId::HalfEdge(he1), "a trim chord's foot"));
     };
+    let probe_p = if v1 == v2 { point_of(body, v1) } else { None };
     let spec = if v1 == v2 {
         let p = point_of(body, v1)
             .ok_or_else(|| unresolved(EntityId::Vertex(v1), "a rim band's foot"))?;
@@ -4985,6 +4986,11 @@ fn mef_trim<T: Decide + Bounds + topo::AtRestPolicy>(
         tol,
     )
     .map_err(|e| op(site, e))
+    .inspect(|m| {
+        if let Some(p) = probe_p {
+            topo::null_probe::mint_he("blend/surgery.rs:trim-chord-mef", body, m.he_plus, p, tol);
+        }
+    })
 }
 
 /// **The host trim of a rim with ONE hostless crossing** — a plane
@@ -5039,6 +5045,7 @@ fn lone_host_trim<T: Decide + topo::AtRestPolicy>(
             tol,
         )
         .map_err(|e| op("annulus host trim mef", e))?;
+    topo::null_probe::mint_he("blend/surgery.rs:annulus-lone-trim-mef", body, trim.he_plus, pf, tol);
     let strip = body
         .face_of_half_edge(trim.he_minus)
         .ok_or_else(|| unresolved(EntityId::Edge(trim.edge), "a lone host trim's new face"))?;

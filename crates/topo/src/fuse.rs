@@ -89,6 +89,7 @@ pub(crate) fn fuse<T: Decide + crate::props::AtRestPolicy, E: From<EulerOpError>
     let (plus, minus, divided) = match joint {
         Joint::Loops { target, ring } => {
             let made = body.mekr(MekrSite::Cycles { target, ring }, carrier, tol)?;
+            crate::null_probe::mint_he("fuse.rs:loops-mekr", body, made.he_plus, p, tol);
             (made.he_plus, made.he_minus, None)
         }
         Joint::Chord { he1, he2 } => {
@@ -98,6 +99,7 @@ pub(crate) fn fuse<T: Decide + crate::props::AtRestPolicy, E: From<EulerOpError>
                 FaceSurface::Inherit,
                 tol,
             )?;
+            crate::null_probe::mint_he("fuse.rs:chord-mef", body, made.he_plus, p, tol);
             (made.he_plus, made.he_minus, Some(made.face))
         }
     };

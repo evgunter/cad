@@ -59,6 +59,8 @@ mod carrier_net;
 pub mod carrier_pose;
 pub mod carrier_resolution;
 pub mod certify;
+#[doc(hidden)]
+pub mod null_probe;
 pub mod chart_image;
 pub mod chart_singularity;
 pub mod conic_bend;

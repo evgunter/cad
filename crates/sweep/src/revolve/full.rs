@@ -483,6 +483,7 @@ fn build_lamina<T: Decide + topo::AtRestPolicy>(
         EdgeCurveSpec::self_loop_circle_at(qs[0]),
         tol,
     )?;
+    topo::null_probe::mint_he("revolve/full.rs:lamina-mekr", &body, n0.he_plus, qs[0], tol);
     // Each kill merges a copied vertex into its coincident original
     // across a certified closing circle; the merged fan keeps its
     // carriers, re-certified at the survivor under the run's band.
@@ -592,6 +593,7 @@ fn zip_seam<T: Decide + topo::AtRestPolicy>(
             FaceSurface::Inherit,
             tol,
         )?;
+        topo::null_probe::mint_he("revolve/full.rs:zip_seam-mef", body, nj.he_plus, at[j], tol);
         body.kev_describing(nj.he_plus, &[], tol)?;
         let victim = copied_plus(body, tops[j - 1]);
         body.kef(victim)?;
@@ -655,6 +657,7 @@ fn build_turn_lamina<T: Decide + topo::AtRestPolicy>(
         EdgeCurveSpec::self_loop_circle_at(q),
         tol,
     )?;
+    topo::null_probe::mint_he("revolve/full.rs:turn_lamina-mekr", &body, n0.he_plus, q, tol);
     body.kev_describing(n0.he_plus, &[], tol)?;
     body.kef(turn.far_kept)?;
     let wall = face_surface_key(&body, turn.wall);

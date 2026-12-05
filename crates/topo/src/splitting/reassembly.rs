@@ -137,6 +137,7 @@ pub(crate) fn reglue_pair<T: geom_core::Decide + crate::props::AtRestPolicy>(
             .unwrap()
             .he_plus
         };
+        crate::null_probe::mint_he("splitting/reassembly.rs:zip", body, he_plus, point_of(body, ob[j]), tol);
         body.kev_describing(he_plus, &[], tol).unwrap();
         if j != 0 {
             body.kef(rs[(j + 1) % n]).unwrap();

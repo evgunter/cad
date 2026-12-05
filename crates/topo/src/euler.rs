@@ -2434,6 +2434,7 @@ impl<T: Decide> Body<T> {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
         let created = self.mef_with(site, NewCurve::Chord, FaceSurface::Inherit, tol)?;
+        crate::null_probe::chord_mint("euler.rs:mef_chord", self, created.he_plus, tol);
         #[cfg(debug_assertions)]
         self.assert_euler_postcondition(before, ArenaDelta::MEF, "mef");
         Ok(created)

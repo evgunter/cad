@@ -765,6 +765,7 @@ impl<T: Decide> Body<T> {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
         let created = self.mekr_with(site, NewCurve::Chord, tol)?;
+        crate::null_probe::chord_mint("euler_ring.rs:mekr_chord", self, created.he_plus, tol);
         #[cfg(debug_assertions)]
         self.assert_euler_postcondition(before, ArenaDelta::MEKR, "mekr");
         Ok(created)

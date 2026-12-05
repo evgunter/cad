@@ -3608,7 +3608,9 @@ impl<T: Decide> EdgeCurve<T> {
     /// where it arrives, each in the direction of travel: `he_plus`
     /// walks `t₀ → t₁`, the other half `t₁ → t₀` with both negated.
     /// Neither is normalized.
+    #[track_caller]
     pub fn walk_tangents(&self, he_plus: bool) -> (geom_core::Vec3<T>, geom_core::Vec3<T>) {
+        if self.probe_is_placeholder() { crate::null_probe::read("walk_tangents", std::panic::Location::caller()); }
         let (t0, t1) = self.params();
         if he_plus {
             (self.stored.deriv(t0), self.stored.deriv(t1))
@@ -3628,6 +3630,18 @@ impl<T: Decide> EdgeCurve<T> {
 }
 
 impl<T: Real> EdgeCurve<T> {
+    /// PROBE: whether this is `self_loop_circle_at`'s placeholder (by value).
+    pub fn probe_is_placeholder(&self) -> bool {
+        let EdgeDescription::Scaffold(m) = &self.description else { return false };
+        let crate::mapped::MappedSource::RevolvedPoint { point, axis, .. } = &m.source else { return false };
+        let Curve3::Circle(c) = &self.stored else { return false };
+        let z = T::zero();
+        let one = T::one();
+        let d = axis.dir.get();
+        let b = |a: &T, b: &T| crate::null_probe::same_bits(a, b).unwrap_or(false);
+        b(&point.x, &z) && b(&point.y, &z) && b(&d.x, &z) && b(&d.y, &z) && b(&d.z, &one) && b(&c.radius(), &one)
+    }
+
     /// The intensional description (authoritative, D2/U2): D2's two
     /// intrinsic arms, ONE conventional form, and the fenced
     /// scaffolding door.
@@ -3635,7 +3649,9 @@ impl<T: Real> EdgeCurve<T> {
     /// Handed out by reference, never by value: [`EdgeDescription`]
     /// carries a [`crate::Pcurve`] and is therefore not `Copy` — an
     /// edge description is read, not moved around.
+    #[track_caller]
     pub fn description(&self) -> &EdgeDescription<T> {
+        if self.probe_is_placeholder() { crate::null_probe::read("description", std::panic::Location::caller()); }
         &self.description
     }
 
@@ -3650,7 +3666,9 @@ impl<T: Real> EdgeCurve<T> {
     /// periodic cubic its clamped view over the edge's interval, a
     /// clamped spline whose interior knots are simple. What the edge
     /// stores is [`Self::stored_carrier`].
+    #[track_caller]
     pub fn carrier(&self) -> &Curve3<T> {
+        if self.probe_is_placeholder() { crate::null_probe::read("carrier", std::panic::Location::caller()); }
         self.reading.as_ref().unwrap_or(&self.stored)
     }
 
@@ -3658,7 +3676,9 @@ impl<T: Real> EdgeCurve<T> {
     /// or a map of the edge carries on, and the one two edges of one
     /// curve share. It differs from [`Self::carrier`] on a periodic
     /// cubic, the whole loop the edge is a span of.
+    #[track_caller]
     pub fn stored_carrier(&self) -> &Curve3<T> {
+        if self.probe_is_placeholder() { crate::null_probe::read("stored_carrier", std::panic::Location::caller()); }
         &self.stored
     }
 
@@ -3678,14 +3698,18 @@ impl<T: Real> EdgeCurve<T> {
     /// The certified carrier-parameter interval `(t₀, t₁)` —
     /// `he_plus`-forward, a certified cache of the vertex-derived
     /// bounds (module docs).
+    #[track_caller]
     pub fn params(&self) -> (T, T) {
+        if self.probe_is_placeholder() { crate::null_probe::read("params", std::panic::Location::caller()); }
         (self.param_start, self.param_end)
     }
 
     /// What the scalar's door gave this edge to carry
     /// ([`Real::Carries`]): the attachment-time certification record at
     /// a certifying scalar, nothing at a tangent-transport one.
+    #[track_caller]
     pub fn certificate(&self) -> &T::Carries<Certificate<T>> {
+        if self.probe_is_placeholder() { crate::null_probe::read("certificate", std::panic::Location::caller()); }
         &self.certificate
     }
 
@@ -3693,7 +3717,9 @@ impl<T: Real> EdgeCurve<T> {
     /// derived over ([`LocusCertificate`]), where check 6 ran. A door
     /// that keeps this edge's carrier, interval and surfaces hands it to
     /// [`EdgeCurve::certify_carrying`].
+    #[track_caller]
     pub fn locus_certificate(&self) -> Option<&LocusCertificate<T>> {
+        if self.probe_is_placeholder() { crate::null_probe::read("locus_certificate", std::panic::Location::caller()); }
         self.locus.as_ref()
     }
 
@@ -3701,7 +3727,9 @@ impl<T: Real> EdgeCurve<T> {
     /// stored carrier, as check 2 decided it at the mint: `None` on a
     /// carrier with no period (a line, a clamped spline). An edge on a
     /// periodic cubic carries its loop's, though it reads as a spline.
+    #[track_caller]
     pub fn turn(&self) -> Option<&CertifiedTurn<T>> {
+        if self.probe_is_placeholder() { crate::null_probe::read("turn", std::panic::Location::caller()); }
         self.turn.as_ref()
     }
 
@@ -3907,7 +3935,9 @@ impl<T: Real> EdgeCurve<T> {
     /// module-doc schedule ([`sample_param`]). Exposed so the
     /// tier-3 validator samples the *same* parameters the certification
     /// did (D9).
+    #[track_caller]
     pub fn sample_param(&self, i: u32) -> T {
+        if self.probe_is_placeholder() { crate::null_probe::read("sample_param", std::panic::Location::caller()); }
         sample_param(self.param_start, self.param_end, i)
     }
 }
@@ -3916,7 +3946,9 @@ impl<T: SpanLocate> EdgeCurve<T> {
     /// The carrier point at the middle of the certified parameter
     /// interval ([`Curve3::mid_point`]) — a point ON the edge, interior
     /// to it, whatever the carrier kind.
+    #[track_caller]
     pub fn mid_point(&self) -> Point3<T> {
+        if self.probe_is_placeholder() { crate::null_probe::read("mid_point", std::panic::Location::caller()); }
         self.stored.mid_point(self.param_start, self.param_end)
     }
 
@@ -3944,7 +3976,9 @@ impl<T: SpanLocate> EdgeCurve<T> {
     /// endpoints (D4 ¶2 — the restriction arithmetic is verified, not
     /// trusted). Interiority of `t` is likewise the caller's trilean
     /// obligation; this function is total arithmetic.
+    #[track_caller]
     pub fn split_specs(&self, t: T) -> (EdgeCurveSpec<T>, EdgeCurveSpec<T>) {
+        if self.probe_is_placeholder() { crate::null_probe::read("split_specs", std::panic::Location::caller()); }
         let (t0, t1) = (self.param_start, self.param_end);
         let span = t1 - t0;
         let a = (t - t0) / span;
@@ -4008,7 +4042,9 @@ impl<T: Real> EdgeCurve<T> {
     /// interval, all verbatim. The door a consumer goes through to
     /// move an edge's DESCRIPTION without touching its geometry.
     #[must_use]
+    #[track_caller]
     pub fn restated_spec(&self) -> EdgeCurveSpec<T> {
+        if self.probe_is_placeholder() { crate::null_probe::read("restated_spec", std::panic::Location::caller()); }
         EdgeCurveSpec {
             description: self.restated_description(),
             carrier: self.stored.clone(),
@@ -4024,7 +4060,9 @@ impl<T: Real> EdgeCurve<T> {
     /// restatement for an edge at rest whose description no longer
     /// names a chart it lies in.
     #[must_use]
+    #[track_caller]
     pub fn restated_in_chart(&self, surface: SurfaceKey) -> EdgeCurveSpec<T> {
+        if self.probe_is_placeholder() { crate::null_probe::read("restated_in_chart", std::panic::Location::caller()); }
         let chart = EdgeDescriptionSpec::chart(surface);
         EdgeCurveSpec {
             description: match self.authority.declared() {
@@ -4039,7 +4077,9 @@ impl<T: Real> EdgeCurve<T> {
     /// ([`crate::RestLocus`]): [`EdgeCurve::restated_in_chart`] or
     /// [`EdgeCurve::restated_on_pair`], as the one home decided.
     #[must_use]
+    #[track_caller]
     pub fn restated_at(&self, rest: crate::RestLocus) -> EdgeCurveSpec<T> {
+        if self.probe_is_placeholder() { crate::null_probe::read("restated_at", std::panic::Location::caller()); }
         match rest {
             crate::RestLocus::Chart(surface) => self.restated_in_chart(surface),
             crate::RestLocus::Pair(pair) => self.restated_on_pair(pair),
@@ -4052,7 +4092,9 @@ impl<T: Real> EdgeCurve<T> {
     /// rest between two distinct surfaces whose description no longer
     /// names them.
     #[must_use]
+    #[track_caller]
     pub fn restated_on_pair(&self, pair: crate::SurfacePair) -> EdgeCurveSpec<T> {
+        if self.probe_is_placeholder() { crate::null_probe::read("restated_on_pair", std::panic::Location::caller()); }
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::OnPair {
                 pair,
@@ -4074,7 +4116,9 @@ impl<T: Real> EdgeCurve<T> {
     /// (`topo`'s face replacement shifts an image with its chart, and
     /// derives a wrap edge's against the moved one).
     #[must_use]
+    #[track_caller]
     pub fn restated_description(&self) -> EdgeDescriptionSpec<T> {
+        if self.probe_is_placeholder() { crate::null_probe::read("restated_description", std::panic::Location::caller()); }
         let declared = self.authority.declared();
         match self.description {
             EdgeDescription::Intersection { pair, ref selector } => {
