@@ -64,3 +64,22 @@ Two designers, one round. Both correct this row's premise.
 **Measurements out (M23, probe lane 3):** every dual body the record-bound path builds, compared with its record (entity keys per arena, value bits, and structural tier 3); every direct dual test fixture finished at `f64`. A difference on the record-bound path is a determinism break at the door that made it, filed as that door's defect, and the comparison becomes a standing corpus test; it does not reopen the finish.
 
 **The unit, once Ev answers:** a generic-fixture trait in `topo::test_support` and the paired door; the gate's reading of test code; `joinable_at_rest_errors`' stale doc ("the dual result gate asks it too"); `Replay`'s first line and the `finish` module doc. Separate row: a move at a dual asks the session box (`Replay::moved_by`) though the dual finish asks none of tier 3.
+
+## After Ev's reply (2026-12-05) and two more rounds
+
+Ev doubted the definition ("usually the dual just doesn't belong
+there at all"). Both designers then withdrew it. Agreed by both: a
+dual body is not finished; no `finish`, no `FinishedBody` and no tier
+exist at a dual; a door takes its operand, which at a dual claims no
+standing; what a door needs at a dual is that its base point lies in
+the door's domain, a fact about the record's body.
+
+Split, put to Ev on PR 8350: what a dual run keeps between steps. A
+dual body (base point and tangent together), with the record read for
+one fact per step; or a tangent held with the record's finished body,
+each step lifting, running the same generic door and lowering onto
+the record's result with a bit comparison. The re-wordings of DESIGN
+`[scalars]` and `[topology.tiers]`, DL3 and `topo`'s tiers page that
+this PR first carried are withdrawn; the text follows Ev's answer.
+The designers' replies are on `boxfinish/briefs` under
+`probe/briefs/fork-replay-finish/`. (BOXFINISH orchestrator)
