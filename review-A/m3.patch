@@ -1,0 +1,11 @@
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -5574,7 +5574,7 @@
+         }
+         [(hi, 1.0, false), (lo, -1.0, true)]
+             .into_iter()
+-            .find(|&(at, out, _)| within_touch(line, at, out, (0.0, few_ulps(at))))
++            .find(|&(at, out, _)| within_touch(line, at, out, (0.0, f64::INFINITY)))
+             .map(|(_, _, low)| (Side::of(iso.held, low), line))
+     };
+     near_vertices

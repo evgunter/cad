@@ -1,0 +1,11 @@
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -4479,7 +4479,7 @@
+             c.open = open;
+         }
+     }
+-    let at_corners = rect_corners(piece.surface, b, sheet, near_vertices, (x, y));
++    let at_corners: Vec<RectCorner> = { let _ = rect_corners(piece.surface, b, sheet, near_vertices, (x, y)); Vec::new() };
+     let zero = match zero_of(
+         piece.surface,
+         b,

@@ -1,0 +1,17 @@
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -4554,10 +4554,10 @@
+     {
+         for (side, line) in [(s, c.lines.0), (t, c.lines.1)] {
+             match side {
+-                Side::XLo => x.0 = x.0.min(line.lo()),
+-                Side::XHi => x.1 = x.1.max(line.hi()),
+-                Side::YLo => y.0 = y.0.min(line.lo()),
+-                Side::YHi => y.1 = y.1.max(line.hi()),
++                Side::XLo => x.0 = x.0.min(line.hi()),
++                Side::XHi => x.1 = x.1.max(line.lo()),
++                Side::YLo => y.0 = y.0.min(line.hi()),
++                Side::YHi => y.1 = y.1.max(line.lo()),
+             }
+         }
+     }
