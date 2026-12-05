@@ -693,3 +693,12 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   - Also: merge main and re-count the census (292); correct `corner_cut`'s doc.
   - Should: witness rows for nearest-middle, split_self, and the both-decided and past-the-touch clauses; one helper for "a turn from lo"; route the window's `lines` through `iso_of` or file the further-spellings row.
   - Fix list sent; reviewers archived. The clip-end-k lane is told to show K is load-bearing on the merged tree and to find an unmasked witness.
+
+- 2026-12-05 15:24Z — grid-on-line fix pass done (head 5c127b114).
+  - The collar pin is re-pinned Embedded with its argument; W masks the clip-end witness.
+  - Census 292/99; `corner_cut`'s doc fixed.
+  - New rows pin nearest-middle and the reflex/touch clauses; K dropped from `split_self`; one `turn_from` helper.
+  - Further spellings filed as `the-windows-lines-and-corner-cuts-corner-and-reflex-test-are-further-spellings` (P3).
+  - The gate's only red is GREEN's filed main-red `a_flush_union_at_the_session_boxs_wall_holds` at 1e-12 (the boolean build's `carrier_endpoint_end`), selected because the fix pass edits that test file.
+  - PR 8309 merged at `2fa6bcd4e`; the PR closed the unit row and the grid-rounding row.
+- 2026-12-05 15:24Z — opposite-quadrant row (P1) dispatched: implementer on `embedchart/opposite-quadrant`, dual review, `briefs/fix-opposite-quadrant.md`. It stops at a design fork. Clip-end-k told to merge main (8309).
