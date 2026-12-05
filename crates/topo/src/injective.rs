@@ -912,6 +912,23 @@ impl Shared {
         self.edges.is_empty() && self.vertices.is_empty()
     }
 
+    /// MEASUREMENT ONLY (embed/wedge-trace): every shared feature as near.
+    pub(crate) fn every_shared(shared: &Shared) -> Near {
+        Near {
+            edges: shared.edges.clone(),
+            vertices: shared.vertices.clone(),
+        }
+    }
+
+    /// MEASUREMENT ONLY: the shared edges' indices on one side.
+    pub(crate) fn shared_side(shared: &Shared, second: bool) -> Vec<usize> {
+        shared
+            .edges
+            .iter()
+            .map(|&(i, j)| if second { j } else { i })
+            .collect()
+    }
+
     /// The cell the two scopes meet on: an edge where they share one,
     /// else a vertex.
     pub(crate) fn cell(&self, x: &Boundary) -> Option<SharedCell> {
@@ -12890,6 +12907,39 @@ fn departure(
     }
 }
 
+
+// ---- MEASUREMENT ONLY (embed/wedge-trace): an env-gated trace.
+pub(crate) fn wt_on() -> bool {
+    std::env::var_os("WT_TRACE").is_some()
+}
+pub(crate) fn wt_route() -> bool {
+    std::env::var_os("WT_ROUTE").is_some()
+}
+pub(crate) fn wt_strip() -> bool {
+    std::env::var_os("WT_STRIP").is_some()
+}
+fn wt_zero(q: &Presented<'_>) -> String {
+    let z = format!("{:?}", q.zero);
+    let k = z.split('(').next().unwrap_or("").to_owned();
+    format!("{k} x=({:.3e},{:.3e}) y=({:.3e},{:.3e})", q.x.0, q.x.1, q.y.0, q.y.1)
+}
+fn wt_pres(p: &Result<Presentation<'_>, Unpresented>) -> String {
+    match p {
+        Ok(Presentation::Vacuous) => "Vacuous".into(),
+        Ok(pp) => format!(
+            "[{}]",
+            pp.pieces().iter().map(|q| wt_zero(q)).collect::<Vec<_>>().join(" | ")
+        ),
+        Err(e) => format!("Err({e:?})"),
+    }
+}
+fn wt_dep(d: Option<Departs>) -> String {
+    match d {
+        None => "None".into(),
+        Some(Departs::Clear(s)) => format!("Clear({s:?})"),
+        Some(Departs::At(s, r)) => format!("At({s:?}, [{:.4e},{:.4e}])", r.lo(), r.hi()),
+    }
+}
 /// [`departure`]'s separators, before a tied vertex is read.
 fn first_order(
     x: &Piece<'_>,
@@ -12935,6 +12985,12 @@ fn first_order(
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
     let px = present(x, &ex, &near.vertices, band, &sx);
     let py = present(y, &ey, &near.vertices, band, &sy);
+    if wt_on() {
+        eprintln!(
+            "WT   present x={} y={} near={:?} extent={:?} x.local={:?} y.local={:?}",
+            wt_pres(&px), wt_pres(&py), near, extent_of(x, y, near), x.local, y.local
+        );
+    }
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -13008,6 +13064,19 @@ fn first_order(
                 continue;
             };
             let psi = Psi::Carrier(imp);
+            if wt_on() {
+                for p in other.pieces() {
+                    let d = sign_on(&psi, None, p, None, band);
+                    let pr = match d {
+                        Some(Departs::At(_, r)) => Some(parts([r], &psi, extent, band)),
+                        _ => None,
+                    };
+                    eprintln!(
+                        "WT   carrier sep={:?} piece={} sign_on={} parts={:?}",
+                        sep.face, wt_zero(p), wt_dep(d), pr
+                    );
+                }
+            }
             // Every piece of the other face, each signed and parted, read
             // once. The pieces need not agree in side: each is off the
             // carrier but on its own zero set, which is all the arm
@@ -13167,6 +13236,25 @@ fn first_order(
             || graph_of(x, y, near, qx, qy).is_some_and(|sep| apart(qx, qy, sep))
             || tied_apart(x, y, near, qx, qy, band)
     };
+    if wt_on() {
+        for qx in &qxs {
+            for qy in &qys {
+                for (psi, on) in planes_through(x, y, near, qx, qy) {
+                    let a = sign_on(&psi, Some(&on), qx, Some(qy), band);
+                    let b = sign_on(&psi, Some(&on), qy, Some(qx), band);
+                    let pr = match (a, b) {
+                        (Some(Departs::At(_, ra)), Some(Departs::At(_, rb))) => {
+                            Some(parts([ra, rb], &psi, extent, band))
+                        }
+                        _ => None,
+                    };
+                    eprintln!("WT   plane x={} y={} : {} / {} parts={:?}", wt_zero(qx), wt_zero(qy), wt_dep(a), wt_dep(b), pr);
+                }
+                let g = graph_of(x, y, near, qx, qy).is_some();
+                eprintln!("WT   graph_of={g} tied_apart={}", tied_apart(x, y, near, qx, qy, band));
+            }
+        }
+    }
     if every_piece_pair(&qxs, &qys, parted) {
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),

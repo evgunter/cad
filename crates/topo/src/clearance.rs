@@ -2436,7 +2436,7 @@ where
                     s
                 }
             };
-            let near = if meet || sh.is_empty() || apart {
+            let mut near = if meet || sh.is_empty() || apart {
                 None
             } else {
                 let la = self.locals.get(false, task.i, x, pair.a, band);
@@ -2444,6 +2444,54 @@ where
                 let near = Near::of(sh, &la, &lb);
                 (!near.is_empty()).then_some((near, la, lb))
             };
+            // MEASUREMENT ONLY (embed/wedge-trace): the routing, and the strip.
+            let routed = injective::wt_route() && !meet && !same && !apart && !sh.is_empty() && near.is_none();
+            if routed {
+                if injective::wt_strip()
+                    && let (Some(ca), Some(cb)) = (
+                        wt_strip_cell(x, pair.a, &injective::Shared::shared_side(sh, false)),
+                        wt_strip_cell(y, pair.b, &injective::Shared::shared_side(sh, true)),
+                    )
+                {
+                    let la = Local::of(&x.boundary, ball_of(&x.surface, ca), band);
+                    let lb = Local::of(&y.boundary, ball_of(&y.surface, cb), band);
+                    let nh = Near::of(sh, &la, &lb);
+                    if !nh.is_empty() {
+                        let (px, py) = (piece_of(x, ca, &la), piece_of(y, cb, &lb));
+                        let o = injective::certify_pair_in(&px, &py, &nh, band, (&x.poses, &y.poses));
+                        if injective::wt_on() {
+                            eprintln!("WT   STRIP a.u={:?} a.v={:?} b.u={:?} b.v={:?} near={nh:?} -> {o:?}", ca.u, ca.v, cb.u, cb.v);
+                        }
+                        if matches!(o, Outcome::Certified { .. }) {
+                            discharge(&mut walk.receipt, &mut self.widths);
+                            walk.receipt.certified += 1;
+                            return ControlFlow::Continue(());
+                        }
+                    }
+                }
+                let la = self.locals.get(false, task.i, x, pair.a, band);
+                let lb = self.locals.get(true, task.j, y, pair.b, band);
+                near = Some((injective::Shared::every_shared(sh), la, lb));
+            }
+            let wt = injective::wt_on() && !same;
+            if wt {
+                let mid = |c: &Cell| {
+                    let e = c.enc;
+                    (
+                        (e.x.lo() + e.x.hi()) / 2.0,
+                        (e.y.lo() + e.y.hi()) / 2.0,
+                        (e.z.lo() + e.z.hi()) / 2.0,
+                    )
+                };
+                eprintln!(
+                    "WT pair {:?}x{:?} depth={} fresh={} a.u={:?} a.v={:?} b.u={:?} b.v={:?} amid={:?} bmid={:?} da={:.3e} db={:.3e} sep=[{:.3e},{:.3e}] apart={} along={:?} near={:?}",
+                    x.face, y.face, pair.depth, pair.fresh, pair.a.u, pair.a.v, pair.b.u, pair.b.v,
+                    mid(&pair.a), mid(&pair.b),
+                    diameter(&cell_box(&pair.a.enc)), diameter(&cell_box(&pair.b.enc)),
+                    separation(&pair.a.enc, &pair.b.enc).lo(), separation(&pair.a.enc, &pair.b.enc).hi(),
+                    apart, along, near.as_ref().map(|n| &n.0)
+                );
+            }
             if meet || near.is_some() {
                 let outcome = if meet {
                     let hull = (
@@ -2469,6 +2517,9 @@ where
                 } else {
                     unreachable!("a touching pair meets or is near")
                 };
+                if wt {
+                    eprintln!("WT   -> CERTIFICATE outcome={outcome:?}");
+                }
                 let outcome = match outcome {
                     Outcome::Cusp { shared } if pair.depth >= CUSP_DEPTH => {
                         Outcome::Refuse(EngineRefusal::Uncertified {
@@ -2558,6 +2609,16 @@ where
             return ControlFlow::Continue(());
         }
         let mut r = self.read(pending, separation(&pair.a.enc, &pair.b.enc));
+        let wt_d = injective::wt_on() && self.injective && x.face != y.face;
+        if wt_d {
+            let rd = |r: &Option<Reading>| match r {
+                None => "-".to_owned(),
+                Some(Reading::Clear) => "Clear".to_owned(),
+                Some(Reading::Answers) => "Answers".to_owned(),
+                Some(Reading::Undecided(i)) => format!("Undecided(sliver={:?})", sliver(i)),
+            };
+            eprintln!("WT   -> DISTANCE below={} depth={} max={}", rd(&r.below), pair.depth, walk.budgets.max_cell_depth);
+        }
         // **Parted in depth, or apart along a direction.** Where the
         // boxes leave a reading indeterminate, the cells' supports may
         // still put the pair clear of that bound, and so may the two
@@ -2924,6 +2985,27 @@ impl LocalMemo {
 }
 
 /// One window's cell, as the injectivity arms read it.
+/// MEASUREMENT ONLY (embed/wedge-trace): `c` grown to hold the shared
+/// edges' ends, on a plane's chart. `None` off a plane.
+fn wt_strip_cell<T: Real>(w: &Window<'_, T>, c: Cell, edges: &[usize]) -> Option<Cell> {
+    let Surface::Plane { frame } = &w.surface else {
+        return None;
+    };
+    let (o, eu, ev) = (frame.origin(), frame.u_ref(), frame.v_ref());
+    let mid = |x: Interval| geom::mid_param(x.lo(), x.hi());
+    let (mut u, mut v) = (c.u, c.v);
+    for &i in edges {
+        let e = w.boundary.edges.get(i)?;
+        for k in e.ends {
+            let d = *w.boundary.vertices.get(&k)? - o;
+            let (pu, pv) = (mid(d.dot(eu)), mid(d.dot(ev)));
+            u = (u.0.min(pu), u.1.max(pu));
+            v = (v.0.min(pv), v.1.max(pv));
+        }
+    }
+    Some(Cell::on(&w.surface, u, v))
+}
+
 fn piece_of<'a, T: Real>(w: &'a Window<'_, T>, c: Cell, local: &'a Local) -> Piece<'a> {
     Piece {
         face: w.face,

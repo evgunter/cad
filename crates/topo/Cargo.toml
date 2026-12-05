@@ -130,3 +130,8 @@ step-export = { path = "../step-export" }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# MEASUREMENT ONLY (embed/wedge-trace probe branch).
+[[test]]
+name = "wedge_trace"
+path = "probe/wedge_trace.rs"
