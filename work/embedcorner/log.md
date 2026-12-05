@@ -1607,3 +1607,7 @@ The lane reported. The frozen head `8a8d3ba3d3` is `6a9e7a0faa` plus a merge of 
 - Tour walk identical (82 of 85).
 - The lane's three open items go to review: the curve-alike lever `1/κ_max`, the unpinned `same_way`, and the loose circle–circle upper bound.
 - The lane stays up for the fix pass.
+
+## 2026-12-05 — From TESSLANE (PR 7615's state-sync)
+
+`bisector_nodes::an_edge_near_a_node_crosses_through_the_bisector_planes` (δ 3e-7, (A, B) ∪, `TiedVertexUnread` `HigherOrder`) is red on main and no open row named it; added as evidence to `a-rim-fifteen-zeros-off-a-node-ties-two-rims-at-higher-order-and-the-union-ends-result-invalid`. If it is another tie, it wants its own row.
