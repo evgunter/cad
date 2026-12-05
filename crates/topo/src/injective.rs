@@ -8675,34 +8675,36 @@ fn one_conic_read(e: &Rim, o: &Rim) -> Option<bool> {
         return Some(false);
     };
     let all = |xs: &[Interval]| xs.iter().all(|x| x.is_certified());
-    let framed = |f: geom::Frame<Interval>| {
-        let (p, n) = (f.origin(), f.axis());
-        all(&[p.x, p.y, p.z, n.x, n.y, n.z])
+    // Each frame read once, for the comparison and for whether its
+    // numbers certify.
+    let framed = |f: &geom::Frame<Interval>, g: &geom::Frame<Interval>| {
+        let (p, n, q, m) = (f.origin(), f.axis(), g.origin(), g.axis());
+        let compared = one_plane((p, n), (q, m));
+        let certify = all(&[p.x, p.y, p.z, n.x, n.y, n.z, q.x, q.y, q.z, m.x, m.y, m.z]);
+        (compared, certify)
     };
-    let certifies = |c: &Curve3<Interval>| match c {
-        Curve3::Circle(a) => framed(a.frame()) && all(&[a.radius()]),
-        Curve3::Ellipse(a) => {
-            let u = a.u_ref();
-            framed(a.frame()) && all(&[u.x, u.y, u.z, a.semi_u(), a.semi_v()])
-        }
-        _ => true,
-    };
-    let plane = |f: &geom::Frame<Interval>, g: &geom::Frame<Interval>| {
-        one_plane((f.origin(), f.axis()), (g.origin(), g.axis()))
-    };
-    let one = match (ce, co) {
+    let (one, certify) = match (ce, co) {
         (Curve3::Circle(a), Curve3::Circle(b)) => {
-            plane(&a.frame(), &b.frame()) && one_value(a.radius(), b.radius(), false)
+            let (plane, framed) = framed(&a.frame(), &b.frame());
+            let (r, s) = (a.radius(), b.radius());
+            (plane && one_value(r, s, false), framed && all(&[r, s]))
         }
         (Curve3::Ellipse(a), Curve3::Ellipse(b)) => {
-            plane(&a.frame(), &b.frame())
-                && one_line(a.u_ref(), b.u_ref())
-                && one_value(a.semi_u(), b.semi_u(), false)
-                && one_value(a.semi_v(), b.semi_v(), false)
+            let (plane, framed) = framed(&a.frame(), &b.frame());
+            let (ua, ub) = (a.u_ref(), b.u_ref());
+            let semi = [a.semi_u(), b.semi_u(), a.semi_v(), b.semi_v()];
+            (
+                plane
+                    && one_line(ua, ub)
+                    && one_value(semi[0], semi[1], false)
+                    && one_value(semi[2], semi[3], false),
+                framed && all(&[ua.x, ua.y, ua.z, ub.x, ub.y, ub.z]) && all(&semi),
+            )
         }
-        _ => false,
+        // Two carriers of different kinds, or no conic: decided by kind.
+        _ => (false, true),
     };
-    (one || (certifies(ce) && certifies(co))).then_some(one)
+    (one || certify).then_some(one)
 }
 
 /// [`one_conic`] on two carriers as a point-scalar body stores them: two
