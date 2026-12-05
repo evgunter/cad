@@ -8081,12 +8081,9 @@ mod tests {
         let x = Sym::opaque(wide);
         let chosen = x.chosen_point();
         let want = wide.chosen_point();
-        assert_eq!(chosen.value().repr_bits(), want.repr_bits());
-        assert_ne!(
-            chosen.value().repr_bits(),
-            wide.repr_bits(),
-            "a point inside"
-        );
+        let ends = |v: crate::Interval| (v.lo().to_bits(), v.hi().to_bits());
+        assert_eq!(ends(chosen.value()), ends(want));
+        assert_ne!(ends(chosen.value()), ends(wide), "a point inside");
         assert_eq!(
             chosen.node(),
             Sym::<crate::Interval>::from_f64(want.lo()).node(),
