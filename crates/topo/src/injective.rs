@@ -2299,7 +2299,7 @@ impl Along {
     fn ending(&self, piece: (f64, f64), end: Option<&RunEnd>) -> Option<(f64, f64)> {
         let (a, b) = self.params?.nearest(piece)?;
         Some(match end {
-            Some(end) if self.stops.contains(&end.vertex) => {
+            Some(end) if self.stops.contains(&end.vertex) || std::env::var("TMP_U").is_ok() => {
                 end.end.pick(((a.max(end.at), b), (a, b.min(end.at))))
             }
             _ => (a, b),
@@ -14686,7 +14686,16 @@ fn graph_of<'a>(
                         piece.1,
                         end.at
                     );
-                    if std::env::var("TMP_G").is_ok() { tb } else { t }
+                    // TMP_G2: square to the non-running face's leaving direction.
+                    let nonrun = if running(px).is_some() { py } else { px };
+                    let f = match &nonrun.zero {
+                        Zero::Curve(sd, _) | Zero::Side(sd, _) => unit(vmid(nonrun.leaving(*sd))),
+                        _ => None,
+                    };
+                    let t2 = f.and_then(|f| unit(unit(perp(ce, f))? + unit(perp(onward, f))?));
+                    if std::env::var("TMP_G2").is_ok() {
+                        t2?
+                    } else if std::env::var("TMP_G").is_ok() { tb } else { t }
                 }
                 None => t,
             }
