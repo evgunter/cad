@@ -12,6 +12,15 @@ use geom_core::{Interval, Tol};
 
 use super::*;
 
+/// A tangent plane's reach stated exactly, for a row.
+fn ex<T: Decide>(l: f64) -> geom_brep::LeverBounds<T> {
+    let o = Point3::origin();
+    geom_brep::LeverBounds::Exact(
+        geom_brep::ExtentBall::point(o + Vec3::new(T::from_f64(l), T::zero(), T::zero()))
+            .lever_from(o),
+    )
+}
+
 fn band() -> Band {
     Band::linear(Tol::witness()).expect("the witness tolerance is a band")
 }
@@ -85,13 +94,13 @@ fn ruling<T: Real>(phi: f64) -> Vec3<T> {
 
 /// The nappe whole, as one face's corner leaving its apex and coming
 /// back along one edge (a spur).
-fn spur<T: Real>(p: Point3<T>, sense: bool) -> TangentPiece<T> {
+fn spur<T: Decide>(p: Point3<T>, sense: bool) -> TangentPiece<T, Dir<T>> {
     let (e, k) = (edges(1)[0], carriers(1)[0]);
     TangentPiece::Apex(ApexLobe {
         cone: cone(p, sense),
         carrier: k,
         vertex: p,
-        ends: [(ruling(0.0), e), (ruling(0.0), e)],
+        ends: [(Dir::row(ruling(0.0)), e), (Dir::row(ruling(0.0)), e)],
         spur: true,
     })
 }
@@ -99,12 +108,12 @@ fn spur<T: Real>(p: Point3<T>, sense: bool) -> TangentPiece<T> {
 /// The nappe as two faces' corners, from the ruling at azimuth `0` round
 /// to `turn` and back, each bounded by the other's two edges; on the
 /// carriers `on`, of senses `senses`.
-fn halves<T: Real>(
+fn halves<T: Decide>(
     p: Point3<T>,
     turn: f64,
     on: [crate::SurfaceKey; 2],
     senses: [bool; 2],
-) -> [TangentPiece<T>; 2] {
+) -> [TangentPiece<T, Dir<T>>; 2] {
     let e = edges(2);
     let (a, b) = (ruling::<T>(0.0), ruling::<T>(turn));
     [
@@ -112,26 +121,26 @@ fn halves<T: Real>(
             cone: cone(p, senses[0]),
             carrier: on[0],
             vertex: p,
-            ends: [(a, e[0]), (b, e[1])],
+            ends: [(Dir::row(a), e[0]), (Dir::row(b), e[1])],
             spur: false,
         }),
         TangentPiece::Apex(ApexLobe {
             cone: cone(p, senses[1]),
             carrier: on[1],
             vertex: p,
-            ends: [(b, e[1]), (a, e[0])],
+            ends: [(Dir::row(b), e[1]), (Dir::row(a), e[0])],
             spur: false,
         }),
     ]
 }
 
 /// A whole plane through `p` of outward unit `m`, its material behind it.
-fn whole<T: Decide>(p: Point3<T>, m: Vec3<T>) -> TangentPiece<T> {
+fn whole<T: Decide>(p: Point3<T>, m: Vec3<T>) -> TangentPiece<T, Dir<T>> {
     let surface = geom::Surface::Plane {
         frame: geom::Frame::new(p, m, m.cross(v::<T>(1.0, 0.3, 0.7)).normalize()),
     };
     let fan = TangentFan::Inside {
-        reach: T::from_f64(2.0),
+        reach: ex(2.0),
         frame: [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)],
     };
     FaceSector::tangent(surface, true, m, p, fan, band()).expect("a whole plane")
@@ -158,25 +167,30 @@ fn tipped_ruling<T: Real>(gamma: f64, side: f64) -> Vec3<T> {
 
 /// [`tipped_cone`] whole, as one spur corner along its ruling toward `+z`
 /// scaled to `reach`, the corner's vertex at `p`.
-fn tipped_by<T: Real>(p: Point3<T>, gamma: f64, reach: f64, off: Vec3<T>) -> TangentPiece<T> {
+fn tipped_by<T: Decide>(
+    p: Point3<T>,
+    gamma: f64,
+    reach: f64,
+    off: Vec3<T>,
+) -> TangentPiece<T, Dir<T>> {
     let (e, k) = (edges(1)[0], carriers(1)[0]);
     let along = tipped_ruling::<T>(gamma, 1.0) * T::from_f64(reach);
     TangentPiece::Apex(ApexLobe {
         cone: tipped_cone(p, gamma, off),
         carrier: k,
         vertex: p,
-        ends: [(along, e), (along, e)],
+        ends: [(Dir::row(along), e), (Dir::row(along), e)],
         spur: true,
     })
 }
 
 /// [`tipped_by`] a unit out, its apex at `p`.
-fn tipped<T: Real>(p: Point3<T>, gamma: f64) -> TangentPiece<T> {
+fn tipped<T: Decide>(p: Point3<T>, gamma: f64) -> TangentPiece<T, Dir<T>> {
     tipped_by(p, gamma, 1.0, Vec3::zero())
 }
 
-fn read<T: Decide>(p: Point3<T>, pieces: Vec<TangentPiece<T>>) -> TouchVerdict {
-    rest::one_material(&Link::of_tangent(p, pieces).expect("a link"), band())
+fn read<T: Decide>(p: Point3<T>, pieces: Vec<TangentPiece<T, Dir<T>>>) -> TouchVerdict {
+    rest::one_material_tangent(&Link::of_tangent(p, pieces).expect("a link"), band())
 }
 
 /// **A nappe off every plane is the thorn or the needle it bounds.** A
@@ -193,11 +207,11 @@ fn read<T: Decide>(p: Point3<T>, pieces: Vec<TangentPiece<T>>) -> TouchVerdict {
 /// round the nappe is not read, its material is read the other way
 /// round, a nappe on the wrong side of the material passes, or a nappe
 /// not held whole is read.
-fn a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds<T: Decide>(interval: bool) {
+fn a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds<T: Decide>() {
     let unread = TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::NoTangentPlane));
     let up = v::<T>(0.0, 1.0, 0.0);
-    for (i, p) in apexes::<T>().into_iter().enumerate() {
-        let rests = |what: &str, pieces: Vec<TangentPiece<T>>| {
+    for p in apexes::<T>() {
+        let rests = |what: &str, pieces: Vec<TangentPiece<T, Dir<T>>>| {
             let got = read(p, pieces);
             assert!(
                 matches!(got, TouchVerdict::Rest(_)),
@@ -260,12 +274,12 @@ fn a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds<T: Decide>(interval:
         // One half twice over, along four edges: no nappe whole.
         let e = edges(4);
         let (a, b) = (ruling::<T>(0.0), ruling::<T>(core::f64::consts::PI));
-        let lobe = |ends| {
+        let lobe = |ends: [(Vec3<T>, EdgeKey); 2]| {
             TangentPiece::Apex(ApexLobe {
                 cone: cone(p, false),
                 carrier: k[0],
                 vertex: p,
-                ends,
+                ends: ends.map(|(d, e)| (Dir::row(d), e)),
                 spur: false,
             })
         };
@@ -279,17 +293,12 @@ fn a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds<T: Decide>(interval:
             .into_iter()
             .collect::<Vec<_>>();
         twice.push(whole(p, up));
-        // Two rulings on one ray read apart Zero; a kilometre off on
-        // `Interval` at the finest band that reading is in band.
-        let fine = interval && i == 1 && Tol::witness().eps() <= 1e-12;
-        let got = read(p, twice);
+        // Two rulings on one ray read apart Zero, a kilometre off too:
+        // the reading is two unit directions' distance apart at the arm,
+        // with no point a kilometre off to round.
         assert_eq!(
-            got,
-            if fine {
-                TouchVerdict::Unread(TouchUnread::InBand)
-            } else {
-                TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::NoTangentPlane))
-            },
+            read(p, twice),
+            TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::NoTangentPlane)),
             "two whole turns at {p:?}"
         );
     }
@@ -344,8 +353,8 @@ fn a_plane_the_nappe_does_not_keep_off_crosses_it_or_refuses<T: Decide>() {
                 frame: geom::Frame::new(p, m, along),
             };
             let fan = TangentFan::Edge {
-                along,
-                reach: T::from_f64(2.0),
+                along: UnitVec3::squared(along),
+                reach: ex(2.0),
                 edge: Bound {
                     edge: k,
                     line: true,
@@ -374,7 +383,7 @@ fn a_plane_the_nappe_does_not_keep_off_crosses_it_or_refuses<T: Decide>() {
 /// held a circle's where `circle`: the boss's wall over `z = 0` (two
 /// corners at its seam along `+z`), its floor, the plate's top, and the
 /// hole's wall under it.
-fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<TangentPiece<T>> {
+fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<TangentPiece<T, Dir<T>>> {
     let k = edges(4);
     let (seam, rim_out, rim_in, rim) = (k[0], k[1], k[2], k[3]);
     let r = 0.3;
@@ -404,8 +413,8 @@ fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<Tangent
     let s = T::from_f64(0.2);
     let corner = |surface: geom::Surface<T>, m: Vec3<T>, (d0, d1): (Vec3<T>, Vec3<T>), bounds| {
         let fan = TangentFan::Corner {
-            d0: d0 * s,
-            d1: d1 * s,
+            d0: Dir::row(d0 * s),
+            d1: Dir::row(d1 * s),
             bounds,
             spur: false,
         };
@@ -413,8 +422,8 @@ fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<Tangent
     };
     let along = |surface: geom::Surface<T>, sense, m: Vec3<T>, a: Vec3<T>| {
         let fan = TangentFan::Edge {
-            along: a,
-            reach: T::from_f64(0.2),
+            along: UnitVec3::squared(a),
+            reach: ex(0.2),
             edge: lip,
         };
         FaceSector::tangent(surface, sense, m, p, fan, band()).expect("a half-plane")
@@ -475,13 +484,18 @@ fn two_arcs_of_one_circle_are_kept_as_one<T: Decide>() {
 /// A planar face's corner at `p` of outward unit `m` along one ray
 /// `d`, from the edge `ends[0]` round to `ends[1]`: a horn, where the two
 /// bend apart.
-fn horn<T: Decide>(p: Point3<T>, m: Vec3<T>, d: Vec3<T>, ends: [Bound<T>; 2]) -> TangentPiece<T> {
+fn horn<T: Decide>(
+    p: Point3<T>,
+    m: Vec3<T>,
+    d: Vec3<T>,
+    ends: [Bound<T>; 2],
+) -> TangentPiece<T, Dir<T>> {
     let surface = geom::Surface::Plane {
         frame: geom::Frame::new(p, m, m.cross(v::<T>(1.0, 0.3, 0.7)).normalize()),
     };
     let fan = TangentFan::Corner {
-        d0: d,
-        d1: d,
+        d0: Dir::row(d),
+        d1: Dir::row(d),
         bounds: ends,
         spur: false,
     };
@@ -494,7 +508,7 @@ fn horn<T: Decide>(p: Point3<T>, m: Vec3<T>, d: Vec3<T>, ends: [Bound<T>; 2]) ->
 /// down the triangle of a line edge at `0` and two arcs bending toward
 /// `y` and `z`: `second_order_rows`' thorn, every normal and loop turned
 /// round.
-fn needle<T: Decide>(p: Point3<T>, keys: [EdgeKey; 3]) -> Vec<TangentPiece<T>> {
+fn needle<T: Decide>(p: Point3<T>, keys: [EdgeKey; 3]) -> Vec<TangentPiece<T, Dir<T>>> {
     let d = v::<T>(2.0, 0.0, 0.0);
     let bound = |edge, bend: Vec3<T>, line| Bound {
         edge,
@@ -548,7 +562,7 @@ fn a_nappe_is_read_only_beside_a_rest_and_no_horn<T: Decide>() {
             radius: geom::Radius::fixture_at(2.0, geom_core::Tol::witness()),
         };
         let fan = TangentFan::Inside {
-            reach: T::from_f64(2.0),
+            reach: ex(2.0),
             frame: [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)],
         };
         let kissing = vec![
@@ -582,7 +596,10 @@ fn a_nappe_is_read_only_beside_a_rest_and_no_horn<T: Decide>() {
             ),
             carrier: carriers(1)[0],
             vertex: p,
-            ends: [(v(1.0, 0.0, 0.0), e[3]), (v(1.0, 0.0, 0.0), e[3])],
+            ends: [
+                (Dir::row(v(1.0, 0.0, 0.0)), e[3]),
+                (Dir::row(v(1.0, 0.0, 0.0)), e[3]),
+            ],
             spur: true,
         });
         let mut beside = needle(p, [e[0], e[1], e[2]]);
@@ -609,7 +626,7 @@ fn two_arcs_are_one_circle_only_where_their_bends_agree_both_ways<T: Decide>() {
     let rd = metric::Reading::plain(band());
     for p in apexes::<T>() {
         let k = edges(2);
-        let at = p + v::<T>(0.0, -0.2, 0.0);
+        let at = Dir::row(v::<T>(0.0, -0.2, 0.0));
         let arc = |edge, bend: Vec3<T>, circle| Bound {
             edge,
             line: false,
@@ -619,7 +636,7 @@ fn two_arcs_are_one_circle_only_where_their_bends_agree_both_ways<T: Decide>() {
         let bend = v::<T>(-1.0 / 0.3, 0.0, 0.0);
         let off = 2.0 * 2.0 * e / 0.04;
         let one = |b: Bound<T>, c: Bound<T>| {
-            second_order::one_circle(p, (at, b), (at, c), v(0.0, 0.0, 1.0), rd)
+            second_order::one_circle((at, b), (at, c), v(0.0, 0.0, 1.0), rd)
         };
         assert!(
             one(arc(k[0], bend, true), arc(k[1], bend, true)),
@@ -640,11 +657,13 @@ fn two_arcs_are_one_circle_only_where_their_bends_agree_both_ways<T: Decide>() {
         );
         // Read at the shorter ray's arm: rays out to `0.02` and `2`, the
         // bends `2·e` apart at the longer arm, so `2e-4·e` at the shorter.
-        let (near, far) = (p + v::<T>(0.0, -0.02, 0.0), p + v::<T>(0.0, -2.0, 0.0));
+        let (near, far) = (
+            Dir::row(v::<T>(0.0, -0.02, 0.0)),
+            Dir::row(v::<T>(0.0, -2.0, 0.0)),
+        );
         let apart = v::<T>(2.0 * 2.0 * e / 4.0, 0.0, 0.0);
         assert!(
             second_order::one_circle(
-                p,
                 (near, arc(k[0], bend, true)),
                 (far, arc(k[1], bend + apart, true)),
                 v(0.0, 0.0, 1.0),
@@ -668,12 +687,12 @@ fn a_nappe_is_whole_only_where_its_lobes_close_round_one_nappe<T: Decide>() {
     for p in apexes::<T>() {
         let k = carriers(1)[0];
         let e = edges(3);
-        let lobe = |ends| {
+        let lobe = |ends: [(Vec3<T>, EdgeKey); 2]| {
             TangentPiece::Apex(ApexLobe {
                 cone: cone(p, false),
                 carrier: k,
                 vertex: p,
-                ends,
+                ends: ends.map(|(d, e)| (Dir::row(d), e)),
                 spur: false,
             })
         };
@@ -748,12 +767,12 @@ fn a_nappe_is_read_at_its_shortest_ruling_about_its_apexs_tie<T: Decide>() {
             tipped_ruling::<T>(gamma, 1.0),
             tipped_ruling::<T>(gamma, -1.0) * T::from_f64(0.01),
         );
-        let lobe = |ends| {
+        let lobe = |ends: [(Vec3<T>, EdgeKey); 2]| {
             TangentPiece::Apex(ApexLobe {
                 cone: tipped_cone(p, gamma, Vec3::zero()),
                 carrier: k,
                 vertex: p,
-                ends,
+                ends: ends.map(|(d, e)| (Dir::row(d), e)),
                 spur: false,
             })
         };
@@ -791,7 +810,7 @@ fn a_nappe_near_flat_refuses_in_band<T: Decide>() {
     let in_band = TouchVerdict::Unread(TouchUnread::InBand);
     for p in apexes::<T>() {
         let (k, e) = (carriers(1)[0], edges(2));
-        let lobe = |ends, spur| {
+        let lobe = |ends: [(Vec3<T>, EdgeKey); 2], spur| {
             TangentPiece::Apex(ApexLobe {
                 cone: crate::sector_face::ConeApex {
                     half_angle: geom::HalfAngle::fixture(T::from_f64(alpha)),
@@ -799,7 +818,7 @@ fn a_nappe_near_flat_refuses_in_band<T: Decide>() {
                 },
                 carrier: k,
                 vertex: p,
-                ends,
+                ends: ends.map(|(d, e)| (Dir::row(d), e)),
                 spur,
             })
         };
@@ -830,14 +849,14 @@ fn a_nappe_near_flat_refuses_in_band<T: Decide>() {
 /// where set), its ruling toward `+z` scaled to `reach`, its carrier's
 /// apex `off` from `p`; its carrier and its edge the `key`th keys, so
 /// two nappes of one link are two carriers, as two cones' are.
-fn nappe_by<T: Real>(
+fn nappe_by<T: Decide>(
     p: Point3<T>,
     key: usize,
     (alpha, gamma): (f64, f64),
     sense: bool,
     reach: f64,
     off: Vec3<T>,
-) -> TangentPiece<T> {
+) -> TangentPiece<T, Dir<T>> {
     let (e, k) = (edges(key + 1)[key], carriers(key + 1)[key]);
     let (s, c) = alpha.sin_cos();
     let along = v::<T>(c * gamma.sin(), -c * gamma.cos(), s) * T::from_f64(reach);
@@ -852,19 +871,19 @@ fn nappe_by<T: Real>(
         ),
         carrier: k,
         vertex: p,
-        ends: [(along, e), (along, e)],
+        ends: [(Dir::row(along), e), (Dir::row(along), e)],
         spur: true,
     })
 }
 
 /// [`nappe_by`] a unit out, its apex at `p`; `alpha` and `gamma` in degrees.
-fn nappe<T: Real>(
+fn nappe<T: Decide>(
     p: Point3<T>,
     key: usize,
     alpha: f64,
     gamma: f64,
     sense: bool,
-) -> TangentPiece<T> {
+) -> TangentPiece<T, Dir<T>> {
     nappe_by(
         p,
         key,
@@ -1133,12 +1152,12 @@ fn two_nappes_in_band_of_each_other_refuse_in_band_interval() {
 
 #[test]
 fn a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds_f64() {
-    a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds::<f64>(false);
+    a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds::<f64>();
 }
 
 #[test]
 fn a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds_interval() {
-    a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds::<Interval>(true);
+    a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds::<Interval>();
 }
 
 #[test]

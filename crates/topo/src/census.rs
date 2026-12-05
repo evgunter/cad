@@ -9640,7 +9640,9 @@ fn self_touch_verdict<T: geom_brep::ScalarLanes>(
     match Link::planar_of(body, geo, &holds, at, band) {
         Ok(link) => rest::one_material(&link, band),
         Err(why) if why.curved_unread() => Link::tangent_of(body, geo, &holds, at, band)
-            .map_or_else(TouchVerdict::from, |link| rest::one_material(&link, band)),
+            .map_or_else(TouchVerdict::from, |link| {
+                rest::one_material_tangent(&link, band)
+            }),
         Err(why) => why.into(),
     }
 }
@@ -9918,7 +9920,7 @@ impl<T: Decide> Germ<T> {
     }
 }
 
-impl<T: Decide> Link<T> {
+impl<T: Decide> Link<T, crate::link::Dir<T>> {
     /// **The faces holding `p` as `holds` say ([`gather`]), as their
     /// tangent cones** ([`FaceSector::tangent`]), over any carrier. A
     /// face is read at every pass of its loops through the point, a
@@ -9974,7 +9976,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
     p: Point3<T>,
     holds: &[Held],
     band: Band,
-) -> Result<Vec<crate::link::TangentPiece<T>>, TouchUnread> {
+) -> Result<Vec<crate::link::TangentPiece<T, crate::link::Dir<T>>>, TouchUnread> {
     use crate::link::{Bound, TangentFan};
     let face = body.get_face(f).ok_or(TouchUnread::Corrupt)?;
     let surface = match body.get_surface(face.surface) {
@@ -10056,10 +10058,15 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
             )?);
         }
     }
-    let reach = || {
-        crate::cover::face_ball_about(body, f, p, band)
-            .map(geom_brep::ExtentBall::radius)
-            .map_err(|_| TouchUnread::Curved(CurvedUnread::Unreadable))
+    // The face's reach from the point: from below, its boundary's
+    // edges' farthest point (a lone vertex passed over); from above, its cover's far distance. A face whose
+    // boundary reads no reach from below refuses: a bound from above
+    // alone is no arm.
+    let reach = || -> Result<geom_brep::LeverBounds<T>, TouchUnread> {
+        let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
+        let below = crate::cover::face_reach_below(body, f, p).map_err(|_| unread)?;
+        let above = crate::cover::face_reach_from(body, f, p, band).map_err(|_| unread)?;
+        Ok(geom_brep::LeverBounds::Between { below, above })
     };
     let held_edge = |e: EdgeKey| holds.contains(&Held::Edge(e));
     for cycle in &cycles {
@@ -10071,7 +10078,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
             }
             let (along, line, bend) = half_edge_tangent(body, he, p, band)?;
             let fan = TangentFan::Edge {
-                along,
+                along: geom_core::UnitVec3::squared(along),
                 reach: reach()?,
                 edge: Bound {
                     edge: half.edge,
@@ -10196,24 +10203,19 @@ fn foot_normal<T: Decide>(
     }
 }
 
-/// Where half-edge `he` leaves its start `v`, scaled as the link's
-/// tangent fan reads it, whether it is a line, and its curvature vector
-/// there (nothing on a line).
-///
-/// **The seam to the link**, which reads a bound as one vector until its
-/// own unit gives it the departure record
-/// (`work/oneround/the-links-cone-takes-the-departure-record.md`): the
-/// record's direction ([`crate::star::Departure::of`]) at the length the
-/// link read before it, a line's chord or a curve's extent from below.
-/// Nothing else reads this vector.
+/// **How half-edge `he` leaves its start `v`, as the link's cone of
+/// directions holds it**: the departure record's unit direction at its
+/// edge's reach from the vertex, from below and from above
+/// ([`crate::link::Dir::of_departure`]), whether the edge is a line, and
+/// its curvature vector there (nothing on a line).
 fn departure<T: Decide>(
     body: &Body<T>,
     v: VertexKey,
     he: HalfEdgeKey,
-) -> Result<(Vec3<T>, bool, Vec3<T>), TouchUnread> {
+) -> Result<(crate::link::Dir<T>, bool, Vec3<T>), TouchUnread> {
     let departure = crate::star::Departure::of(body, v, he)
         .map_err(|_| TouchUnread::Curved(CurvedUnread::Unreadable))?;
-    let dir = departure.dir().get() * departure.support().lever().length();
+    let dir = crate::link::Dir::of_departure(&departure);
     Ok(match departure.behind() {
         crate::star::Behind::CurvedEdge { bend, .. } => (dir, false, bend.curvature),
         crate::star::Behind::LineEdge { .. } => (dir, true, Vec3::zero()),
@@ -24137,7 +24139,6 @@ mod lone_vertex_rows {
         let pieces = super::tangent_sectors(&body, &geo, top, p, &[Held::Edge(edge)], band)
             .expect("the edge's half-plane");
         let reach = 1.25f64.sqrt();
-        let rim = reach * 1.01 / core::f64::consts::FRAC_PI_8.cos();
         let mut read = 0;
         for piece in pieces {
             let crate::link::TangentPiece::Sector(sector) = piece else {
@@ -24146,10 +24147,12 @@ mod lone_vertex_rows {
             let _ = sector.map_sector(|s| {
                 for &(x, y) in &s.wedges {
                     for q in [x, y] {
-                        let d = (q - p).norm();
+                        let arm = q.arm();
+                        let (below, above) = (arm.below().length(), arm.above().length());
                         assert!(
-                            (d - rim).abs() <= 1e-9 * rim,
-                            "a fan point {d} off the edge's middle, not the rim's {rim}"
+                            below <= reach * (1.0 + 1e-12) && reach <= above * (1.0 + 1e-12),
+                            "a fan direction's arm [{below}, {above}] holds the face's far \
+                             distance from the edge's middle, {reach}"
                         );
                         read += 1;
                     }
@@ -24494,5 +24497,49 @@ mod edge_halves_rows {
         };
         assert_eq!(read(to_t0), Ok(geom_core::Sign::Zero), "the quarter");
         assert!(read(to_t1).is_err(), "three quarters: 1.8e-9, in band");
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod departure_feed_rows {
+    use super::departure;
+
+    /// **The link's cone holds a curved bound at its edge's reach from
+    /// the vertex, not at its extent from below.** The rim of
+    /// [`crate::test_support_fixtures::oblique_rim_wall_from`] at
+    /// `cos φ = 0.1` is an ellipse of semi-axes 10 and 1, read from the
+    /// end of its minor axis: its far distance from the vertex is `√101`,
+    /// its diameter (the extent from below the link was fed before the
+    /// departure record) 20. Each departure's arm holds `√101` between its
+    /// bounds and stands short of 20 at both: a turn levered at it reads
+    /// half what it read at the diameter. Red under the mutant that feeds
+    /// the record's old one-bound lever (`departure.support().lever()`) in
+    /// place of `Dir::of_departure`'s reach.
+    #[test]
+    fn a_curved_bound_enters_the_cone_at_its_reach_from_the_vertex() {
+        let phi = 0.1_f64.acos();
+        let (body, _, vertex) = crate::test_support_fixtures::oblique_rim_wall_from::<f64>(
+            phi,
+            core::f64::consts::FRAC_PI_2,
+        );
+        let far = 101_f64.sqrt();
+        let mut read = 0;
+        for he in body.vertex_orbit_linked(vertex) {
+            let (d, line, _) = departure(&body, vertex, he).unwrap();
+            assert!(!line, "the rim is an ellipse");
+            let arm = d.arm();
+            let (below, above) = (arm.below().length(), arm.above().length());
+            assert!(
+                below <= far * (1.0 + 1e-12) && far <= above * (1.0 + 1e-12),
+                "the arm [{below}, {above}] holds the far distance √101"
+            );
+            assert!(
+                above < 19.0,
+                "the arm stands short of the diameter: {above}"
+            );
+            read += 1;
+        }
+        assert_eq!(read, 2, "the closed rim leaves its vertex both ways");
     }
 }
