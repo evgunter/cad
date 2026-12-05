@@ -350,3 +350,9 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Brief briefs/near-pole-circle.md @ d0bd5939a05. Implementer session_01BJC3B4T9DZqioYSiCAE9GA (Opus). Stage 1 = measure + interim, then it STOPS for my ruling (possible design fork: graded schedule changes the chord pass's uniform contract; face-local chart changes what reads the stored image).
 - Review when due: dual sequential per SECOND-REVIEWER-PROTOCOL: first review Fable 5.2 on a frozen head; ONE /dev/urandom byte at the first review's dispatch, committed at once to a branch under analysis/second-reviewer/; second review only if the first raises a MAJOR, after the fix pass, whole unit. Row docs/second-reviewer-log/rows/PR-<n>.md rides the unit PR last.
 - I owe this lane: tell it when 8033's integrated head and 7615's integrated head are pushed.
+
+## 07:48Z 2026-12-05 check-in
+- 07:27Z 8033 lane receipt of the depth-20 additions ruling: budget exhaust = what the cap does (no refusal of its own); adds a row for a part that exhausts it and still gets a bound.
+- Heads unchanged (8033 24cb41990c5; 7615 0c8419b36df; lemon 5b65b270bed; pole 6641e5a451e; 8244 ef56ce70a01, 0 comments). incoming 0. Disk 6.0G.
+- 7615 lane alive at 07:43Z: on its pre-push list (mesh at default ε leg, log p9). Near-pole lane running on claude-opus-5-5: probe written, release build.
+- Re-armed +25.
