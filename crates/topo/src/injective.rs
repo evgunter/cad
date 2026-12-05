@@ -11537,6 +11537,15 @@ fn graph_read(
     // that reading: the parameters past the vertex's are the chart's
     // rounding of the vertex's point. Not a conic's: there the arc past
     // the vertex is the next edge's, read on.
+    if std::env::var_os("TMP_ULP").is_some()
+        && let (Some(th), Some((vc, _))) = (through, vertex)
+        && !th.conic
+    {
+        eprintln!(
+            "TMPULP alone cols=({a0:e},{a1:e}) own={:?} vc=({:e},{:e}) rising={rising} end={:?} t=({ta},{tb}) tv={} column={column:?}",
+            column.of(own), vc.lo(), vc.hi(), th.end, th.t
+        );
+    }
     let stops = through.zip(at_vertex).is_some_and(|(th, (lo, hi))| {
         !th.conic
             && if rising == (th.end == End::Finish) {
