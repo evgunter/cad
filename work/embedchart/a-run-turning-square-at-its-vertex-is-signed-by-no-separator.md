@@ -53,3 +53,43 @@ Couples: EMBEDCORNER's `graph_of` work (PR 8036's `graph_run` change),
 and `curved-presentation-reads-plane-and-cylinder-images-only` (shape
 S), without which the plane is not presented and no pair reaches
 `graph_of`.
+
+## 2026-12-05: the fat corner bar's wedges end here too
+
+`embedchart/torus-wedge` reads a torus corner of two wall images that
+leave the vertex on one side of its `v` column (a wedge) over `u`, as
+one run (`Reading::Wedge`, `curve_onward` on two wall images). On the
+fat corner bar (`germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body`,
+census door on `embedchart/torus-wedge-measure`, dev opt-level 1), 160 of
+the 184 asks that refused at the wedge now hold. The other 24 present
+the wedge run against a presented plane and refuse at the depth floor
+with every piece pair unparted: `graph_of` returns `None` at
+`graph_run` (stamped `graph_of:graph_run`). The other wall image, along
+which the run goes on past `V`, does not advance along the shared
+spiric's tangent there: two spirics of two square planes meet about
+square on the torus, the shape above with a wall image in the
+parallel's place.
+
+
+## 2026-12-05: design pair dispatched (EMBEDCHART)
+
+Two Opus designers (`briefs/design-square-run.md` on `embedchart/briefs`)
+are weighing a separator for a run that turns square at V. The options:
+(G), a graph over a direction both edges advance along (the bisector);
+(J), two graphs joined at V; or another reading.
+
+## Design (2026-12-05, square-run design pair, converged)
+
+Measured on embedchart/design-square-run-A (switch TMP_UX), fat corner bar, 265 asks. Main is 185 embedded / 80.
+- U (the curve zero clamp, row `a-curve-zero-on-its-own-edge-runs-an-ulp-past-the-vertex-so-the-graph-refuses-it`) alone moves nothing: 185 / 80.
+- U plus `t` square to both faces' leaving directions: 191 / 74.
+- U plus a candidate list of `t`s: the identical 6 asks, so the list adds no ask. Drop it.
+- Tie bar `a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name`: 7/3 becomes 10/0 (both designers measured this).
+
+U's rule is that a side zero, or a curve zero with `past.is_none()`, is read within its edge's span at any width, and a `past`-read zero is never trimmed. The overrun is 1.3e-14 to 3.9e-14, so a tolerance will not do.
+
+The fix for this row, landed after U:
+1. `graph_of`, at a run, takes `t` square to both faces' leaving directions, oriented along the shared edge. Neither face's rate then depends on the slope. It falls back to the shared edge's tangent where that direction gives nothing, so existing certificates keep their direction.
+2. A doc correction: `t` is a choice, not a premise, since every premise is re-checked for any `t`.
+
+Both designers drop slope by abscissa: under square-to-both it only narrows |∇ψ|. The 12 asks left at `graph_run` (the sharp notch) go to `a-sharp-notch-at-a-runs-vertex-needs-a-two-piece-presentation`.

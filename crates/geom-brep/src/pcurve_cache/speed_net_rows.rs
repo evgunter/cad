@@ -538,10 +538,10 @@ fn an_arc_two_thousandths_from_a_pole_reads_alike_at_every_turn() {
 /// once its part has spent its restrictions.
 ///
 /// *Breaks if* a part is halved without a budget (a mutant run against
-/// it: the row then spends a million restrictions, which is held here
-/// by the clock: 2 s, a factor of 400 above the measured 5 ms within the
-/// budget and a factor of 9 under the 18.7 s without it; the
-/// restriction count has no reader a test can ask).
+/// it: the row then spends a million restrictions). This row's clock is
+/// the budget's one holder, since the restriction count has no reader a
+/// test can ask: 2 s, a factor of 400 above the 5 ms measured within the
+/// budget and a factor of 9 under the 18.7 s measured without it.
 #[test]
 fn a_net_along_a_torus_core_circle_refuses_within_its_budget() {
     let core = (
@@ -564,13 +564,16 @@ fn a_net_along_a_torus_core_circle_refuses_within_its_budget() {
 /// **A part that spends its budget still reads a bound where it stands
 /// off the singular set.** The same quarter a thousandth above the core
 /// circle's plane, on the same chart: it is wide against that thousandth
-/// until its parts are as short, about three thousand of them, so it
-/// spends its restrictions (519, counted) and the rest is read as it
-/// stands. The bound answers, dominates the sampled image on both
+/// until its parts are as short, about three thousand of them, more than
+/// its budget of restrictions, so the rest of it is read as it stands
+/// (that it spends the budget was measured once with a counter no test
+/// keeps; no row reads a count). The bound answers, dominates the sampled image on both
 /// channels, and its azimuth reads within [`QUARTER_SLACK`] of the
 /// sampled speed.
 ///
-/// *Breaks if* spending the budget is a refusal of its own.
+/// *Breaks if* spending the budget is a refusal of its own. That the
+/// open parts are read and not dropped is
+/// [`a_net_that_spends_its_budget_is_bounded_where_its_open_parts_are`]'s.
 #[test]
 fn a_net_beside_a_torus_core_circle_spends_its_budget_and_is_bounded() {
     let beside = (
@@ -591,4 +594,86 @@ fn a_net_beside_a_torus_core_circle_spends_its_budget_and_is_bounded() {
         bound.0,
         moved.0
     );
+}
+
+/// How far above its sampled azimuth speed a thin ring's equator arc may
+/// read. Measured 1.00.
+const THIN_RING_SLACK: f64 = 1.1;
+
+/// **A thin ring's equator arc reads on the image's own pieces.** A
+/// one-span rational quarter of the inner equator of a ring torus of
+/// major radius 2 and minor 0.01 and 0.001, through the kernel's own door
+/// ([`chart_pcurve`]): it lies in the core circle's plane, the tube's
+/// width from the core, and the mint cuts its image into 154 and 1,419
+/// pieces. Read part by part on those pieces the bound answers, dominates
+/// the sampled image on both channels, and its azimuth reads within
+/// [`THIN_RING_SLACK`] of the sampled speed. Read as one piece the same
+/// net spends its part's budget still wide against the core and refuses.
+///
+/// *Breaks if* the image's piece breaks are not cut at (a mutant run
+/// against it: both refuse `ThroughSingularSet`).
+#[test]
+fn a_thin_rings_equator_arc_reads_on_the_images_own_pieces() {
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    let frame = geom::Frame::new(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+    );
+    for minor in [1e-2, 1e-3] {
+        let ring = geom::RingTorus::fixture(2.0, minor, geom_core::Tol::witness());
+        let torus = geom::Surface::Torus { frame, ring };
+        let inner = 2.0 - minor;
+        let equator = (
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(inner, 0.0, 0.0),
+            Vec3::new(0.0, inner, 0.0),
+        );
+        let arc = conic_arc(equator, 0.3, FRAC_PI_2, 1);
+        let image = chart_pcurve(&geom::Curve3::Nurbs(Arc::new(arc)), &torus, band)
+            .unwrap_or_else(|e| panic!("minor {minor}: an image, got {e:?}"));
+        assert!(matches!(image, Pcurve::Projected(_)), "{image:?}");
+        let bound = image
+            .speed_bound(0.0, 1.0)
+            .unwrap_or_else(|e| panic!("minor {minor}: a bound, got {e:?}"));
+        let moved = sampled(&image, (0.0, 1.0), 4_000, (true, true));
+        dominates(&format!("minor {minor}"), moved, bound);
+        assert!(
+            bound.0 <= THIN_RING_SLACK * moved.0,
+            "minor {minor}: the azimuth bound {} against the sampled {}",
+            bound.0,
+            moved.0
+        );
+    }
+}
+
+/// **A net that spends its budget is bounded where its open parts
+/// are.** A quarter of the ellipse of radii 2.01 and 1.9999 about the
+/// axis, `10⁻⁷` above the core circle's plane of a torus of major radius
+/// 2 (a hand-built image): it runs beside the core circle, so it spends
+/// its part's restrictions long before its end, and it crosses the
+/// core's radius just short of its end, where the tube angle turns at
+/// 29,391 (sampled). The parts still open when the budget ends hold that
+/// crossing and are read as they stand. The bound answers and is at or
+/// above the image's speed sampled at 400,000 points of the span, on
+/// both channels.
+///
+/// *Breaks if* the parts still open when the budget is spent are dropped
+/// (a mutant run against it: the tube bound then reads 1,841, a
+/// sixteenth of the image's speed).
+#[test]
+fn a_net_that_spends_its_budget_is_bounded_where_its_open_parts_are() {
+    let beside = (
+        Vec3::new(0.0, 0.0, 1e-7),
+        Vec3::new(2.01, 0.0, 0.0),
+        Vec3::new(0.0, 1.9999, 0.0),
+    );
+    let net = Arc::new(conic_arc(beside, 0.0, FRAC_PI_2, 1));
+    let image = image(ProjectedChart::Torus { major: 2.0 }, &net);
+    let bound = image
+        .speed_bound(0.0, 1.0)
+        .unwrap_or_else(|e| panic!("a bound, got {e:?}"));
+    let moved = sampled(&image, (0.0, 1.0), 400_000, (true, true));
+    assert!(moved.1 > 1e4, "the fast stretch was sampled: {moved:?}");
+    dominates("across the core's radius", moved, bound);
 }

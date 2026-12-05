@@ -352,6 +352,7 @@ pub(super) fn projected_speeds(
     params: (f64, f64),
     spans: Option<&NetSpans>,
 ) -> Result<(f64, f64), NoSpeedBound> {
+    let read = levers_read(image);
     let stretches = match image.carrier() {
         FramedCarrier::Conic {
             centre: c, a, b, ..
@@ -364,27 +365,33 @@ pub(super) fn projected_speeds(
             levers: line_levers(*point, *dir, params),
         }],
         FramedCarrier::Net(net) => match spans {
-            Some(spans) => net_stretches(image, spans, params)?,
-            None => net_stretches(image, &NetSpans::of(net)?, params)?,
+            Some(spans) => net_stretches(image, spans, params, read)?,
+            None => net_stretches(image, &NetSpans::of(net)?, params, read)?,
         },
     };
     let speed = stretches.iter().fold(0.0_f64, |s, x| s.max(x.speed));
+    let channel = |lever: Option<Lever>| lever.map_or(Ok(speed), |arm| over(&stretches, arm));
+    let u = if image.pole().is_some() && matches!(image.chart(), ProjectedChart::Sphere) {
+        pole_azimuth_speed(image)?
+    } else {
+        channel(read[0])?
+    };
+    Ok((u, channel(read[1])?))
+}
+
+/// Which lever each channel of the image's chart divides by, `None`
+/// where a channel reads none: a plane's two, a ruled chart's `v` (the
+/// carrier's own speed), and the azimuth of a sphere image through a pole
+/// (its own closed form, [`pole_azimuth_speed`]). The one keying of the
+/// chart: [`projected_speeds`] reads the bound by it, and a net's parts
+/// are halved against these levers and no other ([`Levers::wide_against`]).
+fn levers_read(image: &ProjectedImage<f64>) -> [Option<Lever>; 2] {
     match *image.chart() {
-        ProjectedChart::Plane => Ok((speed, speed)),
-        ProjectedChart::Cylinder | ProjectedChart::Cone { .. } => {
-            Ok((over(&stretches, Lever::Axis)?, speed))
-        }
-        ProjectedChart::Sphere if image.pole().is_some() => {
-            Ok((pole_azimuth_speed(image)?, over(&stretches, Lever::Origin)?))
-        }
-        ProjectedChart::Sphere => Ok((
-            over(&stretches, Lever::Axis)?,
-            over(&stretches, Lever::Origin)?,
-        )),
-        ProjectedChart::Torus { major } => Ok((
-            over(&stretches, Lever::Axis)?,
-            over(&stretches, Lever::Core { major })?,
-        )),
+        ProjectedChart::Plane => [None, None],
+        ProjectedChart::Cylinder | ProjectedChart::Cone { .. } => [Some(Lever::Axis), None],
+        ProjectedChart::Sphere if image.pole().is_some() => [None, Some(Lever::Origin)],
+        ProjectedChart::Sphere => [Some(Lever::Axis), Some(Lever::Origin)],
+        ProjectedChart::Torus { major } => [Some(Lever::Axis), Some(Lever::Core { major })],
     }
 }
 
@@ -427,38 +434,39 @@ fn over(stretches: &[Stretch], lever: Lever) -> Result<f64, NoSpeedBound> {
 /// at the image's own piece breaks, each part with its knot span's own
 /// `sup|C′|` ([`geom::NurbsCurve3::span_speed_upper_bounds`], rational nets
 /// included) and the levers of the net RESTRICTED to that part
-/// ([`part_stretches`]). A net that winds round the chart's axis reads on
-/// each part the lever that part has, and the levers tighten with the
-/// asked span.
+/// ([`part_stretches`]).
+///
+/// The piece breaks are not needed for soundness. They are cut at
+/// because a part is halved within a budget ([`PART_RESTRICTIONS`]) and
+/// the mint's pieces are not: an arc of a thin ring's equator, minted in
+/// hundreds of pieces short against the tube's width, reads on them and
+/// refuses as one piece
+/// (`speed_net_rows::a_thin_rings_equator_arc_reads_on_the_images_own_pieces`).
 ///
 /// **Which spans a span meets**: every knot span whose closure meets
 /// it, so a span that ends on a knot, or sits on one with no width, reads
-/// both sides of it. At a kink the two sides' speeds differ and the
-/// image's derivative at the knot is one side's, so the larger is read. A
-/// knot span touched at one point gives a part of no width: its speed over
-/// the lever of that one point. The overlap is read at `f64` on the held
-/// knots' ends, because each overlap's ends are then cut into parts;
-/// [`geom::NurbsCurve3::accel_upper_bound_over`] asks the like question of
-/// its own table by comparing brackets at the net's scalar, because it
-/// keeps only a largest bound and cuts nothing.
+/// both sides of it: at a kink the image's derivative at the knot is one
+/// side's, so the larger is read. A knot span touched at one point gives
+/// a part of no width. The overlap is read at `f64` on the held knots'
+/// ends because its ends are then cut into parts
+/// ([`geom::NurbsCurve3::accel_upper_bound_over`] compares brackets at the
+/// net's scalar: it keeps a largest bound and cuts nothing).
 ///
 /// A part that still reaches the singular set refuses
-/// ([`NoSpeedBound::ThroughSingularSet`], in [`over`]): the image passes
-/// through or within rounding of the axis there. A minted image's pieces
-/// each hold their radial hull in an open half-plane, so its parts stand
-/// off the axis; that a part's levers inherit that at every scalar is not
-/// proved here, and the refusal stands for where they do not
-/// (`speed_net_rows::a_net_through_the_axis_refuses` holds the true
-/// case).
+/// ([`NoSpeedBound::ThroughSingularSet`], in [`over`]). That a minted
+/// image's parts never do where the curve stands off the set is not
+/// proved; `speed_net_rows::a_net_through_the_axis_refuses` holds the
+/// true case.
 ///
-/// Cost (measured, release): every ask rebuilds the whole net's
-/// interval speed pieces whatever span is asked, linear in the controls:
-/// about 10 ms at 184 controls, 50 ms at 1,100 and 170 ms at 2,937; the
-/// restriction adds about a quarter. A mesh asks once per half-edge.
+/// The net's interval speed pieces are read once per [`NetSpans`]: a
+/// [`SpeedReader`](super::SpeedReader) holds one for all the spans it is
+/// asked, and every other ask builds its own
+/// (`work/tesslane/a-nets-speed-table-is-rebuilt-on-every-ask.md`).
 fn net_stretches(
     image: &ProjectedImage<f64>,
     net: &NetSpans,
     (t0, t1): (f64, f64),
+    read: [Option<Lever>; 2],
 ) -> Result<Vec<Stretch>, NoSpeedBound> {
     let (d0, d1) = net.domain;
     if !(t0 >= d0 && t1 <= d1) {
@@ -466,10 +474,6 @@ fn net_stretches(
     }
     let NetSpans { inet, spans, .. } = net;
     let breaks = image.breaks().knots();
-    let core = match *image.chart() {
-        ProjectedChart::Torus { major } => Some(major),
-        _ => None,
-    };
     let mut stretches = Vec::new();
     for &((a, b), sup) in spans {
         let (lo, hi) = (a.lo().max(t0), b.hi().min(t1));
@@ -490,7 +494,7 @@ fn net_stretches(
         cuts.push(hi);
         for part in cuts.windows(2) {
             let part = ParamRange::new(part[0], part[1]).ok_or(NoSpeedBound::NotASpan)?;
-            stretches.extend(part_stretches(inet, part, sup.hi(), core)?);
+            stretches.extend(part_stretches(inet, part, sup.hi(), read)?);
         }
     }
     assert!(
@@ -533,58 +537,44 @@ impl NetSpans {
 /// is then within twice the curve's least distance from the axis.
 const HALVE_PAST: f64 = 2.0;
 
-/// How many times a part is halved at most, against the axis and, on a
-/// torus, against the core circle alike. A part at this depth is `2⁻²⁰`
-/// of its knot span and is read as it stands. An arc that passes an axis
-/// at a distance `d` so small that such a part is still wide against it
-/// moves at about `1/d` in azimuth, and the mesh refuses its edge by
-/// count before this depth is what limits the bound (`mesh`'s
-/// `trimmed::MAX_SPHERE_EDGE_CHORDS` on a sphere, `SphereTrimShape {
-/// ChordBudget }`; `ceil_count`'s `MAX_COUNT` on the other arms). The
-/// depth costs a part that reaches the axis at a point a few
-/// restrictions a level, and a part that stays wide however it is halved
-/// a doubling a level, which [`PART_RESTRICTIONS`] ends.
+/// How many times a part is halved at most, against whichever lever. A
+/// part at this depth is `2⁻²⁰` of its knot span and is read as it
+/// stands. A part that reaches the axis at a point costs a few
+/// restrictions a level; one that stays wide however it is halved doubles
+/// a level, which [`PART_RESTRICTIONS`] ends.
 const HALVING_DEPTH: u32 = 20;
 
 /// How many restrictions one part may cost before the rest of it is read
-/// as it stands, which is what reaching [`HALVING_DEPTH`] does too: a
-/// part that reaches the singular set then refuses in [`over`], and any
-/// other reads a sound, looser bound. It guards a part that stays wide
-/// however it is halved (a stretch lying along a torus's core circle, or
-/// beside it nearer than the part is long): there both halves halve again
-/// at every level and the count doubles per level, `2²⁰` at the depth. A
-/// part that reaches the axis at a point is not that case: only the
-/// halves that reach or touch the axis halve again, so its count grows
-/// with the depth, and a segment through the axis asked whole, the worst
-/// such part counted, takes 79.
+/// as it stands, as at [`HALVING_DEPTH`]. What is left reads whatever
+/// lever it has: a sound, looser bound where every remaining part's box
+/// stands off the singular set, and a refusal in [`over`] where one does
+/// not, which a curve standing off the set can meet too (a stretch in a
+/// torus's core circle's plane, nearer the core than its parts are short
+/// when the budget ends: its meridian box holds the core point). The
+/// budget guards a part that stays wide however it is halved, whose
+/// count doubles per level.
 const PART_RESTRICTIONS: usize = 512;
 
 /// The stretches of one part of a net (inside one knot span, inside one
 /// piece of the image), each with `speed`: the part's levers
-/// ([`hull_levers`]) where its upper bound on `ρ` is within
-/// [`HALVE_PAST`] of its lever, and else its two halves', to
+/// ([`hull_levers`]) where it is not wide against a lever its chart
+/// reads, and else its two halves', to
 /// [`HALVING_DEPTH`] and within [`PART_RESTRICTIONS`]; a part at either
-/// is read as it stands. On a
-/// torus chart (`core` its major radius) a part is halved on the same
-/// terms against the core circle too ([`Levers::tube_far`]).
+/// is read as it stands. Which levers a part is judged wide against are
+/// the ones the chart's channels read (`arms`, [`levers_read`];
+/// [`Levers::wide_against`]): the axis, a torus's core circle too, and on
+/// a plane chart none, so nothing is halved there.
 ///
 /// How loose a part's lever reads then does not follow how the chart
-/// frame is turned about its axis: the hull lever is read along the
-/// part's own direction, and a part too wide for one direction is
-/// halved until it is not. Neither does it alone. Measured on a one-span
-/// rational quarter of a parallel turned by `τ` about the axis, the box
-/// lever alone reads `sin τ` (a bound `1/τ` times the image's speed);
-/// halving alone reads 1.27 to 1.56 times it and the hull lever alone
-/// 1.41, or up to 151 times apart between two turns of one arc; both
-/// read 1.082 at every turn. This is measured, not proved.
-///
-/// A part that truly reaches the axis halves to the depth and then
-/// refuses in [`over`].
+/// frame is turned about its axis; neither the hull lever nor the halving
+/// does that alone. This is measured, not proved: the static rows of
+/// `speed_net_rows` hold the measured numbers, and the residue is
+/// `work/tesslane/the-projected-speed-bounds-spread-over-chart-turns-is-measured-not-proved.md`.
 fn part_stretches(
     inet: &geom::NurbsCurve3<Interval>,
     part: ParamRange,
     speed: f64,
-    core: Option<f64>,
+    arms: [Option<Lever>; 2],
 ) -> Result<Vec<Stretch>, NoSpeedBound> {
     let mut stretches = Vec::new();
     let mut open = vec![(part, 0_u32)];
@@ -594,8 +584,7 @@ fn part_stretches(
         let levers = hull_levers(&piece_controls(inet, part))?;
         let (a, b) = (part.start(), part.end());
         let mid = geom::bracket_mid((a, b));
-        let wide = levers.rho_hi > HALVE_PAST * levers.rho
-            || core.is_some_and(|major| levers.tube_far(major) > HALVE_PAST * levers.tube(major));
+        let wide = arms.iter().flatten().any(|&arm| levers.wide_against(arm));
         let may_halve = depth < HALVING_DEPTH && read < PART_RESTRICTIONS;
         if wide && may_halve && a < mid && mid < b {
             for (lo, hi) in [(mid, b), (a, mid)] {
@@ -739,22 +728,33 @@ fn line_speed(dir: Vec3<f64>) -> Result<f64, NoSpeedBound> {
     finite(dot(dir, dir).sqrt().hi())
 }
 
-/// Lower bounds over a span on a framed carrier's distance from the
-/// chart axis (`rho`) and from the chart origin (`norm`), with an
-/// enclosure of its height `z` and an upper bound on `ρ`, each holding in
-/// floats. A bound that fails (a NaN) reads as `0`, never as a lever.
+/// Bounds over a span on where a framed carrier stands in the chart
+/// frame, each holding in floats. A bound that fails (a NaN) reads as
+/// `0`, never as a lever. A conic's and a line's are closed forms; a
+/// net's part's are read off its restricted controls ([`hull_levers`]),
+/// and which reading each field is there is said on it.
 #[derive(Clone, Copy, Debug)]
 struct Levers {
+    /// A lower bound on the distance from the chart axis. Of a net's
+    /// part: the larger of the box's and the hull's.
     rho: f64,
+    /// An upper bound on the distance from the chart axis. Of a net's
+    /// part: the box's far corner.
     rho_hi: f64,
+    /// A lower bound on the distance from the chart origin. Of a net's
+    /// part: the larger of the box's (on `rho` above) and the hull's in
+    /// space.
     norm: f64,
+    /// An enclosure of the height along the axis. Of a net's part: the
+    /// box's.
     z: (f64, f64),
 }
 
 impl Levers {
     /// A lower bound on the distance from a torus's core circle
     /// (radius `major` in the plane `z = 0`): the distance from `(R, 0)`
-    /// to the box `[ρ_lo, ρ_hi] × [z_lo, z_hi]` of the meridian half-plane.
+    /// to the box `[rho, rho_hi] × z` of the meridian half-plane, so of a
+    /// net's part a box whose near `ρ` side is the hull's.
     /// Rounded down, in interval arithmetic.
     fn tube(self, major: f64) -> f64 {
         let i = Interval::point;
@@ -765,6 +765,21 @@ impl Levers {
             gap(self.z.0, self.z.1, 0.0),
         )
         .lo()
+    }
+
+    /// Whether a part with these levers is wide against `lever`, so that
+    /// halving it can tighten the bound that lever divides: its upper
+    /// bound on `ρ` more than [`HALVE_PAST`] times its distance from the
+    /// axis; its meridian box's far corner more than that above its
+    /// distance from the core circle. Never against the origin: that
+    /// lever is read off the hull in space, which no row found to follow
+    /// the frame, and nothing is halved for it.
+    fn wide_against(self, lever: Lever) -> bool {
+        match lever {
+            Lever::Axis => self.rho_hi > HALVE_PAST * self.rho,
+            Lever::Core { major } => self.tube_far(major) > HALVE_PAST * self.tube(major),
+            Lever::Origin => false,
+        }
     }
 
     /// An upper bound on the distance from the core point `(R, 0)` to

@@ -810,11 +810,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        284,
-        95,
+        292,
+        99,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
-         (`present_plane`, `face_extent`, `along`, `forward`), the pose's (`on_sphere`, \
+         (`present_plane`, `face_extent`, `along`, `forward`), the walk's corner cut \
+         (`corner_cut`, a corner whose line does not certify is no corner), the pose's (`on_sphere`, \
          `posed_cell`, `posed_extent`), the corners' cells (`present_plane_corner`, \
          `quadrant`), a chart row's box (`bounds`, read as no box where an end does not \
          certify), a one value (`one_value`), a lean (`curves_lean`, none where it does not \
@@ -833,7 +834,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          (2) PARAMETER READS: an edge's lifted span (`clearance`'s `boundary_of` admits a face \
          only where every lifted value certifies), pieces cut from it, or a parameter formed \
          by sums and an exact `±1` product (`Wall::at_v`): `wall_paths`, `present_wall`, \
-         `monotone_run`, `ChartCurve::reduced`. \
+         `monotone_run`, `ChartCurve::reduced`, `wedge_advances`. \
          (3) A CHART ROW'S IMAGE OR RATE: `ChartCurve::at` and `rate` read a box `bounds` \
          refused as the whole line, which no strict read passes (`present_walls`' far ends, \
          `runs`, `Ends::before`); its one reader that would admit on it, a lean, asks. \

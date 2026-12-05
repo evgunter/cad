@@ -1,12 +1,13 @@
 ---
 id: four-section-trim-rows-are-not-run-at-eps-1e-12
 kind: issue
-title: four section-trim rows are not run at ε 1e-12: their checks cost 7 to 19 minutes each
+title: the section-trim rows do not take the enclosed-volume check at ε 1e-12: reading the body's volume is most of each row there
 status: open
 opened: 2026-12-05
 priority: P3
 cost: M
 ---
+
 
 Filed by the unit `a-sphere-or-torus-face-a-spline-section-bounds-meshes`
 (PR 8033), on the orchestrator's ruling. A deviation that owes a schedule:
@@ -15,36 +16,47 @@ this row is it.
 ## What
 
 `crates/mesh/tests/spline_section_trims.rs` holds seven rows, each a
-quadric pair's six ops built once and read at four δ. At ε 1e-9 and 1e-6
-all seven run. At ε 1e-12 three run (the turned ball, the ball centred
-outside the wall, the cone against a ball) and four stand down at their
-top, saying so (`not_at_the_tightest_eps`):
+quadric pair's six ops built once and read at four δ: the mesh closed,
+every triangle wound, every triangle within δ of its surface by sampled
+distance, and the body's volume enclosed. At ε 1e-9 and 1e-6 every row
+takes all four. At ε 1e-12 every row runs and takes the first three; the
+enclosed-volume check alone is not taken there (`the_volume_is_read`, one
+`kernel_limit::at_row` and `vacuity::stood_down` for the file). No row
+stands down whole.
 
-| row | wall at 1e-12 | build | `tessellate` | its own checks | peak |
-|---|---|---|---|---|---|
-| `a_ball_centred_inside_a_cylinder_wall_meshes` | 849 s | 189 | 10 | 640 | 5.3 GB |
-| `a_thin_rod_round_a_balls_pole_meshes` | 607 s | 157 | 10 | 429 | 3.6 GB |
-| `a_thin_rod_by_a_balls_pole_meshes` | 1,482 s | 440 | 14 | 1,012 | 3.4 GB |
-| `a_cone_against_a_tilted_rod_meshes` | 1,543 s | 400 | 8 | 1,128 | 4.1 GB |
+## Measured at ε 1e-12 (2026-12-05, PR 8033's code, local release, 16 GB)
 
-Each passed at ε 1e-12 on 2026-12-05 (PR 8033's final code, local release
-run, 16 GB). The three kept: 171 s (0.5 GB), 461 s (6.5 GB), 548 s
-(6.3 GB).
+| row | with the volume check | without it | peak |
+|---|---|---|---|
+| the turned ball | 171 s | 69 s | 0.5 GB |
+| the ball centred outside the wall | 461 s | 125 s | 6.4 GB |
+| the cone against a ball | 548 s | 169 s | 6.2 GB |
+| a thin rod round the pole | 607 s | 185 s | 3.6 GB |
+| the ball centred inside the wall | 849 s | 213 s | 5.2 GB |
+| the cone against a tilted rod | 1,543 s | 360 s | 4.1 GB |
+| a thin rod by the pole | 1,482 s | 458 s | 3.4 GB |
+| all seven | 5,661 s | 1,579 s | |
 
-Why: seven rows are 94 minutes one at a time at 1e-12 on every push that
-edits the file and in the nightly, whose 1e-12 shards were already at or
-past their cap. The checks are three quarters of each row: every
-triangle's winding, the enclosed volume against the body's, and the
-sampled distance of every triangle from its surface, at four δ on six
-ops.
+With the check, a row split as build 55 to 440 s, `tessellate` 8 to 19 s,
+the row's own checks 98 to 1,128 s (two at a time). Without it the times
+were taken one at a time beside another build, so they are if anything
+long. The memory is the booleans' and does not move.
 
-The one-line edit that runs them again: delete the
-`not_at_the_tightest_eps` line at the top of each of the four rows.
+Why: the seven rows with the check are 94 minutes of the nightly's ε 1e-12
+legs, which were already at or past their cap; a leg cancelled at its cap
+reports nothing for the rows it had not reached. The per-PR gate does not
+run these rows at 1e-12 at all (slow-set rows run there at the default ε
+only).
 
-## Two ways out
+## What would let the volume check back in
 
-- A cheaper check at tight ε (the sampled distance and the volume are the
-  cost; the mesh itself is under 20 s a row).
-- The booleans' own cost at ε 1e-12, a quarter of each row and all of its
-  memory: `work/sectarms/a-ball-across-a-cylinder-wall-scaled-a-hundredfold-passes-5-gb-in-the-boolean.md`.
+Nobody has profiled it. What is known: the check reads the body's volume
+through `topo::test_support::pinned_volume` inside
+`reach_probes::geometry_reading`, once for each δ of each op, so 24 times
+a row for 6 bodies; reading it once per body is the first thing to try.
+Whether the rest is the reading's own cost at ε 1e-12 or the ε is not
+known. The booleans' cost there is
+`work/sectarms/a-ball-across-a-cylinder-wall-scaled-a-hundredfold-passes-5-gb-in-the-boolean.md`.
 
+The one-line edit that takes the check again: `the_volume_is_read`
+returns `true`.

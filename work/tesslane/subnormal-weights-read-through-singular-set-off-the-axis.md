@@ -1,7 +1,7 @@
 ---
 id: subnormal-weights-read-through-singular-set-off-the-axis
 kind: issue
-title: a net with subnormal weights refuses ThroughSingularSet for a curve standing off the axis
+title: a net whose weights are the least subnormals (5e-324, 1e-323) refuses ThroughSingularSet for a curve standing off the axis
 status: open
 opened: 2026-12-05
 priority: P4
@@ -23,8 +23,11 @@ from the axis. Its homogeneous controls underflow, so the restricted
 controls at `Interval` round to a box that reaches the axis.
 
 The refusal is sound and its cause is false: the mesh would name it
-`SphereTrimShape { ThroughPole }` on a sphere. Weights `1e-320, 3e-320,
-2e-320` on the same controls answer.
+`SphereTrimShape { ThroughPole }` on a sphere. Only the least subnormals
+do it: weights `1e-320, 3e-320, 2e-320` on the same controls answer, and
+both reviews of PR 8033 found no other (none in 5,400 drawn nets with
+weights over ±1 to ±20 decades; from about ±8 decades a net refuses
+`NetUnbounded`, which is true of it).
 
 Read on PR 8033's tree at a halving depth of 6 and not re-read at 20. No
 door of the kernel mints such weights.

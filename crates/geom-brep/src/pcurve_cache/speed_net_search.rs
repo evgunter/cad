@@ -237,17 +237,16 @@ fn a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span() 
 }
 
 /// How far apart the azimuth bounds of one arc may read between two
-/// turns of the chart frame about its axis: the factor a part's upper
-/// bound on `ρ` may stand above its lever before it is halved
-/// (`speed`'s `HALVE_PAST`). A part short of the halving depth has its
-/// lever within that factor of its true distance from the axis, and the
-/// speed charged to it is its knot span's however the span is cut. A part
-/// at the depth is outside that argument, so this is not a proved bound:
-/// the ratio to the true speed moves with the cuts, and the survey is
-/// the evidence. The allowance is where the rule's own constant sits, not
-/// what was measured, which is well under it (1.381 at most over 300
-/// seeds); a spread between the two is a drift this row does not red,
-/// and the static rows of `speed_net_rows` hold the measured numbers.
+/// turns of the chart frame about its axis. A margin over the measured
+/// spread, not a derivation: 1.381 at most over 300 seeds of this row's
+/// family, and 2.0 is set to the factor a part's upper bound on `ρ` may
+/// stand above its lever before it is halved only because a number had
+/// to be chosen that a sound tree does not flake on. No spread bound is
+/// proved
+/// (`work/tesslane/the-projected-speed-bounds-spread-over-chart-turns-is-measured-not-proved.md`);
+/// a spread between the measured and the allowed is a drift this row
+/// does not red, and the static rows of `speed_net_rows` hold the
+/// measured numbers.
 const TURN_SPREAD: f64 = 2.0;
 
 /// The turns each arc is minted at: these, and as many again drawn.
@@ -344,9 +343,9 @@ fn a_drawn_arcs_bound_holds_at_every_turn_of_the_chart_frame() {
 }
 
 /// How far apart the tube bounds of one meridian arc may read between
-/// two places round the tube: [`TURN_SPREAD`]'s factor on the same
-/// terms, a part halved while its meridian box's far corner stands more
-/// than that factor above its tube lever (1.497 at most over 300 seeds).
+/// two places round the tube: a margin over the measured spread (1.497
+/// at most over 300 seeds), on [`TURN_SPREAD`]'s terms and no more a
+/// derivation than it.
 const TUBE_SPREAD: f64 = 2.0;
 
 /// **A drawn meridian arc's bound holds wherever it sits round the

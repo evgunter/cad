@@ -2,11 +2,13 @@
 id: a-sphere-or-torus-face-a-spline-section-bounds-meshes
 kind: unit
 title: A sphere or torus face bounded by a spline section's projected image meshes, and the joined teapot with it; measured first, then built
-status: review
+status: closed
 opened: 2026-12-02
 priority: P0
 cost: H
 branch: tesslane/projected-spline-trims
+closed: 2026-12-05
+pr: 8033
 ---
 
 
@@ -55,3 +57,16 @@ This file said the sphere arm "admits faces bounded by circles only (`trimmed::t
 ## 2026-12-04 — the fix pass of PR 8033: the lever is read off the net restricted to each part
 
 After review the bound's lever is read off the box of the net RESTRICTED to each part of the asked span (cut at the net's knots and the image's own piece breaks, `projected::piece_controls` at `Interval`), in place of a knot span's `p + 1` controls' box; the speed is still each knot span's own. On fitted sections it is never above the window's bound (0.991 to 1.000 of it over 50 section half-edges) and no triangle count moved. The stage-1 ruling that a coarse net is only filed is superseded: a one-span rational quarter of a parallel, which an imported body can carry, read `ThroughPole` on the equator under the window, and answers under the restriction (`a-coarse-spline-round-a-chart-axis-has-no-speed-bound`, closed with it). Also from review: `geom::NurbsCurve3::span_speed_upper_bounds` reads one pairing of pieces to spans (`geom_core::spline::speed_pieces_by_span`) and has its row in `geom`; the bound's rows are five static witnesses and a search of 120 drawn nets, held against eight mutants; the seven `spline_section_trims` rows no longer stand down off ε 1e-9; a fast row that was red at ε 1e-12 on its line fixture is cured and split in two. With main merged, teapot wall 3's joined pot (the spout's) meshes too, and its mesh pin retired with wall 2's.
+
+## Closed (2026-12-05, PR 8033)
+
+A sphere, torus or cone face bounded by a spline section's projected image meshes, and the teapot's joined pot with it. The bound is `geom_brep`'s `speed::projected_speeds` on a net: each knot span's own speed over the lever of the net restricted to each part of the asked span, a part halved (to depth 20, within a budget of restrictions) while it is wide against a lever its chart reads. It closes the two P0 rows it was dispatched for and `a-projected-spline-images-speed-bound-on-a-sphere-is-eleven-orders-loose`.
+
+What it leaves, each with its own row:
+
+- `a-projected-splines-azimuth-bound-reads-the-whole-carrier-speed` (P3): the chart-map form of the bound.
+- `the-projected-speed-bounds-spread-over-chart-turns-is-measured-not-proved` (P3): the allowance of 2.0 over a chart's turns is a margin over a measured spread.
+- `a-nets-speed-table-is-rebuilt-on-every-ask` (P3).
+- `four-section-trim-rows-are-not-run-at-eps-1e-12` (P3): at ε 1e-12 the seven section-trim rows run without their enclosed-volume check.
+- `a-thin-rings-equator-arc-taken-as-one-piece-refuses-through-singular-set` (P4) and `subnormal-weights-read-through-singular-set-off-the-axis` (P4).
+- The tilted circle near a pole, which this unit's fixtures met and did not cure, is `a-tilted-circle-near-a-sphere-pole-refuses-at-the-sphere-arm` (PR 8331).
