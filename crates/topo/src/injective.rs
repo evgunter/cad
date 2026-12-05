@@ -1890,6 +1890,13 @@ pub(crate) const TURN_CEILING: f64 = {
     f64::from_bits(TURN.to_bits() + 1)
 };
 
+/// **The turn from `lo`**: `TURN_CEILING` past it, rounded up and one ulp
+/// more, so at least one true turn and an ulp wide whatever the sum
+/// rounds to, and every angle has a value in it.
+pub(crate) fn turn_from(lo: f64) -> (f64, f64) {
+    (lo, (lo + TURN_CEILING).next_up())
+}
+
 /// The canonical full turn, one ulp wider at each end so the rounding
 /// of `TAU` itself can never shave a sliver of azimuth off a periodic
 /// window. An ulp guard is not a tolerance — the same idiom
@@ -2854,8 +2861,8 @@ type LineAt = (Axis, Interval, Option<f64>, Option<f64>);
 /// half-edges meet, coordinate lines held on different axes, a seam's
 /// two halves not counted: they are the chart's identification, and
 /// the face goes on across them. It is **reflex** where the face lies
-/// on three of its quadrants: each edge runs from the vertex away from
-/// the side of the other's line the face is on (decided, both). It lies
+/// on three of its quadrants: an edge runs from the vertex away from
+/// the side of the other's line the face is on (decided). It lies
 /// **strictly inside** where each of its lines, moved by whole turns to
 /// the cell on a periodic axis, lies inside the cell past the touch
 /// ([`few_ulps`]) on its axis.
@@ -2868,8 +2875,12 @@ type LineAt = (Axis, Interval, Option<f64>, Option<f64>);
 /// The bound on the face's side: the half of the cell on that side
 /// has the whole enclosure of the line at or outside its side, so the
 /// line is that side ([`on_cell_side`]), and at `f64` the bound is the
-/// stored value. The other half reaches past the line by no more than
-/// the enclosure's width, onto the side the line's edge leaves empty.
+/// stored value. The other half holds the enclosure, so it reaches past
+/// the true line onto the face's side by up to the enclosure's width.
+///
+/// A line on a periodic axis is moved to the copy nearest the cell's
+/// middle, which need not be the copy the presentation places
+/// ([`placed`]); a cut there only costs the cell its halving.
 pub(crate) fn corner_cut(
     b: &Boundary,
     surface: &Surface<Interval>,
@@ -2906,10 +2917,13 @@ pub(crate) fn corner_cut(
             let [Some(p), Some(q)] = uses[..] else {
                 return None;
             };
-            let reflex = |(_, _, _, away): LineAt, (_, _, face, _): LineAt| {
-                away.zip(face).is_some_and(|(away, face)| away == -face)
-            };
-            if p.0 == q.0 || !(reflex(p, q) && reflex(q, p)) {
+            if p.0 == q.0 {
+                return None;
+            }
+            // Reflex: the one edge runs away from the face's side of the
+            // other's line (on a closed loop the other agrees).
+            let ((_, _, _, away), (_, _, face, _)) = (p, q);
+            if !away.zip(face).is_some_and(|(away, face)| away == -face) {
                 return None;
             }
             inside(p.0, p.1)?;
@@ -36583,6 +36597,97 @@ mod presentation_rows {
             }
         }
         assert!(bad.is_empty(), "false certificates: {bad:#?}");
+    }
+
+    /// A face bounded by the polygon `pts`, counter-clockwise, each side
+    /// a coordinate line, on the free-form sheet ([`sheet`]).
+    fn staircase(pts: &[(f64, f64)]) -> Boundary {
+        let n = pts.len();
+        let edges = (0..n)
+            .map(|i| {
+                let (a, b) = (pts[i], pts[(i + 1) % n]);
+                let (held, at) = if a.0 == b.0 {
+                    (Axis::U, a.0)
+                } else {
+                    (Axis::V, a.1)
+                };
+                let k = i as u64 + 1;
+                rim(k, [k, (i as u64 + 1) % n as u64 + 1], held, at, a, b)
+            })
+            .collect();
+        Boundary {
+            unmet: None,
+            corners: Vec::new(),
+            sense: true,
+            edges,
+            vertices: BTreeMap::new(),
+            extent: None,
+            outer: None,
+            facts: None,
+        }
+    }
+
+    /// **The walk cuts a cell at a reflex corner strictly inside it, and
+    /// nowhere else** ([`corner_cut`]): the L's reflex corner `(1, 1)`
+    /// on its face-side bound, on either axis; no cut where the cell
+    /// holds only a convex corner, or the reflex corner within the touch
+    /// of its side. Red if the reflex test is dropped (the convex corner
+    /// `(2, 1)` cuts) or the touch is (the corner a rounding inside the
+    /// cell cuts it into a sliver).
+    #[test]
+    fn a_cell_is_cut_at_a_reflex_corner_strictly_inside_it() {
+        let l = staircase(&[
+            (0.0, 0.0),
+            (2.0, 0.0),
+            (2.0, 1.0),
+            (1.0, 1.0),
+            (1.0, 2.0),
+            (0.0, 2.0),
+        ]);
+        let s = sheet();
+        let whole = ((0.0, 2.0), (0.0, 2.0));
+        assert_eq!(
+            corner_cut(&l, &s, Axis::U, whole),
+            Some(1.0),
+            "the reflex corner's u"
+        );
+        assert_eq!(
+            corner_cut(&l, &s, Axis::V, whole),
+            Some(1.0),
+            "the reflex corner's v"
+        );
+        let convex = ((1.5, 2.5), (0.5, 1.5));
+        assert_eq!(
+            corner_cut(&l, &s, Axis::U, convex),
+            None,
+            "a convex corner is no cut"
+        );
+        let touch = ((1.0f64.next_down(), 2.0), (0.0, 2.0));
+        assert_eq!(
+            corner_cut(&l, &s, Axis::U, touch),
+            None,
+            "a corner within the touch of the cell's side is on it"
+        );
+    }
+
+    /// **Of two reflex corners in a cell, the cut is at the one nearest
+    /// its middle**: the staircase's corners at `u = 1` and `u = 2`, the
+    /// cell `u ∈ [0, 3.2]`, its middle `1.6`. Red if the choice is the
+    /// farthest (the cut at `1` leaves the halves `1` and `2.2` wide).
+    #[test]
+    fn of_two_reflex_corners_the_cut_is_nearest_the_middle() {
+        let stairs = staircase(&[
+            (0.0, 0.0),
+            (3.0, 0.0),
+            (3.0, 1.0),
+            (2.0, 1.0),
+            (2.0, 2.0),
+            (1.0, 2.0),
+            (1.0, 3.0),
+            (0.0, 3.0),
+        ]);
+        let cell = ((0.0, 3.2), (0.0, 3.0));
+        assert_eq!(corner_cut(&stairs, &sheet(), Axis::U, cell), Some(2.0));
     }
 }
 

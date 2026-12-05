@@ -3757,15 +3757,17 @@ fn lifted_ends<T: CertifiedBounds>((lo, hi): (T, T)) -> Option<(f64, f64)> {
 
 /// A periodic channel's window from its ends: their certified range
 /// where that is less than a turn; the turn from its low end where it
-/// reaches one, as the chart window's whole turn does
-/// ([`crate::cover::PeriodicChartWindow`], "a whole turn"); the
-/// canonical turn where an end does not certify.
+/// reaches one; the canonical turn where an end does not certify. Every
+/// whole-turn chart window comes here, as the turn from the widest gap
+/// ([`crate::cover::PeriodicChartWindow`], "a whole turn"), a turn and
+/// an ulp wide: this keeps its start, where the canonical turn would
+/// move it back onto a line at `0`.
 fn within_turn<T: CertifiedBounds>(lo: T, hi: T) -> (f64, f64) {
     lifted_ends((lo, hi)).map_or(full_turn(), |(lo, hi)| {
         if hi - lo < injective::TURN {
             (lo, hi)
         } else {
-            (lo, (lo + injective::TURN_CEILING).next_up())
+            injective::turn_from(lo)
         }
     })
 }
@@ -5176,7 +5178,7 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
 /// (too much).
 const LEAN: f64 = 2.0;
 
-/// **Where a touching split cuts `cell` of `root` on the axis it
+/// **Where a touching split of two cells cuts `cell` of `root` on the axis it
 /// halves** (`true` for `v`): at the line on that axis of one of the
 /// face's reflex chart corners the cell holds strictly inside
 /// ([`injective::corner_cut`]), and at the midpoint where it holds none,
@@ -5266,7 +5268,7 @@ fn split_self<T: Real>(pair: CellPair, w: &Window<'_, T>) -> Option<[CellPair; 3
     let cell = pair.a;
     let axis_v = split_axis(cell, w, Axes::Metric);
     let (lo, hi) = if axis_v { cell.v } else { cell.u };
-    let mid = cut_at(cell, w, axis_v);
+    let mid = geom::mid_param(lo, hi);
     if !(lo < mid && mid < hi) {
         return None;
     }

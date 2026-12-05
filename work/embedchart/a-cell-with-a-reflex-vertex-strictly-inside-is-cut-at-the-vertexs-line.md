@@ -139,8 +139,8 @@ cell is row 2's L shape, with V strictly inside it by the slack.
 Built as redesigned, no new concession (the count stays seven).
 
 - **K** (`clearance::cut_at`, reading `injective::corner_cut`): every
-  split the injectivity question makes (`split_by` on metric axes, and
-  `split_self`) cuts a cell that holds one of its face's reflex chart
+  split of two cells the injectivity question makes (`split_by` on
+  metric axes) cuts a cell that holds one of its face's reflex chart
   corners strictly inside, on the axis halving would take, at that corner's
   line on that axis, at the line's bound on the face's side; the
   corner nearest the cell's middle where it holds several; halving
@@ -155,8 +155,9 @@ Built as redesigned, no new concession (the count stays seven).
   none), its high end `TURN_CEILING` past rounded up and one ulp more;
   `clearance::within_turn` keeps such a window as the turn from its low
   end.
-- Kept from B's probe, measured: self-pairs are cut too (switched off,
-  no witness moves; one rule for every split the question makes).
+- Not kept from B's probe: self-pairs. Switched off, no witness moves,
+  and no row could show the cut there doing anything (review B), so
+  `split_self` halves.
 - Not kept: convex corners. Counted, the coaxial seam's mirrored
   `A ∪ B` at `Interval` moves from `Uncertified` to `Budget` at depth
   40: `A`'s convex corner at `u = −π/4` is its hull's end, `4.2e-13`

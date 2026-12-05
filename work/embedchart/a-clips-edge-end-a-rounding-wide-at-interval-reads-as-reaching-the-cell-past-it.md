@@ -171,10 +171,13 @@ copy, and never the window's end cell. Main's refusal needed that end
 cell; with neither the corner cut nor the slack drop, the move stays
 (it is `within_turn` keeping the anchored turn), so it is W's anchor.
 Every pair is certified by the unchanged readings over a window that
-holds the face.
+holds the face. `Embedded` is the truth: the collar `ρ ∈ [0.5, 1.5] ×
+y ∈ [1, 2]` and the quarter-turn wedge `ρ ∈ [0.3, 0.9] × y ∈ [0.5, 1.5]`
+meet transversally, and the body embeds in the other nine poses.
 
-The reading this row names is not fixed by that: an edge's end a
-rounding wide is still read as reaching the cell past it wherever a
-cell's side lies there. The witness that remains is the crossing rods
+That masks the wedge as a witness; it does not fix the cause (an
+arc's end read `6e-15` past `2π`, as reaching the cell past it), which
+stands wherever a cell's side lies there. `embedchart/clip-end-k` also
+re-pins this pose; whichever lands second reconciles it. The witness that remains is the crossing rods
 (`the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone`,
 unchanged on that branch).

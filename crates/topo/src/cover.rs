@@ -1433,12 +1433,13 @@ impl<T> ChartWindow<T> {
 /// **A periodic channel's whole-turn window**: one turn from the middle
 /// of the widest gap, round the turn, between the stored `lines` on it,
 /// or from `0` where there are none (the [`PeriodicChartWindow`] docs,
-/// "a whole turn"). The high end is `TURN_CEILING` past the low one,
-/// rounded up and one ulp more, so the window is at least one turn and
-/// an ulp wide whatever its sum rounds to: every angle has a value in
-/// it.
+/// "a whole turn"), a turn and an ulp wide
+/// ([`crate::injective::turn_from`]). Where the hull falls a rounding
+/// short of a turn, the gap the face leaves is between the hull's ends,
+/// which may be no gap between lines; a line can then sit near the
+/// window's end, which costs cells, not points.
 fn turn_window(lines: &[f64]) -> (f64, f64) {
-    use crate::injective::{TURN, TURN_CEILING};
+    use crate::injective::{TURN, turn_from};
     let mut at: Vec<f64> = lines.iter().map(|x| x.rem_euclid(TURN)).collect();
     at.sort_by(f64::total_cmp);
     let from = match (at.first(), at.last()) {
@@ -1453,7 +1454,7 @@ fn turn_window(lines: &[f64]) -> (f64, f64) {
         }
         _ => 0.0,
     };
-    (from, (from + TURN_CEILING).next_up())
+    turn_from(from)
 }
 
 /// `(lo, hi)` widened by `slack` on each end, `None` where an end is not
