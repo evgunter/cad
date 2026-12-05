@@ -1854,7 +1854,18 @@ impl ValidationError {
             Self::ApproxLaneUnsupported { .. }
             | Self::SheetApexReached { .. }
             | Self::VolumeSignUnresolved { .. }
+            | Self::SessionBoxUnshown { .. }
             | Self::CensusLaneUnsupported { .. } => Ok(Refusal::Limit),
+            Self::SessionBoxUncovered { cause, .. } => match cause {
+                crate::validate::UncoveredCause::Edge(why) => why.refusal(),
+                crate::validate::UncoveredCause::NotDescribed
+                | crate::validate::UncoveredCause::PoisonedNet
+                | crate::validate::UncoveredCause::InfiniteNet
+                | crate::validate::UncoveredCause::Datum(..)
+                | crate::validate::UncoveredCause::Unnamed(_)
+                | crate::validate::UncoveredCause::LoneVertex
+                | crate::validate::UncoveredCause::NoLoop(_) => Err(Aborts),
+            },
             Self::VolumeUncomputable { source, .. } => mass_props_refusal(source),
             // Definite: a contradiction of what is stored, or a broken
             // structure.
