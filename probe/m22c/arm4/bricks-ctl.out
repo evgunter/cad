@@ -1,0 +1,360 @@
+P2 brick w=0.05 aim top side=Out | Ok(Side(Out))
+P2 brick w=0.05 aim bottom side=Out | Ok(Side(Out))
+P2 brick w=0.05 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.6822663642090331, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 brick w=0.05 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.6822663642090331, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 brick w=0.05 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.6822663642090332, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 brick w=0.05 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.6822663642090332, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 brick w=0.05 reader side=Out | Ok(Side(Out))
+P2 brick w=0.05 sym_seconds 0.225
+P2 brick w=0.05 wrong 0 of 100 members; member aims unread {}
+P2 brick w=0.05 took 0.784
+P2 brick w=0.1 aim top side=Out | Ok(Side(Out))
+P2 brick w=0.1 aim bottom side=Out | Ok(Side(Out))
+P2 brick w=0.1 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.2592752934930436, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 brick w=0.1 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.2592752934930436, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 brick w=0.1 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.2592752934930436, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 brick w=0.1 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.2592752934930436, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 brick w=0.1 reader side=Out | Ok(Side(Out))
+P2 brick w=0.1 sym_seconds 0.275
+P2 brick w=0.1 wrong 0 of 100 members; member aims unread {}
+P2 brick w=0.1 took 0.815
+P2 brick w=0.15 aim top side=Out | Ok(Side(Out))
+P2 brick w=0.15 aim bottom side=Out | Ok(Side(Out))
+P2 brick w=0.15 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(5v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.2723863929721326, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 brick w=0.15 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(6v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.2723863929721326, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 brick w=0.15 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(3v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.2723863929721329, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 brick w=0.15 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(4v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.2723863929721329, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 brick w=0.15 reader side=Out | Ok(Side(Out))
+P2 brick w=0.15 sym_seconds 0.249
+P2 brick w=0.15 wrong 0 of 100 members; member aims unread {}
+P2 brick w=0.15 took 0.786
+P2 brick w=0.2 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(5v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -10.534848504331023, hi: 3.0397968050106168, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_advance") } })))
+P2 brick w=0.2 aim bottom side=Out | Ok(Side(Out))
+P2 brick w=0.2 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(3v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6463672992456384, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 brick w=0.2 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(4v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6463672992456384, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 brick w=0.2 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(5v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6463672992456384, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 brick w=0.2 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(6v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6463672992456384, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 brick w=0.2 reader side=Out | Ok(Side(Out))
+P2 brick w=0.2 sym_seconds 0.265
+P2 brick w=0.2 wrong 0 of 100 members; member aims unread {}
+P2 brick w=0.2 took 0.809
+P2 brick w=0.25 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(5v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -18.453157017681935, hi: 3.508774161830909, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_advance") } })))
+P2 brick w=0.25 aim bottom side=- | Ok(SetAside(Graze))
+P2 brick w=0.25 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.25 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.25 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.25 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.25 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.15278640450004177, hi: 0.2387287570313159, dec: Com }), node: SymId(67509448345294
+P2 brick w=0.25 sym_seconds 0.442
+P2 brick w=0.25 wrong 0 of 100 members; member aims unread {}
+P2 brick w=0.25 took 0.994
+P2 brick w=0.3 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -2.869764366858146, hi: 14.40242132750001, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.3 aim bottom side=- | Ok(SetAside(Graze))
+P2 brick w=0.3 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.3 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.3 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.3 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.3 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.14042868060665606, hi: 0.25973688765007186, dec: Com }), node: SymId(6750944834529
+P2 brick w=0.3 sym_seconds 0.471
+P2 brick w=0.3 wrong 0 of 100 members; member aims unread {}
+P2 brick w=0.3 took 1.028
+P2 brick w=0.35 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.35 aim bottom side=- | Ok(SetAside(Graze))
+P2 brick w=0.35 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.35 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.35 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.35 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.35 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.12817651384231687, hi: 0.2845646783813287, dec: Com }), node: SymId(67509448345294
+P2 brick w=0.35 sym_seconds 0.473
+P2 brick w=0.35 wrong 0 of 100 members; member aims unread {}
+P2 brick w=0.35 took 1.029
+P2 brick w=0.4 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.4 aim bottom side=- | Ok(SetAside(Graze))
+P2 brick w=0.4 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.4 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.4 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.4 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.4 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.11645305221039773, hi: 0.3132121292250865, dec: Com }), node: SymId(67509448345294
+P2 brick w=0.4 sym_seconds 0.476
+P2 brick w=0.4 wrong 0 of 100 members; member aims unread {}
+P2 brick w=0.4 took 1.032
+P2 brick w=0.45 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.45 aim bottom side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.13794358888230462, hi: 15.248749619680593, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_advance") } })))
+P2 brick w=0.45 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.45 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.45 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.45 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 brick w=0.45 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.10551547272102328, hi: 0.3456792401813456, dec: Com }), node: SymId(67509448345294
+P2 brick w=0.45 sym_seconds 0.481
+P2 brick w=0.45 wrong 0 of 100 members; member aims unread {}
+P2 brick w=0.45 took 1.050
+P2 lined w=0.05 aim top side=Out | Ok(Side(Out))
+P2 lined w=0.05 aim bottom side=Out | Ok(Side(Out))
+P2 lined w=0.05 aim wall(+0,-1) side=Out | Ok(Side(Out))
+P2 lined w=0.05 aim wall(+1,+0) side=Out | Ok(Side(Out))
+P2 lined w=0.05 aim wall(+0,+1) side=Out | Ok(Side(Out))
+P2 lined w=0.05 aim wall(-1,+0) side=Out | Ok(Side(Out))
+P2 lined w=0.05 reader side=Out | Ok(Side(Out))
+P2 lined w=0.05 sym_seconds 0.159
+P2 lined w=0.05 wrong 0 of 100 members; member aims unread {}
+P2 lined w=0.05 took 1.130
+P2 lined w=0.1 aim top side=Out | Ok(Side(Out))
+P2 lined w=0.1 aim bottom side=Out | Ok(Side(Out))
+P2 lined w=0.1 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.6414007185324005, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.1 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.6414007185324005, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.1 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.6414007185324005, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.1 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.6414007185324005, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.1 reader side=Out | Ok(Side(Out))
+P2 lined w=0.1 sym_seconds 0.230
+P2 lined w=0.1 wrong 0 of 100 members; member aims unread {}
+P2 lined w=0.1 took 1.199
+P2 lined w=0.15 aim top side=Out | Ok(Side(Out))
+P2 lined w=0.15 aim bottom side=Out | Ok(Side(Out))
+P2 lined w=0.15 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.8484453076802823, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.15 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.8484453076802823, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.15 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.8484453076802823, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.15 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.8484453076802823, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.15 reader side=Out | Ok(Side(Out))
+P2 lined w=0.15 sym_seconds 0.226
+P2 lined w=0.15 wrong 0 of 100 members; member aims unread {}
+P2 lined w=0.15 took 1.186
+P2 lined w=0.2 aim top side=Out | Ok(Side(Out))
+P2 lined w=0.2 aim bottom side=Out | Ok(Side(Out))
+P2 lined w=0.2 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0293395508745933, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.2 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0293395508745933, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.2 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.147610741307263, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.2 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.147610741307263, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.2 reader side=Out | Ok(Side(Out))
+P2 lined w=0.2 sym_seconds 0.226
+P2 lined w=0.2 wrong 0 of 100 members; member aims unread {}
+P2 lined w=0.2 took 1.153
+P2 lined w=0.25 aim top side=Out | Ok(Side(Out))
+P2 lined w=0.25 aim bottom side=Out | Ok(Side(Out))
+P2 lined w=0.25 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.2207532590422565, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.25 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.2207532590422565, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.25 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.3390244494749262, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.25 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.3390244494749262, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.25 reader side=Out | Ok(Side(Out))
+P2 lined w=0.25 sym_seconds 0.210
+P2 lined w=0.25 wrong 0 of 100 members; member aims unread {}
+P2 lined w=0.25 took 1.092
+P2 lined w=0.3 aim top side=Out | Ok(Side(Out))
+P2 lined w=0.3 aim bottom side=Out | Ok(Side(Out))
+P2 lined w=0.3 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(5v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.1085938868503615, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.3 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(6v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.1085938868503615, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.3 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(3v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.1085938868503615, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.3 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(4v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.1085938868503615, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.3 reader side=Out | Ok(Side(Out))
+P2 lined w=0.3 sym_seconds 0.212
+P2 lined w=0.3 wrong 0 of 100 members; member aims unread {}
+P2 lined w=0.3 took 1.094
+P2 lined w=0.35 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -7.933991599947291e-15, hi: 2.081624554365776, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_order") } })))
+P2 lined w=0.35 aim bottom side=Out | Ok(Side(Out))
+P2 lined w=0.35 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(3v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.2984459441213476, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.35 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(4v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.2984459441213476, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.35 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(3v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.1801747536886849, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.35 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(4v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.1801747536886849, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.35 reader side=Out | Ok(Side(Out))
+P2 lined w=0.35 sym_seconds 0.231
+P2 lined w=0.35 wrong 0 of 100 members; member aims unread {}
+P2 lined w=0.35 took 1.109
+P2 lined w=0.4 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -8.447017996671507e-15, hi: 2.2339385461486376, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_order") } })))
+P2 lined w=0.4 aim bottom side=Out | Ok(Side(Out))
+P2 lined w=0.4 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(3v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.370630790718496, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.4 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(4v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.370630790718496, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.4 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(3v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.252359600285833, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.4 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(4v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.252359600285833, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.4 reader side=Out | Ok(Side(Out))
+P2 lined w=0.4 sym_seconds 0.227
+P2 lined w=0.4 wrong 0 of 100 members; member aims unread {}
+P2 lined w=0.4 took 1.212
+P2 lined w=0.45 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -8.965009212386334e-15, hi: 2.3862525379314996, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_order") } })))
+P2 lined w=0.45 aim bottom side=Out | Ok(Side(Out))
+P2 lined w=0.45 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(3v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.443543994066674, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.45 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(4v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.443543994066674, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.45 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(3v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.3252728036340111, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.45 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(4v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.3252728036340111, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 lined w=0.45 reader side=Out | Ok(Side(Out))
+P2 lined w=0.45 sym_seconds 0.243
+P2 lined w=0.45 wrong 0 of 100 members; member aims unread {}
+P2 lined w=0.45 took 1.209
+P2 tilt(0.3,0.2) w=0.05 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.05 aim bottom side=Out | Ok(Side(Out))
+P2 tilt(0.3,0.2) w=0.05 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.9211160673195519, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 tilt(0.3,0.2) w=0.05 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.8562417117579058, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 tilt(0.3,0.2) w=0.05 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.8474084741457355, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 tilt(0.3,0.2) w=0.05 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.8275560058546866, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 tilt(0.3,0.2) w=0.05 reader side=Out | Ok(Side(Out))
+P2 tilt(0.3,0.2) w=0.05 sym_seconds 0.244
+P2 tilt(0.3,0.2) w=0.05 wrong 0 of 100 members; member aims unread {}
+P2 tilt(0.3,0.2) w=0.05 took 0.916
+P2 tilt(0.3,0.2) w=0.1 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(4v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.823941593153833, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 tilt(0.3,0.2) w=0.1 aim bottom side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -6.656547400653989, hi: 9.013542267038034, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.1 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(4v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.4786291671970295, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 tilt(0.3,0.2) w=0.1 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.1 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.1 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.1 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.10269530702725746, hi: 0.40698184779925894, dec: Com }), node: SymId(2298811507619
+P2 tilt(0.3,0.2) w=0.1 sym_seconds 0.411
+P2 tilt(0.3,0.2) w=0.1 wrong 0 of 100 members; member aims unread {}
+P2 tilt(0.3,0.2) w=0.1 took 1.152
+P2 tilt(0.3,0.2) w=0.15 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(4v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.114822421103066, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 tilt(0.3,0.2) w=0.15 aim bottom side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -7.186254207194693, hi: 10.838432208920128, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.15 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.15 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.15 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(3v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6873712747616394, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 tilt(0.3,0.2) w=0.15 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(4v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.4934555094692565, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 tilt(0.3,0.2) w=0.15 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.06851609397036021, hi: 0.5382180777278436, dec: Com }), node: SymId(22988115076192
+P2 tilt(0.3,0.2) w=0.15 sym_seconds 0.390
+P2 tilt(0.3,0.2) w=0.15 wrong 0 of 100 members; member aims unread {}
+P2 tilt(0.3,0.2) w=0.15 took 1.115
+P2 tilt(0.3,0.2) w=0.2 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(4v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.4261861625417267, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 tilt(0.3,0.2) w=0.2 aim bottom side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -7.764412423806785, hi: 12.874602695744505, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.2 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.2 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.2 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.2 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.2 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.03776027718044324, hi: 0.7045466722530368, dec: Com }), node: SymId(22988115076192
+P2 tilt(0.3,0.2) w=0.2 sym_seconds 0.469
+P2 tilt(0.3,0.2) w=0.2 wrong 0 of 100 members; member aims unread {}
+P2 tilt(0.3,0.2) w=0.2 took 1.227
+P2 tilt(0.3,0.2) w=0.25 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(4v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.744419290085599, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 tilt(0.3,0.2) w=0.25 aim bottom side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -8.394186971052292, hi: 15.006958131686906, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.25 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.25 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.25 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.25 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.25 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.010183106806605892, hi: 0.8814782587238875, dec: Com }), node: SymId(2298811507619
+P2 tilt(0.3,0.2) w=0.25 sym_seconds 0.446
+P2 tilt(0.3,0.2) w=0.25 wrong 0 of 100 members; member aims unread {}
+P2 tilt(0.3,0.2) w=0.25 took 1.134
+P2 tilt(0.3,0.2) w=0.3 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(4v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 2.381731021830864, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 tilt(0.3,0.2) w=0.3 aim bottom side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -9.078113370232414, hi: 17.184225308616206, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.3 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.3 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.3 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.3 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.3 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.0, hi: 1.0823181170738772, dec: Com }), node: SymId(229881150761924283427769469701
+P2 tilt(0.3,0.2) w=0.3 sym_seconds 0.444
+P2 tilt(0.3,0.2) w=0.3 wrong 0 of 100 members; member aims unread {}
+P2 tilt(0.3,0.2) w=0.3 took 1.137
+P2 tilt(0.3,0.2) w=0.35 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.35 aim bottom side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.35 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.35 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.35 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.35 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.35 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.0, hi: 1.313964518914515, dec: Com }), node: SymId(2298811507619242834277694697015
+P2 tilt(0.3,0.2) w=0.35 sym_seconds 0.468
+P2 tilt(0.3,0.2) w=0.35 wrong 0 of 100 members; member aims unread {}
+P2 tilt(0.3,0.2) w=0.35 took 1.177
+P2 tilt(0.3,0.2) w=0.4 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.4 aim bottom side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.4 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.4 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.4 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.4 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.4 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.0, hi: 1.5849552763665515, dec: Com }), node: SymId(229881150761924283427769469701
+P2 tilt(0.3,0.2) w=0.4 sym_seconds 0.489
+P2 tilt(0.3,0.2) w=0.4 wrong 0 of 100 members; member aims unread {}
+P2 tilt(0.3,0.2) w=0.4 took 1.256
+P2 tilt(0.3,0.2) w=0.45 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.45 aim bottom side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.45 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.45 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.45 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.45 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(0.3,0.2) w=0.45 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.0, hi: 1.9548583422340828, dec: Com }), node: SymId(229881150761924283427769469701
+P2 tilt(0.3,0.2) w=0.45 sym_seconds 0.485
+P2 tilt(0.3,0.2) w=0.45 wrong 0 of 100 members; member aims unread {}
+P2 tilt(0.3,0.2) w=0.45 took 1.186
+P2 tilt(-0.45,0.6) w=0.05 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(5v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.3921486350337411, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 tilt(-0.45,0.6) w=0.05 aim bottom side=Out | Ok(Side(Out))
+P2 tilt(-0.45,0.6) w=0.05 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.05 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(5v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.3672902413133303, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 tilt(-0.45,0.6) w=0.05 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0907631942285616, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 tilt(-0.45,0.6) w=0.05 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.9171170866869645, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 tilt(-0.45,0.6) w=0.05 reader side=Out | Ok(Side(Out))
+P2 tilt(-0.45,0.6) w=0.05 sym_seconds 0.256
+P2 tilt(-0.45,0.6) w=0.05 wrong 0 of 100 members; member aims unread {}
+P2 tilt(-0.45,0.6) w=0.05 took 0.940
+P2 tilt(-0.45,0.6) w=0.1 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.1 aim bottom side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -6.672842766918019, hi: 9.671270901158104, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.1 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(3v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.1583193234625015, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 tilt(-0.45,0.6) w=0.1 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.1 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.1 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(5v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.927788855390632, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 tilt(-0.45,0.6) w=0.1 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.022952330128188096, hi: 0.6459929440655724, dec: Com }), node: SymId(1316888822056
+P2 tilt(-0.45,0.6) w=0.1 sym_seconds 0.406
+P2 tilt(-0.45,0.6) w=0.1 wrong 0 of 100 members; member aims unread {}
+P2 tilt(-0.45,0.6) w=0.1 took 1.112
+P2 tilt(-0.45,0.6) w=0.15 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.15 aim bottom side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -7.3840958049023335, hi: 12.72944905979775, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.15 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(5v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.311849434721989, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_edge") } })))
+P2 tilt(-0.45,0.6) w=0.15 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.15 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.15 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.15 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.0, hi: 0.9476231279139519, dec: Com }), node: SymId(131688882205699850779230902741
+P2 tilt(-0.45,0.6) w=0.15 sym_seconds 0.424
+P2 tilt(-0.45,0.6) w=0.15 wrong 0 of 100 members; member aims unread {}
+P2 tilt(-0.45,0.6) w=0.15 took 1.134
+P2 tilt(-0.45,0.6) w=0.2 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.2 aim bottom side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.2 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.2 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.2 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.2 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.2 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.0, hi: 1.4233932695950053, dec: Com }), node: SymId(131688882205699850779230902741
+P2 tilt(-0.45,0.6) w=0.2 sym_seconds 0.458
+P2 tilt(-0.45,0.6) w=0.2 wrong 0 of 100 members; member aims unread {}
+P2 tilt(-0.45,0.6) w=0.2 took 1.173
+P2 tilt(-0.45,0.6) w=0.25 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.25 aim bottom side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.25 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.25 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.25 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.25 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.25 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.0, hi: 2.0385929240307292, dec: Com }), node: SymId(131688882205699850779230902741
+P2 tilt(-0.45,0.6) w=0.25 sym_seconds 0.478
+P2 tilt(-0.45,0.6) w=0.25 wrong 0 of 100 members; member aims unread {}
+P2 tilt(-0.45,0.6) w=0.25 took 1.191
+P2 tilt(-0.45,0.6) w=0.3 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.3 aim bottom side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.3 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.3 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.3 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.3 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.3 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.0, hi: 2.749758946281423, dec: Com }), node: SymId(1316888822056998507792309027419
+P2 tilt(-0.45,0.6) w=0.3 sym_seconds 0.479
+P2 tilt(-0.45,0.6) w=0.3 wrong 0 of 100 members; member aims unread {}
+P2 tilt(-0.45,0.6) w=0.3 took 1.269
+P2 tilt(-0.45,0.6) w=0.35 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.35 aim bottom side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.35 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.35 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.35 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.35 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.35 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.0, hi: 3.7592538022510826, dec: Com }), node: SymId(131688882205699850779230902741
+P2 tilt(-0.45,0.6) w=0.35 sym_seconds 0.481
+P2 tilt(-0.45,0.6) w=0.35 wrong 0 of 100 members; member aims unread {}
+P2 tilt(-0.45,0.6) w=0.35 took 1.184
+P2 tilt(-0.45,0.6) w=0.4 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.4 aim bottom side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.4 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.4 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.4 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.4 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.4 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.0, hi: 5.164955297027765, dec: Com }), node: SymId(1316888822056998507792309027419
+P2 tilt(-0.45,0.6) w=0.4 sym_seconds 0.495
+P2 tilt(-0.45,0.6) w=0.4 wrong 0 of 100 members; member aims unread {}
+P2 tilt(-0.45,0.6) w=0.4 took 1.195
+P2 tilt(-0.45,0.6) w=0.45 aim top side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -9.673272241240197, hi: 0.0, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_denom") } })))
+P2 tilt(-0.45,0.6) w=0.45 aim bottom side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.45 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.45 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.45 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.45 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 tilt(-0.45,0.6) w=0.45 reader side=- | Ok(Unread { aimed: 6, set_aside: [SetAside { aimed: FaceKey(1v1), aim: Some("(Sym { value: Interval(DInterval { lo: 0.0, hi: 7.155541646309999, dec: Com }), node: SymId(1316888822056998507792309027419
+P2 tilt(-0.45,0.6) w=0.45 sym_seconds 0.459
+P2 tilt(-0.45,0.6) w=0.45 wrong 0 of 100 members; member aims unread {}
+P2 tilt(-0.45,0.6) w=0.45 took 1.176
