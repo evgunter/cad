@@ -29,3 +29,12 @@ band as a sagitta at the pair's extent), under DESIGN's "where tier 3 holds no
 fact, that reading is the only one". Whether tier 3 should keep the lens as a
 fact of the vertex (and the question read it, as the brief for the pencil
 asked) is a design question, not decided here.
+
+## Note from EMBEDCHART (2026-12-05)
+
+PR 8236 merged with the pencil reading the parting itself. Both of its
+dual reviewers judged this question Ev's call (it reads Ev's PR 8077
+ruling, which names the lens as a tied vertex) and non-blocking: the
+pencil's reading stands under DESIGN's "where tier 3 holds no fact, that
+reading is the only one". It needs an `[ev]` PR before anyone changes
+tier 3.
