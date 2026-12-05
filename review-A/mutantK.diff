@@ -1,0 +1,2 @@
+-        let kappa = at(2.0 * mu.abs()) * sine_e * sine_f / (r * at(3.0));
++        let kappa = at(2.0 * mu.abs()) * sine_e * sine_f / (r * at(0.03)); // MUTANT K: 100x

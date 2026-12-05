@@ -1,0 +1,19 @@
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 45583b87f..b5c74ab56 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -13282,10 +13282,10 @@ fn plane_side(
+         q: plane.0,
+     };
+     let f = q.leaving(*s);
+-    match departing(psi.rate(q.whole(), f) / (psi.gradient_norm() * f.norm()))? {
+-        Departs::At(side, sine) => Some((side, sine)),
+-        Departs::Clear(_) => None,
+-    }
++    // MUTANT P: the plane's side read off the rate's middle, undecided.
++    let sine = psi.rate(q.whole(), f) / (psi.gradient_norm() * f.norm());
++    let side = if mid(sine) >= 0.0 { Sign::Positive } else { Sign::Negative };
++    Some((side, sine.abs()))
+ }
+ 
+ /// **The pencil at a lens's node `v`** ([`lens`]): two faces sharing two
