@@ -256,7 +256,6 @@ fn solids_reads_a_body_and_says_so() {
     );
 }
 
-
 /// `id`'s refusal, or a panic naming what it holds instead.
 fn refusal(ev: &Evaluation<f64>, id: RecipeNodeId) -> &NodeErrorKind {
     crate::blocks::failure(ev, id).unwrap_or_else(|| panic!("{id:?} refuses: {:?}", ev.result(id)))
@@ -279,25 +278,71 @@ fn the_empty_value_second_and_alone_is_read_by_the_same_algebra() {
     let (doc, small, big, empty) = with_empty();
     // A block that cuts big's +x side.
     let (doc, t) = block_on(doc, small, (1.5, 3.0), (0.0, 1.0), 0.0, 1.0);
-    let spelled = |reads: &[RecipeNodeId]| Bodies::spelled(reads.iter().map(|&r| r.into()).collect());
-    let (doc, union) = insert(doc, Node::Union { members: spelled(&[big, empty]) });
-    let (doc, assemble) = insert(doc, Node::Assemble { members: spelled(&[big, empty]) });
-    let (doc, intersect) = insert(doc, Node::Intersect { members: spelled(&[big, empty]) });
-    let (doc, cut) = insert(doc, Node::Subtract { from: big.into(), tool: t.into() });
+    let spelled =
+        |reads: &[RecipeNodeId]| Bodies::spelled(reads.iter().map(|&r| r.into()).collect());
+    let (doc, union) = insert(
+        doc,
+        Node::Union {
+            members: spelled(&[big, empty]),
+        },
+    );
+    let (doc, assemble) = insert(
+        doc,
+        Node::Assemble {
+            members: spelled(&[big, empty]),
+        },
+    );
+    let (doc, intersect) = insert(
+        doc,
+        Node::Intersect {
+            members: spelled(&[big, empty]),
+        },
+    );
+    let (doc, cut) = insert(
+        doc,
+        Node::Subtract {
+            from: big.into(),
+            tool: t.into(),
+        },
+    );
     let (doc, cut_then_empty) = insert(
         doc,
-        Node::Subtract { from: big.into(), tool: spelled(&[t, empty]) },
+        Node::Subtract {
+            from: big.into(),
+            tool: spelled(&[t, empty]),
+        },
     );
     let (doc, empty_then_cut) = insert(
         doc,
-        Node::Subtract { from: big.into(), tool: spelled(&[empty, t]) },
+        Node::Subtract {
+            from: big.into(),
+            tool: spelled(&[empty, t]),
+        },
     );
-    let (doc, all_union) = insert(doc, Node::Union { members: spelled(&[empty, empty]) });
-    let (doc, all_intersect) = insert(doc, Node::Intersect { members: spelled(&[empty, empty]) });
-    let (doc, all_assemble) = insert(doc, Node::Assemble { members: spelled(&[empty, empty]) });
+    let (doc, all_union) = insert(
+        doc,
+        Node::Union {
+            members: spelled(&[empty, empty]),
+        },
+    );
+    let (doc, all_intersect) = insert(
+        doc,
+        Node::Intersect {
+            members: spelled(&[empty, empty]),
+        },
+    );
+    let (doc, all_assemble) = insert(
+        doc,
+        Node::Assemble {
+            members: spelled(&[empty, empty]),
+        },
+    );
     let (doc, empty_less_empty) = insert(
         doc,
-        Node::Subtract { from: empty.into(), tool: empty.into() },
+        Node::Subtract {
+            from: empty.into(),
+            tool: empty.into(),
+        },
     );
     let ev = run(&doc);
     assert_eq!(shape(&ev, union), (1, 6), "big ∪ ∅ is big");
@@ -305,8 +350,16 @@ fn the_empty_value_second_and_alone_is_read_by_the_same_algebra() {
     let notched = shape(&ev, cut);
     assert_eq!(notched.0, 1, "big − t is one notched solid");
     assert_ne!(notched.1, 6, "t cuts big");
-    assert_eq!(shape(&ev, cut_then_empty), notched, "big − (t, ∅) is big − t");
-    assert_eq!(shape(&ev, empty_then_cut), notched, "big − (∅, t) is big − t");
+    assert_eq!(
+        shape(&ev, cut_then_empty),
+        notched,
+        "big − (t, ∅) is big − t"
+    );
+    assert_eq!(
+        shape(&ev, empty_then_cut),
+        notched,
+        "big − (∅, t) is big − t"
+    );
     for (what, id) in [
         ("big ∩ ∅", intersect),
         ("∅ ∪ ∅", all_union),
@@ -326,11 +379,33 @@ fn the_empty_value_second_and_alone_is_read_by_the_same_algebra() {
 #[test]
 fn an_assemble_of_the_empty_value_alone_is_the_empty_value_downstream() {
     let (doc, _, big, empty) = with_empty();
-    let spelled = |reads: &[RecipeNodeId]| Bodies::spelled(reads.iter().map(|&r| r.into()).collect());
-    let (doc, both) = insert(doc, Node::Assemble { members: spelled(&[empty, empty]) });
-    let (doc, union) = insert(doc, Node::Union { members: spelled(&[big, both]) });
-    let (doc, less) = insert(doc, Node::Subtract { from: big.into(), tool: both.into() });
-    let (doc, again) = insert(doc, Node::Assemble { members: spelled(&[both, empty]) });
+    let spelled =
+        |reads: &[RecipeNodeId]| Bodies::spelled(reads.iter().map(|&r| r.into()).collect());
+    let (doc, both) = insert(
+        doc,
+        Node::Assemble {
+            members: spelled(&[empty, empty]),
+        },
+    );
+    let (doc, union) = insert(
+        doc,
+        Node::Union {
+            members: spelled(&[big, both]),
+        },
+    );
+    let (doc, less) = insert(
+        doc,
+        Node::Subtract {
+            from: big.into(),
+            tool: both.into(),
+        },
+    );
+    let (doc, again) = insert(
+        doc,
+        Node::Assemble {
+            members: spelled(&[both, empty]),
+        },
+    );
     let plane = editor_core::test_support::plane_on(
         &doc,
         big,
@@ -338,17 +413,30 @@ fn an_assemble_of_the_empty_value_alone_is_the_empty_value_downstream() {
         [0.0, 0.0, 1.0],
         Tol::witness(),
     );
-    let (doc, split) = insert(doc, Node::Split { target: both.into(), tool: plane });
+    let (doc, split) = insert(
+        doc,
+        Node::Split {
+            target: both.into(),
+            tool: plane,
+        },
+    );
     let (doc, count, _) = solids_claim(doc, both, AssertionRelation::AtLeast, 1);
     let ev = run(&doc);
     assert!(is_empty(&ev, both), "∅ ⊔ ∅ is ∅: {:?}", ev.result(both));
     assert_eq!(shape(&ev, union), (1, 6), "big ∪ (∅ ⊔ ∅) is big");
     assert_eq!(shape(&ev, less), (1, 6), "big − (∅ ⊔ ∅) is big");
-    assert!(is_empty(&ev, again), "(∅ ⊔ ∅) ⊔ ∅ is ∅: {:?}", ev.result(again));
+    assert!(
+        is_empty(&ev, again),
+        "(∅ ⊔ ∅) ⊔ ∅ is ∅: {:?}",
+        ev.result(again)
+    );
     assert!(
         matches!(
             ev.value(split).map(|v| &v.payload),
-            Some(ValuePayload::Split { above: SplitSide::Empty, below: SplitSide::Empty })
+            Some(ValuePayload::Split {
+                above: SplitSide::Empty,
+                below: SplitSide::Empty
+            })
         ),
         "a split of ∅ ⊔ ∅ is ∅ on both sides: {:?}",
         ev.result(split)
@@ -378,14 +466,18 @@ fn an_assemble_of_a_family_that_holds_no_body_is_the_empty_value() {
     let (doc, spliced) = insert(
         doc,
         Node::Assemble {
-            members: Bodies::Spelled(vec![editor_core::Spell::All(
-                editor_core::BodyRead::plain(Operand::Node(cut)),
-            )]),
+            members: Bodies::Spelled(vec![editor_core::Spell::All(editor_core::BodyRead::plain(
+                Operand::Node(cut),
+            ))]),
         },
     );
     let ev = run(&doc);
     for (what, id) in [("whole", assemble), ("spliced", spliced)] {
-        assert!(is_empty(&ev, id), "the {what} assemble is ∅: {:?}", ev.result(id));
+        assert!(
+            is_empty(&ev, id),
+            "the {what} assemble is ∅: {:?}",
+            ev.result(id)
+        );
     }
 }
 
@@ -403,18 +495,25 @@ fn a_split_half_that_is_the_empty_value_is_read_as_it() {
         [0.0, 0.0, 1.0],
         Tol::witness(),
     );
-    let (doc, split) = insert(doc, Node::Split { target: small.into(), tool: plane });
+    let (doc, split) = insert(
+        doc,
+        Node::Split {
+            target: small.into(),
+            tool: plane,
+        },
+    );
     let above = Operand::output(split, 0);
     let below = Operand::output(split, 1);
     let (doc, union) = insert(
         doc,
         Node::Union {
-            members: Bodies::spelled(vec![big.into(), editor_core::BodyRead::plain(above.clone())]),
+            members: Bodies::spelled(vec![
+                big.into(),
+                editor_core::BodyRead::plain(above.clone()),
+            ]),
         },
     );
-    let count = |doc, of: Operand| {
-        insert(doc, Node::measure(&MeasurePrimitive::Solids { of }))
-    };
+    let count = |doc, of: Operand| insert(doc, Node::measure(&MeasurePrimitive::Solids { of }));
     let (doc, on_above) = count(doc, above);
     let (doc, on_below) = count(doc, below);
     let ev = run(&doc);
@@ -438,11 +537,33 @@ fn a_split_half_that_is_the_empty_value_is_read_as_it() {
 fn an_intersect_with_pieces_beside_the_empty_value_is_the_empty_value() {
     let (doc, small, _, empty) = with_empty();
     let (doc, far) = block_on(doc, small, (3.0, 4.0), (0.0, 1.0), 0.0, 1.0);
-    let spelled = |reads: &[RecipeNodeId]| Bodies::spelled(reads.iter().map(|&r| r.into()).collect());
-    let (doc, pieces) = insert(doc, Node::Assemble { members: spelled(&[small, far]) });
-    let (doc, after) = insert(doc, Node::Intersect { members: spelled(&[pieces, empty]) });
-    let (doc, before) = insert(doc, Node::Intersect { members: spelled(&[empty, pieces]) });
-    let (doc, kept) = insert(doc, Node::Subtract { from: pieces.into(), tool: empty.into() });
+    let spelled =
+        |reads: &[RecipeNodeId]| Bodies::spelled(reads.iter().map(|&r| r.into()).collect());
+    let (doc, pieces) = insert(
+        doc,
+        Node::Assemble {
+            members: spelled(&[small, far]),
+        },
+    );
+    let (doc, after) = insert(
+        doc,
+        Node::Intersect {
+            members: spelled(&[pieces, empty]),
+        },
+    );
+    let (doc, before) = insert(
+        doc,
+        Node::Intersect {
+            members: spelled(&[empty, pieces]),
+        },
+    );
+    let (doc, kept) = insert(
+        doc,
+        Node::Subtract {
+            from: pieces.into(),
+            tool: empty.into(),
+        },
+    );
     let ev = run(&doc);
     for (what, id) in [("pieces ∩ ∅", after), ("∅ ∩ pieces", before)] {
         assert!(is_empty(&ev, id), "{what} is ∅: {:?}", ev.result(id));
@@ -459,7 +580,10 @@ fn an_intersect_with_pieces_beside_the_empty_value_is_the_empty_value() {
 #[test]
 fn solids_of_a_member_counts_each_member_inside_a_binder() {
     let (doc, _, cut) = crate::g_family_of_booleans::cut_row(|doc, _, row| {
-        (doc, editor_core::BodyRead::indexed(row, vec![Formula::count(1)]))
+        (
+            doc,
+            editor_core::BodyRead::indexed(row, vec![Formula::count(1)]),
+        )
     });
     let member = crate::fixture::member_here(&doc, Operand::Node(cut));
     let (doc, measure) = insert(
@@ -490,7 +614,10 @@ fn solids_of_a_member_counts_each_member_inside_a_binder() {
     let counts: Vec<f64> = members(measure)
         .into_iter()
         .map(|p| match p {
-            ValuePayload::Measure { value, dim: Dimension::Count } => value,
+            ValuePayload::Measure {
+                value,
+                dim: Dimension::Count,
+            } => value,
             other => panic!("a count: {other:?}"),
         })
         .collect();
@@ -505,9 +632,18 @@ fn solids_of_a_member_counts_each_member_inside_a_binder() {
     assert_eq!(
         verdicts,
         [
-            AssertionVerdict::Holds { measured: 1.0, bound: 1.0 },
-            AssertionVerdict::Violated { measured: 0.0, bound: 1.0 },
-            AssertionVerdict::Holds { measured: 1.0, bound: 1.0 },
+            AssertionVerdict::Holds {
+                measured: 1.0,
+                bound: 1.0
+            },
+            AssertionVerdict::Violated {
+                measured: 0.0,
+                bound: 1.0
+            },
+            AssertionVerdict::Holds {
+                measured: 1.0,
+                bound: 1.0
+            },
         ],
         "each member's claim is its own"
     );
@@ -552,7 +688,10 @@ fn a_member_that_is_the_empty_value_keeps_every_place_after_it() {
     );
     let ev = run(&doc);
     assert_eq!(body(&ev, union).solids().count(), 1, "the row is one solid");
-    let rows = &ev.value(union).expect("the union holds a value").coincidences;
+    let rows = &ev
+        .value(union)
+        .expect("the union holds a value")
+        .coincidences;
     let mut pairs: Vec<[u32; 2]> = rows
         .iter()
         .filter_map(|r| match r.origin {
@@ -562,10 +701,17 @@ fn a_member_that_is_the_empty_value_keeps_every_place_after_it() {
         .collect();
     pairs.sort_unstable();
     pairs.dedup();
-    assert_eq!(pairs, [[0, 2], [2, 3]], "each judged pair at its places as spelled");
+    assert_eq!(
+        pairs,
+        [[0, 2], [2, 3]],
+        "each judged pair at its places as spelled"
+    );
     for r in rows.iter() {
         if let editor_core::RowOrigin::Fold { step } = r.origin {
-            assert!(step == 2 || step == 3, "a fold step folds in place 2 or 3: {step}");
+            assert!(
+                step == 2 || step == 3,
+                "a fold step folds in place 2 or 3: {step}"
+            );
         }
     }
 }
