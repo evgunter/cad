@@ -15207,6 +15207,24 @@ fn graph_of<'a>(
         .fold(reached, |(a, b), (c, d)| (a.min(c), b.max(d)));
     let middle = at(geom::mid_param(piece.0, piece.1));
     let t = unit(vmid(carrier.deriv(middle)))?;
+    // MEASUREMENT ONLY (TMP_G3, ported from embedchart/design-square-run-A):
+    // at a run, `t` square to both faces' leaving directions, oriented
+    // along the shared edge at the vertex.
+    let t = match end.as_ref().filter(|_| std::env::var_os("TMP_G3").is_some()) {
+        Some(end) => {
+            let ce = unit(vmid(carrier.deriv(at(end.at))))?;
+            let lv = |q: &Presented<'_>| match &q.zero {
+                Zero::Curve(sd, _) | Zero::Side(sd, _) => unit(vmid(q.leaving(*sd))),
+                _ => None,
+            };
+            let t3 = lv(px)
+                .zip(lv(py))
+                .and_then(|(a, b)| unit(a.cross(b)))
+                .map(|n| if n.dot(ce) < 0.0 { -n } else { n });
+            t3?
+        }
+        None => t,
+    };
     let q0 = pmid(carrier.eval(middle));
     let (hx, hy) = (heading(px, q0)?, heading(py, q0)?);
     let m = bisector(hx, hy, t)?;
