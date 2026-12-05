@@ -338,8 +338,17 @@ fn a_family_served_whole_carries_its_record() {
     let first = over(None, &shared);
     let served = over(Some(&first), &shared);
     let record = |ev: &Evaluation<Sym<Interval>>| {
-        let v = ev.value(row).expect("the row built");
-        (v.sym.counts(), v.sym.registrations(), v.sym.read())
+        // A row of holes is a family that is no one value
+        // (`NodeResult::Members`): its record is the family's.
+        let family = ev
+            .result(row)
+            .and_then(NodeResult::family)
+            .expect("the row built, a family of its members");
+        (
+            family.sym.counts(),
+            family.sym.registrations(),
+            family.sym.read(),
+        )
     };
     assert!(
         served.reused > 0,
