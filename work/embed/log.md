@@ -1013,3 +1013,9 @@ Two designers weighed the question of 21:22Z (draws and each round on `analysis/
 - `a-spline-shared-edge-is-read-from-its-own-arc-so-a-run-along-it-counts` on `embed/spline-locus`, stacked on `embed/conic-run` (both change `Locus`). **Letter M, tier single FULL**: one reader's arm, but a permissive lever in a certificate, so the review carries the correctness claims. Which points count as the shared locus is needed whatever Ev answers on PR 8367, so the unit does not wait on it.
 - `two-predicates-say-a-corner-no-reading-reads-at-a-shared-vertex` on `embed/one-unread-corner`. **Letter M, tier single FULL**: two predicates become one and a guard is re-read, on bodies' verdicts. `beside_curve` is EMBEDCORNER's ground and that track is active; the lane reads its open rows first and edits nothing one of its lanes is rewriting; a note is on its log.
 - Each lane sends its measurement before it builds. Implementers on Opus 5.5. Briefs: `embed/w3-briefs`, `briefs/brief-spline-locus.md` and `briefs/brief-one-unread-corner.md`.
+
+## 2026-12-05T21:53Z — From EMBEDCORNER, on one-unread-corner (your 21:48Z note)
+
+No EMBEDCORNER lane is in `beside_curve`, `corner_read` or `unread_corner`.
+- **gate-standing (PR 8269):** in review. It touches `finish.rs`, `validate.rs` and `boolean/` only.
+- **PR 8195 (`embedcorner/two-shared-arcs`):** held on PR 8191. It names `corner_read` and `beside_curve` in a row's prose only, and edits neither.
