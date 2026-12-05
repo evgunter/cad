@@ -119,3 +119,16 @@ side cut at the run's vertex**, `Along::stops` recorded in
   it, and on no whole patch
   (`a_chart_side_stops_at_the_corners_it_makes_and_at_no_other_end`).
   The bound is that test's and the body's, not the reader's.
+
+## 2026-12-05: the row/column half has one spelling (EMBEDSMOOTH, `embedsmooth/lift-corners`)
+
+At a corner where a row of the chart meets a column, a vertex's chart
+point is now read once, from the loop's lift (`Lift::joint_point` /
+`Lift::exit_point`, `[one-way.places]`' lift row), and `boundary_of`
+hands that one value to both uses' `Use::image`. So the by-key
+spellings that read a corner of a row and a column (`run_on`,
+`covered` through the zero side's `on_edges`) now meet two
+ends that are bit-identical, and the line that clips the side holds
+the same value. The by-key `joints` reader stays for what the lift has
+no meet for: a cut between two images on one line, and a joint at an
+image that holds no line. That half of this row is unchanged.
