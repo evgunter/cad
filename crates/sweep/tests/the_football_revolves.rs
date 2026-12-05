@@ -814,56 +814,156 @@ fn a_horns_cusp_revolved_part_way_is_its_lune() {
         );
     }
 }
+/// The distance from `p` to the lemon of the sheet `(R, r)` about the `y`
+/// axis: in its meridian half plane, from the circle of radius `r` about
+/// `(R, 0)`.
+fn off_the_lemon(p: geom_core::Point3<f64>, (big, r): (f64, f64)) -> f64 {
+    let rho = p.x.hypot(p.z);
+    ((rho - big).hypot(p.y) - r).abs()
+}
 
-/// **A thin lemon never meshes as `Ok`.** At `R = −0.99999` the one
-/// band about the wrap edge is narrower than δ = `1e-2` and emits no
-/// triangle along the wrap edge's chord, so the mesh would be open
-/// there. Today the cross-face chord census refuses it by its
-/// `debug_assert` (issue 897), which runs in every profile this
-/// workspace builds (the root `Cargo.toml`'s release stanza); the row
-/// reads the outcome, not the mechanism, so it goes red if any build
-/// returns the open mesh as `Ok`
-/// (`work/tesslane/a-thin-lemons-one-band-meshes-no-triangle-along-its-wrap-edge-and-trips-the-chord-census.md`).
-/// The two coarser lemons mesh. Where the thinnest lemon's profile is
-/// already refused typed (in band for straightness at a coarse ε), it
-/// never reaches the mesher.
+/// The thin lemon of the sheet `(R, r)` revolved full, or `None` where
+/// the profile door refuses its arc typed: at a coarse ε its sagitta is
+/// in band for straightness.
+fn thin_lemon(
+    lp: profile::ProfileLoop<f64>,
+    by: Revolution<f64>,
+    tol: Tol,
+) -> Option<topo::AtRestBody<f64>> {
+    match profile::Profile::new(profile::SketchPlane::xy(), vec![lp]).validate(tol) {
+        Ok(p) => Some(
+            revolve(&p, y_axis(), by, tol)
+                .unwrap_or_else(|e| panic!("{e}"))
+                .body,
+        ),
+        Err(profile::ProfileError::Escalated { .. }) => None,
+        Err(e) => panic!("the profile refused: {e:?}"),
+    }
+}
+
+/// **A thin lemon meshes closed, wound and within δ, on either side of
+/// its length.** Revolved full, a lemon is one band whose two sides are
+/// its one wrap meridian and whose two rows are its apexes, so every
+/// point of its boundary is on that meridian. Where the band's angular
+/// span is under the lattice step it takes one interior row, and its
+/// patch is not empty. At three scales, `(R, r)` = `(−0.99999, 1)`,
+/// `(−9.9999, 10)` and `(−0.09999, 0.1)`, at δ from ten times the band's
+/// half-length `h` down to a fifth of it: the mesh is closed
+/// (`check_mesh`), wound (`check_winding`), and every triangle, sampled
+/// at fifteen barycentric points, lies within δ + ε of the lemon.
+///
+/// Breaks if the band takes no row where its span is under the step: the
+/// chord census stops on the wrap edge's chords, which no triangle
+/// carries. Breaks if a triangle leaves the surface by more than δ.
 #[test]
-fn a_thin_lemon_never_meshes_as_ok() {
+fn a_thin_lemon_meshes_closed_wound_and_within_delta() {
     let tol = Tol::witness();
-    for (big, meshes) in [(-0.999, true), (-0.9999, true), (-0.99999, false)] {
-        let profile = profile::Profile::new(profile::SketchPlane::xy(), vec![football(big, 1.0)])
-            .validate(tol);
-        // At a coarse ε the thinnest lemon's sagitta (~1e-5) is in band for
-        // straightness, and the profile door refuses it typed.
-        let profile = match profile {
-            Ok(p) => p,
-            Err(profile::ProfileError::Escalated { .. }) if !meshes => continue,
-            Err(e) => panic!("R {big}: the profile refused: {e:?}"),
-        };
-        let built = revolve(&profile, y_axis(), Revolution::Full, tol)
-            .unwrap_or_else(|e| panic!("R {big}: {e}"));
-        let mut ok = None;
-        let panicked = test_utils::panic_capture::caught(std::panic::AssertUnwindSafe(|| {
-            ok = Some(mesh::tessellate(&built.body, 1e-2, tol).is_ok());
-        }));
-        if meshes {
-            assert!(
-                panicked.is_none() && ok == Some(true),
-                "R {big}: the lemon meshes, got {ok:?}, panic {panicked:?}"
+    let mut meshed = 0usize;
+    for (big, r) in [(-0.99999_f64, 1.0_f64), (-9.9999, 10.0), (-0.09999, 0.1)] {
+        let h = ((r - big) * (r + big)).sqrt();
+        let Some(body) = thin_lemon(football(big, r), Revolution::Full, tol) else {
+            eprintln!(
+                "R {big}, r {r}: the profile door refuses the arc at ε {}; no mesh read",
+                tol.eps()
             );
-        } else {
-            // Typed refusal, or the chord census's own stop (issue 897);
-            // any other panic is red.
-            match (ok, panicked.as_deref()) {
-                (Some(false), None) => {}
-                (_, Some(message)) if message.contains("face triangles, not two per chord") => {}
-                (ok, panicked) => panic!(
-                    "R {big}: the band narrower than δ is neither refused nor stopped by the \
-                     chord census: ok {ok:?}, panic {panicked:?}"
-                ),
+            continue;
+        };
+        for delta in [10.0 * h, 2.0 * h, 0.5 * h, 0.2 * h] {
+            let what = format!("R {big}, r {r}, δ {delta:e}");
+            let mesh =
+                mesh::tessellate(&body, delta, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            mesh::validate::check_mesh(&mesh)
+                .unwrap_or_else(|e| panic!("{what}: not closed: {e:?}"));
+            mesh::validate::check_winding(&mesh)
+                .unwrap_or_else(|e| panic!("{what}: unwound: {e:?}"));
+            let mut far = 0.0f64;
+            for t in mesh.patches.iter().flat_map(|p| &p.triangles) {
+                let [a, b, c] = t.map(|i| mesh.positions[i as usize]);
+                for i in 0..=4u8 {
+                    for j in 0..=4 - i {
+                        let (s, t) = (f64::from(i) / 4.0, f64::from(j) / 4.0);
+                        let p = a + (b - a) * s + (c - a) * t;
+                        far = far.max(off_the_lemon(p, (big, r)));
+                    }
+                }
             }
+            assert!(
+                far <= delta + tol.eps(),
+                "{what}: a sampled point lies {far:e} off the lemon"
+            );
+            meshed += 1;
         }
     }
+    assert!(
+        meshed >= 8,
+        "two scales or more mesh at ε {}: {meshed} meshes read",
+        tol.eps()
+    );
+}
+
+/// **The band takes a row only where both of the floor's facts hold.**
+/// A thin lemon's lune, revolved 2: both rows are apexes but its two sides
+/// are two meridians. A thin half lemon, its arc from the lower apex to
+/// the equator, revolved full: one wrap meridian, but one row is a rim.
+/// At δ `1e-2` each band's span is under the lattice step, and each
+/// band's triangles use only its boundary's chord points.
+///
+/// Breaks if a strip that does not wrap takes the row (the lune's band
+/// gains interior points), or one with a single singular row does (the
+/// half lemon's band does).
+#[test]
+fn a_thin_lemons_lune_and_half_take_no_row() {
+    let tol = Tol::witness();
+    let (big, r) = (-0.99999_f64, 1.0_f64);
+    let h = ((r - big) * (r + big)).sqrt();
+    let v_star = (-big / r).acos();
+    let half = bulge_loop(vec![
+        (Point2::new(0.0, -h), (v_star / 4.0).tan()),
+        (Point2::new(r + big, 0.0), 0.0),
+        (Point2::new(0.0, 0.0), 0.0),
+    ]);
+    let mut read = 0usize;
+    for (what, lp, by) in [
+        ("the lune", football(big, r), Revolution::Partial(2.0)),
+        ("the half lemon", half, Revolution::Full),
+    ] {
+        let Some(body) = thin_lemon(lp, by, tol) else {
+            eprintln!(
+                "{what}: the profile door refuses the arc at ε {}; no mesh read",
+                tol.eps()
+            );
+            continue;
+        };
+        let mesh = mesh::tessellate(&body, 1e-2, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: not closed: {e:?}"));
+        let on_boundary: std::collections::HashSet<u32> = mesh
+            .boundaries
+            .iter()
+            .flat_map(|b| b.points.iter().copied())
+            .collect();
+        let band = mesh
+            .patches
+            .iter()
+            .find(|p| matches!(body.face_surface(p.face), Ok(geom::Surface::Spindle { .. })))
+            .unwrap_or_else(|| panic!("{what}: no band patch"));
+        assert!(
+            !band.triangles.is_empty(),
+            "{what}: the band has no triangle"
+        );
+        let off: Vec<u32> = band
+            .triangles
+            .iter()
+            .flatten()
+            .copied()
+            .filter(|i| !on_boundary.contains(i))
+            .collect();
+        assert!(
+            off.is_empty(),
+            "{what}: the band took a row: points {off:?} are on no boundary"
+        );
+        read += 1;
+    }
+    assert!(read >= 1, "a body read at ε {}", tol.eps());
 }
 /// **A horn's cusp turns on the face's side, from above and from
 /// below**: the needle's lune reaches the cusp at `v = π`, the lower
