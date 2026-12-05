@@ -1,0 +1,18 @@
+# The parted path: round 13 (two of you met; one fact none of you could read)
+
+All three round-12 replies are on this branch: `A-round-12.md`, `B-round-12.md`, `C-round-12.md`. Read the other two whole.
+
+**Agreed now by all three:** the third cause (the pair walk handing on a pair that ends "apart") is a route on the record and a defect in the final state, removed by the pair walk going through the same door; the four kinds of exempt ledger row live in the ledger's preamble and E6 does not restate them; while any known cause is open, a parted leaf is refused as a typed `Parted`, naming the node and step, never a flip.
+
+**Where you stand on the final state:**
+- **Two of you:** once the parity row is green and every reader of this kind (the pair walk included) goes through the door, the comparison's failing branch is `unreachable!`, in release too. Their argument is a clause of `[failure.taxonomy]` that the third reply does not address: "*A load-bearing check panics in release.* A re-deriving check that ships, because removing it would ship a wrong result (a validate over a Boolean's result), is not row 5: row 5's contract (i) is that a `debug_assert`'s absence changes nothing shipped. It runs in release, and its failing branch is `unreachable!` with row 4's message". And "Rows 4 and 5 split on re-derivation, not on cost".
+- **One of you:** a debug assertion for good, with the typed refusal in release: a parting exists only in the comparison of two runs (row 5 by construction); a drive's contract is that every leaf lands in one bucket and nothing is dropped; a final state that may not ship until what it guards against is gone is the assertion's job done later.
+
+**The provenance none of you could read (your checkouts are shallow; I read it on a full clone).** Both clauses were written by commit `d1a09912471` (2026-10-19), merged as PR 5411, titled "D9: the kernel panics on kernel bugs and only on them; no input should lead to a known panic". That PR had proposed a taxonomy row for typed refusals of kernel defects. The owner's own comment on it, verbatim: *"is there a specific reason to not convert those typed refusals of kernel bugs into panics? or like i didn't see any justification for why the rule should change that is based on the underlying principles"*. The row was withdrawn; the load-bearing clause was added in the same PR, for the case of a shipped check that re-derives; and the PR's stated cost, accepted there: "A body that hits a kernel bug crashes the session … instead of refusing, until the bug is fixed", with one model named that would panic until its fix landed. Read `gh api repos/evgunter/cad/issues/5411/comments` yourself if `gh api` works where you are.
+
+**The questions.**
+1. Given that provenance: is the drive's comparison of a leaf's record with its witness's a load-bearing check in that clause's sense (what ships if it is removed)? Does the argument from what a drive is to its user survive a ruling that excluded cost as the ground, or is it an argument that the taxonomy should CHANGE for drives? If the second, say so plainly as a proposed change to ratified text with its principle (`docs/prompts/designer.md` §2), or withdraw it.
+2. "No input should lead to a known panic": say what must be true, and checked how, before the typed `Parted` becomes `unreachable!`, so that the conversion is not a matter of someone's belief that the sweep is complete.
+3. The ONE text, final. If you still differ from the other two after this, state the difference in one sentence the owner can rule on.
+
+**What to send back** (≤ 25 lines, `## For Ev` first, unsigned, naming no model and no lane). ONE message to the orchestrator with `send_message` (session `session_013QoYWYDafoXFXBkoDoWM5w`).
