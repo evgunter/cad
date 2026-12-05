@@ -2303,7 +2303,8 @@ impl Along {
                 && (end.end.pick((a, b)) - end.at).abs() <= 8.0 * f64::EPSILON * end.at.abs().max(1.0)
         };
         Some(match end {
-            Some(end) if self.stops.contains(&end.vertex) || std::env::var("TMP_U").is_ok() || near_v(end) => {
+            Some(end) if self.stops.contains(&end.vertex) || std::env::var("TMP_U").is_ok() || near_v(end)
+                || (std::env::var_os("TMP_UX").is_some() && TMP_ONEDGE.with(|c| c.get())) => {
                 end.end.pick(((a.max(end.at), b), (a, b.min(end.at))))
             }
             _ => (a, b),
@@ -12509,6 +12510,11 @@ fn sign_on(
         let f = p.leaving(s);
         departing(psi.rate(image, f) / (grad_norm * f.norm()))
     };
+    TMP_ONEDGE.with(|c| c.set(match &p.zero {
+        Zero::Side(..) => true,
+        Zero::Curve(_, c) => c.past.is_none(),
+        _ => false,
+    }));
     match &p.zero {
         Zero::None => interval_sign_as(
             centred(psi, p, p.x, p.y)?,
@@ -14658,6 +14664,11 @@ fn graph_of<'a>(
             // A side on the shared cell or a curve; not the rest of
             // [`Zero::leaving`]'s sides: a past side and a side through a
             // vertex are read under a plane only ([`sign_on`]).
+            TMP_ONEDGE.with(|f| f.set(match &p.zero {
+                Zero::Side(..) => true,
+                Zero::Curve(_, c) => c.past.is_none(),
+                _ => false,
+            }));
             let along = match &p.zero {
                 Zero::Curve(_, c) => &c.along,
                 Zero::Side(_, a) => a,
@@ -43168,6 +43179,7 @@ mod tied_rows {
 // ------------------------------------------- MEASUREMENT ONLY (TMP_GATE)
 
 thread_local! {
+    static TMP_ONEDGE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static TMP_LAMBDA: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
     static TMP_ES: std::cell::Cell<Option<(Interval, Interval)>> = const { std::cell::Cell::new(None) };
     static TMP_NOTE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
