@@ -1773,6 +1773,25 @@ pub(crate) fn edge_reach_bounds<T: SpanLocate>(
     ))
 }
 
+/// [`edge_reach_bounds`] as the reach a corner's arm is built from
+/// ([`geom_brep::EdgeReach`]): `e`'s far distance from `pivot`, any
+/// point (a vertex of it, a point's foot on it, a point off it), which
+/// the mint does not check ([`geom_brep::EdgeReach::of_edge`]).
+pub(crate) fn departure_reach<T: SpanLocate>(
+    body: &Body<T>,
+    e: EdgeView<'_, T>,
+    pivot: Point3<T>,
+) -> Option<geom_brep::EdgeReach<T>> {
+    let curve = e.certified()?;
+    let cover = edge_cover_linked(body, e).ok();
+    Some(geom_brep::EdgeReach::of_edge(
+        curve.carrier(),
+        curve.params(),
+        pivot,
+        cover.as_ref(),
+    ))
+}
+
 /// **How far a piece of an edge reaches from `pivot`, bounded from both
 /// sides**: the piece of `carrier` over `span` from a point inside the
 /// edge to one of its vertices (`overlap`'s half-turns, `fate`'s
@@ -1799,6 +1818,37 @@ fn reach_bounds_in<T: SpanLocate>(
 ) -> geom_brep::LeverBounds<T> {
     let above = geom_brep::ExtentBall::of_cover_from(cover, pivot).lever_from(pivot);
     geom_brep::edge_reach_bounds(carrier, span, pivot, above)
+}
+
+/// [`piece_reach_bounds`] as the reach a corner's bound is built from
+/// ([`geom_brep::EdgeReach`], its one mint).
+fn piece_reach<T: SpanLocate>(
+    carrier: &geom::Curve3<T>,
+    span: (T, T),
+    ends: (Point3<T>, Point3<T>),
+    pivot: Point3<T>,
+) -> geom_brep::EdgeReach<T> {
+    let cover = edge_cover_over(carrier, span, ends).ok();
+    geom_brep::EdgeReach::of_edge(carrier, span, pivot, cover.as_ref())
+}
+
+/// **An edge's two halves at `p`, a point inside it at parameter `t`**:
+/// the pieces of `carrier` from `p` to the end of `span` at `t1` and to
+/// the one at `t0` (`ends`, in that order of the carrier), each one's
+/// reach read from `p` ([`piece_reach`]), toward `t1` first. The
+/// one home of a corner at a point inside an edge: the cut's straight
+/// corner, the overlap's half-turns and the census's cone at an edge each
+/// read their two bounds off it, each at its own half.
+pub(crate) fn halves_reach<T: SpanLocate>(
+    carrier: &geom::Curve3<T>,
+    (t, (t0, t1)): (T, (T, T)),
+    p: Point3<T>,
+    (at_t0, at_t1): (Point3<T>, Point3<T>),
+) -> (geom_brep::EdgeReach<T>, geom_brep::EdgeReach<T>) {
+    (
+        piece_reach(carrier, (t, t1), (p, at_t1), p),
+        piece_reach(carrier, (t, t0), (p, at_t0), p),
+    )
 }
 
 /// [`edge_cover_of`] for `edge`, its ends read through its half-edges.
