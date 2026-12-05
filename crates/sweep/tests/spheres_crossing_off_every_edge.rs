@@ -423,12 +423,13 @@ fn a_circle_beside_a_pole_builds_and_draws_but_folds_nearest_the_pole() {
 /// At `10⁻³` and `10⁻⁵` every cell meshes, closed, wound outward and
 /// enclosing the body's volume within its chordal deficit: a fold beside
 /// the pole is split, and the splits converge on one limit point, the
-/// longest cells taking 12 rounds (`10⁻³`, δ `10⁻¹`) and 18 (`10⁻⁵`,
-/// δ `7·10⁻²`), inside the fold budget of 32
+/// longest cells taking 12 rounds (`10⁻³`, δ `5·10⁻²`) and 11 (`10⁻⁵`,
+/// δ `2·10⁻²`), inside the fold budget of 32
 /// (`mesh::trimmed::MAX_FOLD_ROUNDS`; a cell the loop stops converging
 /// on refuses, and the row goes red). At `10⁻⁷` the cells at δ `2·10⁻¹`,
-/// `5·10⁻²` and `2·10⁻²` mesh; at the other five the splits multiply the
-/// folds instead, and the face refuses as the fold
+/// `10⁻¹`, `7·10⁻²`, `10⁻³` and `2·10⁻⁴` mesh; at `5·10⁻²`, `2·10⁻²` and
+/// `5·10⁻³` the splits multiply the folds instead, and the face refuses
+/// as the fold
 /// (`work/tesslane/the-sphere-arm-triangulates-in-one-affine-image-of-its-chart.md`).
 /// Measured at the default band only, as the rows beside it are.
 #[test]
@@ -455,7 +456,7 @@ fn a_circle_beside_a_pole_meshes_across_the_delta_sweep_where_the_fold_cure_conv
             let built = body(out);
             for delta in deltas {
                 let label = format!("{off:e} from the pole, {op}, δ {delta:e}");
-                let meshes = off > 1e-6 || [2e-1, 5e-2, 2e-2].contains(&delta);
+                let meshes = off > 1e-6 || ![5e-2, 2e-2, 5e-3].contains(&delta);
                 let drawn = mesh::tessellate(&built, delta, tol);
                 if meshes {
                     let m = drawn.unwrap_or_else(|e| panic!("{label}: the mesh: {e:?}"));

@@ -393,8 +393,9 @@ use crate::types::{SphereTrimCause, TessellateError};
 /// two rounds until no triangle stands edge-on. Over the `mesh` suite and
 /// `sweep`'s meshing modules, a face that meshes took at most three
 /// rounds but beside a sphere's pole, where `sweep`'s
-/// `spheres_crossing_off_every_edge` took 18; the budget is that twice
-/// over, rounded to a power of two. A face whose splits multiply its
+/// `spheres_crossing_off_every_edge` took 12 and `mesh`'s
+/// `spline_section_trims` rod 8; the budget is that twice over, rounded
+/// up to a power of two. A face whose splits multiply its
 /// folds instead (that family at 10⁻⁷) does not converge at any budget,
 /// and refuses as the fold ([`Rounds::curing_a_fold`]). The cure is the
 /// sphere arm's plane
