@@ -1959,6 +1959,12 @@ impl<T: SpanLocate> BoundaryStations<T> {
         Self(stations)
     }
 
+    /// The stations, in the order they were placed.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn points(&self) -> &[Point3<T>] {
+        &self.0
+    }
+
     /// The face's run from the edge on `carrier` over `span`, from
     /// below: the farthest of its stations from the carrier's locus
     /// (`Locus::distance_below`). Zero for a face with no station.

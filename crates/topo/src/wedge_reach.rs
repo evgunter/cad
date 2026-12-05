@@ -322,6 +322,18 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
             .run_from_edge_by_covers(carrier, span)
     }
 
+    /// The stations `face`'s runs are read from
+    /// ([`geom_brep::BoundaryStations::points`]).
+    ///
+    /// # Panics
+    ///
+    /// As [`wedge_reach`].
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn stations_of(&self, face: FaceKey) -> Vec<Point3<T>> {
+        self.face_stations(face).of.points().to_vec()
+    }
+
     /// **How far `face` runs from `vertex`**, from below
     /// ([`geom_brep::BoundaryStations::run_from_vertex`]).
     ///
