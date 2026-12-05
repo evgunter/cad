@@ -45,3 +45,19 @@ to the harmonic case widens every caller of `Lift::runs` and
 `spline_trim.rs`, `boolean::spline_known`, `replace_face.rs`, each to
 be read for what a harmonic held line does to it. Unmeasured; no
 witness is known to refuse on the gap today.
+
+## 2026-12-05: the corner meet is a second spelling too
+
+Since `embedchart/extent-sliver`, `clearance::extent_of` meets a
+corner itself: where the chain passes from a row holding an axis (by
+`iso_of`, so a harmonic line too) to a row moving monotonically on it
+(any monotone image, iso or not), the mover's end there is the overlap
+of the two rows' end enclosures. `Lift::corner`, the meet
+`Lift::joint_point` documents as the one spelling for its readers
+(`props::quad_lane`, `chart_region`, `spline_trim`,
+`boolean::spline_known`, `replace_face`), meets only two iso lines,
+by their held values. `extent_of` could not read through it: its mover
+is in general no held line. Unifying the coordinate line (above) would
+let `Lift::corner` serve a harmonic held line; the mover's end would
+still be the extent's own overlap. `Lift::joint_point`'s doc now names
+both.

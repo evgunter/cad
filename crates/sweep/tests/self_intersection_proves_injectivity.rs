@@ -5094,7 +5094,6 @@ fn a_nodes_corners_hold() {
                     "∪" => {
                         assert_holds(&what, &injective(&float, None, BUDGET), &float);
                         let at_interval = injective(&twin, None, BUDGET);
-                        println!("[node] {what} at Interval: {:?}", at_interval.verdict);
                         union_at_interval.push((what, at_interval, twin));
                     }
                     _ => {
@@ -5104,31 +5103,24 @@ fn a_nodes_corners_hold() {
             }
         }
     }
-    let refusing = |at: &BoundReport<Witness>| {
-        matches!(
-            at.verdict,
-            BoundVerdict::Refused(
-                EngineRefusal::Budget { .. }
-                    | EngineRefusal::Uncertified {
-                        arm: CertificateArm::Departure,
-                        ..
-                    }
-            )
-        )
-    };
-    let wrong: Vec<String> = union_at_interval
+    let refusing: Vec<String> = union_at_interval
         .iter()
-        .filter(|(what, at, _)| {
-            let pinned = UNION_REFUSES_AT_INTERVAL.contains(&what.as_str());
-            if pinned {
-                !refusing(at)
-            } else {
-                !matches!(at.verdict, BoundVerdict::Holds)
-            }
+        .filter(|(what, ..)| UNION_REFUSES_AT_INTERVAL.contains(&what.as_str()))
+        .filter(|(_, at, _)| {
+            !matches!(
+                at.verdict,
+                BoundVerdict::Refused(
+                    EngineRefusal::Budget { .. }
+                        | EngineRefusal::Uncertified {
+                            arm: CertificateArm::Departure,
+                            ..
+                        }
+                )
+            )
         })
         .map(|(what, at, _)| format!("{what} at Interval: {:?}", at.verdict))
         .collect();
-    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(refusing.is_empty(), "pinned refusing: {refusing:#?}");
     for (what, at, twin) in &union_at_interval {
         if !UNION_REFUSES_AT_INTERVAL.contains(&what.as_str()) {
             assert_holds(&format!("{what} at Interval"), at, twin);
