@@ -5071,6 +5071,7 @@ fn split_by<T: Real>(
         let (lo, hi) = if axis_v { cell.v } else { cell.u };
         let mid = crate::injective::probe_line_cut(&root.boundary, &root.surface, axis_v, (lo, hi))
             .or_else(|| crate::injective::probe_corner_cut(&root.boundary, &root.surface, axis_v, (cell.u, cell.v)))
+            .or_else(|| crate::injective::probe_snap(&root.boundary, &root.surface, axis_v, (lo, hi)))
             .unwrap_or_else(|| geom::mid_param(lo, hi));
         if !(lo < mid && mid < hi) {
             return None;
@@ -5106,6 +5107,7 @@ fn split_self<T: Real>(pair: CellPair, w: &Window<'_, T>) -> Option<[CellPair; 3
     let (lo, hi) = if axis_v { cell.v } else { cell.u };
     let mid = crate::injective::probe_line_cut(&w.boundary, &w.surface, axis_v, (lo, hi))
         .or_else(|| crate::injective::probe_corner_cut(&w.boundary, &w.surface, axis_v, (cell.u, cell.v)))
+        .or_else(|| crate::injective::probe_snap(&w.boundary, &w.surface, axis_v, (lo, hi)))
         .unwrap_or_else(|| geom::mid_param(lo, hi));
     if !(lo < mid && mid < hi) {
         return None;
@@ -8737,3 +8739,75 @@ fn probe_cut<T: Real>(
     }
     None
 }
+/// MEASUREMENT ONLY: the embedding question asked of every solid of a
+/// body at rest, printed, never acted on.
+pub(crate) fn tmp_gate<T: CertifiedBounds + 'static>(
+    body: &Body<T>,
+    facts: &crate::rest_facts::Tier3Facts<T>,
+    band: Band,
+    door: &str,
+) {
+    use std::any::Any;
+    let scalar = std::any::type_name::<T>()
+        .rsplit("::")
+        .next()
+        .unwrap_or("?");
+    let test = std::thread::current().name().unwrap_or("?").to_string();
+    for (solid, _) in body.solids() {
+        let faces = body.faces_of_solid(solid).unwrap_or_default();
+        if faces.is_empty() {
+            continue;
+        }
+        let kinds = {
+            let mut c = BTreeMap::<String, usize>::new();
+            for f in &faces {
+                if let Some(face) = body.face(*f) {
+                    *c.entry(format!("{:?}", face.surface()).chars().take(5).collect())
+                        .or_default() += 1;
+                }
+            }
+            format!("{c:?}")
+        };
+        let any: &dyn Any = body;
+        let anyf: &dyn Any = facts;
+        let started = std::time::Instant::now();
+        let report = if let (Some(b), Some(f)) = (
+            any.downcast_ref::<Body<f64>>(),
+            anyf.downcast_ref::<crate::rest_facts::Tier3Facts<f64>>(),
+        ) {
+            Some(embedded(
+                &crate::Geometric::new(b, std::sync::Arc::new(f.clone())),
+                faces.clone(),
+                band,
+                GATE_BUDGETS_TMP,
+            ))
+        } else if let (Some(b), Some(f)) = (
+            any.downcast_ref::<Body<Interval>>(),
+            anyf.downcast_ref::<crate::rest_facts::Tier3Facts<Interval>>(),
+        ) {
+            Some(embedded(
+                &crate::Geometric::new(b, std::sync::Arc::new(f.clone())),
+                faces.clone(),
+                band,
+                GATE_BUDGETS_TMP,
+            ))
+        } else {
+            None
+        };
+        if let Some(r) = report {
+            eprintln!(
+                "TMPGATE test={test} door={door} {scalar} solid={solid:?} faces={} {kinds} verdict={:?} receipt={:?} ms={}",
+                faces.len(),
+                r.verdict,
+                r.receipt,
+                started.elapsed().as_millis()
+            );
+        }
+    }
+}
+
+/// MEASUREMENT ONLY.
+const GATE_BUDGETS_TMP: Budgets = Budgets {
+    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+    max_cell_pairs: 1 << 16,
+};

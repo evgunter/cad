@@ -4411,6 +4411,15 @@ fn present_chart_in<'a>(
             None => return Err(e),
         },
     };
+    if std::env::var_os("TMP_TR2").is_some() && piece.u.1 == 1.5707963267948963 {
+        eprintln!(
+            "TMPPC face={:?} cell u{:?} v{:?} rect {:?} zero={} clips={:?} near_e={:?} near_v={:?} local={:?}",
+            piece.face, piece.u, piece.v, (x, y), tmp_z(&zero),
+            merged.iter().map(|c| (c.side, c.at, c.edges.clone(), c.open)).collect::<Vec<_>>(),
+            near_edges, near_vertices,
+            piece.local.edges.iter().map(|&e| (e, b.edges[e].key, b.edges[e].ends, b.edges[e].uses.iter().map(|u| u.iso.map(|i| (i.held, i.at))).collect::<Vec<_>>(), b.edges[e].arc.as_ref().map(|a| format!("{:?}", a.0).chars().take(6).collect::<String>()))).collect::<Vec<_>>()
+        );
+    }
     Ok(Presentation::Of(Box::new(Presented {
         surface: piece.surface,
         map: Map::Chart,
@@ -41480,8 +41489,18 @@ pub(crate) fn probe_corner_cut(b: &Boundary, surface: &Surface<Interval>, axis_v
             if iso.full || !iso.at.is_certified() {
                 continue;
             }
+            // PROBE_FACESIDE: the line's bound on its face side, as a point.
+            let at_ = if std::env::var_os("PROBE_FACESIDE").is_some() {
+                match face_side(u, iso, b.orientation()) {
+                    Some(sigma) if sigma > 0.0 => Interval::from_bounds(iso.at.hi(), iso.at.hi()),
+                    Some(_) => Interval::from_bounds(iso.at.lo(), iso.at.lo()),
+                    None => iso.at,
+                }
+            } else {
+                iso.at
+            };
             for v in e.ends {
-                at.entry(v).or_default()[iso.held.index()] = Some(iso.at);
+                at.entry(v).or_default()[iso.held.index()] = Some(at_);
             }
         }
     }
@@ -41498,7 +41517,7 @@ pub(crate) fn probe_corner_cut(b: &Boundary, surface: &Surface<Interval>, axis_v
             let (u, v) = (inside(Axis::U, u?)?, inside(Axis::V, v?)?);
             Some(if axis_v { v } else { u })
         })
-        .map(|x| x.lo())
+        .map(|x| if std::env::var_os("PROBE_FACESIDE_HI").is_some() { x.hi() } else { x.lo() })
         .min_by(|a, b| (a - mid).abs().total_cmp(&(b - mid).abs()))
 }
 
@@ -41523,4 +41542,20 @@ pub(crate) fn probe_gap_anchor(b: &Boundary, axis_v: bool) -> Option<f64> {
         }
     }
     Some(best.1.rem_euclid(TURN))
+}
+
+/// PROBE_SNAP: a stored iso line held on the split axis within
+/// few_ulps of the bisector, strictly inside the cell.
+pub(crate) fn probe_snap(b: &Boundary, surface: &Surface<Interval>, axis_v: bool, (lo, hi): (f64, f64)) -> Option<f64> {
+    if std::env::var_os("PROBE_SNAP").is_none() {
+        return None;
+    }
+    let held = if axis_v { Axis::V } else { Axis::U };
+    let mid = geom::mid_param(lo, hi);
+    b.edges.iter().flat_map(|e| e.uses.iter()).filter_map(|u| u.iso)
+        .filter(|iso| iso.held == held && iso.at.is_certified())
+        .map(|iso| if periodic(surface, held) { wrap(iso.at, mid) } else { iso.at })
+        .flat_map(|x| [x.lo(), x.hi()])
+        .filter(|&x| (x - mid).abs() <= few_ulps(mid) && lo < x && x < hi)
+        .min_by(|a, c| (a - mid).abs().total_cmp(&(c - mid).abs()))
 }
