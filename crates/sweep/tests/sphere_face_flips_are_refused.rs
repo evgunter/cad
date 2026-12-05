@@ -185,10 +185,10 @@ fn every_sphere_face_flip_is_refused_and_named() {
 /// Fixed fixtures, so a row of their own beside the search.
 #[test]
 fn a_split_ball_and_a_split_double_cover_read_alike_at_tier_3_and_the_door() {
-    // Pinned red at ε default and 1e-6: tier 3 refuses the equator-split
-    // ball, whose split faces are not maximal (check 12), and the raw door
+    // Pinned red at ε default and 1e-6: the finish refuses the split
+    // ball, whose split faces the merge would join, and the raw door
     // measures it
-    // (`work/strut/the-split-ball-control-is-refused-by-check-12-and-measured-by-the-raw-door.md`).
+    // (`work/strut/the-split-ball-control-is-refused-at-rest-and-measured-by-the-raw-door.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &[1e-9, 1e-6],

@@ -225,7 +225,7 @@ fn review_curved() {
     // names, `A ∪ B`, `B ∩ A` and `B ∖ A` refuse the sector reading's
     // invariant that a closed edge along a germ lies in its face's plane
     // only inside its trim
-    // (`work/germ/review-curved-refuses-the-germ-plane-invariant-since-8015.md`).
+    // (`work/splice/review-curved-refuses-the-germ-plane-invariant-since-7920.md`).
     let eps = tol().eps();
     let legs: Vec<String> = GERM_PLANE_LEGS
         .iter()
