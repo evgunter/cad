@@ -389,3 +389,8 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Adjudication: MINOR 1 (floor on all arms unguarded; docs contradict) TAKEN; MINOR 2 (KNOWN SIBLING CLASS paragraph stale) TAKEN; MINOR 3 (distance leg vacuous: δ ≥ 28w) TAKEN (my ruling's "band's width" meant w); MINOR 4 (two-edge meridian row) TAKEN; NOTE class wider than thin TAKEN (text); NOTE floor-at-3 survives TAKEN (pin one row); NOTE item ## Unit is dispatch plan → mine at closing (## Closed); no-door file "two spindle faces" TAKEN. Style: walk::wrap_strip one home TAKEN (or argued with premise stated); skip over-wide TAKEN; lune/half row "economy not contract" ARGUED DOWN in part (kept: it holds the condition's two facts; doc says it is the sizing rule's no-margin); half closure re-spelling TAKEN; PR body two-edge argument TAKEN.
 - Fix list briefs/PR-8301-fix-list.md @ 84d909f8399 → implementer session_01BJC3B1EUt5vniYN9ZbZbVH (Opus 5.5), priority now.
 - After the fix pass: my own read of the delta + hosted CI (no MAJOR, single review; ask the reviewer for a delta look only if item 1 reshapes walk.rs's interface). Then closing: PR body patch, state-sync (unit closed pr=8301, ## Closed, log entry incl. friction: test (app) 18.5 min; brief's time figure wrong), merge.
+
+## 09:07Z 2026-12-05 check-in
+- 08:49Z lemon implementer receipt of the fix list. Heads unchanged; incoming 0; disk 6.0G; 8244 0 comments.
+- 7615 lane alive 08:58Z (pre-push list, sweep leg at default ε). 8033 lane alive 09:05Z: mutants done, ruling's conditions folded in and rows pass; re-running the 300-seed surveys with a temporary counter for the largest restriction count, then the corpus pass.
+- Re-armed +25.
