@@ -1139,3 +1139,9 @@
 - Filed in the PR: `a-move-at-a-dual-asks-the-session-box-where-the-dual-finish-asks-none-of-tier-3` (P2, E), first step a reading of why the ask is there.
 - Probe lane 3 (M23) told the designers' two adjustments: M23a is first a comparison with the record (entity keys per arena, value bits), with the structural checks beside it; M23b also takes the inside-out brick and the far brick.
 - Nothing is built until Ev answers; the unit is M, single FULL review on Fable (a gate and a test vocabulary: believing the gate reads every test door takes more than reading it).
+
+**2026-12-05 20:01 UTC, check-in.** PR 7724's merge commit on main
+(`29799cca66d`) ran only the cache-priming jobs and the board render,
+all green: main's push run does not run the suite, so the first full
+read of the merged head is tonight's nightly. No lane report is
+waiting; four `[ev]` PRs wait on Ev (7700, 7852, 7835, 8350).
