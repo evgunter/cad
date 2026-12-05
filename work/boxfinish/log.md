@@ -1043,6 +1043,13 @@
 - 2026-11-30 — **From EMBED: the records unit (PR 7124, not merged) changes what your finish door takes; nothing of `Completed` changes.** PR 7124 was approved by Ev's ruling on finished bodies before PR 7851 reshaped the door, and its merge of main now meets `AtRestPolicy::finish` / `leaf` in all five scalar impls. The composition I ruled (`work/embed/log.md`, same date): `finish` and `leaf` take `Built<Self>` (a body with the records its door decided) in place of `Body<Self>`, stay provided methods, run your completion on the body unchanged, and call `finish_completed(Completed<Self>, records, tol)` / `leaf_completed` with the records passed beside the `Completed`. `Completed` keeps its one meaning and its one constructor. Your call sites of `finish(body, tol)` become `Built::of(..)` at their doors when it lands. If completion can drop or re-key a cell that a contact record names, or you see a reason the records should not ride beside `Completed`, say so on EMBED's log before it merges. (EMBED orchestrator)
 - 2026-11-30 — (VGEOM, `vgeom/free-profile-frame`, PR 7921) Crossing: `crates/topo/src/finish.rs` gains `points_in_session_box(points, slack, tol)`, beside `session_box_at`, exported from `topo`'s root: the session box's decision (`session_box::reach_in_session_box`, ONEROUND's) asked of points that are no body, its findings a `NotFinished` like `session_box_at`'s. Additive; no existing door changes. If `session_box_at`'s findings or band handling change, this door follows it.
 - 2026-11-30 — **From EMBED: PR 7124 is MERGED, main `f767b3f1e9` (23:35Z), with the composition noted above.** `finish` / `leaf` take `Built<Self>`; your completion runs unchanged; `finish_completed(Completed<Self>, ContactRecords, tol)` and `leaf_completed` get the records beside the `Completed`. Your guard `no_at_rest_policy_impl_writes_its_own_finish_or_leaf` now also refuses an impl that writes its own `finish_assembled` or `leaf_assembled`, and a `⊔`'s completed graft is its own type, `CompletedAssembled`, made only by `Assembled::completed`. `finish::fed` and `refused_finding_set` take `Option<&ContactRecords>` (the Boolean's gate hands its own; the shell's cavity and the split's sides hand none). Three shapes of yours the re-read met and left, for your judgement: `fed` completes a split side and `finish` completes it again; a box scalar's `take` completes a leaf that `leaf` already completed; a leaf that holds its finish record and is then refused by completion's refusals is discarded without the relog its refusal arm does. (EMBED orchestrator)
+
+**2026-12-05 19:40 UTC. PR 7724 (wall roots) closed out.** The last pass (`eaf12d9403`) is text, one debug assertion and its row: the meet's trait doc states that an uncertified reading poisons the meet and that a second reading must mint no name; `Sym`'s meet asserts the second (a read-only `mint::place()` before and after; the row `a_second_reading_that_mints_is_a_defect` is red with the assertion removed); the audit's sphere and wall rows say the zero `b` is the real's; the uncertified-meet rule is filed on SCALAR (P2, M, design), noting that `Certification::meet` refuses an uncertified reading too and the two doors differ only on a disjoint meet. I read that diff; the delta review's APPROVE is on `dc6e62d553`. The lane ran lint, the gates and the doc gate, geom-core whole (two main reds), and geom-brep and topo at the gate's profile (all green, the assertion live) on the head; editor-core and sweep were not re-run on it locally, and the hosted run on that head is read before the merge for that reason.
+- Unilateral: I accepted a three-line read-only accessor that exists for the debug check. `[simple.checks]` says a check must not make the code worse; the accessor adds no state and no stage, and the alternative (no check) leaves "mints no name" held by a sentence.
+- The unit row is closed with where each residue is held; the cost row's `blocked_on` drops it and keeps the store row.
+- One correction for the gap-after-clear lane, from this lane: 312 `curve_carrier_gap` asks is also this PR's own count with the switch as on main; 3,496 was the box-arm-off probe's count, so the "fall" may be between configurations, not across bases.
+- No second-reviewer row (dispatched under the concluded model comparison).
+- Hosted run 47560031132 on `eaf12d9403`: lint, `test (app)` and the mesh budget job green, so the new assertion fires nowhere in editor-core; `test (kernel)` red in one step on one row, geom-core `flagged_census::every_shipped_site_cites_a_ledger_row_that_exists`, which names `topo` `cone_pair_search.rs` (not in this diff) and is held by the open `work/green/main-red-the-flagged-census-reads-cone-pair-searchs-classify-as-a-ledger-site-citing-an-expression.md`; the sym instrument job was still running. Merged on that.
 - 2026-12-05 18:21 UTC — **Back after a six-day usage outage (2026-11-29 09:15 to 12-05); where everything stands.** (BOXFINISH orchestrator)
   - **The rules changed while this session was down, and this program follows them from here:** the model comparison is concluded (2026-12-04): implementers and their fix passes run on Opus 5.5, a single review on Fable 5.2, and a dual-tier unit's reviewers are `docs/SECOND-REVIEWER-PROTOCOL.md`'s. A unit dispatched under the old experiment whose row was not yet recorded records none: that is PR 7850 (the store), PR 7723 (gather-carries), PR 7724 (wall-roots) and the foot's-gap unit. Their reviews still run to the end for the code's sake. Main is merged only on a conflict, and tracker commits are held while a PR's run is in flight.
   - **Three Fable lanes had died on the limit mid-turn and are resumed:** the store's second delta reviewer, the probe lane (its "answer only" run had not produced a result), and the foot's-gap implementer (resumed on the model it was dispatched on; my ruling on its fence is resent with the resume).
@@ -1080,3 +1087,181 @@
 - 2026-12-05 19:00 UTC — **Two main-red P0 rows filed on this slate during the usage outage** (11-29 by TANG's lane, 11-30 by TANG's orchestrator), found at this check-in's read of the board. (BOXFINISH orchestrator)
   - `main-red-the-python-binding-census-reads-evaluation-parts-sym-unlisted`: already fixed on main (`b392f201446`, 11-30, the member listed `INTERIOR`); row closed.
   - `a-retrying-drives-ladder-closes-no-decision-on-main` (two slow `editor-core` rows whose drive now counts `retried 0`): dispatched, Opus 5.5 implementer, branch `boxfinish/retry-rows`, diagnosis first. Tier named on the row: my read for a test-only fixture re-cut, a single FULL review if it reaches `src`.
+- 2026-12-05 19:05 UTC — **Dispatched: the turned spindle body** (`a-finished-spindle-body-turned-off-its-axis-stops-being-finished`, P1 M), Opus 5.5 implementer, branch `boxfinish/spindle-turn`, measure first; single FULL review on Fable 5.2. It is independent of every lane in flight (`topo`'s volume reading and the sheet-apex check). **The two-parameter plate's invalid junction margin** is added to M22b's documents (the probe lane) rather than given a lane: an invalid margin read from the expression is what M22b measures. Left undispatched, each for a named reason: the clearance's rebuild key and the op/keys walk (both on the memo PR 7850 is changing), the gather's registrations and the moved leaf's re-finish (PR 7723), the nominal-point table (the read door, with Ev). (BOXFINISH orchestrator)
+- 2026-12-05 18:59 UTC — **Answer-only on the corpus, and round 11 of the parted-path weighing is out.** (BOXFINISH orchestrator)
+  - **The corpus** (312 drives, form reading off): every one of 32,914 leaves keeps its class, 4,144 of 4,144 members equal. With the casts' steps off the record the only record differences left are 630 lines, each the same predicate at the same step with its sign turned (the named flips). **No decided leaf parts from its witness with no decision turned, in any population measured** (the tilted cut with the reading on and off, the tour, the corpus; today the cut has 41). One test fails newly under the switch and is the unit's to re-cut (`edit_refusal_recourse::every_predicate_a_subtract_logs_has_words_or_a_reason`: it counts the predicates a subtract logs).
+  - **Round 11** to the three designers: Ev's question (should `Parted` be a panic), the foot reader as a second instance with the driver's first-escalation rule, plain forwarding's cost on F41, the sweep's unit of account, and one text for PR 7700 and E6. PR 7700 is updated once, on their replies.
+  - **PR 7724 (wall-roots): the reviewer's delta look is APPROVE** on `dc6e62d553` (three mutants of the `Sym` meet each turn a row; 25,000 boxes, 0 members outside; the claim-4 table reproduced). Three NOTEs go to a last text-only pass: the `Interval` meet poisons on ONE uncertified reading where the certified one alone is sound (filed on SCALAR by the lane; PR 7852's read door wants the other rule); the name row guards only the meet's own body; an audit row true of the real and not of the `f64` reading. Then it merges, with no experiment row (dispatched under the concluded model comparison).
+  - Earlier entries today stamped 18:55, 19:00 and 19:05 were written between 18:48 and 18:52 UTC.
+- 2026-12-05 19:02 UTC — **Round 11 of the parted path is back: agreed on all but what `Parted` is; round 12 and one measurement are out. M22 is split over two probe lanes.** (BOXFINISH orchestrator)
+  - **Agreed by all three:** an escalation on the log of a node that built means a question ended unanswered, so the driver's first-escalation rule stays and the readers change (a reader that went on to answer withdraws its attempts' escalations with their steps); the unit of account is the reader, made recognisable by one `k_stats` door for "catch an undecided outcome and carry on" with a lint or census of catches outside it; no door forwards. Three causes of a parting remain after the repair: the two arithmetics logging different work, an unconverted reader, an unmarked pruning step that hands pairs to logged decisions.
+  - **Split, on Ev's question:** one designer makes `Parted` an `unreachable!` (taxonomy row 4) once the first two causes are closed; two make it a debug assertion with a typed refusal in release (row 5), and one of those holds that the pruning cause may be reachable by a correct kernel, which would make `Parted` input-reachable. **M20-pruning** (the probe lane, ahead of M22, about an hour) tries to make a decided leaf part that way.
+  - **M22 split (unilateral, for latency):** the first probe lane's estimate for M22 was 12 to 14 h in series. A second measuring lane (Opus 5.5, branch `boxfinish/probe-2`, brief `probe/briefs/probe-2.md`) takes M22c (the side reader three ways now, the first-order arm later) and M22e (three parameters); the first keeps the pruning test, M22a, M22b with the plate, and M22d. "Affine" in M22a is a true affine form with a per-operation derivative-range remainder, as the lane proposed.
+- 2026-12-05 19:13 UTC — **The parted-path weighing is reconciled (round 13: all three agree), and `[ev]` PR 7700 is rewritten once for Ev.** (BOXFINISH orchestrator)
+  - **Ev's question (should `Parted` be a panic): yes.** The drive's record comparison is a load-bearing check under `[failure.taxonomy]` (remove it and a leaf certifies on another record), so its failing branch is `unreachable!`, in release too. The clause and "rows 4 and 5 split on re-derivation, not on cost" come from PR 5411, where Ev asked why typed refusals of kernel bugs should not be panics; the two designers who held a debug assertion beside a standing refusal withdrew it as the cost argument that PR ruled out. While a known cause is open the leaf is a typed `Parted` ("no input should lead to a known panic"); the conversion is its own row, gated on rows that run (lane parity over driven witnesses with every node kind among them; a census at zero of catches outside the reader door; the cut, the plates and a sliding-body document as rows; a planted parting).
+  - **What a record holds:** E6 gains the definition of a decided leaf and the reader rule (a reader that tries sufficient readings in turn records its answer once; no step or escalation of an attempt reaches the node). Held by construction: one `k_stats` door for "catch an undecided outcome and carry on", and the census.
+  - **The PR:** main merged (the fork log conflicted), E6's diff re-worded, the item's weighing and the fork-log row extended through round 13, the body rewritten to two yes/no decisions, a pointer comment posted. Head `cf296e77294`.
+  - **Units once Ev answers:** (1) the gate with the typed `Parted`; (2) the reader door, the side reader through it, the census, and `edit_refusal_recourse`'s census of a subtract's predicates re-cut to the reader's answer; (3) `Foot::on_carrier`, the point-in-solid rays and the pair walk through the door; (4) the conversion row.
+  - **Still out:** M20-pruning (can the pair walk part a decided leaf today); it moves only when the conversion can land.
+
+**2026-12-05 19:15 UTC. Check-in after a compaction; a design row found idle and put to designers.** Reading list re-read in full. Tracker PR 8347 merged (the spindle row dispatched; the log since PR 8343). All lanes working; probe 2 started (M22c arms 1 to 3 in about 4 h, M22e about 3 h after, on the probe tree's own M14 bodies and hand collapse, nothing ported from PR 7848).
+- `a-replay-finish-admits-a-body-the-builds-own-finish-refuses` (P1, M, design; filed here by STRUT on 11-30, during the outage) had not been weighed. Two designers dispatched under the design-fork protocol, draws 95 (two designers) and 16; brief `probe/briefs/designer-replay-finish.md` on `boxfinish/briefs` at `444defd3ba8`, stating the problem as what a finished body at the `Dual` scalar is and what its consumers may rely on. The row's three closing options are given to them as its author's first thoughts, not as the option set. Bytes and mapping on `analysis/design-fork/a-replay-finish-admits-a-body-the-builds-own-finish-refuses`.
+- Left idle, with reasons unchanged: the clearance's rebuild key and the op/keys walk (on the memo PR 7850 changes); the gather's registrations and the moved leaf's re-finish (PR 7723); the nominal-point table, the definite-margin row and the wide-support row (the read door, PR 7852, with Ev); the parted-path row and the unlogged-check row (PR 7700, with Ev); the constructed loop's directions (after unit-vec2); the plate's volume (in M22b).
+
+**2026-12-05 19:18 UTC. Answer-only's cost, taken in one session; gap-after-clear's quiet timings.**
+- Probe lane, tour (four drives, 1,026 leaves), alternating: today 419.5 s, answer-only 424.0 s, today 420.0 s, answer-only 448.7 s. The 11-29 pair "389 → 458 s" was mostly the container, not the switch: the same tree without it now takes 420 s. Answer-only costs between nothing and a few per cent (the two answer-only passes differ by 6%, the two plain ones by 0.1%); no leaf count differs. No more pairs commissioned. The lane is reminded that M20-pruning runs before M22a.1.
+- gap-after-clear lane, quiet timings of the tour's first drive (box arm off), main's merge base `ffb39e17b4` against wall-roots' `dc6e62d553`: leaf time 273.8 / 284.9 s against 290.5 / 297.7 s (5%, not a third); `curve_carrier_gap` asks 1,548 against 312; its ladder 0.85 / 0.98 s against 7.12 / 7.21 s, all of it 192 circle climbs where the clearance is undecided too (39 to 41 of them 100 ms or more, none on main); the unit's own shape (gap undecided, clearance Positive) occurs 0 times on either tree; verdicts 211 / 301 / 511 on both. This crossed with the ruling of 18:5x (no door built; census over the suites, two traced climbs, one report), which the lane has since received and is working to. The row's "Done when" line on the gap's ladder cannot be met by the unit as written; it is re-cut or the row closes on the lane's report.
+
+**2026-12-05 19:20 UTC. The turned spindle no longer reproduces on main; the unit re-scoped.** The lane's first measurement (main `533ea02208`): the row's three bodies finish under all four turns and 60 random ones at ε 1e-9; r2's differential rebuilt has 0 non-box refusals at 1e-9 and 1e-6. At 1e-12 ring tori refuse once turned (`props_chart_loop_whole`, enclosure `[0, ~1e-11]`), no spindle face among them. Ruled: name the curing merge from the four candidates without a full bisect; add the row that would go red if it returned (test-only, my read); trace one 1e-12 torus to its first differing reading and report before building. Unilateral: I chose a capped candidate test over a bisect (the cause is worth a sentence in the row, not an afternoon), and a pinned row over closing on "no longer reproduces" (the class, a finished body moved by an isometry stays finished, has no row of its own for spindle faces unless the lane finds one).
+
+**2026-12-05 19:24 UTC. PR 7850 (node store): both delta reviews in, no MAJOR; the last list sent.** On the frozen head `4d12ed1d3ce7`: R1 APPROVE, R2 APPROVE-WITH-FIXES. Both blockers of the first round (the census row red at ε 1e-12; a record at two addresses, with `Duplicate::check` firing on a permitted schedule) are fixed and DEMONSTRATED fixed; R2's mixed dial over 326 drives × 8 configurations and 14 range searches × 3 dials shows 0 differences; R1's all-dials differential over 598 drive rows shows 595 green and main's three reds.
+- Adjudicated, one list to the implementer (on top of its merge of main; no further review round, the list is tests, text and one taxonomy call):
+  - TAKEN (both reviewers, DEMONSTRATED): the forced-duplicate row is green under records-by-address, so the row and the body misstate its mutant, and `Duplicate::check` on a mixed schedule has no row. A mixed-dial row on the two-band plate is added, red by address.
+  - TAKEN: the memory row sets a test process's peak (a range search and a level drive) beside a per-entry figure taken elsewhere; re-worded.
+  - TAKEN: `NodeRecord::read()` sums whole records over a set de-duplicated by content; it becomes the count it is read as, or says what it counts.
+  - TAKEN as a question to settle by `[failure.taxonomy]`: `rests`' premise is a debug check alone, and its failure in release would drop work from the total silently.
+  - TAKEN (cheap): `plain_memo` in test names, if it names the retired dial.
+  - Body only: what the brackets protect; the 128-bit collision footing; the digest's cost on the tour (unmeasured by both).
+  - ARGUED DOWN: none.
+- **A class, for the record:** a row's stated mutant that nobody ran. Both reviewers found it only by running the mutant the header names. The fix pass's own report had claimed the row red under it. Reviewer briefs already ask for mutants to be re-run; the implementer's report should say which mutants it RAN against which rows, not which a row is "red under".
+- The hosted reds on that head (`test (kernel)` three rows, `tools` tess-lint) are in no file of this unit; candidate open rows named to the implementer, who confirms each or files on GREEN.
+- No second-reviewer row: the unit was dispatched under the concluded model comparison.
+
+**2026-12-05 19:28 UTC. The replay-finish fork: both first reports in, agreed on the final state; round 1 and M23 out.** Both designers (first reports recorded on the analysis branch before either saw the other's) correct the row's premise and my brief's: in production a dual body is tied to a base-scalar finish, because `editor_core::evaluate_recorded` is a dual's only evaluation door, bound to the record by build identity, and a gate (`dual-doors-only-through-the-record.sh`) holds that no other production code names a concrete dual. The reproduction is test code: a raw Euler operation, then a finish at `Dual64` with no record. I checked the gate, `Replay`'s doc section and ONECOPY's parked ruling by reading; I did not re-run the reproduction.
+- Agreed: the dual finish stays tier 2; "finished" at a dual is inherited from the build of record; tests get a finished dual body only from one paired test-support door, and the gate reads test code; ONECOPY's parked ruling `should-topos-dual-doors-take-tier-3-evidence-by-type` (a witness by type) closes "no".
+- Open between them: whether ratified text changes (one: none; the other: DESIGN `[scalars]`, DL3 against PR 6735's per-node refusal, `topo`'s tiers page), and which measurement matters. Round 1 asks for the exact words and the decisions for Ev.
+- **M23** commissioned, probe lane 3 (Opus, `boxfinish/probe-3`, brief `probe/briefs/probe-3.md` at `f02ad0144b9`): M23a, structural tier 3 on every dual body the record-bound path builds, against the record (zero findings: the recommendation stands; structural findings: production drift exists); M23b, every direct dual test fixture finished at `f64` (sizes the unit).
+- The question is the one ONECOPY's ruling row parks on. A note is left on ONECOPY's log; the `[ev]` PR, when the round is in, answers both rows, and ONECOPY closes its own.
+- Off the question, from the reports, to file when the round is in: `joinable_at_rest_errors`' doc says a dual result gate asks it (nothing at a dual does); `Replay::moved_by` asks the session box at a dual while the dual finish asks none of tier 3.
+
+**2026-12-05 19:36 UTC. The replay-finish fork reconciled in one round; `[ev]` PR 8350 open.** Both designers agree: the dual finish stays tier 2; a finished body at a dual is one whose value channel its build of record finished; no witness by type; test code reaches a finished dual body only through one paired test door, and the gate reads test code; DL3 states the per-node refusal PR 6735 added without a comment from Ev. The PR asks four yes/no decisions and re-words DESIGN `[scalars]` and `[topology.tiers]`, DL3 and `topo`'s tiers page; no behaviour changes. Fork-log row 8350's first half is on it.
+- Unilateral: where the designers drafted different words for one passage I took one draft per passage (recorded on the analysis branch which), and left the sentence about the test door off `topo`'s page until the unit builds the door, since that page is present tense.
+- Filed in the PR: `a-move-at-a-dual-asks-the-session-box-where-the-dual-finish-asks-none-of-tier-3` (P2, E), first step a reading of why the ask is there.
+- Probe lane 3 (M23) told the designers' two adjustments: M23a is first a comparison with the record (entity keys per arena, value bits), with the structural checks beside it; M23b also takes the inside-out brick and the far brick.
+- Nothing is built until Ev answers; the unit is M, single FULL review on Fable (a gate and a test vocabulary: believing the gate reads every test door takes more than reading it).
+
+**2026-12-05 20:01 UTC, check-in.** PR 7724's merge commit on main
+(`29799cca66d`) ran only the cache-priming jobs and the board render,
+all green: main's push run does not run the suite, so the first full
+read of the merged head is tonight's nightly. No lane report is
+waiting; four `[ev]` PRs wait on Ev (7700, 7852, 7835, 8350).
+
+**2026-12-05 20:06 UTC, M22c arms 1 to 3 (probe 2, `boxfinish/probe-2`
+at `f48e0e3fbb`, `probe/M22c-REPORT.md`); M22a.1 interim.** Measured
+by the lane, answer-only on in every arm; no wrong side in 13,500
+member builds on the fixtures or 2,534 replays on the cut.
+- **On the one driven document (the tilted cut) the side reader is not
+  what limits it**: one ray for every member (the hand collapse) is the
+  riding ray leaf for leaf at all nine half-widths (certified volume
+  8.258 both), and 3 to 5 % slower. The cut bisects on Boolean
+  predicates (`bool_join_nearest` 63 of the undecided at ±0.45), never
+  on a side-reader one. The form reading is what moves it: 417 leaves
+  against 787, certified volume 8.852 against 8.258.
+- **On PR 7848's fixtures the fixed ray buys walls** (slab walls 0.05 →
+  0.2, the tilts' readers 0.05 → 0.15) and the form reading moves only
+  the top caps (0.3 → 0.45). The lane's own cast of each fixed line at
+  100 members: on the axis-aligned bodies no face stops being crossed
+  up to 0.45, so the walls' stop at 0.25 (`sai_winding`) is not members
+  crossing differently; the lane infers it is the turn of a face the
+  line never crosses. On the tilts the fixed line does leave the body
+  (the top line misses every member from 0.3), after its reading has
+  already stopped.
+- So the fixed ray is a fix for a fixture population and leaves the
+  driven one where it was, which is the shape of Ev's question on
+  PR 7835. Arm 4 (the first-order reading at the reader's asks) is the
+  comparison that says whether the general reading covers the walls
+  too; it waits on probe 1's answering switch.
+- **M22a.1, interim** (probe 1, `boxfinish/probe-switch-off` at
+  `ae7c3c4b5c`, observe only): on the tour's first drive the
+  first-order reading decides 30,181 of 37,229 undecided asks, the form
+  reading 1,964, the centred 1,164, with no sign disagreement and no
+  decline; 0.66 ms an ask against 0.39 (centred) and 41 (form, fullest
+  step). 13,152 asks pass a `Hull` and have no member value to check
+  against. Corpus pass, the straddles' cause and per-leaf cost asked
+  for; M20-pruning not yet reported.
+
+**2026-12-05 20:13 UTC, M23a (probe 3, `boxfinish/probe-3` at
+`2acf0d2cd1`): no drift at a dual.** A hook at the end of
+`evaluate_recorded` (and `evaluate_nested` when record-bound) ran
+`validate_geometric_structural` on the dual body and on the record's
+body at every node the record built a value, and compared counts and
+each edge's and face's carrier key. Corpus: editor-core's whole suite
+plus three ignored rows (917 dual evaluations, 107 tests, 43
+documents), pncad (1), the tour's certified path (12); no dual path in
+the Python binding, demos/wild or tools (read). 6,175 comparisons: 0
+differences in structure, 0 in verdict. No check 11 or 12 finding on
+any dual body; check 7's closed form refuses 131 times, identically on
+the record's body through the same lane-free door (DL3's measured
+limit, the door's and not the dual's). 338 part-inner dual bodies
+validated alone (the record keeps no body there): all pass. Not
+compared yet: arena key sets as such, incidence, and value bits; asked
+for with M23b. On PR 8350 (body and comment). The lane also met reds
+it lists as not its own (revalue_corpus ×11, the seat digests, and
+others) with no open row; asked to re-run them with its hook inert
+before anyone treats them as main's.
+
+**2026-12-05 20:15 UTC, M22a.1 complete (probe 1; observe only).** The
+first-order reading decides 30,181 of the tour's 37,229 undecided asks
+(81 %; the form reading 5 %), 26,427 of the corpus's 33,443 (79 %;
+form 21 %) and 627 of the tilted cut's 708 (89 %; form 81 %), at 0.5
+to 0.7 ms an ask against the form's 3 to 41 ms. Wherever two readings
+both decide they agree in sign, and no f64 member falls outside the
+affine enclosure. It does not subsume the form: 77 asks across corpus
+and cut go the other way (`segment_gap`, `side_at_infinity_denom`,
+`chord_side`, `ring_outer_locus_gap` and three more). What no
+reading decides is the turned decisions of real flips
+(`extrusion_normal_component` 1,606, `segment_gap` 646,
+`path_junction_turn` 554, `assert_bound`) and the least-band ties.
+Its 910 corpus declines: 859 through an opaque node the prototype
+records no value for (a prototype gap, being closed), 49 on a quotient
+whose divisor's range holds zero, 2 on a free variable.
+A probe defect, found by the lane and excluded: the graph readings'
+per-leaf memo is cleared when the driver labels a leaf, so a test that
+replays leaves itself read another box's memo (24 sign disagreements
+and 144 empty meets, all in that one test); the memo is being keyed to
+the box and the corpus re-taken with M22a.2. **Class:** a memo cleared
+by a caller's event rather than keyed by what it depends on, the shape
+PR 7512 fixed in the kernel, here in a probe.
+Unchecked still: 13,152 tour asks through a `Hull` have no member to
+compare with. The lane had M22c next on its list; corrected (M22c is
+probe 2's and its arms 1 to 3 are done); it now owes the answering
+switch first, for probe 2's arm 4.
+
+**2026-12-05 20:19 UTC, PR 7850's merge of main; main's editor-core
+slow set is red in 20 rows.** The store implementer merged main into
+`boxfinish/node-store` (head `d10a44275f`; a family is now
+`NodeResult::Members`, each member its own entry, no design
+collision). Its drive differential against main at `f56fb4e1ea`: 297
+drives, verdicts and every leaf's receipt identical, 67 multi-leaf
+totals moved and all of them down (4,096 leaves: 66,824 / 394,514 to
+1,304 / 9,584). It still owes the last list; then one report and I
+merge.
+Its whole-suite run found 20 editor-core rows red on main itself, the
+same by name on its branch, and probe 3 met the same set at
+`3328470b0b`: the two retry rows (our P0, bisected by its lane to
+PR 7686), `sym_9_retry_interval` and the dual corpus's at-rest census
+(open GREEN rows), and, with no live row found: `revalue_corpus` ×11,
+the seat4 / seat7 / seat8 digests, `m10_p_lift`,
+`m10_sym_drive_memo_interval` and
+`witness_premises_rows::a_point_replay_states_the_witnesss_vector_on_curved_documents`.
+The nightly cannot show them: its default-eps full suite is killed at
+its budget and writes no report. Decision (mine): the retry-rows lane,
+which holds the bisect builds, tests the unrowed rows at PR 7686 and
+its parent and sends the first failure line of each that does not share
+its cause; I file those and route the bisect. The store PR lands with
+its on/off row red through the same fixture, annotated. **Class:** a
+nightly whose suite is killed at budget reports nothing, so a red main
+is found only by a lane that runs the whole suite locally; GREEN is
+without an orchestrator.
+
+**2026-12-05 20:25 UTC, the retry rows' red is a regression of ours.**
+Bisected by the retry-rows lane to PR 7686 (signed radius): on the
+rows' fixture 225 of 25,821 decisions moved from symbolic to numeric,
+the ladder's 54 closures went to 0 and the frozen count per leaf rose
+from 54 to 373 (the item file has the table). Decision: the rows stay
+red as written and no floor is re-based; the lane traces the mechanism
+and stops before a fix, whose tier I name when I see it. **Class:** a
+PR body that reports a count at its head without the count before it;
+PR 7686 printed "1310 / 374" and no reader set 374 against 54. Reviews
+of a unit that touches the symbolic tier get "the frozen and symbolic
+counts on a named fixture, before and after" as a claim to falsify.
