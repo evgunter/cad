@@ -1998,3 +1998,16 @@ mod chart_window_slack_rows {
         assert!(window(0.25 + 1e-9).finish(sheet).is_some());
     }
 }
+
+/// MEASUREMENT ONLY: the hull before its slack, and the envelope.
+pub(crate) fn tmp_raw_window<T: Decide + geom_core::CertifiedBounds>(body: &Body<T>, face: FaceKey) -> Option<String> {
+    let loops = bounded_side_loops(body, face)?;
+    let mut acc = PeriodicChartWindow::new();
+    for lp in &loops {
+        acc.open_loop();
+        for step in &lp.steps { acc.step(step); }
+        if lp.steps.is_empty() { acc.abandon(); } else { acc.close_loop(lp.closes); }
+    }
+    let f = |x: T| x.certified_bracket();
+    Some(format!("u={:?} v={:?} env={:?} ok={}", acc.u.map(|(a,b)| (f(a), f(b))), acc.v.map(|(a,b)| (f(a), f(b))), f(acc.envelope), acc.ok))
+}

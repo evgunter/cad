@@ -3944,6 +3944,11 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
         },
         Surface::Approx(_) => unreachable!("an approximated face is read as its fit"),
     };
+    if std::env::var_os("TMP_TR3").is_some() {
+        eprintln!("TMPWIN face={face:?} side={side:?} kind={} u={u:?} v={v:?} raw={:?}",
+            format!("{:?}", charted).chars().take(5).collect::<String>(),
+            crate::cover::tmp_raw_window(body, face));
+    }
     if !(u.0.is_finite() && u.1.is_finite() && v.0.is_finite() && v.1.is_finite()) {
         return unsupported("a face whose carrier window is not a finite rectangle");
     }
