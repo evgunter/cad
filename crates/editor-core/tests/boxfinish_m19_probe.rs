@@ -158,6 +158,27 @@ fn m19_tilted_cut() {
             );
         }
         let replay7 = std::env::var_os("BOXFINISH_P2_SKIP7").is_none();
+        // PROBE (M22): named offsets rebuilt at `f64` against the witness.
+        if let Ok(points) = std::env::var("BOXFINISH_M22_POINTS") {
+            for at in points.split(',').map(|x| x.parse::<f64>().unwrap()) {
+                let member = tilted_cut(0.5 + at, half);
+                let ev = crate::blocks::run(&member);
+                let key = certifying_vector(&member, &ev).key();
+                let failed = ev
+                    .nodes
+                    .values()
+                    .filter(|r| matches!(r, editor_core::NodeResult::Failed(_)))
+                    .count();
+                println!(
+                    "M22 half {half}: point lift={at} f64 vector {} the witness's, failed nodes {failed}",
+                    if key == witness_key {
+                        "EQUALS"
+                    } else {
+                        "DIFFERS FROM"
+                    }
+                );
+            }
+        }
         for l in v.certified() {
             let span = spans(&l.box_);
             println!(

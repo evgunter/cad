@@ -88,6 +88,7 @@ pub fn context(what: &str) {
     CONTEXT.with(|c| *c.borrow_mut() = what.to_owned());
     VALUES.with(|t| t.borrow_mut().clear());
     M17_MEMO.with(|t| t.borrow_mut().clear());
+    M22_MEMO.with(|t| t.borrow_mut().clear());
 }
 
 /// Names the document node being evaluated on this thread.
@@ -1231,6 +1232,7 @@ pub(super) fn probe17(
         let sess = slot.as_mut()?;
         let name = crate::k_stats::current_predicate();
         let boxes = moving(sess);
+        memo_guard(&boxes);
         let t0 = std::time::Instant::now();
         let n = forward(sess, node, &boxes, 0);
         let mv = centred(&n, &boxes);
@@ -1314,7 +1316,20 @@ pub(super) fn probe17(
                 }
             }
         }
+        let (aff, aff_ns, aff_flags) = m22_read(sess, node, enc, band);
+        // members of the box outside the affine reading's enclosure (there must be none)
+        let aff_out = M22_MEMO.with(|m| match m.borrow().get(&node.bits()) {
+            Some(Ok(a)) => {
+                use crate::real::Bounds;
+                let slack = 1e-9 * (1.0 + a.v.lo().abs().max(a.v.hi().abs()));
+                n.m.iter()
+                    .filter(|x| x.is_finite() && (**x < a.v.lo() - slack || **x > a.v.hi() + slack))
+                    .count()
+            }
+            _ => 0,
+        });
         if let Some(f) = sink() {
+            let form_t0 = std::time::Instant::now();
             let form = if m17_form() {
                 let plain = plain_form(sess, node);
                 let early = sess.rules.early.then(|| early_form(sess, node));
@@ -1326,14 +1341,14 @@ pub(super) fn probe17(
             } else {
                 "-".to_owned()
             };
+            let form_ns = form_t0.elapsed().as_nanos();
             let grads = match &n.g {
                 Ok(g) => g.iter().map(|x| format!("{:e}:{:e}", x.lo(), x.hi())).collect::<Vec<_>>().join(","),
                 Err(_) => String::new(),
             };
             let (clo, chi, radius) = detail.unwrap_or((f64::NAN, f64::NAN, f64::NAN));
-            let _ = writeln!(
-                f.lock().unwrap(),
-                "ASK3\t{}\t{name}\t{:e}\t{:e}\t{:e}\t{:e}\t{}\t{}\t{:e}\t{:e}\t{:e}\t{:e}\t{:e}\t{}\t{}\t{}\t{}\t{}\t{ns}\t{}",
+            let line = format!(
+                "ASK3\t{}\t{name}\t{:e}\t{:e}\t{:e}\t{:e}\t{}\t{}\t{:e}\t{:e}\t{:e}\t{:e}\t{:e}\t{}\t{}\t{}\t{}\t{}\t{ns}\t{}\t{}\t{:e}\t{:e}\t{aff_ns}\t{aff_flags}\t{form_ns}\t{aff_out}\n",
                 CONTEXT.with(|c| c.borrow().clone()),
                 enc.0,
                 enc.1,
@@ -1352,7 +1367,38 @@ pub(super) fn probe17(
                 form,
                 boxes.iter().map(|(_, (lo, hi))| format!("{:e}", 0.5 * (hi - lo))).collect::<Vec<_>>().join(","),
                 NODE.with(|c| c.borrow().clone()),
+                aff.class,
+                aff.lo,
+                aff.hi,
             );
+            let _ = f.lock().unwrap().write_all(line.as_bytes());
+        }
+        match m22_mode() {
+            0 => {}
+            mode => {
+                if let Some(sign) = aff.sign {
+                    return Some(sign);
+                }
+                if mode >= 2 {
+                    let plain = plain_form(sess, node);
+                    let early = sess.rules.early.then(|| early_form(sess, node));
+                    let g = graph(sess, node);
+                    let mut frozen = Frozen::new();
+                    let (r, _, _) = read_at(
+                        sess,
+                        (&plain, early.as_deref()),
+                        &g,
+                        &mut frozen,
+                        &HashMap::new(),
+                        7,
+                        enc,
+                        band,
+                    );
+                    if r.sign.is_some() {
+                        return r.sign;
+                    }
+                }
+            }
         }
         match m17_answers() {
             1 => read.sign,
@@ -1563,4 +1609,573 @@ pub mod split {
             );
         }
     }
+}
+
+// ---------------------------------------------------------------- M22
+// PROBE (M22a): a first-order (affine) reading of a margin's graph over
+// the leaf's brackets: `c + Σ k_i ε_i + r·[-1, 1]`, one `ε_i` per moving
+// parameter, every rounding and every linearisation error lumped into
+// `r`. `v` is the node's interval enclosure (the natural extension met
+// with the affine range).
+
+#[derive(Clone)]
+struct Aff {
+    c: f64,
+    k: Vec<f64>,
+    r: f64,
+    v: Interval,
+    flags: u8,
+}
+
+thread_local! {
+    static M22_MEMO: RefCell<HashMap<u128, Result<Aff, String>>> = RefCell::new(HashMap::new());
+}
+
+/// `BOXFINISH_M22_ON`: `1` the affine reading answers an undecided
+/// ask; `2` it, else the form reading (step 7).
+fn m22_mode() -> u8 {
+    static ON: OnceLock<u8> = OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("BOXFINISH_M22_ON")
+            .ok()
+            .map_or(0, |v| v.parse::<u8>().unwrap_or(1))
+    })
+}
+
+/// `BOXFINISH_M22B_ON`: an INVALID margin is answered from the
+/// expression: `1` by the affine reading, `2` by it, else the form.
+fn m22b_mode() -> u8 {
+    static ON: OnceLock<u8> = OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("BOXFINISH_M22B_ON")
+            .ok()
+            .map_or(0, |v| v.parse::<u8>().unwrap_or(1))
+    })
+}
+
+thread_local! {
+    static M22_BOXES: RefCell<Vec<(u128, (u64, u64))>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The graph readings' memos hold one box: another box clears them.
+fn memo_guard(boxes: &[(u128, (f64, f64))]) {
+    let key: Vec<(u128, (u64, u64))> = boxes
+        .iter()
+        .map(|(k, (lo, hi))| (*k, (lo.to_bits(), hi.to_bits())))
+        .collect();
+    M22_BOXES.with(|b| {
+        let mut b = b.borrow_mut();
+        if *b != key {
+            M17_MEMO.with(|t| t.borrow_mut().clear());
+            M22_MEMO.with(|t| t.borrow_mut().clear());
+            *b = key;
+        }
+    });
+}
+
+/// PROBE (M22b): an ask whose value-channel margin is INVALID, read from
+/// its expression by the form (its own domains checked) and by the
+/// affine reading. One line; under `BOXFINISH_M22B_ON`, the answer.
+pub(super) fn invalid_read(node: SymId, band: Band) -> Option<crate::predicate::Decided> {
+    if !m17_sink_mode() && m22b_mode() == 0 {
+        return None;
+    }
+    SESSION.with(|s| {
+        let mut slot = s.borrow_mut();
+        let sess = slot.as_mut()?;
+        let boxes = moving(sess);
+        if boxes.is_empty() {
+            return None;
+        }
+        memo_guard(&boxes);
+        let name = crate::k_stats::current_predicate();
+        let enc = (f64::NEG_INFINITY, f64::INFINITY);
+        let (aff, aff_ns, aff_flags) = m22_read(sess, node, enc, band);
+        let want_form = m17_form() || m22b_mode() >= 2;
+        let t0 = std::time::Instant::now();
+        let form = want_form.then(|| {
+            let plain = plain_form(sess, node);
+            let early = sess.rules.early.then(|| early_form(sess, node));
+            let g = graph(sess, node);
+            let mut frozen = Frozen::new();
+            let steps = if m22b_mode() >= 2 { 7 } else { 47 };
+            read_at(
+                sess,
+                (&plain, early.as_deref()),
+                &g,
+                &mut frozen,
+                &HashMap::new(),
+                steps,
+                enc,
+                band,
+            )
+            .0
+        });
+        let form_ns = t0.elapsed().as_nanos();
+        if let Some(f) = sink() {
+            let line = format!(
+                "INV4\t{}\t{name}\t{}\t{}\t{:e}\t{:e}\t{aff_ns}\t{aff_flags}\t{form_ns}\t{:e}\t{:e}\t{}\n",
+                CONTEXT.with(|c| c.borrow().clone()),
+                form.as_ref().map_or("-", |r| r.class.as_str()),
+                aff.class,
+                aff.lo,
+                aff.hi,
+                band.zero(),
+                band.escalate(),
+                NODE.with(|c| c.borrow().clone()),
+            );
+            let _ = f.lock().unwrap().write_all(line.as_bytes());
+        }
+        let read = match m22b_mode() {
+            0 => return None,
+            1 => aff,
+            _ => {
+                if aff.sign.is_some() {
+                    aff
+                } else {
+                    form?
+                }
+            }
+        };
+        read.sign?;
+        Interval::from_bounds(read.lo, read.hi).sign_within(band).ok()
+    })
+}
+
+fn a_iv(x: f64) -> Interval {
+    <Interval as Real>::from_f64(x)
+}
+
+fn a_mag(x: Interval) -> f64 {
+    use crate::real::Bounds;
+    x.lo().abs().max(x.hi().abs())
+}
+
+/// The midpoint of `x` and an upper bound on its distance to either end.
+fn a_mid(x: Interval) -> (f64, f64) {
+    use crate::real::Bounds;
+    let m = 0.5 * x.lo() + 0.5 * x.hi();
+    let d = (a_iv(x.hi()) - a_iv(m))
+        .hi()
+        .max((a_iv(m) - a_iv(x.lo())).hi());
+    (m, d.max(0.0))
+}
+
+/// The affine form's own range.
+fn a_range(c: f64, k: &[f64], r: f64) -> Interval {
+    use crate::real::Bounds;
+    let mut rad = a_iv(r);
+    for x in k {
+        rad = rad + a_iv(x.abs());
+    }
+    let rad = a_iv(rad.hi());
+    Interval::from_bounds((a_iv(c) - rad).lo(), (a_iv(c) + rad).hi())
+}
+
+/// An affine form from interval-valued centre, coefficients and
+/// remainder, `nat` the node's natural interval enclosure.
+fn a_make(
+    c: Interval,
+    k: &[Interval],
+    r: Interval,
+    nat: Interval,
+    flags: u8,
+) -> Result<Aff, String> {
+    use crate::real::Bounds;
+    if !c.is_certified() || !r.is_certified() || k.iter().any(|x| !x.is_certified()) {
+        return Err("poison:affine".into());
+    }
+    let (cm, cd) = a_mid(c);
+    let mut rr = a_iv(a_mag(r)) + a_iv(cd);
+    let mut ks = Vec::with_capacity(k.len());
+    for x in k {
+        let (m, d) = a_mid(*x);
+        ks.push(m);
+        rr = rr + a_iv(d);
+    }
+    let r = rr.hi();
+    if !(cm.is_finite() && r.is_finite() && ks.iter().all(|x| x.is_finite())) {
+        return Err("poison:affine".into());
+    }
+    let range = a_range(cm, &ks, r);
+    let v = if nat.is_certified() && nat.lo().max(range.lo()) <= nat.hi().min(range.hi()) {
+        Interval::from_bounds(nat.lo().max(range.lo()), nat.hi().min(range.hi()))
+    } else {
+        range
+    };
+    Ok(Aff {
+        c: cm,
+        k: ks,
+        r,
+        v,
+        flags,
+    })
+}
+
+/// An enclosure with no symbol.
+fn a_fresh(x: Interval, np: usize, flags: u8) -> Result<Aff, String> {
+    if !x.is_certified() {
+        return Err("poison:value".into());
+    }
+    a_make(x, &vec![Interval::zero(); np], Interval::zero(), x, flags)
+}
+
+/// `Σ w_j · x_j + add`, `nat` its natural enclosure.
+fn a_lin(
+    terms: &[(Interval, &Aff)],
+    add: Interval,
+    nat: Interval,
+    flags: u8,
+) -> Result<Aff, String> {
+    let np = terms.first().map_or(0, |t| t.1.k.len());
+    let mut c = add;
+    let mut k = vec![Interval::zero(); np];
+    let mut r = Interval::zero();
+    for (w, x) in terms {
+        c = c + *w * a_iv(x.c);
+        for i in 0..np {
+            k[i] = k[i] + *w * a_iv(x.k[i]);
+        }
+        r = r + a_iv(a_mag(*w)) * a_iv(x.r);
+    }
+    a_make(c, &k, r, nat, flags)
+}
+
+/// `f(x)` linearised about `x`'s centre: `f` over an interval, `df` its
+/// derivative over an interval. The derivative is enclosed over the hull
+/// of `x`'s range and its centre; where `f` or `df` is no value there the
+/// image over the range enters whole, and where that is no value either
+/// the reading declines with `why`.
+fn a_unary(
+    x: &Aff,
+    f: &dyn Fn(Interval) -> Interval,
+    df: &dyn Fn(Interval) -> Interval,
+    why: &str,
+) -> Result<Aff, String> {
+    let fx = f(x.v);
+    if !fx.is_certified() {
+        return Err(why.to_owned());
+    }
+    let around = hull2(x.v, a_iv(x.c));
+    let (f0, d) = (f(a_iv(x.c)), df(around));
+    if !(f(around).is_certified() && d.is_certified() && f0.is_certified()) {
+        return a_fresh(fx, x.k.len(), x.flags | F_KINK);
+    }
+    let alpha = a_iv(a_mid(d).0);
+    let e = (d - alpha) * (around - a_iv(x.c));
+    a_lin(&[(alpha, x)], f0 - alpha * a_iv(x.c) + e, fx, x.flags)
+}
+
+/// `(a + b)/2 + t·(a − b)/2`, `t` in `[t_lo, t_hi]` within `[-1, 1]`.
+fn a_between(a: &Aff, b: &Aff, t: (f64, f64), nat: Interval, flags: u8) -> Result<Aff, String> {
+    let d = a_lin(
+        &[(a_iv(1.0), a), (a_iv(-1.0), b)],
+        Interval::zero(),
+        a.v - b.v,
+        0,
+    )?;
+    let half = a_iv(0.5);
+    let spread = Interval::from_bounds(t.0, t.1) * Interval::from_bounds(0.0, a_mag(d.v)) * half;
+    let both = Interval::from_bounds(-1.0, 1.0) * a_iv(a_mag(d.v)) * half;
+    let add = if t.0 >= 0.0 || t.1 <= 0.0 {
+        spread
+    } else {
+        both
+    };
+    a_lin(&[(half, a), (half, b)], add, nat, a.flags | b.flags | flags)
+}
+
+#[allow(clippy::too_many_lines)]
+fn affine(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))]) -> Result<Aff, String> {
+    use crate::real::{Bounds, Real as R};
+    let np = boxes.len();
+    M22_MEMO.with(|memo| {
+        let mut memo = memo.borrow_mut();
+        let mut stack = vec![(node, false)];
+        while let Some((id, expanded)) = stack.pop() {
+            if memo.contains_key(&id.bits()) {
+                continue;
+            }
+            let Some(n) = sess.node_of(id) else {
+                memo.insert(id.bits(), Err("unknown-node".into()));
+                continue;
+            };
+            if !expanded {
+                stack.push((id, true));
+                stack.extend(n.kids().iter().map(|k| (*k, false)));
+                continue;
+            }
+            let kid = |i: usize| -> Result<Aff, String> {
+                memo.get(&n.kids[i].bits())
+                    .cloned()
+                    .unwrap_or_else(|| Err("missing-kid".into()))
+            };
+            let value = || VALUES.with(|t| t.borrow().get(&id.bits()).copied());
+            let from_value = |flag: u8, why: &str| match value() {
+                Some((lo, hi)) => a_fresh(Interval::from_bounds(lo, hi), np, flag),
+                None => Err(why.to_owned()),
+            };
+            let out: Result<Aff, String> = (|| match n.op {
+                SymOp::Param => {
+                    let indet = super::indet_param(n.payload);
+                    match boxes.iter().position(|(k, _)| *k == indet) {
+                        Some(i) => {
+                            let (lo, hi) = boxes[i].1;
+                            let x = Interval::from_bounds(lo, hi);
+                            let mut k = vec![Interval::zero(); np];
+                            k[i] = (a_iv(hi) - a_iv(lo)) * a_iv(0.5);
+                            let c = (a_iv(hi) + a_iv(lo)) * a_iv(0.5);
+                            a_make(c, &k, Interval::zero(), x, 0)
+                        }
+                        None => match sess.params.get(&indet) {
+                            Some(&(lo, hi)) => a_fresh(Interval::from_bounds(lo, hi), np, 0),
+                            None => Err("param-without-bracket".into()),
+                        },
+                    }
+                }
+                SymOp::Lit => a_fresh(a_iv(f64::from_bits(n.payload)), np, 0),
+                SymOp::Pi => a_fresh(<Interval as R>::pi(), np, 0),
+                SymOp::Free => from_value(F_FREE, "free-without-value"),
+                SymOp::Opaque => from_value(F_OPAQUE, "opaque-without-value"),
+                SymOp::Floor | SymOp::Copysign => from_value(F_OPAQUE, "op-without-value"),
+                SymOp::Add | SymOp::Sub => {
+                    let (a, b) = (kid(0)?, kid(1)?);
+                    let s = if n.op == SymOp::Add { 1.0 } else { -1.0 };
+                    a_lin(
+                        &[(a_iv(1.0), &a), (a_iv(s), &b)],
+                        Interval::zero(),
+                        a.v + a_iv(s) * b.v,
+                        a.flags | b.flags,
+                    )
+                }
+                SymOp::Neg => {
+                    let a = kid(0)?;
+                    a_lin(&[(a_iv(-1.0), &a)], Interval::zero(), -a.v, a.flags)
+                }
+                SymOp::Mul => {
+                    let (a, b) = (kid(0)?, kid(1)?);
+                    let rad = |x: &Aff| {
+                        let mut s = a_iv(x.r);
+                        for q in &x.k {
+                            s = s + a_iv(q.abs());
+                        }
+                        a_iv(s.hi())
+                    };
+                    let cross = Interval::from_bounds(-1.0, 1.0) * rad(&a) * rad(&b);
+                    let (ac, bc) = (a_iv(a.c), a_iv(b.c));
+                    // a·b = ac·bc + ac·(b − bc) + bc·(a − ac) + (a − ac)(b − bc)
+                    a_lin(
+                        &[(bc, &a), (ac, &b)],
+                        cross - ac * bc,
+                        a.v * b.v,
+                        a.flags | b.flags,
+                    )
+                }
+                SymOp::Inv => {
+                    let a = kid(0)?;
+                    if a.v.lo() <= 0.0 && a.v.hi() >= 0.0 {
+                        return Err("domain:quotient-over-0".into());
+                    }
+                    let one = a_iv(1.0);
+                    a_unary(
+                        &a,
+                        &|x| one / x,
+                        &|x| -(one / (x * x)),
+                        "domain:quotient-over-0",
+                    )
+                }
+                SymOp::Powi => {
+                    let a = kid(0)?;
+                    let e = n.payload as u32 as i32;
+                    if e == 0 {
+                        return a_fresh(a_iv(1.0), np, a.flags);
+                    }
+                    a_unary(
+                        &a,
+                        &|x| R::powi(x, e),
+                        &|x| a_iv(f64::from(e)) * R::powi(x, e - 1),
+                        "domain:powi",
+                    )
+                }
+                SymOp::Sqrt => {
+                    let a = kid(0)?;
+                    if a.v.hi() < 0.0 {
+                        return Err("domain:sqrt-below-0".into());
+                    }
+                    if a.v.lo() <= 0.0 || a.c <= 0.0 {
+                        // the root's slope is unbounded at zero: its image enters whole
+                        let x = Interval::from_bounds(a.v.lo().max(0.0), a.v.hi());
+                        return a_fresh(R::sqrt(x), np, a.flags | F_KINK);
+                    }
+                    a_unary(
+                        &a,
+                        &|x| R::sqrt(x),
+                        &|x| a_iv(1.0) / (a_iv(2.0) * R::sqrt(x)),
+                        "domain:sqrt",
+                    )
+                }
+                SymOp::Abs => {
+                    let a = kid(0)?;
+                    if a.v.lo() >= 0.0 {
+                        Ok(a)
+                    } else if a.v.hi() <= 0.0 {
+                        a_lin(&[(a_iv(-1.0), &a)], Interval::zero(), -a.v, a.flags)
+                    } else {
+                        let neg = a_lin(&[(a_iv(-1.0), &a)], Interval::zero(), -a.v, a.flags)?;
+                        // |x| = max(x, −x): the half-sum is 0, the half-difference |x|
+                        a_between(&a, &neg, (0.0, 1.0), R::abs(a.v), F_KINK)
+                    }
+                }
+                SymOp::Sin => {
+                    let a = kid(0)?;
+                    a_unary(&a, &|x| R::sin_cos(x).0, &|x| R::sin_cos(x).1, "domain:sin")
+                }
+                SymOp::Cos => {
+                    let a = kid(0)?;
+                    a_unary(
+                        &a,
+                        &|x| R::sin_cos(x).1,
+                        &|x| -R::sin_cos(x).0,
+                        "domain:cos",
+                    )
+                }
+                SymOp::Tan => {
+                    let a = kid(0)?;
+                    a_unary(
+                        &a,
+                        &|x| R::tan(x),
+                        &|x| a_iv(1.0) + R::tan(x) * R::tan(x),
+                        "domain:tan-over-pole",
+                    )
+                }
+                SymOp::Atan => {
+                    let a = kid(0)?;
+                    a_unary(
+                        &a,
+                        &|x| R::atan(x),
+                        &|x| a_iv(1.0) / (a_iv(1.0) + x * x),
+                        "domain:atan",
+                    )
+                }
+                SymOp::Asin => {
+                    let a = kid(0)?;
+                    a_unary(
+                        &a,
+                        &|x| R::asin(x),
+                        &|x| a_iv(1.0) / R::sqrt(a_iv(1.0) - x * x),
+                        "domain:asin-past-1",
+                    )
+                }
+                SymOp::Acos => {
+                    let a = kid(0)?;
+                    a_unary(
+                        &a,
+                        &|x| R::acos(x),
+                        &|x| -(a_iv(1.0) / R::sqrt(a_iv(1.0) - x * x)),
+                        "domain:acos-past-1",
+                    )
+                }
+                SymOp::LessSin => {
+                    let a = kid(0)?;
+                    a_unary(
+                        &a,
+                        &|x| R::less_sin(x),
+                        &|x| a_iv(1.0) - R::sin_cos(x).1,
+                        "domain:less-sin",
+                    )
+                }
+                SymOp::Atan2 => {
+                    let (y, x) = (kid(0)?, kid(1)?);
+                    let image = R::atan2(y.v, x.v);
+                    if !image.is_certified() {
+                        return Err("domain:atan2-over-its-cut".into());
+                    }
+                    let (yr, xr) = (hull2(y.v, a_iv(y.c)), hull2(x.v, a_iv(x.c)));
+                    let den = xr * xr + yr * yr;
+                    let f0 = R::atan2(a_iv(y.c), a_iv(x.c));
+                    if (xr.lo() <= 0.0 && yr.lo() <= 0.0 && yr.hi() >= 0.0)
+                        || den.lo() <= 0.0
+                        || !f0.is_certified()
+                    {
+                        return a_fresh(image, np, y.flags | x.flags | F_KINK);
+                    }
+                    let (dy, dx) = (xr / den, -(yr / den));
+                    let (ay, ax) = (a_iv(a_mid(dy).0), a_iv(a_mid(dx).0));
+                    let e = (dy - ay) * (yr - a_iv(y.c)) + (dx - ax) * (xr - a_iv(x.c));
+                    a_lin(
+                        &[(ay, &y), (ax, &x)],
+                        f0 - ay * a_iv(y.c) - ax * a_iv(x.c) + e,
+                        image,
+                        y.flags | x.flags,
+                    )
+                }
+                SymOp::Min | SymOp::Max => {
+                    let (a, b) = (kid(0)?, kid(1)?);
+                    let min = n.op == SymOp::Min;
+                    if a.v.hi() <= b.v.lo() {
+                        Ok(if min { a } else { b })
+                    } else if b.v.hi() <= a.v.lo() {
+                        Ok(if min { b } else { a })
+                    } else {
+                        // (a + b)/2 ∓ |a − b|/2
+                        let nat = if min {
+                            R::min(a.v, b.v)
+                        } else {
+                            R::max(a.v, b.v)
+                        };
+                        let hi = if a.v.hi() >= b.v.hi() {
+                            (&a, &b)
+                        } else {
+                            (&b, &a)
+                        };
+                        let _ = hi;
+                        let d = a_lin(
+                            &[(a_iv(1.0), &a), (a_iv(-1.0), &b)],
+                            Interval::zero(),
+                            a.v - b.v,
+                            0,
+                        )?;
+                        let s = Interval::from_bounds(0.0, a_mag(d.v)) * a_iv(0.5);
+                        let half = a_iv(0.5);
+                        a_lin(
+                            &[(half, &a), (half, &b)],
+                            if min { -s } else { s },
+                            nat,
+                            a.flags | b.flags | F_KINK,
+                        )
+                    }
+                }
+                SymOp::Hull => {
+                    let (a, b) = (kid(0)?, kid(1)?);
+                    a_between(&a, &b, (-1.0, 1.0), hull2(a.v, b.v), F_HULL)
+                }
+                SymOp::Select => {
+                    let c = kid(0)?;
+                    if c.v.hi() <= 0.0 {
+                        kid(1)
+                    } else if c.v.lo() > 0.0 {
+                        kid(2)
+                    } else {
+                        let (a, b) = (kid(1)?, kid(2)?);
+                        a_between(&a, &b, (-1.0, 1.0), hull2(a.v, b.v), F_SELECT)
+                    }
+                }
+            })();
+            memo.insert(id.bits(), out);
+        }
+        memo.get(&node.bits())
+            .cloned()
+            .unwrap_or_else(|| Err("no-node".into()))
+    })
+}
+
+/// The affine reading of `node` over the session's moving brackets:
+/// its class against `enc` and `band`, its bounds, its cost, its flags.
+fn m22_read(sess: &Session, node: SymId, enc: (f64, f64), band: Band) -> (Read, u128, u8) {
+    let boxes = moving(sess);
+    let t0 = std::time::Instant::now();
+    let a = affine(sess, node, &boxes);
+    let ns = t0.elapsed().as_nanos();
+    let flags = a.as_ref().map_or(0, |x| x.flags);
+    (classify(a.map(|x| x.v), enc, band), ns, flags)
 }
