@@ -27,3 +27,8 @@ face's own chart box, 7e-16 past it.
 Before and after identical, 185 Embedded and 80 Refused, every exit
 the same. The 24 `graph_of:graph_run` stamps are all
 `graph_run:advance`, and 0 are `graph_run:past-v`.
+
+## Tour walk (release)
+
+Main `3a5617670` against the fix: 82 of 85 hold on both, every `WALK`
+line identical.
