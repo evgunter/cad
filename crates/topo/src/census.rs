@@ -9976,7 +9976,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
     p: Point3<T>,
     holds: &[Held],
     band: Band,
-) -> Result<Vec<crate::link::TangentPiece<T, crate::link::Dir<T>>>, TouchUnread> {
+) -> Result<Vec<crate::link::TangentPiece<T>>, TouchUnread> {
     use crate::link::{Bound, TangentFan};
     let face = body.get_face(f).ok_or(TouchUnread::Corrupt)?;
     let surface = match body.get_surface(face.surface) {

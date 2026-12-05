@@ -2640,8 +2640,9 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         // at its reach passes, so a refusal names a reading at `q`'s
         // distance.
         let (sides_at, own_at) = (&sides, &own);
-        let references = [ArcReach::Near, ArcReach::Out]
-            .into_iter()
+        let references = R::REACHES
+            .iter()
+            .copied()
             .flat_map(|arc| {
                 self.sectors.iter().enumerate().filter_map(move |(t, s0)| {
                     let base = sides_at[t].filter(|_| own_at[t])?;
@@ -2775,7 +2776,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             return None;
         }
         let p = self.p;
-        [ArcReach::Near, ArcReach::Out].into_iter().find_map(|arc| {
+        R::REACHES.iter().copied().find_map(|arc| {
             let w = w.carried(p, q, arc);
             q.clears(p, w, arc, rd).ok()?;
             self.winds_from((on, q), (from, w), rd)
@@ -2890,66 +2891,6 @@ impl<T: Decide, R: Picture<T>> Link<T, R> {
             out.extend(ends.windows(2).map(|w| (w[0], w[1])));
         }
         Ok(out)
-    }
-
-    /// **A link of faces' tangent cones, horns and cone apices**
-    /// ([`FaceSector::tangent`], [`ApexLobe`]): [`Link::of`] over the
-    /// sectors, and where every face is a horn or an apex, a cone of no
-    /// sector, its material nowhere but theirs.
-    pub(crate) fn of_tangent(
-        p: Point3<T>,
-        pieces: Vec<TangentPiece<T, R>>,
-    ) -> Result<Self, TouchUnread> {
-        let (mut sectors, mut horns, mut lobes) = (Vec::new(), Vec::new(), Vec::new());
-        for piece in pieces {
-            match piece {
-                TangentPiece::Sector(s) => sectors.push(s),
-                TangentPiece::Horn(h) => horns.push(h),
-                TangentPiece::Apex(a) => lobes.push(a),
-            }
-        }
-        // Each horn's or lobe's vertex is a key tied into `p`, and a
-        // lobe's rulings leave its cone's apex: the cone is read over the
-        // farthest of them as over its sectors' own.
-        let tied = horns
-            .iter()
-            .map(|h| h.apex)
-            .chain(lobes.iter().flat_map(|a| [a.vertex, a.cone.apex()]))
-            .map(|q| (q - p).norm())
-            .fold(T::zero(), |r, l| r.max(l));
-        if sectors.is_empty() && !(horns.is_empty() && lobes.is_empty()) {
-            return Ok(Self {
-                cone: Cone {
-                    p,
-                    sectors: Vec::new(),
-                    tie: tied,
-                    inside: 0,
-                },
-                faces: Vec::new(),
-                horns,
-                lobes,
-                ball: R::point_ball(p),
-            });
-        }
-        let link = Self::of(p, sectors)?;
-        Ok(Self {
-            cone: Cone {
-                tie: link.cone.tie.max(tied),
-                ..link.cone
-            },
-            horns,
-            lobes,
-            ..link
-        })
-    }
-
-    /// Whether a sector of the link is a face's tangent cone
-    /// ([`FaceSector::tangent`]), or the link holds a horn or a cone face's
-    /// corner at its apex.
-    fn tangent(&self) -> bool {
-        !self.horns.is_empty()
-            || !self.lobes.is_empty()
-            || self.faces.iter().any(|f| f.tangent.is_some())
     }
 
     /// The link's cone.
@@ -3177,6 +3118,59 @@ impl<T: Decide> FaceSector<T> {
     }
 }
 
+impl<T: Decide> Link<T, Dir<T>> {
+    /// **A link of faces' tangent cones, horns and cone apices**
+    /// ([`FaceSector::tangent`], [`ApexLobe`]): [`Link::of`] over the
+    /// sectors, and where every face is a horn or an apex, a cone of no
+    /// sector, its material nowhere but theirs.
+    pub(crate) fn of_tangent(
+        p: Point3<T>,
+        pieces: Vec<TangentPiece<T>>,
+    ) -> Result<Self, TouchUnread> {
+        let (mut sectors, mut horns, mut lobes) = (Vec::new(), Vec::new(), Vec::new());
+        for piece in pieces {
+            match piece {
+                TangentPiece::Sector(s) => sectors.push(s),
+                TangentPiece::Horn(h) => horns.push(h),
+                TangentPiece::Apex(a) => lobes.push(a),
+            }
+        }
+        // Each horn's or lobe's vertex is a key tied into `p`, and a
+        // lobe's rulings leave its cone's apex: the cone is read over the
+        // farthest of them as over its sectors' own.
+        let tied = horns
+            .iter()
+            .map(|h| h.apex)
+            .chain(lobes.iter().flat_map(|a| [a.vertex, a.cone.apex()]))
+            .map(|q| (q - p).norm())
+            .fold(T::zero(), |r, l| r.max(l));
+        if sectors.is_empty() && !(horns.is_empty() && lobes.is_empty()) {
+            return Ok(Self {
+                cone: Cone {
+                    p,
+                    sectors: Vec::new(),
+                    tie: tied,
+                    inside: 0,
+                },
+                faces: Vec::new(),
+                horns,
+                lobes,
+                ball: (),
+            });
+        }
+        let link = Self::of(p, sectors)?;
+        Ok(Self {
+            cone: Cone {
+                tie: link.cone.tie.max(tied),
+                ..link.cone
+            },
+            horns,
+            lobes,
+            ..link
+        })
+    }
+}
+
 impl<T: Decide> FaceSector<T, Dir<T>> {
     /// **A face as its tangent cone at the point**: the sector of its
     /// tangent plane through `apex` of outward unit normal `outward`
@@ -3204,7 +3198,7 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
         apex: Point3<T>,
         fan_of: TangentFan<T>,
         band: Band,
-    ) -> Result<TangentPiece<T, Dir<T>>, TouchUnread> {
+    ) -> Result<TangentPiece<T>, TouchUnread> {
         let plane_exact = matches!(surface, geom::Surface::Plane { .. });
         let (wedges, closed, bounds) = match fan_of {
             TangentFan::Corner {
@@ -3262,8 +3256,8 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
 
 /// **A face's tangent cone at the point, or its horn** ([`FaceSector::tangent`]),
 /// or a cone face's corner at its apex, which has none ([`ApexLobe`]).
-pub(crate) enum TangentPiece<T: Real, R = Point3<T>> {
-    Sector(FaceSector<T, R>),
+pub(crate) enum TangentPiece<T: Real> {
+    Sector(FaceSector<T, Dir<T>>),
     Horn(Horn<T>),
     Apex(ApexLobe<T>),
 }
@@ -4606,9 +4600,6 @@ pub(crate) mod rest {
     /// crossing that only a skipped piece would show refuses rather than
     /// clears.
     pub(crate) fn judge<T: Decide>(a: &Link<T>, b: &Link<T>, band: Band) -> TouchVerdict {
-        if a.tangent() || b.tangent() {
-            return TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::Unreadable));
-        }
         // Every reading over the pair is taken about `p`, while each
         // sector stands on its own apex, off `p` by at most its link's
         // tie: one link's point read against the other's planes and rays
@@ -4845,9 +4836,6 @@ pub(crate) mod rest {
         reach: T,
         band: Band,
     ) -> TouchVerdict {
-        if a.tangent() {
-            return TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::Unreadable));
-        }
         let rd = Reading::tied(band, a.cone.tie);
         if let Some(open) = held_closed(&[a], rd) {
             return open;
@@ -4979,9 +4967,6 @@ pub(crate) mod rest {
     /// every small enough scale (the argument: `crates/topo/README.md`,
     /// tier 3′'s self-touch reading).
     fn first_order<T: Decide>(link: &Link<T, Dir<T>>, rd: Reading<T>) -> Option<TouchUnread> {
-        if !link.tangent() {
-            return None;
-        }
         let (p, sectors) = (link.cone.p, &link.cone.sectors);
         let tangent = |k: usize| link.faces[k].tangent;
         for (k, s) in sectors.iter().enumerate() {
@@ -5568,9 +5553,11 @@ pub(crate) mod rest {
             return TouchVerdict::Rest(Rest { _sealed: () });
         }
         let mut notes = Notes::default();
-        // Drawn into the ball where the picture has one; a cone of
-        // directions confirms a reading at its arm, which it was read at.
-        let near = |q| R::near(link.ball, link.cone.p, q).unwrap_or(q);
+        // Drawn into the ball where the picture has one. A cone of
+        // directions has none: each reading is already at its arm, so a
+        // reading there is not taken twice, and what stands behind a
+        // crossing it reads is that reading.
+        let near = |q| R::near(link.ball, link.cone.p, q);
         let rays = link.cone.rays();
         let mut probes: Vec<(usize, (R, R))> = Vec::new();
         for (k, s) in link.cone.sectors.iter().enumerate() {
@@ -5629,7 +5616,9 @@ pub(crate) mod rest {
                 }
                 match (
                     t.place(link.cone.p, r, rd).ok(),
-                    t.place(link.cone.p, near(r), rd).ok(),
+                    near(r).map_or(t.place(link.cone.p, r, rd).ok(), |n| {
+                        t.place(link.cone.p, n, rd).ok()
+                    }),
                 ) {
                     (Some(Place::Inside), near_place) => {
                         through += 1;
@@ -5688,7 +5677,13 @@ pub(crate) mod rest {
                             break;
                         }
                         Some((d, (on, q), (from, w))) => {
-                            if link.cone.winds((on, near(q)), (from, near(w)), rd) == Some(d) {
+                            let confirmed = match (near(q), near(w)) {
+                                (Some(nq), Some(nw)) => {
+                                    link.cone.winds((on, nq), (from, nw), rd) == Some(d)
+                                }
+                                _ => true,
+                            };
+                            if confirmed {
                                 return TouchVerdict::Crossing;
                             }
                             notes.in_band = true;

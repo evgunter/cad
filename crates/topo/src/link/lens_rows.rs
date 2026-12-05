@@ -75,7 +75,7 @@ fn corner<T: Decide>(
     m: Vec3<T>,
     (d0, d1): (Vec3<T>, Vec3<T>),
     ends: [EdgeKey; 2],
-) -> TangentPiece<T, Dir<T>> {
+) -> TangentPiece<T> {
     let bend = |edge| Bound {
         edge,
         line: false,
@@ -101,7 +101,7 @@ fn leaning<T: Decide>(
     (d0, d1): (Vec3<T>, Vec3<T>),
     k: [EdgeKey; 2],
     lean: f64,
-) -> [TangentPiece<T, Dir<T>>; 2] {
+) -> [TangentPiece<T>; 2] {
     let back = v::<T>(-(1.0 - lean * lean).sqrt(), 0.0, -lean);
     [
         corner(p, (first, true), v(1.0, 0.0, 0.0), (d0, d1), [k[0], k[1]]),
@@ -115,7 +115,7 @@ fn lens<T: Decide>(
     sheets: (geom::Surface<T>, geom::Surface<T>),
     wedge: (Vec3<T>, Vec3<T>),
     k: [EdgeKey; 2],
-) -> [TangentPiece<T, Dir<T>>; 2] {
+) -> [TangentPiece<T>; 2] {
     leaning(p, sheets, wedge, k, 0.0)
 }
 
@@ -152,17 +152,13 @@ fn quarter<T: Real>(about: [f64; 3]) -> (Vec3<T>, Vec3<T>) {
 }
 
 /// A whole plane through `p` of outward unit `m`.
-fn whole<T: Decide>(p: Point3<T>, m: Vec3<T>) -> TangentPiece<T, Dir<T>> {
+fn whole<T: Decide>(p: Point3<T>, m: Vec3<T>) -> TangentPiece<T> {
     whole_on(p, plane(p, m), m)
 }
 
 /// The whole tangent plane at `p`, of outward unit `m`, of a face on
 /// `surface` holding `p` inside it.
-fn whole_on<T: Decide>(
-    p: Point3<T>,
-    surface: geom::Surface<T>,
-    m: Vec3<T>,
-) -> TangentPiece<T, Dir<T>> {
+fn whole_on<T: Decide>(p: Point3<T>, surface: geom::Surface<T>, m: Vec3<T>) -> TangentPiece<T> {
     let fan = TangentFan::Inside {
         reach: ex(2.0),
         frame: [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)],
@@ -170,7 +166,7 @@ fn whole_on<T: Decide>(
     FaceSector::tangent(surface, true, m, p, fan, band()).expect("a whole tangent plane")
 }
 
-fn read<T: Decide>(p: Point3<T>, pieces: Vec<TangentPiece<T, Dir<T>>>) -> TouchVerdict {
+fn read<T: Decide>(p: Point3<T>, pieces: Vec<TangentPiece<T>>) -> TouchVerdict {
     rest::one_material_tangent(&Link::of_tangent(p, pieces).expect("a link"), band())
 }
 
@@ -469,7 +465,7 @@ fn flat<T: Decide>(
     m: Vec3<T>,
     (d0, d1): (Vec3<T>, Vec3<T>),
     ends: [EdgeKey; 2],
-) -> TangentPiece<T, Dir<T>> {
+) -> TangentPiece<T> {
     let surface = geom::Surface::Plane {
         frame: geom::Frame::new(p, m, m.cross(v::<T>(1.0, 0.3, 0.7)).normalize()),
     };
@@ -492,11 +488,7 @@ fn flat<T: Decide>(
 /// lens plane `x = 0` strictly inside the quarter about `+z`, and whose
 /// other two edges leave that plane toward `+x`: three planar corners, the corner a
 /// hole (`hole`, each outward normal into it) or solid.
-fn box_corner<T: Decide>(
-    p: Point3<T>,
-    hole: bool,
-    k: [EdgeKey; 3],
-) -> Vec<TangentPiece<T, Dir<T>>> {
+fn box_corner<T: Decide>(p: Point3<T>, hole: bool, k: [EdgeKey; 3]) -> Vec<TangentPiece<T>> {
     let unit = |[x, y, z]: [f64; 3]| {
         let n = (x * x + y * y + z * z).sqrt();
         [x / n, y / n, z / n]
@@ -633,7 +625,7 @@ fn thorn<T: Decide>(
     p: Point3<T>,
     keys: [EdgeKey; 3],
     along: fn(f64, f64, f64) -> Vec3<T>,
-) -> Vec<TangentPiece<T, Dir<T>>> {
+) -> Vec<TangentPiece<T>> {
     let v = along;
     let d = v(2.0, 0.0, 0.0);
     let bound = |edge, bend: Vec3<T>| Bound {
@@ -784,7 +776,7 @@ fn holding_corner<T: Decide>(
     hole: bool,
     c: [f64; 3],
     k: [EdgeKey; 3],
-) -> Vec<TangentPiece<T, Dir<T>>> {
+) -> Vec<TangentPiece<T>> {
     let unit = |[x, y, z]: [f64; 3]| {
         let n = (x * x + y * y + z * z).sqrt();
         [x / n, y / n, z / n]
@@ -829,7 +821,7 @@ fn holding_corner<T: Decide>(
 fn a_sheet_holding_a_lens_never_rests<T: Decide>() {
     for p in apexes::<T>() {
         let k = edges(5);
-        let lensed = |void: bool| -> Vec<TangentPiece<T, Dir<T>>> {
+        let lensed = |void: bool| -> Vec<TangentPiece<T>> {
             let (rod, bore) = rod_and_bore(p, 1.0);
             let sheets = if void { (rod, bore) } else { (bore, rod) };
             lens(p, sheets, quarter([0.0, 0.0, 1.0]), [k[0], k[1]]).into()
@@ -916,7 +908,7 @@ fn corner_along<T: Decide>(
     m: Vec3<T>,
     (d0, d1): (Vec3<T>, Vec3<T>),
     bounds: [Bound<T>; 2],
-) -> TangentPiece<T, Dir<T>> {
+) -> TangentPiece<T> {
     let fan = TangentFan::Corner {
         d0: Dir::row(d0),
         d1: Dir::row(d1),
@@ -980,7 +972,7 @@ fn lune<T: Decide>(
     turn: f64,
     void: bool,
     k: [EdgeKey; 3],
-) -> Vec<TangentPiece<T, Dir<T>>> {
+) -> Vec<TangentPiece<T>> {
     lune_at(p, radii, turn, void, k, 0.0)
 }
 
@@ -992,7 +984,7 @@ fn lune_at<T: Decide>(
     void: bool,
     k: [EdgeKey; 3],
     phi: f64,
-) -> Vec<TangentPiece<T, Dir<T>>> {
+) -> Vec<TangentPiece<T>> {
     let (c, s) = (phi.cos(), phi.sin());
     let y = v::<T>(0.0, 2.0 * turn * c, 2.0 * turn * s);
     let up = v::<T>(0.0, -s, c);
@@ -1153,7 +1145,7 @@ fn capped<T: Decide>(
     s0: (f64, f64),
     u1: (f64, f64),
     k: [EdgeKey; 3],
-) -> Vec<TangentPiece<T, Dir<T>>> {
+) -> Vec<TangentPiece<T>> {
     let (rod, bore) = rod_and_bore(p, 1.0);
     let r = |(a, b): (f64, f64)| v::<T>(0.0, 2.0 * a, 2.0 * b);
     let shared = curve(k[0], v::<T>(-0.5, 0.0, 0.0));
@@ -1370,7 +1362,7 @@ fn a_lune_the_bends_do_not_decide_is_not_read_interval() {
 /// slivers between the walls, each running into `B`'s material under the
 /// floor at the rim. Each sliver is a lune whose `B` sheet runs on past
 /// the rim (a mouth).
-fn crescent<T: Decide>(p: Point3<T>, ra: f64, k: [EdgeKey; 4]) -> Vec<TangentPiece<T, Dir<T>>> {
+fn crescent<T: Decide>(p: Point3<T>, ra: f64, k: [EdgeKey; 4]) -> Vec<TangentPiece<T>> {
     let (y, z) = (v::<T>(0.0, 2.0, 0.0), v::<T>(0.0, 0.0, 2.0));
     let [up, down, seam, rim] = k;
     let rim = curve(rim, v::<T>(-1.0 / ra, 0.0, 0.0));
@@ -1493,7 +1485,7 @@ enum Ridge {
 /// `y′ = 0`, its end cap `z′ = 0`, and its other wall a cylinder of axis
 /// `z′` tangent to the floor along the tip, bending up off it across the
 /// cap's arc edge along `+y′`. `how` varies it ([`Ridge`]).
-fn ridge_end<T: Decide>(p: Point3<T>, turn: f64, how: Ridge) -> Vec<TangentPiece<T, Dir<T>>> {
+fn ridge_end<T: Decide>(p: Point3<T>, turn: f64, how: Ridge) -> Vec<TangentPiece<T>> {
     let (s, c) = turn.sin_cos();
     let (x, y, z) = (v::<T>(1.0, 0.0, 0.0), v::<T>(0.0, c, s), v::<T>(0.0, -s, c));
     let two = T::from_f64(2.0);
@@ -1789,7 +1781,7 @@ fn tacnode<T: Decide>(
     floor: f64,
     senses: (bool, bool),
     k: [EdgeKey; 3],
-) -> Vec<TangentPiece<T, Dir<T>>> {
+) -> Vec<TangentPiece<T>> {
     let (rr, r) = (2.0, 1.0);
     let a = 120f64.to_radians();
     let n = raw::<T>(a.cos(), 0.0, a.sin());

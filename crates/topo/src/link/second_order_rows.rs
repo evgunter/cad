@@ -62,7 +62,7 @@ fn corner<T: Decide>(
     m: Vec3<T>,
     (d0, d1): (Vec3<T>, Vec3<T>),
     ends: [Bound<T>; 2],
-) -> TangentPiece<T, Dir<T>> {
+) -> TangentPiece<T> {
     let fan = TangentFan::Corner {
         d0: Dir::row(d0),
         d1: Dir::row(d1),
@@ -78,7 +78,7 @@ fn ex<T: Decide>(l: f64) -> geom_brep::LeverBounds<T> {
     geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::from_f64(l)))
 }
 
-fn whole<T: Decide>(p: Point3<T>, m: Vec3<T>) -> TangentPiece<T, Dir<T>> {
+fn whole<T: Decide>(p: Point3<T>, m: Vec3<T>) -> TangentPiece<T> {
     let fan = TangentFan::Inside {
         reach: ex(2.0),
         frame: [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)],
@@ -86,11 +86,11 @@ fn whole<T: Decide>(p: Point3<T>, m: Vec3<T>) -> TangentPiece<T, Dir<T>> {
     FaceSector::tangent(plane(p, m), true, m, p, fan, band()).expect("a whole plane")
 }
 
-fn read<T: Decide>(p: Point3<T>, pieces: Vec<TangentPiece<T, Dir<T>>>) -> TouchVerdict {
+fn read<T: Decide>(p: Point3<T>, pieces: Vec<TangentPiece<T>>) -> TouchVerdict {
     rest::one_material_tangent(&Link::of_tangent(p, pieces).expect("a link"), band())
 }
 
-fn is_horn<T: Real>(piece: &TangentPiece<T, Dir<T>>) -> bool {
+fn is_horn<T: Real>(piece: &TangentPiece<T>) -> bool {
     matches!(piece, TangentPiece::Horn(_))
 }
 
@@ -169,7 +169,7 @@ fn a_cusp_corner_reads_as_its_edges_bend_interval() {
 /// of outward normal `(0, 1, 1)/√2` there. `void` turns every normal
 /// round and every face's loop with it: a needle of void. `keys` names
 /// `L`, `A` and `B`.
-fn thorn<T: Decide>(p: Point3<T>, keys: [EdgeKey; 3], void: bool) -> Vec<TangentPiece<T, Dir<T>>> {
+fn thorn<T: Decide>(p: Point3<T>, keys: [EdgeKey; 3], void: bool) -> Vec<TangentPiece<T>> {
     let d = v::<T>(2.0, 0.0, 0.0);
     let [l, a, b] = [
         bound(keys[0], [0.0; 3]),
@@ -217,7 +217,7 @@ fn a_ring_of_horns_reads_as_its_thorn<T: Decide>() {
         // The plane `x = 0`, its material toward `−x` or toward `+x`.
         let away = || whole(p, v::<T>(1.0, 0.0, 0.0));
         let toward = || whole(p, v::<T>(-1.0, 0.0, 0.0));
-        let with = |mut pieces: Vec<TangentPiece<T, Dir<T>>>, more: TangentPiece<T, Dir<T>>| {
+        let with = |mut pieces: Vec<TangentPiece<T>>, more: TangentPiece<T>| {
             pieces.push(more);
             pieces
         };
@@ -303,7 +303,7 @@ fn a_ring_of_horns_reads_as_its_thorn<T: Decide>() {
         assert_eq!(read(p, flat), unread, "a thorn squashed flat at {p:?}");
         // Its mirror across `y = 0` shares no edge and lies along the
         // same ray; along `−x` it is a thorn of its own.
-        let mirrored = |dir: f64| -> Vec<TangentPiece<T, Dir<T>>> {
+        let mirrored = |dir: f64| -> Vec<TangentPiece<T>> {
             let d = v::<T>(2.0 * dir, 0.0, 0.0);
             let [l, a, b] = [
                 bound(k[3], [0.0, 0.0, 0.0]),
@@ -356,7 +356,7 @@ fn a_ring_of_horns_reads_as_its_thorn_interval() {
 /// `−y`. At first order the four half-planes pair up on the ray, the
 /// material the quarters `y < 0 < z` and `z < 0 < y`; one order down the
 /// wedges stand apart where `first` lies toward `+y` of `second`.
-fn two_wedges<T: Decide>(p: Point3<T>, first: f64, second: f64) -> Vec<TangentPiece<T, Dir<T>>> {
+fn two_wedges<T: Decide>(p: Point3<T>, first: f64, second: f64) -> Vec<TangentPiece<T>> {
     let k = edges(2);
     let (e1, e2) = (
         bound(k[0], [0.0, first, 0.0]),
@@ -386,7 +386,7 @@ fn turned<T: Real>(a: f64, b: f64, c: f64) -> Vec3<T> {
 /// `(−1, 0, −1)/√2`, the arc one order down at `(up, 0, 0)`; and the
 /// whole plane `x = 0` outward `+x`, its material behind it
 /// ([`turned`]).
-fn wedge_over_a_plane<T: Decide>(p: Point3<T>, up: f64) -> Vec<TangentPiece<T, Dir<T>>> {
+fn wedge_over_a_plane<T: Decide>(p: Point3<T>, up: f64) -> Vec<TangentPiece<T>> {
     let k = edges(1);
     let e = Bound {
         edge: k[0],
@@ -412,7 +412,7 @@ fn wedge_over_a_plane<T: Decide>(p: Point3<T>, up: f64) -> Vec<TangentPiece<T, D
 /// `(0, 1, −1)/√2`); and the groove's end in `x = 0` between the walls'
 /// line edges, outward `+x`. The material lies below the face, either
 /// side of the groove.
-fn a_grooves_mouth<T: Decide>(p: Point3<T>) -> Vec<TangentPiece<T, Dir<T>>> {
+fn a_grooves_mouth<T: Decide>(p: Point3<T>) -> Vec<TangentPiece<T>> {
     let k = edges(4);
     let (out, back) = (bound(k[0], [0.0, 1.0, 0.0]), bound(k[1], [0.0, -1.0, 0.0]));
     let (right_edge, left_edge) = (bound(k[2], [0.0; 3]), bound(k[3], [0.0; 3]));
@@ -485,11 +485,7 @@ fn sheets_along_one_ray_part_by_their_bends_interval() {
 
 /// A horn at `p` of outward unit `m` along `ends`, held as built: what
 /// [`FaceSector::tangent`] keeps of a cusp corner it reads as one.
-fn horn<T: Decide>(
-    p: Point3<T>,
-    m: Vec3<T>,
-    ends: [(Vec3<T>, Bound<T>); 2],
-) -> TangentPiece<T, Dir<T>> {
+fn horn<T: Decide>(p: Point3<T>, m: Vec3<T>, ends: [(Vec3<T>, Bound<T>); 2]) -> TangentPiece<T> {
     TangentPiece::Horn(Horn {
         outward: m,
         apex: p,
@@ -508,7 +504,7 @@ fn thin_thorn<T: Decide>(
     b_at: [f64; 3],
     lift: f64,
     tied: Vec3<T>,
-) -> Vec<TangentPiece<T, Dir<T>>> {
+) -> Vec<TangentPiece<T>> {
     let k = edges(3);
     let d = v::<T>(2.0, 0.0, 0.0);
     let (l, a, b) = (
@@ -601,11 +597,7 @@ fn a_thorn_is_read_with_its_first_order_charged_interval() {
 /// [`two_wedges`], the first wedge's edge also `rise` above the plane
 /// `z = 0` one order down, and its face in `z = 0` tilted about `x` to
 /// the normal `(0, −tilt, 1)`.
-fn two_wedges_tilted<T: Decide>(
-    p: Point3<T>,
-    rise: f64,
-    tilt: f64,
-) -> Vec<TangentPiece<T, Dir<T>>> {
+fn two_wedges_tilted<T: Decide>(p: Point3<T>, rise: f64, tilt: f64) -> Vec<TangentPiece<T>> {
     let k = edges(2);
     let (e1, e2) = (
         bound(k[0], [0.0, -1.0, rise]),
@@ -666,7 +658,7 @@ fn wedge_over_a_sheet<T: Decide>(
     up: f64,
     lean: f64,
     curved: Option<f64>,
-) -> Vec<TangentPiece<T, Dir<T>>> {
+) -> Vec<TangentPiece<T>> {
     let k = edges(1);
     let e = Bound {
         edge: k[0],
@@ -700,7 +692,7 @@ fn wedge_over_a_sheet<T: Decide>(
 /// A fin along `±x` from `p`: two faces in `z = 0` reaching toward `+y`
 /// from one curved edge, outward `+z` and `−z`; and the whole plane
 /// `y = 0` outward `−y`, the edge one order down at `(0, 1, 0)` off it.
-fn a_fin_on_a_plane<T: Decide>(p: Point3<T>) -> Vec<TangentPiece<T, Dir<T>>> {
+fn a_fin_on_a_plane<T: Decide>(p: Point3<T>) -> Vec<TangentPiece<T>> {
     let k = edges(1);
     let e = bound(k[0], [0.0, 1.0, 0.0]);
     let x = v::<T>(2.0, 0.0, 0.0);
@@ -787,7 +779,7 @@ fn what_one_order_down_leaves_unread_stays_unread_interval() {
 /// each side's face of outward normal the left normal of its directed
 /// side, built through `corner` so each must read as a horn; `None`
 /// where one does not.
-fn ring<T: Decide>(p: Point3<T>, pts: &[[f64; 2]]) -> Option<Vec<TangentPiece<T, Dir<T>>>> {
+fn ring<T: Decide>(p: Point3<T>, pts: &[[f64; 2]]) -> Option<Vec<TangentPiece<T>>> {
     let k = edges(pts.len());
     let d = v::<T>(2.0, 0.0, 0.0);
     let b = |i: usize| bound::<T>(k[i], [0.0, pts[i][0], pts[i][1]]);

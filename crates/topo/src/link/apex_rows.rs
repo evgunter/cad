@@ -90,7 +90,7 @@ fn ruling<T: Real>(phi: f64) -> Vec3<T> {
 
 /// The nappe whole, as one face's corner leaving its apex and coming
 /// back along one edge (a spur).
-fn spur<T: Decide>(p: Point3<T>, sense: bool) -> TangentPiece<T, Dir<T>> {
+fn spur<T: Decide>(p: Point3<T>, sense: bool) -> TangentPiece<T> {
     let (e, k) = (edges(1)[0], carriers(1)[0]);
     TangentPiece::Apex(ApexLobe {
         cone: cone(p, sense),
@@ -109,7 +109,7 @@ fn halves<T: Decide>(
     turn: f64,
     on: [crate::SurfaceKey; 2],
     senses: [bool; 2],
-) -> [TangentPiece<T, Dir<T>>; 2] {
+) -> [TangentPiece<T>; 2] {
     let e = edges(2);
     let (a, b) = (ruling::<T>(0.0), ruling::<T>(turn));
     [
@@ -131,7 +131,7 @@ fn halves<T: Decide>(
 }
 
 /// A whole plane through `p` of outward unit `m`, its material behind it.
-fn whole<T: Decide>(p: Point3<T>, m: Vec3<T>) -> TangentPiece<T, Dir<T>> {
+fn whole<T: Decide>(p: Point3<T>, m: Vec3<T>) -> TangentPiece<T> {
     let surface = geom::Surface::Plane {
         frame: geom::Frame::new(p, m, m.cross(v::<T>(1.0, 0.3, 0.7)).normalize()),
     };
@@ -163,12 +163,7 @@ fn tipped_ruling<T: Real>(gamma: f64, side: f64) -> Vec3<T> {
 
 /// [`tipped_cone`] whole, as one spur corner along its ruling toward `+z`
 /// scaled to `reach`, the corner's vertex at `p`.
-fn tipped_by<T: Decide>(
-    p: Point3<T>,
-    gamma: f64,
-    reach: f64,
-    off: Vec3<T>,
-) -> TangentPiece<T, Dir<T>> {
+fn tipped_by<T: Decide>(p: Point3<T>, gamma: f64, reach: f64, off: Vec3<T>) -> TangentPiece<T> {
     let (e, k) = (edges(1)[0], carriers(1)[0]);
     let along = tipped_ruling::<T>(gamma, 1.0) * T::from_f64(reach);
     TangentPiece::Apex(ApexLobe {
@@ -181,11 +176,11 @@ fn tipped_by<T: Decide>(
 }
 
 /// [`tipped_by`] a unit out, its apex at `p`.
-fn tipped<T: Decide>(p: Point3<T>, gamma: f64) -> TangentPiece<T, Dir<T>> {
+fn tipped<T: Decide>(p: Point3<T>, gamma: f64) -> TangentPiece<T> {
     tipped_by(p, gamma, 1.0, Vec3::zero())
 }
 
-fn read<T: Decide>(p: Point3<T>, pieces: Vec<TangentPiece<T, Dir<T>>>) -> TouchVerdict {
+fn read<T: Decide>(p: Point3<T>, pieces: Vec<TangentPiece<T>>) -> TouchVerdict {
     rest::one_material_tangent(&Link::of_tangent(p, pieces).expect("a link"), band())
 }
 
@@ -207,7 +202,7 @@ fn a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds<T: Decide>() {
     let unread = TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::NoTangentPlane));
     let up = v::<T>(0.0, 1.0, 0.0);
     for p in apexes::<T>() {
-        let rests = |what: &str, pieces: Vec<TangentPiece<T, Dir<T>>>| {
+        let rests = |what: &str, pieces: Vec<TangentPiece<T>>| {
             let got = read(p, pieces);
             assert!(
                 matches!(got, TouchVerdict::Rest(_)),
@@ -379,7 +374,7 @@ fn a_plane_the_nappe_does_not_keep_off_crosses_it_or_refuses<T: Decide>() {
 /// held a circle's where `circle`: the boss's wall over `z = 0` (two
 /// corners at its seam along `+z`), its floor, the plate's top, and the
 /// hole's wall under it.
-fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<TangentPiece<T, Dir<T>>> {
+fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<TangentPiece<T>> {
     let k = edges(4);
     let (seam, rim_out, rim_in, rim) = (k[0], k[1], k[2], k[3]);
     let r = 0.3;
@@ -480,12 +475,7 @@ fn two_arcs_of_one_circle_are_kept_as_one<T: Decide>() {
 /// A planar face's corner at `p` of outward unit `m` along one ray
 /// `d`, from the edge `ends[0]` round to `ends[1]`: a horn, where the two
 /// bend apart.
-fn horn<T: Decide>(
-    p: Point3<T>,
-    m: Vec3<T>,
-    d: Vec3<T>,
-    ends: [Bound<T>; 2],
-) -> TangentPiece<T, Dir<T>> {
+fn horn<T: Decide>(p: Point3<T>, m: Vec3<T>, d: Vec3<T>, ends: [Bound<T>; 2]) -> TangentPiece<T> {
     let surface = geom::Surface::Plane {
         frame: geom::Frame::new(p, m, m.cross(v::<T>(1.0, 0.3, 0.7)).normalize()),
     };
@@ -504,7 +494,7 @@ fn horn<T: Decide>(
 /// down the triangle of a line edge at `0` and two arcs bending toward
 /// `y` and `z`: `second_order_rows`' thorn, every normal and loop turned
 /// round.
-fn needle<T: Decide>(p: Point3<T>, keys: [EdgeKey; 3]) -> Vec<TangentPiece<T, Dir<T>>> {
+fn needle<T: Decide>(p: Point3<T>, keys: [EdgeKey; 3]) -> Vec<TangentPiece<T>> {
     let d = v::<T>(2.0, 0.0, 0.0);
     let bound = |edge, bend: Vec3<T>, line| Bound {
         edge,
@@ -852,7 +842,7 @@ fn nappe_by<T: Decide>(
     sense: bool,
     reach: f64,
     off: Vec3<T>,
-) -> TangentPiece<T, Dir<T>> {
+) -> TangentPiece<T> {
     let (e, k) = (edges(key + 1)[key], carriers(key + 1)[key]);
     let (s, c) = alpha.sin_cos();
     let along = v::<T>(c * gamma.sin(), -c * gamma.cos(), s) * T::from_f64(reach);
@@ -879,7 +869,7 @@ fn nappe<T: Decide>(
     alpha: f64,
     gamma: f64,
     sense: bool,
-) -> TangentPiece<T, Dir<T>> {
+) -> TangentPiece<T> {
     nappe_by(
         p,
         key,

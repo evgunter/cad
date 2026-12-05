@@ -32,6 +32,11 @@ impl<T: geom_core::Real> Pictured<T> for Point3<T> {
 /// **A ray or a probe of a cone, as its picture reads it**: every act a
 /// cone's readers take on one, about the cone's point `p`.
 pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
+    /// The reaches a parity arc's reference is read at, in turn: a ray of
+    /// points at the probe's distance, then out at its own; a direction at
+    /// its arm alone, the one reach it has.
+    const REACHES: &'static [ArcReach];
+
     /// The ball the wedges `wedges` about `p` fill, inside each face's
     /// `clear` radius where it has one.
     fn ball_of(
@@ -39,9 +44,6 @@ pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
         wedges: impl Iterator<Item = (Self, Self)> + Clone,
         clear: impl Iterator<Item = T>,
     ) -> Self::Ball;
-
-    /// The ball of a link of no sector.
-    fn point_ball(p: Point3<T>) -> Self::Ball;
 
     /// **`q` drawn into the ball**, where the picture confirms a reading
     /// there; `None` where it has no ball to confirm in.
@@ -131,6 +133,8 @@ pub struct PointBall<T> {
 }
 
 impl<T: Decide> Picture<T> for Point3<T> {
+    const REACHES: &'static [ArcReach] = &[ArcReach::Near, ArcReach::Out];
+
     fn ball_of(
         p: Point3<T>,
         wedges: impl Iterator<Item = (Self, Self)> + Clone,
@@ -152,13 +156,6 @@ impl<T: Decide> Picture<T> for Point3<T> {
         PointBall {
             reach,
             ball: clear.fold(near, T::min),
-        }
-    }
-
-    fn point_ball(p: Point3<T>) -> PointBall<T> {
-        PointBall {
-            reach: geom_brep::ExtentBall::point(p).lever(),
-            ball: T::zero(),
         }
     }
 
@@ -258,14 +255,14 @@ impl<T: geom_core::Real> Pictured<T> for Dir<T> {
 /// cone's point `p`: a sector standing on its own apex off `p` is read
 /// over the reading's slack, as every link's is.
 impl<T: Decide> Picture<T> for Dir<T> {
+    const REACHES: &'static [ArcReach] = &[ArcReach::Near];
+
     fn ball_of(
         _: Point3<T>,
         _: impl Iterator<Item = (Self, Self)> + Clone,
         _: impl Iterator<Item = T>,
     ) {
     }
-
-    fn point_ball(_: Point3<T>) {}
 
     fn near((): (), _: Point3<T>, _: Self) -> Option<Self> {
         None
