@@ -4123,8 +4123,10 @@ fn knot_domain(net: &NurbsSurface<Interval>) -> Result<ParamRect, &'static str> 
 /// - each image holds one chart coordinate at a bound of the domain at
 ///   both of its ends, so the whole segment lies on that side. The held
 ///   coordinate is exact structure by the variant (its velocity is an
-///   exact zero); the moving one is read as the interval the image
-///   evaluates to, since an edge's parameter span need not be a point;
+///   exact zero); the moving one is the lift's joint there
+///   ([`crate::pcurves::Lift::joint_point`]): the neighbouring line's
+///   held value at a corner, and the interval the image evaluates to at
+///   a cut, since an edge's parameter span need not be a point;
 /// - each image's end meets the next one's start, as intervals within
 ///   a few ulps of their magnitude, so the images chain into one closed
 ///   curve on the domain's boundary;
@@ -4158,26 +4160,25 @@ fn iso_bounded_domain<T: Decide + CertifiedBounds>(
         ]
     };
     let mut path: Vec<[(Interval, Interval); 2]> = Vec::with_capacity(rows.rows().len());
-    for row in &rows {
+    let point = |p: Point2<T>| (Interval::from_certified(p.x), Interval::from_certified(p.y));
+    for (i, row) in rows.iter().enumerate() {
         if !matches!(&row.pcurve, Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. }) {
             return false;
         }
-        let (t0, t1) = row.params();
-        let point = |t: T| {
-            let p = row.pcurve.eval(t);
-            (Interval::from_certified(p.x), Interval::from_certified(p.y))
-        };
-        let (a, b) = (point(t0), point(t1));
+        // The lift's joints, in chain order: a row/column corner is the
+        // meet of the two held values, which are the domain's bounds
+        // exactly where the face is the whole patch.
+        let (a, b) = (point(rows.joint_point(i)), point(rows.exit_point(i)));
         let (sa, sb) = (on_side(a), on_side(b));
         if !(0..4).any(|side| sa[side] && sb[side]) {
             return false;
         }
-        let forward = crate::pcurves::is_plus(body, row.half_edge);
-        path.push(if forward { [a, b] } else { [b, a] });
+        path.push([a, b]);
     }
-    // Two ends meet where their enclosures overlap within a few ulps:
-    // an image's end is its chart point evaluated at a parameter
-    // (`p0 + pl·t`), whose rounding can leave the joint an ulp apart.
+    // Two ends meet where their enclosures overlap within a few ulps: at
+    // a cut between two images on one line each end is its image's chart
+    // point at a parameter (`p0 + pl·t`), whose rounding can leave the
+    // joint an ulp apart.
     let meet = |p: Interval, q: Interval| {
         let slack = |x: Interval| injective::few_ulps(x.lo().abs().max(x.hi().abs()));
         p.is_certified()
