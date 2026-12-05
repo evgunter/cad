@@ -2,12 +2,13 @@
 id: library-f64-calls-reach-the-system-libm
 kind: issue
 title: Kernel library code calls the system libm on concrete f64 (hypot, powf, cbrt, exp, ln, and std trig that bypasses Real), against D9
-status: review
+status: closed
 opened: 2026-12-01
 priority: P1
 cost: H
 branch: oneround/system-libm
 pr: 8258
+closed: 2026-12-05
 ---
 
 
@@ -137,3 +138,13 @@ capacity estimate in `to_radix_le` (`Vec::with_capacity` before a
 decimal conversion: no value reads it) and `cbrt exp log` through
 `num_integer`'s roots; `spade` imports `asin` in `AngleLimit`'s `Debug`
 alone.
+
+
+## Closed
+
+Built by `oneround/system-libm` (PR 8258; M, single full review; implementer and fix passes on Opus 5.5, review on Fable 5.2; dispatched 2026-12-04, so no experiment row). Every library `f64` transcendental reads the pinned `libm`; a clippy census over two library-only passes holds the system libm at zero in the lint job's crates, with `real.rs` and seven certification sites as its listed exceptions; the test-support fixtures are converted too.
+
+- **Review:** one MAJOR at the first report (the census passed production calls), closed by the reviewer's own plants at the confirming read of `8c46b3392b` (APPROVE-WITH-FIXES, no MAJOR), then one text-only pass (`e3a4ae79f4`).
+- **Hosted run 47498182891 on `8c46b3392b`:** every job green but `test (kernel)`, whose two failing tests are the base's: the flush union at 1e-12 (`work/green/main-red-a-flush-union-at-the-session-boxs-wall-escalates-its-endpoint-end-check-at-1e-12.md`) and the raw-door census (`work/green/main-red-the-raw-door-census-names-sixteen-lines-of-sweeps-test-support.md`, red on the merge base `ddcc86f33b` by the reviewer's run).
+- **Left open, each on a row:** what the two gates do not hold (`the-system-libm-gates-do-not-hold-a-scope-by-what-it-covers`: three spellings of a scope and the interior of `interval-transcendentals`' two pinned modules pass in the lanes the census does not read; the certification table's count excuses a swap); the 4,334 calls in test-only code (`work/green/platform-dependent-test-pins-from-std-transcendentals-in-fixtures.md`); the conic census's repeat-count rule (`work/green/conic-census-reads-a-test-macros-double-expansion-as-production.md`).
+- **Not executed by anyone:** the other ten seed rows' replays were the lane's alone; the viewer was not built by the reviewer.
