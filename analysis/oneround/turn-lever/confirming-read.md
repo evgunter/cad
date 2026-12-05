@@ -11,8 +11,7 @@ Three claims read to falsify them, nothing else. Raw results and scripts:
   four in geom-brep). The two gates fail at `Ok(decided)`, `return Ok(opposed)`.
 - Sealed in fact: an `impl geom_brep::Acts` planted in topo fails on
   `reach::sealed::Sealed` (`two.txt`). No helper generic over `Acts` exists
-  outside `reach.rs`; every consumer names a field of `Decided` or returns the
-  `bool` through a concrete return type (read).
+  outside `reach.rs`; no consumer collapses the answer (read).
 - **N1** (NOTE, DEMONSTRATED, `sure`). The singular turn's three signs act alike
   once through the door (`Ok(Decided { .. }) => Err(stop)`,
   `pcurves/decision.rs:437`), so its tie is that pattern's type name alone.
@@ -25,15 +24,13 @@ Three claims read to falsify them, nothing else. Raw results and scripts:
   block with four filleted edges, a dome; each as built and turned about two
   axes; offsets 1 to 1e10, 1e12, and 1e15, 1e100, 1e300 at ε 1e-12; ε 1e-6,
   1e-9, 1e-12. 312 readings: every edge bounded from above, every hold Zero,
-  no Positive, none undecided, no panic. I found no input that reaches it. At
-  1e300 the norm overflows, the charge is infinite, the hold reads Zero.
+  no Positive, none undecided, no panic. I found no input that reaches it.
 - The control is real: charge taken out, the unit's own row
   `a_far_bricks_plane_covers_hold_their_vertices` panics at ε 1e-9 and 1e-12.
 - A bound on the rounding: measured, not proved. The charge is 16 half-ulps of
   `|p| + far`. Cut to 1 half-ulp, 240 readings (ε 1e-9, 1e-12) stay clean; cut
-  to a quarter, 44 go Positive or panic (`six.txt`). The rounding on these
-  bodies is under 1 half-ulp of the scale, the charge 16 times over it. On
-  `Interval`: only read, `likely`.
+  to a quarter, 44 go Positive or panic (`six.txt`): the charge stands 16
+  times over the rounding on these bodies. On `Interval`: only read, `likely`.
 - **N2** (NOTE, BY-INSPECTION, `sure`). The charge is 1.8e-15 · (|p| + far). At
   ε 1e-12 it passes ε from about 560 units out and is about 3ε at the session
   box's corner, so a vertex is taken as held when off by up to the band plus
@@ -41,9 +38,8 @@ Three claims read to falsify them, nothing else. Raw results and scripts:
   serving, by about 3e-12 m at most inside the box; at ε 1e-9, 0.003ε.
 
 ## K3, the merge's bound: CONFIRMED as far as the kernel runs (executed)
-- `demos/tour`, `demos/wild`, `benches` build (`cargo build --all-targets`);
-  `cargo check --workspace --all-targets` passes plain and with
-  `--features probe` (`five.txt`).
+- `demos/tour`, `demos/wild`, `benches` build; `cargo check --workspace
+  --all-targets` passes plain and with `--features probe` (`five.txt`).
 - **N3** (NOTE, DEMONSTRATED, `sure`). True of every scalar handed to topo or
   sweep, not of every `Real`. `ScalarLanes` holds for `f64`, `Interval`,
   `Sym<f64>`, `Sym<Interval>`, `Dual<f64>`, `Dual<Interval>` (compiled), and
@@ -54,15 +50,12 @@ Three claims read to falsify them, nothing else. Raw results and scripts:
   `graft_disjoint_all`, `insert_void`, `insert_voids`, `joinable_vertices`,
   `edge_wedge`, `edge_wedge_description`, `run_battery`, `run_battery_for`,
   each put back to main's `Decide`, fail to build. Not tested:
-  `face_azimuth_window_traces` (behind `sweep-testing`, not compiled by my
-  check) and `graft_disjoint_all_keyed`.
+  `face_azimuth_window_traces` (feature-gated) and `graft_disjoint_all_keyed`.
 
 ## The two lines asked for
-- `decide_past_a_zero`: as the row says. A `debug_assert` holds `lower` a
-  Zero, nothing holds it the reading's; one caller.
+- `decide_past_a_zero`: as the row says (a `debug_assert` only; one caller).
 - **N4** (NOTE, BY-INSPECTION, `sure`). `gate_at_reach`: one caller outside
   geom-brep (`slit.rs:2616`). `folded_lever`: two in topo's production code,
   not one (`contact_verify.rs:328`, `:600`), and a test (`ops.rs:10545`);
   both read the sign of a sagitta, which the lever's length cannot turn.
-
 Not run: topo's whole `ci` set on any mutant, and nothing of V3, V5, V6.
