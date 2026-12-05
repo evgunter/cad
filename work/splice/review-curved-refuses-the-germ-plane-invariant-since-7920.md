@@ -47,7 +47,7 @@ captured, so whether they built or refused `srecledges` was not read.
 **Bisected** on first-parent merges of main with `probe.yml`, slow set
 included, default ε: green at `812856d81c` (PR 7987, run 47581732067),
 red at `12307984c5` (PR 7920, "splice: one end rule for every lane",
-run 47582306633). At 1e-6: red at `12307984c5` (run 47582858137).
+run 47582306633). At 1e-6: green at `812856d81c` (run 47583410948), red at `12307984c5` (run 47582858137).
 
 **Not traced**: what in PR 7920 sends the reading to the germ's sector
 arm, and whether the defect is the sector reading's or the reduction's
