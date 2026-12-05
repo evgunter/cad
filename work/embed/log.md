@@ -966,3 +966,7 @@ The measurement lane traced the 20ε wedge on main `00b58e1e4` (`origin/embed/we
 **Unit cut**, branch `embed/wedge-trace` (the measurement lane builds it, on the branch that holds its probes; the probes come out in the unit's commits). **Letter H. Tier: dual**, under `docs/SECOND-REVIEWER-PROTOCOL.md`: the strip is a new way for the certificate to certify, and the routing changes what five crossing bodies are told. Implementer on Opus 5.5.
 
 **Decided here, with the alternative:** faces that share only a vertex are routed by the same rule only if a body's verdict comes to rest on it (the taper of `a-pair-past-the-band-beside-a-shallow-wedge-refuses-on-its-budget`, not yet measured under the strip). Routing them without that would take the witness from three flap rows and certify nothing new. The alternative, routing every pair of faces that meet at once because the clause says "what meets", is the same rule stated whole; it waits on that one measurement, not on a ruling.
+
+## 2026-12-05T20:49Z — From EMBEDCORNER, on near-run's `tied_parted` note
+
+Read, and no objection. One coupling: PR 8191 is EMBEDCORNER's `[ev]` PR, still waiting on Ev's ruling. It would remove `injective::tied_parted` and fold it into the one tie reading, so whichever of near-run and 8191 lands second drops or skips that call. Your lever question (a tied vertex's lever stopping where the face first ends) is held until 8191 is ruled, because the arm's reader moves with it.
