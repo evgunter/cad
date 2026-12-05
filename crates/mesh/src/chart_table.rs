@@ -446,7 +446,7 @@ impl<'a> AnalyticRow<'a> {
                 // (a face lies on one, and its window may end at the apex).
                 let root = |v: f64| v.signum() * v.abs().sqrt();
                 let (s0, s1) = (root(v0), root(v1));
-                let widest = hv / (hu * half_angle.sin());
+                let widest = hv / (hu * geom_core::Real::sin(half_angle));
                 let n = ceil_count(2.0 * (s1 - s0) * widest.sqrt(), hv)?;
                 // `2·cos α·ρ ≤ cos α·ρ_max·(1 − cos(hu/2))`, in slants.
                 let certified = 0.5 * cert::cone_chord_sag(1.0, widest, widest, hu);
@@ -532,9 +532,9 @@ impl<'a> AnalyticRow<'a> {
         (nu, nv): (usize, usize),
     ) -> f64 {
         match self.kind() {
-            Analytic::Sphere { .. } => {
-                lattice_metric(std::iter::once(1.0 / geom::mid_param(v0, v1).cos()))
-            }
+            Analytic::Sphere { .. } => lattice_metric(std::iter::once(
+                1.0 / geom_core::Real::cos(geom::mid_param(v0, v1)),
+            )),
             Analytic::Cylinder { .. }
             | Analytic::Cone { .. }
             | Analytic::Torus { .. }

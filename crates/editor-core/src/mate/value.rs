@@ -1193,12 +1193,15 @@ fn chain_read<R>(r: &Mat3<f64>, coords: &[Coord<R>]) -> Option<[f64; 3]> {
 #[must_use]
 pub fn chain_turns(r: &Mat3<f64>) -> [f64; 3] {
     // Column k is `r·e_k`, so the entry at row i, column k is `r.ck[i]`.
-    let cos_beta = r.c0.x.hypot(r.c0.y);
-    let beta = (-r.c0.z).atan2(cos_beta);
+    let cos_beta = libm::hypot(r.c0.x, r.c0.y);
+    let beta = geom_core::Real::atan2(-r.c0.z, cos_beta);
     let (alpha, gamma) = if cos_beta > f64::EPSILON.sqrt() {
-        (r.c1.z.atan2(r.c2.z), r.c0.y.atan2(r.c0.x))
+        (
+            geom_core::Real::atan2(r.c1.z, r.c2.z),
+            geom_core::Real::atan2(r.c0.y, r.c0.x),
+        )
     } else {
-        ((-r.c2.y).atan2(r.c1.y), 0.0)
+        (geom_core::Real::atan2(-r.c2.y, r.c1.y), 0.0)
     };
     [alpha, beta, gamma]
 }

@@ -59,3 +59,11 @@ on `π/4`. PR 8275's body rows pin the bar's `T ∪ P` and `T − P` at
   holds with no concession.
 
 **Reproducer:** `sweep::all a_reflex_corner_on_a_cells_side::the_bar_on_the_meridian_plane_at_f64`.
+
+## Weighed (grid-on-line design pair, 2026-12-05)
+
+Neither (b) nor (c) as filed. The cause is the window's slack on a
+whole-turn hull, and the cell is the L shape. This row is taken by the
+unit on `a-cell-with-a-reflex-vertex-strictly-inside-is-cut-at-the-vertexs-line`
+(W, a whole-turn window with no slack anchored in the widest gap; K,
+the walk's corner cut), which closes it when it lands.
