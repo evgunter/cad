@@ -807,15 +807,19 @@ fn the_act_takes_no_verdict_read_over_fewer_faces_than_it_moves() {
     );
 }
 
+/// A brick on a brick and the door's index over them, a copy of the
+/// upper whose bottom wears a record of its own, and the `Rest` pair.
+struct RestAndARekeyedCopy {
+    lower: AtRestBody<f64>,
+    upper: AtRestBody<f64>,
+    rekeyed: crate::body::Body<f64>,
+    declared: GluedPairs<f64>,
+    pair: (crate::entity::FaceKey, crate::entity::FaceKey),
+}
+
 /// A brick on a brick, glued `Rest` by the door, and a copy of the upper
 /// whose bottom wears a record of its own (the same plane).
-fn rest_and_a_rekeyed_copy() -> (
-    AtRestBody<f64>,
-    AtRestBody<f64>,
-    crate::body::Body<f64>,
-    GluedPairs<f64>,
-    (crate::entity::FaceKey, crate::entity::FaceKey),
-) {
+fn rest_and_a_rekeyed_copy() -> RestAndARekeyedCopy {
     let lower = finished(
         "lower",
         brick::<f64>((0.0, 2.0), (0.0, 2.0), (0.0, 1.0), tol()),
@@ -845,7 +849,13 @@ fn rest_and_a_rekeyed_copy() -> (
             },
         )
         .unwrap();
-    (lower, upper, rekeyed, declared, pair)
+    RestAndARekeyedCopy {
+        lower,
+        upper,
+        rekeyed,
+        declared,
+        pair,
+    }
 }
 
 /// **The glue's record is a use only on the faces and records it read,
@@ -860,7 +870,13 @@ fn rest_and_a_rekeyed_copy() -> (
 #[should_panic(expected = "is no use on those faces as they stand")]
 fn a_glued_pairs_record_is_no_use_on_a_face_that_wears_another_record() {
     use super::Operand::{A, B};
-    let (lower, upper, rekeyed, declared, (fa, fb)) = rest_and_a_rekeyed_copy();
+    let RestAndARekeyedCopy {
+        lower,
+        upper,
+        rekeyed,
+        declared,
+        pair: (fa, fb),
+    } = rest_and_a_rekeyed_copy();
     assert!(
         declared
             .glued_use((A, &lower, fa), (B, &upper, fb))
@@ -877,7 +893,13 @@ fn a_glued_pairs_record_is_no_use_on_a_face_that_wears_another_record() {
 #[test]
 #[should_panic(expected = "is no use on those faces")]
 fn the_settled_pairs_are_no_use_on_a_face_that_wears_another_record() {
-    let (lower, upper, rekeyed, declared, _) = rest_and_a_rekeyed_copy();
+    let RestAndARekeyedCopy {
+        lower,
+        upper,
+        rekeyed,
+        declared,
+        ..
+    } = rest_and_a_rekeyed_copy();
     assert!(
         declared.settled(&lower, &upper).count() > 0,
         "the settled pairs are uses on the operands read"
