@@ -3684,10 +3684,7 @@ fn placed(
 /// TOUCHES it — the cell's points beside the line are then on its
 /// non-face side — along an edge that covers the cell's whole side, so
 /// the edge, not its end, is what the cell is beside. A line apart from
-/// the cell says nothing: the face may come back between them. The cell
-/// is the presentation's rectangle, the cell clipped to the sheet's copy
-/// of the face's extent ([`sheets`]): the extent holds the face, so what
-/// lies past it holds none, and an edge need not cover it.
+/// the cell says nothing: the face may come back between them.
 ///
 /// A line within [`few_ulps`] of the cell's side touches it, as a line
 /// placed by whole turns is rounded. **That is an ε concession**: a
@@ -4350,13 +4347,11 @@ fn present_chart_in<'a>(
             clips.push(Clip::line(side, line, vec![ei]));
         }
     }
-    // The face's part of the cell is the rectangle: what lies outside
-    // the sheet's copy of the extent holds none of the face.
     if std::env::var_os("PROBE_VAC").is_some() {
         eprintln!("PROBE pc cell={cell:?} rect={:?} inside={inside} outside={outside:?} clips={} extent={:?} unmet={:?} sheet={:?}", (x, y), clips.len(), b.extent, b.unmet, sheet);
     }
     if !inside && !outside.is_empty() {
-        return if vacuous(b, piece.surface, (x, y), &outside, posed) {
+        return if vacuous(b, piece.surface, cell, &outside, posed) {
             Ok(Presentation::Vacuous)
         } else {
             Err(Unpresented::Local)

@@ -4351,7 +4351,6 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 }
             }
             if cycle && let Ok(rows) = crate::pcurves::Lift::read(body, lk) {
-                let ends = image_ends(&rows);
                 if role.is_outer() {
                     let surface = f.surface().ok()?;
                     let periodic =
@@ -4372,14 +4371,9 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                             &rows,
                             lift,
                             |he| starts.get(&he).copied(),
-                            |i| {
-                                let [p, q] = ends[i];
-                                let at = |p: Point2<T>| [lift.of(p.x), lift.of(p.y)];
-                                if rows.rows()[i].plus {
-                                    [at(p), at(q)]
-                                } else {
-                                    [at(q), at(p)]
-                                }
+                            |p, t| {
+                                let q = p.eval(t);
+                                [lift.of(q.x), lift.of(q.y)]
                             },
                         )
                         .into_iter(),
@@ -4388,6 +4382,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     out.unmet = hull.as_ref().map(|h| h.unmet);
                     out.corners = hull.map(|h| h.corners).unwrap_or_default();
                 }
+                let ends = image_ends(&rows);
                 for (row, ends) in rows.into_iter().zip(ends) {
                     let ends = ends.map(|p| Point2::new(lift.of(p.x), lift.of(p.y)));
                     let (t0, t1) = row.params();
@@ -4583,25 +4578,26 @@ fn row_of<T: CertifiedBounds>(
 }
 
 /// **The outer loop's lifted rows as [`extent_of`] reads them**, in chain
-/// order: each row's ends at its entry and exit (`ends`, by row: the
-/// ones the certificate's images read, [`image_ends`], so at a corner of
-/// two coordinate lines the corner), and the vertex it is entered at
-/// (`start`, by half-edge). The closing joint of a loop that winds is no
-/// meeting of two ends on one sheet, so it is not met.
+/// order: each row's ends at its entry and exit (`point`, its image's
+/// chart point at a parameter, crossed by `lift`), and the vertex it is
+/// entered at (`start`, by half-edge). The closing joint of a loop that
+/// winds is no meeting of two ends on one sheet, so it is not met.
 fn lifted_rows<T: CertifiedBounds>(
     rows: &crate::pcurves::Lift<T>,
     lift: Lift<'_, T>,
     start: impl Fn(HalfEdgeKey) -> Option<Point3<Interval>>,
-    ends: impl Fn(usize) -> [[Interval; 2]; 2],
+    point: impl Fn(&Pcurve<T>, T) -> [Interval; 2],
 ) -> Vec<Option<Row>> {
     rows.iter()
         .enumerate()
         .map(|(i, row)| {
             let (t0, t1) = row.params();
+            let (entry, exit) = row.entry_exit();
+            let end = |t: T| point(&row.pcurve, t);
             row_of(
                 &row.pcurve,
                 (lift.of(t0), lift.of(t1)),
-                ends(i),
+                [end(entry), end(exit)],
                 lift,
                 (start(row.half_edge), i > 0 || rows.closes_in_chart()),
             )
@@ -4615,12 +4611,12 @@ fn lifted_rows<T: CertifiedBounds>(
 enum Meet {
     /// Enclosures, at the interval scalar, on a chart with no singular
     /// set: met where they overlap, nothing recorded. They need not
-    /// overlap: where the moving row is a coordinate line too, both ends
-    /// are the lift's corner (`Lift::joint_point`), but a moving row on
-    /// no coordinate line ends at its image at its edge's stored
-    /// parameter, which lies within the body's tolerance of the vertex,
-    /// not on it. A disjoint pair is not met, so the moving row keeps its
-    /// own end.
+    /// overlap: at a corner of a held line and a moving row the lift's
+    /// joint is the meet of the held values and reads neither end
+    /// (`Lift::joint_point`), and the moving row's end is its image at
+    /// its edge's stored parameter, which lies within the body's
+    /// tolerance of the vertex, not on it. A disjoint pair is not met,
+    /// so the moving row keeps its own end.
     Enclosed,
     /// Ends that may be two chart points of one vertex (a chart with a
     /// singular set) or are not enclosures (a body at `f64`, whose ends
@@ -6777,14 +6773,13 @@ mod extent_rows {
         let lo = |winding: Deck| {
             let chain = Chain::stated_for_tests(square(), Some(Winding { deck: winding }));
             let rows = super::certified_lift(|lift| {
-                let ends = super::image_ends(&chain);
                 super::lifted_rows(
                     &chain,
                     lift,
                     |_| None,
-                    |i| {
-                        let [p, q] = ends[i];
-                        [[p.x, p.y], [q.x, q.y]]
+                    |p, t| {
+                        let q = p.eval(t);
+                        [lift.of(q.x), lift.of(q.y)]
                     },
                 )
             })
