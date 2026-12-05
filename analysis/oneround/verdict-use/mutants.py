@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """The fix pass's mutants, each planted alone on the merged head: python3 mutants.py <name>, run from anywhere;
 the tree is restored with `git checkout -- crates/topo/src`. Not product code."""
+
+import sys
+
 root='/home/user/cad/crates/topo/src/'
 V='boolean/carrier_pair/verdict.rs'
 M={
@@ -19,10 +22,14 @@ M={
  'mg-reread-forced': ('boolean/glue.rs','if census.moved.len() == 1 && census.moved.contains(&census.decided_face((fa, fb))) {','if true || census.moved.len() == 1 && census.moved.contains(&census.decided_face((fa, fb))) {'),
  'run-retires-one': ('one_record.rs','            .filter(|&&((k, _), _)| k != kept.0)','            .filter(|&&((k, _), _)| k != kept.0)\n            .take(1)'),
 }
-f,old,new=M[sys.argv[1]]
-p=root+f; s=open(p).read(); assert s.count(old)==1, (sys.argv[1], s.count(old)); s=s.replace(old,new)
-if 'from_aligned_for_mutant' in new:
-    v=root+V; t=open(v).read()
+f, old, new = M[sys.argv[1]]
+p = root + f
+s = open(p).read()
+assert s.count(old) == 1, (sys.argv[1], s.count(old))
+s = s.replace(old, new)
+if "from_aligned_for_mutant" in new:
+    v = root + V
+    t = open(v).read()
     t=t.replace('impl CarrierUse {','impl CarrierUse {\n    pub(in crate::boolean) fn from_aligned_for_mutant(aligned: bool, a: FaceKey, b: FaceKey) -> Self { Self { aligned, faces: [a, b] } }',1)
     open(v,'w').write(t)
 open(p,'w').write(s)
