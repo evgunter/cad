@@ -1199,3 +1199,30 @@ for with M23b. On PR 8350 (body and comment). The lane also met reds
 it lists as not its own (revalue_corpus ×11, the seat digests, and
 others) with no open row; asked to re-run them with its hook inert
 before anyone treats them as main's.
+
+**2026-12-05 20:15 UTC, M22a.1 complete (probe 1; observe only).** The
+first-order reading decides 30,181 of the tour's 37,229 undecided asks
+(81 %; the form reading 5 %), 26,427 of the corpus's 33,443 (79 %;
+form 21 %) and 627 of the tilted cut's 708 (89 %; form 81 %), at 0.5
+to 0.7 ms an ask against the form's 3 to 41 ms. Wherever two readings
+both decide they agree in sign, and no f64 member falls outside the
+affine enclosure. It does not subsume the form: 77 asks across corpus
+and cut go the other way (`segment_gap`, `side_at_infinity_denom`,
+`chord_side`, `ring_outer_locus_gap` and three more). What no
+reading decides is the turned decisions of real flips
+(`extrusion_normal_component` 1,606, `segment_gap` 646,
+`path_junction_turn` 554, `assert_bound`) and the least-band ties.
+Its 910 corpus declines: 859 through an opaque node the prototype
+records no value for (a prototype gap, being closed), 49 on a quotient
+whose divisor's range holds zero, 2 on a free variable.
+A probe defect, found by the lane and excluded: the graph readings'
+per-leaf memo is cleared when the driver labels a leaf, so a test that
+replays leaves itself read another box's memo (24 sign disagreements
+and 144 empty meets, all in that one test); the memo is being keyed to
+the box and the corpus re-taken with M22a.2. **Class:** a memo cleared
+by a caller's event rather than keyed by what it depends on, the shape
+PR 7512 fixed in the kernel, here in a probe.
+Unchecked still: 13,152 tour asks through a `Hull` have no member to
+compare with. The lane had M22c next on its list; corrected (M22c is
+probe 2's and its arms 1 to 3 are done); it now owes the answering
+switch first, for probe 2's arm 4.
