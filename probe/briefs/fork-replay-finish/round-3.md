@@ -1,0 +1,15 @@
+# The finished body at a dual: round 3 (read the other's round-2 reply)
+
+Both round-2 replies are on this branch beside this file: `A-round-2.md` and `B-round-2.md`, whole, as sent (`git fetch origin boxfinish/briefs`). `docs/prompts/designer.md` binds as before. Read the other's in full before answering.
+
+**Where the two replies stand, as I read them** (a hypothesis: correct me).
+- Agreed: the owner's suspicion applies; "finished" is not said of a dual body; no tier runs at a dual (tier 2 goes, with the move's ask there); the generic doors take an operand that at a dual claims no standing; the round-1 definition is withdrawn by both.
+- Not agreed: **what passes between steps at a dual.** One reply's end state keeps a stored dual body (base point and tangent in one body, a "replay"), with the record read for one per-node fact (PR 6735's rule) and nothing else, and rejects a per-step pairing with the record as the anchor the owner questioned on PR 5689. The other's leans to no stored dual body: a tangent held with the record's finished body by reference, each door a pushforward that lifts inside, runs the generic construction and lowers onto the record's result with a per-step bit comparison; it names the first state as that one's first unit and conditions the choice on a probe.
+- Consequently not agreed: whether the parked witness-by-type question and the test door are closed, kept, or dissolve; whether DL3's "nothing pairs the two evaluations node by node" stands or reverses; whether anything waits on a measurement.
+
+**What to answer.**
+1. What in the other's reply moved you, and is your own round-2 argument answered? Say where you now stand on what passes between steps at a dual, as a final state (`docs/prompts/designer.md` §4: the code after the work is done; the cost of getting there is not a ground; "the first unit of the other" is sequencing, not a state).
+2. The owner's own words on PR 5689 are cited by both of you, in opposite directions (the dual "probably should not carry the values itself"; then torn, because values might be needed and tangents stored apart from a base could be mis-paired; and "why does it still need to find its anchor"). Read that thread yourself (`gh api repos/evgunter/cad/issues/5689/comments`, and the review comments) and say what the owner asked for there, what the owner left open, and which of today's two states each remark bears on. Quote, do not paraphrase.
+3. If you still differ after reading: state the split so the owner can rule on it, as one decision with both states and what each makes true and leaves possible, and say what (if anything) could be measured that would move you, and what result would.
+
+**What to send back** (≤ 60 lines, `## For Ev` first, unsigned, naming no model and no lane; `## For the orchestrator` after): the decisions the owner would be asked, each with only the context needed and the alternative rejected; define every term. ONE message to the orchestrator with `send_message` (session `session_013QoYWYDafoXFXBkoDoWM5w`).
