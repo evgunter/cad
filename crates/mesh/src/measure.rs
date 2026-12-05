@@ -64,6 +64,26 @@ pub(crate) fn rectangle_to_chart_lane(fk: FaceKey) -> bool {
     FORCE.with(Cell::get).unwrap_or_else(env_on) && !KEEP.with(|k| k.borrow().contains(&fk))
 }
 
+/// The cone-rows switch as the shadow run sets it: `(off, keep)`, rows
+/// off on every cone face but `keep`. Process-wide, since the lane reads
+/// it on a worker thread; the shadow run holds [`SHADOW`] while it is set.
+static ROWS: Mutex<Option<(bool, Vec<FaceKey>)>> = Mutex::new(None);
+static SHADOW: Mutex<()> = Mutex::new(());
+
+fn env_rows_off() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("CAD_MESH_CONE_ROWS_OFF").is_ok_and(|v| v == "1"))
+}
+
+/// **The second switch**: whether the chart lane's cone arm lays no
+/// lattice rows on face `fk` (the certificate and the correction decide).
+pub(crate) fn cone_rows_off(fk: FaceKey) -> bool {
+    match &*ROWS.lock().unwrap() {
+        Some((off, keep)) => *off && !keep.contains(&fk),
+        None => env_rows_off(),
+    }
+}
+
 /// A labelled number the running lane reports about its face.
 pub(crate) fn note(key: &'static str, value: f64) {
     NOTES.with(|n| n.borrow_mut().push((key, value)));
@@ -149,7 +169,25 @@ struct Run {
 
 /// One meshing of `body` with the switch at `on`, keeping `keep` on the
 /// curved lane, `reps` times; each face's time is the median.
-fn run_once(body: &Body<f64>, delta: f64, tol: Tol, on: bool, keep: &[FaceKey], reps: usize) -> Run {
+fn run_once(
+    body: &Body<f64>,
+    delta: f64,
+    tol: Tol,
+    on: bool,
+    keep: &[FaceKey],
+    rows_off: Option<&[FaceKey]>,
+    reps: usize,
+) -> Run {
+    *ROWS.lock().unwrap() = Some(match rows_off {
+        Some(keep_rows) => (true, keep_rows.to_vec()),
+        None => (false, Vec::new()),
+    });
+    let run = run_reps(body, delta, tol, on, keep, reps);
+    *ROWS.lock().unwrap() = None;
+    run
+}
+
+fn run_reps(body: &Body<f64>, delta: f64, tol: Tol, on: bool, keep: &[FaceKey], reps: usize) -> Run {
     let mut times: Vec<Vec<u128>> = Vec::new();
     let mut last = None;
     for _ in 0..reps {
@@ -362,15 +400,57 @@ fn outcome_json(o: &Outcome) -> String {
 }
 
 fn notes_json(notes: &[(&'static str, f64)]) -> String {
+    // Points added sum over rounds; a fold round is one `fold_added`
+    // note; every other key keeps its last value.
+    let mut keys: Vec<&str> = Vec::new();
+    let mut vals: Vec<f64> = Vec::new();
+    let mut fold_rounds = 0usize;
+    for &(k, v) in notes {
+        if k == "fold_added" {
+            fold_rounds += 1;
+        }
+        match keys.iter().position(|&x| x == k) {
+            Some(i) if k.ends_with("_added") => vals[i] += v,
+            Some(i) => vals[i] = v,
+            None => {
+                keys.push(k);
+                vals.push(v);
+            }
+        }
+    }
     let mut s = String::from("{");
-    for (i, (k, v)) in notes.iter().enumerate() {
+    for (i, (k, v)) in keys.iter().zip(&vals).enumerate() {
         if i > 0 {
             s.push(',');
         }
         let _ = write!(s, "\"{k}\":{}", num(*v));
     }
+    if fold_rounds > 0 {
+        let _ = write!(s, ",\"fold_rounds\":{fold_rounds}");
+    }
     s.push('}');
     s
+}
+
+/// A cone face's least over greatest distance from its apex, over its
+/// patch's points, and its half-angle.
+fn cone_json(body: &Body<f64>, mesh: Option<&Mesh>, fk: FaceKey) -> String {
+    let Ok(Surface::Cone { frame, half_angle }) = crate::tessellate::face_surface(body, fk) else {
+        return "null".into();
+    };
+    let Some(patch) = mesh.and_then(|m| m.patches.iter().find(|p| p.face == fk)) else {
+        return format!("{{\"alpha\":{}}}", num(half_angle.get()));
+    };
+    let mesh = mesh.unwrap();
+    let o = frame.origin();
+    let (mut lo, mut hi) = (f64::INFINITY, 0.0f64);
+    for &i in patch.triangles.iter().flatten() {
+        let p = mesh.positions[i as usize];
+        let d = ((p.x - o.x).powi(2) + (p.y - o.y).powi(2) + (p.z - o.z).powi(2)).sqrt();
+        lo = lo.min(d);
+        hi = hi.max(d);
+    }
+    format!("{{\"alpha\":{},\"apex_ratio\":{}}}", num(half_angle.get()), num(lo / hi))
 }
 
 fn facts_json(f: Option<&PatchFacts>) -> String {
@@ -408,25 +488,37 @@ fn write_lines(lines: &[String]) {
     }
 }
 
-/// **The shadow run**: measures `body` on both lanes at δ, 2δ and δ/2,
-/// where `CAD_RECT_MEASURE_OUT` is set and the body routes some face to
-/// the curved lane. Never changes what the caller's own run returns.
+/// **The shadow run**: measures `body` at δ, 2δ and δ/2 three ways —
+/// as main routes it (A), with rectangles on the chart lane (B), and with
+/// that and the chart lane's cone rows off (C) — where
+/// `CAD_RECT_MEASURE_OUT` is set and the body routes some face to the
+/// curved lane or holds a cone face. Never changes what the caller's own
+/// run returns.
 pub(crate) fn shadow(body: &Body<f64>, delta: f64, tol: Tol) {
     if out_dir().is_none() || IN_SHADOW.with(Cell::get) || !(delta.is_finite() && delta > 0.0) {
         return;
     }
     let Ok(band) = geom_core::Band::linear(tol) else { return };
     IN_SHADOW.with(|s| s.set(true));
+    let held = SHADOW.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let (routes, _) = geom_core::k_stats::detached(|| crate::tessellate::Routes::of(body, band).0);
     let curved: Vec<FaceKey> = body
         .faces()
         .map(|(fk, _)| fk)
         .filter(|&fk| routes.rectangle(fk).is_some())
         .collect();
-    if curved.is_empty() {
+    let cones: Vec<FaceKey> = body
+        .faces()
+        .map(|(fk, _)| fk)
+        .filter(|&fk| matches!(crate::tessellate::face_surface(body, fk), Ok(Surface::Cone { .. })))
+        .collect();
+    if curved.is_empty() && cones.is_empty() {
+        drop(held);
         IN_SHADOW.with(|s| s.set(false));
         return;
     }
+    let mut measured: Vec<FaceKey> = curved.clone();
+    measured.extend(cones.iter().copied().filter(|f| !curved.contains(f)));
     let reps = reps();
     let index_of = |fk: FaceKey| body.faces().position(|(k, _)| k == fk).unwrap_or(usize::MAX);
     let context = esc(&std::env::args().collect::<Vec<_>>().join(" "));
@@ -441,65 +533,104 @@ pub(crate) fn shadow(body: &Body<f64>, delta: f64, tol: Tol) {
             ));
             continue;
         }
-        let off = run_once(body, d, tol, false, &[], reps);
+        let off = run_once(body, d, tol, false, &[], None, reps);
         if let Outcome::Mesh(m) = &off.outcome {
             if label == "base" {
                 base_digest = Some(mesh_digest(m));
                 base_tris = crate::validate::triangle_count(m);
             }
         }
-        // The chart lane, keeping each face it refuses on the curved lane
-        // and running again, so every other face is still measured.
+        // B: the chart lane, keeping each rectangle it refuses on the
+        // curved lane and running again, so every other face is measured.
         let mut keep: Vec<FaceKey> = Vec::new();
         let mut kept = Vec::new();
-        let on = loop {
-            let on = run_once(body, d, tol, true, &keep, reps);
-            let culprit = match &on.outcome {
-                Outcome::Mesh(_) => None,
-                Outcome::Refused(e) => error_face(body, e).filter(|f| curved.contains(f) && !keep.contains(f)),
-                Outcome::Panicked(_) => {
-                    // Name the panicking face by switching one at a time.
-                    curved.iter().copied().filter(|f| !keep.contains(f)).find(|&f| {
+        let on = if curved.is_empty() {
+            None
+        } else {
+            Some(loop {
+                let on = run_once(body, d, tol, true, &keep, None, reps);
+                let culprit = match &on.outcome {
+                    Outcome::Mesh(_) => None,
+                    Outcome::Refused(e) => error_face(body, e).filter(|f| curved.contains(f) && !keep.contains(f)),
+                    Outcome::Panicked(_) => curved.iter().copied().filter(|f| !keep.contains(f)).find(|&f| {
                         let others: Vec<FaceKey> = curved.iter().copied().filter(|&g| g != f).collect();
-                        matches!(run_once(body, d, tol, true, &others, 1).outcome, Outcome::Panicked(_))
-                    })
+                        matches!(run_once(body, d, tol, true, &others, None, 1).outcome, Outcome::Panicked(_))
+                    }),
+                };
+                match culprit {
+                    Some(f) => {
+                        kept.push((f, outcome_json(&on.outcome)));
+                        keep.push(f);
+                    }
+                    None => break on,
                 }
-            };
-            match culprit {
-                Some(f) => {
-                    kept.push((f, outcome_json(&on.outcome)));
-                    keep.push(f);
+            })
+        };
+        // C: B with the cone rows off, keeping rows on each cone face that
+        // refuses without them.
+        let mut keep_rows: Vec<FaceKey> = Vec::new();
+        let mut keep_c: Vec<FaceKey> = Vec::new();
+        let mut rowless_kept = Vec::new();
+        let rowless = if cones.is_empty() {
+            None
+        } else {
+            Some(loop {
+                let r = run_once(body, d, tol, true, &keep_c, Some(&keep_rows), reps);
+                let fresh = |f: &FaceKey| {
+                    (curved.contains(f) && !keep_c.contains(f)) || (!curved.contains(f) && cones.contains(f) && !keep_rows.contains(f))
+                };
+                let culprit = match &r.outcome {
+                    Outcome::Mesh(_) => None,
+                    Outcome::Refused(e) => error_face(body, e).filter(|f| fresh(f)),
+                    Outcome::Panicked(_) => measured.iter().copied().filter(|f| fresh(f)).find(|&f| {
+                        let others: Vec<FaceKey> = curved.iter().copied().filter(|&g| g != f).collect();
+                        let rows: Vec<FaceKey> = cones.iter().copied().filter(|&g| g != f).collect();
+                        matches!(
+                            run_once(body, d, tol, true, &others, Some(&rows), 1).outcome,
+                            Outcome::Panicked(_)
+                        )
+                    }),
+                };
+                match culprit {
+                    Some(f) => {
+                        rowless_kept.push((f, outcome_json(&r.outcome)));
+                        if curved.contains(&f) {
+                            keep_c.push(f);
+                        } else {
+                            keep_rows.push(f);
+                        }
+                    }
+                    None => break r,
                 }
-                None => break on,
-            }
+            })
         };
         let digest = base_digest.map_or("null".into(), |g| format!("\"{g:016x}\""));
+        let oj = |r: &Option<Run>| r.as_ref().map_or("null".into(), |r| outcome_json(&r.outcome));
         lines.push(format!(
-            "{{\"kind\":\"body\",\"ctx\":\"{context}\",\"call\":{call},\"digest\":{digest},\"delta\":\"{label}\",\"d\":{},\"curved_faces\":{},\"off\":{},\"on\":{},\"kept\":{}}}",
+            "{{\"kind\":\"body\",\"ctx\":\"{context}\",\"call\":{call},\"digest\":{digest},\"delta\":\"{label}\",\"d\":{},\"curved_faces\":{},\"cone_faces\":{},\"off\":{},\"on\":{},\"rowless\":{},\"kept\":{},\"kept_rows\":{}}}",
             num(d),
             curved.len(),
+            cones.len(),
             outcome_json(&off.outcome),
-            outcome_json(&on.outcome),
+            oj(&on),
+            oj(&rowless),
             keep.len(),
+            keep_rows.len() + keep_c.len(),
         ));
-        let (off_mesh, on_mesh) = (
-            match &off.outcome {
-                Outcome::Mesh(m) => Some(m),
+        fn mesh_of(r: Option<&Run>) -> Option<&Mesh> {
+            match r.map(|r| &r.outcome) {
+                Some(Outcome::Mesh(m)) => Some(m),
                 _ => None,
-            },
-            match &on.outcome {
-                Outcome::Mesh(m) => Some(m),
-                _ => None,
-            },
-        );
-        let off_b = off_mesh.map(boundary_ids);
-        let on_b = on_mesh.map(boundary_ids);
-        for &fk in &curved {
+            }
+        }
+        let meshes = [mesh_of(Some(&off)), mesh_of(on.as_ref()), mesh_of(rowless.as_ref())];
+        let bounds: Vec<Option<HashSet<u32>>> = meshes.iter().map(|m| m.map(boundary_ids)).collect();
+        for &fk in &measured {
             let surface = crate::tessellate::face_surface(body, fk)
                 .map(|s| format!("{:?}", s.kind()))
                 .unwrap_or_default();
-            let rec = |r: &Run| {
-                r.faces.iter().find(|x| x.face == fk).map_or_else(
+            let rec = |r: Option<&Run>| {
+                r.and_then(|r| r.faces.iter().find(|x| x.face == fk)).map_or_else(
                     || "null".into(),
                     |x| {
                         format!(
@@ -512,23 +643,34 @@ pub(crate) fn shadow(body: &Body<f64>, delta: f64, tol: Tol) {
                     },
                 )
             };
-            let off_f = off_mesh.and_then(|m| patch_facts(body, m, fk, off_b.as_ref().unwrap()));
-            let on_f = on_mesh.and_then(|m| patch_facts(body, m, fk, on_b.as_ref().unwrap()));
-            let refusal = kept
-                .iter()
-                .find(|(f, _)| *f == fk)
-                .map_or("null".into(), |(_, j)| j.clone());
+            let facts = |k: usize| {
+                facts_json(
+                    meshes[k]
+                        .and_then(|m| patch_facts(body, m, fk, bounds[k].as_ref().unwrap()))
+                        .as_ref(),
+                )
+            };
+            let refusal = |v: &[(FaceKey, String)]| {
+                v.iter().find(|(f, _)| *f == fk).map_or("null".into(), |(_, j)| j.clone())
+            };
             lines.push(format!(
-                "{{\"kind\":\"face\",\"ctx\":\"{context}\",\"call\":{call},\"digest\":{digest},\"delta\":\"{label}\",\"d\":{},\"face\":{},\"surface\":\"{surface}\",\"off\":{},\"on\":{},\"off_mesh\":{},\"on_mesh\":{},\"chart_refusal\":{refusal}}}",
+                "{{\"kind\":\"face\",\"ctx\":\"{context}\",\"call\":{call},\"digest\":{digest},\"delta\":\"{label}\",\"d\":{},\"face\":{},\"surface\":\"{surface}\",\"rectangle\":{},\"cone\":{},\"off\":{},\"on\":{},\"rowless\":{},\"off_mesh\":{},\"on_mesh\":{},\"rowless_mesh\":{},\"chart_refusal\":{},\"rowless_refusal\":{}}}",
                 num(d),
                 index_of(fk),
-                rec(&off),
-                rec(&on),
-                facts_json(off_f.as_ref()),
-                facts_json(on_f.as_ref()),
+                curved.contains(&fk),
+                cone_json(body, meshes[0].or(meshes[1]), fk),
+                rec(Some(&off)),
+                rec(on.as_ref()),
+                rec(rowless.as_ref()),
+                facts(0),
+                facts(1),
+                facts(2),
+                refusal(&kept),
+                refusal(&rowless_kept),
             ));
         }
     }
+    drop(held);
     write_lines(&lines);
     IN_SHADOW.with(|s| s.set(false));
 }

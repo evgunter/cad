@@ -647,7 +647,12 @@ pub(crate) fn tessellate_trimmed(
             // and the lattice the row lays from them.
             let (hu, hv) = a.lattice_steps(arm_steps(a, tol.delta));
             let nu = repeat_columns(&polygon, (u0, u1), ceil_count(u1 - u0, hu)?)?;
-            let rows = a.lattice_rows((v0, v1), (hu, hv))?;
+            let rows = if a.development().is_some() && crate::measure::cone_rows_off(fk) {
+                Vec::new()
+            } else {
+                a.lattice_rows((v0, v1), (hu, hv))?
+            };
+            crate::measure::note("sizing_rows", rows.len() as f64);
             let rows = match a.development() {
                 Some(sin_alpha) => {
                     reach_graded((v0, v1), &rows, sin_alpha, u1 - u0, !singular.is_empty())?
