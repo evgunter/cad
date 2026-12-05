@@ -1607,3 +1607,18 @@ The lane reported. The frozen head `8a8d3ba3d3` is `6a9e7a0faa` plus a merge of 
 - Tour walk identical (82 of 85).
 - The lane's three open items go to review: the curve-alike lever `1/κ_max`, the unpinned `same_way`, and the loose circle–circle upper bound.
 - The lane stays up for the fix pass.
+
+## 2026-12-05 03:45Z — lune-width review: mergeable once one row is filed; fix pass sent
+
+The review (`review/lune-width.md` on `embedcorner/review-lune-width` at `cead2a94c`) holds claims 1 and 3–9, and reproduces the trace, the mutants and the 1e-12 re-pin.
+- **MINOR-1:** claim 2 is falsified at the scope's edge. A lune whose rim carries a vertex is a three-edge face, so `lune` never reads it. With B's seam at φ_B = 0, in-band slivers (7.2e-9, 9.1e-9) build in all six cells. Main builds them too, but the PR's scope sentence reads wider than this.
+- **MINOR-2:** `span_height`'s `δ` term and the ellipse `K` are unpinned; two mutants survive.
+- **MINOR-3:** `Narrow`'s sentence is false for an untied pair.
+- 11 style findings, among them an undisclosed copy of `curvature_hi` and `same_way` repeating `tied`'s sense test.
+
+Adjudication:
+- The fix pass files MINOR-1 as a P2 row: a face-level lune reading, which also ends NOTE-1's double refusal. It narrows the PR's scope sentence, pins MINOR-2, corrects the sentences (MINOR-3, NOTE-4), and fixes S1–S3 and S5–S7.
+- S4, S9 and NOTE-3 stay, with reasons in the PR body. NOTE-2 (bound slack picks the standing) is filed P3.
+- The delta goes to the orchestrator's read, since it is rows, text and one-home refactors. If it changes a reading, the reviewer checks it.
+
+**Class (the reviewer's):** a two-vertex shape read per vertex misses the shape once a vertex splits it, a third time today after the lens (8188) and the lune. Recorded in the MINOR-1 row.
