@@ -417,6 +417,7 @@ fn push_constructions(
                         (anchor, heading)
                     }
                     Carrier::Line { anchor, dir } => {
+                        let dir = dir.get();
                         let length = if ahead { reach(anchor) } else { -reach(anchor) };
                         push_segment(
                             lane,

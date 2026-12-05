@@ -94,7 +94,7 @@ use crate::validate::FilletLegCarrier;
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum SideCarrier<T: Real> {
     /// The line through the side's anchor along this **unit** ray.
-    Ray(Vec2<T>),
+    Ray(UnitVec2<T>),
     /// The circle through the side's anchor about `centre`, swept
     /// `winding` (structural, as in the `Center` mode).
     Circle {
@@ -198,7 +198,7 @@ impl<T: Real> FilletSide<T> {
                 Gate::PathCornerAdvance,
                 geom_core::Line2 {
                     origin: from,
-                    dir: u,
+                    dir: u.get(),
                 }
                 .height(to),
             ),
@@ -385,7 +385,7 @@ fn derive<T: Decide>(
     match (inc.carrier, arr.carrier) {
         (SideCarrier::Ray(u), SideCarrier::Circle { centre, .. }) => ray_circle(
             inc.anchor,
-            u,
+            u.get(),
             centre,
             (arr.anchor - centre).norm_squared(),
             radius,
@@ -394,7 +394,7 @@ fn derive<T: Decide>(
         .map(Vec::from),
         (SideCarrier::Circle { centre, .. }, SideCarrier::Ray(u)) => ray_circle(
             arr.anchor,
-            u,
+            u.get(),
             centre,
             (inc.anchor - centre).norm_squared(),
             radius,

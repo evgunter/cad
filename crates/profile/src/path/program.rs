@@ -99,7 +99,7 @@
 //! wire-shaped step type is `editor-core`'s; this one is the resolved,
 //! scalar-valued form the driver consumes.
 
-use geom_core::{Decide, Point2, Real, Vec2};
+use geom_core::{Decide, Point2, Real};
 
 use super::{
     ArcCarrierScalar, Bulge, Center, Flavor, HasAng, HasPos, NoAng, NoPos, Open, PartialPath,
@@ -3378,7 +3378,7 @@ pub struct Pen<T: Real> {
     /// The tip's position.
     pub at: Point2<T>,
     /// The unit ray a leg from the tip departs along, if any.
-    pub heading: Option<Vec2<T>>,
+    pub heading: Option<geom_core::UnitVec2<T>>,
     /// The tip's lattice state, which fixes whether `heading` is
     /// present and whether it is a bound director ([`TipState::pen`]).
     pub state: TipState,
@@ -3406,8 +3406,8 @@ pub fn pen<T: ArcCarrierScalar>(
     };
     fn of<T: Real, P, A>(p: &PartialPath<T, P, A>, state: TipState) -> Option<Pen<T>> {
         let pos = p.tip.pos.as_ref()?;
-        let bound = p.tip.ang.as_ref().map(|b| b.dir.get());
-        let incoming = pos.incoming.as_ref().map(|i| i.ang.get());
+        let bound = p.tip.ang.as_ref().map(|b| b.dir);
+        let incoming = pos.incoming.as_ref().map(|i| i.ang);
         Some(Pen {
             at: pos.at,
             heading: bound.or(incoming),
@@ -3456,7 +3456,7 @@ pub enum Carrier<T: Real> {
         /// The side's anchoring on-path point.
         anchor: Point2<T>,
         /// The unit direction of travel.
-        dir: Vec2<T>,
+        dir: geom_core::UnitVec2<T>,
     },
 }
 

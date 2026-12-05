@@ -4871,7 +4871,7 @@ impl<T: Decide> Core<T> {
         };
         let arrival = arc_fillet::FilletSide {
             anchor: arr_pos,
-            carrier: arc_fillet::SideCarrier::Ray(arr_ang.get()),
+            carrier: arc_fillet::SideCarrier::Ray(arr_ang),
         };
         let trims = self.fit_arc_fillet(
             arc.resolver,
@@ -4951,7 +4951,7 @@ impl<T: Decide> Core<T> {
         }
         self.bound_arrival(arc_fillet::FilletSide {
             anchor: arr_pos,
-            carrier: arc_fillet::SideCarrier::Ray(arr_ang.get()),
+            carrier: arc_fillet::SideCarrier::Ray(arr_ang),
         });
         let (pending, meta) = self.take_pending("fillet resolution without an opened fillet")?;
         self.resolving(meta.bound_at, closes, |core| {
@@ -8612,7 +8612,7 @@ mod stored_arc_landing {
             0,
             FilletSide {
                 anchor: Point2::new(-5.0, 0.0),
-                carrier: SideCarrier::Ray(Vec2::new(1.0, 0.0)),
+                carrier: SideCarrier::Ray(UnitVec2::exact_x()),
             },
             FilletSide {
                 anchor: Point2::new(10.0, 3.0),

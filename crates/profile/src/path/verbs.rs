@@ -196,7 +196,7 @@ impl<T: Real> Pending<T> {
         match self {
             Pending::Ray(p) => FilletSide {
                 anchor: p.origin,
-                carrier: SideCarrier::Ray(p.dir.get()),
+                carrier: SideCarrier::Ray(p.dir),
             },
             Pending::Arc(p) => FilletSide {
                 anchor: p.anchor,
