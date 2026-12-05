@@ -7913,15 +7913,15 @@ fn present_wall<'a>(
                         let stop = through.as_ref().zip(tmp_vv).is_some_and(|(th, vv)| {
                             let ub = std::env::var_os("TMP_UB").is_some();
                             let tol = |x: f64| 1e-14 * x.abs().max(1.0);
-                            let fb = |lo: bool| tmp_fb(piece.surface, piece.boundary, piece.local, ei, th, Axis::V, lo, vv);
+                            let fb = |lo: bool| tmp_fb(piece.surface, Some((&chart, th.t)), piece.boundary, piece.local, ei, th, Axis::V, lo, vv);
                             let (lo, hi) = (
                                 a.0 == vv.lo() || (ub && a.0 <= vv.lo() && vv.lo() - a.0 < tol(vv.lo())) || (a.0 <= vv.lo() && fb(true)),
                                 a.1 == vv.hi() || (ub && a.1 >= vv.hi() && a.1 - vv.hi() < tol(vv.hi())) || (a.1 >= vv.hi() && fb(false)),
                             );
                             if std::env::var_os("TMP_FBV").is_some() {
                                 eprintln!("TMPFB wall dlo={:e} dhi={:e} why_lo={} why_hi={}", vv.lo() - a.0, a.1 - vv.hi(),
-                                    tmp_fb_why(piece.surface, piece.boundary, piece.local, ei, th, Axis::V, true, vv),
-                                    tmp_fb_why(piece.surface, piece.boundary, piece.local, ei, th, Axis::V, false, vv));
+                                    tmp_fb_why(piece.surface, Some((&chart, th.t)), piece.boundary, piece.local, ei, th, Axis::V, true, vv),
+                                    tmp_fb_why(piece.surface, Some((&chart, th.t)), piece.boundary, piece.local, ei, th, Axis::V, false, vv));
                             }
                             let s = if rising == (th.end == End::Finish) { hi } else { lo };
                             if std::env::var_os("TMP_GV").is_some() {
@@ -11293,7 +11293,7 @@ fn graph_read(
         let tol = |x: f64| 1e-14 * x.abs().max(1.0);
         let fb = |lo: bool| {
             through.is_some_and(|th| {
-                tmp_fb(surface, piece.boundary, piece.local, ei, th, column, lo, vc)
+                tmp_fb(surface, Some((p.chart, th.t)), piece.boundary, piece.local, ei, th, column, lo, vc)
             })
         };
         let r = (
@@ -11307,8 +11307,8 @@ fn graph_read(
             );
             let fbr = (a0 == vc.lo() || (a0 <= vc.lo() && fb(true)), a1 == vc.hi() || (a1 >= vc.hi() && fb(false)));
             eprintln!("TMPFB gr ub={ubr:?} fb={fbr:?} dlo={:e} dhi={:e} why_lo={} why_hi={}", vc.lo() - a0, a1 - vc.hi(),
-                through.map_or("-".into(), |th| tmp_fb_why(surface, piece.boundary, piece.local, ei, th, column, true, vc)),
-                through.map_or("-".into(), |th| tmp_fb_why(surface, piece.boundary, piece.local, ei, th, column, false, vc)));
+                through.map_or("-".into(), |th| tmp_fb_why(surface, Some((p.chart, th.t)), piece.boundary, piece.local, ei, th, column, true, vc)),
+                through.map_or("-".into(), |th| tmp_fb_why(surface, Some((p.chart, th.t)), piece.boundary, piece.local, ei, th, column, false, vc)));
         }
         r
     });
@@ -11633,11 +11633,11 @@ fn graph_read(
 /// whose 3D direction has an exactly zero component on the column's
 /// reference), the face lies on its far side from the strip, and every
 /// other edge in reach lies certified off the strip.
-fn tmp_fb(surface: &Surface<Interval>, b: &Boundary, local: &Local, ei: usize, th: &Through, column: Axis, lo: bool, vc: Interval) -> bool {
-    std::env::var_os("TMP_FB").is_some() && tmp_fb_why(surface, b, local, ei, th, column, lo, vc) == "ok"
+fn tmp_fb(surface: &Surface<Interval>, curve: Option<(&ChartCurve, f64)>, b: &Boundary, local: &Local, ei: usize, th: &Through, column: Axis, lo: bool, vc: Interval) -> bool {
+    std::env::var_os("TMP_FB").is_some() && tmp_fb_why(surface, curve, b, local, ei, th, column, lo, vc) == "ok"
 }
 
-fn tmp_fb_why(surface: &Surface<Interval>, b: &Boundary, local: &Local, ei: usize, th: &Through, column: Axis, lo: bool, vc: Interval) -> String {
+fn tmp_fb_why(surface: &Surface<Interval>, curve: Option<(&ChartCurve, f64)>, b: &Boundary, local: &Local, ei: usize, th: &Through, column: Axis, lo: bool, vc: Interval) -> String {
     let oi = th.corner.other;
     let Some(o) = b.edges.get(oi) else { return "no-o".into() };
     let want = if lo { 1.0 } else { -1.0 };
@@ -11647,31 +11647,32 @@ fn tmp_fb_why(surface: &Surface<Interval>, b: &Boundary, local: &Local, ei: usiz
             return "o-curved".into();
         };
         let (p, q) = (c.eval(*t0), c.eval(*t1));
-        let reference = match column {
-            Axis::U => frame.u_ref(),
-            Axis::V => frame.v_ref(),
-        };
-        let dc = (q - p).dot(reference);
-        if !(dc.lo() == 0.0 && dc.hi() == 0.0) {
-            return format!("o-not-exact dc={dc:?}");
+        let (u_ref, v_ref) = (frame.u_ref(), frame.v_ref());
+        let d3 = q - p;
+        let dch = [d3.dot(u_ref), d3.dot(v_ref)];
+        let from_v = if o.ends[0] == th.corner.vertex { 1.0 } else { -1.0 };
+        let away = dch.map(|x| x * at(from_v));
+        let ac = away[column.index()];
+        let exact = ac.lo() == 0.0 && ac.hi() == 0.0;
+        let strictly = if lo { ac.lo() > 0.0 } else { ac.hi() < 0.0 };
+        if !(exact || strictly) {
+            let into = if lo { ac.hi() < 0.0 } else { ac.lo() > 0.0 };
+            return format!("o-undecided into_strip={into}");
         }
         let [u] = o.uses.as_slice() else { return "o-uses".into() };
-        let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
-        let chart = |x: Point3<Interval>| {
-            let d = x - origin;
-            [d.dot(u_ref), d.dot(v_ref)]
-        };
-        let (cp, cq) = (chart(p), chart(q));
-        let mut tau = [cq[0] - cp[0], cq[1] - cp[1]];
-        if !u.plus {
-            tau = tau.map(|x| -x);
+        let tau = if u.plus { dch } else { dch.map(|x| -x) };
+        let n = toward_face(tau, b.orientation());
+        // The curve's leaving direction at V, in the chart.
+        let Some((chart, t)) = curve else { return "no-curve".into() };
+        let sgn = at(match th.end { End::Start => 1.0, End::Finish => -1.0 });
+        let bv = [chart.rate(Axis::U, at(t)) * sgn, chart.rate(Axis::V, at(t)) * sgn];
+        let bc = bv[column.index()];
+        if !(if lo { bc.lo() > 0.0 } else { bc.hi() < 0.0 }) {
+            return format!("curve-not-off-strip bc={:e}..{:e}", bc.lo(), bc.hi());
         }
-        let side = toward_face(tau, b.orientation())[column.index()];
-        if !side.is_certified() || !(side.lo() > 0.0 || side.hi() < 0.0) {
-            return "o-side-undecided".into();
-        }
-        if (side.lo() > 0.0) != lo {
-            return "o-side-wrong".into();
+        let nb = n[0] * bv[0] + n[1] * bv[1];
+        if !(nb.is_certified() && nb.lo() > 0.0) {
+            return format!("reflex-or-undecided exact={exact}");
         }
         true
     } else {
