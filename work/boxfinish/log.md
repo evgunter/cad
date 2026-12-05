@@ -1313,3 +1313,26 @@ our file; a lane on Opus 5.5, measuring only (brief
 `7f658a5ddf5`), one table of commit × row at every build. Each cause
 goes to the program whose merge it is; a moved digest is re-pinned only
 by whoever can say the new body is right.
+
+**2026-12-05 21:07 UTC, the gap-after-clear unit closes unbuilt on its
+measurements.** The lane's one report (three measurements, no source
+change): the combination the unit was specified for (a foot's gap
+undecided where the clearance then reads Off) occurs 450 times in the
+suites, at f64 and Interval only, and never inside a drive; the 192
+gap climbs on the tour's drive end with the clearance undecided too,
+and four traced ones are the tier's (a margin over a `Hull` declines
+the point reading, so nothing is refuted and the ladder climbs a form
+no rung answers, where every sampled member is definite). On main the
+gap ladder costs under a second of the drive, against 7 s on the
+wall-roots base and the "third of leaf time" the row was filed on;
+which commit moved it was not found. Decisions (mine): the row is
+closed with where each residue is held (SYM and INSIDE rows the lane
+filed, and a P3 row here for the overruled escalation left on the log);
+the row is dropped from the switch-deletion row's blockers. **Class:**
+a unit specified from one traced call and an aggregate count, whose
+census then shows the traced combination is not what the aggregate was
+made of; the brief for a cost unit should carry the census before the
+build list.
+Quiet timings recorded there too: the tour's first drive, box arm off,
+main `ffb39e17b4` 273.8 / 284.9 s of leaf time, the wall-roots base
+290.5 / 297.7 s.
