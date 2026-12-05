@@ -2,7 +2,9 @@
 id: tier-3s-tie-reads-a-lunes-width-four-times-too-wide-so-a-union-keeps-an-in-band-lune
 kind: issue
 title: Tier 3's per-vertex tie reads a lune's width as 2d² where it is d²/2, so a union whose cap lune is in band (one cap 1e-4 off a node) builds and passes the gate
-status: open
+status: dispatched
+pr: 8281
+branch: embedcorner/lune-width
 opened: 2026-12-04
 priority: P2
 cost: M
