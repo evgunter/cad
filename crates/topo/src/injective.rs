@@ -333,7 +333,10 @@ impl Iso {
 pub(crate) struct Use {
     /// The loop runs it forward in the curve's parameter.
     pub(crate) plus: bool,
-    /// Its chart image's points at the curve's start and end parameters.
+    /// Its chart image's points at the curve's start and end parameters:
+    /// at an end where its coordinate line meets one on the other axis,
+    /// and the image's map ends there, the corner, the other line's held
+    /// value (`clearance::image_ends`); elsewhere the map's end.
     pub(crate) image: Option<[Point2<Interval>; 2]>,
     /// The image, where it is a coordinate line.
     pub(crate) iso: Option<Iso>,
@@ -2349,8 +2352,11 @@ impl Along {
 /// image is first moved by the whole turns that bring it nearest the
 /// range, which may lie any number of turns off the image's sheet; that
 /// puts the parameters on the span's sheet, and [`Params::nearest`] then
-/// meets a piece unwrapped past the span by a turn. `None` for anything
-/// else.
+/// meets a piece unwrapped past the span by a turn. The relation reads
+/// the image's ends, which at a corner are the corner ([`Use::image`]):
+/// that holds because the corner encloses the image's own point at its
+/// end parameter, up to its rounding, which is where the corner is read.
+/// `None` for anything else.
 fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Option<(f64, f64)> {
     let (_, (t0, t1)) = rim.arc.as_ref()?;
     let [u] = rim.uses.as_slice() else {
@@ -15014,8 +15020,9 @@ mod rows {
     }
 }
 
-/// **At a corner the reach is the touch** ([`meets`], [`within_touch`]),
-/// in the cell a turned collar's bore wall refused at, `u` from `0` to
+/// **The reach and the touch flip together on one value** ([`meets`],
+/// [`within_touch`]), given a range that ends at a line's own value, in
+/// the cell a turned collar's bore wall refused at, `u` from `0` to
 /// `3.07e-3` beside its seam: the seam's line is its pose's enclosure of
 /// `τ` three ulps wide, and the floor's range along `u` ends at the
 /// corner, so at that line's own value
@@ -15026,8 +15033,10 @@ mod rows {
 /// one bound, so they cannot disagree; an end one ulp past the line
 /// reaches the cell, which is what an end read through its map did.
 ///
-/// Red if the reach and the touch drift apart by an ulp, in either's
-/// bound or in where the copy is moved.
+/// This pins the two comparisons and the move a turn back, at the tie;
+/// that an image's end at a corner IS that line's value is
+/// `clearance::image_end_rows`'. Red if the reach and the touch drift
+/// apart by an ulp, in either's bound or in where the copy is moved.
 #[cfg(test)]
 mod corner_reach_rows {
     use super::{few_ulps, meets, within_touch, wrap};
@@ -15035,7 +15044,7 @@ mod corner_reach_rows {
     use geom_core::interval::Interval;
 
     #[test]
-    fn at_a_corner_the_reach_reads_the_touchs_value_against_its_bound() {
+    fn the_reach_and_the_touch_flip_together_on_one_value_at_the_pinned_cell() {
         let seam = Interval::from_bounds(6.283185307179585, 6.283185307179588);
         let cell = (-5e-324, 0.0030679615757712828);
         let line = wrap(seam, geom::mid_param(cell.0, cell.1));

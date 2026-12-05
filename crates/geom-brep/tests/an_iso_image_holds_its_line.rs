@@ -542,3 +542,39 @@ fn a_period_moved_seam_column_is_its_other_end() {
         );
     }
 }
+
+/// **A coefficient that moves with a parameter of its scalar is no zero
+/// by structure** ([`Pcurve::coordinate_line`]): at `Dual`, a free
+/// channel `u = 1 + s·t` whose linear term is `0` in value but carries
+/// the parameter `s` (derivative 1) moves with `s`, so it holds no line on `u`; its `v` channel is
+/// linear, so it lies on no coordinate line at all. The structural zero is the scalar's plain constant, not its value
+/// channel (`SpanLocate::plain_constant`).
+///
+/// Red under a reading of the value channel (`structure_bracket`): the
+/// image then reads as the column `u = 1`.
+#[test]
+fn a_dual_linear_term_that_moves_with_the_parameter_is_not_held() {
+    use geom_brep::Channel;
+    use geom_core::Dual;
+    let k = |x: f64| Dual::constant(x);
+    let p = Pcurve::<Dual<f64>>::Harmonic {
+        u: Channel::Free {
+            c: k(1.0),
+            a: k(0.0),
+            b: k(0.0),
+            l: Dual::new(0.0, 1.0),
+        },
+        v: Channel::Free {
+            c: k(0.0),
+            a: k(0.0),
+            b: k(0.0),
+            l: k(1.0),
+        },
+    };
+    let held = p.coordinate_line();
+    assert!(
+        held.is_none(),
+        "u = 1 + s·t moves with the parameter s, yet reads as held: {:?}",
+        held.map(|h| (h.line.axis, h.line.value.value))
+    );
+}

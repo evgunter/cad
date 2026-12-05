@@ -287,7 +287,7 @@ impl<T: Decide> LiftedRow<T> {
     /// negated where the chain traverses the image backward, so the
     /// rate's sign is the way the chain runs along the line. `None` where
     /// the image lies on no coordinate line.
-    pub fn held_line(&self) -> Option<HeldLine<T>> {
+    pub fn coordinate_line(&self) -> Option<HeldLine<T>> {
         let line = self.pcurve.coordinate_line()?;
         Some(HeldLine {
             rate: if self.plus { line.rate } else { -line.rate },
@@ -306,7 +306,7 @@ impl<T: Decide> LiftedRow<T> {
 
 /// **A maximal run of the chain's images on one held axis**
 /// ([`Lift::runs`]): consecutive rows whose lines all hold `axis`, each
-/// with the line it was read on ([`LiftedRow::held_line`]: the rate in
+/// with the line it was read on ([`LiftedRow::coordinate_line`]: the rate in
 /// chain order), in chain order. Two consecutive images holding one axis
 /// meet only on one line, so in a loop whose joints close a run is one
 /// side; whether its pieces state one value is the reader's to check.
@@ -456,7 +456,7 @@ impl<T: Decide> Lift<T> {
     pub fn runs(&self) -> Result<Vec<HeldRun<T>>, NotHeld> {
         let mut runs: Vec<HeldRun<T>> = Vec::new();
         for (row, lifted) in self.rows.iter().enumerate() {
-            let line = lifted.held_line().ok_or(NotHeld { row })?;
+            let line = lifted.coordinate_line().ok_or(NotHeld { row })?;
             match runs.last_mut() {
                 Some(run) if run.axis == line.line.axis => run.members.push((row, line)),
                 _ => runs.push(HeldRun {
@@ -566,7 +566,7 @@ impl<T: Decide> Lift<T> {
     /// [`Period::moved`]: geom_brep::Period::moved
     pub(crate) fn stored_corners(&self, i: usize, periods: ChartPeriods<T>) -> [Option<T>; 2] {
         let row = &self.rows[i];
-        let Some(own) = row.held_line() else {
+        let Some(own) = row.coordinate_line() else {
             return [None, None];
         };
         // The corner's coordinate along row `i`'s line is the channel the
@@ -613,8 +613,8 @@ impl<T: Decide> Lift<T> {
             End::Exit => self.after(i)?,
         };
         let (a, b) = (
-            self.rows[i].held_line()?.line,
-            self.rows[neighbour].held_line()?.line,
+            self.rows[i].coordinate_line()?.line,
+            self.rows[neighbour].coordinate_line()?.line,
         );
         match (a.axis, b.axis) {
             (ChartAxis::U, ChartAxis::V) => Some((Point2::new(a.value, b.value), neighbour)),

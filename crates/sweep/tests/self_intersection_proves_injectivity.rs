@@ -8378,10 +8378,10 @@ fn assert_refuses_at_the_wall_beside_a_cap(
 /// that end, so it bounds none of them. Red if a line is read as
 /// bounding the cell past its edge (each pose at `f64` then refuses
 /// `Uncertified { Departure }` at the wall's cell, `Local` at every
-/// depth). Every pose holds at both scalars: the wall's whole-turn
-/// window starts in the widest gap between its lines, so its seam at
-/// `u = 0`, where the wall's arcs end beside the end cap's ruling, is a
-/// line inside the window and not its end. Pinned refusing: every length
+/// depth). Every pose holds at `f64`, and all but one at `Interval`: the
+/// wall's whole-turn window starts in the widest gap between its lines,
+/// so its seam at `u = 0`, where the wall's arcs end beside the end cap's
+/// ruling, is a line inside the window and not its end. Pinned refusing: every length
 /// times 1.1 at `Interval`, beside the wedge's hole in the wall, where
 /// the window's `v` (the boundary's cover along the axis) reaches a
 /// rounding below the wall's rim and no edge covers that strip once the
