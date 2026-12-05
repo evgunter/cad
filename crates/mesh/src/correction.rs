@@ -36,14 +36,36 @@
 //!
 //! # A point that cannot be inserted
 //!
-//! Nothing is merged and nothing is moved, on either lane. A correction's
-//! point that lands on a vertex the triangulation already holds, or on a
-//! constraint (where it would split a boundary side with a vertex the
-//! neighbouring face does not have), refuses the face typed
-//! ([`TessellateError::Triangulation`]). The chart lane refuses in
-//! `TrimmedFace::insert_points` and `constrain_boundary`; the rectangle
-//! lane, whose constraints stand before its points go in, asks the
-//! triangulation where the point lies before it inserts it.
+//! Nothing is merged and nothing is moved, on either lane. There are
+//! two ways a correction's point cannot go in, and each refuses the
+//! face typed ([`TessellateError::Triangulation`]):
+//!
+//! - **at a vertex the triangulation already holds**: the point would
+//!   be a second copy of that vertex;
+//! - **on a constraint**: the point would split a boundary side with a
+//!   vertex the neighbouring face does not have.
+//!
+//! The chart lane inserts its points before its constraints, so the
+//! first is refused in `TrimmedFace::insert_points` and the second in
+//! `constrain_boundary`, which finds a side realised through it. The
+//! rectangle lane's constraints stand before its points go in, so it
+//! asks the triangulation where the point lies and refuses either
+//! answer before it inserts.
+//!
+//! What reaches them is stated to what was tried and no further. The
+//! rule's point is a free side's middle or a triangle's centroid, so in
+//! exact arithmetic it is never an existing vertex nor on a constraint;
+//! in f64 a centroid of a triangle under four epsilons high can round
+//! onto a side ([`chart_centroid`]), and a middle that rounds off its
+//! side is argued away only for the rectangle lane's box (at the check
+//! in `curved`). On the rectangle lane a search of 245 cells found no
+//! valid body that reaches the at-a-vertex arm, and a build that skips
+//! the point where this one refuses answers every one of those cells
+//! alike; its on-a-constraint arm was reached only with the rule
+//! changed to prefer a constraint side. So on valid bodies no row
+//! holds either arm, and a build without them survives the suites: the
+//! one row that reaches the refusal is a body outside `tessellate`'s
+//! contract (`loops_the_meridian_guard_admits`' strutted cap).
 //!
 //! # Why the rectangle lane has one
 //!
@@ -52,11 +74,11 @@
 //! is no half cell: nothing bounds it in closed form
 //! (`work/tesslane/the-curved-lanes-triangles-beside-an-off-lattice-chord-point-have-no-containment-bound.md`).
 //! That face's refusal is `CertificateExceeded`, and this is what answers
-//! it. No valid body found reaches it today: of the rectangle lane's
-//! 24,767 faces over the `mesh` and `sweep` suites none reads over δ at
-//! its first guess, and neither does any of the 1,218 bands of that
-//! row's two sweeps, since in the lattice metric every such triangle
-//! measured certifies. So the lane's own row forces a coarser guess to
+//! it. No valid body found reaches it today: over the `mesh` and `sweep`
+//! suites no rectangle-lane face reads over δ at its first guess, and
+//! neither does any band of that row's two sweeps, since in the lattice
+//! metric every such triangle measured certifies (PR 7615's body
+//! carries the counts). So the lane's own row forces a coarser guess to
 //! run it
 //! (`curved::tests::an_over_delta_grid_is_corrected_and_refuses_typed_without_the_correction`).
 //! It stays because the refusal it answers has no bound behind it: the
@@ -81,10 +103,11 @@ use crate::cert;
 /// [`CertificateExceeded`](crate::types::TessellateError::CertificateExceeded).
 /// It is a budget, not a proof: nothing bounds the rounds a face needs.
 ///
-/// MEASURED, not held by a row: the most any natural face took is 3 (the
-/// PR that introduced the constant carries the table, per suite and
-/// chart). A first guess forced coarse takes more: the chart lane's
-/// forced row 4, and a guess four times coarse at δ `10⁻³` exactly 6.
+/// MEASURED, not held by a row: no natural face of the suites came
+/// near the budget (PR 7615's body carries the table, per suite and
+/// chart). A first guess forced coarse takes more, and the forced rows
+/// hold what theirs take (`trimmed::tests`, `curved::tests`): one of
+/// them ends exactly at the budget.
 ///
 /// Both lanes read it, through [`budget`].
 pub(crate) const MAX_CORRECTION_ROUNDS: usize = 6;
@@ -117,8 +140,8 @@ pub(crate) fn first_guess_target(delta: f64) -> f64 {
     #[cfg(test)]
     let scale = tests::STEP_SCALE.with(std::cell::Cell::get);
     #[cfg(not(test))]
-    let scale = 1.0;
-    delta * scale * scale
+    let scale = 1.0_f64;
+    delta * scale.powi(2)
 }
 
 /// The middle of side `k` (corner `k` to corner `k + 1`) in the chart.
@@ -131,8 +154,16 @@ pub(crate) fn chart_middle(uv: &[[f64; 2]; 3], k: usize) -> (f64, f64) {
 }
 
 /// A triangle's centroid in the chart: a point strictly inside it where
-/// the triangulation runs in the chart (how far down f64 is
-/// `trimmed::TrimmedFace::inside_point`'s to say).
+/// the triangulation runs in the chart.
+///
+/// **The f64 premise**: strictly inside for a triangle at least four
+/// epsilons of its largest coordinate high (held to the triangulation's
+/// exact location by
+/// `trimmed::tests::a_point_placed_inside_a_kept_triangle_is_strictly_inside_it`).
+/// A thinner triangle's centroid can round onto a side, and a point on
+/// a constraint refuses the face typed (the module doc, "A point that
+/// cannot be inserted"). Both lanes read this one function, the chart
+/// lane through `trimmed::TrimmedFace::inside_point`.
 pub(crate) fn chart_centroid(uv: &[[f64; 2]; 3]) -> (f64, f64) {
     (
         (uv[0][0] + uv[1][0] + uv[2][0]) / 3.0,
@@ -156,6 +187,12 @@ pub(crate) fn chart_centroid(uv: &[[f64; 2]; 3]) -> (f64, f64) {
 /// middle is the neighbouring face's to place, and a crease link's is the
 /// crease's. Among equal distances the later side wins. No ε is read, and
 /// nothing but the triangle's own corners.
+///
+/// **Not shown better than a centroid.** The rule is the one built, and
+/// nothing measured prefers another: on forced first guesses it and a
+/// point at the triangle's centroid each mesh bodies the other refuses,
+/// about as many, and the middle of the longest free side meshes fewer
+/// (`work/tesslane/the-corrections-point-rule-is-not-shown-better-than-a-centroid.md`).
 pub(crate) fn point(
     surface: &Surface<f64>,
     p: [Point3<f64>; 3],
@@ -273,6 +310,34 @@ pub(crate) mod tests {
         STEP_SCALE.with(|s| s.set(1.0));
         ROUNDS.with(|b| b.set(None));
         (answer, USED.with(std::cell::Cell::get))
+    }
+
+    /// The farthest a sphere-face triangle of `mesh` stands from its own
+    /// sphere, over a 9-per-side barycentric lattice of each triangle:
+    /// the sampled oracle both lanes' forced rows read, independent of
+    /// the certificate.
+    pub(crate) fn farthest_from_its_sphere(body: &topo::Body<f64>, mesh: &crate::Mesh) -> f64 {
+        let mut worst = 0.0_f64;
+        for patch in &mesh.patches {
+            let Ok(Surface::Sphere { frame, radius }) = body.face_surface(patch.face) else {
+                continue;
+            };
+            let c = frame.origin();
+            for t in &patch.triangles {
+                let [a, b, d] = t.map(|i| mesh.positions[i as usize]);
+                for i in 0..=8u8 {
+                    for j in 0..=(8 - i) {
+                        let (wa, wb) = (f64::from(i) / 8.0, f64::from(j) / 8.0);
+                        let wd = 1.0 - wa - wb;
+                        let x = wa * a.x + wb * b.x + wd * d.x - c.x;
+                        let y = wa * a.y + wb * b.y + wd * d.y - c.y;
+                        let z = wa * a.z + wb * b.z + wd * d.z - c.z;
+                        worst = worst.max((radius.get() - (x * x + y * y + z * z).sqrt()).abs());
+                    }
+                }
+            }
+        }
+        worst
     }
 
     fn unit_cylinder() -> Surface<f64> {

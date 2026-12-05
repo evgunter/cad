@@ -1457,9 +1457,7 @@ fn a_cut_ends_at_the_nearest_of_several_boundary_hits() {
 ///
 /// **Measured, the margin a half**: over these 30 cells the mesh encloses
 /// 0.673 to 0.858 of the body's volume, read at the default ε with every
-/// chart-lane face sized at δ. (While the lane sized at δ/2 the same cells
-/// read 0.663 to 0.917, at the default ε, `10⁻⁶` and `10⁻¹²` alike; at δ
-/// they are read at the default ε only.)
+/// chart-lane face sized at δ. They are read at the default ε only.
 ///
 /// **Three-face caps**, which also meet the box's face.
 ///
@@ -1478,10 +1476,9 @@ fn a_cut_ends_at_the_nearest_of_several_boundary_hits() {
 ///   second is a cap thinner than δ whose rim holds too few chord points
 ///   at δ (ten sphere triangles). They enclose 0.238 and 0.244 of the
 ///   body's volume, measured and not pinned: δ bounds distance and not
-///   volume. The second was a foot's witness while the lane sized at
-///   δ/2 (0.658 there); at δ the chart-midpoint split meshes it too,
-///   the same mesh, so it witnesses nothing and its δ 0.05 cell above
-///   took its place. Both are cells of a family that meshes down to a
+///   volume. The second witnesses nothing of the foot: the
+///   chart-midpoint split meshes it too, the same mesh. Both are cells
+///   of a family that meshes down to a
 ///   few hundredths of its volume
 ///   (`work/tesslane/a-thin-cap-clipped-by-a-third-face-meshes-nearly-flat.md`).
 #[test]

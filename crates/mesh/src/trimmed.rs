@@ -323,6 +323,11 @@
 //! - **The two budgets are two counts**: a correction's rebuild does not
 //!   spend or reset the fold's, nor the other way round, and the fold
 //!   count runs across every correction round.
+//! - **Across attempts the two interleave.** The order is within one
+//!   attempt. A correction's point makes new triangles, one of which
+//!   may fold, so a face's rebuilds can run fold, correction, fold: the
+//!   order says which cause an attempt acts on, not that every fold
+//!   round comes before every correction round.
 //!
 //! # The correction
 //!
@@ -964,7 +969,8 @@ impl TrimmedFace<'_> {
     /// an apex corner the chart holds the apex at one copy's `u`, which
     /// is any azimuth.
     ///
-    /// **In f64 it is strictly inside down to a stated thinness**, held
+    /// **In f64 it is strictly inside down to a stated thinness** (the
+    /// chart's is [`crate::correction::chart_centroid`]'s premise), held
     /// by `a_point_placed_inside_a_kept_triangle_is_strictly_inside_it`
     /// to spade's exact location: in the chart, a triangle at least four
     /// epsilons of its largest coordinate high; in the development, one
@@ -1488,7 +1494,7 @@ impl TrimmedFace<'_> {
             };
             // The correction's point for this CDT triangle. Nothing of it
             // is computed unless a triangle reads over δ: this loop runs
-            // once a kept triangle, and under 3% of faces ask.
+            // once a kept triangle, and few faces ask.
             let correction_point = {
                 let interior = &interior;
                 move || {
@@ -4950,33 +4956,8 @@ pub(super) mod tests {
                 answer
             })
         };
-        // The farthest a sphere-face triangle of `mesh` stands from its
-        // own sphere, over a 9-per-side barycentric lattice of each.
-        let farthest = |mesh: &crate::Mesh| {
-            let mut worst = 0.0_f64;
-            for patch in &mesh.patches {
-                let Ok(geom::Surface::Sphere { frame, radius }) = body.face_surface(patch.face)
-                else {
-                    continue;
-                };
-                let c = frame.origin();
-                for t in &patch.triangles {
-                    let [a, b, d] = t.map(|i| mesh.positions[i as usize]);
-                    for i in 0..=8u8 {
-                        for j in 0..=(8 - i) {
-                            let (wa, wb) = (f64::from(i) / 8.0, f64::from(j) / 8.0);
-                            let wd = 1.0 - wa - wb;
-                            let x = wa * a.x + wb * b.x + wd * d.x - c.x;
-                            let y = wa * a.y + wb * b.y + wd * d.y - c.y;
-                            let z = wa * a.z + wb * b.z + wd * d.z - c.z;
-                            worst =
-                                worst.max((radius.get() - (x * x + y * y + z * z).sqrt()).abs());
-                        }
-                    }
-                }
-            }
-            worst
-        };
+        let farthest =
+            |mesh: &crate::Mesh| crate::correction::tests::farthest_from_its_sphere(&body, mesh);
         // Two unit balls 1.4 apart: twice the ball less their lens,
         // `π(4r + d)(2r − d)²/12`; two spheres less the cap each loses,
         // `2πrh` at `h = 1 − 0.7`.
@@ -5027,26 +5008,24 @@ pub(super) mod tests {
         );
     }
 
-    /// **Which side takes the point decides a body's answer**: the one
-    /// row of `mesh` that tells the correction's rule from its two
-    /// measured alternatives by outcome and not by a count. The tilted
-    /// pair of balls at `δ = 10⁻²` with the sphere arm's first guess four
-    /// times coarse (`correction::tests::forced`): under the rule (the
-    /// middle of the free side whose chord sags most) the body meshes
-    /// within the budget and checks. With the point at the triangle's
-    /// centroid, or at the middle of its longest free side, the same body
-    /// is still over δ when the budget ends and refuses
+    /// **At one cell the rule meshes a body its two alternatives refuse.**
+    /// The tilted pair of balls at `δ = 10⁻²` with the sphere arm's first
+    /// guess four times coarse (`correction::tests::forced`): under the
+    /// rule (the middle of the free side whose chord sags most) the body
+    /// meshes within the budget and checks. With the point at the
+    /// triangle's centroid, or at the middle of its longest free side,
+    /// the same body is still over δ when the budget ends and refuses
     /// `CertificateExceeded`; either mutant reds here.
     ///
-    /// The row holds the relation and not a round count. Measured when
-    /// it was pinned, the rule took 4 rounds of the budget's 6, so the
-    /// cell is not at the budget's edge (a cell that was, at `δ = 10⁻³`,
-    /// was lost to a change of the arm's first guess). It is one cell
-    /// and claims no more: the rule is not better at every cell. On the
-    /// rectangle lane's sphere band at `δ = 10⁻³` and a first guess six
-    /// times coarse, the rule refuses at six rounds where a centroid
-    /// meshes in six. Over the suites' natural faces the rule is the one
-    /// that needs fewest rounds (the unit's stage-1 table).
+    /// **It is a fit to this cell and shows no better rule.** It holds
+    /// that the choice among sides reaches a body's answer, and that a
+    /// change of rule is seen. Over a grid about it (this body at three
+    /// δ and seven forced guesses) the rule and a centroid are a wash,
+    /// each meshing cells the other refuses, and only the longest side
+    /// is worse
+    /// (`work/tesslane/the-corrections-point-rule-is-not-shown-better-than-a-centroid.md`
+    /// has the grid). The row holds the relation at its cell and no
+    /// round count.
     #[test]
     fn a_first_guess_four_times_coarse_meshes_under_the_rule() {
         let body = tilted_sphere_pair();

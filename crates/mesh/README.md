@@ -123,9 +123,9 @@ defined:
   face's triangles read over δ may add points before it refuses typed,
   on the trimmed and the curved lane. It is a budget, not a proof:
   nothing bounds the rounds a face needs. Measured, and held by no
-  row: the most a natural face took is 3 (the table is in the PR that
-  introduced the constant; `correction::MAX_CORRECTION_ROUNDS` says
-  what a forced first guess takes).
+  row: no natural face of the suites came near it (the table is in
+  PR 7615's body; `correction::MAX_CORRECTION_ROUNDS` says what a
+  forced first guess takes).
 - **work:** `trimmed::MAX_SPHERE_EDGE_CHORDS` (2¹⁶) is the chords the
   trimmed sphere's tightening may ask of one edge before it refuses
   typed. It keeps one face's CDT at about a second in release, and its

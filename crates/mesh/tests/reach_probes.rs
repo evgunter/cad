@@ -1372,11 +1372,8 @@ fn a_needle_funnel_cut_at_its_apex_meshes_at_every_delta() {
 /// trimmed lane grades none of their gaps (`trimmed::reach_graded`), and
 /// each half meshes to the triangle count its ungraded lattice gives.
 /// That count is the lattice's at δ: 544 triangles above and 420 below.
-/// While the lane sized its cone faces at δ/2 the half above held 1,226,
-/// before the grading existed and after it, and 1,214 once the lane's
-/// shared-side insert retired with `mesh::join`; what the row is for is that
-/// the grading leaves a quarter-turn face alone, and at δ it still shows
-/// that: with the quarter-turn exemption taken out of `reach_graded` the
+/// What the row is for is that the grading leaves a quarter-turn face
+/// alone: with the quarter-turn exemption taken out of `reach_graded` the
 /// half above holds 576. The count is held at the default ε; off
 /// it each half meshes, and a split that refuses is printed and skipped.
 #[test]

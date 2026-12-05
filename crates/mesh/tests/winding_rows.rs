@@ -141,11 +141,10 @@ fn the_whole_frustum_refuses_in_its_window_and_meshes_outside_it() {
 /// body's ([`geometry`]). At the default ε the half above keeps 165
 /// certified triangles with a lattice corner whose height is at or under
 /// ε (the least between `7·10⁻¹⁰` and `8·10⁻¹⁰` m, thousands of rounding
-/// allowances; 229 and `5.2·10⁻¹⁰` while the lane sized at δ/2): the small rim's
+/// allowances): the small rim's
 /// chords are `r·θ` long, so no clearance in lattice steps makes them
 /// taller, and the promise does not ask it to. The trimmed lane's rows
-/// graded beside that rim (`trimmed::reach_graded`) lay some of them (four
-/// at δ/2; not counted again at δ).
+/// graded beside that rim (`trimmed::reach_graded`) lay some of them.
 ///
 /// **By ε.** The count is the default row's. At ε `10⁻⁶` and `10⁻¹²`
 /// the rim is another width and the row asserts the mesh and its

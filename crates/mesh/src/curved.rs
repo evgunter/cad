@@ -514,7 +514,9 @@ pub(crate) fn tessellate_curved(
         // seamed hemisphere and a hemisphere wedge, at five δ from 0.3 to
         // 10⁻³ and first guesses 1.5 to 10 times coarse (245 cells, 154
         // of them corrected): the two answer alike on every one. So no
-        // valid body holds it, and no row does but the strutted cap's.
+        // valid body found holds it, and no row does but the strutted
+        // cap's. The on-a-constraint arm below was reached only with the
+        // rule changed to prefer a constraint side, on no shipped rule.
         for &(u, v) in &added {
             use spade::PositionInTriangulation as At;
             let at = crate::cdt::lattice_point(u, v, metric);
@@ -1425,31 +1427,8 @@ mod tests {
                 })
             })
         };
-        // The farthest a sphere-face triangle of `mesh` stands from the
-        // unit sphere about the origin, over a 9-per-side barycentric
-        // lattice of each triangle.
-        let farthest = |mesh: &crate::Mesh| {
-            let mut worst = 0.0_f64;
-            for patch in &mesh.patches {
-                if !matches!(body.face_surface(patch.face), Ok(Surface::Sphere { .. })) {
-                    continue;
-                }
-                for t in &patch.triangles {
-                    let [a, b, c] = t.map(|i| mesh.positions[i as usize]);
-                    for i in 0..=8u8 {
-                        for j in 0..=(8 - i) {
-                            let (wa, wb) = (f64::from(i) / 8.0, f64::from(j) / 8.0);
-                            let wc = 1.0 - wa - wb;
-                            let x = wa * a.x + wb * b.x + wc * c.x;
-                            let y = wa * a.y + wb * b.y + wc * c.y;
-                            let z = wa * a.z + wb * b.z + wc * c.z;
-                            worst = worst.max((1.0 - (x * x + y * y + z * z).sqrt()).abs());
-                        }
-                    }
-                }
-            }
-            worst
-        };
+        let farthest =
+            |mesh: &crate::Mesh| crate::correction::tests::farthest_from_its_sphere(&body, mesh);
         for delta in [1e-2, 1e-3] {
             let (uncorrected, _) = run(2.0, Some(0), delta);
             assert!(

@@ -33,7 +33,7 @@
 //! * the meridian guard admits the strutted loop, which is the one claim
 //!   about the guard;
 //! * the strut that stops short leaves the pole interior, and its answer
-//!   changes cell by cell (the row's doc has the scan). A STEP file
+//!   changes cell by cell (the row's doc says how). A STEP file
 //!   stating it never reaches this lane: import makes the pole the
 //!   tip of one wrap edge, the seamed statement
 //!   (`step-import/tests/chart_singularity_vertex.rs`).
@@ -192,14 +192,16 @@ fn cap_with_a_spur(tip: f64) -> Body<f64> {
 ///   these two δ.
 ///   **That is two cells of a face whose answer changes at the
 ///   neighbouring δ.** Over tips 0.02 to 1.0 short of the pole and δ 0.3
-///   to 10⁻³ (96 cells, dev, default ε) the face refuses `Triangulation`
-///   at 65, and at 31 its sphere face certifies and the join's census
-///   panics ("chord segment … is an edge of N face triangles"), which is
-///   the broken precondition that census' doc names and not a defect of
-///   a valid body.
+///   to 10⁻³ the face refuses `Triangulation` at about two cells in
+///   three, and at the rest its sphere face certifies and the join's
+///   census panics ("chord segment … is an edge of N face triangles"),
+///   which is the broken precondition that census' doc names and not a
+///   defect of a valid body. No scan is committed: a row that pinned a
+///   panic is not wanted, and one that forbade it cannot pass until the
+///   door refuses the strut.
 ///
-///   How the refusal comes about says what the body is. The walk reads
-///   the strut as a column, so the face's polygon is no box: the
+///   How the refusal comes about is true of this body only. The walk
+///   reads the strut as a column, so the face's polygon is no box: the
 ///   triangulation's hull has sides that are no constraint. The
 ///   correction puts a point at such a side's middle; where rounding
 ///   leaves it a hair inside, the hull side stays, with the point as the
@@ -208,16 +210,8 @@ fn cap_with_a_spur(tip: f64) -> Body<f64> {
 ///   (`mesh::correction`, "A point that cannot be inserted"). A valid
 ///   rectangle face's hull is its polygon, every side a constraint, and
 ///   an interior side with a point beside its middle is flipped away.
-///
-///   The same scan read otherwise before, and the history is why two
-///   cells are no promise: on main, with no correction on this lane, 75
-///   `CertificateExceeded` and 21 panics; with the correction as first
-///   built (a point at an existing vertex skipped and asked again each
-///   round), 61 `CertificateExceeded`, 2 `UnresolvedWinding` and 33
-///   panics. Nothing but a certificate ever stood between this body and
-///   that census, and a certificate is no guard. No scan is committed: a
-///   row that pinned a panic is not wanted, and one that forbade it
-///   cannot pass until the door refuses the strut.
+///   Nothing but a certificate stands between this body and that
+///   census, and a certificate is no guard.
 #[test]
 fn a_strutted_cap_outside_the_contract_and_the_valid_seamed_cap_answer_as_pinned() {
     let seamed = crate::the_one_face_ball::wrap_tip_hemisphere();
