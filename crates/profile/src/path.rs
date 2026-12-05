@@ -5175,12 +5175,16 @@ impl<T: Decide> Core<T> {
                 winding: sense,
             })
         });
-        let built = fillet_arc(
-            arc,
-            trims.bulge,
-            fillet_facts(crate::Facts::Registered, trims.fit_in),
-        )
-        .sensed(sense);
+        let facts = fillet_facts(crate::Facts::Registered, trims.fit_in);
+        let built = fillet_arc(arc, trims.bulge, facts).sensed(sense);
+        // The radial at each tangent point is the leg's left normal turned
+        // to the centre's side: the centre is `t_i + σ·r·n̂_i`.
+        let away = |u: Vec2<T>| Vec2::new(u.y, -u.x) * sgn;
+        let built = if facts == crate::Facts::Registered {
+            built.radial([away(u1), away(u2)])
+        } else {
+            built
+        };
         register_incoming_tangency(&built, trims.t1, u1, sgn * pending.radius, tol);
         // (5) incoming side emission: Positive fit emits the straight
         // piece + constructed joint (exactly the raw fillet's rule),
