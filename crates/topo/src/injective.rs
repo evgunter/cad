@@ -552,6 +552,9 @@ pub(crate) struct Boundary {
     /// The same hull with no corner met: what [`Boundary::chart_extent`]
     /// reads where a met corner is not decided off the singular set.
     pub(crate) unmet: Option<[(f64, f64); 2]>,
+    /// PROBE: the hull of every loop's met rows; `None` where one does
+    /// not certify.
+    pub(crate) loops: Option<[(f64, f64); 2]>,
     /// The vertex of each corner `extent` was met at on a chart with a
     /// singular set (`None` where it is not known).
     pub(crate) corners: Vec<Option<Point3<Interval>>>,
@@ -3613,7 +3616,28 @@ fn sheets(
     let mut on = [Sheet::Free; 2];
     let extent = match face_extent(surface, b, band)? {
         Extent::Known(extent) => extent,
-        Extent::Wraps => return Ok(Sheets::On(on)),
+        Extent::Wraps => {
+            // PROBE: on an axis with no period, on a chart with no
+            // singular set, every loop's rows bound the face.
+            if std::env::var_os("PROBE_LOOPS").is_some()
+                && geom_brep::chart_singularity::singular_points(surface).is_empty()
+                && let Some(hull) = b.loops
+            {
+                for axis in [Axis::U, Axis::V] {
+                    if periodic(surface, axis) {
+                        continue;
+                    }
+                    let (lo, hi) = hull[axis.index()];
+                    let (clo, chi) = axis.of(cell);
+                    let slack = chart_slack(&[lo, hi, clo, chi]);
+                    if hi.min(chi) - lo.max(clo) <= slack {
+                        return Ok(Sheets::Missed);
+                    }
+                    on[axis.index()] = Sheet::Within(lo, hi);
+                }
+            }
+            return Ok(Sheets::On(on));
+        }
         Extent::Unknown => {
             for axis in [Axis::U, Axis::V] {
                 if periodic(surface, axis) {
@@ -4702,6 +4726,7 @@ fn posed_boundary(
 ) -> Boundary {
     Boundary {
         sense: b.sense,
+        loops: None,
         edges: b
             .edges
             .iter()

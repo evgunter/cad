@@ -4330,6 +4330,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         // The outer loop's half-edges in the walk's order; `None` once a
         // ring has edges.
         let mut outer: Option<Vec<HalfEdgeKey>> = Some(Vec::new());
+        let mut loops: Option<[(f64, f64); 2]> = Some([(f64::INFINITY, f64::NEG_INFINITY); 2]);
         for (lk, members, role) in f.boundary_by_loop() {
             let mut cycle = false;
             for member in &members {
@@ -4351,6 +4352,41 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 }
             }
             if cycle && let Ok(rows) = crate::pcurves::Lift::read(body, lk) {
+                {
+                    let surface = f.surface().ok()?;
+                    let periodic =
+                        [Axis::U, Axis::V].map(|axis| injective::periodic(surface, axis));
+                    let meet = if surface.spline_chart().is_some() {
+                        Meet::Not
+                    } else if T::WITNESS != geom_core::Witness::Inexact
+                        && geom_brep::chart_singularity::singular_points(surface).is_empty()
+                    {
+                        Meet::Enclosed
+                    } else {
+                        Meet::Recorded
+                    };
+                    let hull = extent_of(
+                        [false, false],
+                        meet,
+                        lifted_rows(
+                            &rows,
+                            lift,
+                            |he| starts.get(&he).copied(),
+                            |p, t| {
+                                let q = p.eval(t);
+                                [lift.of(q.x), lift.of(q.y)]
+                            },
+                        )
+                        .into_iter(),
+                    );
+                    let _ = periodic;
+                    loops = match (loops, hull) {
+                        (Some(a), Some(h)) => Some([0, 1].map(|k| {
+                            (a[k].0.min(h.met[k].0), a[k].1.max(h.met[k].1))
+                        })),
+                        _ => None,
+                    };
+                }
                 if role.is_outer() {
                     let surface = f.surface().ok()?;
                     let periodic =
@@ -4401,6 +4437,10 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     );
                 }
             }
+        }
+        out.loops = loops.filter(|h| h.iter().all(|x| x.0 <= x.1));
+        if std::env::var_os("PROBE_LOOPS_DUMP").is_some() {
+            eprintln!("PROBE loops {face:?}: {:?} extent {:?}", out.loops, out.extent);
         }
         let edge_of: BTreeMap<HalfEdgeKey, EdgeKey> = halves
             .iter()
