@@ -7913,15 +7913,15 @@ fn present_wall<'a>(
                         let stop = through.as_ref().zip(tmp_vv).is_some_and(|(th, vv)| {
                             let ub = std::env::var_os("TMP_UB").is_some();
                             let tol = |x: f64| 1e-14 * x.abs().max(1.0);
-                            let fb = |lo: bool| tmp_fb(piece.boundary, piece.local, ei, th, Axis::V, lo, x);
+                            let fb = |lo: bool| tmp_fb(piece.surface, piece.boundary, piece.local, ei, th, Axis::V, lo, vv);
                             let (lo, hi) = (
                                 a.0 == vv.lo() || (ub && a.0 <= vv.lo() && vv.lo() - a.0 < tol(vv.lo())) || (a.0 <= vv.lo() && fb(true)),
                                 a.1 == vv.hi() || (ub && a.1 >= vv.hi() && a.1 - vv.hi() < tol(vv.hi())) || (a.1 >= vv.hi() && fb(false)),
                             );
                             if std::env::var_os("TMP_FBV").is_some() {
                                 eprintln!("TMPFB wall dlo={:e} dhi={:e} why_lo={} why_hi={}", vv.lo() - a.0, a.1 - vv.hi(),
-                                    tmp_fb_why(piece.boundary, piece.local, ei, th, Axis::V, true, x),
-                                    tmp_fb_why(piece.boundary, piece.local, ei, th, Axis::V, false, x));
+                                    tmp_fb_why(piece.surface, piece.boundary, piece.local, ei, th, Axis::V, true, vv),
+                                    tmp_fb_why(piece.surface, piece.boundary, piece.local, ei, th, Axis::V, false, vv));
                             }
                             let s = if rising == (th.end == End::Finish) { hi } else { lo };
                             if std::env::var_os("TMP_GV").is_some() {
@@ -11293,7 +11293,7 @@ fn graph_read(
         let tol = |x: f64| 1e-14 * x.abs().max(1.0);
         let fb = |lo: bool| {
             through.is_some_and(|th| {
-                tmp_fb(piece.boundary, piece.local, ei, th, column, lo, (b0, b1))
+                tmp_fb(surface, piece.boundary, piece.local, ei, th, column, lo, vc)
             })
         };
         let r = (
@@ -11307,8 +11307,8 @@ fn graph_read(
             );
             let fbr = (a0 == vc.lo() || (a0 <= vc.lo() && fb(true)), a1 == vc.hi() || (a1 >= vc.hi() && fb(false)));
             eprintln!("TMPFB gr ub={ubr:?} fb={fbr:?} dlo={:e} dhi={:e} why_lo={} why_hi={}", vc.lo() - a0, a1 - vc.hi(),
-                through.map_or("-".into(), |th| tmp_fb_why(piece.boundary, piece.local, ei, th, column, true, (b0, b1))),
-                through.map_or("-".into(), |th| tmp_fb_why(piece.boundary, piece.local, ei, th, column, false, (b0, b1))));
+                through.map_or("-".into(), |th| tmp_fb_why(surface, piece.boundary, piece.local, ei, th, column, true, vc)),
+                through.map_or("-".into(), |th| tmp_fb_why(surface, piece.boundary, piece.local, ei, th, column, false, vc)));
         }
         r
     });
@@ -11626,44 +11626,104 @@ fn graph_read(
     }))
 }
 
-/// MEASUREMENT ONLY (TMP_FB): the strip past `V`'s reading on the
-/// column's `lo` (or high) end holds no point of the face in `R`'s rows,
-/// by structure: `V`'s other edge is the column axis's coordinate line
-/// (its stored pcurve's `iso`), the face lies on its far side from the
-/// strip, `R`'s rows lie within that edge's span, and no other edge is in
-/// reach.
-fn tmp_fb(b: &Boundary, local: &Local, ei: usize, th: &Through, column: Axis, lo: bool, rows: (f64, f64)) -> bool {
-    std::env::var_os("TMP_FB").is_some() && tmp_fb_why(b, local, ei, th, column, lo, rows) == "ok"
+/// MEASUREMENT ONLY (TMP_FB): the strip past `V`'s reading `vc` on the
+/// column's low (`lo`) or high end holds no point of the face, by
+/// structure: `V`'s other edge lies exactly on the column axis's
+/// coordinate line through `V` (a stored `iso`, or on a plane a line
+/// whose 3D direction has an exactly zero component on the column's
+/// reference), the face lies on its far side from the strip, and every
+/// other edge in reach lies certified off the strip.
+fn tmp_fb(surface: &Surface<Interval>, b: &Boundary, local: &Local, ei: usize, th: &Through, column: Axis, lo: bool, vc: Interval) -> bool {
+    std::env::var_os("TMP_FB").is_some() && tmp_fb_why(surface, b, local, ei, th, column, lo, vc) == "ok"
 }
 
-fn tmp_fb_why(b: &Boundary, local: &Local, ei: usize, th: &Through, column: Axis, lo: bool, rows: (f64, f64)) -> String {
+fn tmp_fb_why(surface: &Surface<Interval>, b: &Boundary, local: &Local, ei: usize, th: &Through, column: Axis, lo: bool, vc: Interval) -> String {
     let oi = th.corner.other;
     let Some(o) = b.edges.get(oi) else { return "no-o".into() };
-    if !local.edges.iter().all(|&i| i == ei || i == oi) {
-        return format!("local={:?} ei={ei} oi={oi}", local.edges);
-    }
-    if local.vertices != [th.corner.vertex] {
-        return format!("vertices={}", local.vertices.len());
-    }
-    let mut why = String::from("no-iso");
-    for u in &o.uses {
-        let Some(iso) = u.iso else { continue };
-        if iso.held != column || iso.full {
-            why = format!("iso-held={:?}", iso.held);
-            continue;
-        }
-        let Some(s) = face_side(u, iso, b.orientation()) else {
-            why = "no-side".into();
-            continue;
+    let want = if lo { 1.0 } else { -1.0 };
+    // `o` on the column's coordinate line, the face on the `want` side.
+    let line_ok = if let Surface::Plane { frame } = *surface {
+        let Some((c, (t0, t1))) = o.arc.as_ref().filter(|(c, _)| !c.is_curved()) else {
+            return "o-curved".into();
         };
-        if (s > 0.0) != lo {
-            why = format!("side={s}");
+        let (p, q) = (c.eval(*t0), c.eval(*t1));
+        let reference = match column {
+            Axis::U => frame.u_ref(),
+            Axis::V => frame.v_ref(),
+        };
+        let dc = (q - p).dot(reference);
+        if !(dc.lo() == 0.0 && dc.hi() == 0.0) {
+            return format!("o-not-exact dc={dc:?}");
+        }
+        let [u] = o.uses.as_slice() else { return "o-uses".into() };
+        let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
+        let chart = |x: Point3<Interval>| {
+            let d = x - origin;
+            [d.dot(u_ref), d.dot(v_ref)]
+        };
+        let (cp, cq) = (chart(p), chart(q));
+        let mut tau = [cq[0] - cp[0], cq[1] - cp[1]];
+        if !u.plus {
+            tau = tau.map(|x| -x);
+        }
+        let side = toward_face(tau, b.orientation())[column.index()];
+        if !side.is_certified() || !(side.lo() > 0.0 || side.hi() < 0.0) {
+            return "o-side-undecided".into();
+        }
+        if (side.lo() > 0.0) != lo {
+            return "o-side-wrong".into();
+        }
+        true
+    } else {
+        let mut ok = false;
+        let mut why = String::from("no-iso");
+        for u in &o.uses {
+            let Some(iso) = u.iso else { continue };
+            if iso.held != column || iso.full {
+                why = format!("iso-held={:?}", iso.held);
+                continue;
+            }
+            let Some(s) = face_side(u, iso, b.orientation()) else {
+                why = "no-side".into();
+                continue;
+            };
+            if s != want {
+                why = format!("side={s}");
+                continue;
+            }
+            ok = true;
+        }
+        if !ok {
+            return why;
+        }
+        true
+    };
+    let _ = line_ok;
+    // Every other edge in reach certified off the strip, by its column
+    // reading at its ends (a straight edge on a plane), or its iso.
+    for &i in &local.edges {
+        if i == ei || i == oi {
             continue;
         }
-        let _ = rows;
-        return "ok".into();
+        let r = &b.edges[i];
+        let off = |x: Interval| if lo { x.lo() >= vc.lo() } else { x.hi() <= vc.hi() };
+        let clear = if let Surface::Plane { frame } = *surface {
+            r.arc.as_ref().filter(|(c, _)| !c.is_curved()).is_some_and(|(c, (t0, t1))| {
+                let reference = match column {
+                    Axis::U => frame.u_ref(),
+                    Axis::V => frame.v_ref(),
+                };
+                let at = |x: Point3<Interval>| (x - frame.origin()).dot(reference);
+                off(at(c.eval(*t0))) && off(at(c.eval(*t1)))
+            })
+        } else {
+            r.uses.iter().all(|u| u.iso.is_some_and(|iso| iso.held == column && off(iso.at)))
+        };
+        if !clear {
+            return format!("extra {i} in strip");
+        }
     }
-    why
+    "ok".into()
 }
 
 /// **Every lift of the curve whose column coordinate can meet the
