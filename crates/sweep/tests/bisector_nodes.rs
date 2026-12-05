@@ -1703,9 +1703,14 @@ fn rod_y(h: f64) -> Body<f64> {
 }
 
 /// A built body's volume against `want`: within its certified bracket,
-/// and within half a percent of its mesh's enclosed volume (the chordal
-/// deficit at `2e-3` is a fraction of that), an oracle independent of
-/// the quadrature.
+/// and within its mesh's chordal deficit of the mesh's enclosed volume,
+/// `δ ·` the body's surface area at `δ = 2e-3`
+/// (`mesh::validate::check_volume`, whose doc carries the argument), an
+/// oracle independent of the quadrature. Measured over this module's 288
+/// calls: the worst miss is 0.38 of that bound (0.29% of the volume), and
+/// no triangle, sampled 28 times, stands past δ from its surface (0.987 δ
+/// at most). The bound replaces a fitted half percent, which a prism
+/// inscribed at δ passes by itself at radius 0.5.
 fn assert_volume(body: &topo::AtRestBody<f64>, want: f64, what: &str) {
     let tol = Tol::witness();
     let m = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol)).unwrap();
@@ -1725,11 +1730,8 @@ fn assert_volume(body: &topo::AtRestBody<f64>, want: f64, what: &str) {
     {
         panic!("{what}: a watertight mesh, got {e:?}");
     }
-    let meshed = mesh::validate::signed_volume(&mesh);
-    assert!(
-        (meshed - want).abs() <= 5e-3 * want,
-        "{what}: the mesh encloses {meshed}, want {want}"
-    );
+    mesh::validate::check_volume(&mesh, want, m.enclosure.surface_area, 2e-3)
+        .unwrap_or_else(|e| panic!("{what}: the mesh's volume against the body's, {e:?}"));
 }
 
 /// **Two crossing bores build every operation**: each brick's wall

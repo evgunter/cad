@@ -97,11 +97,9 @@ fn holds(what: &str, delta: f64, counts: &[Count], inserted: impl Fn(usize) -> b
 /// for the choice among sides, and `sweep`'s
 /// `snowman::two_cut_ins_on_one_face_build_in_either_order` and
 /// `bisector_nodes::slanted_bores_build_every_operation_one_difference_pinched_to_itself`.
-const CORRECTED: [(&str, f64, usize); 6] = [
+const CORRECTED: [(&str, f64, usize); 4] = [
     ("a bar through, half-width 0.6", 1e-1, 10),
-    ("a bar through, half-width 0.9", 1e-1, 8),
-    ("a comb of six notches", 1e-1, 10),
-    ("two notches", 1e-1, 2),
+    ("a bar through, half-width 0.9", 1e-1, 6),
     ("a notch beside the seam", 1e-3, 1),
     ("two notches", 1e-3, 1),
 ];
@@ -113,9 +111,12 @@ const CORRECTED: [(&str, f64, usize); 6] = [
 /// of the radius) and the wall cut on a tilt of 0.05, 0.3, 0.8, 1.25 and
 /// 1.35, at δ 10⁻¹, 10⁻² and 10⁻³: every cylinder face holds
 /// `n − 2 + 2h + 2p` triangles, and `p` is nothing on every wall but the
-/// six cells of [`CORRECTED`], whose first triangulation joins two
+/// four cells of [`CORRECTED`], whose first triangulation joins two
 /// boundary points more than a column apart at δ and takes one to ten
-/// points over its faces. A face that laid rows would hold a point a
+/// points over its faces. (Six cells while the lane cured a shared side
+/// by a point of its own: the two notches and the comb at δ 10⁻¹ took 2
+/// and 10, and the wider bar 8; with that cure in `mesh::join` their
+/// first triangulations need none, and the wider bar 6.) A face that laid rows would hold a point a
 /// lattice node, on every wall.
 #[test]
 fn a_cut_wall_is_its_boundary_points_alone() {

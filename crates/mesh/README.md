@@ -117,8 +117,8 @@ defined:
   where this constant goes. At 1/2 the worst triangle beside the
   boundary is larger and more certificates add a point; what that
   costs is not measured, and the constant moves when it is.
-- **termination:** `trimmed::MAX_GRID_RETRIES` decides when to stop and
-  refuse, and never changes a mesh's shape.
+- **termination:** `trimmed::MAX_FOLD_ROUNDS` decides when the fold's
+  cure stops and the face refuses, and never changes a mesh's shape.
 - **termination:** `correction::MAX_CORRECTION_ROUNDS` (6) is the rounds a
   face's triangles read over δ may add points before it refuses typed,
   on the trimmed and the curved lane. It is a budget, not a proof:
