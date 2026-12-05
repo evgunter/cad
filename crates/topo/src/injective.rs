@@ -7795,9 +7795,12 @@ fn present_wall<'a>(
     // Through a corner `R` holds the vertex: the cell is widened to its
     // chart point, on the copy nearest the cell.
     let mut cell = (piece.u, piece.v);
+    // MEASUREMENT ONLY (TMP_WB): which column end is V's own reading.
+    let mut tmp_vv: Option<Interval> = None;
     if let Some(th) = &through {
         let [vu, vv] = chart.at(at(th.t));
         let near = |(lo, hi): (f64, f64), x: Interval| wrap(x, geom::mid_param(lo, hi));
+        tmp_vv = Some(near(cell.1, vv));
         cell = (
             widened(cell.0, near(cell.0, vu)),
             widened(cell.1, near(cell.1, vv)),
@@ -7905,7 +7908,21 @@ fn present_wall<'a>(
                         periodic: true,
                     }),
                     on_edges: false,
-                    stops: Vec::new(),
+                    stops: {
+                        let rising = w.sigma > 0.0;
+                        let stop = through.as_ref().zip(tmp_vv).is_some_and(|(th, vv)| {
+                            let (lo, hi) = (a.0 == vv.lo(), a.1 == vv.hi());
+                            let s = if rising == (th.end == End::Finish) { hi } else { lo };
+                            if std::env::var_os("TMP_GV").is_some() {
+                                eprintln!("TMPWB lo={lo} hi={hi} stop={s} a={a:?} vv={vv:?}");
+                            }
+                            s
+                        });
+                        match through.as_ref() {
+                            Some(th) if stop && std::env::var_os("TMP_WB").is_some() => vec![th.corner.vertex],
+                            _ => Vec::new(),
+                        }
+                    },
                     open: false,
                 },
                 past: None,
