@@ -2656,6 +2656,11 @@ where
         // the query, and an unverified one ends only the question that
         // ends at a refusal.
         let mut bucket = match self.settle(&r, &at) {
+            ControlFlow::Break(bucket) if self.injective && !sh.is_empty() && self.violation.is_some() => {
+                eprintln!("WTXS crossing between faces sharing {sh:?}: {:?} x {:?} depth {}", x.face, y.face, pair.depth);
+                bucket.count(&mut walk.receipt);
+                return ControlFlow::Break(());
+            }
             ControlFlow::Break(bucket) => {
                 bucket.count(&mut walk.receipt);
                 return ControlFlow::Break(());
@@ -2702,6 +2707,9 @@ where
         };
         if let Some(Reading::Undecided(source)) = &r.below {
             if probe_here && let Ok(w) = self.offer(&at, self.below()) {
+                if self.injective && !sh.is_empty() {
+                    eprintln!("WTXS crossing between faces sharing {sh:?}: {:?} x {:?} depth {}", x.face, y.face, pair.depth);
+                }
                 walk.receipt.violated += 1;
                 self.violation = Some(w);
                 return ControlFlow::Break(());

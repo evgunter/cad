@@ -1,0 +1,60 @@
+
+running 1 test
+ROW pose=[z 0] dip=500e scalar=f64 | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.04s
+ROW pose=[z 0] dip=500e scalar=Interval | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.10s
+ROW pose=[z 0] dip=25e scalar=f64 | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.04s
+ROW pose=[z 0] dip=25e scalar=Interval | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.11s
+ROW pose=[z 0] dip=20e scalar=f64 | faces=5 tier3=ok | Embedded | cand=15 disch=86 viol=0 within=0 refused=0 splits=71 cert=14 | 0.05s
+ROW pose=[z 0] dip=20e scalar=Interval | faces=5 tier3=ok | Refused(Uncertified { a: FaceKey(8v7), b: FaceKey(9v3), shared: Edge(EdgeKey(17v1)), arm: Departure }) | cand=15 disch=151 viol=0 within=0 refused=1 splits=144 cert=14 | 0.11s
+ROW pose=[z 0.3] dip=500e scalar=f64 | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.03s
+ROW pose=[z 0.3] dip=500e scalar=Interval | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.09s
+ROW pose=[z 0.3] dip=25e scalar=f64 | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.04s
+ROW pose=[z 0.3] dip=25e scalar=Interval | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.13s
+ROW pose=[z 0.3] dip=20e scalar=f64 | faces=5 tier3=ok | Embedded | cand=15 disch=94 viol=0 within=0 refused=0 splits=79 cert=14 | 0.05s
+ROW pose=[z 0.3] dip=20e scalar=Interval | faces=5 tier3=ok | Refused(Uncertified { a: FaceKey(8v7), b: FaceKey(9v3), shared: Edge(EdgeKey(17v1)), arm: Departure }) | cand=15 disch=152 viol=0 within=0 refused=1 splits=144 cert=14 | 0.12s
+ROW pose=[z 1.1] dip=500e scalar=f64 | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.03s
+ROW pose=[z 1.1] dip=500e scalar=Interval | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.09s
+ROW pose=[z 1.1] dip=25e scalar=f64 | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.04s
+ROW pose=[z 1.1] dip=25e scalar=Interval | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.10s
+ROW pose=[z 1.1] dip=20e scalar=f64 | boolean ESCALATES: whether a vertex of one solid lies on a face of the other is undecided: margin 8.16326530612633e-9 lies inside the ambiguity band (1e-9, 1e-8). Recourse: move the parts so they clearly meet or clearly stand apart there
+ROW pose=[z 1.1] dip=20e scalar=Interval | boolean ESCALATES: whether a vertex of one solid lies on a face of the other is undecided: enclosure [8.163265305964312e-9, 8.163265306307375e-9] cannot be classified against the ambiguity band (1e-9, 1e-8). Recourse: move the parts so they clearly meet or clearly stand apart there
+ROW pose=[x 0.7] dip=500e scalar=f64 | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.03s
+ROW pose=[x 0.7] dip=500e scalar=Interval | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.10s
+ROW pose=[x 0.7] dip=25e scalar=f64 | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.04s
+ROW pose=[x 0.7] dip=25e scalar=Interval | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.09s
+ROW pose=[x 0.7] dip=20e scalar=f64 | faces=5 tier3=ok | Refused(Uncertified { a: FaceKey(8v7), b: FaceKey(9v3), shared: Edge(EdgeKey(17v1)), arm: Departure }) | cand=15 disch=151 viol=0 within=0 refused=1 splits=144 cert=14 | 0.06s
+ROW pose=[x 0.7] dip=20e scalar=Interval | faces=5 tier3=ok | Refused(Uncertified { a: FaceKey(8v7), b: FaceKey(9v3), shared: Edge(EdgeKey(17v1)), arm: Departure }) | cand=15 disch=151 viol=0 within=0 refused=1 splits=144 cert=14 | 0.14s
+ROW pose=[(1,2,3) 0.9] dip=500e scalar=f64 | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.03s
+ROW pose=[(1,2,3) 0.9] dip=500e scalar=Interval | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.09s
+ROW pose=[(1,2,3) 0.9] dip=25e scalar=f64 | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.04s
+ROW pose=[(1,2,3) 0.9] dip=25e scalar=Interval | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.10s
+ROW pose=[(1,2,3) 0.9] dip=20e scalar=f64 | boolean ESCALATES: whether a vertex of one solid lies on a face of the other is undecided: margin 8.163914655412441e-9 lies inside the ambiguity band (1e-9, 1e-8). Recourse: move the parts so they clearly meet or clearly stand apart there
+ROW pose=[(1,2,3) 0.9] dip=20e scalar=Interval | boolean ESCALATES: whether a vertex of one solid lies on a face of the other is undecided: enclosure [8.10097655623565e-9, 8.226610948014468e-9] cannot be classified against the ambiguity band (1e-9, 1e-8). Recourse: move the parts so they clearly meet or clearly stand apart there
+ROW pose=[y 2.0] dip=500e scalar=f64 | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.04s
+ROW pose=[y 2.0] dip=500e scalar=Interval | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.09s
+ROW pose=[y 2.0] dip=25e scalar=f64 | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.04s
+ROW pose=[y 2.0] dip=25e scalar=Interval | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.11s
+ROW pose=[y 2.0] dip=20e scalar=f64 | faces=5 tier3=ok | Refused(Uncertified { a: FaceKey(8v7), b: FaceKey(9v3), shared: Edge(EdgeKey(17v1)), arm: Departure }) | cand=15 disch=151 viol=0 within=0 refused=1 splits=144 cert=14 | 0.07s
+ROW pose=[y 2.0] dip=20e scalar=Interval | faces=5 tier3=ok | Refused(Uncertified { a: FaceKey(8v7), b: FaceKey(9v3), shared: Edge(EdgeKey(17v1)), arm: Departure }) | cand=15 disch=151 viol=0 within=0 refused=1 splits=144 cert=14 | 0.13s
+ROW pose=[(3,-1,2) -1.3] dip=500e scalar=f64 | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.04s
+ROW pose=[(3,-1,2) -1.3] dip=500e scalar=Interval | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.10s
+ROW pose=[(3,-1,2) -1.3] dip=25e scalar=f64 | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.04s
+ROW pose=[(3,-1,2) -1.3] dip=25e scalar=Interval | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.11s
+ROW pose=[(3,-1,2) -1.3] dip=20e scalar=f64 | faces=5 tier3=ok | Refused(Uncertified { a: FaceKey(8v7), b: FaceKey(9v3), shared: Edge(EdgeKey(17v1)), arm: Departure }) | cand=15 disch=160 viol=0 within=0 refused=1 splits=152 cert=18 | 0.06s
+ROW pose=[(3,-1,2) -1.3] dip=20e scalar=Interval | faces=5 tier3=ok | Refused(Uncertified { a: FaceKey(8v7), b: FaceKey(9v3), shared: Edge(EdgeKey(17v1)), arm: Departure }) | cand=15 disch=285 viol=0 within=0 refused=1 splits=285 cert=18 | 0.15s
+ROW pose=[(1,1,0) 0.5] dip=500e scalar=f64 | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.03s
+ROW pose=[(1,1,0) 0.5] dip=500e scalar=Interval | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.09s
+ROW pose=[(1,1,0) 0.5] dip=25e scalar=f64 | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.04s
+ROW pose=[(1,1,0) 0.5] dip=25e scalar=Interval | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.11s
+ROW pose=[(1,1,0) 0.5] dip=20e scalar=f64 | faces=5 tier3=ok | Refused(Uncertified { a: FaceKey(8v7), b: FaceKey(9v3), shared: Edge(EdgeKey(17v1)), arm: Departure }) | cand=15 disch=152 viol=0 within=0 refused=1 splits=144 cert=15 | 0.07s
+ROW pose=[(1,1,0) 0.5] dip=20e scalar=Interval | faces=5 tier3=ok | Refused(Uncertified { a: FaceKey(8v7), b: FaceKey(9v3), shared: Edge(EdgeKey(17v1)), arm: Departure }) | cand=15 disch=152 viol=0 within=0 refused=1 splits=144 cert=15 | 0.12s
+ROW pose=[(2,-3,1) 2.5] dip=500e scalar=f64 | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.03s
+ROW pose=[(2,-3,1) 2.5] dip=500e scalar=Interval | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.08s
+ROW pose=[(2,-3,1) 2.5] dip=25e scalar=f64 | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.03s
+ROW pose=[(2,-3,1) 2.5] dip=25e scalar=Interval | faces=5 tier3=ok | Embedded | cand=15 disch=24 viol=0 within=0 refused=0 splits=9 cert=13 | 0.10s
+ROW pose=[(2,-3,1) 2.5] dip=20e scalar=f64 | faces=5 tier3=ok | Refused(Uncertified { a: FaceKey(8v7), b: FaceKey(9v3), shared: Edge(EdgeKey(17v1)), arm: Departure }) | cand=15 disch=152 viol=0 within=0 refused=1 splits=144 cert=14 | 0.05s
+ROW pose=[(2,-3,1) 2.5] dip=20e scalar=Interval | faces=5 tier3=ok | Refused(Uncertified { a: FaceKey(8v7), b: FaceKey(9v3), shared: Edge(EdgeKey(17v1)), arm: Departure }) | cand=15 disch=152 viol=0 within=0 refused=1 splits=144 cert=14 | 0.12s
+test wedge_trace_table ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.88s
+

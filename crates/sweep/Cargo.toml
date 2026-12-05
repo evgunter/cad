@@ -121,3 +121,8 @@ rayon = { workspace = true }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# MEASUREMENT ONLY (embed/wedge-trace probe branch).
+[[test]]
+name = "curl_back"
+path = "probe/curl_back.rs"
