@@ -6180,16 +6180,7 @@ where
             }
             family
         }
-        _ => eval_node(
-            doc,
-            env,
-            id,
-            results,
-            prior,
-            op_env,
-            &[],
-            tol,
-        ),
+        _ => eval_node(doc, env, id, results, prior, op_env, &[], tol),
     };
     #[cfg(debug_assertions)]
     own_bodies(id, &step);
@@ -6771,7 +6762,9 @@ where
                 geom_core::sym::serve(&e.sym);
             }
             NodeResult::Members(_) | NodeResult::Poisoned { .. } => {
-                unreachable!("a node's served result is a value or a refusal: a family is built in each run")
+                unreachable!(
+                    "a node's served result is a value or a refusal: a family is built in each run"
+                )
             }
         }
         return NodeStep {
