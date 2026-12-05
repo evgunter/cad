@@ -14771,6 +14771,62 @@ mod rows {
     }
 }
 
+/// **At a corner the reach is the touch** ([`meets`], [`within_touch`]),
+/// in the cell a turned collar's bore wall refused at, `u` from `0` to
+/// `3.07e-3` beside its seam: the seam's line is its pose's enclosure of
+/// `τ` three ulps wide, and the floor's range along `u` ends at the
+/// corner, so at that line's own value
+/// (`clearance::image_ends`). A turn back, the line's far bound is
+/// [`few_ulps`] past the cell's side exactly: the touch reads it outside
+/// at that bound and the reach reads the floor's copy, ending there,
+/// short of the cell at the same bound. The two read one value against
+/// one bound, so they cannot disagree; an end one ulp past the line
+/// reaches the cell, which is what an end read through its map did.
+///
+/// Red if the reach and the touch drift apart by an ulp, in either's
+/// bound or in where the copy is moved.
+#[cfg(test)]
+mod corner_reach_rows {
+    use super::{few_ulps, meets, within_touch, wrap};
+    use geom_core::interval::Interval;
+    use geom_core::Bounds;
+
+    #[test]
+    fn at_a_corner_the_reach_reads_the_touchs_value_against_its_bound() {
+        let seam = Interval::from_bounds(6.283185307179585, 6.283185307179588);
+        let cell = (-5e-324, 0.0030679615757712828);
+        let line = wrap(seam, geom::mid_param(cell.0, cell.1));
+        assert_eq!(
+            line.hi(),
+            few_ulps(0.0),
+            "the tie: a turn back, the seam's far bound is the touch's bound"
+        );
+        assert!(
+            within_touch(line, cell.0, -1.0, (few_ulps(cell.0), f64::INFINITY)),
+            "the touch reads the seam outside the cell"
+        );
+        let floor = |end: f64| [Interval::from_bounds(1.5707963267948926, end)];
+        assert!(
+            !meets(cell, &floor(seam.hi()), true),
+            "the reach reads the floor, ending at the seam, short of the cell"
+        );
+        let past = seam.hi().next_up();
+        assert!(
+            meets(cell, &floor(past), true),
+            "an end an ulp past the corner reaches the cell"
+        );
+        assert!(
+            !within_touch(
+                wrap(Interval::from_bounds(seam.lo(), past), geom::mid_param(cell.0, cell.1)),
+                cell.0,
+                -1.0,
+                (few_ulps(cell.0), f64::INFINITY)
+            ),
+            "and a line an ulp past is no longer outside: the two move together"
+        );
+    }
+}
+
 /// **`by_kind` reads a spindle sheet's range**: a ring torus is
 /// injective by construction (its surface holds a
 /// [`geom::RingTorus`]), so only the sheet's datums are asked.
