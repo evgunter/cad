@@ -222,6 +222,11 @@ failure-output = "immediate-final"
 # The same rule, for an edit that is one `map_scalar` argument (the
 # sealed lift where a closure stood); no slower than main, three runs each:
 #    0.61 s  sweep::all contact_edge_must_carry::every_contact_edge_on_the_corpus_is_jet_determinate
+# The same rule, for an edit that hands the door its reach as
+# `ReachBounds::exact` (the turn lever, PR 7262), each row's own path
+# unchanged; the hosted gate's read (run 47440370502), not timed against
+# main:
+#    0.61 s  sweep::all contact_edge_must_carry::the_rule_reads_every_corpus_contact_the_same_in_both_orders_at_interval
 # The same rule, for an edit that is one `.get()` on a cone's half-angle
 # (the gate's build, PR 8014); no slower than main, three runs each:
 #    0.27 s  sweep::all a_revolve_takes_a_profile_on_either_side_of_its_axis::a_profile_and_its_mirror_across_the_axis_revolve_alike
@@ -810,6 +815,7 @@ not (
   (binary_id(sweep::all) & test(=common::crossed_cylinders::the_oracle_holds_its_closed_forms)) |
   (binary_id(mesh::all) & test(=split_rulings::a_run_anchored_by_the_apex_on_a_needle_refuses_unresolved)) |
   (binary_id(sweep::all) & test(=contact_edge_must_carry::every_contact_edge_on_the_corpus_is_jet_determinate)) |
+  (binary_id(sweep::all) & test(=contact_edge_must_carry::the_rule_reads_every_corpus_contact_the_same_in_both_orders_at_interval)) |
   (binary_id(sweep::all) & test(=a_revolve_takes_a_profile_on_either_side_of_its_axis::a_profile_and_its_mirror_across_the_axis_revolve_alike)) |
   (binary_id(topo::all) & test(=a_seamless_pipe_cut_by_an_oblique_plane_measures::the_mitre_folded_back_through_the_wall_reads_violated)) |
   (binary_id(topo::all) & test(=props_sphere_cap_door::a_pole_a_hair_either_side_of_a_tilted_rim_is_read_at_both_scalars)) |
@@ -912,6 +918,7 @@ not (
   (binary_id(geom-brep) & (test(=pair_section::wiring::a_count_the_march_disagrees_with_refuses) | test(=pair_section::wiring::a_doubled_ring_is_caught) | test(=pair_section::wiring::a_doubled_loop_among_witnessless_components_is_a_desync) | test(=pair_section::wiring::the_witnessless_matching_is_not_first_fit) | test(=pair_section::wiring::a_marched_loops_pad_holds_its_tube_and_its_limb_two_bound) | test(=pair_section::wiring::close_rings_carry_counted))) |
   (binary_id(sweep::all) & (test(=germ_sphere_torus_placements::a_ball_against_a_donut_carries_onto_the_torus_and_builds) | test(=germ_sphere_torus_placements::the_spline_edge_placement_under_every_op))) |
   (binary_id(sweep::all) & test(=cylinder_sphere_frame::a_rod_through_a_ball_pairs_both_loops_alike)) |
+  (binary_id(sweep::all) & (test(=a_reflex_corner_on_a_cells_side::the_coaxial_seam_is_embedded_at_f64) | test(=a_reflex_corner_on_a_cells_side::the_coaxial_seam_refuses_at_interval) | test(=a_reflex_corner_on_a_cells_side::the_bar_on_the_meridian_plane_is_embedded_at_f64) | test(=a_reflex_corner_on_a_cells_side::the_bar_on_the_meridian_plane_at_interval) | test(=a_reflex_corner_on_a_cells_side::the_vertex_on_the_box_face_is_embedded_at_f64) | test(=a_reflex_corner_on_a_cells_side::the_vertex_on_the_box_face_at_interval) | test(=a_reflex_corner_on_a_cells_side::the_coaxial_seam_off_the_grid_refuses_at_its_reflex_vertex))) |
   (binary_id(sweep::all) & (test(=a_torus_wall_corner_waits_on_the_planes_side::the_pierced_ring_waits_on_its_caps_plane) | test(=a_torus_wall_corner_waits_on_the_planes_side::the_lens_waits_on_its_caps_plane))) |
   (binary_id(sweep::all) & test(=germ_sphere_no_crossings::a_ball_scraping_the_tube_builds_through_a_cut_in)) |
   (binary_id(sweep::all) & test(=cylinder_sphere_frame::a_brick_into_the_chorded_cap_combines_with_a_result_holding_it)) |

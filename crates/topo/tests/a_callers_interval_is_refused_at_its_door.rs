@@ -158,7 +158,7 @@ fn every_door_refuses_a_callers_interval_typed() {
         a,
         a,
         |_| Err(topo::SurfaceMiss::Stale),
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band,
         geom_brep::NurbsLane::certified(),
     )

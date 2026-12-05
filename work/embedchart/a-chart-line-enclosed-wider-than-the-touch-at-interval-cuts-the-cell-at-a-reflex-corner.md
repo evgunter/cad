@@ -1,7 +1,7 @@
 ---
 id: a-chart-line-enclosed-wider-than-the-touch-at-interval-cuts-the-cell-at-a-reflex-corner
 kind: issue
-title: At Interval a chart line through a reflex corner is enclosed some fifty ulps wide, past the touch, so the cell beside the corner is cut by it and refused at every depth
+title: At Interval a chart line through a reflex corner is enclosed about a hundred ulps wide, past the touch, so the cell beside the corner is cut by it and refused at every depth
 status: open
 opened: 2026-12-05
 priority: P1
@@ -17,9 +17,11 @@ whose side holds a reflex corner's vertex (an open side,
 (`crates/sweep/tests/a_reflex_corner_on_a_cells_side.rs`) embed every
 witness at `f64` and refuse at `Interval`, in all five poses, exactly
 the ops that hold the reflex corner: the coaxial seam's `A ∪ B` and
-`B − A`, the bar's and the vertex-on-the-face's `T ∪ P` and `T − P`
-(30 rows, `Refused(Uncertified, Departure)` on a pair holding a torus;
-`∩` and `P − T` embed). Main refuses the same 30.
+`B − A` (two tori), the bar's and the vertex-on-the-face's `T ∪ P` and
+`T − P` (a plane and a torus): 30 rows, `Refused(Uncertified,
+Departure)` across a shared edge; `∩` and `P − T` embed. Main refuses
+the same 30. Only the coaxial seam's is traced (below); the bar's and
+the vertex-on-the-face's are pinned under the same cause untraced.
 
 **Traced** (the coaxial seam, `A ∪ B` as built, `TMP_TR` on
 `embedchart/reflex-present-measure`): `B`'s torus `4v3`, reflex vertex
@@ -35,7 +37,8 @@ at its `(XHi, YHi)` corner.
   `few_ulps` of the cell's side: the touch reads the cell outside it,
   so only the parallel clips, and the cell is presented.
 - At `Interval` the meridian's line is the enclosure
-  `[0.7853981633974425, 0.7853981633974539]`, about fifty ulps. The
+  `[0.7853981633974425, 0.7853981633974539]`, `1.14e-14` wide: about
+  103 ulps at `π/4`, some fifty either side of its centre. The
   cell's side `0.785398163397449` lies inside it, so the cell reaches
   `6.5e-15` past the line's near bound onto its face side: no touch.
   The line clips (`XLo`), the rectangle becomes the sliver

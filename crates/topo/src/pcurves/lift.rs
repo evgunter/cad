@@ -821,7 +821,10 @@ impl<T: Decide> Lift<T> {
         halves: &[HalfEdgeKey],
         closes: bool,
         band: Band,
-    ) -> Result<Self, LiftRefusal> {
+    ) -> Result<Self, LiftRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let chart = DescribedChart::of(surface);
         let sense = proven(&body.faces, face, EntityId::Face).sense;
         // Each half's carrier and its window, from one read of the edge's
@@ -853,7 +856,7 @@ impl<T: Decide> Lift<T> {
                 stored_edge(body, *he),
             ))
         };
-        let wedges = crate::wedge_reach::WedgeReach::new(body);
+        let wedges = crate::wedge_reach::WedgeReach::unlifted(body, band);
         let reach = |i: usize| stored_reach(&wedges, body, charted[i].0);
         let walked = walk_cycle(
             chart,
