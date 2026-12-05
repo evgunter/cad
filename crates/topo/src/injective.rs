@@ -32535,19 +32535,23 @@ mod presentation_rows {
         )
     }
 
-    /// **A wedge of two wall images is read as one run over `u`**
-    /// ([`Reading::Wedge`], [`curve_onward`] on a torus): [`wall`] over
-    /// `[1, 2]` leaves the vertex up `v` and down `u`, and a flipped
-    /// spiric leaves it up `v` and up `u`, both on one side of the
-    /// vertex's column, so no graph over `v` holds them. Read over `u`,
-    /// the cell at the vertex is presented by the shared wall run on
-    /// along the other arc, the face on the side the loop names: below the
-    /// run for one sense of the loop, above it for the other. The cell is
-    /// narrow in `u`, which the arcs cross slowly. Red if a wedge is typed
-    /// `Structural` as no run over `v` reads it, or if either side is read
-    /// wrong.
+    /// **A wedge of two wall images is read over `u`** ([`Reading::Wedge`]):
+    /// [`wall`] over `[1, 2]` leaves the vertex up `v` and down `u`, and a
+    /// flipped spiric leaves it up `v` and up `u`, both on one side of the
+    /// vertex's column, so no graph over `v` holds them. The loop turns
+    /// right at the vertex. With the face on its left the face is the
+    /// reflex side, under the two arcs, and the other arc leaves onto the
+    /// shared wall's other side: the cell is presented by the shared wall
+    /// run on along the other arc as one graph over `u` ([`curve_onward`]
+    /// on a torus), the zero on `R`'s high side. Reversed, the face is the
+    /// wedge over them, and the other arc leaves onto the shared wall's
+    /// face side: the wall is read alone, continued past the vertex
+    /// ([`leaves_curve`]), the zero on `R`'s low side. The cell is narrow
+    /// in `u`, which the arcs cross slowly. Red if a wedge is typed
+    /// `Structural` as no run over `v` reads it, if the reflex side is not
+    /// read as the run, or if either side is read wrong.
     #[test]
-    fn a_wedge_of_two_wall_images_is_read_as_one_run_over_u() {
+    fn a_wedge_of_two_wall_images_is_read_over_u() {
         let s = ring(2.0);
         let local = at_the_corner();
         let cell = ((g(1.0) - 0.002, g(1.0) + 0.002), (0.99, 1.01));
@@ -32555,10 +32559,10 @@ mod presentation_rows {
             edge: edge(2),
             end: End::Start,
         });
-        // The loop turns right at the vertex: with the face on its left,
-        // the face is the reflex side, under the run (the zero on `R`'s
-        // high side); reversed, the wedge over it.
-        for (sense, side) in [(true, Side::YHi), (false, Side::YLo)] {
+        for (sense, read) in [
+            (true, Some((run, Side::YHi))),
+            (false, Some((None, Side::YLo))),
+        ] {
             let (other, far) = spiric_rim(
                 2,
                 [3, 1],
@@ -32571,7 +32575,7 @@ mod presentation_rows {
             let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell);
             assert_eq!(
                 curve_run(&got),
-                Some((run, side)),
+                read,
                 "sense {sense}: {:?}",
                 got.as_ref().err()
             );
