@@ -4,6 +4,7 @@ kind: issue
 title: The equal rods' cross (∪, meeting axes) holds at f64 but refuses at Interval off the grid mirrored, at a rod's cap against its own wall across the rim
 status: closed
 closed: 2026-12-05
+pr: 8328
 opened: 2026-12-02
 priority: P2
 cost: M

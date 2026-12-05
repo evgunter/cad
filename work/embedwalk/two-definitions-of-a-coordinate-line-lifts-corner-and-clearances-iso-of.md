@@ -4,6 +4,7 @@ kind: issue
 title: Lift's corner reads a coordinate line only off an iso image, clearance::iso_of also off a harmonic with a constant channel: two definitions of one fact
 status: closed
 closed: 2026-12-05
+pr: 8328
 opened: 2026-12-05
 priority: P3
 cost: M
