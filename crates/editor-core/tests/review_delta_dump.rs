@@ -30,7 +30,11 @@ fn delta_dump_placed_geometry() {
                     ValuePayload::Body(b) => {
                         ("body".to_owned(), vec![pts(&crate::fixture::in_space(b))])
                     }
-                    ValuePayload::Instances(ms) => (
+                    other => (other.kind_name().to_string(), vec![]),
+                },
+                Some(NodeResult::Members(family)) if family.of_bodies() => {
+                    let ms = crate::fixture::gathered(&ev, id);
+                    (
                         format!("family{}", ms.len()),
                         ms.iter()
                             .map(|m| {
@@ -39,9 +43,8 @@ fn delta_dump_placed_geometry() {
                                     .unwrap_or_default()
                             })
                             .collect(),
-                    ),
-                    other => (other.kind_name().to_string(), vec![]),
-                },
+                    )
+                }
                 Some(NodeResult::Failed(_)) => ("failed".into(), vec![]),
                 _ => ("other".into(), vec![]),
             };

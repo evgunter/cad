@@ -279,10 +279,11 @@ and only that placement's copy is in the product (A10).
 
 *Identity, pins and saving* are DESIGN `[assemblies.pins]` and
 `[assemblies.saving]`. Here: the resolver returns a document only when
-its bytes hash to the pin, else `ResolveFault::PinMismatch`, and that
-refusal is the seam's alone (IDENTITY DI2): an evaluation that crosses
-the seam refuses a moved pin, and one served from a prior serves what
-the document pins. An evaluation carries the id of the document it is
+its store holds bytes that hash to the pin, whatever the document's
+head, else it refuses `NotHeld`, and that refusal is the seam's alone
+(IDENTITY DI2): an evaluation that crosses the seam refuses a pin its
+store does not hold, and one served from a prior serves what the
+document pins. An evaluation carries the id of the document it is
 of, and `SolvedPoses` the id of the document it solved (DI3); which
 doors read that identity is A2a's. The two save acts (Ev, PR 2016) are
 built at the workspace door (DI4).
@@ -696,10 +697,88 @@ only, so a failed assertion quiets nothing.
 
 ## Open questions
 
-- **AQ1 — the document store.** Built: `pncad::Workspace`, a directory
-  of `*.pncad` files scanned by id header, one file per id, resolving
-  `DocRef`s with the pin gate. Open: what an id anchors to beyond one
-  directory, and how a one-version-per-id store serves mixed-pin state.
+- **AQ1 — the document store.** A folder's store keeps every version
+  it is given and only grows (DESIGN `[assemblies.pins]`); it serves
+  pins and undo history alike.
+  - *Versions and heads.* A version is a document's canonical bytes,
+    named by its pin (the id is left out, so a fork shares its
+    original's versions). A document's `*.pncad` file is its *head*,
+    its current state only (GQ3). The store holds versions in two
+    areas: the *versions area*, every head and everything a head pins,
+    transitively, the only area `resolve` reads; and the *history
+    area*, the history nodes and the states that never became a head.
+    Which area a version goes to is fixed by the door that writes it.
+  - *What a pin is owed.* `resolve(id, pin)` serves any version the
+    versions area holds for document `id`, whatever the head (the
+    store marks which documents hold each version, since a pin alone
+    does not say which document it is of); a plain folder with no
+    store resolves its heads as before. A reference's *standing* is
+    current, behind (a newer head exists) or not held: a reference
+    that is behind is drawn at its pin and offered **Accept updated
+    version**; only not held refuses (`NotHeld`). Mixed pins of one
+    id are served.
+  - *Write doors.* Every door that moves a head (save, create,
+    resave, fork, split) writes the version and its closure into the
+    target folder's versions area, copying each pinned version from
+    the source store or from the parts the evaluation holds. Every pin
+    a head carries is held, except one that was already not held in
+    the document being saved: a door refuses `NotHeld` when neither
+    has a pinned version, offering to delete the instance, accept
+    another version, or save anyway, and only a caller that names
+    saving anyway (`missing: Refuse | Keep`, required at every door)
+    writes the head with that pin left not held, every held pin still
+    carried. Each names the head it
+    replaces, `replaces: Head(pin) | Overwrite`, required at every
+    caller; the session's Save refuses typed when that head moved,
+    offering overwrite, save as a new document, or reopen.
+  - *History.* A history node is (document id, parent node, pin), one
+    per action, named by its own hash, with no clock and no stored
+    edits; a document that returns to a version makes a new node, so
+    undo stays a function. The session writes each action's node and
+    state into the history area as the action is taken, branches
+    included, so unsaved work survives a crash; reopening attaches at the head's node through a
+    local cursor, or by a fixed rule when there is none, and a head
+    the store has never seen starts a new root. A fork copies its
+    nodes under the new id. The history never costs the head: a
+    history the folder cannot read opens the head alone, a node file
+    that is not a node is passed over and undo stops at its gap, and
+    an action the folder cannot keep stays in the session until a
+    write succeeds, each said rather than refused. A save that makes
+    a state a version moves it from the history area to the versions
+    area, so each state is held once.
+  - *Backends and git.* The store has a directory and an in-memory
+    backend (wasm, tests, an untitled session, copied into the folder
+    at its first save). Store files never change and are named by
+    hash, so clones merge as a union. Git tracks both areas by
+    default; the store's ignore file names what a copy does not need,
+    its cursors (which are local), its lock and its temporaries, and
+    keeps every line the user adds, so keeping history local is one
+    ignore line the user writes. Prune, and sharing state without
+    history, are explicit doors over the heads and their transitive
+    pins, banked.
+
+  *Built: `pncad::Workspace` over its store (`pncad::workspace::Backend`,
+  a directory and an in-memory backend): the versions area, with the
+  documents marked as holding each version, resolve by id and pin, and
+  the write doors with their closure, `replaces` and `missing`, the
+  session's Save and its save anyway among them, copying from the parts
+  the evaluation holds (`Evaluation::held_version`, a version only where
+  its canonical bytes hash to the pin); the history area (`pncad::workspace::HistoryArea`:
+  `history/nodes/<id>/<node>` beside `history/states/<pin>`, and a
+  cursor per document under `cursors/`, which the store's ignore file
+  names with its lock and temporaries)
+  and the session's history over it (`viewer::history`), written per
+  action, attached at a reopen, copied under a fork's id and into the
+  folder a save moves to; the history of a session with no folder,
+  an untitled native session's and the browser session's, runs on a
+  store in memory (`HistoryArea::in_memory`), and a native session's
+  is copied into the folder at its first save. Python's `Workspace`
+  reads the same store: `head`, a document's `history` (its nodes,
+  their parents, children and states, and the node the head is),
+  `in_memory`, and `from_` naming the stores a write door copies from.
+  Open: the versions read of a session with no
+  folder, which is on no store, and prune (`work/versions/`), and
+  what an id anchors to beyond one directory.*
 - **AQ2, AQ3, AQ7** — discharged into A13, A11, A12.
 - **AQ4 — per-instance arguments.** Not implemented. Intended form:
   `InstantiatePart { …, args }` applying the pinned recipe at `args`.

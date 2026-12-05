@@ -54,12 +54,11 @@ use super::{BooleanError, BooleanOp, Coincide, DeclarationRead, Operand, SideCod
 use crate::body::Body;
 use crate::entity::EntityId;
 use crate::live::{Proven, proven};
-use geom_brep::CarrierRelation;
 
 /// **The carrier identity of a sector on another's plane at an edge**,
 /// which is the glue door's alone: a pair it glued one carrier reads the
-/// relation the door recorded ([`super::GluedPairs::glued_relation`]),
-/// and no ladder measures it again. Any other pair refuses:
+/// door's verdict, used on the two faces
+/// ([`super::GluedPairs::glued_use`]), and no ladder measures it again. Any other pair refuses:
 ///
 /// - C8: a CURVED face's unglued on-carrier pair keeps the typed
 ///   frontier refusal;
@@ -76,7 +75,7 @@ pub(super) fn require_same<T: crate::props::AtRestPolicy>(
     declared: &super::GluedPairs<T>,
     on: super::CornerOn,
     band: Band,
-) -> Result<CarrierRelation, BooleanError> {
+) -> Result<super::CarrierUse, BooleanError> {
     // A glued tangency or junction has no carrier-identity answer (its
     // carriers are distinct); every lane that meets one lumps it, a
     // tangency by its curving ([`super::sectors::tangent_lump`]), a
@@ -95,8 +94,8 @@ pub(super) fn require_same<T: crate::props::AtRestPolicy>(
         }
         Some(crate::contact::GlueClass::Rest | crate::contact::GlueClass::Continuation) | None => {}
     }
-    if let Some(relation) = declared.glued_relation(o1, s1.face, o2, s2.face) {
-        return Ok(relation);
+    if let Some(verdict) = declared.glued_use((o1, body1, s1.face), (o2, body2, s2.face)) {
+        return Ok(verdict);
     }
     for (body, operand, s) in [(body1, o1, s1), (body2, o2, s2)] {
         let kind = body.proven_face(s.face).expect_described().kind();
@@ -327,7 +326,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
         // The pair is one carrier only as the glue door recorded it; C8:
         // a curved face's unglued coincidence keeps the frontier refusal.
         let rel = match by {
-            super::fan::Coincident::Glued(rel) => rel,
+            super::fan::Coincident::Glued(verdict) => verdict.on(sa.face, sb.face),
             super::fan::Coincident::Frontier(operand) => {
                 let (body, face) = match operand {
                     Operand::A => (a_body, sa.face),
@@ -355,7 +354,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                         edge,
                         kept: own.face,
                         face: other.face,
-                        aligned: matches!(rel, geom_brep::CarrierRelation::SameOriented),
+                        aligned: rel.aligned(),
                     });
                 }
             }
@@ -3244,7 +3243,12 @@ mod tests {
         let bend_b = crate::bound_side::FaceBend::at(&bore, false, o);
         let (cb, fb) = face_on(bore);
         // The bore's circle through the point, leaving along `x`.
-        let circle = geom::Curve3::circle(Point3::new(0.0, -1.0, 0.0), -z, 1.0, y);
+        let circle = geom::Curve3::circle(
+            Point3::new(0.0, -1.0, 0.0),
+            -z,
+            geom_core::Size::fixture(1.0),
+            y,
+        );
         let span = std::f64::consts::FRAC_PI_4;
         let extent = geom_brep::edge_extent_inf(&circle, 0.0, span);
         let tangent = circle.deriv(0.0);
@@ -4195,9 +4199,9 @@ mod tests {
     /// its ON one lumping In (BonA⁺ → BinA).
     #[test]
     fn tog_fig18_worked_example() {
-        use geom_brep::CarrierRelation::SameOriented;
+        let aligned = super::super::CarrierUse::fixture(geom_brep::CarrierRelation::SameOriented);
         let lumps = |side: Operand| {
-            move |_: Flank, _| Ok(eq15_3_lump(BooleanOp::Union, side, SameOriented) == In)
+            move |_: Flank, _| Ok(eq15_3_lump(BooleanOp::Union, side, aligned) == In)
         };
         assert_eq!(
             edge_sector_crossing(keyed([In, On]), lumps(Operand::A)).ok(),
@@ -4248,5 +4252,50 @@ mod tests {
         assert_eq!(r.sa, (Out, In));
         assert_eq!(r.sb, (Out, In));
         assert!(r.intersect);
+    }
+
+    /// **The coincidence lump acts on a use only on the pair it names.**
+    /// A glued sector pair's record carrying a use minted on another pair
+    /// of faces is a kernel defect, and the lump panics on it. Red where
+    /// the lump takes the record's use without checking it names the two
+    /// sectors' faces.
+    #[test]
+    #[should_panic(expected = "a one-carrier use checked on")]
+    fn the_coincidence_lump_takes_no_use_minted_on_another_pair() {
+        use crate::bound_side::FaceBend;
+        use geom_brep::CarrierRelation;
+        let up = geom_core::Vec3::new(0.0, 0.0, 1.0);
+        let corner = |n| super::super::sectors::flat_corner(up, 1e-3, n, FaceBend::Plane);
+        let (a_sectors, b_sectors) = (vec![corner(1)], vec![corner(2)]);
+        let elsewhere = corner(3).face;
+        let other = super::super::CarrierUse::fixture_between(
+            CarrierRelation::SameOpposite,
+            [a_sectors[0].face, elsewhere],
+        );
+        let mut records = vec![super::super::sectors::PairRecord::coincident(
+            0,
+            0,
+            super::super::fan::Coincident::Glued(other),
+        )];
+        let mut first = records.clone();
+        let body = Body::<f64>::new();
+        let declared = super::super::GluedPairs::<f64>::of_one_carrier(
+            &super::super::Glue::none(),
+            Default::default(),
+        );
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let _ = recl_sectors(
+            &mut records,
+            &mut first,
+            &a_sectors,
+            &b_sectors,
+            &body,
+            &body,
+            BooleanOp::Union,
+            &declared,
+            band,
+            &mut Vec::new(),
+            &mut super::super::fate::Fates::default(),
+        );
     }
 }

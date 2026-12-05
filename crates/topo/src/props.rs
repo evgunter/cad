@@ -8210,9 +8210,12 @@ pub trait AtRestPolicy:
     /// values, so `None` is the only answer its type has) — the ONE seam the `Some` comes from, read by every
     /// consumer: the pcurve mint ([`crate::mint_pcurves`]: its general
     /// image, its chart-foot rim arms and its `certify_general` call)
-    /// and the tier-3 pcurve pass ([`crate::pcurves::validate_pcurves`],
-    /// through [`geom_brep::PcurveCache::recertify`]), whichever
-    /// validation door reaches it.
+    /// and the row carry ([`geom_brep::PcurveCache::restated`]). The
+    /// tier-3 pcurve pass ([`crate::pcurves::validate_pcurves`]) reads
+    /// it for the rows it derives on a face that is missing some
+    /// (`derive_face`), and no longer for a stored row: that
+    /// re-certification is a certify half naming the door itself
+    /// ([`geom_brep::RowAtRest`]).
     ///
     /// `None` is certification rights (DL1), the same fact as
     /// [`AtRestPolicy::shell_door`]'s: a fitted (rung-3) pcurve's
@@ -8260,7 +8263,7 @@ pub trait AtRestPolicy:
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
         locus: &[&geom_brep::LocusCertificate<Self>],
@@ -8283,7 +8286,7 @@ pub trait AtRestPolicy:
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
     ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError>;
@@ -8684,7 +8687,7 @@ impl AtRestPolicy for f64 {
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
         locus: &[&geom_brep::LocusCertificate<Self>],
@@ -8699,7 +8702,7 @@ impl AtRestPolicy for f64 {
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
     ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
@@ -8894,7 +8897,7 @@ impl AtRestPolicy for geom_core::Probe {
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
         locus: &[&geom_brep::LocusCertificate<Self>],
@@ -8909,7 +8912,7 @@ impl AtRestPolicy for geom_core::Probe {
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
     ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
@@ -9102,7 +9105,7 @@ impl AtRestPolicy for geom_core::interval::Interval {
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
         locus: &[&geom_brep::LocusCertificate<Self>],
@@ -9117,7 +9120,7 @@ impl AtRestPolicy for geom_core::interval::Interval {
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
     ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
@@ -9301,7 +9304,7 @@ where
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
         locus: &[&geom_brep::LocusCertificate<Self>],
@@ -9316,7 +9319,7 @@ where
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
     ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
@@ -9517,7 +9520,7 @@ where
         _start: Point3<Self>,
         _end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        _reach: geom_core::Lever<Self>,
+        _reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         _stated: Option<&geom_brep::StatedImage<Self>>,
         _locus: &[&geom_brep::LocusCertificate<Self>],
@@ -9531,7 +9534,7 @@ where
         _start: Point3<Self>,
         _end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        _reach: geom_core::Lever<Self>,
+        _reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         _stated: Option<&geom_brep::StatedImage<Self>>,
     ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {

@@ -1994,7 +1994,10 @@ fn shell_refusal_tags_are_stable() {
     use crate::tags::node_error_tag;
     use pncad::document::NodeErrorKind;
     use pncad::topo::ShellError;
-    let op = NodeErrorKind::Shell(Box::new(ShellError::Thickness { thickness: -0.5 }));
+    let op = NodeErrorKind::Shell(Box::new(ShellError::Thickness {
+        thickness: 1e-12,
+        refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
+    }));
     assert_eq!(node_error_tag(op.class()), "shell");
     let lane = NodeErrorKind::ShellLaneUnsupported { scalar: "dual" };
     assert_eq!(node_error_tag(lane.class()), "shell_lane_unsupported");
@@ -2097,7 +2100,7 @@ fn node_error_tags_are_the_published_words() {
         ShellLaneUnsupported => "shell_lane_unsupported",
         WitnessBifurcation => "witness_bifurcation",
         PartNoResolver => "part_no_resolver",
-        PartPinMismatch => "part_pin_mismatch",
+        PartNotHeld => "part_not_held",
         PartEpsilonSeam => "part_epsilon_seam",
         PartUnresolved => "part_unresolved",
         PartProductFailed => "part_product_failed",
@@ -2184,7 +2187,8 @@ fn inner_arm_tags_are_stable() {
     );
     assert_eq!(
         pair(&NodeErrorKind::Shell(Box::new(ShellError::Thickness {
-            thickness: -0.5
+            thickness: 1e-12,
+            refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
         }))),
         ("shell", Some("thickness"))
     );
@@ -2198,10 +2202,12 @@ fn inner_arm_tags_are_stable() {
     assert_eq!(
         pair(&NodeErrorKind::Blend {
             verb: BlendKind::Chamfer,
-            error: BlendError::NonpositiveSize { size: -1.0 },
+            error: BlendError::Size {
+                refusal: pncad::geom_core::Size::given(-1.0).expect_err("a negative size refuses"),
+            },
             site: Box::default(),
         }),
-        ("chamfer", Some("nonpositive_size"))
+        ("chamfer", Some("size"))
     );
 
     // No inner refusal: the payload is a pair of numbers.
@@ -3367,10 +3373,10 @@ fn two_python_authored_documents_are_two_parts_in_one_workspace() {
 
     let mut store = pncad::workspace::Workspace::open(&dir).expect("an empty workspace opens");
     let first = store
-        .create(&a, Tol::witness())
+        .create(&a, &[], pncad::workspace::Missing::Refuse, Tol::witness())
         .expect("the first document writes");
     let second = store
-        .create(&b, Tol::witness())
+        .create(&b, &[], pncad::workspace::Missing::Refuse, Tol::witness())
         .expect("the second document writes beside it");
     assert_ne!(first, second, "two parts, two files");
     assert_eq!(
@@ -4469,14 +4475,13 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "face_clearance",
             "face_clearance_uncertified",
             "knife_edge",
-            "nonpositive_size",
             "not_finished",
             "oblique_mixed_corner",
             "op",
             "radius_headroom",
             "repeated_edge",
             "ring_clearance",
-            "size_beyond_range",
+            "size",
             "spine_irregular",
             "spine_unsupported",
             "surgery_invariant",
@@ -5125,7 +5130,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "lever_refusal_tag",
-        values: &["below_zero_band", "out_of_range"],
+        values: &["below_zero_band", "out_of_range", "past_rounding_reach"],
         delegates: &["reach_refusal_tag"],
     },
     TagEntry {
@@ -5765,7 +5770,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "resolve_fault_tag",
-        values: &["part_epsilon_seam", "part_pin_mismatch", "part_unresolved"],
+        values: &["part_epsilon_seam", "part_not_held", "part_unresolved"],
         delegates: &[],
     },
     TagEntry {
@@ -6228,7 +6233,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "meridian_free_curved_face",
             "missing_entity",
             "null_scaffold_edge",
-            "overused_side",
             "pinch_wedge",
             "resolution_overflow",
             "rounding_unresolved",
@@ -6239,7 +6243,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "tolerance_band_unformable",
             "triangulation",
             "trim_loop_orientation",
-            "uncleared_shared_side",
             "unresolved_winding",
             "unsupported_curve",
             "unsupported_curved_domain",
@@ -6356,7 +6359,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "coincident_wedges_overlap",
             "coincident_wedges_overlap_undecided",
             "contact_contradicted",
-            "curve_datum_undecided",
             "curved_sense_inverted",
             "cusp_edges_missing",
             "cycle_off_face_side",
@@ -6364,8 +6366,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "dangling_description",
             "dangling_geometry",
             "dangling_topology",
-            "degenerate_torus",
-            "degenerate_torus_escalated",
             "description_not_adjacent",
             "edge_across_shells",
             "edge_certification",
@@ -6429,6 +6429,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "scaffolding_strut_vertex",
             "seam_region_cover_unresolved",
             "seam_region_overcovered",
+            "session_box_uncovered",
+            "session_box_unshown",
             "sheet_apex_reached",
             "shell_disconnected",
             "shell_role_undecided",
@@ -6442,7 +6444,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "stale_contact_declaration",
             "stale_null_face_loop",
             "stale_null_face_ownership",
-            "surface_datum_undecided",
             "tangent_not_intrinsic",
             "tied_vertex_unread",
             "touch_interference",
@@ -6451,8 +6452,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "unmovable",
             "unreachable_half_edge",
             "unrecorded_contact",
-            "unrepresentable_curve_datum",
-            "unrepresentable_surface_datum",
             "vertex_orbit_overrun",
             "volume_sign_unresolved",
             "volume_uncomputable",
@@ -6482,18 +6481,22 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "workspace_error_tag",
         values: &[
             "duplicate_id",
+            "head_moved",
             "header",
             "io",
             "load",
+            "not_held",
             "pin",
-            "pin_mismatch",
             "randomness_unavailable",
             "save",
             "save_target_not_in_store",
             "save_would_duplicate_id",
             "save_would_replace_document",
+            "store_format",
             "unknown_id",
             "update",
+            "version_hash",
+            "would_drop_head",
         ],
         delegates: &[],
     },

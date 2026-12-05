@@ -84,7 +84,7 @@ fn witnessed(
         carrier.eval(t0),
         carrier.eval(t1),
         move |k| arena.get(k).cloned().ok_or(crate::SurfaceMiss::Stale),
-        fixture_lever(extent),
+        crate::ReachBounds::exact(fixture_lever(extent)),
         band(),
         NurbsLane::certified(),
     );
@@ -599,7 +599,7 @@ fn an_arc_that_dips_past_the_walls_rim_between_two_nodes_is_refused_at_limb_2() 
         };
         let carrier = Curve3::Circle(geom::Circle::new(
             geom::Frame::new(pt(0.0, 1.0, centre_z), Vec3::unit_y(), -Vec3::unit_z()),
-            rho,
+            geom_core::Size::fixture(rho),
         ));
         at_rest(&carrier, (-at, 1.0 - at), &sphere, &wall, 1.0)
     };
@@ -656,7 +656,7 @@ fn a_general_row_whose_image_leaves_the_knot_rectangle_is_not_certified() {
     let row = |d: f64| {
         let carrier = Curve3::Circle(geom::Circle::new(
             geom::Frame::new(pt(0.0, 1.0, rho - d), Vec3::unit_y(), -Vec3::unit_z()),
-            rho,
+            geom_core::Size::fixture(rho),
         ));
         let lane = crate::FittedLane::<f64>::certified();
         let image = lane

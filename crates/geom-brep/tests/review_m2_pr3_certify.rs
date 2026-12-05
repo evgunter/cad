@@ -66,7 +66,12 @@ fn fixed_winding_aliased_arc_interval_refused() {
     });
     let mk = |t1: f64| EdgeCurveSpec {
         description: EdgeDescriptionSpec::Scaffold(desc),
-        carrier: Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x()),
+        carrier: Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        ),
         param_start: 0.0,
         param_end: t1,
     };
@@ -81,7 +86,7 @@ fn fixed_winding_aliased_arc_interval_refused() {
             p0,
             p1,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -96,7 +101,7 @@ fn fixed_winding_aliased_arc_interval_refused() {
         p0,
         p1,
         |_| Err(geom_brep::SurfaceMiss::Stale),
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -122,7 +127,12 @@ fn fixed_winding_aliased_full_period_refused() {
                 angle: TAU,
             },
         )),
-        carrier: Curve3::circle(center, Vec3::unit_z(), 1.0, Vec3::unit_x()),
+        carrier: Curve3::circle(
+            center,
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        ),
         param_start: 0.0,
         // WRONG: nine revolutions; the description makes one.
         param_end: 9.0 * TAU,
@@ -133,7 +143,7 @@ fn fixed_winding_aliased_full_period_refused() {
             p,
             p,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -175,7 +185,12 @@ fn survives_wrong_carriers_are_rejected() {
     // possible for r != 1 through both endpoints + circular samples;
     // plain wrong radius fails at pinning already).
     let wrong_radius = base(
-        Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.5, Vec3::unit_x()),
+        Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.5),
+            Vec3::unit_x(),
+        ),
         0.0,
         FRAC_PI_2,
     );
@@ -185,7 +200,7 @@ fn survives_wrong_carriers_are_rejected() {
             p0,
             p1,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -196,7 +211,12 @@ fn survives_wrong_carriers_are_rejected() {
     // Interior samples leave the described locus -> rejected.
     let c = Point3::new(-0.5, -0.5, 0.0);
     let wrong_center = base(
-        Curve3::circle(c, Vec3::unit_z(), c.distance(p0), (p0 - c) / c.distance(p0)),
+        Curve3::circle(
+            c,
+            Vec3::unit_z(),
+            geom_core::Size::fixture(c.distance(p0)),
+            (p0 - c) / c.distance(p0),
+        ),
         0.0,
         // Angle subtended at the false center.
         2.0 * ((p0.distance(p1) / 2.0) / c.distance(p0)).asin(),
@@ -207,7 +227,7 @@ fn survives_wrong_carriers_are_rejected() {
             p0,
             p1,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -215,7 +235,12 @@ fn survives_wrong_carriers_are_rejected() {
     );
     // A 1-turn (not 8k) extra winding IS caught by the interior samples.
     let one_turn = base(
-        Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x()),
+        Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        ),
         0.0,
         FRAC_PI_2 + TAU,
     );
@@ -225,7 +250,7 @@ fn survives_wrong_carriers_are_rejected() {
             p0,
             p1,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -245,7 +270,7 @@ fn survives_wrong_carriers_are_rejected() {
             l0,
             l1,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -254,7 +279,12 @@ fn survives_wrong_carriers_are_rejected() {
     // Interval affinely misaligned with s ∈ [0,1]: same correct circle,
     // parameters shifted a quarter turn — endpoint pinning fires.
     let shifted = base(
-        Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x()),
+        Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        ),
         FRAC_PI_2,
         PI,
     );
@@ -264,7 +294,7 @@ fn survives_wrong_carriers_are_rejected() {
             p0,
             p1,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -301,7 +331,12 @@ fn survives_plane_cylinder_partial_rim_certifies() {
             pair: SurfacePair::new(keys[0], keys[1]),
             selector: geom_brep::CurveSelector::Witness(Point3::new(0.0, 1.0, 0.0)),
         },
-        carrier: Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x()),
+        carrier: Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        ),
         param_start: 0.0,
         param_end: PI,
     };
@@ -310,7 +345,7 @@ fn survives_plane_cylinder_partial_rim_certifies() {
         p0,
         p1,
         &lookup,
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -350,7 +385,12 @@ fn fixed_intersection_arc_side_and_winding_pinned() {
             pair: SurfacePair::new(keys[0], keys[1]),
             selector: geom_brep::CurveSelector::Witness(Point3::new(0.0, 1.0, 0.0)),
         },
-        carrier: Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x()),
+        carrier: Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        ),
         param_start: 0.0,
         param_end: t1,
     };
@@ -362,7 +402,7 @@ fn fixed_intersection_arc_side_and_winding_pinned() {
             p0,
             p1,
             &lookup,
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -379,7 +419,7 @@ fn fixed_intersection_arc_side_and_winding_pinned() {
             p0,
             p1,
             &lookup,
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -395,7 +435,7 @@ fn fixed_intersection_arc_side_and_winding_pinned() {
         p0,
         p1,
         &lookup,
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -416,7 +456,7 @@ fn fixed_intersection_arc_side_and_winding_pinned() {
         p0,
         p1,
         &lookup,
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -465,7 +505,12 @@ fn fixed_full_period_rim_intersection_certifies() {
             // The mid-parameter point of t: 0 → tau is carrier(pi).
             selector: geom_brep::CurveSelector::Witness(Point3::new(-1.0, 0.0, 0.0)),
         },
-        carrier: Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x()),
+        carrier: Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        ),
         param_start: 0.0,
         param_end: TAU,
     };
@@ -474,7 +519,7 @@ fn fixed_full_period_rim_intersection_certifies() {
         p,
         p,
         &lookup,
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -500,9 +545,15 @@ fn survives_exact_tangency_and_true_corner_classify_definitely() {
         radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     assert_eq!(
-        classify_dihedral(&plane, &cyl, Point3::origin(), fixture_lever(10.0), band())
-            .map(|d| d.class())
-            .unwrap(),
+        classify_dihedral(
+            &plane,
+            &cyl,
+            Point3::origin(),
+            geom_brep::ReachBounds::exact(fixture_lever(10.0)),
+            band()
+        )
+        .map(|d| d.class())
+        .unwrap(),
         DihedralClass::Smooth
     );
     // True corner: perpendicular planes at arm 1.
@@ -510,9 +561,15 @@ fn survives_exact_tangency_and_true_corner_classify_definitely() {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
     };
     assert_eq!(
-        classify_dihedral(&plane, &wall, Point3::origin(), fixture_lever(1.0), band())
-            .map(|d| d.class())
-            .unwrap(),
+        classify_dihedral(
+            &plane,
+            &wall,
+            Point3::origin(),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
+            band()
+        )
+        .map(|d| d.class())
+        .unwrap(),
         DihedralClass::Transverse
     );
 }
@@ -540,25 +597,43 @@ fn fixed_sub_epsilon_cone_arm_escalates() {
     // Healthy arm: definitely transverse (sin theta = cos alpha ~ 0.87).
     let p = at(1.0);
     assert_eq!(
-        classify_dihedral(&cone, &plane_through(p), p, fixture_lever(1.0), band())
-            .map(|d| d.class())
-            .unwrap(),
+        classify_dihedral(
+            &cone,
+            &plane_through(p),
+            p,
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
+            band()
+        )
+        .map(|d| d.class())
+        .unwrap(),
         DihedralClass::Transverse
     );
     // In-band arm: honest escalation, as before.
     let p = at(3.0 * eps());
     assert!(
-        classify_dihedral(&cone, &plane_through(p), p, fixture_lever(1.0), band())
-            .map(|d| d.class())
-            .is_err()
+        classify_dihedral(
+            &cone,
+            &plane_through(p),
+            p,
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
+            band()
+        )
+        .map(|d| d.class())
+        .is_err()
     );
     // Collapsed arm: now an honest escalation naming the arm gate —
     // never a definite classification. It quotes the wedge the arm
     // meters (PR 3513's fifth fix pass), under that reading's own name.
     let p = at(0.5 * eps());
-    let err = classify_dihedral(&cone, &plane_through(p), p, fixture_lever(1.0), band())
-        .map(|d| d.class())
-        .unwrap_err();
+    let err = classify_dihedral(
+        &cone,
+        &plane_through(p),
+        p,
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
+        band(),
+    )
+    .map(|d| d.class())
+    .unwrap_err();
     assert_eq!(
         (err.rung(), err.diag().predicate),
         (geom_brep::WedgeRung::Arm, Some(sub_eps_arm_quotes()))
@@ -601,7 +676,7 @@ fn fixed_sub_epsilon_extent_true_corner_escalates() {
         &floor,
         &wall,
         Point3::origin(),
-        fixture_lever(0.5 * eps()),
+        geom_brep::ReachBounds::exact(fixture_lever(0.5 * eps())),
         band(),
     )
     .map(|d| d.class())
@@ -611,9 +686,15 @@ fn fixed_sub_epsilon_extent_true_corner_escalates() {
         (geom_brep::WedgeRung::Arm, Some(sub_eps_arm_quotes())),
         "sub-eps extent"
     );
-    let err = classify_dihedral(&floor, &wall, Point3::origin(), fixture_lever(0.0), band())
-        .map(|d| d.class())
-        .unwrap_err();
+    let err = classify_dihedral(
+        &floor,
+        &wall,
+        Point3::origin(),
+        geom_brep::ReachBounds::exact(fixture_lever(0.0)),
+        band(),
+    )
+    .map(|d| d.class())
+    .unwrap_err();
     assert_eq!(
         (err.rung(), err.diag().predicate),
         (geom_brep::WedgeRung::Arm, Some("dihedral_arm")),
@@ -674,7 +755,7 @@ fn a_collapsed_spline_meter_refuses_as_the_meter_decision() {
             start,
             end,
             |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified(),
         )
@@ -758,9 +839,15 @@ fn survives_curvature_arm_caps_huge_chord() {
         "the control: the wedge over the chord alone is past the band"
     );
     assert!(
-        classify_dihedral(&tilted, &cyl, Point3::origin(), fixture_lever(1000.0), b)
-            .map(|d| d.class())
-            .is_err(),
+        classify_dihedral(
+            &tilted,
+            &cyl,
+            Point3::origin(),
+            geom_brep::ReachBounds::exact(fixture_lever(1000.0)),
+            b
+        )
+        .map(|d| d.class())
+        .is_err(),
         "tight curvature arm must dominate a huge chord"
     );
 }
@@ -800,7 +887,7 @@ fn fixed_reversed_interval_refused() {
             p1,
             p0,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -841,7 +928,7 @@ fn fixed_zero_length_edge_refused() {
             p,
             p,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -869,7 +956,7 @@ fn survives_full_period_mapped_and_endpoint_pinning() {
         p,
         p,
         |_| Err(geom_brep::SurfaceMiss::Stale),
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -883,7 +970,7 @@ fn survives_full_period_mapped_and_endpoint_pinning() {
             q,
             q,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -1002,7 +1089,7 @@ mod interval_lane {
             &floor,
             &wall,
             p3(0.0, 0.0, 0.0),
-            fixture_lever(Interval::from_f64(1.0)),
+            geom_brep::ReachBounds::exact(fixture_lever(Interval::from_f64(1.0))),
             band(),
         )
         .map(|d| d.class())
@@ -1016,7 +1103,7 @@ mod interval_lane {
             &floor,
             &coplanar,
             p3(0.0, 0.0, 0.0),
-            fixture_lever(Interval::from_f64(1.0)),
+            geom_brep::ReachBounds::exact(fixture_lever(Interval::from_f64(1.0))),
             band(),
         )
         .map(|d| d.class())
@@ -1036,7 +1123,7 @@ mod interval_lane {
             p0,
             p1,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(geom_core::Real::from_f64(1.0)),
+            geom_brep::ReachBounds::exact(fixture_lever(geom_core::Real::from_f64(1.0))),
             band(),
             geom_brep::NurbsLane::certified(),
         )
@@ -1074,7 +1161,7 @@ mod interval_lane {
             carrier: Curve3::circle(
                 center,
                 v3(0.0, 0.0, 1.0),
-                Interval::from_f64(1.0),
+                geom_core::Size::fixture(Interval::from_f64(1.0)),
                 v3(1.0, 0.0, 0.0),
             ),
             param_start: Interval::from_f64(0.0),
@@ -1085,7 +1172,7 @@ mod interval_lane {
             p,
             p,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(geom_core::Real::from_f64(1.0)),
+            geom_brep::ReachBounds::exact(fixture_lever(geom_core::Real::from_f64(1.0))),
             band(),
             geom_brep::NurbsLane::certified(),
         )
@@ -1128,7 +1215,7 @@ mod interval_lane {
             p,
             p,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(geom_core::Real::from_f64(1.0)),
+            geom_brep::ReachBounds::exact(fixture_lever(geom_core::Real::from_f64(1.0))),
             band(),
             geom_brep::NurbsLane::certified(),
         )

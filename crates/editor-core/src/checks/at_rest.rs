@@ -491,7 +491,7 @@ impl Saying {
                     }
                 })
                 .ok()?;
-            let body = crate::eval::reference_body(&evaluation.nodes, slot, *read, at).ok()?;
+            let body = crate::eval::reference_body(doc, &evaluation.nodes, slot, *read, at).ok()?;
             framed.push((body, at.1));
         }
         let computing = crate::eval::Framed::computing_among(framed.iter().map(|(f, _)| *f))?;
@@ -882,10 +882,9 @@ fn saying(row: &crate::coincide::NamedCoincidence) -> Option<Saying> {
     };
     let mut tool_role = None;
     let mut cell = |c: &crate::coincide::NamedCell| match c {
-        crate::coincide::NamedCell::Entity { input, name } => Some(RowCell::Entity(
-            *input,
-            keyed_by(name, *input).unwrap_or(name).clone(),
-        )),
+        crate::coincide::NamedCell::Entity { input, name } => {
+            Some(RowCell::Entity(*input, name.clone()))
+        }
         // A tool read plainly, or a frame read as its xy plane, which a
         // measure reads a frame as.
         crate::coincide::NamedCell::Tool {
@@ -1641,14 +1640,10 @@ pub(crate) fn copy_cell<T: Decide + topo::AtRestPolicy>(
         topo::Cell::Vertex(v) => EntityKey::Vertex(v),
     };
     let copy = *groups.get(&topo::census_cell_solid(body, cell)?)? as usize;
-    let name = names.name_of(&EntityRef { body: 0, key })?.clone();
-    Some((
-        copy,
-        crate::coincide::NamedCell::Entity {
-            input: copies[copy].var,
-            name,
-        },
-    ))
+    let input = copies[copy].var;
+    let name = names.name_of(&EntityRef { body: 0, key })?;
+    let name = keyed_by(name, input).unwrap_or(name).clone();
+    Some((copy, crate::coincide::NamedCell::Entity { input, name }))
 }
 
 /// **The census's rows between two copies, named** (D1 (iii), D10):

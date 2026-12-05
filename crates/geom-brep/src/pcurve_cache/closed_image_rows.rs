@@ -174,7 +174,9 @@ macro_rules! door_at {
                     start,
                     end,
                     |k| table.get(k).cloned().ok_or(crate::SurfaceMiss::Stale),
-                    geom_core::test_support::fixture_lever(<$t as Real>::one()),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(
+                        <$t as Real>::one(),
+                    )),
                     band(),
                     NurbsLane::certified(),
                 )
@@ -471,7 +473,7 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
     };
     let circle = |g: &mut fuzz::Rng, c: Point3<f64>, n: Vec3<f64>, r: f64| {
         let x = perpendicular(g, n);
-        Curve3::circle(c, n * sign(g), r, x)
+        Curve3::circle(c, n * sign(g), geom_core::Size::fixture(r), x)
     };
     match kind {
         Kind::Plane => {
@@ -500,10 +502,9 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
                     let ellipse = Curve3::ellipse(
                         at,
                         axis * sign(g),
-                        g.range(1.0, 5.0),
-                        g.range(0.2, 0.9),
+                        geom_core::Size::fixture(g.range(1.0, 5.0)),
+                        geom_core::Size::fixture(g.range(0.2, 0.9)),
                         x,
-                        band(),
                     )
                     .unwrap();
                     (surface, ellipse, turn(g))
@@ -540,10 +541,9 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
                     let ellipse = Curve3::ellipse(
                         o + axis * h,
                         major.cross(e2).normalize() * sign(g),
-                        r / tau.cos(),
-                        r,
+                        geom_core::Size::fixture(r / tau.cos()),
+                        geom_core::Size::fixture(r),
                         major,
-                        band(),
                     )
                     .unwrap();
                     (surface, ellipse, turn(g))
@@ -766,16 +766,15 @@ impl Mirror {
             Curve3::Circle(k) => Curve3::circle(
                 self.point(k.frame().origin()),
                 -self.vector(k.frame().axis()),
-                k.radius(),
+                k.radius_size(),
                 self.vector(k.frame().u_ref()),
             ),
             Curve3::Ellipse(e) => Curve3::ellipse(
                 self.point(e.frame().origin()),
                 -self.vector(e.frame().axis()),
-                e.semi_u(),
-                e.semi_v(),
+                geom_core::Size::fixture(e.semi_u()),
+                geom_core::Size::fixture(e.semi_v()),
                 self.vector(e.frame().u_ref()),
-                band(),
             )
             .unwrap(),
             Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => {
@@ -969,7 +968,7 @@ fn uv_witness(du: f64) -> (Surface<f64>, Pcurve<f64>, Curve3<f64>, (f64, f64)) {
     let carrier = Curve3::circle(
         Point3::new(0.0, 0.0, 0.5),
         Vec3::unit_z(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
     );
     (unit_cylinder(), image, carrier, (0.0, 1.0))
@@ -1758,7 +1757,7 @@ fn rim(z: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, z),
         Vec3::unit_z(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
     )
 }
@@ -1825,7 +1824,7 @@ fn a_spheres_twin_certifies_and_a_hair_off_it_misses() {
     let parallel = Curve3::circle(
         Point3::new(0.0, 0.0, 2.0 * lat.sin()),
         Vec3::unit_z(),
-        2.0 * lat.cos(),
+        geom_core::Size::fixture(2.0 * lat.cos()),
         Vec3::unit_x(),
     );
     let twin = |du: f64, dv: f64| Pcurve::Harmonic {
@@ -2374,7 +2373,7 @@ fn pole_start_meridians() -> [PinnedMeridian; 2] {
                 -0.810_096_037_263_421_5,
                 -0.111_730_715_292_106_1,
             ),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::new(
                 -0.675_569_173_944_152_4,
                 -0.394_024_079_710_540_93,
@@ -2418,7 +2417,7 @@ fn pole_start_meridians() -> [PinnedMeridian; 2] {
                 0.532_384_715_557_780_6,
                 -0.839_856_767_310_6,
             ),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::new(
                 -0.602_764_158_903_643_5,
                 0.637_385_077_710_492,
@@ -2502,8 +2501,12 @@ fn a_derived_circle_image_is_on_its_circle_where_its_azimuth_shows_most() {
                 frame: geom::Frame::new(centre, axis, u_ref),
                 radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             };
-            let great =
-                Curve3::circle(centre, normal, r, axis * f64::cos(s) + radial * f64::sin(s));
+            let great = Curve3::circle(
+                centre,
+                normal,
+                geom_core::Size::fixture(r),
+                axis * f64::cos(s) + radial * f64::sin(s),
+            );
             let torus = Surface::Torus {
                 frame: geom::Frame::new(centre, axis, u_ref),
                 ring: geom::RingTorus::fixture(r, s * r, geom_core::Tol::witness()),
@@ -2512,7 +2515,7 @@ fn a_derived_circle_image_is_on_its_circle_where_its_azimuth_shows_most() {
             let villarceau = Curve3::circle(
                 centre + radial * (s * r),
                 radial.cross(lean),
-                r,
+                geom_core::Size::fixture(r),
                 radial * f64::cos(u0) + lean * f64::sin(u0),
             );
             for (what, surface, carrier, span) in [

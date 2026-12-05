@@ -66,8 +66,8 @@ fn ellipse_pair(phi: f64) -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
     };
     let ellipse = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::origin(), normal, Vec3::unit_x()),
-        1.0,
-        1.0 / c,
+        geom_core::Size::fixture(1.0),
+        geom_core::Size::fixture(1.0 / c),
     ));
     (cylinder, plane, ellipse)
 }
@@ -96,7 +96,7 @@ fn certify(
         carrier.eval(t0),
         carrier.eval(t1),
         &lookup,
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band,
         NurbsLane::certified(),
     )
@@ -176,7 +176,7 @@ fn every_closed_form_kind_owes_limb_2_through_the_lane() {
         Curve3::circle(
             Point3::new(0.0, 0.0, z),
             Vec3::unit_z(),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::unit_x(),
         )
     };
@@ -228,10 +228,25 @@ fn every_closed_form_kind_owes_limb_2_through_the_lane() {
         };
         let (start, end) = (carrier.eval(t0), carrier.eval(t1));
         let lane = NurbsLane::certified();
-        let edge = EdgeCurve::certify(spec, start, end, &lookup, fixture_lever(1.0), band(), lane)
-            .unwrap_or_else(|e| panic!("{name}: the exact carrier certifies: {e:?}"));
+        let edge = EdgeCurve::certify(
+            spec,
+            start,
+            end,
+            &lookup,
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
+            band(),
+            lane,
+        )
+        .unwrap_or_else(|e| panic!("{name}: the exact carrier certifies: {e:?}"));
         let at_rest = edge
-            .recertify(start, end, &lookup, fixture_lever(1.0), band(), lane)
+            .recertify(
+                start,
+                end,
+                &lookup,
+                geom_brep::ReachBounds::exact(fixture_lever(1.0)),
+                band(),
+                lane,
+            )
             .unwrap_or_else(|e| panic!("{name}: rest re-derives the certificate: {e:?}"));
         assert_eq!(
             format!("{at_rest:?}"),
@@ -291,7 +306,11 @@ fn an_ellipse_off_its_cylinder_between_samples_refuses_on_limb_2() {
     };
     let frame = conic_k.frame();
     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
-    let moved = Curve3::Ellipse(geom::Ellipse::new(frame, semi_u + 1e-4, semi_v));
+    let moved = Curve3::Ellipse(geom::Ellipse::new(
+        frame,
+        geom_core::Size::fixture(semi_u + 1e-4),
+        geom_core::Size::fixture(semi_v),
+    ));
     let sampled = sampled_max(&cylinder, &plane, &moved, SPAN);
     let peak = implicit_residual(&cylinder, moved.eval(0.0)).abs();
     let got = certify(&cylinder, &plane, &moved, SPAN, teeth_band(sampled, peak));
@@ -334,7 +353,7 @@ fn a_part_moved_a_kilometre_reads_as_at_the_origin() {
         let rim = Curve3::circle(
             moved(Point3::new(0.0, 0.0, 0.25), d),
             Vec3::unit_z(),
-            0.5,
+            geom_core::Size::fixture(0.5),
             Vec3::unit_x(),
         );
         let side = Surface::Plane {
@@ -358,8 +377,8 @@ fn a_part_moved_a_kilometre_reads_as_at_the_origin() {
                 Vec3::new(0.0, -s, c),
                 Vec3::unit_x(),
             ),
-            0.5,
-            0.5 / c,
+            geom_core::Size::fixture(0.5),
+            geom_core::Size::fixture(0.5 / c),
         ));
         let rows = [
             ("rim", &cylinder, &cap, &rim, (0.0, 1.5 * PI)),
@@ -495,7 +514,7 @@ fn a_thin_torus_circle_refuses_as_the_kernel_limit_of_its_composite() {
     let coaxial = Curve3::circle(
         Point3::new(0.0, 0.0, 0.1),
         Vec3::unit_z(),
-        big + 0.03_f64.sqrt(),
+        geom_core::Size::fixture(big + 0.03_f64.sqrt()),
         Vec3::unit_x(),
     );
     let read = certify(&torus, &level, &coaxial, (0.25, 1.75), fine_band());
@@ -508,7 +527,12 @@ fn a_thin_torus_circle_refuses_as_the_kernel_limit_of_its_composite() {
     let bitangent = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), m, u),
     };
-    let outer = Curve3::circle(Point3::new(0.0, small, 0.0), m, big, u);
+    let outer = Curve3::circle(
+        Point3::new(0.0, small, 0.0),
+        m,
+        geom_core::Size::fixture(big),
+        u,
+    );
     let got = certify(&torus, &bitangent, &outer, (0.25, 1.75), fine_band());
     let Some((operand, bound, width, extent)) = kernel_limit(&got) else {
         panic!("the kernel's limit: {got:?}");
@@ -545,7 +569,7 @@ fn lemon_and_its_meridian_plane() -> (Surface<f64>, Surface<f64>) {
 fn meridian(c: f64) -> Curve3<f64> {
     Curve3::Circle(geom::Circle::new(
         geom::Frame::new(Point3::new(c, 0.0, 0.0), -Vec3::unit_y(), Vec3::unit_x()),
-        1.0,
+        geom_core::Size::fixture(1.0),
     ))
 }
 
@@ -672,7 +696,7 @@ fn a_wide_apples_pcurves_name_v_as_its_chart_does() {
         let parallel = Curve3::circle(
             Point3::new(0.0, 0.0, minor * v.sin()),
             Vec3::unit_z(),
-            major + minor * v.cos(),
+            geom_core::Size::fixture(major + minor * v.cos()),
             Vec3::unit_x(),
         );
         let pcurve = geom_brep::chart_pcurve(&parallel, &sheet, band)

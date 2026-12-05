@@ -309,7 +309,7 @@ mod tests {
                 s,
                 t,
                 |_| Err(crate::SurfaceMiss::Stale),
-                geom_core::test_support::fixture_lever(1.0),
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 geom_core::Band::linear(tol).expect("the witness band"),
                 geom_brep::NurbsLane::certified(),
             )
@@ -623,7 +623,7 @@ mod tests {
             carrier: geom::Curve3::circle(
                 Point3::new(0.0, 0.0, 1.0),
                 Vec3::unit_z(),
-                alpha.tan(),
+                geom_core::Size::fixture(alpha.tan()),
                 Vec3::unit_x(),
             ),
             param_start: 0.0,

@@ -39,8 +39,8 @@ fn the_gate_meters_either_order() {
     let certify = |major: f64, minor: f64, u_ref: Vec3<f64>, up: f64| {
         let e = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.0, up), u_ref),
-            major,
-            minor,
+            geom_core::Size::fixture(major),
+            geom_core::Size::fixture(minor),
         ));
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
@@ -61,7 +61,7 @@ fn the_gate_meters_either_order() {
                     .cloned()
                     .ok_or(geom_brep::SurfaceMiss::Stale)
             },
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band,
             geom_brep::NurbsLane::certified(),
         )

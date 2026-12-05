@@ -38,8 +38,8 @@ fn framed_ellipse(
     let (u, v) = (world_dir(surface, u), world_dir(surface, v));
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(world(surface, c), u.cross(v).normalize(), u.normalize()),
-        a,
-        b,
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
     ))
 }
 
@@ -307,7 +307,14 @@ fn a_conic_in_a_plane_along_a_cylinders_axis_certifies() {
             "a circle",
             tangent_needle(&wall, (b, b, 0.0), 0.0)
                 .conic()
-                .map(|c| Curve3::circle(c.frame().origin(), c.frame().axis(), b, c.frame().u_ref()))
+                .map(|c| {
+                    Curve3::circle(
+                        c.frame().origin(),
+                        c.frame().axis(),
+                        geom_core::Size::fixture(b),
+                        c.frame().u_ref(),
+                    )
+                })
                 .unwrap_or_else(|| unreachable!("a needle is a conic")),
         ),
     ];
@@ -397,7 +404,11 @@ fn drawn_ellipse(s: &mut fuzz::Rng, centre: Point3<f64>, n: Vec3<f64>, big: f64)
         (small, big)
     };
     let u = n.cross(unit(s)).normalize();
-    Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(centre, n, u), a, b))
+    Curve3::Ellipse(geom::Ellipse::new(
+        geom::Frame::new(centre, n, u),
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
+    ))
 }
 
 /// A row of the sphere, wall and torus coefficient check: its name, the
@@ -426,8 +437,8 @@ fn an_ellipses_coefficients_stay_within_their_charge_on_every_chart() {
     let eccentric = |centre: Point3<f64>, n: Vec3<f64>, big: f64| {
         Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(centre, n, n.cross(Vec3::unit_x()).normalize()),
-            big * 1e-6,
-            big,
+            geom_core::Size::fixture(big * 1e-6),
+            geom_core::Size::fixture(big),
         ))
     };
     let tilted = Vec3::new(0.1, 0.9, 0.3).normalize();
@@ -559,8 +570,8 @@ fn draw(s: &mut fuzz::Rng) -> Draw {
                 let moved = conic.frame().origin() + unit(s) * off(s);
                 Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(moved, conic.frame().axis(), conic.frame().u_ref()),
-                    a,
-                    bb,
+                    geom_core::Size::fixture(a),
+                    geom_core::Size::fixture(bb),
                 ))
             } else {
                 let minor = s.log_uniform(1.01 * b.escalate(), 1e-3 * scale);
@@ -602,8 +613,8 @@ fn draw(s: &mut fuzz::Rng) -> Draw {
                         conic.frame().axis(),
                         conic.frame().u_ref(),
                     ),
-                    a,
-                    bb,
+                    geom_core::Size::fixture(a),
+                    geom_core::Size::fixture(bb),
                 ))
             };
             (surface, carrier)
@@ -649,8 +660,8 @@ fn draw(s: &mut fuzz::Rng) -> Draw {
             let (n, u) = (e.frame().axis(), e.frame().u_ref());
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(e.frame().origin(), n, n.cross(u)),
-                e.semi_v(),
-                e.semi_u(),
+                geom_core::Size::fixture(e.semi_v()),
+                geom_core::Size::fixture(e.semi_u()),
             ))
         }
         other => other,
@@ -665,8 +676,8 @@ fn draw(s: &mut fuzz::Rng) -> Draw {
             e.frame().axis(),
             e.frame().u_ref(),
         ),
-        e.semi_u(),
-        e.semi_v(),
+        geom_core::Size::fixture(e.semi_u()),
+        geom_core::Size::fixture(e.semi_v()),
     ));
     let t0 = s.range(-4.0, 4.0);
     let t1 = t0
@@ -1044,7 +1055,7 @@ macro_rules! certify_on_the_unit_sphere {
             carrier.eval(t0),
             carrier.eval(t1),
             |k| surfaces.get(k).cloned().ok_or(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(<$t>::one()),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(<$t>::one())),
             band(),
             crate::NurbsLane::certified(),
         )
@@ -1074,7 +1085,13 @@ fn an_interval_semi_axis_straddling_zero_ends_in_its_lever() {
     use crate::recourse::{ReadAt, Reading};
     let frame = parallel_frame::<Interval>();
     let f = Interval::from_f64;
-    let ellipse = |a: Interval| Curve3::Ellipse(geom::Ellipse::new(frame, a, f(0.8)));
+    let ellipse = |a: Interval| {
+        Curve3::Ellipse(geom::Ellipse::new(
+            frame,
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(f(0.8)),
+        ))
+    };
     let got = certify_on_the_unit_sphere!(Interval, &ellipse(Interval::from_bounds(-1e-20, 0.8)));
     let Err(err) = &got else {
         panic!("a straddling semi-axis is not certified: {got:?}")

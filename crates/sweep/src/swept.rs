@@ -841,7 +841,7 @@ fn register_placed_carrier_ends<T: Real>(
             "a placed arc's carrier end from its placed sketch carrier end",
         ),
     ] {
-        let built = Curve3::circle_at(&circle.frame(), circle.radius(), param);
+        let built = Curve3::circle_at(&circle.frame(), circle.radius_size(), param);
         let held = place.point(sketch);
         for (b, h) in [(built.x, held.x), (built.y, held.y), (built.z, held.z)] {
             b.register_equal(h, tol).handle(fact);
@@ -921,6 +921,7 @@ pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
         }
         SegmentKind::Arc { arc, turn, .. } => {
             let c_world = centre(arc.centre);
+            let radius = validated_arc_radius(arc.radius);
             let carrier = match radial {
                 None => {
                     let turned = place.frame_onto(sketch_direction(seg));
@@ -931,7 +932,7 @@ pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
                     };
                     Curve3::Circle(geom::Circle::new(
                         geom::Frame::of_motion(&signed.with_origin(c_world)),
-                        arc.radius,
+                        radius,
                     ))
                 }
                 Some(radial) => {
@@ -945,7 +946,7 @@ pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
                         geom::Frame::of_motion(
                             &fixed.reversed_as_difference().with_origin(c_world),
                         ),
-                        arc.radius,
+                        radius,
                     ))
                 }
             };
@@ -1648,6 +1649,23 @@ pub(crate) fn describe_face_rim_at_rest<T: Decide + topo::AtRestPolicy>(
     Ok(())
 }
 
+/// **A validated arc's radius as the size it is**: the profile's
+/// `arc_radius` gate decided it positive on the run's band, and a
+/// validated profile's coordinates square within the format, so it is a
+/// finite positive length.
+///
+/// # Panics
+///
+/// Where it is no size: the validated profile's premise failed, a kernel
+/// defect (`work/germ/a-validated-arcs-radius-is-held-raw-past-its-gate.md`).
+pub(crate) fn validated_arc_radius<T: Real>(radius: T) -> geom_core::Size<T> {
+    match geom_core::Size::new(radius) {
+        Ok(size) => size,
+        #[allow(clippy::panic)]
+        Err(refusal) => panic!("{ARC_RADIUS_PAST_THE_BAND}: {refusal}"),
+    }
+}
+
 /// **The premise a swept arc's wall stands on**, as a sweep names it
 /// where the wall's radius witness refuses: the profile's `arc_radius`
 /// gate decided the arc's radius positive on the run's band, so the
@@ -1923,9 +1941,14 @@ mod tests {
             let center = circle.frame().origin();
             let radius = circle.radius();
             let sign = |m: S| m.sign_within(band).map(|d| d.sign).ok();
-            let start = Curve3::circle_at(&circle.frame(), radius, lit(0.0));
+            let start =
+                Curve3::circle_at(&circle.frame(), geom_core::Size::fixture(radius), lit(0.0));
             let rim = q_from - center;
-            let end = Curve3::circle_at(&circle.frame(), radius, spec.param_end);
+            let end = Curve3::circle_at(
+                &circle.frame(),
+                geom_core::Size::fixture(radius),
+                spec.param_end,
+            );
             [
                 sign(start.distance(q_from)),
                 sign(rim.dot(rim) - radius.powi(2)),
@@ -2317,7 +2340,15 @@ pub(crate) mod must_carry_fixtures {
         extent: f64,
     ) -> MustCarryEscalation {
         let reach = geom_core::test_support::fixture_lever(extent);
-        match must_carry_over_edge(s1, s2, line, 0.0, extent, reach, band()) {
+        match must_carry_over_edge(
+            s1,
+            s2,
+            line,
+            0.0,
+            extent,
+            geom_brep::ReachBounds::exact(reach),
+            band(),
+        ) {
             MustCarryVerdict::InBand(escalation) => escalation,
             other => panic!("the fixture must read in band, not {other:?}"),
         }

@@ -776,8 +776,8 @@ impl<T: Real> IsoChart<T> {
 ///   name and the parse's own margin.
 /// * **torus — immune.** Rims are major circles at constant `v`;
 ///   meridians are minor circles in an axial plane, and on a ring torus
-///   (`major > minor`, the kind's convention, which tier 3's
-///   `DegenerateTorus` holds at rest) such a circle never meets the
+///   (`major > minor`, the kind's convention, which its ring holds,
+///   [`geom::RingTorus`]) such a circle never meets the
 ///   axis, so its `u` is constant over the whole circle and no span
 ///   can leave the branch. A spindle sheet, whose meridian circle does
 ///   cross the axis, is its own kind and refuses
@@ -6272,7 +6272,7 @@ fn torus_lift_as<T: Decide>(at: T, angle: T, minor: T, band: Band) -> Result<(i3
                 cause,
                 check: PropsCheck::Inventory,
             },
-            BranchMiss::OnMark => PropsError::NotIsoRectangle { what: name },
+            BranchMiss::OnMark(_) => PropsError::NotIsoRectangle { what: name },
         })
 }
 
@@ -7372,7 +7372,7 @@ mod sphere_region_cover_rows {
             Curve3::circle(
                 Point3::new(0.0, 0.0, z),
                 Vec3::new(0.0, 0.0, 1.0),
-                (r * r - z * z).sqrt(),
+                geom_core::Size::fixture((r * r - z * z).sqrt()),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             0.0,
@@ -7629,7 +7629,7 @@ mod pole_climb_rows {
             radius,
             arm: crate::circle_curvature_arm(&geom::Circle::new(
                 geom::Frame::new(centre, axis, (start - centre) / radius),
-                radius,
+                geom_core::Size::fixture(radius),
             )),
             start,
             extent: Extent::between(0.0, extent),

@@ -60,8 +60,8 @@ fn steep(ratio: f64) -> Steep {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            a,
-            1.0,
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(1.0),
         )),
         a,
     }
@@ -89,7 +89,7 @@ impl Steep {
                     .cloned()
                     .ok_or(geom_brep::SurfaceMiss::Stale)
             },
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band,
             geom_brep::NurbsLane::certified(),
         )
@@ -303,7 +303,7 @@ fn r1_spiric_whole_ovals_certify_whole() {
                         .cloned()
                         .ok_or(geom_brep::SurfaceMiss::Stale)
                 },
-                geom_core::test_support::fixture_lever(1.0),
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band,
                 geom_brep::NurbsLane::certified(),
             );

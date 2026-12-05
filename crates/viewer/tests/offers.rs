@@ -533,3 +533,43 @@ fn an_unused_node_offers_the_product_door_only_where_it_draws_a_body() {
         "the extrude draws its body and offers the door"
     );
 }
+
+/// **A face a coincidence finding names is a link that resolves**: the
+/// touching blocks' at-rest coincidence, its cells drawn as the Checks
+/// window draws them ([`viewer::frame::check_rows`]); each face cell
+/// clicked selects a face on a placed copy whose name the landed run
+/// resolves. The finding names each cell as the product's `⊔` keys it
+/// (`From { read: <the copy's read>, of }`); the copy's own table holds
+/// `of`. Red if the link selects the product's spelling on the copy:
+/// Properties then reads it as no longer resolving although nothing was
+/// edited.
+#[test]
+fn a_face_a_coincidence_finding_names_selects_a_resolving_face() {
+    let mut session = blocks(Tol::witness(), SIDE);
+    let (landed, _) = session.landed_pair().expect("landed");
+    let faces: Vec<viewer::session::Selection> = viewer::frame::check_rows(
+        session.checks().expect("the registry ran"),
+        landed,
+        session.current(),
+    )
+    .into_iter()
+    .flat_map(|row| row.cells)
+    .map(|(_, select)| select)
+    .filter(|select| matches!(select, viewer::session::Selection::Face(_)))
+    .collect();
+    assert!(!faces.is_empty(), "the coincidence names faces");
+    for face in faces {
+        let outcome = session.perform(SessionOp::Select(face.clone()));
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+        let viewer::session::Standing::Face { resolution, .. } = session.standing() else {
+            panic!("a face is selected: {:?}", session.standing())
+        };
+        assert!(
+            matches!(
+                resolution.as_deref(),
+                Some(pncad::select::Resolution::Resolved(_))
+            ),
+            "{face:?} resolves: {resolution:?}"
+        );
+    }
+}

@@ -159,8 +159,12 @@ fn extent_along<T: Real>(
 /// lift, so its rounding is the interval's and not `T`'s.
 fn lifted<T: Bounds>(carrier: &Curve3<T>) -> Option<Curve3<Interval>> {
     Some(match carrier {
-        Curve3::Circle(c) => Curve3::Circle(c.map_scalar(|at| at.map_scalar(lift), lift)),
-        Curve3::Ellipse(e) => Curve3::Ellipse(e.map_scalar(|at| at.map_scalar(lift), lift)),
+        Curve3::Circle(c) => {
+            Curve3::Circle(c.map_scalar(|at| at.map_scalar(lift), &geom_core::lift::Bracket))
+        }
+        Curve3::Ellipse(e) => {
+            Curve3::Ellipse(e.map_scalar(|at| at.map_scalar(lift), &geom_core::lift::Bracket))
+        }
         _ => return None,
     })
 }

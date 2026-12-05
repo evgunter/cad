@@ -839,7 +839,8 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
     Sphere {
         /// The sphere's centre.
         center: Point3<T>,
-        /// Its radius (positive by convention).
+        /// Its radius: the sphere's witness's ([`geom::Radius`]), decided
+        /// positive where the surface was minted.
         radius: T,
         /// The group's representative — the first face of the
         /// selection, in the selection's order, carrying this surface.
@@ -880,7 +881,8 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
     SpherePatch {
         /// The sphere's centre.
         center: Point3<T>,
-        /// Its radius (positive by convention).
+        /// Its radius: the sphere's witness's ([`geom::Radius`]), decided
+        /// positive where the surface was minted.
         radius: T,
         /// The face's region on the sphere.
         region: SphereFaceRegion<T>,
@@ -1494,7 +1496,7 @@ pub(crate) fn trim_window_short<T: Decide>(
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
-pub(crate) fn sphere_chart_trim<T: Decide>(
+pub(crate) fn sphere_chart_trim<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     (sphere, center, radius, axis): (&geom::Surface<T>, Point3<T>, T, UnitVec3<T>),
@@ -3863,6 +3865,10 @@ fn spline_crossings<T: geom_brep::ScalarLanes>(
     for m in crossings.meetings {
         match (m.on_span, m.place, m.chart) {
             (OnSpan::Inside, Place::Proposed(found), Some(on)) if on.incidence != Sign::Zero => {
+                // The line's cell on the chart: the candidate with half
+                // its bracket for its width. The door states no reach, so
+                // the bracket is all that bounds the root here
+                // (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`).
                 let (lo, hi) = found.bracket();
                 roots.push((
                     (found.candidate(), (hi - lo) / Value::<T>::from_f64(2.0)),

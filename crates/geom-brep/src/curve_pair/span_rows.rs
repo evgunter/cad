@@ -28,7 +28,7 @@ fn circle() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 1.0),
         Vec3::unit_z(),
-        2.0,
+        geom_core::Size::fixture(2.0),
         Vec3::unit_x(),
     )
 }
@@ -36,8 +36,8 @@ fn circle() -> Curve3<f64> {
 fn ellipse() -> Curve3<f64> {
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        3.0,
-        0.5,
+        geom_core::Size::fixture(3.0),
+        geom_core::Size::fixture(0.5),
     ))
 }
 
@@ -377,8 +377,8 @@ fn a_foot_far_inside_the_span_reads_past_by_the_walk() {
 fn steep_ellipse() -> Curve3<f64> {
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        10.0,
-        1.0,
+        geom_core::Size::fixture(10.0),
+        geom_core::Size::fixture(1.0),
     ))
 }
 
@@ -466,8 +466,8 @@ fn a_point_the_carrier_cannot_read_reads_off_where_the_walk_over_the_span_clears
     let z = band().zero();
     let c = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        1.0,
-        7e-6,
+        geom_core::Size::fixture(1.0),
+        geom_core::Size::fixture(7e-6),
     ));
     let q = Point3::new(1.0 + 15.0 * z, 0.0, 0.0);
     assert!(
@@ -538,7 +538,7 @@ fn a_point_on_a_circles_axis_is_off_with_no_place_read() {
     let c = Curve3::circle(
         Point3::new(p(0.0), p(0.0), p(1.0)),
         Vec3::new(p(0.0), p(0.0), p(1.0)),
-        p(2.0),
+        geom_core::Size::fixture(p(2.0)),
         Vec3::new(p(1.0), p(0.0), p(0.0)),
     );
     let centre = Point3::new(p(0.0), p(0.0), p(1.0));
@@ -955,7 +955,7 @@ fn a_box_astride_a_near_full_arcs_gap_is_not_read_past() {
     let circle: Curve3<Interval> = Curve3::circle(
         Point3::new(iv(0.0), iv(0.0), iv(0.0)),
         Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
-        iv(1.0),
+        geom_core::Size::fixture(iv(1.0)),
         Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
     );
     let span = Span::new(&circle, (iv(0.0), iv(TAU - 1e-3)));
@@ -1001,8 +1001,8 @@ fn a_gap_from_a_spans_end_is_metered_over_the_gap() {
     use geom_core::{Bounds, Interval, Real};
     let thin = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        3.0,
-        0.05,
+        geom_core::Size::fixture(3.0),
+        geom_core::Size::fixture(0.05),
     ));
     let thin_iv: Curve3<Interval> = thin.map_scalar(geom_core::lift::Embed);
     let speed = |t: f64| thin.ders1(t).1.norm();
@@ -1081,7 +1081,12 @@ fn a_gap_from_a_spans_end_is_metered_over_the_gap() {
 /// `e` the band's escalation; and an endless span is never clear.
 #[test]
 fn a_ball_is_clear_of_a_span_only_by_its_walk() {
-    let circle = Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+    let circle = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
     let span = Span::new(&circle, (0.0, PI / 2.0));
     let (radius, e) = (1e-3, band().escalate());
     let ray = Vec3::new(1.0, 1.0, 0.0).normalize();
@@ -1143,7 +1148,7 @@ fn bare(got: Result<Place, geom_core::Indeterminate>) -> String {
 fn a_root_is_an_ends_by_its_chord_or_its_run_and_a_gap_chord_otherwise_refuses() {
     use crate::curve_face::carrier_distance::run_on_plane;
     let band = witness();
-    let (z, k) = (band.zero(), band.escalate() / band.zero());
+    let (z, k) = (band.zero(), band.k());
     let c = Curve3::line(
         Point3::origin(),
         geom_core::UnitVec3::squared(Vec3::unit_x()),
@@ -1259,7 +1264,7 @@ fn a_root_is_an_ends_by_its_chord_or_its_run_and_a_gap_chord_otherwise_refuses()
 #[test]
 fn a_foot_held_at_an_end_reads_the_end_rules_chords() {
     let band = witness();
-    let (z, k) = (band.zero(), band.escalate() / band.zero());
+    let (z, k) = (band.zero(), band.k());
     let c = ellipse();
     let span = Span::new(&c, (0.0, 1.0));
     let speed = c.deriv(1.0).norm();

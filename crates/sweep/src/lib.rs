@@ -209,10 +209,13 @@ mod restatement_census {
     const DOORS: [&str; 2] = ["set_edge_curve", "set_face_surfaces_describing"];
 
     /// Each call of a door in [`DOORS`], by file and door: a loft strut's
-    /// boundary iso of its wall (`loft.rs`), and a blend's contact edge
-    /// on the carrier its surgery builds (`blend/surgery.rs`).
-    const COMPUTED: [(&str, &str, usize); 2] = [
+    /// boundary iso of its wall (`loft.rs`), a blend's contact edge on
+    /// the carrier its surgery builds (`blend/surgery.rs`), and that
+    /// file's junction-verdict row moving a face onto a record of its own
+    /// that it copies from the face (`blend/surgery.rs`).
+    const COMPUTED: [(&str, &str, usize); 3] = [
         ("blend/surgery.rs", "set_edge_curve", 1),
+        ("blend/surgery.rs", "set_face_surfaces_describing", 1),
         ("loft.rs", "set_edge_curve", 1),
     ];
 

@@ -64,6 +64,8 @@ probe = ["geom-core/probe", "geom-brep/probe"]
 door-tier3-meter = []
 
 [dependencies]
+# D9: the kernel's transcendentals are the pure-Rust libm (clippy.toml's system-libm entries).
+libm = { workspace = true }
 # Optional: `test-support` above (the `Undecided` roster).
 strum = { version = "0.28", features = ["derive"], optional = true }
 # The boolean sweep's candidate generation (M5 PR 8): the tree prunes,

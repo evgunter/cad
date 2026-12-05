@@ -102,6 +102,39 @@ ringed ops (both unions, ball ∖ tube) refuse `FoldedTriangle` at
 at every δ. Pinned by
 `reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause`.
 
+## At a face target of δ
+
+Measured by stage 1 of
+`a-refused-certificate-adds-a-point-and-no-face-sizes-below-delta`
+(2026-11-23), behind switches that do not ship, with the sphere arm
+sized at δ where it sizes at δ/2 today. Five meshings that mesh today
+refuse `FoldedTriangle`, all of them this shape, the same at ε `10⁻⁹`,
+`10⁻⁶` and `10⁻¹²`:
+
+- `sweep`'s `tilted_sphere_pair::a_circle_near_the_pole_meshes_at_a_coarse_delta`,
+  its second body at `δ = 4·10⁻²`, all four sphere faces. Five fold
+  rounds drop lattice nodes and the pass after them still folds. Today
+  each meshes in one pass and one shared-side round, 6,143 triangles.
+- `mesh`'s `reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause`,
+  the near-pole tube on the ball, its ringed sphere face at
+  `δ = 5·10⁻³`: a fold with no lattice corner, on the first pass. Today
+  that face folds at `δ = 2·10⁻²` and meshes at `5·10⁻³`.
+
+**The fold is not monotone in the target.** The tilted pair's faces at
+`δ = 4·10⁻²`, by the share of δ the arm sizes at: 1.0 folds, 0.9 and 0.8
+mesh, 0.7 folds, 0.6 and 0.5 mesh.
+
+**More fold rounds do not clear it.** With 20 and with 60 rounds where
+`trimmed::MAX_GRID_RETRIES` allows 6, the same four faces still fold.
+
+**A refused certificate's correction does not reach it.** No triangle
+of these faces reads over δ: their worst certificates are 0.934 δ and
+0.956 δ.
+
+## 2026-11-23 — the fold gets a point (branch `tesslane/join-split`)
+
+The winding census now splits every folded triangle by a point inside it, on its own budget (`trimmed::MAX_FOLD_ROUNDS`), where it dropped lattice corners and refused a fold with none. The near-pole tube on the ball (`mesh`'s `reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause`) meshes at δ 2e-2 as at 5e-3 and 1e-3, every op, at all three ε; `sweep`'s `tilted_sphere_pair::a_circle_near_the_pole_meshes_at_a_coarse_delta` meshes at 4e-2 with the shared-side insert it leaned on retired, at the trimmed lane's headroom and at δ itself (one fold round, 188 points on each of the four sphere faces). The `ChordBudget` refusals above are a chord count and are untouched.
+
 ## Evidence (2026-11-23, ORBIT `orbit/one-sphere-escape-cut`)
 
 That branch retires the boolean's re-chart of a closed ball: every sphere escape is now cut in on the ball's own chart, so a section circle that lies beside the ball's own pole stays there. Before, the re-chart turned the pole onto the centre line, away from the circle. `crates/sweep/tests/spheres_crossing_off_every_edge.rs` `a_circle_beside_a_pole_builds` (now `a_circle_beside_a_pole_builds_though_the_mesher_refuses_it`) moves onto this row. Every op of the unit ball against a radius-0.01 ball whose circle passes 1e-5 rad from the unit ball's pole builds at its closed form, tier-3 valid. Both unions and the unit ball's difference then refuse `FoldedTriangle` at δ 5e-3, and the other three draw. At 1e-7 rad all six ops build and then refuse `SphereTrimShape { ChordBudget }`. Those poses drew before. The re-chart had been keeping such poses off this arm, and now nothing does, which may bear on this row's band.
@@ -109,3 +142,12 @@ That branch retires the boolean's re-chart of a closed ball: every sphere escape
 ## Re-banded P1 (2026-11-23, ORBIT, from PR 7602's dual review)
 
 PR 7602 turned this row from latent into a regression of drawn geometry. On main, the boolean's rotation re-chart kept a section circle off a closed ball's chart pole, so these poses drew. PR 7602 retires that re-chart and cuts every escape in on the ball's own chart. A circle 1e-5 or 1e-7 rad from the ball's internal chart pole now builds at its closed form but no longer draws: `FoldedTriangle` on the pole's side at 1e-5, and `SphereTrimShape { ChordBudget }` for every face at 1e-7 (`crates/sweep/tests/spheres_crossing_off_every_edge.rs`, `a_circle_beside_a_pole_builds_though_the_mesher_refuses_it`). The pole is a chart choice the user cannot see, so a part that drew stops drawing for no reason the user can act on. That is P1 (`work/README.md`, Priority). Re-banded by the orchestrator's ruling on the review. (ORBIT, `orbit-escape`)
+
+- 2026-12-05 — (TESSLANE, `tesslane/certificate-decides` integrated with `tesslane/join-split` at 0ac014e78ff) **The cells that fold at a face target of δ mesh with the fold split by a point inside it.** On the integrated tree, dev, ε `10⁻⁹`: `mesh`'s `reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause` (the near-pole tube on the ball, A ∪ B, δ 5·10⁻³), `sweep`'s `tilted_sphere_pair::a_circle_near_the_pole_meshes_at_a_coarse_delta` (the second body at δ 4·10⁻²) and `sweep`'s `spheres_crossing_off_every_edge::a_trimmed_face_cut_beside_its_pole_builds` (δ 10⁻³) all pass, where each refused `FoldedTriangle` at δ sizing with the fold cured by dropping lattice corners. The tilted pair's mesh at δ 4·10⁻² digests the same at ε `10⁻⁹`, `10⁻⁶` and `10⁻¹²`; the ringed row's 54 meshings the same at `10⁻⁹` and `10⁻¹²`, and its 27 at `10⁻⁶` each the same as that cell at `10⁻⁹`; the third row meshes only at the default ε.
+
+## Evidence: what the density costs where it meshes (2026-12-05, TESSLANE, PR 7573)
+
+The circles of `sweep`'s `spheres_crossing_off_every_edge::a_circle_beside_a_pole_builds_though_the_mesher_refuses_it` (the 10⁻⁵ circle and the 10⁻³ ball, whose circle passes about 5·10⁻⁷ from its own poles) and `…::a_trimmed_face_cut_beside_its_pole_builds` carry 16,001, 31,430 and 1,601 chord points at δ 5·10⁻³ on `origin/main` (`080fefddfe`) alone, where the arm's π/4 cap asks 8 of a circle that small: the schedule above, uniform in the carrier's parameter, chorded everywhere as its approach to the pole needs. Each lens face is laid on those points alone, 16,016 to 31,455 triangles with PR 7573's split off (main's own lens faces, its in-lane shared-side insert laying points among them, reach 47,994 and 94,281). PR 7573's pair trigger fires on the lens as designed (two faces within δ, both laid on their shared points) and splits every inside side, which on these faces is +413,416 triangles over `sweep`'s meshing modules, 4.9 % of them, for a volume already 0.802 to 0.804 of the body's without it and 0.807 with it. That price is this density times three, and it is cured here, not in the trigger.
+
+The multiplier, per row: the pair trigger takes the two lens rows' meshes from 189,772 to 433,656 triangles and from 132,172 to 301,672 (trigger off → on), about 2.3 times each, reproduced to the triangle by PR 7573's review. Whoever cures this density re-takes the trigger's cost on `sweep`'s meshing modules and the overhead figure PR 7573 gives, since the 4.9 % above is this class's.
+

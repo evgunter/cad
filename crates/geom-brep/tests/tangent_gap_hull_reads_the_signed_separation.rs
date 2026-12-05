@@ -71,7 +71,7 @@ fn certify_pair(
         p0,
         p1,
         |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -81,7 +81,7 @@ fn circle(center: Point3<f64>, radius: f64) -> Curve3<f64> {
     Curve3::circle(
         center,
         Vec3::new(0.0, 0.0, 1.0),
-        radius,
+        geom_core::Size::fixture(radius),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -159,7 +159,7 @@ fn a_separation_past_eps_between_samples_refuses_at_the_touch() {
     let carrier = Curve3::circle(
         top,
         Vec3::new(half.sin(), 0.0, half.cos()),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(half.cos(), 0.0, -half.sin()),
     );
     let got = certify_pair(torus, tilted, carrier, BETWEEN);
@@ -213,7 +213,14 @@ fn the_touch_reads_a_gap_at_its_size_on_every_kind() {
     let at = |h: f64| Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, h), z, x),
     };
-    let ring = |h: f64, radius: f64| Curve3::circle(Point3::new(0.0, 0.0, h), z, radius, x);
+    let ring = |h: f64, radius: f64| {
+        Curve3::circle(
+            Point3::new(0.0, 0.0, h),
+            z,
+            geom_core::Size::fixture(radius),
+            x,
+        )
+    };
     let torus = Surface::Torus {
         frame: frame(Point3::origin()),
         ring: geom::RingTorus::fixture(1.0, 0.2, geom_core::Tol::witness()),

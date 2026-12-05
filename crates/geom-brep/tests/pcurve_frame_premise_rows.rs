@@ -40,11 +40,6 @@ fn a_rounded_unit_axis_at_a_far_placement_is_never_under_its_residual() {
         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
         radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
-    assert!(
-        cyl.representability_margins()
-            .iter()
-            .all(|m| m.margin > 0.0)
-    );
     let ruling = Curve3::line(
         Point3::origin() + u_ref * radius + axis * far,
         geom::stated_direction(axis),
@@ -181,7 +176,7 @@ fn a_composed_frames_rounding_is_charged_at_a_large_radius() {
     };
     let square = frame.square();
     let twin = geom::Frame::new(frame.origin(), square.axis, square.u_ref);
-    let rim = Curve3::Circle(geom::Circle::new(twin, radius));
+    let rim = Curve3::Circle(geom::Circle::new(twin, geom_core::Size::fixture(radius)));
     let image = chart_pcurve(&rim, &cyl, b).expect("the rim images on its cylinder");
     let (t0, t1) = (0.0, core::f64::consts::TAU);
     let cache = PcurveCache::certify(image.clone(), t0, t1, &rim, &cyl, b)

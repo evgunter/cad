@@ -1180,7 +1180,14 @@ fn at_degrees(degrees: f64, len: f64) -> Vec3<f64> {
 fn corner(own: Vec3<f64>, next: Vec3<f64>, full_circle: bool) -> Result<(), BooleanError> {
     use geom_brep::sector_shape::{SectorFault, sector_shape};
     let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
-    sector_shape(own, next, n, full_circle, band())
+    let o = geom_core::Point3::origin();
+    let reach = |v| geom_brep::EdgeReach::of_chord(o, o + v);
+    let arm = geom_brep::sector_shape::CornerArm::of(reach(own), reach(next));
+    let dirs = (
+        geom_core::UnitVec3::chord(own).0,
+        geom_core::UnitVec3::chord(next).0,
+    );
+    sector_shape(dirs, arm, n, full_circle, band())
         .map(|_| ())
         .map_err(|fault| match fault {
             SectorFault::Rung { rung, diag } => BooleanError::Escalated {
@@ -1250,7 +1257,7 @@ fn circle_roots(t: f64) -> Result<(), BooleanError> {
     let circle = geom::Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     conic_roots(&circle, (0.0, 1.0), t.cos())
@@ -1274,8 +1281,8 @@ fn ellipse_roots(beyond: bool) -> Result<(), BooleanError> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major,
-        minor,
+        geom_core::Size::fixture(major),
+        geom_core::Size::fixture(minor),
     ));
     let half = D / (2.0 * minor);
     let (mid, x) = if beyond {
@@ -2721,6 +2728,12 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "planar_lane_rows.rs",
         "two_roots_within_the_band_of_each_other_on_the_face_refuse",
         "BooleanDecision::of_plane_coincidence",
+        1,
+    ),
+    (
+        "face_reading_rows.rs",
+        "a_spline_crossing_within_its_reach_of_the_trim_refuses",
+        "BooleanDecision::Containment",
         1,
     ),
     ("recl.rs", "recl_edges", "Coincide::EdgeOnEdge", 2),

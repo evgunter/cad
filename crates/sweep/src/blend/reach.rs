@@ -96,13 +96,13 @@ use std::collections::{BTreeMap, VecDeque};
 use geom::cover::{BoxAxes, Cover};
 use geom::{Curve3, Frame, Surface};
 use geom_core::k_stats::TestSite;
-use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, RigidMotion, Sign, Vec3};
+use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, RigidMotion, Sign, Size, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, VertexKey};
 
 use super::arms::{chamfer_corner_patch, corner_ball, line_meet};
 use super::band_end::{MixedVertex, Turn, TurnRunOut};
 use super::battery::{
-    Convexity, carrier_of, classified, face_clearance_margin, outward, same_supports,
+    Convexity, SupportPairs, carrier_of, classified, face_clearance_margin, junction_pairs, outward,
 };
 use super::build::corner_missed;
 use super::chain::{Chain, Link};
@@ -619,8 +619,8 @@ impl<T: Real> Bound<T> {
 /// approximating surface).
 ///
 /// Every torus read here is a ring torus (`R > r`): a stored face's by
-/// tier 3, which refuses a horn or spindle at rest (`DegenerateTorus`),
-/// and a band's by predicate 3 (the spine's radius exceeds the ball's).
+/// its ring ([`geom::RingTorus`]), and a band's by predicate 3 (the
+/// spine's radius exceeds the ball's).
 /// On a spindle sheet `|(ρ − R, z)| − r` would be no distance off the
 /// lemon near its apexes.
 fn surface_distance<T: Real>(s: &Surface<T>, x: Point3<T>) -> Option<T> {
@@ -1066,9 +1066,8 @@ fn station<T: Decide>(body: &Body<T>, link: &Link<T>) -> Result<Station<T>, Blen
             .axis_line()
             .map(|axis| (axis.foot(p), radius.get())),
         Surface::Torus { frame, ring } => {
-            let major_radius = ring.major_radius();
             let minor_radius = ring.minor_radius();
-            foot_on(&Curve3::Circle(geom::Circle::new(frame, major_radius)), p)
+            foot_on(&Curve3::Circle(geom::Circle::new(frame, ring.major())), p)
                 .map(|c| (c, minor_radius))
         }
         _ => None,
@@ -1738,9 +1737,10 @@ fn corner_reach<T: Decide + Bounds>(
     v: VertexKey,
     here: &[(usize, &Link<T>)],
     mixed: &[MixedVertex],
-    (size, kind): (T, BlendKind),
+    (ball, kind): (Size<T>, BlendKind),
     band: Band,
 ) -> Result<Option<CornerReach<T>>, BlendError> {
+    let size = ball.get();
     let links: Vec<&Link<T>> = here.iter().map(|(_, l)| *l).collect();
     let mut chains: Vec<usize> = here.iter().map(|(ci, _)| *ci).collect();
     chains.sort_unstable();
@@ -1776,7 +1776,7 @@ fn corner_reach<T: Decide + Bounds>(
             *m,
             here,
             (&faces, pv, normals),
-            (size, kind, band),
+            (ball, kind, band),
             chains,
         )
         .map(Some);
@@ -1785,7 +1785,7 @@ fn corner_reach<T: Decide + Bounds>(
     let mut confine = None;
     let (q, anchors, surface) = match kind {
         BlendKind::Fillet => {
-            let ball = corner_ball([pv; 3], normals, size, links[0].convexity, band)
+            let ball = corner_ball([pv; 3], normals, ball, links[0].convexity, band)
                 .map_err(corner_missed(v))?;
             let c = ball.center;
             bounds.push((Role::Band, Bound::OutsideBall { o: c, r: size }));
@@ -1953,7 +1953,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
     m: MixedVertex,
     here: &[(usize, &Link<T>)],
     (faces, pv, normals): (&[FaceKey], Point3<T>, [Vec3<T>; 3]),
-    (size, kind, band): (T, BlendKind, Band),
+    (ball, kind, band): (Size<T>, BlendKind, Band),
     chains: Vec<usize>,
 ) -> Result<CornerReach<T>, BlendError> {
     let v = m.vertex;
@@ -1964,7 +1964,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
         host_normal: n_e,
         pair,
         ..
-    } = mixed_corner_geometry((v, m), &links, faces, (pv, normals), (size, kind), band)?;
+    } = mixed_corner_geometry((v, m), &links, faces, (pv, normals), (ball, kind), band)?;
     // The patch is the pair's link, and does to the material what the
     // pair's bands do: the reach is named by a pair band's chain.
     let chain = here
@@ -2951,6 +2951,30 @@ impl<T: Bounds> Unclear<T> {
     }
 }
 
+/// **The junctions where a band runs on into the next link's through
+/// their shared section**: those on two support pairs, by the junction
+/// verdict ([`SupportPairs`]). A junction on one pair is no section, the
+/// two links' bands being one surface through it.
+///
+/// # Errors
+///
+/// [`junction_pairs`]'s.
+fn section_vertices<T: Real, B>(
+    body: &Body<T>,
+    chains: &[Chain<T, B>],
+) -> Result<Vec<VertexKey>, BlendError> {
+    let mut sections = Vec::new();
+    for c in chains {
+        let links: Vec<&Link<T, B>> = c.links().collect();
+        for j in &c.junctions {
+            if junction_pairs(body, links[j.arriving], links[j.leaving])? == SupportPairs::Two {
+                sections.push(j.vertex);
+            }
+        }
+    }
+    Ok(sections)
+}
+
 /// **Meter every chain's reach against every face of the body it does
 /// not exclude** (module docs), before any mutation, completing the
 /// request's three-way verdict `unclear` (the end-face meter's readings
@@ -2966,7 +2990,7 @@ impl<T: Bounds> Unclear<T> {
 pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     (chains, mixed, turns): (&[Chain<T>], &[MixedVertex], &[Turn<T>]),
-    size: T,
+    ball: Size<T>,
     kind: BlendKind,
     band: Band,
     mut unclear: Unclear<T>,
@@ -2998,7 +3022,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         if !fan.iter().all(|e| requested.binary_search(e).is_ok()) {
             continue;
         }
-        if let Some((r, ends)) = corner_reach(body, v, &at(v), mixed, (size, kind), band)? {
+        if let Some((r, ends)) = corner_reach(body, v, &at(v), mixed, (ball, kind), band)? {
             reaches.push(r);
             corners.push((v, ends));
         }
@@ -3014,17 +3038,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         .iter()
         .map(|c| c.links().flat_map(|l| [l.face_a, l.face_b]).collect())
         .collect();
-    // The junctions onto a link on other supports, where a band runs
-    // on into the next link's through their shared section.
-    let mut sections: Vec<VertexKey> = Vec::new();
-    for c in chains {
-        let links: Vec<&Link<T>> = c.links().collect();
-        for j in &c.junctions {
-            if !same_supports(body, links[j.arriving], links[j.leaving])? {
-                sections.push(j.vertex);
-            }
-        }
-    }
+    let sections = section_vertices(body, chains)?;
     for (ci, link) in &all {
         let st = station(body, link)?;
         let pieces = if link.arm.is_coaxial() {
@@ -4441,7 +4455,7 @@ mod tests {
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let core = |d: f64| {
@@ -4467,6 +4481,66 @@ mod tests {
         assert!(
             (0.4..=0.5).contains(&deep),
             "the reading {deep} is a lower bound within a fifth of the true 0.5"
+        );
+    }
+
+    /// **The reach's sections are the junctions on two support pairs.**
+    /// The slot-on-a-post's top rim meets the post's arcs tangentially at
+    /// `(0, ±1)`, two support pairs, and crosses the post's period cut at
+    /// `(1, 0, 1)`, two faces of one cylinder record: every junction but
+    /// that one is a section. A reach reading faces, or every junction, or
+    /// none, reads a different set.
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn the_sections_are_the_junctions_on_two_support_pairs() {
+        use super::super::BlendKind;
+        use super::super::battery::{BlendRequest, run_battery_for};
+        use geom_core::{Band, Tol};
+        let t = Tol::witness();
+        let body = crate::test_support::slot_on_a_post(t);
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        let at = |v| topo::readback::vertex_point(&body, v).expect("a live vertex");
+        let rim: Vec<topo::EdgeKey> = body
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                let (u, v) = body.edge_vertices(e).expect("live");
+                near(at(u).z, 1.0) && near(at(v).z, 1.0)
+            })
+            .collect();
+        let req = BlendRequest {
+            body: &body,
+            edges: rim,
+            size: geom_core::Size::fixture(0.1),
+        };
+        let band = Band::linear(t).expect("the witness band");
+        let verdict = run_battery_for(&req, band, BlendKind::Fillet).expect("the battery passes");
+        let mut junctions: Vec<topo::VertexKey> = verdict
+            .chains
+            .iter()
+            .flat_map(|c| c.junctions.iter().map(|j| j.vertex))
+            .collect();
+        let cut = |v| {
+            let p = at(v);
+            near(p.x, 1.0) && near(p.y, 0.0)
+        };
+        assert_eq!(
+            junctions.iter().filter(|&&v| cut(v)).count(),
+            1,
+            "the rim crosses the period cut at one junction"
+        );
+        junctions.retain(|&v| !cut(v));
+        assert!(
+            !junctions.is_empty(),
+            "the rim has junctions on two support pairs"
+        );
+        let mut sections =
+            super::section_vertices(&body, &verdict.chains).expect("the junctions read");
+        sections.sort_unstable();
+        junctions.sort_unstable();
+        assert_eq!(
+            sections, junctions,
+            "the sections are the two-pair junctions"
         );
     }
 }

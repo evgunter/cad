@@ -184,8 +184,8 @@ pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), unit_z, unit_x),
         half_angle: geom::HalfAngle::fixture(f(alpha)),
     };
-    let r = z * alpha.tan();
-    let on = |u: f64| p(r * u.cos(), r * u.sin(), z);
+    let r = z * geom_core::Real::tan(alpha);
+    let on = |u: f64| p(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
     let mut body = Body::<T>::new();
     let seed = body.mvfs(on(0.0), true).unwrap();
     let plane = body.add_surface(Surface::Plane {
@@ -205,7 +205,12 @@ pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
             pair: SurfacePair::new(carrier, plane),
             selector: CurveSelector::Witness(on(u0 + FRAC_PI_2)),
         },
-        carrier: Curve3::circle(p(0.0, 0.0, z), unit_z, f(r), unit_x),
+        carrier: Curve3::circle(
+            p(0.0, 0.0, z),
+            unit_z,
+            geom_core::Size::fixture(f(r)),
+            unit_x,
+        ),
         param_start: f(u0),
         param_end: f(u0 + PI),
     };
@@ -240,6 +245,134 @@ pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
     (body, face)
 }
 
+/// The full rim at height `z` of the cone about `z` whose apex stands at
+/// `(0, 0, apex)` and whose radius grows `k` per unit of height, as the
+/// intersection of `cone` and the rim plane there (normal `normal`), and
+/// that plane.
+fn cone_rim(
+    body: &mut Body<f64>,
+    cone: crate::geometry::SurfaceKey,
+    (apex, k): (f64, f64),
+    z: f64,
+    normal: Vec3<f64>,
+) -> (EdgeCurveSpec<f64>, crate::geometry::SurfaceKey) {
+    let r = k * (z - apex);
+    // The rim's axis is `±z` and `x` lies square to it, so the frame is
+    // stated about the held axis, not squared.
+    let held = |axis: Vec3<f64>| {
+        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            Point3::new(0.0, 0.0, z),
+            geom_core::UnitVec3::held(axis),
+            Vec3::unit_x(),
+        ))
+    };
+    let rim_plane = body.add_surface(Surface::Plane {
+        frame: held(normal),
+    });
+    let spec = EdgeCurveSpec {
+        description: EdgeDescriptionSpec::Intersection {
+            pair: SurfacePair::new(cone, rim_plane),
+            selector: geom_brep::CurveSelector::Witness(Point3::new(-r, 0.0, z)),
+        },
+        carrier: Curve3::Circle(geom::Circle::new(
+            held(-normal),
+            geom_core::Size::fixture(r),
+        )),
+        param_start: 0.0,
+        param_end: core::f64::consts::TAU,
+    };
+    (spec, rim_plane)
+}
+
+/// **A seamless frustum band** of the unit cone about `z` (apex at the
+/// origin, half-angle π/4) over `z ∈ [z0, z1]`:
+/// one face bounded by its two full rims and no generator edge, so it
+/// does not describe. Built as the cylinder's seamless band is: each
+/// rim splits off a cap, a strut joins them, and the strut's kill
+/// leaves the band two loops.
+///
+/// # Panics
+///
+/// Where the fixture's own construction refuses (a kernel bug).
+pub fn seamless_cone_band(z0: f64, z1: f64, tol: Tol) -> (Body<f64>, FaceKey) {
+    seamless_cone_band_on((0.0, 1.0), z0, z1, tol)
+}
+
+/// [`seamless_cone_band`] on the cone about `z` whose apex stands at
+/// `(0, 0, apex)` and whose radius grows `k` per unit of height.
+///
+/// # Panics
+///
+/// Where the fixture's own construction refuses (a kernel bug).
+pub fn seamless_cone_band_on(
+    (apex, k): (f64, f64),
+    z0: f64,
+    z1: f64,
+    tol: Tol,
+) -> (Body<f64>, FaceKey) {
+    let mut body = Body::<f64>::new();
+    let seed = body
+        .mvfs(Point3::new(k * (z0 - apex), 0.0, z0), true)
+        .unwrap();
+    let cone = body
+        .set_face_surface(
+            seed.face,
+            FaceSurface::New {
+                surface: Surface::Cone {
+                    frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                        Point3::new(0.0, 0.0, apex),
+                        geom_core::UnitVec3::held(Vec3::unit_z()),
+                        Vec3::unit_x(),
+                    )),
+                    half_angle: geom::HalfAngle::fixture(geom_core::Real::atan(k)),
+                },
+                sense: true,
+            },
+        )
+        .unwrap();
+    let (bottom, bottom_plane) =
+        cone_rim(&mut body, cone, (apex, k), z0, Vec3::new(0.0, 0.0, -1.0));
+    let cap_b = body
+        .mef(
+            MefSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            bottom,
+            FaceSurface::Shared {
+                key: bottom_plane,
+                sense: true,
+            },
+            tol,
+        )
+        .unwrap();
+    let strut = body
+        .mev_line(
+            MevSite::Fan {
+                he1: cap_b.he_plus,
+                he2: cap_b.he_plus,
+            },
+            Point3::new(k * (z1 - apex), 0.0, z1),
+            tol,
+        )
+        .unwrap();
+    let (top, top_plane) = cone_rim(&mut body, cone, (apex, k), z1, Vec3::unit_z());
+    body.mef(
+        MefSite::Chords {
+            he1: strut.he_minus,
+            he2: strut.he_minus,
+        },
+        top,
+        FaceSurface::Shared {
+            key: top_plane,
+            sense: true,
+        },
+        tol,
+    )
+    .unwrap();
+    body.kemr(strut.he_plus, strut.he_minus).unwrap();
+    (body, seed.face)
+}
+
 /// **A sphere cap**: the face on the unit sphere about the origin
 /// (axis `+z`) bounded by its one circle at height `z`, two half-circle
 /// edges with no seam, built as [`cone_cap`] builds its cap: the rim
@@ -254,7 +387,7 @@ pub fn sphere_cap(z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_brep::CurveSelector;
     let r = (1.0 - z.powi(2)).sqrt();
-    let on = |u: f64| Point3::new(r * u.cos(), r * u.sin(), z);
+    let on = |u: f64| Point3::new(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
     let mut body = Body::<f64>::new();
     let seed = body.mvfs(on(0.0), true).unwrap();
     let plane = body.add_surface(Surface::Plane {
@@ -277,7 +410,12 @@ pub fn sphere_cap(z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
             pair: SurfacePair::new(carrier, plane),
             selector: CurveSelector::Witness(on(u0 + FRAC_PI_2)),
         },
-        carrier: Curve3::circle(Point3::new(0.0, 0.0, z), Vec3::unit_z(), r, Vec3::unit_x()),
+        carrier: Curve3::circle(
+            Point3::new(0.0, 0.0, z),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        ),
         param_start: u0,
         param_end: u0 + PI,
     };
@@ -931,7 +1069,15 @@ pub fn describe_as_intersections<T: geom_core::Decide + crate::props::AtRestPoli
             body.get_surface(s2).unwrap().clone(),
         );
         let chord = geom_brep::ExtentBall::point(p0).lever_from(p1);
-        match geom_brep::classify_dihedral(&surf1, &surf2, witness, chord, band).unwrap() {
+        match geom_brep::classify_dihedral(
+            &surf1,
+            &surf2,
+            witness,
+            geom_brep::ReachBounds::exact(chord),
+            band,
+        )
+        .unwrap()
+        {
             geom_brep::Dihedral::Tangent(_) => continue,
             geom_brep::Dihedral::Corner(_) => {}
         }
@@ -1004,7 +1150,11 @@ pub fn wedge_on_a_block_top(
     let phi = opening_deg.to_radians();
     let (ea, eb) = (
         Vec3::new(1.0, 0.0, 0.0),
-        Vec3::new(phi.cos(), phi.sin(), tilt * phi.sin()),
+        Vec3::new(
+            geom_core::Real::cos(phi),
+            geom_core::Real::sin(phi),
+            tilt * geom_core::Real::sin(phi),
+        ),
     );
     let p = Point3::new(0.5, 0.2, 1.0);
     (
@@ -1026,7 +1176,13 @@ pub fn wedge_on_a_block_top(
 /// [`HINGED_ALONG_B`] puts the two faces' crossing line along `b`.
 /// Returns `(block, tool)`.
 pub fn tool_on_a_block_corner(theta: f64, psi: f64, tol: Tol) -> (Body<f64>, Body<f64>) {
-    let rise = |x: f64, y: f64| Vec3::new(x, y, theta * (x * psi.cos() + y * psi.sin()));
+    let rise = |x: f64, y: f64| {
+        Vec3::new(
+            x,
+            y,
+            theta * (x * geom_core::Real::cos(psi) + y * geom_core::Real::sin(psi)),
+        )
+    };
     let (a, b, c) = (
         rise(10.0, 1.0),
         rise(-1e-3, -2e-4),
@@ -1201,7 +1357,12 @@ pub fn plant_disc_face<T: geom_core::Decide + crate::props::AtRestPolicy>(
         .mev_line(MevSite::Fan { he1: at, he2: at }, center + x * radius, tol)
         .unwrap();
     let kill = body.kemr(strut.he_plus, strut.he_minus).unwrap();
-    let carrier = Curve3::circle(center, Vec3::new(T::zero(), T::zero(), T::one()), radius, x);
+    let carrier = Curve3::circle(
+        center,
+        Vec3::new(T::zero(), T::zero(), T::one()),
+        geom_core::Size::fixture(radius),
+        x,
+    );
     let spec =
         EdgeCurveSpec::arc_of_circle(carrier, T::zero(), T::from_f64(core::f64::consts::TAU))
             .unwrap();
@@ -1462,9 +1623,17 @@ impl CylFrame {
     pub fn tilted(radius: f64, theta: f64) -> Self {
         Self {
             origin: Point3::origin(),
-            axis: Vec3::new(theta.sin(), 0.0, theta.cos()),
+            axis: Vec3::new(
+                geom_core::Real::sin(theta),
+                0.0,
+                geom_core::Real::cos(theta),
+            ),
             radius,
-            u_ref: Vec3::new(theta.cos(), 0.0, -theta.sin()),
+            u_ref: Vec3::new(
+                geom_core::Real::cos(theta),
+                0.0,
+                -geom_core::Real::sin(theta),
+            ),
         }
     }
 
@@ -1485,7 +1654,7 @@ impl CylFrame {
             origin: Point3::new(0.0, 0.0, 0.25),
             axis: -Vec3::unit_z(),
             radius: 1.0,
-            u_ref: Vec3::new(seam.cos(), seam.sin(), 0.0),
+            u_ref: Vec3::new(geom_core::Real::cos(seam), geom_core::Real::sin(seam), 0.0),
         }
     }
 
@@ -1633,7 +1802,7 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         let carrier = Curve3::circle(
             centre,
             axis.map(T::from_f64),
-            T::from_f64(frame.radius),
+            geom_core::Size::fixture(T::from_f64(frame.radius)),
             seam.map(T::from_f64),
         );
         EdgeCurveSpec {
@@ -1650,8 +1819,8 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         rim(body, v0, true)
     } else {
         let (half, mid) = (0.5 * (u1 - u0), 0.5 * (u0 + u1));
-        let (m, c) = (frame.radial(mid), half.cos());
-        let reach = tilt.hypot(1.0);
+        let (m, c) = (frame.radial(mid), geom_core::Real::cos(half));
+        let reach = libm::hypot(tilt, 1.0);
         let normal = (frame.axis - m * tilt) / reach;
         let u_ref = -(m + frame.axis * tilt) / reach;
         let origin = frame.centre(v0) - frame.axis * (tilt * frame.radius * c);
@@ -1664,8 +1833,8 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         });
         let ellipse = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(origin, normal, u_ref),
-            frame.radius * reach,
-            frame.radius,
+            geom_core::Size::fixture(frame.radius * reach),
+            geom_core::Size::fixture(frame.radius),
         ));
         let pi = core::f64::consts::PI;
         EdgeCurveSpec {
@@ -1832,7 +2001,7 @@ pub fn seamless_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
             pair: SurfacePair::new(wall, plane),
             selector: geom_brep::CurveSelector::Witness(at(-radius, h)),
         },
-        carrier: Curve3::circle(at(0.0, h), -z, c(radius), x),
+        carrier: Curve3::circle(at(0.0, h), -z, geom_core::Size::fixture(c(radius)), x),
         param_start: c(0.0),
         param_end: c(core::f64::consts::TAU),
     };
@@ -1986,7 +2155,7 @@ pub fn cyl_arc_at(v: f64, u0: f64, u1: f64) -> EdgeCurveSpec<f64> {
     let carrier = Curve3::circle(
         Point3::new(0.0, 0.0, v),
         Vec3::unit_z(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
     );
     EdgeCurveSpec::arc_of_circle(carrier, u0, u1).unwrap()
@@ -2201,8 +2370,8 @@ pub(crate) fn oblique_rim_wall_from<T: geom_core::Decide + crate::props::AtRestP
             Vec3::new(f(-s), zero, f(c)),
             Vec3::new(f(c), zero, f(s)),
         ),
-        f(1.0 / c),
-        one,
+        geom_core::Size::fixture(f(1.0 / c)),
+        geom_core::Size::fixture(one),
     ));
     let mut body = Body::<T>::new();
     let seed = body.mvfs(carrier.eval(f(t0)), true).unwrap();
@@ -2321,7 +2490,12 @@ pub fn arc_cap<T: geom_core::Decide + crate::props::AtRestPolicy>(
 /// along `-y` from the carrier's end. Returns the body, the cap face, and
 /// the carrier's end at `π`.
 pub fn half_disc_cap(off: f64, tol: Tol) -> (Body<f64>, FaceKey, Point3<f64>) {
-    let carrier = Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+    let carrier = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
     let span = (0.0, core::f64::consts::PI);
     let end = carrier.eval(span.1);
     let (body, cap) = arc_cap(carrier, span, -Vec3::unit_y() * off, tol);

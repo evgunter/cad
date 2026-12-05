@@ -77,6 +77,7 @@ pub mod enters;
 mod exact_q;
 pub mod extent;
 pub mod fitted_lane;
+pub mod reach;
 
 /// The seal of the lane traits (`NurbsLaneOf`, `SplineFootOf`,
 /// `FittedLaneOf`, `OffsetFitLaneOf`, `SsiLaneOf`): each is implemented
@@ -143,7 +144,6 @@ pub mod sector_shape;
 pub(crate) mod shape_operator;
 pub mod ssi;
 pub mod tangent;
-pub mod torus_convention;
 pub mod variety;
 pub mod within_band;
 
@@ -174,18 +174,20 @@ pub use description::{
 };
 pub use dihedral::{
     AlignmentReading, Convexity, Corner, DIHEDRAL_ARM, DIHEDRAL_ARM_CLAUSE, DIHEDRAL_ARM_NOUN,
-    DIHEDRAL_SIGN, DIHEDRAL_WEDGE, Dihedral, DihedralClass, GRADIENT_ALIGNMENT_LEVER,
-    GradientAlignment, MATERIAL_CUSP_SIDE, MATERIAL_PAIRING, MATERIAL_PAIRING_CLAUSE,
-    MaterialPairing, MixedStations, MustCarryDescription, MustCarryEscalation, MustCarryRefusal,
-    MustCarryRung, MustCarryVerdict, PairRefusal, RestLocus, SeamEscalation, SeamFace, SecondOrder,
-    SmoothJoin, Station, TANGENT_SECOND_ORDER, Tangency, WedgeEnd, WedgeEscalation, WedgeRung,
-    classify_dihedral, classify_dihedral_reported, classify_seam, folded_lever_arm,
-    gradient_alignment, material_kappa_rel, must_carry_description, must_carry_over_edge,
-    must_carry_reads, reask_chart, reask_pair, rest_locus, tangent_second_order,
+    DIHEDRAL_SIGN, DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_ROWS, Dihedral, DihedralClass,
+    GRADIENT_ALIGNMENT_LEVER, GradientAlignment, MATERIAL_CUSP_SIDE, MATERIAL_PAIRING,
+    MATERIAL_PAIRING_CLAUSE, MaterialPairing, MixedStations, MustCarryDescription,
+    MustCarryEscalation, MustCarryRefusal, MustCarryRung, MustCarryVerdict, PairRefusal, RestLocus,
+    SeamEscalation, SeamFace, SecondOrder, SmoothJoin, Station, TANGENT_SECOND_ORDER, Tangency,
+    WedgeEnd, WedgeEscalation, WedgeRung, classify_dihedral, classify_dihedral_reported,
+    classify_seam, folded_lever, folded_lever_arm, gradient_alignment, material_kappa_rel,
+    must_carry_description, must_carry_over_edge, must_carry_reads, reask_chart, reask_pair,
+    rest_locus, tangent_second_order,
 };
 pub use dihedral_side::{
     ChartPointRefusal, CreaseReading, EdgeHalf, EdgeWalk, FaceSide, SideEscalation, SideFace,
-    SideRole, chart_normal_at, chart_normal_beside, chart_point_normal, dihedral_side, regular_jet,
+    SideRole, chart_normal_at, chart_normal_beside, chart_point_normal, chart_point_normal_at,
+    dihedral_side, regular_jet,
 };
 pub use edge_nurbs::{
     AnalyticRung3Refusal, ArcRimRefusal, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
@@ -201,23 +203,20 @@ pub use edge_wedge::{
     rim_routing_wedge,
 };
 pub use enters::{
-    EntersMaterial, LeverEscalation, LeverRung, NormalAlignment, OutwardNormal, ParallelNormal,
-    ParallelSense, ReferenceNormal, TiedGermsError, WallBend, WallBendError, bends_into_material,
-    departure_arm, departure_side_reported, enters_material, enters_material_order2,
-    enters_material_reported, normal_alignment, parting, parting_arm, parting_side, rise,
-    tied_germ_turn,
+    ENTERS_MATERIAL_ROWS, EntersMaterial, LeverEscalation, LeverRung, NormalAlignment,
+    OutwardNormal, ParallelNormal, ParallelSense, ReferenceNormal, TiedGermsError, WallBend,
+    WallBendError, bends_into_material, departure_arm, departure_side_reported, enters_material,
+    enters_material_at_reach, enters_material_order2, enters_material_reported, normal_alignment,
+    parting, parting_arm, parting_side, rise, tied_germ_turn,
 };
 pub use extent::{
-    BoundaryStations, EdgeLocus, ExtentBall, Forgets, LeverBounds, Reach, SpanPiece, anchored_at,
-    centre_line, cover_diameter, edge_coordinate_reach_below, edge_extent_inf, edge_extent_sup,
-    edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter, points_lever_from,
-    span_pieced, span_pieces, span_reach_bounds, surface_anchored_at,
+    BoundaryStations, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds, PlacedReach, Reach,
+    SideLength, SpanPiece, anchored_at, centre_line, cover_diameter, decide_at_lever,
+    decide_at_lever_off, decide_at_levers, edge_coordinate_reach_below, edge_extent_inf,
+    edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter,
+    points_lever_from, span_pieced, span_pieces, span_reach_bounds, surface_anchored_at,
 };
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
-/// The ring-torus convention's one home is `geom` (below this crate, so
-/// the spiric carrier's constructor reads it too); re-exported so the
-/// doors above read it by the name they already use.
-pub use geom::ring_torus;
 pub use implicit::{
     ARC_RESIDUAL_SAMPLES, CircleSphereHarmonic, ConicHarmonics, ConicTorusHarmonics, SurfaceSide,
     circle_arc_residual_range, circle_residual_curvature_bound, circle_residual_extremes,
@@ -292,10 +291,10 @@ pub use pcurve_cache::{
     EnvelopeTerm, FocalImage, FramedCarrier, HeldLine, ISO_FAMILY_CLAUSE, IncidenceRead,
     IncidenceRefusal, IsoFamily, IsoFamilyRefusal, IsoReading, LaneGap, NoChartSup, NoSpeedBound,
     OffMargin, Pcurve, PcurveCache, PcurveCertificate, PcurveCertifyError, PcurveCheck, PcurveKind,
-    Period, PoleEnd, ProjectedChart, ProjectedImage, Ruling, SectorChannel, SingularEnds,
-    SpiricImage, WalkStop, WallTorus, angle_rate, azimuth_lever_inf, chart_iso_family,
-    chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf, chart_stretch_sup,
-    chart_stretch_sup_v, chart_sup_arms_at, harmonic_form_of, harmonic_range,
+    Period, PoleEnd, ProjectedChart, ProjectedImage, RowAtRest, Ruling, SectorChannel,
+    SingularEnds, SpiricImage, WalkStop, WallTorus, angle_rate, azimuth_lever_inf,
+    chart_iso_family, chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf,
+    chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, harmonic_form_of, harmonic_range,
     incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal, read_edge_incidence,
     read_incidence, read_point_incidence, reads_singular_ends, ruling_miss, spline_net_closes,
 };
@@ -304,6 +303,10 @@ pub use polygon_orientation::PolygonOrientation;
 pub use props::{
     FaceContribution, LoopEdge, PropsError, curved_face, planar_face, require_iso_rectangle,
     require_one_chart_branch,
+};
+pub use reach::{
+    Acts, EverySign, Levered, Order, REACH_FOLD_BINDS, ReachBounds, ReachRows, ReadAbove,
+    TangentFree, ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
 pub use ssi::{
@@ -325,5 +328,4 @@ pub use tangent::{
     TANGENT_DRIFT_COAXIAL, TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet,
     tangent_span_bounds,
 };
-pub use torus_convention::{TorusConvention, TorusRefusal};
 pub use within_band::{BandReading, BandRefusal, ScalarLanes};

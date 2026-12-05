@@ -28,6 +28,11 @@ Measured by STRUT's support-identity probe (2026-11-30, origin/main
   `Ok`, with `joined_blends = [(12v1, [9v1, 13v1])]`. The blend's
   open-chain joint carve runs on a body that no certifying lane could
   hand it. No test anywhere reaches a non-empty `joined_blends`.
+  STRUT (`strut/blend-support-is-its-surface-record`) deletes the
+  joint carve and `joined_blends`: the same request now refuses typed at
+  the open door, `UnsupportedChain` with `junction::JUNCTION_PINCH`, so
+  the blend no longer builds on this body, but the Replay finish that
+  admits it is unchanged.
 
 DUAL-DESIGN DL3 says a Replay is the derivative of a construction a
 certifying lane finished, but nothing ties a Dual `finish` to an f64

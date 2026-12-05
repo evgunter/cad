@@ -39,7 +39,7 @@ fn probe_meridian_sphere_torus() {
     let circle = Curve3::circle(
         Point3::new(1.0, 0.0, 0.0),
         Vec3::new(0.0, 1.0, 0.0),
-        0.2,
+        geom_core::Size::fixture(0.2),
         Vec3::new(1.0, 0.0, 0.0),
     );
     // Sanity: the circle lies on both surfaces (residual 0 at samples)
@@ -78,7 +78,7 @@ fn probe_meridian_sphere_torus() {
                 .cloned()
                 .ok_or(geom_brep::SurfaceMiss::Stale)
         },
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     ) {

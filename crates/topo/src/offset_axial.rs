@@ -894,7 +894,9 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                                 crate::edge_faces(body, edge),
                                 &carrier,
                                 (t0, t1),
-                            ),
+                                band,
+                            )
+                            .bounds(),
                             declared,
                             band,
                         )
@@ -910,7 +912,9 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                                 crate::edge_faces(body, edge),
                                 &carrier,
                                 (t0, t1),
-                            ),
+                                band,
+                            )
+                            .bounds(),
                             band,
                         )
                     },
@@ -2241,6 +2245,8 @@ fn mint_carrier<T: Decide>(
     let (ca, cb) = charts;
     let refuse = |what: &'static str| ReplaceFaceError::TogetherAxialEdge { edge, what };
     let translate = |delta: Vec3<T>| crate::replace_face::translate_curve(old, delta);
+    // A latitude's refusals name the edge and its first chart's move.
+    let latitude = (edge, ca.distance);
 
     // A SEAM is not an intersection of two surfaces — the two are the
     // same surface — so it moves under that chart's OWN offset map.
@@ -2260,7 +2266,7 @@ fn mint_carrier<T: Decide>(
         if let Curve3::Circle(seam) = old
             && latitude_posture(frame, seam.frame().axis_line(), band)?.is_none()
         {
-            return latitude_circle(frame, p_start, seam.frame(), band);
+            return latitude_circle(latitude, frame, p_start, seam.frame(), band);
         }
         return match (&ca.old, old) {
             // A plane's and a cone's offsets are rigid translations, so
@@ -2620,7 +2626,7 @@ fn mint_carrier<T: Decide>(
             if let Some(what) = latitude_posture(frame, circle.axis_line(), band)? {
                 return Err(refuse(what));
             }
-            latitude_circle(frame, p_start, circle, band)
+            latitude_circle(latitude, frame, p_start, circle, band)
         }
         _ => Err(refuse(
             "an edge between two different surfaces whose curve is neither a line nor a circle",
@@ -2857,20 +2863,39 @@ fn latitude_posture<T: Decide>(
 /// and radius. The posture is [`latitude_posture`]'s to decide; this
 /// is only the mint.
 ///
-/// The radius is a norm, so only its being a finite length is open: a
-/// corner with no finite station is poison, and escalates as one.
+/// The radius is a norm, minted ([`geom_core::Size::new`]): a corner on
+/// the axis is a circle collapsed to a point
+/// ([`ReplaceFaceError::MovedCircleCollapses`]), and a corner with no
+/// finite station is past the range
+/// ([`ReplaceFaceError::MovedCircleBeyondRange`]), each at the move
+/// `distance`. A corner whose station is not a number has a radius of no
+/// sign, which escalates as a moved circle's radius does
+/// ([`crate::replace_face::moved_radius`], `offset_moved_radius`), and
+/// is never told as past the range.
 fn latitude_circle<T: Decide>(
+    (edge, distance): (EdgeKey, T),
     frame: &Frame<T>,
     p_start: Point3<T>,
     seam: geom::Frame<T>,
     band: Band,
 ) -> Result<Curve3<T>, ReplaceFaceError<T>> {
-    let radius = frame.radial(p_start).norm();
-    let read = geom::conic_size_read(radius);
-    if read.is_poison() {
-        decide("offset_axial_latitude_radius", Margin::of(read), band)
-            .map_err(|source| ReplaceFaceError::Escalated { source })?;
-    }
+    let norm = frame.radial(p_start).norm();
+    let radius = geom_core::Size::new(norm).map_err(|refusal| match refusal {
+        geom_core::SizeRefusal::Zero { .. } => {
+            ReplaceFaceError::MovedCircleCollapses { edge, distance }
+        }
+        // Poison decides no sign: the moved radius's own decision reads
+        // it, and escalates.
+        geom_core::SizeRefusal::NaN => match crate::replace_face::moved_radius(norm, band) {
+            Err(unmoved) => unmoved.refused(edge, distance),
+            Ok(_) => unreachable!("a radius of poison decides no sign"),
+        },
+        refusal => ReplaceFaceError::MovedCircleBeyondRange {
+            edge,
+            distance,
+            refusal,
+        },
+    })?;
     Ok(Curve3::Circle(geom::Circle::new(
         seam.with_origin(frame.axis.foot(p_start)),
         radius,
@@ -3125,7 +3150,7 @@ fn keep_turn<T: Decide>(
         Err(geom_brep::BranchMiss::Undecided(source)) => {
             Err(ReplaceFaceError::Escalated { source })
         }
-        Err(geom_brep::BranchMiss::OnMark) => Err(ReplaceFaceError::TogetherAxialEdge {
+        Err(geom_brep::BranchMiss::OnMark(_)) => Err(ReplaceFaceError::TogetherAxialEdge {
             edge,
             what: "a moved edge's re-read sweep cannot be told a turn of its carrier from the \
                        old one: it sits half a turn out, or the carrier is too slow for half a \
@@ -4473,7 +4498,7 @@ mod tests {
         let carrier = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.5,
+            geom_core::Size::fixture(1.5),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let moved = reauthor(edge, &carrier, (p_start, p_end), EdgeKey::default(), band())
@@ -4560,7 +4585,7 @@ mod keep_turn_rows {
                     let carrier = Curve3::circle(
                         Point3::new(f(0.0), f(0.0), f(0.0)),
                         Vec3::new(f(0.0), f(0.0), f(1.0)),
-                        f(2.0),
+                        geom_core::Size::fixture(f(2.0)),
                         Vec3::new(f(1.0), f(0.0), f(0.0)),
                     );
                     // A unit added to both spans keeps the forward decision
@@ -5033,15 +5058,12 @@ mod frame_extent_rows {
     }
 }
 
-/// **A latitude's radius past the float range escalates at every
-/// scalar.** At `Interval` the norm of a corner at `(MAX, MAX)` is
-/// `[1.3e154, ∞]`, whose own width is not poison: the mint reads it through
-/// the constructors' predicate (`geom::conic_size_read`).
-///
-/// Mutant: `conic_size_read` asking `is_finite_length` panics in
-/// `Circle::new` at `Interval`.
+/// **A latitude's radius is minted** ([`latitude_circle`]): past the
+/// float range it refuses as a limit at every scalar (at `Interval` the
+/// norm of a corner at `(MAX, MAX)` is `[1.3e154, ∞]`, whose own width is
+/// not poison), and through a corner on the axis it collapses.
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod latitude_radius_rows {
     use super::*;
 
@@ -5058,36 +5080,87 @@ mod latitude_radius_rows {
             },
         };
         let x = T::from_f64(x);
-        let band = Band::linear(Tol::witness()).unwrap();
         latitude_circle(
+            (EdgeKey::default(), one),
             &frame,
             Point3::new(x, x, one),
             geom::Frame::of_motion(&geom_core::RigidMotion::world()),
-            band,
+            Band::linear(Tol::witness()).expect("the witness band"),
         )
     }
 
+    /// **A latitude past the float range refuses as one, typed**: its
+    /// radius, the corner's distance from the axis, is no size, a limit
+    /// beside the collapse (`MovedCircleBeyondRange`), at `f64` and at
+    /// `Interval` (`[MAX, ∞]`). Mutant: the mint skipped (the radius
+    /// stored raw) cannot compile; the refusal mapped to `Escalated`
+    /// reads red here.
     #[test]
-    fn a_latitude_past_the_float_range_escalates() {
+    fn a_latitude_past_the_float_range_refuses_beyond_the_range() {
         let max = f64::MAX;
+        let got = latitude_at::<f64>(max);
         assert!(
             matches!(
-                latitude_at::<f64>(max),
-                Err(ReplaceFaceError::Escalated { .. })
+                got,
+                Err(ReplaceFaceError::MovedCircleBeyondRange {
+                    refusal: geom_core::SizeRefusal::Unbounded { .. },
+                    ..
+                })
             ),
-            "f64"
+            "f64: {got:?}"
         );
+        let got = latitude_at::<geom_core::Interval>(max);
         assert!(
             matches!(
-                latitude_at::<geom_core::Interval>(max),
-                Err(ReplaceFaceError::Escalated { .. })
+                got,
+                Err(ReplaceFaceError::MovedCircleBeyondRange {
+                    refusal: geom_core::SizeRefusal::Unbounded { .. },
+                    ..
+                })
             ),
-            "Interval"
+            "Interval: {got:?}"
         );
         let control = latitude_at::<geom_core::Interval>(0.5);
         assert!(
             matches!(control, Ok(Curve3::Circle(_))),
             "the control: {control:?}"
+        );
+    }
+    /// **A latitude through a corner of no number escalates**: its radius
+    /// is poison, which decides no sign, so the moved radius's decision
+    /// escalates (`offset_moved_radius`), as `moved_radius` does, and is
+    /// not told as past the range. Red with poison mapped to
+    /// `MovedCircleBeyondRange`.
+    #[test]
+    fn a_latitude_through_a_corner_of_no_number_escalates() {
+        let escalates = |predicate: Option<&str>| predicate == Some("offset_moved_radius");
+        let got = latitude_at::<f64>(f64::NAN);
+        assert!(
+            matches!(&got, Err(ReplaceFaceError::Escalated { source }) if escalates(source.predicate)),
+            "f64: {got:?}"
+        );
+        let got = latitude_at::<geom_core::Interval>(f64::NAN);
+        assert!(
+            matches!(&got, Err(ReplaceFaceError::Escalated { source }) if escalates(source.predicate)),
+            "Interval: {got:?}"
+        );
+    }
+
+    /// **A latitude through a corner on the axis collapses** (claim 3's
+    /// zero): its radius is zero, which the mint refuses, and the circle
+    /// is a point, `MovedCircleCollapses`. It stored a radius-zero circle
+    /// before the mint closed the zero end.
+    #[test]
+    fn a_latitude_through_a_corner_on_the_axis_collapses() {
+        let got = latitude_at::<f64>(0.0);
+        assert!(
+            matches!(got, Err(ReplaceFaceError::MovedCircleCollapses { .. })),
+            "f64: {got:?}"
+        );
+        let got = latitude_at::<geom_core::Interval>(0.0);
+        assert!(
+            matches!(got, Err(ReplaceFaceError::MovedCircleCollapses { .. })),
+            "Interval: {got:?}"
         );
     }
 }

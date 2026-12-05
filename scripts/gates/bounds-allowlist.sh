@@ -562,7 +562,7 @@ BOUNDS_ALLOWLIST=(
   #   `finish_fallback`, the fallback sites that hand it a result;
   # - ∖'s reading of its operand's coincident edges through
   #   `census::collinear_overlaps`: `coincident_wedges_disjoint` (the
-  #   seamed result's lines) and `no_unjoined_line` (the fallbacks').
+  #   seamed result's lines) and `no_unjoined_coincidence` (the fallbacks').
   # Most of these forward and read no bracket of their own; without
   # `Bounds` their calls do not compile. `section_cert.rs` itself, the
   # classifier and the per-pair rule, reads no box and carries no
@@ -1087,7 +1087,12 @@ BOUNDS_ALLOWLIST=(
   # C2 as ratified on PR 5652 (limbs 1 and 2 owed by every carrier)
   # adds `limb2_offset_sup`, limb 2's one reader for every carrier
   # (a closed form through its enclosing net), at that limb's bound.
-  'crates/geom-brep/src/pcurve_cache.rs 14 M6-2, the SSI rung-3 certificate; C2 2026-10-24 (PR 5652), limb 2 for every carrier kind at the same bound; the limb 2 per-operand net (Limb2Net) and the tangent touch read on the two operands shared partition (touch_enclosure) at that bound, 2026-11-29 under the C2 precedent (C7: the tangent witness reads limb 2), retroactive Ev review'
+  # 14 -> 15: `RowAtRest`, the stored row's certification at rest as a
+  # certify half. Its `run` restates the clause the trait declares
+  # (`geom_core::CertifyHalf`, the 2026-12-03 entry) and reads no
+  # bracket: it hands its arguments to `PcurveCache::recertify` with the
+  # fitted door.
+  'crates/geom-brep/src/pcurve_cache.rs 15 M6-2, the SSI rung-3 certificate; C2 2026-10-24 (PR 5652), limb 2 for every carrier kind at the same bound; the limb 2 per-operand net (Limb2Net) and the tangent touch read on the two operands shared partition (touch_enclosure) at that bound, 2026-11-29 under the C2 precedent (C7: the tangent witness reads limb 2), retroactive Ev review; 2026-12-03 (PR 8100), a certify half at the clause its trait declares (RowAtRest)'
   # The fitted lane's door value, beside the bodies it holds:
   # `FittedLane::certified`'s block (`Decide + CertifiedBounds`) is the
   # certification RIGHT the value stands for, so the type cannot be
@@ -1151,6 +1156,15 @@ BOUNDS_ALLOWLIST=(
   # `NurbsLane::admit_stored`; that function reads the candidate's bracket
   # midpoint inside the lane's own block and adds no bound.
   'crates/geom-brep/src/certify.rs 7 M7-8 2026-09-02, the lane split as a BOUND; the lane door value `NurbsLane::certified` and its wiring row at the same bound; 2026-10-25, the edge door split as a BOUND, the certifying doors and their engine (which reads limb 2 for a net stated on an analytic chart, PR 6826); 2026-12-02, the storing door (GERM U4d, `[ev]` PR 8020) admits at a `Sym` through `NurbsLane::admit_stored`, at the same bound'
+  # 2026-12-03 (Ev's ruling on `[ev]` PR 8100; `geom-core` README DL5.3):
+  # a certify half's `run` is declared `where T: Certifies +
+  # CertifiedBounds`, once on the trait and once on the symbolic tier's
+  # forwarding of a half to the scalar under it. Neither reads a bracket;
+  # the clause is what makes the half no function at a dual. An impl
+  # that calls a certifying routine restates it to make the call, in its
+  # own file at its own pin; the trait's clause, not the impl's, is what
+  # stops the call at a dual.
+  'crates/geom-core/src/certify_half.rs 2 2026-12-03 (PR 8100), the certify half: the clause on CertifyHalf::run and the symbolic tiers forwarding of a half at the same clause'
   # 2026-10-25, the edge door split as a BOUND (PR 5689): the certifying
   # scalars' edge door bodies their policies run, at the certifying
   # doors' own bound, and nothing else in the file.

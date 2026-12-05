@@ -211,7 +211,7 @@ fn the_lane_census_is_exhaustive_over_surface_kind() {
         origin: p,
         dir: geom::stated_direction(axis),
     });
-    let circle = Curve3::circle(p, axis, 1.0, u_ref);
+    let circle = Curve3::circle(p, axis, geom_core::Size::fixture(1.0), u_ref);
     let reps: Vec<Surface<f64>> = vec![
         Surface::Plane {
             frame: geom::Frame::new(p, axis, u_ref),
@@ -285,7 +285,14 @@ fn a_pair_whose_kappa_rel_varies_along_the_carrier_decides_at_a_later_station() 
         .map(|i| {
             let t = geom_brep::sample_param(t0, t1, i);
             let p = carrier.eval(t);
-            geom_brep::tangent_second_order(&s1, &s2, p, carrier.deriv(t), extent, band())
+            geom_brep::tangent_second_order(
+                &s1,
+                &s2,
+                p,
+                carrier.deriv(t),
+                geom_brep::ReachBounds::exact(extent),
+                band(),
+            )
         })
         .collect();
     let kappas: Vec<f64> = stations.iter().map(|s| s.jet.kappa_rel.abs()).collect();
@@ -303,7 +310,15 @@ fn a_pair_whose_kappa_rel_varies_along_the_carrier_decides_at_a_later_station() 
         deciding > 0,
         "the deciding station must not be the first, or the row proves nothing: {kappas:?}"
     );
-    let answer = must_carry_over_edge(&s1, &s2, &carrier, t0, t1, extent, band());
+    let answer = must_carry_over_edge(
+        &s1,
+        &s2,
+        &carrier,
+        t0,
+        t1,
+        geom_brep::ReachBounds::exact(extent),
+        band(),
+    );
     assert_ne!(
         answer,
         MustCarryVerdict::JetDeterminate,
@@ -362,7 +377,7 @@ fn varying_triple() -> (
     let carrier = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 1.0, 0.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let b = band();

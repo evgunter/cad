@@ -1,7 +1,6 @@
 //! **A door handed a size with no finite value refuses it typed.** The
-//! blend arms and the offset doors mint circles from the size they are
-//! handed, and `geom::Circle::new` panics on a radius that is not
-//! finite.
+//! blend arms and the offset doors mint the sizes of the circles they
+//! state (`geom_core::Size`), and a size that is none refuses typed.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -29,39 +28,50 @@ use topo::{Body, FaceKey, ReplaceFaceError};
 /// cross at every radius, so no room is decided before the arm reads
 /// the ball's centre.
 ///
-/// Positive and past every length, it is a limit of its own
-/// (`SizeBeyondRange`, naming the end that fails), not a size that is
-/// not positive; a finite size is the lever, and the control follows it.
+/// Positive and past every length, it is no size: the door's one mint
+/// refuses it unbounded (`BlendError::Size`), not as a size that is not
+/// positive; a finite size is the lever, and the control follows it.
 ///
-/// Mutant: `nonpositive_size_gate` without its finite upper end panics
-/// in `Circle::new: radius NaN` on the fillet.
+/// A door that skips the mint does not compile: the request holds a
+/// `Size`, which no unbounded value is.
 #[test]
 fn a_blend_of_infinite_size_is_refused_at_the_door() {
+    use geom_core::SizeRefusal;
     let t = Tol::witness();
     let made = keyed::lantern(t);
     let body = finished("the lantern", made.body.clone(), t);
     let lip = made.rim_in(&body, 0, lantern_rims::LIP);
     let f = fillet_edges(&body, &lip, f64::INFINITY, t).expect_err("no ball is infinite");
     assert!(
-        matches!(f.error, BlendError::SizeBeyondRange { size } if size == f64::INFINITY),
+        matches!(
+            f.error,
+            BlendError::Size {
+                refusal: SizeRefusal::Unbounded { .. }
+            }
+        ),
         "fillet: {f:?}"
     );
     let c = chamfer_edges(&body, &lip, f64::INFINITY, t).expect_err("no setback is infinite");
     assert!(
-        matches!(c.error, BlendError::SizeBeyondRange { size } if size == f64::INFINITY),
+        matches!(
+            c.error,
+            BlendError::Size {
+                refusal: SizeRefusal::Unbounded { .. }
+            }
+        ),
         "chamfer: {c:?}"
     );
     assert!(
-        f.to_string().contains("beyond the representable range"),
-        "the refusal names its limit: {f}"
+        f.to_string().contains("is not a finite length") && f.to_string().contains("finite radius"),
+        "the refusal names its limit and its lever: {f}"
     );
     let finite = chamfer_edges(&body, &lip, 0.01, t);
     assert!(
         !matches!(
             finite.as_ref().map_err(|e| &e.error),
-            Err(BlendError::SizeBeyondRange { .. } | BlendError::NonpositiveSize { .. })
+            Err(BlendError::Size { .. })
         ),
-        "the control: a finite setback passes the gate: {finite:?}"
+        "the control: a finite setback passes the door: {finite:?}"
     );
 }
 
@@ -189,14 +199,12 @@ fn a_spine_on_the_axis_reaches_predicate_3() {
         centre.x, 0.0,
         "the premise: the ball centre is on the axis, {centre:?}"
     );
-    let record = sheet
-        .blend(
-            trace(Vec3::new(1.0, 0.0, 0.0)),
-            trace(Vec3::new(0.0, 0.0, 1.0)),
-            1.0,
-            Branch::Rim,
-        )
-        .expect("the arm records the spine as a number");
+    let record = sheet.blend(
+        trace(Vec3::new(1.0, 0.0, 0.0)),
+        trace(Vec3::new(0.0, 0.0, 1.0)),
+        geom_core::Size::fixture(1.0),
+        Branch::Rim,
+    );
     let sweep::blend::arms::BandRecord::Torus { spine, tube, .. } = record.band else {
         panic!("a coaxial band is a torus");
     };
@@ -321,16 +329,26 @@ fn sphere_faces(body: &Body<f64>) -> Vec<FaceKey> {
         .collect()
 }
 
-/// A sphere moved by an infinite distance has no radius its witness
-/// holds (the offset mint's `RadiusBeyondRange`), and one moved by a
-/// distance whose section radius is past the float range has no circle
-/// to meet its cap in.
+/// **A sphere face moved past every finite radius refuses as a limit**
+/// (DESIGN `[sizes]` Q6), each case pinned to its one variant and its
+/// standing:
+/// - moved by an infinite distance, the offset's radius is no size
+///   (`Offset { RadiusBeyondRange }`);
+/// - the zone, moved by `1e306` or `MAX`, has no circle to meet its cap
+///   in: the section circle's mint refuses (`EdgeSection { Closed(Size) }`);
+/// - the dome, moved as far, solves its pole's points finite and past
+///   the range apart, which the corner agreement reads first
+///   (`VertexBeyondRange`), where it escalated on an infinite margin.
 ///
-/// Mutant: `plane_sphere_section_read` without the read of the radius'
-/// width panics in `Circle::new: radius inf` at the first finite move.
+/// Mutants: `plane_sphere_section_read` mapping its mint's refusal to an
+/// escalation reads red on the zone; the corner's overflow read as a gap
+/// (the escalation) reads red on the dome; either standing delegation
+/// dropped reads red on its case.
 #[test]
 fn a_sphere_face_moved_past_every_finite_radius_refuses() {
     let t = Tol::witness();
+    let limit =
+        |e: &ReplaceFaceError<f64>| e.standing_for_tests() == Ok(geom_core::ladder::Refusal::Limit);
     for (name, body) in [
         ("the dome", dome(1.0, t)),
         ("the zone", sphere_zone(0.6, Revolution::Full, t)),
@@ -341,23 +359,40 @@ fn a_sphere_face_moved_past_every_finite_radius_refuses() {
             for d in [f64::INFINITY, f64::MAX, 1e306] {
                 let mut moved = body.clone();
                 let got = topo::replace_face_offset(&mut moved, face, d, t);
-                if d.is_infinite() {
-                    assert!(
-                        matches!(
-                            got,
-                            Err(ReplaceFaceError::Offset {
+                let reached = match (&got, d.is_infinite(), name) {
+                    (
+                        Err(
+                            e @ ReplaceFaceError::Offset {
                                 error: geom_brep::OffsetError::RadiusBeyondRange { .. },
                                 ..
-                            })
+                            },
                         ),
-                        "{name}, {d:e}: the moved radius is no size: {got:?}"
-                    );
-                } else {
-                    assert!(
-                        matches!(got, Err(ReplaceFaceError::Escalated { .. })),
-                        "{name}, {d:e}: the move escalates: {got:?}"
-                    );
-                }
+                        true,
+                        _,
+                    ) => limit(e),
+                    (
+                        Err(
+                            e @ ReplaceFaceError::EdgeSection {
+                                verdict:
+                                    topo::SectionVerdict::Closed(geom_brep::SectionError::Size {
+                                        refusal: geom_core::SizeRefusal::Unbounded { .. },
+                                        ..
+                                    }),
+                                ..
+                            },
+                        ),
+                        false,
+                        "the zone",
+                    ) => limit(e),
+                    (Err(e @ ReplaceFaceError::VertexBeyondRange { .. }), false, "the dome") => {
+                        limit(e)
+                    }
+                    _ => false,
+                };
+                assert!(
+                    reached,
+                    "{name}, {d:e}: refuses past the range, a limit: {got:?}"
+                );
             }
         }
     }
@@ -384,25 +419,24 @@ fn a_ball_moved_by_an_infinite_distance_refuses() {
     );
     assert!(
         matches!(
-            got,
-            Err(ReplaceFaceError::Offset {
+            &got,
+            Err(e @ ReplaceFaceError::Offset {
                 error: geom_brep::OffsetError::RadiusBeyondRange { .. },
                 ..
-            })
+            }) if e.standing_for_tests() == Ok(geom_core::ladder::Refusal::Limit)
         ),
-        "the moved radius is no size: {got:?}"
+        "the moved radius is no size, a limit: {got:?}"
     );
 }
 
-/// **The dome at `Interval`**: a moved sphere whose section radius is
-/// past the float range has an infinite upper end, whose own width is not poison;
-/// each site reads it through the constructors' predicate
-/// (`geom::conic_size_read`) and escalates.
-///
-/// Mutant: `conic_size_read` asking `is_finite_length` panics in
-/// `Circle::new` at every distance.
+/// **The dome at `Interval`**, each distance pinned to its one variant
+/// and its standing, a limit (DESIGN `[sizes]` Q6): at `1e200` and
+/// `1e306` the pole's solved points are finite enclosures whose distance
+/// overflows (`VertexBeyondRange`), read before any circle is minted; at
+/// `MAX` the moved radius's own enclosure reaches `∞`, which the offset
+/// mint refuses first (`Offset { RadiusBeyondRange }`).
 #[test]
-fn the_dome_moved_past_the_float_range_escalates_at_interval() {
+fn the_dome_moved_past_the_float_range_refuses_as_a_limit_at_interval() {
     let t = Tol::witness();
     let iv = <Interval as Real>::from_f64;
     let profile = dome_profile(1.0)
@@ -420,19 +454,77 @@ fn the_dome_moved_past_the_float_range_escalates_at_interval() {
         for d in [1e306, 1e200, f64::MAX] {
             let mut moved = body.clone();
             let got = topo::replace_face_offset(&mut moved, face, iv(d), t);
-            // At `MAX` the moved radius's own enclosure reaches `∞`,
-            // which the offset mint refuses before any section is read.
-            assert!(
-                matches!(
-                    got,
-                    Err(ReplaceFaceError::Escalated { .. }
-                        | ReplaceFaceError::Offset {
+            let variant = matches!(
+                (&got, d == f64::MAX),
+                (Err(ReplaceFaceError::VertexBeyondRange { .. }), false)
+                    | (
+                        Err(ReplaceFaceError::Offset {
                             error: geom_brep::OffsetError::RadiusBeyondRange { .. },
                             ..
-                        })
-                ),
-                "{d:e}: the move refuses typed: {got:?}"
+                        }),
+                        true,
+                    )
+            );
+            let standing = got.as_ref().err().map(|e| e.standing_for_tests());
+            assert!(
+                variant && standing == Some(Ok(geom_core::ladder::Refusal::Limit)),
+                "{d:e}: the move refuses past the range, a limit: {got:?} ({standing:?})"
             );
         }
     }
+}
+
+/// **A circle between two moving charts whose one side's image is past
+/// the range refuses as one** (`carried_alike`): the domed vessel's wall
+/// and dome moved together by `d` near `MAX` carry the joint circle each
+/// by its own action. The wall's `r + d` is a length, but the dome's
+/// homothety `(R + d)/R` at `R = ½` overflows, so the dome side's moved
+/// radius is no size, `MovedCircleBeyondRange` (a limit, DESIGN `[sizes]`
+/// Q6), and the edge is not handed to the section as if that side had
+/// no image. A move of `1` plans the circle: the control.
+///
+/// Mutant: the `Beyond` arm folded into "no image" (`Ok(None)`) reads
+/// red here.
+#[test]
+fn a_joint_circle_moved_past_the_range_on_one_side_refuses() {
+    let body = crate::common::shell_operands::domed_vessel(0.5, 1.0);
+    let wall: Vec<FaceKey> = body
+        .faces()
+        .map(|(k, _)| k)
+        .filter(|&k| matches!(body.face_surface(k), Ok(Surface::Cylinder { .. })))
+        .collect();
+    let dome = sphere_faces(&body);
+    assert!(wall.len() == 1 && dome.len() == 1, "one wall, one dome");
+    let joint = |d: f64| {
+        let moves: [(&[FaceKey], f64); 2] = [(&wall, d), (&dome, d)];
+        topo::offset_charts_edge_plans_for_tests(&body, &moves, Tol::witness())
+            .into_iter()
+            .filter(|(edge, _)| {
+                let halves = body.get_edge(*edge).expect("the edge resolves");
+                let sides: Vec<FaceKey> = [halves.he_plus, halves.he_minus]
+                    .into_iter()
+                    .filter_map(|he| body.face_of_half_edge(he))
+                    .collect();
+                sides.contains(&wall[0]) && sides.contains(&dome[0])
+            })
+            .map(|(_, plan)| plan)
+            .collect::<Vec<_>>()
+    };
+    let far = joint(f64::MAX);
+    assert!(
+        !far.is_empty()
+            && far.iter().all(|plan| matches!(
+                plan,
+                Err(ReplaceFaceError::MovedCircleBeyondRange {
+                    refusal: geom_core::SizeRefusal::Unbounded { .. },
+                    ..
+                })
+            )),
+        "the joint past the range on the dome's side: {far:?}"
+    );
+    let near = joint(1.0);
+    assert!(
+        !near.is_empty() && near.iter().all(|plan| matches!(plan, Ok(None))),
+        "the joint moved by one plans: {near:?}"
+    );
 }

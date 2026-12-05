@@ -19,7 +19,9 @@
 //!   ([`crate::tied_vertex`]).
 //!
 //! Every fact is keyed by entity and is a fact of the shape up to
-//! isometry, so a finished body moved by one keeps them as they are.
+//! isometry, so a finished body moved by one keeps them, a tie's
+//! directions moved with it and, under a reflection, its sides read off
+//! the image's reversed loops ([`Tier3Facts::moved`]).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -68,12 +70,25 @@ impl EdgeClass {
 #[derive(Clone, Copy, Debug)]
 pub struct TiedVertex<T: geom_core::Real> {
     pub(crate) sides: [HalfEdgeKey; 2],
+    pub(crate) edges: [EdgeKey; 2],
     pub(crate) ray: geom_core::Vec3<T>,
-    pub(crate) across: geom_core::Vec3<T>,
     pub(crate) kappa_rel: T,
     pub(crate) parting: geom_core::Vec3<T>,
+    pub(crate) parting_dir: geom_core::Vec3<T>,
     pub(crate) arm: Lever<T>,
-    pub(crate) horn: Option<(FaceKey, geom_brep::WedgeEnd)>,
+    pub(crate) horn: Option<Horn<T>>,
+}
+
+/// **A tie that is one face's corner**: the face, whether it is the horn
+/// between the two sides or everything but it, and the in-plane
+/// direction the second side stands past the first toward
+/// ([`TiedVertex::across`]), which only a horn reads apart from
+/// [`TiedVertex::parting_dir`].
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Horn<T: geom_core::Real> {
+    pub(crate) face: FaceKey,
+    pub(crate) end: geom_brep::WedgeEnd,
+    pub(crate) across: geom_core::Vec3<T>,
 }
 
 impl<T: geom_core::Real> TiedVertex<T> {
@@ -84,6 +99,12 @@ impl<T: geom_core::Real> TiedVertex<T> {
         self.sides
     }
 
+    /// The edges of [`Self::sides`], in their order.
+    #[must_use]
+    pub fn edges(&self) -> [EdgeKey; 2] {
+        self.edges
+    }
+
     /// The first side's unit direction out of the vertex.
     #[must_use]
     pub fn ray(&self) -> geom_core::Vec3<T> {
@@ -91,10 +112,11 @@ impl<T: geom_core::Real> TiedVertex<T> {
     }
 
     /// The unit direction square to [`Self::ray`] the second side
-    /// stands past the first toward.
+    /// stands past the first toward: at a horn, its part in the face's
+    /// plane; off one, [`Self::parting_dir`] itself.
     #[must_use]
     pub fn across(&self) -> geom_core::Vec3<T> {
-        self.across
+        self.horn.map_or(self.parting_dir, |h| h.across)
     }
 
     /// Their relative curvature along [`Self::across`]: a value at a
@@ -116,6 +138,14 @@ impl<T: geom_core::Real> TiedVertex<T> {
         self.parting
     }
 
+    /// [`Self::parting`]'s unit direction: the direction the second side
+    /// stands past the first, out of the horn's plane too. Read once,
+    /// where the parting is.
+    #[must_use]
+    pub fn parting_dir(&self) -> geom_core::Vec3<T> {
+        self.parting_dir
+    }
+
     /// The arm it was decided at: the shorter side's extent from below.
     #[must_use]
     pub fn arm(&self) -> Lever<T> {
@@ -127,7 +157,7 @@ impl<T: geom_core::Real> TiedVertex<T> {
     /// (`Slit`, wedge 2π); `None` where they are no face's corner.
     #[must_use]
     pub fn horn(&self) -> Option<(FaceKey, geom_brep::WedgeEnd)> {
-        self.horn
+        self.horn.map(|h| (h.face, h.end))
     }
 }
 
@@ -226,6 +256,57 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         self.ties[vertex].push(tie);
     }
 
+    /// **These facts on `body`'s image under `map`**, an isometry's
+    /// affine form; `reflected` where it reverses orientation. A tie's
+    /// directions (its ray, the direction it parts along, the whole
+    /// parting and its unit direction) move with the body, as vectors.
+    /// Under a reflection the image's loops run the other way, each
+    /// half-edge arriving where it left, so a tie's sides are the mates
+    /// of its sides, in the other order: the image's corner leaves along
+    /// the edge it arrived along. Its edges swap with them, and the
+    /// directions from the first side to the second turn over. Every
+    /// other fact is a length, a class or a key of an edge, a face or a
+    /// vertex, the same on the image.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::TransformError::Corrupt`] where, under a reflection, a
+    /// tie's side has no mate on `body`: a kept tie names its body's
+    /// half-edges, so that is a stored contradiction.
+    pub(crate) fn moved(
+        &self,
+        body: &Body<T>,
+        map: &geom_core::Affine3<T>,
+        reflected: bool,
+    ) -> Result<Self, crate::TransformError> {
+        let mut moved = self.clone();
+        let turned = |v: geom_core::Vec3<T>| {
+            let v = map.transform_vec(v);
+            if reflected { -v } else { v }
+        };
+        for (_, ties) in &mut moved.ties {
+            for tie in ties {
+                tie.ray = map.transform_vec(tie.ray);
+                tie.parting = turned(tie.parting);
+                tie.parting_dir = turned(tie.parting_dir);
+                if let Some(horn) = &mut tie.horn {
+                    horn.across = turned(horn.across);
+                }
+                if reflected {
+                    let [a, b] = tie.sides;
+                    let mate = |he| {
+                        crate::validate::mate(body, he).ok_or(crate::TransformError::Corrupt {
+                            found: "a kept tie's side with no mate",
+                        })
+                    };
+                    tie.sides = [mate(b)?, mate(a)?];
+                    tie.edges = [tie.edges[1], tie.edges[0]];
+                }
+            }
+        }
+        Ok(moved)
+    }
+
     /// `vertex`'s ties: empty where no two of its sides leave it along
     /// one ray.
     #[must_use]
@@ -265,10 +346,11 @@ impl<T: geom_core::Real> Tier3Facts<T> {
 }
 
 /// **A body with tier 3's facts on it**: what the embedding question
-/// takes ([`crate::clearance::embedded`]). It is made only by tier 3's
-/// own battery over this body ([`crate::AtRestBody::geometric`] of a
-/// finished body, [`crate::geometric`] of any other), so the facts are
-/// never read against a body they were not decided on.
+/// takes ([`crate::clearance::embedded`]). Its facts are tier 3's read
+/// of this body ([`crate::geometric`]), or of the body a finished one was
+/// moved from, carried onto the image by the move ([`Tier3Facts::moved`],
+/// [`crate::AtRestBody::geometric`]), so they are never read against a
+/// body they do not describe.
 #[derive(Clone, Debug)]
 pub struct Geometric<'b, T: geom_core::Real> {
     body: &'b Body<T>,
@@ -301,7 +383,7 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
     where
         T: geom_core::Decide,
     {
-        let wedges = crate::WedgeReach::new(body);
+        let wedges = crate::WedgeReach::for_runs(body);
         let mut facts = Tier3Facts::default();
         for (edge, record) in body.edges() {
             let Some(curve) = body
@@ -334,7 +416,7 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
         T: geom_core::Decide,
     {
         let body = self.body;
-        let wedges = crate::WedgeReach::new(body);
+        let wedges = crate::WedgeReach::for_runs(body);
         let mut runs = Vec::new();
         for (edge, record) in body.edges() {
             let Some(curve) = body

@@ -99,21 +99,17 @@ pub fn census_finding_solids<T: Real>(
         // geometry, never a pair of solids. Listed rather than a
         // wildcard, so a finding topo adds is placed here by hand.
         E::OutsideSessionBox { .. }
+        | E::SessionBoxUnshown { .. }
+        | E::SessionBoxUncovered { .. }
         | E::Band { .. }
         | E::DanglingDescription { .. }
         | E::UncertifiableSurface { .. }
         | E::PoisonedSurfaceDescription { .. }
         | E::ApproxCertification { .. }
         | E::ApproxLaneUnsupported { .. }
-        | E::DegenerateTorus { .. }
-        | E::DegenerateTorusEscalated { .. }
         | E::SheetApexReached { .. }
         | E::PoisonedSurfaceDatum { .. }
-        | E::UnrepresentableSurfaceDatum { .. }
         | E::PoisonedCurveDatum { .. }
-        | E::UnrepresentableCurveDatum { .. }
-        | E::SurfaceDatumUndecided { .. }
-        | E::CurveDatumUndecided { .. }
         | E::EdgeCertification { .. }
         | E::DescriptionNotAdjacent { .. }
         | E::PlanarFaceResidual { .. }

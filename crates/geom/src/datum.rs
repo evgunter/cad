@@ -17,8 +17,9 @@ pub enum DatumValue<T: Real> {
     /// A number.
     Scalar(T),
     /// A number its field's type holds finite and inside its
-    /// convention (a cone's half-angle): a reader has its value and
-    /// nothing to check on it.
+    /// convention (a radius, a ring's or a sheet's radii, a cone's
+    /// half-angle, a conic's size): a reader has its value and nothing to
+    /// check on it.
     Held(T),
 }
 

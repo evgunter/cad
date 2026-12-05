@@ -1059,7 +1059,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         // different recourses, so they are different tags — the
         // seam's own words, which `inline` speaks too.
         C::PartNoResolver => "part_no_resolver",
-        C::PartPinMismatch => resolve_fault_tag(&ResolveFault::PinMismatch),
+        C::PartNotHeld => resolve_fault_tag(&ResolveFault::NotHeld),
         C::PartEpsilonSeam => resolve_fault_tag(&ResolveFault::EpsilonSeam),
         C::PartUnresolved => resolve_fault_tag(&ResolveFault::Unresolved),
         C::PartProductFailed => "part_product_failed",
@@ -1584,8 +1584,7 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::WedgeUnsettled { .. } => "wedge_unsettled",
         BlendError::Escalated { .. } => "escalated",
         BlendError::RepeatedEdge { .. } => "repeated_edge",
-        BlendError::NonpositiveSize { .. } => "nonpositive_size",
-        BlendError::SizeBeyondRange { .. } => "size_beyond_range",
+        BlendError::Size { .. } => "size",
         BlendError::ComputedSize { .. } => "computed_size",
         BlendError::UnsupportedChain { .. } => "unsupported_chain",
         BlendError::UnsupportedGeometry { .. } => "unsupported_geometry",
@@ -2141,6 +2140,7 @@ pub fn lever_refusal_tag(refusal: &LeverRefusal) -> &'static str {
         | LeverRefusal::Carried { refusal, .. } => reach_refusal_tag(refusal),
         LeverRefusal::OutOfRange { .. } => "out_of_range",
         LeverRefusal::BelowZeroBand { .. } => "below_zero_band",
+        LeverRefusal::PastRoundingReach { .. } => "past_rounding_reach",
     }
 }
 
@@ -2162,13 +2162,13 @@ pub fn reach_refusal_tag(refusal: &ReachRefusal) -> &'static str {
 ///
 /// Two doors cross it: evaluation, through [`node_error_tag`]'s
 /// instantiation-seam classes, and `inline`, which resolves the referenced
-/// document in order to splice it. A stale pin is the same fact at
+/// document in order to splice it. A version not held is the same fact at
 /// both, so it carries the same tag at both; the `part_` prefix names
 /// the SEAM, not evaluation.
 pub fn resolve_fault_tag(fault: &pncad::document::ResolveFault) -> &'static str {
     use pncad::document::ResolveFault as R;
     match fault {
-        R::PinMismatch => "part_pin_mismatch",
+        R::NotHeld => "part_not_held",
         R::EpsilonSeam => "part_epsilon_seam",
         R::Unresolved => "part_unresolved",
     }
@@ -2289,7 +2289,11 @@ pub fn workspace_error_tag(err: &WorkspaceError) -> &'static str {
         WorkspaceError::UnknownId { .. } => "unknown_id",
         WorkspaceError::Load { .. } => "load",
         WorkspaceError::Pin { .. } => "pin",
-        WorkspaceError::PinMismatch { .. } => "pin_mismatch",
+        WorkspaceError::NotHeld { .. } => "not_held",
+        WorkspaceError::VersionHash { .. } => "version_hash",
+        WorkspaceError::StoreFormat { .. } => "store_format",
+        WorkspaceError::WouldDropHead { .. } => "would_drop_head",
+        WorkspaceError::HeadMoved { .. } => "head_moved",
         WorkspaceError::Save { .. } => "save",
         WorkspaceError::SaveWouldDuplicateId { .. } => "save_would_duplicate_id",
         WorkspaceError::SaveWouldReplaceDocument { .. } => "save_would_replace_document",
@@ -2665,8 +2669,6 @@ pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
         TessellateError::TrimLoopOrientation { .. } => "trim_loop_orientation",
         TessellateError::FoldedTriangle { .. } => "folded_triangle",
         TessellateError::UnresolvedWinding { .. } => "unresolved_winding",
-        TessellateError::UnclearedSharedSide { .. } => "uncleared_shared_side",
-        TessellateError::OverusedSide { .. } => "overused_side",
         TessellateError::SphereTrimShape { .. } => "sphere_trim_shape",
         TessellateError::WrapStripTurn { .. } => "wrap_strip_turn",
         TessellateError::LiftedColumnOff { .. } => "lifted_column_off",
@@ -2761,9 +2763,9 @@ pub fn split_error_tag(err: &SplitError) -> &'static str {
 ///
 /// `Unresolved` delegates to the seam vocabulary [`node_error_tag`] reads
 /// through [`resolve_fault_tag`]: inline crosses the SAME document
-/// seam evaluation does, and a stale pin refused here is the stale
-/// pin refused there. One vocabulary, so a caller who learned to read
-/// `part_pin_mismatch` off an evaluation reads it here too.
+/// seam evaluation does, and a pin not held refused here is the pin
+/// not held refused there. One vocabulary, so a caller who learned to
+/// read `part_not_held` off an evaluation reads it here too.
 pub fn inline_error_tag(err: &InlineError) -> &'static str {
     match err {
         InlineError::UnknownNode { .. } => "unknown_node",
@@ -3271,21 +3273,17 @@ pub fn shell_classify_error_tag(err: &ShellClassifyError) -> &'static str {
 pub fn validation_error_tag(err: &ValidationError) -> &'static str {
     match err {
         ValidationError::OutsideSessionBox { .. } => "outside_session_box",
+        ValidationError::SessionBoxUnshown { .. } => "session_box_unshown",
+        ValidationError::SessionBoxUncovered { .. } => "session_box_uncovered",
         ValidationError::Band { .. } => "band",
         ValidationError::DanglingDescription { .. } => "dangling_description",
         ValidationError::UncertifiableSurface { .. } => "uncertifiable_surface",
         ValidationError::PoisonedSurfaceDescription { .. } => "poisoned_surface_description",
         ValidationError::ApproxCertification { .. } => "approx_certification",
         ValidationError::ApproxLaneUnsupported { .. } => "approx_lane_unsupported",
-        ValidationError::DegenerateTorus { .. } => "degenerate_torus",
-        ValidationError::DegenerateTorusEscalated { .. } => "degenerate_torus_escalated",
         ValidationError::SheetApexReached { .. } => "sheet_apex_reached",
         ValidationError::PoisonedSurfaceDatum { .. } => "poisoned_surface_datum",
-        ValidationError::UnrepresentableSurfaceDatum { .. } => "unrepresentable_surface_datum",
         ValidationError::PoisonedCurveDatum { .. } => "poisoned_curve_datum",
-        ValidationError::UnrepresentableCurveDatum { .. } => "unrepresentable_curve_datum",
-        ValidationError::SurfaceDatumUndecided { .. } => "surface_datum_undecided",
-        ValidationError::CurveDatumUndecided { .. } => "curve_datum_undecided",
         ValidationError::EdgeCertification { .. } => "edge_certification",
         ValidationError::DescriptionNotAdjacent { .. } => "description_not_adjacent",
         ValidationError::PlanarFaceResidual { .. } => "planar_face_residual",

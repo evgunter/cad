@@ -30,7 +30,7 @@ use crate::Curve3;
 /// stated-point read kept.
 pub fn sphere_meridian<T: Real>(
     center: Point3<T>,
-    radius: T,
+    radius: geom_core::Size<T>,
     axis: UnitVec3<T>,
     d: UnitVec3<T>,
 ) -> Curve3<T> {
@@ -81,7 +81,7 @@ mod tests {
             crate::stated_direction(u_ref),
         );
         for (u, d) in [(0.0, held_u), (core::f64::consts::PI, -held_u)] {
-            let m = sphere_meridian(center, radius, held_axis, d);
+            let m = sphere_meridian(center, geom_core::Size::fixture(radius), held_axis, d);
             let d = d.get();
             assert!(
                 (m.eval(0.0) - (center + axis * radius)).norm() < 1e-15,

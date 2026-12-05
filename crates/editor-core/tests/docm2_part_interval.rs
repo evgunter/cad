@@ -107,10 +107,8 @@ fn assert_parts_are_their_bodies(ev: &Evaluation<Interval>, doc: &ProfileDoc, la
         let ValuePayload::Body(part) = &ev.value(id).expect("the copy").payload else {
             panic!("{label}: a body value");
         };
-        let read: &editor_core::Held<Interval> = match &ev.value(of).expect("the input").payload {
-            ValuePayload::Instances(v) => crate::fixture::every_body(v)[1].holding(),
-            other => panic!("{label}: {}", other.kind_name()),
-        };
+        let family = crate::fixture::gathered(ev, of);
+        let read: &editor_core::Held<Interval> = crate::fixture::every_body(&family)[1].holding();
         assert!(part.holding().same(read), "{label}: node {}'s Arc", id.0);
         assert_eq!(bits(part.body()), bits(read), "{label}: node {}", id.0);
     }
