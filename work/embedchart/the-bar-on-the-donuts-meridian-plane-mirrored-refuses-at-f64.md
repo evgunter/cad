@@ -1,0 +1,32 @@
+---
+id: the-bar-on-the-donuts-meridian-plane-mirrored-refuses-at-f64
+kind: issue
+title: The bar on the donut's meridian plane, mirrored across a generic plane, refuses its union and difference at f64 on main and with the reflex corner presented
+status: open
+opened: 2026-12-05
+priority: P2
+cost: M
+---
+
+
+## Finding
+
+From `embedchart/reflex-present` (2026-12-05). The bar on the donut's
+meridian plane (the ring torus `(2, 0.5)` about `y`, the bar
+`[−3, 3] × [0.2, 1.2] × [0, 3]`), mirrored across the plane through
+`(0.1, −0.2, 0.4)` normal to `(1, 2, 3)`, its image's rows completed,
+refuses the door at `f64`:
+
+- `T ∪ P`: `Uncertified`, `Departure`, two torus faces across their
+  shared edge (`4v1` and `5v3` across `4v1`);
+- `T − P`: `Uncertified`, `Departure`, a plane face against a torus.
+
+Main refuses both the same way (it refuses the bar in every pose, the
+reflex corner unread). With the reflex corner presented
+(`embedchart/reflex-present`), the other four poses of both ops embed,
+so these two are the mirror's. The torus pair's split cells stay wide
+(`u` widths `0.196` in the departure trace, `TMP_TR` on
+`embedchart/reflex-present-measure`): not traced to its exit.
+
+**Reproducer:** `sweep::all a_reflex_corner_on_a_cells_side::the_bar_on_the_meridian_plane_is_embedded_at_f64`
+pins both as refusing.
