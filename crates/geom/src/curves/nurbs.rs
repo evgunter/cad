@@ -1291,34 +1291,61 @@ macro_rules! nurbs_curve {
             /// statement refuses, as [`Self::speed_upper_bound`].
             pub fn length_upper_bound(&self, a: T, b: T) -> T {
                 let poison = T::from_f64(f64::NAN);
-                let Some(pieces) = self.speed_pieces(self.is_rational()) else {
+                let Some(by_span) = self.speed_pieces_by_span(self.is_rational()) else {
                     return poison;
                 };
-                let kv = self.knots.structure();
-                let spans: Vec<usize> = (kv.first_span()..=kv.last_span())
-                    .filter(|&i| self.knots.span(i).is_some())
-                    .collect();
-                if spans.is_empty() || pieces.len() % spans.len() != 0 {
+                if by_span.is_empty() {
                     return poison;
                 }
-                let per = pieces.len() / spans.len();
                 let held = self.knots.values();
                 let (lo, hi) = (a.min(b), a.max(b));
-                let at = |start: T, width: T, j: usize| {
-                    start + width * T::count_ratio(j, per)
-                };
-                spans
+                by_span
                     .iter()
-                    .zip(pieces.chunks(per))
-                    .flat_map(|(&i, chunk)| {
-                        let (start, width) = (held[i], held[i + 1] - held[i]);
-                        chunk.iter().enumerate().map(move |(j, piece)| {
-                            let covered = hi.min(at(start, width, j + 1))
-                                - lo.max(at(start, width, j));
+                    .flat_map(|(i, pieces)| {
+                        let (start, width, per) = (held[*i], held[*i + 1] - held[*i], pieces.len());
+                        let at = move |j: usize| start + width * T::count_ratio(j, per);
+                        pieces.iter().enumerate().map(move |(j, piece)| {
+                            let covered = hi.min(at(j + 1)) - lo.max(at(j));
                             piece.sup_norm() * covered.max(T::zero())
                         })
                     })
                     .fold(T::zero(), |acc, x| acc + x)
+            }
+
+            /// A certified **upper** bound on `‖C′(t)‖` over each
+            /// nonempty knot span, in m/param: `(ends, bound)` in
+            /// ascending span order, one entry per nonempty span, `ends`
+            /// the span's two held knots (so consecutive entries share an
+            /// end and the entries tile the domain) and `bound` the max
+            /// over that span's own pieces
+            /// ([`geom_core::spline::speed_pieces_by_span`]) of
+            /// [`geom_core::spline::QuotientPiece::sup_norm`]. A span's
+            /// bound is at most the whole domain's
+            /// ([`Self::speed_upper_bound`], the max of these), so a
+            /// reader of one stretch is not charged a fast stretch
+            /// elsewhere. Certified at `Interval`, the same expression in
+            /// round-to-nearest at `f64`.
+            ///
+            /// `None` where the statement refuses for the net (a rational
+            /// degree above 28, as [`Self::speed_upper_bound`] reads
+            /// poison). A span whose pieces hold poison reads a poison
+            /// bound in its own entry, and the other spans read theirs.
+            #[allow(clippy::type_complexity)]
+            pub fn span_speed_upper_bounds(&self) -> Option<Vec<((T, T), T)>> {
+                let held = self.knots.values();
+                Some(
+                    self.speed_pieces_by_span(self.is_rational())?
+                        .iter()
+                        .map(|(i, pieces)| {
+                            let bound = pieces
+                                .iter()
+                                .map(spline::QuotientPiece::sup_norm)
+                                .reduce(Real::max)
+                                .unwrap_or_else(|| T::from_f64(f64::NAN));
+                            ((held[*i], held[*i + 1]), bound)
+                        })
+                        .collect(),
+                )
             }
 
             /// A certified **upper** bound on `‖C″(t)‖` over the whole
@@ -1377,6 +1404,11 @@ macro_rules! nurbs_curve {
             /// ([`geom_core::SpanLocate::structure_bracket`]), so at `Interval` a run
             /// whose end may lie on either side of a knot counts that
             /// knot's spans, and a poisoned bracket clears nothing.
+            /// `geom-brep`'s `pcurve_cache::speed::net_stretches` reads
+            /// which spans a span meets by another comparison (the held
+            /// knots' ends at `f64`), because it cuts each overlap into
+            /// parts and so needs its ends, where this keeps a largest
+            /// bound alone.
             pub fn accel_upper_bound_over(&self, (t0, t1): (T, T)) -> T {
                 let table = self.accel_spans();
                 let clear = |x: T, y: T| match (x.structure_bracket(), y.structure_bracket()) {
@@ -1576,8 +1608,25 @@ macro_rules! nurbs_curve {
             /// ([`geom_core::spline::QUOTIENT_MAX_DEGREE`], `2p ≤ 56`
             /// on the rational reading), an index past the net.
             fn speed_pieces(&self, rational: bool) -> Option<Vec<spline::QuotientPiece<T, $dim>>> {
+                Some(
+                    self.speed_pieces_by_span(rational)?
+                        .into_iter()
+                        .flat_map(|(_, pieces)| pieces)
+                        .collect(),
+                )
+            }
+
+            /// [`Self::speed_pieces`] held by the span each piece is cut
+            /// from ([`geom_core::spline::speed_pieces_by_span`]): the
+            /// one pairing of pieces to spans every per-span reader
+            /// takes.
+            #[allow(clippy::type_complexity)]
+            fn speed_pieces_by_span(
+                &self,
+                rational: bool,
+            ) -> Option<Vec<(usize, Vec<spline::QuotientPiece<T, $dim>>)>> {
                 let points: Vec<[T; $dim]> = self.control.iter().map(|p| [$(p.$c),+]).collect();
-                spline::speed_pieces(
+                spline::speed_pieces_by_span(
                     &self.knots,
                     &points,
                     rational.then_some(self.weights.values()),

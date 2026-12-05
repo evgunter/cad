@@ -468,9 +468,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom-brep/src/pcurve_cache/projected.rs", 3, 3, ""),
     (
         "crates/geom-brep/src/pcurve_cache/speed.rs",
-        38,
-        4,
-        "not yet dispositioned: the 34 that do not ask are \
+        52,
+        13,
+        "not yet dispositioned: `net_stretches` and `hull_levers` ask `is_certified()` of \
+         every bound they read; the 39 that do not ask are \
          `work/tesslane/the-chart-speed-bounds-endpoint-reads-are-undispositioned`",
     ),
     ("crates/geom-brep/src/props/bracket.rs", 8, 8, ""),
