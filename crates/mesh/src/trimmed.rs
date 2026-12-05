@@ -1149,6 +1149,7 @@ impl TrimmedFace<'_> {
                 return Err(TessellateError::FoldedTriangle { face: fk });
             }
             rounds.folds += 1;
+            crate::measure::note("fold_added", folds.len() as f64);
             candidates.extend(folds);
             return Ok(Next::Rebuild);
         }
