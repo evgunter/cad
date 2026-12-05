@@ -2483,7 +2483,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     ///     band: Band,
     ///     lane: NurbsLane<T>,
     /// ) {
-    ///     let _ = EdgeCurve::<T>::certify(spec, p, p, |_| Err(geom_brep::SurfaceMiss::Stale), geom_brep::ExtentBall::point(p).lever(), band, lane);
+    ///     let _ = EdgeCurve::<T>::certify(spec, p, p, |_| Err(geom_brep::SurfaceMiss::Stale), geom_brep::ReachBounds::exact(geom_brep::ExtentBall::point(p).lever()), band, lane);
     /// }
     /// ```
     ///
@@ -2829,7 +2829,7 @@ pub struct StatedImage<T: Real> {
 ///     let _ = forged;
 ///     let lane = NurbsLane::certified();
 ///     let arm = geom_brep::ExtentBall::point(ends.0).lever_from(ends.1);
-///     let _ = EdgeCurve::certify(spec, ends.0, ends.1, surfaces, arm, band, lane);
+///     let _ = EdgeCurve::certify(spec, ends.0, ends.1, surfaces, geom_brep::ReachBounds::exact(arm), band, lane);
 /// }
 /// ```
 #[derive(Clone, Copy)]
