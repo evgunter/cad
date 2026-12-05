@@ -68,7 +68,7 @@ pub fn span_height<T: Decide>(
     };
     let off = |t: T| carrier.clearance(span.eval(t));
     let lower = (1..8).try_fold(T::zero(), |far, i| {
-        Some(far.max(off(t0 + (t1 - t0) * T::from_f64(f64::from(i) / 8.0))?))
+        Some(far.max(off(t0 + (t1 - t0) * T::count_ratio(i, 8u32))?))
     })?;
     let (e0, e1) = (span.eval(t0), span.eval(t1));
     let delta = off(t0)?.max(off(t1)?);

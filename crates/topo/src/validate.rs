@@ -3311,6 +3311,13 @@ const NARROW: SizedDecision = SizedDecision {
     no_size: None,
 };
 
+/// The ending of a tie's width [`NARROW`] left in band, read at rest.
+fn narrow_ending(source: &Indeterminate) -> Cow<'static, str> {
+    NARROW
+        .recourse(RefusedArm::Undecided(source), Reading::AtRest)
+        .into()
+}
+
 /// The ending of a tie [`TIE`] left in band, read at rest.
 fn tie_ending(source: &Indeterminate) -> Cow<'static, str> {
     TIE.recourse(RefusedArm::Undecided(source), Reading::AtRest)
@@ -5389,7 +5396,7 @@ impl ValidationError {
                         ),
                         ". {}"
                     ),
-                    NARROW.recourse(RefusedArm::Undecided(source), Reading::AtRest)
+                    narrow_ending(source)
                 ),
             },
             Self::RingNestingUndecided { source, .. } => {
