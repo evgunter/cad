@@ -88,14 +88,15 @@ for the corner-cut unit's robustness.
 
 `present_chart_in` names the corner: a shared vertex that is a chart
 corner (`chart_corners`, `corner_cut`'s reading lifted out), whose two
-lines are points, not enclosures with width, and touch the
-rectangle's sides one-sidedly (`rect_corners`, at the side or outside
-it by no more than `few_ulps`), and that no clip holds, is `zero_of`'s
-point. The rectangle's two sides move to the lines, so the corner is
-the vertex's chart point exactly: no new concession. A line with width
-(at `Interval`, or a periodic line wrapped by turns) is refused: the
-face goes on across both lines, so a corner at either bound could lie
-past the vertex with face points between (review B of PR 8336).
+lines touch the rectangle's sides one-sidedly (`rect_corners`, at
+the side or outside it by no more than `few_ulps`), and that no clip
+holds, is `zero_of`'s point, where no two clips make one. The
+rectangle's two sides move to the lines' outward bounds. Where a line
+has width (at `Interval`, or a periodic line moved by turns) the corner
+may lie up to an enclosure past the vertex, the vertex inside the
+rectangle; the cell's side is at or short of the line's near bound, so
+the cell lies on the rectangle's side of the vertex and the rectangle's
+points past it are outside the cell (both reviews of PR 8336).
 
 - The chart's notch here is the quadrant diagonal to the cell the
   walk reaches (the edges at `14v1` run along `u = π/2` and `v = 0`
