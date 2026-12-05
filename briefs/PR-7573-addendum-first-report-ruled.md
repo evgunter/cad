@@ -33,3 +33,19 @@ Mine, at closing: the overhead condition is restated as what it now is (about
 1 % per body outside the density row's class, the letter exceeded on `sweep`
 by that class alone); the README citation reads "on main since `21835d7f6f`;
 this branch holds an earlier main".
+
+## Second addendum report, ruled (05:18Z 2026-12-05): push released
+
+Second report: APPROVE-WITH-FIXES, no MAJOR, the delta MAJOR (the lone ring)
+cured; its fixes are wording, all mine. Nothing new for you.
+
+- Its one note on code: `census` refuses with `TessellateError::Triangulation`,
+  a variant named for CDT failures. Ruled: it stands; the `# Errors` paragraph
+  already says why (a face whose triangulation cannot be joined). Item 1's row
+  is what was missing.
+- **Push when items 1 and 2 are ready**: one push to `tesslane/join-split`,
+  after the checks named above. Then one message to me: the head's full hash,
+  the row's name and its red under the branch removed, which legs were re-run
+  and which carried over from `56f3ec37d0`, and the last legs of the frozen
+  head's pre-push list (tour tests, wild, the uncapped sweep modules) as they
+  stand.
