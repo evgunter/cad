@@ -102,7 +102,9 @@ enum Disposition {
     /// Imports as a curve-set wireframe (no body, nothing to gate).
     Wireframe,
     /// Refuses typed; the string is a distinctive fragment of the
-    /// refusal's own message, so the ROW says why, not just that.
+    /// refusal's own message, so the ROW says why, not just that. A
+    /// number the import computes is pinned as a range, not as digits
+    /// ([`refusal_reads`]).
     Refused(&'static str),
     /// This file's disposition genuinely MOVES with the ambient ε, and
     /// its cells are pinned one by one in [`EPS_ROWS`] — a marker, not
@@ -396,11 +398,11 @@ const POLEBAND12: &str = "tests/fixtures/poleguard/poleband_eps12.step";
 const POLEFRUSTUM: &str = "tests/fixtures/poleguard/polefrustum.step";
 /// The poleguard twins' near-pole circle, whose 0.9e-9 m radius the band
 /// the file is read at cannot tell from zero.
-const POLE_TWIN_CIRCLE_UNREAD: &str = "a circle's radius, which must be positive: the file states \
-     8.999999995834905e-10 m, which the band it is read at";
+const POLE_TWIN_CIRCLE_UNREAD: &str = "a circle's radius, which must be positive: it reads \
+     {1e-10..1e-9} m, which the band it is read at";
 /// The ε-relative sibling's near-pole circle, 0.9e-12 m in radius.
-const POLE_SIBLING_CIRCLE_UNREAD: &str = "a circle's radius, which must be positive: the file \
-     states 9.000006867897335e-13 m, which the band it is read at";
+const POLE_SIBLING_CIRCLE_UNREAD: &str = "a circle's radius, which must be positive: it reads \
+     {1e-13..1e-12} m, which the band it is read at";
 // dm1's `#389` polyline gap ("edge #389: no intensional description
 // certifies", with an empty attempt list) is RETIRED, by execution and
 // not by unreachability: degree-1 carriers promote to `Curve3::Line`
@@ -418,27 +420,29 @@ const HALFCAP_EPS7: &str = "tests/fixtures/halfcap/halfcap_eps7.step";
 /// lies in the RUN's band of the pole, so whether the pole is a vertex
 /// of the face is undecided, and the import door ends the sized
 /// decision with its margin and the tolerance that decides it. Pinned
-/// as the whole message, face, margin, band and number included.
+/// as the whole message. The margin is the split vertex's offset from
+/// the pole (1e-8 m by construction), pinned within a tenth of it, as
+/// is the recourse, which is a tenth of the margin.
 const HALFCAP_EPS6_POLE: &str = "step import: face #56: whether a sphere pole or cone apex, \
      or where a meridian minted from one meets a face's boundary, lies on that boundary or at \
-     one of its vertices is undecided: margin 9.999999999789241e-9 \
+     one of its vertices is undecided: margin {9e-9..1e-8} \
      lies inside the ambiguity band (1e-9, 1e-8). Recourse: move the face's boundary, or its \
      vertex, onto that point or clear of it, or, if this distance is intended, tighten \
-     the tolerance below 9.999e-10 m";
+     the tolerance below {9e-10..1e-9} m";
 /// As [`HALFCAP_EPS6_POLE`], for the twin a decade nearer the pole.
 const HALFCAP_EPS7_POLE: &str = "step import: face #56: whether a sphere pole or cone apex, \
      or where a meridian minted from one meets a face's boundary, lies on that boundary or at \
-     one of its vertices is undecided: margin 1.0000000011961913e-9 \
+     one of its vertices is undecided: margin {1e-9..1.1e-9} \
      lies inside the ambiguity band (1e-9, 1e-8). Recourse: move the face's boundary, or its \
      vertex, onto that point or clear of it, or, if this distance is intended, tighten \
-     the tolerance below 1e-10 m";
+     the tolerance below {1e-10..1.1e-10} m";
 
 /// `nist_ftc_09`'s refusal at every band. Its cylinder `#5130` bites
 /// parallel planes `#5116` and `#5144` by 56.8 µm, in the file's band
 /// (ε_in ≈ 34 µm), so whether it is tangent is the file's ambiguity, refused
 /// at the snap (`snap.rs`'s
 /// `nist09s_cylinder_5130_reads_tangent_in_the_files_band_and_refuses_at_the_snap`).
-const NIST09_TANGENCY_IN_BAND: &str = "entity #5130: the distance 5.6844521718398856e-5 m \
+const NIST09_TANGENCY_IN_BAND: &str = "entity #5130: the distance {1e-5..1e-4} m \
      (step_snap_relation) lies in the band the file is read at";
 
 /// Every committed STEP file, with the disposition measured at M7-7.
@@ -1193,38 +1197,97 @@ pub(crate) fn refusal_at_run_eps(rel: &str) -> Option<&'static str> {
     }
 }
 
+/// **Whether the refusal message `msg` reads as the pin `pin`.** The pin
+/// is literal text found anywhere in `msg`, except that each `{lo..hi}`
+/// in it stands for a number the import computes (a margin, a distance,
+/// a length read in metres), which must print inside `[lo, hi)`. A
+/// computed number is pinned by its place in the band or its decade,
+/// never by the last digits of its printing, which an ulp moves; the
+/// text around it still pins the door, the entity and the reading.
+pub(crate) fn refusal_reads(msg: &str, pin: &str) -> bool {
+    let pieces = pin_pieces(pin);
+    msg.char_indices()
+        .any(|(at, _)| reads_from(&msg[at..], &pieces))
+}
+
+/// A pin's literal text and its number ranges, in order.
+enum Piece<'a> {
+    Text(&'a str),
+    Within(f64, f64),
+}
+
+fn pin_pieces(pin: &str) -> Vec<Piece<'_>> {
+    let mut pieces = Vec::new();
+    let mut rest = pin;
+    while let Some(open) = rest.find('{') {
+        let close = rest[open..]
+            .find('}')
+            .unwrap_or_else(|| panic!("pin {pin:?}: a `{{` with no `}}`"))
+            + open;
+        let (lo, hi) = rest[open + 1..close]
+            .split_once("..")
+            .and_then(|(lo, hi)| Some((lo.parse::<f64>().ok()?, hi.parse::<f64>().ok()?)))
+            .filter(|(lo, hi)| lo < hi)
+            .unwrap_or_else(|| panic!("pin {pin:?}: a range must read `{{lo..hi}}`, lo < hi"));
+        if open > 0 {
+            pieces.push(Piece::Text(&rest[..open]));
+        }
+        pieces.push(Piece::Within(lo, hi));
+        rest = &rest[close + 1..];
+    }
+    if !rest.is_empty() {
+        pieces.push(Piece::Text(rest));
+    }
+    pieces
+}
+
+/// Whether `msg` starts with `pieces`.
+fn reads_from(msg: &str, pieces: &[Piece<'_>]) -> bool {
+    match pieces.split_first() {
+        None => true,
+        Some((Piece::Text(text), rest)) => msg
+            .strip_prefix(text)
+            .is_some_and(|tail| reads_from(tail, rest)),
+        Some((&Piece::Within(lo, hi), rest)) => {
+            let token = msg
+                .find(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '-' | '+')))
+                .unwrap_or(msg.len());
+            (1..=token).rev().any(|end| {
+                msg[..end]
+                    .parse::<f64>()
+                    .is_ok_and(|x| (lo..hi).contains(&x))
+                    && reads_from(&msg[end..], rest)
+            })
+        }
+    }
+}
+
+/// A pinned number reads by its range: either printing of a margin an
+/// ulp moves reads as the pin, and a margin a decade off, or the same
+/// range after different text, does not.
+#[test]
+fn a_pinned_number_reads_by_its_range_not_its_digits() {
+    let pin = "#56: margin {9e-9..1e-8} lies inside";
+    for msg in [
+        "face #56: margin 9.999999999789241e-9 lies inside the band",
+        "face #56: margin 9.99999999978924e-9 lies inside the band",
+    ] {
+        assert!(refusal_reads(msg, pin), "{msg:?} must read as {pin:?}");
+    }
+    for msg in [
+        "face #56: margin 9.99999999978924e-10 lies inside the band",
+        "face #56: margin 1.0000000000000001e-8 lies inside the band",
+        "face #57: margin 9.99999999978924e-9 lies inside the band",
+        "face #56: margin 9.99999999978924e-9 lies outside the band",
+    ] {
+        assert!(!refusal_reads(msg, pin), "{msg:?} must not read as {pin:?}");
+    }
+}
+
 /// Every corpus file's disposition, and the positive tier-validity of
 /// every body that ships — at each tolerance in the sweep.
 #[test]
 fn every_corpus_import_passes_the_shared_gate() {
-    // Pinned red at every ε, on the first corpus file that fails there: a
-    // quoted number one ulp off its table entry
-    // (`work/importgate/the-tier-gates-table-quotes-float-digits-an-ulp-moves.md`),
-    // halfcap_eps6's margin at the default ε and poleband_eps12's radius
-    // at 1e-6 and 1e-12.
-    let eps = Tol::witness().eps();
-    let says: &[&str] = if test_utils::kernel_limit::at_row(eps, &[1e-9]) {
-        &[
-            "tests/fixtures/halfcap/halfcap_eps6.step @ eps file: refused for a DIFFERENT reason",
-            "margin 9.99999999978924e-9 lies inside",
-        ]
-    } else {
-        &[
-            "tests/fixtures/poleguard/poleband_eps12.step @ eps file: refused for a DIFFERENT reason",
-            "the file states 9.000006867897334e-13 m",
-        ]
-    };
-    test_utils::pinned_red::row(
-        eps,
-        &test_utils::pinned_red::EVERY_ROW,
-        "the corpus tier gate",
-        says,
-        every_corpus_import_passes_the_shared_gate_row,
-    );
-}
-
-/// The row [`every_corpus_import_passes_the_shared_gate`] runs, under its pin.
-fn every_corpus_import_passes_the_shared_gate_row() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let mut exposure = Exposure::new("tier_gate's import-door reading");
     // File-major, so each file is read once and each file's own ε_in
@@ -1271,9 +1334,9 @@ fn every_corpus_import_passes_the_shared_gate_row() {
                     let msg = e.render();
                     assert_adoption_reading(&who, &e, &mut exposure);
                     assert!(
-                        msg.contains(fragment),
+                        refusal_reads(&msg, fragment),
                         "{who}: refused for a DIFFERENT reason than the table records \
-                         (want a message containing {fragment:?}): {msg}"
+                         (want a message reading as {fragment:?}): {msg}"
                     );
                 }
                 (got, want) => panic!("{who}: disposition changed — want {want:?}, got {got:?}"),

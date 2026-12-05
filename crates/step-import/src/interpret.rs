@@ -551,7 +551,8 @@ pub enum Refusal {
     InvalidRoot {
         /// What the value is, and what a construction needs.
         what: &'static str,
-        /// The value as the file states it, in `unit`.
+        /// The value as read, in `unit`: the file's number in the kernel's
+        /// unit, or a length the import derived from the file's.
         value: f64,
         /// The value's unit, as the refusal prints it (`m`, `rad`).
         unit: &'static str,
@@ -687,8 +688,7 @@ impl Refusal {
                 Readable(run_eps)
             ),
             Self::InvalidRoot { what, value, unit } => format!(
-                "{what}: the file states {value} {unit}, which no kernel construction takes at any \
-                 ε_in"
+                "{what}: it reads {value} {unit}, which no kernel construction takes at any ε_in"
             ),
             Self::HalfAngle { ref refusal } => format!(
                 "the file states a cone whose {refusal}, which no kernel construction takes at \
@@ -700,7 +700,7 @@ impl Refusal {
                 run_eps,
                 ..
             } => format!(
-                "{what}: the file states {} m, which the band it is read at (from the larger of \
+                "{what}: it reads {} m, which the band it is read at (from the larger of \
                  its declared ε_in = {} m and this run's tolerance {} m) does not tell from zero",
                 Readable(length),
                 Readable(eps_in),
