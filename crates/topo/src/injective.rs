@@ -6647,6 +6647,7 @@ fn beside_curve(
         })
         .collect();
     if !unread_at.is_empty() {
+        tmp_stamp("beside_curve:unread-corner");
         return Unpresented::Structural(Stuck::Vertices(unread_at));
     }
     match curved.iter().find(|&&i| {
@@ -8566,7 +8567,13 @@ fn reading_in(
         return Some(Reading::Conic);
     }
     if c.on == OnShared::Alone {
-        return alone_run(s, b, e, o, c.vertex, band).then_some(Reading::Curve);
+        let r = alone_run(s, b, e, o, c.vertex, band);
+        if !r && wall_image(s, e).is_some() && wall_image(s, o).is_some() {
+            tmp_stamp("reading:alone-walls");
+        } else if !r && matches!(s, Surface::Torus { .. }) {
+            tmp_stamp("reading:alone-torus-other");
+        }
+        return r.then_some(Reading::Curve);
     }
     let lean = || corner_lean(s, b, c.vertex, e, o, band);
     // Both walls shared: the partner holds both arcs too, so where they
@@ -8581,6 +8588,9 @@ fn reading_in(
     // walls are left to [`present_wall`]'s readings, none of which takes
     // them (the fat corner bar's, `work/embedchart/a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run.md`).
     if c.on == OnShared::Both {
+        if wall_image(s, e).is_some() {
+            tmp_stamp("reading:both-walls");
+        }
         let run = curved(e)
             && reads_curve(s, e, band)
             && wall_image(s, e).is_none()
