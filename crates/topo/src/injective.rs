@@ -13323,14 +13323,17 @@ fn first_order(
     //
     // **Where it fires.** It certifies only where each face against `v` is
     // presented with no zero (read by value), a corner point at `v`
-    // ([`Zero::Point`]: the plane's two-line corner, or the corner of two
-    // coordinate-line clips on a chart), a collapsed side at `v` (a
-    // cone's apex, a sphere's pole), or a side through `v` on a line or
-    // circle edge ([`Zero::Through`]), against a partner with no zero or
-    // its corner at `v`. Measured: a plane against a cone at
-    // its apex (a wedge of a revolved cone past a half turn, a box face
-    // through the apex), and the two half-bands of a sphere at a pole (a
-    // union of revolved balls, the tour's dice's pips).
+    // ([`Zero::Point`]: the plane's two-line corner, the corner of two
+    // coordinate-line clips on a chart, or a chart rectangle's corner
+    // that `v`'s two lines touch, [`rect_corners`]), a collapsed side at
+    // `v` (a cone's apex, a sphere's pole), or a side through `v` on a
+    // line or circle edge ([`Zero::Through`]), against a partner with no
+    // zero or its corner at `v`. Measured: a plane against a cone at its
+    // apex (a wedge of a revolved cone past a half turn, a box face
+    // through the apex), the two half-bands of a sphere at a pole (a
+    // union of revolved balls, the tour's dice's pips), and a torus's
+    // cell opposite its reflex corner against the plane through it (the
+    // notched half donut).
     //
     // With no shared edge near, the presentations against `v` are the
     // pair's own, which the planes above have read: the edge test saves
