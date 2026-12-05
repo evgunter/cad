@@ -362,14 +362,6 @@ fn a_shifted_ruling_takes_the_general_lane() {
 /// squaring's centered form (`Real::square_frame`, PR 7609).
 #[test]
 fn a_true_ruling_keeps_the_closed_form_on_both_nappes() {
-    // Pinned red at 1e-12: the long span's `Interval` certificate now
-    // certifies where the frame-cost pin above wants it to escalate
-    // (`work/onehome/a-true-rulings-long-span-certifies-at-interval-where-its-frame-cost-pin-wants-an-escalation.md`).
-    a_true_ruling_keeps_the_closed_form_on_both_nappes_row();
-}
-
-/// The row [`a_true_ruling_keeps_the_closed_form_on_both_nappes`] runs, under its pin.
-fn a_true_ruling_keeps_the_closed_form_on_both_nappes_row() {
     let surface = cone();
     for sigma in [1.0, -1.0] {
         let nappe = if sigma > 0.0 { Nappe::Pos } else { Nappe::Neg };
