@@ -37,11 +37,13 @@ fn verdict_of(a: &Body<f64>, fa: FaceKey, b: &Body<f64>, fb: FaceKey) -> SameCar
 
 /// **The key check.** The door's verdict on the lower's top and the
 /// upper's bottom holds the two records and the two faces it was read
-/// over, and is a use on those two faces, in the order read, and on
-/// nothing else: not on another face of either body, not with its seats
-/// swapped, and not on the same face once it wears another record, even
-/// one whose description is the same plane. Red where the check passes
-/// whatever it is handed.
+/// over, and the region read is the ball of the two faces; it is a use
+/// on those two faces, in the order read, and on nothing else: not on
+/// another face of the first seat's body, nor of the second's alone, not
+/// with its seats swapped, and not on the same face once it wears another
+/// record, even one whose description is the same plane. Red where the
+/// check ignores the record or the second seat, or the verdict holds
+/// another region than the one read.
 #[test]
 fn a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear() {
     let (mut lower, top, upper, bottom) = stacked();
@@ -61,21 +63,39 @@ fn a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear() {
         [vec![top], vec![bottom]],
         "the verdict holds the two faces read over"
     );
+    let ball = crate::boolean::carrier_pair::pair_extent(&lower, top, &upper, bottom, band())
+        .unwrap()
+        .reach;
+    let region = verdict.region();
+    assert!(
+        region.center().equals_exactly(ball.center())
+            && region.radius().to_bits() == ball.radius().to_bits(),
+        "the region held is the ball of the two faces read over: {region:?} against {ball:?}"
+    );
     assert!(!verdict.aligned(), "the two faces rest on each other");
     let used = verdict.used_on((&lower, top), (&upper, bottom));
     assert!(
         matches!(used, Some(u) if u.faces == [top, bottom] && !u.aligned()),
         "a use on the two faces read: {used:?}"
     );
-    let side = lower
-        .faces()
-        .map(|(f, _)| f)
-        .find(|&f| f != top && f != face_facing(&lower, -1.0))
-        .unwrap();
+    let side = |body: &Body<f64>, read: FaceKey| {
+        body.faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                f != read
+                    && body.get_face(f).unwrap().surface != body.get_face(read).unwrap().surface
+            })
+            .unwrap()
+    };
     assert_eq!(
-        verdict.used_on((&lower, side), (&upper, bottom)),
+        verdict.used_on((&lower, side(&lower, top)), (&upper, bottom)),
         None,
-        "no use on a face it was not read over"
+        "no use on another face of the first seat's body"
+    );
+    assert_eq!(
+        verdict.used_on((&lower, top), (&upper, side(&upper, bottom))),
+        None,
+        "no use on another face of the second seat's body alone"
     );
     assert_eq!(
         verdict.used_on((&upper, bottom), (&lower, top)),
@@ -100,10 +120,60 @@ fn a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear() {
     );
 }
 
+/// **A verdict is no use on a face it was not read over, though the face
+/// wears the very record read.** A brick's face `y = 0` against the first
+/// of a prism's two wall faces, the two wall faces on one record (a body
+/// below tier 3): the door's verdict over the brick's face and the first
+/// wall face alone is a use on those two and none on the second wall
+/// face. Red where the key check drops "a face read over" and keeps
+/// "wears the record read".
+#[test]
+fn a_verdict_is_no_use_on_an_unread_face_that_wears_the_record_read() {
+    use crate::test_support_fixtures::prism_z;
+    let brick = brick::<f64>((0.0, 1.0), (-1.0, 0.0), (0.0, 1.0), tol());
+    let mut prism = prism_z::<f64>(
+        &[(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)],
+        0.0,
+        1.0,
+        tol(),
+    );
+    let [w1, w2] = [prism.side_faces[0], prism.side_faces[1]];
+    let (key, sense) = prism
+        .body
+        .get_face(w1)
+        .map(|wall| (wall.surface, wall.sense))
+        .unwrap();
+    prism
+        .body
+        .set_face_surface_unvouched_for_tests(w2, crate::euler::FaceSurface::Shared { key, sense })
+        .unwrap();
+    let b = &prism.body;
+    let (face, verdict) = brick
+        .faces()
+        .find_map(
+            |(f, _)| match carrier_pair_decided(&brick, f, b, w1, band()) {
+                Ok(Ok(PairVerdict::One(verdict))) => Some((f, verdict)),
+                _ => None,
+            },
+        )
+        .expect("a face of the brick lies on the wall's plane");
+    assert!(verdict.used_on((&brick, face), (b, w1)).is_some());
+    assert_eq!(
+        b.get_face(w2).unwrap().surface,
+        verdict.records()[1],
+        "the neighbour wears the record read"
+    );
+    assert_eq!(
+        verdict.used_on((&brick, face), (b, w2)),
+        None,
+        "and the verdict, read over the first wall face alone, is no use on it"
+    );
+}
+
 /// **A use is acted on only on the pair it was minted on.** The use the
 /// stacked pair's verdict gives is no use on another pair of faces:
-/// handing it to an act on another pair is a kernel defect. Red where an
-/// actor takes a use without checking it names the faces it acts on.
+/// `on` panics on it. Red where `on` checks nothing (the actors' own
+/// rows are `fan`'s and `recl`'s).
 #[test]
 #[should_panic(expected = "a one-carrier use checked on")]
 fn a_use_minted_on_one_pair_is_no_use_on_another() {

@@ -971,4 +971,32 @@ mod rows {
         assert!(refused > 0, "no grid point reaches the gate's refusal");
         assert!(escalated > 0, "no grid point reaches the gate's escalation");
     }
+
+    /// **The meeting acts on a use only on the pair it names.** Two flat
+    /// corners on one plane, glued: a use minted on another pair of faces
+    /// is a kernel defect where the meeting is handed it, and panics. Red
+    /// where `meeting` takes a use without checking it names its two
+    /// sectors' faces.
+    #[test]
+    #[should_panic(expected = "a one-carrier use checked on")]
+    fn the_meeting_takes_no_use_minted_on_another_pair() {
+        use geom_brep::CarrierRelation;
+        let plane = crate::bound_side::FaceBend::Plane;
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        let (sa, sb) = (
+            super::super::sectors::flat_corner(up, 1e-3, 1, plane),
+            super::super::sectors::flat_corner(up, 1e-3, 2, plane),
+        );
+        let elsewhere = super::super::sectors::flat_corner(up, 1e-3, 3, plane).face;
+        let other = super::super::CarrierUse::fixture_between(
+            CarrierRelation::SameOpposite,
+            [sa.face, elsewhere],
+        );
+        let _ = meeting(
+            (Operand::A, None, &sa),
+            (Operand::B, None, &sb),
+            Some(other),
+            band(),
+        );
+    }
 }

@@ -6445,6 +6445,37 @@ fn record<T: Real>(body: &Body<T>, out: &mut ContactRecords, x: End, y: End, cit
     }
 }
 
+/// **A pair's one-carrier glue, used on every operand face its census
+/// moves**, each against the kept side's decided face: a read verdict was
+/// read over every one ([`super::glue::decided_glue`] reads it again over
+/// the faces it moves), and each wears the record read.
+///
+/// # Panics
+///
+/// Where the glue is no use on a face its census moves: the glue's census
+/// and the one-record act's are one computation on one pair of bodies, so
+/// a miss is a kernel defect.
+pub(super) fn used_on_every_moved_face<T: geom_brep::ScalarLanes>(
+    glue: &super::OneCarrierGlue<T>,
+    (a, b): (&Body<T>, &Body<T>),
+    (fa, fb): (FaceKey, FaceKey),
+    census: &super::glue::GlueCensus,
+) {
+    for &f in &census.moved {
+        let used = match census.moving() {
+            Operand::A => glue.used_on((a, f), (b, fb)),
+            Operand::B => glue.used_on((a, fa), (b, f)),
+        };
+        if used.is_none() {
+            unreachable!(
+                "the one-carrier glue of {:?} is no use on {f:?}, a face its census moves: the \
+                 glue reads a verdict over every face it moves",
+                (fa, fb)
+            );
+        }
+    }
+}
+
 /// **The one-record tokens a Boolean's glue minted**, lowered to its
 /// result's faces, which its output stage acts on before the merge
 /// ([`Self::act`]). Only the Boolean's result lowering builds them
@@ -6525,23 +6556,7 @@ impl OneRecordTokens {
                         [fa.sense, b_sense],
                     );
                     let side = census.moving();
-                    // The pair's glue is a use on each operand face it
-                    // moves, against the kept side's decided face: a read
-                    // verdict was read over every one, and each wears the
-                    // record read.
-                    for &f in &census.moved {
-                        let used = match side {
-                            Operand::A => glue.used_on((a, f), (b, pair.b)),
-                            Operand::B => glue.used_on((a, pair.a), (b, f)),
-                        };
-                        if used.is_none() {
-                            unreachable!(
-                                "the one-carrier glue of {:?} is no use on {f:?}, a face its \
-                                 census moves: the glue reads a verdict over every face it moves",
-                                (pair.a, pair.b)
-                            );
-                        }
-                    }
+                    used_on_every_moved_face(&glue, (a, b), (pair.a, pair.b), &census);
                     let view = &views[side.index()];
                     let moved: BTreeSet<FaceKey> = census
                         .moved

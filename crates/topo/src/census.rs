@@ -7000,47 +7000,43 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                 };
             let margin = verdict.margin();
             if !verdict.aligned() {
-                {
-                    let area = |x, y| {
-                        matches!(
-                            lane.declared_overlap(
-                                body,
-                                x,
-                                body,
-                                y,
-                                crate::chart_region::CarrierPremise::Decided,
-                                band
-                            ),
-                            Ok(crate::chart_region::ChartOverlap::PositiveArea)
-                        )
-                    };
-                    if area(fa.key, fb.key) || area(fb.key, fa.key) {
-                        found.opposed.push(FoundPair {
-                            a: fa.key,
-                            b: fb.key,
-                            margin,
-                        });
-                    }
+                let area = |x, y| {
+                    matches!(
+                        lane.declared_overlap(
+                            body,
+                            x,
+                            body,
+                            y,
+                            crate::chart_region::CarrierPremise::Decided,
+                            band
+                        ),
+                        Ok(crate::chart_region::ChartOverlap::PositiveArea)
+                    )
+                };
+                if area(fa.key, fb.key) || area(fb.key, fa.key) {
+                    found.opposed.push(FoundPair {
+                        a: fa.key,
+                        b: fb.key,
+                        margin,
+                    });
                 }
             } else {
-                {
-                    if let Ok(true) = same_side_overlap(
-                        body,
-                        geo,
-                        |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
-                            lane.declared_overlap(body, x.key, body, y.key, premise, band)
-                        },
-                        fa,
-                        fb,
-                        crate::chart_region::CarrierPremise::Decided,
-                        band,
-                    ) {
-                        found.same_side.push(FoundPair {
-                            a: fa.key,
-                            b: fb.key,
-                            margin,
-                        });
-                    }
+                if let Ok(true) = same_side_overlap(
+                    body,
+                    geo,
+                    |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
+                        lane.declared_overlap(body, x.key, body, y.key, premise, band)
+                    },
+                    fa,
+                    fb,
+                    crate::chart_region::CarrierPremise::Decided,
+                    band,
+                ) {
+                    found.same_side.push(FoundPair {
+                        a: fa.key,
+                        b: fb.key,
+                        margin,
+                    });
                 }
             }
         }

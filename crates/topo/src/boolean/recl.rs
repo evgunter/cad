@@ -4253,4 +4253,49 @@ mod tests {
         assert_eq!(r.sb, (Out, In));
         assert!(r.intersect);
     }
+
+    /// **The coincidence lump acts on a use only on the pair it names.**
+    /// A glued sector pair's record carrying a use minted on another pair
+    /// of faces is a kernel defect, and the lump panics on it. Red where
+    /// the lump takes the record's use without checking it names the two
+    /// sectors' faces.
+    #[test]
+    #[should_panic(expected = "a one-carrier use checked on")]
+    fn the_coincidence_lump_takes_no_use_minted_on_another_pair() {
+        use crate::bound_side::FaceBend;
+        use geom_brep::CarrierRelation;
+        let up = geom_core::Vec3::new(0.0, 0.0, 1.0);
+        let corner = |n| super::super::sectors::flat_corner(up, 1e-3, n, FaceBend::Plane);
+        let (a_sectors, b_sectors) = (vec![corner(1)], vec![corner(2)]);
+        let elsewhere = corner(3).face;
+        let other = super::super::CarrierUse::fixture_between(
+            CarrierRelation::SameOpposite,
+            [a_sectors[0].face, elsewhere],
+        );
+        let mut records = vec![super::super::sectors::PairRecord::coincident(
+            0,
+            0,
+            super::super::fan::Coincident::Glued(other),
+        )];
+        let mut first = records.clone();
+        let body = Body::<f64>::new();
+        let declared = super::super::GluedPairs::<f64>::of_one_carrier(
+            &super::super::Glue::none(),
+            Default::default(),
+        );
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let _ = recl_sectors(
+            &mut records,
+            &mut first,
+            &a_sectors,
+            &b_sectors,
+            &body,
+            &body,
+            BooleanOp::Union,
+            &declared,
+            band,
+            &mut Vec::new(),
+            &mut super::super::fate::Fates::default(),
+        );
+    }
 }

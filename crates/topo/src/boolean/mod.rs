@@ -2561,7 +2561,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
             .map(move |(&(fa, fb), glue)| {
                 let verdict = glue.used_on((a, fa), (b, fb)).unwrap_or_else(|| {
                     unreachable!(
-                        "the verdict the glue read on {fa:?} and {fb:?} is no use on those faces"
+                        "the one-carrier glue of {fa:?} and {fb:?} is no use on those faces"
                     )
                 });
                 SettledPair {
@@ -2598,9 +2598,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
             ((b2, f2), (b1, f1))
         };
         Some(glue.used_on(a, b).unwrap_or_else(|| {
-            unreachable!(
-                "the verdict the glue read on {key:?} is no use on those faces as they stand"
-            )
+            unreachable!("the one-carrier glue of {key:?} is no use on those faces as they stand")
         }))
     }
 

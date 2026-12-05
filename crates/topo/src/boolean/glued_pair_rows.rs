@@ -695,8 +695,8 @@ fn a_tangency_along_a_line_glues_with_both_cover_directions() {
     }
 }
 
-/// **A glued pair's verdict is read over every face its glue moves,
-/// and is a use on each.** A brick's face `y = 0` over `x ∈ [0, 1]`, and
+/// **A glued pair's verdict is read over every face its glue moves.**
+/// A brick's face `y = 0` over `x ∈ [0, 1]`, and
 /// a prism whose wall `y = 0` is two faces, over `x ∈ [0, 1]` and
 /// `[1, 2]`, left on one surface record (a body below tier 3: its two
 /// wall faces are not maximal). The brick's face meets both wall faces,
@@ -704,39 +704,14 @@ fn a_tangency_along_a_line_glues_with_both_cover_directions() {
 /// decided faces (the tops and the bottoms, glued as continuations, are
 /// other records): the first-written side's record is kept, and the
 /// glue moves the prism's decided face with its same-record neighbour.
-/// Each pair's verdict is read over the brick's face and both wall faces,
-/// and is a use on the brick's face against each face the glue moves.
-/// Red where the glue uses a verdict read over the decided faces alone,
-/// and where the use's key check passes a face the verdict was not read
-/// over.
+/// Each pair's verdict is read over the brick's face and both wall faces.
+/// Red where the glue uses a verdict read over the decided faces alone
+/// (the one-record act's own check on that is
+/// [`the_act_takes_no_verdict_read_over_fewer_faces_than_it_moves`]).
 #[test]
-fn a_glued_verdict_is_a_use_on_every_face_its_glue_moves() {
-    let brick = brick::<f64>((0.0, 1.0), (-1.0, 0.0), (0.0, 1.0), tol());
-    let mut prism = prism_z::<f64>(
-        &[(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)],
-        0.0,
-        1.0,
-        tol(),
-    );
-    let [w1, w2] = [prism.side_faces[0], prism.side_faces[1]];
-    let (key, sense) = prism
-        .body
-        .get_face(w1)
-        .map(|wall| (wall.surface, wall.sense))
-        .unwrap();
-    prism
-        .body
-        .set_face_surface_unvouched_for_tests(w2, crate::euler::FaceSurface::Shared { key, sense })
-        .unwrap();
-    let b = &prism.body;
-    let face = brick
-        .faces()
-        .map(|(k, _)| k)
-        .find(|&k| {
-            matches!(face_carrier_desc(&brick, k),
-                Some(CarrierDesc::Plane(geom_brep::PlaneDesc { normal, .. })) if normal.y > 0.99)
-        })
-        .unwrap();
+fn a_glued_verdict_is_read_over_every_face_its_glue_moves() {
+    let (brick, face, wall, [w1, w2]) = brick_against_a_wall_on_one_record();
+    let b = &wall;
     let decls = glue::decided_glue(&brick, b, &Glue::none(), band())
         .unwrap()
         .into_owned();
@@ -758,12 +733,6 @@ fn a_glued_verdict_is_a_use_on_every_face_its_glue_moves() {
             vec![w1, w2],
             "{pair:?}: the verdict is read over both wall faces"
         );
-        for &f in &census.moved {
-            assert!(
-                verdict.used_on((&brick, pair.a), (b, f)).is_some(),
-                "{pair:?}: the verdict is a use on the moved face {f:?}"
-            );
-        }
         read.push((pair.a, pair.b));
     }
     assert_eq!(
@@ -771,4 +740,147 @@ fn a_glued_verdict_is_a_use_on_every_face_its_glue_moves() {
         vec![(face, w1), (face, w2)],
         "the brick's face is glued to both wall faces"
     );
+}
+
+/// The brick and prism of [`a_glued_verdict_is_read_over_every_face_its_glue_moves`]:
+/// the brick's face `y = 0`, and the prism's two wall faces on one record.
+fn brick_against_a_wall_on_one_record() -> (
+    crate::body::Body<f64>,
+    crate::entity::FaceKey,
+    crate::body::Body<f64>,
+    [crate::entity::FaceKey; 2],
+) {
+    let brick = brick::<f64>((0.0, 1.0), (-1.0, 0.0), (0.0, 1.0), tol());
+    let mut prism = prism_z::<f64>(
+        &[(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)],
+        0.0,
+        1.0,
+        tol(),
+    );
+    let [w1, w2] = [prism.side_faces[0], prism.side_faces[1]];
+    let (key, sense) = prism
+        .body
+        .get_face(w1)
+        .map(|wall| (wall.surface, wall.sense))
+        .unwrap();
+    prism
+        .body
+        .set_face_surface_unvouched_for_tests(w2, crate::euler::FaceSurface::Shared { key, sense })
+        .unwrap();
+    let face = brick
+        .faces()
+        .map(|(k, _)| k)
+        .find(|&k| {
+            matches!(face_carrier_desc(&brick, k),
+                Some(CarrierDesc::Plane(geom_brep::PlaneDesc { normal, .. })) if normal.y > 0.99)
+        })
+        .unwrap();
+    (brick, face, prism.body, [w1, w2])
+}
+
+/// **The one-record act refuses a verdict read over fewer faces than its
+/// census moves.** The brick's face against the first wall face alone is
+/// one carrier, read over those two faces; the census of that pair moves
+/// both wall faces (they wear one record), and a verdict not read over the
+/// second is no use on it, which the act's check panics on. Red where the
+/// check uses the verdict on the decided pair alone.
+#[test]
+#[should_panic(expected = "is no use on")]
+fn the_act_takes_no_verdict_read_over_fewer_faces_than_it_moves() {
+    let (brick, face, wall, [w1, w2]) = brick_against_a_wall_on_one_record();
+    let verdict = match super::carrier_pair_decided(&brick, face, &wall, w1, band()) {
+        Ok(Ok(super::PairVerdict::One(verdict))) => verdict,
+        other => panic!("the brick's face and the wall read one carrier: {other:?}"),
+    };
+    let decided = [[face].into(), [w1, w2].into()];
+    let census = glue::GlueCensus::of((&brick, face), (&wall, w1), &decided, None);
+    assert_eq!(
+        census.moved,
+        [w1, w2].into(),
+        "the census moves both wall faces"
+    );
+    super::ops::used_on_every_moved_face(
+        &super::OneCarrierGlue::read(verdict),
+        (&brick, &wall),
+        (face, w1),
+        &census,
+    );
+}
+
+/// A brick on a brick, glued `Rest` by the door, and a copy of the upper
+/// whose bottom wears a record of its own (the same plane).
+fn rest_and_a_rekeyed_copy() -> (
+    AtRestBody<f64>,
+    AtRestBody<f64>,
+    crate::body::Body<f64>,
+    GluedPairs<f64>,
+    (crate::entity::FaceKey, crate::entity::FaceKey),
+) {
+    let lower = finished(
+        "lower",
+        brick::<f64>((0.0, 2.0), (0.0, 2.0), (0.0, 1.0), tol()),
+        tol(),
+    );
+    let upper = finished(
+        "upper",
+        brick::<f64>((0.0, 1.0), (0.0, 1.0), (1.0, 2.0), tol()),
+        tol(),
+    );
+    let (decls, declared) = door(&lower, &upper);
+    let pair = decls
+        .pairs
+        .iter()
+        .find(|p| p.class() == GlueClass::Rest)
+        .map(|p| (p.a, p.b))
+        .expect("the door glues the top and the bottom Rest");
+    let mut rekeyed = (*upper).clone();
+    let plane = rekeyed.face_surface(pair.1).unwrap().clone();
+    let sense = rekeyed.get_face(pair.1).unwrap().sense;
+    rekeyed
+        .set_face_surface_unvouched_for_tests(
+            pair.1,
+            crate::euler::FaceSurface::New {
+                surface: plane,
+                sense,
+            },
+        )
+        .unwrap();
+    (lower, upper, rekeyed, declared, pair)
+}
+
+/// **The glue's record is a use only on the faces and records it read,
+/// and a failed check is never "not glued".** On the operands the door
+/// read, the pair's record is a use; on a copy whose face wears another
+/// record it is no use, and `glued_use` panics rather than answer `None`,
+/// which its readers (`recl::require_same`, `vtxfac`, `pair_search`'s
+/// closure) would take for an unglued pair. Red where `glued_use`
+/// restates the orientation without the key check, or answers `None` on
+/// a failed one.
+#[test]
+#[should_panic(expected = "is no use on those faces as they stand")]
+fn a_glued_pairs_record_is_no_use_on_a_face_that_wears_another_record() {
+    use super::Operand::{A, B};
+    let (lower, upper, rekeyed, declared, (fa, fb)) = rest_and_a_rekeyed_copy();
+    assert!(
+        declared
+            .glued_use((A, &lower, fa), (B, &upper, fb))
+            .is_some(),
+        "a use on the operands read"
+    );
+    let _ = declared.glued_use((A, &lower, fa), (B, &rekeyed, fb));
+}
+
+/// **The settled pairs are uses only on the operands read.** As
+/// [`a_glued_pairs_record_is_no_use_on_a_face_that_wears_another_record`],
+/// through `settled`. Red where `settled` restates the orientation without
+/// the key check.
+#[test]
+#[should_panic(expected = "is no use on those faces")]
+fn the_settled_pairs_are_no_use_on_a_face_that_wears_another_record() {
+    let (lower, upper, rekeyed, declared, _) = rest_and_a_rekeyed_copy();
+    assert!(
+        declared.settled(&lower, &upper).count() > 0,
+        "the settled pairs are uses on the operands read"
+    );
+    let _ = declared.settled(&lower, &rekeyed).count();
 }
