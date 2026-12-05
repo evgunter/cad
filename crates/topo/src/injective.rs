@@ -12756,6 +12756,18 @@ fn first_order(
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
     let px = present(x, &ex, &near.vertices, band, &sx);
     let py = present(y, &ey, &near.vertices, band, &sy);
+    if let Some(want) = std::env::var_os("PROBE_DEP") {
+        let tag = format!("{:?}x{:?}", x.face, y.face);
+        if want.to_str().is_some_and(|w| tag.contains(w)) {
+            let kind = |p: &Result<Presentation<'_>, Unpresented>| match p {
+                Ok(Presentation::Vacuous) => "Vacuous".to_string(),
+                Ok(Presentation::Of(r)) => format!("Of(map {:?}, x {:?}, y {:?})", r.map, r.x, r.y),
+                Ok(_) => "Ok(other)".to_string(),
+                Err(e) => format!("Err({e:?})"),
+            };
+            eprintln!("PROBE dep {tag} xcell=({:?},{:?}) ycell=({:?},{:?}) ex={ex:?} ey={ey:?} px={} py={}", x.u, x.v, y.u, y.v, kind(&px), kind(&py));
+        }
+    }
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
