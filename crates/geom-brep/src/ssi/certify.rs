@@ -1653,13 +1653,13 @@ pub(crate) fn chart_tube<T: geom_core::CertifiedBounds>(
             .filter_map(|(c, h)| c.zip(h))
             .map(|((cu, cv), (hu, hv))| {
                 let (gu, gv) = (gap(hull.u, cu), gap(hull.v, cv));
-                let near = (gu / hu).hypot(gv / hv) < NODE_PAD_REACH;
+                let near = libm::hypot(gu / hu, gv / hv) < NODE_PAD_REACH;
                 let k = if near {
                     NODE_PAD_SHARE_NEAR
                 } else {
                     NODE_PAD_SHARE
                 };
-                k * (gu / pad.0).hypot(gv / pad.1)
+                k * libm::hypot(gu / pad.0, gv / pad.1)
             })
             .fold(1.0_f64, f64::min);
         let (pu, pv) = (pad.0 * share, pad.1 * share);
