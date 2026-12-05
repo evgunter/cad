@@ -817,6 +817,18 @@ pub trait Real:
     /// and `Certification::meet`'s business. Two such readings cannot be
     /// disjoint, so a disjoint meet is a kernel defect: it fails a debug
     /// assertion and answers poison.
+    ///
+    /// **An uncertified reading poisons the meet**: at `Interval` (and so
+    /// at `Sym<Interval>`), if either reading is not certified the answer
+    /// is NaI, even where the other reading alone is a sound enclosure.
+    /// A caller whose first reading can be uncertified where the second
+    /// is not loses both (`work/scalar/a-meet-of-two-readings-poisons-on-one-uncertified-reading-where-the-other-is-sound.md`).
+    ///
+    /// **`second` must mint no name.** At `Sym<T>` it is built where `T`
+    /// meets and not elsewhere, so an `opaque` or `from_computed` inside
+    /// it would move every later name at `Sym<Interval>` and not at
+    /// `Sym<f64>`; the `Sym` override asserts it in debug builds. Every
+    /// caller's second reading today is arithmetic over values it holds.
     #[must_use]
     fn meet_readings(first: Self, second: impl FnOnce() -> Self) -> Self {
         let _ = second;

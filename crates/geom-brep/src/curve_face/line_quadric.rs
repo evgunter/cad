@@ -2256,6 +2256,10 @@ mod nearest_fuzz {
     /// reading and holds every member's**, over starts the box moves
     /// across the line or along it, so that the run holds the approach
     /// back over all, part or none of the box.
+    /// With the moved offset met first, no wider holds by construction,
+    /// so the row guards that the meet stays: it goes red if the meet is
+    /// dropped for the clamped form alone, or if the clamped form is
+    /// wrong enough to be disjoint from the moved offset's reading.
     #[test]
     fn the_nearest_points_c_is_no_wider_than_the_moved_offsets() {
         let mut rng = fuzz::start("line_quadric::nearest_c_no_wider");

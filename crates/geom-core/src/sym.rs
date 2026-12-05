@@ -5701,10 +5701,21 @@ impl<T: Real> Real for Sym<T> {
     /// `Sym<f64>` and over any scalar that does not meet, `first`'s value
     /// alone. The expression is `first`'s at every `T`, and `second` is
     /// built only where `T` meets: the closure passes through, so at a
-    /// point scalar it never runs and mints nothing.
+    /// point scalar it never runs and mints nothing. Where it runs, it
+    /// must mint nothing either, or names would differ between the two
+    /// scalars: a debug assertion holds it.
     fn meet_readings(first: Self, second: impl FnOnce() -> Self) -> Self {
+        let value = T::meet_readings(first.value, || {
+            let before = mint::place();
+            let second = second().value;
+            debug_assert!(
+                mint::place() == before,
+                "meet_readings: the second reading minted a name"
+            );
+            second
+        });
         Sym {
-            value: T::meet_readings(first.value, || second().value),
+            value,
             node: first.node,
         }
     }
@@ -8200,6 +8211,24 @@ mod meet_rows {
             Real::is_poison(<Sym<Interval> as Real>::meet_readings(x, || y).value)
         });
         assert!(poisoned, "a disjoint meet poisons the value channel");
+    }
+
+    /// **A second reading that mints a name is a caller's defect**: at
+    /// `Sym<Interval>` it runs, at `Sym<f64>` it does not, so the names
+    /// after it would differ between the two; a debug assertion catches
+    /// it where it runs.
+    #[test]
+    #[cfg_attr(
+        debug_assertions,
+        should_panic(expected = "the second reading minted a name")
+    )]
+    fn a_second_reading_that_mints_is_a_defect() {
+        let _ = with_session(budget(), || {
+            let a = Sym::opaque(Interval::from_bounds(0.0, 1.0));
+            <Sym<Interval> as Real>::meet_readings(a, || {
+                Sym::opaque(Interval::from_bounds(0.0, 1.0))
+            })
+        });
     }
 
     /// **A meet mints no name**: a value with no expression minted after
