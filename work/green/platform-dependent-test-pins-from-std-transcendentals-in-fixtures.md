@@ -99,3 +99,32 @@ swept: their callers are the sweep and topo row files and `tests/`,
 and the names `segment`, `sector`, `tilted`, `turn`, `frame` and
 `corners` are each called from hundreds of sites. The census prints the
 count on every lint run, so a conversion here shows as a falling number.
+
+## The test-support fixtures are converted (2026-12-05)
+
+ONEROUND's system-libm unit (PR 8258, its fix pass) moved all 73
+test-support fixture sites (`sweep/src/test_support{,/keyed,/lens}.rs`,
+`topo/src/test_support_{fixtures,meeting}.rs`) and the STEP golden
+corpus builder (`step-export/tests/common/mod.rs`, 10 sites) onto
+`geom_core::Real`/`libm`, and `scripts/system_libm_census.py` now holds
+every library target, fixtures included, at zero. The section above
+listing fixture functions is history; the fixtures no longer read the
+system libm.
+
+Measured on that PR: nothing pinned moved. The constant arguments that
+feed byte goldens and bit pins (`elbow_path`'s `tan(π/8)`,
+`narrowed_boss`/`domed_boss`'s `tan(π/8)` spelled `FRAC_PI_2/4`, the
+STEP corpus's `tan(π/6)` and `tan(π/8)`, `asin 0.6`, `acos 0.96`) give
+the same bits under glibc 2.39 and `libm`; `arc_polygon`-shaped
+arguments (`cos`/`sin` of `k·τ/n`, `tan(π/2n)`, n = 3..64) differ on
+114 of 4,216. A ±1-ulp nudge of the old fixtures' results flipped one
+verdict (`sweep::all
+pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates`,
+case "Lbot cyl fib4 psi=0.9 seam cp S", through `cylinder_of_arcs_at`
+→ `arc_polygon`); it passes on the `libm` fixture.
+
+**What this row holds now**: std transcendentals in test code that no
+library target compiles — `#[cfg(test)]` modules, `*_rows.rs` and
+`tests/`. The census prints their count on every lint run
+(`--tests`): **4,334** listed calls on that PR's tree (merged with main at `1dc615c7b`). PR 7985's
+`KEPT_CONE` was this kind (a rows file's own `sin_cos`).

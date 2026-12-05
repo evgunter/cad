@@ -11,9 +11,10 @@ workspace = true
 # Count), the unit table + constants, and the display formatter. It sits
 # BELOW editor-core on purpose: the expression text parser (editor-core)
 # reads the unit table, and the pncad façade re-exports the types, so
-# the one home that serves both is a leaf crate with no dependencies.
+# the one home that serves both is a leaf crate: no dependency on a crate
+# of the tree. Its one dependency is an external leaf, the pure-Rust
+# `libm`, for D9 (the decade estimate; clippy.toml's system-libm list).
 [dependencies]
-# D9: the kernel's transcendentals are the pure-Rust libm (clippy.toml's system-libm entries).
 libm = { workspace = true }
 
 # The leaf property above is about what a DEPENDENT of this crate

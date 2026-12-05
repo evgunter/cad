@@ -39,3 +39,28 @@ once, was not read. Either way the census's answer depends on how many
 times the compiler repeats a diagnostic, which is not the property it
 means to read; a rule that knows which build a report came from (a
 `--lib --bins` run, as its header says it measured once) would not.
+
+## The same rule passes a production-only use (2026-12-05)
+
+From ONEROUND's system-libm lane, on PR 8258's fix pass, at the review's
+request (its M1, against the system-libm census, which shared this
+rule and no longer does). Planted in `crates/mesh/src/lib.rs`:
+
+```rust
+#[cfg(not(test))]
+#[must_use]
+pub fn plant_mint() -> geom::Frame<f64> {
+    use geom_core::{Point3, Vec3};
+    geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0))
+}
+```
+
+The lint job's two commands, scoped `-p mesh`: clippy exit 0; the JSON
+into `scripts/conic_centre_census.py --check` prints `OK: ... 0
+frame-mint uses at theirs (1 crates checked)` and exits 0. `cfg(not(test))`
+code is compiled by the library target only, so its span is reported
+once, and once reads as test-only. So the rule errs both ways: the
+double expansion above is a false red, this is a missed production use.
+What closed it in `scripts/system_libm_census.py`: production is what a
+`--lib --bins` pass (default features and `--all-features`) reports,
+every report held, no count of repeats.

@@ -98,7 +98,7 @@ crates/sweep/src/test_support.rs	1	fixture	corners	<fn>	a fixture's f64 points l
 crates/sweep/src/test_support.rs	1	fixture	lift_places	<fn>	a fixture's f64 points lifted into T, and its placements' twelve constants admitted again at T
 crates/sweep/src/test_support.rs	1	fixture	lift_sections	<fn>	a fixture's f64 points lifted into T, and its placements' twelve constants admitted again at T
 crates/sweep/src/test_support.rs	1	fixture	rod_d_profile_of_length_at	<fn>	a fixture's f64 points lifted into T, and its placements' twelve constants admitted again at T
-crates/sweep/src/test_support/keyed.rs	1	fixture	hemisphere_on_flat_base_at	(core::f64::consts::FRAC_PI_2 / 4.0).tan()	a fixture arc's bulge
+crates/sweep/src/test_support/keyed.rs	1	fixture	hemisphere_on_flat_base_at	geom_core::Real::tan(core::f64::consts::FRAC_PI_2 / 4.0)	a fixture arc's bulge
 crates/topo/src/chart_region.rs	1	owed(from-f64-sites-the-split-left-on-the-bare-door)	point_in_polygon	<fn>	a constant (a table held as f64): a fixed ray direction of the schedule
 crates/topo/src/clearance.rs	1	concrete	at_least	c	the authored clearance bound, a constant of the question (the interval arithmetic of the sweep, never the lane scalar)
 crates/topo/src/clearance.rs	1	concrete	support_separation	<fn>	support_separation: a direction the supports are read along, a selection: the lower bound holds along any nonzero direction (concrete Interval, never the lane scalar)

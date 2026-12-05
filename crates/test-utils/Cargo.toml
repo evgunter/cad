@@ -8,17 +8,18 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
-# ZERO dependencies, deliberately. This crate is a LEAF: it sits below
-# every other crate in the tree, which is what lets ANY of them — and
-# `interval-transcendentals/`, a separate workspace root that geom-core
-# path-depends on — take it as a dev-dependency without inverting the
-# layering or creating a cycle.
+# No dependency on a crate of this tree, deliberately. This crate is a
+# LEAF of the tree: it sits below every other crate in it, which is what
+# lets ANY of them — and `interval-transcendentals/`, a separate
+# workspace root that geom-core path-depends on — take it as a
+# dev-dependency without inverting the layering or creating a cycle.
+# Its one dependency is an external leaf, the pure-Rust `libm`, for D9
+# (the fuzz harness's log-uniform draw; clippy.toml's system-libm list).
 [dependencies]
-# D9: the kernel's transcendentals are the pure-Rust libm (clippy.toml's system-libm entries).
 libm = { workspace = true }
 
-# Nothing here either: the harness is plain `std`, and its own unit tests
-# need no oracle.
+# None here: the harness is plain `std` and `libm`, and its own unit
+# tests need no oracle.
 [dev-dependencies]
 
 [[test]]

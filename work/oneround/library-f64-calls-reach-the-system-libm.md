@@ -130,7 +130,10 @@ sin sincos`; `topo` `sincos`; `step_import` `atan hypot sin sincos`;
 log2 pow sin sincos`; `profile` `atan2`; `quantity` `log10`; `viewer`
 `acos atan exp hypot powf sin sincos tan` (exact `ceil floor round
 trunc fma fmod` left out). The row's `topo` `asin`/`atan2`/`cos`/`sin`/
-`hypot` came from the test-support build. Dependencies: `num_bigint`
-and `num_integer` import `cbrt exp log log2` for integer-root
-estimates that Newton then corrects to the exact integer, and `spade`
-imports `asin` in `AngleLimit`'s `Debug` alone.
+`hypot` came from the test-support build. Dependencies: `num_integer`
+imports `cbrt exp log` for integer-root estimates that Newton then
+corrects to the exact integer; `num_bigint` imports `log2` for a
+capacity estimate in `to_radix_le` (`Vec::with_capacity` before a
+decimal conversion: no value reads it) and `cbrt exp log` through
+`num_integer`'s roots; `spade` imports `asin` in `AngleLimit`'s `Debug`
+alone.

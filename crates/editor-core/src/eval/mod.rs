@@ -4065,11 +4065,6 @@ impl ComputingTwist {
             self.axis[1] + 0.5 * geom_core::Real::cos(k * s5),
             self.axis[2] + 0.5 * geom_core::Real::sin(k * s7),
         ];
-        let shift = [
-            geom_core::Real::cos(k * s3 * s5),
-            geom_core::Real::sin(k * s5 * s7),
-            geom_core::Real::cos(k * s2 * s7),
-        ];
         let norm = tipped.iter().map(|c| c.powi(2)).sum::<f64>().sqrt();
         let axis = if norm > 0.25 {
             tipped.map(|c| c / norm)
@@ -4084,9 +4079,9 @@ impl ComputingTwist {
             // angle may reach.
             angle: (self.angle + k * (s2 - 1.0)).rem_euclid(std::f64::consts::TAU),
             by: [
-                self.by[0] + shift[0],
-                self.by[1] + shift[1],
-                self.by[2] + shift[2],
+                self.by[0] + geom_core::Real::cos(k * s3 * s5),
+                self.by[1] + geom_core::Real::sin(k * s5 * s7),
+                self.by[2] + geom_core::Real::cos(k * s2 * s7),
             ],
         }
     }

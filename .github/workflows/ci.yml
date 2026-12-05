@@ -344,8 +344,8 @@ jobs:
           # scripts/conic_centre_census.py holds the production reads of
           # the crates this run checked at their pins
           # (scripts/gates/conic-centre-reads.sh holds this wiring), and
-          # scripts/system_libm_census.py holds their production calls
-          # into the system libm at zero
+          # scripts/system_libm_census.py holds the production calls
+          # into the system libm at zero, read off two library-only passes
           # (scripts/gates/system-libm-calls.sh holds that wiring).
           if [ "$TIER" = all ]; then
             SCOPE="--workspace --exclude viewer"
@@ -357,9 +357,17 @@ jobs:
           DIAGNOSTICS="$RUNNER_TEMP/clippy-diagnostics.json"
           # shellcheck disable=SC2086
           cargo clippy $SCOPE --all-targets --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods > "$DIAGNOSTICS"
+          # Production for the system-libm census is what the library and
+          # binary targets compile, at default features and at all: no test
+          # harness, so `cfg(not(test))` code is read and `cfg(test)` is not.
+          LIBRARIES="$RUNNER_TEMP/clippy-libraries.json"
+          # shellcheck disable=SC2086
+          cargo clippy $SCOPE --lib --bins --message-format=json -- --force-warn clippy::disallowed_methods > "$LIBRARIES"
+          # shellcheck disable=SC2086
+          cargo clippy $SCOPE --lib --bins --all-features --message-format=json -- --force-warn clippy::disallowed_methods >> "$LIBRARIES"
           status=0
           python3 scripts/conic_centre_census.py --check < "$DIAGNOSTICS" || status=1
-          python3 scripts/system_libm_census.py --check < "$DIAGNOSTICS" || status=1
+          python3 scripts/system_libm_census.py --check --scope "$SCOPE" --tests "$DIAGNOSTICS" < "$LIBRARIES" || status=1
           exit "$status"
       - name: rustdoc (the doc gate's workspace pass)
         if: needs.filter.outputs.run_build == 'true'
