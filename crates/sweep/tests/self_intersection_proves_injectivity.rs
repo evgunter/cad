@@ -11322,3 +11322,13 @@ fn tmp_clipk_node() {
         eprintln!("TMP node {op} mirrored: {:?}", at.verdict);
     }
 }
+
+/// MEASUREMENT ONLY.
+#[test]
+fn tmp_clipk_wedge11() {
+    let b = wedge_through_a_collar::<Interval>(1.1).into_body();
+    for (f, _) in b.faces() {
+        eprintln!("TMP face {f:?} {:?}", b.face_surface(f).map(|s| match s { Surface::Plane{..} => "plane", Surface::Cylinder{..} => "cylinder", _ => "other" }));
+    }
+    eprintln!("TMP verdict {:?}", embedding(&b).verdict);
+}
