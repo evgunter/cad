@@ -16940,6 +16940,8 @@ mod presentation_rows {
     #[test]
     fn an_open_side_makes_a_corner_point() {
         let b = Boundary {
+            unmet: None,
+            corners: Vec::new(),
             sense: true,
             edges: vec![
                 rim(1, [7, 5], Axis::U, 0.5, (0.5, 0.8), (0.5, 0.5)),
@@ -16985,6 +16987,8 @@ mod presentation_rows {
     #[test]
     fn a_line_a_rounding_inside_the_cell_is_no_side_of_it() {
         let b = Boundary {
+            unmet: None,
+            corners: Vec::new(),
             sense: true,
             edges: vec![
                 rim(1, [1, 3], Axis::V, 0.5, (0.2, 0.5), (0.5, 0.5)),
