@@ -523,6 +523,43 @@ mod tests {
         }
     }
 
+    /// **The radial at a fraction of the sweep is the start radial
+    /// turned that far**: at `s = 0` the start radial bit for bit, at
+    /// `s = 1` the radial at the arc's end, and between them the radial
+    /// at [`Arc2::point_from`]'s point, each a unit; over a box on the
+    /// fraction the enclosure holds a unit at every member.
+    #[test]
+    fn the_radial_from_a_start_radial_is_the_radial_at_the_arcs_point() {
+        let arc = quarter();
+        let a = Point2::new(arc.centre.x + arc.radius, arc.centre.y);
+        let start = UnitVec2::<f64>::exact_x();
+        let at0 = arc.radial_from(start, 0.0).get();
+        assert_eq!(
+            [at0.x.to_bits(), at0.y.to_bits()],
+            [1.0f64.to_bits(), 0.0f64.to_bits()],
+            "s = 0 is the start radial"
+        );
+        for s in [0.25, 0.5, 1.0] {
+            let r = arc.radial_from(start, s).get();
+            let want = (arc.point_from(a, s) - arc.centre) / arc.radius;
+            assert!((r - want).norm() < 1e-15, "s = {s}: {r:?} against {want:?}");
+            assert!((r.norm() - 1.0).abs() < 1e-15, "s = {s}: a unit");
+        }
+        let boxed = Arc2 {
+            centre: arc.centre.map(Interval::from_f64),
+            radius: Interval::from_f64(arc.radius),
+            sweep: Interval::from_f64(arc.sweep),
+        };
+        let r = boxed
+            .radial_from(UnitVec2::exact_x(), Interval::from_bounds(0.4, 0.6))
+            .get();
+        let gram = r.x.powi(2) + r.y.powi(2);
+        assert!(
+            gram.lo() <= 1.0 && 1.0 <= gram.hi(),
+            "over a box the enclosure holds a unit: {gram:?}"
+        );
+    }
+
     #[test]
     fn reversed_negates_the_sweep_and_keeps_the_carrier() {
         let (arc, rev) = (quarter(), quarter().reversed());
