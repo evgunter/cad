@@ -4,6 +4,7 @@ kind: ruling
 title: What chains at the Boolean's door when no record holds the chain, and what its output merge does
 status: open
 opened: 2026-12-05
+pr: 8351
 ---
 
 
