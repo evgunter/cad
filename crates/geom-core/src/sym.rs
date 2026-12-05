@@ -5335,14 +5335,15 @@ impl<T: 'static> Sym<T> {
 
     /// Mints the node for a nullary op.
     fn nullary(value: T, op: SymOp, payload: u64) -> Self {
-        Self {
-            value,
-            node: intern(SymNode {
-                op,
-                payload,
-                kids: [SymId::UNRECORDED; 3],
-            }),
+        let node = intern(SymNode {
+            op,
+            payload,
+            kids: [SymId::UNRECORDED; 3],
+        });
+        if matches!(op, SymOp::Opaque | SymOp::Free) {
+            m16::value_note(node, &value);
         }
+        Self { value, node }
     }
 
     /// Mints the node for a one-child op.
@@ -6020,6 +6021,11 @@ impl<T: Decide> Sym<T> {
         if domain_violation && m16::on() {
             m16::invalid(numeric.is_err());
             m16::invalid_trace(self.node);
+            // PROBE (M22b): an invalid margin read from the expression.
+            if let Some(decided) = m16::invalid_read(self.node, band) {
+                count_decision(false);
+                return Ok(decided);
+            }
         }
         // PROBE (M11): an indeterminate pose-disc asks the tier nothing.
         if crate::k_stats::probe_tally::skip_disc()

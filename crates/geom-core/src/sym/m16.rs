@@ -1232,6 +1232,7 @@ pub(super) fn probe17(
         let sess = slot.as_mut()?;
         let name = crate::k_stats::current_predicate();
         let boxes = moving(sess);
+        memo_guard(&boxes);
         let t0 = std::time::Instant::now();
         let n = forward(sess, node, &boxes, 0);
         let mv = centred(&n, &boxes);
@@ -1372,9 +1373,31 @@ pub(super) fn probe17(
             );
             let _ = f.lock().unwrap().write_all(line.as_bytes());
         }
-        if m22_on() {
-            if let Some(sign) = aff.sign {
-                return Some(sign);
+        match m22_mode() {
+            0 => {}
+            mode => {
+                if let Some(sign) = aff.sign {
+                    return Some(sign);
+                }
+                if mode >= 2 {
+                    let plain = plain_form(sess, node);
+                    let early = sess.rules.early.then(|| early_form(sess, node));
+                    let g = graph(sess, node);
+                    let mut frozen = Frozen::new();
+                    let (r, _, _) = read_at(
+                        sess,
+                        (&plain, early.as_deref()),
+                        &g,
+                        &mut frozen,
+                        &HashMap::new(),
+                        7,
+                        enc,
+                        band,
+                    );
+                    if r.sign.is_some() {
+                        return r.sign;
+                    }
+                }
             }
         }
         match m17_answers() {
@@ -1608,9 +1631,115 @@ thread_local! {
     static M22_MEMO: RefCell<HashMap<u128, Result<Aff, String>>> = RefCell::new(HashMap::new());
 }
 
-fn m22_on() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("BOXFINISH_M22_ON").is_some())
+/// `BOXFINISH_M22_ON`: `1` the affine reading answers an undecided
+/// ask; `2` it, else the form reading (step 7).
+fn m22_mode() -> u8 {
+    static ON: OnceLock<u8> = OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("BOXFINISH_M22_ON")
+            .ok()
+            .map_or(0, |v| v.parse::<u8>().unwrap_or(1))
+    })
+}
+
+/// `BOXFINISH_M22B_ON`: an INVALID margin is answered from the
+/// expression: `1` by the affine reading, `2` by it, else the form.
+fn m22b_mode() -> u8 {
+    static ON: OnceLock<u8> = OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("BOXFINISH_M22B_ON")
+            .ok()
+            .map_or(0, |v| v.parse::<u8>().unwrap_or(1))
+    })
+}
+
+thread_local! {
+    static M22_BOXES: RefCell<Vec<(u128, (u64, u64))>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The graph readings' memos hold one box: another box clears them.
+fn memo_guard(boxes: &[(u128, (f64, f64))]) {
+    let key: Vec<(u128, (u64, u64))> = boxes
+        .iter()
+        .map(|(k, (lo, hi))| (*k, (lo.to_bits(), hi.to_bits())))
+        .collect();
+    M22_BOXES.with(|b| {
+        let mut b = b.borrow_mut();
+        if *b != key {
+            M17_MEMO.with(|t| t.borrow_mut().clear());
+            M22_MEMO.with(|t| t.borrow_mut().clear());
+            *b = key;
+        }
+    });
+}
+
+/// PROBE (M22b): an ask whose value-channel margin is INVALID, read from
+/// its expression by the form (its own domains checked) and by the
+/// affine reading. One line; under `BOXFINISH_M22B_ON`, the answer.
+pub(super) fn invalid_read(node: SymId, band: Band) -> Option<crate::predicate::Decided> {
+    if !m17_sink_mode() && m22b_mode() == 0 {
+        return None;
+    }
+    SESSION.with(|s| {
+        let mut slot = s.borrow_mut();
+        let sess = slot.as_mut()?;
+        let boxes = moving(sess);
+        if boxes.is_empty() {
+            return None;
+        }
+        memo_guard(&boxes);
+        let name = crate::k_stats::current_predicate();
+        let enc = (f64::NEG_INFINITY, f64::INFINITY);
+        let (aff, aff_ns, aff_flags) = m22_read(sess, node, enc, band);
+        let want_form = m17_form() || m22b_mode() >= 2;
+        let t0 = std::time::Instant::now();
+        let form = want_form.then(|| {
+            let plain = plain_form(sess, node);
+            let early = sess.rules.early.then(|| early_form(sess, node));
+            let g = graph(sess, node);
+            let mut frozen = Frozen::new();
+            let steps = if m22b_mode() >= 2 { 7 } else { 47 };
+            read_at(
+                sess,
+                (&plain, early.as_deref()),
+                &g,
+                &mut frozen,
+                &HashMap::new(),
+                steps,
+                enc,
+                band,
+            )
+            .0
+        });
+        let form_ns = t0.elapsed().as_nanos();
+        if let Some(f) = sink() {
+            let line = format!(
+                "INV4\t{}\t{name}\t{}\t{}\t{:e}\t{:e}\t{aff_ns}\t{aff_flags}\t{form_ns}\t{:e}\t{:e}\t{}\n",
+                CONTEXT.with(|c| c.borrow().clone()),
+                form.as_ref().map_or("-", |r| r.class.as_str()),
+                aff.class,
+                aff.lo,
+                aff.hi,
+                band.zero(),
+                band.escalate(),
+                NODE.with(|c| c.borrow().clone()),
+            );
+            let _ = f.lock().unwrap().write_all(line.as_bytes());
+        }
+        let read = match m22b_mode() {
+            0 => return None,
+            1 => aff,
+            _ => {
+                if aff.sign.is_some() {
+                    aff
+                } else {
+                    form?
+                }
+            }
+        };
+        read.sign?;
+        Interval::from_bounds(read.lo, read.hi).sign_within(band).ok()
+    })
 }
 
 fn a_iv(x: f64) -> Interval {
