@@ -2851,17 +2851,43 @@ fn toward_face(tau: [Interval; 2], orientation: PolygonOrientation) -> [Interval
 /// not decided).
 type LineAt = (Axis, Interval, Option<f64>, Option<f64>);
 
+/// **The face's chart corners**, each with its two half-edges and their
+/// certified coordinate lines: a vertex at which exactly two of the
+/// face's half-edges meet, on lines held on different axes. A seam's
+/// two halves are not counted: they are the chart's identification,
+/// and the face goes on across them. A half-edge whose line is not
+/// certified, or that holds no line, makes its vertex no chart corner.
+fn chart_corners(b: &Boundary) -> BTreeMap<VertexKey, [(&Rim, &Use, Iso); 2]> {
+    let mut meet: BTreeMap<VertexKey, Vec<Option<(&Rim, &Use, Iso)>>> = BTreeMap::new();
+    for r in b.edges.iter().filter(|r| r.uses.len() == 1) {
+        for u in &r.uses {
+            for v in r.ends {
+                let line = u
+                    .iso
+                    .filter(|iso| iso.at.is_certified())
+                    .map(|iso| (r, u, iso));
+                meet.entry(v).or_default().push(line);
+            }
+        }
+    }
+    meet.into_iter()
+        .filter_map(|(v, uses)| {
+            let [Some(p), Some(q)] = uses[..] else {
+                return None;
+            };
+            (p.2.held != q.2.held).then_some((v, [p, q]))
+        })
+        .collect()
+}
+
 /// **Where the walk cuts a cell of this face that holds one of its
 /// reflex chart corners strictly inside**, on `axis` (the walk's split,
 /// `clearance`'s `cut_at`): the line on `axis` of such a corner, the
 /// one nearest the cell's middle on it, at the line's bound on the
 /// face's side. `None` where the cell holds no such corner.
 ///
-/// A **chart corner** is a vertex at which exactly two of the face's
-/// half-edges meet, coordinate lines held on different axes, a seam's
-/// two halves not counted: they are the chart's identification, and
-/// the face goes on across them. It is **reflex** where the face lies
-/// on three of its quadrants: an edge runs from the vertex away from
+/// A **chart corner** is one of [`chart_corners`]. It is **reflex**
+/// where the face lies on three of its quadrants: an edge runs from the vertex away from
 /// the side of the other's line the face is on (decided). It lies
 /// **strictly inside** where each of its lines, moved by whole turns to
 /// the cell on a periodic axis, lies inside the cell past the touch
@@ -2887,20 +2913,12 @@ pub(crate) fn corner_cut(
     axis: Axis,
     cell: ChartRect,
 ) -> Option<f64> {
-    let mut meet: BTreeMap<VertexKey, Vec<Option<LineAt>>> = BTreeMap::new();
-    for r in b.edges.iter().filter(|r| r.uses.len() == 1) {
-        for u in &r.uses {
-            for v in r.ends {
-                let line = u.iso.filter(|iso| iso.at.is_certified()).map(|iso| {
-                    let away = forward(u, iso)
-                        .zip(End::of(r, v))
-                        .map(|(f, end)| f * end.away());
-                    (iso.held, iso.at, face_side(u, iso, b.orientation()), away)
-                });
-                meet.entry(v).or_default().push(line);
-            }
-        }
-    }
+    let line_at = |v: VertexKey, (r, u, iso): (&Rim, &Use, Iso)| -> LineAt {
+        let away = forward(u, iso)
+            .zip(End::of(r, v))
+            .map(|(f, end)| f * end.away());
+        (iso.held, iso.at, face_side(u, iso, b.orientation()), away)
+    };
     let inside = |held: Axis, at: Interval| {
         let (lo, hi) = held.of(cell);
         let at = if periodic(surface, held) {
@@ -2912,14 +2930,10 @@ pub(crate) fn corner_cut(
     };
     let (lo, hi) = axis.of(cell);
     let middle = geom::mid_param(lo, hi);
-    meet.values()
-        .filter_map(|uses| {
-            let [Some(p), Some(q)] = uses[..] else {
-                return None;
-            };
-            if p.0 == q.0 {
-                return None;
-            }
+    chart_corners(b)
+        .into_iter()
+        .filter_map(|(v, [p, q])| {
+            let (p, q) = (line_at(v, p), line_at(v, q));
             // Reflex: the one edge runs away from the face's side of the
             // other's line (on a closed loop the other agrees).
             let ((_, _, _, away), (_, _, face, _)) = (p, q);
@@ -4514,7 +4528,15 @@ fn present_chart_in<'a>(
             c.open = open;
         }
     }
-    let zero = match zero_of(piece.surface, b, &merged, near_edges, near_vertices) {
+    let at_corners = rect_corners(piece.surface, b, sheet, near_vertices, (x, y));
+    let zero = match zero_of(
+        piece.surface,
+        b,
+        &merged,
+        near_edges,
+        near_vertices,
+        &at_corners,
+    ) {
         Ok(Zero::Side(side, a)) if a.vertex.is_none() => {
             let held = side.axis();
             let clip = merged.iter().find(|c| c.side == side);
@@ -4572,6 +4594,22 @@ fn present_chart_in<'a>(
             None => return Err(e),
         },
     };
+    // A corner at a vertex on no clip: its sides moved out to the
+    // vertex's lines, outward, as a clip's are.
+    if let Zero::Point(s, t, v) = zero
+        && let Some(c) = at_corners
+            .iter()
+            .find(|c| c.vertex == v && c.sides == (s, t))
+    {
+        for (side, line) in [(s, c.lines.0), (t, c.lines.1)] {
+            match side {
+                Side::XLo => x.0 = x.0.min(line.lo()),
+                Side::XHi => x.1 = x.1.max(line.hi()),
+                Side::YLo => y.0 = y.0.min(line.lo()),
+                Side::YHi => y.1 = y.1.max(line.hi()),
+            }
+        }
+    }
     if std::env::var_os("TMP_TR2").is_some() && piece.u.1 == 1.5707963267948963 {
         eprintln!(
             "TMPPC face={:?} cell u{:?} v{:?} rect {:?} zero={} clips={:?} near_e={:?} near_v={:?} local={:?}",
@@ -5553,6 +5591,69 @@ fn convex(b: &Boundary, c: &Clip, d: &Clip) -> bool {
         .all(|v| ok(c, d, v) && ok(d, c, v))
 }
 
+/// **A rectangle's corner at a shared vertex its edges run along no
+/// side of** ([`rect_corners`]): the vertex, the corner's two sides,
+/// `u`'s then `v`'s, and the vertex's two lines on them, placed.
+#[derive(Clone, Copy, Debug)]
+struct RectCorner {
+    vertex: VertexKey,
+    sides: (Side, Side),
+    lines: (Interval, Interval),
+}
+
+/// **The rectangle's corners at shared vertices**: each of
+/// `near_vertices` that is a chart corner of the face
+/// ([`chart_corners`]) whose two lines, placed in the cell as a clip's
+/// are ([`placed`]), touch the rectangle's sides ([`within_touch`]):
+/// each at a side or outside it by no more than [`few_ulps`], as
+/// [`on_cell_side`] reads a clip's. A line inside the rectangle by any
+/// amount touches no side.
+///
+/// Named where no clip holds the vertex ([`zero_of`]), as in the
+/// quadrant opposite a reflex corner, which the face holds whole while
+/// both its edges there leave along the rectangle's sides continued.
+/// The rectangle's two sides are then moved out to the lines' outward
+/// bounds, as a clip moves a side ([`present_chart_in`]), so the vertex
+/// lies at the corner within its lines' enclosures, as at the corner of
+/// two clips: the touch only decides the lines are the cell's sides.
+fn rect_corners(
+    surface: &Surface<Interval>,
+    b: &Boundary,
+    sheet: [Sheet; 2],
+    near_vertices: &[VertexKey],
+    rect: ChartRect,
+) -> Vec<RectCorner> {
+    let corners = chart_corners(b);
+    let side_at = |iso: Iso| -> Option<(Side, Interval)> {
+        let (lo, hi) = iso.held.of(rect);
+        let line = placed(surface, iso, sheet, (lo, hi))?;
+        if !line.is_certified() {
+            return None;
+        }
+        [(hi, 1.0, false), (lo, -1.0, true)]
+            .into_iter()
+            .find(|&(at, out, _)| within_touch(line, at, out, (0.0, few_ulps(at))))
+            .map(|(_, _, low)| (Side::of(iso.held, low), line))
+    };
+    near_vertices
+        .iter()
+        .filter_map(|&vertex| {
+            let [(_, _, p), (_, _, q)] = corners.get(&vertex)?;
+            let (p, q) = (side_at(*p)?, side_at(*q)?);
+            let (p, q) = if p.0.axis() == Axis::U {
+                (p, q)
+            } else {
+                (q, p)
+            };
+            Some(RectCorner {
+                vertex,
+                sides: (p.0, q.0),
+                lines: (p.1, q.1),
+            })
+        })
+        .collect()
+}
+
 /// **A chart presentation's zero** ([`Zero`]), from its clips, by three
 /// rules in this order:
 ///
@@ -5568,6 +5669,9 @@ fn convex(b: &Boundary, c: &Clip, d: &Clip) -> bool {
 /// 3. **No clip touches a shared edge**: a shared vertex no side holds (a
 ///    loose one) may name
 ///    - the one corner of two clips at a loose vertex: a point;
+///    - the rectangle's corner at a loose vertex on no clip, where its
+///      two lines touch the rectangle's sides there ([`rect_corners`]):
+///      a point;
 ///    - a lone loose vertex on one clip and on no corner, where the pair
 ///      shares no edge in reach: that clip's side, through the vertex
 ///      ([`Zero::Through`]). It names one edge of the clip at the
@@ -5606,6 +5710,7 @@ fn zero_of(
     clips: &[Clip],
     near_edges: &[usize],
     near_vertices: &[VertexKey],
+    corners: &[RectCorner],
 ) -> Result<Zero, Unpresented> {
     // The shared cell holds its edges' ends.
     let shared_vertex = |v: &VertexKey| {
@@ -5658,6 +5763,12 @@ fn zero_of(
                     points.push(Zero::Point(c.side, d.side, *v));
                 }
             }
+        }
+    }
+    for c in corners {
+        let v = c.vertex;
+        if loose.contains(&v) && !clips.iter().any(|d| ends_of(d).contains(&v)) {
+            points.push(Zero::Point(c.sides.0, c.sides.1, v));
         }
     }
     let side_through = |v: &VertexKey| {
@@ -17658,20 +17769,23 @@ mod presentation_rows {
         let s = cylinder();
         let (k0, k3) = (b.edges[0].key, b.edges[3].key);
         assert!(matches!(
-            zero_of(&s, &b, &clips, &[0], &[]),
+            zero_of(&s, &b, &clips, &[0], &[], &[]),
             Ok(Zero::Side(Side::XHi, a)) if a.edges == [k0]
         ));
         assert!(matches!(
-            zero_of(&s, &b, &clips, &[0, 3], &[]),
+            zero_of(&s, &b, &clips, &[0, 3], &[], &[]),
             Ok(Zero::Corner((Side::XHi, a), (Side::YLo, c))) if a.edges == [k0] && c.edges == [k3]
         ));
         assert!(matches!(
-            zero_of(&s, &b, &clips, &[], &[vertex(1)]),
+            zero_of(&s, &b, &clips, &[], &[vertex(1)], &[]),
             Ok(Zero::Point(Side::XHi, Side::YLo, v)) if v == vertex(1)
         ));
-        assert!(matches!(zero_of(&s, &b, &clips, &[], &[]), Ok(Zero::None)));
+        assert!(matches!(
+            zero_of(&s, &b, &clips, &[], &[], &[]),
+            Ok(Zero::None)
+        ));
         let left = clip(Side::XLo, 2);
-        assert!(zero_of(&s, &b, &[clip(Side::XHi, 0), left], &[0, 2], &[]).is_err());
+        assert!(zero_of(&s, &b, &[clip(Side::XHi, 0), left], &[0, 2], &[], &[]).is_err());
     }
 
     /// Two rulings of one line `u = 0` joined at vertex 5, a circle
@@ -17736,7 +17850,7 @@ mod presentation_rows {
     fn zero_of_reads_a_shared_vertex_on_one_clips_side_through_it() {
         let (s, b) = (cylinder(), joined_rulings());
         let v = vertex(5);
-        let through = |clips: &[Clip], near: &[usize]| zero_of(&s, &b, clips, near, &[v]);
+        let through = |clips: &[Clip], near: &[usize]| zero_of(&s, &b, clips, near, &[v], &[]);
         let k = b.edges[0].key;
         for (what, edges) in [("mid-side", &[0, 1][..]), ("at its edge's end", &[0][..])] {
             assert!(
@@ -17805,7 +17919,7 @@ mod presentation_rows {
             ("a meridian", clip_of(Side::XLo, &[0, 1])),
             ("a parallel", clip_of(Side::YLo, &[5])),
         ] {
-            let got = zero_of(&sheet, &b, &[clips], &[], &[v]);
+            let got = zero_of(&sheet, &b, &[clips], &[], &[v], &[]);
             assert!(
                 matches!(got, Ok(Zero::None)),
                 "a line edge carried on a spindle sheet's {what}: {}",
@@ -17839,7 +17953,7 @@ mod presentation_rows {
         };
         assert!(
             matches!(
-                zero_of(&spline, &b, &[clip_of(Side::XLo, &[0, 1])], &[], &[v]),
+                zero_of(&spline, &b, &[clip_of(Side::XLo, &[0, 1])], &[], &[v], &[]),
                 Ok(Zero::None)
             ),
             "a line edge on a spline chart: no side through the vertex"
@@ -17934,7 +18048,7 @@ mod presentation_rows {
         let k = b.edges[2].key;
         assert!(
             matches!(
-                zero_of(&s, &b, &clips, &[2], &[vertex(5)]),
+                zero_of(&s, &b, &clips, &[2], &[vertex(5)], &[]),
                 Ok(Zero::Side(Side::YHi, a)) if a.edges == [k]
             ),
             "a shared side, and a shared vertex off it"
@@ -17942,14 +18056,14 @@ mod presentation_rows {
         let touched = [clip_of(Side::XLo, &[0, 1]), clip_of(Side::YHi, &[2])];
         assert!(
             matches!(
-                zero_of(&s, &b, &touched, &[2, 0], &[]),
+                zero_of(&s, &b, &touched, &[2, 0], &[], &[]),
                 Ok(Zero::Side(Side::YHi, a)) if a.edges == [k]
             ),
             "a shared side, beside a clip that holds a shared edge and an unshared one"
         );
         assert!(
             matches!(
-                zero_of(&s, &b, &clips, &[], &[vertex(2), vertex(9)]),
+                zero_of(&s, &b, &clips, &[], &[vertex(2), vertex(9)], &[]),
                 Ok(Zero::None)
             ),
             "two loose vertices, neither at a corner"
@@ -17961,7 +18075,8 @@ mod presentation_rows {
                     &b,
                     &[clip_of(Side::XLo, &[0, 1])],
                     &[],
-                    &[vertex(5), vertex(9)]
+                    &[vertex(5), vertex(9)],
+                    &[]
                 ),
                 Ok(Zero::None)
             ),
@@ -17970,14 +18085,14 @@ mod presentation_rows {
         let corner = [clip_of(Side::XLo, &[1]), clip_of(Side::YHi, &[2])];
         assert!(
             matches!(
-                zero_of(&s, &b, &corner, &[], &[vertex(2), vertex(1)]),
+                zero_of(&s, &b, &corner, &[], &[vertex(2), vertex(1)], &[]),
                 Ok(Zero::Point(Side::XLo, Side::YHi, v)) if v == vertex(2)
             ),
             "two loose vertices, one at the corner of two clips"
         );
         assert!(
             matches!(
-                zero_of(&s, &b, &corner, &[], &[vertex(2), vertex(5)]),
+                zero_of(&s, &b, &corner, &[], &[vertex(2), vertex(5)], &[]),
                 Ok(Zero::Point(Side::XLo, Side::YHi, v)) if v == vertex(2)
             ),
             "the corner, beside a vertex on one clip alone"
@@ -17998,7 +18113,10 @@ mod presentation_rows {
             ("no vertex in reach", &[][..]),
             ("its vertex", &[vertex(5)][..]),
         ] {
-            assert!(zero_of(&s, &b, &clips, &[1], vertices).is_err(), "{what}");
+            assert!(
+                zero_of(&s, &b, &clips, &[1], vertices, &[]).is_err(),
+                "{what}"
+            );
             assert!(
                 matches!(
                     partial_zero(&s, &b, &clips, &[1], vertices),
@@ -18008,7 +18126,7 @@ mod presentation_rows {
             );
         }
         assert!(
-            matches!(zero_of(&s, &b, &clips, &[2], &[]), Ok(Zero::None)),
+            matches!(zero_of(&s, &b, &clips, &[2], &[], &[]), Ok(Zero::None)),
             "a shared edge on no clip leaves the clips no zero"
         );
     }
@@ -36802,6 +36920,132 @@ mod presentation_rows {
             None,
             "a corner within the touch of the cell's side is on it"
         );
+    }
+
+    /// The L of [`staircase`] on `[0, 1]²`, its reflex corner `(½, ½)`
+    /// vertex 4, the notch `u, v > ½`; the edges at the corner are 2 (on
+    /// `v = ½`, the face below it) and 3 (on `u = ½`, the face left of
+    /// it). The extent is stated, so a periodic chart places its lines.
+    fn notched() -> Boundary {
+        Boundary {
+            extent: Some([(0.0, 1.0), (0.0, 1.0)]),
+            ..staircase(&[
+                (0.0, 0.0),
+                (1.0, 0.0),
+                (1.0, 0.5),
+                (0.5, 0.5),
+                (0.5, 1.0),
+                (0.0, 1.0),
+            ])
+        }
+        .with_runs()
+    }
+
+    /// [`notched`]'s face in `cell` on `surface`, the reflex corner the
+    /// one shared cell: the presentation's zero and rectangle.
+    fn notched_read(surface: &Surface<Interval>, cell: ChartRect) -> Option<(Zero, ChartRect)> {
+        let b = notched();
+        presented_near(
+            surface,
+            &b,
+            &[2, 3],
+            (&[], &[vertex(4)]),
+            cell,
+            |p| match p {
+                Ok(Presentation::Of(p)) => Some((p.zero, (p.x, p.y))),
+                _ => None,
+            },
+        )
+    }
+
+    /// **A cell in the quadrant opposite a reflex corner names the
+    /// corner its zero** ([`rect_corners`]): the face holds the whole
+    /// cell, its two edges at the vertex leave along the cell's sides
+    /// continued, so no clip holds the vertex, and its lines `u = ½`,
+    /// `v = ½` are the cell's sides. Presented with that corner point as
+    /// its zero, on the free-form sheet and on a cylinder's periodic
+    /// chart. Red if the corner is read only where two clips make it:
+    /// there the zero is none.
+    ///
+    /// A cell an ulp short of the lines on both axes names the corner
+    /// too, its rectangle moved out to the lines (red if the sides stay
+    /// where the cell has them: the corner would be an ulp off the
+    /// vertex). A line inside the cell by an ulp, or past the touch
+    /// outside it, names no zero (red if the touch is dropped, or read
+    /// both ways).
+    #[test]
+    fn a_cell_opposite_a_reflex_corner_names_the_corner() {
+        let opposite = ((0.25, 0.5), (0.25, 0.5));
+        for (what, s) in [("the sheet", sheet()), ("a cylinder", cylinder())] {
+            let got = notched_read(&s, opposite);
+            assert!(
+                matches!(got, Some((Zero::Point(Side::XHi, Side::YHi, v), r)) if v == vertex(4) && r == opposite),
+                "{what}: the corner: {got:?}"
+            );
+        }
+        let s = sheet();
+        let (down, up) = (0.5f64.next_down(), 0.5f64.next_up());
+        let got = notched_read(&s, ((0.25, down), (0.25, down)));
+        assert!(
+            matches!(got, Some((Zero::Point(Side::XHi, Side::YHi, _), r)) if r == opposite),
+            "an ulp short: the corner, the sides at the lines: {got:?}"
+        );
+        for (what, cell) in [
+            ("an ulp inside on u", ((0.25, up), (0.25, 0.5))),
+            ("an ulp inside on v", ((0.25, 0.5), (0.25, up))),
+            ("past the touch on u", ((0.25, 0.45), (0.25, 0.5))),
+            ("past the touch on both", ((0.25, 0.45), (0.25, 0.45))),
+        ] {
+            let got = notched_read(&s, cell);
+            assert!(
+                matches!(got, Some((Zero::None, _))),
+                "{what}: no zero: {got:?}"
+            );
+        }
+    }
+
+    /// **The corner is signed by a separator through the vertex, and only
+    /// where the vertex is the corner** ([`rect_corners`], [`sign_on`]'s
+    /// corner point): the plane `−x + y − z = 0` through `(½, 0, ½)`
+    /// rises into the cell across both sides and is zero at the corner,
+    /// which its membership names; the cell is signed positive. A cell
+    /// `0.05` short of the corner on both axes is read by value: under a
+    /// sphere through the vertex centred between it and the cell, at
+    /// `(0.47, 0, 0.47)`, `ψ` is negative at the cell's corner and rises
+    /// into it, so a corner read there would sign the cell positive
+    /// although part of it is negative. Red if a corner is named where
+    /// the vertex is not at it: the touch dropped with the sides left
+    /// where the cell has them.
+    #[test]
+    fn the_opposite_quadrants_corner_is_signed_only_at_the_vertex() {
+        let s = sheet();
+        let b = notched();
+        let on = On {
+            edges: Vec::new(),
+            vertices: vec![vertex(4)],
+            whole: false,
+            run: None,
+        };
+        let v = Point3::new(iv0(0.5), iv0(0.0), iv0(0.5));
+        let plane = Psi::Linear {
+            n: Vec3::new(iv0(-1.0), iv0(1.0), iv0(-1.0)),
+            q: v,
+        };
+        let sign = |psi: &Psi, cell: ChartRect| {
+            presented_near(&s, &b, &[2, 3], (&[], &[vertex(4)]), cell, |p| match p {
+                Ok(Presentation::Of(p)) => signed(psi, Some(&on), &p, None, arm(1.0), band()),
+                _ => panic!("presented"),
+            })
+        };
+        let opposite = ((0.25, 0.5), (0.25, 0.5));
+        assert_eq!(sign(&plane, opposite), Some(Sign::Positive), "the corner");
+        let c = Point3::new(iv0(0.47), iv0(0.0), iv0(0.47));
+        let sphere = Psi::Carrier(Implicit::Sphere {
+            c,
+            r: (v - c).norm(),
+        });
+        let short = ((0.25, 0.45), (0.25, 0.45));
+        assert_eq!(sign(&sphere, short), None, "a cell short of the vertex");
     }
 
     /// **Of two reflex corners in a cell, the cut is at the one nearest
