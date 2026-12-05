@@ -147,6 +147,20 @@ impl<T: Real> Leaving<T> {
             bend,
         }
     }
+
+    /// [`Self::fixture`], its reach read from `from` (a vertex of its
+    /// own, as a corner at a band-coincident vertex has).
+    pub(crate) fn fixture_from(
+        dir: Vec3<T>,
+        reach: geom_brep::LeverBounds<T>,
+        from: geom_core::Point3<T>,
+    ) -> Self {
+        Self {
+            dir: UnitVec3::squared(dir),
+            reach: EdgeReach::fixture_at(reach, from),
+            bend: None,
+        }
+    }
 }
 
 #[cfg(test)]

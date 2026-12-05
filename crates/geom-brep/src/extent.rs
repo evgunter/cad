@@ -1112,8 +1112,8 @@ pub struct SideLength<T: Real> {
 
 impl<T: Real> SideLength<T> {
     /// A side stated by its length alone, its ray out of the point it is
-    /// read at (a wedge's sheet at the edge's length, a line through the
-    /// point).
+    /// read at: a row's side.
+    #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn of_bounds(bounds: LeverBounds<T>) -> Self {
         Self {
@@ -1123,7 +1123,14 @@ impl<T: Real> SideLength<T> {
         }
     }
 
-    /// The same length for a ray out of the point it is read at.
+    /// **The same bounds for a ray out of the point the side is read
+    /// at**, not out of where this side's own ray leaves: the census's
+    /// line through a contact point, levered at its corner's first
+    /// bound. Its gap to a side placed off that point is then the
+    /// distance between the two rays' origins ([`Self::decide_levered`]),
+    /// so the move is counted, never dropped; the bounds stay this side's
+    /// (a placed reach's are widened by its move, which over-states the
+    /// line's lever and can only refuse more).
     #[must_use]
     pub fn unplaced(self) -> Self {
         Self {

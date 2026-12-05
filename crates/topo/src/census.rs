@@ -24393,6 +24393,55 @@ mod parallel_reading_rows {
     }
 }
 
+/// **Two corners at band-coincident vertices are read with the gap
+/// between them** (`FaceContainment::OnVertex`'s corners, each side
+/// built by [`crate::validate::WedgeSide::of`] at its own vertex).
+#[cfg(test)]
+mod on_vertex_corner_rows {
+    use geom_core::{Band, Point3, Vec3};
+
+    use super::Corner;
+    use crate::star::corner::Leaving;
+    use crate::validate::WedgeSide;
+
+    /// A corner of `+x` and `+y` reaching 1 at the origin; a direction
+    /// `1.25e-8` above `+x` at reach 1, past a band escalating at `1e-8`,
+    /// leaving another face's corner at a vertex `5e-9` off: held where
+    /// the two vertices are one point, escalated (pushed) where they are
+    /// `5e-9` apart, the gap leaving the sign in band. Red if
+    /// `WedgeSide::of` drops where its side's ray leaves.
+    #[test]
+    fn a_direction_from_a_band_coincident_vertex_is_read_with_their_gap() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let exact = geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0));
+        let side =
+            |v: Vec3<f64>, at: Point3<f64>| WedgeSide::of(&Leaving::fixture_from(v, exact, at));
+        let origin = Point3::origin();
+        let corner = Corner {
+            from: side(Vec3::new(1.0, 0.0, 0.0), origin),
+            to: side(Vec3::new(0.0, 1.0, 0.0), origin),
+        };
+        let s = 1.25e-8_f64;
+        let tilted = Vec3::new((1.0 - s * s).sqrt(), s, 0.0);
+        let axis = Vec3::new(0.0, 0.0, 1.0);
+        let mut errors = Vec::new();
+        assert_eq!(
+            corner.holds(axis, side(tilted, origin), band, &mut errors),
+            Some(true)
+        );
+        assert!(errors.is_empty());
+        let off = Point3::new(0.0, 5e-9, 0.0);
+        assert_eq!(
+            corner.holds(axis, side(tilted, off), band, &mut errors),
+            None
+        );
+        assert!(
+            matches!(errors[..], [crate::ValidationError::CensusEscalated { .. }]),
+            "{errors:?}"
+        );
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod edge_halves_rows {

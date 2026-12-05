@@ -197,7 +197,7 @@ pub fn rung_words(predicate: &str) -> Option<&'static str> {
 /// and an unplaced reach's bounds leave it only through its listed seam
 /// ([`EdgeReach::outside_the_arm`]), a placed one's not at all:
 ///
-/// ```compile_fail,E0624
+/// ```compile_fail,E0599
 /// let reach: geom_brep::EdgeReach<f64> = todo!();
 /// let _ = reach.bounds();
 /// ```
@@ -205,6 +205,32 @@ pub fn rung_words(predicate: &str) -> Option<&'static str> {
 /// ```compile_fail,E0599
 /// let reach: geom_brep::PlacedReach<f64> = todo!();
 /// let _ = reach.outside_the_arm();
+/// ```
+///
+/// Stable rustdoc does not check a `compile_fail` block's error code,
+/// so each block above has a twin that compiles, differing only by its
+/// forbidden line (the public door in its place), and so fails for
+/// that line alone:
+///
+/// ```no_run
+/// let arm: geom_brep::sector_shape::CornerArm<f64> = todo!();
+/// let _ = arm.decide_levered(("a", "b"), 1.0, geom_core::Band::new(1e-9, 1e-8).unwrap());
+/// ```
+///
+/// ```no_run
+/// let arm: geom_brep::sector_shape::CornerArm<f64> = todo!();
+/// let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+/// let _ = arm.decide_levered(("a", "b"), 1.0, band);
+/// ```
+///
+/// ```no_run
+/// let reach: geom_brep::EdgeReach<f64> = todo!();
+/// let _ = reach.outside_the_arm();
+/// ```
+///
+/// ```no_run
+/// let reach: geom_brep::PlacedReach<f64> = todo!();
+/// let _ = reach.at();
 /// ```
 #[derive(Clone, Copy, Debug)]
 pub struct CornerArm<T: Real> {

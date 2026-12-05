@@ -48,3 +48,15 @@ read itself, which decides the mark twice, or take a value only that
 read mints, which `geom_core::period`'s walk mints in another crate from
 another margin. That is a design for whichever unit unifies the two
 doors.
+
+## 2026-12-05: what the merged tree shows (the departure unit over the turn lever)
+
+Read on `oneround/sector-departure` after merging `oneround/ev-sector-bound` at `10905a971` (main with PR 7262). Both units' doors coexist; none is unified.
+
+- **One read, two spellings — the both-bounds door.** `geom_brep::decide_at_lever` (`extent.rs`, the departure unit's: both bounds read eagerly, agreed or a straddle) and `geom_brep::decide_at_reach` (`reach.rs`, the turn lever's: the bound from below first, the bound from above only past a Zero, `decide_past_a_zero`). Where the margin keeps its sign along the lever they answer alike; `reach.rs`'s `Levered` and `Acts` state that shape, `decide_at_lever`'s closure does not.
+- **One read, two spellings — the bounds type.** `LeverBounds` (`Exact` or `Between`) and `ReachBounds` (`exact`, `lazy`, `below_only`, `folded`).
+- **Two reads, one name — the edge reaches.** `geom_brep::EdgeReach` is an edge's own far distance from a point, both bounds (`cover::edge_reach_bounds`), carrying that point. `topo::wedge_reach::EdgeReach` is the reach of the edge's two faces over it (bound from below off their points, from above off their covers). `pcurves::decision::edge_reach` (`TurnReach`) is a third, the same wedge reach over a face a mint walks. `cover::holds_points` is the turn lever's alone.
+- **Where one unit's code meets the other's.**
+  - `splitting::rules::edge_wedge` reads the turn lever's `edge_wedge_reach(.., band).bounds()` for `classify_dihedral` and `folded_lever_arm`. It sits beside the departure unit's star corner, whose arm is a `CornerArm` over `geom_brep::EdgeReach`.
+  - Tier 3 likewise reads the turn lever's wedge reach in checks 2 and 4 (`validate.rs`, `crate::WedgeReach`) and the departure unit's `WedgeSide` in its pinch corners.
+  - The base's `validate::decide_at_lever` and `decide_agreed` (the turn lever's doc for them points at `decide_at_reach`) are gone in the departure unit. `validate::decide_levered` and `tied_vertex::read_tie` call `geom_brep::decide_at_lever`.
