@@ -662,7 +662,7 @@ except StlError as _stl:
 # reaching past the field it wanted.
 _import = import_step("ISO-10303-21;\nEND-ISO-10303-21;\n")
 _as_body: Body = _import  # ty: error
-_measured = _import.mass_properties(Settle.sign())  # ty: error
+_measured = _import.mass_properties(Settle.sign().within(65536.0))  # ty: error
 
 # And a report is FROZEN, like every other value on this surface: the
 # import is restated by importing again, never by editing one in place.
@@ -695,3 +695,18 @@ _wrong_vocabulary: str = meridian_vertex(CapEnd.End, _names_node, _piece)  # ty:
 _a_node_is_not_a_name: str = carried(_names_node, _names_read, _names_node)  # ty: error
 _a_name_is_not_a_node: str = carried(_minted, _names_read, _minted)  # ty: error
 _a_node_is_not_a_read: str = carried(_names_node, _names_node, _minted)  # ty: error
+
+
+# The binder door: its name is a `VarName`, not text; without a body it
+# answers a block, not a node; and a preset writer takes its count, the
+# source and the target, not the source alone.
+_each_doc = Doc()
+_each_body: NodeId = _each_doc.insert(
+    Node.extrude(
+        _each_doc.insert(Node.profile(circle((0 * m, 0 * m), 1 * m))),
+        Formula.length_in(1, m),
+    )
+)
+_each_named_by_text = _each_doc.each(3, lambda k: _each_body, name="k")  # ty: error
+_each_block_is_no_node: NodeId = _each_doc.each(3)  # ty: error
+_each_preset_wants_a_target: NodeId = _each_doc.linear_pattern(3, _each_body)  # ty: error

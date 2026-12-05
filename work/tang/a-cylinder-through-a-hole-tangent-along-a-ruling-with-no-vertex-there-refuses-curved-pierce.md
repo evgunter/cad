@@ -2,10 +2,11 @@
 id: a-cylinder-through-a-hole-tangent-along-a-ruling-with-no-vertex-there-refuses-curved-pierce
 kind: issue
 title: A cylinder through a plate, a hole tangent to its wall along a ruling with no vertex of either rim there, refuses CurvedPierceUnsupported in every op
-status: open
+status: closed
 opened: 2026-10-31
-priority: P2
+priority: P1
 cost: M
+closed: 2026-11-30
 ---
 
 
@@ -52,3 +53,11 @@ refuses `EdgeInFace` with the `CurvedFace` gap; both there, every op).
 - 2026-11-10 — Evidence from BAND's kiss-of-two-solids designers: two external cylinders tangent along a ruling, with their chart seams off the kiss (discs about (0,0) and (2,0) split at π/2 or 0.7), refuse `topo::union` with `CurvedPierceUnsupported`. The same pair with both seams on the kiss unions to two solids. Likely the same root as this row, for an external pair rather than a cylinder through a hole.
 
 Moved from TANGRIM to TANG on 2026-11-20, by `git mv`, when TANGRIM merged into TANG: TANGRIM held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TANG carries.
+
+## 2026-11-30: re-banded P1, as step 1 of the circle build (TANG orchestrator)
+
+Ev approved PR 7882: the general tangent-locus text, with the coaxial circle built (`dev1-cylinder-sphere-circle-locus-arm`). Every full-turn face's seam meridian or ruling crosses a kiss circle, touching the partner at a double root that lands in band. So this row's reading gates every circle pose, and it inherits P1 by the blocker rule (`work/README.md`, Priority). Widened scope: the crossing layer reads an edge that touches the partner only at a point on a GLUED tangent locus (a line now; the circle once the glue carries it) as the touch the glue already decided, rather than root-finding it. The edge is split there only where the junction reading cuts the locus into edges. This serves the vertex-free line kiss as well.
+
+## Closed (2026-11-30)
+
+`tang/glued-locus-touch`. Measured first on main: every pose's refusal, in every op, both orders and both rests, was the one raise of the deferred covered touch (`reduce.rs` `settle_deferred`, a `DeferredTouch`'s refusal), on a rim whose covered arc touches the partner wall mid-span and which nothing split. The crossing layer now reads a covered edge it would defer against the locus its parent was glued `Tangent` along (`reduce.rs` `touch_on_glued_locus`, the glue's `GluedPairs::tangent_locus`, a `Curve3`): the edge meets the partner face where it meets that locus, split and recorded there as a vertex on the locus is, and the edge join takes the split back where nothing makes it a corner. Rows: `sweep/tests/a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs`, at ε default, 1e-6 and 1e-12. Every op builds at its closed form, tier 3 and 3′, but the op whose crescents are material (the plate less the cylinder, the hole outside; their common part, the hole inside), which owes the two coincident cusp edges no arm builds and refuses `CarryRefused` on the walls' face–face record; that form is `a-material-crescent-tangent-line-builds-two-coincident-cusp-edges`, whose row now carries the evidence.

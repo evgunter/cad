@@ -169,8 +169,7 @@ fn the_edge_extent_arm_is_the_minor_radius_at_the_elbows_ratio() {
         Point3::new(0.3, -0.2, 0.7),
         Vec3::unit_z(),
         Vec3::unit_x(),
-        1.2,
-        0.225,
+        geom::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
         0.05,
         band,
     )
@@ -284,13 +283,14 @@ fn the_minted_rim_survives_a_rigid_re_pose() {
     for (_, g, _) in got {
         let Curve3::Spiric {
             frame: carrier_frame,
-            major_radius: gr,
-            minor_radius: gm,
+            ring,
             offset: gd,
         } = g
         else {
             unreachable!()
         };
+        let gr = ring.major_radius();
+        let gm = ring.minor_radius();
         let (gc, ga, gn) = (
             carrier_frame.origin(),
             carrier_frame.axis(),
@@ -304,13 +304,14 @@ fn the_minted_rim_survives_a_rigid_re_pose() {
         let (_, w, _) = want.remove(i);
         let Curve3::Spiric {
             frame,
-            major_radius: wr,
-            minor_radius: wm,
+            ring,
             offset: wd,
         } = w
         else {
             unreachable!()
         };
+        let wr = ring.major_radius();
+        let wm = ring.minor_radius();
         let (wc, wa, wn) = (frame.origin(), frame.axis(), frame.u_ref());
         let reach = wc.distance(Point3::origin()) + wr + wm;
         let slack = 4.0 * reach * f64::EPSILON;
@@ -350,7 +351,7 @@ fn the_minted_rim_survives_a_rigid_re_pose() {
 #[test]
 fn the_census_refusals_through_public_doors() {
     let (_, cavity) = vessel_cavity(1.0 / 128.0);
-    let cavity = topo::finish(cavity, tol())
+    let cavity = topo::finish(topo::Built::of(cavity), tol())
         .unwrap_or_else(|e| panic!("the cavity passes the at-rest gate, check 7 included: {e:?}"));
     let delta = 1e-3;
     let mesh = mesh::tessellate(&cavity, delta, tol())
@@ -926,15 +927,11 @@ fn an_invalid_uncertainty_refuses_the_same_way_with_or_without_a_spiric() {
 fn the_export_splines_difference_vanishes_at_its_nodes_and_respects_its_bound() {
     let (_, cavity) = vessel_cavity(1.0 / 128.0);
     let (edge, carrier, (t0, t1)) = spiric_edges(&cavity).remove(0);
-    let Curve3::Spiric {
-        major_radius,
-        minor_radius,
-        offset,
-        ..
-    } = carrier
-    else {
+    let Curve3::Spiric { ring, offset, .. } = carrier else {
         panic!("a spiric rim carries a spiric");
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let (spline, bound) = step_export::spiric_export_spline(
         1e-4,
         &carrier,
@@ -986,7 +983,7 @@ mod interval_rows {
     /// interval and f64 twins are built by one spelling.
     /// NOT `common::torus_walls::vessel_quarter`: the scalar-generic twin,
     /// its band an exact bulge rather than an arc about its centre.
-    fn vessel_loop<T: geom_core::Real>(iv: &impl Fn(f64) -> T) -> ProfileLoop<T> {
+    fn vessel_loop<T: geom_core::Decide>(iv: &impl Fn(f64) -> T) -> ProfileLoop<T> {
         let p = |x: f64, y: f64| Point2::new(iv(x), iv(y));
         bulge_loop(vec![
             (p(0.0, 0.0), iv(0.0)),
@@ -1114,15 +1111,11 @@ mod interval_rows {
             let Some(c) = cavity.get_curve_geom(e.curve).and_then(|g| g.certified()) else {
                 continue;
             };
-            let Curve3::Spiric {
-                major_radius,
-                minor_radius,
-                offset,
-                ..
-            } = *c.carrier()
-            else {
+            let Curve3::Spiric { ring, offset, .. } = *c.carrier() else {
                 continue;
             };
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             for he in [e.he_plus, e.he_minus] {
                 let face = cavity
                     .get_loop(cavity.get_half_edge(he).expect("he").parent_loop)

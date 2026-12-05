@@ -7,6 +7,8 @@ opened: 2026-11-28
 priority: P1
 cost: H
 refs: [real-margin-dependency-widening, a-margin-whose-form-is-a-nonzero-constant-escalates-over-a-box]
+design: true
+pr: 7852
 ---
 
 

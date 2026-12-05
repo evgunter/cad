@@ -149,3 +149,10 @@ The hold no longer applies to the coincidence sites. Under E they read the glue 
 Moved from TOPO to TOPOTAIL when TOPO dropped to P2 and split on its priority seam (`work/topotail/log.md`). TOPO kept the Euler surgery doors; this row is a torn-record, refusal-recourse or code-hygiene row, or a parked boolean or placement row.
 
 - 2026-11-02 — moved from TOPOTAIL to TOPO by `git mv` when TOPOTAIL merged into TOPO, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and TOPOTAIL had fallen far under it).
+
+## 2026-11-30 — `tangent_struts` is gone (TANG, `tang/strut-cover-cylinders`)
+
+The strut source of the one-sided cover is retired, together with
+`tangent_struts`, so the sites above that cite it have one fewer
+member. Nothing replaces it. The cover reads the glue door's
+certificates alone (`work/tang/the-strut-cover-on-cylinder-pairs.md`).

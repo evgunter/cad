@@ -25,6 +25,19 @@
 //!   of faces meets;
 //! - each verdict and its receipt equal those of the same box capped
 //!   with the fit as a plain NURBS face.
+//!
+//! **Tier 3 refuses the loosely capped body**
+//! (`ApproxCertification`, the fit `0.01` off its locus at a tolerance
+//! of `1e-9`): a fit that far from its description is no body at rest.
+//! So "embedded as its fit" is a statement about the walk, asked on
+//! fixture facts and not on a verdict: what is under test is the
+//! window the walk gives an approximated face, not the body's validity.
+//! A cap fitted within tolerance would pass tier 3 and would not be
+//! this row: its fit and its description would then be one surface to
+//! the brick, and nothing would tell the fit from the description. The
+//! NURBS twin passes tier 3; it is asked through its verdict for the
+//! verdict's class, and on fixture facts for the comparison, so that
+//! the two reports compared are readings on one kind of facts.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -32,7 +45,7 @@ use std::sync::Arc;
 
 use geom::{ApproxSurface, ApproxWindow, Surface, SurfaceDescription, SurfaceSpec};
 use geom_core::{Band, RigidMotion, Tol, Vec3};
-use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EmbeddingReport, Side};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EmbeddingReport};
 use topo::{Body, FaceKey};
 
 use crate::common::approx::{box_with_spline_cap, planar_patch, pulled_back};
@@ -45,21 +58,37 @@ fn band() -> Band {
     Band::linear(tol()).unwrap()
 }
 
-/// The verdict door over every face of `body`, at the document door's
-/// default budgets.
-fn embedding(body: &Body<f64>) -> EmbeddingReport {
-    let side = Side {
-        body,
-        faces: body.faces().map(|(k, _)| k).collect(),
-    };
+/// The verdict door over every face of `of`'s body, at the document
+/// door's default budgets.
+fn embedding(of: &topo::Geometric<'_, f64>) -> EmbeddingReport {
+    let body = of.body();
     topo::clearance::embedded(
-        &side,
+        of,
+        body.faces().map(|(k, _)| k).collect(),
         band(),
         Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 65_536,
         },
     )
+}
+
+/// `body` on fixture facts ([`topo::Geometric::fixture`]: the runs tier 3
+/// would keep, no class), having asserted what tier 3 itself says of
+/// it: refused with a first finding whose text holds `finding`, or
+/// passed where `finding` is `None`.
+fn on_fixture_facts<'b>(body: &'b Body<f64>, finding: Option<&str>) -> topo::Geometric<'b, f64> {
+    let first = match topo::geometric(body, tol()) {
+        Ok(_) => None,
+        Err(findings) => Some(format!("{:?}", findings.first())),
+    };
+    println!("[remeter] tier 3 on the body: {first:?}");
+    match (finding, &first) {
+        (None, None) => {}
+        (Some(finding), Some(first)) if first.contains(finding) => {}
+        _ => panic!("tier 3 reads {first:?} where the row states {finding:?}"),
+    }
+    topo::Geometric::fixture(body)
 }
 
 /// **The fit `z = 1` certified as the plane `z = 0.95` offset by `0.04`**,
@@ -117,8 +146,17 @@ fn an_approximated_cap_reads_as_its_fit_beside_and_through_a_brick() {
         ("between its description and its fit", 0.795, true),
         ("through", 0.9, false),
     ] {
-        let a = embedding(&with_brick(&approx, z));
-        let n = embedding(&with_brick(&nurbs, z));
+        let (bricked, twin) = (with_brick(&approx, z), with_brick(&nurbs, z));
+        let a = embedding(&on_fixture_facts(&bricked, Some("ApproxCertification")));
+        let n = embedding(&on_fixture_facts(&twin, None));
+        let through_the_verdict = embedding(
+            &topo::geometric(&twin, tol()).expect("tier 3 passes the twin, asserted above"),
+        );
+        assert_eq!(
+            core::mem::discriminant(&through_the_verdict.verdict),
+            core::mem::discriminant(&n.verdict),
+            "a brick {how} the twin's cap: its verdict's facts and fixture facts read one class"
+        );
         println!("[remeter] a brick {how} the approximated cap: {a:?}");
         match (&a.verdict, clear) {
             (Embedding::Embedded, true) => {}

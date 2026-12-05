@@ -12,8 +12,8 @@
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom_core::Bounds;
 use geom_core::spline::SplineError;
-use geom_core::{Affine3, Arc2, Interval, Point2, Real};
-use sweep::{ArcSweepDecision, SketchSegment, SkinError, segment_curve};
+use geom_core::{Arc2, Interval, Point2, Real};
+use sweep::{ArcSweepDecision, SegmentError, SketchSegment, segment_curve};
 
 /// The arc of radius 1 about the origin from `(1, 0)` sweeping `sweep`,
 /// between two points (`to_itself` false: its end is `(−1, 0)`, a
@@ -37,7 +37,7 @@ fn arc<T: Real>(sweep: T, to_itself: bool) -> SketchSegment<T> {
 }
 
 fn sub_arcs(sweep: f64, to_itself: bool) -> usize {
-    let c = segment_curve(0, arc(sweep, to_itself), Affine3::identity()).expect("the arc converts");
+    let c = segment_curve(arc(sweep, to_itself)).expect("the arc converts");
     (c.control().len() - 1) / 2
 }
 
@@ -60,11 +60,9 @@ fn a_multiple_of_a_quarter_turn_counts_its_multiple() {
     }
 }
 
-fn undecided(got: Result<geom::NurbsCurve3<Interval>, SkinError>, which: ArcSweepDecision) {
+fn undecided(got: Result<geom::NurbsCurve3<Interval>, SegmentError>, which: ArcSweepDecision) {
     match got {
-        Err(SkinError::ArcSweepUndecided {
-            which: w, margin, ..
-        }) => {
+        Err(SegmentError::ArcSweepUndecided { which: w, margin }) => {
             assert_eq!(w, which);
             let geom_core::ErrorTextReading::Enclosure { lo, hi } =
                 margin.diagnostic_f64_for_error_text()
@@ -83,12 +81,8 @@ fn undecided(got: Result<geom::NurbsCurve3<Interval>, SkinError>, which: ArcSwee
     }
 }
 
-fn convert(lo: f64, hi: f64, to_itself: bool) -> Result<geom::NurbsCurve3<Interval>, SkinError> {
-    segment_curve(
-        0,
-        arc(Interval::from_bounds(lo, hi), to_itself),
-        Affine3::identity(),
-    )
+fn convert(lo: f64, hi: f64, to_itself: bool) -> Result<geom::NurbsCurve3<Interval>, SegmentError> {
+    segment_curve(arc(Interval::from_bounds(lo, hi), to_itself))
 }
 
 /// **Each sweep decision refuses undecided over a straddling bracket,
@@ -116,7 +110,7 @@ fn a_sweep_decision_some_members_break_refuses_undecided_with_its_margin() {
         ArcSweepDecision::TurnToItself,
     );
     match convert(FRAC_PI_2 * 0.99, FRAC_PI_2 * 1.05, false) {
-        Err(SkinError::Structure(e))
+        Err(SegmentError::Structure(e))
             if matches!(
                 e.refusal(),
                 SplineError::CarrierWeightNotAPoint { index: 1 }
@@ -129,13 +123,12 @@ fn a_sweep_decision_some_members_break_refuses_undecided_with_its_margin() {
 /// interim (C6 S3).** A point sweep, a quarter turn lifted, has a
 /// certified sweep (one sub-arc), but its weight `cos(π/4)` is an
 /// enclosure from rounding alone, so the curve's door refuses it as
-/// `CarrierWeightNotAPoint` at weight 1, the sub-arc's middle. It was
-/// `SkinError::ArcWeightNotAPoint`; C6's S4/S5 lift it. At `f64` the
-/// same arc converts.
+/// `CarrierWeightNotAPoint` at weight 1, the sub-arc's middle; C6's
+/// S4/S5 lift it. At `f64` the same arc converts.
 #[test]
 fn an_arc_at_interval_refuses_at_the_carriers_door_until_s4_s5() {
     match convert(FRAC_PI_2, FRAC_PI_2, false) {
-        Err(SkinError::Structure(e))
+        Err(SegmentError::Structure(e))
             if matches!(
                 e.refusal(),
                 SplineError::CarrierWeightNotAPoint { index: 1 }
@@ -160,7 +153,7 @@ fn an_arc_at_interval_refuses_at_the_carriers_door_until_s4_s5() {
 #[test]
 fn the_turn_checks_read_the_true_turns_bracket_at_both_ends() {
     undecided(
-        segment_curve(0, arc(Interval::tau(), false), Affine3::identity()),
+        segment_curve(arc(Interval::tau(), false)),
         ArcSweepDecision::TurnBetweenPoints,
     );
     undecided(
@@ -190,15 +183,10 @@ fn whether_an_arc_ends_where_it_starts_is_decided_for_every_member() {
             sweep: Interval::from_f64(FRAC_PI_2),
         },
     };
-    match segment_curve(
-        0,
-        with_end(Point2::new(iv(0.9, 1.1), iv(-0.1, 0.1))),
-        Affine3::identity(),
-    ) {
-        Err(SkinError::ArcSweepUndecided {
+    match segment_curve(with_end(Point2::new(iv(0.9, 1.1), iv(-0.1, 0.1)))) {
+        Err(SegmentError::ArcSweepUndecided {
             which: ArcSweepDecision::Endpoints,
             margin,
-            ..
         }) => {
             let geom_core::ErrorTextReading::Enclosure { lo, hi } =
                 margin.diagnostic_f64_for_error_text()
@@ -209,12 +197,8 @@ fn whether_an_arc_ends_where_it_starts_is_decided_for_every_member() {
         }
         other => panic!("an end some members share: {:?}", other.map(|_| ())),
     }
-    match segment_curve(
-        0,
-        with_end(Point2::new(iv(0.0, 0.0), iv(1.0, 1.0))),
-        Affine3::identity(),
-    ) {
-        Err(SkinError::Structure(e))
+    match segment_curve(with_end(Point2::new(iv(0.0, 0.0), iv(1.0, 1.0)))) {
+        Err(SegmentError::Structure(e))
             if matches!(
                 e.refusal(),
                 SplineError::CarrierWeightNotAPoint { index: 1 }
@@ -230,14 +214,14 @@ fn whether_an_arc_ends_where_it_starts_is_decided_for_every_member() {
 #[test]
 fn a_sweep_unbounded_above_leaves_its_count_undecided() {
     match convert(1.0, f64::INFINITY, false) {
-        Err(SkinError::ArcSweepUndecided {
+        Err(SegmentError::ArcSweepUndecided {
             which: ArcSweepDecision::SubArcCount,
             ..
         }) => {}
         other => panic!("[1, inf]: {:?}", other.map(|_| ())),
     }
     match convert(f64::INFINITY, f64::INFINITY, false) {
-        Err(SkinError::DegenerateSection { .. }) => {}
+        Err(SegmentError::Degenerate { .. }) => {}
         other => panic!("[inf, inf]: {:?}", other.map(|_| ())),
     }
 }

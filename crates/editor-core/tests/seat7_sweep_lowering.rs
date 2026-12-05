@@ -227,6 +227,15 @@ fn both_sweeps_evaluate_in_one_document() {
 /// and, for PR 7354's later move,
 /// `work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section.md`.
 /// `die`, `cut_cylinder` and `kitchen_sink` are judged.
+///
+/// `boss_union` moved again when an arc's carrier and wall frames turned
+/// onto the radial its construction recorded
+/// (`sweep::swept::Placing::frame_onto`): the boss's bulge arc records
+/// the lowering's rational radial, which differs from its start
+/// vertex's normalized offset in the last bits, so every frame entry
+/// that reads it moves by rounding. The other four documents' arcs are
+/// circles, whose recorded radial is the axis the normalized offset
+/// already was, bit for bit. Pinned unjudged with its row above.
 #[test]
 fn the_sweep_documents_evaluate_to_their_committed_digests() {
     let rows: [(&str, u64); 5] = [
@@ -235,9 +244,12 @@ fn the_sweep_documents_evaluate_to_their_committed_digests() {
         // Re-cut: PR 7299 places the x = -0.5 seam's split vertex at cross's root, z one ulp up onto the rounded crossing.
         ("cut_cylinder", 0x578d_6718_4b8b_6b9f),
         // Holds PR 7354's move unjudged; SECTCONE owes the judgement
-        // (`work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section.md`).
-        ("boss_union", 0x8d66_5160_109c_0ae9),
-        ("kitchen_sink", 0x0027_ff77_60b2_466b),
+        // (`work/green/main-red-eleven-editor-core-and-sweep-rows-moved-on-main-after-c390e1f9.md`).
+        ("boss_union", 0x8d1b_fa79_663f_e8f1),
+        // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
+        // its `Instances` value fed `instances` (every per-member node is
+        // `NodeResult::Members`); fed `instances` instead, the old pin holds.
+        ("kitchen_sink", 0x49e9_cbfd_747c_40dd),
     ];
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in rows {
@@ -305,7 +317,7 @@ fn cylinder_walls(body: &Body<f64>) -> Vec<(FaceKey, f64)> {
         .filter_map(|f| {
             let s = body.face_surface(f).ok()?;
             match s {
-                geom::Surface::Cylinder { radius, .. } => Some((f, *radius)),
+                geom::Surface::Cylinder { radius, .. } => Some((f, radius.get())),
                 _ => None,
             }
         })
@@ -386,7 +398,8 @@ fn a_revolve_over_an_on_axis_edge_mints_no_wall_for_it() {
     let mut tori = 0;
     for face in topo::query::all_faces(&body) {
         let carrier = body.face_surface(face).expect("a live face on a carrier");
-        if let geom::Surface::Torus { minor_radius, .. } = carrier {
+        if let geom::Surface::Torus { ring, .. } = carrier {
+            let minor_radius = ring.minor_radius();
             assert!(
                 (minor_radius - R).abs() < 1e-9,
                 "{face:?}: the arc's wall has minor radius {minor_radius}, not the arc's {R}"
@@ -471,7 +484,7 @@ fn the_memo_never_serves_a_sweep_a_stale_spelling() {
     let rb = cylinder_walls(&(body_of(&ev3, b)))[0].1;
     assert_eq!(
         ra, R,
-        "A is the literal {R}; a memo-served A would follow `r`"
+        "A is the literal {R}; let minor_radius = ring.minor_radius(); a memo-served A would follow `r`"
     );
     assert_eq!(rb, 2.0 * R, "B is `r`, which moved to {}", 2.0 * R);
 }
@@ -748,12 +761,11 @@ fn decides_equal_radii<'c>(
 /// circles, one boolean — and the germ decides the radii equal, as it
 /// does for the kernel-built twin at bit-identical radii.
 ///
-/// The pose is the germ fixture's own (`sweep`'s `verbs_germarms2`):
-/// the classic Steinmetz pair never reaches the join at all, because
-/// both operands' seams sit ON the section's nodes and die a layer
-/// earlier at the tangency door, so each operand is spun about its OWN
-/// axis — a motion a cylinder of revolution is invariant under, which
-/// moves the charts and not the surfaces.
+/// The pose is the germ fixture's seams-off one (`sweep`'s
+/// `verbs_germarms2`): each operand is spun about its OWN axis — a
+/// motion a cylinder of revolution is invariant under, which moves the
+/// charts and not the surfaces — so each of the section's nodes lies
+/// inside a face of both walls.
 ///
 /// The union BUILDS: the equal-radius intersecting-axes locus is two
 /// ellipses crossing at two nodes, each minted as a ring in both walls.

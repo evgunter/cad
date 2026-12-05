@@ -65,7 +65,7 @@ fn cylinder_radii(t: &Revolved<f64>, shell: topo::ShellKey) -> Vec<f64> {
     let mut radii: Vec<f64> = shell_faces(t, shell)
         .into_iter()
         .filter_map(|f| match *t.body.face_surface(f).unwrap() {
-            Surface::Cylinder { radius, .. } => Some(radius),
+            Surface::Cylinder { radius, .. } => Some(radius.get()),
             _ => None,
         })
         .collect();
@@ -274,6 +274,7 @@ fn a_half_annulus_revolves_to_a_hollow_ball() {
             let Surface::Sphere { radius: r, .. } = *t.body.face_surface(f).unwrap() else {
                 panic!("a ball's wall is a sphere")
             };
+            let r = r.get();
             assert!((r - radius).abs() < 1e-12, "{r} vs {radius}");
         }
     }

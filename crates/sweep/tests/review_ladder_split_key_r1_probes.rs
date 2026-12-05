@@ -28,9 +28,7 @@
 use geom::SurfaceKind;
 use geom_core::{Tol, Vec3};
 use sweep::blend::build::fillet_edges;
-use sweep::test_support::{
-    assert_naming_totality, ball_poled_z, boss, cube, realized, rim_arcs_at,
-};
+use sweep::test_support::{assert_naming_totality, ball_poled_z, boss_rims, cube, keyed, realized};
 use topo::boolean::BooleanOp;
 use topo::query::{self, SurfaceKindSet};
 use topo::{Body, EdgeKey, VertexKey, validate_geometric};
@@ -160,11 +158,11 @@ fn r1_a_pip_and_a_boss_on_the_slabs_underside_carve_naming_total() {
 fn r1_the_bosss_sequential_recourse_is_naming_total_at_both_steps() {
     for up in [true, false] {
         let name = if up { "the boss" } else { "the dimple" };
-        let mut source = boss(up, tol());
+        let mut source = keyed::boss(up, tol());
         source
             .merge_coplanar_faces(tol())
             .expect("the pole-split caps repair");
-        let ladder = rim_arcs_at(&source, 0.5, 1.0);
+        let ladder = source.rim(0, boss_rims::DOME);
         assert_eq!(ladder.len(), 1, "{name}: the dome rim is one closed edge");
         let first = fillet_edges(
             &sweep::test_support::at_rest(&source, tol()),
@@ -175,11 +173,7 @@ fn r1_the_bosss_sequential_recourse_is_naming_total_at_both_steps() {
         .unwrap_or_else(|e| panic!("{name}: the dome rim carves, got {e:?}"));
         assert_naming_totality(&source, &first, &ladder, &format!("{name}: the dome rim"));
         let mid = first.body.clone();
-        let annulus = rim_arcs_at(&mid, 1.0, 1.0);
-        assert!(
-            !annulus.is_empty(),
-            "{name}: the top outer rim survives the first carve"
-        );
+        let annulus = source.rim_in(&mid, 0, boss_rims::TOP_OUTER);
         let second = fillet_edges(
             &sweep::test_support::at_rest(&mid, tol()),
             &annulus,

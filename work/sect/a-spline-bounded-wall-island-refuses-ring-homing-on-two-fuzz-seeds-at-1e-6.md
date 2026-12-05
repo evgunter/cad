@@ -52,3 +52,22 @@ pinned deterministic row beside the fix.
 
 - 2026-11-12 — a third seed, drawn by SEAL's lane during the topo slow set at ε 1e-6 (PR 6860), fails the same way on main (`aaae2da977`) and on the branch: `0x270ce19b23e2b871`, "asked 12, escalated 0: centre `(0.5, 0, 0)`, cuts `[0.46190321403604023, 0.9222495061976722]`: `RingHomingAmbiguous { ring: LoopKey(6v1) }`". (SEAL lane)
 - 2026-11-17 — a fourth seed, drawn by the 11-17 nightly (44023697569, main `cdee7461`) at ε 1e-6: `0x19c2a5d15cbd7260`, "asked 12, escalated 0: centre `(0.35, 0, 0.1)`, cuts `[0.18402478664445787]`: `RingHomingAmbiguous { ring: LoopKey(3v1) }`" (`wall_ring_rows.rs:587`). It fails identically on main `362cd72f` and on `dbb21b4a` (the 11-15 nightly, which drew a passing seed), so no merge in between caused it. Reproduce: `CAD_TOLERANCE_EPS=1e-6 CAD_FUZZ_SEED=0x19c2a5d15cbd7260 CAD_FUZZ_EFFORT=1 cargo nextest run --profile ci --ignore-default-filter -p topo --lib -E 'test(a_spline_bounded_wall_island_re_homes_its_bystanders_as_the_ball_says)'`. (GREEN)
+
+
+## The fuzz draw changed under this row's seeds (2026-12-05)
+
+From ONEROUND's system-libm unit (PR 8258). `test_utils::fuzz::Rng::log_uniform`
+reads `libm::pow(10, range(libm::log10(lo), libm::log10(hi)))` from that PR
+on, where it read std's `powf`/`log10` (the system libm); about one draw in
+ten changes in its last bit, so a recorded seed can draw another input than
+it did. Each seed this row records was replayed with the row's test on main
+at `f7619cccd` (before) and on PR 8258's fix head (after), at the default ε,
+1e-6 and 1e-12 (a test that sets its own band reads it at every row), on
+glibc 2.39; red/green before → after, and whether the output is the same:
+
+- `a_spline_bounded_wall_island_re_homes_its_bystanders_as_the_ball_says`, `CAD_FUZZ_SEED=0x9cb9baff9ceb8aeb` (effort 1): default: green → green, 1e-6: green → green, 1e-12: green → green.
+- `a_spline_bounded_wall_island_re_homes_its_bystanders_as_the_ball_says`, `CAD_FUZZ_SEED=0x49504906104860f0` (effort 1): default: green → green, 1e-6: green → green, 1e-12: green → green.
+- `a_spline_bounded_wall_island_re_homes_its_bystanders_as_the_ball_says`, `CAD_FUZZ_SEED=0x270ce19b23e2b871` (effort 1): default: green → green, 1e-6: red → red, 1e-12: green → green.
+- `a_spline_bounded_wall_island_re_homes_its_bystanders_as_the_ball_says`, `CAD_FUZZ_SEED=0x19c2a5d15cbd7260` (effort 1): default: green → green, 1e-6: red → red, 1e-12: green → green.
+
+No seed of this row draws a different input that is red: every red above has the same text on both sides, so its recorded input stands as written.

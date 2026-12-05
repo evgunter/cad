@@ -87,7 +87,7 @@ all_classes! {
     ShellLaneUnsupported,
     WitnessBifurcation,
     PartNoResolver,
-    PartPinMismatch,
+    PartNotHeld,
     PartEpsilonSeam,
     PartUnresolved,
     PartProductFailed,
@@ -230,10 +230,15 @@ fn witness(class: C, tol: Tol) -> K {
             } else {
                 BlendKind::Chamfer
             },
-            error: sweep::blend::BlendError::NonpositiveSize { size: 0.0 },
-            edge: None,
+            error: sweep::blend::BlendError::Size {
+                refusal: geom_core::SizeRefusal::NaN,
+            },
+            site: Box::default(),
         },
-        C::Boolean => K::Boolean(topo::BooleanError::UnrepresentableResult),
+        C::Boolean => K::Boolean {
+            error: Box::new(topo::BooleanError::UnrepresentableResult),
+            site: Box::default(),
+        },
         C::Transform => K::Transform(topo::TransformError::Corrupt { found: "" }),
         C::Mirror => K::Mirror(topo::TransformError::Corrupt { found: "" }),
         C::Motion => K::Motion(geom_core::RigidMotionError::NonFinite(
@@ -372,7 +377,10 @@ fn witness(class: C, tol: Tol) -> K {
             read: crate::VarId::new(2, 2),
             refusal: Box::new(K::UnschedulableCycle),
         },
-        C::Shell => K::Shell(Box::new(topo::ShellError::Thickness { thickness: -0.5 })),
+        C::Shell => K::Shell(Box::new(topo::ShellError::Thickness {
+            thickness: 1e-12,
+            refusal: topo::ThicknessRefusal::Band(topo::ThicknessVerdict::Zero),
+        })),
         C::ShellLaneUnsupported => K::ShellLaneUnsupported { scalar: "interval" },
         C::WitnessBifurcation => K::WitnessBifurcation(crate::WitnessBifurcation {
             kind: crate::BifurcationKind::FoldProximity,
@@ -388,10 +396,10 @@ fn witness(class: C, tol: Tol) -> K {
             },
         }),
         C::PartNoResolver => part(crate::PartFault::NoResolver),
-        C::PartPinMismatch | C::PartEpsilonSeam | C::PartUnresolved => {
+        C::PartNotHeld | C::PartEpsilonSeam | C::PartUnresolved => {
             part(crate::PartFault::Unresolved {
                 fault: match class {
-                    C::PartPinMismatch => crate::ResolveFault::PinMismatch,
+                    C::PartNotHeld => crate::ResolveFault::NotHeld,
                     C::PartEpsilonSeam => crate::ResolveFault::EpsilonSeam,
                     _ => crate::ResolveFault::Unresolved,
                 },

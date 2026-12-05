@@ -1082,4 +1082,76 @@ mod tests {
             Err(FitError::TooFewPoints { have: 2, need: 3 })
         ));
     }
+
+    /// **A clamped view's cuts are not arguments of the curve it
+    /// states.** Knot insertion restates the loop over the span and
+    /// changes no point of it, so a view cut at the `f64` values of a
+    /// span's ends carries the loop's own derivative at every parameter
+    /// in the span, its two ends included: the view at a dual parameter
+    /// reads the loop's dual point there, and the central difference of
+    /// the `f64` loops either side. At an end that is an edge whose end
+    /// parameter carries a tangent, a trim that moves: read at the cut
+    /// with that tangent, the view gives the loop's point and its motion
+    /// along the trim, though the view's own end knot stays the cut's
+    /// value and does not move with it (asserted). That holds inside the
+    /// two-turn opening and whole turns on, where the knots and the
+    /// period carry no tangent, as a loop's do (it is built at `f64`).
+    /// Red where a cut's rounding or its restated knots reach the view's
+    /// points or their tangents, and where the view read at its own end
+    /// with a moving parameter loses the motion.
+    #[test]
+    fn at_a_dual_a_clamped_view_reads_the_loops_derivative_wherever_it_is_cut() {
+        use geom_core::Dual64;
+        let plain = PeriodicNurbs3::interpolate(&loop_points(11)).unwrap();
+        // The loop's control points moved along an affine field by `h`.
+        let moved =
+            |h: f64| plain.map_points(|p| Point3::new(p.x + h * p.y, p.y - h * p.x, p.z + 0.3 * h));
+        let dual = plain.map_scalar(Dual64::constant).map_points(|p| {
+            Point3::new(
+                Dual64::new(p.x.value, p.y.value),
+                Dual64::new(p.y.value, -p.x.value),
+                Dual64::new(p.z.value, 0.3),
+            )
+        });
+        let (h, rate) = (1e-6, 0.7);
+        let mut read = 0;
+        for (t0, t1) in [(0.13, 0.71), (0.4, 1.3), (7.13, 7.92), (-3.6, -2.9)] {
+            let view = dual.clamped_view((t0, t1)).unwrap();
+            let runs: Vec<(Dual64, usize)> = view.knot_values().runs().collect();
+            let (lo, hi) = (runs[0].0, runs[runs.len() - 1].0);
+            assert_eq!(
+                (lo.value, lo.deriv, hi.value, hi.deriv),
+                (t0, 0.0, t1, 0.0),
+                "({t0}, {t1}): the view's end knots are the cuts' values"
+            );
+            for k in 0..=8 {
+                let t = match k {
+                    0 => t0,
+                    8 => t1,
+                    _ => t0 + (t1 - t0) * f64::from(k) / 8.0,
+                };
+                let at = Dual64::new(t, rate);
+                let (on_view, on_loop) = (view.eval(at), dual.eval(at));
+                let (ahead, behind) = (moved(h).eval(t + rate * h), moved(-h).eval(t - rate * h));
+                for (name, v, l, a, b) in [
+                    ("x", on_view.x, on_loop.x, ahead.x, behind.x),
+                    ("y", on_view.y, on_loop.y, ahead.y, behind.y),
+                    ("z", on_view.z, on_loop.z, ahead.z, behind.z),
+                ] {
+                    let fd = (a - b) / (2.0 * h);
+                    assert!(
+                        (v.value - l.value).abs() < 1e-13 && (v.deriv - l.deriv).abs() < 1e-11,
+                        "({t0}, {t1}) at {t}, {name}: the view {v:?}, the loop {l:?}"
+                    );
+                    assert!(
+                        (v.deriv - fd).abs() < 1e-7,
+                        "({t0}, {t1}) at {t}, {name}: the view's tangent {}, the difference {fd}",
+                        v.deriv
+                    );
+                    read += 1;
+                }
+            }
+        }
+        assert_eq!(read, 4 * 9 * 3);
+    }
 }

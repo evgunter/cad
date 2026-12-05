@@ -116,8 +116,8 @@
 //! record that two DAG nodes denote one function of the parameters,
 //! read by the node that made it and the nodes it feeds
 //! ([`MintScope::node`]), made by the site that GUARANTEES it
-//! (`sweep::swept::register_rigidity`, whose doc comment carries
-//! the proof), verified in the lane scalar at the moment it is made,
+//! (`Arc2::register_endpoints`' callers, each of whose doc comments
+//! carries the proof), verified in the lane scalar at the moment it is made,
 //! refused typed when it lies, and consulted by a THIRD normal-form
 //! walk beside the plain one and the early one.
 //!
@@ -140,16 +140,24 @@
 //! alias is transitive, so facts stated at two constructions chain. A
 //! profile arc's construction (the path door's, through
 //! `Arc2::register_endpoints`) states the endpoint facts its algebra
-//! proves in the sketch: the rim at each end is the radius, and the
-//! carrier's end is the far vertex. The sweep that places the arc states only rigidity
-//! (`sweep::swept::register_rigidity`, `register_placed_carrier_end`):
-//! the placed rim is the sketch rim, and the placed carrier at its span
-//! is the sketch carrier's end, placed — the latter same-object because
-//! `Curve3::eval`'s `Circle` arm DELEGATES to a `Real`-bounded door
-//! (`Curve3::circle_at`) the registrant calls too, so the node it
-//! states the identity about is the node the certifier asks about.
+//! proves in the sketch: the landing from each end is the other, the
+//! carrier's end is the far vertex, and the centre plus the radius
+//! along each recorded radial is the vertex it points at
+//! (`Arc2::register_radials`). None of them takes a root: an arc stores
+//! its radius as the literal its construction decided, so each holds at
+//! every value of the construction's inputs. That a RIM is the radius
+//! is not among them: `sqrt(r²)` against `r` holds only where a gate
+//! decided `r` positive, which is no function of the parameters to
+//! register, and its readers ask the rationalized gap instead.
 //!
-//! The revolve's latitude carriers (`sweep::revolve::surfaces` and
+//! The sweep that places an arc states only rigidity
+//! (`sweep::swept::register_placed_carrier_ends`): the placed carrier
+//! at its start and at its span is the placed sketch point the recorded
+//! radial, and the radial turned by the sweep, reaches — same-object
+//! because `Curve3::eval`'s `Circle` arm DELEGATES to a `Real`-bounded
+//! door (`Curve3::circle_at`) the registrant calls too, so the node it
+//! states the identity about is the node the certifier asks about. The
+//! revolve's latitude carriers (`sweep::revolve::surfaces` and
 //! `::full`) state nothing: their `u_ref` is the revolve's seam
 //! direction, so a latitude through its point is an identity the plain
 //! form proves.
@@ -5442,11 +5450,14 @@ struct SymOf<F>(core::marker::PhantomData<F>);
 impl<F: crate::value_view::OverScalar> crate::value_view::OverScalar for SymOf<F> {
     type At<S: Real> = F::At<Sym<S>>;
 
-    fn map<S: Real, U: Real>(x: &F::At<Sym<S>>, f: impl Fn(S) -> U) -> F::At<Sym<U>> {
-        F::map(x, |s: Sym<S>| Sym {
-            value: f(s.value),
-            node: s.node,
-        })
+    fn map<S: Real, U: Real>(x: &F::At<Sym<S>>, f: impl crate::lift::Lift<S, U>) -> F::At<Sym<U>> {
+        F::map(
+            x,
+            crate::lift::Tangentless(|s: Sym<S>| Sym {
+                value: f.of(s.value),
+                node: s.node,
+            }),
+        )
     }
 }
 
@@ -5474,6 +5485,24 @@ impl<T: Real> Real for Sym<T> {
     /// The lane scalar's: the tier changes how a margin decides, not
     /// whether the scalar certifies.
     type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = T::Carries<C>;
+
+    /// The lane scalar's door, handed the half as it runs at `Sym<T>`.
+    /// The half is a `CertifyHalf<Sym<T>>` and runs at the tier, not at
+    /// `T`: `UnderTheTier` is a `CertifyHalf<T>` whose `run` (where `T`
+    /// certifies, so the tier does) calls the half's own, so `T`'s
+    /// answer to "run or not" decides and the tier's arithmetic runs.
+    fn certified<D: crate::CertifyHalf<Self>>(
+        half: D,
+    ) -> Result<Self::Carries<D::Record>, D::Finding> {
+        T::certified(crate::certify_half::UnderTheTier(half))
+    }
+
+    /// The lane scalar's, as [`Real::Carries`] is.
+    type Admits<C: Clone + core::fmt::Debug + Send + Sync + 'static> = T::Admits<C>;
+
+    fn admitted<C: Clone + core::fmt::Debug + Send + Sync + 'static>(held: &T::Admits<C>) -> &C {
+        T::admitted(held)
+    }
 
     /// The node, whatever the lane scalar: the tier reads no value.
     type Expression = SymId;
@@ -5508,6 +5537,26 @@ impl<T: Real> Real for Sym<T> {
 
     fn from_computed(x: f64) -> Self {
         Self::opaque(T::from_computed(x))
+    }
+
+    /// **The lane scalar's point, as a literal.** The value channel's
+    /// [`Real::chosen_point`], so a run at `Sym<T>` anchors where one at
+    /// `T` does and its value channel stays the `T` run's bit for bit
+    /// (`work/onehome/moved-sym-interval-door-bodies-walk-wider-boxes-than-they-lift-since-7659.md`).
+    /// Where that point is an exact `f64` other than the value, its node
+    /// is that `f64`'s literal: the point is a choice, not a function of
+    /// the expression, and the literal states exactly the point it
+    /// carries. Unchanged where the value is a point already or `T`
+    /// chooses no exact one (a point scalar, a poisoned enclosure).
+    fn chosen_point(self) -> Self {
+        if self.value.stated_point().is_some() {
+            return self;
+        }
+        let point = self.value.chosen_point();
+        match point.stated_point() {
+            Some(x) => Self::literal(point, x),
+            None => self,
+        }
     }
 
     /// The lane scalar's.
@@ -5704,6 +5753,12 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
         held: &<Self as Real>::Carries<C>,
     ) -> &C {
         T::held(held)
+    }
+
+    fn admit<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
+        value: C,
+    ) -> <Self as Real>::Admits<C> {
+        T::admit(value)
     }
 }
 
@@ -7486,7 +7541,7 @@ mod tests {
     /// The arc carrier's far-end identity, in miniature — the carrier at
     /// its span is the far vertex, `carrier.eval(θ) = q_to` (M10-9
     /// amendment A1; stated today as a chain of
-    /// `sweep::swept::register_placed_carrier_end` and the lowering's
+    /// `sweep::swept::register_placed_carrier_ends` and the lowering's
     /// `Arc2::register_endpoints`). The far endpoint is
     /// reached by rotating the rim vector through the span, so the
     /// residual carries `cos`/`sin` of the span `4·atan b`, which no
@@ -8011,6 +8066,34 @@ mod tests {
             sess.reductions[&f.digest()].len(),
             1,
             "it was replaced, not kept"
+        );
+    }
+
+    /// **A `Sym<Interval>`'s chosen point is its value channel's**: the
+    /// value is `Interval`'s chosen point bit for bit, and its node is
+    /// that point's literal, so a face anchored at `Sym<Interval>` sits
+    /// where its `Interval` lift's does
+    /// (`work/onehome/moved-sym-interval-door-bodies-walk-wider-boxes-than-they-lift-since-7659.md`).
+    /// A value already a point keeps its node.
+    #[test]
+    fn a_sym_interval_chooses_its_value_channels_point() {
+        let wide = crate::Interval::from_bounds(1.0, 1.5);
+        let x = Sym::opaque(wide);
+        let chosen = x.chosen_point();
+        let want = wide.chosen_point();
+        let ends = |v: crate::Interval| (v.lo().to_bits(), v.hi().to_bits());
+        assert_eq!(ends(chosen.value()), ends(want));
+        assert_ne!(ends(chosen.value()), ends(wide), "a point inside");
+        assert_eq!(
+            chosen.node(),
+            Sym::<crate::Interval>::from_f64(want.lo()).node(),
+            "its node is the chosen point's literal"
+        );
+        let point = Sym::opaque(crate::Interval::from_bounds(2.0, 2.0));
+        assert_eq!(
+            point.chosen_point().node(),
+            point.node(),
+            "a point keeps its node"
         );
     }
 }
