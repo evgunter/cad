@@ -687,3 +687,9 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   - Grid-on-line (8309) also pins 288 and must re-count to 292 on merging main.
 
 - 2026-12-05 13:56Z — square-run row (P1, the exit of 24 of the bar's 80): design pair dispatched (`briefs/design-square-run.md`).
+
+- 2026-12-05 14:05Z — grid-on-line PR 8309 reviews. A: not mergeable as-is. B: APPROVE-WITH-FIXES. Neither found a soundness break: K, W and the reflex test hold, and W checks out in exact rationals.
+  - Must-fix, both reviews: the wedge-through-collar turned Interval pose is red at the head (Embedded, which is true). W moves it, not K, and hosted CI did not select it. Re-pin with the argument. W masks the clip-end row's only witness.
+  - Also: merge main and re-count the census (292); correct `corner_cut`'s doc.
+  - Should: witness rows for nearest-middle, split_self, and the both-decided and past-the-touch clauses; one helper for "a turn from lo"; route the window's `lines` through `iso_of` or file the further-spellings row.
+  - Fix list sent; reviewers archived. The clip-end-k lane is told to show K is load-bearing on the merged tree and to find an unmasked witness.
