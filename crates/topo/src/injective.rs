@@ -5645,7 +5645,10 @@ fn rect_corners(
         }
         [(hi, 1.0, false), (lo, -1.0, true)]
             .into_iter()
-            .find(|&(at, out, _)| within_touch(line, at, out, (0.0, few_ulps(at))))
+            .find(|&(at, out, _)| {
+                let into = if std::env::var_os("PROBE_TWO_SIDED").is_some() { few_ulps(at) } else { 0.0 };
+                within_touch(line, at, out, (into, few_ulps(at)))
+            })
             .map(|(_, _, low)| (Side::of(iso.held, low), line))
     };
     if std::env::var_os("TMP_OQC").is_some() {
