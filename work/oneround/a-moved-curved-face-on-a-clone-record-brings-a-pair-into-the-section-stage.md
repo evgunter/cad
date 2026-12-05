@@ -29,9 +29,17 @@ On the base (`oneround/ev-one-record-per-set` at `877b48a052`) it builds. Three 
   - base: (A5, B2) `Ok([Essential(F), Essential(F)])` and (A6, B3) `Ok([Essential(G), Essential(G)])`;
   - with the act at the door: those two, and (A3, B3) `Ok([])` and (A4, B3) `Err(Tangent("pt_near_tube"))`, the second of which refuses.
 
-## Open
+## The cause, measured (2026-12-05)
 
-Why re-keying B's waist onto a value-identical record brings (A3, B3) and (A4, B3) into the section stage. (A3, B3) is the glued waist pair, which the guard exempts, so the lead is an exemption or scope test keyed on records that the re-keying defeats. Not checked.
+With the act at the door, B's waist (face 3) is re-pointed onto the copy's key (1v3), and its four half-edges come out of the re-chart with **no stored chart row and no joint**: `body.pcurve(he)` and `body.joint(he)` are both `None` for 12v1, 3v1, 13v1 and 4v1. Before the act, all four held both. The edges' descriptions are renamed onto the copy (above), but `Body::one_record` (`recharted_onto`) re-mints no row on a curved chart.
+
+So `pcurves::Lift::read` on the face's loop answers `LiftGap { half_edge: 12v1 }`, and `cover::bounded_chart_window` finds no window. The torus face's cover falls back to the whole tube: its padded box goes from x ±0.8, y [−0.5, 0] to x ±1.3, y [−0.5, 0.5]. That wider box is what brings (A3, B3) and (A4, B3) into the section walk's scope (`section_pairs`' box overlap). (A4, B3) then refuses `Tangent("pt_near_tube")`. The glued waist pair is (A5, B3), and the guard's exemption answers it as on the base. (A3, B3) and (A4, B3) are other faces of A, not exemption misses.
+
+On the base the same act runs at the result, after every stage that reads a cover, so nothing reads the missing rows. The defect is the act's: it leaves a moved face on a curved chart with no chart rows. It is not a key comparison the seed or `GluedPairs` answers.
+
+## Fix
+
+The act re-mints the moved faces' rows on the kept chart, through the site mint the description doors use (`Body::description_rows`, `pcurves::apply_site_rows`), or reads them across where the kept chart is the moved record's value bit for bit. Then this row's interim predicate goes, and mutant M9 (a curved set acted on at the door) leaves the four `germ_torus_doors` rows green.
 
 ## Interim in stage 1
 
