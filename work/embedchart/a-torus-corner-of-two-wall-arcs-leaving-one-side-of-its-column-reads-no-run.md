@@ -2,11 +2,12 @@
 id: a-torus-corner-of-two-wall-arcs-leaving-one-side-of-its-column-reads-no-run
 kind: issue
 title: A torus corner of two wall arcs that both leave the vertex on one side of its v column (a wedge) is no graph over v, and no reading takes it as a run over u: the fat corner bar's two-wall corners stay unread
-status: dispatched
+status: closed
+closed: 2026-12-05
+pr: 8302
 opened: 2026-12-02
 priority: P1
 cost: M
-branch: embedchart/torus-wedge
 ---
 
 
