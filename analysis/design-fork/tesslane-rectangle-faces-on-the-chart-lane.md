@@ -51,3 +51,25 @@ Same final state of the code. One difference in the text put to Ev: A adds a deb
 **Reconciliation ended after round 4: both agree, on the code and on the text.** As after round 2, with three changes the second measurement made: (1) "no step along a ruling" is NOT added to `[mesh.sizing]`, and the chart table keeps the cone's rows on faces it does not walk; those rows get an entry under the page's other constants as "quality, and a debt"; (2) the walk stays (the rowless lattice arm misses the bar on 46 of 643 cone rectangles); (3) the thin lemon meshing on the chart lane is a condition of the unit, carried by the acceptance line's second clause. A's round-4 `For Ev` still frames (i)/(ii) as a ruling with a lean to (i); B's adopts (i).
 
 Open before the `[ev]` PR: the walk's count on cone and cylinder rectangles (one marked sentence in each `For Ev`), in flight on the measuring lane since 22:18Z.
+
+## Round 5 (sent 23:19Z; the walk's count, one sheet to both: `...-round5-sent.md`)
+
+The measuring lane reported the walk arm at 23:18Z (`tesslane/rectangle-measure` @ `d320a346190`). The orchestrator re-derived the face rows from the two 4way data files before sending: at δ the walk's triangle count equals the curved lane's on every cylinder and cone rectangle meshed on both (`mesh` 4,671 and 1,105 face rows, `sweep` 3,033 and 210), no face the curved lane meshes refuses on the walk, one decline shared with the curved lane.
+
+- A (replied 23:20Z; `...-round5-A.md`): no position moved; the marked sentence becomes the measured count; `For Ev` re-issued in final form. Tokens, total: 199,090.
+- B (replied 23:21Z; `...-round5-B.md`): no position moved; the marked sentence is gone; the debt entry's wording changes by one clause (ordinary cone faces that mesh rowless take about as many triangles, not fewer). Tokens, total: 293,713.
+
+Both agreed, as after round 4.
+
+## Round 5b (sent ~23:21Z, identical to both: `...-round5b-sent.md`)
+
+An orchestrator's miss: re-reading the 4way data after the round-5 replies, the orchestrator found two torus face families on which the chart lane takes MORE triangles than the curved lane (a full-turn half-tube torus at δ 0.18 to 0.7, 2.5 to 7.6 times, with 146 to 474 fold-cure points; a full-turn band, 4 more at every δ). Both `For Ev` sections said torus counts fall on the bands and hold elsewhere. The first pass had carried these only as "max 6.17" in a table and the orchestrator had not surfaced them.
+
+- A (replied 23:24Z; `...-round5b-A.md`): direction unchanged. Both families are defects of the lattice arm under the acceptance line's first clause, traced and fixed for every torus face before the move; names them, with the thin lemon, as the unit's conditions. `For Ev` re-issued whole. Tokens, total: 204,766.
+- B (replied 23:24Z; `...-round5b-B.md`): direction unchanged. Read the tree: the 4-triangle family is measured under `join::tests::FORCED` (every inside side split; both lanes lay the same nodes; two more forced-split sides, a difference of diagonals), and the half-tube family is the suite's `extreme_torus` (radii 10 and 0.05) at δ of 3.6 to 14 tube radii, where the chart lane reads each triangle's winding against the surface and cures it and `curved.rs` "reads no fold": which lane is right is not known. Changes the acceptance line ("before the join's split"; "greater only where the page requires it"), adds a third thing written twice (whether a triangle's winding is read against its surface) and a condition that the thin torus is traced and does not go from a mesh to a refusal. `For Ev` re-issued whole. Tokens, total: 322,340.
+
+The orchestrator checked B's three cited facts in the tree (the `FORCED` block of `join.rs` and the test's doc; the comment in `curved.rs`'s emit pass; `extreme_torus` in `review_m2_pr6_errors.rs`): they hold.
+
+Positions moved and did not meet: the two replies differ on whether the two families are defects fixed first (A) or one a test hook's diagonals and the other an unknown between two lanes (B), and on the acceptance line.
+
+## Round 6 (sent 23:25Z; each shown the other's round-5b reply whole; `...-round6-sent.md` names four differences)
