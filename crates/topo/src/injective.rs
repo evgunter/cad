@@ -31053,7 +31053,10 @@ mod presentation_rows {
         assert!(lies_back(&first, &back, vertex(2)), "certified: lies back");
         let (on, back) = (refused_at_vertex(on), refused_at_vertex(back));
         assert!(!continues(&first, &on, vertex(2)), "refused: no run on");
-        assert!(!lies_back(&first, &back, vertex(2)), "refused: no lying back");
+        assert!(
+            !lies_back(&first, &back, vertex(2)),
+            "refused: no lying back"
+        );
     }
 
     /// **A bracket that does not certify is no one value**
@@ -31066,7 +31069,10 @@ mod presentation_rows {
         assert!(one_value(x, x, false), "certified: one value");
         assert!(one_value(x, -x, true), "certified: its negation");
         assert!(!one_value(k, k, false), "refused twice");
-        assert!(!one_value(x, k, false) && !one_value(k, x, false), "refused once");
+        assert!(
+            !one_value(x, k, false) && !one_value(k, x, false),
+            "refused once"
+        );
     }
 
     /// **A chart row's box that does not certify is read as the whole
@@ -31086,9 +31092,15 @@ mod presentation_rows {
         let t = Interval::from_bounds(0.5, 1.0);
         let (kept, refused) = (row(iv0(0.5)), row(trv(0.5)));
         let u = kept.at(t)[0];
-        assert!(u.is_certified() && u.lo().is_finite() && u.hi().is_finite(), "{u:?}");
+        assert!(
+            u.is_certified() && u.lo().is_finite() && u.hi().is_finite(),
+            "{u:?}"
+        );
         for x in refused.at(t) {
-            assert!(x.lo() == f64::NEG_INFINITY && x.hi() == f64::INFINITY, "{x:?}");
+            assert!(
+                x.lo() == f64::NEG_INFINITY && x.hi() == f64::INFINITY,
+                "{x:?}"
+            );
         }
         assert!(bounds(trv(0.0), iv0(1.0)).is_none() && bounds(iv0(0.0), trv(1.0)).is_none());
         assert!(bounds(iv0(0.0), iv0(1.0)).is_some());
@@ -31109,8 +31121,14 @@ mod presentation_rows {
             leaves: Leaves::Face,
         };
         for onward in [true, false] {
-            assert!(stays_behind(&leaving(iv0(0.0)), Axis::U, onward, band()), "certified");
-            assert!(!stays_behind(&leaving(trv(0.0)), Axis::U, onward, band()), "refused");
+            assert!(
+                stays_behind(&leaving(iv0(0.0)), Axis::U, onward, band()),
+                "certified"
+            );
+            assert!(
+                !stays_behind(&leaving(trv(0.0)), Axis::U, onward, band()),
+                "refused"
+            );
         }
     }
 
