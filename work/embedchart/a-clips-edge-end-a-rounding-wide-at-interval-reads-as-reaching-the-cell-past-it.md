@@ -124,3 +124,11 @@ PR 8236), and this unit moves `B ∖ A` off the grid to `Embedded`
 (`the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone`,
 re-pinned there). `A ∪ B` and `A ∖ B` mirrored still refuse across the
 mitre's ellipse and stay pinned to this row.
+
+## 2026-12-05: design pair dispatched (EMBEDCHART)
+
+Two Opus designers (`briefs/design-clip-end.md` on `embedchart/briefs`)
+are weighing three candidates: (P) per-copy slack on the cover's touch,
+(K) the clip's reach read from the end vertex's held chart point, and
+(M) `extent_of`'s joint meet applied to `images`, now that PR 8306 does
+not meet a disjoint pair.

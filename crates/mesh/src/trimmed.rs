@@ -2318,9 +2318,9 @@ fn reach_graded(
     let mut below = if at_apex { 0.0 } else { near };
     for (k, &above) in stops.iter().chain(core::iter::once(&far)).enumerate() {
         if below > 0.0 && above > below * bound {
-            let pieces = ceil_count((above / below).ln(), bound.ln())?;
+            let pieces = ceil_count(libm::log(above / below), libm::log(bound))?;
             #[allow(clippy::cast_precision_loss)]
-            let piece = (above / below).powf(1.0 / pieces as f64);
+            let piece = libm::pow(above / below, 1.0 / pieces as f64);
             let mut at = below;
             for _ in 1..pieces {
                 at *= piece;

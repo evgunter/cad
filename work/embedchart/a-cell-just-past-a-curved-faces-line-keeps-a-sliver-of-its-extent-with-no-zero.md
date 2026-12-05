@@ -143,3 +143,27 @@ The torus cut, the pocket, the node union and the crossing rods'
 `B ∖ A` at `Interval` now read `Embedded`. Follow-ups are filed in the
 PR body, among them the touch's own rounding
 (`the-touch-rounds-its-own-slack-and-admits-a-cell-past-chart-slack`).
+
+## 2026-12-05: the loud meet was wrong (`embedchart/extent-meet-disjoint`)
+
+The review pass's loud meet (`Meet::Loud`, `Real::meet_readings`)
+panicked on main under debug assertions on the coaxial seam's `B − A`
+at `Interval` (`sweep::all a_reflex_corner_on_a_cells_side`, two
+rows). On its torus the row holding `v` at the vertex
+`(1 + √3/10, 0.1, 0)` encloses `v = −π/6`
+(`[−0.5235987755983028, −0.523598775598293]`); the column `u = 0`
+leaving it is a harmonic read at its edge's stored parameter
+`0.5235987755983166` (a point interval, `1.8e-14` past `π/6`), so its
+entry is `[−0.5235987755983187, −0.5235987755983146]`, `1.5e-14` short
+of the row's. Neither is unsound: the lift's corner of a row and a
+column is the meet of their held values and reads neither end
+(`Lift::joint_point`), and an image at its edge's stored parameter lies
+within the body's tolerance of the vertex, not on it. So two ends at
+such a joint need not overlap.
+
+Now (`Meet::Enclosed`) a pair that overlaps is met as before, nothing
+recorded; a disjoint pair is not met, the moving row keeping its own
+end, so the extent is the unmet hull at that joint. Release had read
+the pair as poison and given no extent; a disjoint pair now costs only
+that joint's narrowing. Pinned by
+`clearance::extent_rows::the_coaxial_seams_disjoint_joint_reads_the_unmet_ends`.
