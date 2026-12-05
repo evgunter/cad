@@ -6460,6 +6460,41 @@ fn record<T: Real>(body: &Body<T>, out: &mut ContactRecords, x: End, y: End, cit
     }
 }
 
+/// **A pair's one-carrier glue, used on every operand face its census
+/// moves**, each against the kept side's decided face: a read verdict was
+/// read over every one ([`super::glue::decided_glue`] reads it again over
+/// the faces it moves), and each wears the record read.
+///
+/// # Panics
+///
+/// Where the glue is no use on a face its census moves: the glue's census
+/// and the one-record act's are one computation on one pair of bodies, so
+/// a miss is a kernel defect.
+pub(super) fn used_on_every_moved_face<T: geom_brep::ScalarLanes>(
+    glue: &super::OneCarrierGlue<T>,
+    (a, b): (&Body<T>, &Body<T>),
+    (fa, fb): (FaceKey, FaceKey),
+    census: &super::glue::GlueCensus,
+) {
+    for &f in &census.moved {
+        let (x, y) = match census.moving() {
+            Operand::A => ((a, f), (b, fb)),
+            Operand::B => ((a, fa), (b, f)),
+        };
+        let used = match glue.verdict() {
+            Some(verdict) => verdict.used_on(x, y),
+            None => glue.unread_use_on(x, y),
+        };
+        if used.is_none() {
+            unreachable!(
+                "the one-carrier glue of {:?} is no use on {f:?}, a face its census moves: the \
+                 glue reads a verdict over every face it moves",
+                (fa, fb)
+            );
+        }
+    }
+}
+
 /// **The one-record tokens a Boolean's glue minted**, lowered to its
 /// result's faces, which its output stage acts on before the merge
 /// ([`Self::act`]). Only the Boolean's result lowering builds them
@@ -6502,7 +6537,7 @@ impl OneRecordTokens {
     /// the other record to a moved face is no lowered face: the lineage
     /// lost a fragment of a face the verdict was read over, a kernel
     /// defect.
-    pub(super) fn of_result<T: Real>(
+    pub(super) fn of_result<T: geom_brep::ScalarLanes>(
         op: BooleanOp,
         result: &Body<T>,
         (a, b): (&Body<T>, &Body<T>),
@@ -6516,7 +6551,7 @@ impl OneRecordTokens {
             .iter()
             .map(|pair| {
                 (|| {
-                    let relation = pair.class().carrier_relation()?;
+                    let glue = pair.one_carrier_glue()?;
                     let (fa, fb) = (a.get_face(pair.a)?, b.face(pair.b)?);
                     // A-clone surface keys ARE result keys (carve/clone
                     // preserve them); B bridges through the graft.
@@ -6536,10 +6571,11 @@ impl OneRecordTokens {
                         fb.sense()
                     };
                     let charts_agree = crate::one_record::charts_agree(
-                        (relation == geom_brep::CarrierRelation::SameOriented) != subtracts,
+                        glue.aligned() != subtracts,
                         [fa.sense, b_sense],
                     );
                     let side = census.moving();
+                    used_on_every_moved_face(&glue, (a, b), (pair.a, pair.b), &census);
                     let view = &views[side.index()];
                     let moved: BTreeSet<FaceKey> = census
                         .moved
@@ -6547,17 +6583,16 @@ impl OneRecordTokens {
                         .flat_map(|&f| lowered_faces(result, desc, (side, view), f))
                         .filter(|&f| result.get_face(f).is_some_and(|g| g.surface == other))
                         .collect();
-                    Some(crate::one_record::OneRecord::minted(
-                        (kept, other),
-                        charts_agree,
-                        moved,
+                    Some(crate::one_record::OneRecord::retiring(
+                        kept,
+                        vec![crate::one_record::Retired::new(other, charts_agree, moved)],
                     ))
                 })()
             })
             .collect();
         let tokens: Vec<crate::one_record::OneRecord> = tokens.into_iter().flatten().collect();
         for token in &tokens {
-            let moved: Vec<FaceKey> = token.moved.iter().copied().collect();
+            let moved: Vec<FaceKey> = token.moved().into_iter().collect();
             if crate::one_record::moved_closure(result, &moved).len() != moved.len() {
                 return Err(BooleanError::JoinDesync {
                     what: "a result face an edge joins on the other record to a face a \
@@ -6638,7 +6673,10 @@ impl Held<'static> {
 
 impl<'a> Held<'a> {
     /// The records `contacts` carries from `decls`' operands.
-    pub(super) fn of<T: Real>(contacts: &'a ContactRecords, decls: &'a Glue<T>) -> Self {
+    pub(super) fn of<T: geom_brep::ScalarLanes>(
+        contacts: &'a ContactRecords,
+        decls: &'a Glue<T>,
+    ) -> Self {
         Self {
             contacts,
             records: [&decls.records_a, &decls.records_b],

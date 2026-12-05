@@ -29,8 +29,21 @@ edge the product is exact. The departure record's bend enters only one
 order down (the parting, where a first-order sign reads Zero along a
 bound), not the first-order sign.
 
-PR 7942 is no worse than main here: the lever it replaces bounded the
-edge's diameter from below, up to about 10% longer on the suites' ellipses.
+PR 7942 is no worse than main here on an arc under a half turn or an
+ellipse, where the lever it replaces bounded the edge's diameter from below,
+up to about 10% longer on the suites' ellipses. Past a half turn it is the
+other way: the reach from below is LONGER than main's lever (main's over
+the reach's bound from below measured 0.8 on the suites' arcs), so there
+the head reads more definite signs than main, by a far point the tangents'
+turn does not move.
+
+Rows at today's outcomes, each false: `geom_brep::sector_shape` row
+`a_lens_thinner_than_the_band_reads_definitely_convex` (two arcs whose
+every point lies within the band of the other read a definitely convex
+corner, on the merge base alike) and `topo::validate` row
+`pinched_curves::a_tilt_between_two_curved_sides_reads_crossed` (a circle
+leaving a pinch `1e-6` above another's tangent and bending below it read
+crossed, on the merge base alike).
 
 ## What it waits on
 

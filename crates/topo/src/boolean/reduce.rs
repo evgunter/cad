@@ -1961,8 +1961,12 @@ fn held_at_corners<T: Decide>(
         } else {
             e.ends[0]
         };
-        Ok(matches!(certified(edge)?.carrier(), geom::Curve3::Line(_))
-            .then(|| point(to) - point(from)))
+        let line = matches!(certified(edge)?.carrier(), geom::Curve3::Line(_));
+        let base = point(from);
+        Ok(line
+            .then(|| crate::cover::departure_reach(y, edge, base))
+            .flatten()
+            .map(|reach| (geom_core::UnitVec3::chord(point(to) - base).0, reach)))
     };
     let mut read = None;
     for (corner, at, to) in ends {
@@ -1977,10 +1981,13 @@ fn held_at_corners<T: Decide>(
         // The interior sweeps counter-clockwise about the outward normal
         // from the chord out (CCW-first) to the chord back along the
         // edge in (CCW-last).
-        let (Some(own), Some(next)) = (chord(e_in, corner)?, chord(e_out, corner)?) else {
+        let (Some((own, own_reach)), Some((next, next_reach))) =
+            (chord(e_in, corner)?, chord(e_out, corner)?)
+        else {
             continue;
         };
-        let Ok(shape) = sector_shape(own, next, normal, false, band) else {
+        let arm = geom_brep::sector_shape::CornerArm::of(own_reach, next_reach);
+        let Ok(shape) = sector_shape((own, next), arm, normal, false, band) else {
             continue;
         };
         let Some(held) = germ_in_corner(&shape, normal.vec(), to - at, band) else {
@@ -2026,10 +2033,11 @@ fn germ_in_corner<T: Decide>(
         }
         _ => None,
     };
-    let Some(d) = shape.bisector else {
-        return within(shape.unit_next, shape.unit_own);
+    let (next, own) = (shape.unit_next.get(), shape.unit_own.get());
+    let Some(d) = shape.bisector.map(geom_core::UnitVec3::get) else {
+        return within(next, own);
     };
-    let halves = [within(shape.unit_next, d), within(d, shape.unit_own)];
+    let halves = [within(next, d), within(d, own)];
     if halves.contains(&Some(true)) {
         return Some(true);
     }
@@ -2703,13 +2711,13 @@ fn face_corner_within_pi<T: Decide>(
             } else {
                 record.he_plus
             };
-            let (Ok((out, _)), Ok((back, _))) = (
-                crate::star::departure(y, half.start, *he),
-                crate::star::departure(y, half.start, back_he),
+            let (Ok(out), Ok(back)) = (
+                crate::star::Departure::of(y, half.start, *he),
+                crate::star::Departure::of(y, half.start, back_he),
             ) else {
                 return Ok(false);
             };
-            return corner_within_pi(out.normalize(), back.normalize(), normal, lever, band);
+            return corner_within_pi(out.dir().get(), back.dir().get(), normal, lever, band);
         }
     }
     Ok(true)

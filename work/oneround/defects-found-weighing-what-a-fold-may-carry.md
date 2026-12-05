@@ -7,7 +7,7 @@ opened: 2026-11-30
 priority: P1
 cost: M
 refs: [unsourced-levers-await-a-source]
-blocked_on: [a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys]
+blocked_on: [one-record-per-set-of-faces-is-built]
 ---
 
 
