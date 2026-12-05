@@ -23,14 +23,31 @@
 //! halves' floors sum to at least the piece's), so it reads every piece
 //! the same whatever its depth.
 //!
+//! **The order of the cuts.** The search cuts the open piece of
+//! greatest count next (pieces of equal count in the order they were
+//! made), asking both halves of a piece before it cuts either, and settles
+//! the tree bottom-up once it stops. A half never asks more than its
+//! piece: its count is the lesser of its own and half its piece's, rounded
+//! up, which is a count for the half, since every bound that holds over
+//! the piece holds over the half. So the pieces are cut in an order of
+//! counts that never rises.
+//!
 //! **What stops it.** A piece whose midpoint is not strictly inside it
 //! in `f64` is a leaf, so the depth is at most the span's binary
 //! resolution. A piece whose count does not read (`∞`, no bound on that
 //! piece) is a leaf, and its parent keeps its own count. And the search
-//! asks at most [`MAX_PIECE_ASKS`] pieces per edge: past that every
-//! piece not yet cut is a leaf at its own count. Every leaf is chorded
-//! at its own count, so stopping anywhere leaves a schedule that keeps
-//! the rule, only finer than the least one.
+//! asks at most [`MAX_PIECE_ASKS`] pieces per edge. Past that, every piece
+//! not yet cut is a leaf at its own count, and none of them asks more
+//! than the last piece the search cut: the work runs out on the smallest
+//! pieces the search would have cut, never on one side of the edge. Every
+//! leaf is chorded at its own count, so stopping anywhere leaves a
+//! schedule that keeps the rule, no finer than the whole span's own count.
+//!
+//! **What bounds an edge's chords.** Nothing here: the least partition's
+//! total is what the edge needs, and `sizing::MAX_COUNT` caps it
+//! (`chords::Schedule::of` refuses `ResolutionOverflow` past it). The face
+//! the edge bounds lays its own lattice at the same δ, and that lattice,
+//! not its boundary, sets what the face's triangulation holds.
 
 /// What one piece `[a, b]` of an edge asks.
 #[derive(Clone, Copy, Debug)]
@@ -56,57 +73,92 @@ pub(crate) const PIECE_SLACK: f64 = 1.125;
 /// **The search's work bound**: the pieces one edge's search may ask
 /// ([`PieceAsk`]), `2¹²`, so at most `2¹¹` cuts. Each ask reads every
 /// side's speed bound over the piece. A choice of work, not a derived
-/// number: an edge's search spends asks only on pieces whose count stands
-/// above `9/8` of their floor, so one that reaches it has an image whose
-/// bound stays loose against its chart displacement over two thousand
-/// cuts. Past it, every piece not yet cut keeps its own count, which
-/// keeps the rule ([module docs](self)) and is no finer than the whole
-/// span's own count.
+/// number. The cuts go to the pieces of greatest count first, so what the
+/// bound leaves uncut are the pieces whose cut would gain least
+/// ([module docs](self), "What stops it").
 pub(crate) const MAX_PIECE_ASKS: usize = 1 << 12;
 
-/// The least dyadic partition of `[t0, t1]` ([module docs](self)):
-/// pieces `(a, b, count)` in order, the first starting at `t0` and the
-/// last ending at `t1`, with the work spent (the asks made).
+/// A search's answer ([`least_partition`]).
+#[derive(Debug)]
+pub(crate) struct Partition {
+    /// The pieces' total count.
+    pub total: f64,
+    /// Pieces `(a, b, count)` in order, the first starting at `t0` and the
+    /// last ending at `t1`.
+    pub pieces: Vec<(f64, f64, f64)>,
+}
+
+/// The least dyadic partition of `[t0, t1]` ([module docs](self)), the
+/// asks it makes taken from `budget`.
 pub(crate) fn least_partition(
     t0: f64,
     t1: f64,
     budget: &mut usize,
     ask: &mut dyn FnMut(f64, f64) -> PieceAsk,
-) -> (f64, Vec<(f64, f64, f64)>) {
-    let mut out = Vec::new();
+) -> Partition {
+    struct Node {
+        span: (f64, f64),
+        p: PieceAsk,
+        halves: Option<(usize, usize)>,
+    }
+    fn settle(nodes: &[Node], i: usize, out: &mut Vec<(f64, f64, f64)>) -> f64 {
+        let (span, own) = (nodes[i].span, nodes[i].p.count);
+        let Some((l, r)) = nodes[i].halves else {
+            out.push((span.0, span.1, own));
+            return own;
+        };
+        let mark = out.len();
+        let split = settle(nodes, l, out) + settle(nodes, r, out);
+        if split < own {
+            split
+        } else {
+            out.truncate(mark);
+            out.push((span.0, span.1, own));
+            own
+        }
+    }
     *budget = budget.saturating_sub(1);
-    let whole = ask(t0, t1);
-    let total = best((t0, t1), whole, budget, ask, &mut out);
-    (total, out)
-}
-
-/// The least partition of `[a, b]`, whose own ask is `p`. A cut asks
-/// both halves before either is cut further, and only while two asks
-/// remain, so the asks made never pass the budget.
-fn best(
-    (a, b): (f64, f64),
-    p: PieceAsk,
-    budget: &mut usize,
-    ask: &mut dyn FnMut(f64, f64) -> PieceAsk,
-    out: &mut Vec<(f64, f64, f64)>,
-) -> f64 {
-    let m = 0.5 * (a + b);
-    let prunes = !p.count.is_finite() || p.count <= 2.0_f64.max((PIECE_SLACK * p.floor).ceil());
-    if prunes || *budget < 2 || !(a < m && m < b) {
-        out.push((a, b, p.count));
-        return p.count;
+    let mut nodes = vec![Node {
+        span: (t0, t1),
+        p: ask(t0, t1),
+        halves: None,
+    }];
+    // Greatest count first; of equal counts, the one made first. Counts
+    // are nonnegative, so their bits order as they do.
+    let mut open = std::collections::BinaryHeap::from([(
+        nodes[0].p.count.to_bits(),
+        core::cmp::Reverse(0_usize),
+    )]);
+    while let Some((_, core::cmp::Reverse(i))) = open.pop() {
+        let ((a, b), p) = (nodes[i].span, nodes[i].p);
+        let m = 0.5 * (a + b);
+        let leaf = !p.count.is_finite()
+            || p.count <= 2.0_f64.max((PIECE_SLACK * p.floor).ceil())
+            || !(a < m && m < b);
+        if leaf {
+            continue;
+        }
+        if *budget < 2 {
+            break;
+        }
+        *budget -= 2;
+        let half = (0.5 * p.count).ceil();
+        let n = nodes.len();
+        for (k, span) in [(a, m), (m, b)].into_iter().enumerate() {
+            let mut q = ask(span.0, span.1);
+            q.count = q.count.min(half);
+            nodes.push(Node {
+                span,
+                p: q,
+                halves: None,
+            });
+            open.push((q.count.to_bits(), core::cmp::Reverse(n + k)));
+        }
+        nodes[i].halves = Some((n, n + 1));
     }
-    *budget -= 2;
-    let (left, right) = (ask(a, m), ask(m, b));
-    let mark = out.len();
-    let split = best((a, m), left, budget, ask, out) + best((m, b), right, budget, ask, out);
-    if split < p.count {
-        split
-    } else {
-        out.truncate(mark);
-        out.push((a, b, p.count));
-        p.count
-    }
+    let mut pieces = Vec::new();
+    let total = settle(&nodes, 0, &mut pieces);
+    Partition { total, pieces }
 }
 
 #[cfg(test)]
@@ -144,7 +196,7 @@ mod tests {
         let halves = ask(0.0, 0.5).count + ask(0.5, 1.0).count;
         assert!(halves >= whole, "the plateau: {halves} against {whole}");
         let mut budget = MAX_PIECE_ASKS;
-        let (total, pieces) = least_partition(0.0, 1.0, &mut budget, &mut ask);
+        let Partition { total, pieces, .. } = least_partition(0.0, 1.0, &mut budget, &mut ask);
         assert!(total * 20.0 < whole, "cut through: {total} against {whole}");
         assert_eq!(pieces.first().unwrap().0, 0.0);
         assert_eq!(pieces.last().unwrap().1, 1.0);
@@ -183,7 +235,7 @@ mod tests {
             .map(|k| {
                 let at = 0.4375 + 0.125 * f64::from(k) / 512.0;
                 let mut budget = MAX_PIECE_ASKS;
-                least_partition(0.0, 1.0, &mut budget, &mut near_pole(at, d, h)).0
+                least_partition(0.0, 1.0, &mut budget, &mut near_pole(at, d, h)).total
             })
             .collect();
         let least = totals.iter().copied().fold(f64::INFINITY, f64::min);
@@ -216,7 +268,9 @@ mod tests {
                 floor: 0.0,
             };
             let mut budget = MAX_PIECE_ASKS;
-            let (total, cut) = least_partition(0.0, 1.0, &mut budget, &mut ask);
+            let Partition {
+                total, pieces: cut, ..
+            } = least_partition(0.0, 1.0, &mut budget, &mut ask);
             assert_eq!(
                 (total, cut.len()),
                 (5.0 + right.min(5.0), pieces),
@@ -235,38 +289,132 @@ mod tests {
             floor: (b - a) * 37.0,
         };
         let mut budget = MAX_PIECE_ASKS;
-        let (total, pieces) = least_partition(0.0, 1.0, &mut budget, &mut ask);
+        let Partition { total, pieces, .. } = least_partition(0.0, 1.0, &mut budget, &mut ask);
         assert_eq!((total, pieces.len()), (37.0, 1));
         assert_eq!(budget, MAX_PIECE_ASKS - 1, "one ask");
     }
 
-    /// **Exhausting the budget leaves a schedule that keeps the rule.** A
-    /// piece asks its length's worth but floors at nothing, so nothing
-    /// prunes and the search cuts until the budget runs out: every piece
-    /// it leaves is chorded at its own count, and the total is between
-    /// the least partition's and the whole span's.
-    #[test]
-    fn an_exhausted_search_keeps_every_piece_at_its_own_count() {
-        let mut asks = 0usize;
-        let mut ask = |a: f64, b: f64| {
-            asks += 1;
+    /// An arc passing a pole at distance `d` at parameter `at`, its
+    /// azimuth bound read at step `h` as a projected circle's is: its
+    /// speed over its least distance from the axis, `1/√(d² + x²)` at the
+    /// piece's nearest point, while the floor is the true turn,
+    /// `atan(x/d)` across the piece, far below the bound away from the
+    /// approach.
+    fn loose_near_pole(at: f64, d: f64, h: f64) -> impl FnMut(f64, f64) -> PieceAsk {
+        move |a, b| {
+            let sup = 1.0 / d.hypot(at.clamp(a, b) - at);
             PieceAsk {
-                count: ((b - a) * 1e6).ceil() + 1.0,
-                floor: 0.0,
+                count: (sup * (b - a) / h).ceil().max(1.0),
+                floor: (((b - at) / d).atan() - ((a - at) / d).atan()) / h,
+            }
+        }
+    }
+
+    /// **Exhausting the budget leaves no piece larger than the last one
+    /// cut, and a total near the least.** The loose near-pole profile at
+    /// `d = 10⁻⁹`, step `10⁻³`, whose least partition takes some 58,000
+    /// asks, searched with 2¹⁰. Every piece the search asked and left open
+    /// (not cut, not a leaf by its count or its floor) asks no more than
+    /// the last piece it cut, each count read as the search reads it, at
+    /// most half its piece's; and the total is within a twentieth of the
+    /// finished search's, where a search cutting left first leaves the
+    /// rest of the span at its uniform count.
+    #[test]
+    fn an_exhausted_search_leaves_no_piece_larger_than_the_last_cut() {
+        use std::collections::HashMap;
+        let (at, d, h) = (0.4498, 1e-9, 1e-3);
+        let mut finished_budget = 1 << 20;
+        let finished = least_partition(
+            0.0,
+            1.0,
+            &mut finished_budget,
+            &mut loose_near_pole(at, d, h),
+        );
+        assert!(finished_budget > 2, "the reference search finishes");
+        let mut asked: HashMap<(u64, u64), PieceAsk> = HashMap::new();
+        let mut profile = loose_near_pole(at, d, h);
+        let mut ask = |a: f64, b: f64| {
+            let p = profile(a, b);
+            asked.insert((a.to_bits(), b.to_bits()), p);
+            p
+        };
+        let mut budget = 1 << 10;
+        let capped = least_partition(0.0, 1.0, &mut budget, &mut ask);
+        assert!(budget < 2, "the budget runs out");
+        let read = |a: f64, b: f64| asked.get(&(a.to_bits(), b.to_bits())).copied();
+        // Each asked piece as the search reads it (at most half its
+        // piece), split into the pieces it cut and those it left open.
+        let (mut walk, mut cut, mut open) =
+            (vec![((0.0, 1.0), f64::INFINITY)], Vec::new(), Vec::new());
+        while let Some(((a, b), parent)) = walk.pop() {
+            let p = read(a, b).expect("an asked piece");
+            let count = p.count.min((0.5 * parent).ceil());
+            let m = 0.5 * (a + b);
+            if let (Some(_), Some(_)) = (read(a, m), read(m, b)) {
+                cut.push(count);
+                walk.extend([((a, m), count), ((m, b), count)]);
+            } else if count > 2.0_f64.max((PIECE_SLACK * p.floor).ceil()) {
+                open.push(count);
+            }
+        }
+        let last_cut = cut.iter().copied().fold(f64::INFINITY, f64::min);
+        for &count in &open {
+            assert!(
+                count <= last_cut,
+                "an open piece asks {count}, past {last_cut}"
+            );
+        }
+        assert!(!open.is_empty(), "the search stopped with pieces open");
+        assert!(
+            capped.total <= 1.05 * finished.total,
+            "capped {} against finished {}",
+            capped.total,
+            finished.total
+        );
+    }
+
+    /// **A half asks no more than half its piece.** The span's left half
+    /// over-reads, a piece of length `ℓ` asking `1000/√(2ℓ)`, more the
+    /// smaller it is (a bound read looser on a half than on its piece), and
+    /// its right half is the loose near-pole profile. Read at half its
+    /// piece, an over-reading piece's count falls as it is cut, so it
+    /// stops taking the budget once it asks less than the right half's open
+    /// pieces, and a budget of 2¹⁰ ends within a twentieth of the finished
+    /// search. Read at its own count, it would stay the greatest open count
+    /// and take every cut.
+    #[test]
+    fn a_half_asks_no_more_than_half_its_piece() {
+        let near_pole = |_: ()| loose_near_pole(0.75, 1e-6, 1e-3);
+        let profile = |mut right: Box<dyn FnMut(f64, f64) -> PieceAsk>| {
+            move |a: f64, b: f64| {
+                let over = PieceAsk {
+                    count: (1000.0 / (2.0 * (b - a)).sqrt()).ceil(),
+                    floor: 0.0,
+                };
+                if b <= 0.5 {
+                    over
+                } else if a >= 0.5 {
+                    right(a, b)
+                } else {
+                    let r = right(0.5, b);
+                    PieceAsk {
+                        count: over.count.max(r.count),
+                        floor: r.floor,
+                    }
+                }
             }
         };
-        let mut budget = MAX_PIECE_ASKS;
-        let (total, pieces) = least_partition(0.0, 1.0, &mut budget, &mut ask);
+        // The least partition: the left half uncut at 1000, the right half
+        // searched on its own.
+        let mut budget = 1 << 20;
+        let least = 1000.0 + least_partition(0.5, 1.0, &mut budget, &mut near_pole(())).total;
+        let mut budget = 1 << 10;
+        let capped = least_partition(0.0, 1.0, &mut budget, &mut profile(Box::new(near_pole(()))));
+        assert!(budget < 2, "the budget runs out");
         assert!(
-            budget < 2 && asks == MAX_PIECE_ASKS - budget,
-            "the budget is reached and kept: {asks} asks, {budget} left"
+            capped.total <= 1.05 * least,
+            "capped {} against the least {least}",
+            capped.total
         );
-        assert!(
-            total <= 1e6 + 1.0,
-            "never more than the whole span: {total}"
-        );
-        for &(a, b, c) in &pieces {
-            assert!(c >= ((b - a) * 1e6).ceil(), "a piece at its own count");
-        }
     }
 }

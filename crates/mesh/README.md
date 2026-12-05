@@ -129,8 +129,10 @@ defined:
 - **termination:** `trimmed::MAX_GRID_RETRIES` decides when to stop and
   refuse, and never changes a mesh's shape.
 - **work:** `schedule::MAX_PIECE_ASKS` (2¹²) bounds the pieces one
-  edge's chord schedule search asks; past it, every piece not yet cut
-  keeps its own count, so the schedule still keeps the rim-chord rule.
+  edge's chord schedule search asks. The search cuts the piece of
+  greatest count first, so past the bound every piece not yet cut keeps
+  its own count, none asking more than the last piece cut, and the
+  schedule still keeps the rim-chord rule.
 - **certificate resolution:** `geom_brep::patch_bound::RATIONAL_CERT_SPLITS`
   sets how tight the rational bound is.
 

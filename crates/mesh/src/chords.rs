@@ -537,16 +537,39 @@ pub(crate) struct Schedule {
 
 impl Schedule {
     fn of(
+        span: (f64, f64),
+        n: usize,
+        joints: usize,
+        sides: &[Side<'_>],
+    ) -> Result<Self, TessellateError> {
+        Self::searched(
+            span,
+            n,
+            joints,
+            sides,
+            &mut crate::schedule::MAX_PIECE_ASKS.clone(),
+        )
+    }
+
+    /// [`Schedule::of`], the search's asks taken from `budget`.
+    fn searched(
         (t0, t1): (f64, f64),
         n: usize,
         joints: usize,
         sides: &[Side<'_>],
+        budget: &mut usize,
     ) -> Result<Self, TessellateError> {
         let span = t1 - t0;
         #[allow(clippy::cast_precision_loss)]
         let own = n as f64;
         let mut ask = |a: f64, b: f64| {
-            let share = (b - a) * own / span;
+            // The carrier's share: all of `n` over the whole span, read as
+            // `n` itself, since `Δt·n/Δt` may round above it.
+            let share = if (a, b) == (t0, t1) {
+                own
+            } else {
+                (b - a) * own / span
+            };
             sides.iter().fold(
                 crate::schedule::PieceAsk {
                     count: share.ceil().max(1.0),
@@ -561,7 +584,6 @@ impl Schedule {
                 },
             )
         };
-        let mut budget = crate::schedule::MAX_PIECE_ASKS;
         let (mut total, mut pieces) = (0.0, Vec::new());
         for k in 0..joints {
             let at = |k: usize| match k {
@@ -569,10 +591,9 @@ impl Schedule {
                 k if k == joints => t1,
                 k => t0 + span * geom_brep::sub_arc_joint(k, joints),
             };
-            let (part, cut) =
-                crate::schedule::least_partition(at(k), at(k + 1), &mut budget, &mut ask);
-            total += part;
-            pieces.extend(cut);
+            let part = crate::schedule::least_partition(at(k), at(k + 1), budget, &mut ask);
+            total += part.total;
+            pieces.extend(part.pieces);
         }
         crate::sizing::ceil_count(total, 1.0)?;
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -1489,8 +1510,10 @@ pub(crate) mod tests {
     }
 
     /// **An edge's schedule is the same whichever side asks first.** The
-    /// tilted pair's near-pole circle at `d = 10⁻⁴`: its two sides in
-    /// either order give one schedule, bit for bit.
+    /// tilted pair's near-pole circle at `d = 10⁻⁴`, each of whose two faces
+    /// reads the approach (each side asks over 10⁴ chords of the whole
+    /// span): its two sides in either order give one schedule, bit for bit,
+    /// so the order the search cuts in reads the sides as a set.
     ///
     /// *Breaks if* a side's ask is read against the other's, or the
     /// search keeps state from the side it read first.
@@ -1504,6 +1527,14 @@ pub(crate) mod tests {
         let curve = crate::walk::edge_curve(&body, ek).unwrap();
         let (sides, joints) =
             rule_sides(&body, &routes, curve, ek, 1e-2, &mut bounds, &mut lattices).unwrap();
+        let (t0, t1) = curve.params();
+        for side in &sides {
+            assert!(
+                side.over(t0, t1).0 > 1e4,
+                "each face reads the approach: {}",
+                side.over(t0, t1).0
+            );
+        }
         let forward = Schedule::of(curve.params(), 1, joints, &sides).unwrap();
         let backward: Vec<Side<'_>> = sides.into_iter().rev().collect();
         let backward = Schedule::of(curve.params(), 1, joints, &backward).unwrap();
@@ -1661,6 +1692,92 @@ pub(crate) mod tests {
         };
         let (far, near) = (count(1e-2), count(1e-5));
         assert!(near < 2 * far, "d 1e-2 asks {far}, d 1e-5 asks {near}");
+    }
+
+    /// **At a fine δ the search finishes inside its budget.** The tilted
+    /// pair at `d = 10⁻⁵` and `10⁻⁶`, δ `10⁻⁴`: the near-pole edge's
+    /// schedule under [`crate::schedule::MAX_PIECE_ASKS`] asks exactly the
+    /// chords a search with 2²⁰ asks finds, its asks stay within the
+    /// budget, and its count stays in the thousands where the whole span
+    /// asks some 10⁷ to 10⁸.
+    ///
+    /// *Breaks if* the search spends its budget cutting the small pieces
+    /// before the large ones (depth first, one side of the edge first), so
+    /// the budget runs out with the rest of the edge at its uniform count.
+    #[test]
+    fn at_a_fine_delta_the_search_finishes_inside_its_budget() {
+        for (d, under) in [(1e-5, 4_000), (1e-6, 5_000)] {
+            let body = tilted_pair(d);
+            let (ek, _, _) = busiest(&body, 1e-4);
+            let routes = crate::tessellate::Routes::witness(&body);
+            let (mut bounds, mut lattices) = (FaceBounds::new(), HashMap::new());
+            let curve = crate::walk::edge_curve(&body, ek).unwrap();
+            let (sides, joints) =
+                rule_sides(&body, &routes, curve, ek, 1e-4, &mut bounds, &mut lattices).unwrap();
+            let mut budget = crate::schedule::MAX_PIECE_ASKS;
+            let capped =
+                Schedule::searched(curve.params(), 1, joints, &sides, &mut budget).unwrap();
+            let mut wide = 1 << 20;
+            let finished =
+                Schedule::searched(curve.params(), 1, joints, &sides, &mut wide).unwrap();
+            assert_eq!(
+                capped.count(),
+                finished.count(),
+                "d {d:e}: the budget bites"
+            );
+            assert!(capped.count() < under, "d {d:e}: {} chords", capped.count());
+            let whole = sides
+                .iter()
+                .map(|s| s.over(curve.params().0, curve.params().1).0)
+                .fold(0.0, f64::max);
+            assert!(whole > 1e7, "d {d:e}: the whole span asks {whole}");
+        }
+    }
+
+    /// **The carrier's share is its own count.** A whole circle `[0, 2π]`
+    /// with no side asks exactly the `n` its carrier asks, for every `n` to
+    /// 2,000 (`2π·n/2π` rounds above `n` for some, a chord too many where
+    /// the share was read through the span). And a span cut into `k` equal
+    /// pieces: their shares sum to between `n` and `n + k`, each rounded
+    /// up.
+    #[test]
+    fn the_carriers_share_is_its_own_count() {
+        let tau = core::f64::consts::TAU;
+        for n in 1..=2000 {
+            let schedule = Schedule::of((0.0, tau), n, 1, &[]).unwrap();
+            assert_eq!(schedule.count(), n, "n {n}");
+        }
+        for (n, k) in [(13usize, 4usize), (26, 8), (99, 16), (1000, 32)] {
+            #[allow(clippy::cast_precision_loss)]
+            let shares: f64 = (0..k)
+                .map(|i| {
+                    let (a, b) = (tau * i as f64 / k as f64, tau * (i + 1) as f64 / k as f64);
+                    ((b - a) * n as f64 / tau).ceil()
+                })
+                .sum();
+            #[allow(clippy::cast_precision_loss)]
+            let (lo, hi) = (n as f64, (n + k) as f64);
+            assert!(lo <= shares && shares <= hi, "n {n}, k {k}: {shares}");
+        }
+    }
+
+    /// **An edge's total is what `MAX_COUNT` caps.** A side asking
+    /// `2²⁴ − 1` chords of an edge is chorded at that count; one asking
+    /// `2²⁴` refuses `ResolutionOverflow`, read on the edge's total once the
+    /// search settles, whatever its pieces ask.
+    #[test]
+    fn an_edges_total_is_what_max_count_caps() {
+        let side = |speed: f64| Side {
+            steps: (1.0, 1.0),
+            whole: ((0.0, 1.0), (speed, 0.0)),
+            image: None,
+        };
+        let under = Schedule::of((0.0, 1.0), 1, 1, &[side(16_777_215.0)]).unwrap();
+        assert_eq!(under.count(), 16_777_215);
+        assert!(matches!(
+            Schedule::of((0.0, 1.0), 1, 1, &[side(16_777_216.0)]),
+            Err(TessellateError::ResolutionOverflow { .. })
+        ));
     }
 
     /// A revolved profile loop, about `y`.
