@@ -11,7 +11,8 @@
 //! derivative; at `Sym` the form is the formula itself, which is one
 //! over the reals wherever its inputs are defined.
 //!
-//! - [`UnitVec2::exact_x`], [`UnitVec2::exact_y`]: the axes, as literals.
+//! - [`UnitVec2::exact_x`], [`UnitVec2::exact_y`] and their sensed
+//!   spellings ([`UnitVec2::exact_x_sensed`]): the axes, as literals.
 //! - [`UnitVec2::of_angle`]: `(cos θ, sin θ)`, one `sin_cos`.
 //! - [`UnitVec2::normalized`] and [`UnitVec2::chord`]: `v/‖v‖`, which
 //!   decides nothing: whether `v` has a length is the question of the
@@ -41,9 +42,8 @@
 use core::ops::Neg;
 
 use crate::arc::ArcSweep;
-use crate::k_stats::decide;
-use crate::linalg::{LengthOutOfFormat, UnitVec3Error, Vec2};
-use crate::predicate::{Band, Decide, Margin, Sign};
+use crate::linalg::{UnitVec3Error, Vec2, Vec3, decide_unit_direction};
+use crate::predicate::{Band, Decide};
 use crate::real::Real;
 use crate::spline::SpanLocate;
 
@@ -85,6 +85,20 @@ impl<T: Real> UnitVec2<T> {
     #[must_use]
     pub fn exact_y() -> Self {
         Self(Vec2::new(T::zero(), T::one()))
+    }
+
+    /// The exact `±x̂`, `sense`'s literal ±1 beside a literal `+0`:
+    /// `(1, 0)` counterclockwise, `(−1, 0)` clockwise. Its zero is not
+    /// negated, as `-exact_x()`'s is.
+    #[must_use]
+    pub fn exact_x_sensed(sense: ArcSweep) -> Self {
+        Self(Vec2::new(sense.sign(), T::zero()))
+    }
+
+    /// The exact `±ŷ`; see [`UnitVec2::exact_x_sensed`].
+    #[must_use]
+    pub fn exact_y_sensed(sense: ArcSweep) -> Self {
+        Self(Vec2::new(T::zero(), sense.sign()))
     }
 
     /// **The direction at angle `theta`**: `(cos θ, sin θ)` from one
@@ -201,7 +215,10 @@ impl<T: Real> UnitVec2<T> {
     where
         T: SpanLocate,
     {
-        UnitVec2(Vec2::new(self.0.x.value_channel(), self.0.y.value_channel()))
+        UnitVec2(Vec2::new(
+            self.0.x.value_channel(),
+            self.0.y.value_channel(),
+        ))
     }
 }
 
@@ -218,14 +235,11 @@ impl<T: Decide> UnitVec2<T> {
     /// [`UnitVec3Error::Degenerate`] or [`UnitVec3Error::Escalated`], as
     /// for a 3-D direction.
     pub fn new(v: Vec2<T>, site: &'static str, band: Band) -> Result<Self, UnitVec3Error> {
-        let (direction, _) = v
-            .checked_direction_and_length()
-            .map_err(|e: LengthOutOfFormat| UnitVec3Error::from(e))?;
-        match decide(site, Margin::norm2(v), band) {
-            Ok(Sign::Positive) => Ok(Self(direction)),
-            Ok(_) => Err(UnitVec3Error::Degenerate),
-            Err(source) => Err(UnitVec3Error::Escalated(source)),
-        }
+        // The plane's vector as a space vector in its plane: the same
+        // length, so the 3-D decision is this one's.
+        let lifted = Vec3::new(v.x, v.y, T::zero());
+        let d = decide_unit_direction(lifted, site, band)?;
+        Ok(Self(Vec2::new(d.x, d.y)))
     }
 }
 
@@ -288,9 +302,11 @@ mod tests {
         for lift in [iv, wide] {
             let u = UnitVec2::<Interval>::of_angle(lift(0.7));
             let d = Vec2::new(lift(3.0), lift(1.0));
-            let cases: [(&str, UnitVec2<Interval>); 9] = [
+            let cases: [(&str, UnitVec2<Interval>); 11] = [
                 ("exact_x", UnitVec2::exact_x()),
                 ("exact_y", UnitVec2::exact_y()),
+                ("exact_x_sensed", UnitVec2::exact_x_sensed(ArcSweep::Cw)),
+                ("exact_y_sensed", UnitVec2::exact_y_sensed(ArcSweep::Cw)),
                 ("of_angle", u),
                 ("normalized", UnitVec2::normalized(d)),
                 ("chord", UnitVec2::chord(d).0),

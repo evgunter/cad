@@ -211,8 +211,8 @@ pub use validate::ARC_SCENE_RESOLUTION_RECOURSE;
 pub use validate::{
     ArcCheck, BlendArc, ConstructedProfile, ContactKind, DecidedJoint, EscalationSite, FilletLeg,
     FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason, OverrunLegs, PINNED_UNDER_GUIDANCE,
-    ProfileError, SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile,
-    ValidatedSegment, ValueNotAPoint, is_full_turn,
+    ProfileError, SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile, ValidatedSegment,
+    ValueNotAPoint, is_full_turn,
 };
 
 /// One segment of a loop in its canonical form: a carrier plus a signed
@@ -777,15 +777,18 @@ impl<T: Real> ProfileLoop<T> {
     /// anticipated doors that do not exist.
     #[must_use]
     pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> ProfileLoop<U> {
-        ProfileLoop::from_chain(self.vertices.iter().zip(&self.segments).map(
-            |(pos, segment)| {
-                let segment = match *segment {
-                    Segment::Line => Segment::Line,
-                    Segment::Arc(arc) => Segment::Arc(arc.map(&f)),
-                };
-                (pos.map(&f), segment)
-            },
-        ))
+        ProfileLoop::from_chain(
+            self.vertices
+                .iter()
+                .zip(&self.segments)
+                .map(|(pos, segment)| {
+                    let segment = match *segment {
+                        Segment::Line => Segment::Line,
+                        Segment::Arc(arc) => Segment::Arc(arc.map(&f)),
+                    };
+                    (pos.map(&f), segment)
+                }),
+        )
     }
 
     /// **The same loop at its `f64` value channel, its directions

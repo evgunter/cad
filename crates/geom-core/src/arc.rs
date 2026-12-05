@@ -770,7 +770,7 @@ mod tests {
                 radius: rho,
                 sweep: <Sym<Interval> as Real>::pi(),
             };
-            let x = -UnitVec2::<Sym<Interval>>::exact_x();
+            let x = UnitVec2::<Sym<Interval>>::exact_x_sensed(ArcSweep::Cw);
             let a = Point2::new(arc.centre.x - rho, arc.centre.y);
             let sign = |m: Sym<Interval>| m.sign_within(band).map(|d| d.sign).ok();
             (

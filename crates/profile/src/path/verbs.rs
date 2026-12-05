@@ -61,7 +61,7 @@ use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::{Band, Decide, InfSpeed, Margin, Point2, Real, Sign, Tol, Told, Vec2};
 
 use super::arc_fillet::{ArcFilletTrims, FilletSide, SideCarrier};
-use super::{UnitVec2, PathError, unit_from_components};
+use super::{PathError, UnitVec2, unit_from_components};
 use crate::sugar::ArcSweep;
 
 /// A monomorphized handle on the arc-carrier resolution machinery

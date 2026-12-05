@@ -147,6 +147,7 @@ const INDIRECT: &[(&str, &str)] = &[
         "linalg/unit_vec.rs: the_direction_door_tells_an_underflowed_length_from_a_zero_one: v",
         NOT_FIRST,
     ),
+    ("linalg/unit_vec2.rs: new: lifted", NOT_FIRST),
     ("line2.rs: meet: det", NOT_A_NAME),
     ("period.rs: decide: name", FORWARDS),
     ("period.rs: decide_signed: name", FORWARDS),

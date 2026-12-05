@@ -2828,7 +2828,7 @@ use directed::{Bound, Incoming, Run};
 /// verb can branch on, refuse on, or depend on which representation a
 /// point holds, and the module's privacy is what says so.
 mod directed {
-    use super::{UnitVec2, PathError, Point2, Real, Tol, length, linear_band};
+    use super::{PathError, Point2, Real, Tol, UnitVec2, length, linear_band};
     use crate::gate::{Gate, decide};
     use geom_core::{Decide, Margin, Sign};
 
@@ -3871,7 +3871,6 @@ fn stored_joint<T: Decide>(
 /// rather than in a comment.
 const PAIRED: &str = "a recorded fillet arc must be the vertex its emission leaves";
 
-
 /// **The arc about a known centre**: Δθ from `a` to `b` about `centre`
 /// on the carrier of `radius`, turning in the `winding` sense, spelled
 /// `4·atan(X)` with X the [`crate::sugar::quarter_tan_about`]
@@ -4111,7 +4110,6 @@ fn onto_arc_geom<T: Decide>(
     };
     Ok((geom, back.end_ang.reversed()))
 }
-
 
 /// The tip's record of a leg's carrier, read off the stored arc (none
 /// for a line).
@@ -5456,7 +5454,8 @@ fn chord_director<T: Real>(d: Vec2<T>) -> UnitVec2<T> {
 /// [`PathError::Escalated`] where the hop lies along an axis and which
 /// way is undecided over the box.
 fn hop_director<T: Decide>(d: Vec2<T>) -> Result<UnitVec2<T>, PathError<T>> {
-    seg::mint_director(d, chord_director(d)).map_err(|unsigned| PathError::escalated(unsigned.source))
+    seg::mint_director(d, chord_director(d))
+        .map_err(|unsigned| PathError::escalated(unsigned.source))
 }
 
 /// The vector `v` rotated by `by` radians — the one spelling of a
@@ -5503,7 +5502,7 @@ fn circle_kernel<T: Decide>(
     // half turns through 4·atan(1).
     let half = T::from_f64(4.0) * T::one().atan();
     let radials: [UnitVec2<T>; crate::structure::CIRCLE_PIECES as usize] =
-        [UnitVec2::exact_x(), -UnitVec2::exact_x()];
+        [UnitVec2::exact_x(), UnitVec2::exact_x_sensed(ArcSweep::Cw)];
     let vertices: [Point2<T>; crate::structure::CIRCLE_PIECES as usize] = [
         Point2::new(center.x + radius, center.y),
         Point2::new(center.x - radius, center.y),
@@ -5548,9 +5547,7 @@ fn circle_split_kernel<T: Decide>(
     let four = T::from_f64(4.0);
     let sweep = four * (T::pi() / (T::from_f64(2.0) * n_t)).tan().atan();
     let radials: Vec<UnitVec2<T>> = (0..n)
-        .map(|k| {
-            UnitVec2::of_angle(phase + T::from_f64(2.0) * T::pi() * T::count(k) / n_t)
-        })
+        .map(|k| UnitVec2::of_angle(phase + T::from_f64(2.0) * T::pi() * T::count(k) / n_t))
         .collect();
     let vertices: Vec<Point2<T>> = radials
         .iter()
@@ -5611,8 +5608,8 @@ fn rectangle_kernel<T: Decide>(
     let directors = [
         UnitVec2::exact_x(),
         UnitVec2::exact_y(),
-        -UnitVec2::exact_x(),
-        -UnitVec2::exact_y(),
+        UnitVec2::exact_x_sensed(ArcSweep::Cw),
+        UnitVec2::exact_y_sensed(ArcSweep::Cw),
     ];
     Ok(ProfileLoop::from_directed_chain(
         corners

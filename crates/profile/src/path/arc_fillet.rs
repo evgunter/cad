@@ -72,9 +72,9 @@ use geom_core::{
 
 use super::program::Overrun;
 use super::{
-    ArcData, CornerReason, CornerRefusal, CornerWindow, UnitVec2, LegFit, LeveredTurn, PathError,
-    PathNoCornerReason, TurnLever, angle, authored_length, length, linear_band, radius_lever,
-    ratio,
+    ArcData, CornerReason, CornerRefusal, CornerWindow, LegFit, LeveredTurn, PathError,
+    PathNoCornerReason, TurnLever, UnitVec2, angle, authored_length, length, linear_band,
+    radius_lever, ratio,
 };
 use crate::fillet_select::{nearest_candidate, nearest_joint};
 use crate::structure::{

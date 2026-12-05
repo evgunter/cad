@@ -712,10 +712,7 @@ pub(crate) fn directions_match_kind<T: Real>(
 ///
 /// [`AxisUnsigned`] where the sign reading escalates: the direction is
 /// along an axis and which way is undecided over the box.
-fn axis_or<T: Decide>(
-    w: Vec2<T>,
-    quotient: UnitVec2<T>,
-) -> Result<UnitVec2<T>, AxisUnsigned<T>> {
+fn axis_or<T: Decide>(w: Vec2<T>, quotient: UnitVec2<T>) -> Result<UnitVec2<T>, AxisUnsigned<T>> {
     let proved = |c: T| {
         let of = c.expression()?;
         Some((of, of.proves_zero()?))
@@ -734,11 +731,11 @@ fn axis_or<T: Decide>(
     let axis = match (proved(w.x), proved(w.y)) {
         (Some((of, zero)), None) => {
             drop(zero);
-            sense(of, w.y)?.map(|s| UnitVec2::exact_y().sensed(s))
+            sense(of, w.y)?.map(UnitVec2::exact_y_sensed)
         }
         (None, Some((of, zero))) => {
             drop(zero);
-            sense(of, w.x)?.map(|s| UnitVec2::exact_x().sensed(s))
+            sense(of, w.x)?.map(UnitVec2::exact_x_sensed)
         }
         (None, None) | (Some(_), Some(_)) => None,
     };

@@ -14,9 +14,9 @@ use geom_core::{Decide, Point2, Real, Tol};
 
 use super::program::{ClosedLoop, Step, Target};
 use super::{
-    ArrivesTangent, Core, UnitVec2, FirstSeg, Flavor, HasPos, Incoming, NoAng, PartialPath, PathError,
-    PosData, SeamArrival, Start, Tip, WithIncoming, in_state, leg_arm, leg_end_tip, onto_arc_geom,
-    sealed, seam_joint,
+    ArrivesTangent, Core, FirstSeg, Flavor, HasPos, Incoming, NoAng, PartialPath, PathError,
+    PosData, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state, leg_arm, leg_end_tip,
+    onto_arc_geom, sealed, seam_joint,
 };
 use crate::structure::PieceRole;
 

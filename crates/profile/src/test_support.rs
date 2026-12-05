@@ -169,7 +169,8 @@ pub fn decided_facts<T: Real>(vp: &crate::ValidatedProfile<T>) -> String {
     out
 }
 
-/// One arc verb's loop as its door stores it, `q` the quantity that
+/// One arc verb's loop as its door stores it, with the directions the
+/// verb recorded, `q` the quantity that
 /// fixes the arc's radius: a radius, a bulge, a through-point's or a
 /// target's coordinate, a leg's length.
 ///
@@ -187,11 +188,16 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
     let l = T::from_f64;
     let p = |x: f64, y: f64| Point2::new(l(x), l(y));
     match verb {
-        "circle" => crate::circle(p(0.3, 0.2), q, t).unwrap().loop_.into_loop(),
+        "circle" => crate::circle(p(0.3, 0.2), q, t)
+            .unwrap()
+            .loop_
+            .as_loop()
+            .clone(),
         "split circle" => crate::circle_split(p(1.0, 0.5), q, 3, l(0.25), t)
             .unwrap()
             .loop_
-            .into_loop(),
+            .as_loop()
+            .clone(),
         "bulge" | "bulge cw" => crate::Open
             .at(p(0.0, 0.0))
             .line_to(p(4.0, 0.0), t)
@@ -209,7 +215,8 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
             .line_to(crate::Start, t)
             .unwrap()
             .loop_
-            .into_loop(),
+            .as_loop()
+            .clone(),
         "via" | "via cw" => crate::Open
             .at(p(0.0, 0.0))
             .line_to(p(4.0, 0.0), t)
@@ -227,7 +234,8 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
             .line_to(crate::Start, t)
             .unwrap()
             .loop_
-            .into_loop(),
+            .as_loop()
+            .clone(),
         "tangent" | "tangent cw" => {
             let far = if verb == "tangent" { 2.0 } else { -2.0 };
             crate::Open
@@ -242,7 +250,8 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .line_to(crate::Start, t)
                 .unwrap()
                 .loop_
-                .into_loop()
+                .as_loop()
+                .clone()
         }
         "onto" => crate::Open
             .at(p(0.0, 0.0))
@@ -259,7 +268,8 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
             .toward(l(-1.0), l(0.0), t)
             .unwrap()
             .loop_
-            .into_loop(),
+            .as_loop()
+            .clone(),
         "sweep" | "sweep cw" => {
             let side = if verb == "sweep" {
                 crate::ArcSide::Left
@@ -284,7 +294,8 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .line_to(crate::Start, t)
                 .unwrap()
                 .loop_
-                .into_loop()
+                .as_loop()
+                .clone()
         }
         "fillet" => {
             let (east, north) = (0.0_f64, core::f64::consts::FRAC_PI_2);
@@ -316,7 +327,8 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .to(crate::Start, t)
                 .unwrap()
                 .loop_
-                .into_loop()
+                .as_loop()
+                .clone()
         }
         "arc len" | "arc len cw" => {
             let side = if verb == "arc len" {
@@ -342,7 +354,8 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .line_to(crate::Start, t)
                 .unwrap()
                 .loop_
-                .into_loop()
+                .as_loop()
+                .clone()
         }
         // The `Radius` arrival, an arc extension off the tip, with a
         // fillet between it and a straight arrival: the extension's arc
@@ -371,7 +384,8 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
             .line_to(crate::Start, t)
             .unwrap()
             .loop_
-            .into_loop(),
+            .as_loop()
+            .clone(),
         other => panic!("no such verb: {other}"),
     }
 }

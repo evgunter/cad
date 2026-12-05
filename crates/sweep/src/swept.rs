@@ -780,11 +780,8 @@ pub(crate) fn turn_negates(turn: Sign) -> bool {
 /// the radial and the sweep at every value of them, either sign of the
 /// radius included.
 ///
-/// The premise is that `radial` is a unit: the frame mint keeps a
-/// radial as its `u` only where it is one. Every radial a verb records
-/// or validation mints is. A table's written radial need not be, and
-/// off unit these ends are not the stored carrier's
-/// (`work/boxfinish/a-recorded-direction-claims-a-unit-and-is-held-as-two-numbers.md`).
+/// The premise is that `radial` is a unit, which its type holds
+/// ([`UnitVec2`]): the frame mint keeps it as its `u` node for node.
 /// Where the placement is not rigid the door's own witness refuses
 /// typed.
 ///

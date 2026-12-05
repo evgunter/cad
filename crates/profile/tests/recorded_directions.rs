@@ -608,7 +608,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
     let x = |x: f64, y: f64| Vec2::new(x, y);
     let circle = profile::circle(Point2::new(0.3, 0.2), 0.05, tol()).unwrap();
     records(
-        &circle.loop_.into_loop(),
+        &circle.loop_.as_loop().clone(),
         &[
             arc_rec(x(1.0, 0.0), x(-1.0, 0.0)),
             arc_rec(x(-1.0, 0.0), x(1.0, 0.0)),
@@ -622,7 +622,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         x(c, s)
     };
     records(
-        &split.loop_.into_loop(),
+        &split.loop_.as_loop().clone(),
         &[
             arc_rec(unit(0), unit(1)),
             arc_rec(unit(1), unit(2)),
@@ -632,7 +632,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
     );
     let rect = profile::rectangle(Point2::new(1.0, 0.0), 2.0, 1.0, tol()).unwrap();
     records(
-        &rect.loop_.into_loop(),
+        &rect.loop_.as_loop().clone(),
         &[
             line_rec(1.0, 0.0),
             line_rec(0.0, 1.0),
@@ -656,7 +656,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         .line_to(Start, tol())
         .unwrap();
     records(
-        &legs.loop_.into_loop(),
+        &legs.loop_.as_loop().clone(),
         &[
             line_rec(1.0, 0.0),
             None,
@@ -684,7 +684,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
             .line_to(Start, tol())
             .unwrap();
         records(
-            &lp.loop_.into_loop(),
+            &lp.loop_.as_loop().clone(),
             &[
                 hop((0.0, 0.0), (4.0, 0.0)),
                 lowered(bulge),
@@ -706,7 +706,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         .line_to(Start, tol())
         .unwrap();
     records(
-        &via.loop_.into_loop(),
+        &via.loop_.as_loop().clone(),
         &[
             hop((0.0, 0.0), (4.0, 0.0)),
             lowered(profile::bulge_from_via(a, q, b)),
@@ -734,7 +734,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         .line_to(Start, tol())
         .unwrap();
     records(
-        &center.loop_.into_loop(),
+        &center.loop_.as_loop().clone(),
         &[
             hop((0.0, 0.0), (4.0, 0.0)),
             None,
@@ -757,7 +757,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         .line_to(Start, tol())
         .unwrap();
     records(
-        &tangent.loop_.into_loop(),
+        &tangent.loop_.as_loop().clone(),
         &[
             hop((0.0, 0.0), (2.0, 0.0)),
             arc_rec(x(0.0, -1.0), x(1.0, -0.0)),
@@ -784,11 +784,9 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         .toward(-1.0, 0.0, tol())
         .unwrap()
         .loop_
-        .into_loop();
-    assert_eq!(
-        recorded_bits(b_loop.directions()[0]),
-        line_rec(0.0, 1.0)
-    );
+        .as_loop()
+        .clone();
+    assert_eq!(recorded_bits(b_loop.directions()[0]), line_rec(0.0, 1.0));
     let n = b_loop.vertices().len();
     for k in 1..n {
         let Segment::Arc(arc) = b_loop.segments()[k] else {
@@ -837,7 +835,11 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         .unwrap()
         .to(Start, t)
         .unwrap();
-    records(&rounded.loop_.into_loop(), &vec![None; 8], "the rounded square");
+    records(
+        &rounded.loop_.as_loop().clone(),
+        &vec![None; 8],
+        "the rounded square",
+    );
     let side = Open
         .arc_fillet(
             profile::Center {
@@ -860,7 +862,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         .line_to(Start, t)
         .unwrap();
     records(
-        &side.loop_.into_loop(),
+        &side.loop_.as_loop().clone(),
         &[
             None,
             None,
@@ -1316,11 +1318,7 @@ fn at_f64_a_minted_direction_is_the_quotient_with_its_zeros_sign() {
                     ..
                 } => {
                     for (v, r) in [(s.start, start), (s.end, end)] {
-                        assert_eq!(
-                            bits(r.get()),
-                            bits(want(v - arc.centre)),
-                            "{what}: arc {k}"
-                        );
+                        assert_eq!(bits(r.get()), bits(want(v - arc.centre)), "{what}: arc {k}");
                     }
                 }
             }
@@ -1800,7 +1798,7 @@ fn a_bulge_of_zero_records_the_hops_minted_director() {
         .line_to(Start, tol())
         .unwrap();
     records(
-        &lp.loop_.into_loop(),
+        &lp.loop_.as_loop().clone(),
         &[
             hop((0.0, 0.0), (4.0, 0.0)),
             hop((4.0, 0.0), (4.0, 4.0)),

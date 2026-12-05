@@ -854,11 +854,7 @@ impl ValidatedSegment<f64> {
             SegmentKind::Line { director } => SegmentKind::Line {
                 director: director.map_scalar(U::from_f64),
             },
-            SegmentKind::Arc {
-                arc,
-                turn,
-                radials,
-            } => SegmentKind::Arc {
+            SegmentKind::Arc { arc, turn, radials } => SegmentKind::Arc {
                 arc: arc.map(U::from_f64),
                 turn,
                 radials: radials.map(|r| r.map_scalar(U::from_f64)),
@@ -1290,10 +1286,8 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
                     let kind = match s.kind {
                         SegmentKind::Line { director } => {
                             let frame = seg::ChordFrame::of(start, end);
-                            let Ok(mint) = seg::mint_director(
-                                frame.chord,
-                                UnitVec2::normalized(frame.chord),
-                            );
+                            let Ok(mint) =
+                                seg::mint_director(frame.chord, UnitVec2::normalized(frame.chord));
                             SegmentKind::Line {
                                 director: vec2(director, mint),
                             }
