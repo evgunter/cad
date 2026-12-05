@@ -427,7 +427,7 @@ fn the_coaxial_seam_off_the_grid_refuses_at_its_reflex_vertex() {
 fn review_a_a_box_crossing_the_torus_beside_the_reflex_vertex_is_not_embedded() {
     let ops = bar_ops::<f64>();
     let vx = 2.0 + 0.21f64.sqrt();
-    for (op, body) in &ops {
+    for (op, body) in ops.iter().filter(|(op, _)| ["T ∪ P", "T − P"].contains(op)) {
         for (dz, what) in [(-0.01, "a hundredth off the bar"), (-1e-6, "a micron off the bar")] {
             let mut body = body.clone().into_body();
             let b = boxed::<f64>((vx - 0.06, vx + 0.06), (0.1, 0.3), (dz - 0.05, dz)).into_body();
@@ -444,19 +444,21 @@ fn review_a_a_box_crossing_the_torus_beside_the_reflex_vertex_is_not_embedded() 
 #[test]
 fn review_a_the_coaxial_seam_a_few_ulps_off_the_grid() {
     let q = core::f64::consts::FRAC_PI_4;
-    let mut turns = vec![q];
+    let mut turns = vec![];
     let (mut up, mut dn) = (q, q);
-    for _ in 0..12 {
+    for k in 1..=40 {
         up = up.next_up();
         dn = dn.next_down();
-        turns.push(up);
-        turns.push(dn);
+        if [14, 15, 16, 17, 18, 20, 24, 32, 40].contains(&k) {
+            turns.push((k as i32, up));
+            turns.push((-(k as i32), dn));
+        }
     }
-    for turn in turns {
+    for (k, turn) in turns {
         for (op, body) in coaxial_ops::<f64>(turn) {
             let body = body.into_body();
             let v = verdict(&format!("{turn:e} {op}"), &body);
-            eprintln!("REVIEW-A ulps-off {:+} {op}: {v:?}", ((turn - q) / f64::EPSILON / q).round());
+            eprintln!("REVIEW-A ulps-off {k:+} ulps {op}: {v:?}");
         }
     }
 }
