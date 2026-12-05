@@ -44,3 +44,25 @@ The verdict/use unit built a record lineage beside `MemberLineage` and took it o
 
 **Records a merge retires with no door verdict, unmarked.** The same review took the token's reading out (`Reading::Unread` with it), so nothing now marks that `Body::run_token` retires records on the merge's own margins with no verdict of the face-pair door behind it, and `OneRecord::retiring` and `Retired::new` are `pub(crate)` and take any keys (three production callers: the Boolean's result lowering, `Body::run_token` and `Body::one_record_across`; and `merge_faces`' test door). This unit closes it: the door-act mints the set's one record from the rule's readings, and a token minted elsewhere has no door to come through.
 
+
+## Dispatched in two stages (2026-12-05)
+
+The verdict/use unit landed in `oneround/ev-sector-bound` on 2026-12-05 (PR 8242), so this unit no longer waits. One lane, two stacked PRs against `oneround/ev-one-record-per-set`, each reviewed as it is ready; the lane confirms or corrects this cut after its read of the tree and before it builds.
+
+**Stage 1, branch `oneround/one-record-rule`: the rule once, the reading, and the acts that have no fold.**
+
+- The rule as one function over candidates in written order, with its typed refusal for a set no record holds and an undecided reading passing a candidate over.
+- The reading: one face against one record, over that face. `Over::Moved`, `glue_extent` and `carrier_pair_decided_over` go where their last caller is converted.
+- The pair door (`glue::decided_glue`): candidates per pair, held pairs chained into sets, one kept record and one token per set; the act runs at the Boolean's door on its working copies before it computes (Ev, PR 8220), followed by the merge's one-key surgery where a member is left with two adjacent faces of one set; `Glued::OneCarrier { kept: Operand }` stops being an operand; the drop-and-reread loop goes; `Holdings::of_records` is handed the working copies.
+- The merge (`merge_coplanar_faces_staged` to `one_record_of_run`; an unheld run refuses the call in both regimes; the Boolean's own output merge takes one-key runs only) and the half revolve (`one_record_across`: the dihedral reading decides what the edge stores, the rule's own reading of the end cap against the start cap's record mints the token).
+- The use's one private mint becomes "the two faces wear one record by lineage", refusing the cases `a-uses-mint-and-a-folds-given-decisions-take-the-shape-of-where-the-act-runs` lists (another body with the same keys; a record moved after the check); a token is minted by the rule's readings and by no other door (`OneRecord::retiring` and `Retired::new` lose their open callers).
+- `kept_of` and `worn_outside` go when their last caller does; if the n-ary door still calls one at the end of stage 1, the PR says so and stage 2 deletes it.
+- The README sentences the settled mechanics re-word (`the-one-record-rule-leaves-its-mechanics-at-seven-sites-unsaid`: the half-revolve sentence of `[topo.one-record.merge]`, the stale `kept_of` sentence, C4's census) land with the code that makes them true.
+
+**Stage 2, branch `oneround/one-record-nary`, stacked on stage 1:** the n-ary door's sets (`nary::run_members`, between the judgement loop and the fold) and the tool-material fold's; candidates in member order then face order, read on member bodies at rest; `SameCarrier::carried` and a one-carrier pair's `GivenDecision::{Rest, Continuation}` go; the record lineage with the reader that needs it, built as this row's lineage section says.
+
+**Rides with this unit:** `a-given-glues-checks-run-through-the-actor-in-no-row`. Each of its four unpinned checks either goes with the code a stage deletes, named in that stage's PR, or gets its row in the stage that keeps it.
+
+**Aware of:** `oneround/link-departure` (in flight on `oneround/ev-sector-bound`) rewrites the cones and their readers and calls into `boolean::sectors::fans`, `vtxfac::cone_classes` and `recl::resolve_edge_edge`; it touches no glue, token or merge code. Where this unit edits `recl.rs` or `vtxfac.rs` it is another function of a shared file.
+
+**Evidence owed, each stage:** the designers' probe bodies as rows (three slabs with flush tops at L = 1 and 100 in all six orders, the plate with blocks at ±0.9, the three-box chain, the peg in a two-segment bore, the two-footed block; their constructions are in the bodies of PRs 7926 and 8220), each asserting which record is kept and that the body builds or refuses as the rule says; a per-test differential against the base on topo, sweep, editor-core and step-import at 1e-9 and 1e-12 with every test that moves named and explained; a count of each class the mechanics row asks to be counted (a member face certified whole where today only its surviving pieces are; an edge in a discarded part pushed into the band by the move; merge runs that drift); and, before the PR is opened for review, a report to the orchestrator of every class of valid body that newly refuses, with the smallest body that shows it (Ev's condition on PR 7140: it goes to Ev before it lands).

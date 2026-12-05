@@ -1265,7 +1265,7 @@ its record (`GlueClass::relation`): every consuming site — the corner
 sites (`recl`, `vtxfac`) and a fold step — reads the glued relation
 from it and measures the pair nowhere again (`[coincidence.booleans]`),
 and a one-carrier pair's moved faces are left on one surface record
-before the result's merge (`[topo.one-record]`), which reads them by
+before the operation reads past its door (`[topo.one-record]`), which reads them by
 key.
 A corner reads only a glued pair as one surface; an unglued pair that
 reaches its coplanar branch refuses on the corner's own reading: two
@@ -2059,19 +2059,23 @@ already and reads no extent.
   it retires onto it, each with how their charts face and its moved
   set; the reading records its row. A
   record's moved set is each decided face that wears
-  it, every fragment of it, and every face joined to one
+  it, and every face joined to one
   of these by an edge across which the two wear one record, to closure
   (`one_record::moved_closure`). The closure starts from the faces that
   move, stays on their record, and never follows an edge both of whose
-  sides are one face (a seam, a strut). The verdict is read once, over
-  the decided faces and every moved face.
-- **`[topo.one-record.kept]` The kept record** is the one that alone is
-  also worn by a face outside the faces the verdicts leave on one
-  record — for the Boolean, the faces of the pairs its glue leaves on
-  one record after the reading over what each moves; for a merge, the
-  run; for a half revolve, the two caps. Where both or neither is, it is
-  the first-written side's. One rule computes it for every act
-  (`one_record::kept_of`), a census of keys that reads no value. The
+  sides are one face (a seam, a strut). A token is minted only from
+  readings of the kept record against each record it retires, over each
+  face that moves, so two verdicts never compose into one neither
+  decided.
+- **`[topo.one-record.kept]` The kept record** is the first record, in
+  the act's order, that every face the act would move onto it reads Zero
+  against, over that face. The order is the order written: for an
+  operator its members' list order, and a member's own records in its
+  face order; for a merge, the run's face order; for a half revolve, the
+  first cap's. An undecided reading passes a record over, and where no
+  record holds the act refuses, whatever the order. One rule computes it
+  for every act. Values only rule a record out: between two that hold,
+  the act's order chooses. The
   copies of a cell the Boolean's result holds where two operands' copies
   meet — the lump's region, a seam's edges, a shared point — are the
   first-written side's (`boolean::glue::FIRST_WRITTEN`), and a kept face
@@ -2088,23 +2092,19 @@ already and reads no extent.
   that does not certify is a kernel defect
   (`BooleanError::OneRecordUncertified` at the Boolean).
 - **`[topo.one-record.boolean]` The Boolean.** Its glue door reads each
-  pair over its two faces first; those it decides one carrier are the
-  decided faces its census starts from (`boolean::glue::GlueCensus`):
-  the kept side and the moved side's faces, in the operands' keys. It
-  then reads each such pair again over the two decided faces and every
-  moved face (`carrier_pair::glue_extent`). Where that reading is in
-  band or Distinct the pair is not glued, and the stage that meets it
-  refuses it with the coincidence decision's own lever; the census and
-  the reading are taken again over the pairs that remain until none
-  drops. The output stage lowers each token's moved faces to the
-  result's faces through the Boolean's face lineage
-  (`ops::OneRecordTokens::of_result`: the join's divisions read through
-  the faces it merged back), never through records, and acts on each in
-  glue order. A result face the lowering does not reach but which an
-  edge joins on the other record to one it does is a kernel defect,
-  refused (`BooleanError::JoinDesync`). A face an earlier token moved
-  keeps the record it was left on, so two verdicts never compose into
-  one neither decided.
+  pair of faces by `[topo.one-record.kept]`: each face that would move,
+  with the faces that move with it, is read against the candidate
+  record, over that face. A pair no record holds is not one carrier:
+  where every candidate is ruled out by a definite reading it goes to
+  the distinct-carrier lane, and where one is ruled out only by an
+  undecided reading the stage that meets the pair refuses it, with the
+  coincidence decision's own lever. The pairs a record holds chain into
+  sets of faces, and the door picks each set's kept record by the same
+  rule; a set no record holds refuses the operation.
+  The door then acts on each set's token (`[topo.one-record.act]`) in its
+  working copies of the operands, before it reads anything else, so the
+  operation meets a set's faces on one record and every later stage reads
+  them by key.
 - **`[topo.one-record.merge]` The merge is the one home.** A run the
   merge's margins decide one carrier across distinct records is the act
   followed by the surgery (`Body::one_record_of_run`, keeping the record

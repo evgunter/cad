@@ -2036,8 +2036,9 @@ of `A` both operands carry are glued structurally.
 
 Where its verdicts decide Zero, a union, a cut or a meet glues where
 an arm exists for the carrier pair ([topology]'s frontier), keeping
-one fixed operand's description for a merged face (chosen by
-a fixed rule that reads keys, never values), and an assemble
+one fixed operand's description for a merged face (the first written
+that holds every face moved onto it: values rule a description out,
+and between two that hold the written order chooses), and an assemble
 records the touch ([topology.records]); each refuses what falls in the
 sliver band. Its result holds no in-band pair, a pair of result cells
 whose one census number lies in band. A finished solid's only shell is its outer

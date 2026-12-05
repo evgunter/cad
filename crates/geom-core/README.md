@@ -641,11 +641,13 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   form (an apex, a centre) is read there, and a datum free along an
   axis is read at the middle of the extent's window along it. Its
   lever is the extent's far distance from that point; the least over
-  all points is not owed. A verdict on the turn between two directions
+  all points is not owed. A Zero stands over any part of the extent it
+  was read over, and a definite sign over any extent that holds the one
+  it was read over; a verdict used otherwise reads the extent it is used
+  over. A verdict on the turn between two directions
   out of one point, each with its own extent, when used over the part
   where both run, is levered at the lesser of the two extents' far
   distances from that point, each read from below and from above. A
-  verdict used over more or less reads the extent it is used over. A
   direction drawn between them has no extent of its own, and a verdict
   on it reads the extent it is used over: that same part, or the face
   the direction lies in. That point is the origin of a tilt bound,
