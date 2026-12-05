@@ -1,0 +1,35 @@
+gap-after-clear lane, INTERIM: measurement 1 contradicts the row on the new base. Nothing built or pushed; my branch is `dc6e62d553` (wall-roots' tip, fast-forwarded), no commits of mine.
+
+**Measured** (tour's first drive, box arm off by the two `AtRestPolicy` impls locally, on `dc6e62d553`, release profile, 4 cores, one run, taken while another build ran so the times are high; counts are exact). Instrument is my own, local: per-predicate split in `Sym::decide_sign` (value read / point reading / ladder), and a census inside `Foot::on_carrier` by caller, carrier kind, each reading's outcome, what the tier did, the return, and the escalations the call left on its frame.
+
+- Drive: certified 211 / refused 301 / splits 511, 1,023 leaves, leaf time 628.6 s (to be re-timed quiet), symbolic 1,832,193 of 4,338,357 decisions.
+- `curve_carrier_gap`: **312 asks in the whole drive** (the row's trees: 3,496 on PR 7724). 224 undecided at the value, 32 refuted by the point reading, **192 climb, 0 answered, ladder 13.3 s** (52 climbs of 100 ms or more, 11.6 s of it). The row has 165 to 176 s and 1,175 slow climbs.
+- Every one of the 312 comes through `geom_brep::curve_pair::span`'s `read` (`foot.on_carrier`). By combination:
+  - gap Positive, clearance Positive, `Off`: 88 (24 circle, 64 line), no tier ask, nothing left on the frame;
+  - gap undecided (climbed, unanswered), clearance undecided (climbed, unanswered), `Err` naming the gap: 192, all circles; escalations left: gap then clear;
+  - gap undecided (refuted), clearance undecided (refuted), `Err` naming the gap: 32, all lines.
+- **The unit's shape, gap undecided and clearance deciding positive, occurs 0 times.** No spline arm, no `restart`, no gap the tier proves zero, no numeric-Zero gap either.
+- So on this base the reader as specified saves nothing on the tour: the 192 remaining climbs are the "neither decides" case, where the brief keeps the gap's ask (its Zero would be `On`) and the refusal's name. They are what the brief says to count and file on SYM's slate (13.3 s, 2% of leaf time; a circle's foot is closed-form, so the opaque-foot explanation in the row does not cover them; why the ladder cannot answer is not yet traced).
+- Other ladders for scale: all predicates 128 s; `pcurve_cylinder_chart_incident` 60.5 s (24,552 asks, all answered), `carrier_matches_mapped_source` 17.4 s (answered). Unanswered climbs in the whole drive: 812, 14.5 s, of which the gap is 13.3 s. `curve_carrier_clear`: 163,912 asks, 192 climbs, 0.9 s.
+- `on_carrier.rs`, `k_stats.rs`, `predicate.rs`, `sym/point.rs` are byte-identical between the old base `9ccf6f8a2d` and `dc6e62d553`; `sym.rs` differs only in docs and a meet row. So the code the row describes is unchanged; what moved is how often the drive reaches it (not traced which main commit; the row's 3,496 asks became 312).
+
+**A second finding that bears on "no verdict may turn"** (read from code, `editor_core::drive::classify_replay`): the driver takes the FIRST escalation on a node's log as the reason the leaf is undecided, also for a node that built. So the discarded gap escalation the row describes (gap undecided, clearance Positive, answer `Off`) is not inert today: it makes that leaf bisect or sliver on `curve_carrier_gap` though the reader answered. Not raising it (the row's final state, and what `restart` already does with `splice_superseded`) can therefore turn a leaf from undecided to settled wherever that was the node's first escalation. On the tour it cannot matter now (0 cases); in the other suites it may. That is the semantically right direction, but it is a verdict turning, so I am telling you before building rather than after.
+
+**Combination table** (closed-form arm; the spline arm is the same with "clearance Positive" read as "every piece clears" and a restart that reads On answering On). Log columns are the frame's verdicts (v) and escalations (e), in order. "Today" is identical at `f64`, `Interval`, `Dual`, `Sym` except the tier column, which is `Sym` only.
+
+| gap, value reading | tier on the gap today | clearance | returns today | returns after | log today | log after | tier asks after |
+|---|---|---|---|---|---|---|---|
+| Zero | asked for the proof | not read | On (margin proven or not) | same | v gap Zero | same | same |
+| Positive | none | Positive | Off | same | v gap+, v clear+ | same | none |
+| Positive | none | Zero or Negative | Err Straddle | same | v gap+, v clear, e straddle | same | clear's, as today |
+| Positive | none | undecided | Err naming clear | same | v gap+, e clear | same | clear's, as today |
+| undecided | climbs, fails | **Positive** | Off | Off | **e gap**, v clear+ | v clear+ | **none (the unit's saving)** |
+| undecided | climbs, proves Zero | Positive | On | Off | v gap Zero | v clear+ | none. A contradiction for certified enclosures (a gap identically zero puts the point on the carrier at every member, so no sound lower bound is past the band); reachable only through a defect or `f64` rounding wider than the band's gap |
+| undecided | climbs, proves Zero | not Positive | On | On | v gap Zero | clear's record first (v or e), then v gap Zero | gap's, plus clear's ask, which today is never made: a NEW climb, and a clear escalation on a node that answers On unless the clear is read through the door too or its record superseded |
+| undecided | climbs, fails | Zero/Negative | Err naming the gap | same | e gap, v clear | v clear, e gap | same two asks, other order |
+| undecided | climbs, fails | undecided | Err naming the gap | same | e gap, e clear | e clear, e gap (first escalation on the frame is now the clearance's: the driver's sliver/bisect cue reads `curve_carrier_clear`'s enclosure instead of the gap's) | same two asks |
+| invalid | none | any | as the undecided rows | same | e gap first | per your ruling invalid goes through `decide_reported` as today, so e gap stays first and stays on an `Off` | none |
+
+Three things in the table need your word before I build: (a) row 7, a gap the tier proves zero now pays the clearance's climb first: I would read the clearance through the same door (value Positive answers Off; otherwise the gap is put first and the clearance only if the gap does not answer), which keeps today's order of asks and logs in every row but the unit's; (b) with (a), rows 8 and 9 keep today's log order exactly, so the only record that moves anywhere is the dropped gap escalation of row 5; (c) row 5 can turn leaf verdicts, as above.
+
+**Question:** with the tour's cost gone on this base, do you still want the door and the reader built (for the stale escalation of row 5 and for whatever corpora still reach the shape; I can count the shape over `geom`, `geom-brep`, `topo`, `sweep`, `editor-core` suites with the same census before building, about an hour), or is the unit to be closed or re-scoped to tracing the 192 unanswered circle-gap climbs for SYM? Meanwhile I am finishing main's tree (merge base `ffb39e17b4`) for the same census and three quiet alternating timings, and will not edit geom-core until you answer.
