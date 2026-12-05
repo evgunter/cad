@@ -41357,3 +41357,32 @@ mod tied_rows {
         }
     }
 }
+
+/// PROBE: the stored iso line of the face's boundary, held on the
+/// split axis, strictly inside `(lo, hi)` past the touch, nearest the
+/// middle, placed on the copy nearest the span.
+pub(crate) fn probe_line_cut(b: &Boundary, surface: &Surface<Interval>, axis_v: bool, (lo, hi): (f64, f64)) -> Option<f64> {
+    if std::env::var_os("PROBE_LINES").is_none() {
+        return None;
+    }
+    let held = if axis_v { Axis::V } else { Axis::U };
+    let mid = geom::mid_param(lo, hi);
+    let mut best: Option<f64> = None;
+    for e in &b.edges {
+        for u in &e.uses {
+            let Some(iso) = u.iso else { continue };
+            if iso.held != held || !iso.at.is_certified() {
+                continue;
+            }
+            let at = if periodic(surface, held) { wrap(iso.at, mid) } else { iso.at };
+            for v in [at.lo(), at.hi()] {
+                if lo + few_ulps(lo) < v && v < hi - few_ulps(hi)
+                    && best.is_none_or(|w| (v - mid).abs() < (w - mid).abs())
+                {
+                    best = Some(v);
+                }
+            }
+        }
+    }
+    best
+}
