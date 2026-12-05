@@ -1368,13 +1368,15 @@ fn departing(sine: Interval) -> Option<Departs> {
 /// certified under a plane, by a factor of up to `2·sin(θ/2) / sin θ`
 /// (`a_wide_wedge_reads_its_chord_under_the_plane_arm`).
 ///
-/// **What it does not cover**: a carrier moved by ε. The turn about
-/// what the pair shares is held off by the band on the opening; a
-/// separator that is a face's carrier is taken as stored, and a face
-/// within the band of it off the shared cell is read on its zero side
-/// within the band ([`is_zero`], the lens's residual in [`pencil`]), so
-/// a coincidence that moving that carrier by no more than the band
-/// would make or unmake goes unread.
+/// **What a carrier separator concedes.** A separator that is a face's
+/// carrier is taken as stored, and a face whose zero side lies within the
+/// band of it is read as on it ([`is_zero`]); at a lens's node the
+/// pencil's residual, a carrier moved within the band, is read the same
+/// way ([`pencil`]), as Ev's ruling on the lens has it ("R … decided
+/// within the band", `work/embedchart/a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order.md`,
+/// PR 8077). So a pair whose carrier, moved within the band, would meet
+/// the other face off the shared cell can be certified, out to the ball
+/// and the slivers that reading concedes.
 ///
 /// No extent, or no worth of `ψ` in metres, decides nothing.
 fn parts(
@@ -13395,11 +13397,12 @@ fn plane_side(
 /// (`work/embedchart/a-lens-of-a-cone-or-a-sphere-is-read-by-no-pencil.md`).
 /// Unparted, it answers `Smaller` where either cell reaches boundary of
 /// its face other than `v` and the edges at it, or a one-arc
-/// presentation is [`Unpresented::Local`] in a cell whose reach is past
-/// the ball the reading concedes, `√(2·band/κ)`: a smaller cell may be
-/// read. Otherwise `Unread`: the contact is read by this reading and
-/// refuses at once, never cut down to the walk's floor
-/// (`[topology.tiers]`).
+/// presentation is [`Unpresented::Local`], and the cell reaches past the
+/// ball the reading concedes, `√(2·band/κ)`: a smaller cell may be read.
+/// Otherwise `Unread`: the contact is read by this reading and refuses at
+/// once, never cut down to the walk's floor (`[topology.tiers]`). Inside
+/// the ball no cell is split for it: a cell clear of `v` there stands
+/// within the band of the other face, which no walk parts.
 fn pencil<'p>(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -13426,7 +13429,8 @@ fn pencil<'p>(
                 .iter()
                 .any(|&i| p.boundary.edges.get(i).is_none_or(|r| !r.ends.contains(&v)))
     };
-    let unread = if crowded(x) || crowded(y) {
+    let crowded = crowded(x) || crowded(y);
+    let mut unread = if crowded {
         Pencil::Smaller
     } else {
         Pencil::Unread
@@ -13491,6 +13495,16 @@ fn pencil<'p>(
         if !curves_off(kappa, extent, band) {
             return Pencil::Unread;
         }
+        // A smaller cell may be read only while the cell reaches past the
+        // ball the reading concedes: inside it, cells clear of `v` stand
+        // within the band of the other face, and no walk parts them.
+        let ball = (at(2.0) * at(band.zero()) / kappa).sqrt();
+        let wide = [x, y].iter().any(|p| p.ball.reach().hi() > ball.lo());
+        unread = if crowded && wide {
+            Pencil::Smaller
+        } else {
+            Pencil::Unread
+        };
         let presented = edges.map(|i| {
             let ends: Vec<VertexKey> = other.boundary.edges[i]
                 .ends
@@ -13500,10 +13514,7 @@ fn pencil<'p>(
             present(other, &[i], &ends, band, poses)
         });
         let [Ok(Presentation::Of(qe)), Ok(Presentation::Of(qf))] = &presented else {
-            // A one-arc presentation a smaller cell may read: while the
-            // cell reaches past the ball the reading concedes.
-            let ball = (at(2.0) * at(band.zero()) / kappa).sqrt();
-            let wide = [x, y].iter().any(|p| p.ball.reach().hi() > ball.lo());
+            // A one-arc presentation a smaller cell may read.
             if wide
                 && presented
                     .iter()
