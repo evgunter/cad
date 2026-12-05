@@ -2523,7 +2523,8 @@ where
                             walk.split(task, || split_self(pair, x).map(|c| c.map(fresh)))
                         } else {
                             walk.split(task, || {
-                                split_by(pair, x, y, Axes::Metric, refine)
+                                probe_cut(pair, x, y)
+                                    .or_else(|| split_by(pair, x, y, Axes::Metric, refine))
                                     .map(|(p, q)| [fresh(p), fresh(q)])
                             })
                         };
@@ -3755,6 +3756,22 @@ fn lifted_ends<T: CertifiedBounds>((lo, hi): (T, T)) -> Option<(f64, f64)> {
     Some((lo.certified_bracket()?.0, hi.certified_bracket()?.1))
 }
 
+/// PROBE: a channel whose widened window reaches a turn is one turn
+/// starting at its hull's low end, where the hull is read.
+fn probe_turn<T: CertifiedBounds>(lo: T, hi: T, hull_lo: Option<f64>) -> (f64, f64) {
+    let w = within_turn(lo, hi);
+    let wide = lifted_ends((lo, hi)).is_none_or(|(a, b)| b - a >= crate::injective::TURN);
+    match hull_lo {
+        Some(h) if wide && std::env::var_os("PROBE_GAP").is_some() && h.is_finite() => {
+            (h, (h + crate::injective::TURN_CEILING).next_up())
+        }
+        Some(h) if wide && std::env::var_os("PROBE_ANCHOR").is_some() && h.is_finite() => {
+            (h, (h + crate::injective::TURN_CEILING).next_up())
+        }
+        _ => w,
+    }
+}
+
 /// A periodic channel's window from its ends: their certified range
 /// where that is less than a turn; the turn from its low end where it
 /// reaches one; the canonical turn where an end does not certify. Every
@@ -3900,9 +3917,13 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
         }
         Surface::Cylinder { frame, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
+            let mut hu = crate::cover::probe_hull_lo(body, face).0;
+            if std::env::var_os("PROBE_GAP").is_some() {
+                hu = hu.and(crate::injective::probe_gap_anchor(&boundary, false));
+            }
             let u = chart()
                 .and_then(|w| w.u)
-                .map_or(full_turn(), |u| within_turn(u.lo, u.hi));
+                .map_or(full_turn(), |u| probe_turn(u.lo, u.hi, hu));
             superset(u, along(origin, axis))
         }
         Surface::Cone {
@@ -3930,8 +3951,13 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
         Surface::Sphere { .. } => superset(full_turn(), full_latitude()),
         Surface::Torus { .. } => {
             let rect = chart().and_then(|w| w.u.zip(w.v));
+            let (mut hu, mut hv) = crate::cover::probe_hull_lo(body, face);
+            if std::env::var_os("PROBE_GAP").is_some() {
+                hu = hu.and(crate::injective::probe_gap_anchor(&boundary, false));
+                hv = hv.and(crate::injective::probe_gap_anchor(&boundary, true));
+            }
             let (u, v) = rect.map_or((full_turn(), full_turn()), |(u, v)| {
-                (within_turn(u.lo, u.hi), within_turn(v.lo, v.hi))
+                (probe_turn(u.lo, u.hi, hu), probe_turn(v.lo, v.hi, hv))
             });
             superset(u, v)
         }
@@ -3953,6 +3979,11 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
         },
         Surface::Approx(_) => unreachable!("an approximated face is read as its fit"),
     };
+    if std::env::var_os("TMP_TR3").is_some() {
+        eprintln!("TMPWIN face={face:?} side={side:?} kind={} u={u:?} v={v:?} raw={:?}",
+            format!("{:?}", charted).chars().take(5).collect::<String>(),
+            crate::cover::tmp_raw_window(body, face));
+    }
     if !(u.0.is_finite() && u.1.is_finite() && v.0.is_finite() && v.1.is_finite()) {
         return unsupported("a face whose carrier window is not a finite rectangle");
     }
@@ -5232,10 +5263,13 @@ fn split_by<T: Real>(
         let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
         let axis_v = split_axis(cell, root, axes);
         let (lo, hi) = if axis_v { cell.v } else { cell.u };
-        let mid = match axes {
-            Axes::Metric => cut_at(cell, root, axis_v),
-            Axes::Relative => geom::mid_param(lo, hi),
-        };
+        let mid = crate::injective::probe_line_cut(&root.boundary, &root.surface, axis_v, (lo, hi))
+            .or_else(|| crate::injective::probe_corner_cut(&root.boundary, &root.surface, axis_v, (cell.u, cell.v)))
+            .or_else(|| crate::injective::probe_snap(&root.boundary, &root.surface, axis_v, (lo, hi)))
+            .unwrap_or_else(|| match axes {
+                Axes::Metric => cut_at(cell, root, axis_v),
+                Axes::Relative => geom::mid_param(lo, hi),
+            });
         if !(lo < mid && mid < hi) {
             return None;
         }
@@ -5268,7 +5302,10 @@ fn split_self<T: Real>(pair: CellPair, w: &Window<'_, T>) -> Option<[CellPair; 3
     let cell = pair.a;
     let axis_v = split_axis(cell, w, Axes::Metric);
     let (lo, hi) = if axis_v { cell.v } else { cell.u };
-    let mid = geom::mid_param(lo, hi);
+    let mid = crate::injective::probe_line_cut(&w.boundary, &w.surface, axis_v, (lo, hi))
+        .or_else(|| crate::injective::probe_corner_cut(&w.boundary, &w.surface, axis_v, (cell.u, cell.v)))
+        .or_else(|| crate::injective::probe_snap(&w.boundary, &w.surface, axis_v, (lo, hi)))
+        .unwrap_or_else(|| geom::mid_param(lo, hi));
     if !(lo < mid && mid < hi) {
         return None;
     }
@@ -9456,3 +9493,113 @@ mod lens_pencil_rows {
         refuses_at_the_node("moved into the band", &ask(&done, r, straddle, None));
     }
 }
+/// PROBE: a cut the presentation asked for, at a stored line's value.
+fn probe_cut<T: Real>(
+    pair: CellPair,
+    x: &Window<'_, T>,
+    y: &Window<'_, T>,
+) -> Option<(CellPair, CellPair)> {
+    if std::env::var_os("PROBE_CUT").is_none() {
+        return None;
+    }
+    for split_b in [false, true] {
+        let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
+        let Some((axis_v, at)) = crate::injective::probe_take_cut(root.face, cell.u, cell.v) else {
+            continue;
+        };
+        let (lo, hi) = if axis_v { cell.v } else { cell.u };
+        if !(lo < at && at < hi) {
+            continue;
+        }
+        if std::env::var_os("TMP_TR3").is_some() {
+            eprintln!("PROBECUT face={:?} cell u{:?} v{:?} axis_v={axis_v} at={at:?}", root.face, cell.u, cell.v);
+        }
+        let on = |u, v| Cell::on(&root.surface, u, v);
+        let (first, second) = if axis_v {
+            (on(cell.u, (lo, at)), on(cell.u, (at, hi)))
+        } else {
+            (on((lo, at), cell.v), on((at, hi), cell.v))
+        };
+        let depth = pair.depth + 1;
+        let of = |c: Cell| CellPair {
+            a: if split_b { pair.a } else { c },
+            b: if split_b { c } else { pair.b },
+            depth,
+            fresh: false,
+        };
+        return Some((of(first), of(second)));
+    }
+    None
+}
+/// MEASUREMENT ONLY: the embedding question asked of every solid of a
+/// body at rest, printed, never acted on.
+pub(crate) fn tmp_gate<T: CertifiedBounds + 'static>(
+    body: &Body<T>,
+    facts: &crate::rest_facts::Tier3Facts<T>,
+    band: Band,
+    door: &str,
+) {
+    use std::any::Any;
+    let scalar = std::any::type_name::<T>()
+        .rsplit("::")
+        .next()
+        .unwrap_or("?");
+    let test = std::thread::current().name().unwrap_or("?").to_string();
+    for (solid, _) in body.solids() {
+        let faces = body.faces_of_solid(solid).unwrap_or_default();
+        if faces.is_empty() {
+            continue;
+        }
+        let kinds = {
+            let mut c = BTreeMap::<String, usize>::new();
+            for f in &faces {
+                if let Some(face) = body.face(*f) {
+                    *c.entry(format!("{:?}", face.surface()).chars().take(5).collect())
+                        .or_default() += 1;
+                }
+            }
+            format!("{c:?}")
+        };
+        let any: &dyn Any = body;
+        let anyf: &dyn Any = facts;
+        let started = std::time::Instant::now();
+        let report = if let (Some(b), Some(f)) = (
+            any.downcast_ref::<Body<f64>>(),
+            anyf.downcast_ref::<crate::rest_facts::Tier3Facts<f64>>(),
+        ) {
+            Some(embedded(
+                &crate::Geometric::new(b, std::sync::Arc::new(f.clone())),
+                faces.clone(),
+                band,
+                GATE_BUDGETS_TMP,
+            ))
+        } else if let (Some(b), Some(f)) = (
+            any.downcast_ref::<Body<Interval>>(),
+            anyf.downcast_ref::<crate::rest_facts::Tier3Facts<Interval>>(),
+        ) {
+            Some(embedded(
+                &crate::Geometric::new(b, std::sync::Arc::new(f.clone())),
+                faces.clone(),
+                band,
+                GATE_BUDGETS_TMP,
+            ))
+        } else {
+            None
+        };
+        if let Some(r) = report {
+            eprintln!(
+                "TMPGATE test={test} door={door} {scalar} solid={solid:?} faces={} {kinds} verdict={:?} receipt={:?} ms={}",
+                faces.len(),
+                r.verdict,
+                r.receipt,
+                started.elapsed().as_millis()
+            );
+        }
+    }
+}
+
+/// MEASUREMENT ONLY.
+const GATE_BUDGETS_TMP: Budgets = Budgets {
+    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+    max_cell_pairs: 1 << 16,
+};

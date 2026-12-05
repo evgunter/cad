@@ -3985,7 +3985,24 @@ fn within_touch(line: Interval, at: f64, out: f64, (into, beyond): (f64, f64)) -
 fn on_cell_side(c: &Clip, cell: ChartRect) -> bool {
     let (lo, hi) = c.side.axis().of(cell);
     let at = if c.side.into() > 0.0 { lo } else { hi };
+    if std::env::var_os("PROBE_OUTWARD").is_some() {
+        // The clip's outward bound, the end the rectangle's side is
+        // moved to.
+        let outward = if c.side.into() > 0.0 { c.at.lo() } else { c.at.hi() };
+        return within_touch(Interval::from_bounds(outward, outward), at, -c.side.into(), (0.0, few_ulps(at)));
+    }
     within_touch(c.at, at, -c.side.into(), (0.0, few_ulps(at)))
+}
+
+thread_local! {
+    static PROBE_CUTS: core::cell::RefCell<BTreeMap<(FaceKey, [u64; 4]), (bool, f64)>> =
+        const { core::cell::RefCell::new(BTreeMap::new()) };
+}
+
+/// PROBE: the cut a presentation asked for on `face`'s cell, taken.
+pub(crate) fn probe_take_cut(face: FaceKey, u: (f64, f64), v: (f64, f64)) -> Option<(bool, f64)> {
+    let key = (face, [u.0.to_bits(), u.1.to_bits(), v.0.to_bits(), v.1.to_bits()]);
+    PROBE_CUTS.with(|m| m.borrow_mut().remove(&key))
 }
 
 /// **The vertices two clips' edges share**: the corners they make, one
@@ -4456,6 +4473,41 @@ fn present_chart_in<'a>(
     // and every corner convex ([`sides_are_the_faces`]).
     if !piece.whole {
         let Some(open) = sides_are_the_faces(b, lines, &merged, (x, y), cell) else {
+            if std::env::var_os("PROBE_CUT").is_some() {
+                // The first uncovered clip strictly inside the cell: cut at
+                // its outward bound.
+                let cut = merged.iter().find_map(|c| {
+                    if c.collapsed.is_some() {
+                        return None;
+                    }
+                    let axis = c.side.axis().other();
+                    let covers = run_on(b, lines, c, &merged).is_some_and(|ranges| {
+                        covered(axis.of((x, y)), &ranges, lines.periodic[axis.index()])
+                    });
+                    if covers || on_cell_side(c, cell) {
+                        return None;
+                    }
+                    let (lo, hi) = c.side.axis().of(cell);
+                    let at = if c.side.into() > 0.0 { c.at.lo() } else { c.at.hi() };
+                    (lo + few_ulps(lo) < at && at < hi - few_ulps(hi))
+                        .then_some((c.side.axis() == Axis::V, at))
+                });
+                if let Some(cut) = cut {
+                    let key = (piece.face, [piece.u.0.to_bits(), piece.u.1.to_bits(), piece.v.0.to_bits(), piece.v.1.to_bits()]);
+                    PROBE_CUTS.with(|m| m.borrow_mut().insert(key, cut));
+                }
+            }
+            if std::env::var_os("TMP_TR3").is_some() {
+                eprintln!(
+                    "TMPRX3 face={:?} cell u{:?} v{:?} sheet={:?} rect={:?} clips={:?}",
+                    piece.face, piece.u, piece.v, sheet, (x, y),
+                    merged.iter().map(|c| {
+                        let (lo, hi) = c.side.axis().of(cell);
+                        let at = if c.side.into() > 0.0 { lo } else { hi };
+                        (c.side, c.at, c.at.lo() - at, c.at.hi() - at, on_cell_side(c, cell), c.edges.clone())
+                    }).collect::<Vec<_>>()
+                );
+            }
             return Err(Unpresented::Local);
         };
         for (c, open) in merged.iter_mut().zip(open) {
@@ -4520,6 +4572,15 @@ fn present_chart_in<'a>(
             None => return Err(e),
         },
     };
+    if std::env::var_os("TMP_TR2").is_some() && piece.u.1 == 1.5707963267948963 {
+        eprintln!(
+            "TMPPC face={:?} cell u{:?} v{:?} rect {:?} zero={} clips={:?} near_e={:?} near_v={:?} local={:?}",
+            piece.face, piece.u, piece.v, (x, y), tmp_z(&zero),
+            merged.iter().map(|c| (c.side, c.at, c.edges.clone(), c.open)).collect::<Vec<_>>(),
+            near_edges, near_vertices,
+            piece.local.edges.iter().map(|&e| (e, b.edges[e].key, b.edges[e].ends, b.edges[e].uses.iter().map(|u| u.iso.map(|i| (i.held, i.at))).collect::<Vec<_>>(), b.edges[e].arc.as_ref().map(|a| format!("{:?}", a.0).chars().take(6).collect::<String>()))).collect::<Vec<_>>()
+        );
+    }
     Ok(Presentation::Of(Box::new(Presented {
         surface: piece.surface,
         map: Map::Chart,
@@ -13241,8 +13302,32 @@ fn first_order(
             present(x, &[], &alone.vertices, band, &nx),
             present(y, &[], &alone.vertices, band, &ny),
         );
+        if std::env::var_os("TMP_TR").is_some() {
+            let z = |r: &Result<Presentation<'_>, Unpresented>| match r {
+                Ok(p) => p.pieces().iter().map(|q| tmp_z(&q.zero)).collect::<Vec<_>>().join("|"),
+                Err(e) => format!("Err({e:?})"),
+            };
+            eprintln!(
+                "TMPALONE x={:?}({}) u{:?} v{:?} -> {} ;; y={:?}({}) u{:?} v{:?} -> {}",
+                x.face, tmp_k(x.surface), x.u, x.v, z(&rx), y.face, tmp_k(y.surface), y.u, y.v, z(&ry)
+            );
+        }
         if let (Ok(rx), Ok(ry)) = (&rx, &ry) {
             let (rxs, rys) = (rx.pieces(), ry.pieces());
+            if std::env::var_os("TMP_TR").is_some() {
+                for qx in &rxs {
+                    for qy in &rys {
+                        for (psi, on) in planes_through(x, y, &alone, qx, qy) {
+                            eprintln!(
+                                "  TMPSEP {} x:{:?} y:{:?}",
+                                match psi { Psi::Linear { .. } => "plane", Psi::Carrier(_) => "carrier", _ => "other" },
+                                sign_on(&psi, Some(&on), qx, Some(qy), band),
+                                sign_on(&psi, Some(&on), qy, Some(qx), band)
+                            );
+                        }
+                    }
+                }
+            }
             if every_piece_pair(&rxs, &rys, |rx, ry| {
                 planes_through(x, y, &alone, rx, ry)
                     .into_iter()
@@ -13264,11 +13349,60 @@ fn first_order(
     {
         return Outcome::Cusp { shared };
     }
+    if std::env::var_os("TMP_TR").is_some() {
+        let z = |p: &[&Presented<'_>]| p.iter().map(|q| tmp_z(&q.zero)).collect::<Vec<_>>().join("|");
+        eprintln!(
+            "TMPSPLIT x={:?}({}) u{:?} v{:?} z={} ;; y={:?}({}) u{:?} v{:?} z={} near_e={} near_v={}",
+            x.face, tmp_k(x.surface), x.u, x.v, z(&qxs), y.face, tmp_k(y.surface), y.u, y.v, z(&qys),
+            near.edges.len(), near.vertices.len()
+        );
+    }
+    if std::env::var_os("TMP_TR").is_some() {
+        for qx in &qxs {
+            for qy in &qys {
+                for (psi, on) in planes_through(x, y, near, qx, qy) {
+                    eprintln!(
+                        "  TMPUSEP {} whole={} : x {:?} y {:?}",
+                        match psi { Psi::Linear { .. } => "plane", Psi::Carrier(_) => "carrier", _ => "other" },
+                        on.whole,
+                        sign_on(&psi, Some(&on), qx, Some(qy), band).map(|d| d.side()),
+                        sign_on(&psi, Some(&on), qy, Some(qx), band).map(|d| d.side()),
+                    );
+                }
+                if let Some((psi, on)) = graph_of(x, y, near, qx, qy) {
+                    eprintln!(
+                        "  TMPUSEP graph : x {:?} y {:?}",
+                        sign_on(&psi, Some(&on), qx, Some(qy), band).map(|d| d.side()),
+                        sign_on(&psi, Some(&on), qy, Some(qx), band).map(|d| d.side()),
+                    );
+                }
+                eprintln!("  TMPUSEP rect x={:?},{:?} y={:?},{:?}", qx.x, qx.y, qy.x, qy.y);
+            }
+        }
+    }
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
         refine,
     }
+}
+
+/// MEASUREMENT ONLY.
+fn tmp_z(z: &Zero) -> String {
+    match z {
+        Zero::None => "None".into(),
+        Zero::Side(s, a) => format!("Side({s:?},on_edges={})", a.on_edges),
+        Zero::Past(s, _) => format!("Past({s:?})"),
+        Zero::Corner((s, _), (t, _)) => format!("Corner({s:?},{t:?})"),
+        Zero::Point(s, t, _) => format!("Point({s:?},{t:?})"),
+        Zero::Through(s, a, _) => format!("Through({s:?},whole={})", a.whole),
+        Zero::Curve(s, _) => format!("Curve({s:?})"),
+    }
+}
+
+/// MEASUREMENT ONLY.
+fn tmp_k(s: &Surface<Interval>) -> String {
+    format!("{s:?}").chars().take(5).collect()
 }
 
 /// **Whether a smaller cell of `piece`'s face is what its reading
@@ -43221,4 +43355,116 @@ mod tied_rows {
             }
         }
     }
+}
+
+/// PROBE: the stored iso line of the face's boundary, held on the
+/// split axis, strictly inside `(lo, hi)` past the touch, nearest the
+/// middle, placed on the copy nearest the span.
+pub(crate) fn probe_line_cut(b: &Boundary, surface: &Surface<Interval>, axis_v: bool, (lo, hi): (f64, f64)) -> Option<f64> {
+    if std::env::var_os("PROBE_LINES").is_none() {
+        return None;
+    }
+    if std::env::var_os("PROBE_CORNERS").is_some() {
+        return None;
+    }
+    let held = if axis_v { Axis::V } else { Axis::U };
+    let mid = geom::mid_param(lo, hi);
+    let mut best: Option<f64> = None;
+    for e in &b.edges {
+        for u in &e.uses {
+            let Some(iso) = u.iso else { continue };
+            if iso.held != held || !iso.at.is_certified() {
+                continue;
+            }
+            let at = if periodic(surface, held) { wrap(iso.at, mid) } else { iso.at };
+            for v in [at.lo(), at.hi()] {
+                if lo + few_ulps(lo) < v && v < hi - few_ulps(hi)
+                    && best.is_none_or(|w| (v - mid).abs() < (w - mid).abs())
+                {
+                    best = Some(v);
+                }
+            }
+        }
+    }
+    best
+}
+
+/// PROBE: a chart corner of the face (a vertex two iso edges on
+/// different axes end at) strictly inside the cell: its line on the
+/// split axis.
+pub(crate) fn probe_corner_cut(b: &Boundary, surface: &Surface<Interval>, axis_v: bool, cell: ((f64, f64), (f64, f64))) -> Option<f64> {
+    if std::env::var_os("PROBE_CORNERS").is_none() {
+        return None;
+    }
+    let mut at: BTreeMap<VertexKey, [Option<(Interval, f64)>; 2]> = BTreeMap::new();
+    for e in &b.edges {
+        if e.uses.len() > 1 {
+            continue;
+        }
+        for u in &e.uses {
+            let Some(iso) = u.iso else { continue };
+            if iso.full || !iso.at.is_certified() {
+                continue;
+            }
+            let sigma = face_side(u, iso, b.orientation()).unwrap_or(0.0);
+            for v in e.ends {
+                at.entry(v).or_default()[iso.held.index()] = Some((iso.at, sigma));
+            }
+        }
+    }
+    let inside = |axis: Axis, (x, sigma): (Interval, f64)| {
+        let (lo, hi) = axis.of(cell);
+        let x = if periodic(surface, axis) { wrap(x, geom::mid_param(lo, hi)) } else { x };
+        (lo + few_ulps(lo) < x.lo() && x.hi() < hi - few_ulps(hi)).then_some((x, sigma))
+    };
+    let held = if axis_v { Axis::V } else { Axis::U };
+    let (lo, hi) = held.of(cell);
+    let mid = geom::mid_param(lo, hi);
+    let faceside = std::env::var_os("PROBE_FACESIDE").is_some();
+    at.values()
+        .filter_map(|&[u, v]| {
+            let (u, v) = (inside(Axis::U, u?)?, inside(Axis::V, v?)?);
+            Some(if axis_v { v } else { u })
+        })
+        .map(|(x, sigma)| if faceside && sigma > 0.0 { x.hi() } else { x.lo() })
+        .min_by(|a, b| (a - mid).abs().total_cmp(&(b - mid).abs()))
+}
+
+/// PROBE: the middle of the widest gap, round the turn, between the
+/// face's iso lines held on `axis_v`'s channel.
+pub(crate) fn probe_gap_anchor(b: &Boundary, axis_v: bool) -> Option<f64> {
+    let held = if axis_v { Axis::V } else { Axis::U };
+    let mut xs: Vec<f64> = b
+        .edges
+        .iter()
+        .flat_map(|e| e.uses.iter())
+        .filter_map(|u| u.iso)
+        .filter(|iso| iso.held == held && !iso.full && iso.at.is_certified())
+        .map(|iso| geom::mid_param(iso.at.lo(), iso.at.hi()).rem_euclid(TURN))
+        .collect();
+    xs.sort_by(f64::total_cmp);
+    let (&first, &last) = (xs.first()?, xs.last()?);
+    let mut best = (first + TURN - last, (last + first + TURN) / 2.0);
+    for w in xs.windows(2) {
+        if w[1] - w[0] > best.0 {
+            best = (w[1] - w[0], (w[0] + w[1]) / 2.0);
+        }
+    }
+    Some(best.1.rem_euclid(TURN))
+}
+
+/// PROBE_SNAP: a stored iso line held on the split axis within
+/// few_ulps of the bisector, strictly inside the cell.
+pub(crate) fn probe_snap(b: &Boundary, surface: &Surface<Interval>, axis_v: bool, (lo, hi): (f64, f64)) -> Option<f64> {
+    if std::env::var_os("PROBE_SNAP").is_none() {
+        return None;
+    }
+    let held = if axis_v { Axis::V } else { Axis::U };
+    let mid = geom::mid_param(lo, hi);
+    b.edges.iter().flat_map(|e| e.uses.iter()).filter_map(|u| u.iso)
+        .filter(|iso| iso.held == held && iso.at.is_certified())
+        .map(|iso| if periodic(surface, held) { wrap(iso.at, mid) } else { iso.at })
+        .flat_map(|x| [x.lo(), x.hi()])
+        .filter(|&x| (x - mid).abs() <= few_ulps(mid) && lo < x && x < hi)
+        .min_by(|a, c| (a - mid).abs().total_cmp(&(c - mid).abs()))
 }
