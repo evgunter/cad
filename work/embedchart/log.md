@@ -638,3 +638,21 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   missed it.
 - Grid-on-line: K + W built, and the witnesses match the design's
   expected column. It continues.
+
+## 2026-12-05 08:55Z — two PRs in review
+
+- **Endpoint census (PR 8295 @ 4f9aa6e1a, gate ok)**
+  - Census green with no pins. `injective.rs` 284 reads / 91 ask; the
+    other 193 are argued per site in four classes; the two speeds stay
+    on the embed row.
+  - Four refusing-only `is_certified()` asks. Contract change:
+    `ChartCurve::at`/`rate`/`deck` refuse a non-certifying box.
+  - Nothing moved (topo's 7 reds are GREEN's; tour identical).
+  - Single reviewer dispatched.
+- **Torus wedge (PR 8302 @ 7070a6ec2, gate ok)**
+  - The wedge is read as a run over u (`Reading::Wedge`, `curve_onward`
+    widened to two torus wall images).
+  - Fat bar 25 → 185 Embedded (160 moved, 0 Crosses); the
+    torus-wall-corner lens Departure ×10 → Embedded; tour identical.
+  - New P2 row for the vertex-alone two-wall corners (32 asks).
+  - Two reviewers dispatched.

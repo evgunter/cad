@@ -3817,9 +3817,10 @@ impl Parts {
                                 });
                             hi - lo
                         };
-                    let size = extent(|c| c.x)
-                        .hypot(extent(|c| c.y))
-                        .hypot(extent(|c| c.z));
+                    let size = libm::hypot(
+                        libm::hypot(extent(|c| c.x), extent(|c| c.y)),
+                        extent(|c| c.z),
+                    );
                     size <= crate::props::taylor::PIECE_TURN * axis.lo()
                 },
             ),
