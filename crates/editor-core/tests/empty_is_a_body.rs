@@ -452,9 +452,8 @@ fn an_assemble_of_the_empty_value_alone_is_the_empty_value_downstream() {
 }
 
 /// **An assemble of a family every member of which is ∅ is ∅**, read
-/// whole or spliced, and so is one over a family of no members; a union
-/// beside it is the rest. Red if a family that grafts nothing makes a
-/// body of no solids.
+/// whole or spliced, and so is one over a family of no members. Red if
+/// a family that grafts nothing makes a body of no solids.
 #[test]
 fn an_assemble_of_a_family_that_holds_no_body_is_the_empty_value() {
     let (doc, _, cut) = crate::g_family_of_booleans::cut_row(|doc, _, row| {
@@ -471,8 +470,21 @@ fn an_assemble_of_a_family_that_holds_no_body_is_the_empty_value() {
             ))]),
         },
     );
+    // A family of no members: a row over an index of count 0.
+    let (doc, b) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let (doc, _, none) = crate::fixture::row(doc, b, ("j", 0), editor_core::TargetAxis::X, 2.0);
+    let (doc, of_none) = insert(
+        doc,
+        Node::Assemble {
+            members: Bodies::Family(editor_core::BodyRead::plain(Operand::Node(none))),
+        },
+    );
     let ev = run(&doc);
-    for (what, id) in [("whole", assemble), ("spliced", spliced)] {
+    for (what, id) in [
+        ("whole", assemble),
+        ("spliced", spliced),
+        ("empty-domain", of_none),
+    ] {
         assert!(
             is_empty(&ev, id),
             "the {what} assemble is ∅: {:?}",
