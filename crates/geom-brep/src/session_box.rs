@@ -418,7 +418,12 @@ mod tests {
     #[test]
     fn an_arcs_bulge_past_the_box_is_a_point_past_it() {
         let c = Point3::new(500.0, 0.0, 0.0);
-        let arc = Curve3::circle(c, Vec3::unit_z(), geom_core::Size::fixture(600.0), Vec3::unit_x());
+        let arc = Curve3::circle(
+            c,
+            Vec3::unit_z(),
+            geom_core::Size::fixture(600.0),
+            Vec3::unit_x(),
+        );
         let span = (-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2);
         let ends = (arc.eval(span.0), arc.eval(span.1));
         let Err(BoxRefusal::Point { margin }) = edge_in_box(&arc, span, ends, band()) else {
@@ -439,9 +444,27 @@ mod tests {
         let lever = || geom_core::test_support::fixture_lever(1.0);
         let lane = NurbsLane::certified;
         [
-            EdgeCurve::certify(spec.clone(), a, b, |_| Err(crate::SurfaceMiss::Stale), lever(), band(), lane()).map(drop),
-            EdgeCurve::certify_stated(spec.clone(), a, b, |_| Err(crate::SurfaceMiss::Stale), lever(), band(), lane(), None)
-                .map(drop),
+            EdgeCurve::certify(
+                spec.clone(),
+                a,
+                b,
+                |_| Err(crate::SurfaceMiss::Stale),
+                lever(),
+                band(),
+                lane(),
+            )
+            .map(drop),
+            EdgeCurve::certify_stated(
+                spec.clone(),
+                a,
+                b,
+                |_| Err(crate::SurfaceMiss::Stale),
+                lever(),
+                band(),
+                lane(),
+                None,
+            )
+            .map(drop),
             EdgeCurve::certify_carrying(
                 spec.clone(),
                 a,
@@ -454,10 +477,25 @@ mod tests {
                 &[],
             )
             .map(drop),
-            held.recertify(a, b, |_| Err(crate::SurfaceMiss::Stale), lever(), band(), lane())
-                .map(drop),
-            held.recertify_stated(a, b, |_| Err(crate::SurfaceMiss::Stale), lever(), band(), lane(), None)
-                .map(drop),
+            held.recertify(
+                a,
+                b,
+                |_| Err(crate::SurfaceMiss::Stale),
+                lever(),
+                band(),
+                lane(),
+            )
+            .map(drop),
+            held.recertify_stated(
+                a,
+                b,
+                |_| Err(crate::SurfaceMiss::Stale),
+                lever(),
+                band(),
+                lane(),
+                None,
+            )
+            .map(drop),
         ]
     }
 
