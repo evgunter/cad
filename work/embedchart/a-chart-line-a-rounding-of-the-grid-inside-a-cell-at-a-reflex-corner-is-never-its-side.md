@@ -2,10 +2,13 @@
 id: a-chart-line-a-rounding-of-the-grid-inside-a-cell-at-a-reflex-corner-is-never-its-side
 kind: issue
 title: A chart line through a reflex corner that lies a rounding of the window's grid inside the cell is never its side: the cell is cut, its edges stop at the vertex, and it refuses at every depth
-status: open
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: M
+closed: 2026-12-05
+pr: 8309
+branch: embedchart/grid-on-line
 ---
 
 

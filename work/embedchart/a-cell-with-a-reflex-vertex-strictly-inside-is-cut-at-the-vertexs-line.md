@@ -2,11 +2,13 @@
 id: a-cell-with-a-reflex-vertex-strictly-inside-is-cut-at-the-vertexs-line
 kind: issue
 title: A cell with a reflex vertex strictly inside it refuses at every depth: the walk should cut it at the vertex's line, not bisect
-status: dispatched
+status: closed
 opened: 2026-12-04
 priority: P1
 cost: M
 branch: embedchart/grid-on-line
+closed: 2026-12-05
+pr: 8309
 ---
 
 
