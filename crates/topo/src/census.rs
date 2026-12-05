@@ -24397,6 +24397,7 @@ mod parallel_reading_rows {
 /// between them** (`FaceContainment::OnVertex`'s corners, each side
 /// built by [`crate::validate::WedgeSide::of`] at its own vertex).
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod on_vertex_corner_rows {
     use geom_core::{Band, Point3, Vec3};
 
