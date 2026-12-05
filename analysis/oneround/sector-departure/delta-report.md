@@ -129,3 +129,65 @@ Questions exercised: Q1, Q2, Q3, Q4, Q5, Q7. Q6 and Q8 not exercised.
 - Idiom and structure: **3**. `Leaving` is now built in one module and the two corner readings are named as two; three doors and a gap that only one of the census's two cones carries.
 - Test quality: **3**. The lazy cut, the pivot, the placement and the halves are each red on their mutants; the census's gap, which moves a public answer, is pinned by nothing.
 - Doc and comment honesty: **4**. The body says what each finding became, lists its own unpinned sites and now says "no worse than main" only where it holds; the module doc of `star/corner.rs` and "can only be read with its gap" are the two false sentences I found.
+
+## Confirming read of a31780dc0f
+
+Second fix pass (Y1 to Y7), `git diff 200d80338f a31780dc0f`, read on the frozen head `a31780dc0f`, which does not hold its base. "Merged base" is still `5e2916dfda`. `CAD_FUZZ_SEED=20261204` on both sides. I did not read anything of the other reviewer's. Helpers: none.
+
+### Verdict: APPROVE-WITH-FIXES
+
+With E3 ruled the curved-edge row's (Y1), no MAJOR stands. K1 is as the author says: one finding on one suite body became a refusal, and a second pose I built answers alike on head and base. The fixes are C-m1 to C-m3, each small.
+
+### K1. An answer became a refusal on one suite body: confirmed, and no second body found. DEMONSTRATED, sure of the outcomes; likely on which answer is honest.
+
+**The suite body.** `census::tests::a_transverse_declared_pair_holds_no_crossing_its_edges_hug`, `validate_pseudomanifold`'s findings counted by kind, head against merged base: first pose, 12 findings each side, one differs: the base's `UnrecordedContact` (`VertexOnEdge{5v1,13v1}`, margin `5e-10`) is the head's `CensusEscalated(pm_census_overlap_corner_after_leaving)`. Second and third poses: 69 and 69, identical. `SameSideInterference` is back on the head, as the base. That is the author's claim exactly.
+
+**Is the refusal honest, or a true finding lost?** Both, in this sense. The base's finding was true: the vertex stands `0.5ε` off the edge and nothing declared holds it. It rested on a definite side sign the row is built to put at the band's edge (its edges hug at `φ·sin α = ε/2`, `sin φ ≈ K·ε`). The head reads that side at a half's reach widened by the vertex's offset from its foot, and the two bounds straddle. A reading that close to the threshold from a point `0.5ε` off is not decided, so the refusal is honest; what is lost is one true finding on a body that stays refused by eleven others. One thing in the author's sentence is not shown: with the pair's gap dropped altogether (mutant `gap_dropped`) this row stays green, so the refusal there comes from the widened bounds, not from "the halves carry that offset" as a gap.
+
+**Does the body validate clean on the base?** No. The base reports twelve findings on that pose, among them an unrecorded edge crossing, the contradicted declaration and the interference. No body that was valid now escalates there.
+
+**Is it one body?** I built another (`probe_k1_a_vertex_in_band_off_an_edge_of_a_clean_stack`, source `review-r2/confirm/k1.py`): a square block under a diamond block, the diamond's bottom face on the square's top face, each bottom vertex of the diamond on the middle of a side of the square, and one of them moved `g` off its side in the plane, `g/ε` in {0, ±0.3, ±0.6, ±0.9, ±3, 30}, with the face pair declared and undeclared. Head and merged base print the same findings at every one of the twenty readings. Declared, the stack validates **CLEAN on both** at `|g| ≤ 0.6ε` and at `30ε`; at `0.9ε` and `3ε` both report the same undecided findings from other predicates (`bool_contact_vertex`, `pm_census_ee_span`). So a clean body with a vertex in band off an edge whose halves are placed stays clean. I found no second body that moves; I tried this one family.
+
+**The table.** The author's own `probe-delta.md` lists `sector_reflex` Refused → Negative, 2, on the horn row: a definite sign gained on a body, by Y1's ruling. "No definite sign gained or flipped on a body" should say so.
+
+### MINOR
+
+- **C-m1 (K5, Y6). The doctests' error codes are not checked, and one is the wrong code. DEMONSTRATED, sure.** `cargo test -p geom-brep --doc CornerArm`: 4 passed. One of the four is `compile_fail,E0624` on `reach.bounds()` for an `EdgeReach` (`sector_shape.rs:200`), and `EdgeReach` has no `bounds` method on this head (the only `fn bounds` in `extent.rs` is `SideLength`'s, `:1137`): the real error is E0599. It passes because rustdoc checks a `compile_fail` code only on nightly, and the toolchain is stable 1.97. So the three codes pin nothing here, and a doctest that fails for any reason still passes.
+- **C-m2 (K4). A placed side is read as unplaced through a public method. DEMONSTRATED, sure.** `SideLength::unplaced()` (`extent.rs`, "The same length for a ray out of the point it is read at") is `pub`, has no caller (`rg '\.unplaced\(\)'`: none), and keeps a placed reach's widened bounds while dropping where its ray leaves. Probe `review_r2_confirm_probes::probe_a_placed_side_is_read_as_unplaced`: a side placed `5e-9` off, a reading of `1.2e-8`: refused with its origin, **Positive** after `unplaced()`. `PlacedReach` itself gives no bounds out, as claimed, and `outside_the_arm()` has the two readers named, both unplaced. `SideLength::of_bounds` is `pub` over any `LeverBounds` too.
+- **C-m3 (K2, K7). The row and the body say the census's `OnVertex` corners carry no gap; on this head they carry one. BY-INSPECTION, likely.** `WedgeSide::of` (`validate.rs`) builds its side with `leaving.reach().into()`, which is `Origin::At(from)`, and `Origin::gap_to` gives two sides `At(v₁)`, `At(v₂)` the distance `|v₁ − v₂|` whenever the points differ. So two solids' corners at band-coincident vertices are decided with that gap, by value. Part B's new bullet ("with no gap between their rays: the merge base's reading, not moved by part A") and the body's last unpinned line say the opposite. It is the better behaviour; the text is wrong, and no row pins it.
+
+### NOTE
+
+- **K2, is the gap a bound.** For two straight rays, yes in every pair: a point at length `l` on one ray stands off the other's line by `sin·l` plus the part of the origins' separation square to that line, which is at most their distance. Different feet, a placed side beside an unplaced one, and a side stated by length alone (`Origin::Here`, taken to leave the point the pair is read at) all reduce to that. For a curved edge's side it bounds the tangent rays, not the edge (the curved-edge row). Nothing checks that two sides are read at one point: the arm asserts it, the wedge's side does not (probe `probe_two_sides_read_at_two_points_make_a_pair`: two sides of one mint read 1000 apart decide Positive with no gap). Likely.
+- **K3, the panic.** I found no input that reaches `CornerArm::of`'s assert. Its production callers: `star/walk.rs:287`, `sector_face.rs:550`, `reduce.rs:1961` pair two departures of one vertex key; `star/corner.rs:195-197` and `:310` are reached from `fate::places` and `overlap::corners_meet`, both of which place the aim at the corner's point first; `census.rs:2951` is `of_one`. A loop revisiting a vertex, a doubled corner and a zero-length edge each give corners of one key apiece. The one place two KEYS meet in one pair is `fate::places`' walk back past null edges to the corner's other bound (`fate.rs`, "the first edge before `h` that is not null scaffolding"): it is sound if a null edge's two vertices hold one point bit for bit, which the kernel makes and the suites exercise (all green), and which I did not prove. The merged base answered there with no check. Unsure only on that walk.
+- **K5.** The horn row cannot be taken for a contract: its name ends `reads_reflex_which_is_false`, its two messages begin "today:", and it goes red on any correction (a refusal fails its `expect`, a convex reading its count of 4). The middle row is red on both its mutants (below).
+- **K6.** `Shifted` is true of what the variant holds (a reach read for its ray moved to another point). The gate reads the boolean engine's own type names, and `Placed` already names two engine enums (`boolean/reduce.rs:5626`, `boolean/slit.rs:1753`), so it caught a real collision. The cost is three words for one thing: `placed_at`, `PlacedReach`, `Shifted`. Style, unsure that it matters.
+- **K7, the body.** X1's sentence is corrected. Stale: the style list's "the pivot row now asserts `try_of`'s refusal" (`try_of` is gone, the row expects the panic); the unpinned line on `OnVertex` (C-m3).
+
+### Mutants
+
+`topo` + `geom-brep`, `ci` profile, 1e-9, 7,112 tests, against the head's 0 red.
+
+| mutant | red rows |
+|---|---|
+| the old summed rule | 4, **a body**: `a_transverse_declared_pair…`; `a_pair_carries_the_gap_between_its_rays`, `a_placed_side_carries_the_gap…`, `a_straight_corner_beside_an_edge…` |
+| the gap dropped | 4, no body: the two `geom-brep` gap rows, `star::corner::tests::a_placed_direction_is_read_with_its_gap`, `a_placed_side_carries_the_gap…` |
+| the census's halves at the whole edge | 3, **a body**: `a_transverse_declared_pair…`; the two halves rows |
+| a cusp read inside | 2, no body: `a_cusp_holds_no_direction`, `wedge_holds_reads_every_class` |
+| the middle at `chord·a` | 1: `a_corners_middle_is_levered_at_the_harmonic_mean_of_its_reaches` |
+| the middle's lever doubled | 1: the same row |
+| the arm's pivot assert removed (mine) | 1: `sector_shape::tests::an_arm_from_two_points_fails_loud` |
+
+Not re-planted: `no_placed_at` (its body row is `sweep`'s, not run), the greater-instead-of-distance mutant.
+
+### Executed, and only read
+
+**Executed:** `topo` + `geom-brep` `ci` on the head at 1e-9 (7,115 of 7,115, with my three probes) and 1e-12 (one red, `a_true_ruling_keeps_the_closed_form_on_both_nappes`, the base's); against the merged base 7,089 tests exist on both sides and none moves at either ε. The K1 stack probe and the transverse row's findings on head and merged base. Two public-surface probes. `cargo test -p geom-brep --doc CornerArm`. Seven mutants. On a clean worktree at the head: `cargo fmt --all --check` clean, `work.py lint` ok, `GATE_BASE=5e2916dfda scripts/run-gates.sh` exit 0.
+
+**Not run:** clippy, the doc gate, the rosters, `sweep`, `editor-core`, `step-import`, `pncad-py`, ε 1e-6, the author's per-decision probe.
+
+**Only read:** the delta in `extent.rs`, `validate.rs` (the wedge's side and the new rows), `sector_shape.rs`'s `CornerArm::of` and doctests, `star/corner.rs`'s `AimReach`, the two rows' new bullets, the body's Y table and unpinned list, `probe-delta.md`. Not read: the delta in `census.rs` (121 lines), `sector_face.rs`, `reduce.rs`, `parallel_face_rows.rs`.
+
+### Style
+
+Q1, Q2, Q3, Q4 exercised. The structural-fix trap, looked for on each Y: Y3 closed "a placed reach's bounds read without its gap" and minted `unplaced()` beside it (C-m2); Y6 closed "doctests that pass for any error" with codes the toolchain does not read (C-m1); Y2's one rule by value quietly changed the reading the row beside it says did not move (C-m3). Ratings as the unit stands: idiom and structure **4** (one gap rule by value, one arm constructor, no dead typed refusals); test quality **4** (every mutant planted is red, two on a body; the doctests are the exception); doc and comment honesty **4** (the body is corrected where asked; two sentences about `OnVertex` and one about `try_of` are false of the head).
