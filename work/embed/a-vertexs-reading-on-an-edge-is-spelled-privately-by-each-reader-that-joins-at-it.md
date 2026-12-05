@@ -2,10 +2,11 @@
 id: a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it
 kind: issue
 title: Where topology says two stored values are one point, each reader that joins there spells the by-key reading for itself: at least seven sites in injective.rs
-status: open
+status: parked
 opened: 2026-11-22
 priority: P1
 cost: M
+blocked_on: [the-lift-states-one-held-line-breaks-its-runs-and-gives-a-joint-whole]
 ---
 
 

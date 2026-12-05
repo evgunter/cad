@@ -2,10 +2,11 @@
 id: a-retrying-drives-ladder-closes-no-decision-on-main
 kind: issue
 title: main red: the symbolic-scalar key rows' retrying drive closes no decision (retried 0), so both slow rows panic 'the ladder closed a decision'
-status: open
+status: dispatched
 priority: P0
 cost: M
 opened: 2026-11-29
+branch: boxfinish/retry-rows
 ---
 
 
@@ -34,3 +35,9 @@ whose replays run the retry ladder". Its replays now close no decision
 on the ladder, so the rows' premise no longer holds: either the
 fixture stopped reaching a retried decision, or the ladder stopped
 counting it. Recent commits on the file: `15c20abc4`, `cd7c91c10`.
+
+## Dispatched (2026-12-05)
+
+Implementer on Opus 5.5, branch `boxfinish/retry-rows`, brief `probe/briefs/retry-rows.md` on `boxfinish/briefs`. Letter M. It diagnoses first (which merge turned the rows; whether the fixture's decisions now close before the ladder, the count is lost, or the ladder stopped running) and reports before changing anything outside the test file.
+
+**Tier:** orchestrator's read if the repair is a fixture re-cut in the test file alone (the rows' floor moved to a document that still retries); a single FULL review on Fable 5.2 if it reaches `src` (a lost count or a regression in the tier is a correctness change).
