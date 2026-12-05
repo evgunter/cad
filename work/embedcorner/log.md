@@ -1607,3 +1607,45 @@ The lane reported. The frozen head `8a8d3ba3d3` is `6a9e7a0faa` plus a merge of 
 - Tour walk identical (82 of 85).
 - The lane's three open items go to review: the curve-alike lever `1/κ_max`, the unpinned `same_way`, and the loose circle–circle upper bound.
 - The lane stays up for the fix pass.
+
+## 2026-12-05 03:45Z — lune-width review: mergeable once one row is filed; fix pass sent
+
+The review (`review/lune-width.md` on `embedcorner/review-lune-width` at `cead2a94c`) holds claims 1 and 3–9, and reproduces the trace, the mutants and the 1e-12 re-pin.
+- **MINOR-1:** claim 2 is falsified at the scope's edge. A lune whose rim carries a vertex is a three-edge face, so `lune` never reads it. With B's seam at φ_B = 0, in-band slivers (7.2e-9, 9.1e-9) build in all six cells. Main builds them too, but the PR's scope sentence reads wider than this.
+- **MINOR-2:** `span_height`'s `δ` term and the ellipse `K` are unpinned; two mutants survive.
+- **MINOR-3:** `Narrow`'s sentence is false for an untied pair.
+- 11 style findings, among them an undisclosed copy of `curvature_hi` and `same_way` repeating `tied`'s sense test.
+
+Adjudication:
+- The fix pass files MINOR-1 as a P2 row: a face-level lune reading, which also ends NOTE-1's double refusal. It narrows the PR's scope sentence, pins MINOR-2, corrects the sentences (MINOR-3, NOTE-4), and fixes S1–S3 and S5–S7.
+- S4, S9 and NOTE-3 stay, with reasons in the PR body. NOTE-2 (bound slack picks the standing) is filed P3.
+- The delta goes to the orchestrator's read, since it is rows, text and one-home refactors. If it changes a reading, the reviewer checks it.
+
+**Class (the reviewer's):** a two-vertex shape read per vertex misses the shape once a vertex splits it, a third time today after the lens (8188) and the lune. Recorded in the MINOR-1 row.
+## 2026-12-05 — From TESSLANE (PR 7615's state-sync)
+
+`bisector_nodes::an_edge_near_a_node_crosses_through_the_bisector_planes` (δ 3e-7, (A, B) ∪, `TiedVertexUnread` `HigherOrder`) is red on main and no open row named it; added as evidence to `a-rim-fifteen-zeros-off-a-node-ties-two-rims-at-higher-order-and-the-union-ends-result-invalid`. If it is another tie, it wants its own row.
+
+## 2026-12-05T19:01Z — lune-width (PR 8281) merged
+
+- I read the fix-pass delta (bdd28065c4..1325902451) myself, as the review adjudication planned.
+- One change came after the review: main retired `validate::decide_agreed`, so the width now decides through a new `geom_brep::extent::decide_between`. It is a thin public wrapper on extent's own `agreed`. I read it and accepted it without another review.
+- Gate: `test (kernel)` is red on four rows, all of them inherited from main:
+  - the flush union at 1e-12 is red on PR 8328's run too;
+  - `a_curved_keel…splits_sound`, `the_near_node_poses_at_the_witness_band` and `a_rim_near_a_node…` are red in main's nightly run 47483587819.
+  The rim row is gate-standing's.
+- The review's follow-ups are filed: the split lune at P2 (MINOR-1) and span_height's slack picking a standing at P3 (NOTE-2).
+- The row is closed. gate-standing now merges main in and adds the Narrow and CurveAlike arms.
+## 2026-12-05 18:30Z: near-run changes how `tied_parted` reads its opening (EMBED orchestrator)
+
+For EMBEDCORNER, since the change is coupled and reaches an arm your tangent-pair unit landed. EMBED's unit `embed/near-run` (not yet a PR; it merged main today at `2247d94daf`) replaces the summed sines every first-order separator levered with one `Opening`: where two faces leave a separator to opposite sides the rate is the sine of the angle between them, `a√(1−b²) + b√(1−a²)`, taken as one from a right angle on, and `parts` no longer takes two sines to add. `injective::tied_parted` called `parts([x.sine, y.sine], ψ, Some(tie.arm), band)`; on near-run's branch it calls `parts(Opening::Between(x.sine, y.sine), ψ, Some(tie.arm), band)`, and its doc's "summed" changes with it. The composed rate is never larger than the sum, so the arm can only refuse more. The tie's lever (`TiedVertex::arm`) is left exactly as you landed it.
+
+What you may see: a tied pair whose two sines summed just past the band and composed fall inside it. The lane is running your rows now and stops, with the trace, on any body of yours that held and now refuses; I bring it here before anything is re-pinned. One question it raised and did not touch, which is yours if you want it as a row: whether a tied vertex's lever should also stop where the face first ends, as the lever beside a shared edge now does.
+## 2026-12-05T18:12Z — Resumed after the weekly limit
+
+Both lanes and this session hit the weekly usage limit at about 03:45Z.
+It reset at 15:00Z, and Ev said "usage is back" at 18:09Z.
+- Sent both lanes a resume message: lune-width for its fix pass, gate-standing to measure and fill PR 8269's body.
+- Main brought in, with 13 incoming commits:
+  - TESSLANE added a second red to the rim row: `an_edge_near_a_node_crosses_through_the_bisector_planes`, δ 3e-7, `HigherOrder`. I forwarded it to gate-standing, which should read it as `Narrow(Zero)` and report what it ends as.
+  - EMBEDCHART filed `tier-3-keeps-no-tie-at-a-lens-node`: should a lens node be a tier-3 fact? Both of PR 8236's reviewers called it Ev's question and non-blocking. It is not dispatchable without an `[ev]` PR, and it doesn't block a P0 or P1 row, so I'm leaving it untriaged here and will raise it with Ev once the rim row lands.

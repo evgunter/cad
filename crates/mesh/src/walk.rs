@@ -81,10 +81,12 @@
 //!   and back, whose two sides [`wrap_strip`] places a period apart;
 //! - **a meridian that stops short of the pole** — a spur into a face
 //!   whose pole is still interior — is not checked here at all. The
-//!   walk traces the spur as a column, and the face is refused
-//!   downstream by its deviation certificate (`CertificateExceeded`, a
-//!   comparison against δ rather than a statement about the loop) at
-//!   the two δ `mesh/tests/loops_the_meridian_guard_admits.rs` tries.
+//!   walk traces the spur as a column. Such a spur is a scaffolding
+//!   strut: its body fails `topo::validate_closed` and is outside
+//!   `tessellate`'s contract. What the lanes then answer is not a
+//!   guard's: a typed refusal at some δ, the join's census at
+//!   others (`mesh/tests/loops_the_meridian_guard_admits.rs` has the
+//!   counts).
 //!
 //! A pole junction between two meridians emits *two* polygon entries —
 //! one closing the incoming meridian's column, one opening the

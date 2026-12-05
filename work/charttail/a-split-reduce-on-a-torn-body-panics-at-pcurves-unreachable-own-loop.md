@@ -89,3 +89,5 @@ A third, 2026-11-26 (PR 7801 at `d98cd3bf6`): `CAD_FUZZ_SEED=0xc8c4a2645bb07846`
 
 Another seed (EMBEDCHART lane `embedchart/vertex-curves`, PR 8138's `corrupt input (release profile)` gate, 2026-12-04): `CAD_FUZZ_SEED=0x5e36251b87c3804a CAD_FUZZ_EFFORT=1`, `review_d18::torn_bodies_fail_reads_only_on_a_row_four_premise`, `split_reduce` panicking at `pcurves/site.rs:395` "HalfEdgeKey(3v1) is a member of its own loop". That PR touches no `pcurves` or construction code.
 And `CAD_FUZZ_SEED=0xac749c42205debe5` on the next run of that gate: the same panic at `HalfEdgeKey(4v1)`.
+
+Another seed (EMBEDCHART lane `embedchart/clip-end-k`, PR 8328's `corrupt input (release profile)` gate, 2026-12-05): `CAD_FUZZ_SEED=0x9899ad11a27d17a7`, the same panic at `HalfEdgeKey(3v1)` (`crates/topo/src/pcurves/site.rs:407`). Replayed locally with that seed, it fails identically on main `ba98c9e1d` and on the branch.
