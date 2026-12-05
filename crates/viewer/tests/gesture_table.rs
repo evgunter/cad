@@ -443,7 +443,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             a: viewer::session::AssertedSeat::Body(node.into()),
             b: viewer::session::AssertedSeat::Body(node.into()),
             claim: viewer::session::AssertedClaim::Value {
-                measure: pncad::document::MeasureVerb::Gap,
+                measure: pncad::document::PairMeasure::Gap,
                 relation: pncad::document::AssertionRelation::Equal,
                 bound: Formula::zero(Dimension::Length),
             },

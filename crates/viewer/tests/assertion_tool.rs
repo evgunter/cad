@@ -13,7 +13,7 @@
 
 use pncad::document::{
     AssertionRelation, CheckEvidence, CheckId, Claim, ClearanceBounds, Dimension, Doc, Formula,
-    MeasureVerb, Node, Operand, ProfileProgram, RecipeNodeId,
+    Node, Operand, PairMeasure, ProfileProgram, RecipeNodeId,
 };
 use pncad::geom_core::Tol;
 use viewer::session::{AssertedClaim, AssertedSeat, DocSession, FaceSelection, Refusal, SessionOp};
@@ -71,7 +71,7 @@ fn walls(session: &DocSession, copies: [RecipeNodeId; 2]) -> [AssertedSeat; 2] {
 }
 
 /// `value relation 0` over `measure`.
-fn valued(measure: MeasureVerb, relation: AssertionRelation) -> AssertedClaim {
+fn valued(measure: PairMeasure, relation: AssertionRelation) -> AssertedClaim {
     AssertedClaim::Value {
         measure,
         relation,
@@ -231,7 +231,7 @@ fn a_gap_of_zero_between_touching_walls_quiets_their_contact_and_a_clearance_doe
         SessionOp::AddAssertion {
             a: AssertedSeat::Minted(a),
             b: AssertedSeat::Minted(b),
-            claim: valued(MeasureVerb::Gap, AssertionRelation::Equal),
+            claim: valued(PairMeasure::Gap, AssertionRelation::Equal),
         },
     );
     assert_eq!(
@@ -251,7 +251,7 @@ fn minted(session: &DocSession) -> [pncad::document::QuietingRef; 2] {
     else {
         panic!("the walls' contact carries the assertion that quiets it")
     };
-    assert_eq!(quieting.measure(), MeasureVerb::Gap, "a rest is a Gap");
+    assert_eq!(quieting.measure(), PairMeasure::Gap, "a rest is a Gap");
     quieting.references().clone()
 }
 
@@ -271,7 +271,7 @@ fn a_value_claim_is_the_kernels_measure_and_assertion_pair_in_seat_order() {
     let [ra, rb] = minted(&session);
     let doc = session.committed_doc().clone();
     let (a, b) = (ra.operand(&doc), rb.operand(&doc));
-    for measure in [MeasureVerb::Gap, MeasureVerb::Distance] {
+    for measure in [PairMeasure::Gap, PairMeasure::Distance] {
         for relation in [
             AssertionRelation::Equal,
             AssertionRelation::AtLeast,
@@ -292,7 +292,7 @@ fn a_value_claim_is_the_kernels_measure_and_assertion_pair_in_seat_order() {
             let measured = pncad::document::measure(
                 &before,
                 &[match measure {
-                    MeasureVerb::Gap => pncad::document::MeasurePrimitive::Gap {
+                    PairMeasure::Gap => pncad::document::MeasurePrimitive::Gap {
                         outer: a.clone(),
                         inner: b.clone(),
                     },
@@ -329,7 +329,7 @@ fn a_value_claim_is_the_kernels_measure_and_assertion_pair_in_seat_order() {
     let outcome = session.perform(SessionOp::AddAssertion {
         a: first,
         b: second,
-        claim: valued(MeasureVerb::Gap, AssertionRelation::Equal),
+        claim: valued(PairMeasure::Gap, AssertionRelation::Equal),
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     let doc = session.committed_doc();
@@ -371,8 +371,8 @@ fn every_claim_undone_leaves_no_trace() {
             AssertedClaim::Clearance(ClearanceBounds::AtLeast(len(0.0))),
             1,
         ),
-        (valued(MeasureVerb::Gap, AssertionRelation::Equal), 2),
-        (valued(MeasureVerb::Distance, AssertionRelation::AtLeast), 2),
+        (valued(PairMeasure::Gap, AssertionRelation::Equal), 2),
+        (valued(PairMeasure::Distance, AssertionRelation::AtLeast), 2),
     ] {
         let before = session.committed_doc().clone();
         let outcome = session.perform(SessionOp::AddAssertion {
@@ -428,14 +428,14 @@ fn a_seat_the_measure_cannot_read_is_refused_in_the_kernels_words() {
     let picked = Operand::select(face.node, vec![face.name.clone()]);
     for (measure, primitive) in [
         (
-            MeasureVerb::Gap,
+            PairMeasure::Gap,
             M::Gap {
                 outer: body.clone(),
                 inner: picked.clone(),
             },
         ),
         (
-            MeasureVerb::Distance,
+            PairMeasure::Distance,
             M::Distance {
                 a: body.clone(),
                 b: picked.clone(),
@@ -480,15 +480,15 @@ fn a_seat_the_measure_cannot_read_is_refused_in_the_kernels_words() {
 
 /// **Through the tool, `solids(x) ≥ 1` over one picked block is the
 /// kernel's count and the assertion over it, which holds**: the tool
-/// reads the first seat alone, the op is
-/// [`SessionOp::AssertSolids`], and the landed verdict counts the one
-/// block's one solid against the bound 1. The same measure asked of
-/// the two-seat door is refused, naming the verb and the op that
-/// authors it, and writes nothing.
+/// reads the first seat alone, though a second is held, the op is
+/// [`SessionOp::AssertSolids`] over the first, and the landed verdict
+/// counts the one block's one solid against the bound 1. The two-seat
+/// door takes no count at all: its claim names a measure between two
+/// seats (`PairMeasure`), so no refusal of one stands in for the type.
 ///
-/// Red if the tool hands a count to the two-seat door, the count is
-/// authored as anything but `solids` over the seat, or the two-seat
-/// door drops the second seat silently.
+/// Red if the tool hands a count to the two-seat door, reads the second
+/// seat, or the count is authored as anything but `solids` over the
+/// first seat.
 #[test]
 fn solids_over_one_block_asserts_that_it_exists() {
     use viewer::combine::{AssertionMeasure, AssertionTool, BoundChoice};
@@ -499,6 +499,10 @@ fn solids_over_one_block_asserts_that_it_exists() {
         tool.seat_body(session.committed_doc(), copies[0]).is_none(),
         "the block is drawn once"
     );
+    assert!(
+        tool.seat_body(session.committed_doc(), copies[1]).is_none(),
+        "the second seat is held too"
+    );
     let claim = AssertionMeasure::Solids
         .claim(BoundChoice::AtLeast, AssertionMeasure::Solids.at(len(0.0)))
         .expect("solids ≥ 1 is a claim");
@@ -507,11 +511,12 @@ fn solids_over_one_block_asserts_that_it_exists() {
         matches!(
             &op,
             SessionOp::AssertSolids {
+                of: AssertedSeat::Body(Operand::Node(of)),
                 relation: AssertionRelation::AtLeast,
                 ..
-            }
+            } if *of == copies[0]
         ),
-        "the tool authors the one-seat op: {op:?}"
+        "the tool authors the one-seat op over the first seat: {op:?}"
     );
     let made = add(&mut session, op);
     let doc = session.committed_doc();
@@ -539,27 +544,5 @@ fn solids_over_one_block_asserts_that_it_exists() {
         ),
         "one block is one solid, which exists: {:?}",
         eval.result(made)
-    );
-
-    let before = session.committed_doc().clone();
-    let outcome = session.perform(SessionOp::AddAssertion {
-        a: AssertedSeat::Body(copies[0].into()),
-        b: AssertedSeat::Body(copies[1].into()),
-        claim: AssertedClaim::Value {
-            measure: MeasureVerb::Solids,
-            relation: AssertionRelation::AtLeast,
-            bound: Formula::count(1),
-        },
-    });
-    let Some(refused @ Refusal::OneSeatMeasure { .. }) = &outcome.refusal else {
-        panic!("a count of solids reads one seat: {:?}", outcome.refusal);
-    };
-    assert_eq!(
-        refused.to_string(),
-        "solids reads one body, not two seats: assert it over its one seat",
-    );
-    assert!(
-        session.committed_doc().bit_eq(&before),
-        "a refusal writes nothing"
     );
 }

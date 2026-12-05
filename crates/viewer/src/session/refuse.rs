@@ -626,13 +626,6 @@ pub enum Refusal {
         /// The assertion that says it.
         assertion: SpokenNode,
     },
-    /// A two-seat assertion ([`super::SessionOp::AddAssertion`]) asked
-    /// of a measure that reads one seat, a count of solids, which
-    /// [`super::SessionOp::AssertSolids`] authors.
-    OneSeatMeasure {
-        /// The measure asked for.
-        measure: pncad::document::MeasureVerb,
-    },
 }
 
 impl Refusal {
@@ -739,7 +732,6 @@ impl Refusal {
             | Self::Workspace(_)
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
-            | Self::OneSeatMeasure { .. }
             // Spoken off the document the admission read, which is the
             // shown one; a refusal outlives no edit of it.
             | Self::Range(_)) => unspoken,
@@ -792,8 +784,7 @@ impl Refusal {
             | Self::PlacementFails { .. }
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
-            | Self::ClaimHeld { .. }
-            | Self::OneSeatMeasure { .. } => None,
+            | Self::ClaimHeld { .. } => None,
         }
     }
 
@@ -849,7 +840,6 @@ impl Refusal {
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
             | Self::ClaimHeld { .. }
-            | Self::OneSeatMeasure { .. }
             | Self::Io(_) => 1,
             // The ONE arm whose rank is a per-payload decision: the
             // three gesture-order faults rank with their document
@@ -1427,13 +1417,6 @@ impl Refusal {
             Self::ClaimHeld { assertion } => {
                 say!(out, node(assertion), " says this already")
             }
-            Self::OneSeatMeasure { measure } => say!(
-                out,
-                format_args!(
-                    "{} reads one body, not two seats: assert it over its one seat",
-                    measure.verb()
-                )
-            ),
         };
     }
 }

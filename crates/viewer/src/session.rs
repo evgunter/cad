@@ -101,7 +101,7 @@ pub use author::{BooleanSpec, PartSelectSpec, PatternDirection, PatternRuleSpec}
 pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, FreeMoveName, GestureName, OpOutcome,
-    PlaceTarget, PlacementBase, SaveAct, SessionOp, ToolPlane, ValueGestureName, measured,
+    PlaceTarget, PlacementBase, SaveAct, SessionOp, ToolPlane, ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
@@ -4454,11 +4454,7 @@ impl DocSession {
                 measure,
                 relation,
                 bound,
-            } => {
-                let primitive =
-                    measured(measure, a, b).ok_or(Refusal::OneSeatMeasure { measure })?;
-                asserting(primitive, relation, bound)
-            }
+            } => asserting(measure.over(a, b), relation, bound),
         })
     }
 

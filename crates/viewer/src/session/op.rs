@@ -2266,33 +2266,16 @@ pub enum AssertedClaim {
     Clearance(pncad::document::ClearanceBounds<Formula>),
     /// The output of the measure `measure` names, over the two seats in
     /// order (a `Gap`'s outer then inner), related to the bound
-    /// (`pncad::document::Claim::Value`).
+    /// (`pncad::document::Claim::Value`). A count of solids reads one
+    /// seat and is [`SessionOp::AssertSolids`].
     Value {
-        /// The measure.
-        measure: pncad::document::MeasureVerb,
+        /// The measure between the two seats.
+        measure: pncad::document::PairMeasure,
         /// How the output must relate to the bound.
         relation: pncad::document::AssertionRelation,
         /// The bound, in the output's dimension.
         bound: Formula,
     },
-}
-
-/// **The primitive `verb` names over `a` and `b`**, in seat order;
-/// `None` for a measure that reads one seat, a count of solids
-/// ([`SessionOp::AssertSolids`]).
-#[must_use]
-pub fn measured(
-    verb: pncad::document::MeasureVerb,
-    a: Operand,
-    b: Operand,
-) -> Option<pncad::document::MeasurePrimitive<Operand>> {
-    use pncad::document::{MeasurePrimitive as M, MeasureVerb as V};
-    match verb {
-        V::Gap => Some(M::Gap { outer: a, inner: b }),
-        V::Distance => Some(M::Distance { a, b }),
-        V::Angle => Some(M::Angle { a, b }),
-        V::Solids => None,
-    }
 }
 
 /// **An operation that creates a node** — the only operation

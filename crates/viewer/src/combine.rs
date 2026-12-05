@@ -993,15 +993,28 @@ impl AssertionMeasure {
     }
 
     /// **The claim this choice writes**, every bound at `at`: a
-    /// clearance in the shape `bound` chooses, or the measure related
-    /// to `at` as `bound` relates; `None` for a band over a measure's
-    /// value. The insert writes contact (`0`); each bound is then a
-    /// slot row of the assertion.
-    pub fn claim(self, bound: BoundChoice, at: Formula) -> Option<AssertedClaim> {
-        Some(match self.verb() {
-            None => AssertedClaim::Clearance(bound.bounds(at)),
-            Some(measure) => AssertedClaim::Value {
+    /// clearance in the shape `bound` chooses, a measure between the
+    /// two seats related to `at` as `bound` relates, or a count of the
+    /// first seat's solids so related; `None` for a band over a
+    /// measure's value. The insert writes contact (`0`), or existence
+    /// for a count ([`Self::at`]); each bound is then a slot row of the
+    /// assertion.
+    pub fn claim(self, bound: BoundChoice, at: Formula) -> Option<Asserting> {
+        use pncad::document::PairMeasure as P;
+        let between = |measure| {
+            Some(AssertedClaim::Value {
                 measure,
+                relation: bound.relation()?,
+                bound: at.clone(),
+            })
+        };
+        Some(match self {
+            Self::Clearance => {
+                Asserting::Between(AssertedClaim::Clearance(bound.bounds(at.clone())))
+            }
+            Self::Gap => Asserting::Between(between(P::Gap)?),
+            Self::Distance => Asserting::Between(between(P::Distance)?),
+            Self::Solids => Asserting::Solids {
                 relation: bound.relation()?,
                 bound: at,
             },
@@ -1233,12 +1246,15 @@ impl AssertionTool {
 
     /// **The one committed edit**: `claim` between the two seats, or a
     /// count of solids over the first ([`SessionOp::AssertSolids`]).
+    /// A count reads the first seat alone: a second seat still held,
+    /// picked before the form chose a count, is not read, and stays
+    /// held for a measure between two seats chosen again.
     ///
     /// # Errors
     ///
     /// [`SeatError::Empty`] naming the first seat still open that the
     /// claim reads.
-    pub fn op(&self, claim: AssertedClaim) -> Result<SessionOp, SeatError> {
+    pub fn op(&self, claim: impl Into<Asserting>) -> Result<SessionOp, SeatError> {
         let seat = |i: usize| match &self.picks[i] {
             Some(AssertedPick::Body(node)) => Ok(AssertedSeat::Body(Operand::Node(node.id()))),
             Some(AssertedPick::Face(held)) => Ok(AssertedSeat::Face(held.face().clone())),
@@ -1247,23 +1263,42 @@ impl AssertionTool {
                 seat: asserted(i).0,
             }),
         };
-        if let AssertedClaim::Value {
-            measure: pncad::document::MeasureVerb::Solids,
-            relation,
-            bound,
-        } = claim
-        {
-            return Ok(SessionOp::AssertSolids {
+        Ok(match claim.into() {
+            Asserting::Solids { relation, bound } => SessionOp::AssertSolids {
                 of: seat(0)?,
                 relation,
                 bound,
-            });
-        }
-        Ok(SessionOp::AddAssertion {
-            a: seat(0)?,
-            b: seat(1)?,
-            claim,
+            },
+            Asserting::Between(claim) => SessionOp::AddAssertion {
+                a: seat(0)?,
+                b: seat(1)?,
+                claim,
+            },
         })
+    }
+}
+
+/// **What the assertion form commits** ([`AssertionMeasure::claim`]):
+/// a claim between its two seats, or a count of its first seat's
+/// solids, each the session op that reads that many seats.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Asserting {
+    /// A clearance or a measure between the two seats
+    /// ([`SessionOp::AddAssertion`]).
+    Between(AssertedClaim),
+    /// `solids(first seat)` related to the bound
+    /// ([`SessionOp::AssertSolids`]).
+    Solids {
+        /// How the count must relate to the bound.
+        relation: pncad::document::AssertionRelation,
+        /// The bound, a count.
+        bound: Formula,
+    },
+}
+
+impl From<AssertedClaim> for Asserting {
+    fn from(claim: AssertedClaim) -> Self {
+        Self::Between(claim)
     }
 }
 
@@ -2021,6 +2056,9 @@ impl StepClearFault {
                 held: held.respoken(doc),
             },
             Self::NotOneBody { input } => Self::NotOneBody {
+                input: again(input),
+            },
+            Self::Empty { input } => Self::Empty {
                 input: again(input),
             },
             Self::EmptyHalf { input, half } => Self::EmptyHalf {

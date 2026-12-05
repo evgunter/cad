@@ -595,7 +595,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
             a: viewer::session::AssertedSeat::Face(cap(pncad::prelude::CapEnd::Start)),
             b: viewer::session::AssertedSeat::Face(cap(pncad::prelude::CapEnd::End)),
             claim: viewer::session::AssertedClaim::Value {
-                measure: pncad::document::MeasureVerb::Gap,
+                measure: pncad::document::PairMeasure::Gap,
                 relation: pncad::document::AssertionRelation::AtLeast,
                 bound: len(0.001),
             },

@@ -772,7 +772,6 @@ test_utils::f6_variants! {
         StrandedPick,
         InTheProduct,
         ClaimHeld,
-        OneSeatMeasure,
     ];
 }
 

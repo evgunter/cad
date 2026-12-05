@@ -632,8 +632,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::PlacementFails { .. }
         | Refusal::StrandedPick { .. }
         | Refusal::InTheProduct { .. }
-        | Refusal::ClaimHeld { .. }
-        | Refusal::OneSeatMeasure { .. } => Offers::default(),
+        | Refusal::ClaimHeld { .. } => Offers::default(),
     }
 }
 
