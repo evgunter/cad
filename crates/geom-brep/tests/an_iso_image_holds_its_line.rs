@@ -453,3 +453,93 @@ fn a_period_moved_seam_column_is_its_other_end() {
         );
     }
 }
+
+/// **A harmonic image with a constant channel holds a line, and states a
+/// rate only where its moving channel has one** ([`Pcurve::held_line`]):
+/// an angle of no windings beside a sliding channel is a column, a
+/// constant free channel beside a turning angle is a row, and a constant
+/// channel beside a channel with a `cos t` term is a line with no rate.
+/// A free channel whose coefficients are a rounding off zero holds no
+/// line, and neither does one whose zero is an `Interval` `[0, 0]` that
+/// is not certified: that is the enclosure of another expression.
+///
+/// Red under a `held_line` that reads iso images alone ("a ruling"),
+/// under one that folds the rate into the line ("a line with no rate"),
+/// and under a zero that reads past the decoration ("not certified").
+#[test]
+fn a_harmonic_image_with_a_constant_channel_holds_its_line() {
+    use geom_brep::Channel;
+    fn at<T: Real + Bounds>(scalar: &str) {
+        let f = T::from_f64;
+        let slide = |c: f64, a: f64, l: f64| Channel::Free {
+            c: f(c),
+            a: f(a),
+            b: T::zero(),
+            l: f(l),
+        };
+        let read = |u, v| {
+            Pcurve::Harmonic { u, v }.held_line().map(|h| {
+                (
+                    h.line.axis,
+                    [h.line.value.lo(), h.line.value.hi()],
+                    h.rate.map(|r| r.lo()),
+                )
+            })
+        };
+        assert_eq!(
+            read(Channel::fixed_angle(f(0.5)), slide(0.25, 0.0, 2.0)),
+            Some((ChartAxis::U, [0.5, 0.5], Some(2.0))),
+            "{scalar}: a ruling is the column it holds, sliding"
+        );
+        assert_eq!(
+            read(
+                Channel::Angle {
+                    phase: f(0.5),
+                    winding: -1
+                },
+                Channel::constant(f(0.75))
+            ),
+            Some((ChartAxis::V, [0.75, 0.75], Some(-1.0))),
+            "{scalar}: a rim is the row it holds, turning"
+        );
+        assert_eq!(
+            read(Channel::fixed_angle(f(0.5)), slide(0.25, 0.125, 0.0)),
+            Some((ChartAxis::U, [0.5, 0.5], None)),
+            "{scalar}: a line with no rate where the moving channel has a cosine"
+        );
+        assert_eq!(
+            read(
+                Channel::Angle {
+                    phase: f(0.5),
+                    winding: 1
+                },
+                slide(0.25, 1e-18, 0.0)
+            ),
+            None,
+            "{scalar}: a cosine a rounding off zero beside a moving angle holds no line"
+        );
+    }
+    at::<f64>("f64");
+    at::<Interval>("Interval");
+    let uncertified = Interval::from_bounds(-1.0, 0.0).sqrt();
+    assert!(
+        uncertified.lo() == 0.0 && uncertified.hi() == 0.0 && !uncertified.is_certified(),
+        "the witness is [0, 0] not certified"
+    );
+    let image = Pcurve::Harmonic {
+        u: Channel::Angle {
+            phase: Interval::from_f64(0.5),
+            winding: 1,
+        },
+        v: Channel::Free {
+            c: Interval::from_f64(0.75),
+            a: uncertified,
+            b: Interval::zero(),
+            l: Interval::zero(),
+        },
+    };
+    assert!(
+        image.held_line().is_none(),
+        "a zero that is not certified holds no line"
+    );
+}

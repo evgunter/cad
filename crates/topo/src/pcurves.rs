@@ -428,6 +428,8 @@ mod kept_joint_tests;
 mod lift_rows;
 
 #[cfg(test)]
+mod joint_kind_rows;
+#[cfg(test)]
 mod joint_point_rows;
 
 #[cfg(test)]
