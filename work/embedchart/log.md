@@ -702,3 +702,15 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   - The gate's only red is GREEN's filed main-red `a_flush_union_at_the_session_boxs_wall_holds` at 1e-12 (the boolean build's `carrier_endpoint_end`), selected because the fix pass edits that test file.
   - PR 8309 merged at `2fa6bcd4e`; the PR closed the unit row and the grid-rounding row.
 - 2026-12-05 15:24Z — opposite-quadrant row (P1) dispatched: implementer on `embedchart/opposite-quadrant`, dual review, `briefs/fix-opposite-quadrant.md`. It stops at a design fork. Clip-end-k told to merge main (8309).
+
+- 2026-12-05 17:16Z — square-run design.
+  - Both designers find the same independent blocker U: a curve zero on the shared edge ends an ulp past V (`Params::nearest` widens by a turn; `Along::ending` clips only at `stops`). Filed `a-curve-zero-on-its-own-edge-runs-an-ulp-past-the-vertex-so-the-graph-refuses-it` (P1) and dispatched it on `embedchart/curve-ulp-past-v` (single review).
+  - After U they differ:
+    - A: a candidate list of the graph's direction `t`; measured bar 185 → 191 with U.
+    - B: G1/G2/G3 move none of the 24 even with U. B wants the slope read by abscissa first (tie bar 1/3), and leans toward presenting the sharp notch as two convex pieces (unprobed).
+  - A second reconciliation round is sent. Both agree a frame choice is not a soundness question.
+- 2026-12-05 square-run design converged (A and B, Opus):
+  - A's 191 is real under the sound U rule: a `past.is_none()` zero is read within its edge span at any width. A's earlier broad trim was unsound only for `past`-read zeros. B's 8-ulp clamp is too narrow: the overrun is 30–100 ulps. This was relayed to the U implementer.
+  - With `t` square to both faces' leaving directions, the fat bar goes 185 → 191 and the tie bar goes 7/3 → 10/0. The candidate list adds no ask, and slope by abscissa is dropped.
+  - The square-run row carries the fix (square-to-both `t` in `graph_of` plus a doc correction), to be dispatched after U merges.
+  - Filed `a-sharp-notch-at-a-runs-vertex-needs-a-two-piece-presentation` (P2, M) for the 12 left at `graph_run`. Designers archived.

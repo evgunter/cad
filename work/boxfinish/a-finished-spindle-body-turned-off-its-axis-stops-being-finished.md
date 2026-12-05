@@ -2,10 +2,11 @@
 id: a-finished-spindle-body-turned-off-its-axis-stops-being-finished
 kind: issue
 title: A finished spindle body turned rigidly stops being finished: tier 3 refuses the image with VolumeUncomputable or SheetApexReached
-status: open
+status: dispatched
 opened: 2026-11-21
 priority: P1
 cost: M
+branch: boxfinish/spindle-turn
 ---
 
 Found by the r2 review of PR 7225 (`oneround/box-region`, NOTE 11) and reproduced by that PR's lane at its merge base and its head. Not that PR's: no session-box verdict is involved.
@@ -19,3 +20,9 @@ Found by the r2 review of PR 7225 (`oneround/box-region`, NOTE 11) and reproduce
 The volume enclosure is symmetric about zero and as wide as the face's whole volume term, so the spindle face's quadrature is not reading the turned frame. The sheet-apex check reads the apex reached where the unturned body's check does not.
 
 r2's differential (756 placements of 14 revolved profiles under random turns): 32 such refusals at PR 7225's merge base, 17 at its head (where the box's refusal now comes first on the rest).
+
+## Dispatched (2026-12-05)
+
+Implementer on Opus 5.5, branch `boxfinish/spindle-turn`, brief `probe/briefs/spindle-turn.md` on `boxfinish/briefs`. Letter M. It re-takes the reproduction on today's main first (every arc's radius is stored signed since PR 7686), traces each refusal to the first reading that differs between the body at home and turned, and counts the class over random turns before building.
+
+**Tier:** single FULL review on Fable 5.2: a certified reading's repair, where believing it takes more than reading it.
