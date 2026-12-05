@@ -1058,7 +1058,10 @@ fn rod_at(z0: f64, z1: f64, phi: f64) -> Body<f64> {
 ///   pierce reads the partner wall through the plane the sweep found it
 ///   on. A cap builds at its closed form (at ε 1e-12 its short ruling
 ///   refuses at its pcurve,
-///   `work/pcert/a-short-ruling-on-a-cylinder-chart-mints-its-pcurve-at-the-seams-u.md`).
+///   `work/pcert/a-short-ruling-on-a-cylinder-chart-mints-its-pcurve-at-the-seams-u.md`),
+///   but in a cell that keeps the lune between its rim and the partner
+///   wall, `δ²/2` wide, which tier 3 refuses as narrower than the zero
+///   ([`keeps_the_lune`]).
 ///   A seam's arcs from each pierce to the node, `2δ` long at a dihedral
 ///   of `δ`, are described by the two walls, whose crossing angle there
 ///   reads `Zero` (margin `2.5e-14` for A's seam, `1.8e-13` for B's, at
@@ -1148,6 +1151,14 @@ fn an_edge_near_a_node_crosses_through_the_bisector_planes() {
                                 ),
                                 "{cut}: the crossings' distance in band, got {r:?}"
                             ),
+                            // A cell that keeps the cap's lune, `δ²/2` wide,
+                            // refuses it at tier 3, its width in the zero.
+                            Want::PastThePierce if capped && keeps_the_lune(what, order, op) => {
+                                assert!(
+                                    narrow(&r, true),
+                                    "{cut}: the cap's lune, narrower than the zero, got {r:?}"
+                                );
+                            }
                             // At ε 1e-12 the ruling where the cap meets the
                             // partner wall between the two pierces mints its
                             // pcurve at the wall's seam
@@ -1220,6 +1231,34 @@ fn an_edge_near_a_node_crosses_through_the_bisector_planes() {
             }
         }
     }
+}
+
+/// Whether a cell keeps a single cap's lune, the piece of the cap
+/// between its rim and the partner wall: `∪` in either order, and the
+/// capped rod less the other (`what` "A's cap" or "B's cap", `order`
+/// "A, B" or "B, A").
+fn keeps_the_lune(what: &str, order: &str, op: &str) -> bool {
+    op == "∪" || (op == "∖" && (what == "A's cap") == (order == "A, B"))
+}
+
+/// Whether `r` refuses at the result's gate with every finding a tie
+/// read narrow (`TieRefused::Narrow`), in the zero where `zero`, else
+/// in band.
+fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, zero: bool) -> bool {
+    let Err(topo::BooleanError::ResultInvalid { findings }) = r else {
+        return false;
+    };
+    !findings.as_slice().is_empty()
+        && findings.as_slice().iter().all(|f| match f {
+            topo::ValidationError::TiedVertexUnread { cause, .. } => {
+                if zero {
+                    *cause == topo::TieRefused::Narrow(topo::TieGap::Zero)
+                } else {
+                    matches!(cause, topo::TieRefused::Narrow(topo::TieGap::InBand(_)))
+                }
+            }
+            _ => false,
+        })
 }
 
 /// Whether `r` is the join's refusal, at its mint, of a piece of the
@@ -1474,7 +1513,7 @@ fn the_near_node_poses_at_the_witness_band_row() {
 
 /// **A single cap just past the band builds as the parting leaves it**:
 /// A's or B's cap `δ = √(2·c·K·ε)` off the other rod's axis, `c` 1.1,
-/// 1.2 and 1.3, and `δ = 1e-4`. The cap's rim arcs from each pierce to
+/// 1.2 and 1.3. The cap's rim arcs from each pierce to
 /// the node lie within about `δ²/2 = c·K·ε` of the other rod's wall,
 /// in band of it, and the arc's two faces leave it on opposite sides of
 /// the wall: the parting's gate reads that as the arc not lying in the
@@ -1483,7 +1522,9 @@ fn the_near_node_poses_at_the_witness_band_row() {
 /// every ε: no cell refuses at the parting (`EdgeInFace`), and each
 /// that builds is at its closed form. At ε 1e-9 and 1e-6 every cell
 /// builds; at 1e-12 the merge refuses some, as it does without the
-/// parting.
+/// parting. At `δ = 1e-4`, short of `√(2·K·ε)`, a cell that keeps the
+/// lune between the rim and the wall ([`keeps_the_lune`]) refuses it at
+/// tier 3, `5e-9` wide: in band at the witness ε, in the zero at 1e-6.
 #[test]
 fn a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it() {
     let tol = Tol::witness();
@@ -1531,6 +1572,11 @@ fn a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it() {
                         ("∖", topo::subtract(x, y, tol), vx - cap),
                     ] {
                         let cut = format!("{what} δ = {d:e}, {pose} ({order}), {op}");
+                        if d == 1e-4 && at_witness && keeps_the_lune(what, order, op) {
+                            let zero = d * d / 2.0 <= band.zero();
+                            assert!(narrow(&r, zero), "{cut}: the cap's lune, got {r:?}");
+                            continue;
+                        }
                         let out = match r {
                             Ok(BooleanResult::Body(out)) => out,
                             Err(e) if !at_witness => {

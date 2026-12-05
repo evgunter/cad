@@ -3160,19 +3160,52 @@ const SEPARATION: SizedDecision = SizedDecision {
     no_size: None,
 };
 
+/// The move a tie's refusal names: [`TIE`]'s lever and
+/// [`crate::TieRefused::CurveAlike`]'s recourse.
+macro_rules! tie_move {
+    () => {
+        "so the two edges either clearly leave the vertex in different directions or \
+         clearly curve apart along the one they share"
+    };
+}
+
+/// The move a narrow pair's refusal names: [`NARROW`]'s lever and
+/// [`crate::TieGap::Zero`]'s recourse.
+macro_rules! narrow_move {
+    () => {
+        "so the two edges stand clearly apart along the shorter of them, or clearly leave \
+         the vertex in different directions"
+    };
+}
+
 /// At a tied vertex, the two sides' second-order parting: passes where
 /// they curve apart, refuses in band; its lever is the relative
 /// curvature's reciprocal ([tolerance.epsilon]).
 const TIE: SizedDecision = SizedDecision {
-    lever: geom_core::move_lever!(
-        "so the two edges either clearly leave the vertex in different directions or \
-            clearly curve apart along the one they share"
-    ),
+    lever: geom_core::move_lever!(tie_move!()),
     size: "curvature difference",
     passes: SizedPass::NonZero,
     side: RefusedSide::Lever,
     no_size: None,
 };
+
+/// At a vertex two edges meet at, how far apart they stand along the
+/// shorter, a lune's width where the two meet again: passes where clearly
+/// apart, refuses in band; its lever is the pose.
+const NARROW: SizedDecision = SizedDecision {
+    lever: geom_core::move_lever!(narrow_move!()),
+    size: "width",
+    passes: SizedPass::Positive,
+    side: RefusedSide::Lever,
+    no_size: None,
+};
+
+/// The ending of a tie's width [`NARROW`] left in band, read at rest.
+fn narrow_ending(source: &Indeterminate) -> Cow<'static, str> {
+    NARROW
+        .recourse(RefusedArm::Undecided(source), Reading::AtRest)
+        .into()
+}
 
 /// The ending of a tie [`TIE`] left in band, read at rest.
 fn tie_ending(source: &Indeterminate) -> Cow<'static, str> {
@@ -5156,14 +5189,29 @@ impl ValidationError {
                     "two edges leave a vertex along one direction, and how they curve apart \
                      there could not be read. {DEFECT}"
                 ),
-                crate::TieRefused::HigherOrder => write!(
+                crate::TieRefused::CurveAlike => write!(
                     f,
                     "two edges leave a vertex along one direction and curve alike there, so \
                      whether they part is not decided by their curvature. {}",
-                    geom_core::move_recourse!(
-                        "so the two edges either leave the vertex in different directions or \
-                         curve apart along the one they share"
-                    )
+                    geom_core::move_recourse!(tie_move!())
+                ),
+                crate::TieRefused::Narrow(crate::TieGap::Zero) => write!(
+                    f,
+                    "two edges that meet at a vertex stay within the tolerance of each other \
+                     along the shorter of them, and are not read as one curve there, so what \
+                     lies between them is too thin to build. {}",
+                    geom_core::move_recourse!(narrow_move!())
+                ),
+                crate::TieRefused::Narrow(crate::TieGap::InBand(source)) => write!(
+                    f,
+                    concat!(
+                        geom_core::undecided!(
+                            "whether two edges that meet at a vertex stand apart along the \
+                             shorter of them"
+                        ),
+                        ". {}"
+                    ),
+                    narrow_ending(source)
                 ),
             },
             Self::RingNestingUndecided { source, .. } => {
@@ -9398,8 +9446,8 @@ impl<T: Decide> TieReads<'_, T> {
         };
         match crate::tied_vertex::turn_of(tie, nrm, band) {
             Ok(sign) => Ok(RayPair::Ordered(if flip { sign.flip() } else { sign })),
-            Err(crate::TieRefused::InBand(diag)) => Err(diag),
-            Err(crate::TieRefused::Unread | crate::TieRefused::HigherOrder) => Ok(RayPair::Unread),
+            Err(Some(diag)) => Err(diag),
+            Err(None) => Ok(RayPair::Unread),
         }
     }
 }
