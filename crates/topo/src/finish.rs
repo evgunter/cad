@@ -829,15 +829,25 @@ pub(crate) fn fed<T: AtRestPolicy, E>(
 /// finished body accepts it, and the consumer that needs one finishes
 /// it ([`take`]).
 #[derive(Clone)]
-pub struct Replay<T: Real> {
+pub struct Replay<T: AtRestPolicy> {
     body: Body<T>,
     records: ContactRecords,
     /// A `⊔`'s leaf at a box scalar: the arrivals its taker's census
-    /// decides between ([`AtRestPolicy::take`]).
-    assembled: Option<(Arc<std::collections::BTreeMap<crate::SolidKey, u32>>, u32)>,
+    /// decides between ([`AtRestPolicy::take`]), and the verdicts its
+    /// arrivals brought for its taker's gate to carry
+    /// ([`Assembled::carries_its_arrivals`]). A replay reads none of them.
+    assembled: Option<ReplayedAssembly<T>>,
 }
 
-impl<T: Real> fmt::Debug for Replay<T> {
+/// What a `⊔`'s replay holds for its taker's gate ([`Replay::assembled`]).
+#[derive(Clone)]
+struct ReplayedAssembly<T: AtRestPolicy> {
+    arrivals: Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
+    first_row: u32,
+    kept: Option<Vec<KeptArrival<T>>>,
+}
+
+impl<T: AtRestPolicy> fmt::Debug for Replay<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self {
             body,
@@ -852,7 +862,7 @@ impl<T: Real> fmt::Debug for Replay<T> {
     }
 }
 
-impl<T: Real> Replay<T> {
+impl<T: AtRestPolicy> Replay<T> {
     /// Tier 2 over `built`'s body, the replay kept where it passes,
     /// holding the records it was handed, unread: a replay carries no
     /// verdict, on its records as on its body.
@@ -907,33 +917,42 @@ impl<T: AtRestPolicy> Replay<T> {
             carried,
             arrivals,
             first_row,
-            kept: _,
+            kept,
         } = assembled;
         geom_core::k_stats::checking(|| crate::validate::validate_closed(&body))
             .map_err(NotFinished::new)?;
         Ok(Self {
             body,
             records: carried,
-            assembled: Some((arrivals, first_row)),
+            assembled: Some(ReplayedAssembly {
+                arrivals,
+                first_row,
+                kept,
+            }),
         })
     }
 
     /// A `⊔`'s leaf as its door hands it to a gate; `None` for any
     /// other leaf.
     pub(crate) fn assembled(&self) -> Option<Assembled<T>> {
-        let (arrivals, first_row) = self.assembled.as_ref()?;
+        let ReplayedAssembly {
+            arrivals,
+            first_row,
+            kept,
+        } = self.assembled.as_ref()?;
         Some(Assembled {
             body: self.body.clone(),
             carried: self.records.clone(),
             arrivals: Arc::clone(arrivals),
             first_row: *first_row,
-            // A replay carries no verdict: its taker's gate derives.
-            kept: None,
+            // The replay read none of its arrivals' verdicts; its
+            // taker's gate carries them, as a finish of the graft would.
+            kept: kept.clone(),
         })
     }
 }
 
-impl<T: Real> Deref for Replay<T> {
+impl<T: AtRestPolicy> Deref for Replay<T> {
     type Target = Body<T>;
 
     fn deref(&self) -> &Body<T> {

@@ -11085,8 +11085,7 @@ impl Bar {
 ///
 /// **A sweep leaf's finish record** (`AtRestPolicy::leaf`, the box
 /// scalars' switch): at `f64` and `Probe` a door behind the switch (the
-/// sweep doors, the twist, the mirror, the `⊔` graft where a member is a
-/// leaf) finishes its leaf
+/// sweep doors, the twist, the mirror, the `⊔` graft) finishes its leaf
 /// where it builds it, with the finish's decisions held off that node's
 /// verdict log and kept here, and the one taker door ([`crate::take`])
 /// relogs them where it takes the body. The box scalars' leaf is tier 2

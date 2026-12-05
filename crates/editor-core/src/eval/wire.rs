@@ -5805,32 +5805,20 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         named.push((read, table, bridges));
     }
     let table = names::name_assemble(id, &named, fused.body()).map_err(NodeErrorKind::Naming)?;
-    // Where every member came finished, the graft carries their
-    // verdicts and is finished at every lane
-    // (`topo::Assembled::carries_its_arrivals`), its census recording
-    // each touch between two members. Otherwise it is its scalar's leaf
-    // (`topo::AtRestPolicy::leaf_assembled`): finished at `f64`; tier 2
-    // at the box scalars, where a taker finishes it.
-    let (fused, rows, findings) = if fused.carries_its_arrivals() {
-        let topo::Censused {
-            body,
-            rows,
-            findings,
-        } = T::finish_assembled(fused, tol)
-            .map_err(|findings| NodeErrorKind::NotFinished { findings })?;
-        (super::Held::Finished(Arc::new(body)), rows, findings)
-    } else {
-        let topo::CensusedLeaf {
-            leaf,
-            rows,
-            findings,
-        } = T::leaf_assembled(fused, tol)
-            .map_err(|findings| NodeErrorKind::NotFinished { findings })?;
-        (super::Held::Leaf(Arc::new(leaf)), rows, findings)
-    };
+    // The graft of its members is its scalar's leaf
+    // (`topo::AtRestPolicy::leaf_assembled`), as they are: finished at
+    // `f64`, its census recording each touch between two members; tier
+    // 2 at the box scalars, where a taker finishes it.
+    let topo::CensusedLeaf {
+        leaf: fused,
+        rows,
+        findings,
+    } = T::leaf_assembled(fused, tol)
+        .map_err(|findings| NodeErrorKind::NotFinished { findings })?;
+    let fused = Arc::new(fused);
     let pieces = Arc::new(super::Pieces { by: id, pieces });
     Ok(OpOut::plain(
-        ValuePayload::Body(super::Framed::held(fused.clone(), frame)),
+        ValuePayload::Body(super::Framed::in_frame_leaf(Arc::clone(&fused), frame)),
         table,
     )
     .carrying(super::Carry {
@@ -5844,7 +5832,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
             id,
             Arc::clone(&pieces),
             Some(crate::product::Decided {
-                body: fused,
+                body: super::Held::Leaf(fused),
                 rows,
                 findings,
             }),

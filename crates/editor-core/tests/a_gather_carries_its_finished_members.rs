@@ -160,24 +160,21 @@ fn held<T: topo::AtRestPolicy + geom_core::Decide>(
         .clone()
 }
 
-/// **A product of finished members under a boxed joint is a finished
-/// body at both box scalars**, and the product's census gathers it too.
-/// Before the gather carried, its graft was a leaf there and its taker
-/// finished it from values, refusing on the turned endpoints at plain
-/// `Interval`.
+/// **A product of finished members under a boxed joint is taken
+/// finished at both box scalars**, and the product's census gathers it
+/// too. The `⊔` is its scalar's leaf (the switch), and its taker's gate
+/// carries the copies' tier 3 (`topo::Assembled::carries_its_arrivals`);
+/// before it carried, that gate derived the graft's tier 3 from values,
+/// refusing on the turned endpoints at plain `Interval`.
 #[test]
 fn a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_box_scalars() {
     let tol = Tol::witness();
     let (doc, gather) = product(true, -0.03);
     let opts = over_the_box(&doc);
     let ev: Evaluation<Interval> = evaluate(&doc, None, &CancelToken::new(), &opts, tol);
-    let body = held(&ev, gather);
-    assert!(
-        matches!(body, Held::Finished(_)),
-        "Interval: the gather holds a finished body"
-    );
-    body.finished(tol)
-        .expect("Interval: the taker takes it as it is");
+    held(&ev, gather)
+        .finished(tol)
+        .expect("Interval: the taker finishes the `⊔` by carrying");
     // The census's own questions between the copies are its own, read
     // over the box; what is pinned is that its gather finishes.
     editor_core::product_recorded(&doc, &ev, tol)
@@ -188,10 +185,12 @@ fn a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_box_scalars
     };
     let (finished, _) = geom_core::sym::with_session(budget, || {
         let ev: Evaluation<Sym<Interval>> = evaluate(&doc, None, &CancelToken::new(), &opts, tol);
-        let body = held(&ev, gather);
-        matches!(body, Held::Finished(_)) && body.finished(tol).is_ok()
+        held(&ev, gather).finished(tol).is_ok()
     });
-    assert!(finished, "Sym<Interval>: the gather holds a finished body");
+    assert!(
+        finished,
+        "Sym<Interval>: the taker finishes the `⊔` by carrying"
+    );
 }
 
 /// **A product of sweeps is gathered as data while the switch lives**:
@@ -314,9 +313,9 @@ fn a_products_body_measures_through_its_members_kept_certificates() {
         &EvalOptions::default(),
         tol,
     );
-    let Held::Finished(body) = held(&ev, gather) else {
-        panic!("f64: the gather of finished members holds a finished body")
-    };
+    let body = held(&ev, gather)
+        .finished(tol)
+        .expect("f64: the `⊔` of finished members is taken finished");
     let settle = || topo::test_support::resolution::<f64>(tol.get().eps);
     let carried = body
         .measure(settle())
