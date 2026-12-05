@@ -50,6 +50,8 @@ probe = [
 budget = []
 
 [dependencies]
+# D9: the kernel's transcendentals are the pure-Rust libm (clippy.toml's system-libm entries).
+libm = { workspace = true }
 geom-brep = { path = "../geom-brep" }
 geom-core = { path = "../geom-core" }
 geom = { path = "../geom" }

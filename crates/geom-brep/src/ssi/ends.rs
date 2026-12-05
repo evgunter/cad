@@ -618,7 +618,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         let mut centre = last;
         centre[i] = nu;
         centre[j] = nv;
-        let chart = |x: &[f64; N]| (x[i] - nu).hypot(x[j] - nv);
+        let chart = |x: &[f64; N]| libm::hypot(x[i] - nu, x[j] - nv);
         let mut prev = last;
         for _ in 0..NODE_SETTLES {
             let d = chart(&prev);
@@ -800,7 +800,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         };
         let (carrier, pa, pb) = triple;
         let (t0, t1) = carrier.domain();
-        let chord = |a: &[f64; N], b: &[f64; N]| (b[0] - a[0]).hypot(b[1] - a[1]);
+        let chord = |a: &[f64; N], b: &[f64; N]| libm::hypot(b[0] - a[0], b[1] - a[1]);
         let length: f64 = states.windows(2).map(|w| chord(&w[0], &w[1])).sum();
         let ratio_at = |level: u32| 1.0 - 1.0 / (3.0 * f64::from(1_u32 << level.min(16)));
         let (coarse, fine) = (ratio_at(level), ratio_at(level + NODE_GRADE_FINE));

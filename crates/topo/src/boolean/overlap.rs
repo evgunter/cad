@@ -45,11 +45,12 @@ use geom_brep::ladder::{Answering, Climb, Evidence, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
 
 use super::BooleanError;
-use super::fate::{Holds, Leaving, corner_holds, departure};
+use super::fate::{corner_holds, departure};
 use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment, placement_on_carrier};
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::face_normal::NormalAtError;
+use crate::star::corner::{Holds, Leaving};
 
 /// **Why [`overlap`] gave no answer.**
 #[derive(Clone, Debug)]
@@ -533,7 +534,7 @@ fn half_plane<T: Decide>(
         .ok_or(OverlapRefusal::Unread(OverlapUnread::UnplacedParameter))?;
     let d = carrier.deriv(t);
     let (u, speed) = (d.normalize(), geom::carrier_speed::speed_at_any(carrier, t));
-    let unit = if forward { u } else { -u };
+    let unit = geom_core::UnitVec3::squared(if forward { d } else { -d });
     let bend = match carrier {
         geom::Curve3::Line(_) => Some(Vec3::new(T::zero(), T::zero(), T::zero())),
         geom::Curve3::Circle { .. } | geom::Curve3::Ellipse { .. } => {
@@ -554,27 +555,9 @@ fn half_plane<T: Decide>(
             .copied()
             .ok_or_else(torn)
     };
-    let (at_t0, at_t1) = (vertex(v0)?, vertex(v1)?);
-    let reach = |ta: T, (tb, end): (T, Point3<T>)| {
-        crate::cover::piece_reach_bounds(carrier, (ta, tb), (p, end), p)
-    };
-    let (ahead, behind) = if forward {
-        ((t1, at_t1), (t0, at_t0))
-    } else {
-        ((t0, at_t0), (t1, at_t1))
-    };
-    Ok((
-        Leaving {
-            dir: unit,
-            reach: reach(t, ahead),
-            bend,
-        },
-        Leaving {
-            dir: -unit,
-            reach: reach(t, behind),
-            bend,
-        },
-    ))
+    let ends = (vertex(v0)?, vertex(v1)?);
+    let reaches = crate::cover::halves_reach(carrier, (t, (t0, t1)), p, ends);
+    Ok(Leaving::halves(unit, bend, reaches, forward))
 }
 
 /// The corners of face `y` at `q`, where `at` places `q` on its
@@ -609,8 +592,14 @@ fn corners_meet<T: Decide>(
         (x.0, true, y),
         (x.1, false, y),
     ] {
-        match corner_holds(d.ray(), corner, || Ok(false), n, band)
-            .map_err(|e| OverlapRefusal::Corner(Arc::new(e)))?
+        match corner_holds(
+            d.ray().placed_at(corner.0.reach().from()),
+            corner,
+            || Ok(false),
+            n,
+            band,
+        )
+        .map_err(|e| OverlapRefusal::Corner(Arc::new(e)))?
         {
             Holds::In => return Ok(true),
             Holds::Tied { along_out } if along_out == first => return Ok(true),

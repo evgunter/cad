@@ -4,6 +4,8 @@ kind: issue
 title: topo: WedgeReach::new reads covers on any &Body, so only a source check keeps the three unfinished doors off it
 status: open
 opened: 2026-12-01
+priority: P3
+cost: M
 ---
 
 

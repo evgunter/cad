@@ -79,10 +79,14 @@ mod a_corner_reads_only_its_own_sectors;
 mod a_corrupted_row_is_never_read_as_its_carrier_off_the_face;
 #[path = "a_decided_overlap_decides_its_pair.rs"]
 mod a_decided_overlap_decides_its_pair;
+#[path = "a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs"]
+mod a_definite_sign_over_a_face_is_levered_past_its_displacement_arm;
 #[path = "a_doubled_line_does_not_revert.rs"]
 mod a_doubled_line_does_not_revert;
 #[path = "a_dual_runs_no_row_certification_at_rest.rs"]
 mod a_dual_runs_no_row_certification_at_rest;
+#[path = "a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat.rs"]
+mod a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat;
 #[path = "a_face_inside_an_edges_wedge_refuses_at_tier_3_prime.rs"]
 mod a_face_inside_an_edges_wedge_refuses_at_tier_3_prime;
 #[path = "a_figure_eight_hole_cut_through_its_pinch.rs"]

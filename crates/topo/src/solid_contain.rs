@@ -839,7 +839,8 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
     Sphere {
         /// The sphere's centre.
         center: Point3<T>,
-        /// Its radius (positive by convention).
+        /// Its radius: the sphere's witness's ([`geom::Radius`]), decided
+        /// positive where the surface was minted.
         radius: T,
         /// The group's representative — the first face of the
         /// selection, in the selection's order, carrying this surface.
@@ -880,7 +881,8 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
     SpherePatch {
         /// The sphere's centre.
         center: Point3<T>,
-        /// Its radius (positive by convention).
+        /// Its radius: the sphere's witness's ([`geom::Radius`]), decided
+        /// positive where the surface was minted.
         radius: T,
         /// The face's region on the sphere.
         region: SphereFaceRegion<T>,

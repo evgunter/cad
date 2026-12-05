@@ -1622,3 +1622,6 @@ Adjudication:
 - The delta goes to the orchestrator's read, since it is rows, text and one-home refactors. If it changes a reading, the reviewer checks it.
 
 **Class (the reviewer's):** a two-vertex shape read per vertex misses the shape once a vertex splits it, a third time today after the lens (8188) and the lune. Recorded in the MINOR-1 row.
+## 2026-12-05 — From TESSLANE (PR 7615's state-sync)
+
+`bisector_nodes::an_edge_near_a_node_crosses_through_the_bisector_planes` (δ 3e-7, (A, B) ∪, `TiedVertexUnread` `HigherOrder`) is red on main and no open row named it; added as evidence to `a-rim-fifteen-zeros-off-a-node-ties-two-rims-at-higher-order-and-the-union-ends-result-invalid`. If it is another tie, it wants its own row.

@@ -630,22 +630,11 @@ fn running_sin_cos<T: Real>(theta: T) -> (Rounded<T>, Rounded<T>) {
 fn running_offsets<T: Real>(theta: T, (c0, s0): (T, T)) -> (Rounded<T>, Rounded<T>) {
     let (sh, _) = (theta * T::from_f64(0.5)).sin_cos();
     let (s, _) = theta.sin_cos();
-    let sq = transcendental(sh).square();
-    let two = T::from_f64(2.0);
-    let doubled = Rounded {
-        value: two * sq.value,
-        error: two * sq.error,
-    };
+    let doubled = transcendental(sh).square().doubled();
     // The stored phase enters exact; its two differences are charged
     // their rounding, which is none at the seam's own vertex.
     let first = doubled - (Rounded::exact(T::one()) - Rounded::exact(c0));
-    (
-        Rounded {
-            value: -first.value,
-            error: first.error,
-        },
-        transcendental(s) - Rounded::exact(s0),
-    )
+    (-first, transcendental(s) - Rounded::exact(s0))
 }
 
 /// **The `(lo, hi)` of `p·(cos θ − cos θ₀) + q·(sin θ − sin θ₀)` over
@@ -1911,6 +1900,25 @@ mod tests {
                 ]
             }
             _ => unreachable!(),
+        }
+    }
+
+    /// **The running offsets are the plain ones, to the bit**:
+    /// [`running_offsets`] is [`offsets`] in running arithmetic, and at
+    /// the seam's own vertex (`θ = 0`, phase `(1, 0)`) the plain first
+    /// offset is `−(+0) = −0`.
+    #[test]
+    fn the_running_offsets_are_the_plain_ones_to_the_bit() {
+        for theta in [0.0f64, 1e-9, 0.7] {
+            let plain = super::offsets(theta, (1.0, 0.0));
+            let (first, second) = super::running_offsets(theta, (1.0, 0.0));
+            assert_eq!(
+                (first.value.to_bits(), second.value.to_bits()),
+                (plain.0.to_bits(), plain.1.to_bits()),
+                "θ {theta}: running ({:?}, {:?}) against plain {plain:?}",
+                first.value,
+                second.value
+            );
         }
     }
 

@@ -517,3 +517,195 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
 - 2026-12-05 01:45Z — Lens-pencil (PR 8236) dual review in: both APPROVE-WITH-FIXES, no MAJOR. R's algebra, the concession (inside Ev's √(2·band/κ_rel)) and no-tie-from-tier-3 hold. Main finding (A demonstrated, B by inspection): the sagitta's κ = 2|μ|·sinₑ·sin_f/3r is not a lower bound because the two sines are read along different directions (54% over at θ = 0.5; fails for axes under 60°). Also: the plane-sign decision, radius scaling, sagitta factor and arc-membership guard have no row that a mutant turns red; 17 asks moved to the depth floor against `[topology.tiers]`; the turn check drifted from separator 1's. An 11-item fix pass was sent to the lane, plus two rows to file. Q1 (should tier 3 keep the lens as a fact): both reviewers say it is Ev's call but does not block; the pencil stands as the reading where tier 3 holds no fact, and the row `tier-3-keeps-no-tie-at-a-lens-node` (on the PR) carries the question. Q2: "known to ε" is in neither DESIGN nor the topo README, so the `parts` sentence is kept descriptive and cites PR 8077. Its tension with "whole family" for an `Interval` carrier is to be raised with Ev once the PR lands.
 - 2026-12-05 02:18Z — Reflex-present (PR 8275, head `4cb19f2d4`, gate green) reported: a cell whose side holds a reflex corner's vertex is presented whole (an open clip cuts nothing). An open side carries only `Past`/`Through`. A sphere through the shared circle is added for a `Past` side, which the bar needs. Census: coaxial seam 3/9 → 0/9, bar and one-face torus 9/20 → 0/20, box edge 27/60 → 6/60. The tour is byte-identical, and nothing moved from `Crosses` or a pinned refusal. Body rows: 28 of 100 asks moved refused → embedded. Rows filed in the PR: the box edge's remaining shape, the `Interval` line wider than the touch (a design question), the bar mirrored at f64, and a GREEN row for the coaxial seam's escalation pin (red on main and nightly). Dual Opus review dispatched (brief `briefs/review-reflex-present.md`).
 - 2026-12-05 03:22Z — Reflex-present (PR 8275) dual review in: both APPROVE-WITH-FIXES, no MAJOR. Soundness rule, sphere, re-pins and sweep confirmed. Both reviewers demonstrated that M3 is reachable (an L-shape whose open clip's edge ends at a second reflex vertex) and that the `Point` there is sound, so the filter is to be dropped and pinned. Both also demonstrated that `on_cell_side` is two-sided: a line a few ulps inside the cell is called open, which drops a strip of face. It is to be made one-sided and spelled once with the `outside` touch test. Fix pass sent with the `shared_normal` premise, tests able to catch a false `Embedded`, and docs and style. Extent-sliver (PR 8266, head `e134af248`) reported. Its fix: joints met by overlap, the hull read per axis, and the singular set guarded. It moved the torus cut's two `Interval` legs, the pocket's three, 7 of 8 `∪` legs of `a_nodes_corners_hold`, and the crossing rods' three off-grid `Interval` legs. The tilted slab's receipt went (13,16) → (13,18). The tour is identical, and the only CI red is main's 1e-12 flush union. These re-pins overlap the GREEN row PR 8236 filed for the same two tests, which reviewers are to settle. Dual Opus review dispatched (brief `briefs/review-extent-sliver.md`).
+
+## 2026-12-05 04:05Z — extent-sliver reviews in
+
+- PR 8266 (extent-sliver): both reviewers APPROVE-WITH-FIXES. Both
+  confirmed the corrected attribution at 776657a3 (only B∖A off-grid,
+  the torus cut, the pocket and the node legs are this PR's). Must-fix
+  sent: the singular guard `off_every` is a band-free second spelling
+  of the lift's `vertex_at_singular_point` (A probed a vertex 1e-15 off
+  a pole read off by one, on by the other); a disjoint pair at a met
+  joint is tolerated silently; `meets` has no row through `boundary_of`;
+  `Lift::joint_point`'s "one spelling" doc is now false. Plus the
+  helix-shaped harmonic's wrap guard, per-axis row type, high-side ulp
+  pin, stale docs and three rows citing `Row::Bulging`. Reviewers
+  archived.
+- Lens-pencil (8236) and reflex-present (8275) still in fix passes.
+
+## 2026-12-05 04:40Z — reflex-present: one-sided touch
+
+- PR 8275's fix pass made `on_cell_side` one-sided, as both reviewers
+  asked. Re-measured, the bar goes back to main's 9/20 and the box edge
+  6/60 → 18/60. Traced cause: the window's grid starts at u = −3.49e-16,
+  so the stored meridian at u = 0 lies a rounding *inside* every cell
+  along that side, never on it. The coaxial seam survives because its
+  grid lands exactly on π/4.
+- Decided: one-sided (sound, no new concession). The lane re-pins the bar
+  and vertex-on-face f64 rows to refusing and files a P1 row with two
+  unweighed candidates: a stated two-sided-touch concession (an eighth),
+  or a grid snapped to stored lines. Weigh with designers before
+  dispatch.
+
+## 2026-12-05 05:15Z — reflex-present merged; grid-on-line design pair
+
+- PR 8275 merged at d902999420 (gate ok, CI green). The bar and the
+  vertex-on-face f64 rows are pinned refusing under the grid-rounding
+  cause. The unit row `zero-of-reads-local-…` is closed.
+- The straddling-cell row's design D assumed the two-sided touch ("V
+  within ulps of the children's side, which the touch takes"). Under
+  the one-sided reading, one child may see the line a rounding inside
+  it. So D's cut value and the grid-rounding row's options, (b) a
+  concession or (c) a grid snapped to stored lines, are weighed
+  together: two designers (brief `design-grid-on-line.md`), sessions
+  `embedchart-design-gridline-A`/`-B`. D's dispatch waits on them.
+
+## 2026-12-05 05:30Z — lens-pencil merged
+
+- PR 8236 merged at c20e6d0cfd. The kernel is red only on main's three
+  (the 1e-12 flush union; the tilted slab and the crossing rods, which
+  PR 8266 re-pins). κ is now read along the arcs' bisector, a proven
+  lower bound; 10 of 12 mutants are red, and the two cross-checks stay
+  green as argued. The unit row is closed.
+- Q1 (tier 3 holds no tie at a lens) is noted on the embedcorner row as
+  Ev's call and non-blocking. Q2 (what a carrier separator concedes) is
+  not raised: Ev's 8077 ruling decides R within the band (reasons on
+  the unit row).
+- Extent-sliver now lands second: it resolves the textual conflicts and
+  closes GREEN's slab/rods row.
+
+## 2026-12-05 06:35Z — extent-sliver merged
+
+- PR 8266 merged at 86ffe8fa9f. CI is green except main's 1e-12 flush
+  union; the slow set passes 112/112.
+- Fix pass: `off_every` is gone, and the extent reads the lift's banded
+  `vertex_at_singular_point` (A's 1e-15 probe pinned). The meet is loud
+  (`meet_readings`) at `Interval` off a singular set and recorded at
+  `f64`: rounded ends differ by an ulp, and ten topo rows caught a loud
+  f64. `Lift::joint_point`'s doc now names both corner readers. GREEN's
+  slab/rods row is closed. The unit row is closed.
+- New P3 finding: the touch's rounded comparison admits half an ulp past
+  `few_ulps`. A turn out, that exceeds `chart_slack` (a refusal, not
+  unsound).
+- All three EMBEDCHART PRs of this round are in. Open: the grid-on-line
+  design pair (A/B running).
+
+## 2026-12-05 06:32Z — two units dispatched
+
+- `the-endpoint-census-reads-injectives-count…` (P1 E): brief
+  `fix-endpoint-census.md`, branch `embedchart/endpoint-census`, single
+  review. Disposition the moved reads and drop the census pin.
+- `a-torus-corner-of-two-wall-arcs-leaving-one-side…` (P1 M): brief
+  `fix-torus-wedge.md`, branch `embedchart/torus-wedge`, dual review.
+  The wedge is read as a run over u through `curve_onward`, widened to
+  a torus's wall images; if that is a fork with EMBEDCORNER, report it.
+- Held for the grid-on-line design pair (it touches the touch): the
+  clip-end rounding row and the two reflex-adjacent rounding rows.
+
+## 2026-12-05 07:40Z — grid-on-line design converged; unit dispatched
+
+- Two Opus designers, two rounds. Both rejected (b), a two-sided touch
+  concession, and (c), a window moved to a line (luck, not a mechanism).
+  The bar's −3.49e-16 is the periodic window's slack on a whole-turn
+  hull, so the cell is D's L shape.
+- Converged design, no new concession:
+  - **K:** the walk cuts a cell holding a chart corner strictly inside,
+    on one axis, at the corner's stored line (its face-side bound).
+  - **W:** a whole-turn window gets no slack and is anchored in the
+    widest gap between stored lines.
+  - `on_cell_side` is unchanged. The outward-bound reading goes to the
+    Interval row.
+- Rejected, measured: the presentation-requested cut (never fires), a
+  cut on every line or both axes (opposite quadrant), anchoring at the
+  hull's low end, a snapped bisection.
+- B measured (f64): bar 10/20 → 2/20, box edge 24/78 → 8/78 (census
+  door), vertex-on-face 2/20 → 0/20, seam 0.7/0.9 4/4 → 0/4, π/4
+  unchanged.
+- D's row is rewritten and dispatched (`embedchart/grid-on-line`, dual
+  review, brief `fix-grid-on-line.md`); it closes the grid-rounding row
+  on landing. The opposite-quadrant row is raised to P1 (load-bearing
+  for K).
+- No ratified text is touched, so no `[ev]` PR. Designers archived.
+
+## 2026-12-05 08:23Z — main red from PR 8266; fix lane
+
+- The grid-on-line lane found that the extent's loud meet (PR 8266)
+  panics on main in debug at `Interval` on the coaxial seam: two end
+  enclosures are disjoint by about 1.5e-14. Release is fail-closed (no
+  extent). Row `main-red-the-extents-loud-meet-panics…` (P0) is
+  dispatched to `embedchart/extent-meet-disjoint` (single review): trace
+  it, fail closed without a panic, and find why PR 8266's slow set
+  missed it.
+- Grid-on-line: K + W built, and the witnesses match the design's
+  expected column. It continues.
+
+## 2026-12-05 08:55Z — two PRs in review
+
+- **Endpoint census (PR 8295 @ 4f9aa6e1a, gate ok)**
+  - Census green with no pins. `injective.rs` 284 reads / 91 ask; the
+    other 193 are argued per site in four classes; the two speeds stay
+    on the embed row.
+  - Four refusing-only `is_certified()` asks. Contract change:
+    `ChartCurve::at`/`rate`/`deck` refuse a non-certifying box.
+  - Nothing moved (topo's 7 reds are GREEN's; tour identical).
+  - Single reviewer dispatched.
+- **Torus wedge (PR 8302 @ 7070a6ec2, gate ok)**
+  - The wedge is read as a run over u (`Reading::Wedge`, `curve_onward`
+    widened to two torus wall images).
+  - Fat bar 25 → 185 Embedded (160 moved, 0 Crosses); the
+    torus-wall-corner lens Departure ×10 → Embedded; tour identical.
+  - New P2 row for the vertex-alone two-wall corners (32 asks).
+  - Two reviewers dispatched.
+
+- 2026-12-05 09:19Z — extent-meet-disjoint: PR 8306 reported (head 0cce83650, gate green): `Meet::Loud` → `Meet::Enclosed`; a disjoint pair keeps the mover's own end (the unmet hull). One Opus reviewer dispatched (`briefs/review-extent-meet-disjoint.md`, single tier, fast: main red).
+
+- 2026-12-05 10:03Z — extent-meet-disjoint: review A APPROVE (all five claims hold; M1, M2 and its own M3 red; the coaxial rows pass locally, and hosted CI had selected none of them). PR 8306 merged at `e4057bb32`; main-red row closed. MINOR-1 (a disjoint pair of any width is silent) filed as `a-disjoint-end-pair-of-any-width-meets-silently-in-the-extent` (P3).
+
+- 2026-12-05 10:14Z — clip-end row (P1): design pair dispatched (two Opus designers, `briefs/design-clip-end.md`). The opposite-quadrant row (P1) waits for grid-on-line: its K cut makes the case more frequent, and both edit `clearance.rs`. Grid-on-line asked to merge main (8306).
+
+- 2026-12-05 11:48Z — endpoint-census PR 8295: fix pass reported (head 33642a4a9, CI green, census door 951 asks unmoved, mutants red). Held on one question: `lies_back`'s `Some(true)` arm admits a certified product that straddles 0 (`lo() ≤ 0`). Asked for the argument, or `hi() ≤ 0` with a wide-straddle row.
+- 2026-12-05 11:48Z — clip-end design pair split. A: K (an end at a corner is the lift's meet; closes the P3 two-definitions row). Measured: wedge Embedded in all 5 poses, rods mirrored Embedded, no regressions. B: an exact `angle_rate(k)` (ratified C4 already says a winding is stored). Measured: wedge holds; two mirrored rows red, cause untraced. B also notes the rods are `beside_line`, and that K ties exactly at `few_ulps(0)`. Reconciliation round sent to both. Torus-wedge review B: APPROVE-WITH-FIXES; A still running.
+
+- 2026-12-05 12:05Z — endpoint-census: `lies_back` now refuses a straddling product (`hi < 0` decides "not lying back"), with a row whose mutant (`lo > 0`) reds only it; the door is unmoved. PR 8295 merged at `d72fdbaf4`; row closed. PR 8302 (torus-wedge) must re-count the census by one on landing.
+
+- 2026-12-05 12:22Z — torus-wedge PR 8302: both reviews are APPROVE-WITH-FIXES and nothing is unsound. Fix list sent. MUST: a torus row pinning `graph_read`'s copy guard (red under MUT_APART2 and copy-0-only); trace or withdraw the "80 named exits" claim and fix the bar's counts; merge main and re-count the census. SHOULD: one home for `arrives` and the turn guard; three doc rots; `wedge_advances`'s lever doc and lookup typing; the dead arm; schedule the suite rename.
+- 2026-12-05 12:22Z — clip-end design: B now agrees on K first, with the exact `angle_rate` slope landed with K or after it, never before. Under K, the two red rows from the slope alone are green. B's live caveat: K's end sits exactly at `few_ulps(0)`, so read the meet on the stored branch, moved once, and pin the tie. A's answer on the combined run is pending.
+
+- 2026-12-05 12:28Z — clip-end design converged on K, with the P3 coordinate-line unification. Implementer dispatched on `embedchart/clip-end-k` (dual review; `briefs/fix-clip-end-k.md`). The exact `angle_rate` slope is filed as its own P2 unit, to land after K. Designers archived.
+
+- 2026-12-05 13:23Z — grid-on-line PR 8309 reported (head 168f23db944, gate green). K cuts a cell at a reflex chart corner strictly inside, at its line's face-side bound; convex corners are dropped (measured). W gives a whole-turn window no slack, anchored mid-widest-gap.
+  - Measured: bar f64 10/20 → 2/20; box edge 24/78 → 8/78; vertex-on-face 2/20 → 0/20; seam 0.7/0.9 4/4 → 0/4; vertex Interval 10/20 → 2/20; tour identical on 85 bodies.
+  - Census 288/99.
+  - Two Opus reviewers dispatched (`briefs/review-grid-on-line.md`). The brief asks them to run the wedge-through-collar pin.
+
+- 2026-12-05 13:35Z — torus-wedge: fix pass done (head 4f60cbfb9, gate green).
+  - The copy guard is pinned on a torus: a row red under MUT_APART2 and a copy-0-only row.
+  - The bar counts are 265/185/80. Review A's 264 was a grep artefact.
+  - The 12 torus×torus refusals are traced to `Unplaced::NoSheet`, so all 80 have named exits.
+  - The SHOULD list is done; the suite is renamed `a_torus_wall_corner_against_its_cutting_plane.rs`; census 288.
+  - PR 8302 merged at `9cbe854b1`; the row is closed by the PR.
+  - Grid-on-line (8309) also pins 288 and must re-count to 292 on merging main.
+
+- 2026-12-05 13:56Z — square-run row (P1, the exit of 24 of the bar's 80): design pair dispatched (`briefs/design-square-run.md`).
+
+- 2026-12-05 14:05Z — grid-on-line PR 8309 reviews. A: not mergeable as-is. B: APPROVE-WITH-FIXES. Neither found a soundness break: K, W and the reflex test hold, and W checks out in exact rationals.
+  - Must-fix, both reviews: the wedge-through-collar turned Interval pose is red at the head (Embedded, which is true). W moves it, not K, and hosted CI did not select it. Re-pin with the argument. W masks the clip-end row's only witness.
+  - Also: merge main and re-count the census (292); correct `corner_cut`'s doc.
+  - Should: witness rows for nearest-middle, split_self, and the both-decided and past-the-touch clauses; one helper for "a turn from lo"; route the window's `lines` through `iso_of` or file the further-spellings row.
+  - Fix list sent; reviewers archived. The clip-end-k lane is told to show K is load-bearing on the merged tree and to find an unmasked witness.
+
+- 2026-12-05 15:24Z — grid-on-line fix pass done (head 5c127b114).
+  - The collar pin is re-pinned Embedded with its argument; W masks the clip-end witness.
+  - Census 292/99; `corner_cut`'s doc fixed.
+  - New rows pin nearest-middle and the reflex/touch clauses; K dropped from `split_self`; one `turn_from` helper.
+  - Further spellings filed as `the-windows-lines-and-corner-cuts-corner-and-reflex-test-are-further-spellings` (P3).
+  - The gate's only red is GREEN's filed main-red `a_flush_union_at_the_session_boxs_wall_holds` at 1e-12 (the boolean build's `carrier_endpoint_end`), selected because the fix pass edits that test file.
+  - PR 8309 merged at `2fa6bcd4e`; the PR closed the unit row and the grid-rounding row.
+- 2026-12-05 15:24Z — opposite-quadrant row (P1) dispatched: implementer on `embedchart/opposite-quadrant`, dual review, `briefs/fix-opposite-quadrant.md`. It stops at a design fork. Clip-end-k told to merge main (8309).
+
+- 2026-12-05 17:16Z — square-run design.
+  - Both designers find the same independent blocker U: a curve zero on the shared edge ends an ulp past V (`Params::nearest` widens by a turn; `Along::ending` clips only at `stops`). Filed `a-curve-zero-on-its-own-edge-runs-an-ulp-past-the-vertex-so-the-graph-refuses-it` (P1) and dispatched it on `embedchart/curve-ulp-past-v` (single review).
+  - After U they differ:
+    - A: a candidate list of the graph's direction `t`; measured bar 185 → 191 with U.
+    - B: G1/G2/G3 move none of the 24 even with U. B wants the slope read by abscissa first (tie bar 1/3), and leans toward presenting the sharp notch as two convex pieces (unprobed).
+  - A second reconciliation round is sent. Both agree a frame choice is not a soundness question.

@@ -40,10 +40,14 @@ diagnostics.
 import collections
 import json
 import pathlib
+import re
 import sys
 
 HOME = "crates/geom/src/curves/conic.rs"
 LINT = "clippy::disallowed_methods"
+# The system-libm entries `clippy.toml` also lists are another census's
+# (`scripts/system_libm_census.py`), not reads of a conic's centre.
+SYSTEM_LIBM = re.compile(r"`(?:f64|f32|libm)::\w+`")
 # The frame mints `clippy.toml` also disallows. They are not reads of a
 # conic's centre; their production uses are held apart, at their own pins
 # (the module docs).
@@ -95,6 +99,8 @@ def census(lines):
             continue
         diag = msg["message"]
         if (diag.get("code") or {}).get("code") != LINT:
+            continue
+        if SYSTEM_LIBM.search(diag.get("message", "")):
             continue
         kind = msg["target"]["kind"][0]
         if kind not in ("lib", "bin", "rlib", "cdylib", "proc-macro"):
@@ -178,6 +184,7 @@ def selftest():
         ("a read in a file with no pin", [*clean, *twice("crates/geom/src/b.rs", 1)], pins, True),
         ("a pinned read that has gone", [clean[0], *clean[3:]], pins, True),
         ("a new frame mint's use", [*clean, *mint("crates/geom/src/b.rs", 1)], pins, True),
+        ("a system-libm call is another census's", [*clean, *[message("crates/geom/src/a.rs", 50, "lib", "use of a disallowed method `f64::hypot`")] * 2], pins, False),
         ("a pinned door body that has gone", [x for x in clean if x not in door], pins, True),
     ]
     for name, lines, pins_, red in cases:

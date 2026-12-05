@@ -272,7 +272,7 @@ fn sub(a: [Interval; 3], b: [Interval; 3]) -> [Interval; 3] {
 /// and their `f64` closed forms are read as exact; every sum is outward.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md); and libm's trig, since a certification file may not name Real (certification-doors)"
 )]
 fn arc_on_circle(
     printed: &geom::Circle<f64>,
@@ -298,7 +298,7 @@ fn arc_on_circle(
     let big_a = geom_core::interval::norm_sq(&off) + r.sqr();
     let (big_b, big_c) = (iv(2.0) * r * dot(&off, &u), iv(2.0) * r * dot(&off, &v));
     let at = |theta: f64| {
-        let (sn, cs) = theta.sin_cos();
+        let (sn, cs) = (libm::sin(theta), libm::cos(theta));
         (iv(cs), iv(sn))
     };
     let period = geom::conic_period::<f64>().length();
