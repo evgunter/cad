@@ -73,3 +73,34 @@ The orchestrator checked B's three cited facts in the tree (the `FORCED` block o
 Positions moved and did not meet: the two replies differ on whether the two families are defects fixed first (A) or one a test hook's diagonals and the other an unknown between two lanes (B), and on the acceptance line.
 
 ## Round 6 (sent 23:25Z; each shown the other's round-5b reply whole; `...-round6-sent.md` names four differences)
+
+- A (replied 23:26Z; `...-round6-A.md`): MOVED to B's round-5b position on all four points after checking the tree (the `FORCED` switch; `curved.rs` reads no fold; `tessellate.rs` reads resolution only; `wound_against` is called from `trimmed.rs` and `join.rs` only): the band is not a defect; the thin torus's condition is that the cause is traced and no face goes from a mesh to a refusal; takes B's acceptance wording; adds the third thing written twice. `For Ev` re-issued whole. Tokens, total: 220,356.
+- B (replied 23:28Z; `...-round6-B.md`): HOLDS on the band (vertex counts: 2 forced-split vertices on the curved lane, 4 on the chart lane; both 27 at δ 0.3). MOVED on the thin torus, most of the way to A's round-5b position: it is a defect of the chart lane fixed for every face, and names a cause from the code (likely, by arithmetic, not run): the fold read takes the carrier's normal at the point of the whole carrier nearest a triangle's flat centroid (`AnalyticRow::outward`, `geom_brep::implicit_outward_normal`), which on a tube thinner than the chord's sag is on the far side of the tube. Takes A's acceptance wording plus "before the join's split". `For Ev` re-issued whole. Tokens, total: 344,504.
+
+The orchestrator checked B's two code citations (the read at `validate::centroid(tri)` in `trimmed.rs`; `outward`'s doc "at the foot of `p`"): they hold. The measuring lane was sent the run that settles the cause (`briefs/rectangle-measure-follow-up-3-addendum.md` on `tesslane/review-brief-ruled` @ `5900615bbec`).
+
+Crossed: each now held roughly the other's round-5b position on the thin torus and on the acceptance line.
+
+## Round 7 (sent 23:28Z; each shown the other's round-6 reply whole; `...-round7-sent.md`)
+
+- A (replied 23:29Z; `...-round7-A.md`): MOVED to B's round-6 position: the fold read is the defect, read at a point of the triangle's own patch, fixed for every face (re-did the arithmetic by hand; likely); takes B's round-6 acceptance wording and its wording of the third thing. `For Ev` re-issued whole; this is A's final full text. Tokens, total: 230,757.
+- B (replied 23:30Z; `...-round7-B.md`): HOLDS the fold read as the defect; corrects its own depth figures (about 0.29 at δ 0.7 and 0.074 at δ 0.18, against a tube radius of 0.05); adds that the curved lane's lattice-cell triangles are outward by algebra at any δ, so which lane is right no longer rests on the run; MOVED back to its round-5b acceptance wording. `For Ev` re-issued whole, with the one sentence that rests on the run marked; this is B's final full text. Tokens, total: 360,781.
+
+Agreed on everything but the acceptance line's first clause, on which they had crossed: X ("no rectangle takes more triangles on the chart lane, before the join's split, than on the curved lane today, and fewer only where the cause is named") in A's section, Y ("a rectangle's triangle count before the join's split differs from the curved lane's today only where the cause is named, and is greater only where the page requires it") in B's.
+
+## Round 8 (sent 23:30Z; the one sentence, both wordings named; `...-round8-sent.md`)
+
+- A (`...-round8-A.md`): chose Y (the page is the standard, X puts the curved lane back as a ceiling; the algebra covers cell triangles only). Tokens, total: 234,874.
+- B (`...-round8-B.md`): chose X (Y's clause has no known case; "no more" is a count and "where the page requires it" a judgement; a face that fails X comes back as a question). Tokens, total: 363,189.
+
+Crossed again.
+
+## Round 9 (sent 23:31Z; both arguments side by side; `...-round9-sent.md`)
+
+- A (`...-round9-A.md`): the other's argument answers its own; takes X; would have accepted Y. Tokens, total: 237,187.
+- B (`...-round9-B.md`): the other's argument answers its own; takes Y; would also accept X; "if the other reply has moved to X this round, take Y anyway". Adds a reading note: "the page requires it" means a promise of the page shown broken by the curved lane's mesh of that face, with the triangle named. Tokens, total: 366,551.
+
+**Reconciliation ended after round 9.** Both agree on the code, the page's text and the unit's conditions. On the acceptance line's first clause each has argued for each wording on its merits, each says it accepts either, and neither wants the sentence put to Ev as a split. The orchestrator took Y, on B's stated tie-break and A's acceptance, with B's reading note in the unit file. The `For Ev` sections that go in the PR are the round-7 texts, verbatim: A's quotes X and B's quotes Y, and the PR body says so above them.
+
+Token totals at the end: A 154,188 first report / 237,187 total; B 210,512 first report / 366,551 total.
+
