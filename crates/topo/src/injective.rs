@@ -1899,9 +1899,16 @@ pub(crate) fn full_turn() -> (f64, f64) {
 }
 
 /// **The range from `lo`'s least to `hi`'s greatest**: a box's two ends,
-/// each enclosed, read as one enclosure. `None` where they are not finite
-/// and in order.
+/// each enclosed, read as one enclosure. `None` where either end does not
+/// certify, or they are not finite and in order: a chart row's box
+/// (`geom_brep::Pcurve::chart_box`, `rate_box`) is formed by operations
+/// that can clamp (a spiric's `f` is a square root), and a box that does
+/// not certify is read as no box, which its readers take as the whole
+/// line ([`ChartCurve::at`], [`ChartCurve::rate`]) or as no deck.
 pub(crate) fn bounds(lo: Interval, hi: Interval) -> Option<Interval> {
+    if !(lo.is_certified() && hi.is_certified()) {
+        return None;
+    }
     let (lo, hi) = (lo.lo(), hi.hi());
     (lo <= hi && lo.is_finite() && hi.is_finite()).then(|| Interval::from_bounds(lo, hi))
 }
@@ -8857,7 +8864,9 @@ fn lies_back(e: &Rim, o: &Rim, v: VertexKey) -> bool {
 }
 
 /// The product of `e`'s and `o`'s tangents away from `v`, each along its
-/// parameter from the end it has there.
+/// parameter from the end it has there; `None` where it does not
+/// certify, so each reader's one-sided read of it ([`continues`],
+/// [`lies_back`], [`alone_run`]) decides only a certified product.
 fn away_product(e: &Rim, o: &Rim, v: VertexKey) -> Option<Interval> {
     let away = |r: &Rim| {
         let (c, span) = r.arc.as_ref()?;
@@ -8870,7 +8879,7 @@ fn away_product(e: &Rim, o: &Rim, v: VertexKey) -> Option<Interval> {
             End::Finish => d * at(-1.0),
         })
     };
-    Some(away(e)?.dot(away(o)?))
+    Some(away(e)?.dot(away(o)?)).filter(|p| p.is_certified())
 }
 
 /// **An edge straight in the face's chart, leaving `v`**: its chart
@@ -9182,7 +9191,7 @@ fn leaves_graph(
 /// ([`line_advances`]).
 fn stays_behind(l: &Leaving, column: Axis, onward: bool, band: Band) -> bool {
     let step = column.of((l.d[0], l.d[1]));
-    if step.lo() == 0.0 && step.hi() == 0.0 {
+    if step.is_certified() && step.lo() == 0.0 && step.hi() == 0.0 {
         return true;
     }
     line_advances(l, column, toward(!onward), band)
@@ -14291,10 +14300,11 @@ fn one_plane(
 
 /// **`y` is `x`'s one value**: `x` is a point and `y` the same point, or
 /// with `negated` its negation. A point is the one value every member
-/// has; two brackets alike are not one value.
+/// has; two brackets alike are not one value, and a bracket that does
+/// not certify is no value at all, however narrow its ends.
 fn one_value(x: Interval, y: Interval, negated: bool) -> bool {
     let k = if negated { -x.lo() } else { x.lo() };
-    x.lo() == x.hi() && y.lo() == k && y.hi() == k
+    x.is_certified() && y.is_certified() && x.lo() == x.hi() && y.lo() == k && y.hi() == k
 }
 
 /// [`one_value`] on every component.
@@ -31117,6 +31127,108 @@ mod presentation_rows {
         ] {
             assert!(continues(&first, &on, vertex(2)), "{what}: runs on");
             assert!(!continues(&first, &back, vertex(2)), "{what}: lies back");
+        }
+    }
+
+    /// **The directions' product is read only where it certifies**
+    /// ([`away_product`]): the arc that runs on from [`continues`]'s
+    /// first, and the one that lies back over it, each with its parameter
+    /// at the vertex a refused crossing of the same value ([`trv`]), so
+    /// every end the product carries is the certified one's. Neither runs
+    /// on, nor lies back ([`lies_back`]): an undecided direction is
+    /// neither reading's. Red if `away_product` answers a product that
+    /// does not certify.
+    #[test]
+    fn a_direction_product_that_does_not_certify_decides_no_continuation() {
+        let e = generic_arc_held();
+        let first = ellipse_rim(e, (0.0, 1.0), [1, 2]);
+        let refused_at_vertex = |mut r: Rim| {
+            let (_, span) = r.arc.as_mut().expect("an arc");
+            span.0 = trv(span.0.lo());
+            r
+        };
+        let on = ellipse_rim(e, (1.0, 2.0), [2, 3]);
+        let back = ellipse_rim(e.reversed(), (-1.0, 0.0), [2, 1]);
+        assert!(continues(&first, &on, vertex(2)), "certified: runs on");
+        assert!(lies_back(&first, &back, vertex(2)), "certified: lies back");
+        let (on, back) = (refused_at_vertex(on), refused_at_vertex(back));
+        assert!(!continues(&first, &on, vertex(2)), "refused: no run on");
+        assert!(
+            !lies_back(&first, &back, vertex(2)),
+            "refused: no lying back"
+        );
+    }
+
+    /// **A bracket that does not certify is no one value**
+    /// ([`one_value`]), whatever its ends: two refused crossings of one
+    /// point ([`trv`]), and one against the certified point. Red if
+    /// `one_value` reads their ends without asking.
+    #[test]
+    fn a_refused_point_is_no_one_value() {
+        let (x, k) = (iv0(1.4), trv(1.4));
+        assert!(one_value(x, x, false), "certified: one value");
+        assert!(one_value(x, -x, true), "certified: its negation");
+        assert!(!one_value(k, k, false), "refused twice");
+        assert!(
+            !one_value(x, k, false) && !one_value(k, x, false),
+            "refused once"
+        );
+    }
+
+    /// **A chart row's box that does not certify is read as the whole
+    /// line** ([`bounds`], [`ChartCurve::at`], [`ChartCurve::rate`]): a
+    /// harmonic row whose constant is a refused crossing ([`trv`]) of the
+    /// same value as a certified one. Red if `bounds` admits it.
+    #[test]
+    fn a_chart_rows_box_that_does_not_certify_is_the_whole_line() {
+        let row = |c: Interval| {
+            ChartCurve::harmonic_for_tests(Harmonic {
+                p0: [c, iv0(0.0)],
+                pa: [iv0(0.0); 2],
+                pb: [iv0(0.0); 2],
+                pl: [iv0(0.25), iv0(1.0)],
+            })
+        };
+        let t = Interval::from_bounds(0.5, 1.0);
+        let (kept, refused) = (row(iv0(0.5)), row(trv(0.5)));
+        let u = kept.at(t)[0];
+        assert!(
+            u.is_certified() && u.lo().is_finite() && u.hi().is_finite(),
+            "{u:?}"
+        );
+        for x in refused.at(t) {
+            assert!(
+                x.lo() == f64::NEG_INFINITY && x.hi() == f64::INFINITY,
+                "{x:?}"
+            );
+        }
+        assert!(bounds(trv(0.0), iv0(1.0)).is_none() && bounds(iv0(0.0), trv(1.0)).is_none());
+        assert!(bounds(iv0(0.0), iv0(1.0)).is_some());
+    }
+
+    /// **A corner's other edge stays behind its column on a step exactly
+    /// zero only where the step certifies** ([`stays_behind`]): a step
+    /// across the columns that is a refused crossing of zero ([`trv`]),
+    /// which no decision signs either. Red if the exact-zero read does
+    /// not ask.
+    #[test]
+    fn a_refused_zero_step_does_not_stay_behind() {
+        let leaving = |du: Interval| Leaving {
+            d: [du, iv0(1.0)],
+            near: [iv0(0.0); 2],
+            far: [iv0(0.0), iv0(1.0)],
+            speed: [1.0, 1.0],
+            leaves: Leaves::Face,
+        };
+        for onward in [true, false] {
+            assert!(
+                stays_behind(&leaving(iv0(0.0)), Axis::U, onward, band()),
+                "certified"
+            );
+            assert!(
+                !stays_behind(&leaving(trv(0.0)), Axis::U, onward, band()),
+                "refused"
+            );
         }
     }
 
