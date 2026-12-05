@@ -282,6 +282,7 @@ mod review_arceval_r1_probes;
 mod review_flux_probes_r1;
 #[path = "review_m2_pr3_certify.rs"]
 mod review_m2_pr3_certify;
+mod null_joint_probe;
 #[path = "review_m2_pr7_props.rs"]
 mod review_m2_pr7_props;
 #[path = "review_m5_pr3_e2e.rs"]
