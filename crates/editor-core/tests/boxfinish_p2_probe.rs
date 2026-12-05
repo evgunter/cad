@@ -3,7 +3,7 @@
 //! radius, the extrude's depth, and the hole's centre `x` — driven with
 //! 1, 2 or 3 of them varying at one half-width each. Prints only.
 //!
-//! `BOXFINISH_P2E_HALVES=0.05,0.1 BOXFINISH_P2E_DIMS=1,2,3
+//! `BOXFINISH_P2E_HALVES=0.05,0.1 BOXFINISH_P2E_MASKS=100,110,111
 //!  cargo nextest run -p editor-core --features test-support p2e_plate --run-ignored all --no-capture`
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -20,9 +20,9 @@ use geom_core::Tol;
 
 const VARS: [(&str, f64); 3] = [("hole_r", 0.25), ("depth", 0.5), ("hole_x", 1.0)];
 
-/// The plate with `dims` of its three parameters varying by `± half`,
-/// each at `nominal + offset[i]`.
-fn plate(dims: usize, half: f64, offset: [f64; 3]) -> ProfileDoc {
+/// The plate with the parameters `mask` names varying by `± half`, each
+/// at `nominal + offset[i]`.
+fn plate(mask: [bool; 3], half: f64, offset: [f64; 3]) -> ProfileDoc {
     let mut doc = ProfileDoc::empty_derived("boxfinish-p2e-plate", Tol::witness());
     for (i, (n, v)) in VARS.iter().enumerate() {
         doc = step(
@@ -33,7 +33,7 @@ fn plate(dims: usize, half: f64, offset: [f64; 3]) -> ProfileDoc {
                     dim: Dimension::Length,
                     value: v + offset[i],
                     display_unit: UnitSym::canonical_for(Dimension::Length),
-                    distribution: (i < dims).then(|| uniform(half)),
+                    distribution: mask[i].then(|| uniform(half)),
                 }),
             },
         )
@@ -81,12 +81,14 @@ where
 #[ignore = "probe: prints the drive's leaves, volume by class and member replays"]
 fn p2e_plate() {
     let halves: Vec<f64> = list("BOXFINISH_P2E_HALVES", "0.05");
-    let dims: Vec<usize> = list("BOXFINISH_P2E_DIMS", "1,2,3");
+    let masks: Vec<String> = list("BOXFINISH_P2E_MASKS", "100,110,111");
     let leaves: usize = list("BOXFINISH_P2E_LEAVES", "256")[0];
     let members: usize = list("BOXFINISH_P2E_MEMBERS", "0")[0];
     for &half in &halves {
-        for &d in &dims {
-            let doc = plate(d, half, [0.0; 3]);
+        for m in &masks {
+            let mask = [0, 1, 2].map(|i| m.as_bytes()[i] == b'1');
+            let d = mask.iter().filter(|b| **b).count();
+            let doc = plate(mask, half, [0.0; 3]);
             let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
             let started = std::time::Instant::now();
             let v = match drive(
@@ -101,7 +103,7 @@ fn p2e_plate() {
             ) {
                 Ok(v) => v,
                 Err(e) => {
-                    println!("P2E dims {d} half {half}: the drive refuses: {e:?}");
+                    println!("P2E mask {m} half {half}: the drive refuses: {e:?}");
                     continue;
                 }
             };
@@ -124,13 +126,13 @@ fn p2e_plate() {
                 e.1 += vol(&l.box_);
             }
             println!(
-                "P2E dims {d} half {half}: receipt {:?}; {secs:.1} s; by class {by:?}",
+                "P2E mask {m} half {half}: receipt {:?}; {secs:.1} s; by class {by:?}",
                 v.receipt()
             );
             for l in v.refused() {
                 let spans: Vec<(f64, f64)> = l.box_.varying().map(|(_, lo, hi)| (lo, hi)).collect();
                 let reason: String = format!("{:?}", l.reason).chars().take(300).collect();
-                println!("P2E dims {d} half {half}: REFUSED {spans:?} | {reason}");
+                println!("P2E mask {m} half {half}: REFUSED {spans:?} | {reason}");
             }
             if members > 0 {
                 // Members on a lattice through the root, replayed at f64
@@ -142,32 +144,38 @@ fn p2e_plate() {
                 for idx in 0..total {
                     let mut off = [0.0; 3];
                     let mut k = idx;
-                    for o in off.iter_mut().take(d) {
+                    for (o, _) in off.iter_mut().zip(mask).filter(|(_, b)| *b) {
                         let i = k % per;
                         k /= per;
                         *o = -half + 2.0 * half * (i as f64) / ((per - 1) as f64);
                     }
+                    let on: Vec<f64> = off
+                        .iter()
+                        .zip(mask)
+                        .filter(|(_, b)| *b)
+                        .map(|(o, _)| *o)
+                        .collect();
                     let held = v.certified().iter().any(|l| {
                         l.box_
                             .varying()
-                            .zip(off.iter())
+                            .zip(on.iter())
                             .all(|((_, lo, hi), o)| lo <= *o && *o <= hi)
                     });
                     if !held {
                         none += 1;
                         continue;
                     }
-                    let member = plate(d, half, off);
+                    let member = plate(mask, half, off);
                     let ev = crate::blocks::run(&member);
                     if certifying_vector(&member, &ev).key() == witness_key {
                         equal += 1;
                     } else {
                         differ += 1;
-                        println!("P2E dims {d} half {half}: member {off:?} DIFFERS");
+                        println!("P2E mask {m} half {half}: member {off:?} DIFFERS");
                     }
                 }
                 println!(
-                    "P2E dims {d} half {half}: members {total}: certified-held {} (equal {equal}, differ {differ}), in none {none}",
+                    "P2E mask {m} half {half}: members {total}: certified-held {} (equal {equal}, differ {differ}), in none {none}",
                     equal + differ
                 );
             }
