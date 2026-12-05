@@ -8799,11 +8799,15 @@ fn continues(e: &Rim, o: &Rim, v: VertexKey) -> bool {
 /// admit a reading only on `!lies_back`, so the refusing answer here is
 /// `true`: `false` only where the two are decided no one conic (every
 /// number [`one_conic`] compares certifies, [`one_conic_read`]) or
-/// the directions' product is certified and not positive at its low end.
+/// the directions' product is certified and decided negative, `o` leaving
+/// the way `e` arrives. A product that straddles zero, however wide, does
+/// not exclude the positive one lying back has (about `|d|²`), so it reads
+/// as lying back too: the corner is typed unread at any depth, as one
+/// that does lie back is.
 fn lies_back(e: &Rim, o: &Rim, v: VertexKey) -> bool {
     match one_conic_read(e, o) {
         Some(false) => false,
-        Some(true) => away_product(e, o, v).is_none_or(|p| p.lo() > 0.0),
+        Some(true) => away_product(e, o, v).is_none_or(|p| !(p.hi() < 0.0)),
         None => true,
     }
 }
@@ -31240,6 +31244,56 @@ mod presentation_rows {
         assert!(
             lies_back(&first, &refused, vertex(2)),
             "refused: undecided, read as back"
+        );
+    }
+
+    /// **A directions' product that straddles zero is not decided apart**
+    /// ([`lies_back`]): two arcs of one unit circle meeting end to end,
+    /// the second running on, its product with the first decided negative;
+    /// then the second's parameter at the vertex a certified but wide
+    /// enclosure, `[−1, 3]` about `1`, over which its tangent turns past a
+    /// right angle, so the product certifies and straddles zero. That
+    /// does not exclude the positive product lying back has, so it reads
+    /// as lying back. Red if `lies_back` reads not lying back off the
+    /// product's low end (`lo() > 0`) rather than its decided sign
+    /// (`hi() < 0`). Asked by the review of PR 8295.
+    #[test]
+    fn a_straddling_direction_product_is_not_decided_apart() {
+        let (z, x) = (
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+        );
+        let rim = |at_vertex: Interval, end: f64, ends: [u64; 2]| Rim {
+            key: edge(1),
+            arc: Some((
+                Curve3::circle(
+                    Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+                    z,
+                    geom_core::Size::fixture(iv0(1.0)),
+                    x,
+                ),
+                (at_vertex, iv0(end)),
+            )),
+            stated: None,
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: None,
+            }],
+        };
+        let first = rim(iv0(0.0), 1.0, [1, 2]);
+        let on = rim(iv0(1.0), 2.0, [2, 3]);
+        let p = away_product(&first, &on, vertex(2)).expect("a certified product");
+        assert!(p.hi() < 0.0, "certified, running on: {p:?}");
+        assert!(!lies_back(&first, &on, vertex(2)), "decided: runs on");
+        let wide = rim(Interval::from_bounds(-1.0, 3.0), 2.0, [2, 3]);
+        let p = away_product(&first, &wide, vertex(2)).expect("a certified product");
+        assert!(p.lo() < 0.0 && p.hi() > 0.0, "the plant straddles: {p:?}");
+        assert!(
+            lies_back(&first, &wide, vertex(2)),
+            "straddling: undecided, read as back"
         );
     }
 
