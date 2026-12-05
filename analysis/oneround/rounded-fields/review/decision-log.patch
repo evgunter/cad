@@ -1,0 +1,59 @@
+diff --git a/crates/geom-core/src/k_stats.rs b/crates/geom-core/src/k_stats.rs
+index 1fd1010de..e8e01f28a 100644
+--- a/crates/geom-core/src/k_stats.rs
++++ b/crates/geom-core/src/k_stats.rs
+@@ -525,6 +525,7 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
+             Err(source) => source.margin,
+         },
+     );
++    difflog::note(name, &outcome);
+     // Both channels of the innermost open bracket: a definite sign as
+     // a verdict, an indeterminate outcome as an escalation.
+     match outcome {
+@@ -3310,3 +3311,46 @@ mod tests {
+         }
+     }
+ }
++
++#[allow(missing_docs, clippy::all, clippy::pedantic)]
++pub mod difflog {
++    use std::cell::RefCell;
++    use std::collections::BTreeMap;
++    use std::hash::{Hash, Hasher};
++    use std::sync::Mutex;
++    static ALL: Mutex<BTreeMap<(&'static str, String), (u64, u64)>> = Mutex::new(BTreeMap::new());
++    struct Flush;
++    impl Drop for Flush {
++        fn drop(&mut self) {
++            let Ok(dir) = std::env::var("CAD_DIFF_LOG") else { return };
++            let Ok(all) = ALL.lock() else { return };
++            let test = format!(
++                "{} {}",
++                std::env::var("NEXTEST_BINARY_ID").unwrap_or_default(),
++                std::env::var("NEXTEST_TEST_NAME").unwrap_or_default()
++            );
++            let mut out = format!("#\t{test}\n");
++            for ((p, o), (n, h)) in all.iter() {
++                out.push_str(&format!("{p}\t{o}\t{n}\t{h:016x}\n"));
++            }
++            let _ = std::fs::write(format!("{dir}/{}.log", std::process::id()), out);
++        }
++    }
++    thread_local! { static FLUSH: RefCell<Option<Flush>> = const { RefCell::new(None) }; }
++    pub fn note<D: std::fmt::Debug, E: std::fmt::Debug>(name: &'static str, outcome: &Result<D, E>) {
++        if std::env::var_os("CAD_DIFF_LOG").is_none() { return; }
++        let _ = FLUSH.try_with(|f| { if let Ok(mut f) = f.try_borrow_mut() { if f.is_none() { *f = Some(Flush); } } });
++        let (kind, text) = match outcome {
++            Ok(d) => { let t = format!("{d:?}"); (if t.contains("sign: Positive") {"P"} else if t.contains("sign: Negative") {"N"} else {"Z"}, t) }
++            Err(e) => ("I", format!("{e:?}")),
++        };
++        let mut h = std::collections::hash_map::DefaultHasher::new();
++        text.hash(&mut h);
++        let h = h.finish();
++        if let Ok(mut all) = ALL.lock() {
++            let e = all.entry((name, kind.to_string())).or_insert((0, 0));
++            e.0 += 1;
++            e.1 = e.1.wrapping_add(h);
++        }
++    }
++}

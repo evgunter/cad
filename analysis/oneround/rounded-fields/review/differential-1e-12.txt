@@ -1,0 +1,74 @@
+tests 9362 9362 only-a 0 only-b 0
+COUNT MOVES:
+  topo spline_region::rows::a_piece_with_a_nan_bound_has_no_box
+      ('spline_trim_weight', 'P') 1 -> 2
+  topo tier3_tests::the_finiteness_ladder_decides_check_1s_verdict
+      ('pcurve_spline_chart_foot', 'P') 390 -> 260
+      ('pcurve_spline_chart_hull', 'I') 845 -> 780
+      ('pcurve_spline_chart_hull', 'Z') 65 -> 0
+      ('pcurve_spline_chart_weight', 'P') 2340 -> 1820
+  topo validate::tests::ngon_pillows_validate_cleanly
+      ('carrier_endpoint_end', 'Z') 1110 -> 1170
+      ('carrier_endpoint_start', 'Z') 1110 -> 1170
+      ('carrier_matches_mapped_source', 'Z') 9990 -> 10530
+      ('interval_span_forward', 'P') 1110 -> 1170
+      ('interval_span_winding', 'Z') 1110 -> 1170
+  topo validate::tests::prisms_validate_cleanly
+      ('carrier_endpoint_end', 'Z') 3756 -> 3639
+      ('carrier_endpoint_start', 'Z') 3756 -> 3639
+      ('carrier_matches_mapped_source', 'Z') 33804 -> 32751
+      ('interval_span_forward', 'P') 3756 -> 3639
+      ('interval_span_winding', 'Z') 3756 -> 3639
+  topo validate::tests::random_op_sequences_stay_tier1_valid_at_every_step
+      ('carrier_endpoint_end', 'P') 48 -> 55
+      ('carrier_endpoint_end', 'Z') 1795 -> 1639
+      ('carrier_endpoint_start', 'P') 88 -> 65
+      ('carrier_endpoint_start', 'Z') 1843 -> 1694
+      ('carrier_matches_mapped_source', 'Z') 16155 -> 14751
+      ('curve_pair_span_end_chord', 'P') 124 -> 114
+      ('curve_pair_span_end_side', 'P') 124 -> 114
+      ('interval_span_forward', 'P') 1931 -> 1759
+      ('interval_span_winding', 'P') 167 -> 123
+      ('interval_span_winding', 'Z') 430 -> 329
+      ('period_near_mark', 'N') 19 -> 13
+      ('period_near_mark', 'P') 19 -> 13
+  topo validate::tests::random_sequences_then_teardown_validate_vacuously
+      ('carrier_endpoint_end', 'P') 44 -> 57
+      ('carrier_endpoint_end', 'Z') 1931 -> 1930
+      ('carrier_endpoint_start', 'P') 76 -> 83
+      ('carrier_endpoint_start', 'Z') 1975 -> 1987
+      ('carrier_matches_mapped_source', 'Z') 17379 -> 17370
+      ('interval_span_forward', 'P') 2051 -> 2070
+      ('interval_span_winding', 'P') 150 -> 117
+      ('interval_span_winding', 'Z') 517 -> 521
+      ('period_near_mark', 'N') 17 -> 18
+      ('period_near_mark', 'P') 17 -> 18
+MARGIN-BITS-ONLY by predicate:
+  conic_quadric_first_root_slack 23 tests
+       geom-brep curve_face::conic_quadric::circle_sphere_rows::a_small_sphere_grazing_a_large_circle_is_placed_from_its_near_extreme
+       geom-brep curve_face::conic_quadric::circle_sphere_rows::each_term_of_the_root_slack_decides_a_pose
+       geom-brep curve_face::conic_quadric::ellipse_rows::the_first_harmonic_arm_places_its_roots_along_the_arc
+       geom-brep curve_face::conic_quadric::shallow_sweep::no_certified_root_of_a_shallow_ladder_crossing_is_placed_past_the_band
+       geom-brep curve_face::window_rows::a_window_across_the_seam_holds_its_crossings_at_either_end
+       sweep::all a_keel_on_a_bores_ruling::a_keel_with_a_curved_wall_on_the_bores_ruling_refuses_typed
+       sweep::all a_ring_on_a_sphere_face::a_graze_hands_the_winding_on_and_pair_82_builds_at_every_eps
+       sweep::all a_rod_pair_fillets_its_cylinder_cylinder_creases::the_intersection_of_two_rods_fillets_both_creases_at_the_closed_form
+       sweep::all a_rod_pair_fillets_its_cylinder_cylinder_creases::the_union_of_two_rods_fillets_both_creases_at_the_closed_form
+       sweep::all blend_recourse_followability::the_ring_recourses_reorder_leg_builds_on_a_parallel_bore
+       sweep::all carved_sphere_operand::a_point_whose_antipode_is_a_face_vertex_is_read
+       sweep::all n3r1_prune::n3r1_prune_realized_and_idealized_sweeps_record_the_same_contacts
+       sweep::all parallel_cylinder_join::the_walls_join_along_their_carried_rulings
+       sweep::all pi_seam_and_kiss_through_the_boolean::a_lens_of_two_domes_builds
+       sweep::all review_fillet_e2_probes::a_ring_of_arcs_of_two_circles_is_metered_arc_by_arc
+       sweep::all seam_siblings_flipped_together::a_flip_of_one_seam_sibling_is_named_by_the_regions_side
+       sweep::all seam_siblings_flipped_together::seam_siblings_flipped_together_are_refused_by_name
+       sweep::all snowman::the_near_tangent_family_stops_at_1e_7_at_eps_1e_12
+       sweep::all snowman::the_snowman_builds_at_the_interval_scalar
+       sweep::all tilted_sphere_pair::a_pierce_off_the_seam_plane_builds_under_every_boolean
+       sweep::all tilted_sphere_pair::a_tilted_sphere_pair_builds_at_the_interval_scalar
+       sweep::all verbs_sphsph_opening::a_nested_ball_near_tangency_offers_a_tolerance_only_short_of_it
+       topo boolean::reduce::curved_posture_rows::a_covered_cone_reads_its_pose
+  curve_pair_span_end_chord 1 tests
+       topo validate::tests::random_sequences_then_teardown_validate_vacuously
+  curve_pair_span_end_side 1 tests
+       topo validate::tests::random_sequences_then_teardown_validate_vacuously

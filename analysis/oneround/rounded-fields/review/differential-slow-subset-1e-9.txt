@@ -1,0 +1,18 @@
+tests 132 132 only-a 0 only-b 0
+COUNT MOVES:
+MARGIN-BITS-ONLY by predicate:
+  conic_quadric_first_root_slack 3 tests
+       geom-brep curve_face::conic_quadric::ellipse_rows::a_section_whose_projection_is_a_circle_is_a_first_harmonic
+       geom-brep curve_face::conic_quadric::ellipse_rows::graze_rows::no_certified_miss_on_a_graze
+       geom-brep curve_face::conic_quadric::in_band_sweep::a_first_harmonic_extreme_at_the_bands_edges_is_answered_truly_or_not_at_all
+  curve_face_pose_graze_reach 1 tests
+       geom-brep curve_face::conic_quadric::in_band_sweep::a_first_harmonic_extreme_at_the_bands_edges_is_answered_truly_or_not_at_all
+  curve_face_window 1 tests
+       geom-brep curve_face::conic_quadric::in_band_sweep::a_first_harmonic_extreme_at_the_bands_edges_is_answered_truly_or_not_at_all
+  period_near_mark 1 tests
+       geom-brep curve_face::conic_quadric::in_band_sweep::a_first_harmonic_extreme_at_the_bands_edges_is_answered_truly_or_not_at_all
+  period_window_end 1 tests
+       geom-brep curve_face::conic_quadric::in_band_sweep::a_first_harmonic_extreme_at_the_bands_edges_is_answered_truly_or_not_at_all
+tests 53 53 only-a 0 only-b 0
+COUNT MOVES:
+MARGIN-BITS-ONLY by predicate:
