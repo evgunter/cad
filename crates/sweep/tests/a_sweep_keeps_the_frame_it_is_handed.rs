@@ -1172,11 +1172,7 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
         ["finished", ""],
         ["validation", "gate: LineSpan"],
     ),
-    (
-        "onto",
-        ["finished", ""],
-        ["validation", "gate: LineSpan"],
-    ),
+    ("onto", ["finished", ""], ["validation", "gate: LineSpan"]),
     ("sweep", ["finished", ""], ["validation", "gate: LineSpan"]),
     (
         "sweep cw",
