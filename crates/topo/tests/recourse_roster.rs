@@ -174,6 +174,10 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("cone_at_apex", &BOOLEAN),
     ("cone_off_axis", &BOOLEAN),
     ("foot_off_locus", &BOOLEAN),
+    // Whether a face's cover holds its stored vertices, asked by a wedge
+    // reach's reader (`cover::holds_points`); it refuses nothing, and a
+    // vertex off its face's surface is tier 3's check 2's to refuse.
+    ("cover_holds_point", &VALIDATION),
     // The sphere cover the boolean's seam reads stand on.
     ("cover_side", &BOOLEAN),
     ("cover_sphere_seam", &BOOLEAN),
@@ -196,6 +200,7 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("side_read", &BOOLEAN),
     ("sector_apex_tilt", &BOOLEAN),
     ("sector_apex_window", &BOOLEAN),
+    ("session_box_point", &BOOLEAN),
     ("session_box_reach", &BOOLEAN),
     ("spline_pair_shared_corner", &BOOLEAN),
     // Whether a crossing or meeting a spline edge or face found lies on
@@ -294,6 +299,16 @@ const CARRIERS: &[NameCarrier] = &[
     // two reaches straddle the band.
     NameCarrier::Const("COPLANAR_STRADDLE"),
     NameCarrier::Const("AXIS_PARALLEL"),
+    // The `geom_brep::ReachRows` of the readings decided at a wedge's
+    // reach (`geom_brep::decide_at_reach`): each a row and its straddle
+    // row.
+    NameCarrier::Const("RIM_FACE_OPPOSED"),
+    NameCarrier::Const("TOUCH_SHEETS_PART"),
+    NameCarrier::Const("RIDER_WALL_BEND_ACROSS_ROWS"),
+    NameCarrier::Const("RIDER_WALL_SIDE_ROWS"),
+    NameCarrier::Const("SINGULAR_TURN"),
+    // Whether a cover holds a face's stored vertex (`cover::holds_points`).
+    NameCarrier::Const("COVER_HOLDS_POINT"),
     // The forwarders a `FORWARDS` line names, declared so their callers'
     // names are read (`roster_violations` holds each line to one).
     NameCarrier::Call("advance_as"),
@@ -411,6 +426,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SECTION_PIN_WITHIN"),
     NameCarrier::Const("SECTOR_APEX_TILT"),
     NameCarrier::Const("SECTOR_APEX_WINDOW"),
+    NameCarrier::Const("SESSION_BOX_POINT"),
     NameCarrier::Const("SESSION_BOX_REACH"),
     NameCarrier::Const("CELL_REGION_SINGULAR"),
     NameCarrier::Const("SELF_INTERSECTION_SPAN"),
@@ -524,9 +540,45 @@ const CLOSURE_FORWARDS: &str = "a closure bound in this `fn` hands on its caller
                                 keyed by its `fn` until the census keys a closure by its binding \
                                 (`work/onecopy/the-census-keys-no-closure-forwarder-by-its-binding.md`)";
 
+const ROWS_NAME: &str = "a declared `geom_brep::ReachRows` carrier, read off its own \
+                         module's path or its `name` field";
+
 /// The indirect sites whose expression is not a declared `const`, as
 /// `<file>: <expr>`, with what carries the name there.
 const INDIRECT: &[(&str, &str)] = &[
+    (
+        "pcurves/decision.rs: turn_at_reach: SINGULAR_TURN.name",
+        ROWS_NAME,
+    ),
+    (
+        "pcurves/decision.rs: turn_at_reach: SINGULAR_TURN",
+        ROWS_NAME,
+    ),
+    ("boolean/join.rs: stands_on: RIM_FACE_OPPOSED", ROWS_NAME),
+    (
+        "boolean/reduce.rs: sheets_part: TOUCH_SHEETS_PART",
+        ROWS_NAME,
+    ),
+    (
+        "boolean/slit.rs: walls_inside: RIDER_WALL_BEND_ACROSS_ROWS",
+        ROWS_NAME,
+    ),
+    (
+        "boolean/slit.rs: walls_inside: RIDER_WALL_SIDE_ROWS",
+        ROWS_NAME,
+    ),
+    (
+        "boolean/join.rs: a_rim_faces_zero_over_a_positive_is_not_opposed_and_is_served: super::RIM_FACE_OPPOSED",
+        ROWS_NAME,
+    ),
+    (
+        "boolean/reduce.rs: touching_sheets_zero_over_a_positive_do_not_part_and_are_served: super::TOUCH_SHEETS_PART",
+        ROWS_NAME,
+    ),
+    (
+        "wedge_reach.rs: an_unfinished_reader_reads_no_cover_and_refuses_a_zero: rows",
+        ROWS_NAME,
+    ),
     (
         "boolean/section_cert.rs: cone_sphere: [(name, b)]",
         CLOSURE_FORWARDS,

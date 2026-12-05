@@ -542,8 +542,9 @@ pub enum Missing {
     /// Write anyway: every pinned version something holds is carried as
     /// under [`Missing::Refuse`], and a version nothing holds is left
     /// not held, as it already was, so the head pins it and a
-    /// resolution of it refuses `NotHeld`. A version is never lost by
-    /// this, since nothing held it.
+    /// resolution of it refuses: `NotHeld` where the store has a head
+    /// of that document, `UnknownId` where it holds nothing of it. A
+    /// version is never lost by this, since nothing held it.
     Keep,
 }
 
@@ -719,7 +720,7 @@ impl Workspace {
     #[must_use]
     pub fn in_memory() -> Self {
         Self {
-            store: Arc::new(MemoryBackend::new(PathBuf::new())),
+            store: Arc::new(MemoryBackend::unrooted()),
             by_id: BTreeMap::new(),
         }
     }

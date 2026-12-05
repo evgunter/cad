@@ -486,3 +486,31 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   EMBEDCONE. New GREEN P0s: the 1e-12 cross-mirror rows, and `review_curved`'s
   six germ-plane invariant failures on main. Main's only kernel red is now
   `ruled_region` 30/29 (hosted).
+
+## 2026-12-04 22:30Z
+
+- vertex-curves (8138) MERGED at `fc60aa717` after its fix pass
+  (`23fb9b1b1`): rows for `alone_run`'s turn and conic-carrier guards, the
+  thin-cylinder row reads the lean in the metric again, the sampled-face-point
+  oracle, `alone_run` scoped to plane and cylinder charts, `span_width` and
+  `alone_pair` as one home each. 8129's merge kept `!= OnShared::Both` and
+  `stuck(.., near)` (read in the tree). Census 48 asks Refused→Embedded, none
+  from Crosses; tour byte-identical. CI's lint red was main's (pncad-py
+  `Doc.action`, fixed on main by d91bd8d before the merge).
+- Departure row closed: every shape it carried has its own row.
+- Lens-pencil (draft 8236) still finishing; dual review when it reports.
+
+## 2026-12-04 22:23Z
+
+- Both open P0s end in a design choice; dual Opus designers on each (briefs
+  `design-extent-sliver.md`, `design-reflex-clip-end.md`, briefs `75e7938e5`,
+  tree main `ac5aa9563`):
+  - `a-cell-just-past-a-curved-faces-line-keeps-a-sliver-of-its-extent-with-no-zero`:
+    tighten `extent_of` at a held line, or read the touch at a convex corner.
+  - `zero-of-reads-local-where-a-shared-vertex-is-the-corner-of-no-one-clip-pair`
+    (its reflex half): present a cell whose side holds a reflex vertex, and
+    with what zero.
+- 2026-12-04 23:40Z — Design pairs back. **Reflex** (`zero-of-reads-local-…-clip-pair`): both designers agree on the core — a clip on the cell's own side cuts nothing, so the cell is presented; its uncovered side carries only `Past`/`Through`, never `Side`/`Corner` (with a mutant row); five topo rows re-pinned on the zero kind. No ratified text touched, so dispatched: brief `briefs/fix-reflex-present.md`, branch `embedchart/reflex-present`. They split only on the follow-up for a vertex strictly inside a cell (A: the walk cuts at V's line; B: a two-piece presentation): round 2 sent. **Sliver** (`a-cell-just-past-…-sliver`): both reject reading 2 and fix in `clearance::extent_of` (EMBEDWALK's file; no active EMBEDWALK lane, note to its log when it lands). They split on mechanism (A: per-axis monotone corners with the rule in `Lift`, measured closing the torus legs too; B: per-joint overlap only, torus by piece boxes): round 2 sent. Possible main red to check: `germ_circle_torus::a_coaxial_seam_on_the_torus_is_placed_by_its_arc` (`A ∩ B` returns `None`), handed to the reflex implementer.
+- 2026-12-04 23:45Z — Reflex pair converged after three rounds (they crossed once): the follow-up for a vertex strictly inside a cell is the walk cutting at V's line on one axis (a typed coordinate on `Outcome::Split`), not a two-piece presentation — smaller soundness surface, no new claim in `first_order`. Filed `a-cell-with-a-reflex-vertex-strictly-inside-is-cut-at-the-vertexs-line` (P1, after the core lands). The quadrant-opposite row stays its own small unit. Left a note in EMBEDSMOOTH's log on re-scoping its no-implicit-carrier reflex row. Reflex designers archived. Sliver pair: designer A's round 2 converges on one unit in `extent_of` (per axis, monotone axes read at their corners, corners by B's overlap rule off the singular set); awaiting B.
+- 2026-12-04 23:52Z — Sliver pair converged in round 2 on one unit local to `clearance::extent_of`: one row type with a monotone flag per axis and a held axis by `iso_of`; each joint's ends met by overlap (skip same-axis joints and the singular set; disjoint enclosures left alone); hull from monotone axes' ends, box elsewhere. Both measured: neither half alone closes the witnesses, together they close the torus row's two `Interval` legs and the pocket row's three. No `injective.rs` or `chart_slack` change; `Lift`/`iso_of` unification and `row_of` piece boxes become separate EMBEDWALK rows. Dispatched: brief `briefs/fix-extent-sliver.md`, branch `embedchart/extent-sliver` (it notes EMBEDWALK's log and GREEN's pocket row). Sliver designers archived.
+- 2026-12-05 00:41Z — Lens-pencil (PR 8236, head `1837d86ada`) reported: the cylinder node's lens is parted by the pencil (μ·P₊·P₋ + R; plane signs from the one-arc arm; a sagitta lower bound). Census `SecondOrder` at a node 343 → 14, Embedded 1342 → 1630, no `Crosses` or pinned refusal moved, tour identical. Tier 3 keeps no tie at a lens node, so the pencil reads the parting itself (filed `work/embedcorner/tier-3-keeps-no-tie-at-a-lens-node.md`); two design questions (whether tier 3 should keep the lens; the `parts` doc sentence on a carrier moved by ε) handed to the reviewers to weigh. CI red only on main's rows (filed `work/green/main-red-the-tilted-slab-corner-count-and-the-crossing-rods-interval-pin.md` in the PR). Dual Opus review dispatched (brief `briefs/review-lens-pencil.md`). Extent-sliver draft PR 8266 is open.

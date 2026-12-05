@@ -2,13 +2,13 @@
 id: the-store-keeps-every-version-and-history-undoes-without-destroying
 kind: unit
 title: Work out what the document store keeps, so a pin is always honoured and any undo is non-destructive, and then build it
-status: parked
+status: closed
+closed: 2026-12-04
 opened: 2026-11-23
 priority: P0
 cost: X
 points: 30
 refs: [7462]
-blocked_on: [the-session-reuses-carried-parts-ungated-and-reevaluate-re-reads-the-store, python-reads-heads-and-history-and-holds-an-in-memory-workspace, the-wasm-viewer-takes-the-in-memory-store]
 ---
 
 Ruled into existence by Ev on PR 7462 (2026-11-23): "maybe open a new program for it where it just has an extra hard P0 like 'figure out how to do this and then do it'". Ev on what the version control was meant to be: "i don't think it was entirely planned out, just that it should allow arbitrary non-destructive undo". Filed by the VSEAM orchestrator.
@@ -63,3 +63,7 @@ Build order, from the designers' cuts (the orchestrator's to settle at dispatch)
 2. "i agree with the 'every action's state' lean". Every action's state is kept.
 
 `design` is cleared: the build is cut into units here (VERSIONS orchestrator).
+
+## Closed
+
+2026-12-04. Built in six units, as weighed and ratified (PR 8166): the heads read once per session (PR 8173); the store's versions area with per-id marks and the write doors' `from`, `replaces` and `missing` (PR 8184); the memo ungated and Save writing back what the evaluation holds (PR 8217); every action persisted into the history area and reattached at a reopen (PR 8197); Python's reads, sources and in-memory store (PR 8237); a history with no folder on the in-memory store (PR 8231). A pin written into a folder is now always held, and any undo is non-destructive across a reopen. Still open, each its own row: prune and the export/compact door stay banked (AQ1 *Open*); the branch picker stays banked (GUI-6); the follow-ups filed under `work/versions/` (P2 standing of a reference whose version is gone; P3 the chooser's assemblies, nested standing, clone without cursors, the no-folder session's versions read).
