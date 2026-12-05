@@ -2713,6 +2713,18 @@ where
                 a: x.face,
                 b: y.face,
             };
+            if std::env::var_os("TMP_GATE").is_some() {
+                let pm = |c: Cell, w: &Window<'_, T>| {
+                    let (u, v) = centre(c.u, c.v);
+                    let p = w.surface.point_eval(u, v);
+                    let m = |i: Interval| (i.lo() + i.hi()) / 2.0;
+                    (m(p.x), m(p.y), m(p.z))
+                };
+                eprintln!(
+                    "TMPREFUSE site=distance depth={} a={:?} b={:?} at a {:?} b {:?} cells a u{:?} v{:?} b u{:?} v{:?}",
+                    pair.depth, x.face, y.face, pm(pair.a, x), pm(pair.b, y), pair.a.u, pair.a.v, pair.b.u, pair.b.v
+                );
+            }
             if split.above {
                 self.upper_refusal.get_or_insert(refusal.clone());
             }
