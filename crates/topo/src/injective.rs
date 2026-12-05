@@ -4347,6 +4347,15 @@ fn present_chart_in<'a>(
             None => return Err(e),
         },
     };
+    if std::env::var_os("TMP_TR2").is_some() && piece.u.1 == 1.5707963267948963 {
+        eprintln!(
+            "TMPPC face={:?} cell u{:?} v{:?} rect {:?} zero={} clips={:?} near_e={:?} near_v={:?} local={:?}",
+            piece.face, piece.u, piece.v, (x, y), tmp_z(&zero),
+            merged.iter().map(|c| (c.side, c.at, c.edges.clone(), c.open)).collect::<Vec<_>>(),
+            near_edges, near_vertices,
+            piece.local.edges.iter().map(|&e| (e, b.edges[e].key, b.edges[e].ends, b.edges[e].uses.iter().map(|u| u.iso.map(|i| (i.held, i.at))).collect::<Vec<_>>(), b.edges[e].arc.as_ref().map(|a| format!("{:?}", a.0).chars().take(6).collect::<String>()))).collect::<Vec<_>>()
+        );
+    }
     Ok(Presentation::Of(Box::new(Presented {
         surface: piece.surface,
         map: Map::Chart,
