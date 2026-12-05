@@ -2050,7 +2050,10 @@ mod chart_window_slack_rows {
             (&[0.0, TAU, PI][..], 1.5 * PI),
             (&[0.7, 0.9][..], 0.9 + (TAU - 0.2) / 2.0),
             (&[-0.1, 6.0][..], 3.0 - 0.05),
-            (&[TAU.next_down()][..], (TAU.next_down() + 0.5 * TAU).rem_euclid(TAU)),
+            (
+                &[TAU.next_down()][..],
+                (TAU.next_down() + 0.5 * TAU).rem_euclid(TAU),
+            ),
         ] {
             let (lo, hi) = turn_window(lines);
             assert!(

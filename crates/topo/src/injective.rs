@@ -2855,8 +2855,7 @@ pub(crate) fn corner_cut(
     axis: Axis,
     cell: ChartRect,
 ) -> Option<f64> {
-    let mut meet: BTreeMap<VertexKey, Vec<Option<(Axis, Interval, Option<f64>)>>> =
-        BTreeMap::new();
+    let mut meet: BTreeMap<VertexKey, Vec<Option<(Axis, Interval, Option<f64>)>>> = BTreeMap::new();
     for r in b.edges.iter().filter(|r| r.uses.len() == 1) {
         for u in &r.uses {
             let line = u
