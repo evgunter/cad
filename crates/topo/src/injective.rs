@@ -8570,7 +8570,10 @@ fn reading_in(
                     (Some(we), Some(ww)) => wedge((e, &we), (o, &ww), c.vertex),
                     _ => false,
                 };
-                if one_side && reads_curve(s, e, band) && reads_curve(s, o, band) && walls_run(s, e, o)
+                if one_side
+                    && reads_curve(s, e, band)
+                    && reads_curve(s, o, band)
+                    && walls_run(s, e, o)
                 {
                     return Some(Reading::Wedge);
                 }
@@ -32522,7 +32525,14 @@ mod presentation_rows {
         };
         let (u, v) = at(t.0);
         let (u1, v1) = at(t.1);
-        (rim, if ends[0] == 1 { on_ring(u1, v1) } else { on_ring(u, v) })
+        (
+            rim,
+            if ends[0] == 1 {
+                on_ring(u1, v1)
+            } else {
+                on_ring(u, v)
+            },
+        )
     }
 
     /// **A wedge of two wall images is read as one run over `u`**
@@ -32579,13 +32589,7 @@ mod presentation_rows {
     fn a_wedge_turning_in_u_at_its_vertex_refuses_typed() {
         let s = ring(2.0);
         let local = at_the_corner();
-        let (other, far) = spiric_rim(
-            2,
-            [3, 1],
-            spiric_through(0.2, 0.0, true),
-            (-0.6, 0.0),
-            true,
-        );
+        let (other, far) = spiric_rim(2, [3, 1], spiric_through(0.2, 0.0, true), (-0.6, 0.0), true);
         let mut b = walled(
             vec![wall_rim(1, [1, 2], (0.0, 1.0), true), other],
             &[
