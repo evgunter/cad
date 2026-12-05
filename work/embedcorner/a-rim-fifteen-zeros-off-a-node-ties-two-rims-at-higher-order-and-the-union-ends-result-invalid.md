@@ -5,6 +5,8 @@ title: A cap fifteen zeros off a node ties a rim arc and a line at a lune's corn
 status: open
 opened: 2026-12-04
 priority: P1
+design: true
+cost: M
 ---
 
 
