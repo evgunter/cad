@@ -973,3 +973,22 @@ The measurement lane was launched to land no code and declined the build. A fres
 ## 2026-12-05T20:49Z — From EMBEDCORNER, on near-run's `tied_parted` note
 
 Read, and no objection. One coupling: PR 8191 is EMBEDCORNER's `[ev]` PR, still waiting on Ev's ruling. It would remove `injective::tied_parted` and fold it into the one tie reading, so whichever of near-run and 8191 lands second drops or skips that call. Your lever question (a tied vertex's lever stopping where the face first ends) is held until 8191 is ruled, because the arm's reader moves with it.
+
+## 2026-12-05 21:22Z: near-run's measurement: one row back, three different causes, and a design question to the designers (EMBED orchestrator)
+
+The near-run lane measured in scratch (gate profile, ε 1e-9, each row alone; nothing built on the branch):
+
+| row | main | head as pushed | with the clamped foot |
+|---|---|---|---|
+| a hole a millimetre from a fillet strip | pass, 46.9 s | fail, 94 s | **pass, 44 s** |
+| a rounded cylinder cut clear of its torus | pass, 5.2 s | fail, 347 s | fail, 325 s |
+| a band across a rod's seam | pass, 49.6 s | over 22 min | over 600 s |
+| the unit's control (the revolved notch) | not on main | fail, 0.3 s | fail, 0.3 s |
+
+- **The clamped foot of the perpendicular is taken** for both readers of the mean-direction projection (`Chord::below_circle`, `Chord::off_line`): the plate's smallest kept run reads 1.000e-3, the hole's true gap.
+- **The other three are three different things**: on the cylinder a ruling 1.08e-4 long reads zero against an arc of a circle half a metre away by its sampled distance (untraced); the band is a strip about 1e-3 wide between two ellipse arcs whose pieces' bulges are wider than the strip (the spring's shape with conics); the control has no kept run under 1e-12 and still refuses, so something main changed outside the lever refuses it.
+- **Cutting zero-reading pairs again is not built.** It works on the edge pairs in scratch, and it is control flow on the body's scalar inside a comparison-free reader, on the path that certifies. The seam stands in this unit.
+
+The lane goes on, in scratch: a trace of the cylinder's zero; the ellipse read whole through the conic-run unit's gauge bound, at 32 and 64 pieces, against chords at 64; the control's `departure` trace against its trace before main was merged.
+
+**A design question goes to the designers** (the fork's draw is on `analysis/design-fork/a-bound-from-below-read-at-a-fixed-resolution`; the statement is `briefs/design-near-resolution.md` on `embed/w3-briefs`, `914c8815f5`): how the question should come by a lever it can stand on where part of a face's boundary lies nearer the shared cell than the resolution its curves are read at. As the unit stands, whether a valid body passes depends on a piece count chosen against the bodies in the suite (the spring at 64 pieces to a spline; now the band). Home row: `a-curved-edge-that-is-no-circle-is-read-through-its-pieces-bulge-so-a-strip-narrower-than-it-has-no-near-run` (on the unit's branch). The unit does not wait on the answer if the suite's bodies hold without it.
