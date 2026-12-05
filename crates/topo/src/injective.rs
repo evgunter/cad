@@ -32526,19 +32526,23 @@ mod presentation_rows {
     /// vertex's column, so no graph over `v` holds them. Read over `u`,
     /// the cell at the vertex is presented by the shared wall run on
     /// along the other arc, the face on the side the loop names: below the
-    /// run for one sense of the loop, above it for the other. Red if a
-    /// wedge is typed `Structural` as no run over `v` reads it, or if
-    /// either side is read wrong.
+    /// run for one sense of the loop, above it for the other. The cell is
+    /// narrow in `u`, which the arcs cross slowly. Red if a wedge is typed
+    /// `Structural` as no run over `v` reads it, or if either side is read
+    /// wrong.
     #[test]
     fn a_wedge_of_two_wall_images_is_read_as_one_run_over_u() {
         let s = ring(2.0);
         let local = at_the_corner();
-        let cell = ((g(1.0) - 0.01, g(1.0) + 0.01), (0.99, 1.01));
+        let cell = ((g(1.0) - 0.002, g(1.0) + 0.002), (0.99, 1.01));
         let run = Some(RunOn {
             edge: edge(2),
             end: End::Start,
         });
-        for (sense, side) in [(true, Side::YLo), (false, Side::YHi)] {
+        // The loop turns right at the vertex: with the face on its left,
+        // the face is the reflex side, under the run (the zero on `R`'s
+        // high side); reversed, the wedge over it.
+        for (sense, side) in [(true, Side::YHi), (false, Side::YLo)] {
             let (other, far) = spiric_rim(
                 2,
                 [3, 1],
@@ -32603,8 +32607,10 @@ mod presentation_rows {
     /// a spiric of the plane at `0.1` leaves it down `u` too, turns at
     /// `π` within the columns and comes back up past their high end. One
     /// run of the other arc crosses the columns, but it is no graph over
-    /// `u` with the wall: the corner is `Structural`. Red if the other
-    /// arc's advance at the vertex is not read.
+    /// `u` with the wall: the corner is `Structural`. The loop runs so the
+    /// face is on the wall's side away from the other arc, so the wall is
+    /// not read alone either. Red if the other arc's advance at the vertex
+    /// is not read.
     #[test]
     fn a_wedge_whose_other_arc_leaves_against_the_run_refuses_typed() {
         let s = ring(2.0);
@@ -32618,26 +32624,24 @@ mod presentation_rows {
             (tv, pi + 0.6),
             false,
         );
-        for sense in [true, false] {
-            let mut b = walled(
-                vec![wall_rim(1, [1, 2], (tv, pi - 0.03), true), other.clone()],
-                &[
-                    (1, on_ring(g(tv), tv)),
-                    (2, on_ring(g(pi - 0.03), pi - 0.03)),
-                    (3, far),
-                ],
-                sense,
-            );
-            b.extent = Some([(g(tv) - 0.6, g(tv) + 0.6), (tv - 0.5, pi + 1.0)]);
-            let cell = ((g(tv) - 2e-4, g(tv) + 1e-4), (tv - 0.01, tv + 0.01));
-            let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell);
-            assert_eq!(
-                got.as_ref().err(),
-                Some(&Unpresented::Structural(Stuck::at(vertex(1)))),
-                "sense {sense}: {:?}",
-                curve_run(&got)
-            );
-        }
+        let mut b = walled(
+            vec![wall_rim(1, [1, 2], (tv, pi - 0.03), true), other],
+            &[
+                (1, on_ring(g(tv), tv)),
+                (2, on_ring(g(pi - 0.03), pi - 0.03)),
+                (3, far),
+            ],
+            true,
+        );
+        b.extent = Some([(g(tv) - 0.6, g(tv) + 0.6), (tv - 0.5, pi + 1.0)]);
+        let cell = ((g(tv) - 2e-4, g(tv) + 1e-4), (tv - 0.01, tv + 0.01));
+        let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell);
+        assert_eq!(
+            got.as_ref().err(),
+            Some(&Unpresented::Structural(Stuck::at(vertex(1)))),
+            "{:?}",
+            curve_run(&got)
+        );
     }
 
     /// **A line corner on a torus whose cell stops at the line on its
