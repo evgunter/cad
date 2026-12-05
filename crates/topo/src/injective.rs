@@ -13098,6 +13098,13 @@ fn first_order(
         planes_through(x, y, near, qx, qy)
             .into_iter()
             .any(|sep| apart(qx, qy, sep))
+            || (std::env::var("TMP_GS").is_ok()
+                && [0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 2.0].iter().any(|&l| {
+                    TMP_LAMBDA.with(|c| c.set(l));
+                    let ok = graph_of(x, y, near, qx, qy).is_some_and(|sep| apart(qx, qy, sep));
+                    if ok { eprintln!("TMPGS lambda={l}"); }
+                    ok
+                }))
             || match graph_of(x, y, near, qx, qy) {
                 Some(sep) => {
                     if std::env::var("TMP_GV").is_ok() && sep.1.run.is_some() {
@@ -14701,7 +14708,10 @@ fn graph_of<'a>(
                     if let Some(n) = t3 {
                         eprintln!("TMPG3 ce={:.4} onward={:.4}", n.dot(ce), n.dot(onward));
                     }
-                    if std::env::var("TMP_G3").is_ok() {
+                    if std::env::var("TMP_GS").is_ok() {
+                        let l = TMP_LAMBDA.with(|c| c.get());
+                        if l > 1.5 { t2? } else { unit(t3? * (1.0 - l) + tb * l)? }
+                    } else if std::env::var("TMP_G3").is_ok() {
                         t3?
                     } else if std::env::var("TMP_G2").is_ok() {
                         t2?
@@ -43154,6 +43164,7 @@ mod tied_rows {
 // ------------------------------------------- MEASUREMENT ONLY (TMP_GATE)
 
 thread_local! {
+    static TMP_LAMBDA: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
     static TMP_ES: std::cell::Cell<Option<(Interval, Interval)>> = const { std::cell::Cell::new(None) };
     static TMP_NOTE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
     static TMP_STAMPS: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
