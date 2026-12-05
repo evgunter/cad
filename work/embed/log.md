@@ -966,3 +966,7 @@ The measurement lane traced the 20ε wedge on main `00b58e1e4` (`origin/embed/we
 **Unit cut**, branch `embed/wedge-trace` (the measurement lane builds it, on the branch that holds its probes; the probes come out in the unit's commits). **Letter H. Tier: dual**, under `docs/SECOND-REVIEWER-PROTOCOL.md`: the strip is a new way for the certificate to certify, and the routing changes what five crossing bodies are told. Implementer on Opus 5.5.
 
 **Decided here, with the alternative:** faces that share only a vertex are routed by the same rule only if a body's verdict comes to rest on it (the taper of `a-pair-past-the-band-beside-a-shallow-wedge-refuses-on-its-budget`, not yet measured under the strip). Routing them without that would take the witness from three flap rows and certify nothing new. The alternative, routing every pair of faces that meet at once because the clause says "what meets", is the same rule stated whole; it waits on that one measurement, not on a ruling.
+
+## 2026-12-05 19:59Z: the shallow-wedge unit builds on its own branch (EMBED orchestrator)
+
+The measurement lane was launched to land no code and declined the build. A fresh implementer lane (Opus 5.5) builds the unit on `embed/wedge-clears`, cut from main, with `origin/embed/wedge-trace` (`7ee97de006`) as evidence only; the row's branch is corrected. Its design note comes first.
