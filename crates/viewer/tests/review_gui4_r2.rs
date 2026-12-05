@@ -37,7 +37,7 @@ use pncad::document::{CancelToken, EvalOptions, Frame, PartResolver, evaluate};
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
 use viewer::display::AdmissionFault;
-use viewer::matetool::MateTool;
+use viewer::placement::PlacementEditor;
 use viewer::session::{DocSession, Refusal, SessionOp};
 use viewer::tree::RowStatus;
 
@@ -55,7 +55,9 @@ fn proposal_sides_agree_with_the_standalone_part_documents() {
     let (a, b) = asm::seat_picks(&session, &bench);
     // post_b's world mate off, so the mate places post_b.
     asm::unpin(&mut session, bench.post_b);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), a.clone());
     tool.pick(session.doc(), a);
     tool.pick(session.doc(), b);
     common::into_to_space(&session, &mut tool);
@@ -142,7 +144,9 @@ fn the_solved_seat_hangs_the_post_under_the_shelf() {
     let (a, b) = asm::seat_picks(&session, &bench);
     // post_b's world mate off, so the mate places post_b.
     asm::unpin(&mut session, bench.post_b);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), a.clone());
     tool.pick(session.doc(), a);
     tool.pick(session.doc(), b);
     common::into_to_space(&session, &mut tool);
@@ -249,11 +253,12 @@ fn a_rotating_probe_is_picked_at_its_drawn_position() {
     );
 }
 
-/// **Two picks on one instance — two DIFFERENT faces — still refuse
-/// `SamePick`** (the unit's row uses the same face twice; a mate
-/// between two faces of one body is just as much a self-mate).
+/// **Two picks on one instance — two DIFFERENT faces — author no
+/// mate** (the unit's row uses the same face twice; a mate between two
+/// faces of one body is just as much a self-mate): the row stays
+/// incomplete, its `to` seat empty, and the bundle leaves it out.
 #[test]
-fn two_different_faces_of_one_instance_refuse_same_pick() {
+fn two_different_faces_of_one_instance_author_no_mate() {
     let tol = Tol::witness();
     let bench = asm::bench("r2sameinst", tol);
     let session = asm::open_bench(&bench, tol);
@@ -265,18 +270,17 @@ fn two_different_faces_of_one_instance_refuse_same_pick() {
     );
     assert_eq!(side.node, bench.post_b, "the side ray hit post_b");
     assert_ne!(side.name, top.name, "two different faces");
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), top.clone());
     tool.pick(session.doc(), top);
     tool.pick(session.doc(), side);
     assert!(
-        matches!(
-            common::proposed(&session, &tool, asm::seat_choice()),
-            Err(viewer::matetool::MateToolError::SeatEmpty {
-                side: pncad::document::MateSide::To,
-                ..
-            })
-        ),
-        "a mate needs a PAIR of instances"
+        tool.incomplete(0)
+            && common::proposed(&session, &tool, asm::seat_choice())
+                .is_ok_and(|proposal| proposal.mates.is_empty()),
+        "a mate needs a PAIR of instances: {:?}",
+        tool.rows()
     );
 }
 
@@ -294,7 +298,9 @@ fn a_second_mate_beyond_the_pin_refuses_typed_at_the_door() {
     let (a, b) = asm::seat_picks(&session, &bench);
     // post_b's world mate off, so the mate places post_b.
     asm::unpin(&mut session, bench.post_b);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), a.clone());
     tool.pick(session.doc(), a.clone());
     tool.pick(session.doc(), b.clone());
     common::into_to_space(&session, &mut tool);
@@ -363,7 +369,9 @@ fn a_mate_kills_an_in_flight_gesture() {
     let (a, b) = asm::seat_picks(&session, &bench);
     // post_b's world mate off, so the mate places post_b.
     asm::unpin(&mut session, bench.post_b);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), a.clone());
     tool.pick(session.doc(), a);
     tool.pick(session.doc(), b);
     common::into_to_space(&session, &mut tool);
@@ -413,7 +421,9 @@ fn hide_survives_the_mate_that_discards_the_probe() {
     let (a, b) = asm::seat_picks(&session, &bench);
     // post_b in a space of its own, which the probe moves.
     let own = asm::unpin(&mut session, bench.post_b);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), a.clone());
     tool.pick(session.doc(), a);
     tool.pick(session.doc(), b);
     common::into_to_space(&session, &mut tool);

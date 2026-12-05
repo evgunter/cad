@@ -44,8 +44,16 @@ pub enum SaveAct {
 /// One typed operation on the session.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SessionOp {
-    /// Move the selection.
+    /// Move the selection: a pick in the viewport or a click on a
+    /// feature-tree row, which an open tool also takes as its pick
+    /// (`tools::Tools::feed`).
     Select(Selection),
+    /// **Move the selection to what a followed link names**: a mention
+    /// in a sentence, a row's pointer at the row carrying its cause, a
+    /// badge's named node. The session performs it as
+    /// [`SessionOp::Select`]; it is navigation and never a pick, so no
+    /// open tool takes it.
+    Follow(Selection),
     /// Move the transient hover, or clear it with `None`.
     ///
     /// **Hover is layer-3 state and nothing else**: it never enters
@@ -74,7 +82,7 @@ pub enum SessionOp {
     },
     /// **Take one mate out of its placement's bundle**, as the
     /// placement editor does: the mate struck out of the placement's
-    /// draft (`MateTool::edit_striking`) and the draft applied
+    /// draft (`PlacementEditor::edit_striking`) and the draft applied
     /// (`SessionOp::SetBundle`) — each freedom it frees measured where
     /// the copy stands, a loaded turn carried where the kernel states it
     /// the same rotation about the same line, so the copy stays where it
@@ -396,8 +404,8 @@ pub enum SessionOp {
     /// The re-read is the session's read of its folder
     /// ([`crate::parts::StoreRead`]), which the Add part listing and each
     /// reference's standing are read off: a part saved since the last
-    /// read is offered its accept here, while the memo keeps drawing the
-    /// version the reference pins.
+    /// read is offered its accept here, while the memo, which is not
+    /// gated on the store, keeps drawing the version the reference pins.
     Reevaluate,
     /// **Read the document's folder again** ([`crate::parts::StoreRead`]),
     /// evaluating nothing: the Add part listing and each reference's
@@ -426,13 +434,15 @@ pub enum SessionOp {
     ///
     /// **A save-as MOVES the document seam**: the directory rule
     /// follows the file, so the session rebinds to the folder it saved
-    /// into. The save carries every version the document pins into
-    /// that folder's store, copied from the session's own folder, so
-    /// its instances resolve there as they did; a version neither
-    /// store holds refuses the save `NotHeld` before anything is
-    /// written, offering to save anyway ([`SessionOp::SaveAnyway`]),
-    /// and a session folder that does not scan refuses it with the
-    /// scan's refusal.
+    /// into. **Every save carries every version the document pins into
+    /// that folder's store**, copied from the session's own folder or
+    /// from the parts the landed evaluation holds (each only where its
+    /// bytes hash to the pin), so its instances resolve there as they
+    /// did; a version none of them holds refuses the save `NotHeld`
+    /// before anything is written, offering to save anyway
+    /// ([`SessionOp::SaveAnyway`]), and where nothing else held it a
+    /// session folder that does not scan refuses it with the scan's
+    /// refusal.
     ///
     /// **A save names the head it replaces**: at the session's own file
     /// it replaces the version the session last read there (at open, or
@@ -564,7 +574,7 @@ pub enum SessionOp {
     /// history state, one undo. The viewer's Place names the body's own
     /// space ([`SessionOp::place_where_it_stands`]), so the copy stands
     /// where the body is; the placement editor
-    /// ([`crate::matetool::MateTool`]) then opens on the placement it
+    /// ([`crate::placement::PlacementEditor`]) then opens on the placement it
     /// made, and every mate is added there. A `body` that is itself a
     /// copy refuses [`Refusal::PlaceOnACopy`]: a copy is edited by its
     /// own placement.
@@ -770,6 +780,71 @@ pub enum SessionOp {
         /// The sweep angle (`Angle`); the chrome's default is a full
         /// turn.
         angle: Formula,
+    },
+    /// **Insert one solid tube** — what a New tube button commits: a
+    /// `Node::Tube`, a ring torus or an elbow of one, reading no other
+    /// node. It lands unplaced, drawn in its own space about its own
+    /// `z` axis, as an extrude does, and is selected, so its Properties
+    /// slot rows are where its numbers are written (create, then edit).
+    ///
+    /// The window's KIND is chosen here and nowhere after: no edit
+    /// re-writes a `TubeWindow`, so a ring stays a ring and an elbow an
+    /// elbow, its two angles slots like the radii. Nothing is checked
+    /// at the door: a window that is reversed or reaches a full turn,
+    /// and radii outside `R > r > 0`, are the tube's own refusals where
+    /// it evaluates, on its badge.
+    AddTube {
+        /// The spine circle's radius (`Length`).
+        major_radius: Formula,
+        /// The traversed window: the full ring, or an arc between two
+        /// angles (`Angle`).
+        window: pncad::document::TubeWindow<Formula>,
+        /// The cross-sectional radius (`Length`).
+        minor_radius: Formula,
+    },
+    /// **Insert one hollow tube** — [`SessionOp::AddTube`]'s twin and
+    /// what a New hollow tube button commits: a `Node::HollowTube`,
+    /// whose `minor_radius` is the OUTER cross-sectional radius and
+    /// whose wall is `wall` thick. A separate op for the reason the node
+    /// is a separate kind: a solid tube and a hollow one are different
+    /// artifacts, and hollowness is spelled by kind, never by an
+    /// optional wall. Everything [`SessionOp::AddTube`] says about the
+    /// landing, the selection and the window holds here unaltered, and
+    /// the wall's verdicts (positive, a bore, a gap the stored radii
+    /// keep) are the tube's own at evaluation.
+    AddHollowTube {
+        /// The spine circle's radius (`Length`).
+        major_radius: Formula,
+        /// The traversed window: the full ring (a torus shell), or an
+        /// arc between two angles (`Angle`).
+        window: pncad::document::TubeWindow<Formula>,
+        /// The OUTER cross-sectional radius (`Length`).
+        minor_radius: Formula,
+        /// The wall thickness (`Length`).
+        wall: Formula,
+    },
+    /// **Insert one loft through existing profiles** — the loft tool's
+    /// one committed action: a `Node::Loft` skinning `first` and then
+    /// each of `then` in skin order, each later section carried to its
+    /// station by its moves (slides along and spins about the first
+    /// section's own axes), at v degree `v_degree` (a `Count`). The
+    /// insert door mints the section ids. It lands unplaced, drawn in
+    /// its own space (the first section's coordinates), and is selected,
+    /// so its stations' numbers and its degree are edited in its slot
+    /// rows (create, then edit).
+    ///
+    /// A section that is no `Node::Profile` refuses
+    /// [`Refusal::WrongNodeKind`] at the door. How many sections there
+    /// are, whether the degree suits them and whether their loops
+    /// correspond are the loft's own refusals where it evaluates.
+    AddLoft {
+        /// The first section's profile node.
+        first: RecipeNodeId,
+        /// Each later section's profile node and its station's moves,
+        /// in skin order.
+        then: Vec<(RecipeNodeId, Vec<pncad::document::StationMove<Formula>>)>,
+        /// The v-direction interpolation degree (`Count`).
+        v_degree: Formula,
     },
     /// Insert one boolean of existing bodies — the boolean tool's one
     /// committed action (GAUTH-4).
@@ -1014,6 +1089,26 @@ pub enum SessionOp {
         /// The edges to chamfer, by stable name.
         selection: Vec<StableName>,
     },
+    /// Insert one shell of an existing body: the body hollowed to a wall
+    /// of `thickness`, the faces of `open` opened into rims, in the
+    /// order given (`Node::shell`; a chart's rim is its first designated
+    /// face). The shell tool's one committed edit.
+    ///
+    /// **An empty `open` is the sealed hollow**, not a refusal: the node
+    /// admits it. As with [`SessionOp::AddFillet`], the target's KIND
+    /// refuses here ([`Refusal::WrongNodeKind`]), the names freeze at
+    /// the insert (#217), and whether each still resolves, and whether
+    /// the body takes the wall, are the node's own refusals at
+    /// evaluation. The shell takes over what read the body (A10), as a
+    /// blend does.
+    AddShell {
+        /// The body that is hollowed.
+        target: RecipeNodeId,
+        /// The wall's thickness (`Length`).
+        thickness: Formula,
+        /// The faces opened, by stable name, in designation order.
+        open: Vec<StableName>,
+    },
     /// Insert one MEMBER of a family as a body of its own: a placement
     /// standing in the family's space whose read is the family indexed
     /// at `select` (`BodyRead::indexed`), drawn as a creation is.
@@ -1036,7 +1131,7 @@ pub enum SessionOp {
     },
     /// Commit **exactly one** `DocEdit` inserting an instance of
     /// another document — the assembly-authoring door, and the second
-    /// insert door after the mate tool's.
+    /// insert door after the placement editor's.
     ///
     /// **The pin is minted HERE, not carried in.** The op names only
     /// which part (`id`); the version it pins is the store's content
@@ -1056,7 +1151,7 @@ pub enum SessionOp {
     /// placement, inserted and placed at the identity by the "place
     /// part" gesture (the identity bundle), with its reference and an empty
     /// interface record (an authored instance crosses no split seam).
-    /// Hiding, the free-move probe and the mate tool take it from
+    /// Hiding, the free-move probe and the placement editor take it from
     /// there.
     AddInstance {
         /// Which document in the open document's own directory.
@@ -1383,6 +1478,9 @@ impl SessionOp {
             | Self::DrawOnFace { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
+            | Self::AddTube { .. }
+            | Self::AddHollowTube { .. }
+            | Self::AddLoft { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -1392,6 +1490,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. } => true,
@@ -1399,6 +1498,7 @@ impl SessionOp {
             Self::AddMate { .. }
             | Self::SetBundle { .. }
             | Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::DeleteNode { .. }
             | Self::RemoveConstraint { .. }
@@ -1482,6 +1582,7 @@ impl SessionOp {
             Self::CancelGesture
             | Self::CancelFreeMove
             | Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::DeleteNode { .. }
             | Self::RemoveConstraint { .. }
@@ -1520,6 +1621,9 @@ impl SessionOp {
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
+            | Self::AddTube { .. }
+            | Self::AddHollowTube { .. }
+            | Self::AddLoft { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -1529,6 +1633,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -1706,6 +1811,7 @@ impl SessionOp {
     pub fn permitted_during_value_gesture(&self) -> bool {
         match self {
             Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::PreviewGesture { .. }
             | Self::CommitGesture { .. }
@@ -1756,6 +1862,9 @@ impl SessionOp {
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
+            | Self::AddTube { .. }
+            | Self::AddHollowTube { .. }
+            | Self::AddLoft { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -1765,6 +1874,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -1848,6 +1958,7 @@ impl SessionOp {
         match self {
             Self::Open(_) | Self::NewDocument { .. } => false,
             Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::PreviewGesture { .. }
             | Self::CommitGesture { .. }
@@ -1895,6 +2006,9 @@ impl SessionOp {
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
+            | Self::AddTube { .. }
+            | Self::AddHollowTube { .. }
+            | Self::AddLoft { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -1904,6 +2018,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -1920,22 +2035,88 @@ impl SessionOp {
     /// creation selects the node its noun names**
     /// (`crates/viewer/README.md`, "A create gesture commits the
     /// node"): the chrome selects [`OpOutcome::made`] once the op
-    /// lands, so the node's edit surface opens on it. A gesture brought
-    /// under the rule joins the list here.
+    /// lands, so the node's edit surface opens on it. Every operation is
+    /// listed, so a new one is sorted by whoever adds it.
     #[must_use]
     pub fn selects_what_it_makes(&self) -> bool {
         match self {
             Self::CreateLabelled { creation, .. } => creation.op().selects_what_it_makes(),
-            op => matches!(
-                op,
-                Self::AddProfile { .. }
-                    | Self::AddDatum { .. }
-                    | Self::DrawOnFace { .. }
-                    | Self::AddExtrude { .. }
-                    | Self::AddRevolve { .. }
-                    | Self::AddSplit { .. }
-                    | Self::AddMirror { .. }
-            ),
+            Self::AddProfile { .. }
+            | Self::AddDatum { .. }
+            | Self::DrawOnFace { .. }
+            | Self::AddExtrude { .. }
+            | Self::AddRevolve { .. }
+            | Self::AddTube { .. }
+            | Self::AddHollowTube { .. }
+            | Self::AddLoft { .. }
+            | Self::AddSplit { .. }
+            | Self::AddMirror { .. }
+            // The shell tool is under the create rule (no label field),
+            // and its wall is edited on its slot row next.
+            | Self::AddShell { .. } => true,
+            // Not a creation, or a creation whose gesture keeps the
+            // selection where it was.
+            Self::AddBoolean { .. }
+            | Self::AddAssertion { .. }
+            | Self::AssertQuieting { .. }
+            | Self::Place { .. }
+            | Self::AddPattern { .. }
+            | Self::AddFusedPattern { .. }
+            | Self::AddFillet { .. }
+            | Self::AddChamfer { .. }
+            | Self::AddPart { .. }
+            | Self::AddInstance { .. }
+            | Self::AddMate { .. }
+            | Self::SetBundle { .. }
+            | Self::Select(_)
+            | Self::Follow(_)
+            | Self::Hover(_)
+            | Self::DeleteNode { .. }
+            | Self::RemoveConstraint { .. }
+            | Self::IntoOwnSpace { .. }
+            | Self::SetSlot { .. }
+            | Self::SetSlotVariable { .. }
+            | Self::DeclineOffer { .. }
+            | Self::ProveRange { .. }
+            | Self::SetSlotUnit { .. }
+            | Self::SetSlotExpression { .. }
+            | Self::SetVariable { .. }
+            | Self::SetVariableUnit { .. }
+            | Self::SetVariableText { .. }
+            | Self::DeclareVar { .. }
+            | Self::RenameVar { .. }
+            | Self::DeleteVar { .. }
+            | Self::BeginGesture { .. }
+            | Self::BeginVariableGesture { .. }
+            | Self::PreviewGesture { .. }
+            | Self::CommitGesture { .. }
+            | Self::PreviewVariableGesture { .. }
+            | Self::CommitVariableGesture { .. }
+            | Self::CancelGesture
+            | Self::Undo
+            | Self::Redo
+            | Self::CancelEvaluation
+            | Self::StopRange
+            | Self::Reevaluate
+            | Self::ReadFolder
+            | Self::Open(_)
+            | Self::Save(_)
+            | Self::Overwrite(_)
+            | Self::SaveAsNewDocument(_)
+            | Self::SaveAnyway(..)
+            | Self::SetBodyOn { .. }
+            | Self::SetSpaceHidden { .. }
+            | Self::BeginFreeMove { .. }
+            | Self::PreviewFreeMove { .. }
+            | Self::CommitFreeMove { .. }
+            | Self::CancelFreeMove
+            | Self::NewDocument { .. }
+            | Self::EditProfile { .. }
+            | Self::AcceptPartVersion { .. }
+            | Self::SetLabel { .. }
+            | Self::SetProduct { .. }
+            | Self::AddToProduct { .. }
+            | Self::RepointPlacements { .. } => false,
         }
     }
 
@@ -1953,6 +2134,7 @@ impl SessionOp {
         match self {
             Self::Open(_) | Self::NewDocument { .. } => true,
             Self::Select(_)
+            | Self::Follow(_)
             | Self::Hover(_)
             | Self::PreviewGesture { .. }
             | Self::CommitGesture { .. }
@@ -2000,6 +2182,9 @@ impl SessionOp {
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
+            | Self::AddTube { .. }
+            | Self::AddHollowTube { .. }
+            | Self::AddLoft { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -2009,6 +2194,7 @@ impl SessionOp {
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
+            | Self::AddShell { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -2027,7 +2213,7 @@ impl SessionOp {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ToolPlane {
     /// A face, read as its plane on the body it was picked on
-    /// (`crate::matetool::plane_of`).
+    /// (`crate::placement::plane_of`).
     Face(FaceSelection),
     /// A plane read as written: a `Plane` variable, or a frame's
     /// coordinate plane read through its role.
@@ -2199,6 +2385,13 @@ pub struct OpOutcome {
     /// [`SessionOp::Save`], [`SessionOp::Overwrite`],
     /// [`SessionOp::SaveAsNewDocument`] and [`SessionOp::SaveAnyway`].
     pub layout: LayoutReport,
+    /// **What of the document's history the folder did not read or
+    /// keep** ([`crate::history::HistoryNotice`]): at an open, a
+    /// history not read or node files passed over; at an action, a
+    /// folder that refused to keep it, said at every action it refuses.
+    /// Neither refuses the open or the action: the head depends on
+    /// nothing else (GUI-DESIGN GQ3).
+    pub history: Option<crate::history::HistoryNotice>,
 }
 
 impl OpOutcome {

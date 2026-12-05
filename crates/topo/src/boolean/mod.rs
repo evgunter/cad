@@ -171,7 +171,7 @@ pub(crate) use ops::{
 };
 mod material;
 #[cfg(test)]
-pub(crate) mod node_probe_rows;
+mod node_probe_rows;
 #[cfg(test)]
 mod r2_probes;
 pub(crate) mod recl;
@@ -340,6 +340,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         reduce::PLANE_END_TANGENCY => Coincide::EdgeOnPlane.subject(),
         crate::vertex_section::VERTEX_SECTION_SIDE => Coincide::VertexOnSection.subject(),
         crate::session_box::SESSION_BOX_REACH => "whether a body lies inside the session box",
+        crate::session_box::SESSION_BOX_POINT => {
+            "whether a point of a body lies past the session box"
+        }
         "bool_held_carrier_datum" => {
             "whether a face lies on the carrier of a face its pierce point's vertex bounds"
         }
@@ -10867,6 +10870,13 @@ mod tests {
                     edges: [edge, edge],
                     from: "(0.0, 1.0, 2.0)".to_owned(),
                     to: "(3.0, 4.0, 5.0)".to_owned(),
+                },
+            },
+            BooleanError::Revert {
+                operand: Operand::B,
+                source: crate::revert::RevertError::CoincidentArcs {
+                    edges: [edge, edge],
+                    at: "(0.0, 1.0, 2.0)".to_owned(),
                 },
             },
             BooleanError::LineWedges {

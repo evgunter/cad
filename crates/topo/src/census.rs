@@ -1106,7 +1106,14 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         trace,
         &mut errors,
     );
-    confirm_records(body, &geo, contacts, band, region, &mut errors);
+    confirm_records(
+        body,
+        &geo,
+        contacts,
+        band,
+        (region, Reading::Record),
+        &mut errors,
+    );
     errors
 }
 
@@ -1387,7 +1394,12 @@ impl Declared {
     /// `q` answers for everything the lane finds, so a lane reads one
     /// touch: a point, or a run of two straight edges on one line, whose
     /// open run lies in the closure wholly or not at all (the two cones
-    /// are the same along it), so its middle answers for it.
+    /// are the same along it), so its middle answers for it. A run of two
+    /// curved edges along one curve is asked at the meeting pass 5′'s
+    /// reading found, one point of it: the faces' cones turn along a
+    /// curve, so that point answers for the run's record only, and its
+    /// sides are read at the run's ends too
+    /// ([`curved_overlap_sides`]).
     #[allow(clippy::too_many_arguments)] // the touch, its two sides, the lane and the run's state
     fn confine<T: geom_brep::ScalarLanes>(
         &self,
@@ -2771,15 +2783,33 @@ pub(crate) fn line_wedges<T: Decide>(
                         NAMES_ONLY_LIVE,
                     )
                 };
-                slot.insert(e);
+                slot.insert(EdgeAt::line(&e));
             }
         }
     }
+    wedges_overlap_at(body, pairs, band, |pair, side| {
+        Ok((
+            geo[&pair.edges[side]].clone(),
+            pair.ends[0].mid(pair.ends[1]),
+        ))
+    })
+}
+
+/// **[`wedges_overlap`] over pairs of edges read by [`wedge`]**: `at(pair,
+/// side)` names one of a pair's two edges and the point its sheets are
+/// read at. The one wedge test of two coincident edges, lines'
+/// ([`line_wedges`]) and curves' ([`curved_overlap_sides`]) alike.
+fn wedges_overlap_at<P, T: Decide>(
+    body: &Body<T>,
+    pairs: &[P],
+    band: Band,
+    mut at: impl FnMut(&P, usize) -> Result<(EdgeAt<T>, Point3<T>), WedgeRefusal>,
+) -> Result<Option<usize>, (usize, WedgeRefusal)> {
     wedges_overlap(
         pairs,
         |pair, side| {
-            let at = pair.ends[0].mid(pair.ends[1]);
-            wedge(body, &geo[&pair.edges[side]], at, band)
+            let (e, q) = at(pair, side)?;
+            wedge(body, &e, q, band)
         },
         |w| [w.own, w.next, w.inside],
         |w, v| strictly_inside(w, v, band),
@@ -2842,11 +2872,38 @@ fn is_pending<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
     body.face(face).is_some_and(|f| f.slot().is_pending())
 }
 
+/// **An edge as [`wedge`] reads it at a point of it**: its key, the
+/// faces of its plus and minus halves, the unit direction its plus half
+/// runs along there, and the arm its sheets are levered at. A line edge
+/// is one all along ([`EdgeAt::line`]); a curved one is read at a point
+/// of its interior ([`curved_edge_at`]).
+#[derive(Clone)]
+struct EdgeAt<T: Real> {
+    key: EdgeKey,
+    f_plus: FaceKey,
+    f_minus: FaceKey,
+    dir: Vec3<T>,
+    arm: T,
+}
+
+impl<T: Real> EdgeAt<T> {
+    /// A line edge: its direction, levered at its length.
+    fn line(e: &EdgeGeo<T>) -> Self {
+        Self {
+            key: e.key,
+            f_plus: e.f_plus,
+            f_minus: e.f_minus,
+            dir: e.dir.get(),
+            arm: e.len,
+        }
+    }
+}
+
 /// `e`'s material wedge ([`line_wedges`]), its sheets read at `at`, a
 /// point of the edge.
 fn wedge<T: Decide>(
     body: &Body<T>,
-    e: &EdgeGeo<T>,
+    e: &EdgeAt<T>,
     at: Point3<T>,
     band: Band,
 ) -> Result<Wedge<T>, WedgeRefusal> {
@@ -2875,10 +2932,10 @@ fn wedge<T: Decide>(
     // on `f_minus`; each sheet is the face's normal crossed with its
     // half's direction, which points into the face.
     let (n_plus, n_minus) = (normal(e.f_plus)?, normal(e.f_minus)?);
-    let own = n_plus.vec().cross(e.dir.get());
-    let next = n_minus.vec().cross(-e.dir.get());
-    let arm = e.len;
-    let shape = geom_brep::sector_shape::edge_wedge_shape(own * arm, next * arm, e.dir.get(), band)
+    let own = n_plus.vec().cross(e.dir);
+    let next = n_minus.vec().cross(-e.dir);
+    let arm = e.arm;
+    let shape = geom_brep::sector_shape::edge_wedge_shape(own * arm, next * arm, e.dir, band)
         .map_err(|fault| match fault {
             geom_brep::sector_shape::SectorFault::Rung {
                 rung: geom_brep::sector_shape::SectorRung::Straight { .. },
@@ -2895,7 +2952,7 @@ fn wedge<T: Decide>(
             }
         })?;
     Ok(Wedge {
-        axis: e.dir.get(),
+        axis: e.dir,
         own: shape.unit_own,
         next: shape.unit_next,
         inside: shape
@@ -4875,7 +4932,7 @@ fn edge_in_curved_face<T: Decide>(
             }));
         }
     };
-    let w = match wedge(body, e, p, band) {
+    let w = match wedge(body, &EdgeAt::line(e), p, band) {
         Ok(w) => w,
         Err(WedgeRefusal::Undecided(_)) => return Some(undecided(TouchUnread::InBand)),
         Err(WedgeRefusal::Unread(_, why)) => return Some(undecided(why)),
@@ -5504,6 +5561,60 @@ fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
     }
 }
 
+/// **Where pass 5′ reads `a` and `b` overlapping along one curve**: the
+/// meeting [`curved::interiors_meeting`] places on both interiors where
+/// it reads the two carriers as one curve ([`curved::one_curve_overlap`]),
+/// so the pair is owed its edge-edge record here and, certified, its two
+/// wedges are read for overlap ([`pair_curved_edge_edge`],
+/// [`curved_overlap_sides`]). The one reading ∖'s check before it
+/// reverts ([`curved_overlaps`]) acts on. A reading that escalates or
+/// refuses is `None`.
+pub(crate) fn curved_overlap<T: Decide>(
+    body: &Body<T>,
+    a: EdgeKey,
+    b: EdgeKey,
+    band: Band,
+) -> Option<curved::Interior<T>> {
+    let met = curved::interiors_meeting(body, a, b, band, &mut Vec::new());
+    if !curved::one_curve_overlap(met.as_ref()) {
+        return None;
+    }
+    met.flatten()
+}
+
+/// **Every two curved edges of `body` [`curved_overlap`] reads overlapping
+/// along one curve**, each pair in arena order with the point they meet
+/// at, candidates where their boxes (`boxed`, the caller's padded edge
+/// boxes, as pass 5′'s) meet: the curved twin of [`collinear_overlaps`],
+/// which ∖ refuses before it reverts an operand part
+/// (`boolean::ops::no_unjoined_coincidence`). A pair whose reading
+/// escalates is not one; where its edges tie at a vertex tier 3 refuses
+/// the tie (`crate::tied_vertex::settle`, `HigherOrder`).
+pub(crate) fn curved_overlaps<T: Decide>(
+    body: &Body<T>,
+    band: Band,
+    boxed: impl Fn(EdgeKey) -> Aabb,
+) -> Vec<([EdgeKey; 2], Point3<T>)> {
+    let curved: Vec<(EdgeKey, Aabb)> = body
+        .edges
+        .keys()
+        .filter(|&k| !edge_is_line(body, k))
+        .map(|k| (k, boxed(k)))
+        .collect();
+    let mut found = Vec::new();
+    for (i, &(a, box_a)) in curved.iter().enumerate() {
+        for &(b, box_b) in &curved[i + 1..] {
+            if !box_a.overlaps(&box_b) {
+                continue;
+            }
+            if let Some(met) = curved_overlap(body, a, b, band) {
+                found.push((ordered(a, b), met.point));
+            }
+        }
+    }
+    found
+}
+
 /// One curved edge–edge pair of pass 5′.
 fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -5517,23 +5628,36 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
     let Some(Some(met)) = curved::interiors_meeting(body, a, b, band, errors) else {
         return;
     };
-    if declared.ee_recorded(a, b) {
-        return;
-    }
     let cells = (EntityId::Edge(a), EntityId::Edge(b));
     let sides = (&[sides_a.0, sides_a.1][..], &[sides_b.0, sides_b.1][..]);
-    declared.confine(body, geo, cells, sides, met.point, band, errors, |errors| {
-        let contact = if met.overlap {
-            CensusContact::EdgeEdgeOverlap { a, b }
-        } else {
-            CensusContact::EdgeEdgeCross { a, b, side: None }
-        };
-        errors.push(ValidationError::UnrecordedContact {
-            contact,
-            witness: witness(met.point),
-            margin: Some(met.margin),
+    let recorded = declared.ee_recorded(a, b);
+    let answered = !recorded
+        && declared.confine(body, geo, cells, sides, met.point, band, errors, |errors| {
+            let contact = if met.overlap {
+                CensusContact::EdgeEdgeOverlap { a, b }
+            } else {
+                CensusContact::EdgeEdgeCross { a, b, side: None }
+            };
+            errors.push(ValidationError::UnrecordedContact {
+                contact,
+                witness: witness(met.point),
+                margin: Some(met.margin),
+            });
         });
-    });
+    // As pass 5's overlap: a record or a confirmed pair answers for the
+    // run, never for its sides (D1); an aligned pair holding it is that
+    // overlap, reported once as the pair's interference. No row reaches
+    // the confirmed-pair branch on a curved run: the cross-solid curved
+    // face pairs that would answer one read `CensusUndecidable`
+    // (`work/embedcorner/a-confirmed-face-pair-answers-no-curved-run-so-the-sides-it-would-send-are-unpinned.md`).
+    // It is kept because dropping it would skip the sides wherever a pair
+    // does answer.
+    if met.overlap
+        && (recorded || answered)
+        && !declared.overlap_holds(body, geo, cells, sides, met.point, band)
+    {
+        errors.extend(curved_overlap_sides(body, (a, b), &met, band));
+    }
 }
 
 /// Two straight spans' collinear overlap behind the parallel screen:
@@ -6493,13 +6617,31 @@ fn ee_overlap_sides<T: Decide>(
     band: Band,
 ) -> Option<ValidationError> {
     let ends = [ea.p0 + ea.dir.get() * lo, ea.p0 + ea.dir.get() * hi];
-    let edges = if ea.key < eb.key {
-        [ea.key, eb.key]
-    } else {
-        [eb.key, ea.key]
-    };
-    let at = witness(ea.p0 + ea.dir.get() * geom::mid_param(lo, hi));
-    let (why, unread) = match line_wedges(body, &[CollinearOverlap { edges, ends }], band) {
+    let edges = ordered(ea.key, eb.key);
+    let at = ea.p0 + ea.dir.get() * geom::mid_param(lo, hi);
+    sides_finding(
+        edges,
+        at,
+        line_wedges(body, &[CollinearOverlap { edges, ends }], band),
+    )
+}
+
+/// `a` and `b` in key order, as a pair's findings name them.
+fn ordered(a: EdgeKey, b: EdgeKey) -> [EdgeKey; 2] {
+    if a < b { [a, b] } else { [b, a] }
+}
+
+/// **What a side reading of two coincident edges finds** at `at`: their
+/// wedges' overlap ([`wedges_overlap_at`]) as `CoincidentWedgesOverlap`,
+/// a reading not taken as its undecided twin, with the edge whose wedge
+/// did not read where one did not; `None` where the wedges are disjoint.
+fn sides_finding(
+    edges: [EdgeKey; 2],
+    at: Point3<impl Real>,
+    read: Result<Option<usize>, (usize, WedgeRefusal)>,
+) -> Option<ValidationError> {
+    let at = witness(at);
+    let (why, unread) = match read {
         Ok(None) => return None,
         Ok(Some(_)) => {
             return Some(ValidationError::CoincidentWedgesOverlap { edges, witness: at });
@@ -6512,6 +6654,88 @@ fn ee_overlap_sides<T: Decide>(
         unread,
         witness: at,
         why,
+    })
+}
+
+/// **Tier 3′'s side reading of a certified curved overlap**: the two
+/// edges' material wedges, read by [`wedge`] at each point
+/// [`side_points`] names on the run, each about its carrier's tangent
+/// there. The material sectors about one curve are disjoint as about one
+/// line (D1), so the pair refuses as [`ee_overlap_sides`]' does, an
+/// overlap at any one point answering.
+///
+/// A line's sheets are one all along its run, so it is read at one
+/// point. A curve's turn with its faces, so this one is read at the run's
+/// ends as well as at the meeting the reading found. Between those points
+/// two wedges read disjoint at all three could overlap only where a sheet
+/// of one passes a sheet of the other and back, two of their faces
+/// crossing near the curve; that is not read here.
+fn curved_overlap_sides<T: Decide>(
+    body: &Body<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    met: &curved::Interior<T>,
+    band: Band,
+) -> Option<ValidationError> {
+    let points = side_points(body, (a, b), met, band);
+    let read = wedges_overlap_at(body, &points, band, |point, side| {
+        let &(q, (ta, tb)) = point.as_ref().map_err(|refused| *refused)?;
+        let (edge, t) = if side == 0 { (a, ta) } else { (b, tb) };
+        Ok((curved_edge_at(body, edge, t)?, q))
+    });
+    sides_finding(ordered(a, b), met.point, read)
+}
+
+/// A point of two edges' run along one curve with its parameter on each
+/// carrier, or why a side is not read there.
+type RunPoint<T> = Result<(Point3<T>, (T, T)), WedgeRefusal>;
+
+/// The points of `a` and `b`'s run [`curved_overlap_sides`] reads their
+/// wedges at, each with its parameter on both carriers: the meeting the
+/// one-curve reading found, then each end of the run
+/// ([`curved::run_ends`]), a refused end standing as a side not read.
+fn side_points<T: Decide>(
+    body: &Body<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    met: &curved::Interior<T>,
+    band: Band,
+) -> Vec<RunPoint<T>> {
+    std::iter::once(Ok((met.point, met.params)))
+        .chain(curved::run_ends(body, a, b, band))
+        .collect()
+}
+
+/// **Curved edge `edge` as [`wedge`] reads it at its parameter `t`**:
+/// its faces, its carrier's unit tangent there, which its plus half runs
+/// along (the carrier's parameters run `he_plus` forward), and its
+/// extent from below as the arm. An edge with no certified curve, or a
+/// tangent with no direction (a zero or out-of-format speed), has no
+/// wedge here.
+fn curved_edge_at<T: Decide>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    t: T,
+) -> Result<EdgeAt<T>, WedgeRefusal> {
+    let unread = WedgeRefusal::Unread(edge, TouchUnread::Curved(CurvedUnread::Unreadable));
+    let (Ok(sides), Some(curve)) = (
+        crate::readback::edge_sides(body, edge),
+        body.edges
+            .get(edge)
+            .and_then(|d| body.get_curve_geom(d.curve))
+            .and_then(crate::null::CurveGeom::certified),
+    ) else {
+        return Err(unread);
+    };
+    let (f_plus, f_minus) = sides.faces();
+    let Ok((dir, _)) = curve.carrier().deriv(t).checked_direction() else {
+        return Err(unread);
+    };
+    let (t0, t1) = curve.params();
+    Ok(EdgeAt {
+        key: edge,
+        f_plus,
+        f_minus,
+        dir,
+        arm: geom_brep::edge_extent_inf(curve.carrier(), t0, t1).length(),
     })
 }
 
@@ -7418,7 +7642,9 @@ fn pair_lane_refused(
 /// one text for it), an edge with no certified curve,
 /// a line edge off its vertices' point keys. The census's contract is a
 /// body its caller gated through tiers 1–3-local ([`census_and_certify`]),
-/// so the state is the kernel's: it panics here and is never a census
+/// or through tiers 1–2 for the Boolean's line read, which runs ahead of
+/// its result's finish (`boolean::ops::gate`), so the state is the
+/// kernel's: it panics here and is never a census
 /// refusal. A key the census reads through `live`'s proven doors
 /// (`body.proven_face` and the like) panics there instead, on the same
 /// premise; this door takes the reads that hold no such proof. An
@@ -7429,7 +7655,7 @@ fn pair_lane_refused(
 fn census_fault(on: core::fmt::Arguments<'_>, what: &str) -> ! {
     unreachable!(
         "census: {on}: {what}. The census reads a body its caller gated through tiers \
-         1–3-local, where no input reaches this"
+         1–3-local, or 1–2 for the Boolean's line read, where no input reaches this"
     )
 }
 
@@ -7813,8 +8039,10 @@ impl Undecided {
             }
             // Neither this nor `Unclaimable` is gated by distance: a
             // face with no sound reach bound is refused at ANY
-            // separation, so moving the parts is no way through. A
-            // pending face is also reported on its own (`UncertifiableSurface`).
+            // separation, so moving the parts is no way through. At
+            // rest a pending face never reaches here: the session box
+            // refuses it first (`SessionBoxUncovered`, "no surface
+            // described yet").
             Self::NoSoundReach => {
                 "one face has no extent the check can bound (a face with no surface yet, or \
                  an edge whose curve has no bounds), so no distance clears it. There is no \
@@ -10435,9 +10663,11 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
         // excluded from the backstop. What licenses the exclusion is a
         // named check, not an accident: the census's only production
         // caller is [`crate::validate::validate_pseudomanifold`], and
-        // it runs `census_and_certify` ONLY when `tier3_local_checks`
-        // came back empty, whose check 1 pushes `UncertifiableSurface`
-        // for every pending face. So no body reaching this arm
+        // it runs `census_and_certify` ONLY when the session box admitted
+        // the body, which it does for no pending face (its cover
+        // refuses: `SessionBoxUncovered`), and `tier3_local_checks` came
+        // back empty, whose check 1 pushes `UncertifiableSurface` for
+        // every pending face. So no body reaching this arm
         // through the public door carries one. The unsound direction is
         // a SECOND caller of `census_and_certify` that does not gate on
         // tier 3 — this skip would go quiet on faces the arm can say
@@ -11217,9 +11447,6 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
     }
 }
 
-/// The confirmation direction of the certification diff: every
-/// declaration must have a geometric witness — dead keys, equal keys,
-/// and coincidence-free records are stale, typed.
 /// **What stands behind "a trim the containment door does not read"**:
 /// the door places a point in a face whose trim it has a reading for,
 /// and answers nothing (`Some(None)`, its remainder, no error behind it)
@@ -11232,12 +11459,16 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
 pub(crate) const TRIM_OUTSIDE_THE_CONTAINMENT_DOOR: crate::contact::ContactReach =
     crate::contact::ContactReach::NoLane;
 
+/// The confirmation direction of the certification diff: every
+/// declaration must have a geometric witness — dead keys, equal keys,
+/// and coincidence-free records are stale, typed.
+/// `reading` says what each record is read for ([`Reading`]).
 fn confirm_records<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
     contacts: &ContactRecords,
     band: Band,
-    region: Option<T::RegionLane>,
+    (region, reading): (Option<T::RegionLane>, Reading),
     errors: &mut Vec<ValidationError>,
 ) {
     for kind in contacts.kinds() {
@@ -11245,10 +11476,12 @@ fn confirm_records<T: crate::props::AtRestPolicy>(
             ContactKind::VertexVertex(a, b) => confirm_vertex_vertex(geo, a, b, band, errors),
             ContactKind::VertexEdge(v, e) => confirm_vertex_on_edge(body, geo, v, e, band, errors),
             ContactKind::VertexFace(v, f) => confirm_vertex_on_face(body, geo, v, f, band, errors),
-            ContactKind::EdgeEdge(a, b) => confirm_edge_edge(body, geo, a, b, band, errors),
+            ContactKind::EdgeEdge(a, b) => {
+                confirm_edge_edge(body, geo, (a, b), (band, reading), errors);
+            }
             ContactKind::EdgeFace(e, f) => confirm_edge_face(body, geo, e, f, band, errors),
             ContactKind::FaceFace(a, b) => {
-                confirm_face_pair(body, geo, (a, b), (band, region), Reading::Record, errors);
+                confirm_face_pair(body, geo, (a, b), (band, region), reading, errors);
             }
         }
     }
@@ -11362,12 +11595,23 @@ fn confirm_edge_face<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// **What a face-pair reading asks**: whether a record's claim holds,
-/// its class included, or only whether the touch is there.
+/// **What a record's confirm asks**: whether a record's claim holds,
+/// its class included, and at the gate an overlap's sides too; or only
+/// whether the touch is there.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Reading {
-    /// The record: the touch and the class it claims.
+    /// The record: the touch and the class it claims. The census's own
+    /// confirm, after its passes 5 and 5′ read the sides of every
+    /// certified overlap, a recorded one included, but one an aligned
+    /// face pair holds, which refuses as that pair's interference; and a
+    /// door asking whether a record would confirm
+    /// ([`RecordConfirm::meets`]).
     Record,
+    /// The record, and the two material wedges of an edge–edge overlap
+    /// it confirms: the gate's confirmation
+    /// ([`confirm_only`](fn@confirm_only)), which no sweep of the body
+    /// precedes. A face pair reads as [`Self::Record`].
+    Sides,
     /// The touch's presence alone, whatever its class: a patch found by
     /// its region overlap on one carrier, senses opposed or aligned; a
     /// tangent pair by its line inside both faces. A ruling made before
@@ -11676,14 +11920,18 @@ fn confirm_vertex_on_edge<T: Decide>(
 /// One edge-edge record's witness: both edges live, and
 /// their interiors meet — crossing inside both spans, or overlapping
 /// along a positive length — by the edge-edge lanes' own decisions on
-/// two lines, and the curved lane's
-/// ([`curved::curved_interiors_meet`]) where either is not one.
+/// two lines, and the curved lane's ([`curved::interiors_meeting`])
+/// where either is not one. Where `reading` asks ([`Reading::Sides`]),
+/// an overlap it confirms has its two material wedges read as pass 5
+/// and pass 5′ read them ([`ee_overlap_sides`],
+/// [`curved_overlap_sides`]): the record answers
+/// for the overlap, never for its sides (D1). A crossing at a point is
+/// read for its meeting alone.
 fn confirm_edge_edge<T: Decide>(
     body: &Body<T>,
     geo: &Geo<T>,
-    a: EdgeKey,
-    b: EdgeKey,
-    band: Band,
+    (a, b): (EdgeKey, EdgeKey),
+    (band, reading): (Band, Reading),
     errors: &mut Vec<ValidationError>,
 ) {
     let stale = ValidationError::StaleContactDeclaration {
@@ -11692,22 +11940,30 @@ fn confirm_edge_edge<T: Decide>(
     let lookup = |k: EdgeKey| geo.line_edge(k);
     let (Some(ea), Some(eb)) = (lookup(a), lookup(b)) else {
         let live = |k| body.get_edge(k).is_some();
-        if !live(a)
-            || !live(b)
-            || curved::curved_interiors_meet(body, a, b, band, errors) == Some(false)
-        {
+        if !live(a) || !live(b) {
             errors.push(stale);
+            return;
+        }
+        match curved::interiors_meeting(body, a, b, band, errors) {
+            Some(None) => errors.push(stale),
+            Some(Some(met)) if met.overlap && reading == Reading::Sides => {
+                errors.extend(curved_overlap_sides(body, (a, b), &met, band));
+            }
+            Some(Some(_)) | None => {}
         }
         return;
     };
-    if interiors_meet(ea, eb, band, errors) == Some(false) {
-        errors.push(stale);
+    match ee_meeting(ea, eb, band, errors) {
+        Some(None) => errors.push(stale),
+        Some(Some(Meeting::Overlap(span, _))) if reading == Reading::Sides => {
+            errors.extend(ee_overlap_sides(body, (ea, eb), span, band));
+        }
+        Some(Some(_)) | None => {}
     }
 }
 
 /// Whether two line edges' interiors meet, crossing or overlapping
-/// ([`ee_meeting`]): the question an edge-edge record's confirm pass
-/// asks. `None` where a decision escalated (pushed).
+/// ([`ee_meeting`]). `None` where a decision escalated (pushed).
 fn interiors_meet<T: Decide>(
     ea: &impl Closest<T>,
     eb: &EdgeGeo<T>,
@@ -11897,7 +12153,7 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
             &self.geo,
             &one,
             self.band,
-            self.region,
+            (self.region, Reading::Record),
             &mut errors,
         );
         read_of(errors)
@@ -13257,7 +13513,7 @@ fn confirm_patch<T: crate::props::AtRestPolicy>(
     // Read for presence, one carrier is the patch's whichever way the
     // senses point; two carriers hold no patch.
     let door = match reading {
-        Reading::Record => rest_door_one(body, face_a, face_b, band).map(|_| ()),
+        Reading::Record | Reading::Sides => rest_door_one(body, face_a, face_b, band).map(|_| ()),
         Reading::Presence => {
             rest_door(body, face_a, face_b, band).and_then(|verdict| match verdict {
                 crate::contact::RestVerdict::Ruled(crate::contact::RestRuling {
@@ -21793,10 +22049,94 @@ mod curved_edge_edge {
         );
     }
 
+    /// **A curved edge is read for its wedge about its plus half's own
+    /// tangent, levered at its extent.** The half-disc cap's arc, the
+    /// unit circle over `[0, π]` from `(1, 0, 0)`, read at `π/2`: its
+    /// plus half runs along `−x` there, on the face its `he_plus` bounds,
+    /// and its arm is its extent from below, the half-circle's
+    /// diameter `2` to within the extent's own bound. Red if the tangent
+    /// is reversed (each wedge then reads the other's side, so a right
+    /// side overlaps and a wrong one passes), or the arm is not the
+    /// edge's.
+    #[test]
+    fn a_curved_edge_is_read_about_its_plus_tangent_at_its_extent() {
+        let (body, arc) = half_disc_cap();
+        let at =
+            super::curved_edge_at(&body, arc, std::f64::consts::FRAC_PI_2).expect("the arc reads");
+        assert!(
+            (at.dir - Vec3::new(-1.0, 0.0, 0.0)).norm() < 1e-12,
+            "the plus half's tangent: {:?}",
+            at.dir
+        );
+        let plus = body.get_edge(arc).unwrap().he_plus;
+        assert_eq!(
+            Some(at.f_plus),
+            body.face_of_half_edge(plus),
+            "the plus half's face"
+        );
+        assert!(
+            at.arm > 1.5 && at.arm <= 2.0,
+            "the arm is the arc's extent: {}",
+            at.arm
+        );
+    }
+
+    /// **A curved run's sides are read at its ends as well as at its
+    /// meeting.** The cylinder wall sheet over `[0.2, 1.6]` on the
+    /// half-disc cap's rim: the run along the unit circle runs from
+    /// azimuth `0.2` to `1.6`, the sheet's own ends on the cap's arc. The
+    /// side reading's points are the meeting the one-curve reading found,
+    /// then both of those ends, each read. Red if a curved run is read at
+    /// one point only.
+    #[test]
+    fn a_curved_runs_sides_are_read_at_its_ends() {
+        let (mut body, arc) = half_disc_cap();
+        unit_cyl_sheet(
+            &mut body,
+            None,
+            (0.2, 1.6),
+            (0.0, 1.0),
+            true,
+            Tol::witness(),
+        );
+        let rim = body
+            .edges()
+            .map(|(k, _)| k)
+            .find(|&k| {
+                k != arc && !edge_is_line(&body, k) && {
+                    let (v0, v1) = body.edge_vertices(k).unwrap();
+                    [v0, v1].iter().all(|&v| {
+                        body.get_point(body.get_vertex(v).unwrap().point).unwrap().z == 0.0
+                    })
+                }
+            })
+            .expect("the sheet's bottom rim");
+        let met = super::curved_overlap(&body, arc, rim, band()).expect("one curve");
+        let points = super::side_points(&body, (arc, rim), &met, band());
+        let at = |azimuth: f64| Point3::new(azimuth.cos(), azimuth.sin(), 0.0);
+        for end in [0.2, 1.6] {
+            assert!(
+                points
+                    .iter()
+                    .any(|p| p.as_ref().is_ok_and(|(q, _)| (*q - at(end)).norm() < 1e-9)),
+                "the run's end at {end}: {:?}",
+                points
+                    .iter()
+                    .map(|p| p.as_ref().map(|(q, _)| *q).ok())
+                    .collect::<Vec<_>>()
+            );
+        }
+        assert!(points.iter().all(Result::is_ok), "every point read");
+    }
+
     /// **Two arcs of one circle overlapping, unrecorded, are an
     /// `EdgeEdgeOverlap`.** A cylinder wall sheet over `[0.2, 1.6]`
     /// standing on the half-disc cap's rim: its bottom arc lies along
-    /// the cap's arc. Recorded, the overlap is backed.
+    /// the cap's arc, its ends on the cap arc's interior, so the two tie
+    /// at no vertex and pass 5′ alone reads them. Recorded, the overlap is
+    /// backed, and its two wedges are read: the cap's pending face leaves
+    /// the cap arc's undecided, which refuses typed. Red if pass 5′
+    /// certifies a recorded curved overlap without reading its sides.
     #[test]
     fn two_arcs_of_one_circle_overlapping_are_found_unrecorded() {
         let (mut body, arc) = half_disc_cap();
@@ -21838,6 +22178,17 @@ mod curved_edge_edge {
         assert_eq!(overlaps(&errors), vec![(arc, rim)], "{errors:?}");
         let errors = census(&body, &edge_pair(&body, arc, rim));
         assert!(overlaps(&errors).is_empty(), "{errors:?}");
+        assert!(
+            errors.iter().any(|e| matches!(
+                e,
+                ValidationError::CoincidentWedgesOverlapUndecided {
+                    edges,
+                    why: TouchUnread::PendingFace,
+                    ..
+                } if *edges == ordered(arc, rim)
+            )),
+            "the recorded run's sides are read: {errors:?}"
+        );
     }
 }
 

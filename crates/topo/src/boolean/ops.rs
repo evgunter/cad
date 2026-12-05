@@ -1027,24 +1027,40 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// **∖'s check on an operand part it reverts and nothing joins
 /// afterwards**: the single-operand fallback's B whole, and the
 /// containment fallback's cavity. Each line where two of its edges lie
-/// ([`crate::census::collinear_overlaps`]) reaches the result as the
-/// reversal leaves it, so each is refused: where four or more sheets
-/// meet on a line, reversing each face's side always mis-pairs them.
+/// ([`crate::census::collinear_overlaps`]), and each curve two of its
+/// curved edges overlap along ([`crate::census::curved_overlaps`]),
+/// reaches the result as the reversal leaves it, so each is refused:
+/// where four or more sheets meet along one carrier, reversing each
+/// face's side always mis-pairs them. A curved pair whose one-curve
+/// reading escalates in band is not read as one here, so it is reverted;
+/// tier 3 refuses it where the two tie at a vertex (`HigherOrder`), and
+/// nothing else does.
 ///
 /// # Errors
 ///
-/// [`BooleanError::Revert`]: such a line. [`BooleanError::Escalated`]
+/// [`BooleanError::Revert`]: such a line or curve. [`BooleanError::Escalated`]
 /// ([`BooleanDecision::LineEdges`]): a pair the band cannot read, an
 /// in-band reading of the input.
-fn no_unjoined_line<T: Decide + Bounds>(
+fn no_unjoined_coincidence<T: Decide + Bounds>(
     body: &crate::body::Body<T>,
     band: Band,
 ) -> Result<(), BooleanError> {
     let lines = crate::census::collinear_overlaps(body, band).map_err(collinear_escalated)?;
-    match lines.first() {
-        Some(line) => Err(BooleanError::Revert {
+    if let Some(line) = lines.first() {
+        return Err(BooleanError::Revert {
             operand: Operand::B,
             source: line.refusal(),
+        });
+    }
+    let pad = crate::boxes::sweep_pad(band);
+    let boxed = |e| crate::boxes::edge_box(body, e, pad);
+    match crate::census::curved_overlaps(body, band, boxed).first() {
+        Some(&(edges, at)) => Err(BooleanError::Revert {
+            operand: Operand::B,
+            source: crate::revert::RevertError::CoincidentArcs {
+                edges,
+                at: crate::census::witness(at),
+            },
         }),
         None => Ok(()),
     }
@@ -6662,20 +6678,25 @@ impl<'a> Held<'a> {
 /// **The result gate every [`BooleanBody`] passes**, at the site that
 /// built it: the body is sorted one solid per piece of material
 /// ([`crate::pieces`]), and no shell holds both faces of a face–face
-/// record an operand carried in ([`Held::apart`]), then finished
-/// ([`AtRestPolicy::finish`]) holding the records the op decided, each
-/// confirmed there, so the finish rides the result and is taken on the
-/// bits the caller receives. A solid whose only shell check 7 certified
-/// in band passes: how thin a result is gets judged by its pairs alone
-/// (D10, Booleans). Last, the edges on every line where two or more lie
-/// are read for disjoint material ([`coincident_wedges_disjoint`]), at
-/// every scalar.
+/// record an operand carried in ([`Held::apart`]). The edges on every
+/// line where two or more lie are then read for disjoint material
+/// ([`coincident_wedges_disjoint`]), at every scalar. Two that overlap
+/// are a re-pairing the door does not build, and refuse as that limit
+/// at once, whether or not a record backs them. A reading that did not
+/// decide waits for the finish: a body tier 3 refuses (a lamina's
+/// degenerate wedge) answers with tier 3's finding. The body is then
+/// finished ([`AtRestPolicy::finish`]) holding the records the op
+/// decided, each confirmed there, so the finish rides the result and is
+/// taken on the bits the caller receives. A solid whose only shell
+/// check 7 certified in band passes: how thin a result is gets judged by
+/// its pairs alone (D10, Booleans).
 ///
 /// # Errors
 ///
 /// [`BooleanError::Pieces`] where the body's pieces cannot be read;
-/// [`BooleanError::ResultInvalid`] carrying the gate's findings;
-/// [`coincident_wedges_disjoint`]'s.
+/// [`coincident_wedges_disjoint`]'s overlap; [`BooleanError::ResultInvalid`]
+/// carrying the gate's findings; [`coincident_wedges_disjoint`]'s other
+/// refusals.
 pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     body: Body<T>,
     held: &Held<'_>,
@@ -6699,6 +6720,19 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
         crate::finish::Fed::Read(e) => BooleanError::Pieces(e),
     })?;
     held.apart(&body)?;
+    // A wrong-side pair the line read finds refuses as the limit it is
+    // (`LineWedges`) ahead of the finish, which would read the same pair
+    // where it is recorded and report only a body it refuses.
+    let line = coincident_wedges_disjoint(&body, band);
+    if let Err(
+        overlap @ BooleanError::LineWedges {
+            fault: LineWedgeFault::Overlap { .. },
+            ..
+        },
+    ) = line
+    {
+        return Err(overlap);
+    }
     #[cfg(feature = "door-tier3-meter")]
     let from = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
@@ -6717,7 +6751,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
             .map_err(crate::NotFinished::as_slice),
     ));
     let finished = finished.map_err(|findings| BooleanError::ResultInvalid { findings })?;
-    coincident_wedges_disjoint(&finished, band)?;
+    line?;
     Ok(finished)
 }
 
@@ -8466,7 +8500,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             if op == BooleanOp::Subtract {
                 // Read here: the void door decides nothing, so its own
                 // reading is structural.
-                no_unjoined_line(&b_body, band)?;
+                no_unjoined_coincidence(&b_body, band)?;
             }
             let solid = single_solid(&body).map_err(|e| super::CarveStep::Fallback.refused(e))?;
             let graft = if op == BooleanOp::Subtract {
@@ -8861,7 +8895,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
     let reduction_contacts = contacts.clone();
     let mut body = body;
     if kind == BooleanResultKind::OperandB && op == BooleanOp::Subtract {
-        no_unjoined_line(&body, band)?;
+        no_unjoined_coincidence(&body, band)?;
         body = body.revert().map_err(|source| BooleanError::Revert {
             operand: Operand::B,
             source,
@@ -9538,8 +9572,8 @@ mod tests {
     /// the S12 finding executed. That re-gate is pinned here at the
     /// mechanism, on a finite NURBS face. A body whose faces are still
     /// pending cannot reach the boolean at all: it is not a finished
-    /// body, and the at-rest gate refuses each of its faces as
-    /// uncertifiable. Both are pinned below; what neither may become is
+    /// body, and the at-rest gate refuses each of its faces, by the
+    /// session box, as having no surface described yet. Both are pinned below; what neither may become is
     /// a silent assembly.
     #[test]
     fn nurbs_faces_refuse_typed_at_both_doors() {
@@ -9567,21 +9601,29 @@ mod tests {
         let b = far_cube(10.0, FaceGeometry::Declined);
         // Door 1 — a body with pending faces is not a finished body: the
         // at-rest gate that would hand it to the boolean refuses each of
-        // its faces as uncertifiable, so no pending face reaches a pair.
+        // its faces, by the session box, which bounds no face with no
+        // surface described yet, so no pending face reaches a pair.
         for (what, body) in [("the declined cube", &a), ("the far declined cube", &b)] {
             let errors = crate::finish(crate::Built::of(body.clone()), Tol::witness())
                 .expect_err("a body with pending faces is not a finished body");
-            let mut uncertifiable: Vec<_> = errors
+            let mut named: Vec<_> = errors
                 .iter()
                 .filter_map(|e| match e {
-                    crate::ValidationError::UncertifiableSurface { face } => Some(*face),
+                    crate::ValidationError::SessionBoxUncovered {
+                        face,
+                        cause: crate::UncoveredCause::NotDescribed,
+                        ..
+                    } => Some(*face),
                     _ => None,
                 })
                 .collect();
-            uncertifiable.sort();
+            named.sort();
             let mut faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
             faces.sort();
-            assert_eq!(uncertifiable, faces, "{what}: every face named: {errors:?}");
+            assert!(
+                named == faces && errors.len() == faces.len(),
+                "{what}: every face named as not described, alone: {errors:?}"
+            );
         }
 
         // Door 2 — the fallback's own re-gate, at the mechanism: a

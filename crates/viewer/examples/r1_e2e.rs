@@ -68,7 +68,9 @@ fn main() {
     // -- 1. Open the ring through the typed door, on the THREADED seam
     // (the lane CI's session rows never drive). --------------------
     banner("ring.pncad: open, tree, edit, undo/redo across a branch");
-    let history = docio::open(&dir.join("ring.pncad"), tol).expect("ring opens");
+    let history = docio::open(&dir.join("ring.pncad"), tol)
+        .expect("ring opens")
+        .0;
     let mut session = DocSession::new(
         history.doc().clone(),
         tol,
@@ -142,8 +144,8 @@ fn main() {
     pump_until_idle(&mut session, "after undo/redo");
     println!("   history states: {}", session.history().len());
 
-    // Save the branch's current document and re-open it: a file is the
-    // document's state, so the reopened history has nothing to undo.
+    // Save the branch's current document and re-open it: the file is
+    // the current document, and the folder's history reaches past it.
     let scratch = std::env::temp_dir().join(format!("r1-e2e-{}", std::process::id()));
     std::fs::create_dir_all(&scratch).expect("a scratch folder");
     let out = scratch.join("ring-branch.pncad");
@@ -153,18 +155,20 @@ fn main() {
             .refusal
             .is_none()
     );
-    let reopened = docio::open(&out, tol).expect("the saved branch opens");
+    let reopened = docio::open(&out, tol).expect("the saved branch opens").0;
     assert!(
         reopened.doc().bit_eq(session.committed_doc()),
         "the current document, not the abandoned branch"
     );
-    assert!(!reopened.can_undo(), "undo ends at an open");
-    println!("   saved + reopened: the current document, nothing to undo");
+    assert!(reopened.can_undo(), "undo reaches past the open");
+    println!("   saved + reopened: the current document, its history behind it");
 
     // -- 2. The long evaluation: diefillet on the threaded seam, with
     // a real mid-flight cancel. -------------------------------------
     banner("diefillet.pncad: open on the threaded seam, cancel mid-flight");
-    let history = docio::open(&dir.join("diefillet.pncad"), tol).expect("diefillet opens");
+    let history = docio::open(&dir.join("diefillet.pncad"), tol)
+        .expect("diefillet opens")
+        .0;
     let mut session = DocSession::new(
         history.doc().clone(),
         tol,
@@ -245,7 +249,9 @@ fn main() {
 
     // -- 3. heatsink: a slider gesture through the ops vocabulary. --
     banner("heatsink.pncad: gesture preview/commit, one undo step");
-    let history = docio::open(&dir.join("heatsink.pncad"), tol).expect("heatsink opens");
+    let history = docio::open(&dir.join("heatsink.pncad"), tol)
+        .expect("heatsink opens")
+        .0;
     let mut session = DocSession::new(
         history.doc().clone(),
         tol,
@@ -300,7 +306,9 @@ fn main() {
 
     // -- 4. checks.pncad: open/save round trip through the session. --
     banner("checks.pncad: open, evaluate, save, byte-compare");
-    let history = docio::open(&dir.join("checks.pncad"), tol).expect("checks opens");
+    let history = docio::open(&dir.join("checks.pncad"), tol)
+        .expect("checks opens")
+        .0;
     let mut session = DocSession::inline(history.doc().clone(), tol);
     session.pump();
     assert!(!tree::has_faults(&session.tree_rows()));
@@ -327,7 +335,7 @@ fn main() {
             continue;
         }
         let history = match docio::open(&path, tol) {
-            Ok(h) => h,
+            Ok((h, _)) => h,
             Err(error) => panic!("{} refused to open: {error:?}", path.display()),
         };
         let mut session = DocSession::inline(history.doc().clone(), tol);
@@ -373,7 +381,9 @@ fn main() {
     // -- 6. The seam trait object is still honest about busy. -------
     banner("threaded seam: busy count over two submits");
     let mut seam = ThreadEvaluator::spawn().expect("the worker starts");
-    let ring = docio::open(&dir.join("ring.pncad"), tol).expect("ring opens");
+    let ring = docio::open(&dir.join("ring.pncad"), tol)
+        .expect("ring opens")
+        .0;
     for generation in [
         viewer::generation::Generation::FIRST,
         viewer::generation::Generation::FIRST.next(),
