@@ -199,7 +199,11 @@ read one value (`injective::corner_reach_rows`). That cell was traced
 before `embedchart/grid-on-line` (above) moved the wedge's window; the
 crossing rods' `A ∪ B` and `A ∖ B` mirrored and `a_nodes_corners_hold`'s
 last `Interval` leg hold too, each having refused at a wall's corner
-sliver where a rim's end at a seam ruling was read through its map. Residue filed: the per-copy slack this row's
+sliver where a rim's end at a seam ruling was read through its map. On
+the tree merged with PR 8309 the wedge times 1.1 at `Interval` refuses
+instead, beside the wedge's hole, where only the rulings' map ends
+covered the window's rounding past the rim; it is pinned there and
+filed (`a-cylinder-windows-strip-past-its-rim-is-covered-by-no-edge-once-its-rulings-end-at-their-corners`, P1). Residue filed: the per-copy slack this row's
 "Mechanism" names
 (`the-reach-and-the-cover-grant-few-ulps-at-the-cells-scale-on-a-periodic-axis-where-the-sheet-reads-a-turns`),
 the line moved a turn and back
