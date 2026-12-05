@@ -809,11 +809,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        284,
-        95,
+        288,
+        99,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
-         (`present_plane`, `face_extent`, `along`, `forward`), the pose's (`on_sphere`, \
+         (`present_plane`, `face_extent`, `along`, `forward`), the walk's corner cut \
+         (`corner_cut`, a corner whose line does not certify is no corner), the pose's (`on_sphere`, \
          `posed_cell`, `posed_extent`), the corners' cells (`present_plane_corner`, \
          `quadrant`), a chart row's box (`bounds`, read as no box where an end does not \
          certify), a one value (`one_value`), a lean (`curves_lean`, none where it does not \
