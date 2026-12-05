@@ -20,7 +20,9 @@ use test_utils::fuzz;
 
 use super::projected::{FramedCarrier, ProjectedChart};
 use super::rate_rows::charts_about;
-use super::speed_rows::{conic_arc, projected_in_pieces, sampled, unit_sphere_and_cylinder};
+use super::speed_rows::{
+    conic_arc, projected_in_pieces, sampled, unit_sphere_and_cylinder, unit_torus_and_meridian,
+};
 use super::*;
 
 /// The image's true `(|u′|, |v′|)` at `t`, the chart map's derivative at
@@ -328,6 +330,75 @@ fn a_drawn_arcs_bound_holds_at_every_turn_of_the_chart_frame() {
         assert!(
             most <= TURN_SPREAD * least,
             "arc {trial}: its azimuth bound reads {least} at one turn and {most} at another; {}",
+            fuzz::replay()
+        );
+    }
+}
+
+/// How far apart the tube bounds of one meridian arc may read between
+/// two places round the tube. Measured 1.486 at most over 600 arcs; on
+/// the box of the meridian half-plane with no halving it is 3,716.
+const TUBE_SPREAD: f64 = 1.7;
+
+/// **A drawn meridian arc's bound holds wherever it sits round the
+/// tube.** 600 arcs by the effort dial of meridian circles of a torus of
+/// major radius 1 (minor 0.05 to 0.6; one to four rational spans of 11°
+/// to 176° each), each placed at [`TURNS`] and eighteen drawn phases
+/// round the tube, at a drawn azimuth each time, and minted through the
+/// kernel's own door ([`chart_pcurve`]). At every placing the bound over
+/// the whole arc answers and is at or above the sampled image on both
+/// channels: the tube lever's soundness has this row for its holder. And
+/// the largest tube bound over the placings is within [`TUBE_SPREAD`] of
+/// the least, where the image's own speed is the same at each.
+///
+/// *Breaks if* (each a mutant run against it) a part on a torus is not
+/// halved against the core circle, or is halved on its `ρ` extent alone.
+#[test]
+fn a_drawn_meridian_arcs_bound_holds_wherever_it_sits_round_the_tube() {
+    let mut g = fuzz::start("projected_meridian_arc_spread");
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    for trial in 0..fuzz::scaled(600) {
+        let minor = g.range(0.05, 0.6);
+        #[allow(clippy::cast_possible_truncation)]
+        let spans = 1 + g.below(4) as u32;
+        let turn = g
+            .range(11.0, 176.0)
+            .to_radians()
+            .min(350f64.to_radians() / f64::from(spans));
+        let from = g.range(0.0, TAU);
+        let drawn: Vec<f64> = (0..18).map(|_| g.range(0.0, TAU)).collect();
+        let (mut least, mut most) = (f64::INFINITY, 0.0f64);
+        for phase in TURNS.into_iter().chain(drawn) {
+            let (torus, meridian) = unit_torus_and_meridian(minor, g.range(0.0, TAU));
+            let arc = conic_arc(meridian, from + phase, turn, spans);
+            let what = || {
+                format!(
+                    "meridian arc {trial} (minor {minor}, {spans} spans of {:.1}°) from {}; {}",
+                    turn.to_degrees(),
+                    from + phase,
+                    fuzz::replay()
+                )
+            };
+            let image = chart_pcurve(&geom::Curve3::Nurbs(Arc::new(arc)), &torus, band)
+                .unwrap_or_else(|e| panic!("{}: an image, got {e:?}", what()));
+            assert!(matches!(image, Pcurve::Projected(_)), "{}", what());
+            let whole = (0.0, f64::from(spans));
+            let bound = image
+                .speed_bound(whole.0, whole.1)
+                .unwrap_or_else(|e| panic!("{}: a bound, got {e:?}", what()));
+            let moved = sampled(&image, whole, 2_000, (true, true));
+            assert!(
+                moved.0 <= bound.0 * (1.0 + 1e-9) && moved.1 <= bound.1 * (1.0 + 1e-9),
+                "{}: the image moves at {moved:?}, past its bound {bound:?}",
+                what()
+            );
+            least = least.min(bound.1);
+            most = most.max(bound.1);
+        }
+        assert!(
+            most <= TUBE_SPREAD * least,
+            "meridian arc {trial}: its tube bound reads {least} at one place and {most} at \
+             another; {}",
             fuzz::replay()
         );
     }

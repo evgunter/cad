@@ -770,6 +770,7 @@ not (
   (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::projected_searches::the_envelope_dominates_pushed_nets_and_corners)) |
   (binary_id(geom-brep) & test(=pcurve_cache::speed_net_search::a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span)) |
   (binary_id(geom-brep) & test(=pcurve_cache::speed_net_search::a_drawn_arcs_bound_holds_at_every_turn_of_the_chart_frame)) |
+  (binary_id(geom-brep) & test(=pcurve_cache::speed_net_search::a_drawn_meridian_arcs_bound_holds_wherever_it_sits_round_the_tube)) |
   (binary_id(mesh::all) & test(=route_rows::a_body_that_meshes_records_mains_k_stream)) |
   (binary_id(sweep::all) & (test(=snowman::a_coaxial_torus_across_the_ball_builds_under_every_boolean) | test(=snowman::a_coaxial_rod_through_the_ball_builds_under_every_boolean) | test(=tilted_sphere_pair::a_section_through_a_pole_joins_under_every_op))) |
   (binary_id(topo::all) & (test(=review_m3_pr55::e_eight_collinear_sites) | test(=union_flush_onto_edge_contact::every_order_folds_a_flush_partner_onto_the_edge_contact) | test(=union_flush_onto_edge_contact::two_dangling_null_edges_meeting_on_the_pinch_line_build_in_every_op) | test(=union_flush_onto_edge_contact::a_dangling_null_edge_holding_another_pairs_cut_builds_in_every_op) | test(=union_flush_onto_edge_contact::three_crossings_at_one_corner_build_in_every_op) | test(=union_flush_onto_edge_contact::three_pieces_two_of_whose_cuts_tie_build_in_every_op))) |

@@ -16,6 +16,7 @@ use geom_core::{Point3, Vec3};
 use super::projected::{FramedCarrier, ProjectedChart};
 use super::speed_rows::{
     conic_arc, dominates, projected, projected_charts, sampled, unit_sphere_and_cylinder,
+    unit_torus_and_meridian,
 };
 use super::*;
 
@@ -335,5 +336,101 @@ fn an_arc_by_a_pole_is_halved_until_each_parts_lever_is_its_own() {
             bound.0,
             moved.0
         );
+    }
+}
+
+/// How far above its sampled tube speed a quarter round a torus's tube
+/// may read, wherever the quarter starts. Measured 1.27 to 1.56 over the
+/// phases (1.414 where the mint cuts the quarter in two).
+const TUBE_QUARTER_SLACK: f64 = 1.7;
+
+/// **A quarter round a torus's tube is bounded near its speed at every
+/// phase.** The one-span rational quarter of a meridian circle of a
+/// torus of major radius 1 (minor 0.3 and 0.05), started at each tube
+/// angle of [`QUARTER_TURNS`], through the kernel's own door
+/// ([`chart_pcurve`]) at the run's ε. The box of its meridian half-plane
+/// starts `r·sin s` from the core circle where the curve stands `r` off.
+/// Over the whole quarter and its middle fifth the bound answers and
+/// dominates the sampled image on both channels, and over the quarter
+/// the tube bound reads within [`TUBE_QUARTER_SLACK`] of the tube
+/// angle's sampled speed.
+///
+/// *Breaks if* a part on a torus is not halved against the core circle,
+/// or is halved on its `ρ` extent alone (each a mutant run against it).
+#[test]
+fn a_quarter_round_a_torus_tube_is_bounded_at_every_phase() {
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    for minor in [0.3, 0.05] {
+        let (torus, meridian) = unit_torus_and_meridian(minor, 0.7);
+        for phase in QUARTER_TURNS {
+            let quarter = conic_arc(meridian, phase, FRAC_PI_2, 1);
+            let image = chart_pcurve(&geom::Curve3::Nurbs(Arc::new(quarter)), &torus, band)
+                .unwrap_or_else(|e| panic!("minor {minor} from {phase}: an image, got {e:?}"));
+            assert!(matches!(image, Pcurve::Projected(_)), "{image:?}");
+            for span in [(0.0, 1.0), (0.4, 0.6)] {
+                let name = format!("minor {minor} from {phase} over {span:?}");
+                let bound = image
+                    .speed_bound(span.0, span.1)
+                    .unwrap_or_else(|e| panic!("{name}: a bound, got {e:?}"));
+                let moved = sampled(&image, span, 4_000, (true, true));
+                dominates(&name, moved, bound);
+                assert!(
+                    bound.1 <= TUBE_QUARTER_SLACK * moved.1,
+                    "{name}: the tube bound {} against the sampled {}",
+                    bound.1,
+                    moved.1
+                );
+            }
+        }
+    }
+}
+
+/// **A net at the ends of the floats' range refuses.** Quadratics whose
+/// controls stand at `±10³⁰⁸` (their differences overflow), and one whose
+/// weights run from `10⁻³⁰⁰` to `10³⁰⁰`: no span of any has a finite
+/// certified speed, and each refuses [`NoSpeedBound::NetUnbounded`] over
+/// its domain and over a span inside it, on every chart.
+///
+/// *Breaks if* a span's speed that is not finite or not certified is
+/// read (a mutant run against it).
+#[test]
+fn a_net_at_the_ends_of_the_floats_range_refuses() {
+    let quadratic = |x: [f64; 3], weights: [f64; 3]| {
+        Arc::new(
+            geom::NurbsCurve3::new(
+                KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+                vec![
+                    Point3::new(x[0], 0.5, 0.0),
+                    Point3::new(x[1], 0.6, 0.1),
+                    Point3::new(x[2], 0.7, 0.0),
+                ],
+                weights.to_vec(),
+            )
+            .unwrap(),
+        )
+    };
+    for (what, net) in [
+        (
+            "controls at the range's ends",
+            quadratic([1e308, -1e308, 1e308], [1.0, 1.0, 1.0]),
+        ),
+        (
+            "those, rational",
+            quadratic([1e308, -1e308, 1e308], [1.0, 2.0, 1.0]),
+        ),
+        (
+            "weights 600 orders apart",
+            quadratic([1.0, 2.0, 3.0], [1e-300, 1e300, 1e-300]),
+        ),
+    ] {
+        for (name, chart, _) in projected_charts() {
+            for span in [(0.0, 1.0), (0.3, 0.6)] {
+                assert_eq!(
+                    image(chart, &net).speed_bound(span.0, span.1),
+                    Err(NoSpeedBound::NetUnbounded),
+                    "{what} on the {name} over {span:?}"
+                );
+            }
+        }
     }
 }

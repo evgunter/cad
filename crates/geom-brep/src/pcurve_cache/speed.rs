@@ -453,6 +453,10 @@ fn net_stretches(
         .span_speed_upper_bounds()
         .ok_or(NoSpeedBound::NetUnbounded)?;
     let breaks = image.breaks().knots();
+    let core = match *image.chart() {
+        ProjectedChart::Torus { major } => Some(major),
+        _ => None,
+    };
     let mut stretches = Vec::new();
     for ((a, b), sup) in spans {
         let (lo, hi) = (a.lo().max(t0), b.hi().min(t1));
@@ -473,7 +477,7 @@ fn net_stretches(
         cuts.push(hi);
         for part in cuts.windows(2) {
             let part = ParamRange::new(part[0], part[1]).ok_or(NoSpeedBound::NotASpan)?;
-            stretches.extend(part_stretches(&inet, part, sup.hi())?);
+            stretches.extend(part_stretches(&inet, part, sup.hi(), core)?);
         }
     }
     assert!(
@@ -499,7 +503,9 @@ const HALVING_DEPTH: u32 = 6;
 /// piece of the image), each with `speed`: the part's levers
 /// ([`hull_levers`]) where its upper bound on `ρ` is within
 /// [`HALVE_PAST`] of its lever, and else its two halves', to
-/// [`HALVING_DEPTH`]; a part at that depth is read as it stands.
+/// [`HALVING_DEPTH`]; a part at that depth is read as it stands. On a
+/// torus chart (`core` its major radius) a part is halved on the same
+/// terms against the core circle too ([`Levers::tube_far`]).
 ///
 /// How loose a part's lever reads then does not follow how the chart
 /// frame is turned about its axis: the hull lever is read along the
@@ -511,20 +517,24 @@ const HALVING_DEPTH: u32 = 6;
 /// 1.41, or up to 151 times apart between two turns of one arc; both
 /// read 1.082 at every turn. This is measured, not proved.
 ///
-/// **Cost**: a part that truly reaches the axis halves to the depth, 127
-/// restrictions where one served, and then refuses in [`over`].
+/// **Cost**: only the halves that reach or touch the axis are halved
+/// again, so a part that truly reaches it is restricted about four times
+/// a level (23 times at a depth of 6 where once served, measured on a
+/// segment through the axis), and then refuses in [`over`].
 fn part_stretches(
     inet: &geom::NurbsCurve3<Interval>,
     part: ParamRange,
     speed: f64,
+    core: Option<f64>,
 ) -> Result<Vec<Stretch>, NoSpeedBound> {
     let mut stretches = Vec::new();
     let mut open = vec![(part, 0_u32)];
     while let Some((part, depth)) = open.pop() {
         let levers = hull_levers(&piece_controls(inet, part))?;
         let (a, b) = (part.start(), part.end());
-        let mid = a + 0.5 * (b - a);
-        let wide = levers.rho_hi > HALVE_PAST * levers.rho;
+        let mid = geom::bracket_mid((a, b));
+        let wide = levers.rho_hi > HALVE_PAST * levers.rho
+            || core.is_some_and(|major| levers.tube_far(major) > HALVE_PAST * levers.tube(major));
         if wide && depth < HALVING_DEPTH && a < mid && mid < b {
             for (lo, hi) in [(mid, b), (a, mid)] {
                 let half = ParamRange::new(lo, hi).ok_or(NoSpeedBound::NotASpan)?;
@@ -556,7 +566,10 @@ fn part_stretches(
 fn hull_levers(controls: &[(Vec3<Interval>, Interval)]) -> Result<Levers, NoSpeedBound> {
     let i = Interval::point;
     // A control that does not certify carries ordinary ends and boxes
-    // nothing; a weight not certified positive leaves the hull.
+    // nothing; a weight not certified positive leaves the hull. No net
+    // the constructors admit was found to reach this (controls at ±1e308
+    // and weights 600 orders apart refuse at their span's speed first;
+    // subnormal weights box soundly): it stands for the premise above.
     let sound = |c: &(Vec3<Interval>, Interval)| {
         c.0.x.is_certified()
             && c.0.y.is_certified()
@@ -580,7 +593,7 @@ fn hull_levers(controls: &[(Vec3<Interval>, Interval)]) -> Result<Levers, NoSpee
     };
     let (x, y, z) = (range(|p| p.x), range(|p| p.y), range(|p| p.z));
     let boxed = box_levers(x, y, z);
-    let mid = |v: Interval| 0.5 * (v.lo() + v.hi());
+    let mid = |v: Interval| geom::mid_param(v.lo(), v.hi());
     let centre = |p: &Vec3<Interval>| Vec3::new(mid(p.x), mid(p.y), mid(p.z));
     #[allow(clippy::cast_precision_loss)]
     let count = controls.len() as f64;
@@ -690,6 +703,28 @@ impl Levers {
             gap(self.z.0, self.z.1, 0.0),
         )
         .lo()
+    }
+
+    /// An upper bound on the distance from the core point `(R, 0)` to
+    /// that box's farthest corner, rounded up.
+    ///
+    /// **A torus's tube lever is tightened by halving alone**
+    /// ([`part_stretches`] halves a part while this exceeds
+    /// [`HALVE_PAST`] times [`Self::tube`]). No hull lever stands in the
+    /// meridian half-plane: `ρ` is not linear in the controls, so the
+    /// controls have no hull there. Measured on a one-span rational
+    /// quarter of a meridian circle started at tube angle `s`, the box
+    /// alone reads `r·sin s` (a bound `1/s` times the image's speed), and
+    /// halved it reads 1.27 to 1.56 times the speed at every `s`; over
+    /// 600 drawn meridian arcs, 1.58 at most. Measured, not proved tight.
+    fn tube_far(self, major: f64) -> f64 {
+        let i = Interval::point;
+        let far = |lo: f64, hi: f64, x: f64| i((i(x) - i(lo)).hi().max((i(hi) - i(x)).hi()));
+        hyp(
+            far(self.rho, self.rho_hi, major),
+            far(self.z.0, self.z.1, 0.0),
+        )
+        .hi()
     }
 }
 

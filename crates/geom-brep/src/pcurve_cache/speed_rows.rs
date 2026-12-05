@@ -83,6 +83,27 @@ pub(super) fn unit_sphere_and_cylinder() -> (geom::Surface<f64>, geom::Surface<f
     )
 }
 
+/// The torus of major radius 1 and minor `minor` about `z` at the origin,
+/// and the meridian circle round its tube at azimuth `at`, its tube angle
+/// zero on the outer equator.
+#[allow(clippy::type_complexity)]
+pub(super) fn unit_torus_and_meridian(
+    minor: f64,
+    at: f64,
+) -> (geom::Surface<f64>, (Vec3<f64>, Vec3<f64>, Vec3<f64>)) {
+    let frame = geom::Frame::new(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+    );
+    let ring = geom::RingTorus::fixture(1.0, minor, geom_core::Tol::witness());
+    let out = Vec3::new(at.cos(), at.sin(), 0.0);
+    (
+        geom::Surface::Torus { frame, ring },
+        (out, out * minor, Vec3::new(0.0, 0.0, minor)),
+    )
+}
+
 /// `sampled ≤ bound` on both axes, at a relative rounding allowance far
 /// below any chord count's `ceil`. Answers the two ratios
 /// `sampled/bound`, `0` for a zero bound, so a collapsed bound never
