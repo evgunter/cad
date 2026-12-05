@@ -1,0 +1,45 @@
+diff --git a/crates/topo/src/boolean/carrier_pair/verdict.rs b/crates/topo/src/boolean/carrier_pair/verdict.rs
+index c994df36e8..4c9b85e480 100644
+--- a/crates/topo/src/boolean/carrier_pair/verdict.rs
++++ b/crates/topo/src/boolean/carrier_pair/verdict.rs
+@@ -244,7 +244,17 @@ pub(in crate::boolean) struct CarrierUse {
+     faces: [FaceKey; 2],
+ }
+ 
++impl<T: ScalarLanes> From<bool> for OneCarrierGlue<T> {
++    fn from(aligned: bool) -> Self {
++        Self(Glued::Given { aligned })
++    }
++}
++
+ impl CarrierUse {
++    pub(in crate::boolean) fn stated(aligned: bool, a: FaceKey, b: FaceKey) -> Self {
++        Self { aligned, faces: [a, b] }
++    }
++
+     /// Whether the two faces' outward normals agree (a continuation);
+     /// opposed, they rest on each other.
+     #[must_use]
+diff --git a/crates/topo/src/boolean/vtxfac.rs b/crates/topo/src/boolean/vtxfac.rs
+index d4e8de22f5..f7706b0db4 100644
+--- a/crates/topo/src/boolean/vtxfac.rs
++++ b/crates/topo/src/boolean/vtxfac.rs
+@@ -5406,3 +5406,18 @@ mod vtxfac_spline_rows;
+ #[cfg(test)]
+ #[path = "vtxfac_review_rows.rs"]
+ mod vtxfac_review_rows;
++#[allow(dead_code)]
++pub(super) fn probe_wrapper(a: &crate::body::Body<f64>, f: FaceKey, g: FaceKey) -> Option<super::CarrierUse> {
++    super::GluedPair::<f64>::given_as(f, g, super::GivenDecision::Rest)
++        .one_carrier_glue()
++        .and_then(|glue| glue.used_on((a, f), (a, g)))
++}
++#[allow(dead_code)]
++pub(super) fn probe_from(a: &crate::body::Body<f64>, f: FaceKey, g: FaceKey) -> Option<super::CarrierUse> {
++    let glue: super::OneCarrierGlue<f64> = true.into();
++    glue.used_on((a, f), (a, g))
++}
++#[allow(dead_code)]
++pub(super) fn probe_any(f: FaceKey, g: FaceKey) -> super::CarrierUse {
++    super::CarrierUse::stated(true, f, g)
++}

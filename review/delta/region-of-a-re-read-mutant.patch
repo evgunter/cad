@@ -1,0 +1,17 @@
+diff --git a/crates/topo/src/boolean/carrier_pair/verdict.rs b/crates/topo/src/boolean/carrier_pair/verdict.rs
+index c994df36e8..4144d542dc 100644
+--- a/crates/topo/src/boolean/carrier_pair/verdict.rs
++++ b/crates/topo/src/boolean/carrier_pair/verdict.rs
+@@ -415,7 +415,11 @@ pub(super) fn read<T: ScalarLanes>(
+                 }
+             },
+             sides,
+-            region: extent.reach,
++            region: match *over {
++                Over::Pair => extent.reach,
++                Over::Moved(..) => seated_extent((a, fa), (b, fb), band)
++                    .map_or(extent.reach, |pair| pair.reach),
++            },
+             margin,
+         }),
+         CarrierVerdict::Apart(decided) => PairVerdict::Apart(decided),
