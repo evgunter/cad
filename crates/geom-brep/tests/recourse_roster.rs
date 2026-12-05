@@ -127,6 +127,7 @@ const CARRIERS: &[NameCarrier] = &[
     // those names are read.
     NameCarrier::Call("frame_seam"),
     NameCarrier::Call("apart_in_order_as"),
+    NameCarrier::Call("agreed"),
     NameCarrier::Call("stops"),
     NameCarrier::Call("probe_pick"),
     NameCarrier::Call("span_incidence_as"),

@@ -2055,9 +2055,11 @@ reaches only the faces it was read over; a structural one is one record
 already and reads no extent.
 
 - **`[topo.one-record.token]` The deciding reading mints a token**
-  (`one_record::OneRecord`). It holds the record kept, the record left,
-  how their charts face, and the moved set; the reading records its row. The moved set is each decided face that wears
-  the other record, every fragment of it, and every face joined to one
+  (`one_record::OneRecord`). It holds the record kept and each record
+  it retires onto it, each with how their charts face and its moved
+  set; the reading records its row. A
+  record's moved set is each decided face that wears
+  it, every fragment of it, and every face joined to one
   of these by an edge across which the two wear one record, to closure
   (`one_record::moved_closure`). The closure starts from the faces that
   move, stays on their record, and never follows an edge both of whose

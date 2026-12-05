@@ -617,20 +617,54 @@ pub(crate) fn boundary_reach_below<T: Decide>(
     face: FaceKey,
     pivot: Point3<T>,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
+    reach_below(body, face, pivot, false)
+}
+
+/// [`boundary_reach_below`] of a face read mid-operation, whose boundary
+/// may hold null scaffolding an operator minted: a null edge holds no
+/// point of the face, so it is passed over, and the fold over the edges
+/// that hold a curve is from below still.
+///
+/// # Errors
+///
+/// As [`boundary_reach_below`], but for null scaffolding;
+/// [`BoundaryReachUnread::NoEdge`] where no edge of the boundary holds a
+/// curve.
+pub(crate) fn boundary_reach_below_past_scaffolding<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    pivot: Point3<T>,
+) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
+    reach_below(body, face, pivot, true)
+}
+
+/// The fold both boundary reaches make, null scaffolding passed over
+/// where `past_scaffolding`.
+fn reach_below<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    pivot: Point3<T>,
+    past_scaffolding: bool,
+) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
     let view = body.face(face).ok_or(BoundaryReachUnread::StaleFace)?;
-    let mut reaches = view.boundary().map(|member| match member {
-        BoundaryMember::Isolated { .. } => Err(BoundaryReachUnread::LoneVertex),
-        BoundaryMember::Edge { edge, .. } => edge_reach_bounds(body, edge, pivot)
-            .map(geom_brep::LeverBounds::below)
-            .ok_or(BoundaryReachUnread::Uncertified),
+    let mut reaches = view.boundary().filter_map(|member| match member {
+        BoundaryMember::Isolated { .. } => Some(Err(BoundaryReachUnread::LoneVertex)),
+        BoundaryMember::Edge { edge, .. } => match edge_reach_bounds(body, edge, pivot) {
+            Some(reach) => Some(Ok(reach.below())),
+            None if past_scaffolding => None,
+            None => Some(Err(BoundaryReachUnread::Uncertified)),
+        },
     });
     let first = reaches.next().ok_or(BoundaryReachUnread::NoEdge)??;
     reaches.try_fold(first, |far, reach| Ok(far.max(reach?)))
 }
 
-/// Why [`boundary_reach_below`] read no reach.
+/// Why a face's boundary gave no reach from below
+/// ([`boundary_reach_below`], [`boundary_reach_below_past_scaffolding`]).
+/// Public as the reason [`crate::splitting::SplitReduceError::FaceReachUnread`]
+/// carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum BoundaryReachUnread {
+pub enum BoundaryReachUnread {
     /// The face does not resolve.
     StaleFace,
     /// A loop of the face is a lone vertex.
@@ -1739,6 +1773,25 @@ pub(crate) fn edge_reach_bounds<T: SpanLocate>(
     ))
 }
 
+/// [`edge_reach_bounds`] as the reach a corner's arm is built from
+/// ([`geom_brep::EdgeReach`]): `e`'s far distance from `pivot`, any
+/// point (a vertex of it, a point's foot on it, a point off it), which
+/// the mint does not check ([`geom_brep::EdgeReach::of_edge`]).
+pub(crate) fn departure_reach<T: SpanLocate>(
+    body: &Body<T>,
+    e: EdgeView<'_, T>,
+    pivot: Point3<T>,
+) -> Option<geom_brep::EdgeReach<T>> {
+    let curve = e.certified()?;
+    let cover = edge_cover_linked(body, e).ok();
+    Some(geom_brep::EdgeReach::of_edge(
+        curve.carrier(),
+        curve.params(),
+        pivot,
+        cover.as_ref(),
+    ))
+}
+
 /// **How far a piece of an edge reaches from `pivot`, bounded from both
 /// sides**: the piece of `carrier` over `span` from a point inside the
 /// edge to one of its vertices (`overlap`'s half-turns, `fate`'s
@@ -1765,6 +1818,37 @@ fn reach_bounds_in<T: SpanLocate>(
 ) -> geom_brep::LeverBounds<T> {
     let above = geom_brep::ExtentBall::of_cover_from(cover, pivot).lever_from(pivot);
     geom_brep::edge_reach_bounds(carrier, span, pivot, above)
+}
+
+/// [`piece_reach_bounds`] as the reach a corner's bound is built from
+/// ([`geom_brep::EdgeReach`], its one mint).
+fn piece_reach<T: SpanLocate>(
+    carrier: &geom::Curve3<T>,
+    span: (T, T),
+    ends: (Point3<T>, Point3<T>),
+    pivot: Point3<T>,
+) -> geom_brep::EdgeReach<T> {
+    let cover = edge_cover_over(carrier, span, ends).ok();
+    geom_brep::EdgeReach::of_edge(carrier, span, pivot, cover.as_ref())
+}
+
+/// **An edge's two halves at `p`, a point inside it at parameter `t`**:
+/// the pieces of `carrier` from `p` to the end of `span` at `t1` and to
+/// the one at `t0` (`ends`, in that order of the carrier), each one's
+/// reach read from `p` ([`piece_reach`]), toward `t1` first. The
+/// one home of a corner at a point inside an edge: the cut's straight
+/// corner, the overlap's half-turns and the census's cone at an edge each
+/// read their two bounds off it, each at its own half.
+pub(crate) fn halves_reach<T: SpanLocate>(
+    carrier: &geom::Curve3<T>,
+    (t, (t0, t1)): (T, (T, T)),
+    p: Point3<T>,
+    (at_t0, at_t1): (Point3<T>, Point3<T>),
+) -> (geom_brep::EdgeReach<T>, geom_brep::EdgeReach<T>) {
+    (
+        piece_reach(carrier, (t, t1), (p, at_t1), p),
+        piece_reach(carrier, (t, t0), (p, at_t0), p),
+    )
 }
 
 /// [`edge_cover_of`] for `edge`, its ends read through its half-edges.
