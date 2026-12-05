@@ -2644,7 +2644,7 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
                     interval: (s1, s2),
                     // The section face is not minted yet, so the wedge
                     // reads the face the ruling divides.
-                    reach: crate::wedge_reach(body, [face; 2], &carrier, (s1, s2)),
+                    reach: crate::wedge_reach(body, [face; 2], &carrier, (s1, s2), band).bounds(),
                     witness,
                 },
                 band,
@@ -3899,7 +3899,7 @@ fn ring_island_unread<T: Real>(face: FaceKey, surface: &geom::Surface<T>) -> Joi
 /// ([`path_island_winding`]), and so does a cylinder or a spline face a
 /// carried chord closes; any other curved kind refuses typed
 /// ([`ring_island_unread`]).
-pub(crate) fn chart_island_winding<T: Decide>(
+pub(crate) fn chart_island_winding<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     (h1, h2): (HalfEdgeKey, HalfEdgeKey),

@@ -86,6 +86,12 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("TANGENT_GAP_ORIENTATION"),
     NameCarrier::Const("GRADIENT_ALIGNMENT_LEVER"),
     NameCarrier::Const("DIHEDRAL_WEDGE"),
+    NameCarrier::Const("DIHEDRAL_WEDGE_STRADDLE"),
+    NameCarrier::Const("TANGENT_SECOND_ORDER_STRADDLE"),
+    NameCarrier::Const("TANGENT_TUBE_MARGIN_STRADDLE"),
+    // Whether a fold's arm sets a reach at both bounds
+    // (`ReachBounds::above`).
+    NameCarrier::Const("REACH_FOLD_BINDS"),
     NameCarrier::Const("TANGENT_SECOND_ORDER"),
     NameCarrier::Const("MATERIAL_CUSP_SIDE"),
     NameCarrier::Const("TANGENT_TUBE_MARGIN"),

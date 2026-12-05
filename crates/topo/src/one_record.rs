@@ -230,7 +230,10 @@ impl<T: Decide> Body<T> {
         edge: crate::entity::EdgeKey,
         surfaces: [SurfaceKey; 2],
         band: geom_core::Band,
-    ) -> Result<Result<DihedralAcross<T>, geom_brep::WedgeRefusal>, EulerOpError> {
+    ) -> Result<Result<DihedralAcross<T>, geom_brep::WedgeRefusal>, EulerOpError>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         self.stored_curve(edge)?;
         let stale = || {
             EulerOpError::Argument(crate::euler::BadArgument::Stale {

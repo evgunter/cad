@@ -308,7 +308,30 @@ pub fn face_cover<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     band: Band,
 ) -> FaceCovered<T> {
-    face_cover_in(body, face, band, None)
+    face_cover_in(body, face, band, None, true)
+}
+
+/// [`face_cover`] read without the face's lift: the cone's apex hulled
+/// in whether or not the face holds it, and the sphere's and the
+/// torus's chart windows not read, so each such face reads a looser
+/// cover that still holds it. For a reader that the lift itself
+/// reaches: the turn a lift decides at a joint on a chart's singular
+/// set is levered at its faces' extent, and reading that extent
+/// through the lift would ask the lift again.
+///
+/// # Errors
+///
+/// As [`face_cover`].
+///
+/// # Panics
+///
+/// As [`face_cover`].
+pub(crate) fn face_cover_unlifted<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> FaceCovered<T> {
+    face_cover_in(body, face, band, None, false)
 }
 
 /// [`face_cover`] read along `aim`, which a sphere face's arm reads one
@@ -336,7 +359,7 @@ pub fn face_cover_toward<T: geom_brep::ScalarLanes>(
     band: Band,
     aim: UnitVec3<T>,
 ) -> FaceCovered<T> {
-    face_cover_in(body, face, band, Some(aim))
+    face_cover_in(body, face, band, Some(aim), true)
 }
 
 fn face_cover_in<T: geom_brep::ScalarLanes>(
@@ -344,6 +367,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     band: Band,
     aim: Option<UnitVec3<T>>,
+    lifts: bool,
 ) -> FaceCovered<T> {
     let f = body.proven_face(face);
     let Ok(surface) = f.surface() else {
@@ -365,7 +389,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
             and_proven(base, wall)
         }
         Surface::Cone { frame, half_angle } => {
-            let apex = if bounded && !cone_hull_may_miss_apex(body, face, surface, band) {
+            let apex = if lifts && bounded && !cone_hull_may_miss_apex(body, face, surface, band) {
                 Apex::Off
             } else {
                 Apex::MayHold
@@ -379,12 +403,16 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            let zone = sphere_window(body, f, surface, band);
+            let zone = lifts
+                .then(|| sphere_window(body, f, surface, band))
+                .flatten();
             let cut = aim.and_then(|aim| pole_side(body, f, (center, radius.get()), aim, band));
             and_proven(and_proven(base(Apex::MayHold), zone), cut)
         }
         Surface::Torus { frame, ring } => {
-            let rect = bounded_chart_window(body, face)
+            let rect = lifts
+                .then(|| bounded_chart_window(body, face))
+                .flatten()
                 .and_then(ChartWindow::both)
                 .and_then(|(u, v)| {
                     Cover::patch(
@@ -719,7 +747,7 @@ pub(crate) fn cone_face_reach<T: geom_brep::ScalarLanes>(
 /// then a ring. A loop whose lift is not decided, one that winds
 /// otherwise, and a vertex whose incidence on the apex is undecided may
 /// leave it outside.
-pub(crate) fn cone_hull_may_miss_apex<T: Decide>(
+pub(crate) fn cone_hull_may_miss_apex<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     cone: &Surface<T>,
@@ -941,7 +969,26 @@ pub(crate) const SPHERE_SEAM_UNIT: &str = "cover_sphere_seam_unit";
 /// that refuses past a cycle loop is a torn body and panics
 /// ([`crate::live::OPERATORS_KEEP_LINKS`]). The trim's `CorruptFace` is
 /// a record miss past `face` too, and panics the same way.
-fn sphere_window<T: Decide>(
+fn sphere_window<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    f: FaceView<'_, T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> Option<Cover<T>> {
+    // With no window the face's cover is the sphere's whole cover, true
+    // and looser: what the read failed to decide narrowed nothing, and
+    // its escalations are not logged as a cause; its verdicts are.
+    let (window, log) = geom_core::k_stats::detached(|| sphere_window_read(body, f, surface, band));
+    if window.is_some() {
+        geom_core::k_stats::splice(log);
+    } else {
+        geom_core::k_stats::splice_superseded(log);
+    }
+    window
+}
+
+/// [`sphere_window`]'s read.
+fn sphere_window_read<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     f: FaceView<'_, T>,
     surface: &Surface<T>,
@@ -1551,6 +1598,102 @@ pub(crate) fn edge_cover_over<T: SpanLocate>(
     ends: (Point3<T>, Point3<T>),
 ) -> Result<Cover<T>, EdgeUncovered> {
     geom_brep::session_box::edge_cover(carrier, span, ends).map_err(EdgeUncovered::from)
+}
+
+/// **A cover of a face a door mints, off what the door holds**: its
+/// surface, its boundary's arcs, and `points`, the points of the face
+/// the door reads its reach off. A face on a plane, a cylinder or a cone
+/// lies on segments between its boundary's points (its rulings), or
+/// that end at a cone's apex, so it lies in the convex hull of its
+/// boundary and the apex ([`Cover::convex`]); `points` are hulled in, so
+/// the cover holds them by its construction. A face on a sphere or a
+/// torus lies on its surface, which holds it; `points` are stored data
+/// that cover does not hold by construction, so it is kept only where it
+/// holds them ([`holds_points`]): a point off the surface bounds no reach
+/// from above, and is tier 3's check 2's to name. `None` for a spline
+/// face, or where a boundary arc has no cover.
+pub(crate) fn minted_face_cover<T: Decide>(
+    surface: &Surface<T>,
+    boundary: &[(geom::Curve3<T>, T, T)],
+    points: &[Point3<T>],
+    band: Band,
+) -> Option<Cover<T>> {
+    let ruled = |apex: Option<Point3<T>>| {
+        let arcs = boundary
+            .iter()
+            .map(|(carrier, t0, t1)| {
+                let ends = (carrier.eval(*t0), carrier.eval(*t1));
+                edge_cover_over(carrier, (*t0, *t1), ends).ok()
+            })
+            .reduce(|a, b| Some(a?.hull(b?)))
+            .flatten()?;
+        let held = Cover::points(points.iter().copied().chain(apex).collect())?;
+        Some(arcs.hull(held).convex())
+    };
+    match surface {
+        Surface::Plane { .. } | Surface::Cylinder { .. } => ruled(None),
+        Surface::Cone { frame, .. } => ruled(Some(frame.origin())),
+        Surface::Sphere { .. } | Surface::Torus { .. } => surface
+            .cover()
+            .ok()
+            .filter(|cover| holds_points(cover, points, band)),
+        _ => None,
+    }
+}
+
+/// K name: whether a cover holds a point of its face, asked of a cover
+/// that does not hold the face's stored points by its construction (a
+/// surface's whole cover): the nearest the cover stands from the point,
+/// definitely past the band where it does not.
+pub const COVER_HOLDS_POINT: &str = "cover_holds_point";
+
+/// **Whether `cover` holds every one of `points`**, one-sided: a point
+/// the cover stands definitely off ([`COVER_HOLDS_POINT`]) is not held;
+/// a held point stands zero off.
+///
+/// The nearest distance is computed in floating point from the point's
+/// own coordinates, a short chain over coordinates no larger than the
+/// point's distance from the origin plus the cover's far distance from
+/// it. It is charged that chain's rounding ([`geom_core::running`]) and
+/// decided moved toward zero by the charge, so a point the cover holds
+/// to rounding reads zero off it, wherever the body stands, and a
+/// definite miss is a miss of the exact distance.
+///
+/// A point the band cannot tell is taken as held. That errs toward
+/// serving a Zero: a point is held when the cover stands off it by up to
+/// the band plus the charge, so the cover kept may be short of the point
+/// by as much, and the bound from above with it. The charge is 16
+/// half-ulps of `|p| + far`, about `1.8e-15 · (|p| + far)`: at ε 1e-12 it
+/// passes ε from about 560 units out, and is about 3ε at the session
+/// box's corner.
+/// That reading decides nothing, so its escalation is not logged
+/// ([`geom_core::k_stats::splice_superseded`]); its verdicts are.
+///
+/// For a cover read off a surface alone against a face's stored
+/// vertices, where a vertex off its face's surface is input a body can
+/// carry; that fault is tier 3's check 2's, which re-certifies every
+/// edge, and so its ends, against both its faces' surfaces.
+pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], band: Band) -> bool {
+    points.iter().all(|&p| {
+        let (near, far) = cover.distance_range(&geom::cover::Site::Point(p));
+        let scale = (p - Point3::origin()).norm() + far;
+        let near = geom_core::running::distance_toward_zero(near, scale);
+        let (read, log) = geom_core::k_stats::detached(|| {
+            geom_core::k_stats::decide_reported(
+                COVER_HOLDS_POINT,
+                geom_core::Margin::of(near),
+                band,
+            )
+        });
+        geom_core::k_stats::splice_superseded(log);
+        !matches!(
+            read,
+            Ok(geom_core::Decided {
+                sign: geom_core::Sign::Positive,
+                ..
+            })
+        )
+    })
 }
 
 /// **The carrier's half of an edge's cover**: its cover over the span

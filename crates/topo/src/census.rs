@@ -1106,7 +1106,14 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         trace,
         &mut errors,
     );
-    confirm_records(body, &geo, contacts, band, region, &mut errors);
+    confirm_records(
+        body,
+        &geo,
+        contacts,
+        band,
+        (region, Reading::Record),
+        &mut errors,
+    );
     errors
 }
 
@@ -7635,7 +7642,9 @@ fn pair_lane_refused(
 /// one text for it), an edge with no certified curve,
 /// a line edge off its vertices' point keys. The census's contract is a
 /// body its caller gated through tiers 1–3-local ([`census_and_certify`]),
-/// so the state is the kernel's: it panics here and is never a census
+/// or through tiers 1–2 for the Boolean's line read, which runs ahead of
+/// its result's finish (`boolean::ops::gate`), so the state is the
+/// kernel's: it panics here and is never a census
 /// refusal. A key the census reads through `live`'s proven doors
 /// (`body.proven_face` and the like) panics there instead, on the same
 /// premise; this door takes the reads that hold no such proof. An
@@ -7646,7 +7655,7 @@ fn pair_lane_refused(
 fn census_fault(on: core::fmt::Arguments<'_>, what: &str) -> ! {
     unreachable!(
         "census: {on}: {what}. The census reads a body its caller gated through tiers \
-         1–3-local, where no input reaches this"
+         1–3-local, or 1–2 for the Boolean's line read, where no input reaches this"
     )
 }
 
@@ -11438,9 +11447,6 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
     }
 }
 
-/// The confirmation direction of the certification diff: every
-/// declaration must have a geometric witness — dead keys, equal keys,
-/// and coincidence-free records are stale, typed.
 /// **What stands behind "a trim the containment door does not read"**:
 /// the door places a point in a face whose trim it has a reading for,
 /// and answers nothing (`Some(None)`, its remainder, no error behind it)
@@ -11453,12 +11459,16 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
 pub(crate) const TRIM_OUTSIDE_THE_CONTAINMENT_DOOR: crate::contact::ContactReach =
     crate::contact::ContactReach::NoLane;
 
+/// The confirmation direction of the certification diff: every
+/// declaration must have a geometric witness — dead keys, equal keys,
+/// and coincidence-free records are stale, typed.
+/// `reading` says what each record is read for ([`Reading`]).
 fn confirm_records<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
     contacts: &ContactRecords,
     band: Band,
-    region: Option<T::RegionLane>,
+    (region, reading): (Option<T::RegionLane>, Reading),
     errors: &mut Vec<ValidationError>,
 ) {
     for kind in contacts.kinds() {
@@ -11466,10 +11476,12 @@ fn confirm_records<T: crate::props::AtRestPolicy>(
             ContactKind::VertexVertex(a, b) => confirm_vertex_vertex(geo, a, b, band, errors),
             ContactKind::VertexEdge(v, e) => confirm_vertex_on_edge(body, geo, v, e, band, errors),
             ContactKind::VertexFace(v, f) => confirm_vertex_on_face(body, geo, v, f, band, errors),
-            ContactKind::EdgeEdge(a, b) => confirm_edge_edge(body, geo, a, b, band, errors),
+            ContactKind::EdgeEdge(a, b) => {
+                confirm_edge_edge(body, geo, (a, b), (band, reading), errors);
+            }
             ContactKind::EdgeFace(e, f) => confirm_edge_face(body, geo, e, f, band, errors),
             ContactKind::FaceFace(a, b) => {
-                confirm_face_pair(body, geo, (a, b), (band, region), Reading::Record, errors);
+                confirm_face_pair(body, geo, (a, b), (band, region), reading, errors);
             }
         }
     }
@@ -11583,12 +11595,23 @@ fn confirm_edge_face<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// **What a face-pair reading asks**: whether a record's claim holds,
-/// its class included, or only whether the touch is there.
+/// **What a record's confirm asks**: whether a record's claim holds,
+/// its class included, and at the gate an overlap's sides too; or only
+/// whether the touch is there.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Reading {
-    /// The record: the touch and the class it claims.
+    /// The record: the touch and the class it claims. The census's own
+    /// confirm, after its passes 5 and 5′ read the sides of every
+    /// certified overlap, a recorded one included, but one an aligned
+    /// face pair holds, which refuses as that pair's interference; and a
+    /// door asking whether a record would confirm
+    /// ([`RecordConfirm::meets`]).
     Record,
+    /// The record, and the two material wedges of an edge–edge overlap
+    /// it confirms: the gate's confirmation
+    /// ([`confirm_only`](fn@confirm_only)), which no sweep of the body
+    /// precedes. A face pair reads as [`Self::Record`].
+    Sides,
     /// The touch's presence alone, whatever its class: a patch found by
     /// its region overlap on one carrier, senses opposed or aligned; a
     /// tangent pair by its line inside both faces. A ruling made before
@@ -11897,14 +11920,18 @@ fn confirm_vertex_on_edge<T: Decide>(
 /// One edge-edge record's witness: both edges live, and
 /// their interiors meet — crossing inside both spans, or overlapping
 /// along a positive length — by the edge-edge lanes' own decisions on
-/// two lines, and the curved lane's
-/// ([`curved::curved_interiors_meet`]) where either is not one.
+/// two lines, and the curved lane's ([`curved::interiors_meeting`])
+/// where either is not one. Where `reading` asks ([`Reading::Sides`]),
+/// an overlap it confirms has its two material wedges read as pass 5
+/// and pass 5′ read them ([`ee_overlap_sides`],
+/// [`curved_overlap_sides`]): the record answers
+/// for the overlap, never for its sides (D1). A crossing at a point is
+/// read for its meeting alone.
 fn confirm_edge_edge<T: Decide>(
     body: &Body<T>,
     geo: &Geo<T>,
-    a: EdgeKey,
-    b: EdgeKey,
-    band: Band,
+    (a, b): (EdgeKey, EdgeKey),
+    (band, reading): (Band, Reading),
     errors: &mut Vec<ValidationError>,
 ) {
     let stale = ValidationError::StaleContactDeclaration {
@@ -11913,22 +11940,30 @@ fn confirm_edge_edge<T: Decide>(
     let lookup = |k: EdgeKey| geo.line_edge(k);
     let (Some(ea), Some(eb)) = (lookup(a), lookup(b)) else {
         let live = |k| body.get_edge(k).is_some();
-        if !live(a)
-            || !live(b)
-            || curved::curved_interiors_meet(body, a, b, band, errors) == Some(false)
-        {
+        if !live(a) || !live(b) {
             errors.push(stale);
+            return;
+        }
+        match curved::interiors_meeting(body, a, b, band, errors) {
+            Some(None) => errors.push(stale),
+            Some(Some(met)) if met.overlap && reading == Reading::Sides => {
+                errors.extend(curved_overlap_sides(body, (a, b), &met, band));
+            }
+            Some(Some(_)) | None => {}
         }
         return;
     };
-    if interiors_meet(ea, eb, band, errors) == Some(false) {
-        errors.push(stale);
+    match ee_meeting(ea, eb, band, errors) {
+        Some(None) => errors.push(stale),
+        Some(Some(Meeting::Overlap(span, _))) if reading == Reading::Sides => {
+            errors.extend(ee_overlap_sides(body, (ea, eb), span, band));
+        }
+        Some(Some(_)) | None => {}
     }
 }
 
 /// Whether two line edges' interiors meet, crossing or overlapping
-/// ([`ee_meeting`]): the question an edge-edge record's confirm pass
-/// asks. `None` where a decision escalated (pushed).
+/// ([`ee_meeting`]). `None` where a decision escalated (pushed).
 fn interiors_meet<T: Decide>(
     ea: &impl Closest<T>,
     eb: &EdgeGeo<T>,
@@ -12118,7 +12153,7 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
             &self.geo,
             &one,
             self.band,
-            self.region,
+            (self.region, Reading::Record),
             &mut errors,
         );
         read_of(errors)
@@ -13478,7 +13513,7 @@ fn confirm_patch<T: crate::props::AtRestPolicy>(
     // Read for presence, one carrier is the patch's whichever way the
     // senses point; two carriers hold no patch.
     let door = match reading {
-        Reading::Record => rest_door_one(body, face_a, face_b, band).map(|_| ()),
+        Reading::Record | Reading::Sides => rest_door_one(body, face_a, face_b, band).map(|_| ()),
         Reading::Presence => {
             rest_door(body, face_a, face_b, band).and_then(|verdict| match verdict {
                 crate::contact::RestVerdict::Ruled(crate::contact::RestRuling {

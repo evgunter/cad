@@ -3659,8 +3659,14 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         let existing = body.proven_edge(edge).certified().cloned();
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
-        let reach =
-            crate::wedge_reach(body, [sides.plus.face, sides.minus.face], carrier, interval);
+        let reach_read = crate::wedge_reach(
+            body,
+            [sides.plus.face, sides.minus.face],
+            carrier,
+            interval,
+            band,
+        );
+        let reach = reach_read.bounds();
         let witness = draft.witness;
         let face = |side: crate::readback::EdgeSide, surface| {
             crate::pcurves::seam_face(body, side.half_edge, surface, existing.as_ref(), band)
@@ -3813,12 +3819,13 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
             .unwrap_or_else(|| unreachable!("seam_class reads analytic pairs: {s:?}"))
     });
     let reach = geom_core::test_support::fixture_lever(reach);
-    crate::pcurves::seam_reading(faces, witness, reach, band).map_err(|refusal| match refusal {
-        crate::pcurves::SeamUnread::Lever(e) => seam_refusal(e.into()),
-        crate::pcurves::SeamUnread::Crease(_) => {
-            unreachable!("seam_class reads analytic pairs: {surf1:?} {surf2:?}")
-        }
-    })
+    crate::pcurves::seam_reading(faces, witness, geom_brep::ReachBounds::exact(reach), band)
+        .map_err(|refusal| match refusal {
+            crate::pcurves::SeamUnread::Lever(e) => seam_refusal(e.into()),
+            crate::pcurves::SeamUnread::Crease(_) => {
+                unreachable!("seam_class reads analytic pairs: {surf1:?} {surf2:?}")
+            }
+        })
 }
 
 /// The boolean's refusal for an undecided seam reading: the seam's
@@ -3885,7 +3892,15 @@ pub(super) fn seam_must_carry<T: Decide>(
     band: Band,
 ) -> Result<SeamReading, SeamRefusal> {
     let reach = geom_core::test_support::fixture_lever(reach);
-    must_carry_reading(surf1, surf2, carrier, t0, t1, reach, band)
+    must_carry_reading(
+        surf1,
+        surf2,
+        carrier,
+        t0,
+        t1,
+        geom_brep::ReachBounds::exact(reach),
+        band,
+    )
 }
 
 /// Why a seam smooth at its witness has no description: a station
@@ -3913,7 +3928,7 @@ fn must_carry_reading<T: Decide>(
     carrier: &geom::Curve3<T>,
     t0: T,
     t1: T,
-    reach: geom_core::Lever<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<SeamReading, SeamRefusal> {
     use geom_brep::MustCarryVerdict;
@@ -4933,7 +4948,7 @@ struct Clones<'b, T: Real> {
     joint: &'b std::cell::OnceCell<(Body<T>, GraftMap)>,
 }
 
-impl<'b, T: Decide> Clones<'b, T> {
+impl<'b, T: geom_brep::ScalarLanes> Clones<'b, T> {
     /// The two clones in one body, and B's keys there.
     ///
     /// # Errors
@@ -6678,20 +6693,25 @@ impl<'a> Held<'a> {
 /// **The result gate every [`BooleanBody`] passes**, at the site that
 /// built it: the body is sorted one solid per piece of material
 /// ([`crate::pieces`]), and no shell holds both faces of a face–face
-/// record an operand carried in ([`Held::apart`]), then finished
-/// ([`AtRestPolicy::finish`]) holding the records the op decided, each
-/// confirmed there, so the finish rides the result and is taken on the
-/// bits the caller receives. A solid whose only shell check 7 certified
-/// in band passes: how thin a result is gets judged by its pairs alone
-/// (D10, Booleans). Last, the edges on every line where two or more lie
-/// are read for disjoint material ([`coincident_wedges_disjoint`]), at
-/// every scalar.
+/// record an operand carried in ([`Held::apart`]). The edges on every
+/// line where two or more lie are then read for disjoint material
+/// ([`coincident_wedges_disjoint`]), at every scalar. Two that overlap
+/// are a re-pairing the door does not build, and refuse as that limit
+/// at once, whether or not a record backs them. A reading that did not
+/// decide waits for the finish: a body tier 3 refuses (a lamina's
+/// degenerate wedge) answers with tier 3's finding. The body is then
+/// finished ([`AtRestPolicy::finish`]) holding the records the op
+/// decided, each confirmed there, so the finish rides the result and is
+/// taken on the bits the caller receives. A solid whose only shell
+/// check 7 certified in band passes: how thin a result is gets judged by
+/// its pairs alone (D10, Booleans).
 ///
 /// # Errors
 ///
 /// [`BooleanError::Pieces`] where the body's pieces cannot be read;
-/// [`BooleanError::ResultInvalid`] carrying the gate's findings;
-/// [`coincident_wedges_disjoint`]'s.
+/// [`coincident_wedges_disjoint`]'s overlap; [`BooleanError::ResultInvalid`]
+/// carrying the gate's findings; [`coincident_wedges_disjoint`]'s other
+/// refusals.
 pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     body: Body<T>,
     held: &Held<'_>,
@@ -6715,6 +6735,19 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
         crate::finish::Fed::Read(e) => BooleanError::Pieces(e),
     })?;
     held.apart(&body)?;
+    // A wrong-side pair the line read finds refuses as the limit it is
+    // (`LineWedges`) ahead of the finish, which would read the same pair
+    // where it is recorded and report only a body it refuses.
+    let line = coincident_wedges_disjoint(&body, band);
+    if let Err(
+        overlap @ BooleanError::LineWedges {
+            fault: LineWedgeFault::Overlap { .. },
+            ..
+        },
+    ) = line
+    {
+        return Err(overlap);
+    }
     #[cfg(feature = "door-tier3-meter")]
     let from = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
@@ -6733,7 +6766,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
             .map_err(crate::NotFinished::as_slice),
     ));
     let finished = finished.map_err(|findings| BooleanError::ResultInvalid { findings })?;
-    coincident_wedges_disjoint(&finished, band)?;
+    line?;
     Ok(finished)
 }
 
@@ -10487,7 +10520,7 @@ mod tests {
                     &arc,
                     span.0,
                     span.1,
-                    geom_core::test_support::fixture_lever(1.0),
+                    geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band()
                 ),
                 geom_brep::MustCarryVerdict::Mixed(geom_brep::MixedStations::Class {
@@ -10535,7 +10568,7 @@ mod tests {
             let p = arc.eval(t);
             let n = |s: &geom::Surface<f64>| geom_brep::implicit_gradient(s, p).normalize();
             n(&torus).cross(n(&bitangent)).norm()
-                * geom_brep::folded_lever_arm(&torus, &bitangent, p, extent).length()
+                * geom_brep::folded_lever(&torus, &bitangent, p, extent).length()
         };
         let slope = wedge(1e-4) / 1e-4;
         // The stations sit a quarter of the half-span apart: the inner
@@ -10545,7 +10578,13 @@ mod tests {
         let classes: Vec<_> = (1..geom_brep::CERT_SAMPLES - 1)
             .map(|i| {
                 let p = arc.eval(geom_brep::sample_param(span.0, span.1, i));
-                match geom_brep::classify_dihedral(&torus, &bitangent, p, extent, band()) {
+                match geom_brep::classify_dihedral(
+                    &torus,
+                    &bitangent,
+                    p,
+                    geom_brep::ReachBounds::exact(extent),
+                    band(),
+                ) {
                     Ok(geom_brep::Dihedral::Corner(_)) => 'T',
                     Ok(geom_brep::Dihedral::Tangent(_)) => 'S',
                     Err(_) => 'E',
@@ -10558,8 +10597,15 @@ mod tests {
             "the fixture's stations (half-span {half:e})"
         );
         for (a, b) in [(&torus, &bitangent), (&bitangent, &torus)] {
-            let verdict =
-                geom_brep::must_carry_over_edge(a, b, &arc, span.0, span.1, extent, band());
+            let verdict = geom_brep::must_carry_over_edge(
+                a,
+                b,
+                &arc,
+                span.0,
+                span.1,
+                geom_brep::ReachBounds::exact(extent),
+                band(),
+            );
             assert!(
                 matches!(
                     verdict,
@@ -11636,7 +11682,7 @@ mod spline_seam_rows {
         crate::pcurves::seam_reading(
             [face(sides.plus), face(sides.minus)],
             curve.mid_point(),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
         )
     }
@@ -11659,7 +11705,7 @@ mod spline_seam_rows {
             surface(sides.plus),
             surface(sides.minus),
             body.stored_curve(edge).unwrap().mid_point(),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
         );
         assert!(
