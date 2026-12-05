@@ -14759,8 +14759,8 @@ mod rows {
 #[cfg(test)]
 mod corner_reach_rows {
     use super::{few_ulps, meets, within_touch, wrap};
-    use geom_core::interval::Interval;
     use geom_core::Bounds;
+    use geom_core::interval::Interval;
 
     #[test]
     fn at_a_corner_the_reach_reads_the_touchs_value_against_its_bound() {
@@ -14788,7 +14788,10 @@ mod corner_reach_rows {
         );
         assert!(
             !within_touch(
-                wrap(Interval::from_bounds(seam.lo(), past), geom::mid_param(cell.0, cell.1)),
+                wrap(
+                    Interval::from_bounds(seam.lo(), past),
+                    geom::mid_param(cell.0, cell.1)
+                ),
                 cell.0,
                 -1.0,
                 (few_ulps(cell.0), f64::INFINITY)

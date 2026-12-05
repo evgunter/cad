@@ -5817,7 +5817,10 @@ mod image_end_rows {
         };
         let span = (tau / f(4.0), tau);
         let chain = Chain::stated_for_tests(
-            vec![ruling, LiftedRow::stated_for_tests(floor.clone(), span, false)],
+            vec![
+                ruling,
+                LiftedRow::stated_for_tests(floor.clone(), span, false),
+            ],
             None,
         );
         let ends = super::certified_lift(|lift| super::image_ends(&chain, lift)).unwrap();

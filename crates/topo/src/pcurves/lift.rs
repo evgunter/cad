@@ -262,7 +262,6 @@ impl<T: Real> LiftedRow<T> {
         let (t0, t1) = self.params;
         entry_exit(self.plus, t0, t1)
     }
-
 }
 
 impl<T: Decide> LiftedRow<T> {
