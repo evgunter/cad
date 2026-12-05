@@ -8,6 +8,7 @@ priority: P1
 cost: E
 closed: 2026-12-04
 branch: onehome/sym-anchor-at-a-point
+pr: 8270
 ---
 
 Moved here from GREEN's main-red row
