@@ -919,15 +919,93 @@ pub enum SegmentKind<T: Real> {
     },
     /// A circular arc.
     Arc {
-        /// The carrier (sketch coordinates) and the signed sweep Δθ from
-        /// the segment's start to its end, positive counterclockwise.
-        arc: Arc2<T>,
-        /// Which way the arc winds about its centre.
-        turn: ArcSweep,
+        /// The carrier (sketch coordinates), the span and the turn.
+        arc: ValidatedArc<T>,
         /// The unit radials, centre to vertex, at the start and at the
         /// end.
         radials: [Vec2<T>; 2],
     },
+}
+
+/// **A classified arc**: its carrier circle, the length of its sweep
+/// and which way it winds about its centre. The sweep's sign is held
+/// once, as the turn the classifier decided; the signed sweep Δθ from
+/// the segment's start to its end is [`ValidatedArc::sweep`], and the
+/// plain carrier value [`ValidatedArc::arc`].
+#[derive(Debug, Clone, Copy)]
+pub struct ValidatedArc<T: Real> {
+    /// The carrier circle's centre (sketch coordinates).
+    pub centre: Point2<T>,
+    /// The carrier circle's radius.
+    pub radius: T,
+    /// The sweep's length |Δθ|, with 0 < |Δθ| ≤ 2π (a full turn is
+    /// 2π): the arc's parameter span.
+    pub span: T,
+    /// Which way the arc winds about its centre.
+    pub turn: ArcSweep,
+}
+
+impl<T: Real> ValidatedArc<T> {
+    /// The arc `arc` turning as `turn`, the sense a decision gave its
+    /// sweep: its span is the sweep turned by that sense, so `|sweep|`
+    /// to the bit at `f64` and its enclosure at `Interval`. Spelled
+    /// through the turn, not `abs`, so that at `Sym` it is `±sweep`,
+    /// which the symbolic tier's trig folds (`geom_core::sym::trig`'s
+    /// rule D) where `abs(sweep)` would be an opaque atom.
+    pub(crate) fn sensed(arc: Arc2<T>, turn: ArcSweep) -> Self {
+        let span = match turn {
+            ArcSweep::Ccw => arc.sweep,
+            ArcSweep::Cw => arc.reversed().sweep,
+        };
+        Self {
+            centre: arc.centre,
+            radius: arc.radius,
+            span,
+            turn,
+        }
+    }
+
+    /// The signed sweep Δθ, positive counterclockwise: the span, turned
+    /// by the turn.
+    #[must_use]
+    pub fn sweep(self) -> T {
+        match self.turn {
+            ArcSweep::Ccw => self.span,
+            ArcSweep::Cw => -self.span,
+        }
+    }
+
+    /// The carrier and its signed sweep as the plain arc value.
+    #[must_use]
+    pub fn arc(self) -> Arc2<T> {
+        Arc2 {
+            centre: self.centre,
+            radius: self.radius,
+            sweep: self.sweep(),
+        }
+    }
+
+    /// The same carrier traversed the other way: the turn reversed, the
+    /// span kept.
+    #[must_use]
+    pub fn reversed(self) -> Self {
+        Self {
+            turn: self.turn.reversed(),
+            ..self
+        }
+    }
+
+    /// The same arc read at another scalar: `f` on every stored
+    /// component, the turn carried.
+    #[must_use]
+    pub fn map<U: Real>(self, f: impl Fn(T) -> U) -> ValidatedArc<U> {
+        ValidatedArc {
+            centre: self.centre.map(&f),
+            radius: f(self.radius),
+            span: f(self.span),
+            turn: self.turn,
+        }
+    }
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -943,11 +1021,9 @@ impl<T: Real> SegmentKind<T> {
             },
             Self::Arc {
                 arc,
-                turn,
                 radials: [start, end],
             } => SegmentKind::Arc {
                 arc: arc.map(&f),
-                turn,
                 radials: [start.map(&f), end.map(&f)],
             },
         }
@@ -984,11 +1060,9 @@ impl ValidatedSegment<f64> {
         let kind = match self.kind.map(U::from_f64) {
             SegmentKind::Arc {
                 arc,
-                turn,
                 radials: [start, end],
             } => SegmentKind::Arc {
                 arc,
-                turn,
                 radials: [start.normalize(), end.normalize()],
             },
             line @ SegmentKind::Line { .. } => line,
@@ -1192,10 +1266,9 @@ impl<T: Real> ValidatedLoop<T> {
         (0..n)
             .filter(|&j| tangent_at(j) && tangent_at((j + 1) % n))
             .filter_map(|j| match self.segments[j].kind {
-                SegmentKind::Arc { arc, turn, radials } => Some(BlendArc {
+                SegmentKind::Arc { arc, radials } => Some(BlendArc {
                     segment: j,
                     arc,
-                    turn,
                     radials,
                 }),
                 SegmentKind::Line { .. } => None,
@@ -1232,11 +1305,8 @@ pub struct BlendArc<T: Real> {
     /// The canonical segment index within the loop (segment `j` runs
     /// from vertex `j` to vertex `j + 1 mod n`).
     pub segment: usize,
-    /// The carrier and the signed sweep from the segment's start to
-    /// its end.
-    pub arc: Arc2<T>,
-    /// Which way the arc winds about its centre.
-    pub turn: ArcSweep,
+    /// The carrier, the span and the turn.
+    pub arc: ValidatedArc<T>,
     /// The unit radials, centre to vertex, at the start and at the end.
     pub radials: [Vec2<T>; 2],
 }
@@ -1430,19 +1500,18 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
                         }
                         SegmentKind::Arc {
                             arc,
-                            turn,
                             radials: [rs, re],
                         } => {
-                            let arc = Arc2 {
+                            let arc = ValidatedArc {
                                 centre: point2(arc.centre, site)?,
                                 radius: arc.radius.point_value().ok_or(site)?,
-                                sweep: arc.sweep.point_value().ok_or(site)?,
+                                span: arc.span.point_value().ok_or(site)?,
+                                turn: arc.turn,
                             };
-                            let Ok(at_start) = seg::mint_radial(arc, start);
-                            let Ok(at_end) = seg::mint_radial(arc, end);
+                            let Ok(at_start) = seg::mint_radial(arc.arc(), start);
+                            let Ok(at_end) = seg::mint_radial(arc.arc(), end);
                             SegmentKind::Arc {
                                 arc,
-                                turn,
                                 radials: [vec2(rs, at_start), vec2(re, at_end)],
                             }
                         }

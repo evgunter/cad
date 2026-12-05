@@ -45,7 +45,7 @@ use crate::booleans::finished;
 use crate::scalar::Scalar;
 use crate::{SceneBody, TourStop, View};
 use pncad::authoring::p2;
-use pncad::geom_core::{Arc2, Tol};
+use pncad::geom_core::Tol;
 
 /// Hub circle: centre (0, 0), R = 2.5 — the plate's big bearing boss.
 const HUB: (f64, f64, f64) = (0.0, 0.0, 2.5);
@@ -449,7 +449,7 @@ fn eye_pick_narration(vp: &ValidatedProfile<f64>) -> String {
             blends.len()
         )
     };
-    let Arc2 { centre, radius, .. } = blend.arc;
+    let (centre, radius) = (blend.arc.centre, blend.arc.radius);
     assert!(
         (radius - R_EYE).abs() < 1e-12,
         "the eye fillet is authored at R_EYE"

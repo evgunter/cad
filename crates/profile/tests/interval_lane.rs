@@ -10,6 +10,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
+use profile::ValidatedArc;
 
 use common::{annulus, lift, near_tangent_hole, profile, rect, tangent_hole, tol};
 use geom_core::{ArcSweep, ErrorTextReading, Interval, Real, Sign};
@@ -46,7 +47,10 @@ fn annulus_validates_at_interval_with_roles_and_turns() {
     for (li, want) in [(0usize, ArcSweep::Ccw), (1, ArcSweep::Cw)] {
         for s in vp.loops()[li].segments() {
             match s.kind {
-                SegmentKind::Arc { turn, .. } => assert_eq!(turn, want),
+                SegmentKind::Arc {
+                    arc: ValidatedArc { turn, .. },
+                    ..
+                } => assert_eq!(turn, want),
                 SegmentKind::Line { .. } => panic!("annulus segments are arcs"),
             }
         }

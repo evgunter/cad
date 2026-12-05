@@ -233,15 +233,15 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
                             d.scalar(v.y);
                             match s.kind {
                                 profile::SegmentKind::Line { .. } => d.u64(0),
-                                profile::SegmentKind::Arc { arc, turn, .. } => {
-                                    d.u64(match turn {
+                                profile::SegmentKind::Arc { arc, .. } => {
+                                    d.u64(match arc.turn {
                                         geom_core::ArcSweep::Cw => 2,
                                         geom_core::ArcSweep::Ccw => 1,
                                     });
                                     d.scalar(arc.centre.x);
                                     d.scalar(arc.centre.y);
                                     d.scalar(arc.radius);
-                                    d.scalar(arc.sweep);
+                                    d.scalar(arc.span);
                                 }
                             }
                         }

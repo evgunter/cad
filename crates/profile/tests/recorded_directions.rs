@@ -157,7 +157,7 @@ fn a_circles_radials_are_exactly_plus_and_minus_x_over_a_box() {
                 panic!("a circle's segments are arcs");
             };
             for (v, d, end) in [(segs[k].start, start, "start"), (segs[k].end, end, "end")] {
-                let miss = arc.on_radial(d) - v;
+                let miss = arc.arc().on_radial(d) - v;
                 for (c, axis) in [(miss.x, "x"), (miss.y, "y")] {
                     let sign = c.sign_within(band).map(|d| d.sign);
                     assert_eq!(

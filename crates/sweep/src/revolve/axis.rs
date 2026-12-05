@@ -11,14 +11,14 @@
 //! bulging across the axis).
 
 use geom_core::{
-    Affine3, Arc2, ArcSweep, Band, Decide, InfSpeed, Margin, Point2, Point3, Real, RigidMotion,
-    Sign, UnitVec3, UnitVec3Error, Vec2, Vec3,
+    Affine3, ArcSweep, Band, Decide, InfSpeed, Margin, Point2, Point3, Real, RigidMotion, Sign,
+    UnitVec3, UnitVec3Error, Vec2, Vec3,
 };
 use profile::{SketchPlane, ValidatedProfile};
 
 use super::{ClearanceDecision, RevolveAxis, RevolveError, SweptSeg};
-use crate::swept::{Placing, arc_span, decide};
-use profile::SegmentKind;
+use crate::swept::{Placing, decide};
+use profile::{SegmentKind, ValidatedArc};
 
 /// The K funnel name of the sketch axis's length: the revolve axis's
 /// direction decided in the sketch plane.
@@ -254,21 +254,16 @@ fn radial_of<T: Real>(dir_sk: Vec2<T>) -> Vec2<T> {
 /// so it holds every point of its circle. The revolve's one reading of
 /// arc membership: the interior check ([`classify_segment`]) and the
 /// radial reach's interior extrema ([`RadialReach`]) both read it.
-pub(super) fn turn_past<T: Real>(
-    start: Point2<T>,
-    arc: Arc2<T>,
-    turn: ArcSweep,
-    toward: Vec2<T>,
-) -> T {
+pub(super) fn turn_past<T: Real>(start: Point2<T>, arc: ValidatedArc<T>, toward: Vec2<T>) -> T {
     let from = start - arc.centre;
-    let along = match turn {
+    let along = match arc.turn {
         ArcSweep::Cw => T::zero() - T::one(),
         ArcSweep::Ccw => T::one(),
     };
     let y = along * (from.x * toward.y - from.y * toward.x);
     let x = from.dot(toward);
     let to_point = T::pi() + (T::zero() - y).atan2(T::zero() - x);
-    to_point - arc_span(turn, arc)
+    to_point - arc.span
 }
 
 impl<T: Real> AxisFrame<T> {
@@ -356,10 +351,10 @@ impl<T: Real> RadialReach<T> {
                     hi: r.hi.max(at),
                     lo: r.lo.min(at),
                 });
-                if let SegmentKind::Arc { arc, turn, .. } = s.kind {
+                if let SegmentKind::Arc { arc, .. } = s.kind {
                     let toward = |toward: Vec2<T>| {
                         let p = arc.centre + toward * arc.radius;
-                        let held = T::zero() - turn_past(s.start, arc, turn, toward);
+                        let held = T::zero() - turn_past(s.start, arc, toward);
                         (frame.r(p) - at).abs().copysign(held)
                     };
                     hi = hi.max(at + toward(e_r));
@@ -735,8 +730,13 @@ pub(super) fn classify_segment<T: Decide>(
                 sense: !matches!(canonical(sz), Sign::Negative),
             })
         }
-        SegmentKind::Arc { arc, turn, .. } => {
-            let Arc2 { centre, radius, .. } = arc;
+        SegmentKind::Arc { arc, .. } => {
+            let ValidatedArc {
+                centre,
+                radius,
+                turn,
+                ..
+            } = arc;
             // Arc walls' sense (doc above), through the shared rule —
             // the same body extrude's cylinder walls read.
             let sense =
@@ -750,7 +750,7 @@ pub(super) fn classify_segment<T: Decide>(
             // r ≥ 0. Zero is `m` at an end of the arc.
             let interior = || {
                 let margin = Margin::metered(
-                    turn_past(s.a, arc, turn, Vec2::zero() - frame.e_r()),
+                    turn_past(s.a, arc, Vec2::zero() - frame.e_r()),
                     InfSpeed::new(radius),
                 );
                 classify(ClearanceDecision::ArcInterior, margin)

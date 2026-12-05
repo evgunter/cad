@@ -971,10 +971,10 @@ fn survives_mixed_turn_arcs_cap_certifies() {
         let sk = t.body.get_face(fk).unwrap().surface;
         if let Surface::Cylinder { frame, .. } = *t.body.get_surface(sk).unwrap() {
             let axis = frame.axis();
-            let profile::SegmentKind::Arc { turn, .. } = vp.loops()[0].segments()[j].kind else {
+            let profile::SegmentKind::Arc { arc, .. } = vp.loops()[0].segments()[j].kind else {
                 panic!("wall {j} is a cylinder but segment {j} is a line");
             };
-            axes.push((turn, axis.z));
+            axes.push((arc.turn, axis.z));
         }
     }
     assert_eq!(axes.len(), 2);

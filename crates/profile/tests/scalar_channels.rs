@@ -9,6 +9,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
+use profile::ValidatedArc;
 
 use common::{
     annulus, arc_kisses_line, bowtie, lift, near_tangent_hole, profile, tangent_hole, tol,
@@ -36,7 +37,7 @@ fn skeleton_f64(vp: &ValidatedProfile<f64>) -> Skeleton {
                             v.x.to_bits(),
                             v.y.to_bits(),
                             match s.kind {
-                                SegmentKind::Arc { arc, .. } => arc.sweep.to_bits(),
+                                SegmentKind::Arc { arc, .. } => arc.sweep().to_bits(),
                                 SegmentKind::Line { .. } => 0,
                             },
                             kind_code(&s.kind),
@@ -62,7 +63,7 @@ fn skeleton_dual(vp: &ValidatedProfile<Dual64>) -> Skeleton {
                             v.x.value.to_bits(),
                             v.y.value.to_bits(),
                             match s.kind {
-                                SegmentKind::Arc { arc, .. } => arc.sweep.value.to_bits(),
+                                SegmentKind::Arc { arc, .. } => arc.sweep().value.to_bits(),
                                 SegmentKind::Line { .. } => 0,
                             },
                             dual_kind_code(&s.kind),
@@ -84,14 +85,20 @@ fn turn_code(turn: ArcSweep) -> i8 {
 fn kind_code(k: &SegmentKind<f64>) -> i8 {
     match k {
         SegmentKind::Line { .. } => 0,
-        SegmentKind::Arc { turn, .. } => turn_code(*turn),
+        SegmentKind::Arc {
+            arc: ValidatedArc { turn, .. },
+            ..
+        } => turn_code(*turn),
     }
 }
 
 fn dual_kind_code(k: &SegmentKind<Dual64>) -> i8 {
     match k {
         SegmentKind::Line { .. } => 0,
-        SegmentKind::Arc { turn, .. } => turn_code(*turn),
+        SegmentKind::Arc {
+            arc: ValidatedArc { turn, .. },
+            ..
+        } => turn_code(*turn),
     }
 }
 

@@ -634,7 +634,6 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
-    use crate::swept::arc_span;
     use profile::SegmentKind;
 
     /// **A tube escalation ends by its decision's kind.** The wall's
@@ -711,23 +710,22 @@ mod tests {
         }
     }
 
-    /// **The traversal's sweep agrees with the crate's reading of its
-    /// turn**: each half-turn arc's span (its sweep signed by its turn)
-    /// is `π`, bit for bit, at either turn.
+    /// **A circle traversal's halves turn as it was asked**, whichever
+    /// way it permutes its labels, each spanning a half turn: `reversed`
+    /// relabels, and only `turn` decides the sense.
     #[test]
-    fn the_traversals_sweep_reads_its_turn_as_the_carrier_does() {
+    fn a_circle_traversal_turns_as_asked() {
         for turn in [ArcSweep::Ccw, ArcSweep::Cw] {
             for reversed in [false, true] {
                 for seg in circle_traversal(Point2::new(2.0_f64, 0.0), 1.0, turn, reversed) {
-                    let SegmentKind::Arc { arc, turn: t, .. } = seg.kind.get() else {
+                    let SegmentKind::Arc { arc, .. } = seg.kind.get() else {
                         panic!("a circle traversal is arcs");
                     };
-                    let span = arc_span(t, arc);
+                    assert_eq!(arc.turn, turn, "reversed={reversed}");
                     assert_eq!(
-                        span.to_bits(),
+                        arc.span.to_bits(),
                         core::f64::consts::PI.to_bits(),
-                        "{turn:?} reversed={reversed}: sweep {} against its turn",
-                        arc.sweep
+                        "{turn:?} reversed={reversed}: the span"
                     );
                 }
             }

@@ -31,7 +31,7 @@ use geom_core::{
     MarginDiag, Point2, Real, Sign, Vec2,
 };
 
-use crate::validate::{ArcCheck, RecordedDirection, SegmentKind};
+use crate::validate::{ArcCheck, RecordedDirection, SegmentKind, ValidatedArc};
 use crate::{Segment, SegmentDirections};
 
 /// The left normal: `v` rotated +90° counterclockwise, (−y, x).
@@ -915,8 +915,7 @@ pub(crate) fn validated_kind<T: Decide>(
     recorded: Option<SegmentDirections<T>>,
 ) -> Result<SegmentKind<T>, AxisUnsigned<T>> {
     let arc = |g: &ArcGeom<T>, radials| SegmentKind::Arc {
-        arc: g.arc,
-        turn: g.turn,
+        arc: ValidatedArc::sensed(g.arc, g.turn),
         radials,
     };
     let minted_radials = |g: &ArcGeom<T>| Ok([mint_radial(g.arc, s.a)?, mint_radial(g.arc, s.b)?]);

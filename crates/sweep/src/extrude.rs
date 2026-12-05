@@ -648,7 +648,7 @@ pub(crate) fn wall_segments<T: Real>(lp: &ValidatedLoop<T>, reverse: bool) -> Ve
 fn wall_sense_of<T: Real>(s: &profile::ValidatedSegment<T>) -> bool {
     match s.kind {
         SegmentKind::Line { .. } => true,
-        SegmentKind::Arc { turn, .. } => swept::centre_on_material_side(turn),
+        SegmentKind::Arc { arc, .. } => swept::centre_on_material_side(arc.turn),
     }
 }
 
@@ -1414,7 +1414,7 @@ fn side_surface<T: Decide>(
             };
             Surface::Plane { frame }
         }
-        SegmentKind::Arc { arc, turn, .. } => {
+        SegmentKind::Arc { arc, .. } => {
             // The carrier axis line is the arc's centre extruded:
             // `place · (centre, 0)` — the same computation the rim
             // carrier makes, so cylinder and BOTTOM rim circle agree
@@ -1430,7 +1430,7 @@ fn side_surface<T: Decide>(
             // normal the turn-signed plane normal (a clockwise turn's frame
             // run back): rigid by construction.
             let turned = place.frame_onto(sketch_direction(&segs[j]));
-            let turned = match turn {
+            let turned = match arc.turn {
                 ArcSweep::Cw => turned.reversed_as_difference(),
                 ArcSweep::Ccw => turned,
             };

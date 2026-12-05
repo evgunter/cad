@@ -248,14 +248,13 @@ pub(crate) fn loops_reach_from<T: Decide>(
         let cover = match s.kind {
             profile::SegmentKind::Arc {
                 arc,
-                turn,
                 radials: [start, _],
             } => {
                 // The arc's plane normal, `±ẑ` exactly, and its start
                 // radial, a sketch radial square to it: squared about the
                 // normal, nothing decided.
                 let up = geom_core::UnitVec3::exact_z();
-                let axis = match turn {
+                let axis = match arc.turn {
                     geom_core::ArcSweep::Cw => -up,
                     geom_core::ArcSweep::Ccw => up,
                 };
@@ -272,7 +271,7 @@ pub(crate) fn loops_reach_from<T: Decide>(
                 Cover::arc(
                     &frame,
                     (arc.radius, arc.radius),
-                    ParamWindow::new(T::zero(), arc.sweep.abs()),
+                    ParamWindow::new(T::zero(), arc.span),
                 )
             }
             profile::SegmentKind::Line { .. } => Cover::segment(lift(s.start), lift(s.end)),

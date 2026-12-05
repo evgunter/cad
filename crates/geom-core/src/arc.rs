@@ -2,8 +2,9 @@
 //! endpoints.
 //!
 //! [`Arc2`] is the one arc value the sketch layers share: `profile`'s
-//! stored and validated segments and `geom-brep`'s sketch segment all
-//! hold one. It carries the carrier and the interval's signed length;
+//! stored segment and `geom-brep`'s sketch segment hold one, and
+//! `profile`'s validated arc, which holds its sweep's sign once as the
+//! turn its classifier decided, hands one out. It carries the carrier and the interval's signed length;
 //! the endpoints belong to whatever holds it (a loop's vertex table, a
 //! sketch segment's `a` and `b`), which is why its one evaluation,
 //! [`Arc2::point_from`], takes the start point as an argument.

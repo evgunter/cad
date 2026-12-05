@@ -313,7 +313,7 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
                                     d.s(arc.centre.x);
                                     d.s(arc.centre.y);
                                     d.s(arc.radius);
-                                    d.s(arc.sweep);
+                                    d.s(arc.span);
                                 }
                             }
                         }

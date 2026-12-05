@@ -11,6 +11,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{PI, TAU};
+use profile::ValidatedArc;
 
 use geom_core::{Arc2, ArcSweep, Bounds, Interval, Point2, Real, Sign, Tol};
 use profile::{
@@ -69,7 +70,11 @@ fn a_one_segment_circle_validates_with_its_carrier_verbatim() {
             bits(&seg.end),
             "the segment closes on its vertex"
         );
-        let SegmentKind::Arc { arc, turn: got, .. } = seg.kind else {
+        let SegmentKind::Arc {
+            arc: arc @ ValidatedArc { turn: got, .. },
+            ..
+        } = seg.kind
+        else {
             panic!("a full turn is an arc, got {:?}", seg.kind);
         };
         // Canonical outers run counterclockwise: the clockwise input is
@@ -77,7 +82,7 @@ fn a_one_segment_circle_validates_with_its_carrier_verbatim() {
         assert_eq!(got, ArcSweep::Ccw, "the outer runs counterclockwise");
         assert_eq!(bits(&arc.centre), bits(&Point2::new(0.25, -0.5)));
         assert_eq!(arc.radius.to_bits(), 1.5f64.to_bits());
-        assert_eq!(arc.sweep.to_bits(), TAU.to_bits(), "input turn {turn:?}");
+        assert_eq!(arc.sweep().to_bits(), TAU.to_bits(), "input turn {turn:?}");
     }
 }
 
@@ -95,7 +100,11 @@ fn a_one_segment_circle_validates_at_interval_and_lifts_verbatim() {
         .lift_onto(SketchPlane::<Interval>::xy())
         .expect("the xy plane is finite");
     for vp in [&vi, &lifted] {
-        let SegmentKind::Arc { arc, turn, .. } = vp.loops()[0].segments()[0].kind else {
+        let SegmentKind::Arc {
+            arc: arc @ ValidatedArc { turn, .. },
+            ..
+        } = vp.loops()[0].segments()[0].kind
+        else {
             panic!("an arc");
         };
         let lohi = |x: Interval| (x.lo(), x.hi());
@@ -103,7 +112,7 @@ fn a_one_segment_circle_validates_at_interval_and_lifts_verbatim() {
         assert_eq!(lohi(arc.centre.x), (0.25, 0.25));
         assert_eq!(lohi(arc.centre.y), (-0.5, -0.5));
         assert_eq!(lohi(arc.radius), (1.5, 1.5));
-        assert_eq!(lohi(arc.sweep), (TAU, TAU));
+        assert_eq!(lohi(arc.sweep()), (TAU, TAU));
     }
 }
 
@@ -143,7 +152,11 @@ fn a_one_segment_circle_is_a_hole_and_holds_one() {
     let vp = validate(vec![square(2.0), circle(0.0, 0.0, 1.0, TAU)])
         .expect("a circular hole in a square validates");
     assert_eq!(vp.loops()[1].role(), LoopRole::Hole);
-    let SegmentKind::Arc { turn, .. } = vp.loops()[1].segments()[0].kind else {
+    let SegmentKind::Arc {
+        arc: ValidatedArc { turn, .. },
+        ..
+    } = vp.loops()[1].segments()[0].kind
+    else {
         panic!("an arc");
     };
     assert_eq!(turn, ArcSweep::Cw, "a hole runs clockwise");

@@ -2238,7 +2238,7 @@ fn drawing(
         .map(|lp| {
             let arcs = lp.segments().iter().map(|s| match s.kind {
                 pncad::profile::SegmentKind::Line { .. } => None,
-                pncad::profile::SegmentKind::Arc { arc, .. } => Some(arc),
+                pncad::profile::SegmentKind::Arc { arc, .. } => Some(arc.arc()),
             });
             flatten(lp.vertices(), arcs, chord).map(|(points, vertices)| PreviewLoop {
                 points,

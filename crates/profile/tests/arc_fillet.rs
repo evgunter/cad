@@ -24,10 +24,11 @@
 
 use crate::common;
 use geom_core::test_support::told;
+use profile::ValidatedArc;
 
 use common::{profile, segment_bits, tol};
+use geom_core::Point2;
 use geom_core::Tol;
-use geom_core::{Arc2, Point2};
 use profile::path::{CornerReason, CornerWindow, PathNoCornerReason};
 use profile::{
     ArcSweep, Center, ConstructedLoop, ConstructedProfile, FILLET_NO_CORNER_RECOURSE,
@@ -625,7 +626,7 @@ fn picked_fillet_circle(lp: ConstructedLoop<f64>, r: f64) -> (Point2<f64>, f64) 
         .iter()
         .find_map(|s| match s.kind {
             profile::SegmentKind::Arc {
-                arc: Arc2 { centre, radius, .. },
+                arc: ValidatedArc { centre, radius, .. },
                 ..
             } if (radius - r).abs() < 1e-12 => Some((centre, radius)),
             _ => None,
