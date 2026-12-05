@@ -546,3 +546,16 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   unweighed candidates: a stated two-sided-touch concession (an eighth),
   or a grid snapped to stored lines. Weigh with designers before
   dispatch.
+
+## 2026-12-05 05:15Z — reflex-present merged; grid-on-line design pair
+
+- PR 8275 merged at d902999420 (gate ok, CI green). The bar and the
+  vertex-on-face f64 rows are pinned refusing under the grid-rounding
+  cause. The unit row `zero-of-reads-local-…` is closed.
+- The straddling-cell row's design D assumed the two-sided touch ("V
+  within ulps of the children's side, which the touch takes"). Under
+  the one-sided reading, one child may see the line a rounding inside
+  it. So D's cut value and the grid-rounding row's options, (b) a
+  concession or (c) a grid snapped to stored lines, are weighed
+  together: two designers (brief `design-grid-on-line.md`), sessions
+  `embedchart-design-gridline-A`/`-B`. D's dispatch waits on them.

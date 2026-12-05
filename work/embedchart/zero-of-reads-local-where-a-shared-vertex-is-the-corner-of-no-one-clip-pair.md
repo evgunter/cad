@@ -2,11 +2,12 @@
 id: zero-of-reads-local-where-a-shared-vertex-is-the-corner-of-no-one-clip-pair
 kind: issue
 title: present_chart_in reads Local at the end of a clip's edge: the clip's edges run on past their ends do not cover the cell's side, so a cell at or past that end refuses at every depth
-status: dispatched
+status: closed
+closed: 2026-12-05
+pr: 8275
 opened: 2026-11-21
 priority: P0
 cost: M
-branch: embedchart/reflex-present
 ---
 
 
@@ -162,3 +163,15 @@ PR 8046 (`embedchart/clip-end-cover`, merged at head `4e63deded7`) covers the ce
 What stays open is the reflex corner: whether to keep it `Local` or to present the cell there. The implementer raised this question. The orchestrator treats it as follow-up work on this row, not as a design fork.
 
 Filed against PR 8046 and still open: `meets`' slack is taken after a whole-turn shift, so a range stored near 2π is short of its end by about 1e-14 at a cell near 0 (the bore/wedge `Interval` pose). The issue records the mechanism and why it was not fixed in the unit.
+
+## The reflex atom landed; closed (EMBEDCHART, 2026-12-05)
+
+PR 8275 (`embedchart/reflex-present`, merged at head `d902999420`)
+presents a cell whose side holds a reflex corner's vertex as the whole
+cell (`Clip::open`), its open side carrying only `Past` or `Through`.
+The side is read one-sided (`on_cell_side`). What stays is carried by
+two rows: a line a rounding of the grid inside the cell
+(`a-chart-line-a-rounding-of-the-grid-inside-a-cell-at-a-reflex-corner-is-never-its-side`)
+and V strictly inside the cell
+(`a-cell-with-a-reflex-vertex-strictly-inside-is-cut-at-the-vertexs-line`),
+weighed together by a design pair from 2026-12-05.
