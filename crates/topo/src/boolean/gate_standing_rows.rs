@@ -3,7 +3,7 @@
 
 use super::BooleanError;
 use crate::NotFinished;
-use crate::finish::standing_tests::{definite, higher_order, in_band};
+use crate::finish::standing_tests::{definite, in_band, narrow_zero};
 use geom_core::ladder::{Aborts, Refusal};
 
 /// **`ResultInvalid` takes its findings' standing**: in band typed,
@@ -21,7 +21,7 @@ fn a_gate_refusal_stands_as_its_findings_do() {
         "in band: the operands' ill-conditioning, typed"
     );
     assert_eq!(
-        standing(vec![higher_order()]),
+        standing(vec![narrow_zero()]),
         Ok(Refusal::Limit),
         "Zero-unbuilt"
     );

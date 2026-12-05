@@ -1765,7 +1765,9 @@ impl ValidationError {
             | Self::RingPairContactEscalated { source: cause, .. }
             | Self::PinchCornerEscalated { source: cause, .. }
             | Self::TiedVertexUnread {
-                cause: crate::TieRefused::InBand(cause),
+                cause:
+                    crate::TieRefused::InBand(cause)
+                    | crate::TieRefused::Narrow(crate::TieGap::InBand(cause)),
                 ..
             } => Ok(Refusal::Margin(*cause)),
             Self::CensusEscalated { cause }
@@ -1830,10 +1832,11 @@ impl ValidationError {
                 Some(geom_brep::IncidenceRead::Undecided(cause)) => Ok(Refusal::Margin(cause)),
                 _ => Err(Aborts),
             },
-            // A tie whose parting reads Zero at both bounds: tier 3 has
-            // no reading of a tie past second order.
+            // A tie whose two sides stay within the zero of each other, or
+            // that part only past second order: no act reads either yet.
             Self::TiedVertexUnread {
-                cause: crate::TieRefused::HigherOrder,
+                cause:
+                    crate::TieRefused::Narrow(crate::TieGap::Zero) | crate::TieRefused::CurveAlike,
                 ..
             } => Ok(Refusal::Limit),
             // A lane the kernel does not run here, or a limit of how a
@@ -2159,11 +2162,11 @@ pub(crate) mod standing_tests {
         }
     }
 
-    pub(crate) fn higher_order() -> ValidationError {
+    pub(crate) fn narrow_zero() -> ValidationError {
         ValidationError::TiedVertexUnread {
             vertex: VertexKey::default(),
             edges: [EdgeKey::default(), EdgeKey::default()],
-            cause: TieRefused::HigherOrder,
+            cause: TieRefused::Narrow(crate::TieGap::Zero),
         }
     }
 
@@ -2193,17 +2196,17 @@ pub(crate) mod standing_tests {
         );
     }
 
-    /// **A tie that reads Zero at both bounds refuses unbuilt**: tier 3
-    /// reads no tie past second order.
+    /// **A tie whose two sides stay within the zero of each other
+    /// refuses unbuilt**: no act reads a lune narrower than the zero.
     #[test]
     fn a_gate_refusal_zero_unbuilt_refuses_unbuilt() {
         assert_eq!(
-            standing(vec![higher_order()]),
+            standing(vec![narrow_zero()]),
             Ok(Refusal::Limit),
             "Zero-unbuilt"
         );
         assert_eq!(
-            standing(vec![in_band(), higher_order()]),
+            standing(vec![in_band(), narrow_zero()]),
             Ok(Refusal::Limit),
             "an unbuilt finding ranks before one in band, as a ladder ranks a limit"
         );
@@ -2217,7 +2220,7 @@ pub(crate) mod standing_tests {
         for findings in [
             vec![in_band(), definite()],
             vec![definite(), in_band()],
-            vec![higher_order(), in_band(), definite()],
+            vec![narrow_zero(), in_band(), definite()],
         ] {
             assert_eq!(standing(findings.clone()), Err(Aborts), "{findings:?}");
         }

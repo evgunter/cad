@@ -612,10 +612,7 @@ impl Answer {
 /// result that keeps `B`'s cap keeps a lune that thin, in band, and the
 /// result's gate refuses it typed, as the operands' ill-conditioning
 /// (`[tolerance]`'s structural act). `A ∪ B`, `B ∪ A` and `B ∖ A` keep
-/// it and refuse; `A ∩ B`, `B ∩ A` and `A ∖ B` do not and build. At
-/// `1·√escalate` tier 3 reads the lune's width four times over, at one
-/// vertex, and every cell still builds; that cell moves with the lune's
-/// span-height reading (`embedcorner/lune-width`).
+/// it and refuse; `A ∩ B`, `B ∩ A` and `A ∖ B` do not and build.
 ///
 /// **Listed apart, two poses that answer by operand order**
 /// (`work/tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order.md`).
@@ -768,10 +765,7 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
                     );
                 }
                 Owes::Alike
-                    if what == "one cap"
-                        && k > 7.5
-                        && d < (2.0 * band.escalate()).sqrt()
-                        && roots != Some(1.0) =>
+                    if what == "one cap" && k > 7.5 && d < (2.0 * band.escalate()).sqrt() =>
                 {
                     let lune = Answer::Refused(topo::BooleanErrorKind::ResultInvalid);
                     assert_eq!(
@@ -869,8 +863,8 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
     );
     assert_eq!(splits, 4, "both poses that answer by order, at two offsets");
     assert_eq!(
-        lunes, 4,
-        "the lune refused at 15 and 40 zeros, 0.03 and 0.3·√escalate"
+        lunes, 5,
+        "the lune refused at 15 and 40 zeros, 0.03, 0.3 and 1·√escalate"
     );
 }
 
