@@ -957,3 +957,94 @@ fn a_bound_is_a_circles_only_on_a_circle() {
         "the post's lines are not: {kinds:?}"
     );
 }
+
+/// A whole ball of radius 1 about the origin: one sphere face, a lone
+/// vertex at `pole` its one loop, no edge.
+fn whole_ball(pole: Point3<f64>) -> (Body<f64>, FaceKey) {
+    let tol = Tol::witness();
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(pole, true).unwrap();
+    let carrier = body.add_surface(geom::Surface::Sphere {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, tol),
+    });
+    body.set_face_surface(
+        seed.face,
+        crate::euler::FaceSurface::Shared {
+            key: carrier,
+            sense: true,
+        },
+    )
+    .unwrap();
+    (body, seed.face)
+}
+
+/// **A touch inside a face with no boundary edge reads its tangent
+/// plane.** A whole sphere face whose one loop is a lone vertex at its
+/// pole: its reach from the point from below is the lone vertex's
+/// distance, a point of the face (`cover::face_reach_below`), so the
+/// half or whole plane has an arm and the face is read. Red where a face
+/// with no edge gives no reach from below (`NoEdge`, read as
+/// `Curved(Unreadable)`).
+#[test]
+fn a_touch_inside_a_face_with_no_edge_reads_its_tangent_plane() {
+    let (body, face) = whole_ball(Point3::new(0.0, 0.0, 1.0));
+    let geo = snapshot(&body);
+    let p = Point3::new(1.0, 0.0, 0.0);
+    assert!(
+        tangent_sectors(&body, &geo, face, p, &[Held::Inside], band()).is_ok(),
+        "a whole sphere face with no edge reads its tangent plane at {p:?}"
+    );
+}
+
+/// **A corner resting on a whole ball of its own solid is read as the
+/// base read it**: off the ball a rest, into it or straddling its
+/// tangent plane a crossing (the verdicts on `2417cd6b9a`). The ball is
+/// one sphere face with no edge, a lone vertex at its south pole; the
+/// corner stands at `(0.6, 0, 0.8)`, tied to the face.
+#[test]
+fn a_corner_on_a_whole_ball_reads_as_the_base_read_it() {
+    let tol = Tol::witness();
+    for (what, edges, rest) in [
+        ("off", [[0.3, 0.1, -0.05], [0.3, -0.1, 0.1], [0.3, 0.05, -0.1]], true),
+        ("into", [[-0.3, 0.1, 0.15], [-0.3, -0.1, 0.1], [-0.2, 0.05, 0.3]], false),
+        ("straddling", [[-0.2, 0.2, 0.1], [0.3, -0.1, 0.1], [0.3, 0.05, -0.1]], false),
+    ] {
+        let (mut body, face) = whole_ball(Point3::new(0.0, 0.0, -1.0));
+        let n = Vec3::new(0.6, 0.0, 0.8);
+        let t = Vec3::unit_y();
+        let w = n.cross(t);
+        let p = Point3::origin() + n;
+        let [mut a, mut b, e] = edges.map(|[x, y, z]| n * x + t * y + w * z);
+        if a.cross(b).dot(e) < 0.0 {
+            std::mem::swap(&mut a, &mut b);
+        }
+        let part = mapped_cube::<f64>(move |u, v, q| p + a * u + b * v + e * q, tol);
+        let before: BTreeSet<VertexKey> = body.vertices.keys().collect();
+        let keep = census_entity_solid(&body, EntityId::Vertex(*before.first().unwrap())).unwrap();
+        let gone = crate::instance::graft_disjoint(&mut body, &part).unwrap();
+        for sh in body.solids.remove(gone).unwrap().shells {
+            body.shells[sh].solid = keep;
+            body.solids[keep].shells.push(sh);
+        }
+        body.solid_provenance.remove(gone);
+        let corner = body
+            .vertices
+            .keys()
+            .find(|&v| !before.contains(&v) && (body.points[body.vertices[v].point] - p).norm() < 1e-9)
+            .unwrap();
+        let ties = Ties {
+            vf: vec![(corner, face)],
+            ..Ties::default()
+        };
+        let geo = snapshot(&body);
+        let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
+        let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
+        let got = self_touch_verdict(&body, &geo, &ties, s, &keys, geo.vmap[&corner], band());
+        if rest {
+            assert!(matches!(got, TouchVerdict::Rest(_)), "{what}: {got:?}");
+        } else {
+            assert_eq!(got, TouchVerdict::Crossing, "{what}");
+        }
+    }
+}
