@@ -19,8 +19,8 @@
 //! booleans' tied germs share, so the fact says which side of the ray
 //! the face lies (the horn between them, or the whole turn but it).
 //!
-//! **A lune, read at its width.** Where the tie's two edges meet again
-//! at their far ends, a face between them closes there, and a parting
+//! **A lune, read at its width.** Where a pair's two edges meet again
+//! at their far ends, tied at the vertex or not, a face between them closes there, and a parting
 //! levered at the arm reads the far end, four times the width of a lune
 //! whose sides part at a constant rate; the sine between their rays,
 //! levered at the arm, over-reads it alike. So such a pair is first read
@@ -104,12 +104,20 @@ pub(crate) fn tied<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> boo
         Margin::of(x.dir.cross(y.dir).norm() * arm),
         band,
     );
-    let opposed = crate::validate::decide(
+    !matches!(apart, Ok(Sign::Positive)) && !matches!(sense(x, y, band), Ok(Sign::Negative))
+}
+
+/// **Which way `x` and `y` leave their vertex, one relative to the
+/// other**: the cosine between them, levered at the shorter extent from
+/// below. Positive the same way ([`lune`]'s premise), Negative opposed
+/// ([`tied`]'s exception).
+fn sense<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> Result<Sign, Indeterminate> {
+    let arm = x.extent.min(y.extent).length();
+    crate::validate::decide(
         "tied_vertex_sense",
         Margin::of(x.dir.dot(y.dir) * arm),
         band,
-    );
-    !matches!(apart, Ok(Sign::Positive)) && !matches!(opposed, Ok(Sign::Negative))
+    )
 }
 
 /// Why a tie was not decided apart one order down, and why tier 3
@@ -122,11 +130,13 @@ pub(crate) fn tied<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> boo
 /// and the prelude row and the Python word are the façade crate's to
 /// write (`work/bind/tie-refused-is-a-rung-under-tied-vertex-unread.md`).
 ///
-/// **The falsifier is a Python caller who must tell an in-band tie from
-/// a curvature that did not read or a higher-order tie**: the first's
-/// recourse is the relative curvature's lever, the second's a defect
-/// report, the third's to part the edges at second order, and today
-/// that caller reads which one out of the sentence. When the façade
+/// **The falsifier is a Python caller who must tell apart an in-band
+/// tie, a curvature that did not read, two sides that curve alike, and
+/// two that stand narrower than the band**: the first's recourse is the
+/// relative curvature's lever, the second's a defect report, the third's
+/// to part the edges at second order, the fourth's to move the operands
+/// apart (unbuilt where it reads Zero, their ill-conditioning in band),
+/// and today that caller reads which one out of the sentence. When the façade
 /// carries it, delete this paragraph and the disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TieRefused {
@@ -143,10 +153,11 @@ pub enum TieRefused {
     /// alike to second order there, and part, if at all, past it.
     CurveAlike,
     /// The two stand within the band of each other along the shorter,
-    /// though their curvatures differ: a face between them whose two
+    /// and their curvatures are not read alike ([`curve_alike`] not
+    /// Zero, which an undecided reading is not): a face between them whose two
     /// edges meet at both ends, a lune or a lens, no wider than the band
-    /// ([`lune`]), or a parting whose sagitta at the shorter's extent
-    /// reads Zero.
+    /// ([`lune`], read whether the two are tied or not), or a parting
+    /// whose sagitta at the shorter's extent reads Zero.
     Narrow(TieGap),
 }
 
@@ -208,19 +219,10 @@ fn zero_cause<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, size: T, band: Band) ->
     }
 }
 
-/// Whether `x` and `y` leave their vertex the same way: the cosine
-/// between them, levered at the shorter extent from below, decided
-/// positive.
+/// Whether `x` and `y` leave their vertex the same way ([`sense`]
+/// decided Positive).
 fn same_way<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> bool {
-    let arm = x.extent.min(y.extent).length();
-    matches!(
-        crate::validate::decide(
-            "tied_vertex_sense",
-            Margin::of(x.dir.dot(y.dir) * arm),
-            band
-        ),
-        Ok(Sign::Positive)
-    )
+    matches!(sense(x, y, band), Ok(Sign::Positive))
 }
 
 /// **A pair whose two edges meet again at their far ends, read at its
@@ -244,13 +246,8 @@ fn lune<T: Decide>(
     y: &Leaving<T>,
     band: Band,
 ) -> Option<Result<(), TieRefused>> {
-    let ends = |edge: EdgeKey| {
-        let e = body.edges.get(edge)?;
-        let at = |he| body.half_edges.get(he).map(|h| h.start);
-        Some([at(e.he_plus)?, at(e.he_minus)?])
-    };
-    let ([a0, a1], [b0, b1]) = (ends(x.edge)?, ends(y.edge)?);
-    if x.edge == y.edge || a0 == a1 || !([a0, a1] == [b0, b1] || [a0, a1] == [b1, b0]) {
+    let ((a0, a1), (b0, b1)) = (body.edge_vertices(x.edge)?, body.edge_vertices(y.edge)?);
+    if x.edge == y.edge || a0 == a1 || !((a0, a1) == (b0, b1) || (a0, a1) == (b1, b0)) {
         return None;
     }
     let back = |side: &Leaving<T>| leaving(body, crate::validate::mate(body, side.he)?);
@@ -410,12 +407,13 @@ pub(crate) fn read_at_corner<T: Decide>(
 ///
 /// # Errors
 ///
-/// As [`turn_about`].
+/// [`turn_about`]'s two: its escalation, `Some`; `None` where it reads
+/// Zero or does not read.
 pub(crate) fn turn_of<T: Decide>(
     tie: &TiedVertex<T>,
     normal: Vec3<T>,
     band: Band,
-) -> Result<Sign, TieRefused> {
+) -> Result<Sign, Option<Indeterminate>> {
     turn_about(
         normal,
         tie.ray,
@@ -423,6 +421,10 @@ pub(crate) fn turn_of<T: Decide>(
         tie.arm,
         band,
     )
+    .map_err(|refused| match refused {
+        TieRefused::InBand(diag) => Some(diag),
+        _ => None,
+    })
 }
 
 /// What tier 3 does with a tie it read ([`settle`]).

@@ -9,7 +9,8 @@
 //!
 //! **From below**: the greatest of `D`'s distance from seven points of
 //! the span, at the eighths of its parameter. Any point's distance is
-//! no more than the greatest, so this is never an over-read.
+//! no more than the greatest, so this is never an over-read but by the
+//! rounding of its seven reads at `f64`, an ulp of the height.
 //!
 //! **From above**: three terms, each a length.
 //! - `δ`, the farther of the span's two ends from `D`;
@@ -24,7 +25,8 @@
 //!   reaches it.
 //!
 //! **What it reads.** `C` a line, a circle or an ellipse, whose
-//! curvature bound is closed-form (none, `1/R`, `a/b²`); `D` a line or a
+//! curvature bound ([`geom::carrier_speed::curvature_hi`]) is closed-form
+//! (none, `1/R`, `a/b²`); `D` a line or a
 //! circle, whose distance from a point is exact in closed form. Every
 //! other pair has no reading here (`None`): an ellipse's or a spiric's
 //! [`geom::Curve3::clearance`] is a bound from below alone, which the
@@ -52,15 +54,13 @@ pub fn span_height<T: Decide>(
     (t0, t1): (T, T),
     carrier: &Curve3<T>,
 ) -> Option<SpanHeight<T>> {
-    let bend = match span {
-        Curve3::Line(_) => T::zero(),
-        Curve3::Circle(c) => T::one() / c.radius().abs(),
-        Curve3::Ellipse(e) => {
-            let (a, b) = e.semi_axes_by_size();
-            a.abs() / b.powi(2)
-        }
-        _ => return None,
-    };
+    if !matches!(
+        span,
+        Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_)
+    ) {
+        return None;
+    }
+    let bend = geom::carrier_speed::curvature_hi(span);
     let radius = match carrier {
         Curve3::Line(_) => None,
         Curve3::Circle(c) => Some(c.radius().abs()),
@@ -133,6 +133,63 @@ mod rows {
                     lo >= s * (1.0 - 1e-3) && hi <= s * (1.0 + 1e-3) + 1e-15,
                     "{what}, d {d}: [{lo:e}, {hi:e}] holds the sagitta {s:e} to a part in a \
                      thousand"
+                );
+            }
+        }
+    }
+
+    /// **The ends' distance is read into the bound from above.** The arc
+    /// of [`a_lune_of_an_arc_and_its_chord_reads_its_sagitta`] off a line
+    /// `e` farther out than its chord: every point of the arc stands its
+    /// sagitta `s` plus `e` off the line, and both bounds hold `s + e`.
+    /// Red if `δ` is dropped from the bound from above, which then reads
+    /// `s` alone.
+    #[test]
+    fn a_span_whose_ends_stand_off_the_carrier_reads_their_distance_too() {
+        let (d, e) = (1e-2_f64, 1e-3);
+        let half = d.asin();
+        let circle = unit_circle();
+        let line = Curve3::line(
+            Point3::new(half.cos() - e, 0.0, 0.0),
+            geom_core::UnitVec3::exact_y(),
+        );
+        let s = d * d / (1.0 + (1.0 - d * d).sqrt());
+        let h = span_height(&circle, (-half, half), &line).unwrap();
+        let (lo, hi) = (h.lower.value(), h.upper.value());
+        assert!(
+            lo <= s + e + 1e-15 && hi >= s + e - 1e-15,
+            "[{lo:e}, {hi:e}] encloses {:e}",
+            s + e
+        );
+    }
+
+    /// **An ellipse's span is bent at its greatest curvature.** The
+    /// ellipse `a = 2`, `b = 1` about the end of its major axis, where it
+    /// curves most (`a/b² = 2`), over `±α`, off the chord between the
+    /// span's ends: it stands `2(1 − cos α)` off the chord, and the bound
+    /// from above holds that. Red if the bound is bent at the least
+    /// curvature, `b/a²`, which reads it eight times short.
+    #[test]
+    fn an_ellipse_span_is_bent_at_its_greatest_curvature() {
+        let ellipse = Curve3::ellipse(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        )
+        .unwrap();
+        for alpha in [1e-3_f64, 1e-2, 0.3] {
+            let (q0, q1) = (ellipse.eval(-alpha), ellipse.eval(alpha));
+            let line = Curve3::line(q0, geom_core::UnitVec3::exact_y());
+            assert!((q1.x - q0.x).abs() < 1e-15, "the chord runs along y");
+            let truth = 2.0 * (1.0 - alpha.cos());
+            for ts in [(-alpha, alpha), (alpha, -alpha)] {
+                let h = span_height(&ellipse, ts, &line).unwrap();
+                let (lo, hi) = (h.lower.value(), h.upper.value());
+                assert!(
+                    lo <= truth * (1.0 + 1e-9) + 1e-16 && hi >= truth,
+                    "α {alpha}, {ts:?}: [{lo:e}, {hi:e}] encloses {truth:e}"
                 );
             }
         }

@@ -144,7 +144,7 @@ impl<T: Decide> ConicBend<T> {
             // turn at the greatest curvature.
             geom::Curve3::Ellipse(e) => {
                 let (a, b) = e.semi_axes_by_size();
-                let most = a / b.powi(2);
+                let most = geom::carrier_speed::curvature_hi(carrier);
                 BendBounds::Planar {
                     least: b / a.powi(2),
                     reach: a * T::from_f64(2.0),
