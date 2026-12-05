@@ -24139,7 +24139,6 @@ mod lone_vertex_rows {
         let pieces = super::tangent_sectors(&body, &geo, top, p, &[Held::Edge(edge)], band)
             .expect("the edge's half-plane");
         let reach = 1.25f64.sqrt();
-        let rim = reach * 1.01 / core::f64::consts::FRAC_PI_8.cos();
         let mut read = 0;
         for piece in pieces {
             let crate::link::TangentPiece::Sector(sector) = piece else {
@@ -24148,10 +24147,12 @@ mod lone_vertex_rows {
             let _ = sector.map_sector(|s| {
                 for &(x, y) in &s.wedges {
                     for q in [x, y] {
-                        let d = (q - p).norm();
+                        let arm = q.arm();
+                        let (below, above) = (arm.below().length(), arm.above().length());
                         assert!(
-                            (d - rim).abs() <= 1e-9 * rim,
-                            "a fan point {d} off the edge's middle, not the rim's {rim}"
+                            below <= reach * (1.0 + 1e-12) && reach <= above * (1.0 + 1e-12),
+                            "a fan direction's arm [{below}, {above}] holds the face's far \
+                             distance from the edge's middle, {reach}"
                         );
                         read += 1;
                     }

@@ -310,7 +310,7 @@ fn an_edge_leaves_its_vertex_along_its_tangent_there() {
     for (he, half) in &body.half_edges {
         let (from, to) = (at(half.start), at(body.half_edge_end(he).unwrap()));
         let (d, line, _) = departure(&body, half.start, he).unwrap();
-        let d = d.normalize();
+        let d = d.unit().get();
         if line {
             assert!(
                 (d - (to - from).normalize()).norm() < 1e-12,

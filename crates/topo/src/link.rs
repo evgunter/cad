@@ -1006,6 +1006,20 @@ impl<T: Real> Dir<T> {
         Self { u, arm, far: None }
     }
 
+    /// **A row's direction stated at its length**: the unit along `v`
+    /// at the arm `|v|`, exact, as a row hand-states a departure.
+    #[cfg(test)]
+    pub(crate) fn row(v: Vec3<T>) -> Self
+    where
+        T: Decide,
+    {
+        let o = Point3::origin();
+        Self::at(
+            UnitVec3::squared(v),
+            geom_brep::LeverBounds::Exact(geom_brep::ExtentBall::point(o + v).lever_from(o)),
+        )
+    }
+
     /// A line edge's far vertex, where this is a line edge's departure.
     pub(crate) fn far(self) -> Option<Point3<T>> {
         self.far
@@ -1986,16 +2000,18 @@ fn on_ray<T: Decide, R: Picture<T>>(c: Point3<T>, m: Vec3<T>, q: R, x: R, rd: Re
         && q.ahead(c, x, rd).ok() == Some(Sign::Positive)
 }
 
-impl<T: Real> FaceSector<T> {
+impl<T: Real, R> FaceSector<T, R> {
     /// The same face with its sector replaced by `f` of it.
     #[cfg(test)]
-    pub(crate) fn map_sector(self, f: impl FnOnce(Sector<T>) -> Sector<T>) -> Self {
+    pub(crate) fn map_sector(self, f: impl FnOnce(Sector<T, R>) -> Sector<T, R>) -> Self {
         Self {
             sector: f(self.sector),
             face: self.face,
         }
     }
+}
 
+impl<T: Real> FaceSector<T> {
     /// A face sector on the plane of `sector` through its apex, its
     /// sense `true`, every wedge real points of the face: for rows that
     /// state a cone by hand rather than build a body.
