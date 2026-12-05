@@ -2,10 +2,12 @@
 id: a-moved-curved-face-on-a-clone-record-brings-a-pair-into-the-section-stage
 kind: issue
 title: A curved face the glue door moves onto a clone of the kept record brings into the section stage a pair the base never meets, and the torus-waisted union refuses
-status: open
+status: closed
 opened: 2026-12-05
+closed: 2026-12-05
 priority: P1
 cost: M
+pr: 8330
 ---
 
 
@@ -44,3 +46,10 @@ The act re-mints the moved faces' rows on the kept chart, through the site mint 
 ## Interim in stage 1
 
 `boolean::glue`'s `KeptSet::acts_at_door`: a set whose kept record is curved is not acted on at the door, and the result acts on it through the face lineage (`Seed::Deferred`, `OneRecordTokens::of_result`). This row's fix removes the predicate.
+
+## Closed by the fix (2026-12-05)
+
+`Body::one_record` reads the moved faces through the site mint as it finds them (`Body::site_mint_read`), before the re-chart drops their rows, then re-charts, then plans every loop of each on the chart it is left on (`Body::plan_site_mint_read`) and writes the rows (`pcurves::apply_site_rows`). The read comes first because the site mint re-mints only a face that stores a row (`StoredRows::remints`), and a face the re-chart empties stores none. The site mint is split into its read and its plan for this; `Body::plan_site_mint_of` is the two in a row, as before. A neighbour keeps its halves' rows: the edges the act re-describes keep their carriers and intervals. A moved face on a spline chart is left as found (`SiteFace::moved`), as every door that moves a minted loop leaves it.
+
+`KeptSet::acts_at_door` and `Seed::Deferred` are deleted with the interim: every set is acted on at the door. Mutant M9 inverts, and the four `germ_torus_doors` rows are green with the act at the door. The new row `boolean::glued_pair_rows::the_act_leaves_every_moved_face_with_its_rows` (two drums on one axis: one inside the other, a curved kept chart and a planar one facing the same way; one standing on the other, a planar kept chart facing against the moved face) asserts that every half-edge of both operands stores the row and joint after the door that it stored before. It is red when the act writes no rows.
+

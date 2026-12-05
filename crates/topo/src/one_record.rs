@@ -248,12 +248,20 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// names the kept one ([`Body::carried_redescriptions`]), and one
     /// naming the pair of them between two faces now both on the kept
     /// record rests in its chart. Every moved face's boundary is
-    /// certified on the kept chart at the ordinary write gate. A face
-    /// the token does not move keeps its record. Reads no value.
+    /// certified on the kept chart at the ordinary write gate, and the
+    /// rows of every half of every edge it bounds are minted on the chart
+    /// it is left on, through the site mint
+    /// ([`Body::site_mint_read`], [`Body::plan_site_mint_read`],
+    /// [`crate::pcurves::apply_site_rows`]), the faces read as the act
+    /// finds them: the re-chart drops a moved face's rows, and a reader
+    /// of its chart window (a cover, a lift) reads them. A neighbour
+    /// keeps its halves' rows: the edges the act re-describes keep their
+    /// carriers and intervals, which is all a row is stated over. A face the token does not
+    /// move keeps its record. Reads no value.
     ///
     /// # Errors
     ///
-    /// The re-chart door's
+    /// The site mint's, and the re-chart door's
     /// ([`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing)).
     /// After a verdict decided Zero over every face it moves, a boundary
     /// that does not certify on the kept chart is a kernel defect, which
@@ -264,7 +272,50 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
         token: &OneRecord,
         tol: Tol,
     ) -> Result<(), EulerOpError> {
-        self.recharted_onto(site, token, tol)
+        let moved: Vec<FaceKey> = token
+            .moved()
+            .into_iter()
+            .filter(|&f| self.get_face(f).is_some())
+            .collect();
+        // The faces are read as the act finds them, before the re-chart
+        // drops their rows: a moved face it empties stores none after it,
+        // and the site mint re-mints only a face that stores one.
+        let found = self.site_mint_read(moved);
+        self.recharted_onto(site, token, tol)?;
+        let rows = self.plan_site_mint_read(
+            found,
+            |body, found| {
+                Ok(found
+                    .iter()
+                    .map(|(face, from)| {
+                        let rewired: Vec<_> = from
+                            .rows
+                            .loops
+                            .iter()
+                            .map(|(lk, cycle)| {
+                                let cycle = cycle
+                                    .iter()
+                                    .copied()
+                                    .map(crate::pcurves::SiteHalf::Existing)
+                                    .collect();
+                                (*lk, cycle)
+                            })
+                            .collect();
+                        let mut site = body.site_face(*face, &rewired, None);
+                        // Its loops come onto a chart their rows do not
+                        // stand on: one a spline chart holds is left as
+                        // found, as every door that moves a minted loop
+                        // leaves it.
+                        site.moved = true;
+                        site
+                    })
+                    .collect())
+            },
+            crate::pcurves::SiteCarriers::Existing,
+            Some(tol),
+        )?;
+        crate::pcurves::apply_site_rows(self, rows, None);
+        Ok(())
     }
 }
 

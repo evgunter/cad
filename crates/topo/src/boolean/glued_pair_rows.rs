@@ -972,3 +972,63 @@ fn a_glued_pairs_margin_is_its_worst_reading() {
         "one of the two readings"
     );
 }
+
+/// **The act leaves every row of every face it moves, on the chart the
+/// face is left on.** The door re-points each moved face onto its set's
+/// kept record, and the re-chart drops the rows it held on its own and
+/// those of each neighbour's half whose edge it re-describes; the cover
+/// of a face reads its chart window off its rows, so each is minted
+/// again before the Boolean reads it. Two drums on one axis, so every
+/// set has curved halves to mint: one inside the other from the same
+/// base (their walls on one cylinder, a curved kept chart, and their
+/// bottoms on one plane facing one way), and one standing on the other
+/// (top and bottom on one plane facing against each other, the kept
+/// chart a plane, which stores no row, with the walls' halves round
+/// it). Every half-edge of both operands stores after the door the row
+/// and the joint it stored before it. Red where the act leaves a moved
+/// face, or a neighbour's half, without its row or its joint.
+#[test]
+fn the_act_leaves_every_moved_face_with_its_rows() {
+    // The rows a body stores: each half-edge's row and its joint.
+    let stored = |body: &Body<f64>| {
+        body.half_edges()
+            .map(|(h, _)| (h, body.pcurve(h).is_some(), body.joint(h).is_some()))
+            .collect::<Vec<_>>()
+    };
+    let drum = |z0: f64, z1: f64| {
+        finished(
+            "a drum",
+            crate::test_support_fixtures::seamless_drum_between::<f64>(1.0, z0, z1, tol()),
+            tol(),
+        )
+    };
+    for (what, a, b) in [
+        ("a drum inside a drum", drum(0.0, 2.0), drum(0.0, 1.0)),
+        ("a drum on a drum", drum(0.0, 1.0), drum(1.0, 2.0)),
+    ] {
+        let (decls, _, [a2, b2]) = door(&a, &b);
+        let moved = b2
+            .faces()
+            .filter(|(f, face)| {
+                b.get_face(*f)
+                    .is_some_and(|before| before.surface != face.surface)
+            })
+            .count();
+        assert!(
+            moved > 0 && !decls.seeds.is_empty(),
+            "{what}: the door acts on a face of B"
+        );
+        for (side, before, after) in [("A", &*a, &a2), ("B", &*b, &b2)] {
+            let before = stored(before);
+            assert!(
+                before.iter().any(|&(_, row, _)| row),
+                "{what}: {side} arrives minted"
+            );
+            assert_eq!(
+                stored(after),
+                before,
+                "{what}: every row of {side} after the act"
+            );
+        }
+    }
+}

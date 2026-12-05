@@ -378,30 +378,13 @@ pub(crate) fn decided_glue<'o, 'd, T: Decide + Bounds + crate::props::AtRestPoli
     let mut operands = [Cow::Borrowed(a), Cow::Borrowed(b)];
     let mut seeds = Vec::with_capacity(kept.len());
     for k in &kept {
-        let records = if k.acts_at_door([&operands[0], &operands[1]]) {
-            let records = k.act(&mut operands, tol)?;
-            seeds.push(Seed::Acted {
-                a: records[0],
-                b: records[1],
-                kept: k.at,
-                held: k.held,
-            });
-            Some(records)
-        } else {
-            let [on_a, on_b] = k.retirements([&operands[0], &operands[1]])?;
-            let listed = |m: std::collections::BTreeMap<SurfaceKey, (bool, BTreeSet<FaceKey>)>| {
-                m.into_iter()
-                    .map(|(r, (agree, faces))| (r, agree, faces))
-                    .collect()
-            };
-            seeds.push(Seed::Deferred {
-                kept: k.at,
-                record: k.record,
-                retired: [listed(on_a), listed(on_b)],
-                held: k.held,
-            });
-            None
-        };
+        let records = k.act(&mut operands, tol)?;
+        seeds.push(Seed {
+            a: records[0],
+            b: records[1],
+            kept: k.at,
+            held: k.held,
+        });
         for &(slot, fa, fb) in &held {
             if let Some(verdict) = k.verdict_of((fa, fb), records, [&operands[0], &operands[1]]) {
                 found[slot] = Some(GluedPair::one_carrier(fa, fb, verdict));
@@ -463,49 +446,23 @@ impl<'o, 'd, T: geom_brep::ScalarLanes> GlueDoor<'o, 'd, T> {
     }
 }
 
-/// **What the result owes a set the glue door kept a record for**
-/// ([`super::ops`]'s `OneRecordTokens::of_result`).
-#[derive(Clone, Debug)]
-pub(super) enum Seed {
-    /// A set the door acted on: its record as each operand's arena holds
-    /// it, the kept record in its own operand's and its copy in the
-    /// other's (the kept description cloned, bit for bit). The one
-    /// identification of the two keys as one record: the result's act
-    /// moves the faces the graft carries on one of them onto the other,
-    /// by key.
-    Acted {
-        /// The record in A's arena.
-        a: SurfaceKey,
-        /// The record in B's arena.
-        b: SurfaceKey,
-        /// The operand whose arena holds the kept record; the other's
-        /// is its copy.
-        kept: Operand,
-        /// That the rule held the kept record over every face of the set.
-        held: crate::one_record::Held,
-    },
-    /// A set whose kept record is curved, which the door does not act on
-    /// ([`KeptSet::acts_at_door`]): the result acts on it, moving the
-    /// result's pieces of the faces the rule read onto the kept record.
-    Deferred {
-        /// The operand whose arena holds the kept record.
-        kept: Operand,
-        /// The kept record, in `kept`'s arena.
-        record: SurfaceKey,
-        /// Each operand's records the set retires, A's then B's: each
-        /// with whether its chart faces as the kept one's does, and the
-        /// operand faces that move off it.
-        retired: [Vec<(SurfaceKey, bool, BTreeSet<FaceKey>)>; 2],
-        /// That the rule held the kept record over every face of the set.
-        held: crate::one_record::Held,
-    },
-}
-
-impl Seed {
-    /// Whether the door acted on the set.
-    pub(super) fn acted(&self) -> bool {
-        matches!(self, Self::Acted { .. })
-    }
+/// **One set's record, as each operand holds it**: the kept record in
+/// its own operand's arena, and its copy in the other's (the kept
+/// description cloned, bit for bit). The one identification of the two
+/// keys as one record: the result's act moves the faces the graft
+/// carries on one of them onto the other ([`super::ops`]'s
+/// `OneRecordTokens::of_result`), by key.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Seed {
+    /// The record in A's arena.
+    pub(super) a: SurfaceKey,
+    /// The record in B's arena.
+    pub(super) b: SurfaceKey,
+    /// The operand whose arena holds the kept record; the other's is
+    /// its copy.
+    pub(super) kept: Operand,
+    /// That the rule held the kept record over every face of the set.
+    pub(super) held: crate::one_record::Held,
 }
 
 /// **A set of faces** the glue door's held pairs chain together, each
@@ -717,17 +674,6 @@ impl<T: Decide + crate::props::AtRestPolicy> KeptSet<T> {
         Ok(records)
     }
 
-    /// **Whether the door acts on the set itself**: where its kept record
-    /// is a plane. A set kept on a curved record is acted on by the result
-    /// ([`Seed::Deferred`]), an interim of the unit that builds the rule
-    /// (`work/oneround/a-moved-curved-face-on-a-clone-record-brings-a-pair-into-the-section-stage.md`).
-    fn acts_at_door(&self, operands: [&Body<T>; 2]) -> bool {
-        matches!(
-            operands[self.at.index()].get_surface(self.record),
-            Ok(geom::Surface::Plane { .. })
-        )
-    }
-
     /// **The records each operand's moved faces leave**, A's then B's:
     /// each with whether its chart faces as the kept record's does (from
     /// the reading of a face that wears it, and the two faces' senses),
@@ -794,7 +740,7 @@ impl<T: Decide + crate::props::AtRestPolicy> KeptSet<T> {
     fn verdict_of(
         &self,
         (fa, fb): (FaceKey, FaceKey),
-        records: Option<[SurfaceKey; 2]>,
+        records: [SurfaceKey; 2],
         operands: [&Body<T>; 2],
     ) -> Option<super::SameCarrier<T>>
     where
@@ -818,10 +764,6 @@ impl<T: Decide + crate::props::AtRestPolicy> KeptSet<T> {
                 return None;
             }
         }
-        let records = records.unwrap_or([
-            operands[0].get_face(fa)?.surface,
-            operands[1].get_face(fb)?.surface,
-        ]);
         super::SameCarrier::held(aligned[0] == aligned[1], records, faces, &read)
     }
 }

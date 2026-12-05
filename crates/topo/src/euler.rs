@@ -4286,6 +4286,24 @@ impl<T: Decide> Body<T> {
         curves: crate::pcurves::SiteCarriers<'_, T>,
         tol: Option<Tol>,
     ) -> Result<Vec<SiteRows<T>>, EulerOpError> {
+        let minted = self.site_mint_read(read);
+        self.plan_site_mint_read(minted, faces, curves, tol)
+    }
+
+    /// **The read half of [`Body::plan_site_mint_of`]**: each face of
+    /// `read`, once, as the body holds it now, that
+    /// [`crate::pcurves::site_rows_from`] reads further, with its rows
+    /// as found. A door whose mutation runs in steps reads its faces
+    /// here before its first step and plans over them after its last
+    /// ([`Body::plan_site_mint_read`]).
+    ///
+    /// # Panics
+    ///
+    /// [`Body::plan_site_mint_of`]'s.
+    pub(crate) fn site_mint_read(
+        &self,
+        read: impl IntoIterator<Item = FaceKey>,
+    ) -> Vec<(FaceKey, crate::pcurves::SiteFrom)> {
         let mut minted: Vec<(FaceKey, crate::pcurves::SiteFrom)> = Vec::new();
         let mut seen: Vec<FaceKey> = Vec::new();
         for face in read {
@@ -4298,6 +4316,26 @@ impl<T: Decide> Body<T> {
                 minted.push((face, from));
             }
         }
+        minted
+    }
+
+    /// **The plan half of [`Body::plan_site_mint_of`]**, over faces
+    /// [`Body::site_mint_read`] read as found: decides each face as the
+    /// body holds it now.
+    ///
+    /// # Errors
+    ///
+    /// [`Body::plan_site_mint_of`]'s.
+    pub(crate) fn plan_site_mint_read(
+        &self,
+        minted: Vec<(FaceKey, crate::pcurves::SiteFrom)>,
+        faces: impl FnOnce(
+            &Self,
+            &[(FaceKey, crate::pcurves::SiteFrom)],
+        ) -> Result<Vec<SiteFace<T>>, EulerOpError>,
+        curves: crate::pcurves::SiteCarriers<'_, T>,
+        tol: Option<Tol>,
+    ) -> Result<Vec<SiteRows<T>>, EulerOpError> {
         if minted.is_empty() {
             return Ok(Vec::new());
         }

@@ -1591,7 +1591,7 @@ pub(super) fn through_the_join<'o, T: Decide + Bounds + crate::props::AtRestPoli
 ) -> Result<Joined<'o, T>, BooleanError> {
     let band = Band::linear(tol)?;
     let door = super::glue::decided_glue(a, b, decls, band, tol)?;
-    if matches!(pass, Pass::First) && door.glue.seeds.iter().any(super::glue::Seed::acted) {
+    if matches!(pass, Pass::First) && !door.glue.seeds.is_empty() {
         decls.keep_acted(door.a(), door.b());
     }
     let (glued, operands) = door.into_cows();
@@ -6559,79 +6559,40 @@ impl OneRecordTokens {
             Operand::A => Some(k),
             Operand::B => graft.surfaces.get(k).copied(),
         };
-        let mut deferred: Vec<crate::one_record::OneRecord> = Vec::new();
         for seed in &decls.seeds {
-            match seed {
-                &super::glue::Seed::Acted {
-                    a,
-                    b,
-                    kept: at,
-                    held,
-                } => {
-                    let Some(b) = in_result(Operand::B, b) else {
-                        continue;
-                    };
-                    let (kept, other) = match at {
-                        Operand::A => (a, b),
-                        Operand::B => (b, a),
-                    };
-                    let Ok(description) = result.get_surface(kept) else {
-                        continue;
-                    };
-                    if result.get_surface(other).is_err() {
-                        continue;
-                    }
-                    let charts_agree = !(subtracts && crate::revert::turns_chart(description));
-                    let moved: BTreeSet<FaceKey> = result
-                        .faces()
-                        .filter(|(_, face)| face.surface == other)
-                        .map(|(f, _)| f)
-                        .collect();
-                    if moved.is_empty() {
-                        continue;
-                    }
-                    tokens.push(crate::one_record::OneRecord::retiring(
-                        kept,
-                        vec![crate::one_record::Retired::new(other, charts_agree, moved)],
-                        held,
-                    ));
-                }
-                super::glue::Seed::Deferred {
-                    kept: at,
-                    record,
-                    retired,
-                    held,
-                } => {
-                    let Some(kept) = in_result(*at, *record) else {
-                        continue;
-                    };
-                    if result.get_surface(kept).is_err() {
-                        continue;
-                    }
-                    let mut retiring = Vec::new();
-                    for (o, list) in [Operand::A, Operand::B].into_iter().zip(retired) {
-                        let view = &views[o.index()];
-                        for (r, agree, faces) in list {
-                            let Some(r) = in_result(o, *r) else {
-                                continue;
-                            };
-                            let moved: BTreeSet<FaceKey> = faces
-                                .iter()
-                                .flat_map(|&f| lowered_faces(result, desc, (o, view), f))
-                                .filter(|&f| result.get_face(f).is_some_and(|g| g.surface == r))
-                                .collect();
-                            if r != kept && !moved.is_empty() {
-                                retiring.push(crate::one_record::Retired::new(r, *agree, moved));
-                            }
-                        }
-                    }
-                    if !retiring.is_empty() {
-                        deferred.push(crate::one_record::OneRecord::retiring(
-                            kept, retiring, *held,
-                        ));
-                    }
-                }
+            let &super::glue::Seed {
+                a,
+                b,
+                kept: at,
+                held,
+            } = seed;
+            let Some(b) = in_result(Operand::B, b) else {
+                continue;
+            };
+            let (kept, other) = match at {
+                Operand::A => (a, b),
+                Operand::B => (b, a),
+            };
+            let Ok(description) = result.get_surface(kept) else {
+                continue;
+            };
+            if result.get_surface(other).is_err() {
+                continue;
             }
+            let charts_agree = !(subtracts && crate::revert::turns_chart(description));
+            let moved: BTreeSet<FaceKey> = result
+                .faces()
+                .filter(|(_, face)| face.surface == other)
+                .map(|(f, _)| f)
+                .collect();
+            if moved.is_empty() {
+                continue;
+            }
+            tokens.push(crate::one_record::OneRecord::retiring(
+                kept,
+                vec![crate::one_record::Retired::new(other, charts_agree, moved)],
+                held,
+            ));
         }
         let decided = decls.one_carrier_faces();
         let given: Vec<Option<crate::one_record::OneRecord>> = decls
@@ -6677,8 +6638,7 @@ impl OneRecordTokens {
                 })()
             })
             .collect();
-        let mut given: Vec<crate::one_record::OneRecord> = given.into_iter().flatten().collect();
-        given.extend(deferred);
+        let given: Vec<crate::one_record::OneRecord> = given.into_iter().flatten().collect();
         for token in &given {
             let moved: Vec<FaceKey> = token.moved().into_iter().collect();
             if crate::one_record::moved_closure(result, &moved).len() != moved.len() {
