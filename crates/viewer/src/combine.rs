@@ -1780,6 +1780,12 @@ pub enum StepClearFault {
         /// The node picked, as the landed document held it.
         input: SpokenNode,
     },
+    /// The input is ∅, the empty value: a body of no solids, with no
+    /// material to step a copy clear of.
+    Empty {
+        /// The node picked, as the landed document held it.
+        input: SpokenNode,
+    },
     /// The input reads a split's half that holds no material: the
     /// split's plane misses the body on that side.
     EmptyHalf {
@@ -1826,6 +1832,11 @@ impl StepClearFault {
                 f,
                 "{input}'s value is several bodies; a step clears ONE — project the one you \
                  mean first",
+                input = crate::tree::spelled(input)
+            ),
+            Self::Empty { input } => write!(
+                f,
+                "{input} is the empty value, which holds no material to step a copy clear of",
                 input = crate::tree::spelled(input)
             ),
             Self::EmptyHalf { input, half } => write!(
@@ -1892,6 +1903,7 @@ impl core::error::Error for StepClearFault {}
 /// # Errors
 ///
 /// [`StepClearFault::NoValue`], [`StepClearFault::NotOneBody`],
+/// [`StepClearFault::Empty`], [`StepClearFault::EmptyHalf`],
 /// [`StepClearFault::Unmeasured`], [`StepClearFault::NoExtent`].
 pub fn step_clear_of(
     doc: &Doc<ProfileProgram>,
@@ -1927,6 +1939,9 @@ pub fn step_clear_of(
                 _ => None,
             },
         },
+        None if value.payload.is_empty() => {
+            return Err(StepClearFault::Empty { input: spoken() });
+        }
         None => value.payload.one_body().flatten(),
     }
     .ok_or_else(|| StepClearFault::NotOneBody { input: spoken() })?;

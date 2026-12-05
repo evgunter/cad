@@ -450,8 +450,9 @@ pub enum Readout {
     /// A clearance requirement, as its equation and its answer.
     Clearance(Cleared),
     /// A boolean's typed empty result, or a split with a side that
-    /// holds no material. A legal value, and the one a consumer
-    /// refuses as its input, so the row it came from says so.
+    /// holds no material: ∅, a legal value every body seat reads by its
+    /// algebra and only a read of its cells refuses, so the row it came
+    /// from says so.
     Empty(Emptiness),
 }
 
