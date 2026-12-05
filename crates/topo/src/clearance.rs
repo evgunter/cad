@@ -4350,13 +4350,22 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 }
             }
             if cycle && let Ok(rows) = crate::pcurves::Lift::read(body, lk) {
-                // Each row's chart points at its span's ends, `[at t0, at
-                // t1]`, are the lift's joints: a row/column corner is the
-                // meet of the two held lines, and no image's end is read.
+                // Each row's chart ends, `[at t0, at t1]`: at each joint one
+                // enclosure of the joint's point and of both images' values
+                // there, so the two uses at a joint hold one reading of it.
                 let ends: Vec<[Point2<Interval>; 2]> = (0..rows.rows().len())
                     .map(|i| {
-                        let chart = |q: Point2<T>| Point2::new(lift.of(q.x), lift.of(q.y));
-                        let (entry, exit) = (chart(rows.joint_point(i)), chart(rows.exit_point(i)));
+                        let joint = |exit: bool| {
+                            let [a, b, c] = rows
+                                .joint_reading(i, exit)
+                                .map(|q| Point2::new(lift.of(q.x), lift.of(q.y)));
+                            let hull = |x: Interval, y: Interval, z: Interval| {
+                                let hull = geom_core::interval::certification::Certification::hull;
+                                hull(hull(x, y), z)
+                            };
+                            Point2::new(hull(a.x, b.x, c.x), hull(a.y, b.y, c.y))
+                        };
+                        let (entry, exit) = (joint(false), joint(true));
                         if rows.rows()[i].plus {
                             [entry, exit]
                         } else {

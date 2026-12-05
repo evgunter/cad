@@ -528,6 +528,37 @@ impl<T: Decide> Lift<T> {
         }
     }
 
+    /// **The joint at one end of row `i`, whole**: its chart point
+    /// ([`Lift::joint_point`] at the entry, [`Lift::exit_point`] at the
+    /// exit), and the two images' own values there, the arriving row's
+    /// exit and the leaving row's entry. Where row `i` has no neighbour
+    /// at that end (an open run's end, the closure joint of a loop that
+    /// winds a period), its own value stands for both. Row `i`'s exit
+    /// and the next row's entry read one joint, the same three points.
+    ///
+    /// What a reader that works in enclosures reads a joint as: their
+    /// hull holds the meet and each image's end, so it holds one reading
+    /// of the joint and never two to compare.
+    ///
+    /// # Panics
+    ///
+    /// Where `i` is not a row of the chain.
+    #[must_use]
+    pub(crate) fn joint_reading(&self, i: usize, exit: bool) -> [Point2<T>; 3] {
+        let own = self.rows[i].entry_exit_points();
+        if exit {
+            let leaving = self
+                .after(i)
+                .map_or(own.1, |j| self.rows[j].entry_exit_points().0);
+            [self.exit_point(i), own.1, leaving]
+        } else {
+            let arriving = self
+                .before(i)
+                .map_or(own.0, |j| self.rows[j].entry_exit_points().1);
+            [self.joint_point(i), arriving, own.0]
+        }
+    }
+
     /// **The corners at row `i`'s two ends, on the branch its image is
     /// STORED on**: at its edge's start and at its end (the edge's forward
     /// order), the coordinate along the row's line of the corner with the
