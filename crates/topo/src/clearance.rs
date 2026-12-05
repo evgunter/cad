@@ -4351,6 +4351,9 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                             .collect();
                     let off_singular =
                         |he: &HalfEdgeKey| starts.get(he).is_some_and(|q| off_every(*q, &singular));
+                    if std::env::var_os("TMP_EXTENT").is_some() {
+                        eprintln!("[XS] face {face:?} {:?}", surface_kind(surface));
+                    }
                     out.extent = extent_of(
                         periodic,
                         rows.iter().enumerate().map(|(i, row)| {
@@ -4369,6 +4372,9 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                             )
                         }),
                     );
+                    if std::env::var_os("TMP_EXTENT").is_some() {
+                        eprintln!("[XS] face {face:?} extent {:?}", out.extent);
+                    }
                 }
                 for row in rows {
                     let (t0, t1) = row.params();
@@ -4563,6 +4569,7 @@ fn extent_of(
     rows: impl Iterator<Item = Option<Row>>,
 ) -> Option<[(f64, f64); 2]> {
     let mut rows = rows.collect::<Option<Vec<Row>>>()?;
+    let before = rows.clone();
     let n = rows.len();
     for i in 0..n {
         let j = (i + 1) % n;
@@ -4577,6 +4584,27 @@ fn extent_of(
             }
             if b.held == Some(k) && a.held != Some(k) && a.monotone[k] {
                 rows[i].ends[1][k] = overlap.unwrap_or(a.ends[1][k]);
+            }
+        }
+    }
+    if std::env::var_os("TMP_EXTENT").is_some() {
+        for (i, (b, a)) in before.iter().zip(&rows).enumerate() {
+            for e in 0..2 {
+                for k in 0..2 {
+                    if (b.ends[e][k].lo(), b.ends[e][k].hi()) != (a.ends[e][k].lo(), a.ends[e][k].hi()) {
+                        eprintln!(
+                            "[XS] row {i}/{n} {} axis {k}: {:?} -> {:?} (width {:.2e} -> {:.2e}) meets {}",
+                            if e == 0 { "entry" } else { "exit" },
+                            b.ends[e][k], a.ends[e][k],
+                            b.ends[e][k].hi() - b.ends[e][k].lo(),
+                            a.ends[e][k].hi() - a.ends[e][k].lo(),
+                            a.meets
+                        );
+                    }
+                }
+            }
+            if !a.meets {
+                eprintln!("[XS] row {i}/{n}: joint not met (held {:?}, monotone {:?})", a.held, a.monotone);
             }
         }
     }
@@ -8874,5 +8902,16 @@ mod first_finding_rows {
         let r = walk.receipt;
         assert_eq!((r.refused, r.violated), (1, 0), "{r:?}");
         assert!(r.holds(), "{r:?}");
+    }
+}
+
+fn surface_kind<T: geom_core::Real>(s: &Surface<T>) -> &'static str {
+    match s {
+        Surface::Plane { .. } => "plane",
+        Surface::Cylinder { .. } => "cylinder",
+        Surface::Torus { .. } => "torus",
+        Surface::Sphere { .. } => "sphere",
+        Surface::Cone { .. } => "cone",
+        _ => "other",
     }
 }
