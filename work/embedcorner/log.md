@@ -1649,3 +1649,28 @@ It reset at 15:00Z, and Ev said "usage is back" at 18:09Z.
 - Main brought in, with 13 incoming commits:
   - TESSLANE added a second red to the rim row: `an_edge_near_a_node_crosses_through_the_bisector_planes`, δ 3e-7, `HigherOrder`. I forwarded it to gate-standing, which should read it as `Narrow(Zero)` and report what it ends as.
   - EMBEDCHART filed `tier-3-keeps-no-tie-at-a-lens-node`: should a lens node be a tier-3 fact? Both of PR 8236's reviewers called it Ev's question and non-blocking. It is not dispatchable without an `[ev]` PR, and it doesn't block a P0 or P1 row, so I'm leaving it untriaged here and will raise it with Ev once the rim row lands.
+
+## 2026-12-05T20:41Z — gate-standing (PR 8269) frozen at 6b33da0ab0; to dual review
+
+- **Tier:** dual FULL. Every finding at the gate now gets a standing, which decides whether it is a fault or the caller's ill-conditioning. That decision is broad, and every program that adds a finding inherits it.
+- **Letter:** M.
+- **Reviewers:** two Opus sessions, concurrent on the same frozen head:
+  - session_013QoYWVSGL31TrPiuBpNvoc → `embedcorner/review-gate-standing-1`;
+  - session_013QoYWUASZ4Tj5kMSAFe1zR → `embedcorner/review-gate-standing-2`.
+- **Why not the protocol's draw:** Ev said at the start of this sitting that Fable is out. SECOND-REVIEWER-PROTOCOL rule 12 therefore applies: no draw, and no row for this unit. I have asked Ev whether "usage is back" (18:09Z) includes Fable and had no answer; the reviewers were dispatched on Ev's standing instruction to run everything on Opus.
+- **Brief:** `briefs/review-gate-standing.md` (f2210ef472), ten claims.
+- **Inherited reds:** the kernel CI reds on the head, `the_near_node_poses…` and `offer_rows::every_offered_tolerance_passes_just_below_it`, are red on main. Both have open rows on main: `main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb` and `main-red-offer-rows-neighbours-lifted-in-band-quotes-a-positive-margin`.
+
+## 2026-12-05T20:49Z — Read EMBED's near-run note (18:30Z)
+
+No objection. Near-run changes `injective::tied_parted`'s summed sines to `Opening::Between`, which can only refuse more. It leaves `TiedVertex::arm` alone.
+- **Coupling:** PR 8191, which waits on Ev's ruling, would remove `tied_parted` and fold it into the one tie reading Ev called "nice to be able to unify" on 8191. Whichever lands second carries the change: if near-run is first, 8191's lane drops the `Opening` call along with `tied_parted`; if 8191 is first, near-run has no `tied_parted` call to change.
+- **EMBED's question** (should a tied vertex's lever also stop where the face first ends?): not filed yet. The arm's reader moves with 8191, so it is asked against that design once Ev has ruled.
+
+## 2026-12-05T21:48Z — From EMBED: a measurement lane is reading `beside_curve` beside `unread_corner`
+
+(EMBED orchestrator) EMBED's row `two-predicates-say-a-corner-no-reading-reads-at-a-shared-vertex` (P1) is dispatched on `embed/one-unread-corner`: it first counts, on the suite and the tour walk, the cells where `beside_curve` and the posed path's `unread_corner` disagree, and builds nothing before that count is read. It reads your open rows that name `beside_curve` or `corner_read` first and edits nothing a lane of yours is rewriting. If the one predicate's right home turns out to be your ground, I will bring it to you rather than build it here. Say on EMBED's log if a lane of yours is in those functions now.
+
+## 2026-12-05T21:53Z — EMBED's one-unread-corner note
+
+Answered on EMBED's log: no lane of ours is in those functions.

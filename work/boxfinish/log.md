@@ -1133,3 +1133,231 @@
 - **M23** commissioned, probe lane 3 (Opus, `boxfinish/probe-3`, brief `probe/briefs/probe-3.md` at `f02ad0144b9`): M23a, structural tier 3 on every dual body the record-bound path builds, against the record (zero findings: the recommendation stands; structural findings: production drift exists); M23b, every direct dual test fixture finished at `f64` (sizes the unit).
 - The question is the one ONECOPY's ruling row parks on. A note is left on ONECOPY's log; the `[ev]` PR, when the round is in, answers both rows, and ONECOPY closes its own.
 - Off the question, from the reports, to file when the round is in: `joinable_at_rest_errors`' doc says a dual result gate asks it (nothing at a dual does); `Replay::moved_by` asks the session box at a dual while the dual finish asks none of tier 3.
+
+**2026-12-05 19:36 UTC. The replay-finish fork reconciled in one round; `[ev]` PR 8350 open.** Both designers agree: the dual finish stays tier 2; a finished body at a dual is one whose value channel its build of record finished; no witness by type; test code reaches a finished dual body only through one paired test door, and the gate reads test code; DL3 states the per-node refusal PR 6735 added without a comment from Ev. The PR asks four yes/no decisions and re-words DESIGN `[scalars]` and `[topology.tiers]`, DL3 and `topo`'s tiers page; no behaviour changes. Fork-log row 8350's first half is on it.
+- Unilateral: where the designers drafted different words for one passage I took one draft per passage (recorded on the analysis branch which), and left the sentence about the test door off `topo`'s page until the unit builds the door, since that page is present tense.
+- Filed in the PR: `a-move-at-a-dual-asks-the-session-box-where-the-dual-finish-asks-none-of-tier-3` (P2, E), first step a reading of why the ask is there.
+- Probe lane 3 (M23) told the designers' two adjustments: M23a is first a comparison with the record (entity keys per arena, value bits), with the structural checks beside it; M23b also takes the inside-out brick and the far brick.
+- Nothing is built until Ev answers; the unit is M, single FULL review on Fable (a gate and a test vocabulary: believing the gate reads every test door takes more than reading it).
+
+**2026-12-05 20:01 UTC, check-in.** PR 7724's merge commit on main
+(`29799cca66d`) ran only the cache-priming jobs and the board render,
+all green: main's push run does not run the suite, so the first full
+read of the merged head is tonight's nightly. No lane report is
+waiting; four `[ev]` PRs wait on Ev (7700, 7852, 7835, 8350).
+
+**2026-12-05 20:06 UTC, M22c arms 1 to 3 (probe 2, `boxfinish/probe-2`
+at `f48e0e3fbb`, `probe/M22c-REPORT.md`); M22a.1 interim.** Measured
+by the lane, answer-only on in every arm; no wrong side in 13,500
+member builds on the fixtures or 2,534 replays on the cut.
+- **On the one driven document (the tilted cut) the side reader is not
+  what limits it**: one ray for every member (the hand collapse) is the
+  riding ray leaf for leaf at all nine half-widths (certified volume
+  8.258 both), and 3 to 5 % slower. The cut bisects on Boolean
+  predicates (`bool_join_nearest` 63 of the undecided at ±0.45), never
+  on a side-reader one. The form reading is what moves it: 417 leaves
+  against 787, certified volume 8.852 against 8.258.
+- **On PR 7848's fixtures the fixed ray buys walls** (slab walls 0.05 →
+  0.2, the tilts' readers 0.05 → 0.15) and the form reading moves only
+  the top caps (0.3 → 0.45). The lane's own cast of each fixed line at
+  100 members: on the axis-aligned bodies no face stops being crossed
+  up to 0.45, so the walls' stop at 0.25 (`sai_winding`) is not members
+  crossing differently; the lane infers it is the turn of a face the
+  line never crosses. On the tilts the fixed line does leave the body
+  (the top line misses every member from 0.3), after its reading has
+  already stopped.
+- So the fixed ray is a fix for a fixture population and leaves the
+  driven one where it was, which is the shape of Ev's question on
+  PR 7835. Arm 4 (the first-order reading at the reader's asks) is the
+  comparison that says whether the general reading covers the walls
+  too; it waits on probe 1's answering switch.
+- **M22a.1, interim** (probe 1, `boxfinish/probe-switch-off` at
+  `ae7c3c4b5c`, observe only): on the tour's first drive the
+  first-order reading decides 30,181 of 37,229 undecided asks, the form
+  reading 1,964, the centred 1,164, with no sign disagreement and no
+  decline; 0.66 ms an ask against 0.39 (centred) and 41 (form, fullest
+  step). 13,152 asks pass a `Hull` and have no member value to check
+  against. Corpus pass, the straddles' cause and per-leaf cost asked
+  for; M20-pruning not yet reported.
+
+**2026-12-05 20:13 UTC, M23a (probe 3, `boxfinish/probe-3` at
+`2acf0d2cd1`): no drift at a dual.** A hook at the end of
+`evaluate_recorded` (and `evaluate_nested` when record-bound) ran
+`validate_geometric_structural` on the dual body and on the record's
+body at every node the record built a value, and compared counts and
+each edge's and face's carrier key. Corpus: editor-core's whole suite
+plus three ignored rows (917 dual evaluations, 107 tests, 43
+documents), pncad (1), the tour's certified path (12); no dual path in
+the Python binding, demos/wild or tools (read). 6,175 comparisons: 0
+differences in structure, 0 in verdict. No check 11 or 12 finding on
+any dual body; check 7's closed form refuses 131 times, identically on
+the record's body through the same lane-free door (DL3's measured
+limit, the door's and not the dual's). 338 part-inner dual bodies
+validated alone (the record keeps no body there): all pass. Not
+compared yet: arena key sets as such, incidence, and value bits; asked
+for with M23b. On PR 8350 (body and comment). The lane also met reds
+it lists as not its own (revalue_corpus ×11, the seat digests, and
+others) with no open row; asked to re-run them with its hook inert
+before anyone treats them as main's.
+
+**2026-12-05 20:15 UTC, M22a.1 complete (probe 1; observe only).** The
+first-order reading decides 30,181 of the tour's 37,229 undecided asks
+(81 %; the form reading 5 %), 26,427 of the corpus's 33,443 (79 %;
+form 21 %) and 627 of the tilted cut's 708 (89 %; form 81 %), at 0.5
+to 0.7 ms an ask against the form's 3 to 41 ms. Wherever two readings
+both decide they agree in sign, and no f64 member falls outside the
+affine enclosure. It does not subsume the form: 77 asks across corpus
+and cut go the other way (`segment_gap`, `side_at_infinity_denom`,
+`chord_side`, `ring_outer_locus_gap` and three more). What no
+reading decides is the turned decisions of real flips
+(`extrusion_normal_component` 1,606, `segment_gap` 646,
+`path_junction_turn` 554, `assert_bound`) and the least-band ties.
+Its 910 corpus declines: 859 through an opaque node the prototype
+records no value for (a prototype gap, being closed), 49 on a quotient
+whose divisor's range holds zero, 2 on a free variable.
+A probe defect, found by the lane and excluded: the graph readings'
+per-leaf memo is cleared when the driver labels a leaf, so a test that
+replays leaves itself read another box's memo (24 sign disagreements
+and 144 empty meets, all in that one test); the memo is being keyed to
+the box and the corpus re-taken with M22a.2. **Class:** a memo cleared
+by a caller's event rather than keyed by what it depends on, the shape
+PR 7512 fixed in the kernel, here in a probe.
+Unchecked still: 13,152 tour asks through a `Hull` have no member to
+compare with. The lane had M22c next on its list; corrected (M22c is
+probe 2's and its arms 1 to 3 are done); it now owes the answering
+switch first, for probe 2's arm 4.
+
+**2026-12-05 20:19 UTC, PR 7850's merge of main; main's editor-core
+slow set is red in 20 rows.** The store implementer merged main into
+`boxfinish/node-store` (head `d10a44275f`; a family is now
+`NodeResult::Members`, each member its own entry, no design
+collision). Its drive differential against main at `f56fb4e1ea`: 297
+drives, verdicts and every leaf's receipt identical, 67 multi-leaf
+totals moved and all of them down (4,096 leaves: 66,824 / 394,514 to
+1,304 / 9,584). It still owes the last list; then one report and I
+merge.
+Its whole-suite run found 20 editor-core rows red on main itself, the
+same by name on its branch, and probe 3 met the same set at
+`3328470b0b`: the two retry rows (our P0, bisected by its lane to
+PR 7686), `sym_9_retry_interval` and the dual corpus's at-rest census
+(open GREEN rows), and, with no live row found: `revalue_corpus` ×11,
+the seat4 / seat7 / seat8 digests, `m10_p_lift`,
+`m10_sym_drive_memo_interval` and
+`witness_premises_rows::a_point_replay_states_the_witnesss_vector_on_curved_documents`.
+The nightly cannot show them: its default-eps full suite is killed at
+its budget and writes no report. Decision (mine): the retry-rows lane,
+which holds the bisect builds, tests the unrowed rows at PR 7686 and
+its parent and sends the first failure line of each that does not share
+its cause; I file those and route the bisect. The store PR lands with
+its on/off row red through the same fixture, annotated. **Class:** a
+nightly whose suite is killed at budget reports nothing, so a red main
+is found only by a lane that runs the whole suite locally; GREEN is
+without an orchestrator.
+
+**2026-12-05 20:25 UTC, the retry rows' red is a regression of ours.**
+Bisected by the retry-rows lane to PR 7686 (signed radius): on the
+rows' fixture 225 of 25,821 decisions moved from symbolic to numeric,
+the ladder's 54 closures went to 0 and the frozen count per leaf rose
+from 54 to 373 (the item file has the table). Decision: the rows stay
+red as written and no floor is re-based; the lane traces the mechanism
+and stops before a fix, whose tier I name when I see it. **Class:** a
+PR body that reports a count at its head without the count before it;
+PR 7686 printed "1310 / 374" and no reader set 374 against 54. Reviews
+of a unit that touches the symbolic tier get "the frozen and symbolic
+counts on a named fixture, before and after" as a claim to falsify.
+
+**2026-12-05 20:55 UTC, the side reader four ways, with the first-order
+reading answering (probe 1, on its M14 harness; it crossed my
+correction that M22c was probe 2's, and supplies the arm probe 2 could
+not run).** Answer-only on in every arm; grid 0.05 / 0.1 / 0.25 / 0.45;
+no wrong side in any arm (2,000 f64 members an arm).
+- **The reader (any aim answers), widest half-width, today / form /
+  affine / affine + invalid margins / fixed ray:** slab and lined brick
+  0.45 in every arm; brick 0.1 / 0.1 / 0.45 / 0.45 / 0.1; tilt
+  (0.3, 0.2) 0.05 / 0.05 / 0.25 / 0.45 / 0.1; tilt (−0.45, 0.6) 0.05 /
+  0.05 / 0.1 / 0.45 / 0.1. Per aim it is mixed (slab walls: affine
+  0.05, affine + invalid 0.1, fixed 0.1), which agrees with probe 2's
+  fixed column on its finer grid.
+- **The tilted cut at ±0.45:** today 0.672 certified (43 leaves, budget
+  0.328); form 0.895 (37); affine 0.944 (28), budget 0.0007, and 9
+  leaves refused as a named flip (`enters_material` 6,
+  `bool_join_nearest` 3) from offset 0.39987 up, which the lane infers
+  is the document's real flip at 0.4 (not rebuilt; asked for). Fixed
+  ray identical to today. Member replays of every certified leaf agree
+  in every arm; parted 0.
+- **The winding under the first-order reading:** not exact (a quantity
+  that is ±π·reach at every member reads [4.26, 4.71]), but decided: 18
+  of 18 valid asks, 37 of 44 invalid ones, 5 declining where an atan2
+  operand box really holds its cut.
+- **Decision (mine):** the fixed ray buys no reach the general reading
+  does not, so no mechanism is built for the ray; draft PR 7848 and the
+  row `the-side-readers-ray-rides-the-body-it-reads-over-a-box` close
+  once M22a.2's member rebuilds are in for the answering reading (the
+  gate on building it at all). Put on PRs 7852 and 7835 (bodies and one
+  comment each); neither question to Ev changes. Probe 2 re-runs arm 4
+  on its own harness when probe 1 names the switches, as an
+  independent check.
+
+**2026-12-05 20:57 UTC, main's unrowed editor-core reds scoped, filed and
+sent to a bisect lane.** The retry-rows lane ran them at PR 7686's
+merge and at its parent: only its own two rows turn there. Two groups
+remain, filed on GREEN (which has no orchestrator) as
+`main-red-ten-revalue-rows-and-the-lifted-fixed-box-are-red-at-the-default-eps-since-before-7686`
+(red already at `39e0a47f54`; ten `revalue_corpus` rows, not eleven:
+`revalue_loft_prism` is green; and `m10_p_lift`) and
+`main-red-the-seat-digests-the-memo-race-row-and-a-witness-premise-turned-after-7686`
+(green at `4dd7fb8f45`, red on main). Decision (mine): BOXFINISH
+bisects both, since nobody else will see them and one of the rows is
+our file; a lane on Opus 5.5, measuring only (brief
+`probe/briefs/main-red-bisect.md` on `boxfinish/briefs` at
+`7f658a5ddf5`), one table of commit × row at every build. Each cause
+goes to the program whose merge it is; a moved digest is re-pinned only
+by whoever can say the new body is right.
+
+**2026-12-05 21:07 UTC, the gap-after-clear unit closes unbuilt on its
+measurements.** The lane's one report (three measurements, no source
+change): the combination the unit was specified for (a foot's gap
+undecided where the clearance then reads Off) occurs 450 times in the
+suites, at f64 and Interval only, and never inside a drive; the 192
+gap climbs on the tour's drive end with the clearance undecided too,
+and four traced ones are the tier's (a margin over a `Hull` declines
+the point reading, so nothing is refuted and the ladder climbs a form
+no rung answers, where every sampled member is definite). On main the
+gap ladder costs under a second of the drive, against 7 s on the
+wall-roots base and the "third of leaf time" the row was filed on;
+which commit moved it was not found. Decisions (mine): the row is
+closed with where each residue is held (SYM and INSIDE rows the lane
+filed, and a P3 row here for the overruled escalation left on the log);
+the row is dropped from the switch-deletion row's blockers. **Class:**
+a unit specified from one traced call and an aggregate count, whose
+census then shows the traced combination is not what the aggregate was
+made of; the brief for a cost unit should carry the census before the
+build list.
+Quiet timings recorded there too: the tour's first drive, box arm off,
+main `ffb39e17b4` 273.8 / 284.9 s of leaf time, the wall-roots base
+290.5 / 297.7 s.
+- 2026-12-05 21:32 UTC — **The unit-witness unit is up as PR 8364 and in review.** The implementer's report came at about 21:25 (`UnitVec2` in `geom-core`, held by the profile's record and every door that turns a frame onto a direction; the table door, its check, two gates and four error arms gone; a row red on main for a lifted direction; two tour demos re-spelled to the constructed door, which the lane told me before the door went). **Review: the dual tier's concurrent pair** (letter H, as logged at dispatch on 11-29), both on the frozen head `da2c4afca82`, one brief (`probe/briefs/review-unit-vec2.md` on `boxfinish/briefs`), twenty claims. The implementer pushed one commit after the head its report names and before my hold reached it; the pair reviews the later head, and the brief says the body's account of what ran is for the earlier one. The implementer holds with no pushes. What I asked the pair to go at hardest: `map_scalar`'s closure (whether a caller can stretch a witness through it); the lane's carry of an `f64` unit into `Sym<f64>`, where the row said there is no read; whether any shipped path now has a verb's directions stripped; the demos' bodies against base, since no suite of theirs ran; and the frozen and symbolic counts on a named fixture, which the body does not give. (BOXFINISH orchestrator)
+- 2026-12-05 21:37 UTC — **M22e is in (probe 2, `boxfinish/probe-2` @ `38a48c4ac0`, `probe/M22e-REPORT.md`): one box of three parameters costs more than its pairs predict, and the form reading does not help it.** No drive in `editor-core` has three independent dimensions, so the lane widened `m10_3`'s two-parameter plate (hole radius, depth) with the hole's centre x. 4,108 lattice members replayed at `f64` inside certified leaves, all equal; no refusal but Budget.
+  - **Leaves to certify the whole box** (today's reading): at ±0.05 the pairs take 16, 8 and 16 and the triple 160; at ±0.1 the pairs take 100, 36 and 64, and the triple is 25% certified at 256 leaves and 82% at 1,024 (30 minutes, 18% still out). A separable model (the root of the pairs' product) predicts 45 and 480: the triple costs two to three and a half times that, and its narrowest certified leaf is 1/16 of the root on every axis where no pair went below a quarter.
+  - **What the undecided leaves end on:** `props_chart_junction_closed` and `dihedral_sign`. The form reading removes every `dihedral_sign` bisect (the r,x pair at ±0.1 goes 36 to 16 leaves) and leaves the chart family, so on the triple it certifies the same leaves at 1.4 to 4.1 times the time per leaf.
+  - **Not yet run, asked for after arm 4:** the first-order reading answering on the same triple; and per bisect, which variables the blocking node reads against the axis cut (PR 7458's rule picks among the variables read; if the blocking margins read all three, no split rule helps). PR 7852's body gets its three-parameter line when the first-order arm is in, not before: the form reading's result alone would read as "wider readings do not help", which this does not show.
+  - **Class:** a leaf count measured on pairs does not predict a triple; the cost rows' and the switch row's budgets are all stated on one- and two-parameter drives. (BOXFINISH orchestrator)
+- 2026-12-05 21:40 UTC — **M22a.2, interim (probe 1): the first-order reading ANSWERING turns no verdict so far, and reading the invalid margins from the expression removes the tilted cut's parting at its source.** Answer-only is OFF here, so the columns compare with M19 to M21. Two arms: A1, the first-order reading answers undecided asks; A3, A1 and an INVALID margin is answered by it too.
+  - **Soundness so far:** on boxes replayed in both runs the only changes are bisect to certified and bisect to a named flip; none goes certified to refused or flip to certified. Every member rebuilt at `f64` inside a certified leaf equals the witness (corpus 3,437 of 3,437, 667 of them on 131 newly certified boxes; cut 290 of 290). **One open point:** three leaves of the cut at offsets 0.39988 to 0.39998 refuse as a named flip (`bool_join_nearest`), just under the document's corner event at 0.4; the `f64` rebuild there is queued, and if it equals the witness the flip is a false refusal.
+  - **Tilted cut, certified volume at half-widths 0.05 / 0.1 / 0.2 / 0.4:** today 1 / 1 / 0.83 / 0; A1 parts as the form reading does (certified 0 / 0 / 0.06 / 0.19, the rest flip-parted), because the parting is the unlogged winding door's and a better reading of the other asks does not touch it; **A3 has no parted leaf: 1 / 1 / 1 / 0.9995**, in 2 / 4 / 10 / 42 leaves. Answer-only removed the parting at the record; this removes it where it starts (the winding decides, so no aim is set aside).
+  - **Tour:** the first drive is the same leaf for leaf under either arm (every split there is `assert_bound`'s real crossing, which no reading decides); the one-leaf drive 4 stays Budget and only the form reading certifies it (89 `period_near_mark` ties it reads Zero).
+  - **Corpus (279 drives), A1:** certified volume 218.96 to 220.96 where the form reading gains none, flip volume unchanged, 82 boxes change class (47 to certified, 35 to a named flip).
+  - **A prototype defect that is also a requirement:** a determinism row goes red under A1 (two drives of one document differ). Inferred by the lane, not traced: the prototype answers from a side table of node values filled only for nodes minted in the leaf, so a drive that takes nodes from the drive memo reads fewer values. So A1's corpus figures are a lower bound, and **a shipped reading carries the value with the node**: an answer that depends on which leaf minted a node is the schedule dependence PR 7850's store was reviewed against.
+  - Still running: the corpus under A3, the affine-else-form arm, M22b's declines by cause. PRs 7852 and 7700 get these when the open point on the three flips is settled. (BOXFINISH orchestrator)
+- 2026-12-05 21:46 UTC — **The arc-turn unit is up as PR 8365 and in review** (head `184a705963`, frozen; the implementer holds). A validated arc is `SegmentKind::Arc { arc: ValidatedArc, radials }` with `ValidatedArc { centre, radius, span, turn: ArcSweep }`: `Zero` is unwritable, and the sign the turn and the sweep both said is held once (the decision is stored, the signed sweep derived), which the row asked for; `turn_negates` and `arc_span` are gone; `BlendArc` holds the arc's own fields. The lane found two test doors that did reach a `Zero` arm on main and re-spelled both. **Review: single FULL, on Fable** (letter L, as logged at dispatch), fifteen claims, brief `probe/briefs/review-arc-turn.md` on `boxfinish/briefs`. What I asked it to go at hardest: an arc on main whose turn and sweep sign disagree; how `span` is made at an enclosure scalar; the digest's moved bytes against anything that compares digests; the tour differential, which was taken four commits before the head. **Order with PR 8364** (both change `SegmentKind::Arc`): whichever lands second merges the other; decided when the reviews are in. The lane's interim note on the doubled sign never reached me (a lost message, the third this sitting). (BOXFINISH orchestrator)
+- 2026-12-05 21:47 UTC — **The retry rows' mechanism is traced, and what to do about it goes to designers.** The 25 decisions a leaf lost at PR 7686 were all closed by the registry's rung, through the rim pair (`rim(a) = radius`, `rim(b) = radius`) that PR 7686 retired as "a theorem of the plain form". The plain form does not reach that theorem here: the square under the margin freezes on the coefficient bound, before and after 7686. Two causal runs settle it (the pair taken out before 7686: the ladder's closures go; the pair put back after: the row passes). No verdict is wrong; 225 identities are answered in band. The whole trace is on the row (`a-retrying-drives-ladder-closes-no-decision-on-main`, "Mechanism"). **Why designers and not a fix:** PR 7686's weighed design says nothing about a sign is registered and names the registrations to retire; the rim fact holds a root and holds only past a decided sign, which is what E12's registrant clause is about. What the final state should be is a design question, and may be Ev's. The lane named fixes of its own; they are held back from the designers, who get the problem and the measurements. The lane is stopped. (BOXFINISH orchestrator)
+- 2026-12-05 21:51 UTC — **Probe 2, before arm 4: the answering switch alone is inert, and the fixed ray's wall stops on the winding of a face its line never crosses.**
+  - `BOXFINISH_M22_ON=1` answers only inside the centred reading's probe, which runs only with an M17 sink set; alone it changes nothing (measured: identical to today). Probe 2's arm 4 is therefore the sink plus the switch, with the sink alone as its control (it also gives the leaf-time baseline). Probe 1's answering runs must have had the sink; its report should say so.
+  - **The wall trace** (lined brick ±0.25, the fixed ray): the wall's ray reads the top cap's plane, escalates on its advance, then asks `side_at_infinity_winding` on the top cap at the plane-crossing point, enclosure [−5.11, 0.030]. That point is outside the cap at every one of 100 members (its y lies in [−5.52, −1.33]). With that one winding read as outside, all four walls read Out at ±0.25 to ±0.45 with no other ask stopping them and 100 members each agreeing; past ±0.35 the margin is Invalid, not merely undecided. So what the fixed ray leaves standing on this fixture is one winding margin that is wide where the crossing is far outside the face: the same invalid-margin reading M22a.2's second arm answers from the expression on the cut. No row filed yet: M22b's declines by cause will say whether this is one instance or the class. (BOXFINISH orchestrator)
+- 2026-12-05 22:00 UTC — **The retry rows' question is weighed: two designers agree at their first reports, nine minutes after dispatch, and it is not Ev's.** The loss is one verb's: the line×line fillet builds both unit radials exactly and records neither, so validation mints them through a root, and with the radius stored signed the carrier's end is the vertex only past a decision. The answer is that a construction which proves its arc's ends records the radials it proved them by, and the fillet's setback takes its literal sign; nothing about a sign is registered, the rim pair stays retired, the tier and E12 are unchanged. The whole of it is on the row ("Weighed").
+  - **Unilateral, mine:** no `[ev]` PR (no ratified text changes; both designers keep the registrant sentence Ev approved on PR 7003; what is corrected is a PR body's reason and a review ruling of mine). **And a ruling of mine reversed:** "the rows stay red, the floor is not re-based" was made before the mechanism. The rows' `retried > 0` is a premise about their fixture, true on the bracket only through the retired axiom; the rows move to a document that retries for the ladder's own reason, now, as a test-only PR, and main does not stay red for the fillet unit. The designers split on that one point (one would keep them red until the fillet change lands); sequencing is mine, and a red row that says nothing `sym11`'s receipt and the SYM row do not already say is not worth a red main.
+  - **Classes, for the record:** (1) a design's retirement of a mechanism was built past the condition the design stated ("for arcs that record their directions"), and its supporting measurement was taken on a fixture that met the condition; a review brief for a retirement should ask "on which fixture was 'not needed' measured, and does every caller meet the condition". (2) A cost a review accepts without its mechanism ("a cost of the spelling") is a deferral: PR 7686's bracket loss had a SYM row and no one traced it for a week. (3) A fast row was re-cut and its slow siblings with the same premise were not run.
+  - **In flight:** the retry-rows lane probes the fillet change on `boxfinish/probe-fillet-radials` and finds the rows' new fixture; the fillet unit is specified when the probe is in and dispatched after PRs 8364 and 8365. (BOXFINISH orchestrator)
+- 2026-12-05 22:10 UTC — **Arc-turn (PR 8365): a ruling of mine crossed itself, and the review is re-pointed.** At 18:44 I ruled, on the implementer's interim note, that a validated arc keeps `Arc2` and the turn (the number is the datum, the turn is the one READING of its sign, the pair cannot be written out of step; no `|Δθ|` + turn, which re-signs a magnitude on the way out, the detour PR 7686 took out). The message was delivered when the lane's turn ended, after it had built span + turn and reported; my session had compacted in between, the note and the ruling were not in the summary, and at 21:45 I told the lane "the choice stands" and froze the span-and-turn head `184a705963` for review. The lane followed the 18:44 ruling and reverted (`f2cdf11e5c`); the reviewer reported the branch moving within minutes. The 18:44 ruling stands: its reason is the design PR 7686 weighed, and the 21:45 line had none. The reviewer was told to drop the span-shaped claims and carry on with what is shape-independent until the author reports a final head; the brief is re-cut for that head. Cost: about half an hour of one reviewer's attention on a head that will not merge, and a hosted run cancelled.
+  - **Class:** an interim ruling given to a lane lives only in the message and the session's context; a compaction loses it and a late delivery reorders it. A ruling that changes a unit's shape goes on the unit's row when it is given, so the next reading of the row has it. (BOXFINISH orchestrator)
+- 2026-12-05 22:10 UTC — **M22a.2's open soundness question is closed: no verdict turned.** The three named flips on the tilted cut (offsets 0.39988 to 0.39998 at half-width 0.4) are real: rebuilt at `f64`, the document equals the witness's at every offset up to 0.399574 and differs from 0.399576 on. The first-order arms' last certified leaf ends at 0.39957275, 1e-6 to 3e-6 short of the real change, and every certificate is true; today's reading and the form reading stop at Budget from 0.155 and 0.355 up. The arm that falls back to the form on what the first-order reading leaves is unusable as prototyped (43 s a leaf against 0.4 s on the tour) and adds nothing on the cut. The corpus under the invalid-margin arm, the two-parameter plate and the declines by cause arrive with M22b; PRs 7852 and 7700 are updated once, then. (BOXFINISH orchestrator)

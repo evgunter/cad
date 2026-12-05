@@ -17,6 +17,10 @@
 //! - **The one-face torus, its vertex on the box face**: the box
 //!   `x ≥ 0 ∧ y ≥ −0.3` against the one-face torus with its vertex at
 //!   `π + asin 0.6`.
+//! - **The notched half donut**: a half donut less a bar over a quarter
+//!   of its upper tube, whose torus walls are L-shaped in the chart; a
+//!   cell in the quadrant opposite the L's reflex corner names that
+//!   corner its zero.
 //!
 //! Each op's body is embedded through the door in the program's five
 //! poses at `f64`, but the bar's mirrored union and difference. At
@@ -142,6 +146,11 @@ fn coaxial_ops<T: Scalar>(turn: f64) -> Vec<(&'static str, AtRestBody<T>)> {
 
 /// A revolve about `y` of the loop `lp`, whole.
 fn revolved<T: Scalar>(lp: profile::ProfileLoop<T>) -> AtRestBody<T> {
+    revolved_by(lp, Revolution::Full)
+}
+
+/// A revolve about `y` of the loop `lp` through `by`.
+fn revolved_by<T: Scalar>(lp: profile::ProfileLoop<T>, by: Revolution<T>) -> AtRestBody<T> {
     let profile = Profile::new(SketchPlane::<T>::xy(), vec![lp])
         .validate(tol())
         .unwrap();
@@ -149,18 +158,25 @@ fn revolved<T: Scalar>(lp: profile::ProfileLoop<T>) -> AtRestBody<T> {
         origin: Point2::new(T::zero(), T::zero()),
         dir: geom_core::Vec2::new(T::zero(), T::one()),
     };
-    let body = revolve(&profile, axis, Revolution::Full, tol())
-        .unwrap()
-        .body;
+    let body = revolve(&profile, axis, by, tol()).unwrap().body;
     taken::<T>(body, tol()).expect("the torus is a finished body")
 }
 
-/// The ring torus `(big_r, r)` about `y`, its profile two half circles.
+/// The ring torus `(big_r, r)` about `y`, its profile two half circles,
+/// through `by`.
+fn ring_by<T: Scalar>(big_r: f64, r: f64, by: Revolution<T>) -> AtRestBody<T> {
+    revolved_by(
+        profile::test_support::bulge_loop(vec![
+            (Point2::new(big_r, -r).map(T::from_f64), T::one()),
+            (Point2::new(big_r, r).map(T::from_f64), T::one()),
+        ]),
+        by,
+    )
+}
+
+/// The ring torus `(big_r, r)` about `y`, whole.
 fn ring<T: Scalar>(big_r: f64, r: f64) -> AtRestBody<T> {
-    revolved(profile::test_support::bulge_loop(vec![
-        (Point2::new(big_r, -r).map(T::from_f64), T::one()),
-        (Point2::new(big_r, r).map(T::from_f64), T::one()),
-    ]))
+    ring_by(big_r, r, Revolution::Full)
 }
 
 /// The one-face torus `(big_r, r)` about `y`: its profile one whole
@@ -208,6 +224,21 @@ fn vertex_on_face_ops<T: Scalar>() -> Vec<(&'static str, AtRestBody<T>)> {
         &one_face::<T>(2.0, 0.5, core::f64::consts::PI + 0.6_f64.asin()),
         &boxed::<T>((0.0, 6.0), (h, h + 12.0), (-6.0, 6.0)),
     )
+}
+
+/// **The notched half donut** (`contact11_torus_chart_l`): the ring
+/// `(2, ½)` about `y` through half a turn, less the bar
+/// `[0, 3] × [0, 1] × [−3, 3]` over the upper half of its tube's quarter
+/// at `x > 0`. Each torus wall is an L in its chart; the bar's side
+/// meets it in a meridian ending at the L's reflex corner.
+fn notched_ops<T: Scalar>() -> Vec<(&'static str, AtRestBody<T>)> {
+    let half = ring_by::<T>(
+        2.0,
+        0.5,
+        Revolution::Partial(T::from_f64(core::f64::consts::PI)),
+    );
+    let bar = boxed::<T>((0.0, 3.0), (0.0, 1.0), (-3.0, 3.0));
+    vec![("T − P", built("T − P", topo::subtract(&half, &bar, tol())))]
 }
 
 /// `b` moved rigidly by `m`, stated at `f64`.
@@ -461,4 +492,36 @@ fn the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex() {
             at_interval(&["A ∪ B", "B − A"], TORI),
         );
     }
+}
+
+/// **The notched half donut is embedded at `f64`**, in four of the five
+/// poses. The walk reaches a torus cell in the quadrant opposite the
+/// L's reflex corner, the face holding all of it and its edges at the
+/// corner running along no side of it; presented with that corner as
+/// its zero, the plane through the corner parts it from the bar's side
+/// (`work/embedchart/a-cell-in-the-quadrant-opposite-a-reflex-chart-corner-names-no-zero.md`).
+/// Red if that corner is named only where two clips make it: every pose
+/// is then refused on the torus and the bar's side.
+///
+/// Mirrored, the grid's side lies `3.3e-16` past the corner's line
+/// `v = 0`, so the line is a rounding inside the cell and is not its
+/// side (`work/embedchart/a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner.md`).
+/// At `Interval` every pose refuses on a plane and the torus: the
+/// meridian's end at the corner, a rounding wide, reads as reaching the
+/// cell, which is the clip-end row's shape
+/// (`work/embedchart/a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it.md`).
+#[test]
+fn the_notched_half_donut_is_embedded_at_f64() {
+    embedded_in_every_pose(
+        "the notched half donut",
+        "f64",
+        notched_ops::<f64>(),
+        |_, pose| (pose == "mirrored across a generic plane").then_some(PLANE_TORUS),
+    );
+    embedded_in_every_pose(
+        "the notched half donut",
+        "Interval",
+        notched_ops::<Interval>(),
+        |_, _| Some(PLANE_TORUS),
+    );
 }

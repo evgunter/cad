@@ -1,0 +1,52 @@
+---
+id: a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner
+kind: issue
+title: A cell opposite a reflex chart corner whose line lies a rounding of the grid inside it names no corner and is split to the depth floor
+status: open
+opened: 2026-12-05
+priority: P2
+cost: M
+---
+
+
+## Finding
+
+From `embedchart/opposite-quadrant` (2026-12-05). That unit names a
+cell's corner its zero where a shared chart corner's two lines touch
+the cell's rectangle and no clip holds the vertex (`rect_corners` in
+`crates/topo/src/injective.rs`, read by `zero_of`): the quadrant
+opposite a reflex corner. A line touches only at the side or outside
+it by no more than `few_ulps` (`within_touch` with `(0, few_ulps)`, as
+`on_cell_side` reads a clip's), and the rectangle's sides move out to
+the lines' outward bounds.
+
+**Witness:** `sweep::all
+a_reflex_corner_on_a_cells_side::the_notched_half_donut_is_embedded_at_f64`,
+the pose mirrored across a generic plane, pinned refusing on the torus
+`4v1` and the bar's side `7v5` across the meridian `18v1`.
+
+**Traced** (`TMP_TR`, `TMP_OQC` on
+`embedchart/opposite-quadrant-measure`, dev opt-level 1). The deepest
+torus cell is `u ∈ (−1.571179821991868, −1.5707963267948966)`,
+`v ∈ (−0.0030679615757709697, 3.3306690738754696e-16)`. The reflex
+corner `14v1` is a chart corner; its meridian line `u = −π/2` is the
+cell's `XHi` exactly, but its parallel is stored at `v = 0.0`, which the
+mirrored window's grid puts `3.33e-16` inside the cell (the side at
+`3.33e-16`). So the line touches no side, no corner is named, the zero
+is `None`, and every separator vanishes at the vertex the rectangle
+holds. `corner_cut` does not cut there either: the line is within its
+touch of the side (`lo + few_ulps < at < hi − few_ulps` fails). The
+cell keeps the line a rounding inside it at every depth.
+
+**Measured, not chosen:** reading the line as the side two-sidedly
+(inside by up to `few_ulps` too, the env-gated `PROBE_TWO_SIDED` on the
+measure branch) moves the mirrored pose's refusal to another pair (the
+two tori `4v1` and `8v1`), not to `Embedded`. It would also misread
+`ψ` within about the rounding over the sine of the vertex, a reading
+the touch's one-sided form was chosen to avoid
+(`a-chart-line-a-rounding-of-the-grid-inside-a-cell-at-a-reflex-corner-is-never-its-side`).
+
+**Candidates, not weighed:** the grid's side snapped to the corner's
+line where it lies within the touch (the cell's side is then the line,
+and the one-sided reading holds), as `embedchart/grid-on-line`'s W does
+for a whole-turn window's start.
