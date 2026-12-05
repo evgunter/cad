@@ -7911,7 +7911,12 @@ fn present_wall<'a>(
                     stops: {
                         let rising = w.sigma > 0.0;
                         let stop = through.as_ref().zip(tmp_vv).is_some_and(|(th, vv)| {
-                            let (lo, hi) = (a.0 == vv.lo(), a.1 == vv.hi());
+                            let ub = std::env::var_os("TMP_UB").is_some();
+                            let tol = |x: f64| 1e-14 * x.abs().max(1.0);
+                            let (lo, hi) = (
+                                a.0 == vv.lo() || (ub && a.0 <= vv.lo() && vv.lo() - a.0 < tol(vv.lo())),
+                                a.1 == vv.hi() || (ub && a.1 >= vv.hi() && a.1 - vv.hi() < tol(vv.hi())),
+                            );
                             let s = if rising == (th.end == End::Finish) { hi } else { lo };
                             if std::env::var_os("TMP_GV").is_some() {
                                 eprintln!("TMPWB lo={lo} hi={hi} stop={s} a={a:?} vv={vv:?}");
@@ -11275,7 +11280,16 @@ fn graph_read(
     let (b0, b1) = other.of(cell);
     // Where the cell, widened to the vertex, reaches no farther: each
     // column end that is the vertex's own reading.
-    let at_vertex = vertex.map(|(vc, _)| (a0 == vc.lo(), a1 == vc.hi()));
+    let at_vertex = vertex.map(|(vc, _)| {
+        // MEASUREMENT ONLY (TMP_UB): a column end past V's reading by a
+        // rounding (< 1e-14 relative) read as that reading.
+        let ub = std::env::var_os("TMP_UB").is_some();
+        let tol = |x: f64| 1e-14 * x.abs().max(1.0);
+        (
+            a0 == vc.lo() || (ub && a0 <= vc.lo() && vc.lo() - a0 < tol(vc.lo())),
+            a1 == vc.hi() || (ub && a1 >= vc.hi() && a1 - vc.hi() < tol(vc.hi())),
+        )
+    });
     // Step 1: the run nearest the cell, monotone across the columns,
     // narrowed to them.
     let mut all = runs(p, surface, (a0, a1))?;
