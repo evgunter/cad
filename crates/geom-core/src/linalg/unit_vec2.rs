@@ -196,14 +196,20 @@ impl<T: Real> UnitVec2<T> {
         Self(Vec2::new(v.x * c - v.y * s, v.x * s + v.y * c))
     }
 
-    /// **This direction reflected across the line along the unit `d`**:
-    /// `2(u·d)·d − u`. A reflection of a unit across a unit, so a unit
-    /// over the reals for every value of both, with no division and no
-    /// root; at `Interval` the box encloses each image.
+    /// **This direction reflected across the line along `d`**:
+    /// `2(u·d)d/(d·d) − u`. A reflection keeps length and reads only
+    /// `d`'s direction, so the image is a unit over the reals for every
+    /// `d` that is not zero, with no root taken (a chord along an axis
+    /// reflects exactly); `d` is read at its normalization's power-of-two
+    /// prescale, exact, so no finite `d` overflows or underflows its
+    /// squares. A zero or non-finite `d` is poison in both components.
+    /// At `Interval` the box encloses each image.
     #[must_use]
-    pub fn reflected_across(self, d: Self) -> Self {
-        let (u, d) = (self.0, d.0);
-        Self(d * (T::from_f64(2.0) * u.dot(d)) - u)
+    pub fn reflected_across(self, d: Vec2<T>) -> Self {
+        let (u, d) = (self.0, d.prescaled());
+        Self(whole(
+            d * (T::from_f64(2.0) * u.dot(d) / d.norm_squared()) - u,
+        ))
     }
 
     /// **A unit by a closed-form identity**, for the formula beside its
@@ -269,7 +275,7 @@ impl PlaneUnitTarget for Interval {
 /// The stored numbers as a constant jet: a unit in value to rounding.
 impl PlaneUnitTarget for Dual<f64> {
     fn unit_from_f64(v: Vec2<f64>) -> Vec2<Self> {
-        Vec2::new(Dual::from_f64(v.x), Dual::from_f64(v.y))
+        Vec2::new(Dual::new(v.x, 0.0), Dual::new(v.y, 0.0))
     }
 }
 
@@ -369,12 +375,15 @@ mod tests {
         };
         near("x turned by y", x.turned_by(y), [0.0, 1.0]);
         near("y turned by y", y.turned_by(y), [-1.0, 0.0]);
-        near("x reflected across y", x.reflected_across(y), [-1.0, 0.0]);
-        let diagonal = UnitVec2::normalized(Vec2::new(1.0, 1.0));
         near(
-            "x reflected across the diagonal",
-            x.reflected_across(diagonal),
-            [0.0, 1.0],
+            "x reflected across y",
+            x.reflected_across(y.get()),
+            [-1.0, 0.0],
+        );
+        assert_eq!(
+            bits(x.reflected_across(Vec2::new(1.0, 1.0)).get()),
+            bits(Vec2::new(0.0, 1.0)),
+            "x across the diagonal is y, exactly"
         );
         let quarter = core::f64::consts::FRAC_PI_2;
         near("of_angle(π/2)", UnitVec2::of_angle(quarter), [0.0, 1.0]);
@@ -408,10 +417,7 @@ mod tests {
                 ("quarter_turn", u.quarter_turn()),
                 ("sensed", u.sensed(ArcSweep::Cw)),
                 ("turned_by", u.turned_by(UnitVec2::normalized(d))),
-                (
-                    "reflected_across",
-                    u.reflected_across(UnitVec2::normalized(d)),
-                ),
+                ("reflected_across", u.reflected_across(d)),
             ];
             for (what, w) in cases {
                 assert!(holds_a_unit(w.get()), "{what}: {:?}", w.get());
@@ -450,6 +456,14 @@ mod tests {
         );
         poison("of_angle(inf)", UnitVec2::of_angle(f64::INFINITY));
         let x = UnitVec2::<f64>::exact_x();
+        poison(
+            "reflected across (0, 0)",
+            x.reflected_across(Vec2::new(0.0, 0.0)),
+        );
+        poison(
+            "reflected across (inf, 1)",
+            x.reflected_across(Vec2::new(f64::INFINITY, 1.0)),
+        );
         for (what, v) in [("far", 1e160), ("near", 1e-170)] {
             let d = UnitVec2::normalized(Vec2::new(v, v));
             assert!(
@@ -457,7 +471,7 @@ mod tests {
                 "{what}: the diagonal at {v:e} is a unit: {:?}",
                 d.get()
             );
-            let r = x.reflected_across(d).get();
+            let r = x.reflected_across(Vec2::new(v, v)).get();
             assert!(
                 r.x.abs() <= 4.0 * f64::EPSILON && (r.y - 1.0).abs() <= 4.0 * f64::EPSILON,
                 "{what}: +x across the diagonal at {v:e} is +y: {r:?}"

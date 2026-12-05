@@ -4059,7 +4059,7 @@ fn tangent_arc_geom<T: Decide>(
     }
     // The arc arrives along `u` reflected across its chord: the
     // tangent-chord angle is the same at both ends.
-    let end_ang = u.reflected_across(UnitVec2::normalized(d));
+    let end_ang = u.reflected_across(d);
     // The radial at each end is the tangent there turned a quarter
     // away from the centre, which lies on the side the sense decided.
     let away = |t: UnitVec2<T>| t.quarter_turn().sensed(sense.reversed());
@@ -6880,9 +6880,9 @@ mod tests {
 
         // The tangent arc's end ray: +x reflected across the chord
         // (1, 1) is +y, exactly; across (3, 4) it is unit to an ulp.
-        let r = UnitVec2::exact_x().reflected_across(UnitVec2::normalized(Vec2::new(1.0, 1.0)));
+        let r = UnitVec2::exact_x().reflected_across(Vec2::new(1.0, 1.0));
         assert_eq!((r.get().x, r.get().y), (0.0, 1.0), "an exact reflection");
-        let r = UnitVec2::exact_x().reflected_across(UnitVec2::normalized(Vec2::new(3.0, 4.0)));
+        let r = UnitVec2::exact_x().reflected_across(Vec2::new(3.0, 4.0));
         assert!(
             (r.get().norm() - 1.0).abs() <= 2.0 * f64::EPSILON,
             "a reflection keeps the length: {:?}",
