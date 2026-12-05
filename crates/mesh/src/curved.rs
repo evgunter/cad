@@ -353,6 +353,15 @@ pub(crate) fn tessellate_curved(
     // own extremes and an iso side is bitwise straight since #653, so
     // the side test is exact.
     let has_pole = polygon.iter().any(|e| e.pole);
+    // Both rows singular, and the strip wraps: its two sides are one
+    // meridian, placed by the walk at both `u0` and `u1`.
+    let one_meridian = [v0, v1]
+        .iter()
+        .all(|&v| polygon.iter().any(|e| e.pole && e.v == v))
+        && !crate::cdt::ids_at_two_uvs(
+            polygon.iter().filter(|e| !e.pole).map(|e| (e.u, e.v, e.id)),
+        )
+        .is_empty();
     // An entry inside a meridian side, strictly between its rows.
     let inside_a_side = |e: &&UvPoint| e.v > v0 && e.v < v1 && (e.u <= u0 || e.u >= u1);
     let meridian_interior = polygon
@@ -387,6 +396,7 @@ pub(crate) fn tessellate_curved(
         (u1 - u0, v1 - v0),
         has_pole,
         meridian_interior,
+        one_meridian,
     )?;
 
     // `meta`, the grid and every certificate read UV.
@@ -1052,6 +1062,14 @@ fn pole_columns(nu: usize, has_pole: bool) -> usize {
     if has_pole && nu == 2 { 3 } else { nu }
 }
 
+/// **The row floor**: a strip that wraps with both rows singular has
+/// every boundary point on one meridian, so with no interior row the CDT
+/// lays no triangle whose corners are three mesh points, and the patch is
+/// empty. One row puts `nu − 1` points off that meridian.
+fn meridian_rows(nv: usize, one_meridian: bool) -> usize {
+    if one_meridian { nv.max(2) } else { nv }
+}
+
 /// The mesh ids this patch's boundary walk IDENTIFIES: an id the walk
 /// placed at two or more DISTINCT UV locations, together with the
 /// pole/apex entries. Empty ⟺ no boundary vertex of this patch is
@@ -1137,7 +1155,9 @@ pub(crate) fn cdt_metric(
 /// carries, and a cylinder's and a torus's rows list no singular point
 /// ([`AnalyticRow::singular_points`]), so `has_pole` is false on those
 /// two arms for every input there is, and the `debug_assert`s below say
-/// so in a form that fails if it ever stops being true.
+/// so in a form that fails if it ever stops being true. `one_meridian`
+/// says the strip wraps with both rows singular, and floors the rows on
+/// every arm ([`meridian_rows`]).
 ///
 /// KNOWN SIBLING CLASS, recorded and scheduled rather than decided
 /// here: a count of 1 on either axis empties the interior grid's
@@ -1154,13 +1174,14 @@ fn grid_counts(
     (uspan, vspan): (f64, f64),
     has_pole: bool,
     meridian_interior: usize,
+    one_meridian: bool,
 ) -> Result<(usize, usize), TessellateError> {
     let steps = row.steps(delta);
     let (hu, hv) = steps;
     // The lattice the row lays: the periodic steps capped on a torus and
     // a spindle sheet, which this lane reads alone.
     let (lu, lv) = row.lattice_steps(steps);
-    match row.kind() {
+    let (nu, nv) = match row.kind() {
         Analytic::Cylinder { .. } => {
             debug_assert!(!has_pole, "a cylinder's row lists no singular point");
             // `(nu, 1)`: ruled in v at constant radius, so no rows in
@@ -1208,7 +1229,8 @@ fn grid_counts(
             pole_columns(ceil_count(uspan, lu)?, has_pole),
             ceil_count(vspan, lv)?,
         )),
-    }
+    }?;
+    Ok((nu, meridian_rows(nv, one_meridian)))
 }
 
 #[cfg(test)]
@@ -1295,7 +1317,7 @@ mod tests {
             let has_pole = sphere_face && (v1 >= FRAC_PI_2 || v0 <= -FRAC_PI_2);
             for delta in [1e-1, 3e-2, 1e-2, 3e-3, 1e-3, 1e-4] {
                 let (nu, nv) =
-                    grid_counts(&row, delta, (uspan, v1 - v0), has_pole, 2 * 64).unwrap();
+                    grid_counts(&row, delta, (uspan, v1 - v0), has_pole, 2 * 64, false).unwrap();
                 if nv < 2 {
                     continue;
                 }
@@ -3081,7 +3103,7 @@ mod tests {
         for (delta, nu) in [(0.1, 1), (0.0125, 2), (0.001, 5)] {
             for has_pole in [true, false] {
                 assert_eq!(
-                    grid_counts(&row, delta, (uspan, vspan), has_pole, 0).unwrap(),
+                    grid_counts(&row, delta, (uspan, vspan), has_pole, 0, false).unwrap(),
                     (nu, 1),
                     "δ {delta}, has_pole {has_pole}: {nu} columns and no rows"
                 );
