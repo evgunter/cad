@@ -1,3 +1,5 @@
+## For Ev
+
 **1. `Parted`: I move to row 4, `unreachable!`, landing once its causes are closed; a typed refusal until then (likely).** What moved me is the taxonomy's own text. "Rows 4 and 5 split on re-derivation, not on cost"; `unreachable!` is "for a state the current best understanding says only a kernel bug reaches, however many interacting parts that understanding rests on" (Ev, PR 4006). Row 5 is a check *added* to re-derive an invariant, whose absence changes nothing shipped. The drive's comparison is not added. It is the gate itself: a branch the code must take to certify or refuse. A parting is observed in that branch. So the taxonomy says row 4, and it excludes cost as a reason, which answers my round-11 argument that a panic loses the whole study.
 - **Final state:** a parting panics in release, debug and CI alike, naming the node and step and saying the leaf's replay and the witness logged different work there.
 - **Until the causes are closed:** the typed `Parted` ships, refused at once, never a flip. That holds until the parity row is green, every reader that tries alternatives goes through the one door, and cause 3 is settled (point 2).
