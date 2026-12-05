@@ -1,0 +1,30 @@
+## A turn at first operand arm: ['Summary [  72.109s] 4726 tests run: 4725 passed, 1 failed, 516 skipped'] 
+   RED link::dir_rows::a_turn_is_levered_at_the_lesser_of_its_two_arms
+## B drawn at second parent arm: ['Summary [  69.533s] 4726 tests run: 4726 passed, 516 skipped'] 
+## C agreement drops upper bound: ['Summary [  69.577s] 4726 tests run: 4713 passed, 13 failed, 516 skipped'] 
+   RED link::dir_rows::a_directions_side_is_agreed_at_both_bounds_of_its_arm
+   RED offset_axial::frame_extent_rows::a_charts_alignment_straddling_its_reach_escalates
+   RED offset_axial::frame_extent_rows::a_latitudes_posture_straddling_its_reach_escalates
+   RED offset_axial::frame_extent_rows::a_planes_alignment_straddling_its_reach_escalates
+   RED offset_axial::frame_extent_rows::an_axis_parallel_plane_straddling_its_reach_escalates
+   RED offset_axial::tests::a_cap_pairs_refusal_is_read_at_both_bounds
+   RED offset_axial::tests::a_corner_arm_between_two_bounds_straddles_where_they_disagree
+   RED sector_shape::tests::at_a_slit_tip_a_straddle_is_no_whole_turn
+   RED star::departure::tests::a_curved_bound_is_levered_at_its_reach_from_the_vertex
+   RED tied_vertex::rows::a_zero_at_the_lower_bound_alone_refuses_in_band
+   RED validate::tests::a_departure_known_from_both_sides_refuses_where_its_readings_disagree
+## D departure arm bound-from-below only: ['Summary [  66.637s] 4726 tests run: 4726 passed, 516 skipped'] 
+## E face reach from above only: ['Summary [  69.638s] 4726 tests run: 4726 passed, 516 skipped'] 
+## F side_along at x arm: ['Summary [  69.587s] 4726 tests run: 4726 passed, 516 skipped'] 
+## G cusp at d0 arm: ['Summary [  67.072s] 4726 tests run: 4726 passed, 516 skipped'] 
+## H kind at first end arm: ['Summary [  67.844s] 4726 tests run: 4726 passed, 516 skipped'] 
+## I ahead at first operand arm: ['Summary [  68.525s] 4726 tests run: 4726 passed, 516 skipped'] 
+## J Dir::side at half arm? side uses above only: ['Summary [  72.101s] 4726 tests run: 4725 passed, 1 failed, 516 skipped'] 
+   RED link::dir_rows::a_directions_side_is_agreed_at_both_bounds_of_its_arm
+## K thorns cycle arm first horn only: ['Summary [  72.789s] 4726 tests run: 4726 passed, 516 skipped'] 
+## L nappe arm first lobe only: ['Summary [  71.357s] 4726 tests run: 4722 passed, 4 failed, 516 skipped'] 
+   RED link::apex_rows::a_nappe_is_read_at_its_shortest_ruling_about_its_apexs_tie_f64
+   RED link::apex_rows::a_nappe_is_read_at_its_shortest_ruling_about_its_apexs_tie_interval
+   RED link::apex_rows::two_nappes_in_band_of_each_other_refuse_in_band_f64
+   RED link::apex_rows::two_nappes_in_band_of_each_other_refuse_in_band_interval
+DONE
