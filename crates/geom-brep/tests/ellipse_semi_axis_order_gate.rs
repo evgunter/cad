@@ -33,14 +33,14 @@ fn the_gate_meters_either_order() {
             Vec3::new(alpha.sin(), 0.0, alpha.cos()),
             Vec3::new(0.0, 1.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     });
     let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
     let certify = |major: f64, minor: f64, u_ref: Vec3<f64>, up: f64| {
         let e = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.0, up), u_ref),
-            major,
-            minor,
+            geom_core::Size::fixture(major),
+            geom_core::Size::fixture(minor),
         ));
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {

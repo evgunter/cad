@@ -32,7 +32,7 @@ fn rim(z: f64, r: f64, off: f64, tilt: f64, fwd: bool, tag: u32) -> LoopEdge<f64
         Curve3::circle(
             Point3::new(off, 0.0, z),
             Vec3::new(s, 0.0, c),
-            r,
+            geom_core::Size::fixture(r),
             Vec3::new(c, 0.0, -s),
         ),
         0.0,
@@ -46,14 +46,14 @@ fn rim(z: f64, r: f64, off: f64, tilt: f64, fwd: bool, tag: u32) -> LoopEdge<f64
 fn cylinder() -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
 fn cone(alpha: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     }
 }
 
@@ -160,9 +160,17 @@ fn parse<T: Decide>(surface: &Surface<f64>, spec: &Spec) -> Result<(), PropsErro
     let edges: Vec<LoopEdge<T>> = spec
         .iter()
         .zip(0..)
-        .map(|((e, a, b), i)| topo::edge(e.map_scalar(T::from_f64), *a, *b, i, (i + 1) % n))
+        .map(|((e, a, b), i)| {
+            topo::edge(
+                e.map_scalar(geom_core::lift::Stated(T::from_f64)),
+                *a,
+                *b,
+                i,
+                (i + 1) % n,
+            )
+        })
         .collect();
-    require_iso_rectangle(&surface.map_scalar(T::from_f64), &edges, band())
+    require_iso_rectangle(&surface.map_scalar(geom_core::lift::Embed), &edges, band())
 }
 
 /// `spec` parses to `want` at `f64` and at the interval scalar.
@@ -196,7 +204,12 @@ fn line(p: Point3<f64>, d: Vec3<f64>, len: f64) -> (Curve3<f64>, f64, f64) {
 /// to `b`.
 fn arc(z: f64, r: f64, a: f64, b: f64) -> (Curve3<f64>, f64, f64) {
     (
-        Curve3::circle(Point3::new(0.0, 0.0, z), Vec3::unit_z(), r, Vec3::unit_x()),
+        Curve3::circle(
+            Point3::new(0.0, 0.0, z),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        ),
         a,
         b,
     )
@@ -360,7 +373,7 @@ fn skew_sector<T: Real>() -> (Surface<T>, Vec<LoopEdge<T>>) {
     let two = f(2.0);
     let surface = Surface::Cone {
         frame: geom::Frame::new(apex, a, e1),
-        half_angle: f(0.5),
+        half_angle: geom::HalfAngle::fixture(f(0.5)),
     };
     let edge = |carrier, t1: T, tag: u32| {
         LoopEdge::hand_built(carrier, T::zero(), t1, true, tag, (tag + 1) % 3)
@@ -372,7 +385,12 @@ fn skew_sector<T: Real>() -> (Surface<T>, Vec<LoopEdge<T>>) {
             0,
         ),
         edge(
-            Curve3::circle(apex + a * (two * ca), a, two * sa, e1),
+            Curve3::circle(
+                apex + a * (two * ca),
+                a,
+                geom_core::Size::fixture(two * sa),
+                e1,
+            ),
             T::one(),
             1,
         ),

@@ -44,7 +44,12 @@ fn edge(k: u64, curve: geom::Curve3<f64>, (t0, t1): (f64, f64), forward: bool) -
 fn rim(k: u64, z: f64, r: f64, span: (f64, f64), forward: bool) -> Edge<f64> {
     edge(
         k,
-        geom::Curve3::circle(Point3::new(0.0, 0.0, z), z_axis(), r, x_axis()),
+        geom::Curve3::circle(
+            Point3::new(0.0, 0.0, z),
+            z_axis(),
+            geom_core::Size::fixture(r),
+            x_axis(),
+        ),
         span,
         forward,
     )
@@ -74,7 +79,7 @@ fn on(surface: &geom::Surface<f64>) -> (Charted<f64>, Ruled<f64>) {
 fn cylinder(edges: Vec<Edge<f64>>) -> RuledFaceRegion<f64> {
     let (charted, surface) = on(&geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     });
     RuledFaceRegion {
         charted,
@@ -226,8 +231,8 @@ fn a_wall_under_a_tilted_section_reads_its_region() {
                 Vec3::new(-0.4, 0.0, 1.0) / s,
                 Vec3::new(1.0, 0.0, 0.4) / s,
             ),
-            s,
-            1.0,
+            geom_core::Size::fixture(s),
+            geom_core::Size::fixture(1.0),
         )),
         (0.0, TAU),
         false,
@@ -255,7 +260,7 @@ fn reach_of(surface: &Ruled<f64>, scale: f64) -> RuledReach<f64> {
 fn cone(edges: Vec<Edge<f64>>, scale: f64) -> RuledFaceRegion<f64> {
     let (charted, surface) = on(&geom::Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        half_angle: ALPHA,
+        half_angle: geom::HalfAngle::fixture(ALPHA),
     });
     RuledFaceRegion {
         charted,
@@ -268,15 +273,23 @@ fn cone(edges: Vec<Edge<f64>>, scale: f64) -> RuledFaceRegion<f64> {
 
 const ALPHA: f64 = 0.5;
 
+/// A cone fixture's sine and cosine, from the workspace's pure-Rust
+/// `libm` ([`geom_core::Real`]): the same bits on every platform, where
+/// std's are the system's.
+fn sin_cos(x: f64) -> (f64, f64) {
+    geom_core::Real::sin_cos(x)
+}
+
 /// The cone's point at azimuth `u`, signed slant `v`.
 fn on_cone(u: f64, v: f64) -> Point3<f64> {
-    let (s, c) = ALPHA.sin_cos();
-    Point3::new(v * s * u.cos(), v * s * u.sin(), v * c)
+    let ((s, c), (su, cu)) = (sin_cos(ALPHA), sin_cos(u));
+    Point3::new(v * s * cu, v * s * su, v * c)
 }
 
 /// The cone's parallel at slant `v > 0`, over `span`.
 fn cone_rim(k: u64, v: f64, span: (f64, f64), forward: bool) -> Edge<f64> {
-    rim(k, v * ALPHA.cos(), v * ALPHA.sin(), span, forward)
+    let (s, c) = sin_cos(ALPHA);
+    rim(k, v * c, v * s, span, forward)
 }
 
 fn cone_lattice() -> impl Iterator<Item = (f64, f64)> {
@@ -439,7 +452,12 @@ fn a_built_wall_reads_its_strut_as_inside_and_its_null_edge_as_nothing() {
 fn the_aim_is_a_point_of_the_surface() {
     let opposite = edge(
         2,
-        geom::Curve3::circle(Point3::new(0.0, 0.0, 1.0), z_axis(), 1.0, -x_axis()),
+        geom::Curve3::circle(
+            Point3::new(0.0, 0.0, 1.0),
+            z_axis(),
+            geom_core::Size::fixture(1.0),
+            -x_axis(),
+        ),
         (0.0, TAU),
         false,
     );
@@ -453,7 +471,7 @@ fn the_aim_is_a_point_of_the_surface() {
     let hourglass = cone(
         vec![
             cone_rim(1, 1.0, (0.0, TAU), true),
-            rim(2, -ALPHA.cos(), ALPHA.sin(), (0.0, TAU), true),
+            rim(2, -sin_cos(ALPHA).1, sin_cos(ALPHA).0, (0.0, TAU), true),
         ],
         1.0,
     );
@@ -480,8 +498,8 @@ fn a_cone_faces_scale_bounds_its_reach_from_the_apex() {
                 Vec3::new(-0.3, 0.0, 1.0) / 1.09_f64.sqrt(),
                 Vec3::new(1.0, 0.0, 0.3) / 1.09_f64.sqrt(),
             ),
-            1.5,
-            1.0,
+            geom_core::Size::fixture(1.5),
+            geom_core::Size::fixture(1.0),
         )),
         (-0.6, 1.8),
         true,
@@ -524,7 +542,7 @@ fn a_generator_through_the_apex_reaches_both_nappes() {
 /// generator, which the leg never runs on.
 #[test]
 fn a_generator_meets_no_conic_on_the_mirror_nappe() {
-    let mirror = rim(1, -ALPHA.cos(), ALPHA.sin(), (0.0, TAU), true);
+    let mirror = rim(1, -sin_cos(ALPHA).1, sin_cos(ALPHA).0, (0.0, TAU), true);
     let own = cone_rim(2, 2.0, (0.0, TAU), true);
     let region = cone(vec![mirror.clone(), own.clone()], 2.0);
     let leg = region
@@ -706,7 +724,7 @@ fn a_point_off_the_surface_reads_as_its_foot() {
         ],
         2.0,
     );
-    let (s, c) = ALPHA.sin_cos();
+    let (s, c) = sin_cos(ALPHA);
     let cone_normal = |u: f64| Vec3::new(c * u.cos(), c * u.sin(), -s);
     for d in [off, -off] {
         reads(
@@ -778,7 +796,7 @@ fn cone_window(
 fn cone_z() -> geom::Surface<f64> {
     geom::Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), z_axis(), Vec3::new(1.0, 0.0, 0.0)),
-        half_angle: ALPHA,
+        half_angle: geom::HalfAngle::fixture(ALPHA),
     }
 }
 
@@ -797,7 +815,7 @@ fn a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame() {
     let (us, zs) = ((0.4, 2.9), (0.0, 1.5));
     let cylinder = geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), z_axis(), Vec3::new(1.0, 0.0, 0.0)),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cylinders: Vec<_> = charts(&cylinder)
         .iter()
@@ -867,15 +885,28 @@ fn a_query_beside_a_cones_apex_plane_reads_the_charts_nappe() {
 /// **A cone's circle legs start at the query's closed-form foot, so the
 /// crossing's place along them reads no chart frame in their start.**
 /// The cone window of [`a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame`],
-/// on its five frames, read at the band's escalation, `±1e-8` off each
+/// on its six frames, read at the band's escalation, `±1e-8` off each
 /// edge at 60 stations (480 queries). A query counts where any frame
 /// answers otherwise than the first. With the legs started at
 /// `surface.eval(uv)`, the chart's round trip of the foot, 141 do; started
 /// at the foot, 35; with the curve × face pose reading a graze past a leg's
 /// span by its reach, 24; with a plane's offset read to its own digits,
 /// 25, one rim query whose frames split between a span-end refusal and an
-/// answer at the escalation itself. What is left is the rulings, whose
-/// origin is their locus, and the frame a curve carries in its section
+/// answer at the escalation itself; with the plane door's roots posed from
+/// the belly ([`geom::Height::roots_from`]), 29, each a frame that answers
+/// where another refuses (`curve_face_pose_plane_offset` or
+/// `curve_pair_span_end_chord` on the rim): none answers against another.
+/// Holding each leg's plane on its curve's normal (PR 7631) moves none
+/// of them: 25 on main with it, 29 here with both. That 29 was one
+/// machine's: 102 of the 480 queries enter or leave the count on one ulp
+/// of one coordinate of their point, and the count moves on an ulp of the
+/// belly's `hypot` ([`geom_core::Real::harmonic_belly`]), so the count
+/// is one number only where both are the same bits on every platform.
+/// With the fixture's points and frames built on the workspace's
+/// pure-Rust `libm` ([`sin_cos`]) and the belly's `hypot` taken from it
+/// too, 33, still none answering against another. What is left is the
+/// rulings, whose origin is their locus, and the frame a curve carries
+/// in its section
 /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
 #[test]
 fn a_cones_circle_legs_read_no_chart_frame_at_the_escalation() {
@@ -884,19 +915,24 @@ fn a_cones_circle_legs_read_no_chart_frame_at_the_escalation() {
         .iter()
         .map(|surface| cone_window(surface, us, CONE_VS))
         .collect();
-    let by_frame = cone_edge_queries(us, &[-1e-8, 1e-8])
+    let by_frame: Vec<_> = cone_edge_queries(us, &[-1e-8, 1e-8])
         .into_iter()
-        .filter(|&(_, p)| {
-            let first = class(cones[0].contains(p, b()));
-            cones
-                .iter()
-                .skip(1)
-                .any(|r| class(r.contains(p, b())) != first)
+        .filter_map(|(name, p)| {
+            let all: Vec<_> = cones.iter().map(|r| class(r.contains(p, b()))).collect();
+            all.iter().any(|c| *c != all[0]).then_some((name, all))
         })
-        .count();
+        .collect();
+    for (name, all) in &by_frame {
+        let answers: Vec<_> = all.iter().filter_map(|c| c.as_ref().ok()).collect();
+        assert!(
+            answers.iter().all(|a| *a == answers[0]),
+            "{name}: a frame answers against another: {all:?}"
+        );
+    }
     assert_eq!(
-        by_frame, KEPT_CONE,
-        "queries a frame answers at the escalation"
+        by_frame.len(),
+        KEPT_CONE,
+        "queries a frame answers at the escalation: {by_frame:?}"
     );
 }
 
@@ -906,7 +942,7 @@ const CONE_VS: (f64, f64) = (1.0, 2.0);
 /// Queries `o` off each of the cone window `us × CONE_VS`'s four edges,
 /// for each offset in `offsets`, at 60 stations along them, each named.
 fn cone_edge_queries(us: (f64, f64), offsets: &[f64]) -> Vec<(String, Point3<f64>)> {
-    let (vs, s) = (CONE_VS, ALPHA.sin());
+    let (vs, s) = (CONE_VS, sin_cos(ALPHA).0);
     let mut queries = Vec::new();
     for i in 0..60 {
         let t = f64::from(i) / 60.0 + 0.004;
@@ -926,7 +962,7 @@ fn cone_edge_queries(us: (f64, f64), offsets: &[f64]) -> Vec<(String, Point3<f64
 }
 
 /// [`a_cones_circle_legs_read_no_chart_frame_at_the_escalation`]'s count.
-const KEPT_CONE: usize = 25;
+const KEPT_CONE: usize = 33;
 
 /// **A parallel from the cone's apex is set aside, not a panic**: the
 /// apex's parallel is a point ([`geom_brep::curve_pair::on_surface::FamilyRefusal::PointCircle`]),

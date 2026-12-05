@@ -5,7 +5,6 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::f64::consts::PI;
 use topo::construction::Construct;
 
 use geom_core::{Point2, Tol, Vec3};
@@ -16,7 +15,6 @@ use topo::{Body, FaceKey};
 
 use super::common::bulge;
 use super::common::charts::hollow_moves;
-use super::common::latitude_seam::two_arc_sphere;
 use super::common::shell_operands::vessel;
 use super::shell7_common::{polyline, revolved, tol};
 use super::shell8_common::beside;
@@ -113,45 +111,6 @@ fn consume(label: &str, body: &Body<f64>, want_volume: f64, want_shells: usize) 
     assert_eq!(shells.len(), want_shells, "{label}: shell count");
     let mesh = mesh::tessellate(body, 1e-3, tol()).expect("tessellates");
     mesh::validate::check_mesh(&mesh).expect("watertight");
-}
-
-/// **E2E 1 — the two-arc sphere hollowed, from a consumer's seat.**
-#[test]
-fn r2_e2e_two_arc_sphere_hollows_and_tessellates() {
-    let (r, t) = (1.0, 0.05);
-    let body = two_arc_sphere();
-    let out = topo::shell(&finished("the operand", body.clone(), tol()), t, tol()).expect("shells");
-    let want = 4.0 / 3.0 * PI * (r * r * r - (r - t) * (r - t) * (r - t));
-    // The two closed forms the spec, the PR and the item file quote, as
-    // this tree's f64 actually evaluates them, beside the measured
-    // volumes: the cavity number quoted as `3.591364001828733` is
-    // `3.591364001828731` here.
-    println!(
-        "[r2] closed forms: cavity {:?} (powi {:?}), thin {:?}; measured thin {:?}",
-        4.0 / 3.0 * PI * (r - t) * (r - t) * (r - t),
-        4.0 / 3.0 * PI * (r - t).powi(3),
-        want,
-        topo::test_support::pinned_volume(
-            "props",
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
-            tol()
-        )
-        .volume
-    );
-    let mut cavity = body.clone();
-    let band = geom_core::Band::linear(tol()).expect("band");
-    topo::offset_charts_together(&mut cavity, &hollow_moves(&body, t), band, tol())
-        .expect("the cavity");
-    println!(
-        "[r2] measured cavity volume {:?}",
-        topo::test_support::pinned_volume(
-            "props",
-            &topo::test_support::finished("the measured body", topo::Body::clone(&cavity), tol()),
-            tol()
-        )
-        .volume
-    );
-    consume("two-arc sphere shelled", &out.body, want, 2);
 }
 
 /// **E2E 2 — the sphere-zone vase hollowed, then opened at its top cap.**

@@ -301,11 +301,11 @@ pub fn dist_to_surface(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             let (origin, axis) = (frame.origin(), frame.axis());
             let w = p - origin;
             let rho = (w - axis * w.dot(axis)).norm();
-            (rho - radius).abs()
+            (rho - radius.get()).abs()
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            ((p - center).norm() - radius).abs()
+            ((p - center).norm() - radius.get()).abs()
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -324,12 +324,9 @@ pub fn dist_to_surface(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             }
             best.min(w.norm())
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let w = p - center;
             let h = w.dot(axis);

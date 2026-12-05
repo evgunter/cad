@@ -48,3 +48,27 @@ fix.
 changes do not reach it.
 
 Another seed red on clean `origin/main` (2026-11-30, TANG PR 7880's CI): `CAD_FUZZ_SEED=0x6038ba4ccdc8fbcd`, depth 9.226e-3, g 1.0055, b 1.5693, Miss on 2 true roots.
+
+Another seed (2026-12-01, GERM S3a's local run of `germ/sizes-s3a` at process ε 1e-6): `CAD_FUZZ_SEED=0x291ac36f7167dc59`, the row's ε 1e-12, depth 1.371e-7, g 3.7585, b 4.7127, Miss on 2 true roots. The lane's change to the row is its wall's radius fixture, which leaves the value as it was.
+
+## A second seed, at the default ε (2026-12-04)
+
+Drawn by PR 7985's hosted `test (kernel)` job 145235225458, in the
+default-ε step, on head `8be908a119`:
+
+```
+1 wrong answers (reproduce with CAD_FUZZ_SEED=0x64c3d6bafbc359ef CAD_FUZZ_EFFORT=1):
+ε 1e-12, depth 1.6244965221785528e-2, g 5.38307346395387, b 4.713072814284509: Miss on 2 true roots
+```
+
+The case's own ε is 1e-12 though the run's `CAD_TOLERANCE_EPS` is the
+default: the sweep draws its ε. With the seed pinned and no
+`CAD_TOLERANCE_EPS` set, it fails identically on PR 7985's head and on
+its merge base with main, `6bdd724c44` (the same line, both trees, the
+gate's build profile), so it is main's and not that PR's (which moves
+the belly's `hypot` in geom-core):
+
+`CAD_FUZZ_SEED=0x64c3d6bafbc359ef CAD_FUZZ_EFFORT=1 cargo nextest run -p geom-brep --lib --ignore-default-filter -E 'test(=curve_face::conic_quadric::in_band_sweep::a_circle_of_radius_1500_places_its_roots_within_the_zero_band)'`
+
+Both seeds have `b` within 7e-4 of 3π/2 (4.71304, 4.71307), and a depth
+far outside the band.

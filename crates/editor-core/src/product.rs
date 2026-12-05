@@ -520,6 +520,60 @@ impl ProductError {
     }
 }
 
+/// **The body-denoting sources of `node`**, as [`sources_of`] reads a
+/// value's: a value's own, or a family of bodies' — the bodies its read
+/// gathers at port 0 through the one door
+/// ([`crate::eval::FamilyResult::bodies`]), member `i` at output body
+/// `i` with its own carry, an empty member contributing nothing and
+/// shifting no other's index. `Ok(None)` for a value that denotes no
+/// body.
+///
+/// # Errors
+///
+/// The node's standing where it has no value and is no family of
+/// bodies (a family of splits, whose halves are two ports, or of
+/// measures, is no one value).
+pub(crate) fn node_sources<T: topo::AtRestPolicy + Decide>(
+    ev: &crate::Evaluation<T>,
+    node: RecipeNodeId,
+) -> Result<Option<Vec<Source0<T>>>, NodeStanding> {
+    let standing = match ev.usable(node) {
+        Ok(value) => return Ok(sources_of(value)),
+        Err(standing) => standing,
+    };
+    let Some(Ok(bodies)) = ev
+        .result(node)
+        .and_then(crate::eval::NodeResult::family)
+        .map(crate::eval::FamilyResult::bodies_of_family)
+    else {
+        return Err(standing);
+    };
+    // The bodies a family holds, each at its place: an empty place holds
+    // none and shifts no later one, as [`sources_of`] lists an empty
+    // boolean or an empty half, and as the product gathers a family
+    // (`gather_family`).
+    Ok(Some(
+        bodies
+            .places
+            .iter()
+            .enumerate()
+            .filter_map(|(i, place)| {
+                let body = place.body.as_ref()?;
+                let ix = crate::names::narrow(i, crate::names::Numbered::OutputBody)
+                    .unwrap_or_else(|e| {
+                        unreachable!("member {i} outlived its family's place refusal: {e}")
+                    });
+                Some((
+                    ix,
+                    body.clone(),
+                    Arc::new(place.carry.contacts(body.holding().records()).into_owned()),
+                    Arc::clone(&place.carry.findings),
+                ))
+            })
+            .collect(),
+    ))
+}
+
 /// The body-denoting sources one piece contributes, in gather order,
 /// each tagged with the OUTPUT-BODY INDEX it occupies in the piece's own
 /// value (module docs). That index is what a piece's name table keys its
@@ -554,32 +608,6 @@ pub(crate) fn sources_of<T: topo::AtRestPolicy + Decide>(
         );
     }
     match &value.payload {
-        // A family's body stands at its member's place, an empty member
-        // contributing nothing and shifting no later one, as a split's
-        // empty half shifts nothing. Cannot refuse: a family is minted
-        // by `family_value`, whose naming refuses any place
-        // `names::narrow` does not fit, or by a placement of one, which
-        // keeps its places.
-        ValuePayload::Instances(bodies) => Some(
-            bodies
-                .iter()
-                .enumerate()
-                .filter_map(|(i, body)| {
-                    let body = body.as_ref()?;
-                    let ix = crate::names::narrow(i, crate::names::Numbered::OutputBody)
-                        .unwrap_or_else(|e| {
-                            unreachable!("member {i} outlived its family's place refusal: {e}")
-                        });
-                    let member = value.carry.member(i);
-                    Some((
-                        ix,
-                        body.clone(),
-                        of(member, body),
-                        Arc::clone(&member.findings),
-                    ))
-                })
-                .collect(),
-        ),
         // Split's halves are output bodies by `SplitHalf::output_body`
         // (the one definition of that mapping); an EMPTY half
         // contributes nothing but does not shift the other half's
@@ -946,8 +974,11 @@ pub fn assemble_gathers<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 ) -> Vec<AssembleGather<T>> {
     doc.ids()
         .into_iter()
-        .filter_map(|id| Some((id, doc.output(id, 0)?, evaluation.value(id)?)))
-        .flat_map(|(id, var, value)| {
+        .filter_map(|id| {
+            let carry = evaluation.result(id)?.carry()?;
+            Some((id, doc.output(id, 0)?, carry))
+        })
+        .flat_map(|(id, var, carry)| {
             // A door's own census, not one a copy carries from its
             // source's. A family of doors is a door per member, each
             // censused at its own; the product's gather reads each
@@ -959,9 +990,9 @@ pub fn assemble_gathers<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
                     .filter(|census| census.node == id)
                     .cloned()
             };
-            let censuses: Vec<Arc<Census<T>>> = match &value.carry.members {
+            let censuses: Vec<Arc<Census<T>>> = match &carry.members {
                 Some(members) => members.iter().filter_map(own).collect(),
-                None => own(&value.carry)
+                None => own(carry)
                     .filter(|_| Some(var) != product)
                     .into_iter()
                     .collect(),
@@ -1206,73 +1237,14 @@ fn gather<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     if doc.space_of(var).is_none() {
         return Err(ProductError::StrandedProduct { read: var });
     }
-    // A yielded half of a split inside a binder is the family of each
-    // member's half, read as an evaluator reader outside the binder
-    // reads it (D10 `[repetition]`): its bodies are the halves, named
-    // per member in its own table.
-    let split = matches!(doc.node(node), Some(crate::node::Node::Split { .. }));
-    let yielded = match split.then(|| evaluation.yielded_half(node, port)).flatten() {
-        Some(Ok(family)) => Some(family),
-        Some(Err(kind)) => {
-            return Err(ProductError::ReadRefused {
-                node,
-                kind: Box::new(kind),
-            });
-        }
-        None => None,
-    };
-    let value = match &yielded {
-        Some(family) => family,
-        None => evaluation.usable(node).map_err(ProductError::Read)?,
-    };
-    let carry = &value.carry;
-    let mut product = match carry.census.as_ref().filter(|census| census.node == node) {
-        // A door that assembled pieces: its own census, as it kept it.
-        Some(census) => census.verdict(doc, tol)?.fresh(),
-        None => {
-            let Some(bodies) = sources_of(value) else {
-                return Err(ProductError::Read(NodeStanding::NotEvaluated { node }));
-            };
-            // A split's port is its own half; a yielded half's family is
-            // every body it holds.
-            let half = matches!(doc.node(node), Some(crate::node::Node::Split { .. }))
-                .then(|| SplitHalf::of_output_body(u32::from(port)))
-                .flatten()
-                .map(SplitHalf::output_body)
-                .filter(|_| yielded.is_none());
-            let table = match &yielded {
-                Some(family) => family
-                    .output(0)
-                    .map(crate::eval::OutputNames::shared_table)
-                    .unwrap_or_else(|| unreachable!("a family of halves names its output")),
-                None => evaluation
-                    .shared_table_at(var)
-                    .unwrap_or_else(crate::names::empty),
-            };
-            // A family's member brings the records its own door kept,
-            // and each body's carry is at its place: an empty member or
-            // half holds one, and shifts no later body onto it.
-            let sources = bodies
-                .into_iter()
-                .filter(|(ix, ..)| half.is_none_or(|h| h == *ix))
-                .map(|(ix, body, _, rows)| {
-                    let member = carry.member(ix as usize);
-                    Source {
-                        node,
-                        var,
-                        ix,
-                        body,
-                        table: Arc::clone(&table),
-                        rows,
-                        censused: member.censused,
-                    }
-                })
-                .collect();
-            let mut product = gather_sources(doc, tol, sources, None)?;
-            product.pieces = carry.pieces.clone();
-            product.parts = carry.parts;
-            product
-        }
+    // A family evaluated once per member is read as the family of bodies
+    // its port yields, through the one door (D10 `[repetition]`).
+    let mut product = match evaluation
+        .result(node)
+        .and_then(crate::eval::NodeResult::family)
+    {
+        Some(family) => gather_family(doc, tol, (node, var, port), family)?,
+        None => gather_value(doc, evaluation, tol, (node, var, port))?,
     };
     product.document = doc.id();
     product.gap_assertions = crate::checks::at_rest::gap_assertions(
@@ -1284,6 +1256,114 @@ fn gather<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
         tol,
     );
     Ok(product)
+}
+
+/// **The product of one value's variable**: a door's own census where it
+/// assembled pieces, else its bodies at the read's port — a split's port
+/// its own half — each with what its carry holds.
+fn gather_value<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+    doc: &Doc<P>,
+    evaluation: &Evaluation<T>,
+    tol: Tol,
+    (node, var, port): (RecipeNodeId, crate::VarId, u8),
+) -> Result<Product<T>, ProductError> {
+    let value = evaluation.usable(node).map_err(ProductError::Read)?;
+    let carry = &value.carry;
+    Ok(
+        match carry.census.as_ref().filter(|census| census.node == node) {
+            // A door that assembled pieces: its own census, as it kept it.
+            Some(census) => census.verdict(doc, tol)?.fresh(),
+            None => {
+                let Some(bodies) = sources_of(value) else {
+                    return Err(ProductError::Read(NodeStanding::NotEvaluated { node }));
+                };
+                // A split's port is its own half.
+                let half = matches!(doc.node(node), Some(crate::node::Node::Split { .. }))
+                    .then(|| SplitHalf::of_output_body(u32::from(port)))
+                    .flatten()
+                    .map(SplitHalf::output_body);
+                let table = evaluation
+                    .shared_table_at(var)
+                    .unwrap_or_else(crate::names::empty);
+                // A split's half brings its own carry, at its port: an empty
+                // half holds none and shifts no other body onto it.
+                let sources = bodies
+                    .into_iter()
+                    .filter(|(ix, ..)| half.is_none_or(|h| h == *ix))
+                    .map(|(ix, body, _, rows)| {
+                        let member = carry.member(ix as usize);
+                        Source {
+                            node,
+                            var,
+                            ix,
+                            body,
+                            table: Arc::clone(&table),
+                            rows,
+                            censused: member.censused,
+                        }
+                    })
+                    .collect();
+                sourced(doc, tol, sources, carry)?
+            }
+        },
+    )
+}
+
+/// **A product gathered from its sources**, carrying the pieces and the
+/// part count of what it was read from.
+fn sourced<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+    doc: &Doc<P>,
+    tol: Tol,
+    sources: Vec<Source<T>>,
+    carry: &crate::Carry<T>,
+) -> Result<Product<T>, ProductError> {
+    let mut product = gather_sources(doc, tol, sources, None)?;
+    product.pieces = carry.pieces.clone();
+    product.parts = carry.parts;
+    Ok(product)
+}
+
+/// **The product of a family's variable** (D10 `[repetition]`): the
+/// family of bodies its port yields ([`crate::eval::FamilyResult::bodies`],
+/// the one door), each body at its place, named in the family's one
+/// table, each bringing the records its own member kept. An empty place
+/// (a boolean member's empty result, a split member's empty half)
+/// contributes no body and shifts no later place: a family is many
+/// copies, and one empty copy is not an empty product (Ev, PR 7938,
+/// 2026-12-02).
+fn gather_family<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+    doc: &Doc<P>,
+    tol: Tol,
+    (node, var, port): (RecipeNodeId, crate::VarId, u8),
+    family: &crate::eval::FamilyResult<T>,
+) -> Result<Product<T>, ProductError> {
+    let bodies = family
+        .bodies(port)
+        .map_err(|kind| ProductError::ReadRefused {
+            node,
+            kind: Box::new(kind),
+        })?;
+    let table = bodies.names.shared_table();
+    let sources = bodies
+        .places
+        .iter()
+        .enumerate()
+        .filter_map(|(i, place)| Some((i, place, place.body.as_ref()?)))
+        .map(|(i, place, body)| {
+            let ix = crate::names::narrow(i, crate::names::Numbered::OutputBody)
+                .unwrap_or_else(|e| unreachable!("place {i} outlived its family's naming: {e}"));
+            Source {
+                node,
+                var,
+                ix,
+                body: body.clone(),
+                table: Arc::clone(&table),
+                rows: Arc::clone(&place.carry.findings),
+                censused: place.carry.censused,
+            }
+        })
+        .collect();
+    sourced(doc, tol, sources, &bodies.carry)
 }
 
 /// **The product a pick reads** ([`crate::VarDef::Pick`]): the piece its
@@ -1357,12 +1437,12 @@ fn picked<'e, P, T: Decide + AtRestPolicy>(
         .map(|(node, _)| node)
         .filter(|&node| doc.node(node).is_some())
         .ok_or_else(stranded)?;
+    // A value's pieces, or a family's (its members' together).
+    evaluation.built(node).map_err(ProductError::Read)?;
     let mut pieces = evaluation
-        .usable(node)
-        .map_err(ProductError::Read)?
-        .carry
-        .pieces
-        .as_deref();
+        .result(node)
+        .and_then(crate::eval::NodeResult::carry)
+        .and_then(|carry| carry.pieces.as_deref());
     let mut reached = None;
     for &step in &path {
         let piece = pieces
@@ -1444,9 +1524,9 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
                 // The image is the aggregate's data: past the box, it is
                 // the aggregate that stands there.
                 crate::eval::GraftIn::Moved(findings) => ProductError::ProductInvalid { findings },
-                read @ crate::eval::GraftIn::Motion(_) => ProductError::Frame {
+                crate::eval::GraftIn::Motion(e) => ProductError::Frame {
                     node: *node,
-                    kind: Box::new(read.into()),
+                    kind: Box::new(crate::eval::NodeErrorKind::Motion(e)),
                 },
                 crate::eval::GraftIn::Carry(refusal) => ProductError::ContactLineage {
                     node: *node,

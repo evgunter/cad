@@ -433,6 +433,22 @@ pub enum ExtrudeError {
         /// The rim's wedge's escalation, whole.
         escalation: geom_brep::WedgeEscalation,
     },
+    /// **A wall's premise did not hold**: a step read something of the
+    /// validated profile that its validation had decided otherwise. An
+    /// arc's wall is a cylinder whose radius witness
+    /// ([`geom::Radius::new`]) is minted on the run's band, the band the
+    /// profile's own gate decided that radius positive on
+    /// (`arc_radius`), so the mint refusing is a kernel defect and not a
+    /// limit of the input. Carries no recourse: there is nothing the
+    /// caller can change.
+    WallInvariant {
+        /// Canonical index of the loop.
+        loop_index: usize,
+        /// Canonical index of the wall's segment.
+        segment_index: usize,
+        /// The premise that did not hold.
+        detail: &'static str,
+    },
     /// Two neighbouring stations of a strut's or a cap rim's whole wedge
     /// disagree ([`geom_brep::WedgeVerdict::Mixed`]): a corner beside a
     /// smooth join or two corners of opposite turn bracket a point in the
@@ -535,6 +551,16 @@ impl ExtrudeError {
                 );
                 swept::sliver_text(f, &rim, *escalation)
             }
+            Self::WallInvariant {
+                loop_index,
+                segment_index,
+                detail,
+            } => write!(
+                f,
+                "{detail} (profile loop {loop_index}, segment {segment_index}): the extrude \
+                 contradicted the profile's validation (a kernel bug); nothing about the \
+                 profile needs changing"
+            ),
             Self::SmoothJoinRefuted { edge, mixed } => write!(
                 f,
                 "along the join {edge:?}, {mixed}. {}",
@@ -924,7 +950,14 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
     let mut bases = Vec::with_capacity(runs.len());
     let (seed, bottom_face, anchor) = if profile::is_full_turn(outer) {
         let seed = body.mvfs(qs[0] + ctx.sweep.w, true)?;
-        let turn = sweep_full_turn(&mut body, ctx, &outer[0], seed.r#loop, qs[0], bottom_cap)?;
+        let turn = sweep_full_turn(
+            &mut body,
+            ctx,
+            (0, &outer[0]),
+            seed.r#loop,
+            qs[0],
+            bottom_cap,
+        )?;
         bases.push(LoopBase {
             hes: vec![turn.near_in_wall],
         });
@@ -987,7 +1020,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
                 bottom_face,
                 ctx.tol,
                 |b, ring, disc| {
-                    let turn = sweep_full_turn(b, ctx, &segs[0], ring, hq[0], disc)?;
+                    let turn = sweep_full_turn(b, ctx, (li, &segs[0]), ring, hq[0], disc)?;
                     Ok::<_, ExtrudeError>((turn, ()))
                 },
             )?;
@@ -1146,7 +1179,7 @@ fn sweep_loop<T: Decide + topo::AtRestPolicy>(
         n,
         |j| struts[j].he_minus,
         |body, j, faces| {
-            let surface = side_surface(body, ctx, segs, joins, faces, j, qs)?;
+            let surface = side_surface(body, ctx, segs, joins, faces, (loop_index, j), qs)?;
             let top = placed_segment_spec(&segs[j], ctx.top_place, qs[j] + w, ctx.tol);
             Ok::<_, ExtrudeError>(Some((top, surface)))
         },
@@ -1216,7 +1249,7 @@ fn sweep_loop<T: Decide + topo::AtRestPolicy>(
 fn sweep_full_turn<T: Decide + topo::AtRestPolicy>(
     body: &mut Body<T>,
     ctx: SweepContext<T>,
-    seg: &WallSeg<T>,
+    (loop_index, seg): (usize, &WallSeg<T>),
     r#loop: topo::LoopKey,
     q: Point3<T>,
     near_cap: FaceSurface<T>,
@@ -1227,7 +1260,7 @@ fn sweep_full_turn<T: Decide + topo::AtRestPolicy>(
         core::slice::from_ref(seg),
         &[swept::Join::Corner],
         &[None],
-        0,
+        (loop_index, 0),
         &[q],
     )?;
     let far = q + ctx.sweep.w;
@@ -1311,7 +1344,7 @@ fn side_surface<T: Decide>(
     segs: &[WallSeg<T>],
     joins: &[swept::Join],
     faces: &[Option<FaceKey>],
-    j: usize,
+    (loop_index, j): (usize, usize),
     qs: &[Point3<T>],
 ) -> Result<FaceSurface<T>, ExtrudeError> {
     let place: Placing<T> = ctx.place.into();
@@ -1402,9 +1435,18 @@ fn side_surface<T: Decide>(
             } else {
                 turned
             };
+            // The wall comes to exist here: its radius is the arc's,
+            // which the profile's gate decided positive on this band.
+            let radius = geom::Radius::new(arc.radius, ctx.band).map_err(|_| {
+                ExtrudeError::WallInvariant {
+                    loop_index,
+                    segment_index: segs[j].chord.canonical_segment,
+                    detail: crate::swept::ARC_RADIUS_PAST_THE_BAND,
+                }
+            })?;
             Surface::Cylinder {
                 frame: geom::Frame::of_motion(&turned.with_origin(c_world)),
-                radius: arc.radius,
+                radius,
             }
         }
     };

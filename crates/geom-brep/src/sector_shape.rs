@@ -1117,7 +1117,7 @@ mod tests {
             let c = Point3::new(chord / 2.0, s * (h - r), 0.0);
             let axis = Vec3::new(0.0, 0.0, -s);
             let half = (chord / 2.0 / r).asin();
-            let carrier = Curve3::circle(c, axis, r, (v - c).normalize());
+            let carrier = Curve3::circle(c, axis, geom_core::Size::fixture(r), (v - c).normalize());
             let end = carrier.eval(2.0 * half);
             assert!((end - w).norm() < 1e-12, "the arc ends at W: {end:?}");
             let reach = EdgeReach::of_chord(v, w);

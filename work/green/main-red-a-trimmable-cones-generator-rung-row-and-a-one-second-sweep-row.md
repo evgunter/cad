@@ -31,3 +31,10 @@ touches only `crates/sweep/src/blend/{arms,surgery}.rs` and a gate table.
 are on the closed row
 `main-red-the-trimmable-cones-generator-rung-row-reads-a-lead-main-re-levered`.
 Item 2 stands.
+
+**More measurements (ONEHOME frames lane, 2026-12-01).** The same row on
+two more hosted kernel jobs: PR 7952 (job 142333200734), 1.045, 1.050,
+1.041 s alone and 1.556 s in the parallel pass; PR 7659 (job
+142410693341, head `aed8961896`), 1.150, 1.155, 1.153 s alone and 1.881 s
+in the parallel pass. The row arrived with PR 7124's merge `f767b3f1e9`
+and was over the bar on each of these runs.

@@ -671,11 +671,10 @@ pub enum TouchUnread {
     /// A face's outward normal at the touch point refuses the whole
     /// reading, carrying the abort's row
     /// ([`crate::face_normal::NormalAtError::standing`]): the point read
-    /// off the face's surface, the kernel's fault, or a torus outside the
-    /// ring convention, an invalid input. An abort.
+    /// off the face's surface, or the kernel's fault. An abort.
     ///
     /// Not iterated (it carries no default row): the samples list its
-    /// rows ([`crate::face_normal::NORMAL_INVALID_INPUTS`]).
+    /// one row, `NormalAbort::KernelFault`.
     #[cfg_attr(any(test, feature = "test-support"), strum(disabled))]
     NormalFault(crate::face_normal::NormalAbort),
     /// The topology around the touch did not read. The census runs only
@@ -2487,7 +2486,7 @@ impl<T: Decide> Cone<T> {
             Some(Sign::Negative) => -oq.abs(),
             _ => oq,
         };
-        let zero = reach.unwrap_or(T::from_computed(rd.band.zero()) + rd.slack());
+        let zero = reach.unwrap_or(rd.band.zero_width().at::<T>() + rd.slack());
         let at = |t: T| q + (w - q) * t;
         let missed = |hit: bool| if hit { Ok(0) } else { Err(Unsettled::Unplaced) };
         match (sq, at_w) {
@@ -2770,7 +2769,10 @@ impl<T: Decide> FaceSector<T> {
         p: Point3<T>,
         holds: &[Hold],
         band: Band,
-    ) -> Result<Vec<Self>, TouchUnread> {
+    ) -> Result<Vec<Self>, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let face = body.face(f).ok_or(TouchUnread::Corrupt)?;
         let surface = face
             .surface()
@@ -2847,7 +2849,10 @@ impl<T: Decide> FaceSector<T> {
         p: Point3<T>,
         holds: &[Hold],
         band: Band,
-    ) -> Result<Vec<Self>, TouchUnread> {
+    ) -> Result<Vec<Self>, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let face = body.face(f).ok_or(TouchUnread::Corrupt)?;
         let surface = face
             .surface()
@@ -3462,7 +3467,10 @@ impl<T: Decide> Link<T> {
     ///
     /// The [`TouchUnread`] a sector's build refused with: a curved face
     /// or edge at the vertex is [`crate::CurvedUnread::Unreadable`].
-    pub fn at_point(body: &Body<T>, v: VertexKey, band: Band) -> Result<Self, TouchUnread> {
+    pub fn at_point(body: &Body<T>, v: VertexKey, band: Band) -> Result<Self, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let p = position(body, v)?;
         let mut sectors = Vec::new();
         for f in body.faces_of_vertex(v).ok_or(TouchUnread::Corrupt)? {
@@ -3490,7 +3498,10 @@ impl<T: Decide> Link<T> {
         e: EdgeKey,
         p: Point3<T>,
         band: Band,
-    ) -> Result<Self, TouchUnread> {
+    ) -> Result<Self, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         if !crate::census::edge_is_line(body, e) {
             return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
         }
@@ -3529,7 +3540,10 @@ impl<T: Decide> Link<T> {
         f: FaceKey,
         p: Point3<T>,
         band: Band,
-    ) -> Result<Self, TouchUnread> {
+    ) -> Result<Self, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         Self::of(
             p,
             FaceSector::of_body_face(body, f, p, &[Hold::Inside], band)?,
@@ -4076,13 +4090,13 @@ impl<T: Decide> Round<T> {
         match *surface {
             geom::Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
-                Some(Self::sphere(center, radius, sense))
+                Some(Self::sphere(center, radius.get(), sense))
             }
             geom::Surface::Cylinder { frame, radius, .. } => {
                 let (origin, axis) = (frame.origin(), frame.axis_unit());
                 Some(Self::cylinder(
                     geom::Line { origin, dir: axis },
-                    radius,
+                    radius.get(),
                     sense,
                 ))
             }

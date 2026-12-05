@@ -674,7 +674,7 @@ geom_core::row_registry! {
         bend_straddle: "bool_fate_corner_bend_straddle",
     };
 
-    /// Tier 3's pinch-corner reading (`validate::wedge_holds`).
+    /// Tier 3's pinch-corner reading (`validate::wedge_holds_tied`).
     pub(crate) const PINCH_CORNER: WedgeNames = WedgeNames {
         after_leaving: "pinch_corner_after_leaving",
         before_arriving: "pinch_corner_before_arriving",

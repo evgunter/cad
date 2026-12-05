@@ -2,8 +2,11 @@
 id: selecting-an-index-variable-shows-no-row
 kind: issue
 title: selecting an index variable shows no row: its count has no field, and the variables list omits it
-status: open
+status: closed
 opened: 2026-11-01
+closed: 2026-12-04
+pr: 8183
+branch: chrome/variable-rows
 ---
 
 ## Finding

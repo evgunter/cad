@@ -327,15 +327,21 @@ impl<T: Decide> Orbit<T> {
                     apex_corner_shape(dirs, arm, &apex, corner_bounds, band).map_err(shape)?;
                 // A whole turn is quartered, a window over a half-turn
                 // halved; the fractions run from the own bound.
-                let fractions: &[f64] = if read.whole_turn {
-                    &[0.75, 0.5, 0.25]
+                const QUARTERS: [geom_core::Lit; 3] = [
+                    geom_core::lit!(0.75),
+                    geom_core::lit!(0.5),
+                    geom_core::lit!(0.25),
+                ];
+                const HALF: [geom_core::Lit; 1] = [geom_core::lit!(0.5)];
+                let fractions: &[geom_core::Lit] = if read.whole_turn {
+                    &QUARTERS
                 } else if apex_over_half_turn(&apex, read.window, arm, band).map_err(shape)? {
-                    &[0.5]
+                    &HALF
                 } else {
                     &[]
                 };
                 for &k in fractions {
-                    let r = apex.ruling_from(next.dir().get(), read.window * T::from_f64(k));
+                    let r = apex.ruling_from(next.dir().get(), read.window * T::lit(k));
                     divide(r, None, at);
                 }
                 at
@@ -491,7 +497,7 @@ mod tests {
             FaceSurface::New {
                 surface: geom::Surface::Cone {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    half_angle: alpha,
+                    half_angle: geom::HalfAngle::fixture(alpha),
                 },
                 sense: true,
             },

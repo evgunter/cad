@@ -1,0 +1,61 @@
+---
+id: a-curve-tangent-to-an-axiss-columns-at-a-vertex-is-graphed-over-it-in-no-cell
+kind: issue
+title: A curve tangent to an axis's columns at a vertex is graphed over that axis in no cell holding it, and nothing decides that: four truly stuck reflex corners walk
+status: open
+opened: 2026-12-01
+priority: P3
+cost: M
+design: true
+---
+
+
+## Finding
+
+From `embed/stuck-typing`'s fix pass (PR 7974, 2026-12-01), measured.
+
+`present_curved` (`crates/topo/src/injective.rs`) reads a curved edge
+through a corner as a graph over `u` or over `v`. Each axis that gives
+no graph says why: `Local` (not here; a smaller cell may) or
+`Structural` (the run's line does not advance along this column, at any
+depth: `line_onward`). Since PR 7974 the part is typed stuck only where
+BOTH axes are out at any depth; one axis's `Structural` beside the
+other's `Local` is `Local`, because a decided reflex corner out over
+one axis is read as a run over the other in a smaller cell
+(`a_run_out_on_one_axis_is_stuck_only_with_the_other`).
+
+That leaves a case the cell cannot decide. Where the curve is TANGENT
+to an axis's columns at the corner's vertex (the unit circle at
+`(1, 0)` over `u`), that axis graphs it in no cell holding the vertex:
+its answer is `Local` in every cell at every size (576 cells asked,
+sizes 0.5 to 1e-6, four reflex lines). With the other axis out at any
+depth the corner is stuck at every depth, and the code says `Local`,
+"maybe smaller", forever. The four unit fixtures:
+
+- `a_reflex_corner_of_a_curved_shared_edge_is_read_by_no_cell_and_not_typed_stuck`
+- `a_reflex_corner_whose_curve_falls_along_its_column_is_read_by_no_cell_and_not_typed_stuck`
+- `a_line_that_runs_back_over_the_columns_is_not_a_run` (its hairpin leg)
+- `a_planes_line_edge_is_read_through_its_corner_with_an_arc` (its reflex leg)
+
+Before PR 7974's fix pass these read `Structural`, by letting one
+axis's answer stand for the corner's; that was right of these four and
+wrong of a reflex corner at a generic point of the curve.
+
+## What it costs
+
+A pair holding such a corner is split to the depth floor instead of
+refused at once. Measured on the cone census of `embed/stuck-typing`
+(2,686 solids): no verdict moves; 288 splits of 1,502,484; two solids
+of `two_cones_through_one_apex_build_across_the_pose_families` refuse
+later (204 to 364 splits, 121 to 249).
+
+## What it would take
+
+A second axis fact: "this axis graphs the curve in no cell holding the
+vertex", decided from the curve's tangent at the vertex against the
+axis's column direction. Exact tangency is a decision at a band (a
+direction against an axis), so it is a new ε concession with a scale
+to choose, which is why it is a design row and was not built. Then a
+part out on one axis at any depth and never graphed on the other is
+stuck at the vertex, and the four rows read `Structural` again for the
+reason that is true.

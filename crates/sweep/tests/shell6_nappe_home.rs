@@ -137,8 +137,8 @@ fn both_doors_mint_the_turned_offset_on_both_nappes() {
                 "{what}: the {door} door's minted apex must be the home's turn, bitwise"
             );
             assert_eq!(
-                ha.to_bits(),
-                hb.to_bits(),
+                ha.get().to_bits(),
+                hb.get().to_bits(),
                 "{what}: {door}: half-angle carried"
             );
             assert_eq!(
@@ -427,7 +427,7 @@ fn the_displacement_moves_the_face_along_its_own_outward_normal() {
                     origin: apex,
                     dir: geom::stated_direction(axis),
                 },
-                half_angle,
+                half_angle.get(),
                 nappe.turn(d_face),
             );
             for p in corners(&body, face) {

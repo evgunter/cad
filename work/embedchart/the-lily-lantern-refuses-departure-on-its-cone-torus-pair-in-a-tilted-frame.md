@@ -2,10 +2,11 @@
 id: the-lily-lantern-refuses-departure-on-its-cone-torus-pair-in-a-tilted-frame
 kind: issue
 title: Since PR 7131's carrier frames, the tour's lily lantern refuses Departure on its cone-torus pair in a tilted frame, the same regression as the balls' through another reader, present_chart's clip
-status: open
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: M
+closed: 2026-12-02
 ---
 
 Found by EMBED's one-plane lane (`embed/one-plane`), on the tour walk; not
@@ -68,3 +69,7 @@ walk's `diff` against main's own is this one stop (78 of 85 → 79). Not
 re-walked on the landing tree. The 1,720 "two lines on one side" exits
 this row traced are the merge's value compare, which the joint
 replaces for rows joined at a vertex.
+
+## Closed (EMBEDCHART, 2026-12-02)
+
+Re-measured on main (`8333efd57`, lane `embedchart/remeasure-main-b` `a0ff114b12`, `measure/remeasure-main-b.md`, tour walk in release): `lily/lily_lantern` is `Embedded` (14 candidates, 1,498 discharged, 0 refused, 1,484 splits); the walk holds 82 of 85, the three `bench*` assemblies `Crosses` as before. The candidate count is 14 where this row read 33, so the lantern body changed since it was filed; whether its cone-torus pair is still a candidate was not checked. Its refusal is gone, so it closes; the tour walk is its witness.
