@@ -8,10 +8,11 @@ priority: P1
 cost: D
 ---
 
-Both blend doors share `nonpositive_size_gate`
-(`crates/sweep/src/blend/build.rs`), and its rule is an unmetered
-bracket read: `size.lo().partial_cmp(&0.0)` must be `Greater`. The
-band's zero is `1e-9`, so every size in `(0, 1e-9]` — positive, but
+Both blend doors share `request_size`
+(`crates/sweep/src/blend/build.rs`), which mints the size through the
+one mint (`geom_core::Size::given`) and decides nothing on a band: a
+size is positive, bounded and a number. The band's zero is `1e-9`, so
+every size in `(0, 1e-9]` — positive, but
 indistinguishable from zero to the tolerance the rest of the request is
 judged by — passes the gate and reaches the battery.
 
@@ -29,7 +30,7 @@ At `r = 1e-12` on a cube:
   `UnsupportedCorner { corner: DependentNormals }` about a cube corner
   whose normals are exactly orthonormal.
 
-That is the same levering `BlendError::NonpositiveSize`'s own doc
+That is the same levering `BlendError::Size`'s own doc
 (`crates/sweep/src/blend/mod.rs`) says the door check prevents — "a
 false fact about the BODY is worse than no diagnosis". The gate keeps
 that promise at zero and below, and does not keep it just above zero.
@@ -38,8 +39,8 @@ that promise at zero and below, and does not keep it just above zero.
 doors in the kernel decide their positivity against the band:
 
 - `shell` — `decide("shell_thickness", Margin::of(thickness), band)`
-  (`crates/topo/src/shell.rs:525`), refusing `ShellError::Thickness`
-  on anything not `Sign::Positive`;
+  (`crates/topo/src/shell.rs`, after the thickness's own mint),
+  refusing `ShellError::Thickness` on anything not `Sign::Positive`;
 - `revolve::tube` — `decide("tube_wall", Margin::of(wall), band)`
   (`crates/sweep/src/revolve/tube.rs:373-379`), refusing
   `TubeError::NonpositiveWall { eps }` and naming the eps it judged by.
@@ -49,9 +50,10 @@ differ in what they promise rather than only in code:
 
 1. **Meter the size against the band**, as shell and tube do — the size
    becomes a two-tolerance question (a `Zero` classification refuses as
-   invalid input, an escalation escalates), and `NonpositiveSize` grows
-   an eps in its payload the way `TubeError::NonpositiveWall` has one,
-   so the refusal says what it judged by.
+   invalid input, an escalation escalates), and the door's refusal
+   (`BlendError::Size` or a sibling) carries the eps it judged by, the
+   way `TubeError::NonpositiveWall` has one, so the refusal says what it
+   judged by.
 2. **Keep `> 0` and narrow the promise** — the gate's doc and the
    variant's doc stop claiming to prevent the levered false fact in
    general, and say plainly that they screen a size that is not
@@ -84,3 +86,26 @@ through the radius witness's band mint. A positive blend size below the
 band then refuses at the corner, after the battery has passed. That is
 this row's question met at a new site; the spec adds no second decision
 for it.
+
+## Evidence (GERM `[sizes]` S7, PR 8230, 2026-12-04)
+
+S7 replaced the gate with the door's mint (ruled Q1), which keeps the
+gate's posture: no band. At `Interval` the mint admits an enclosure that
+straddles zero, which the gate's `lo() > 0` refused. The fillet then
+escalates at predicate 1, but a chamfer has no predicate 1, so its
+straddling setback is named by whatever geometry reads it first, and
+that reading blames the geometry for an undecided size (pinned in
+`review_fillet_e1_probes::certified::a_straddling_setbacks_standings_today`):
+
+- a cube's corner at `[−1e-3, 1e-3]`: `Escalated { CornerIndependence }`;
+- the same corner at `[−1e-12, 1e-12]`: `UnbuiltEnd::DependentNormals`;
+- a rod's closed rim, of one arc or three: `UnsupportedGeometry`
+  ("a rim and its trim are not separated on their support");
+- one arc of a three-arc rim: `UnbuiltEnd::Seam`;
+- a smooth seam edge: the input returned, no band carved, as at any size.
+
+A chamfer analogue of predicate 1 (the setback's sign decided on the
+band, an escalation before the arms) would answer this row for the
+chamfer, which is why S7 did not build it. The review of PR 8230
+(both reviewers) asked for it as the preferred fix; whichever shape this
+row takes, the chamfer's half is that decision.

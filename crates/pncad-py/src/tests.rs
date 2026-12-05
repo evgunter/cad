@@ -1994,7 +1994,10 @@ fn shell_refusal_tags_are_stable() {
     use crate::tags::node_error_tag;
     use pncad::document::NodeErrorKind;
     use pncad::topo::ShellError;
-    let op = NodeErrorKind::Shell(Box::new(ShellError::Thickness { thickness: -0.5 }));
+    let op = NodeErrorKind::Shell(Box::new(ShellError::Thickness {
+        thickness: 1e-12,
+        refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
+    }));
     assert_eq!(node_error_tag(op.class()), "shell");
     let lane = NodeErrorKind::ShellLaneUnsupported { scalar: "dual" };
     assert_eq!(node_error_tag(lane.class()), "shell_lane_unsupported");
@@ -2184,7 +2187,8 @@ fn inner_arm_tags_are_stable() {
     );
     assert_eq!(
         pair(&NodeErrorKind::Shell(Box::new(ShellError::Thickness {
-            thickness: -0.5
+            thickness: 1e-12,
+            refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
         }))),
         ("shell", Some("thickness"))
     );
@@ -2198,10 +2202,12 @@ fn inner_arm_tags_are_stable() {
     assert_eq!(
         pair(&NodeErrorKind::Blend {
             verb: BlendKind::Chamfer,
-            error: BlendError::NonpositiveSize { size: -1.0 },
+            error: BlendError::Size {
+                refusal: pncad::geom_core::Size::given(-1.0).expect_err("a negative size refuses"),
+            },
             site: Box::default(),
         }),
-        ("chamfer", Some("nonpositive_size"))
+        ("chamfer", Some("size"))
     );
 
     // No inner refusal: the payload is a pair of numbers.
@@ -4469,14 +4475,13 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "face_clearance",
             "face_clearance_uncertified",
             "knife_edge",
-            "nonpositive_size",
             "not_finished",
             "oblique_mixed_corner",
             "op",
             "radius_headroom",
             "repeated_edge",
             "ring_clearance",
-            "size_beyond_range",
+            "size",
             "spine_irregular",
             "spine_unsupported",
             "surgery_invariant",
@@ -6363,8 +6368,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "dangling_description",
             "dangling_geometry",
             "dangling_topology",
-            "degenerate_torus",
-            "degenerate_torus_escalated",
             "description_not_adjacent",
             "edge_across_shells",
             "edge_certification",
@@ -6443,7 +6446,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "stale_contact_declaration",
             "stale_null_face_loop",
             "stale_null_face_ownership",
-            "surface_datum_undecided",
             "tangent_not_intrinsic",
             "tied_vertex_unread",
             "touch_interference",
@@ -6452,7 +6454,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "unmovable",
             "unreachable_half_edge",
             "unrecorded_contact",
-            "unrepresentable_surface_datum",
             "vertex_orbit_overrun",
             "volume_sign_unresolved",
             "volume_uncomputable",
