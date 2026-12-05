@@ -2,10 +2,11 @@
 id: a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it
 kind: issue
 title: at Interval in a turned frame a clip's edge whose end's enclosure lies a rounding past the cover's few_ulps reads as reaching the cell beyond that end, so the wall cell there refuses Local at every depth
-status: open
+status: dispatched
 opened: 2026-12-02
 priority: P1
 cost: M
+branch: embedchart/clip-end-k
 ---
 
 
@@ -132,3 +133,26 @@ are weighing three candidates: (P) per-copy slack on the cover's touch,
 (K) the clip's reach read from the end vertex's held chart point, and
 (M) `extent_of`'s joint meet applied to `images`, now that PR 8306 does
 not meet a disjoint pair.
+
+## 2026-12-05: designed (K), dispatched (EMBEDCHART)
+
+The design pair converged on K: a coordinate-line image's end at a
+corner is the lift's meet, not `pcurve.eval` at its stored parameter.
+That needs one definition of a coordinate line, which closes EMBEDWALK's
+P3 `two-definitions-of-a-coordinate-line-lifts-corner-and-clearances-iso-of`.
+
+The frame turn is not the cause: the end is
+`[2π − 3e-15, 2π + 6.2e-15]` in every pose, and only the cell's `v` side
+moves. The crossing rods mirrored are this row, read through
+`curved_walls` → `beside_line`.
+
+Measured under designer A's probe: the wedge is Embedded in all 5
+poses, the rods mirrored are Embedded, and `a_nodes_corners_hold`'s
+off-grid ∪ mirrored holds, with no regressions in 213 sweep and 3746
+topo-lib tests.
+
+The tie at `few_ulps(0)` is the touch's own comparison, read once; a
+row pins it. P and M were rejected. The exact `angle_rate` slope lands
+after K as its own unit
+(`a-harmonic-rows-winding-slope-is-read-as-tau-k-over-tau-not-the-stored-k`):
+before K it reddens two green rows, under K none.
