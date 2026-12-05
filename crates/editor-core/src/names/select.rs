@@ -141,11 +141,11 @@ seg_tags! {
     LoftSeam,
     LoftSectionEdge,
     LoftSectionVertex,
+    SubArc,
+    SubArcJoint,
     // Revolve
     Band,
     BandRim,
-    BandRimPi,
-    BandPi,
     Meridian,
     MeridianVertex,
     RevolveCap,
@@ -237,10 +237,10 @@ impl SegTag {
             RoleSeg::LoftSeam(..) => Self::LoftSeam,
             RoleSeg::LoftSectionEdge(..) => Self::LoftSectionEdge,
             RoleSeg::LoftSectionVertex(..) => Self::LoftSectionVertex,
+            RoleSeg::SubArc(..) => Self::SubArc,
+            RoleSeg::SubArcJoint(..) => Self::SubArcJoint,
             RoleSeg::Band(..) => Self::Band,
             RoleSeg::BandRim(..) => Self::BandRim,
-            RoleSeg::BandRimPi(..) => Self::BandRimPi,
-            RoleSeg::BandPi(..) => Self::BandPi,
             RoleSeg::Meridian(..) => Self::Meridian,
             RoleSeg::MeridianVertex(..) => Self::MeridianVertex,
             RoleSeg::RevolveCap(..) => Self::RevolveCap,
@@ -293,11 +293,11 @@ impl SegTag {
             | Self::LoftWall
             | Self::LoftSeam
             | Self::LoftSectionEdge
-            | Self::LoftSectionVertex => OpGroup::Extrude,
+            | Self::LoftSectionVertex
+            | Self::SubArc
+            | Self::SubArcJoint => OpGroup::Extrude,
             Self::Band
             | Self::BandRim
-            | Self::BandRimPi
-            | Self::BandPi
             | Self::Meridian
             | Self::MeridianVertex
             | Self::RevolveCap
@@ -359,10 +359,10 @@ fn side_of(seg: &RoleSeg) -> Option<Side> {
         | RoleSeg::LoftSeam(_)
         | RoleSeg::LoftSectionEdge(..)
         | RoleSeg::LoftSectionVertex(..)
+        | RoleSeg::SubArc(_)
+        | RoleSeg::SubArcJoint(_)
         | RoleSeg::Band(_)
         | RoleSeg::BandRim(_)
-        | RoleSeg::BandRimPi(_)
-        | RoleSeg::BandPi(_)
         | RoleSeg::Pole(_)
         | RoleSeg::AxisEdge(_)
         | RoleSeg::From { .. }

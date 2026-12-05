@@ -15,10 +15,16 @@
 //!
 //! Each run's outcome is pinned at the default ε, `built` or the refusal
 //! whole (its operand, face and kind), so the row goes red the day either
-//! changes; the nightly reads the same pins at 1e-6 and 1e-12. Today every run of both refuses
-//! `CurvedBooleanUnsupported` at the cone's face, the ball's poles off it
-//! (`work/sectcone/a-cone-against-a-ball-or-a-cone-refuses-at-the-cone-face.md`); where an order's three runs all
-//! build, the volumes close as the operations must:
+//! changes; the nightly reads the same pins at 1e-6 and 1e-12. Every run
+//! of the two cones builds, the section loop a ring on `K`'s face that
+//! the carried chords close, each body valid at tier 3. Every run of the
+//! ball builds too: the ball's one wrap edge reads no point of the loop,
+//! so it is interior to both faces, and the ball's face is cut in along a
+//! meridian the loop crosses (`topo::boolean::ops::interior_cuts`, the
+//! march's one loop), each body valid at tier 3, at tier 3′ and under the
+//! certificate. Its intersection is held to the volume the two
+//! cross-sections give, slice by slice (`sweep::test_support::lens`). Where an order's
+//! three runs all build, the volumes close as the operations must:
 //! `|A ∪ B| + |A ∩ B| = |A| + |B|` and `|A ∖ B| = |A| − |A ∩ B|`, within
 //! the measured pads. A desync or a broken invariant is red whatever the
 //! pin says.
@@ -68,28 +74,41 @@ fn crossing_cone(tol: Tol) -> AtRestBody<f64> {
     cone(to * turn, tol)
 }
 
-/// Each run's refusal today, ∪, ∩, ∖ with the cone first, then with the
-/// other first: the cone's face, the boolean's operand `A` or `B` by the
-/// order asked.
-const PINNED: [&str; 6] = [
-    "CurvedBooleanUnsupported { operand: A, face: FaceKey(1v1), kind: Cone }",
-    "CurvedBooleanUnsupported { operand: A, face: FaceKey(1v1), kind: Cone }",
-    "CurvedBooleanUnsupported { operand: A, face: FaceKey(1v1), kind: Cone }",
-    "CurvedBooleanUnsupported { operand: B, face: FaceKey(1v1), kind: Cone }",
-    "CurvedBooleanUnsupported { operand: B, face: FaceKey(1v1), kind: Cone }",
-    "CurvedBooleanUnsupported { operand: B, face: FaceKey(1v1), kind: Cone }",
-];
+/// Each run's outcome, ∪, ∩, ∖ with the cone first, then with the other
+/// first.
+const PINNED: [&str; 6] = ["built"; 6];
 
+/// The widest pad a measured volume may carry, relative to the volume:
+/// the closures below are read within the pads, so a pad past it would
+/// let a degrading enclosure pass them. `1e-6` at ε 1e-9 and 1e-12, where
+/// every pad clears it (the ball's part of the cone, the smallest body,
+/// carries `4.1e-11` on `0.043` at ε 1e-9, `9.5e-10` of it). At ε 1e-6 the
+/// measurement's resolution (`1024ε` of boundary displacement over the
+/// body's area) sets a small body's pad wider: the ball's part of the cone
+/// carries `9.98e-8` on `0.0434`, `2.3e-6` of it, so that leg's ceiling is
+/// `5e-6`.
+fn pad_ceiling(tol: Tol) -> f64 {
+    if tol.eps() >= 1e-6 { 5e-6 } else { 1e-6 }
+}
+
+/// A body's measured volume and pad, the pad within [`pad_ceiling`].
 fn volume(body: &AtRestBody<f64>, tol: Tol) -> (f64, f64) {
     let m = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
         .unwrap_or_else(|e| panic!("the body does not measure: {e:?}"))
         .enclosure;
+    assert!(
+        m.volume_pad <= pad_ceiling(tol) * m.volume.abs(),
+        "the volume {} carries a pad {} past its ceiling",
+        m.volume,
+        m.volume_pad
+    );
     (m.volume, m.volume_pad)
 }
 
 /// A run's outcome: its measured volume and pad (zero for an empty
-/// result) and `built`, or the refusal whole (its operand, face and kind). A desync or a broken
-/// invariant is a defect, and red.
+/// result) and `built`, the body valid at tier 3, or the refusal whole
+/// (its operand, face and kind). A desync, a broken invariant or an
+/// invalid body is a defect, and red.
 fn outcome(
     label: &str,
     got: Result<topo::BooleanResult<f64>, topo::BooleanError>,
@@ -97,7 +116,11 @@ fn outcome(
 ) -> (Option<(f64, f64)>, String) {
     match got {
         Ok(got) => (
-            Some(got.body().map_or((0.0, 0.0), |b| volume(&b.body, tol))),
+            Some(got.body().map_or((0.0, 0.0), |b| {
+                topo::validate_geometric(&b.body, tol)
+                    .unwrap_or_else(|e| panic!("{label}: the built body is invalid: {e:?}"));
+                volume(&b.body, tol)
+            })),
             "built".to_owned(),
         ),
         Err(
@@ -105,13 +128,6 @@ fn outcome(
             | topo::BooleanError::ClassificationInvariant { .. }),
         ) => panic!("{label}: a defect: {e:?}"),
         Err(e) => {
-            if let topo::BooleanError::CurvedBooleanUnsupported { kind, .. } = &e {
-                assert_eq!(
-                    *kind,
-                    geom::SurfaceKind::Cone,
-                    "{label}: refused at the cone face"
-                );
-            }
             let shown = format!("{e:?}");
             println!("{label}: refused: {shown}");
             (None, shown)
@@ -175,16 +191,69 @@ fn every_order(
     assert_eq!(got, pinned, "{what}: each run's outcome");
 }
 
+/// **The cone and the ball off its axis build every op in either
+/// order.** Each body passes tier 3, tier 3′ and the certificate, the
+/// volumes close as the ops must, and the intersection, in either order,
+/// the slice-by-slice integral of the ball's part within its pad and ten
+/// times the integral's error estimate (`sweep::test_support::lens`). Main before the one
+/// band built this pose on the ball's two lune seams; the one-band ball
+/// cuts its face in instead
+/// (`work/lathe/a-cone-and-a-one-band-ball-meet-in-a-loop-inside-both-faces-and-refuse-its-cut-in.md`).
 #[test]
 fn a_cone_and_a_ball_off_its_axis_build_in_every_order() {
     let tol = Tol::witness();
+    let (k, ball) = (cone(Affine3::identity(), tol), ball(tol));
     every_order(
         "the ball",
-        (&cone(Affine3::identity(), tol), &ball(tol)),
+        (&k, &ball),
         4.0 * PI * 0.4f64.powi(3) / 3.0,
         PINNED,
         tol,
     );
+    // The ball's part of the cone, slice by slice across the cone's axis:
+    // the ball's slice a disc about a centre `0.9` off the axis at height
+    // `0.6`, the cone's the disc of radius `(2 − y)/2`, their overlap a lens
+    // in closed form (`sweep::test_support::lens`), an oracle that reads
+    // neither body.
+    let (want, error) = sweep::test_support::lens::ball_in_revolved(
+        0.4,
+        (0.9, 0.6),
+        (
+            |y: f64| (0.0..=2.0).contains(&y).then_some((0.0, (2.0 - y) / 2.0)),
+            &[],
+        ),
+        2000,
+    );
+    for (name, a, b) in [("the cone first", &k, &ball), ("the ball first", &ball, &k)] {
+        for (op, r) in [
+            ("∪", topo::union(a, b, tol)),
+            ("∩", topo::intersect(a, b, tol)),
+            ("∖", topo::subtract(a, b, tol)),
+        ] {
+            let r = r.unwrap_or_else(|e| panic!("{name}, {op}: builds: {e:?}"));
+            let out = r.body().unwrap_or_else(|| panic!("{name}, {op}: a body"));
+            assert_eq!(
+                topo::validate_pseudomanifold(&out.body, &out.contacts, tol),
+                Ok(()),
+                "{name}, {op}: tier 3′"
+            );
+            assert!(
+                topo::validate_geometric_certificate(&out.body, tol).is_ok(),
+                "{name}, {op}: the certificate"
+            );
+            if op == "∩" {
+                let (v, pad) = volume(&out.body, tol);
+                println!(
+                    "[oracle] {name}: |K ∩ ball| = {v} ± {pad:e}, slices {want} ± {error:e}, off {:e}",
+                    v - want
+                );
+                assert!(
+                    (v - want).abs() <= pad + 10.0 * error,
+                    "{name}: |K ∩ ball| = {v} ± {pad:e}, the slices give {want}"
+                );
+            }
+        }
+    }
 }
 
 #[test]

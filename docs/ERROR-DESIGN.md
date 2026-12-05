@@ -637,7 +637,12 @@ mass has no valid build" — is not sayable about any macroscopic box.
   where widening cannot hide it.
 - **The two channels are checked where an answer is returned.** A
   definite numeric sign is the answer, and the tier is asked nothing
-  about it. Where the tier answers `Zero` at an exact witness
+  about it. Where the value reads no definite sign over the box at an
+  exact witness, the margin's expression is enclosed once more with
+  each parameter at one fixed point of the box: an enclosure that
+  excludes 0 there proves the margin is no identity over the box, so
+  the tier is asked nothing and the decision stays undecided. Where
+  the tier answers `Zero` at an exact witness
   (`Sym<Interval>`), a `debug_assert!` checks that the certified
   enclosure contains 0 (DESIGN [failure.taxonomy] row 5: a kernel bug
   only a re-derivation detects); it leaves out
@@ -704,10 +709,12 @@ number.
 
   **TAKEN (M10-9, 2026-09-06)**, on the family M10-7's census and
   M10-8's measurement showed: `geom_core::sym::Sym::register_equal`,
-  a session-level record that two DAG NODES denote one function of the
+  a record that two DAG NODES denote one function of the
   parameters — equal at every parameter value, not only where a
   decision of the registrant came out as it did — made by the site
-  that guarantees it. A fact that holds only past a decision is not
+  that guarantees it, and read by the decisions of the document node
+  that made it and of the nodes it feeds, to which it travels with
+  the node's value. A fact that holds only past a decision is not
   registered: the construction spells that decision as a literal sign
   (`4·atan(σ·b)`, a radius `σ·ρ`), and the fact is then an identity of
   the expressions it built. A zero through it
@@ -761,7 +768,7 @@ number.
   may assert on it and the swept and revolve registrants do.
 
   The "same-OBJECT" limit in this bullet is exactly what M10-9
-  measured, and it BINDS: the swept arc's rim and span identities
+  measured, and it BINDS: the swept arc's endpoint and span identities
   discharge because the registrant builds the very nodes the consumer
   asks about; the `Fillet` step's declared tangency does not, because
   the CENTRE the joint classifier asks about is re-derived inside the
@@ -784,16 +791,17 @@ number.
   dial (amendment A1), `atan2` of the zero form over a form
   non-negative BY SYNTAX is the zero form, and `sin`/`cos` at an exact
   half-multiple of π is its constant. All four of the plate's identity
-  residuals go: two as theorems, the scaffold residual through the door
-  at every sample (the rim identity the registrant states is what
-  closes it), and the chart's own phase — from the cylinder chart
-  derivation, whose `u_ref` on the extrude's wall is the start's own
-  radial: a rim's `atan2(0, r²/sqrt(r²))`, and the seam's ruling's
-  `atan2(0, r²/(sqrt(r²)·|r|))`, its radial offset over the stored
-  radius, which the quotient rule reduces to `atan2(0, 1)` — folds as a
-  fact about `atan2` on a syntactic
-  class (positive wherever the arc exists; the degenerate box is
-  clause 1's), with the rim identity closing the rest through the door.
+  residuals go: two as theorems, the scaffold residual at every sample,
+  and the chart's own phase — from the cylinder chart derivation, whose
+  `u_ref` on the extrude's wall is the start's own radial as the circle
+  verb recorded it: the radial offset over the stored radius,
+  `atan2(0, r/r)`, which the quotient rule reduces to `atan2(0, 1)` —
+  folds as a fact about `atan2` on a syntactic
+  class (a positive constant, the quotient being the arc's wherever it
+  exists; the degenerate box is clause 1's). A point's distance from
+  the wall is read as the gap `(‖w‖ − r)·(‖w‖ + r)/(‖w‖ + r)`, whose
+  numerator is the difference of squares, the zero form at a point
+  built at `c + r·x`, so no rim identity is registered.
   No sign was read. The plate's whole-certifying box is 0.2368, 0.2631
   and 0.2631 of its REAL study at ε = 1e-6, 1e-9, 1e-12 — the staged
   walk's own end, and the ceiling stopped scaling with ε. What bounds

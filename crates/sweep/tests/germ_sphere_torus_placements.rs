@@ -107,12 +107,6 @@ fn a_ball_against_a_donut_carries_onto_the_torus_and_builds() {
         placed(&donut(), Vec3::unit_x(), 0.0, origin),
     );
     let ring = placed(&donut(), Vec3::unit_x(), 0.7, Vec3::new(0.1, 0.35, 0.2));
-    let moved = placed(
-        &ball(),
-        Vec3::new(0.3, 1.0, 0.2),
-        1.1,
-        Vec3::new(0.42, -0.15, 0.3),
-    );
     let about = placed(
         &donut(),
         Vec3::new(1.0, 1.0, 0.0),
@@ -125,7 +119,11 @@ fn a_ball_against_a_donut_carries_onto_the_torus_and_builds() {
             &ball0,
             &ring,
         ),
-        ("a spline edge in a torus ring's run", &donut0, &moved),
+        (
+            "a spline edge in a torus ring's run",
+            &donut0,
+            &moved_ball(),
+        ),
         ("two curves about the axis, ball ∪ donut", &ball0, &about),
         ("two curves about the axis, donut ∪ ball", &about, &ball0),
     ]
@@ -143,4 +141,163 @@ fn a_ball_against_a_donut_carries_onto_the_torus_and_builds() {
         assert_eq!(end, "builds", "{what}: {got:#?}");
         assert!(floor.is_none(), "{what}: {floor:?}");
     }
+}
+
+/// The spline edge's placement: the ball turned 1.1 rad about
+/// `(0.3, 1, 0.2)` and moved to `(0.42, −0.15, 0.3)`, against the donut at
+/// the origin.
+fn moved_ball() -> AtRestBody<f64> {
+    placed(
+        &ball(),
+        Vec3::new(0.3, 1.0, 0.2),
+        1.1,
+        Vec3::new(0.42, -0.15, 0.3),
+    )
+}
+
+/// The certified enclosure at the pinned resolution, its bracket
+/// carried: at ε 1e-6 a body here stops at the floor short of a met
+/// number, and inclusion–exclusion reads the bracket either way.
+fn bracket(what: &str, body: &AtRestBody<f64>) -> (f64, f64) {
+    let tol = Tol::witness();
+    let v = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap_or_else(|e| panic!("{what}: the volume: {e:?}"))
+        .enclosure;
+    (v.volume, v.volume_pad)
+}
+
+/// **The operands' certified volumes bracket their closed forms**: the
+/// donut's `2π²Rr²` (`R = 0.6`, `r = 0.2`) and the ball's `π/6`, so the
+/// inclusion–exclusion oracle reads against operands that are right.
+/// Returns each `(volume, pad)`.
+fn operands_at_their_closed_forms(
+    o: &AtRestBody<f64>,
+    b: &AtRestBody<f64>,
+) -> ((f64, f64), (f64, f64)) {
+    use std::f64::consts::PI;
+    let read = |what: &str, body, closed: f64| {
+        let (v, pad) = bracket(what, body);
+        assert!(
+            (v - closed).abs() <= pad + 1e-9 * closed,
+            "{what}: V = {v} ± {pad:e}, closed form {closed}"
+        );
+        (v, pad)
+    };
+    (
+        read("the donut", o, 2.0 * PI * PI * 0.6 * 0.2 * 0.2),
+        read("the ball", b, PI / 6.0),
+    )
+}
+
+/// One op: its name, what it keeps, and its outcome.
+type Op = (
+    &'static str,
+    crate::common::op_census::Keep,
+    Result<topo::BooleanResult<f64>, BooleanError>,
+);
+
+/// Each op builds a body that passes tier 3′ (or leaves only pairs the
+/// census cannot decide), and the ops agree on one `V(O ∩ B)` within
+/// `[0, min(V(donut), V(ball))]` by inclusion–exclusion against the
+/// operands' certified volumes
+/// ([`crate::common::op_census::assert_one_meet`]). The pose has no
+/// independent volume, so the agreement is the oracle.
+fn every_op_meets_once(ops: &[Op], o: &AtRestBody<f64>, b: &AtRestBody<f64>) {
+    use crate::common::op_census::assert_one_meet;
+    use topo::{BooleanResult, ValidationError};
+    let tol = Tol::witness();
+    let ((vo, pad_o), (vb, pad_b)) = operands_at_their_closed_forms(o, b);
+    let mut implied = Vec::new();
+    for (op, keep, got) in ops {
+        let r = got
+            .as_ref()
+            .unwrap_or_else(|e| panic!("{op}: builds: {e:?}"));
+        let BooleanResult::Body(body) = r else {
+            panic!("{op}: an empty result where the operands overlap");
+        };
+        let (v, pad) = bracket(op, &body.body);
+        implied.push((*op, keep.meet(vo, vb, v), pad));
+        let t3p = topo::validate_pseudomanifold(&body.body, &body.contacts, tol);
+        let held = t3p.as_ref().map_or_else(
+            |es| {
+                es.iter()
+                    .all(|e| matches!(e, ValidationError::CensusUndecidable { .. }))
+            },
+            |()| true,
+        );
+        assert!(held, "{op}: tier 3′ {t3p:?}");
+    }
+    assert_one_meet(
+        "the moved ball and the donut",
+        &implied,
+        vo,
+        pad_o + pad_b,
+        vb,
+    );
+}
+
+/// **The spline edge's placement, under every op**: a section loop lies
+/// inside the one-band ball and the one-band donut, and its cut-in leaves
+/// strut rings on the donut's torus face that no path places. Each is
+/// read by its pierce point in the new face (`chord_join::strut_in_run`).
+///
+/// - **Donut first, ∪, ∩ and ∖** — the item's stop
+///   (`work/lathe/a-section-loop-inside-two-one-band-curved-faces-refuses-at-the-section-certificate.md`):
+///   on main each refuses `RingHomingAmbiguous` at the torus face's strut
+///   ring 6v1.
+/// - **Ball first, ∪, ∩ and ∖** — a regression guard: these build on main
+///   too.
+///
+/// All six are held to tier 3′ and to one `V(O ∩ B)` by
+/// inclusion–exclusion, so the donut-first bodies are checked against the
+/// ball-first ones, and the operands' certified volumes are held to
+/// their closed forms. At ε 1e-12 the ops run from about 13 minutes to
+/// past 20 each, so there this row reads only the operands' volumes, and
+/// [`the_spline_edge_placement_under_every_op_at_1e_12`] holds the six
+/// ops, `#[ignore]`d: the nightly's full-suite coverage
+/// (`scripts/full-suite-coverage.py`) requires every listed row reported
+/// at every ε, so an `-E` exclusion of this row at 1e-12 would leave it
+/// unreported there.
+#[test]
+fn the_spline_edge_placement_under_every_op() {
+    if Tol::witness().eps() == 1e-12 {
+        // The operands only: the ops are the ignored sibling's.
+        let o = placed(&donut(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
+        operands_at_their_closed_forms(&o, &moved_ball());
+        return;
+    }
+    every_op();
+}
+
+/// **[`the_spline_edge_placement_under_every_op`] at ε 1e-12**, ignored:
+/// the donut-first ∪ and ∖ build in 943 s and 774 s (release), the ∩ runs
+/// past 1200 s, and the ball-first three run past 300 s each, on main as
+/// here
+/// (`work/lathe/the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12.md`).
+/// Run it with `CAD_TOLERANCE_EPS=1e-12`.
+#[test]
+#[ignore = "each op runs 13 to 20+ minutes at ε 1e-12: work/lathe/the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12.md"]
+fn the_spline_edge_placement_under_every_op_at_1e_12() {
+    assert_eq!(
+        Tol::witness().eps(),
+        1e-12,
+        "this row is its sibling's ε 1e-12 reading: run it with CAD_TOLERANCE_EPS=1e-12"
+    );
+    every_op();
+}
+
+fn every_op() {
+    use crate::common::op_census::Keep;
+    let tol = Tol::witness();
+    let o = placed(&donut(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
+    let b = moved_ball();
+    let ops = [
+        ("O∪B", Keep::Union, topo::union(&o, &b, tol)),
+        ("O∩B", Keep::Meet, topo::intersect(&o, &b, tol)),
+        ("O∖B", Keep::OLessB, topo::subtract(&o, &b, tol)),
+        ("B∪O", Keep::Union, topo::union(&b, &o, tol)),
+        ("B∩O", Keep::Meet, topo::intersect(&b, &o, tol)),
+        ("B∖O", Keep::BLessO, topo::subtract(&b, &o, tol)),
+    ];
+    every_op_meets_once(&ops, &o, &b);
 }

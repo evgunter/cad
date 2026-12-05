@@ -44,8 +44,8 @@
 //!    under-determined ⇒ the conventional description at rest), in-band
 //!    ⇒ the typed sliver, stations that disagree ⇒ the typed
 //!    [`ExtrudeError::SmoothJoinRefuted`].
-//! 5. **Top cap.** The seed face's surface (the honest `Nurbs`
-//!    placeholder since `mvfs`) is replaced by the translated loop's
+//! 5. **Top cap.** The seed face's surface (pending since
+//!    `mvfs`) is replaced by the translated loop's
 //!    cap plane.
 //! 6. **Rim upgrades.** With both cap planes in place, every cap–wall
 //!    rim edge (bottom and top, outer and ring loops) upgrades to
@@ -106,7 +106,7 @@ use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey};
 use crate::swept;
 use crate::swept::{
     CapEnd, CosurfaceNames, Placing, SweptChord, Unit2, Unit3, cap_plane, decide, face_surface_key,
-    placed_segment_spec, sketch_chord,
+    placed_segment_spec, sketch_chord, sketch_direction,
 };
 
 /// The predicate names this verb's cosurface decision reports under
@@ -459,9 +459,6 @@ pub enum ExtrudeError {
         /// The operator-layer failure.
         source: EulerOpError,
     },
-    /// The final whole-body pcurve mint refused: every curved wall
-    /// leaves the door storing its certified rows (C4).
-    Pcurve(topo::PcurveMintError),
 }
 
 impl ExtrudeError {
@@ -548,7 +545,6 @@ impl ExtrudeError {
                     geom_brep::recourse::read_at(source, at)
                 )
             }
-            Self::Pcurve(source) => write!(f, "{}", geom_brep::recourse::read_at(source, at)),
         }
     }
 }
@@ -758,9 +754,8 @@ struct LoopBase {
 /// ([`profile::SketchPlane`]); the extrusion vector or depth
 /// is classified against the plane normal per the crate docs' direction
 /// conventions. The door runs its operators under one surgery scope
-/// (`topo::surgery`), so tier 1 is not re-derived per operator, closes
-/// with the whole-body pcurve mint (`topo::mint_pcurves`), so every
-/// curved wall stores its certified rows at rest, and ends in its
+/// (`topo::surgery`), so tier 1 is not re-derived per operator, and ends
+/// in its
 /// scalar's leaf ([`topo::AtRestPolicy::leaf`]): on success the body is
 /// the scalar's leaf, finished at `f64` and `Probe` and tier 2 alone at
 /// the box scalars, and a body the leaf refuses (a measured case at
@@ -1123,7 +1118,6 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
     }
 
     body.close_already_checked();
-    topo::mint_pcurves(&mut built, tol).map_err(ExtrudeError::Pcurve)?;
 
     Ok(Extruded {
         body: T::leaf(built, tol).map_err(|findings| ExtrudeError::NotFinished { findings })?,
@@ -1179,7 +1173,7 @@ fn sweep_loop<T: Decide + topo::AtRestPolicy>(
         n,
         |j| struts[j].he_minus,
         |body, j, faces| {
-            let surface = side_surface(body, segs, joins, faces, j, qs, place.into(), sweep, tol);
+            let surface = side_surface(body, segs, joins, faces, j, qs, place.into(), sweep);
             let top = placed_segment_spec(&segs[j], top_place, qs[j] + w, tol);
             Ok::<_, ExtrudeError>(Some((top, surface)))
         },
@@ -1319,7 +1313,6 @@ fn sweep_full_turn<T: Decide + topo::AtRestPolicy>(
         &[q],
         place.into(),
         sweep,
-        tol,
     );
     let far = q + sweep.w;
     let back = Vec3::zero() - sweep.w;
@@ -1400,7 +1393,6 @@ fn side_surface<T: Real>(
     qs: &[Point3<T>],
     place: Placing<T>,
     sweep: Sweep<T>,
-    tol: Tol,
 ) -> FaceSurface<T> {
     let course = sweep.course;
     let sense = segs[j].wall_sense;
@@ -1467,14 +1459,10 @@ fn side_surface<T: Real>(
             // and deterministic either way: the residual gates bound
             // the drift and identical inputs replay identical bits.
             let c_world = place.point(arc.centre);
-            // The SAME rigidity the bottom rim carrier registers, about
-            // the same extruded centre through the same lamina vertex
-            // (`swept::register_rigidity`).
-            crate::swept::register_rigidity(qs[j] - c_world, arc, segs[j].chord.a, tol);
             // The sketch frame turned onto the arc's start radial, its
             // normal the turn-signed plane normal ([`swept::turn_negates`]'s sign,
             // the frame run back): rigid by construction.
-            let turned = place.frame_toward(swept::sketch_vector(&segs[j]));
+            let turned = place.frame_onto(sketch_direction(&segs[j]));
             let turned = if swept::turn_negates(turn) {
                 turned.reversed_as_difference()
             } else {

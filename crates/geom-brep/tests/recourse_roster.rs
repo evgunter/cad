@@ -88,6 +88,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("END_ROOT_TAIL"),
     NameCarrier::Const("END_ROOT_SPREAD"),
     NameCarrier::Const("END_ROOT_WINDOW_CLEAR"),
+    NameCarrier::Const("END_ROOT_RIM_CARRIER"),
     // The carrier ladder's data names, and each kind's reach row with
     // its straddle row (`carrier_eq.rs`).
     NameCarrier::Const("CARRIER_CONE_APEX"),
@@ -111,9 +112,10 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("bound_as"),
     NameCarrier::Call("classify_len_as"),
     NameCarrier::Call("closed_form_shown"),
-    NameCarrier::Call("coincident_over_extent_as"),
+    NameCarrier::Call("coincident_over_extent"),
     NameCarrier::Call("cone_cylinder_section"),
     NameCarrier::Call("constant_as"),
+    NameCarrier::Call("cylinder_radius_decided"),
     NameCarrier::Call("definitely_as"),
     NameCarrier::Call("first_within"),
     NameCarrier::Call("gate"),

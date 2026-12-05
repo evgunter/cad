@@ -28,3 +28,14 @@ whole box, not over its own side.
   it needs a floor, or a hull of directions.
 
 Not established: that any fixture reaches either with a box this wide.
+
+**A second home for the two spellings (BAND's ground).**
+`sweep::blend::open::end_face`'s radial reach, `radial`, solves
+`(1 − k²)·τ² − 2·a′·k·τ + d2 − a′² = 0` by both spellings,
+`(d2 − a′²)/(a′·k ∓ r)`, "where `topo`'s `quadratic_roots` picks one".
+It is not the same function: it takes a quotient only where its divisor
+is decided (`over`), and it never divides by the lead `1 − k²`, which
+vanishes on an edge along a floor's direction. So it does not take
+`quadratic_roots`' arms. It does read the same `a′ = a − k·b` and `r` an
+arm would, and whether it should take one door for both spellings is
+its owner's question.
