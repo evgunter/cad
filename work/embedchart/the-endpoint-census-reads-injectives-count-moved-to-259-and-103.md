@@ -2,10 +2,11 @@
 id: the-endpoint-census-reads-injectives-count-moved-to-259-and-103
 kind: issue
 title: The certified-endpoint census reads topo injective.rs at 275 reads, 105 asking (and still moving) against a roster of 223 and 111
-status: open
+status: dispatched
 opened: 2026-12-03
 priority: P1
 cost: E
+branch: embedchart/endpoint-census
 ---
 
 Filed by GREEN (lane `green-p1-batch-a`, PR 8086) from
