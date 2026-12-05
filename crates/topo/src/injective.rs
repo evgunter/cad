@@ -14705,6 +14705,7 @@ fn graph_of<'a>(
         tmp_stamp("graph_of:slope");
         return None;
     };
+    TMP_ES.with(|c| c.set(Some((slope, t.dot(carrier.eval(at(end.map_or(piece.0, |e| e.at))) - Point3::origin())))));
     let run_of = |p: &Presented<'_>, b: &'a Boundary| {
         running(p)
             .zip(end)
@@ -43134,6 +43135,7 @@ mod tied_rows {
 // ------------------------------------------- MEASUREMENT ONLY (TMP_GATE)
 
 thread_local! {
+    static TMP_ES: std::cell::Cell<Option<(Interval, Interval)>> = const { std::cell::Cell::new(None) };
     static TMP_NOTE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
     static TMP_STAMPS: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
 }
@@ -43202,10 +43204,19 @@ fn tmp_zero(psi: &Psi, on: &On, p: &Presented<'_>, _band: Band) -> String {
         let f = p.leaving(sd);
         psi.rate(p.whole(), f) / (psi.gradient_norm() * f.norm())
     };
-    let Psi::Graph { slope, .. } = *psi else { unreachable!() };
+    let Psi::Graph { slope, t, m, .. } = *psi else { unreachable!() };
+    let (es, sv) = TMP_ES.with(|c| c.get()).unwrap();
+    let srange = t.dot(p.whole() - Point3::origin());
+    let esine = |sd: Side| {
+        let g = Psi::Graph { m, t, slope: es, piece };
+        let f = p.leaving(sd);
+        g.rate(p.whole(), f) / (g.gradient_norm() * f.norm())
+    };
     match &p.zero {
         Zero::Curve(sd, c) => format!(
-            "sine={:?} slope={slope:?} piece={piece:?} params={:?} ending={:?} stops={} whole={} past={} onedges={} holds={} under={} run={}",
+            "s-sV={:?} eslope={es:?} esine={:?} sine={:?} slope={slope:?} piece={piece:?} params={:?} ending={:?} stops={} whole={} past={} onedges={} holds={} under={} run={}",
+            srange - sv,
+            esine(*sd),
             sine(*sd),
             c.along.params.as_ref().map(|q| q.t),
             c.along.ending(piece, on.run.as_ref()),
