@@ -1,0 +1,94 @@
+---
+id: library-f64-calls-reach-the-system-libm
+kind: issue
+title: Kernel library code calls the system libm on concrete f64 (hypot, powf, cbrt, exp, ln, and std trig that bypasses Real), against D9
+status: dispatched
+opened: 2026-12-01
+priority: P1
+cost: H
+branch: oneround/system-libm
+---
+
+
+Filed by the kept-cone-count lane on 2026-12-01, from the hosted red on
+the cone frame census (`KEPT_CONE`).
+
+**The finding.** D9 routes the kernel's transcendentals through the
+pure-Rust `libm` (`Cargo.toml`: "system libms differ across platforms in
+the last ulp"), and `geom_core::Real for f64` does (`sin`, `cos`, `tan`,
+`asin`, `acos`, `atan`, `atan2` are all `libm::`). But a method call on a
+concrete `f64` (`x.hypot(y)`, `x.powf(y)`, `x.sin()` where `x: f64`, not
+`T: Real`) resolves to std's inherent method, which is the system libm.
+Such calls sit in library code, and one pair of them was on a pinned
+reading's path: the belly's `hypot` (`<f64 as Real>::harmonic_belly` in
+`crates/geom-core/src/real.rs`, `harmonic_belly_near` in
+`crates/geom-core/src/exact.rs`) made the cone frame census read 32 on a
+glibc 2.39 box and 33 on the hosted runner (image `ubuntu-26.04`, whose
+archive carries glibc 2.43) from the same input bits. Those two sites are fixed in the PR that files
+this row; the rest are not.
+
+**What each kernel library imports from the system libm** (undefined
+symbols of the built rlibs, `nm -u target/debug/deps/lib<crate>-*.rlib`
+filtered to libm's names; a symbol is listed once per object that
+references it, so this is which functions, not how many sites; taken
+before the two-site fix, so `geom-core`'s `hypot` is those two sites):
+
+| rlib | system-libm functions |
+|---|---|
+| `geom_core` | `hypot` (and `fma`) |
+| `geom` | `atan2` |
+| `geom_brep` | `atan`, `atan2`, `cbrt`, `cos`, `sin`, `sincos`, `hypot`, `log2`, `pow` (and `fma`, `fmod`) |
+| `topo` | `asin`, `atan2`, `cos`, `sin`, `sincos`, `hypot` (and `fma`, `fmod`) |
+| `bvh` | none |
+
+`fma` and `fmod` are exact, so they cannot differ; the rest can, by an
+ulp. Each crate builds two rlibs here (with and without its test-support
+feature); the table is their union, so a function may come from
+`test_support` code compiled into the library.
+
+**Non-test call sites, by a syntactic sort** (`.name(` in
+`crates/{geom-core,geom,geom-brep,topo}/src`, dropping `#[cfg(test)]`
+items by brace tracking and files named `*_rows.rs`, `*tests*.rs`,
+`*fuzz*.rs`, `test_support*`, `review_*`, `seqgen.rs`, `*probe*.rs`):
+
+| family | sites | where |
+|---|---|---|
+| `hypot` | 40 | geom-core 2 (fixed), geom-brep 30, topo 8 |
+| `powf` | 35 | geom-brep 33, topo 2 |
+| `cbrt` | 1 | geom-brep `pcurve_cache/line_incidence.rs` |
+| `exp` | 8 | topo `boolean/section_cert/*search*.rs`, `search_kit.rs` |
+| `ln` | 14 | the same four topo files |
+| `log2` | 1 | geom-brep `pcurve_cache/spline_incidence.rs` |
+| `log10`, `sinh`, `cosh`, `tanh` | 0 | |
+
+The sort over-counts: a test module in its own file under another name
+(`oracle.rs`, `rows.rs` inside a directory, `*_searches.rs`) is counted
+as library code, which is most of geom-brep's `hypot` and `powf`. It
+cannot count std trig at all: `x.sin()` reads the same on `T: Real`
+(the pinned `libm`) and on `f64` (the system's), and only the type
+tells them apart. The rlib table is the ground truth for which
+functions; a per-site list needs the compiler (a lint on inherent `f64`
+transcendental methods), not a grep.
+
+**How the path was measured.** An `LD_PRELOAD` interposer over the 16
+functions the topo test binary imports from the system libm, counting
+calls and recording return addresses during one test: the cone census
+calls `hypot` 41,547 times and nothing else, the torus census 23,758,
+from exactly the two geom-core callers above. Bumping every `hypot`
+result one ulp moves both counts. The same interposer says, for any
+other pinned row, whether a system-libm call is on its path.
+
+**A gate.** Fail when a kernel rlib's undefined symbols include a libm
+function other than `fma`/`fmod`/`sqrt` (the `nm -u` filter above, over
+the non-test-support build). It is mechanical, it sees std trig that a
+grep cannot, and it holds the line at zero once the sites are moved.
+
+**Not done.** The remaining sites are not moved: each changes the
+kernel's last bits where it sits, so it wants its own run of the pins
+near it. And the hosted reading was not reproduced bit for bit on a
+local box: running the test binary against the hosted image's glibc
+(2.43-2ubuntu2.7, fetched and checksummed) needs a downloaded loader
+executed, which the lane's session did not permit; the hosted run of
+the fixing PR is the evidence instead.
+
+**Spec, 2026-12-04 19:56Z (before dispatch).** Letter M: about a hundred one-line respellings onto one home, hard only in what moves (pins, a knife-edge verdict, timings) and in a guard that cannot pass vacuously. **Tier: single FULL review, on Fable 5.2**: the respelling can be read and believed, but "nothing wrong moved" and "the guard sees every site" take more than reading. Brief: `~/.local/share/cad-work/oneround-forks/libm/impl-brief.md`. Branch `oneround/system-libm` off main.

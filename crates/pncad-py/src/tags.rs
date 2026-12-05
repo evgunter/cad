@@ -2141,6 +2141,7 @@ pub fn lever_refusal_tag(refusal: &LeverRefusal) -> &'static str {
         | LeverRefusal::Carried { refusal, .. } => reach_refusal_tag(refusal),
         LeverRefusal::OutOfRange { .. } => "out_of_range",
         LeverRefusal::BelowZeroBand { .. } => "below_zero_band",
+        LeverRefusal::PastRoundingReach { .. } => "past_rounding_reach",
     }
 }
 
@@ -3275,6 +3276,8 @@ pub fn shell_classify_error_tag(err: &ShellClassifyError) -> &'static str {
 pub fn validation_error_tag(err: &ValidationError) -> &'static str {
     match err {
         ValidationError::OutsideSessionBox { .. } => "outside_session_box",
+        ValidationError::SessionBoxUnshown { .. } => "session_box_unshown",
+        ValidationError::SessionBoxUncovered { .. } => "session_box_uncovered",
         ValidationError::Band { .. } => "band",
         ValidationError::DanglingDescription { .. } => "dangling_description",
         ValidationError::UncertifiableSurface { .. } => "uncertifiable_surface",

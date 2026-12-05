@@ -5125,7 +5125,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "lever_refusal_tag",
-        values: &["below_zero_band", "out_of_range"],
+        values: &["below_zero_band", "out_of_range", "past_rounding_reach"],
         delegates: &["reach_refusal_tag"],
     },
     TagEntry {
@@ -6428,6 +6428,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "scaffolding_strut_vertex",
             "seam_region_cover_unresolved",
             "seam_region_overcovered",
+            "session_box_uncovered",
+            "session_box_unshown",
             "sheet_apex_reached",
             "shell_disconnected",
             "shell_role_undecided",

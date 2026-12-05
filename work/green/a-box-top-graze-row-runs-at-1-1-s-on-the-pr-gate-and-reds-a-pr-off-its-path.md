@@ -2,8 +2,9 @@
 id: a-box-top-graze-row-runs-at-1-1-s-on-the-pr-gate-and-reds-a-pr-off-its-path
 kind: issue
 title: sweep's a_box_face_ending_inside_the_wall_builds_every_op_at_its_closed_form ran 1.10 s against the fast set's 1.0 s bar on a hosted runner and redded a PR that changes no source
-status: open
+status: closed
 opened: 2026-12-01
+closed: 2026-12-04
 refs: [the-one-second-bar-reds-prs-off-their-path-several-times-a-day]
 ---
 
@@ -39,3 +40,29 @@ The class is
 ## What is needed
 
 Move the row to the slow set, or make it faster.
+
+## Timed alone on PR 7985's head and its merge base (2026-12-04)
+
+PR 7985's hosted `test (kernel)` job 145235225458 read it at 1.017 s
+scaled (1.246 s alone). Timed alone, three runs each, on that PR's head
+`8be908a119` and on its merge base with main `6bdd724c44`, in the gate's
+build env (`CARGO_PROFILE_TEST_OPT_LEVEL=1`, `CARGO_PROFILE_DEV_OPT_LEVEL=1`,
+debug line-tables-only, strip debuginfo, LTO off), on a glibc 2.39
+container:
+
+`cargo nextest run -p sweep --test all --ignore-default-filter -E 'test(=a_cylinder_resting_on_a_box_top_grazes_along_a_line::a_box_face_ending_inside_the_wall_builds_every_op_at_its_closed_form)'`
+
+- head: 1.245, 1.491, 1.224 s (median 1.245 s)
+- base: 1.258, 1.225, 1.261 s (median 1.258 s)
+
+The same cost on both, so that PR (the belly's `hypot` on the pinned
+`libm`) does not move it: it is this row's drift, read off a PR that
+does not touch its path.
+
+## Closed (2026-12-04)
+
+Fixed by `embedcorner/confirm-reads-sides` (PR 8222), which moved the
+row to the slow set (`.config/nextest.toml`'s `ci` filter) after it ran
+1.05 s on that PR's gate. Timed locally there with the PR's change on
+and off, 4.85 s and 4.80 s in dev: the cost is the row's own, not the
+PR's.

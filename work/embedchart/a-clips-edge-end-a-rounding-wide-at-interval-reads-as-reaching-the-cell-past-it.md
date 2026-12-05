@@ -88,3 +88,19 @@ The pin: `a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose`'s
 turned `Interval` pose, re-pinned in PR 8046 to this pair: the bore's
 wall against the end cap at its seam, across their shared ruling on
 `u = 0` (`assert_refuses_at_the_wall_beside_the_seam`).
+
+## Further evidence: the crossing rods mirrored and off the grid (EMBEDCHART, lane `embedchart/vertex-curves`, 2026-12-03)
+
+`self_intersection_proves_injectivity::the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone`
+pins five bodies at `Interval`: `A ∪ B` and `A ∖ B` mirrored across a
+generic plane, and `A ∪ B`, `A ∖ B` and `B ∖ A` built with both seams
+turned `0.4`. Each refuses `Uncertified { Edge(_), Departure }` across
+the mitre's ellipse, the mitre plane against `A`'s wall. At the floor
+the mitre is presented (`Of(Curve(past))` or `Of(Curve(run))`) and the
+wall is `Local`, stamped at `present_chart_in`'s
+`sides_are_the_faces` guard. The other thirty-five bodies hold at both
+scalars. Three of the five refused there on main as well; the
+other two refused first at a vertex alone, which
+`embedchart/vertex-curves` reads. This matches this row's shape (a wall
+cell `Local` at every depth at `Interval` in a moved frame), but it is
+not confirmed at the clip's end read.

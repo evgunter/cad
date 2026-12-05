@@ -347,21 +347,6 @@ fn meeting_unread(
     }
 }
 
-/// Whether `a`'s and `b`'s interiors meet, one of them curved (module
-/// docs). `None` where a decision escalated or an edge is not read
-/// (pushed).
-pub(super) fn curved_interiors_meet<T: Decide>(
-    body: &Body<T>,
-    a: EdgeKey,
-    b: EdgeKey,
-    band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Option<bool> {
-    let ra = read(body, a, band, errors)?;
-    let rb = read(body, b, band, errors)?;
-    reads_meet(body, &ra, &rb, band, errors)
-}
-
 /// **An edge's span as these lanes read it**: its certified curve over
 /// its span, with no ends where it is closed on a conventional vertex
 /// ([`span`]). The ray's edge read (`solid_contain`) reads a
@@ -521,19 +506,6 @@ fn on_conventional_vertex<T: Decide>(body: &Body<T>, r: &Read<T>) -> bool {
         .is_some_and(|h| crate::boolean::is_conventional_vertex(body, h.start))
 }
 
-/// [`curved_interiors_meet`] on two edges already read: whether
-/// [`geom_brep::curve_pair::meet`] places a meeting on both interiors
-/// (module docs). A meeting at an end of either is not one.
-fn reads_meet<T: Decide>(
-    body: &Body<T>,
-    ra: &Read<T>,
-    rb: &Read<T>,
-    band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Option<bool> {
-    interior_meeting(body, ra, rb, band, errors).map(|m| m.is_some())
-}
-
 /// A meeting on two edges' interiors, as pass 5′ reports it.
 pub(crate) struct Interior<T: Real> {
     /// The meeting's point.
@@ -676,7 +648,7 @@ mod tests {
     use geom::Curve3;
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    use super::{Read, ValidationError, curved_interiors_meet, interior_meeting, reads_meet};
+    use super::{Read, ValidationError, interior_meeting, interiors_meeting};
     use crate::EdgeCurveSpec;
 
     /// **A touch read on a curved edge ends with its reason's recourse**:
@@ -959,7 +931,7 @@ mod tests {
             let (body, [a, b]) = arcs(spans);
             let mut errors = Vec::new();
             assert_eq!(
-                curved_interiors_meet(&body, a, b, band, &mut errors),
+                interiors_meeting(&body, a, b, band, &mut errors).map(|m| m.is_some()),
                 Some(meet),
                 "{spans:?}: {errors:?}"
             );
@@ -1162,7 +1134,7 @@ mod tests {
     /// vertex of theirs is conventional.
     fn meet(a: &Read<f64>, b: &Read<f64>) -> (Option<bool>, Vec<crate::ValidationError>) {
         let mut errors = Vec::new();
-        let met = reads_meet(&Body::new(), a, b, band(), &mut errors);
+        let met = interior_meeting(&Body::new(), a, b, band(), &mut errors).map(|m| m.is_some());
         (met, errors)
     }
 
@@ -1503,7 +1475,7 @@ mod tests {
             let b = arc(Point3::new(cx, 0.0, 0.0), r, (t - 30.0, t + 30.0));
             let mut errors = Vec::new();
             assert_eq!(
-                curved_interiors_meet(&body, a, b, band, &mut errors),
+                interiors_meeting(&body, a, b, band, &mut errors).map(|m| m.is_some()),
                 meet,
                 "{what}: {errors:?}"
             );
