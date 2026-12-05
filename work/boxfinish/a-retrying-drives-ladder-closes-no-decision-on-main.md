@@ -138,3 +138,65 @@ So PR 7686's premise, "the rim is a theorem of the plain form", holds
 only where the plain walk reaches the theorem; on this fixture's
 margins the walk freezes on a coefficient bound first. What follows
 from that is being weighed by designers (2026-12-05).
+
+## Weighed (2026-12-05): two designers agree at their first reports
+
+Record: `analysis/design-fork/a-retrying-drives-ladder-closes-no-decision-on-main`.
+Not put to Ev: no ratified text changes; both keep E12's registrant
+sentence ("equal at every parameter value, not only where a decision
+came out as it did", approved on PR 7003).
+
+**What the issue is evidence of.** One verb throws away a direction it
+knew exactly. The bracket's one parametric arc is a line×line fillet.
+The verb builds the centre as `t₂ + σ·r·n̂₂`, so it holds both unit
+radials, `−σ·n̂₁` and `−σ·n̂₂`, with no root taken; it records neither
+(`fillet_arc` builds a `BuiltArc` with `radials: None`), and validation
+mints `(t − c)/‖t − c‖` through a root. With the radius stored as `r`,
+"the carrier's end is the vertex" then needs `‖a − c‖ = r`, which holds
+only where `r > 0` was decided and is no theorem of any plain form:
+`√(r²) = r` is not one. So the Mechanism section's last sentence
+understates it. The freeze on the coefficient bound is a symptom and
+no budget or rule should change for it. Before PR 7686 two things
+bridged the gap: the rim pair (the ladder's six per leaf, measured),
+and `Arc2::carrier_end` spelled through `/rim`, so that the registered
+"carrier end = b" was the very node the reader built (inferred to be
+the nineteen first-attempt closures; PR 7686 respelled it `/radius`,
+correctly, and no reader builds that node for a fillet arc now).
+
+**Corrections to the record.** PR 7686's design retired the rim facts
+"for arcs that record their directions"; the build retired them for
+every arc, and the measurement behind "certifies with no registration"
+was the plate's circle, which records its radials. The review's ruling
+that the bracket's loss is "a cost of the design's own spelling" was
+made without the mechanism: it is an omission in the fillet.
+
+**The final state both recommend.** Every construction that proves
+where its arc's ends are records the two radials it proved them by, in
+the same value as the proof, so "proved, no radials" does not
+typecheck; the fillet's setback is spelled with the literal sign
+(`σ·r·tan(φ/2)`, not `r·|tan(φ/2)|`), which is what makes its
+registered tangency an identity at every value. Nothing about a sign
+is registered; the rim pair stays retired; the tier and E12 do not
+change. A minted radial remains only for arcs whose ends hold to a
+decision, where an in-band answer is the right one. Rejected by both:
+registering the rim again (E12 forbids it and the witness cannot tell);
+the tier reading decided signs (its row's trigger is not met: a
+sign-free thing exists and is dropped); storing `|r|` again.
+
+**The two red rows (the orchestrator's sequencing; this replaces the
+ruling above that they stay red).** Their property is "a node's result
+is a function of its key, in a drive where a retry closed something";
+`retried > 0` is the guard that keeps it from being vacuous, a premise
+about the fixture and not something the tier owes. On the bracket it
+was true only through the retired axiom, and under the fillet change it
+is expected to stay false for a good reason (the identities close on
+the first attempt). So the rows move to a document whose ladder closes
+a decision for the reason the ladder exists, now, and main does not
+stay red for the fillet unit. What the tier proves on the bracket is
+pinned where it already is (`sym11`'s bracket receipt, which the fillet
+unit should bring back to at least 1,329 proved and at most 53 frozen).
+
+**In flight:** the lane's probe of the fillet change (branch
+`boxfinish/probe-fillet-radials`, no PR), which decides whether it is
+the whole answer; then the unit, after PRs 8364 and 8365 (the radials
+are that unit's `UnitVec2`).
