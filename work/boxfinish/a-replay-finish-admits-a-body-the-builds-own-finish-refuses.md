@@ -48,3 +48,19 @@ right and consumers must not rely on tier 3 at Dual? Check DL3's
 provenance before answering.
 
 Signed: (STRUT orchestrator)
+
+## Weighed (2026-12-05): the finish is right; the hole is test code
+
+Two designers, one round. Both correct this row's premise.
+
+- **Production ties a dual body to a base-scalar finish.** `editor_core::evaluate_recorded` is a dual's only evaluation door (`evaluate` is bounded on `OwnRecord`, which no dual meets). It refuses a record of another document, version, tolerance or options (`RecordMispaired`) and every node the record built no value at (`RecordRefused`). `scripts/gates/dual-doors-only-through-the-record.sh` holds that no other production code names a concrete dual. `Replay`'s doc ("A tier-3 premise at a dual") states the contract.
+- **The reproduction is test code:** a raw Euler operation (`split_edge`, which skips the join every finishing door ends with), then `finish::<Dual64>` with no record. The gate does not read test code. A brick built inside out (`NegativeVolume` at `f64`) and a brick at z = 1e30 (`OutsideSessionBox`) finish at `Dual64` the same way.
+- **This is the question ONECOPY's ruling row parks on:** `work/onecopy/should-topos-dual-doors-take-tier-3-evidence-by-type.md`.
+
+**The agreed final state.** The dual finish keeps running tier 2 alone. A finished body at a dual is one whose value channel is a body its build of record finished; tier 3's facts are inherited through the record, never derived at the dual. No witness by type. Test code holds a finished dual body only through one test-support door that finishes the same construction at the base scalar first and requires it to finish and to agree on value bits, and the gate reads test code with that door as its home. DESIGN `[scalars]` and `[topology.tiers]`, DUAL-DESIGN DL3 and `topo`'s tiers page say so; DL3 states the per-node refusal PR 6735 added.
+
+**Rejected:** a record witness handed to the dual finish (the per-node anchor Ev declined on PR 5689, with holes inside a Boolean's intermediates); running the tier-3 checks a dual can decide (a third meaning of "finished", restating the record on the same bits); each consumer re-checking its premise; finishing the value projection at the base scalar.
+
+**Measurements out (M23, probe lane 3):** every dual body the record-bound path builds, compared with its record (entity keys per arena, value bits, and structural tier 3); every direct dual test fixture finished at `f64`. A difference on the record-bound path is a determinism break at the door that made it, filed as that door's defect, and the comparison becomes a standing corpus test; it does not reopen the finish.
+
+**The unit, once Ev answers:** a generic-fixture trait in `topo::test_support` and the paired door; the gate's reading of test code; `joinable_at_rest_errors`' stale doc ("the dual result gate asks it too"); `Replay`'s first line and the `finish` module doc. Separate row: a move at a dual asks the session box (`Replay::moved_by`) though the dual finish asks none of tier 3.

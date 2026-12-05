@@ -441,8 +441,10 @@ curve pairs.
   `CertifiedEnclosure` is the certification half, which `Dual` does not
   implement (DUAL-DESIGN: a dual may not certify — it carries a bracket
   in its value channel, but tangent transport is not enclosure),
-  so a dual's finished body is a replay's, tier 2 alone, with no
-  verdict to read ([topology.tiers]);
+  so a dual's own finish runs tier 2 alone and returns a replay, which
+  holds no verdict: what tier 3 establishes of its value channel is
+  established by its build of record, to which a dual evaluation is
+  bound (DUAL-DESIGN DL3; [topology.tiers]);
   poison-visible NaN brackets for empty AND NaI; tight `pown`
   (containment of the true value is the interval contract).
 - **`Dual<Interval>` semantics**: *value-part delegation* — `Decide`
@@ -1020,8 +1022,11 @@ tiers".
   scalar's finished type, named in its at-rest policy, and the
   evaluator keeps it with the value, so no consumer gates an operand.
   At a scalar without certification rights the finished type is a
-  replay's: tier 2 alone, carrying no verdict, and nothing that reads
-  a verdict accepts it. The finished type bundles the body with its
+  replay's: its own finish runs tier 2 alone and it carries no verdict,
+  so nothing that reads a verdict accepts it. What tier 3 establishes
+  holds of its value channel by inheritance: a dual evaluates only
+  bound to its build of record, which ran every tier on the same bits
+  (DUAL-DESIGN DL3). The finished type bundles the body with its
   records and its verdict, the gate its one constructor; the verdict keeps tier 3's
   per-entity facts beside its certificate, and a reading of such a
   fact takes the bundle, never the bare body. The validity class rides the finished

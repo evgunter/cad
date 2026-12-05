@@ -956,6 +956,12 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    Construction state (tier 1, or tier 2 without geometric
    certification) is what Euler operators hand back, and becomes a
    finished body only through the at-rest gate.
+   At a dual the finish runs tier 2 alone and returns a `Replay`. A
+   finished body at a dual is one whose value channel is, bit for bit,
+   a body its build of record finished (`editor_core::evaluate_recorded`,
+   DUAL-DESIGN DL3): tier 3's facts about it are the record's, a reader
+   leans on them at a dual for that reason alone, and nothing examines
+   its tangent channel.
 4. **Tier 3′ "pseudomanifold"** (`validate_pseudomanifold`) — the
    honest at-rest tier for boolean results that *touch*: contacts
    limited to entirely-coincident-but-distinct edges, edge-on-face,

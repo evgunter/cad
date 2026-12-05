@@ -111,8 +111,12 @@ nothing a dual instantiates is bounded on a certifying trait. A dual
 keeps its values: each number is a value and its tangent, paired by
 construction, because the sensitivities are measurements taken in dual
 arithmetic over the dual body (and `Dual<Interval>`'s values are a box no
-`f64` anchor holds). Nothing pairs the two evaluations node by
-node. The report that reads a sensitivity takes a validated base-scalar
+`f64` anchor holds). The two evaluations are bound by identity of
+inputs; no value and no certificate is paired node by node. One thing is
+read from the record at each node: whether it built a value there. A dual
+run does not run a node whose base-scalar run built none, and refuses it
+typed (`RecordRefused`), so no kernel door runs at a dual on a body the
+gates refused. The report that reads a sensitivity takes a validated base-scalar
 evaluation and the dual passes, and refuses typed unless their build
 identities are equal: the document's content pin, the parameter bindings
 as bits, the tolerance and the resolved parts' pins. The claim to be of
