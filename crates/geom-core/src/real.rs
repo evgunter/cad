@@ -797,14 +797,19 @@ pub trait Real:
 
     /// **The meet of two readings of one real**, where `first` and the
     /// value `second` builds enclose the same real by independent
-    /// spellings: at a scalar whose value is a plain enclosure, their
-    /// intersection (the tighter enclosure, sound because whatever lies
-    /// outside either is not the real); elsewhere `first` alone (the
-    /// default), and `second` is never built, so a point or symbolic
-    /// scalar reads exactly the one spelling and records no other. A
-    /// caller reaches for it where each spelling widens in its own regime
-    /// and neither bounds the other (`turn_arms`, geom-brep). Decides
-    /// nothing.
+    /// spellings, and neither bounds the other where each widens in its
+    /// own regime (`turn_arms` and `line_quadric::Moved`, geom-brep).
+    /// Decides nothing.
+    ///
+    /// - A plain enclosure (`Interval`): their intersection, the tighter
+    ///   enclosure, sound because whatever lies outside either is not the
+    ///   real.
+    /// - A point scalar (`f64`, the default): `first` alone, and `second`
+    ///   is never built.
+    /// - `Sym<T>`: the value is `T`'s meet of the two values and the
+    ///   expression is `first`'s, so the symbolic run's value channel is
+    ///   the plain run's; `second` is built only where `T` meets.
+    /// - `Dual<T>`: the default, `first` alone.
     ///
     /// **Only for two readings of one real**, each a sound enclosure of
     /// it by its own argument: never a general narrowing of an enclosure
@@ -812,6 +817,18 @@ pub trait Real:
     /// and `Certification::meet`'s business. Two such readings cannot be
     /// disjoint, so a disjoint meet is a kernel defect: it fails a debug
     /// assertion and answers poison.
+    ///
+    /// **An uncertified reading poisons the meet**: at `Interval` (and so
+    /// at `Sym<Interval>`), if either reading is not certified the answer
+    /// is NaI, even where the other reading alone is a sound enclosure.
+    /// A caller whose first reading can be uncertified where the second
+    /// is not loses both (`work/scalar/a-meet-of-two-readings-poisons-on-one-uncertified-reading-where-the-other-is-sound.md`).
+    ///
+    /// **`second` must mint no name.** At `Sym<T>` it is built where `T`
+    /// meets and not elsewhere, so an `opaque` or `from_computed` inside
+    /// it would move every later name at `Sym<Interval>` and not at
+    /// `Sym<f64>`; the `Sym` override asserts it in debug builds. Every
+    /// caller's second reading today is arithmetic over values it holds.
     #[must_use]
     fn meet_readings(first: Self, second: impl FnOnce() -> Self) -> Self {
         let _ = second;

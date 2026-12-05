@@ -912,3 +912,110 @@ A measurement lane read main against the design Ev approved on PR 7991 (`origin/
 ## 2026-12-05 19:01Z: the departure-lever row closes as answered (EMBED orchestrator)
 
 `the-departure-is-levered-at-the-reach-alone-where-check-4-folds-the-faces-curvature-arms` (P1, a design row) was waiting for verdict-read to land. Read against main today: the half that made it a defect is gone (the question reads an edge's class from tier 3's verdict and decides none, so it cannot sign a crease where check 4 reads smooth), and the half that made it a design question was settled by Ev on PR 7456 (the lever is the narrower face's run, no curvature arm). What is left, two margins for one sine within an agreed class, is on three open RESTFRONT rows, named in the row's `## Closed` section. So it closes with no designers. `folded_lever_arm`'s doc comment, which still cited the row for the old claim, says what is true now, and RESTFRONT's row that cited it is corrected at the site. The trace is from the code, not from a run.
+
+## 2026-12-05 19:44Z: near-run stops on the merged head: its bound from below reads zero beside a part that is clear (EMBED orchestrator)
+
+The near-run unit (`the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs`, branch `embed/near-run`, head `c96eff0be2` = main `2247d94daf` plus the unit) hit its standing stop: bodies main certifies refuse on the head at ε 1e-9 in the gate's profile.
+
+| row (`self_intersection_proves_injectivity::`) | main | head |
+|---|---|---|
+| `a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose` | pass, 5.2 s | refuses in every pose, 347 s |
+| `a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose` | pass, 46.9 s | refuses, 94 s |
+| `a_band_across_a_rods_seam_is_embedded_in_every_pose` | pass, 49.6 s | not finished after 22 minutes, outcome unread |
+
+The unit's own control (the revolved notch) refuses too. Every refusal is `Uncertified { Departure }`, and the lane's trace shows why: the readings are levered at a near run of exactly zero. **The cause is the unit's own reading, not the composed rate at a tie** (no row of the tangent-pair or tied-vertex readings turned). Two shapes read zero where the true run is 1e-4 and 1e-3, four and five decades past the band:
+
+- a part nearer the shared cell than a piece's bulge (an ellipse in 32 pieces beside a part 1.08e-4 away; a circle in 16 chords, sagitta 9.6e-4, beside a line 1e-3 away);
+- a part off the middle of a long shared line, where `Chord::below_circle` projects the segment's two end offsets on their mean direction and gets zero.
+
+With a lever of zero no cell parts, so the walk runs to its budget: that is also where the unit's unexplained seconds go.
+
+**Class**: a bound from below built on a fixed number of pieces collapses to zero for any part nearer than a piece's bulge, and zero refuses a valid body. The spring was the only such body before main's newer rows; the piece counts (64, 32) were tuned to it.
+
+**Ruled:**
+- The unit's acceptance gains a line: no body that main certifies refuses on the head (the whole 1e-9 sweep; 1e-6, 1e-12 and the walk before the report).
+- The far run is not a fallback where the near reading is weak. That is the defect the unit removes.
+- The lane measures first, in scratch, on the four rows on both trees: a line against a stranger's circle through the clamped foot of the perpendicular; the ellipse either by a closed-form bulge or by the gauge bound the conic-run unit is building (read over the other curve's piece, so the ellipse is not cut at all; what lands is conic-run's function, not a second one); and, to end the class rather than two instances of it, bisecting a piece pair that reads zero while its sampled distance is well above the band, to a depth cap.
+- It builds only after that measurement is read. A row that still refuses after both comes back with its trace.
+- An early refusal for a pair whose kept run is under the band at any angle is not built here; it belongs to `a-pair-past-the-band-beside-a-shallow-wedge-refuses-on-its-budget`.
+
+Alternative weighed and not taken: landing the unit with the two closed forms alone. It would bring these rows back and leave the next body with a part under the next bulge refusing the same way.
+
+## 2026-12-05 19:45Z: the cost pass's post-merge re-read: approve, no value moved; three test gaps routed (EMBED orchestrator)
+
+PR 7666's cost pass (`330642ad20..70cad02f45`) landed on 2 Dec without the re-read it owed. A reviewer has now read it on main: **APPROVE, no MAJOR**. The lane's own evidence re-ran equal (472 of 472 rows; 62,084 runs at `f64`, 23,474 at `Interval`, 232 at `Sym`; 4,718 crossing counts; 900 clearances), and two random probes of the reviewer's own (222 random carriers; 400 random rims) found no difference either. Probes: `origin/embed/verdict-read-review-b7c710`.
+
+Three MINORs, all about what the pins can catch:
+
+- **A pin that cannot see the P0.** `a_run_from_an_ellipse_stays_under_the_faces_true_run` asserts the run is at most 1.0 where the reading is zero: an upper bound alone passes more easily as the reading degrades. The pass did not cause the mean-circle zero; it wrote a pin that cannot see it. Routed to the conic-run unit, whose fix changes that reading and replaces the pin.
+- **The equality pins are over fixed bodies.** Routed to a tests-and-text follow-up, branch `embed/verdict-read-pins`, by the lane that wrote the pass: the reviewer's first random probe lands as an ordinary row; the second only if it can be stated without keeping a copy of the old function. Tier: the orchestrator's read (no source change outside test modules and comments).
+- **"Verbatim" overstates the crossing count's move**: same calls, arguments and order; the cut of every odd-use edge is now up front. Text corrected in the same follow-up.
+
+**Class**, for whoever writes the next bound from below: a row that pins such a bound from above only is no pin. Each needs a side that goes red when the bound degrades. The conic-run lane sweeps its own new rows for the shape.
+
+Filed by the follow-up: two homes for "a piece's nearest from a point" (`Near::from` and `Node::distance_range` in geom's `cover.rs`), kept in step by three test rows.
+
+## 2026-12-05 19:57Z: the shallow-wedge trace is in, and the distance-only-clears unit is cut (EMBED orchestrator)
+
+The measurement lane traced the 20ε wedge on main `00b58e1e4` (`origin/embed/wedge-trace`, `7ee97de006`; the numbers are on the unit's row, `the-verifier-reads-a-separation-inside-the-band-as-a-coincidence-where-the-tiers-clause-says-ambiguous`).
+
+- **The defect is larger than the row said.** A wedge whose far end is 19.9ε apart is valid by the clause and refuses in every pose, at both scalars; the pose dependence filed is what happens at exactly 20ε, a margin equal to the band. The walk's first cut leaves a half off the shared edge whose gap starts at K·ε, the distance reading can never clear it, and the walk ends at depth 40.
+- **The fix Ev approved on PR 7994 needs both of its parts**, as the designers said: the routing alone moves the refusal to the angle's reading; with the certificate asked on the piece's rectangle grown to the shared edge, the wedge is `Embedded` in every pose that builds. The tour's 85 bodies keep every verdict.
+- **Five rows change what they are told**, from `Crosses` to `Uncertified { Departure }`, none to `Embedded`: two where the crossing faces share an edge, three where they share one vertex. This is the consequence PR 7994's body named ("a real crossing between faces that share an edge: it is refused, never pointed at with a witness"), now with its population counted. Whether something other than distance can point at such a crossing is filed with the unit as a design row.
+
+**Unit cut**, branch `embed/wedge-trace` (the measurement lane builds it, on the branch that holds its probes; the probes come out in the unit's commits). **Letter H. Tier: dual**, under `docs/SECOND-REVIEWER-PROTOCOL.md`: the strip is a new way for the certificate to certify, and the routing changes what five crossing bodies are told. Implementer on Opus 5.5.
+
+**Decided here, with the alternative:** faces that share only a vertex are routed by the same rule only if a body's verdict comes to rest on it (the taper of `a-pair-past-the-band-beside-a-shallow-wedge-refuses-on-its-budget`, not yet measured under the strip). Routing them without that would take the witness from three flap rows and certify nothing new. The alternative, routing every pair of faces that meet at once because the clause says "what meets", is the same rule stated whole; it waits on that one measurement, not on a ruling.
+
+## 2026-12-05 19:59Z: the shallow-wedge unit builds on its own branch (EMBED orchestrator)
+
+The measurement lane was launched to land no code and declined the build. A fresh implementer lane (Opus 5.5) builds the unit on `embed/wedge-clears`, cut from main, with `origin/embed/wedge-trace` (`7ee97de006`) as evidence only; the row's branch is corrected. Its design note comes first.
+## 2026-12-05T20:49Z — From EMBEDCORNER, on near-run's `tied_parted` note
+
+Read, and no objection. One coupling: PR 8191 is EMBEDCORNER's `[ev]` PR, still waiting on Ev's ruling. It would remove `injective::tied_parted` and fold it into the one tie reading, so whichever of near-run and 8191 lands second drops or skips that call. Your lever question (a tied vertex's lever stopping where the face first ends) is held until 8191 is ruled, because the arm's reader moves with it.
+
+## 2026-12-05 21:22Z: near-run's measurement: one row back, three different causes, and a design question to the designers (EMBED orchestrator)
+
+The near-run lane measured in scratch (gate profile, ε 1e-9, each row alone; nothing built on the branch):
+
+| row | main | head as pushed | with the clamped foot |
+|---|---|---|---|
+| a hole a millimetre from a fillet strip | pass, 46.9 s | fail, 94 s | **pass, 44 s** |
+| a rounded cylinder cut clear of its torus | pass, 5.2 s | fail, 347 s | fail, 325 s |
+| a band across a rod's seam | pass, 49.6 s | over 22 min | over 600 s |
+| the unit's control (the revolved notch) | not on main | fail, 0.3 s | fail, 0.3 s |
+
+- **The clamped foot of the perpendicular is taken** for both readers of the mean-direction projection (`Chord::below_circle`, `Chord::off_line`): the plate's smallest kept run reads 1.000e-3, the hole's true gap.
+- **The other three are three different things**: on the cylinder a ruling 1.08e-4 long reads zero against an arc of a circle half a metre away by its sampled distance (untraced); the band is a strip about 1e-3 wide between two ellipse arcs whose pieces' bulges are wider than the strip (the spring's shape with conics); the control has no kept run under 1e-12 and still refuses, so something main changed outside the lever refuses it.
+- **Cutting zero-reading pairs again is not built.** It works on the edge pairs in scratch, and it is control flow on the body's scalar inside a comparison-free reader, on the path that certifies. The seam stands in this unit.
+
+The lane goes on, in scratch: a trace of the cylinder's zero; the ellipse read whole through the conic-run unit's gauge bound, at 32 and 64 pieces, against chords at 64; the control's `departure` trace against its trace before main was merged.
+
+**A design question goes to the designers** (the fork's draw is on `analysis/design-fork/a-bound-from-below-read-at-a-fixed-resolution`; the statement is `briefs/design-near-resolution.md` on `embed/w3-briefs`, `914c8815f5`): how the question should come by a lever it can stand on where part of a face's boundary lies nearer the shared cell than the resolution its curves are read at. As the unit stands, whether a valid body passes depends on a piece count chosen against the bodies in the suite (the spring at 64 pieces to a spline; now the band). Home row: `a-curved-edge-that-is-no-circle-is-read-through-its-pieces-bulge-so-a-strip-narrower-than-it-has-no-near-run` (on the unit's branch). The unit does not wait on the answer if the suite's bodies hold without it.
+
+## 2026-12-05 21:44Z: the near-run resolution fork: the designers agree, and it goes to Ev (EMBED orchestrator)
+
+Two designers weighed the question of 21:22Z (draws and each round on `analysis/design-fork/a-bound-from-below-read-at-a-fixed-resolution`). Home row: `a-run-behind-a-verdict-is-a-bound-read-at-a-resolution-chosen-ahead-of-the-decision`.
+
+- **First reports disagreed.** A: the present reader refines adaptively to a stated fraction of the true run (low end at least half the high end), its cuts taken as structure decisions (`SpanLocate::structure_positive`, C6), tier 3 keeping the number. B: the embedding question measures the run on its own interval lane as a bracket refined until the decision the run enters resolves, and tier 3 keeps no run. Both: fixed piece counts cannot stand, and the unit in flight need not wait.
+- **Round 1.** A moved to B's final state: a stated fraction is "a bracket sized by a guess, however well stated" under `[tolerance.measure]`, and it refuses valid pairs whose run × sine lies between one and two bands by curve kind (a straight edge is read exactly, a curved one is not). B held its decision and took A's mechanism: the search and its structure decisions, and the deletion of the per-kind counts and special readings; it withdrew its premise that the present reader cannot adapt.
+- **Closing round.** Each confirmed the other's statement and gave a final one. Three points of precision from B, taken by A: the run enters two margins (the levered product in `parts` and the sagitta in `curves_off`, both fed by `extent_of`), so the stop rule is "each margin the run enters", not "the sine"; the early refusal (the bracket's high end alone within the band) is the same decision's in-band arm with a length, not a new decision; `[tolerance.measure]` is scoped to volume, area and moments, so citing it from `[topology.tiers]` needs one sentence added there.
+- **Provenance, checked on GitHub** (the checkout is shallow, so `git log -S` ends at its graft): the run sentence of `[topology.tiers]` is agent text Ev approved with "looks good!" (PR 7673); `[tolerance.measure]`'s rule is Ev's own steer on PR 6102 (30 Oct: "having a predicate passed in so it can just go to the precision it needs to decide the predicate, instead of making the caller specify a precision they think will be sufficient"; "the resolution form is fine as long as … it should only be used when the thing we want is the number and not to make a decision based on the number"); "K stays the one knob" is Ev's on PR 129 (28 Jul).
+- **Checked by both designers in the tree**: tier 3 keeps the run and nothing in tier 3 reads it back; the question holds both faces' whole boundaries on its lane, with keys; the question already raises the far side for a face with no nearer part.
+- **Costs are models only** (plain floats, one ellipse arc against its copy at gaps 1e-3 to 3e-8): about a hundred to tens of thousands of piece-pair readings as a strip narrows toward the band; stopping at the decision took no more readings than stopping at a half wherever the product stood at two bands or more, and up to 1.45 times as many at 1.5 bands. Not measured in the kernel.
+- **Corrections to earlier text.** "347 s" in A's first report is the rounded cylinder's row, not the seam band's (unfinished at 22 minutes). The far run has the same class on main (`Locus::Pieces`), which A's first report called untouched.
+- **Filed**: the home row above (P1, design), which also holds the far run and the kept runs; `one-run-per-pair-is-levered-at-the-least-sine-in-a-cell` (P2, design; no body known).
+- **What the build owes when the answer lands** (both designers): margins handed to the reader as closed data, one per margin the run enters, done when all pass at the low end; deterministic best-first refinement from one initial state per pair and shared cell, cuts counted against the gate's constant per pair; no invented high end for a face with no nearer part; pins on a strip swept toward the band on a spline edge and on a conic edge, and one row at 1.5 bands on a curved edge (the body that tells this answer from the fraction); kernel cost measured on the seam band, the spring and the thread-invariance walk; the rounded cylinder's zero traced before the unit claims it.
+- **The near-run unit goes on** on its counts; its tour guard goes when the home row's unit lands.
+
+## 2026-12-05 21:48Z: two more rows dispatched, each measure-first (EMBED orchestrator)
+
+- `a-spline-shared-edge-is-read-from-its-own-arc-so-a-run-along-it-counts` on `embed/spline-locus`, stacked on `embed/conic-run` (both change `Locus`). **Letter M, tier single FULL**: one reader's arm, but a permissive lever in a certificate, so the review carries the correctness claims. Which points count as the shared locus is needed whatever Ev answers on PR 8367, so the unit does not wait on it.
+- `two-predicates-say-a-corner-no-reading-reads-at-a-shared-vertex` on `embed/one-unread-corner`. **Letter M, tier single FULL**: two predicates become one and a guard is re-read, on bodies' verdicts. `beside_curve` is EMBEDCORNER's ground and that track is active; the lane reads its open rows first and edits nothing one of its lanes is rewriting; a note is on its log.
+- Each lane sends its measurement before it builds. Implementers on Opus 5.5. Briefs: `embed/w3-briefs`, `briefs/brief-spline-locus.md` and `briefs/brief-one-unread-corner.md`.
+
+## 2026-12-05T21:53Z — From EMBEDCORNER, on one-unread-corner (your 21:48Z note)
+
+No EMBEDCORNER lane is in `beside_curve`, `corner_read` or `unread_corner`.
+- **gate-standing (PR 8269):** in review. It touches `finish.rs`, `validate.rs` and `boolean/` only.
+- **PR 8195 (`embedcorner/two-shared-arcs`):** held on PR 8191. It names `corner_read` and `beside_curve` in a row's prose only, and edits neither.
