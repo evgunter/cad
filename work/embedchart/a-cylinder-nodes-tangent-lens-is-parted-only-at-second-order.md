@@ -54,3 +54,18 @@ The arm itself is the pencil product above, built after PR 8052 lands.
 ## Sequencing (EMBEDCHART orchestrator, 2026-12-03)
 
 PR 8052 has merged. The pencil arm is dispatched after EMBEDCORNER's PR 8097 (`embedcorner/tied-vertex`, this row's 8059 arm) lands: 8097 keeps a tied vertex in the verdict as a fact of the vertex, and the embedding question reads "a tied vertex" from there, so the lens arm reads that fact rather than deciding the tie a second time.
+
+## Built (embedchart/lens-pencil, 2026-12-04)
+
+`injective::pencil`, read at `departure`'s both-stuck return where `lens`
+names the node, under separator 1's guard (`two && creased`; the node arcs
+are tier 3's `Crease(Convex)`). On one cylinder face the other's quadric is
+`λ·Q + μ·P_e·P_f + R`, `R` a quadratic about the node enclosed over each
+one-arc presentation's image and decided within the band in metres; each
+plane signed on the face presented against its one arc (`present` with that
+arc alone shared); the sagitta `κ·run²/2` past the band; tier 3's turn per
+arc. It splits while a cell reaches more than the node's corner or a one-arc
+presentation is `Local`, and refuses `SecondOrder` otherwise. Tier 3 keeps no
+tie at the node (`work/embedcorner/tier-3-keeps-no-tie-at-a-lens-node.md`), so
+the parting is the pencil's own reading. The pin is
+`a_nodes_lens_is_parted_by_its_pencil`.
