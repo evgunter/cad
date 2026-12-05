@@ -1124,8 +1124,10 @@ BOUND_AS = {
     # discriminant is the word that arm publishes: why one mated
     # part's reach was not in hand (`part_unresolved`, `face_unbounded`,
     # `face_pending`, `malformed_body`, `no_extent`, `no_finite_bound`), or why the
-    # lever the two form is out of the format's range (`out_of_range`)
-    # or under the band's zero threshold (`below_zero_band`). The
+    # lever the two form is out of the format's range (`out_of_range`),
+    # under the band's zero threshold (`below_zero_band`), or past the
+    # run's rounding reach under every orientation
+    # (`past_rounding_reach`). The
     # instance a part's refusal is about crosses as
     # `MateFault.instance`, a copied shape's as `MateFault.shape`, and
     # a face that cannot be bounded names its kind in `MateFault.what`
@@ -2632,12 +2634,13 @@ NOT_BOUND = {
     "NameTextError": SHAPE,
     "NodeError": SHAPE,
     "NodeResult": SHAPE,
-    # A family of members that is no one value (`NodeResult::Members`),
-    # and a member's view of its family (`NodeValue::family`): Python
-    # reads a family through its members (`Value.members`), never as a
-    # result shape of its own.
+    # A family of members, which is no one value (`NodeResult::Members`),
+    # and the family of bodies a port of it yields, one place per member
+    # (`FamilyResult::bodies`): Python reads a family through a variable's
+    # bodies and members, never as a result shape of its own.
     "FamilyResult": SHAPE,
-    "Whole": SHAPE,
+    "FamilyBodies": SHAPE,
+    "FamilyPlace": SHAPE,
     # The display-unit CODE a `FreeVar` carries. A one-byte index into
     # the unit table has no Python spelling and should not get one: a
     # notation reaches Python as its SYMBOL, which is what
@@ -3049,6 +3052,12 @@ NOT_BOUND = {
     # leaf (the switch at `topo::AtRestPolicy::leaf`): Python reads it as
     # the `Body` it derefs to, never as the enum.
     "Held": INTERIOR,
+    # What an evaluation holds for one pinned version, checked against
+    # the pin (`Evaluation::held_version`): the viewer session's Save
+    # copies a version the folder lacks from it. Python's write doors
+    # take the caller's sources and hold no session evaluation, so no
+    # Python caller has a question it answers.
+    "HeldVersion": INTERIOR,
     "in_space": INTERIOR,
     "Composing": INTERIOR,
     # What an evaluation built, counted (debug builds only): a row's
@@ -3308,9 +3317,6 @@ NOT_BOUND = {
     # produces carries it; cargo's own release defaults are what strip
     # it. Either way it is not a Python door.
     "gathers_on_this_thread": INTERIOR,
-    # The evaluator's debug witness beside it: how many families of
-    # split halves this thread gathered, read by the Rust rows alone.
-    "halves_gathered_on_this_thread": INTERIOR,
     # --- gap: the SWEEP half of G2, still banked -------------------
     # The tube half closed at LIB-TUBE; `sweep_body` did not, and the
     # reason is not "no binding was written" — `wire_sweep` refuses
@@ -4161,19 +4167,17 @@ MEMBERS_BOUND_AS = {
     # failure_count`, one `variant` each (`crates/pncad-py/src/
     # validation.rs`).
     "ValidationError::OutsideSessionBox": "ValidationFinding.variant",
+    "ValidationError::SessionBoxUnshown": "ValidationFinding.variant",
+    "ValidationError::SessionBoxUncovered": "ValidationFinding.variant",
     "ValidationError::Band": "ValidationFinding.variant",
     "ValidationError::Unmovable": "ValidationFinding.variant",
-    "ValidationError::SurfaceDatumUndecided": "ValidationFinding.variant",
     "ValidationError::DanglingDescription": "ValidationFinding.variant",
     "ValidationError::UncertifiableSurface": "ValidationFinding.variant",
     "ValidationError::PoisonedSurfaceDescription": "ValidationFinding.variant",
     "ValidationError::ApproxCertification": "ValidationFinding.variant",
     "ValidationError::ApproxLaneUnsupported": "ValidationFinding.variant",
-    "ValidationError::DegenerateTorus": "ValidationFinding.variant",
-    "ValidationError::DegenerateTorusEscalated": "ValidationFinding.variant",
     "ValidationError::SheetApexReached": "ValidationFinding.variant",
     "ValidationError::PoisonedSurfaceDatum": "ValidationFinding.variant",
-    "ValidationError::UnrepresentableSurfaceDatum": "ValidationFinding.variant",
     "ValidationError::PoisonedCurveDatum": "ValidationFinding.variant",
     "ValidationError::EdgeCertification": "ValidationFinding.variant",
     "ValidationError::DescriptionNotAdjacent": "ValidationFinding.variant",

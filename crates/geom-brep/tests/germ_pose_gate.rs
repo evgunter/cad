@@ -12,8 +12,7 @@
 //!
 //! The aperture rows hold plane×cone to the file's BAND posture on the
 //! cone's convention `α ∈ (0, π/2)` (the module docs; the posture itself
-//! is the open row `the-tube-and-radius-guards-decide-on-the-band-where-
-//! check-1-reads-lo`). Each was red before the guard: a cone at the
+//! is the open row `a-cones-half-angle-band-has-no-lever-where-the-surface-is-minted`). Each was red before the guard: a cone at the
 //! stored right angle minted an axis-normal circle `h·tan α ≈ 3e16`
 //! metres wide, and a cone closed to `1e-300` answered its apex lane's
 //! tangent generator. Both answers are the correctly rounded values for

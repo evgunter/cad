@@ -1002,6 +1002,30 @@ mod tests {
         );
     }
 
+    /// **A face using one side more than twice is refused, by name.** `g`
+    /// lays three triangles on side `(1, 2)` (no chord carries it, so its
+    /// uses are all inside); `f` uses it twice, as an inside side should
+    /// be. The census answers the typed refusal naming `g`, not a panic
+    /// and not a split list.
+    #[test]
+    fn the_census_refuses_a_face_using_a_side_three_times() {
+        let body = sweep::test_support::cube::<f64>(1.0, Tol::witness());
+        let keys: Vec<_> = body.faces().map(|(k, _)| k).collect();
+        let (f, g) = (keys[0], keys[1]);
+        let on = |a: u32, b: u32| [Some(a), Some(b), None];
+        let faces = vec![
+            (f, vec![on(1, 2), on(2, 1)]),
+            (g, vec![on(1, 2), on(2, 1), on(1, 2)]),
+        ];
+        assert!(
+            matches!(
+                census(&faces, &[]),
+                Err(TessellateError::Triangulation { face }) if face == g
+            ),
+            "g's third use of (1, 2) is refused, naming g"
+        );
+    }
+
     /// The pieces `held` reads while `body` meshes at δ with every side
     /// every face has inside split (`FORCED`), and the mesh.
     fn forced(body: &topo::Body<f64>, delta: f64) -> (usize, crate::Mesh) {

@@ -571,9 +571,9 @@ pub(crate) fn gap_is_noise(gap: f64, lever: f64, eps: Eps) -> bool {
 /// HERE and not about pole HANDLING downstream. [`Chart::poles`] is
 /// empty for `Torus`, so `loop_polygon`'s `pole_v` returns `None` at a
 /// toroidal axis point and the walk emits one ordinary entry instead
-/// of the two-entry fan. Dormant — `revolve` refuses horn and spindle
-/// at construction, and `topo::validate`'s tier-3 `DegenerateTorus`
-/// covers the import door that reads both radii verbatim — but it is a
+/// of the two-entry fan. Dormant — a torus's ring is a
+/// [`geom::RingTorus`], decided a ring at every door that mints one —
+/// but it is a
 /// different question from this one and this function does not answer
 /// it.
 ///
