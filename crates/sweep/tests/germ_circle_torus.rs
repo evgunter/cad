@@ -559,8 +559,16 @@ fn a_coaxial_seam_on_the_torus_is_placed_by_its_arc() {
             volume("B − A", topo::subtract(&b, &a, tol)),
             vb - shared,
         ),
-        ("A ∩ B", volume("A ∩ B", topo::intersect(&a, &b, tol)), shared),
-        ("B ∩ A", volume("B ∩ A", topo::intersect(&b, &a, tol)), shared),
+        (
+            "A ∩ B",
+            volume("A ∩ B", topo::intersect(&a, &b, tol)),
+            shared,
+        ),
+        (
+            "B ∩ A",
+            volume("B ∩ A", topo::intersect(&b, &a, tol)),
+            shared,
+        ),
     ] {
         assert!(
             (got - want).abs() <= 1e-9 * want,

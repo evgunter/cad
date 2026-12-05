@@ -232,8 +232,9 @@ fn review_curved() {
         .filter(|(at, _)| test_utils::kernel_limit::at_row(eps, &[*at]))
         .flat_map(|(_, poses)| poses.iter())
         .flat_map(|pose| {
-            ["A ∪ B", "B ∩ A", "B ∖ A"]
-                .map(|op| format!("{pose}: {op}: ERR ClassificationInvariant {{ what: \"{GERM_PLANE}"))
+            ["A ∪ B", "B ∩ A", "B ∖ A"].map(|op| {
+                format!("{pose}: {op}: ERR ClassificationInvariant {{ what: \"{GERM_PLANE}")
+            })
         })
         .collect();
     let count = format!("{} legs refuse on the germ-plane invariant", legs.len());
@@ -250,7 +251,8 @@ fn review_curved() {
 }
 
 /// The invariant `topo::boolean::sectors::germ_locus` refuses on.
-const GERM_PLANE: &str = "a closed edge along a germ lies in the plane of the face the germ runs in";
+const GERM_PLANE: &str =
+    "a closed edge along a germ lies in the plane of the face the germ runs in";
 
 /// The poses [`review_curved`] pins to refuse on [`GERM_PLANE`], per ε row.
 const GERM_PLANE_LEGS: [(f64, &[&str]); 2] = [
