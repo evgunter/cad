@@ -972,10 +972,8 @@ pub(crate) struct ArcCarrier<T: Real> {
     pub center: Point2<T>,
     /// Its radius, |corner − center|.
     pub radius: T,
-    /// +1 for a counterclockwise leg, −1 for a clockwise one.
-    pub turn: T,
-    /// The same sense as the authored hint (for re-emitting the trimmed
-    /// piece through `arc_to_center`).
+    /// The leg's sense, as authored (for re-emitting the trimmed piece
+    /// through `arc_to_center`).
     pub sweep: ArcSweep,
     /// The corner's angular coordinate on the carrier (radians).
     pub corner_angle: T,
@@ -1071,7 +1069,7 @@ fn enclosing_refusal<T: Real>(
 /// the offset intersections, the measured-spoke projection with its
 /// signed flip — takes ρ as given and never re-decides it.
 fn offset_radius<T: Real>(arc: &ArcCarrier<T>, sgn: T, radius: T) -> T {
-    arc.radius - sgn * arc.turn * radius
+    arc.radius - sgn * arc.sweep.sign::<T>() * radius
 }
 
 /// Which branch of a corner's offset construction a candidate centre
@@ -1109,7 +1107,7 @@ impl<T: Real> Leg<T> {
             (None, FilletLeg::Incoming) => corner - self.dir * setback,
             (None, FilletLeg::Outgoing) => corner + self.dir * setback,
             (Some(arc), side) => {
-                let turned = arc.turn * setback / arc.radius;
+                let turned = arc.sweep.sign::<T>() * setback / arc.radius;
                 let angle = match side {
                     FilletLeg::Incoming => arc.corner_angle - turned,
                     FilletLeg::Outgoing => arc.corner_angle + turned,
@@ -1132,7 +1130,7 @@ impl<T: Real> Leg<T> {
     ) -> (T, Point2<T>) {
         let dir = match self.arc {
             None => self.dir,
-            Some(arc) => left_normal(at - arc.center) * (arc.turn / arc.radius),
+            Some(arc) => left_normal(at - arc.center) * (arc.sweep.sign::<T>() / arc.radius),
         };
         let m = left_normal(dir) * sgn;
         let radius = match other.arc {
@@ -1144,7 +1142,7 @@ impl<T: Real> Leg<T> {
             // |P + r·m − c₂| = R₂ − σ·τ₂·r.
             Some(arc) => {
                 let w = at - arc.center;
-                let half = w.dot(m) + sgn * arc.turn * arc.radius;
+                let half = w.dot(m) + sgn * arc.sweep.sign::<T>() * arc.radius;
                 (arc.radius.powi(2) - w.norm_squared()) / (half + half)
             }
         };
@@ -1197,7 +1195,6 @@ impl<T: Real> Leg<T> {
                     arc: Some(ArcCarrier {
                         center,
                         radius,
-                        turn,
                         sweep,
                         corner_angle,
                     }),
@@ -1318,8 +1315,12 @@ impl<T: Real> Leg<T> {
                 let angle = to_tangent.y.atan2(to_tangent.x);
                 arc.radius
                     * match self.side {
-                        FilletLeg::Incoming => signed_swept(angle, arc.corner_angle, arc.turn),
-                        FilletLeg::Outgoing => signed_swept(arc.corner_angle, angle, arc.turn),
+                        FilletLeg::Incoming => {
+                            signed_swept(angle, arc.corner_angle, arc.sweep.sign::<T>())
+                        }
+                        FilletLeg::Outgoing => {
+                            signed_swept(arc.corner_angle, angle, arc.sweep.sign::<T>())
+                        }
                     }
             }
         }
@@ -1718,7 +1719,6 @@ mod tests {
         let carrier = ArcCarrier {
             center: Point2::new(0.0, 0.0),
             radius: 1.0,
-            turn: 1.0,
             sweep: ArcSweep::Ccw,
             corner_angle: 0.0,
         };
@@ -1872,7 +1872,6 @@ mod tests {
         let carrier = ArcCarrier {
             center: centre,
             radius: 0.5,
-            turn: 1.0,
             sweep: ArcSweep::Ccw,
             corner_angle: 0.0,
         };
