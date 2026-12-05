@@ -14518,8 +14518,8 @@ mod presentation_rows {
     /// (`vertex_at_singular_point` at the question's band): the met
     /// extent where the vertex is decided off every pole, the unmet one
     /// where it is on one, within the band of one (a vertex `1e-15` from
-    /// the pole, which a bare distance test would read off it), or not
-    /// known. Red if a met corner is read without that decision, or by
+    /// the pole, which a bare distance test would read off it), where
+    /// the band decides nothing, or not known. Red if a met corner is read without that decision, or by
     /// any other spelling of it.
     #[test]
     fn a_corner_met_on_a_sphere_holds_only_off_its_poles() {
@@ -14542,6 +14542,22 @@ mod presentation_rows {
             read(at(1e-15, 1.0)),
             Some(unmet),
             "within the band of a pole"
+        );
+        // Past the band's zero, inside its escalation: the band decides nothing.
+        let undecided = 3.0 * band().zero();
+        assert!(
+            geom_brep::chart_singularity::vertex_at_singular_point(
+                Point3::new(iv0(undecided), iv0(0.0), iv0(1.0)),
+                Point3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                band(),
+            )
+            .is_err(),
+            "the band leaves a vertex {undecided} from the pole undecided"
+        );
+        assert_eq!(
+            read(at(undecided, 1.0)),
+            Some(unmet),
+            "undecided by the band"
         );
         assert_eq!(read(None), Some(unmet), "a vertex not known");
         let none = Boundary {

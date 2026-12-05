@@ -6451,6 +6451,54 @@ mod extent_rows {
         assert_eq!(u_lo, 0.0, "the extent starts on the line u = 0");
     }
 
+    /// **A helix is read at its ends and still not taken across a whole
+    /// turn**: `u = t`, `v = t` over `[0, 2π]` moves monotonically on both
+    /// axes, so it is read at its ends, but it is no coordinate line and
+    /// winds a turn of the cylinder's azimuth, so its hull is a loop that
+    /// wraps, not an extent. Red if the whole-turn guard reads only rows
+    /// read by a box.
+    #[test]
+    fn a_helix_a_whole_turn_long_gives_no_extent() {
+        let helix = Pcurve::Harmonic {
+            u: Channel::Angle {
+                phase: 0.0,
+                winding: 1,
+            },
+            v: Channel::Free {
+                c: 0.0,
+                a: 0.0,
+                b: 0.0,
+                l: 1.0,
+            },
+        };
+        let at = |t: f64| [Interval::from_f64(t), Interval::from_f64(t)];
+        let row = super::certified_lift(|lift| {
+            row_of(
+                &helix,
+                (Interval::from_f64(0.0), Interval::from_f64(TAU)),
+                [at(0.0), at(TAU)],
+                lift,
+                (None, true),
+            )
+        })
+        .flatten();
+        assert!(
+            matches!(
+                row,
+                Some(Row {
+                    axes: [AxisRead::Ends, AxisRead::Ends],
+                    held: None,
+                    ..
+                })
+            ),
+            "read at its ends, holding nothing"
+        );
+        assert!(
+            hull(CYLINDER, [row].into_iter()).is_none(),
+            "a turn wide: no extent"
+        );
+    }
+
     /// **A spline net's joint is not met**: its two rows' ends need hold
     /// no common point, its joint stating a chart-space gap, so the arc
     /// keeps its own entry. Red if a spline chart's corner is met.
