@@ -1084,7 +1084,8 @@ tiers".
   adds no solid wherever it is read, and the product, a splice `…xs`,
   a spelled union and the `⊔` distribution all give one answer. Only a
   read of a cell or a point of ∅ refuses (a selection, a pose read off
-  a face, a blend's or a shell's faces), because ∅ has none. Nothing
+  a face, a blend's or a shell's faces, a measure or a clearance read
+  off a body), because ∅ has none. Nothing
   marks a body as one that must exist: that is a claim, stated by an
   assertion over `solids(x)` ([assertions]). **A solid is one piece
   of material**: the `Outer` shell around it and the `Void` shells of
@@ -2078,9 +2079,10 @@ selections, decided by ERROR-DESIGN E7's sweep at the bound without
 computing the minimum.
 
 **Existence is a claim.** `solids(x)` is the count of the solids in
-the body `x`, `0` for ∅. `solids(x) ≥ 1` states that `x` exists and
-`solids(x) = 1` that it is one piece; inside a binder,
-`{k in bolts: solids(bolts[k]) = 1}` claims it of every member. Like
+the body `x`, `0` for ∅. `assert(solids(x) ≥ 1)` states that `x`
+exists and `assert(solids(x) = 1)` that it is one piece; inside a
+binder, `{k in bolts: assert(solids(bolts[k]) = 1)}` claims it of
+every member. Like
 every assertion it is checked and reported, and never refuses the
 build: ∅ is read by its algebra at every body seat
 ([topology.conventions]).
