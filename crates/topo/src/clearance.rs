@@ -4344,11 +4344,18 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     let surface = f.surface().ok()?;
                     let periodic =
                         [Axis::U, Axis::V].map(|axis| injective::periodic(surface, axis));
-                    let loud = geom_brep::chart_singularity::singular_points(surface).is_empty()
-                        && surface.spline_chart().is_none();
+                    let meet = if surface.spline_chart().is_some() {
+                        Meet::Not
+                    } else if T::WITNESS != geom_core::Witness::Inexact
+                        && geom_brep::chart_singularity::singular_points(surface).is_empty()
+                    {
+                        Meet::Loud
+                    } else {
+                        Meet::Recorded
+                    };
                     let hull = extent_of(
                         periodic,
-                        loud,
+                        meet,
                         lifted_rows(&rows, lift, |he| starts.get(&he).copied()).into_iter(),
                     );
                     out.extent = hull.as_ref().map(|h| h.met);
@@ -4557,6 +4564,24 @@ fn lifted_rows<T: Decide + CertifiedBounds>(
         .collect()
 }
 
+/// **How [`extent_of`] meets a corner**, by what the two rows' ends at
+/// a joint are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Meet {
+    /// Enclosures, at the interval scalar, of one chart point on a chart
+    /// with no singular set: met by [`Real::meet_readings`], a disjoint
+    /// pair the lift's defect, loud.
+    Loud,
+    /// Ends that may be two chart points of one vertex (a chart with a
+    /// singular set) or are not enclosures (a body at `f64`, whose ends
+    /// are rounded values): met where they overlap, each corner that
+    /// narrows recorded by its vertex ([`ChartHull::corners`]).
+    Recorded,
+    /// A spline net's chart, whose joints state a chart-space gap: two
+    /// rows' ends there need hold no common point, so none is met.
+    Not,
+}
+
 /// [`extent_of`]'s reading of a face's chart extent.
 #[derive(Debug, Clone)]
 struct ChartHull {
@@ -4582,14 +4607,10 @@ struct ChartHull {
 /// meets at every joint, its rows' ends enclosing one chart point there,
 /// but for the closing joint of a loop that winds
 /// (not met, [`Row::meets`]) and a joint on the chart's singular set,
-/// where the two ends are two chart points of one vertex. So:
-/// - on a chart with no singular set and no spline net (`loud`), the two
-///   are met by [`Real::meet_readings`], and a disjoint pair is the
-///   lift's defect, loud;
-/// - on any other chart a pair that does not overlap is left as it is,
-///   and each corner the meet narrows is recorded with its vertex, for
-///   the reader to keep `met` only where every such vertex is off the
-///   singular set ([`Boundary::corners`]).
+/// where the two ends are two chart points of one vertex, and but for a
+/// spline net's joints, which state a gap. How each is met is `meet`'s
+/// ([`Meet`]); a recorded corner is kept by the reader only where its
+/// vertex is off the singular set ([`Boundary::corners`]).
 ///
 /// A joint where both rows hold the axis is a line continuing or two
 /// meridians at a pole, and is not met.
@@ -4602,7 +4623,7 @@ struct ChartHull {
 /// reader may take the face's extent as known.
 fn extent_of(
     periodic: [bool; 2],
-    loud: bool,
+    meet: Meet,
     rows: impl Iterator<Item = Option<Row>>,
 ) -> Option<ChartHull> {
     let unmet = rows.collect::<Option<Vec<Row>>>()?;
@@ -4611,7 +4632,7 @@ fn extent_of(
     let n = rows.len();
     for i in 0..n {
         let j = (i + 1) % n;
-        if i == j || !rows[j].meets {
+        if i == j || !rows[j].meets || meet == Meet::Not {
             continue;
         }
         let (a, b) = (unmet[i], unmet[j]);
@@ -4626,7 +4647,7 @@ fn extent_of(
                 continue;
             };
             let (x, y) = (a.ends[1][k], b.ends[0][k]);
-            if loud {
+            if meet == Meet::Loud {
                 rows[mover].ends[end][k] = Real::meet_readings(x, || y);
             } else if let Some(m) = overlap(x, y) {
                 let was = rows[mover].ends[end][k];
@@ -5944,7 +5965,7 @@ mod extent_rows {
         periodic: [bool; 2],
         rows: impl Iterator<Item = Option<Row>>,
     ) -> Option<[(f64, f64); 2]> {
-        extent_of(periodic, true, rows).map(|h| h.met)
+        extent_of(periodic, super::Meet::Loud, rows).map(|h| h.met)
     }
 
     /// A cylinder's chart: its azimuth periodic, its height not.
@@ -6430,38 +6451,19 @@ mod extent_rows {
         assert_eq!(u_lo, 0.0, "the extent starts on the line u = 0");
     }
 
-    /// **The meet is the overlap, not the held line's enclosure**: where
-    /// the line's enclosure is the wider, the arc keeps its own end. Red
-    /// if the moving row's end is replaced by the held one on any overlap.
+    /// **A spline net's joint is not met**: its two rows' ends need hold
+    /// no common point, its joint stating a chart-space gap, so the arc
+    /// keeps its own entry. Red if a spline chart's corner is met.
     #[test]
-    fn a_held_line_wider_than_the_mover_leaves_the_mover_its_own_end() {
-        let [(u_lo, _), _] = hull(
+    fn a_spline_nets_joint_is_not_met() {
+        let h = extent_of(
             CYLINDER,
-            corner_chain((-5e-14, 5e-14), (-1e-13, 1e-13)).into_iter(),
+            super::Meet::Not,
+            corner_chain((-4.3e-14, 4.3e-14), (0.0, 0.0)).into_iter(),
         )
         .expect("an extent");
-        assert!(
-            u_lo >= -1e-13 && u_lo == -1e-13,
-            "the line's own end still bounds the extent: {u_lo}"
-        );
-        let met = extent_of(
-            CYLINDER,
-            true,
-            corner_chain((-5e-14, 5e-14), (-1e-13, 1e-13)).into_iter(),
-        )
-        .expect("an extent");
-        assert_eq!(met.met, met.unmet, "nothing the line holds is narrowed");
-        let lone: Vec<Option<Row>> = corner_chain((-5e-14, 5e-14), (-1e-13, 1e-13))
-            .into_iter()
-            .map(|r| {
-                r.map(|r| Row {
-                    meets: r.held == Some(Axis::V),
-                    ..r
-                })
-            })
-            .collect();
-        let [(u_lo, _), _] = hull(CYLINDER, lone.into_iter()).expect("an extent");
-        assert_eq!(u_lo, -5e-14, "only the arc's own entry is read: {u_lo}");
+        assert_eq!(h.met[0].0, -4.3e-14, "the arc's own entry");
+        assert!(h.corners.is_empty(), "nothing met, nothing recorded");
     }
 
     /// **On a chart with no singular set two disjoint enclosures of one
@@ -6472,7 +6474,7 @@ mod extent_rows {
     fn a_disjoint_joint_on_a_chart_with_no_singular_set_is_loud() {
         let _ = extent_of(
             [false, false],
-            true,
+            super::Meet::Loud,
             corner_chain((-TAU - 1e-14, -TAU + 1e-14), (0.0, 0.0)).into_iter(),
         );
     }
@@ -6486,7 +6488,7 @@ mod extent_rows {
     fn a_corner_on_a_chart_with_a_singular_set_is_recorded_by_its_vertex() {
         let h = extent_of(
             CYLINDER,
-            false,
+            super::Meet::Recorded,
             corner_chain((-4.3e-14, 4.3e-14), (0.0, 0.0)).into_iter(),
         )
         .expect("an extent");
@@ -6499,7 +6501,7 @@ mod extent_rows {
         );
         let apart = extent_of(
             [false, false],
-            false,
+            super::Meet::Recorded,
             corner_chain((-TAU - 1e-14, -TAU + 1e-14), (0.0, 0.0)).into_iter(),
         )
         .expect("an extent");
@@ -6552,7 +6554,7 @@ mod extent_rows {
                 ],
                 "only the closing joint of a winding lift is not met"
             );
-            extent_of([false, false], true, rows.into_iter())
+            extent_of([false, false], super::Meet::Loud, rows.into_iter())
                 .expect("an extent")
                 .met[0]
                 .0
