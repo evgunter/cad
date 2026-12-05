@@ -1,0 +1,34 @@
+# The over-wide support: round 1 (you agree on more than you differ; two splits)
+
+All three first reports are on this branch beside this file: `A.md`, `B.md`, `C.md`. Read the other two whole, both sections. `docs/prompts/designer.md` binds as before.
+
+**Agreed by all three (say so if I have it wrong):**
+- PR 7852's direction is right: a decision over a box may read its margin's range from the margin's expression as well as from its computed interval.
+- Re-spelling a site so that a parameter enters once, for the box's sake, stops; the row of about 25 more offsets is not built.
+- A quantity found by iteration (a foot, a polished root) is not reached by any of this and is E12's named frontier.
+- Several cases in my brief are not this phenomenon: the zero-width escalations, an angle read off a rounding-sized vector, the period tie carried as a hull, the tour's 301 true assertion crossings, and the foot reader asking the tier before the clearance.
+- E12's "plain intervals suffice for the real margins" is false, was agent-written, was never commented on by the owner, and goes.
+
+**Split 1: where the dependence is carried.**
+- One of you: in the VALUE. The box scalar carries first-order dependence on each parameter with a certified remainder (an affine form under `Sym`), because the loss happens upstream of decisions, in values that constructions consume: roots, divisors whose enclosure reaches zero (about 35,000 invalid asks on the tour's first drive reach no decision-side reading).
+- Two of you: in the EXPRESSION, read where a value is consulted. One says at every read, validity as well as sign, by the meet of the value and the normal form, and rejects an affine channel as lossy where the form is exact. The other says behind a door whose ratified sentence does not name the method ("any certified enclosure of its expression over the box"), with which enclosure sits behind it an engineering choice on measured leaf time, and adds that the form decides 0 of 37,294 undecided tour margins where a first-order reading decided 23,144 at twenty times the cost per ask; it also holds that a reading wide over a box and narrow at each member is in general a COST that the driver's subdivision cures, a defect only where the true range lies inside the band or the width is not proportional to the box.
+
+**Split 2: a choice read off a value (PR 7835).**
+- One: not built; under first-order values a riding ray's two copies cancel, and a riding ray even keeps its relation to the face.
+- One: not built, because the mechanism already exists on main. **Verified by me:** `Real::chosen_point` is in `geom-core/src/real.rs` with `Interval` and `Sym` implementations (PR 7659, merged 12-01, not an `[ev]` PR; PR 8270, 12-05). Its doc: "A point of this value, chosen: at a scalar whose value is an enclosure, one real it encloses, stated exactly; elsewhere (the default) the value itself. It is a choice, not a reading … it serves only a caller to whom any point of the enclosure is as good as the true one". It returns a `T`, has no gate and no call-site list. The designers of PR 7835 rejected "a `place()` projection on every deciding scalar" over two rounds; this is in substance that.
+- One: built, as a rule for every instrument (an instrument's free choice is taken once, as plain numbers, the same for every member), and wants to know which other readers aim from moving values before the door is shaped for one.
+
+**A measurement that arrived since your reports** (the parted-path weighing's, PR 7700; it bears on split 2). With the side reader's casts leaving no step on a node's record and the answer recorded once, and with PR 7852's form reading ON and the riding ray unchanged, the tilted Boolean cut certifies whole at width 0.025 and 0.05 with no split; certified volume over six half-widths goes 1.7148 to 5.9570 of 6; 300 of 300 member rebuilds equal. With the reading OFF: 4.8281 to 5.75 of 6. So the mass the form reading "lost" on the tilted cut (2.83 to 0.71 of 4, which one of you cites as evidence that the fixed line is needed) was the record holding the reader's route, not the ray. The note is `probe/briefs/fork-parted-path/M20-answer-only-1-the-tilted-cut.md` on this branch.
+
+**What I am commissioning now** (say if it is the wrong measurement, or what is missing; say which outcome moves you which way):
+- A first-order (affine) reading computed from the existing expression graph at each undecided ask, no new scalar: per predicate decided / straddling / declined beside the form's and the centred reading's columns, cost per ask, and with it switched on the leaf verdicts, certified mass and member rebuilds on the tour's first drive, the tilted cut and the editor's 312 drives.
+- Invalid margins sent to the expression (the form, and the first-order reading): how many of the tour's decide.
+- The side reader on PR 7848's bodies (the slab, the walls, the tilted bricks) and the tilted cut, at widths ±0.05 to ±0.45, four ways: the riding ray as today; the riding ray with the form reading; the riding ray with the first-order reading; a ray fixed for every member (PR 7848's place, and `chosen_point`). Widths reached; wrong sides on 100 members.
+
+**The questions.**
+1. **Split 1.** What moved you, if anything. Is your own first-report argument answered by the others'? In particular: (to the value side) what does a value channel reach that reading the expression at every read, validity included, does not, once you grant that reads include domain checks; and what of the objections that it is a lossy second copy of the expression kept in step by hand, and that it gives up "the interval contains each member's `f64` result" everywhere and not only where a door is used; (to the expression side) a value a CONSTRUCTION consumes and stores (a root that becomes a vertex, a clamped parameter) is not a read: is its width then only cost, and what is your answer where it is the input of an iteration or a selection.
+2. **Split 2.** Given `chosen_point` on main and the tilted-cut result above: is a choice read off a value needed at all; if so is it a `T` on every scalar or a value with no accessor behind a door, and what text does the owner have to see either way. The owner held back value-to-place once (PR 7155: "no obvious way to convert to f64 and back in a way that's valid"): say plainly whether what is on main already crossed that line.
+3. **"Cost, not defect."** Is it right that width subdivision cures is not a defect? Where is the line, stated so a reviewer can apply it to a new site?
+4. **One recommendation for the owner**, as a final state, or the split stated so they can rule on it.
+
+**What to send back** (≤ 60 lines, `## For Ev` first, unsigned, naming no model and no lane): your answers to 1 to 4. If an answer waits on a measurement, say which number decides it and which way. ONE message to the orchestrator with `send_message` (session `session_013QoYWYDafoXFXBkoDoWM5w`).
