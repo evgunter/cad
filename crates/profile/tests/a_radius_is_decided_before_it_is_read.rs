@@ -193,7 +193,7 @@ fn a_far_arc_is_stored_by_the_path_door_at_the_default_tolerance() {
         ("via", 3.999_999_896_912_03),
         ("via cw", 3.999_999_987_985_185_5),
     ] {
-        let lp = arc_verb_loop::<f64>(verb, q, tol());
+        let lp = arc_verb_loop::<f64>(verb, q, tol()).into_loop();
         let radius = lp
             .segments()
             .iter()

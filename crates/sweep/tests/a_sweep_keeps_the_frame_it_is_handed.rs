@@ -37,7 +37,7 @@ use geom_core::{
     UnitVec3, Vec2, Vec3,
 };
 use profile::test_support::bulge_loop;
-use profile::{Profile, ProfileLoop, RawLoop, SketchPlane};
+use profile::{ConstructedLoop, ConstructedProfile, Profile, ProfileLoop, RawLoop, SketchPlane};
 use sweep::{
     ExtrudeSide, Extruded, Extrusion, Revolution, RevolveAxis, RevolvedKind, extrude, loft_body,
     revolve,
@@ -1124,7 +1124,7 @@ fn a_disc_on_a_turned_plane_refuses_at_check_3_over_the_box() {
 fn verb_slab_stage(verb: &str, c: f64, half: f64, built: impl FnOnce(&Extruded<S>)) -> String {
     let q = boxed(0x9b0, c - half, c + half);
     let lp = profile::test_support::arc_verb_loop::<S>(verb, q, tol());
-    let profile = match Profile::new(SketchPlane::xy(), vec![lp]).validate(tol()) {
+    let profile = match ConstructedProfile::new(SketchPlane::xy(), vec![lp]).validate(tol()) {
         Ok(profile) => profile,
         Err(e) => return format!("validation: {e:?}"),
     };
@@ -1175,7 +1175,7 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
     (
         "onto",
         ["finished", ""],
-        ["validation", "gate: SegmentDirection"],
+        ["validation", "gate: LineSpan"],
     ),
     ("sweep", ["finished", ""], ["validation", "gate: LineSpan"]),
     (
@@ -1201,12 +1201,13 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
     (
         "radius",
         ["validation", "gate: ArcSpan"],
-        ["validation", "gate: ArcStartOnCarrier"],
+        ["validation", "gate: CarrierCirclesInternal"],
     ),
 ];
 
 /// **Each arc verb's slab over a box on the quantity that fixes its
-/// arc's radius.** Over a box validation decides, the door builds the
+/// arc's radius**, its loop validated as the verb constructed it. Over a
+/// box validation decides, the door builds the
 /// slab and its consumer finishes it: every cylinder wall's `u_ref` and
 /// every rim circle's is a unit through the tier (its squared length
 /// less one is the zero form, a theorem and not an enclosure inside the
@@ -1226,7 +1227,7 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
 /// and not through the tier), and every verb drawn beside a line stops
 /// in validation's span readers
 /// (`work/boxfinish/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`),
-/// the onto arc in its first leg's direction.
+/// and the `Radius` arrival in its two circles' internal reading.
 ///
 /// Red under the circle verb storing `radius.abs()`
 /// (`profile::path::circle_loop`): the circle's door refuses over the
@@ -1291,7 +1292,11 @@ fn each_arc_verbs_slab_over_a_box_reaches_its_pinned_stage() {
                     }
                     assert!(rims > 0, "{verb} has rim circles");
                     let members = members(c - half, c + half).map(|q| {
-                        slab_of(profile::test_support::arc_verb_loop::<f64>(verb, q, tol()))
+                        constructed_slab(profile::test_support::arc_verb_loop::<f64>(
+                            verb,
+                            q,
+                            tol(),
+                        ))
                     });
                     assert_holds_its_members(verb, slab, members, None);
                 });
@@ -1312,9 +1317,13 @@ fn each_arc_verbs_slab_over_a_box_reaches_its_pinned_stage() {
     );
 }
 
-/// A unit slab of `lp` on the sketch plane `xy`.
-fn slab_of<T: Decide + topo::AtRestPolicy>(lp: ProfileLoop<T>) -> Extruded<T> {
-    slab(SketchPlane::xy(), lp, T::one())
+/// A unit slab of the constructed loop `lp` on the sketch plane `xy`.
+fn constructed_slab(lp: ConstructedLoop<f64>) -> Extruded<f64> {
+    let profile = ConstructedProfile::new(SketchPlane::xy(), vec![lp])
+        .validate(tol())
+        .unwrap();
+    let (side, depth) = (ExtrudeSide::Along, 1.0);
+    extrude(&profile, Extrusion::Distance { depth, side }, tol()).expect("the slab extrudes")
 }
 
 /// A three-arc circle of radius `r` about the origin, its first vertex

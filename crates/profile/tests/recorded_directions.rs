@@ -1460,7 +1460,7 @@ fn each_arc_verbs_stored_arc_is_exact_over_a_box() {
             let lp = arc_verb_loop::<Lane>(verb, authored, tol());
             let members: Vec<ProfileLoop<f64>> = [c - h, c, c + h]
                 .into_iter()
-                .map(|q| arc_verb_loop::<f64>(verb, q, tol()))
+                .map(|q| arc_verb_loop::<f64>(verb, q, tol()).as_loop().clone())
                 .collect();
             let n = lp.vertices().len();
             let zero = |m: Lane| m.sign_within(band).map(|d| d.sign).ok() == Some(Sign::Zero);
