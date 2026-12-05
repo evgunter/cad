@@ -2393,7 +2393,9 @@ mod tests {
     /// Mutant: the mint without its ring decision hands out the token.
     #[test]
     fn the_spine_token_decides_its_ring_half() {
-        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        // The reviewers' pair is the default band's (zero `1e-9`,
+        // escalation `1e-8`), stated here whatever the run's ε.
+        let band = Band::new(1e-9, 1e-8).unwrap();
         let (r, s) = (1.8387531069110892_f64, 1.8387531169110891_f64);
         let p3 = |m: f64| m - m.powi(2) * (1.0 / s);
         assert!(

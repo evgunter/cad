@@ -435,6 +435,16 @@ fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
 fn a_spine_whose_ring_half_is_in_band_escalates_at_its_link() {
     use sweep::blend::BlendDecision;
     let t = Tol::witness();
+    let band = geom_core::Band::linear(t).expect("the run's band");
+    if band.escalate() != 1e-8 {
+        test_utils::vacuity::stood_down(
+            "a run's band other than the default",
+            "the rod's ring half sits in the default band's escalation (`1e-8`) alone; \
+             the token's own row (`geom` `the_spine_token_decides_its_ring_half`) states \
+             that band at every ε",
+        );
+        return;
+    }
     let rod = |rho: f64| -> <f64 as topo::AtRestPolicy>::Finished {
         let lp = bulge_loop(vec![
             (Point2::new(rho, 0.0), 1.0),
