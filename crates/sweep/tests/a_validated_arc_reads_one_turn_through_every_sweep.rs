@@ -7,7 +7,8 @@
 //! The first row asserts, per validated arc, that the span is positive
 //! and is the derived sweep's magnitude to the bit, that the derived
 //! sweep's sign is the turn's, and that the plain arc value and a
-//! reversal agree with them.
+//! reversal agree with them; and that each blend arc is its segment's
+//! arc, turn and radials included.
 //!
 //! The second row is evidence for a differential between two trees: it
 //! prints a digest of every stored segment and of every body the
@@ -260,6 +261,22 @@ fn a_validated_arcs_span_turn_and_sweep_say_one_thing() {
             }
         }
     }
+    // A blend arc is its segment's arc, turn and radials included.
+    let mut blends = 0;
+    for (name, vp) in corpus(SketchPlane::xy()) {
+        for lp in vp.loops() {
+            for (j, reading) in blend_readings(lp) {
+                blends += 1;
+                let of_segment = arc_reading(&lp.segments()[j].kind);
+                assert_eq!(
+                    of_segment.map(reading_text),
+                    Some(reading_text(reading)),
+                    "{name}: blend arc {j} is segment {j}'s arc"
+                );
+            }
+        }
+    }
+    assert_eq!(blends, 13, "the corpus holds its blend arcs");
     assert_eq!(arcs, 18, "the corpus holds its arcs");
     assert_eq!(clockwise, 8, "and its clockwise ones");
 }
