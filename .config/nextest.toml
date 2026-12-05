@@ -782,7 +782,7 @@ failure-output = "immediate-final"
 # at CI's profile, the file's tests together):
 #   46.9 s   editor-core::all a_drive_serves_a_node_result_once::two_nodes_with_one_records_content_read_as_one_record_on_every_schedule
 #   38.9 s   editor-core::all a_drive_serves_a_node_result_once::a_node_result_is_held_under_the_brackets_of_what_the_node_reads
-#   29.5 s   editor-core::all a_drive_serves_a_node_result_once::a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many
+#  121.3 s   editor-core::all a_drive_serves_a_node_result_once::a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many
 #   21.0 s   editor-core::all a_drive_serves_a_node_result_once::every_held_entry_forced_into_a_duplicate_changes_nothing_a_reader_sees
 #    9.5 s   editor-core::all a_drive_serves_a_node_result_once::a_drive_served_some_nodes_and_computing_others_reads_as_one_with_no_store
 #    5.0 s   editor-core::all a_drive_serves_a_node_result_once::a_drives_total_counts_each_node_result_once

@@ -30,9 +30,17 @@ fn table() -> Arc<DriveMemo> {
     Arc::new(DriveMemo::new(budget(), SymRules::shipped()))
 }
 
-/// A document whose leaves run the retry ladder: R2's filleted bracket
-/// past the box it certifies whole, so a drive splits it.
-fn retrying(tol: Tol) -> ProfileDoc {
+/// A document whose replays close decisions on the retry ladder: R2's
+/// rounded pad with its first leg spelled as an angle, at `scale`, as
+/// `a_nodes_result_at_the_symbolic_scalar_is_its_keys` spells it.
+fn retrying(scale: f64, tol: Tol) -> ProfileDoc {
+    crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0
+}
+
+/// R2's filleted bracket past the box it certifies whole, so a drive
+/// splits it: its assertion (node 87) keys alike over boxes whose
+/// records differ in what they were built over.
+fn bracket(tol: Tol) -> ProfileDoc {
     crate::m10_7_r2_probes_interval::bracket(1.0e3 * tol.eps(), tol).0
 }
 
@@ -54,8 +62,12 @@ fn driven(doc: &ProfileDoc, config: DriveConfig, tol: Tol) -> ParamBoxVerdict {
 }
 
 fn eight(parallel: bool, memo: MemoDial) -> DriveConfig {
+    capped(8, parallel, memo)
+}
+
+fn capped(max_leaves: usize, parallel: bool, memo: MemoDial) -> DriveConfig {
     DriveConfig {
-        max_leaves: 8,
+        max_leaves,
         parallel,
         memo,
         ..DriveConfig::default()
@@ -87,18 +99,17 @@ fn summed(v: &ParamBoxVerdict) -> SymCounts {
 #[test]
 fn a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many() {
     let tol = Tol::witness();
-    for (label, doc) in [
-        ("retrying", retrying(tol)),
-        ("registering", registering(tol)),
+    // The pad's leaves are the costliest here, so three of them.
+    for (label, doc, max_leaves) in [
+        ("retrying", retrying(1.0e4, tol), 3),
+        ("registering", registering(tol), 8),
     ] {
-        let reference = driven(&doc, eight(false, MemoDial::Off), tol);
-        assert!(
-            reference.certified().len() + reference.refused().len() > 1,
-            "{label}: the drive has more than one leaf"
-        );
+        let reference = driven(&doc, capped(max_leaves, false, MemoDial::Off), tol);
+        let leaves = reference.certified().len() + reference.refused().len();
+        assert!(leaves > 1, "{label}: the drive has more than one leaf");
         assert!(
             label != "retrying" || reference.decisions().retried > 0,
-            "the ladder closed a decision in the retrying drive"
+            "premise: the retrying drive retries; re-cut the fixture if it stops"
         );
         for (parallel, memo) in [
             (false, MemoDial::Nodes),
@@ -106,7 +117,7 @@ fn a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many() {
             (false, MemoDial::Table),
             (true, MemoDial::Off),
         ] {
-            let other = driven(&doc, eight(parallel, memo), tol);
+            let other = driven(&doc, capped(max_leaves, parallel, memo), tol);
             let what = format!("{label}: parallel {parallel}, {memo:?}");
             assert_eq!(reference.serialize(), other.serialize(), "{what}");
             assert_eq!(reference.certified(), other.certified(), "{what}");
@@ -120,6 +131,12 @@ fn a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many() {
                 other.node_store().entries > 0,
                 memo == MemoDial::Nodes,
                 "{what}: the store holds results exactly when it is on"
+            );
+            eprintln!(
+                "{what}: {leaves} leaves, total {:?}, leaves summed {:?}, entries {}",
+                other.decisions(),
+                summed(&other),
+                other.node_store().entries
             );
         }
     }
@@ -201,7 +218,7 @@ fn quarters(doc: &ProfileDoc) -> Vec<ParamBox> {
 #[test]
 fn a_node_result_is_held_under_the_brackets_of_what_the_node_reads() {
     let tol = Tol::witness();
-    let doc = retrying(tol);
+    let doc = bracket(tol);
     let leaf = |store: Option<&Store<Sym<Interval>>>, box_: &ParamBox, table: &Arc<DriveMemo>| {
         with_session_memo_retry(
             budget(),
@@ -749,7 +766,7 @@ fn every_held_entry_forced_into_a_duplicate_changes_nothing_a_reader_sees() {
         5.0e-3,
     );
     for (label, doc) in [
-        ("retrying", retrying(tol)),
+        ("bracket", bracket(tol)),
         ("registering", registering(tol)),
         ("notch", refusing().0),
         ("row", row),

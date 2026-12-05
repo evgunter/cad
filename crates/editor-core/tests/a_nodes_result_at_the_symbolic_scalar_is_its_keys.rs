@@ -26,14 +26,23 @@ fn budget() -> SymBudget {
     }
 }
 
-/// A document whose replays run the retry ladder: R2's filleted
-/// bracket, at ten ε.
-fn retrying(tol: Tol) -> ProfileDoc {
+/// A document whose replays close decisions on the retry ladder: R2's
+/// rounded pad with its first leg spelled as an angle, at `scale`. Its
+/// tangent gaps freeze on the coefficient bound under the shipped rules,
+/// and the ladder's attempt with rule A's `sqrt(X)² = X` shut decides
+/// them. From `1e5·ε` up nothing retries.
+fn retrying(scale: f64, tol: Tol) -> ProfileDoc {
+    crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0
+}
+
+/// A document with neither family, part nor product gather: R2's
+/// filleted bracket, at ten ε.
+fn bracket(tol: Tol) -> ProfileDoc {
     crate::m10_7_r2_probes_interval::bracket(1.0e1 * tol.eps(), tol).0
 }
 
 /// A document whose constructors register identities: the two-hole
-/// plate, whose arcs state their rims.
+/// plate, whose arcs register their endpoint and radial facts.
 fn registering(tol: Tol) -> ProfileDoc {
     crate::m10_7_plate::plate(5.0e-5, 1.0e-5, tol).0
 }
@@ -154,7 +163,7 @@ fn assert_one_result_per_key(label: &str, read: &Read) {
 }
 
 /// **One key, one result across leaves, where the retry ladder runs.**
-/// Every node of the bracket that has one content key in two leaves
+/// Every node of the pad that has one content key in two leaves
 /// has one result in them: the same verdict rows, escalations and
 /// marks, and the same symbolic record, its retried decisions among
 /// them.
@@ -166,7 +175,7 @@ fn assert_one_result_per_key(label: &str, read: &Read) {
 #[test]
 fn one_key_one_result_across_leaves_in_a_drive_that_retries() {
     let tol = Tol::witness();
-    let read = read(&retrying(tol), tol);
+    let read = read(&retrying(1.0e1, tol), tol);
     println!(
         "retrying: {} keys, {} repeats, retried {}, registrations {}",
         read.results.len(),
@@ -174,7 +183,10 @@ fn one_key_one_result_across_leaves_in_a_drive_that_retries() {
         read.retried,
         read.registrations
     );
-    assert!(read.retried > 0, "the ladder closed a decision");
+    assert!(
+        read.retried > 0,
+        "premise: the fixture's replays retry; re-cut the fixture if they stop"
+    );
     assert_one_result_per_key("retrying", &read);
 }
 
@@ -208,10 +220,7 @@ fn one_key_one_result_across_leaves_in_a_drive_that_registers() {
 #[test]
 fn a_plain_documents_receipt_is_the_sum_of_its_nodes_records() {
     let tol = Tol::witness();
-    for (label, doc) in [
-        ("retrying", retrying(tol)),
-        ("registering", registering(tol)),
-    ] {
+    for (label, doc) in [("bracket", bracket(tol)), ("registering", registering(tol))] {
         for (i, (session, nodes)) in read(&doc, tol).receipts.iter().enumerate() {
             assert!(session.decisions() > 0, "{label} leaf {i} decided");
             assert_eq!(session, nodes, "{label} leaf {i}");
@@ -221,6 +230,7 @@ fn a_plain_documents_receipt_is_the_sum_of_its_nodes_records() {
 
 fn driven(
     doc: &ProfileDoc,
+    max_leaves: usize,
     parallel: bool,
     memo: editor_core::MemoDial,
     tol: Tol,
@@ -229,7 +239,7 @@ fn driven(
         doc,
         &analyzed_box(doc, &AnalysisPolicy::default()),
         &DriveConfig {
-            max_leaves: 8,
+            max_leaves,
             parallel,
             memo,
             ..DriveConfig::default()
@@ -251,27 +261,27 @@ fn driven(
 #[test]
 fn two_drives_are_the_same_on_one_thread_or_many_and_with_the_table_or_without() {
     let tol = Tol::witness();
-    // The bracket past the box it certifies whole, so the drive splits.
-    let wide_bracket = crate::m10_7_r2_probes_interval::bracket(1.0e3 * tol.eps(), tol).0;
-    for (label, doc) in [
-        ("retrying", wide_bracket),
-        ("registering", registering(tol)),
+    // The pad past the box it certifies whole, so the drive splits; its
+    // leaves are the costliest here, so three of them.
+    for (label, doc, max_leaves) in [
+        ("retrying", retrying(1.0e4, tol), 3),
+        ("registering", registering(tol), 8),
     ] {
-        let reference = driven(&doc, false, editor_core::MemoDial::Table, tol);
+        let reference = driven(&doc, max_leaves, false, editor_core::MemoDial::Table, tol);
         assert!(
             reference.certified().len() + reference.refused().len() > 1,
             "{label}: the drive has more than one leaf"
         );
         assert!(
             label != "retrying" || reference.decisions().retried > 0,
-            "the ladder closed a decision in the retrying drive"
+            "premise: the retrying drive retries; re-cut the fixture if it stops"
         );
         for (parallel, memo) in [
             (true, editor_core::MemoDial::Table),
             (false, editor_core::MemoDial::Off),
             (true, editor_core::MemoDial::Off),
         ] {
-            let other = driven(&doc, parallel, memo, tol);
+            let other = driven(&doc, max_leaves, parallel, memo, tol);
             let what = format!("{label}: parallel {parallel}, {memo:?}");
             assert_eq!(reference.serialize(), other.serialize(), "{what}");
             assert_eq!(reference.certified(), other.certified(), "{what}");
