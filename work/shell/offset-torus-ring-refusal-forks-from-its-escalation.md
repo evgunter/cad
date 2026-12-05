@@ -41,3 +41,15 @@ side"), valued on the band-decided arms (`decide_reported`), and drop the
 `offset_surface` label.
 
 - 2026-11-02 — moved from OFFSET to SHELL by `git mv` when OFFSET merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and OFFSET had fallen far under it).
+
+## Note (GERM `[sizes]` S7, PR 8230, 2026-12-05)
+
+`TorusConvention` (`geom_brep::torus_convention`, re-exported from
+`topo`), cited above, is deleted. Its two halves are now decided where a
+torus is minted: the ring half `R − r` under `ring_torus_convention`
+(`geom::RING_ROW`) by `geom::RingTorus::of`, whichever producer mints,
+and the tube half as a radius under its producer's row
+(`geom::RadiusMint`). A repair above that ends in
+`TorusConvention::{Tube, Ring}` ends in those mints' refusals
+(`geom::NotARingTorus`, the radius mint's) instead; the question this
+row asks is unchanged.

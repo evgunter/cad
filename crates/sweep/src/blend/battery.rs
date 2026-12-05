@@ -703,9 +703,13 @@ pub(crate) fn face_clearance_margin<T: Decide + Bounds>(
 /// envelope self-intersects and the "surface" is not one. For a
 /// straight spine `κ_spine = 0` and the margin saturates at `r`; for
 /// the pip rims' circular spine of radius `s` it is `(1 − r/s)·r`,
-/// which is the ring-torus condition `s > r` in meters — so the
-/// torus constructor's degenerate case is REFUSED HERE, before any
-/// torus exists. A spine's curvature is its radius's reciprocal,
+/// the ring-torus condition `s > r` levered by `r/s`. That lever can
+/// carry the margin past the band where the ring half `s − r` itself
+/// is in it, so on a circular spine the ring half is decided too, under
+/// `ring_torus_convention` on the same band, after this margin decides
+/// `Positive`; a ring half left undecided escalates at the chain under
+/// this predicate, naming the ring's row. Both are decided HERE, before
+/// any torus exists. A spine's curvature is its radius's reciprocal,
 /// never negative: the coaxial arm mints its spine at `|s|` whichever
 /// side of the axis the ball centre lies ([`crate::blend::arms::Meridian::blend`]),
 /// so a spine the tube swallows is refused on either side.
@@ -719,10 +723,12 @@ pub(crate) fn face_clearance_margin<T: Decide + Bounds>(
 ///
 /// [`BlendError::SpineIrregular`] / [`BlendError::Escalated`].
 ///
-/// Returns, on a circular spine decided `Positive`, the token its torus's
-/// ring is minted from ([`geom::RingTorus::of_regular_spine`]): the
-/// decision is [`geom::SpineRegular::regular_as`] under this predicate's
-/// name, so the token's only mint is this predicate's `Positive`.
+/// Returns, on a circular spine whose margin and ring half both decide
+/// `Positive`, the token its torus's ring is minted from
+/// ([`geom::RingTorus::of_regular_spine`]): both decisions are
+/// [`geom::SpineRegular::regular_as`]'s, the margin under this
+/// predicate's name and the ring half under `ring_torus_convention`, so
+/// the token's only mint is both of them `Positive`.
 pub fn spine_regularity<T: Decide + Bounds>(
     spine: Spine<T>,
     radius: Size<T>,

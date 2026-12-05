@@ -1407,7 +1407,9 @@ fn a_nonpositive_thickness_refuses_typed() {
             }
             ThicknessRefusal::Size(SizeRefusal::NaN) => t.is_nan(),
             ThicknessRefusal::Size(SizeRefusal::Unbounded { .. }) => false,
-            ThicknessRefusal::Band(verdict) => t == 1e-12 && *verdict == Ok(geom_core::Sign::Zero),
+            ThicknessRefusal::Band(verdict) => {
+                t == 1e-12 && *verdict == topo::ThicknessVerdict::Zero
+            }
         };
         assert!(kind_is, "t = {t}: {refusal:?}");
     }
@@ -1446,7 +1448,10 @@ fn an_overflowed_thickness_enclosure_refuses_at_the_mint() {
                 ThicknessRefusal::Size(SizeRefusal::Unbounded { .. })
             ),
             "[-1, 0]" => matches!(refusal, ThicknessRefusal::Size(SizeRefusal::Zero { .. })),
-            _ => matches!(refusal, ThicknessRefusal::Band(Err(_))),
+            _ => matches!(
+                refusal,
+                ThicknessRefusal::Band(topo::ThicknessVerdict::Undecided(_))
+            ),
         };
         assert!(kind_is, "{what}: {refusal:?}");
     }

@@ -219,7 +219,7 @@ sampling.
 ## 1. The arms
 
 **Notation.** The torus is `(c, â, R, r)` with `R > r > 0`
-(`TorusConvention`). The plane is `(q, n̂)`. The stand-off is
+(a `geom::RingTorus`). The plane is `(q, n̂)`. The stand-off is
 `d = n̂·(q − c)`, and `ŵ = â × n̂` (a unit vector once `â·n̂` is decided
 Zero). For a point `p`, `ρ` is its distance from the axis. A **loop** is
 one connected component of the section.

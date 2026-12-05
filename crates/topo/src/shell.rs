@@ -403,9 +403,19 @@ pub enum ThicknessRefusal {
     /// a negative, NaN or an unbounded value, told as given.
     Size(geom_core::SizeRefusal),
     /// The thickness is a size the band does not decide positive
-    /// (`shell_thickness`): decided zero (under the band's zero, or an
-    /// enclosure reaching below it), or left undecided.
-    Band(Result<Sign, geom_core::Indeterminate>),
+    /// (`shell_thickness`).
+    Band(ThicknessVerdict),
+}
+
+/// **The band's verdict on a minted thickness, when not positive.** A
+/// minted size is above zero somewhere, so `shell_thickness` never
+/// decides it negative: what is left is zero or no decision.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ThicknessVerdict {
+    /// Decided zero: under the band's zero.
+    Zero,
+    /// Undecided: in the band, or an enclosure the band cannot sign.
+    Undecided(geom_core::Indeterminate),
 }
 
 /// Typed refusal of the shell verb (closed enum, D4 ¶3).
@@ -1612,14 +1622,20 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         thickness,
         refusal: ThicknessRefusal::Size(refusal),
     })?;
-    match decide("shell_thickness", Margin::of(size.get()), band) {
-        Ok(Sign::Positive) => {}
-        verdict => {
-            return Err(ShellError::Thickness {
-                thickness,
-                refusal: ThicknessRefusal::Band(verdict),
-            });
-        }
+    let verdict = match decide("shell_thickness", Margin::of(size.get()), band) {
+        Ok(Sign::Positive) => None,
+        Ok(Sign::Zero) => Some(ThicknessVerdict::Zero),
+        Err(why) => Some(ThicknessVerdict::Undecided(why)),
+        Ok(Sign::Negative) => unreachable!(
+            "shell_thickness decided a minted size negative: the mint admits only a size \
+             above zero somewhere"
+        ),
+    };
+    if let Some(verdict) = verdict {
+        return Err(ShellError::Thickness {
+            thickness,
+            refusal: ThicknessRefusal::Band(verdict),
+        });
     }
 
     // ---- Decide: there is a solid to thicken. ----

@@ -1995,8 +1995,8 @@ fn shell_refusal_tags_are_stable() {
     use pncad::document::NodeErrorKind;
     use pncad::topo::ShellError;
     let op = NodeErrorKind::Shell(Box::new(ShellError::Thickness {
-        thickness: -0.5,
-        refusal: pncad::topo::ThicknessRefusal::Band(Ok(pncad::geom_core::Sign::Negative)),
+        thickness: 1e-12,
+        refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
     }));
     assert_eq!(node_error_tag(op.class()), "shell");
     let lane = NodeErrorKind::ShellLaneUnsupported { scalar: "dual" };
@@ -2187,8 +2187,8 @@ fn inner_arm_tags_are_stable() {
     );
     assert_eq!(
         pair(&NodeErrorKind::Shell(Box::new(ShellError::Thickness {
-            thickness: -0.5,
-            refusal: pncad::topo::ThicknessRefusal::Band(Ok(pncad::geom_core::Sign::Negative)),
+            thickness: 1e-12,
+            refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
         }))),
         ("shell", Some("thickness"))
     );

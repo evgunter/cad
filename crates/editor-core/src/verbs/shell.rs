@@ -535,7 +535,7 @@ mod tests {
     fn the_fold_at_f64_is_the_identity_on_display() {
         let e: ShellError<f64> = ShellError::Thickness {
             thickness: 1e-12,
-            refusal: topo::ThicknessRefusal::Band(Ok(geom_core::Sign::Zero)),
+            refusal: topo::ThicknessRefusal::Band(topo::ThicknessVerdict::Zero),
         };
         let text = e.render(geom_brep::recourse::Reading::Build);
         assert_eq!(
@@ -594,7 +594,7 @@ mod tests {
         }
         let e: ShellError<Interval> = ShellError::Thickness {
             thickness: Interval::from_bounds(-0.2, 0.1),
-            refusal: topo::ThicknessRefusal::Band(Ok(geom_core::Sign::Zero)),
+            refusal: topo::ThicknessRefusal::Band(topo::ThicknessVerdict::Zero),
         };
         match fold_shell_error_at(e) {
             ShellError::Thickness { thickness, .. } => {

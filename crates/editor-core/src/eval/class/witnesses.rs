@@ -378,8 +378,8 @@ fn witness(class: C, tol: Tol) -> K {
             refusal: Box::new(K::UnschedulableCycle),
         },
         C::Shell => K::Shell(Box::new(topo::ShellError::Thickness {
-            thickness: -0.5,
-            refusal: topo::ThicknessRefusal::Band(Ok(geom_core::Sign::Negative)),
+            thickness: 1e-12,
+            refusal: topo::ThicknessRefusal::Band(topo::ThicknessVerdict::Zero),
         })),
         C::ShellLaneUnsupported => K::ShellLaneUnsupported { scalar: "interval" },
         C::WitnessBifurcation => K::WitnessBifurcation(crate::WitnessBifurcation {
