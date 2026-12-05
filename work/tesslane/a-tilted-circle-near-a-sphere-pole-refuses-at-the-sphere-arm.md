@@ -117,3 +117,111 @@ A fitted section's projected image is chorded on the same rule, uniform in the c
 ## Dispatched (2026-12-05, TESSLANE, branch `tesslane/near-pole-circle`)
 
 Letter M. Tier: dual review, sequential (`docs/SECOND-REVIEWER-PROTOCOL.md`): either route under "What a fix owes" changes what the chord pass or the sphere arm promises both faces of an edge, and a schedule or chart near a pole is logic a reading does not settle. Implementer on Opus 5.5. Stacked on PR 8033's branch (`tesslane/projected-spline-trims`, head `24cb41990c5`), whose chord pass and speed bounds this unit builds on; main's join (PR 7573) and PR 7615's sizing arrive by merge when those heads are up. Stage 1 measures and proposes; if the fix changes the chord pass's uniform schedule, the orchestrator rules whether that is a design fork before stage 2.
+
+## Stage 1: where the count comes from (2026-12-05, TESSLANE, branch `tesslane/near-pole-circle` at `6641e5a451`)
+
+Release, this branch's tree (PR 8033's head `24cb41990c5`: no PR 7573 join, so no fold point, and no PR 7615). "Edge pts" is the most points on one edge's polyline, "face tris" the most triangles on one face. The graded columns are a throwaway prototype (env-gated, not committed): `tighten` cut each trimmed-arm side's span in halves while halving lowered `⌈max(s_u·Δt/h_u, s_v·Δt/h_v)⌉`, read `Pcurve::speed_bound` on each piece, merged both sides' pieces (finest step per piece, the carrier's own step as a floor), and minted chord points at those parameters. Every graded cell that meshes passes `check_mesh`, and the trimmed lane certified every triangle.
+
+**The tilted pair** (`tilted_sphere_pair`'s union, `s = 0.7 + d`; uniform → graded):
+
+| d | δ 1e-1 | δ 4e-2 | δ 1e-2 | δ 1e-3 |
+|---|---|---|---|---|
+| 1e-3 | meshes 7,147 pts / 8,036 tris, 0.20 s → meshes 121 / 334, 4 ms | 11,314 / 12,287, 0.16 s → 165 / 614 | 22,640 / 24,279, 0.12 s → 293 / 1,932, 12 ms | `ChordBudget` → meshes 801 / 17,116, 72 ms |
+| 3e-4 | meshes 23,831 / 26,652, **6.7 s** → 141 / 378 | 37,727 / 40,768, 3.8 s → 193 / 678 | `ChordBudget` → 341 / 2,034 | `ChordBudget` → 941 / 17,264 |
+| 1e-4 | `ChordBudget` → 161 / 422 | `ChordBudget` → 221 / 734 | `ChordBudget` → 385 / 2,132 | `ChordBudget` → 1,057 / 17,380 |
+| 1e-5 | `ChordBudget` → `FoldedTriangle` | `ChordBudget` → 273 / 838 | `ChordBudget` → 481 / 2,324 | `ChordBudget` → 1,313 / 17,932 |
+| 1e-7 | the union refuses (`ResultInvalid`, `AzimuthPeriod` escalated: `work/lathe/a-section-circle-enclosing-a-one-band-spheres-pole-reads-its-one-turn-sweep-in-band.md`) | | | |
+
+The (1, 0.8, 0) pair meshes at every δ either way: at δ 1e-3, 2,678 pts / 21,356 tris → 263 / 16,528.
+
+**`spheres_crossing_off_every_edge`, δ 5e-3** (six ops: a∪b, b∪a, a∖b, b∖a, a∩b, b∩a):
+
+| pose | uniform | graded |
+|---|---|---|
+| beside, 1e-5 | Folds ×3 (2.3–2.6 s each), draws ×3 at 31,430 pts / 94,281 tris (0.8–1.5 s) | **draws ×6**, 153–261 pts / 450–4,162 tris, ≤ 80 ms |
+| beside, 1e-7 | `ChordBudget` ×6 | draws ×3 (217 pts / 642 tris), Folds ×3 (a∪b, b∪a, a∖b) |
+| r 1e-3 on the sphere | draws ×6, 16,001 pts / 19,908 tris, 2–3 s | draws ×6, 97 pts / 4,004 tris, ≤ 13 ms |
+| trimmed, 1e-3 | draws ×6, 1,601 pts / 5,402 tris | draws ×6, 95–140 pts / 3,943 tris |
+| trimmed, 1e-5 | Folds ×3, draws ×3 at 31,430 / 94,281 | **draws ×6**, 153–261 / 4,058 |
+| trimmed, 1e-7 | `ChordBudget` ×6 | draws ×3, Folds ×3 |
+
+**`reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause`'s tube**: δ 2e-2 folds A∪B and B∪A either way (main's fold point cures it); δ 5e-3: 1,271 pts / 6,635 tris → 141 / 5,504; δ 1e-3: 2,840 / 29,660 → 299 / 27,114.
+
+**The spline sections** (`spline_section_trims`' rod by the pole, wall `gap` short of it), uniform → graded, A∪B:
+
+| gap | δ 2e-2 | δ 5e-3 | δ 1e-3 | δ 2e-4 |
+|---|---|---|---|---|
+| 1e-2 | 16 pts → 13 | 31 → 23 | 68 → 49 | 150 → 105 |
+| 1e-4 | `FoldedTriangle` either way | 354 → 89 | 789 → 183 | 1,763 → 387 |
+| 1e-6 | meshes 1,796 → `FoldedTriangle` | 3,593 pts / 8,254 tris, 1.1 s → 233 / 1,534 | 8,035 / 21,248, 3.1 s → 499 / 6,173 | 17,967 / 62,138, **29 s** → not taken (stopped) |
+
+(A∖B at 1e-6, δ 2e-4: 17,967 pts / 107,796 tris, **178 s**.) The prototype's search is not costed: on a net every `speed_bound` restricts the net to the piece, and the rod's graded cells took 2–35 s where the uniform ones took 0.1–0.3 s, though they lay far fewer points. A schedule that ships needs the halving to stop where it stops paying, and a stated work bound.
+
+**What binds.** On every near-pole edge, the term that binds is `s_u·Δt/h_u`, the azimuth, on the face whose pole the circle passes; on the tilted pair, both faces of the edge ask the same. The other face asks the uniform count of its own pole approach, if it has one (the r 0.01 ball's own face asks 1,600 against a local 15). At the closest approach, the speed bound equals the sampled `sup|u′|` (509.6 against 509.6 at d 1e-3; at d 1e-5, 5.10e4 against 3.22e4, where the pole-end lever is read loose). The uniform count is that peak times the whole span. Measured on 2·10⁵ samples, the local sum `Σ max(|Δu|/h_u, |Δv|/h_v)` asks:
+
+| pose | uniform ask | local sum | graded (certified halving) |
+|---|---|---|---|
+| tilted, d 1e-3, δ 1e-1 | 7,145 | 15.9 | 66 |
+| tilted, d 1e-3, δ 1e-2 | 22,638 | 50.2 | 164 |
+| tilted, d 1e-5, δ 1e-1 / 1e-2 | 715,029 / 2,265,386 | 16.1 / 50.9 | 106 / 258 |
+| beside 1e-5, δ 5e-3 | 62,825 | 61.0 | 238 |
+| beside 1e-7, δ 5e-3 | 6,282,511 | 62.6 | 356 |
+| (1, 0.8, 0), δ 1e-3 | 2,676 | 76.9 | 159 |
+
+The local sum does not grow with `1/d`: the azimuth turns about 2π over the whole arc, whatever `d` is. The certified halving grows as `log(1/d)`, about 1.5 to 4.7 times the local sum. That last column is what a fix is measured against.
+
+**What each route changes, by file and sentence.**
+
+*(A) A schedule graded along the edge* (the prototype's shape). The theorem's premise does not change: `crates/mesh/README.md` `[mesh.sizing]`, *"A boundary chord spans at most one lattice step"* (the clearance bullet). Its sufficient form does change: *"a boundary's chord count is at least its image's speed along that axis times the parameter span, over the face's lattice step"* (the rim-chord bullet), which becomes a per-chord rule, the speed read over each chord's own piece of the span. What else moves:
+- `chords.rs`' module doc: *"interior points are `carrier(t₀ + (t₁−t₀)·i/n)`"*, the counts' *"n ≥ ⌈s_u·Δt/h_u⌉"*, and the crease paragraph (*"the count is rounded up to a multiple of `m`"*). The joints become forced cuts at `t₀ + Δt·sub_arc_joint(k, m)`, the same expression, so `sweep::skin::segment_curve`'s knots still land bit for bit.
+- `tighten` and `settle`: an ask becomes pieces, not a count.
+- `trimmed::MAX_SPHERE_EDGE_CHORDS`' doc, the README's **work** bullet, `SphereTrimCause::ChordBudget`'s doc, and `types.rs`' driver note (*"asks a coarser δ when it reads `ChordBudget`"*): the budget retires, or becomes a bound on the halving's depth.
+
+(a) Readers of a chord point's parameter. Swept for `params`, `sub_arc_joint`, `i as f64 / n` and `/ n as f64` in `crates/mesh/src`:
+- the trimmed lane's polygon reads `chords.params` (`trimmed.rs`, `image.eval(ts[idx])`), so a graded schedule passes through it unchanged;
+- the memo key folds the chord params (`memo.rs`, `chord_params`), so the digests move;
+- the curved, planar and walk lanes read ids and positions only (`curved::tessellate_curved`, `planar.rs`, `walk.rs`);
+- one test re-derives the uniform ask from the params' ends (`trimmed.rs`' speed-bound row, `let ask = …`, near `chords.params[&ek]`), and it would be re-spelled per piece.
+
+No reader recomputes `t` from `i` but the minting loop. The blind spot: a reader that rebuilds the schedule from the carrier and a count by some other expression. None turned up outside the mesh crate; `Mesh` exposes no parameters.
+
+(b) The other face pays the finer of the two schedules piece by piece. That is never more than today's uniform maximum: today it pays the uniform count of whichever face is near its pole, everywhere. A finer chord still spans at most one of its lattice steps, and a curved-lane rim already takes points its grid did not place whenever the other side's uniform count is higher.
+
+(c) There is no chart change, so the certificate's argument is untouched.
+
+*(B) A face-local sphere chart.* Readers of the stored `(u, v)` image:
+- the chord rule (`FaceLattice::speeds`, `speed_bound` of the stored row);
+- the trimmed lane's polygon (`image.eval` at the params);
+- the sphere arm's singular-vertex and ring readers;
+- the memo key.
+
+Each would read a re-charted image: minted per face in the mesher, or re-stored on the face, which is the boolean re-chart PR 7602 retired. The sphere cell theorem (`sizing::sphere_grid_steps`) is rotation-invariant, so the certificate survives a rotated frame. But a face that is a ball less a cap has its antipode on the face, so "poles off the face" is "poles far from every boundary". With several loops in several directions, no frame need be far from all of them. And a cone's apex and a spindle's are geometry, not a chart choice, so (B) does not reach them; (A) does, by the same lever.
+
+**Other arms with the same class** (a speed bound with a `1/lever` term, read as one supremum over a uniform schedule):
+
+| arm | lever | class? |
+|---|---|---|
+| trimmed sphere | `ρ` from the pole axis, `1/d` | yes (this row), with a budget |
+| trimmed cone (`Lever::Axis`) | `ρ` from the axis, `1/d` at the apex | yes, with no budget: `MAX_COUNT` only (`work/tesslie/a-cone-face-near-its-apex-meshes-an-edge-of-four-triangles.md`) |
+| trimmed spindle | the axis meets the sheet at its apices | yes, at the apices |
+| trimmed ring torus | `ρ ≥ R − r`, tube lever `r` | bounded ratio `(R + r)/(R − r)`: graded saves at most that factor |
+| curved lane, sphere rows | iso images, speed (1, 0) / (0, 1) | no: constant speed, and graded is uniform there |
+| spline arm (`SplineRows`) | a `General` image's hull, no lever | no `1/d`; graded saves the sup/mean ratio |
+
+**Proposal (route A).**
+1. `tighten` asks per side a set of pieces of the edge's span: halve while halving lowers the certified count (`speed_bound` read on each piece), down to a stated depth. Crease joints are forced cuts.
+2. `settle` merges the sides into one schedule, the finest step per piece with the carrier's own step as a floor. `ChordPass.params` carries it, and both faces read it as today.
+3. Chord points are minted at those parameters.
+4. `MAX_SPHERE_EDGE_CHORDS` retires for a halving-depth bound. `ThroughPole` stays the refusal where no piece bounds.
+5. The search's cost is bounded and measured; on nets the prototype was not.
+6. The README rim-chord sentence and the module docs restate the per-chord rule.
+
+What moves:
+- every near-pole pinned row: `tilted_sphere_pair`'s two `ChordBudget` rows, `spheres_crossing_off_every_edge`'s want tables (1e-5 draws ×6; 1e-7 three Folds on this base);
+- chord and triangle counts on every trimmed-arm face whose image speed varies along an edge (the (1, 0.8, 0) pair's edge falls from 2,678 points to 263);
+- memo digests, `mesh` budget rows, and any render or golden of a sphere, cone or torus face trimmed by a tilted curve.
+
+What still refuses:
+- the 1e-7 unions' folds and the rod's δ 2e-2 folds, on this base, before PR 7573's fold point is merged here and re-taken;
+- the tilted pair at d 1e-7, which is the boolean's (the lathe row above);
+- an image through the pole (`ThroughPole`).
