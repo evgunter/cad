@@ -7685,14 +7685,22 @@ mod fillet_stored_form {
     /// stored one. Everything else about the segment
     /// is kept, so [`seg::joint_tangency`] classifies the door's carrier
     /// through exactly the arms it classifies the stored one through:
-    /// the measurement is a substitution, not a second expression.
-    fn on_the_doors_carrier(arc: &Seg<f64>, centre: Point2<f64>, radius: f64) -> Seg<f64> {
+    /// the measurement is a substitution, not a second expression. The
+    /// door's carrier turns as `turn`, the side the door put its centre
+    /// on; a segment stored as a line keeps no sweep, and is carried
+    /// with none.
+    fn on_the_doors_carrier(
+        arc: &Seg<f64>,
+        centre: Point2<f64>,
+        radius: f64,
+        turn: ArcSweep,
+    ) -> Seg<f64> {
         let toward_apex = (arc.a.lerp(arc.b, 0.5) - centre).normalize();
         let apex = centre + toward_apex * radius;
-        let SegKind::Arc(g) = &arc.kind else {
-            panic!("a fillet arc classifies as an arc");
+        let sweep = match &arc.kind {
+            SegKind::Arc(g) => g.arc.sweep,
+            SegKind::Line => 0.0,
         };
-        let (sweep, turn) = (g.arc.sweep, g.turn);
         Seg {
             kind: SegKind::Arc(seg::ArcGeom {
                 arc: Arc2 {
@@ -7825,9 +7833,13 @@ mod fillet_stored_form {
         };
         let t2 = arc.b;
         let u2 = arrival.tangent_at(t2);
-        let sigma = if bulge >= 0.0 { R } else { -R };
-        let door_centre = t2 + Vec2::new(-u2.y, u2.x) * sigma;
-        let carried = on_the_doors_carrier(arc, door_centre, R);
+        let turn = if bulge >= 0.0 {
+            ArcSweep::Ccw
+        } else {
+            ArcSweep::Cw
+        };
+        let door_centre = t2 + Vec2::new(-u2.y, u2.x) * (R * turn.sign::<f64>());
+        let carried = on_the_doors_carrier(arc, door_centre, R, turn);
         let (door_in, m_door_in) = reading(p, &carried, band);
         let (door_out, m_door_out) = reading(&carried, nx, band);
         let (joint_in, _) = reading(p, arc, band);
