@@ -22,6 +22,7 @@ use super::{
     Band, Bound, CurvedUnread, Decide, Dir, FaceSector, LINK_PLANE, LINK_SECOND_ORDER, Link,
     LinkFace, Material, Picture, Place, Sector, Sign, Tangent, TouchUnread, Vec3,
 };
+use super::{LINK_PLANE_STRADDLE, LINK_SECOND_ORDER_STRADDLE};
 use crate::entity::EdgeKey;
 use geom_brep::LeverBounds;
 use geom_core::UnitVec3;
@@ -29,11 +30,6 @@ use geom_core::ladder::{Climb, Rung, climb_agreeing};
 
 /// A tangent link: a link of the picture of directions.
 type TangentLink<T> = Link<T, Dir<T>>;
-
-/// The K rows a reading here straddles under, at the two bounds of its
-/// arm.
-const LINK_PLANE_STRADDLE: &str = "link_plane_straddle";
-const LINK_SECOND_ORDER_STRADDLE: &str = "link_second_order_straddle";
 
 /// The side of the plane through the point of unit normal `n` that the
 /// unit direction `v` reaches at the arm `arm`, at both its bounds, over

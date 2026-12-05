@@ -318,6 +318,18 @@ const CARRIERS: &[NameCarrier] = &[
     // The forwarders a `FORWARDS` line names, declared so their callers'
     // names are read (`roster_violations` holds each line to one).
     NameCarrier::Call("advance_as"),
+    // The link's readings of a cone of directions at both bounds of an
+    // arm, which hand their callers' names and straddle rows on to
+    // `geom_brep::settle_at_bounds` (`link::metric`).
+    NameCarrier::Call("settle_at_arm"),
+    NameCarrier::Call("settle_charged_at_arm"),
+    // Their straddle rows, each declared once (`link.rs`).
+    NameCarrier::Const("LINK_PLANE_STRADDLE"),
+    NameCarrier::Const("LINK_WEDGE_STRADDLE"),
+    NameCarrier::Const("LINK_AHEAD_STRADDLE"),
+    NameCarrier::Const("LINK_ARC_STRADDLE"),
+    NameCarrier::Const("LINK_SECOND_ORDER_STRADDLE"),
+    NameCarrier::Const("LINK_NAPPE_STRADDLE"),
     NameCarrier::Call("all_as"),
     NameCarrier::Call("apart_as"),
     NameCarrier::Call("arc_leaving_as"),

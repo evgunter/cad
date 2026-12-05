@@ -9,7 +9,8 @@
 //! over these primitives; each picture supplies them.
 
 use super::{
-    ArcReach, Decide, Dir, Distance, LINK_AHEAD, LINK_PLANE, LINK_WEDGE, Point3, Reading, Sign,
+    ArcReach, Decide, Dir, Distance, LINK_AHEAD, LINK_AHEAD_STRADDLE, LINK_ARC_STRADDLE,
+    LINK_PLANE, LINK_PLANE_STRADDLE, LINK_WEDGE, LINK_WEDGE_STRADDLE, Point3, Reading, Sign,
     Unsettled, Vec3, ahead_distance, ahead_settle, metric, on_plane, wedge_distance, wedge_settle,
     within,
 };
@@ -248,12 +249,6 @@ impl<T: Decide> Picture<T> for Point3<T> {
 impl<T: geom_core::Real> Pictured<T> for Dir<T> {
     type Ball = ();
 }
-
-/// The K rows a cone of directions' two bounds straddle under.
-const LINK_PLANE_STRADDLE: &str = "link_plane_straddle";
-const LINK_WEDGE_STRADDLE: &str = "link_wedge_straddle";
-const LINK_AHEAD_STRADDLE: &str = "link_ahead_straddle";
-const LINK_ARC_STRADDLE: &str = "link_arc_straddle";
 
 /// **A cone of directions**: every reading an arm times a quantity of
 /// unit vectors at the lesser of its operands' arms, decided at both

@@ -94,6 +94,17 @@ use crate::live::UncheckedLoop;
 /// through the touch point `p`, in metres — which side of the face's
 /// plane a piece's end, a probe or a parity arc's end lies on.
 pub(crate) const LINK_PLANE: &str = "link_plane";
+/// K names: a cone of directions' reading at the two bounds of its arm
+/// disagreeing ([`metric::settle_at_arm`]), each the straddle of the
+/// reading it is named after.
+pub(crate) const LINK_PLANE_STRADDLE: &str = "link_plane_straddle";
+pub(crate) const LINK_WEDGE_STRADDLE: &str = "link_wedge_straddle";
+pub(crate) const LINK_AHEAD_STRADDLE: &str = "link_ahead_straddle";
+pub(crate) const LINK_ARC_STRADDLE: &str = "link_arc_straddle";
+pub(crate) const LINK_SECOND_ORDER_STRADDLE: &str = "link_second_order_straddle";
+/// K name: a reading of a cone's apex (its nappes' rulings, their
+/// circle, two rulings apart) at the two bounds of its arm disagreeing.
+pub(crate) const LINK_NAPPE_STRADDLE: &str = "link_nappe_straddle";
 /// K name: a point's signed distance from the plane through a ray from
 /// `p` (a sector's ray, or a face vertex's while its piece is built),
 /// normal to its face, in metres — which side of the ray the point lies
@@ -5147,7 +5158,7 @@ pub(crate) mod rest {
         rd: Reading<T>,
     ) -> Option<Sign> {
         metric::settle_at_arm(
-            (name, "link_nappe_straddle"),
+            (name, super::LINK_NAPPE_STRADDLE),
             arm,
             |l| Distance::departure(metric::Departure::Rise(u), n, l),
             rd,
@@ -5196,7 +5207,7 @@ pub(crate) mod rest {
                 };
                 if matches!(
                     metric::settle_charged_at_arm(
-                        (LINK_PLANE, "link_nappe_straddle"),
+                        (LINK_PLANE, super::LINK_NAPPE_STRADDLE),
                         l,
                         rd.band,
                         |at| {
@@ -5215,7 +5226,7 @@ pub(crate) mod rest {
                 // the direction toward them is the plane's normal off the
                 // axis, normalized.
                 let spread = metric::settle_at_arm(
-                    (super::LINK_TIE, "link_nappe_straddle"),
+                    (super::LINK_TIE, super::LINK_NAPPE_STRADDLE),
                     l,
                     |at| circle(at)[1],
                     plain,
@@ -5406,7 +5417,7 @@ pub(crate) mod rest {
                 halves.push(&lobes[j]);
                 let [(d0, _), (d1, _)] = a.ends;
                 let apart = metric::settle_at_arm(
-                    (super::LINK_TIE, "link_nappe_straddle"),
+                    (super::LINK_TIE, super::LINK_NAPPE_STRADDLE),
                     l,
                     |at| Distance::apart_at(d0.unit(), d1.unit(), at),
                     Reading::plain(rd.band),
@@ -7947,7 +7958,7 @@ mod dir_rows {
         UnitVec3::squared(Vec3::new(x, y, z))
     }
 
-    const NAMES: (&str, &str) = ("link_plane", "link_plane_straddle");
+    const NAMES: (&str, &str) = (super::LINK_PLANE, super::LINK_PLANE_STRADDLE);
 
     /// **A direction's side of a plane is read at both bounds of its arm,
     /// and only where they agree.** A tilt `t` off the plane at an arm
