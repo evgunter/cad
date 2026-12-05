@@ -296,11 +296,6 @@ impl<'a> AnalyticRow<'a> {
         })
     }
 
-    /// The surface the row charts.
-    pub(crate) fn surface(&self) -> &Surface<f64> {
-        self.surface
-    }
-
     /// **The chart's kind, with what its steps and certificate read**,
     /// from the surface's own data and the face's window.
     pub(crate) fn kind(&self) -> Analytic {
@@ -386,9 +381,9 @@ impl<'a> AnalyticRow<'a> {
     /// bounds a triangle's span but where those points lie: a triangle
     /// joining two boundary features across free wall can be wider than
     /// the target's column, its certificate refuses, and the lane's
-    /// correction (`trimmed::TrimmedFace::attempt`) puts a point inside it
+    /// correction (`crate::correction`) puts a point on one of its sides
     /// and triangulates again; `mesh`'s
-    /// `rowless_cylinders::two_holes_across_a_column_and_a_half_mesh_by_the_correction`
+    /// `rowless_cylinders::two_holes_some_columns_apart_mesh_and_the_wider_gaps_by_the_correction`
     /// holds that. Measured, debug, against the rows this replaced: over
     /// the `mesh` suite (ε 10⁻⁹, 10⁻⁶ and 10⁻¹²) and `sweep`'s meshing
     /// modules (the default ε) no cylinder face newly refuses, and 1,751
@@ -421,8 +416,9 @@ impl<'a> AnalyticRow<'a> {
     /// target allows along the surface at the gap's own radius, is laid
     /// between rows. Nothing proves a triangle beside the boundary has no
     /// side longer than a gap, or none far round the axis: the rows shape
-    /// the triangulation, the certificate is the guarantee, and the arm
-    /// keeps `trimmed::UNPROVED_HEADROOM`. Rows uniform in `v` lay that
+    /// the triangulation, and the certificate decides, adding a point
+    /// where a triangle reads over δ (`crate::correction`). Rows
+    /// uniform in `v` lay that
     /// gap at the widest radius alone; beside a small end the first row
     /// then stands many such chords from the boundary, the triangulation
     /// joins it to boundary points far round the axis, and a face ending
@@ -450,7 +446,7 @@ impl<'a> AnalyticRow<'a> {
                 // (a face lies on one, and its window may end at the apex).
                 let root = |v: f64| v.signum() * v.abs().sqrt();
                 let (s0, s1) = (root(v0), root(v1));
-                let widest = hv / (hu * half_angle.sin());
+                let widest = hv / (hu * geom_core::Real::sin(half_angle));
                 let n = ceil_count(2.0 * (s1 - s0) * widest.sqrt(), hv)?;
                 // `2·cos α·ρ ≤ cos α·ρ_max·(1 − cos(hu/2))`, in slants.
                 let certified = 0.5 * cert::cone_chord_sag(1.0, widest, widest, hu);
@@ -499,8 +495,8 @@ impl<'a> AnalyticRow<'a> {
     /// boundary circle is near round, so a triangle on its points alone
     /// (an ear, or a side across several chord steps) usually has the
     /// face's interior points in its circumcircle and the CDT does not
-    /// make it, which leaves the trimmed lane's shared-side cure less to
-    /// split.
+    /// make it, which leaves the join fewer sides two faces both make
+    /// (`crate::join`).
     ///
     /// **On a cylinder** the lane lays no row ([`Self::lattice_rows`]), so
     /// it reads this at `nv = 1`: the aspect is the column step over the
@@ -536,9 +532,9 @@ impl<'a> AnalyticRow<'a> {
         (nu, nv): (usize, usize),
     ) -> f64 {
         match self.kind() {
-            Analytic::Sphere { .. } => {
-                lattice_metric(std::iter::once(1.0 / geom::mid_param(v0, v1).cos()))
-            }
+            Analytic::Sphere { .. } => lattice_metric(std::iter::once(
+                1.0 / geom_core::Real::cos(geom::mid_param(v0, v1)),
+            )),
             Analytic::Cylinder { .. }
             | Analytic::Cone { .. }
             | Analytic::Torus { .. }

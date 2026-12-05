@@ -23,7 +23,8 @@ use crate::live::Proven;
 /// answer, not a loud one. A face with no cover has no arm, and is
 /// refused ([`UncoveredFace`]): a ruled face whose outer loop is a lone
 /// vertex, whose locus is unbounded, or one whose boundary holds an edge
-/// with no cover (null scaffolding among them).
+/// with a curve and no cover. Null scaffolding on the boundary is no
+/// bound and is passed over ([`crate::cover::face_reach_from`]).
 ///
 /// [`Margin::levered`]: geom_core::Margin::levered
 pub(crate) fn face_extent<T: geom_brep::ScalarLanes>(
@@ -120,7 +121,12 @@ mod tests {
     #[test]
     fn a_faces_reach_reads_an_arc_over_its_span_only_on_a_ruled_face() {
         use geom_core::Vec3;
-        let carrier = geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+        let carrier = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
         let t1 = 0.01 * core::f64::consts::TAU;
         let chord = (carrier.eval(t1) - carrier.eval(0.0)).norm();
         for (surface, want) in [

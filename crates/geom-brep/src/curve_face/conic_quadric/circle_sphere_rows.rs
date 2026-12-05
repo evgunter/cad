@@ -32,7 +32,7 @@ fn circle<T: Real>(rho: f64) -> geom::Curve3<T> {
     geom::Curve3::circle(
         Point3::origin(),
         Vec3::new(T::zero(), T::zero(), T::one()),
-        T::from_f64(rho),
+        geom_core::Size::fixture(T::from_f64(rho)),
         Vec3::new(T::one(), T::zero(), T::zero()),
     )
 }
@@ -349,7 +349,7 @@ fn framed(c: [f64; 3], n: [f64; 3], u: [f64; 3], rho: f64) -> geom::Curve3<f64> 
     geom::Curve3::circle(
         Point3::from_array(c),
         Vec3::new(n[0], n[1], n[2]),
-        rho,
+        geom_core::Size::fixture(rho),
         Vec3::new(u[0], u[1], u[2]),
     )
 }
@@ -379,7 +379,7 @@ impl SlackTerms {
                     Vec3::new(n[0], n[1], n[2]),
                     Vec3::new(u[0], u[1], u[2]),
                 ),
-                rho,
+                geom_core::Size::fixture(rho),
             ),
             Point3::from_array(sc),
             r,

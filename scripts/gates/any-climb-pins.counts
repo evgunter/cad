@@ -55,7 +55,7 @@ crates/topo/src/ray_walk.rs on_boundary 1 pin a_segment_holding_the_point_answer
 crates/topo/src/ray_walk.rs walk 1 pin a_deciding_ray_answers_past_one_in_band_and_a_limit_outranks_it
 crates/topo/src/replace_face.rs carried_alike 1 row t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
 crates/topo/src/replace_face.rs gaps_apart 1 pin a_pair_past_eps_answers_past_a_pair_in_band
-crates/topo/src/ring_path.rs path_parity 1 pin a_pair_that_says_nothing_answers_past_a_pair_in_band
+crates/topo/src/ring_path.rs pairs_parity 1 pin a_pair_that_says_nothing_answers_past_a_pair_in_band
 crates/topo/src/shell.rs band_seam 1 row t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
 crates/topo/src/shell.rs walls_cross 1 pin a_piece_crossing_answers_past_a_piece_in_band
 crates/topo/src/shell.rs wraps_its_period 1 row t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer

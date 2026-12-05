@@ -36,7 +36,8 @@
 //! against the piece's far side:
 //!
 //! - **opposite**: the crossing between is located, a crossing like any
-//!   other;
+//!   other, or the end's meeting where the end reads ON and the crossing
+//!   is bracketed within the band's zero of it along the carrier;
 //! - **zero**: the end is the meeting, a root at the end;
 //! - **the same side**: the piece holds no crossing, so a meeting is
 //!   where the surface comes within the band at the end itself
@@ -68,7 +69,7 @@ use geom_core::k_stats::{decide, prove};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
 
 use super::CompositeRefusal;
-use crate::curve_face::cross::Walked;
+use crate::curve_face::cross::{Along, Reads, Walked};
 use crate::curve_pair::{MeetFault, Span};
 use crate::half_angle::SPLITS;
 use crate::ladder::{Answering, Rung, climb};
@@ -144,9 +145,10 @@ impl Reading {
 
 /// What the walk found, before it is placed.
 enum Meeting<T> {
-    /// A crossing located at the parameter, to be read ON, and the
-    /// bracket that holds `f`'s zero.
-    Crossing(T, (T, T)),
+    /// A crossing located at the parameter, to be read ON, the bracket
+    /// that holds `f`'s zero, and how far along the carrier a parameter
+    /// that reads ON can lie from it ([`reach`], [`knot_reach`]).
+    Crossing(T, (T, T), Along<T>),
     /// A touch at a knot, the two pieces that meet there (every meeting
     /// of theirs lies on them), and the refusal the band's reading there
     /// makes.
@@ -246,16 +248,33 @@ fn read<T: Decide>(
                 (Reading::Past(l), Reading::Past(r)) if l == r => {}
                 (Reading::Past(l), Reading::Past(_)) => {
                     let (t, bracket) = bisect_row(&piece, l, &off, band)?;
-                    meetings.push(Meeting::Crossing(t, bracket));
+                    let along = reach(&piece, l, t, divisor, &read)?;
+                    meetings.push(Meeting::Crossing(t, bracket, along));
                 }
                 (Reading::Near(_), Reading::Near(_)) => {
                     return cut(piece, floor, &read).map(Step::Halve);
                 }
                 (Reading::Near(_), Reading::Past(far)) if piece.shadow.0 == shadow.0 => {
-                    meetings.push(near_end(&piece, true, far, &off, net, band)?);
+                    meetings.push(near_end(
+                        &piece,
+                        true,
+                        far,
+                        &off,
+                        net,
+                        (divisor, &read),
+                        band,
+                    )?);
                 }
                 (Reading::Past(far), Reading::Near(_)) if piece.shadow.1 == shadow.1 => {
-                    meetings.push(near_end(&piece, false, far, &off, net, band)?);
+                    meetings.push(near_end(
+                        &piece,
+                        false,
+                        far,
+                        &off,
+                        net,
+                        (divisor, &read),
+                        band,
+                    )?);
                 }
                 (Reading::Past(far), Reading::Near(_)) => {
                     // A piece still open was read by none: its run at its
@@ -289,7 +308,7 @@ fn read<T: Decide>(
                         Meeting::Touch(piece.a, run, ra.refused())
                     } else {
                         let (t, bracket) = knot_crossing(&before, &piece, l, run, &off, band)?;
-                        Meeting::Crossing(t, bracket)
+                        Meeting::Crossing(t, bracket, knot_reach(&before, &piece, run)?)
                     });
                 }
             }
@@ -677,6 +696,105 @@ fn bisect_row<T: Decide>(
     Ok((at_share(&closed, T::from_f64(0.5)), (closed.a, closed.b)))
 }
 
+/// **How far along the carrier a parameter that reads ON can lie from a
+/// crossing's** (`geom-core` README, DL5.2), on the monotone `piece` the
+/// crossing was located in at `t` ([`bisect_row`]), `left` its side at the
+/// piece's start.
+///
+/// The crossing is stored where its point reads ON, within the band's
+/// zero of the surface, and so is any other parameter that check admits.
+/// Every one of them on the piece lies:
+///
+/// - on the part of it both of whose cut ends read past the band
+///   ([`within_the_band`]): `f` is monotone, so beyond an end that reads
+///   past the band no point reads ON;
+/// - within `zero · divisor / slope` of `f`'s zero, as a share of that
+///   part, `slope` a lower bound on `|f′|` over it (the least coefficient
+///   of the slope row over the square of the greatest of the
+///   denominator's): a point that reads ON has `|f| ≤ zero · divisor`,
+///   and `|f|` grows from its zero at `slope` or faster.
+///
+/// The crossing itself is within `|f(t)| / slope` of the zero by the same
+/// growth (nothing at `f64`, where the halving closes on the zero; at an
+/// enclosure scalar, as far as its members' zeros spread about the one
+/// parameter stored). The reach is the two together, at an upper bound on
+/// the carrier's speed over the part ([`sup_speed`]); where the part's
+/// slope row is not proved one-signed, the part's own length.
+///
+/// # Errors
+///
+/// [`Unsettled::Reach`] where the carrier's speed over the part has no
+/// bound.
+fn reach<T: Decide>(
+    piece: &Piece<T>,
+    left: Sign,
+    t: T,
+    divisor: T,
+    read: &impl Fn(T) -> Reading,
+) -> Result<Along<T>, CompositeRefusal> {
+    let held = within_the_band(piece, left, read);
+    let over = (held.a, held.b);
+    let speed = sup_speed(&held).ok_or(Unsettled::Reach)?;
+    let length = speed * (held.b - held.a).abs();
+    let slope = slope_row(&held.num, &held.den).filter(|row| one_signed(row).is_some());
+    let Some(slope) = slope else {
+        return Ok(Along::stated(length, None, over));
+    };
+    let least = slope.iter().map(|v| v.abs()).fold(slope[0].abs(), T::min);
+    let most = held.den.iter().copied().fold(held.den[0], T::max);
+    // The carrier's length over the part, per unit of `f` there.
+    let per_f = most.powi(2) / least * length;
+    let at = |row: &[T]| {
+        split_row(row, (t - held.a) / (held.b - held.a))
+            .0
+            .last()
+            .copied()
+            .unwrap_or_else(|| unreachable!("a piece's row holds its degree's coefficients"))
+    };
+    let from_zero = (at(&held.num) / at(&held.den)).abs() * per_f;
+    Ok(Along::stated(from_zero, Some(divisor * per_f), over))
+}
+
+/// **The part of a monotone piece that holds every point of it within
+/// the band**, `left` the piece's side at its start: halved while `f` at
+/// the halving reads past the band ([`Reading::Past`]), the half that
+/// holds the sign change kept. Each end of the part that is a cut reads
+/// past the band, on the side it was kept for.
+fn within_the_band<T: Decide>(
+    piece: &Piece<T>,
+    left: Sign,
+    read: &impl Fn(T) -> Reading,
+) -> Piece<T> {
+    let Ok(part) = halved::<T, core::convert::Infallible>(piece, |p| {
+        Ok(match read(value_at(p, HALF)) {
+            Reading::Past(s) if s == left => Keep::Right,
+            Reading::Past(_) => Keep::Left,
+            Reading::Near(_) => Keep::Neither,
+        })
+    });
+    part
+}
+
+/// **A knot crossing's reach** ([`knot_crossing`]): the length of the two
+/// pieces' runs within the band at the knot (`run`), which hold every
+/// point of them that reads ON, each at an upper bound on its piece's
+/// speed.
+///
+/// # Errors
+///
+/// [`Unsettled::Reach`] where a piece's speed has no bound.
+fn knot_reach<T: Decide>(
+    before: &Piece<T>,
+    after: &Piece<T>,
+    run: (T, T),
+) -> Result<Along<T>, CompositeRefusal> {
+    let (Some(first), Some(second)) = (sup_speed(before), sup_speed(after)) else {
+        return Err(Unsettled::Reach.into());
+    };
+    let length = first * (before.b - run.0).abs() + second * (run.1 - after.a).abs();
+    Ok(Along::stated(length, None, run))
+}
+
 /// Which half of a piece a halving keeps, or neither (the halving ends
 /// there) ([`halved`]).
 enum Keep {
@@ -746,6 +864,7 @@ fn near_end<T: Decide>(
     far: Sign,
     off: &impl Fn(T) -> (Point3<T>, Margin<T>),
     net: &NurbsCurve3<T>,
+    (divisor, read): (T, &impl Fn(T) -> Reading),
     band: Band,
 ) -> Result<Meeting<T>, CompositeRefusal> {
     let end = if at_start { piece.a } else { piece.b };
@@ -753,7 +872,33 @@ fn near_end<T: Decide>(
         Ok(s @ (Sign::Positive | Sign::Negative)) if s != far => {
             let left = if at_start { s } else { far };
             let (t, bracket) = bisect_row(piece, left, off, band)?;
-            Ok(Meeting::Crossing(t, bracket))
+            // A crossing bracketed within the band's zero of the end, by
+            // its arc, where the end's own point reads ON, is the end's
+            // meeting: read of the end, whichever parameter of the bracket
+            // the halving closed on.
+            let reach_to_end = if at_start {
+                bracket.1 - end
+            } else {
+                end - bracket.0
+            };
+            // Each reading answers only where it is decided zero. One past
+            // the band, or in its gap, is not propagated: this arm only
+            // adds the end's answer, and without it the crossing is
+            // located like any other below and placed against the end
+            // for every candidate within its reach (`cross::place`),
+            // which is where a reading of the end in the gap refuses.
+            let is_zero = |read: Result<Sign, Indeterminate>| match read {
+                Ok(Sign::Zero) => true,
+                Ok(Sign::Positive | Sign::Negative) | Err(_) => false,
+            };
+            if let Some(speed) = sup_speed(piece)
+                && is_zero(decide(ROOT_ON, off(end).1, band))
+                && is_zero(decide(STRETCH, Margin::of(reach_to_end * speed), band))
+            {
+                return Ok(Meeting::End(end));
+            }
+            let along = reach(piece, left, t, divisor, read)?;
+            Ok(Meeting::Crossing(t, bracket, along))
         }
         Ok(Sign::Zero) => Ok(Meeting::End(end)),
         Ok(_) => past_the_end(piece, at_start, far, off, band),
@@ -1008,9 +1153,12 @@ fn settle<T: Decide>(
         .collect();
     let mut walked = Walked::searched();
     'meetings: for meeting in meetings {
-        let (t, held) = match meeting {
-            Meeting::Crossing(t, bracket) | Meeting::Touch(t, bracket, _) => (t, bracket),
-            Meeting::End(t) => (t, (t, t)),
+        // An end's parameter is the model's own, with no other candidate.
+        let own = |t: T| Along::stated(T::zero(), None, (t, t));
+        let (t, held, along) = match meeting {
+            Meeting::Crossing(t, bracket, along) => (t, bracket, along),
+            Meeting::Touch(t, bracket, _) => (t, bracket, own(t)),
+            Meeting::End(t) => (t, (t, t), own(t)),
             Meeting::Stretch(window, fault) => {
                 walked.windows.push((window, fault));
                 continue;
@@ -1022,7 +1170,13 @@ fn settle<T: Decide>(
             let refusal: CompositeRefusal = match decide(AT_CREASE, Margin::norm3(p - crease), band)
             {
                 Ok(Sign::Zero) => Unsettled::Crease.into(),
-                Ok(_) => continue,
+                // Apart from the crease at every parameter that reads ON,
+                // or its place against the crease is not read.
+                Ok(_) => match along.decide_every(AT_CREASE, p - crease, band) {
+                    Ok(Reads::Apart) => continue,
+                    Ok(Reads::Within | Reads::Neither) => Unsettled::Reach.into(),
+                    Err(diag) => CompositeRefusal::Escalated(diag),
+                },
                 Err(diag) => CompositeRefusal::Escalated(diag),
             };
             walked.windows.push((held, refusal.fault()));
@@ -1033,7 +1187,7 @@ fn settle<T: Decide>(
             continue;
         }
         match (decide(ROOT_ON, on, band), &meeting) {
-            (Ok(Sign::Zero), _) => walked.propose(t, held),
+            (Ok(Sign::Zero), _) => walked.propose(t, held, along),
             (Ok(_), Meeting::End(_)) => {}
             (Ok(_), _) => walked.windows.push((
                 held,

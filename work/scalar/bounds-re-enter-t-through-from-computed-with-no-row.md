@@ -26,3 +26,17 @@ Found by `from-f64-is-split-by-where-the-number-comes-from`; each is listed `owe
 
 - `geom_brep::pcurve_cache::closed_bound::centre` (`h`): a span's half-width, rounded outward at `f64` and entered as a `T`.
 - `geom_brep::chart_singularity::sum_walk`: `2·(m + 8)·u`, a sum's rounding factor, entered as a `T` and multiplied by the magnitude to pad the winding's margin.
+
+## `topo::link` `crossing` is done, 2026-12-04
+
+The band's zero enters `crossing` as `rd.band.zero_width().at::<T>()`, the door a band enters a scalar by (`geom_core::BandWidth`), and its entry is off `scripts/gates/from-computed-sites.tsv`. The value is the same at `f64`, at an enclosure and at a dual; at `Sym` it is a literal where `from_computed` made an unknown. Still owed here: `Allowance::apply`, `form_ceiling`, and the two `from_f64` sites above.
+
+## A site added by `embedchart/grid-on-line` (2026-12-05)
+
+`crates/topo/src/cover.rs` `PeriodicChartWindow::finish` (`lo`, `hi`):
+a whole-turn channel's window ends, entered through `T::from_f64`.
+They are the turn from the middle of the widest gap between the face's
+stored lines, an `f64` chosen so no line sits at the window's end. A
+window a turn wide holds every angle whatever its start, so it bounds
+the face at every valuation; listed `owed` here, since the gate has no
+class for such a bound.

@@ -374,7 +374,7 @@ fn the_sweeps_gap_witnesses_are_judged_in_the_residual() {
         let c = geom::Curve3::circle(
             Point3::new(center[0], center[1], center[2]),
             Vec3::new(axis[0], axis[1], axis[2]),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::new(u_ref[0], u_ref[1], u_ref[2]),
         );
         let truth = exact::truth(&c, &wall(r));
@@ -680,12 +680,16 @@ fn near_gap_family(family: Family) -> Vec<geom::Curve3<f64>> {
                 Family::Circle => tangent_circle(1.0, rho, depth, g, b),
                 Family::EllipseAtCentre(k) => geom::Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(at - toward * rho, axis, toward),
-                    rho,
-                    rho * k,
+                    geom_core::Size::fixture(rho),
+                    geom_core::Size::fixture(rho * k),
                 )),
-                Family::EllipseOnArc(k) => {
-                    geom::Curve3::Ellipse(geom::Ellipse::anchored(at, axis, toward, rho, rho * k))
-                }
+                Family::EllipseOnArc(k) => geom::Curve3::Ellipse(geom::Ellipse::anchored(
+                    at,
+                    axis,
+                    toward,
+                    geom_core::Size::fixture(rho),
+                    geom_core::Size::fixture(rho * k),
+                )),
             });
         }
     }

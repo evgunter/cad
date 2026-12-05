@@ -67,7 +67,12 @@ fn f9_enum_arm_nurbs_circle_locus() {
         assert!(p.z.abs() < 1e-15, "left the plane at t={t}");
     }
     // Quarter points coincide with the analytic circle at the knots.
-    let analytic = Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+    let analytic = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
     for (t, theta) in [
         (0.0, 0.0),
         (0.25, core::f64::consts::FRAC_PI_2),
@@ -127,7 +132,7 @@ fn f9_certification_pipeline_and_pinned_nurbs_refusal() {
         p0,
         p1,
         |_| Err(geom_brep::SurfaceMiss::Stale),
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band,
         geom_brep::NurbsLane::certified(),
     )
@@ -144,7 +149,7 @@ fn f9_certification_pipeline_and_pinned_nurbs_refusal() {
         p0,
         p1,
         |_| Err(geom_brep::SurfaceMiss::Stale),
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band,
         geom_brep::NurbsLane::certified(),
     )

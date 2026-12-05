@@ -11,12 +11,8 @@
 //!   is a finite number. At `Interval` an enclosure with an end at `±∞`
 //!   is unbounded even where its width is not poison (`[MAX, ∞]` from
 //!   an overflow), which [`crate::is_finite_length`] would wave
-//!   through. In the clause's end state finiteness is decided here and
-//!   nowhere else; until then three second places remain, each
-//!   scheduled to retire onto this mint: `geom`'s `conic_size_read` and
-//!   the conic doors' `stored_size`, and the blend door's
-//!   `nonpositive_size_gate` and `shell`'s `is_finite_length` read of
-//!   the thickness.
+//!   through. Finiteness is decided here and nowhere else: the blend
+//!   doors' size and the shell's thickness are minted here too.
 //! - **Not at or below zero at every point** ([`Real::select_le_zero`]).
 //!   At `f64` that is `x > 0`, so both signed zeros refuse. At
 //!   `Interval` it is `hi > 0`: an enclosure that straddles zero is a
@@ -131,6 +127,21 @@ impl<T: Real> Size<T> {
         Self::new(T::one()).expect("one is a size at every scalar")
     }
 
+    /// **A fixture's size**: `x`, which a test states, as a size.
+    ///
+    /// # Panics
+    ///
+    /// Where `x` is no size: a fixture states one.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    #[allow(clippy::panic)]
+    pub fn fixture(x: T) -> Self {
+        match Self::given(x) {
+            Ok(size) => size,
+            Err(e) => panic!("a fixture's size is no size: {e}"),
+        }
+    }
+
     /// The length.
     #[must_use]
     pub fn get(self) -> T {
@@ -225,6 +236,19 @@ pub enum SizeRefusal {
         /// The value refused.
         size: Told,
     },
+}
+
+impl SizeRefusal {
+    /// **What a size it refused must be instead**, as the adjective a
+    /// recourse asks for: `"finite"` for an unbounded value, `"positive"`
+    /// for a zero, a negative or NaN.
+    #[must_use]
+    pub fn wanted(&self) -> &'static str {
+        match self {
+            Self::Unbounded { .. } => "finite",
+            Self::Zero { .. } | Self::Negative { .. } | Self::NaN => "positive",
+        }
+    }
 }
 
 impl Tell for SizeRefusal {

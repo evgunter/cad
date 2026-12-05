@@ -41,7 +41,7 @@ fn circle(
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius,
+            geom_core::Size::fixture(radius),
         )),
         span.0,
         span.1,

@@ -69,7 +69,7 @@ pub fn distance_from_anchor(
             let q = from(center);
             let h = q.dot(axis);
             let rho = (q - axis * h).norm();
-            (rho - major_radius).hypot(h) - minor_radius
+            libm::hypot(rho - major_radius, h) - minor_radius
         }
         _ => unreachable!("the oracle reads spheres, walls and tori"),
     }
@@ -87,8 +87,8 @@ pub fn ellipse(c: [f64; 3], n: [f64; 3], u: [f64; 3], a: f64, b: f64) -> geom::C
     let u = Vec3::from_array(u);
     geom::Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::from_array(c), n, (u - n * u.dot(n)).normalize()),
-        a,
-        b,
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
     ))
 }
 
@@ -145,11 +145,13 @@ pub fn graze(
     tangent: Vec3<f64>,
     (rho, depth, b): (f64, f64, f64),
 ) -> geom::Curve3<f64> {
-    let toward = (normal * b.cos() + normal.cross(tangent) * b.sin()).normalize();
+    let toward = (normal * geom_core::Real::cos(b)
+        + normal.cross(tangent) * geom_core::Real::sin(b))
+    .normalize();
     geom::Curve3::circle(
         on + normal * depth - toward * rho,
         toward.cross(tangent).normalize(),
-        rho,
+        geom_core::Size::fixture(rho),
         toward,
     )
 }

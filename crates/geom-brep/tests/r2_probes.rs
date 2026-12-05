@@ -120,7 +120,7 @@ fn seam_delta(
         p0,
         p1,
         &lookup,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -145,7 +145,7 @@ fn r2_probe_sphere_seam_bit_move() {
     let carrier = Curve3::circle(
         Point3::origin(),
         Vec3::new(0.0, -1.0, 0.0),
-        r + d,
+        geom_core::Size::fixture(r + d),
         Vec3::unit_x(),
     );
     let (delta, legacy, now) = seam_delta(

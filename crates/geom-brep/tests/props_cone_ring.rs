@@ -35,7 +35,7 @@ fn rim(v: f64, u0: f64, u1: f64, a: u32, b: u32) -> LoopEdge<f64> {
         Curve3::circle(
             p3(0.0, 0.0, APEX_Z + v * SIN_A),
             v3(0.0, 0.0, 1.0),
-            v * SIN_A,
+            geom_core::Size::fixture(v * SIN_A),
             v3(1.0, 0.0, 0.0),
         ),
         u0,

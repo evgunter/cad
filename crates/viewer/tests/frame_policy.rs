@@ -36,14 +36,14 @@ use viewer::display::{AdmissionFault, DisplayFault, DisplayView, PruneReport, Wi
 use viewer::evalseam::{
     FitService, IndexDone, IndexRequest, IndexService, InlineFitter, InlineIndexer, MemoReport,
 };
-use viewer::frame::{self, RankedVerdict, StatusUpdate};
+use viewer::frame::{self, RankedVerdict, StartupNotice, StatusUpdate};
 use viewer::generation::Generation;
 use viewer::idpass::{self, IdQueryLog, IdStep, IdSubject};
 use viewer::input::{self, InputMap, ViewportSize};
 use viewer::pickcache::{self, CacheStep, IndexLanding, IndexSeam, PickCache};
 use viewer::pickindex::{self, IdMap, PatchNameFault, PictureKey};
 use viewer::platform;
-use viewer::prefs::{Absent, Prefs, PrefsStore};
+use viewer::prefs::{Absent, Notice, Prefs, PrefsError, PrefsStore};
 use viewer::props::SlotValue;
 use viewer::scene::{self, DisplayTolerance, FittedDelta, PLATE_EXTENT};
 use viewer::session::{
@@ -572,9 +572,8 @@ fn a_withdrawals_cause_list_splits_back_into_its_causes() {
 /// a theme the registry does not hold AND an input preset it does not
 /// hold parses cleanly, both names resolve to `None`, and both arms
 /// report — which `prefs`'s module docs call the ordinary recovery.
-/// Three of `prefs::Notice`'s four arms write a `frame::LIST_SEPARATOR`
-/// inside one sentence, so a flat join on that mark made a two-notice
-/// line read as four items.
+/// Both arms write a `frame::LIST_SEPARATOR` inside one sentence, so a
+/// flat join on that mark made a two-notice line read as four items.
 ///
 /// The boundary is `frame::NOTICE_SEPARATOR` because these are several
 /// notices, not the items of a list ONE notice carries: nothing counts
@@ -590,11 +589,12 @@ fn a_startup_line_splits_back_into_the_preferences_notices_it_was_made_from() {
     );
     let (_, theme_notice) = prefs.resolve_theme();
     let (_, keys_notice) = prefs.resolve_keys();
-    let notices: Vec<String> = [theme_notice, keys_notice]
+    let resolved: Vec<StartupNotice> = [theme_notice, keys_notice]
         .into_iter()
         .flatten()
-        .map(|notice| notice.to_string())
+        .map(StartupNotice::Preferences)
         .collect();
+    let notices: Vec<String> = resolved.iter().map(ToString::to_string).collect();
     assert_eq!(
         notices.len(),
         2,
@@ -608,7 +608,7 @@ fn a_startup_line_splits_back_into_the_preferences_notices_it_was_made_from() {
          which is what a flat join on that mark cannot survive: {notices:?}"
     );
 
-    let line = frame::startup_notices(&notices).expect("two notices are news");
+    let line = frame::startup_notices(&resolved).expect("two notices are news");
     assert_eq!(
         line.text()
             .split(frame::NOTICE_SEPARATOR)
@@ -620,7 +620,7 @@ fn a_startup_line_splits_back_into_the_preferences_notices_it_was_made_from() {
 }
 
 /// **The mark cannot be held by any claim about the sentences here,
-/// because two of the four arms echo text out of the user's file.**
+/// because a preferences notice echoes text out of the user's file.**
 ///
 /// A TOML quoted key may hold anything, [`prefs::Notice::UnknownKey`]
 /// prints it back, and so a preferences notice can carry any character
@@ -633,6 +633,7 @@ fn a_startup_notice_echoing_a_key_that_holds_the_boundary_mark_still_splits_back
     let key = format!("a{}b", frame::NOTICE_MARK);
     let (_, parsed) = Prefs::from_toml(&format!("\"{key}\" = 1\n\"{key}2\" = 1\n"))
         .expect("a quoted key is well-formed TOML");
+    let parsed: Vec<StartupNotice> = parsed.into_iter().map(StartupNotice::Preferences).collect();
     let notices: Vec<String> = parsed.iter().map(ToString::to_string).collect();
     assert_eq!(notices.len(), 2, "two unknown keys are two notices");
     assert!(
@@ -642,13 +643,57 @@ fn a_startup_notice_echoing_a_key_that_holds_the_boundary_mark_still_splits_back
         "each echoes the user's key, boundary mark and all: {notices:?}"
     );
 
-    let line = frame::startup_notices(&notices).expect("two notices are news");
+    let line = frame::startup_notices(&parsed).expect("two notices are news");
     assert_eq!(
         line.text().matches(frame::NOTICE_SEPARATOR).count(),
         1,
         "one boundary in a line of two notices, whatever the file said: {}",
         line.text()
     );
+}
+
+/// **The startup arms that are not a `prefs::Notice`, word for word
+/// through the door.** The split-back rows compare against each
+/// notice's own rendering, so they cannot see a sentence change; these
+/// can, the launch directory's above all, whose words live in
+/// `frame::StartupNotice`'s `Display` and nowhere else.
+#[test]
+fn each_non_notice_startup_arm_reaches_the_line_in_its_own_words() {
+    for (notice, said) in [
+        (
+            StartupNotice::PrefsUnparsed(PrefsError::NotATable),
+            "preferences must be a TOML table",
+        ),
+        (
+            StartupNotice::PrefsUnread(viewer::prefs::StoreError {
+                doing: "read",
+                because: "permission denied".to_owned(),
+            }),
+            "preferences: could not read (permission denied)",
+        ),
+        (
+            StartupNotice::LaunchDirUnreadable(std::io::Error::other("no such directory")),
+            "launch directory unreadable (no such directory); a file dialog opens where \
+             its backend chooses until one is used",
+        ),
+    ] {
+        let line = frame::startup_notices(&[notice]).expect("a notice at startup is news");
+        assert_eq!(
+            line.text(),
+            said,
+            "the arm's sentence, unchanged by the door"
+        );
+        assert_eq!(
+            line.subject(),
+            frame::Subject::Preferences,
+            "startup news is filed under preferences: {said}"
+        );
+        assert_eq!(
+            line.retold(),
+            frame::Retold::Never,
+            "nothing promises the next launch says it again: {said}"
+        );
+    }
 }
 
 /// **Every subject this unit assigned, pinned.**
@@ -708,8 +753,10 @@ fn every_writer_this_unit_assigned_carries_the_subject_its_door_states() {
         frame::Subject::Preferences,
         "a preferences file that could not be written is about that file"
     );
-    let startup = frame::startup_notices(&["preferences: unknown setting `x`".to_owned()])
-        .expect("a notice at startup is news");
+    let startup = frame::startup_notices(&[StartupNotice::Preferences(Notice::UnknownKey(
+        "x".to_owned(),
+    ))])
+    .expect("a notice at startup is news");
     assert_eq!(startup.subject(), frame::Subject::Preferences);
     assert_eq!(
         frame::startup_notices(&[]),
@@ -903,6 +950,44 @@ fn a_badge_and_a_line_message_answer_the_subject_question_separately() {
         frame::projection_badge(None),
         None,
         "a camera that projects"
+    );
+}
+
+/// **The failed-nodes badge names each row the tree draws FAILED, and
+/// only those**, each as a link to its row: loud, about the document,
+/// saying where and never what. The poisoned copy downstream of the
+/// failed extrude is not named — its row points at the named one.
+#[test]
+fn the_failed_badge_names_exactly_the_rows_the_tree_draws_failed() {
+    let tol = Tol::witness();
+    let (doc, extrude, moved) = common::broken_document(tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let rows = session.tree_rows();
+    assert!(
+        matches!(
+            common::status_of(&rows, moved),
+            viewer::tree::RowStatus::Poisoned { .. }
+        ),
+        "the premise: the copy is drawn downstream"
+    );
+    let badge = frame::failed_badge(session.landed_pair()).expect("a failed run badges");
+    assert_eq!(badge.subject(), frame::Subject::Document, "its subject");
+    assert_eq!(badge.tone(), frame::Tone::Actionable, "its tone");
+    assert_eq!(
+        badge
+            .said()
+            .mentions()
+            .filter_map(|mention| mention.node().map(|node| node.id()))
+            .collect::<Vec<_>>(),
+        [extrude],
+        "it names the failed extrude, as a mention, and not its poisoned copy"
+    );
+    let (landed, _) = session.landed_pair().expect("landed");
+    assert_eq!(
+        badge.label(),
+        format!("failed: {}", viewer::tree::spelled(&landed.spoken(extrude))),
+        "where, never what"
     );
 }
 
@@ -1334,9 +1419,9 @@ fn the_readme_counts_its_two_populations_correctly() {
         + bare_badge
         + frame.matches("-> Vec<Badge>").count()
         + frame.matches("-> [Badge").count();
-    assert_eq!(badge_doors, 10, "the badge family");
+    assert_eq!(badge_doors, 11, "the badge family");
     assert!(
-        readme.contains("`frame` function returning `Option<Badge>`** — ten"),
+        readme.contains("`frame` function returning `Option<Badge>`** — eleven"),
         "the README states the badge population as a word and it must be the counted one"
     );
 
@@ -1361,6 +1446,7 @@ fn the_readme_counts_its_two_populations_correctly() {
 #[test]
 fn a_badge_that_has_nothing_to_say_says_nothing() {
     assert_eq!(frame::at_rest_badge(None), None, "no verdict, no badge");
+    assert_eq!(frame::failed_badge(None), None, "nothing landed");
     assert_eq!(
         frame::checks_badge(None),
         None,
@@ -3688,7 +3774,7 @@ fn a_survival_drop_rides_beside_a_refusal_and_a_declined_pick_does_not() {
         None,
     );
     let panel =
-        frame::tool_news(&ToolKind::Mate.refuses(&"no landed evaluation to derive frames from"));
+        frame::tool_news(&ToolKind::Place.refuses(&"no landed evaluation to derive frames from"));
     let notices = [declined, dropped, panel];
     let acted = [SessionOp::Select(Selection::None)];
 
@@ -3700,7 +3786,7 @@ fn a_survival_drop_rides_beside_a_refusal_and_a_declined_pick_does_not() {
         all.text(),
         "blend tool: the held edges are on node 000000000003, so the edge of node 000000000005 \
          was not taken; cancel to start on another body \u{2022} split tool: the split target \
-         pick (node 000000000004) is no longer in the document; the tool dropped it \u{2022} mate tool: \
+         pick (node 000000000004) is no longer in the document; the tool dropped it \u{2022} Place: \
          no landed evaluation to derive frames from"
     );
 
@@ -3871,7 +3957,7 @@ fn every_tool_event_says_whether_anything_will_say_it_again() {
     use editor_core::{Resolution, ResolveIndeterminate};
     use pncad::document::MateSide;
     use viewer::blend::BlendEvent;
-    use viewer::matetool::MateToolEvent;
+    use viewer::placement::PlacementEvent;
     use viewer::seats::{Seat, SeatEvent};
     use viewer::session::FaceSelection;
     use viewer::tools::{ToolKind, ToolNotice};
@@ -3886,13 +3972,13 @@ fn every_tool_event_says_whether_anything_will_say_it_again() {
     let cases = [
         (
             "mate: a held pick lost",
-            ToolNotice::Mate(MateToolEvent::PickLost {
+            ToolNotice::Place(PlacementEvent::PickLost {
                 row: 0,
                 side: MateSide::To,
-                seat: viewer::matetool::MateSeat::One,
+                seat: viewer::placement::MateSeat::One,
                 pick: viewer::tree::HeldPick::new(
                     &pncad::document::Doc::empty_derived("cases", Tol::witness()),
-                    viewer::matetool::MatePick::Face(FaceSelection {
+                    viewer::placement::MatePick::Face(FaceSelection {
                         name: face.clone(),
                         node: RecipeNodeId::new(0, tagged(3)),
                         body: 0,
@@ -4007,6 +4093,7 @@ fn a_panel_refusal_opens_with_its_panels_name_and_is_said_again() {
         ),
         (FormKind::Extrude, "extrude: the distance is not a number"),
         (FormKind::Revolve, "revolve: the distance is not a number"),
+        (FormKind::Tube, "tube: the distance is not a number"),
         (
             FormKind::EditProfile,
             "edit profile: the distance is not a number",

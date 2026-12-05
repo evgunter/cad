@@ -125,7 +125,7 @@ impl Cone {
         Curve3::circle(
             pt(add(self.apex, self.a, v * c)),
             vt(self.a),
-            v * s,
+            geom_core::Size::fixture(v * s),
             vt(self.e1),
         )
     }
@@ -177,7 +177,12 @@ fn lift<T: Real>(e: &Curve3<f64>) -> Curve3<T> {
                 conic_k.frame().u_ref(),
             );
             let radius = conic_k.radius();
-            Curve3::circle(p(center), v(axis), T::from_f64(radius), v(u_ref))
+            Curve3::circle(
+                p(center),
+                v(axis),
+                geom_core::Size::fixture(T::from_f64(radius)),
+                v(u_ref),
+            )
         }
         Curve3::Ellipse(ellipse) => {
             let (center, axis, u_ref) = (
@@ -188,8 +193,8 @@ fn lift<T: Real>(e: &Curve3<f64>) -> Curve3<T> {
             let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(p(center), v(axis), v(u_ref)),
-                T::from_f64(semi_u),
-                T::from_f64(semi_v),
+                geom_core::Size::fixture(T::from_f64(semi_u)),
+                geom_core::Size::fixture(T::from_f64(semi_v)),
             ))
         }
         _ => unreachable!(),
@@ -248,7 +253,7 @@ fn rim_too_wide(c: &Cone, d: f64) -> Spec {
         Curve3::circle(
             pt(add(c.apex, c.a, l * co)),
             vt(c.a),
-            l * s + d / co,
+            geom_core::Size::fixture(l * s + d / co),
             vt(c.e1),
         ),
     )
@@ -277,7 +282,12 @@ fn rim_tilted(c: &Cone, d: f64) -> Spec {
     let u = add(add([0.0; 3], c.e1, th.cos()), c.a, -th.sin());
     cap(
         c,
-        Curve3::circle(pt(add(c.apex, c.a, l * co)), vt(n), r, vt(u)),
+        Curve3::circle(
+            pt(add(c.apex, c.a, l * co)),
+            vt(n),
+            geom_core::Size::fixture(r),
+            vt(u),
+        ),
     )
 }
 
@@ -290,7 +300,7 @@ fn rim_off_axis(c: &Cone, d: f64) -> Spec {
         Curve3::circle(
             pt(add(add(c.apex, c.a, l * co), c.e1, d / co)),
             vt(c.a),
-            l * s,
+            geom_core::Size::fixture(l * s),
             vt(c.e1),
         ),
     )
@@ -369,8 +379,8 @@ fn section_at(c: &Cone, tilt: f64, l: f64) -> Curve3<f64> {
     let major = 0.5 * dot(half, half).sqrt();
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(pt(center), vt(normal), vt(unit(half))),
-        major,
-        ((radius - off) * (radius + off)).sqrt(),
+        geom_core::Size::fixture(major),
+        geom_core::Size::fixture(((radius - off) * (radius + off)).sqrt()),
     ))
 }
 
@@ -382,7 +392,13 @@ fn ellipse_stretched(c: &Cone, d: f64) -> Spec {
     };
     let frame = conic_k.frame();
     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
-    let stretched = |k: f64| Curve3::Ellipse(geom::Ellipse::new(frame, semi_u * (1.0 + k), semi_v));
+    let stretched = |k: f64| {
+        Curve3::Ellipse(geom::Ellipse::new(
+            frame,
+            geom_core::Size::fixture(semi_u * (1.0 + k)),
+            geom_core::Size::fixture(semi_v),
+        ))
+    };
     // The distance is linear in a small stretch: read its slope at one.
     let k0 = 1e-6;
     let k = k0 * d / max_elevation(c, &stretched(k0), 0.0, TAU);
@@ -639,8 +655,8 @@ mod between_samples {
                     v3(self.n[0], self.n[1], self.n[2]),
                     v3(self.u[0], self.u[1], self.u[2]),
                 ),
-                T::from_f64(self.a),
-                T::from_f64(self.b),
+                geom_core::Size::fixture(T::from_f64(self.a)),
+                geom_core::Size::fixture(T::from_f64(self.b)),
             ))
         }
     }

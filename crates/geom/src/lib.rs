@@ -78,17 +78,19 @@
 //!   refuses typed).
 //!   **A cylinder's and a sphere's radius is decided where the
 //!   surface is minted**: the field is a [`Radius`], a size decided
-//!   positive on the run's band, so no reader of the surface decides
-//!   its sign again (DESIGN `[sizes]`). A spindle sheet's datums are
-//!   likewise a [`SpindleSheet`], decided a sheet's on that band.
+//!   positive on the run's band (an import's on the file's band, the
+//!   wider of `ε_in` and the run's ε), so no reader of the surface decides
+//!   its sign again (DESIGN `[sizes]`). A torus's radii are likewise a
+//!   [`RingTorus`], decided a ring on that band, and a spindle sheet's
+//!   datums a [`SpindleSheet`], decided a sheet's on it.
 //!   **A cone's half-angle is exact**: the field is a [`HalfAngle`],
 //!   strictly inside `(0, π/2)` by its one mint, with no band.
-//!   **At rest, `topo`'s tier-3 check 1 certifies what moves a
-//!   locus a datum can lever**: no direction may be the zero vector,
-//!   and each scalar datum lies inside its convention (a radius above
-//!   zero, which a cylinder's or a sphere's holds by its type)
-//!   ([`Surface::representability_margins`],
-//!   [`Curve3::representability_margins`]). It reads no frame: the
+//!   **At rest, `topo`'s tier-3 check 1 reads what no type holds**: a
+//!   stored point that is not a finite number, and a direction that is
+//!   the zero vector. Every scalar datum of an analytic surface or a
+//!   conic is held inside its convention by its type (a radius, a ring,
+//!   a sheet, a half-angle, a conic's [`Size`](geom_core::Size)s, a
+//!   spiric's torus's ring), so check 1 reads none. It reads no frame: the
 //!   `axis`/`u_ref` frame of a cylinder, cone, sphere, torus, circle,
 //!   ellipse or spiric is a [`Frame`], a `RigidMotion`, unit and square
 //!   by its type (fork 274 decision 1), so no gate reads it back from
@@ -172,7 +174,7 @@ pub use azimuth::{
 pub use chart_point::{
     ChannelRead, ChartAngle, ChartArm, ChartChannels, ChartInverse, ChartPoint, NoClosedInverse,
 };
-pub use convention::{ConventionEnd, RepresentabilityMargin, SquareFrame};
+pub use convention::SquareFrame;
 pub use curves::second_derivative::{SecondDerivativeUnbounded, nonrational_second_derivative_sup};
 #[cfg(any(test, feature = "test-support"))]
 pub use curves::stated_direction;
@@ -183,10 +185,10 @@ pub use curves::{
     NurbsCurve2, NurbsCurve3, OnCarrier, PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, ParamSide,
     PeriodicError, PeriodicNurbs3, PeriodicViewError, PieceRead, PieceStep, PieceWalkRefusal,
     Projection2, Projection3, ProjectionInconclusive, Ray, RefitSkip, SeamSide, SpiricInvalid,
-    SpiricRegime, SpiricWindow, arc_past, compose_chain, conic_period, conic_size_read,
-    crest_roots, ellipse_level_clearance, level_clearance, spiric_curvature_sup, spiric_f_range,
-    spiric_period, spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds, spiric_regime,
-    spiric_window, spiric_window_rate_bounds,
+    SpiricRegime, SpiricWindow, arc_past, compose_chain, conic_period, crest_roots,
+    ellipse_level_clearance, level_clearance, spiric_curvature_sup, spiric_f_range, spiric_period,
+    spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds, spiric_regime, spiric_window,
+    spiric_window_rate_bounds,
 };
 pub use datum::{AnalyticData, DatumValue};
 pub use frame::{Frame, plane_offset, plane_offset_rounded};
@@ -206,5 +208,5 @@ pub use surfaces::{
     SpindleEnd, SpindleMiss, SpindleSheet, SpineMiss, SpineRegular, Surface, SurfaceData,
     SurfaceDatum, SurfaceDescription, SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing,
     SurfaceProjection, SurfaceProjectionInconclusive, SurfaceSpec, SurfaceWindow, meridian_side,
-    ring_torus, sheet_apex, sheet_distance,
+    sheet_apex, sheet_distance,
 };

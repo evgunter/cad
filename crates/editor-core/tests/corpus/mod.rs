@@ -406,17 +406,19 @@ pub fn documents() -> Vec<CorpusDoc> {
     ]
 }
 
-/// **INTENT stage 6's scenes beside the registry**: each is short of
+/// **INTENT stage 6's scenes beside the registry**: most are short of
 /// registry membership, which requires every node green at every lane, and
-/// `coincidence_door.rs` pins where it stops, or (the press fit written
-/// over two equal variables) it is a variant read for the census only.
+/// `coincidence_door.rs` pins where they stop, or (the press fit written
+/// over two equal variables) one is a variant read for the census only.
 /// `shaft_and_bearing`, its one-radius variant and `boss_tangent_by_value`
 /// are green at `f64` and their unions escalate at `Interval`;
-/// `shaft_and_bearing::with_a_ball` is green at `f64` and certifies at
-/// `Interval` at every ε; `shaft_and_bearing::rounded_mouth` is green at
-/// every lane and ε
-/// (`work/ciw/the-rounded-mouth-scene-is-green-at-every-lane-but-stands-beside-the-registry.md`);
-/// the others' unions refuse at `f64`.
+/// `cone_on_sphere`'s union refuses at `f64`.
+/// `shaft_and_bearing::with_a_ball` (green at `f64`, certifying at
+/// `Interval` at every ε) and `shaft_and_bearing::rounded_mouth` (green
+/// at every lane and ε) meet the bar and stay here by choice:
+/// `coincidence_door.rs` already pins each at every ε, and [`documents`]
+/// would spend the whole registry battery on them on every PR that
+/// selects editor-core.
 /// The per-row door census reads them beside [`documents`], so the rows
 /// they reach are counted.
 pub fn stage6_beside_the_registry() -> Vec<CorpusDoc> {
@@ -484,22 +486,22 @@ pub fn body_of<T: Decide + topo::AtRestPolicy>(ev: &Evaluation<T>, id: RecipeNod
 }
 
 /// The single body a read holds: its output's body
-/// ([`ValuePayload::output_body`]), a split's port that half, where it
-/// stands in its space.
+/// ([`Evaluation::read_body`] at 0), a split's port that half, a
+/// family's member 0, where it stands in its space.
 pub fn read_body<T: Decide + topo::AtRestPolicy>(
     ev: &Evaluation<T>,
     doc: &ProfileDoc,
     read: editor_core::VarId,
 ) -> Body<T> {
-    let (node, port) = doc
-        .var(read)
-        .and_then(|var| var.def().output())
-        .expect("a read of a live output");
+    assert!(
+        doc.var(read).and_then(|var| var.def().output()).is_some(),
+        "a read of a live output"
+    );
+    // A family's read holds its members' bodies, member 0 at body 0
+    // (`Evaluation::read_body`, through the one door).
     crate::fixture::in_space(
-        ev.value(node)
-            .expect("node evaluated to a value")
-            .payload
-            .output_body(u32::from(port))
+        ev.read_body(read, 0)
+            .unwrap_or_else(|standing| panic!("node evaluated: {standing}"))
             .unwrap_or_else(|e| panic!("the read holds one body: {e}")),
     )
 }

@@ -16,7 +16,7 @@ use crate::fixture::{self, insert, step};
 use editor_core::{
     Bodies, BodyRead, CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeValue,
     FreeVar, MeasurePrimitive, Node, NodeResult, Operand, OwnRecord, ProfileDoc, RecipeNodeId,
-    RoleSeg, StableName, UnitSym, ValuePayload, VarDecl, VarId, VarName,
+    RoleSeg, StableName, UnitSym, VarDecl, VarId, VarName,
 };
 use geom_core::{Interval, Tol};
 
@@ -367,10 +367,7 @@ fn a_source_of_a_member_at_a_member_seat() {
 /// vertex stands on the member's top.
 fn a_top_vertex(doc: &ProfileDoc, tall: RecipeNodeId) -> StableName {
     let ev = evaluate::<f64>(doc, None);
-    let family = ev.value(tall).expect("tall evaluates");
-    let ValuePayload::Instances(bodies) = &family.payload else {
-        panic!("a family of bodies");
-    };
+    let bodies = fixture::gathered(&ev, tall);
     let body = fixture::in_space(bodies[0].as_ref().expect("member 0 is a body"));
     let table = ev
         .table(doc.output(tall, 0).expect("tall's read"))
@@ -537,12 +534,88 @@ fn member_faces(doc: &ProfileDoc, tall: RecipeNodeId) -> Vec<StableName> {
         .collect()
 }
 
+/// **A one-body node reading two members of ONE family**:
+/// `reader[k] = mirror(tall[k], plane(tall[next].f))` for each face `f`
+/// of a member. Its body is member `k`, its plane a selection of member
+/// `next` of the same family: each read is one member, read alone
+/// (`xs[i]`, `wire::member_projected`), so the node builds, and its
+/// value moves with `p` where the plane does. Red if the two member reads
+/// are projected into one map and reach the kernel's `unreachable!`
+/// (`work/formwords/a-one-body-node-reading-two-members-of-one-family-reaches-an-unreachable.md`).
+#[test]
+fn a_mirror_across_another_member_of_its_own_family() {
+    let (doc, k, tall) = tall("rv-mirror-own");
+    let faces = member_faces(&doc, tall);
+    assert_eq!(faces.len(), 6, "a prism's faces");
+    let mut moved = 0;
+    for face in faces {
+        let plane = fixture::plane(Operand::select(
+            BodyRead::indexed(tall, vec![next(k)]),
+            vec![face.clone()],
+        ));
+        let node = Node::Mirror {
+            body: BodyRead::indexed(tall, vec![var(k)]),
+            plane: editor_core::pose::RoleRead::plain(plane),
+        };
+        let (doc, reader) = insert(doc.clone(), node);
+        assert_eq!(doc.node_reach(reader).chain(), Some(&[k][..]));
+        let prior = evaluate::<f64>(&doc, None);
+        assert!(
+            matches!(
+                prior.result(reader),
+                Some(editor_core::NodeResult::Members(_))
+            ),
+            "{face:?}: the mirror builds once per member: {:?}",
+            prior.result(reader)
+        );
+        let after = set(doc, "p", FreeValue::Continuous(0.5));
+        let fresh = evaluate::<f64>(&after, None);
+        let at = |ev: &Evaluation<f64>| format!("{:?}", ev.nodes.get(&reader));
+        if at(&prior) != at(&fresh) {
+            moved += 1;
+        }
+        served_is_fresh::<f64>(&prior, &after, "mirror(tall[k], plane(tall[next].f))");
+        let mid = evaluate::<f64>(&after, Some(&prior));
+        let back = set(after, "p", FreeValue::Continuous(0.25));
+        served_is_fresh::<f64>(&mid, &back, "mirror(tall[k], plane(tall[next].f)), back");
+    }
+    assert!(moved > 0, "some face's plane moves with p");
+}
+
+/// **A split of one member by a face of another member of ONE family**:
+/// `reader[k] = split(tall[k], plane(tall[next].f))` for each face `f`
+/// of a member. Each read is one member, so the split builds once per
+/// member, for every face (a plane that misses a member leaves it whole
+/// on one side); it never projects two members of `tall` into one map (the kernel's
+/// `unreachable!`, as `a_mirror_across_another_member_of_its_own_family`).
+#[test]
+fn a_split_by_another_member_of_its_own_family() {
+    let (doc, k, tall) = tall("rv-split-own");
+    for face in member_faces(&doc, tall) {
+        let plane = fixture::plane(Operand::select(
+            BodyRead::indexed(tall, vec![next(k)]),
+            vec![face.clone()],
+        ));
+        let node = Node::Split {
+            target: BodyRead::indexed(tall, vec![var(k)]),
+            tool: editor_core::pose::RoleRead::plain(plane),
+        };
+        let (doc, reader) = insert(doc.clone(), node);
+        let ev = evaluate::<f64>(&doc, None);
+        assert!(
+            matches!(ev.result(reader), Some(editor_core::NodeResult::Members(_))),
+            "{face:?}: the split builds once per member: {:?}",
+            ev.result(reader)
+        );
+    }
+}
+
 /// A pose at a one-body node: `reader[k] = mirror(wide[k],
 /// plane(tall[next].f))` for each face `f` of a member, the plane a pose
 /// of a selection of another member, the body a member of a second
-/// family: a one-body node reading two members of ONE family projects
-/// both into one map and is a kernel `unreachable!`
-/// (`work/boxfinish/a-one-body-node-reading-two-members-of-one-family-reaches-an-unreachable.md`).
+/// family. The same shape over ONE family is
+/// `a_mirror_across_another_member_of_its_own_family`
+/// (`work/formwords/a-one-body-node-reading-two-members-of-one-family-reaches-an-unreachable.md`).
 /// At least one face's plane moves with `p`.
 #[test]
 fn a_mirror_across_another_members_face() {

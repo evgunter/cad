@@ -441,8 +441,22 @@ pub fn name_shapes(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> Vec<S
 /// cells moves the row
 /// (`work/refs/a-split-values-name-table-names-faces-its-output-body-does-not-hold.md`).
 pub fn name_rows(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> Vec<String> {
-    let Some(value) = ev.value(id) else {
+    // A value's output bodies, or a family of bodies': the bodies its read
+    // gathers, member `i` at index `i` (`FamilyResult::bodies_of_family`).
+    let gathered = ev
+        .result(id)
+        .and_then(NodeResult::family)
+        .and_then(|family| family.bodies_of_family().ok());
+    let value = ev.value(id);
+    if value.is_none() && gathered.is_none() {
         return Vec::new();
+    }
+    let output_body = |i: u32| -> Option<Body<f64>> {
+        match (value, gathered) {
+            (Some(value), _) => value.payload.output_body(i).ok().map(|b| b.body().clone()),
+            (None, Some(bodies)) => bodies.body_at(i).map(|b| b.body().clone()),
+            (None, None) => None,
+        }
     };
     let rows = named(ev, id);
     let mut bodies: BTreeMap<u32, Option<Body<f64>>> = BTreeMap::new();
@@ -452,13 +466,7 @@ pub fn name_rows(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> Vec<Str
             editor_core::Entry::Tied(c) => c.as_slice(),
         };
         for r in refs {
-            bodies.entry(r.body).or_insert_with(|| {
-                value
-                    .payload
-                    .output_body(r.body)
-                    .ok()
-                    .map(|b| b.body().clone())
-            });
+            bodies.entry(r.body).or_insert_with(|| output_body(r.body));
         }
     }
     let reads: BTreeMap<u32, Option<KeyFree<'_>>> = bodies
@@ -499,9 +507,15 @@ pub fn digest(ev: &Evaluation<f64>) -> u64 {
     let mut feed = |bytes: &[u8]| h.feed(bytes);
     for (place, id) in ev.order.iter().enumerate() {
         feed(format!("@node{place}").as_bytes());
-        // A family of no bodies names nothing and is fed its family word
-        // alone, as its `Family` value was.
-        if let Some(NodeResult::Members(_)) = ev.result(*id) {
+        // A family is fed its family word, after the names of the bodies
+        // it gathers where it is a family of bodies (a family of anything
+        // else names nothing).
+        if let Some(NodeResult::Members(family)) = ev.result(*id) {
+            if family.of_bodies() {
+                for row in name_rows(ev, *id) {
+                    feed(row.as_bytes());
+                }
+            }
             feed(b"family");
             continue;
         }
@@ -538,7 +552,6 @@ pub fn digest(ev: &Evaluation<f64>) -> u64 {
                 }
             }
             ValuePayload::Profile(_)
-            | ValuePayload::Instances(_)
             | ValuePayload::Measure { .. }
             | ValuePayload::Assertion(_)
             | ValuePayload::Datum(_) => {}

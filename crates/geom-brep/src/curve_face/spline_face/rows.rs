@@ -115,7 +115,7 @@ fn a_circle_crosses_a_bicubic_patch_twice() {
     let ring = Curve3::circle(
         Point3::new(0.5, 0.5, 0.0),
         Vec3::unit_y(),
-        0.3,
+        geom_core::Size::fixture(0.3),
         Vec3::unit_x(),
     );
     let found = read(&ring, (0.0, 2.0 * core::f64::consts::PI - 0.1), &chart).unwrap();
@@ -251,7 +251,7 @@ fn touching(delta: f64, r: f64, past: f64) -> (Curve3<f64>, (f64, f64)) {
     let ring = Curve3::circle(
         Point3::new(delta, 0.5, r),
         Vec3::unit_x(),
-        r,
+        geom_core::Size::fixture(r),
         -Vec3::unit_y(),
     );
     (ring, (0.0, core::f64::consts::FRAC_PI_2 + past / r))
@@ -284,7 +284,7 @@ fn review_r1_a_small_circle_crosses_a_flat_patch_twice() {
     let ring = Curve3::circle(
         Point3::new(0.5, 0.5, 0.5 * r),
         Vec3::unit_y(),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::unit_x(),
     );
     let found = read(&ring, (0.0, 2.0 * core::f64::consts::PI - 0.1), &flat()).unwrap();
@@ -1117,6 +1117,7 @@ fn settled_at(
     });
     let isolated = super::Isolated {
         span: (0.0, 2.0),
+        speed: 1.0,
         roots: vec![[(candidate, candidate), (0.5, 0.5), (0.5, 0.5)]],
     };
     super::settle(&up, chart, &isolated, band())
@@ -1155,5 +1156,60 @@ fn a_stored_meeting_is_admitted_by_its_check_at_interval() {
     assert!(
         matches!(wide, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some("spline_face_root_on")),
         "a family whose meeting spreads past the band refuses at the door, named: {wide:?}"
+    );
+}
+
+/// **A meeting's check admits no parameter outside the box its reach is
+/// the length of** ([`super::admit_in_box`]). A unit-speed line rising at
+/// a sine of `10⁻²` through the chart point `foot` at `tm`, in a run
+/// whose escalation is one and a half zeros; the span ends `1.6` zeros
+/// past `tm`.
+///
+/// The carrier's point `0.7` of a zero along from `tm` is within the
+/// zero of `foot` too. Were it admitted with the box's reach, the end
+/// would read past the band at `tm` (the meeting reported) and within
+/// its zero there (the meeting dropped as the end's): two answers from
+/// one meeting. It is not admitted, being outside the box, so the reach
+/// the check states holds of every parameter it admits, and the end is
+/// read one way.
+#[test]
+fn a_meetings_check_admits_no_parameter_outside_its_box() {
+    use geom_core::solved::decide_reaching;
+    use geom_core::{Margin, Sign};
+    const ZERO: f64 = 1e-9;
+    let band = Band::new(ZERO, 1.5 * ZERO).unwrap();
+    let sin: f64 = 1e-2;
+    let d = Vec3::new((1.0 - sin * sin).sqrt(), 0.0, sin);
+    let tm = 0.25;
+    let carrier = line(Point3::new(0.25, 0.5, 0.0) - d * tm, d);
+    let (foot, end) = (carrier.eval(tm), carrier.eval(tm + 1.6 * ZERO));
+    let within = (tm - 1e-15, tm + 1e-15);
+    let at_end = |t: f64| {
+        super::admit_in_box::<f64>(&carrier, foot, within, 1.0, t, band).map(|admitted| {
+            let (t, point) = admitted.unwrap();
+            let reach = t.into_parts().1.along();
+            assert!(reach <= 4e-15, "the box's length: {reach}");
+            decide_reaching(
+                "spline_face_root_at_end",
+                Margin::of((point - end).norm()),
+                reach,
+                band,
+            )
+        })
+    };
+    assert!(
+        matches!(at_end(tm), Some(Ok(Sign::Positive))),
+        "the box's middle is admitted, apart from the end: {:?}",
+        at_end(tm)
+    );
+    let moved = tm + 0.7 * ZERO;
+    assert!(
+        (carrier.eval(moved) - foot).norm() <= ZERO && (carrier.eval(moved) - end).norm() <= ZERO,
+        "the moved parameter's point is within the zero of the foot and of the end"
+    );
+    assert!(
+        at_end(moved).is_none(),
+        "a parameter outside the box is no candidate of the meeting: {:?}",
+        at_end(moved)
     );
 }

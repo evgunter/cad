@@ -107,7 +107,12 @@ impl Reach {
                 }
             }
             let region = boundary
-                .and_then(|b| solid.surface_of(face).face_region(b).ok())
+                .and_then(|b| {
+                    solid
+                        .surface_of(face)
+                        .face_region(b, geom::cover::Apex::MayHold)
+                        .ok()
+                })
                 .ok_or(NoRegion::Face(face.id))?;
             all = Some(match all {
                 Some(c) => c.hull(region),
@@ -184,7 +189,12 @@ mod tests {
         let rim = crate::entities::EdgeSpec {
             start: 1,
             end: 1,
-            carrier: geom::Curve3::circle(Point3::new(0.0, 0.0, 0.9), z, 0.19_f64.sqrt(), x),
+            carrier: geom::Curve3::circle(
+                Point3::new(0.0, 0.0, 0.9),
+                z,
+                geom_core::Size::fixture(0.19_f64.sqrt()),
+                x,
+            ),
             t0: 0.0,
             t1: std::f64::consts::TAU,
             reversed: false,

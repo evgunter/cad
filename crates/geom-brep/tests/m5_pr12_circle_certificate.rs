@@ -50,7 +50,7 @@ fn corner_pair(r: f64) -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
     let circle = Curve3::circle(
         p(r, r, r),
         Vec3::new(0.0, 0.0, 1.0),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::new(1.0, 0.0, 0.0),
     );
     (sphere, cylinder, circle)
@@ -91,8 +91,8 @@ fn circle_carriers_are_in_the_certified_lane_on_every_revolution_kind() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        2.0,
-        1.0,
+        geom_core::Size::fixture(2.0),
+        geom_core::Size::fixture(1.0),
     ));
     assert!(!tangent_certificate_lane(&ellipse, &sphere, &plane));
 }
@@ -134,7 +134,7 @@ fn the_corner_ball_cylinder_circle_certifies_as_a_tangent_intersection() {
                 .cloned()
                 .ok_or(geom_brep::SurfaceMiss::Stale)
         },
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -204,7 +204,7 @@ fn cap_crossing(r: f64, h: f64) -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
     let circle = Curve3::circle(
         p(0.0, 0.0, h),
         Vec3::new(0.0, 0.0, 1.0),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::new(1.0, 0.0, 0.0),
     );
     (plane, cylinder, circle)
@@ -254,7 +254,7 @@ fn certify_cap_quarter<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 .cloned()
                 .ok_or(geom_brep::SurfaceMiss::Stale)
         },
-        fixture_lever(geom_core::Real::from_f64(1.0)),
+        geom_brep::ReachBounds::exact(fixture_lever(geom_core::Real::from_f64(1.0))),
         band(),
         geom_brep::NurbsLane::certified(),
     )

@@ -161,7 +161,7 @@
 //! degenerate results are netted at the component stage instead.
 
 use geom_brep::SectionPick;
-use geom_core::{Band, Decide, Margin, Point3, Sign, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 use slotmap::SecondaryMap;
 use std::collections::BTreeMap;
 
@@ -1229,16 +1229,30 @@ fn stands_on<T: crate::props::AtRestPolicy>(
         let Some(n) = plane(x, face) else {
             continue;
         };
-        let arm = crate::wedge_reach(x, [face, face], curve.carrier(), curve.params());
+        let reach = crate::wedge_reach(x, [face, face], curve.carrier(), curve.params(), band);
         let cosine = if flips { -n.dot(n_f) } else { n.dot(n_f) };
-        return Ok(
-            decide("bool_rim_face_opposed", Margin::levered(cosine, arm), band).map_err(
-                |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag),
-            )? == Sign::Negative,
-        );
+        let opposed = geom_brep::decide_at_reach(
+            RIM_FACE_OPPOSED,
+            geom_brep::Levered::first(cosine),
+            reach.bounds(),
+            band,
+        )
+        .map_err(|diag| {
+            BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
+        })?;
+        return Ok(opposed);
     }
     Ok(false)
 }
+
+/// A rim face's opposition at its reach ([`geom_brep::decide_at_reach`]):
+/// only a Negative cosine is opposed, so a Zero is acted on as a
+/// Positive is, and a Zero over a Positive is no straddle.
+const RIM_FACE_OPPOSED: geom_brep::ReachRows<geom_brep::ZeroAsPositive> = geom_brep::ReachRows {
+    name: "bool_rim_face_opposed",
+    straddle: "bool_rim_face_opposed_straddle",
+    acts: geom_brep::ZeroAsPositive,
+};
 
 /// What a null half's site is in its germ's cell on one operand
 /// ([`site_cell`]).
@@ -5648,8 +5662,13 @@ fn seam_germ_side<T: geom_brep::ScalarLanes>(
                 }
                 Err(e) => return Rung::Aborts(Err(e)),
             };
-            germ_side(into_region, n_f, extent, band)
-                .map_or(Rung::Passes, |read| Rung::Answers(Ok(read)))
+            germ_side(
+                into_region.map(Real::without_tangent),
+                n_f,
+                extent.without_tangent(),
+                band,
+            )
+            .map_or(Rung::Passes, |read| Rung::Answers(Ok(read)))
         };
     let pairs = region_halves(body, face, l)?;
     let same = |a: &Result<SideCode, BooleanError>, b: &Result<SideCode, BooleanError>| matches!((a, b), (Ok(x), Ok(y)) if x == y);
@@ -5689,10 +5708,16 @@ const SEAM_GERM_SIDE: &str = "bool_join_seam_germ_side";
 /// [`holding_face_normal`]'s on-plane margin.
 const SEAM_GERM_ON_PLANE: &str = "bool_join_seam_germ_on_plane";
 
+/// What [`holding_face_normal`] read of the face holding a point: its
+/// normal at the scalar `V`, `None` where no one face holds the point,
+/// or the refusal carried.
+type HeldNormalRead<V> = Result<Option<Vec3<V>>, HoldingUnread>;
+
 /// The outward normal at `q` of the one face of `other` that holds `q`
 /// strictly inside ([`crate::contain::face_placement_charted`]), a
 /// spline face's read at the in-trim foot that placement found
-/// ([`spline_held_normal`]); `Ok(None)`
+/// ([`spline_held_normal`]), on the value channel: the foot is a place,
+/// and the normal is read to decide a side ([`germ_side`]); `Ok(None)`
 /// where no face does, or two do, or `q` lies on a face's boundary; and
 /// the refusal, carried ([`HoldingUnread`]), where a placement or the
 /// holding face's normal did not read.
@@ -5711,7 +5736,7 @@ fn holding_face_normal<T: geom_brep::ScalarLanes>(
     (other, other_is): (&Body<T>, Operand),
     q: Point3<T>,
     band: Band,
-) -> Result<Result<Option<Vec3<T>>, HoldingUnread>, BooleanError> {
+) -> Result<HeldNormalRead<T::Value>, BooleanError> {
     use crate::contain::{CurvedPlacement, FaceContainment, PlacementError};
     let mut held = None;
     for (f, _) in other.faces() {
@@ -5751,7 +5776,7 @@ fn holding_face_normal<T: geom_brep::ScalarLanes>(
         (Err(HoldingUnread::Spline), Some(uv)) => {
             spline_held_normal(other, held, uv, q, band).map(|n| n.map(Some))
         }
-        (n, _) => Ok(n.map(Some)),
+        (n, _) => Ok(n.map(|n| Some(n.map(Real::without_tangent)))),
     }
 }
 
@@ -5774,7 +5799,7 @@ fn spline_held_normal<T: Decide>(
     uv: (f64, f64),
     q: Point3<T>,
     band: Band,
-) -> Result<Result<Vec3<T>, HoldingUnread>, BooleanError> {
+) -> Result<Result<Vec3<T::Value>, HoldingUnread>, BooleanError> {
     use crate::face_normal::SplineNormalError;
     match crate::face_normal::spline_outward_normal_at(other, held, uv, q, band) {
         Ok(n) => Ok(Ok(n.vec())),
@@ -7355,7 +7380,7 @@ mod rulings_lane_rows {
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let (s1, s2) = Default::default();
@@ -8398,5 +8423,47 @@ mod frame_route_rows {
             )),
             FrameError::Desync(_)
         ));
+    }
+}
+
+/// **A rim face's opposition acts on a Zero as on a Positive**: [`RIM_FACE_OPPOSED`] at a reach whose bound from below reads its
+/// reading in band and whose bound from above reads it Positive serves
+/// the Zero, the action a Positive takes too. A Zero over a Negative,
+/// two actions, is a straddle.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod rim_face_opposed_rows {
+    use geom_core::test_support::fixture_lever;
+    use geom_core::{Band, Lever, Tol};
+
+    struct Far;
+
+    impl geom_brep::ReadAbove<f64> for Far {
+        fn above(&self) -> Option<Lever<f64>> {
+            Some(fixture_lever(1e3))
+        }
+    }
+
+    #[test]
+    fn a_rim_faces_zero_over_a_positive_is_not_opposed_and_is_served() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let small = Tol::witness().eps() / 10.0;
+        let read = |x: f64| {
+            geom_brep::decide_at_reach(
+                super::RIM_FACE_OPPOSED,
+                geom_brep::Levered::first(x),
+                geom_brep::ReachBounds::lazy(fixture_lever(1.0), &Far),
+                band,
+            )
+        };
+        assert!(
+            !read(small).unwrap(),
+            "a Zero over a Positive is served, not opposed"
+        );
+        assert_eq!(
+            read(-small).unwrap_err().predicate,
+            Some(super::RIM_FACE_OPPOSED.straddle),
+            "a Zero over a Negative straddles"
+        );
     }
 }

@@ -17,11 +17,16 @@ use geom_core::{Bounds, Point3, Real, Vec3, interval::Interval};
 fn pair() -> (Curve3<f64>, Curve3<Interval>) {
     let center = Point3::new(1.0, 2.0, 3.0);
     (
-        Curve3::circle(center, Vec3::unit_z(), 1.5, Vec3::unit_x()),
+        Curve3::circle(
+            center,
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.5),
+            Vec3::unit_x(),
+        ),
         Curve3::circle(
             center.map(Interval::from_f64),
             Vec3::unit_z().map(Interval::from_f64),
-            Interval::from_f64(1.5),
+            geom_core::Size::fixture(Interval::from_f64(1.5)),
             Vec3::unit_x().map(Interval::from_f64),
         ),
     )
@@ -259,7 +264,7 @@ fn a_box_reaching_the_centre_encloses_the_angle_or_refuses() {
     let carrier = Curve3::circle(
         center.map(ex),
         Vec3::unit_z().map(ex),
-        ex(r),
+        geom_core::Size::fixture(ex(r)),
         Vec3::unit_x().map(ex),
     );
     let on = Point3::new(

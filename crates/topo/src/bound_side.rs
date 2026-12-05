@@ -158,7 +158,9 @@ impl<T: Decide> BoundSupport<T> {
 
     /// A bisector of a sector on `face` (outward unit normal `n`) along
     /// the unit `dir`, levered at `arm`: it bends as the face's normal
-    /// section along it.
+    /// section along it. A row's bisector: the star's are its dividers
+    /// ([`crate::star::Bound::support`]).
+    #[cfg(test)]
     pub(crate) fn bisector(
         arm: geom_core::Lever<T>,
         dir: Vec3<T>,
@@ -172,7 +174,8 @@ impl<T: Decide> BoundSupport<T> {
     }
 
     /// A bisector of a straight section, levered at `arm`: a sector on a
-    /// plane, or a ruling.
+    /// plane, or a ruling. A row's bisector, as [`Self::bisector`].
+    #[cfg(test)]
     pub(crate) fn straight_bisector(arm: geom_core::Lever<T>) -> Self {
         Self::Bisector {
             arm,
@@ -1321,7 +1324,12 @@ mod tests {
             t.dot(bend).abs() < 1e-15,
             "the bend is square to the tangent"
         );
-        let carrier = geom::Curve3::circle(Point3::origin() + bend, t.cross(bend), 1.0, -bend);
+        let carrier = geom::Curve3::circle(
+            Point3::origin() + bend,
+            t.cross(bend),
+            geom_core::Size::fixture(1.0),
+            -bend,
+        );
         let extent = geom_brep::edge_extent_inf(&carrier, 0.0, span);
         let tangent = carrier.deriv(0.0);
         let bend = ConicBend::of(&carrier, tangent, carrier.deriv2(0.0), span);
@@ -1818,8 +1826,12 @@ mod tests {
                         let radius = 1.0 / k;
                         let center = p + toward * radius;
                         let u_ref = (p - center).normalize();
-                        let carrier =
-                            geom::Curve3::circle(center, u_ref.cross(d).normalize(), radius, u_ref);
+                        let carrier = geom::Curve3::circle(
+                            center,
+                            u_ref.cross(d).normalize(),
+                            geom_core::Size::fixture(radius),
+                            u_ref,
+                        );
                         let span = 0.5 * k;
                         let extent = geom_brep::edge_extent_inf(&carrier, 0.0, span);
                         let tangent = carrier.deriv(0.0);
@@ -1929,7 +1941,12 @@ mod tests {
         // toward unit `c`, over `span` radians.
         let arc = |p: Point3<f64>, t: Vec3<f64>, c: Vec3<f64>, radius: f64, span: f64| {
             let u_ref = -c;
-            let carrier = geom::Curve3::circle(p + c * radius, u_ref.cross(t), radius, u_ref);
+            let carrier = geom::Curve3::circle(
+                p + c * radius,
+                u_ref.cross(t),
+                geom_core::Size::fixture(radius),
+                u_ref,
+            );
             let extent = geom_brep::edge_extent_inf(&carrier, 0.0, span);
             let tangent = carrier.deriv(0.0);
             let bend = ConicBend::of(&carrier, tangent, carrier.deriv2(0.0), span);
@@ -2131,7 +2148,12 @@ mod tests {
         span: f64,
     ) -> (Vec3<f64>, BoundSupport<f64>) {
         let (radius, u_ref) = (1.0 / k, -toward);
-        let carrier = geom::Curve3::circle(p + toward * radius, u_ref.cross(d), radius, u_ref);
+        let carrier = geom::Curve3::circle(
+            p + toward * radius,
+            u_ref.cross(d),
+            geom_core::Size::fixture(radius),
+            u_ref,
+        );
         let extent = geom_brep::edge_extent_inf(&carrier, 0.0, span);
         let tangent = carrier.deriv(0.0);
         let bend = ConicBend::of(&carrier, tangent, carrier.deriv2(0.0), span);
@@ -2382,7 +2404,7 @@ mod tests {
                 let carrier = geom::Curve3::circle(
                     p + toward * radius_c,
                     (-toward).cross(d),
-                    radius_c,
+                    geom_core::Size::fixture(radius_c),
                     -toward,
                 );
                 let at_arm = off(&s, n, p, carrier.eval((arm / radius_c).min(span)));

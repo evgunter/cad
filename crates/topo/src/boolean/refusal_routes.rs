@@ -41,7 +41,6 @@ use crate::contact::GlueClass;
 
 use crate::face_normal::NormalDecision;
 use geom_brep::PlaneRung;
-pub use geom_brep::TorusConvention;
 pub use geom_brep::curve_face::line_quadric::WallRung;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use geom_brep::sector_shape::SectorRung;
@@ -2758,9 +2757,8 @@ pub(in crate::boolean) mod tests {
     #[test]
     fn an_ellipse_carrier_escalation_is_routed_by_door() {
         let b = band();
-        // A size's escalation, and the frame mint's (its normal's or
-        // seam's length undecided in band), take the one route.
-        let size = |diag| geom::EllipseInvalid::Escalated(diag);
+        // The frame mint's escalation (its normal's or seam's length
+        // undecided in band) takes the route.
         let frame = |diag| {
             geom::EllipseInvalid::Frame(geom_core::OrthonormalizeError {
                 axis: geom_core::OrthoAxis::V,
@@ -2768,18 +2766,11 @@ pub(in crate::boolean) mod tests {
             })
         };
         type Carrier = fn(Indeterminate) -> geom::EllipseInvalid;
-        let rows: [(&str, &str, Carrier); 2] = [
-            (
-                "ellipse_minor_positive",
-                "whether the curve's minor semi-axis is positive",
-                size,
-            ),
-            (
-                "ellipse_frame",
-                "whether the ellipse's frame has a basis",
-                frame,
-            ),
-        ];
+        let rows: [(&str, &str, Carrier); 1] = [(
+            "ellipse_frame",
+            "whether the ellipse's frame has a basis",
+            frame,
+        )];
         for (predicate, subject, carrier) in rows {
             let diag = Indeterminate {
                 predicate: Some(predicate),

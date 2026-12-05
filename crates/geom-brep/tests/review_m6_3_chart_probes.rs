@@ -74,7 +74,12 @@ fn probe_pole_crossing_meridian_arc_certifies() {
     // Great circle in the xz-plane of the chart frame: v(t) = t,
     // azimuth 0. The window [pi/4, 3pi/4] crosses the north pole
     // (v = pi/2) in its INTERIOR.
-    let carrier = Curve3::circle(center, Vec3::unit_y() * -1.0, r, Vec3::unit_x());
+    let carrier = Curve3::circle(
+        center,
+        Vec3::unit_y() * -1.0,
+        geom_core::Size::fixture(r),
+        Vec3::unit_x(),
+    );
     let p = chart_pcurve_over(&carrier, FRAC_PI_4, 3.0 * FRAC_PI_4, &s, band()).unwrap();
     let Some((p0, _, _, pl)) = p.harmonic_form() else {
         panic!("harmonic expected")
@@ -105,7 +110,7 @@ fn probe_mirror_nappe_cone_rim_certifies_at_azimuth_plus_pi() {
     let carrier = Curve3::circle(
         apex + Vec3::unit_z() * h,
         Vec3::unit_z(),
-        rho,
+        geom_core::Size::fixture(rho),
         Vec3::unit_x(),
     );
     let p = chart_pcurve_over(&carrier, 0.0, 2.0, &cone, band()).unwrap();
@@ -136,7 +141,12 @@ fn probe_apex_level_rim_refuses() {
         frame: geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
         half_angle: geom::HalfAngle::fixture(0.5),
     };
-    let carrier = Curve3::circle(apex, Vec3::unit_z(), 1e-3, Vec3::unit_x());
+    let carrier = Curve3::circle(
+        apex,
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1e-3),
+        Vec3::unit_x(),
+    );
     let got = chart_pcurve(&carrier, &cone, band());
     let refusal = got.as_ref().err();
     assert!(
@@ -157,7 +167,12 @@ fn probe_torus_inner_equator_certifies_at_v_pi() {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
         ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
-    let carrier = Curve3::circle(center, Vec3::unit_z(), major - minor, Vec3::unit_x());
+    let carrier = Curve3::circle(
+        center,
+        Vec3::unit_z(),
+        geom_core::Size::fixture(major - minor),
+        Vec3::unit_x(),
+    );
     let p = chart_pcurve(&carrier, &torus, band()).unwrap();
     let Some((p0, _, _, _)) = p.harmonic_form() else {
         panic!("harmonic expected")
@@ -184,7 +199,12 @@ fn probe_sphere_envelope_dominates_a_corrupted_meridian() {
         unreachable!()
     };
     let center = frame.origin();
-    let carrier = Curve3::circle(center, Vec3::unit_y() * -1.0, r, Vec3::unit_x());
+    let carrier = Curve3::circle(
+        center,
+        Vec3::unit_y() * -1.0,
+        geom_core::Size::fixture(r),
+        Vec3::unit_x(),
+    );
     let image = chart_pcurve(&carrier, &s, band()).unwrap();
     let d = 1e-4;
     let (t0, t1) = (0.0, FRAC_PI_2);

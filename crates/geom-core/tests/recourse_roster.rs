@@ -33,6 +33,7 @@ const CARRIERS: &[NameCarrier] = &[
     // names are read (`roster_violations` holds each line to one).
     NameCarrier::Call("divisor"),
     NameCarrier::Call("dehomogenized"),
+    NameCarrier::Call("net_drift"),
     NameCarrier::Call("forward"),
     NameCarrier::Call("registered"),
     NameCarrier::Call("render_as"),
@@ -162,7 +163,9 @@ const INDIRECT: &[(&str, &str)] = &[
         CARRIER_CALL,
     ),
     ("running.rs: divisor: name", FORWARDS),
+    ("running.rs: net_drift: h", CARRIER_CALL),
     ("solved.rs: decide_admit: row", FORWARDS),
+    ("solved.rs: decide_reaching: row", FORWARDS),
     (
         "sym.rs: register_equal: return SymRegistration::Witnessed;",
         NOT_A_NAME,

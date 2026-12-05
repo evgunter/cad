@@ -316,7 +316,9 @@ impl<T: Real> RingTorus<T> {
     }
 
     /// **The ring of a spine decided regular**: `R = s`, `r` the tube,
-    /// read off the token and decided nothing further.
+    /// read off the token, whose mint decided the ring half on the band
+    /// as this type's own mint does ([`SpineRegular::regular_as`]), and
+    /// decided nothing further.
     #[must_use]
     pub fn of_regular_spine(token: SpineRegular<T>) -> Self {
         Self {
@@ -361,8 +363,11 @@ impl<T: Real> RingTorus<T> {
     }
 
     /// **This ring at another scalar, where the lift has an image for
-    /// both radii** ([`TryLift`]), which are the same numbers: `None`
-    /// where it has none.
+    /// both radii** ([`TryLift`]), each re-read by its mint: `None` where
+    /// it has none. The ring's own decision holds of the images where the
+    /// lift answers with the very numbers it read, as
+    /// [`geom_core::lift::CertifiedPoint`] does, the one fallible lift a
+    /// ring takes.
     #[must_use]
     pub fn try_lifted<U: Real>(self, lift: &impl TryLift<T, U>) -> Option<RingTorus<U>> {
         Some(RingTorus {

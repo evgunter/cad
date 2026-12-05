@@ -918,7 +918,12 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    holds no record its gate read and did not confirm: the gate reads
    each record it is handed where it lies, and one the census read and
    did not confirm (stale, contradicted, in the band, undecided)
-   refuses at the door that handed it over. A record no census lane
+   refuses at the door that handed it over. A record backs a meeting
+   and never its sides, so where the gate confirms an edge–edge record
+   of two edges overlapping along one line or one curve it reads their
+   two material wedges as tier 3′ does, and refuses them overlapping or
+   unread; a record of two edges crossing at a point is read for the
+   meeting alone. A record no census lane
    can read (the lane says so where it declines:
    `ContactReach::NoLane`) is held on its citation only where no
    reading decides its two cells apart; where the tangent locus reads
@@ -2050,9 +2055,11 @@ reaches only the faces it was read over; a structural one is one record
 already and reads no extent.
 
 - **`[topo.one-record.token]` The deciding reading mints a token**
-  (`one_record::OneRecord`). It holds the record kept, the record left,
-  how their charts face, and the moved set; the reading records its row. The moved set is each decided face that wears
-  the other record, every fragment of it, and every face joined to one
+  (`one_record::OneRecord`). It holds the record kept and each record
+  it retires onto it, each with how their charts face and its moved
+  set; the reading records its row. A
+  record's moved set is each decided face that wears
+  it, every fragment of it, and every face joined to one
   of these by an edge across which the two wear one record, to closure
   (`one_record::moved_closure`). The closure starts from the faces that
   move, stays on their record, and never follows an edge both of whose

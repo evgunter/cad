@@ -639,9 +639,8 @@ struct Graze<T: Real> {
     /// Its parameter on the carrier, within half a turn of the span's
     /// middle on a conic.
     at: T,
-    /// The arm's form there (in band), and the bound on its error.
-    value: T,
-    noise: T,
+    /// The arm's form there (in band), with the bound on its error.
+    form: Rounded<T>,
     /// The magnitude of the form's second derivative in the carrier's
     /// parameter there.
     bend: T,
@@ -695,7 +694,7 @@ impl<T: Real> Reaching<T> {
 /// angle's arc is held to half a turn ([`Graze::turn`]): a line's runs as
 /// far as its quadratic does.
 fn arc<T: Real>(g: &Graze<T>, width: T) -> T {
-    let z = width + g.value.abs() + g.noise;
+    let z = width + g.form.magnitude();
     if g.harmonic {
         let two = T::from_f64(2.0);
         return two * (z / (two * g.bend.abs())).min(T::one()).sqrt().asin();
@@ -1022,8 +1021,7 @@ pub(super) fn plane_conic<T: ScalarLanes>(
     };
     let graze = |at: T| Graze {
         at,
-        value: depth,
-        noise: T::zero(),
+        form: Rounded::exact(depth),
         bend: r,
         speed: conic.speed_at(at),
         // The conic's diameter at the touch.
@@ -1381,8 +1379,7 @@ impl<T: Decide> LineQuadric<T> {
     {
         let graze = |at, value, bend, radius| Graze {
             at,
-            value,
-            noise: T::zero(),
+            form: Rounded::exact(value),
             bend,
             speed: span.speeds().1.get(),
             // The wall's or the sphere's radius.
@@ -1898,8 +1895,7 @@ fn line_cone<T: ScalarLanes>(
         } => {
             let graze = Graze {
                 at,
-                value,
-                noise: T::zero(),
+                form: Rounded::exact(value),
                 bend,
                 speed: line.dir.get().norm(),
                 // The vertex's distance from the apex.
@@ -2257,9 +2253,8 @@ fn first_harmonic<T: ScalarLanes>(
     // Each extreme read as the interval its noise spans: ends that
     // disagree read zero, and the zero end is kept for a refusal.
     let extreme = |read: Rounded<T>| {
-        let (below, above) =
-            crate::roots::spread_readings("curve_face_pose_extreme", read.value, read.error, band)
-                .map_err(PoseRefusal::in_band(PoseRung::Extreme))?;
+        let (below, above) = crate::roots::rounded_readings("curve_face_pose_extreme", read, band)
+            .map_err(PoseRefusal::in_band(PoseRung::Extreme))?;
         Ok::<_, PoseRefusal>(if below.sign == above.sign {
             (below.sign, below)
         } else if above.sign == Sign::Zero {
@@ -2272,19 +2267,7 @@ fn first_harmonic<T: ScalarLanes>(
     let phi = geom::Azimuth::of(h.sin_part, h.cos_part).near(near);
     let turn = geom_core::period::Period::angle();
     let at_extreme = |at: T, extreme: Rounded<T>, confirm| {
-        let at = turn.near(at, near);
-        Graze {
-            at,
-            value: extreme.value,
-            noise: extreme.error,
-            bend: a1,
-            speed: conic.speed_at(at),
-            // The conic's diameter at the touch.
-            scale: T::from_f64(2.0) * conic.speed_at(at),
-            harmonic: false,
-            turn: true,
-            confirm,
-        }
+        extreme_graze(conic, turn.near(at, near), extreme, a1, confirm)
     };
     // An extreme in its gap, the other read definitely on the far side of
     // zero: the residual's roots, if any, lie in that extreme's reach
@@ -2351,6 +2334,29 @@ fn first_harmonic<T: ScalarLanes>(
         (Sign::Zero, Sign::Positive) => graze(phi + T::pi(), h.lo, lo_read),
         (Sign::Negative, Sign::Zero) => graze(phi, h.hi, hi_read),
         _ => Err(zero_band(PoseRung::Extreme, "curve_face_pose_extreme", lo_read, band).into()),
+    }
+}
+
+/// **The graze at a first harmonic's extreme**, at `at` on `conic`: the
+/// extreme as the form there, its bound with it, and the harmonic's
+/// half-swing `bend` as its curvature.
+fn extreme_graze<T: Real>(
+    conic: &dyn geom::Conic<T>,
+    at: T,
+    extreme: Rounded<T>,
+    bend: T,
+    confirm: Result<(), PoseRefusal>,
+) -> Graze<T> {
+    Graze {
+        at,
+        form: extreme,
+        bend,
+        speed: conic.speed_at(at),
+        // The conic's diameter at the touch.
+        scale: T::from_f64(2.0) * conic.speed_at(at),
+        harmonic: false,
+        turn: true,
+        confirm,
     }
 }
 
@@ -2659,4 +2665,41 @@ fn torus_parallel<T: Decide>(
     } else {
         Pose::Apart
     })
+}
+
+#[cfg(test)]
+mod graze_rows {
+    use super::{Graze, arc, extreme_graze};
+    use geom_core::{Point3, Rounded, Vec3};
+
+    /// **An extreme's graze reads its arc past the extreme's bound.** An
+    /// extreme `10⁻¹²` within `3·10⁻¹²` reads the arc of a form
+    /// `4·10⁻¹²` from zero: the bound is in the form, and the arc is wider
+    /// than the value alone would give.
+    #[test]
+    fn an_extremes_graze_reads_its_arc_past_its_bound() {
+        let circle = geom::Circle::new(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(1.0),
+        );
+        let at =
+            |form: Rounded<f64>| -> Graze<f64> { extreme_graze(&circle, 0.3, form, 0.5, Ok(())) };
+        let width = 1e-12;
+        let carried = arc(
+            &at(Rounded {
+                value: 1e-12,
+                error: 3e-12,
+            }),
+            width,
+        );
+        assert_eq!(
+            carried,
+            arc(&at(Rounded::exact(4e-12)), width),
+            "the arc is the one past the value and its bound"
+        );
+        assert!(
+            carried > arc(&at(Rounded::exact(1e-12)), width),
+            "the bound widens the arc"
+        );
+    }
 }

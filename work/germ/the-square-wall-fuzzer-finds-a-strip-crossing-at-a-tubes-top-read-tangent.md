@@ -134,3 +134,11 @@ a strip crossing at a tube circle's top: R 62.79382200103899, r 44.5559650251369
 ```
 
 The next two runs of PR 7721 drew `CAD_FUZZ_SEED=0x7524c41ade058619` (run 45485049297) and `CAD_FUZZ_SEED=0x03acbac5e63306b2` (run 45491038880, three mismatches): three consecutive draws failing on a PR whose diff does not touch `section_cert`.
+
+PR 8242 (ONEROUND, a diff that does not touch `section_cert`) drew `CAD_FUZZ_SEED=0x7b80ef009e1b52bd` on run 47439876293: four mismatches, each "a strip crossing at a tube circle's top", R-tan at `Degeneracy`. The same seed on the PR's base `d64513bad` (origin/oneround/whole-face-verdicts) gives the same four lines.
+
+**Another seed (2026-12-05, ONEROUND's `oneround/verdict-use` lane).** PR 8242's hosted run 47478249609 (slow set, default ε) hit this row at `CAD_FUZZ_SEED=0xb5ec207f617d4080 CAD_FUZZ_EFFORT=1`, 3 mismatches, all "a strip crossing at a tube circle's top" (first: `R 0.0868, r 0.0615, (e, z0, rc) (0.0821, 0.0709, 0.0105)`). Replayed on the lane's base `oneround/ev-sector-bound` at `10905a9713`, the same 3 mismatches come out; the lane does not touch this arm.
+
+**And one more (2026-12-05, the same lane).** PR 8242's run 47481288209 hit `CAD_FUZZ_SEED=0x5f3383bbbd80cb24 CAD_FUZZ_EFFORT=1`, 1 mismatch of this class (`R 0.0731, r 0.0632, (e, z0, rc) (-0.0759, -0.0607, 0.00377)`, tilt 0); the same mismatch comes out on the base `10905a9713`.
+
+**And another (2026-12-05, ONEROUND orchestrator).** PR 8242's run 47514639332 (slow set, step 15) hit `CAD_FUZZ_SEED=0xbaf115afcd1ba365`, 1 mismatch, read from the hosted log by the unit's reviewer; the lane reports the same on its base `7202169fe5`.

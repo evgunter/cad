@@ -128,7 +128,7 @@ fn circle(z: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, z),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -157,8 +157,8 @@ fn ellipse() -> (Curve3<f64>, Surface<f64>) {
                 axis,
                 Vec3::new(1.0 / s, 0.0, k / s),
             ),
-            s,
-            1.0,
+            geom_core::Size::fixture(s),
+            geom_core::Size::fixture(1.0),
         )),
         Surface::Plane {
             frame: geom::Frame::new(
@@ -795,7 +795,7 @@ fn the_door_certifies_a_closed_form_carrier_on_a_spline_pair() {
             ends.0,
             ends.1,
             arena,
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             lane,
         )
@@ -822,7 +822,7 @@ fn the_door_certifies_a_closed_form_carrier_on_a_spline_pair() {
         arc.eval(t0),
         arc.eval(t1),
         arena,
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         lane,
     );
@@ -867,7 +867,7 @@ fn a_promoted_line_certifies_where_its_spline_did_on_the_same_image() {
             ends.0,
             ends.1,
             arena,
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             lane,
         )

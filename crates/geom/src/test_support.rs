@@ -173,7 +173,12 @@ pub fn analytic_curves() -> Vec<AnalyticKind<Curve3<f64>>> {
                 },
                 CurveKind::Circle => AnalyticKind {
                     build: |x, _tol| {
-                        Curve3::circle(pt(&x[0..3]), dir(&x[3..6]), x[6], dir(&x[7..10]))
+                        Curve3::circle(
+                            pt(&x[0..3]),
+                            dir(&x[3..6]),
+                            geom_core::Size::fixture(x[6]),
+                            dir(&x[7..10]),
+                        )
                     },
                     scalars: 10,
                 },
@@ -181,8 +186,8 @@ pub fn analytic_curves() -> Vec<AnalyticKind<Curve3<f64>>> {
                     build: |x, _tol| {
                         Curve3::Ellipse(crate::Ellipse::new(
                             crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[8..11])),
-                            x[6],
-                            x[7],
+                            geom_core::Size::fixture(x[6]),
+                            geom_core::Size::fixture(x[7]),
                         ))
                     },
                     scalars: 11,
@@ -243,12 +248,15 @@ pub const CHART_FRAMES: [(f64, bool); 6] = [
 
 /// **`surface` on another chart**: its frame's seam turned by `t` about
 /// its axis (or a plane's normal), and the axis flipped when `flip`.
-/// The locus is the same, and only its chart moves. A spline or a
+/// The locus is the same, and only its chart moves. The turn's sine and
+/// cosine are the workspace's pure-Rust `libm`'s ([`geom_core::Real`]),
+/// so a chart is the same bits on every platform. A spline or a
 /// spindle sheet has no frame to turn, and panics.
 #[must_use]
 pub fn reframed(surface: &Surface<f64>, t: f64, flip: bool) -> Surface<f64> {
     let turn = |axis: Vec3<f64>, u_ref: Vec3<f64>| {
-        let u = u_ref * t.cos() + axis.cross(u_ref) * t.sin();
+        let (s, c) = geom_core::Real::sin_cos(t);
+        let u = u_ref * c + axis.cross(u_ref) * s;
         if flip { (-axis, u) } else { (axis, u) }
     };
     match *surface {

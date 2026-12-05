@@ -349,7 +349,10 @@ impl<T: Real> SpindleSheet<T> {
     }
 
     /// **This sheet at another scalar, where the lift has an image for
-    /// both datums** ([`TryLift`]): `None` where it has none.
+    /// both datums** ([`TryLift`]): `None` where it has none. The sheet's
+    /// own decision holds of the images where the lift answers with the
+    /// very numbers it read, as [`geom_core::lift::CertifiedPoint`] does,
+    /// the one fallible lift a sheet takes.
     #[must_use]
     pub fn try_lifted<U: Real>(self, lift: &impl TryLift<T, U>) -> Option<SpindleSheet<U>> {
         Some(SpindleSheet {
@@ -581,26 +584,6 @@ mod tests {
                 Interval::from_f64(1.0)
             )
         );
-    }
-
-    /// **A held sheet states no representability margin**: its tube and
-    /// its range were decided where it was minted, so tier 3's check 1
-    /// has nothing of a spindle's to read.
-    ///
-    /// Mutant: the minor radius's lower margin restored.
-    #[test]
-    fn a_held_sheet_states_no_representability_margin() {
-        for major in [-0.5, 0.4, 1.0] {
-            let sheet = crate::Surface::Spindle {
-                frame: crate::Frame::new(
-                    geom_core::Point3::origin(),
-                    geom_core::Vec3::unit_z(),
-                    geom_core::Vec3::unit_x(),
-                ),
-                sheet: SpindleSheet::fixture(major, 1.0, Tol::witness()),
-            };
-            assert!(sheet.representability_margins().is_empty(), "R = {major}");
-        }
     }
 
     /// **A sealed lift carries the sheet, its side with it**: the same
