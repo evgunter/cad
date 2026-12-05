@@ -5539,6 +5539,26 @@ impl<T: Real> Real for Sym<T> {
         Self::opaque(T::from_computed(x))
     }
 
+    /// **The lane scalar's point, as a literal.** The value channel's
+    /// [`Real::chosen_point`], so a run at `Sym<T>` anchors where one at
+    /// `T` does and its value channel stays the `T` run's bit for bit
+    /// (`work/onehome/moved-sym-interval-door-bodies-walk-wider-boxes-than-they-lift-since-7659.md`).
+    /// Where that point is an exact `f64` other than the value, its node
+    /// is that `f64`'s literal: the point is a choice, not a function of
+    /// the expression, and the literal states exactly the point it
+    /// carries. Unchanged where the value is a point already or `T`
+    /// chooses no exact one (a point scalar, a poisoned enclosure).
+    fn chosen_point(self) -> Self {
+        if self.value.stated_point().is_some() {
+            return self;
+        }
+        let point = self.value.chosen_point();
+        match point.stated_point() {
+            Some(x) => Self::literal(point, x),
+            None => self,
+        }
+    }
+
     /// The lane scalar's.
     fn told_reading(&self) -> crate::told::Reading {
         self.value.told_reading()
@@ -8046,6 +8066,34 @@ mod tests {
             sess.reductions[&f.digest()].len(),
             1,
             "it was replaced, not kept"
+        );
+    }
+
+    /// **A `Sym<Interval>`'s chosen point is its value channel's**: the
+    /// value is `Interval`'s chosen point bit for bit, and its node is
+    /// that point's literal, so a face anchored at `Sym<Interval>` sits
+    /// where its `Interval` lift's does
+    /// (`work/onehome/moved-sym-interval-door-bodies-walk-wider-boxes-than-they-lift-since-7659.md`).
+    /// A value already a point keeps its node.
+    #[test]
+    fn a_sym_interval_chooses_its_value_channels_point() {
+        let wide = crate::Interval::from_bounds(1.0, 1.5);
+        let x = Sym::opaque(wide);
+        let chosen = x.chosen_point();
+        let want = wide.chosen_point();
+        let ends = |v: crate::Interval| (v.lo().to_bits(), v.hi().to_bits());
+        assert_eq!(ends(chosen.value()), ends(want));
+        assert_ne!(ends(chosen.value()), ends(wide), "a point inside");
+        assert_eq!(
+            chosen.node(),
+            Sym::<crate::Interval>::from_f64(want.lo()).node(),
+            "its node is the chosen point's literal"
+        );
+        let point = Sym::opaque(crate::Interval::from_bounds(2.0, 2.0));
+        assert_eq!(
+            point.chosen_point().node(),
+            point.node(),
+            "a point keeps its node"
         );
     }
 }

@@ -381,7 +381,7 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
     let req = BlendRequest {
         body: &source,
         edges: vec![mouth],
-        size: R,
+        size: geom_core::Size::fixture(R),
     };
     run_battery(&req, band()).expect("the coaxial mouth passes the battery");
 
@@ -420,7 +420,7 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
     let req = BlendRequest {
         body: &source,
         edges: vec![mouth],
-        size: R,
+        size: geom_core::Size::fixture(R),
     };
     match run_battery(&req, band()) {
         Err(e @ BlendError::SpineUnsupported { .. }) => {

@@ -23,7 +23,7 @@ the parallel pass) against the bar "any fast-set test: 1.0 s".
 **Not the PR's change.** The PR's source diff is one comment in
 `crates/sweep/src/blend/battery.rs`, one new row in
 `crates/sweep/tests/conic_sizes_are_decided.rs` and
-`docs/GERM-SIZES-BUILD-SPEC.md`. The run on the PR's previous head
+the `[sizes]` build spec (`docs/GERM-SIZES-BUILD-SPEC.md`, deleted when its last stage merged; read it at `358240c112`). The run on the PR's previous head
 (`4f14a979cb`, run 46643632178) was green, and the merge between the
 two heads moves no file under any crate's `src`. Three passes alone
 within 1% of one another say the row is slow on that runner, not

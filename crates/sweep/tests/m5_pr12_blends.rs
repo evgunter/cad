@@ -35,7 +35,7 @@ fn plane_plane_blend_on_a_right_dihedral_is_the_quarter_cylinder() {
         geom_core::UnitVec3::exact_z(),
         Vec3::new(-1.0, 0.0, 0.0),
         Vec3::new(0.0, -1.0, 0.0),
-        r,
+        geom_core::Size::fixture(r),
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
@@ -75,7 +75,7 @@ fn plane_plane_setback_is_r_times_tan_half_the_normal_angle() {
             geom_core::UnitVec3::exact_z(),
             n_a,
             n_b,
-            r,
+            geom_core::Size::fixture(r),
             Convexity::Convex,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
@@ -102,7 +102,7 @@ fn a_concave_chain_rolls_the_ball_on_the_other_side_and_reverses_sense() {
         geom_core::UnitVec3::exact_z(),
         n_a,
         n_b,
-        r,
+        geom_core::Size::fixture(r),
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
@@ -112,7 +112,7 @@ fn a_concave_chain_rolls_the_ball_on_the_other_side_and_reverses_sense() {
         geom_core::UnitVec3::exact_z(),
         n_a,
         n_b,
-        r,
+        geom_core::Size::fixture(r),
         Convexity::Concave,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
@@ -149,7 +149,7 @@ fn the_corner_ball_is_the_point_at_depth_r_inside_all_three_planes() {
             Vec3::new(0.0, -1.0, 0.0),
             Vec3::new(0.0, 0.0, -1.0),
         ],
-        r,
+        geom_core::Size::fixture(r),
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
@@ -180,7 +180,7 @@ fn the_corner_ball_centre_lies_on_every_incident_cylinder_axis() {
     let ball = corner_ball(
         [Point3::new(0.0, 0.0, 0.0); 3],
         normals,
-        r,
+        geom_core::Size::fixture(r),
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
@@ -196,7 +196,7 @@ fn the_corner_ball_centre_lies_on_every_incident_cylinder_axis() {
             geom::stated_direction(tau),
             normals[i],
             normals[j],
-            r,
+            geom_core::Size::fixture(r),
             Convexity::Convex,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
@@ -233,7 +233,7 @@ fn plane_sphere_blend_is_the_rim_torus_and_it_widens_the_flat_face() {
         Vec3::new(1.0, 0.0, 0.0),
         Point3::new(0.0, 0.0, c),
         big_r,
-        r,
+        geom_core::Size::fixture(r),
         // The pip's dimple: material OUTSIDE the ball.
         false,
         // A CONVEX chain: the ball rests on the material side of both.
@@ -304,7 +304,7 @@ fn plane_sphere_blend_takes_the_inner_offset_against_a_convex_sphere() {
         Vec3::new(1.0, 0.0, 0.0),
         Point3::new(0.0, 0.0, 0.0),
         big_r,
-        r,
+        geom_core::Size::fixture(r),
         true,
         // A CONVEX chain: the ball rests on the material side of both.
         Convexity::Convex,
@@ -380,7 +380,7 @@ fn plane_sphere_blend_radii_hold_near_the_pole() {
         Vec3::new(1.0, 0.0, 0.0),
         Point3::new(0.0, 0.0, c),
         big_r,
-        r,
+        geom_core::Size::fixture(r),
         false,
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
@@ -435,7 +435,7 @@ fn the_rim_trimlines_are_tangency_loci_with_definite_second_order_separation() {
         Vec3::new(1.0, 0.0, 0.0),
         Point3::new(0.0, 0.0, c),
         big_r,
-        r,
+        geom_core::Size::fixture(r),
         // The pip's dimple: material OUTSIDE the ball.
         false,
         // A CONVEX chain: the ball rests on the material side of both.
@@ -492,7 +492,7 @@ fn a_band_cylinders_radius_is_minted_on_the_runs_band() {
             geom_core::UnitVec3::exact_z(),
             Vec3::new(-1.0, 0.0, 0.0),
             Vec3::new(0.0, -1.0, 0.0),
-            r,
+            geom_core::Size::fixture(r),
             Convexity::Convex,
             band,
         )
@@ -535,7 +535,7 @@ fn a_torus_mints_only_on_its_own_links_token() {
             Vec3::new(1.0, 0.0, 0.0),
             Point3::new(0.3, -0.2, -0.05),
             0.09,
-            r,
+            geom_core::Size::fixture(r),
             false,
             Convexity::Convex,
             band,
@@ -596,7 +596,7 @@ fn a_torus_mints_only_on_its_own_links_token() {
         geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
         Vec3::new(1.0, 0.0, 0.0),
         Vec3::new(0.0, 1.0, 0.0),
-        0.1,
+        geom_core::Size::fixture(0.1),
         Convexity::Convex,
         band,
     )

@@ -4,6 +4,8 @@ kind: issue
 title: geom-brep: checked_above's undecided reach_inversion readings land in the escalation log though they decide nothing
 status: open
 opened: 2026-12-01
+priority: P4
+cost: E
 ---
 
 

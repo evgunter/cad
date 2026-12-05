@@ -25,3 +25,15 @@ Before CORNER this was the fate of every wall half a planar cut leaves (its elli
 An enclosure of the row over its span: a spline pcurve's net hull is one. `row_of` would then answer `Row::Bulging` for it as for a harmonic, under the same whole-turn guard.
 
 - 2026-11-02 — moved from CLEARTAIL to CLEAR when CLEARTAIL merged back into CLEAR (the budget rule now counts P0/P1 only); id and body unchanged.
+
+## 2026-12-05: `monotone_line` and `Row::Bulging` are gone
+
+Since `embedchart/extent-sliver` (PR 8266), `clearance::extent_of`
+reads a row per axis: `monotone_axes` says which axes it moves
+monotonically on, and an axis that is not is read by the row's chart
+box (`AxisRead::Box`, what `Row::Bulging` was). `monotone_line` is
+gone; `iso_of` stays, and now also decides `Row::held`, the axis a
+corner is met on (the mover's end there becomes the overlap of the two
+rows' end enclosures).
+
+For this row: what it calls `Row::Bulging` is now a row whose axes read `AxisRead::Box`, under the same whole-turn guard (which now also covers any row that is no coordinate line).
