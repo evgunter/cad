@@ -8,13 +8,12 @@
 //!   at the face, so a union whose glue moves a face onto such a record
 //!   measures within the band times the face's area of its operands'
 //!   sum, in both operand orders.
-//! - A record also worn by faces the verdict did not decide is the one
-//!   kept, so those faces keep their record and the verdict is read
-//!   only over the faces it moves: a plate's far fragment and a
-//!   bridge's far foot stay on their record and the union builds.
-//! - Each glued pair moves its own faces: a face two pairs decide is
-//!   moved by the first, and two faces no pair decided one carrier are
-//!   never left on one record.
+//! - Each face that moves is read against the kept record over itself,
+//!   and a face joined to none of them by an edge on their record moves
+//!   with none: a plate's far fragment and a bridge's far foot keep their
+//!   record, whichever record the glue keeps, and the union builds.
+//! - Glued pairs that share a face chain into one set, which ends on one
+//!   record (`[topo.one-record.boolean]`).
 //!
 //! Lengths and leans are spelled in ε, so each row is one pose at every
 //! ε row.
@@ -189,11 +188,12 @@ fn two_flush_blocks_beside_a_far_anchor_measure_their_sum() {
 /// `x ∈ [10, 990]` cut half through its top, so its top is two faces on
 /// one record, and a block `[−2, 0] × [0, 1]²` whose top leans
 /// `0.05 ε` about `x = 0`, flush against the plate's near end. The
-/// near fragment is in band of the block's top over the two of them,
-/// the far one is not. The plate's record is also worn by the far
-/// fragment, which no verdict decided, so it is kept: the block's top
-/// moves onto it, the far fragment keeps its record, and the union
-/// builds in both orders at its operands' sum.
+/// near fragment reads within the band of the block's record over
+/// itself, and the block's top within the band of the plate's over
+/// itself, so the first written is kept. The far fragment is joined to
+/// the near one by no edge on their record, so it moves with neither and
+/// keeps its record, and the union builds in both orders at its
+/// operands' sum.
 #[test]
 fn a_slotted_plates_far_fragment_keeps_its_record() {
     let eps = tol().eps();
@@ -234,9 +234,10 @@ fn a_slotted_plates_far_fragment_keeps_its_record() {
 /// (`L = 900`, inside the session box)
 /// joined above `z = 1`, their bottoms one record, turned `0.3 ε` about
 /// `y` and placed with the near foot's low corner at `(1, 1, 1)`,
-/// kissing `[0, 1]³` there. The bridge's record is also worn by the far
-/// foot, so it is kept: the cube's top moves onto it, the far foot keeps
-/// its record, and the union builds in both orders.
+/// kissing `[0, 1]³` there. The first written of the cube's top and the
+/// near foot is kept; the far foot is joined to the near one by no edge
+/// on their record, so it keeps its record, and the union builds in both
+/// orders.
 #[test]
 fn a_bridges_far_foot_keeps_its_record() {
     let eps = tol().eps();
@@ -277,26 +278,24 @@ fn a_bridges_far_foot_keeps_its_record() {
     }
 }
 
-/// **A chain `A1 ~ B1 ~ A2`**: `A` is a base with two posts, their tops
-/// `A1` and `A2` coplanar on two records no verdict decided one, and
-/// `B` a slab lying across both, its bottom `B1` glued to each. Each
-/// pair moves only its own faces, onto a record its verdict was read
-/// against: where `A` is written first, the first pair moves `B1` onto
-/// its post top's record and the second finds it moved and leaves it, so
-/// the other post top's remnant keeps its own record; where `B` is, each
-/// pair moves its post top onto `B1`'s record. No face is left on a
-/// record no verdict read it against, as a union of the pairs' records
-/// would leave one post top on the other's. Which pair comes first is
-/// the reduction's order, not the posts' along `x`: it moved when the
-/// insertion's two-crossing runs took the kept side.
+/// **A chain `A1 ~ B1 ~ A2` is one set on one record**: `A` is a base
+/// with two posts, their tops `A1` and `A2` coplanar on two records, and
+/// `B` a slab lying across both, its bottom `B1` glued to each. The two
+/// pairs chain into one set (`[topo.one-record.boolean]`), whose kept
+/// record is the first in written order that every face moving onto it
+/// reads Zero against over itself: `A`'s post top first in its face
+/// order where `A` is written first, `B1`'s where `B` is (the three are
+/// one plane, so no value tells the two apart). The three end on that
+/// one record. Red where the door keeps a record per pair rather than
+/// per set.
 #[test]
-fn a_chain_of_glued_pairs_moves_no_undecided_pair() {
+fn a_chain_of_glued_pairs_is_one_set_on_one_record() {
     let base = block("base", (0.0, 5.0), (0.0, 1.0), (0.0, 1.0));
     let post = |x0: f64| block("post", (x0, x0 + 1.0), (0.0, 1.0), (1.0, 2.0));
     let a = united("base ∪ post", &base, &post(0.0));
     let a = united("the two posts", &a, &post(4.0));
     let b = block("the slab", (0.5, 4.5), (0.0, 1.0), (2.0, 2.5));
-    for (order, x, y, a_first) in [("A ∪ B", &a, &b, true), ("B ∪ A", &b, &a, false)] {
+    for (order, x, y) in [("A ∪ B", &a, &b), ("B ∪ A", &b, &a)] {
         let u = united(order, x, y);
         // The face at `z = 2` facing `up` (or down) wholly in `[x0, x1]`.
         let at_two = |up: bool, x0: f64, x1: f64| {
@@ -320,15 +319,9 @@ fn a_chain_of_glued_pairs_moves_no_undecided_pair() {
             at_two(true, 4.5, 5.0),
             at_two(false, 1.0, 4.0),
         );
-        if a_first {
-            assert!(
-                b1 == a1 || b1 == a2,
-                "{order}: B1 is moved onto a post top's record: {b1:?}, the tops {a1:?} and {a2:?}"
-            );
-            assert_ne!(a2, a1, "{order}: the other post top keeps its own record");
-        } else {
-            assert_eq!(a1, b1, "{order}: A1 is moved onto B1's record");
-            assert_eq!(a2, b1, "{order}: A2 is moved onto B1's record");
-        }
+        assert!(
+            a1 == b1 && a2 == b1,
+            "{order}: the three wear one record: {a1:?}, {a2:?}, {b1:?}"
+        );
     }
 }

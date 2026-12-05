@@ -17,22 +17,20 @@
 //! the pair then reads one carrier, glues as a rest, and the ops lump the
 //! slab's top with the tool's bottom.
 //!
-//! **What the ops return is pinned beside it, not its merit.** The
-//! tool's bottom lies within `0.25ε` of the slab's top over its whole
-//! footprint, so the pose has an answer: the tool rests on the slab.
-//! With the pair unglued, every op meets it at the corner, flat there,
-//! and refuses on the corner's own reading: a bound's tie with the other
-//! face's plane (`Coincidence(CornerBound)`) or the two faces' tilt at
-//! the arm (`Coincidence(CornerCrossing)`)
-//! (`work/splitdoor/a-tool-resting-within-the-band-on-a-deep-face-refuses-every-op.md`).
-//! A repair turns those five assertions red, and they go.
+//! **What the ops return.** The tool's bottom lies within `0.25ε` of
+//! the slab's top over its whole footprint, so the pose has an answer:
+//! the tool rests on the slab. The glue door reads each face against the
+//! other's record over that face alone (`[topo.one-record.kept]`): the
+//! tool's bottom reads Zero against the slab's record, and the slab's top
+//! reads `50ε` apart from the tool's, so the slab's record holds the pair
+//! in every order and every op builds on it.
 
 #![allow(clippy::expect_used, clippy::panic)]
 
 use geom_core::{Band, Point3, Tol, Vec3};
 use topo::boolean::{PairVerdict, carrier_pair_decided};
 use topo::test_support::{face_facing, finished, mapped_cube, prism};
-use topo::{AtRestBody, BooleanDecision, BooleanError, Coincide, DeclarationRead};
+use topo::AtRestBody;
 
 /// How far the slab's side is bent in at its middle vertex. The same
 /// bent slab stands in three files, each a row on a different door:
@@ -86,7 +84,7 @@ fn a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat()
             matches!(door, Ok(Ok(PairVerdict::Apart(_)))),
             "{label}: over the two faces the door reads them apart: {door:?}"
         );
-        // Today's outcome of a pose with an answer (module docs).
+        // The tool rests on the slab, on the slab's record (module docs).
         for (op, out) in [
             ("slab ∪ tool", topo::union(&slab, &tool, tol)),
             ("tool ∪ slab", topo::union(&tool, &slab, tol)),
@@ -94,20 +92,25 @@ fn a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat()
             ("slab ∖ tool", topo::subtract(&slab, &tool, tol)),
             ("tool ∖ slab", topo::subtract(&tool, &slab, tol)),
         ] {
-            let Err(BooleanError::Escalated { decision, diag }) = &out else {
-                panic!("{label}, {op}: today refuses on an escalation: {out:?}");
-            };
-            assert!(
-                matches!(
-                    decision,
-                    BooleanDecision::Coincidence(
-                        Coincide::CornerBound | Coincide::CornerCrossing,
-                        DeclarationRead::Moot
-                    )
-                ),
-                "{label}, {op}: the corner's own reading of the unglued pair: {decision:?}, \
-                 {diag:?}"
-            );
+            match &out {
+                Ok(topo::BooleanResult::Body(bb)) => {
+                    topo::validate_geometric(&bb.body, tol)
+                        .unwrap_or_else(|e| panic!("{label}, {op}: tier 3: {e:?}"));
+                    for (f, _) in bb.body.faces() {
+                        if let Ok(geom::Surface::Plane { frame, .. }) = bb.body.face_surface(f) {
+                            let n = frame.axis();
+                            let at_the_top = (frame.origin().z - 1.0).abs() < 0.25;
+                            assert!(
+                                !at_the_top || n.z.abs() < 0.5 || n.y.abs() < 1e-14,
+                                "{label}, {op}: a horizontal face on the slab's record, not the \
+                                 tool's tilted one: {n:?}"
+                            );
+                        }
+                    }
+                }
+                Ok(_) => {}
+                Err(e) => panic!("{label}, {op}: the tool rests on the slab: {e:?}"),
+            }
         }
     }
 }

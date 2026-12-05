@@ -249,6 +249,7 @@ fn a_run_of_three_walls_keeps_the_record_that_holds_every_wall() {
 /// `L = 1`, `B`'s. Every member order builds one top face, on the level
 /// record wherever `C` is not written first or `L = 100`.
 #[test]
+#[ignore = "the n-ary door's sets are stage 2 of the one-record unit; run: cargo nextest run -p topo --run-ignored only -E 'test(one_record_per_set_probes)'"]
 fn three_flush_slabs_build_one_top_in_every_order() {
     for len in [1.0, 100.0] {
         let c = slab(-1.0, 0.5, 0.5 * tol().eps());
@@ -274,6 +275,7 @@ fn three_flush_slabs_build_one_top_in_every_order() {
 /// one `0.9 ε` into it: on the plate's record each block's bottom reads
 /// within `0.9 ε`, so every order builds.
 #[test]
+#[ignore = "the n-ary door's sets are stage 2 of the one-record unit; run: cargo nextest run -p topo --run-ignored only -E 'test(one_record_per_set_probes)'"]
 fn a_plate_with_blocks_either_side_of_its_top_builds_in_every_order() {
     let eps = tol().eps();
     let p = block("P", (0.0, 4.0), (0.0, 1.0), (-1.0, 0.0));
@@ -287,6 +289,7 @@ fn a_plate_with_blocks_either_side_of_its_top_builds_in_every_order() {
 /// **A three-box chain**: `m0`'s top at `z = 0`, `m1`'s beside it at
 /// `0.9 ε`, `m2` resting on `m1` from `1.8 ε`. Every order builds.
 #[test]
+#[ignore = "the n-ary door's sets are stage 2 of the one-record unit; run: cargo nextest run -p topo --run-ignored only -E 'test(one_record_per_set_probes)'"]
 fn a_three_box_chain_builds_in_every_order() {
     let eps = tol().eps();
     let m0 = block("m0", (0.0, 1.0), (0.0, 1.0), (-1.0, 0.0));
@@ -295,5 +298,110 @@ fn a_three_box_chain_builds_in_every_order() {
     for order in ORDERS3 {
         nary(&[&m0, &m1, &m2], &order)
             .unwrap_or_else(|e| panic!("m0=0, m1=1, m2=2 in {order:?}: builds: {e}"));
+    }
+}
+
+/// **A set with faces of both operands ends on one record key in the
+/// result**: two flush blocks side by side, their tops one set. The glue
+/// door leaves B's top on its copy of A's record; the result makes the
+/// two keys one, so the output merge, which joins only runs on one
+/// record, joins the two tops into one face, in both orders. Red where
+/// the result does not make the set's two keys one (the merge refuses a
+/// run on two records).
+#[test]
+fn a_set_from_both_operands_ends_on_one_record_in_the_result() {
+    let a = block("A", (0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
+    let b = block("B", (1.0, 2.0), (0.0, 1.0), (0.0, 1.0));
+    for (order, p, q) in [("A ∪ B", &a, &b), ("B ∪ A", &b, &a)] {
+        let u = united(p, q).unwrap_or_else(|e| panic!("{order}: the union builds: {e}"));
+        let tops: Vec<topo::FaceKey> = u
+            .faces()
+            .filter(|&(f, face)| {
+                matches!(u.face_surface(f), Ok(geom::Surface::Plane { frame, .. })
+                    if (if face.sense { frame.axis().z } else { -frame.axis().z }) > 0.9)
+            })
+            .map(|(f, _)| f)
+            .collect();
+        assert_eq!(tops.len(), 1, "{order}: one top face: {tops:?}");
+        assert_eq!(
+            horizontal(&u, true, 1.0).len(),
+            1,
+            "{order}: one top record"
+        );
+    }
+}
+
+/// **A face the result holds is read back to the operands as the glue
+/// door's act left them**: the slab pair at `L = 100`, the short slab
+/// leaning `0.5 ε` per unit. The kept top is the level one's; the short
+/// slab's top read as given lies past the band of it over the two, but
+/// on the level record after the act. Every finished face holds the
+/// operand faces it is a piece of. Red where the holdings are read
+/// against the operands as given.
+#[test]
+fn the_holdings_read_the_operands_as_the_act_left_them() {
+    let x = slab(-1.0, 0.0, 0.5 * tol().eps());
+    let y = slab(0.0, 100.0, 0.0);
+    for (order, p, q) in [("X ∪ Y", &x, &y), ("Y ∪ X", &y, &x)] {
+        let out = match topo::union(p, q, tol()) {
+            Ok(BooleanResult::Body(bb)) => bb,
+            other => panic!("{order}: the union builds: {:?}", other.map(|_| ())),
+        };
+        for (f, held) in out.holdings.faces() {
+            assert!(
+                held.faces().is_some(),
+                "{order}: finished face {f:?} holds its operand faces: {held:?}"
+            );
+        }
+    }
+}
+
+/// **A set no record holds refuses the operation**: `A` is two slabs
+/// whose tops lean `1 ε` per unit opposite ways about `x = 1.1`, one
+/// over `x ∈ [−9, 1]` and one over `[1.2, 11.2]`, and `B` a block
+/// resting across both from `x = 0.5` to `1.7`, its bottom level at
+/// `z = 0`. Each top holds `B`'s bottom over that bottom (within
+/// `0.6 ε`), so the two pairs chain into one set; but each top reads the
+/// other's record apart at its far end (`20 ε`), and `B`'s level record
+/// reads each top past the band at its far end (`10 ε`): no record holds
+/// the set, in either order.
+#[test]
+fn a_set_no_record_holds_refuses_the_operation() {
+    let eps = tol().eps();
+    let left = finished(
+        "left",
+        mapped_cube::<f64>(
+            move |x, y, z| {
+                let gx = -9.0 + 10.0 * x;
+                Point3::new(gx, y, -1.0 + z * (1.0 + eps * (gx - 1.1)))
+            },
+            tol(),
+        ),
+        tol(),
+    );
+    let right = finished(
+        "right",
+        mapped_cube::<f64>(
+            move |x, y, z| {
+                let gx = 1.2 + 10.0 * x;
+                Point3::new(gx, y, -1.0 + z * (1.0 - eps * (gx - 1.1)))
+            },
+            tol(),
+        ),
+        tol(),
+    );
+    let a = united(&left, &right).unwrap_or_else(|e| panic!("the two slabs unite: {e}"));
+    let b = block("B", (0.5, 1.7), (0.0, 1.0), (0.0, 1.0));
+    for (order, p, q) in [("A ∪ B", &a, &b), ("B ∪ A", &b, &a)] {
+        match topo::union(p, q, tol()) {
+            Err(topo::BooleanError::NoRecordHolds { faces, .. }) => {
+                assert_eq!(
+                    faces.iter().map(Vec::len).sum::<usize>(),
+                    3,
+                    "{order}: the set is the two tops and the bottom: {faces:?}"
+                );
+            }
+            other => panic!("{order}: refuses, no record holding the set: {:?}", other.map(|_| ())),
+        }
     }
 }

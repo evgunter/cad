@@ -2055,7 +2055,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        self.merge_coplanar_faces_staged(tol, true)
+        self.merge_coplanar_faces_staged(tol, true, false)
     }
 
     /// [`Body::merge_coplanar_faces`] over a Boolean's result, without
@@ -2071,7 +2071,22 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        self.merge_coplanar_faces_staged(tol, false)
+        self.merge_coplanar_faces_staged(tol, false, false)
+    }
+
+    /// [`Body::merge_coplanar_faces_unjoined`] over a Boolean's result
+    /// whose glue door left each set on one record: it joins only runs on
+    /// one record ([`MergeCoplanarError::OutputRunOnRecords`]), deciding
+    /// no carrier pair from values on the pieces of faces the door
+    /// declined whole.
+    pub(crate) fn merge_coplanar_faces_one_key(
+        &mut self,
+        tol: Tol,
+    ) -> Result<MergeCoplanarOutcome, MergeCoplanarError>
+    where
+        T: crate::props::AtRestPolicy,
+    {
+        self.merge_coplanar_faces_staged(tol, false, true)
     }
 
     /// [`Body::merge_coplanar_faces`] after each pair of `glued`, two
@@ -2120,6 +2135,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         &mut self,
         tol: Tol,
         join: bool,
+        one_key: bool,
     ) -> Result<MergeCoplanarOutcome, MergeCoplanarError>
     where
         T: crate::props::AtRestPolicy,
@@ -2250,7 +2266,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 .map(|(k, _)| k)
                 .filter(|k| group.contains(k))
                 .collect();
-            if join {
+            if !one_key {
                 surgery.one_record_of_run(&run, ctx.band, tol)?;
             } else if !surgery.wears_one_record(&run) {
                 return Err(MergeCoplanarError::OutputRunOnRecords { faces: run });

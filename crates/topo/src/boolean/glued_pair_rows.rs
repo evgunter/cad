@@ -895,3 +895,68 @@ fn the_settled_pairs_are_no_use_on_a_face_that_wears_another_record() {
     );
     let _ = declared.settled(&lower, &rekeyed).count();
 }
+
+/// **A glued pair's margin is the worst of its faces' readings.** A base
+/// with two posts, their tops `A1` at `z = 2` and `A2` `0.5 ε` above it,
+/// and a slab across both whose bottom `B1` stands `0.2 ε` above `A1`.
+/// The two pairs chain into one set, which keeps the record of the post
+/// top first in A's face order (each other face reads within the band of
+/// it, over itself), so the pair of the other post top and `B1` moves
+/// both its faces, each read against the kept record over itself. Its
+/// recorded margin is the worse of the two readings. Red where the pair
+/// holds the better one.
+#[test]
+fn a_glued_pairs_margin_is_its_worst_reading() {
+    let eps = tol().eps();
+    let block = |what, x: (f64, f64), z: (f64, f64)| {
+        finished(what, brick::<f64>(x, (0.0, 1.0), z, tol()), tol())
+    };
+    let base = block("base", (0.0, 5.0), (0.0, 1.0));
+    let a = super::union(&base, &block("post", (0.0, 1.0), (1.0, 2.0)), tol()).unwrap();
+    let a = finished("one post", (*a.body().unwrap().body).clone(), tol());
+    let a = super::union(&a, &block("post", (4.0, 5.0), (1.0, 2.0 + 0.5 * eps)), tol()).unwrap();
+    let a = finished("two posts", (*a.body().unwrap().body).clone(), tol());
+    let b = block("slab", (0.5, 4.5), (2.0 + 0.2 * eps, 2.5));
+    let (decls, ..) = door(&a, &b);
+    let top = |x0: f64| {
+        a.faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                crate::boolean::carrier_pair::face_witnesses(&a, f).is_some_and(|ps| {
+                    ps.iter().all(|p| p.z > 1.5 && p.x >= x0 && p.x <= x0 + 1.0)
+                })
+            })
+            .unwrap()
+    };
+    let tops = [top(0.0), top(4.0)];
+    let kept = a
+        .faces()
+        .map(|(f, _)| f)
+        .find(|f| tops.contains(f))
+        .unwrap();
+    let other = if kept == tops[0] { tops[1] } else { tops[0] };
+    let pair = decls
+        .pairs
+        .iter()
+        .find(|p| p.a == other && p.class() == GlueClass::Rest)
+        .expect("the other post top and B1 are glued Rest");
+    let Some(super::Glued::OneCarrier { verdict }) = pair.decided() else {
+        panic!("one carrier: {pair:?}");
+    };
+    let read = |m: (&Body<f64>, crate::entity::FaceKey)| {
+        super::carrier_pair::zero_against(m, (&a, kept), band())
+            .unwrap()
+            .margin()
+    };
+    let (on_a, on_b) = (read((&a, other)), read((&b, pair.b)));
+    assert_ne!(on_a, on_b, "the two readings differ: {on_a:?}");
+    assert_eq!(
+        verdict.margin(),
+        on_a.worst(on_b),
+        "the worse of the two: {on_a:?} and {on_b:?}"
+    );
+    assert!(
+        verdict.margin() == on_a || verdict.margin() == on_b,
+        "one of the two readings"
+    );
+}

@@ -1,5 +1,6 @@
-//! **A wedge flush on a block's top, tilted in band over the two faces,
-//! refuses every op at its corner's coplanar lump, on its bounds' margin.**
+//! **A wedge flush on a block's top, tilted over the two faces: within
+//! the band over its own face it rests on the block, and past it every op
+//! refuses at its corner's coplanar lump, on its bounds' margin.**
 //!
 //! `test_support::wedge_on_a_block_top`: a wedge of opening φ cornered on
 //! a block's top, its face in the block's top plane tilted about the
@@ -9,17 +10,20 @@
 //!
 //! Read over both faces (the consumed extent, topo README C2), the two
 //! carriers stand apart in the sliver band: the block's far corners stand
-//! off the wedge's plane by more than θ. So the glue door leaves the pair
-//! unglued (D10, Booleans: the sliver band refuses), and every op meets
-//! the pair at the wedge's corner, in `vtxfac`'s coplanar lump, where its
-//! bounds lie on the block's plane by `θ·sin φ`, Zero. Carrier identity is
-//! the glue door's alone, so the corner refuses on its own reading:
-//! `Coincidence(CornerBound)`, the steeper bound's first-order tie, which
-//! a smaller tolerance reads off the plane. Where no tolerance a run
-//! admits decides it (at ε 1e-12, `θ·sin φ / K` lies below the floor at
-//! `k = ±0.5`), it says so; the glue door's in-band reading, which binds
-//! nothing, is not quoted. `offer_rows`' `thin_wedge_in_band_over_its_faces`
-//! and `flat_wedge_*` rows execute the offer.
+//! off the wedge's plane by more than θ. The glue door reads each face
+//! against the other's record over that face alone
+//! (`[topo.one-record.kept]`): at `k = ±0.5` the wedge's face reads Zero
+//! against the block's record over itself, which holds it, so the pair is
+//! glued and every op builds on the block's record. At `|k| ≥ 1.2` the
+//! wedge's face reads undecided against the block's record, and the
+//! block's top against the wedge's, so the pair is left unglued and every
+//! op meets it at the wedge's corner, in `vtxfac`'s coplanar lump, where
+//! its bounds lie on the block's plane by `θ·sin φ`, Zero. Carrier
+//! identity is the glue door's alone, so the corner refuses on its own
+//! reading: `Coincidence(CornerBound)`, the steeper bound's first-order
+//! tie, which a smaller tolerance reads off the plane. `offer_rows`'
+//! `thin_wedge_in_band_over_its_faces` and `flat_wedge_*` rows execute
+//! the offer.
 //!
 //! `wedge_flush_review_probes.rs` holds the ignored battery over other
 //! openings, wedge lengths, blocks and tilts.
@@ -33,7 +37,7 @@ use topo::test_support::{face_facing, finished, wedge_on_a_block_top};
 use topo::{BooleanDecision, BooleanError, Coincide, DeclarationRead};
 
 #[test]
-fn a_wedge_tilted_in_band_over_a_block_top_refuses_every_op_on_its_bounds_margin() {
+fn a_wedge_tilted_over_a_block_top_rests_on_it_or_refuses_every_op_on_its_bounds_margin() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("the witness band");
     // (opening, k): the tilt in band at the arm, and inside the zero band
@@ -81,6 +85,19 @@ fn a_wedge_tilted_in_band_over_a_block_top_refuses_every_op_on_its_bounds_margin
             ("A ∖ B", topo::subtract(&block, &tool, tol)),
             ("B ∖ A", topo::subtract(&tool, &block, tol)),
         ];
+        if k.abs() < 1.0 {
+            for (op, out) in ops {
+                match out {
+                    Ok(topo::BooleanResult::Body(bb)) => {
+                        topo::validate_geometric(&bb.body, tol)
+                            .unwrap_or_else(|e| panic!("{label}, {op}: tier 3: {e:?}"));
+                    }
+                    Ok(_) => {}
+                    Err(e) => panic!("{label}, {op}: the wedge rests on the block: {e:?}"),
+                }
+            }
+            continue;
+        }
         for (op, out) in ops {
             let Err(BooleanError::Escalated {
                 decision: BooleanDecision::Coincidence(Coincide::CornerBound, DeclarationRead::Moot),

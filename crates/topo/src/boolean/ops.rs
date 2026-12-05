@@ -3360,7 +3360,14 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
     // dropped copy's) is gone now: its token licenses nothing, as a
     // consumed side does at `OneRecordTokens::of_result`.
     glued.act(body, tol)?;
-    let merged = body.merge_coplanar_faces_unjoined(tol)?;
+    // A fold step's given pairs are acted on at the result on a census of
+    // keys, and its output merge keeps by the rule on the runs it reads;
+    // every other Boolean's glue door left each set on one record.
+    let merged = if glued.given {
+        body.merge_coplanar_faces_unjoined(tol)?
+    } else {
+        body.merge_coplanar_faces_one_key(tol)?
+    };
     super::edge_join::record_killed_lineage(
         &mut killed_lineage,
         &split_from,
@@ -6490,6 +6497,9 @@ fn record<T: Real>(body: &Body<T>, out: &mut ContactRecords, x: End, y: End, cit
 #[derive(Clone, Debug, Default)]
 pub(crate) struct OneRecordTokens {
     tokens: Vec<crate::one_record::OneRecord>,
+    /// Whether they are a fold step's, its pairs given
+    /// ([`super::Verdicts::Given`]).
+    given: bool,
 }
 
 impl OneRecordTokens {
@@ -6627,7 +6637,10 @@ impl OneRecordTokens {
             }
         }
         tokens.extend(given);
-        Ok(Self { tokens })
+        Ok(Self {
+            tokens,
+            given: decls.verdicts == super::Verdicts::Given,
+        })
     }
 
     /// **Each token's act** ([`Body::one_record`]), in glue order. A
