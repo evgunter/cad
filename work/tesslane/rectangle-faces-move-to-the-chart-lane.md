@@ -7,7 +7,7 @@ opened: 2026-11-14
 priority: P1
 cost: H
 design: true
-blocked_on: [the-mesh-cures-a-side-two-faces-can-both-make-three-ways]
+blocked_on: [7615]
 ---
 
 
@@ -44,3 +44,5 @@ Measured by the turned-ball unit (`a-sphere-face-tilted-by-an-ulp-against-its-co
 - 2026-11-21 (TESSLIE) — the chart-coherence examination is retired: `work/tesslie/chart-coherence-ships-off-and-nothing-schedules-turning-it-on.md`. Nothing in mesh read `classify_kind` already (PR 7235); the function itself is now gone.
 
 - 2026-11-23 — **Units 4c and 4b are closed (PRs 7096, 7526); this unit now waits on the join's split and, behind it, on the unit that sizes every chart at δ.** A cylinder face on the chart lane lays no rows and takes the lane's correction, so the cylinder half of the measurement this row owes Ev could be taken today. The cone, sphere and torus halves could not: the chart lane still sizes those at the headroom's share of δ, and a cone keeps the rows (`a-cone-and-a-spline-cylinder-keep-the-rows-a-cylinder-face-no-longer-lays`). The unit that deletes the headroom and lets the certificate decide on every analytic arm (`tesslane/certificate-decides`, built, whose row lands with PR 7486) integrates after `the-mesh-cures-a-side-two-faces-can-both-make-three-ways` (PR 7573), so this row is parked on that one until the sizing unit's row is on main, and on the sizing unit from then.
+- 2026-12-05 — **The join's split is in (PR 7573); this unit now waits on PR 7615**, the unit that sizes every chart at δ (`a-refused-certificate-adds-a-point-and-no-face-sizes-below-delta`, whose file is on that PR's branch, so the blocker is named here by the PR's number). Its design question is still open and is weighed when PR 7615 lands.
+
