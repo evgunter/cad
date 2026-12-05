@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-05
 priority: P3
 cost: E
+rides_with: one-record-per-set-of-faces-is-built
 ---
 
 
@@ -25,3 +26,7 @@ Three rows, each through the actor that makes the check and each red under its m
 ## Not this row
 
 One `match` on `glue.verdict()` is written at three sites that the unread-use register counts (`boolean::mod` twice, `boolean::ops` once). The confirming read raised it as one act written three times; it stays three, because the register counts the sites that act on an unread record and a shared helper would take two of them out of the count.
+
+## Rides with the one-record unit (2026-12-05)
+
+A lane of its own was dispatched for this row and withdrawn within minutes: under the act at the Boolean's door (`one-record-per-set-of-faces-is-built`) a fold step has no given one-carrier decision, so the given glue's two checks go with that code, and `of_result` goes or becomes a key-only identification. Rows written now would be deleted by that unit, so each check is settled in the stage that deletes or keeps its code.

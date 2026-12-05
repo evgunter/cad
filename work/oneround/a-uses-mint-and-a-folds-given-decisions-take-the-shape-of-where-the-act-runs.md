@@ -8,6 +8,7 @@ priority: P1
 cost: M
 parent: a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys
 refs: [8220]
+rides_with: one-record-per-set-of-faces-is-built
 ---
 
 
