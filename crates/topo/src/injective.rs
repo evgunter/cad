@@ -11559,6 +11559,19 @@ fn graph_read(
     // that reading: the parameters past the vertex's are the chart's
     // rounding of the vertex's point. Not a conic's: there the arc past
     // the vertex is the next edge's, read on.
+    if std::env::var_os("TMP_GV").is_some() {
+        if let (Some(th), Some((vc, _))) = (through.as_ref(), vertex) {
+            eprintln!(
+                "TMPGR conic={} rising={rising} finish={} a=({a0:e},{a1:e}) vc=({:e},{:e}) dlo={:e} dhi={:e}",
+                th.conic,
+                th.end == End::Finish,
+                vc.lo(),
+                vc.hi(),
+                a0 - vc.lo(),
+                a1 - vc.hi()
+            );
+        }
+    }
     let stops = through.zip(at_vertex).is_some_and(|(th, (lo, hi))| {
         !th.conic
             && if rising == (th.end == End::Finish) {
