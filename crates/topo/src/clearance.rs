@@ -2941,6 +2941,7 @@ impl LocalMemo {
 
 /// One window's cell, as the injectivity arms read it.
 fn piece_of<'a, T: Real>(w: &'a Window<'_, T>, c: Cell, local: &'a Local) -> Piece<'a> {
+    injective::tmp_window(w.face, w.u, w.v);
     Piece {
         face: w.face,
         surface: &w.surface,

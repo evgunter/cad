@@ -7914,8 +7914,10 @@ fn present_wall<'a>(
                             let ub = std::env::var_os("TMP_UB").is_some();
                             let tol = |x: f64| 1e-14 * x.abs().max(1.0);
                             let (lo, hi) = (
-                                a.0 == vv.lo() || (ub && a.0 <= vv.lo() && vv.lo() - a.0 < tol(vv.lo())),
-                                a.1 == vv.hi() || (ub && a.1 >= vv.hi() && a.1 - vv.hi() < tol(vv.hi())),
+                                a.0 == vv.lo() || (ub && a.0 <= vv.lo() && vv.lo() - a.0 < tol(vv.lo()))
+                                    || (a.0 < vv.lo() && tmp_box_end(piece.face, Axis::V, a.0, true, vv.lo())),
+                                a.1 == vv.hi() || (ub && a.1 >= vv.hi() && a.1 - vv.hi() < tol(vv.hi()))
+                                    || (a.1 > vv.hi() && tmp_box_end(piece.face, Axis::V, a.1, false, vv.hi())),
                             );
                             let s = if rising == (th.end == End::Finish) { hi } else { lo };
                             if std::env::var_os("TMP_GV").is_some() {
@@ -11286,8 +11288,10 @@ fn graph_read(
         let ub = std::env::var_os("TMP_UB").is_some();
         let tol = |x: f64| 1e-14 * x.abs().max(1.0);
         (
-            a0 == vc.lo() || (ub && a0 <= vc.lo() && vc.lo() - a0 < tol(vc.lo())),
-            a1 == vc.hi() || (ub && a1 >= vc.hi() && a1 - vc.hi() < tol(vc.hi())),
+            a0 == vc.lo() || (ub && a0 <= vc.lo() && vc.lo() - a0 < tol(vc.lo()))
+                || (a0 < vc.lo() && tmp_box_end(piece.face, column, a0, true, vc.lo())),
+            a1 == vc.hi() || (ub && a1 >= vc.hi() && a1 - vc.hi() < tol(vc.hi()))
+                || (a1 > vc.hi() && tmp_box_end(piece.face, column, a1, false, vc.hi())),
         )
     });
     // Step 1: the run nearest the cell, monotone across the columns,
@@ -43530,6 +43534,7 @@ mod tied_rows {
 // ------------------------------------------- MEASUREMENT ONLY (TMP_GATE)
 
 thread_local! {
+    static TMP_WIN: std::cell::RefCell<std::collections::BTreeMap<FaceKey, [(f64, f64); 2]>> = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
     static TMP_ONEDGE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static TMP_LAMBDA: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
     static TMP_ES: std::cell::Cell<Option<(Interval, Interval)>> = const { std::cell::Cell::new(None) };
@@ -43628,4 +43633,28 @@ fn tmp_zero(psi: &Psi, on: &On, p: &Presented<'_>, _band: Band) -> String {
         Zero::Side(_, a) => format!("holds={} under={}", on.holds(a, false), a.under_graph(piece, on.run.as_ref())),
         _ => "other".into(),
     }
+}
+
+/// MEASUREMENT ONLY: the walk's window of a face, per side provenance.
+pub(crate) fn tmp_window(f: FaceKey, u: (f64, f64), v: (f64, f64)) {
+    TMP_WIN.with(|m| {
+        m.borrow_mut().insert(f, [u, v]);
+    });
+}
+
+/// MEASUREMENT ONLY (TMP_UP): a column end read as V's reading where it
+/// is the face window's own bound on that axis, bitwise, and within the
+/// touch of the reading. Counts by class into TMP_UPC.
+fn tmp_box_end(face: FaceKey, axis: Axis, end: f64, low: bool, vr: f64) -> bool {
+    let win = TMP_WIN.with(|m| m.borrow().get(&face).copied());
+    let is_bound = win.is_some_and(|w| {
+        let (lo, hi) = w[axis.index()];
+        if low { end == lo } else { end == hi }
+    });
+    let gap = if low { vr - end } else { end - vr };
+    let touch = gap >= 0.0 && gap <= few_ulps(vr);
+    if std::env::var_os("TMP_GV").is_some() && gap > 0.0 && gap < 1e-14 * vr.abs().max(1.0) {
+        eprintln!("TMPUP bound={is_bound} touch={touch} gap={gap:e}");
+    }
+    std::env::var_os("TMP_UP").is_some() && is_bound && touch
 }
