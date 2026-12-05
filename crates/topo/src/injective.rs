@@ -2298,8 +2298,12 @@ impl Along {
     /// nothing about its width.
     fn ending(&self, piece: (f64, f64), end: Option<&RunEnd>) -> Option<(f64, f64)> {
         let (a, b) = self.params?.nearest(piece)?;
+        let near_v = |end: &RunEnd| {
+            std::env::var_os("TMP_UN").is_some()
+                && (end.end.pick((a, b)) - end.at).abs() <= 8.0 * f64::EPSILON * end.at.abs().max(1.0)
+        };
         Some(match end {
-            Some(end) if self.stops.contains(&end.vertex) || std::env::var("TMP_U").is_ok() => {
+            Some(end) if self.stops.contains(&end.vertex) || std::env::var("TMP_U").is_ok() || near_v(end) => {
                 end.end.pick(((a.max(end.at), b), (a, b.min(end.at))))
             }
             _ => (a, b),
