@@ -510,17 +510,14 @@ fn build<T: Decide + topo::AtRestPolicy>(
     // (`u_ref` rotated by t0; exactly `u_ref` for Full and t0 = 0). ----
     //
     // The sketch frame is the spine frame turned about its axis onto
-    // the window's start ([`RigidMotion::spun_toward`] of `(cos t0,
-    // sin t0)`; the frame itself for a full tube), its axes re-chosen
+    // the window's start ([`RigidMotion::spun_onto`] of
+    // [`UnitVec2::of_angle`] of `t0`; the frame itself for a full tube), its axes re-chosen
     // among their own ([`RigidMotion::rolled`]): sketch x the start
     // radial, sketch y the axis, and the normal `x × axis`, the turned
     // frame's `0 − v`. Rigid by construction, so nothing is re-squared.
     let start = match window {
         TubeWindow::Full => frame,
-        TubeWindow::Arc { t0, .. } => {
-            let (sin, cos) = t0.sin_cos();
-            frame.spun_toward(Vec2::new(cos, sin))
-        }
+        TubeWindow::Arc { t0, .. } => frame.spun_onto(UnitVec2::of_angle(t0)),
     };
     let sketch = start.rolled();
     let sketch_frame = AxisFrame::build_on(

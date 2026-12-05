@@ -58,7 +58,7 @@
 
 use crate::gate::{Gate, decide};
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
-use geom_core::{Band, Decide, InfSpeed, Margin, Point2, Real, Sign, Tol, Told, Vec2};
+use geom_core::{Band, Decide, InfSpeed, Margin, Point2, Real, Sign, Tol, Told};
 
 use super::arc_fillet::{ArcFilletTrims, FilletSide, SideCarrier};
 use super::{PathError, UnitVec2, unit_from_components};
@@ -347,7 +347,7 @@ pub(crate) fn radius_carrier<T: Decide>(
             radius: super::authored_length(radius),
         }
     })?;
-    let n = Vec2::new(-dp.dir.get().y, dp.dir.get().x);
+    let n = dp.dir.quarter_turn().get();
     let centre = dp.at + n * (spec.side.sign::<T>() * spec.r);
     Ok((centre, spec.side.winding()))
 }
@@ -371,7 +371,7 @@ pub(crate) fn via_carrier<T: Decide>(
             chord: super::length(c),
         }
     })?;
-    let n = Vec2::new(-dp.dir.get().y, dp.dir.get().x);
+    let n = dp.dir.quarter_turn().get();
     let across = d.dot(n);
     // The signed offset of q from the tangent LINE, meters — zero means
     // no tangent circle reaches q (the collinear class).
@@ -513,7 +513,7 @@ pub(crate) fn tangent_arc_leg<T: Decide>(
     })?;
     sweep_gates(r, datum, band)?;
     let sgn = side.sign::<T>();
-    let n = Vec2::new(-dp.dir.get().y, dp.dir.get().x);
+    let n = dp.dir.quarter_turn().get();
     let centre = dp.at + n * (sgn * r);
     // Rotate (at − centre) about the centre by the SIGNED sweep.
     let signed = sgn * angle;
