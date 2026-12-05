@@ -162,6 +162,32 @@ fn an_uneven_nets_bound_dominates_on_every_asked_span() {
     );
 }
 
+/// **A speed reader answers the image's own bound, bit for bit.** The
+/// uneven net on every chart, over the asks of the row above:
+/// [`Pcurve::speed_reader`]'s bound is the image's
+/// [`Pcurve::speed_bound`], refusal for refusal, with the net's spans read
+/// once.
+///
+/// *Breaks if* the reader reads another net's spans, or a span's bound
+/// through it differs from the image's own.
+#[test]
+fn a_speed_reader_answers_the_images_own_bound() {
+    let (net, k) = uneven_net();
+    let mut asks: Vec<(f64, f64)> = vec![(k[0], k[5]), (0.2, 0.7), (1.2, 2.0), (4.9, 5.0)];
+    asks.extend(k.windows(2).map(|w| (w[0], w[1])));
+    let mut answered = 0;
+    for (name, chart, _) in projected_charts() {
+        let image = image(chart, &net);
+        let reader = image.speed_reader().unwrap();
+        for &(t0, t1) in &asks {
+            let (own, read) = (image.speed_bound(t0, t1), reader.bound(t0, t1));
+            assert_eq!(own, read, "{name} over [{t0}, {t1}]");
+            answered += usize::from(own.is_ok());
+        }
+    }
+    assert!(answered >= 40, "the reader answered {answered} asks");
+}
+
 /// **A span on or ending at a kink reads both sides of it.** A polyline
 /// of two legs at `x = 2`: `y` rises at 1 up to the knot, then at 10. On
 /// a cylinder the azimuth moves at `2·y′/5` at the knot's point `(2, 1)`:

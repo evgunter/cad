@@ -340,6 +340,7 @@ pub(super) fn focal_section_speeds(image: &FocalImage<f64>) -> Result<(f64, f64)
 pub(super) fn projected_speeds(
     image: &ProjectedImage<f64>,
     params: (f64, f64),
+    spans: Option<&NetSpans>,
 ) -> Result<(f64, f64), NoSpeedBound> {
     let stretches = match image.carrier() {
         FramedCarrier::Conic {
@@ -352,7 +353,10 @@ pub(super) fn projected_speeds(
             speed: line_speed(*dir)?,
             levers: line_levers(*point, *dir, params),
         }],
-        FramedCarrier::Net(net) => net_stretches(image, net, params)?,
+        FramedCarrier::Net(net) => match spans {
+            Some(spans) => net_stretches(image, spans, params)?,
+            None => net_stretches(image, &NetSpans::of(net)?, params)?,
+        },
     };
     let speed = stretches.iter().fold(0.0_f64, |s, x| s.max(x.speed));
     match *image.chart() {
@@ -441,24 +445,21 @@ fn over(stretches: &[Stretch], lever: Lever) -> Result<f64, NoSpeedBound> {
 /// restriction adds about a quarter. A mesh asks once per half-edge.
 fn net_stretches(
     image: &ProjectedImage<f64>,
-    net: &geom::NurbsCurve3<f64>,
+    net: &NetSpans,
     (t0, t1): (f64, f64),
 ) -> Result<Vec<Stretch>, NoSpeedBound> {
-    let (d0, d1) = net.domain();
+    let (d0, d1) = net.domain;
     if !(t0 >= d0 && t1 <= d1) {
         return Err(NoSpeedBound::OutsideDomain);
     }
-    let inet = net.map_scalar(Interval::point);
-    let spans = inet
-        .span_speed_upper_bounds()
-        .ok_or(NoSpeedBound::NetUnbounded)?;
+    let NetSpans { inet, spans, .. } = net;
     let breaks = image.breaks().knots();
     let core = match *image.chart() {
         ProjectedChart::Torus { major } => Some(major),
         _ => None,
     };
     let mut stretches = Vec::new();
-    for ((a, b), sup) in spans {
+    for &((a, b), sup) in spans {
         let (lo, hi) = (a.lo().max(t0), b.hi().min(t1));
         // A span clear of the asked one is skipped. Ends that do not
         // compare (a NaN) bound nothing, so they refuse; the domain check
@@ -477,7 +478,7 @@ fn net_stretches(
         cuts.push(hi);
         for part in cuts.windows(2) {
             let part = ParamRange::new(part[0], part[1]).ok_or(NoSpeedBound::NotASpan)?;
-            stretches.extend(part_stretches(&inet, part, sup.hi(), core)?);
+            stretches.extend(part_stretches(inet, part, sup.hi(), core)?);
         }
     }
     assert!(
@@ -485,6 +486,34 @@ fn net_stretches(
         "a span inside a net's domain meets one of its nonempty knot spans: they tile the domain"
     );
     Ok(stretches)
+}
+
+/// **What a net's speed bound reads whatever span it is asked over**:
+/// the net in certification arithmetic and its knot spans' `sup|C′|`
+/// ([`geom::NurbsCurve3::span_speed_upper_bounds`]), read once for a
+/// caller that asks many spans of one image
+/// ([`SpeedReader`](super::SpeedReader)).
+#[derive(Debug)]
+pub(super) struct NetSpans {
+    domain: (f64, f64),
+    inet: geom::NurbsCurve3<Interval>,
+    spans: Vec<((Interval, Interval), Interval)>,
+}
+
+impl NetSpans {
+    /// The net's spans, or [`NoSpeedBound::NetUnbounded`] where its
+    /// derivative bound does not certify.
+    pub(super) fn of(net: &geom::NurbsCurve3<f64>) -> Result<Self, NoSpeedBound> {
+        let inet = net.map_scalar(Interval::point);
+        let spans = inet
+            .span_speed_upper_bounds()
+            .ok_or(NoSpeedBound::NetUnbounded)?;
+        Ok(Self {
+            domain: net.domain(),
+            inet,
+            spans,
+        })
+    }
 }
 
 /// How far a part's upper bound on `ρ` may stand above its lever before

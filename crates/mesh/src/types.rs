@@ -664,8 +664,8 @@ pub enum TessellateError {
     },
     /// A trimmed face on a chart with singular rows — a sphere's poles,
     /// a cone's apex, a spindle sheet's apexes — whose shape about one
-    /// the trimmed lane does not mesh ([`SphereTrimCause`] names which;
-    /// `ChordBudget` is the sphere's alone), at `edge`, the boundary edge
+    /// the trimmed lane does not mesh ([`SphereTrimCause`] names which),
+    /// at `edge`, the boundary edge
     /// that shows it. Named for the chart it was first raised on.
     SphereTrimShape {
         /// The refused face.
@@ -718,7 +718,7 @@ pub enum TessellateError {
 ///
 /// **The falsifier is a caller that acts on the cause by itself**: a
 /// driver that turns the sphere's chart when it reads `ThroughPole` but
-/// asks a coarser δ when it reads `ChordBudget`. Then carry it and delete
+/// splits the face when it reads `BothNappes`. Then carry it and delete
 /// this paragraph and the disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SphereTrimCause {
@@ -736,11 +736,6 @@ pub enum SphereTrimCause {
     /// against its distance from the axis, so the row run on it is a net
     /// through the axis; no net clear of the axis was found to read it.
     ThroughPole,
-    /// The sphere's tightening asks one edge for more chords than the
-    /// arm's per-edge budget (`trimmed::MAX_SPHERE_EDGE_CHORDS`): a
-    /// tilted circle passing near a chart pole, whose uniform schedule is
-    /// as fine everywhere as at its closest approach.
-    ChordBudget,
     /// The loop has points on both sides of a singular point inside the
     /// chart: a cone face on both nappes, through its apex. The lane
     /// triangulates a cone face in its development, which is one nappe's.
@@ -767,7 +762,6 @@ impl SphereTrimCause {
         match self {
             Self::PastPole => "past_pole",
             Self::ThroughPole => "through_pole",
-            Self::ChordBudget => "chord_budget",
             Self::BothNappes => "both_nappes",
             Self::DevelopedMerge => "developed_merge",
             Self::SingularUndecided => "singular_undecided",
@@ -1090,12 +1084,6 @@ impl TessellateError {
                     SphereTrimCause::ThroughPole => {
                         "an edge of its boundary passes so near a chart pole or apex that \
                          its image's azimuth speed has no bound to size chords by"
-                    }
-                    SphereTrimCause::ChordBudget => {
-                        "a tilted circle of its boundary passes so near a chart pole \
-                         that chording it asks more points of one edge than the arm's \
-                         budget; re-pose the sphere so its chart poles are away from \
-                         its circles"
                     }
                     SphereTrimCause::BothNappes => {
                         "its loop runs onto both nappes of a cone, through the apex, and \

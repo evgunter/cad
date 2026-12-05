@@ -78,11 +78,7 @@
 //! runs along the row through the face's turn there, so each run of the
 //! loop between two such points already sits where the face is. A face
 //! holding a row's point inside it winds about it, and the door refuses
-//! it ([`TessellateError::DomainUnread`]); a tilted circle passing so
-//! near a sphere's pole that its chord schedule asks one edge
-//! for more than the sphere arm's budget ([`MAX_SPHERE_EDGE_CHORDS`],
-//! `chords::tighten`) refuses typed
-//! ([`TessellateError::SphereTrimShape`]). On every analytic arm a trim polygon wound
+//! it ([`TessellateError::DomainUnread`]). On every analytic arm a trim polygon wound
 //! against the face refuses typed
 //! ([`TessellateError::TrimLoopOrientation`]), a triangle folded over
 //! the chord beside it is dropped and rebuilt or refuses
@@ -409,21 +405,6 @@ fn last_attempt() -> usize {
 /// are no CDT's, and the step functions' theorems hold them at δ
 /// (`crate::ruled_walk`).
 pub(crate) const UNPROVED_HEADROOM: f64 = 0.5;
-
-/// **The sphere arm's per-edge chord budget**, `2^16`. **Work**: it
-/// bounds what one face's CDT is asked to hold, as `sizing::MAX_COUNT`
-/// bounds an allocation. A tilted circle passing a chart pole at polar
-/// distance `d` asks about `ρ_c·Δt/(r·d·h_u)` chords of its edge
-/// (`chords::tighten`), and every one enters the face's CDT.
-/// Measured in release on the tilted pair of unit balls (PR 5920's
-/// second fix pass): 3.7·10⁴ boundary points mesh in 0.2–0.3 s, and
-/// 5.7·10⁵ take 18–62 s per attempt, ending folded either way. The
-/// budget keeps one face's boundary under about 10⁵ points, about a
-/// second; an edge asking more refuses `SphereTrimShape { ChordBudget }`
-/// at once. It is a count, not a share of the lattice, so a coarser δ
-/// (which asks fewer chords) never refuses where a finer one meshes. A
-/// circle far from the poles reaches it only at a δ about `10⁻⁹·r`.
-pub(crate) const MAX_SPHERE_EDGE_CHORDS: usize = 1 << 16;
 
 /// **How far a lattice node keeps from the face's boundary**, in its own
 /// steps: a node is laid only where the box this share of its step each

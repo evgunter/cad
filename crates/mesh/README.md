@@ -81,9 +81,12 @@ worst triangle, and takes the coarsest step that bound allows.
   grid did not place creates triangles the lattice theorem does not
   cover. So a lane whose theorem is about grid cells chords its rims
   at its own grid step. The chord pass states this once
-  (`chords::tighten`): on each chart axis, a boundary's chord count is
-  at least its image's speed along that axis times the parameter span,
-  over the face's lattice step on that axis. The image is the one the
+  (`chords::tighten`): each boundary chord's image, on each face of the
+  edge that reads a lattice, spans at most one lattice step on each
+  chart axis, certified per piece of the edge from the image's speed
+  bound over that piece. The pieces are the edge's least dyadic
+  partition (`schedule.rs`), so a boundary is chorded finely only
+  where its image is fast. The image is the one the
   face's lane reads: on the curved lane an iso circle, which moves at
   unit speed along its own axis; on the trimmed lane's cone, sphere,
   torus and spindle arms and the NURBS lane the stored row, whose speed
@@ -125,10 +128,9 @@ defined:
   bound for a boundary run, as `UNPROVED_HEADROOM` does.
 - **termination:** `trimmed::MAX_GRID_RETRIES` decides when to stop and
   refuse, and never changes a mesh's shape.
-- **work:** `trimmed::MAX_SPHERE_EDGE_CHORDS` (2¹⁶) is the chords the
-  trimmed sphere's tightening may ask of one edge before it refuses
-  typed. It keeps one face's CDT at about a second in release, and its
-  measurement is stated where it is defined.
+- **work:** `schedule::MAX_PIECE_ASKS` (2¹²) bounds the pieces one
+  edge's chord schedule search asks; past it, every piece not yet cut
+  keeps its own count, so the schedule still keeps the rim-chord rule.
 - **certificate resolution:** `geom_brep::patch_bound::RATIONAL_CERT_SPLITS`
   sets how tight the rational bound is.
 
