@@ -36,3 +36,32 @@ If the invalid margin is `radius_gap`'s, it is a later escape of PR
 `the-radius-gap-reads-the-squares-rounding-at-far-scales`. It holds
 the switch's deletion: the plate certifies nothing over two
 parameters. (BOXFINISH orchestrator)
+
+## Re-taken 2026-12-05 (M22b): the cause, and what reads it
+
+- The refusal stands on main: 31 replays, certified 0; 21 refuse on
+  `props_chart_junction_closed` with an invalid margin, 9 on
+  `props_meridian_on_surface` with a valid wide one (`[0, 32.3]`). The
+  normal-form reading changes nothing here.
+- **What makes the margin invalid** (`m16::invalid_trace`, the deepest
+  node that is no value while its children are, 33 of 33 asks): an
+  `atan2` whose operand box is of rounding size and holds the origin,
+  `[−7.3e-17, 3.7e-17]`. The junction's turn is taken between two
+  directions whose difference is zero at every member.
+- **The expression reads it:** `props_chart_junction_closed` 33 of 33
+  Zero by the normal form and by the first-order reading;
+  `props_chart_loop_whole` 12 of 12 Zero; `props_chart_loop_turns` 10 of
+  10 Positive.
+- **With invalid margins read from the expression** (prototype arm A3):
+  the plate certifies 0.125 of its box in 2 leaves (members 14 of 14
+  equal), no junction refusal remains, and
+  `the_two_parameter_drive_certifies_after_bisection_and_accounts_for_all_of_it`
+  passes. What stops the rest: `positive_volume_exact` (15 replays),
+  `props_meridian_on_surface` (9), `carrier_line_circle` (5).
+
+So this row is an instance of the read door's question (`[ev]` PR 7852,
+"validity" in its sentence) and closes with that unit, re-measured. A
+turn taken between two directions that are the same direction at every
+member is also a spelling question in its own right (why is an angle
+asked of a zero vector); whoever builds the read door says whether the
+junction should ask it.
