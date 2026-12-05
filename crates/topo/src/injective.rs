@@ -12949,8 +12949,32 @@ fn first_order(
             present(x, &[], &alone.vertices, band, &nx),
             present(y, &[], &alone.vertices, band, &ny),
         );
+        if std::env::var_os("TMP_TR").is_some() {
+            let z = |r: &Result<Presentation<'_>, Unpresented>| match r {
+                Ok(p) => p.pieces().iter().map(|q| tmp_z(&q.zero)).collect::<Vec<_>>().join("|"),
+                Err(e) => format!("Err({e:?})"),
+            };
+            eprintln!(
+                "TMPALONE x={:?}({}) u{:?} v{:?} -> {} ;; y={:?}({}) u{:?} v{:?} -> {}",
+                x.face, tmp_k(x.surface), x.u, x.v, z(&rx), y.face, tmp_k(y.surface), y.u, y.v, z(&ry)
+            );
+        }
         if let (Ok(rx), Ok(ry)) = (&rx, &ry) {
             let (rxs, rys) = (rx.pieces(), ry.pieces());
+            if std::env::var_os("TMP_TR").is_some() {
+                for qx in &rxs {
+                    for qy in &rys {
+                        for (psi, on) in planes_through(x, y, &alone, qx, qy) {
+                            eprintln!(
+                                "  TMPSEP {} x:{:?} y:{:?}",
+                                match psi { Psi::Linear { .. } => "plane", Psi::Carrier(_) => "carrier", _ => "other" },
+                                sign_on(&psi, Some(&on), qx, Some(qy), band),
+                                sign_on(&psi, Some(&on), qy, Some(qx), band)
+                            );
+                        }
+                    }
+                }
+            }
             if every_piece_pair(&rxs, &rys, |rx, ry| {
                 planes_through(x, y, &alone, rx, ry)
                     .into_iter()
@@ -12972,11 +12996,60 @@ fn first_order(
     {
         return Outcome::Cusp { shared };
     }
+    if std::env::var_os("TMP_TR").is_some() {
+        let z = |p: &[&Presented<'_>]| p.iter().map(|q| tmp_z(&q.zero)).collect::<Vec<_>>().join("|");
+        eprintln!(
+            "TMPSPLIT x={:?}({}) u{:?} v{:?} z={} ;; y={:?}({}) u{:?} v{:?} z={} near_e={} near_v={}",
+            x.face, tmp_k(x.surface), x.u, x.v, z(&qxs), y.face, tmp_k(y.surface), y.u, y.v, z(&qys),
+            near.edges.len(), near.vertices.len()
+        );
+    }
+    if std::env::var_os("TMP_TR").is_some() {
+        for qx in &qxs {
+            for qy in &qys {
+                for (psi, on) in planes_through(x, y, near, qx, qy) {
+                    eprintln!(
+                        "  TMPUSEP {} whole={} : x {:?} y {:?}",
+                        match psi { Psi::Linear { .. } => "plane", Psi::Carrier(_) => "carrier", _ => "other" },
+                        on.whole,
+                        sign_on(&psi, Some(&on), qx, Some(qy), band).map(|d| d.side()),
+                        sign_on(&psi, Some(&on), qy, Some(qx), band).map(|d| d.side()),
+                    );
+                }
+                if let Some((psi, on)) = graph_of(x, y, near, qx, qy) {
+                    eprintln!(
+                        "  TMPUSEP graph : x {:?} y {:?}",
+                        sign_on(&psi, Some(&on), qx, Some(qy), band).map(|d| d.side()),
+                        sign_on(&psi, Some(&on), qy, Some(qx), band).map(|d| d.side()),
+                    );
+                }
+                eprintln!("  TMPUSEP rect x={:?},{:?} y={:?},{:?}", qx.x, qx.y, qy.x, qy.y);
+            }
+        }
+    }
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
         refine,
     }
+}
+
+/// MEASUREMENT ONLY.
+fn tmp_z(z: &Zero) -> String {
+    match z {
+        Zero::None => "None".into(),
+        Zero::Side(s, a) => format!("Side({s:?},on_edges={})", a.on_edges),
+        Zero::Past(s, _) => format!("Past({s:?})"),
+        Zero::Corner((s, _), (t, _)) => format!("Corner({s:?},{t:?})"),
+        Zero::Point(s, t, _) => format!("Point({s:?},{t:?})"),
+        Zero::Through(s, a, _) => format!("Through({s:?},whole={})", a.whole),
+        Zero::Curve(s, _) => format!("Curve({s:?})"),
+    }
+}
+
+/// MEASUREMENT ONLY.
+fn tmp_k(s: &Surface<Interval>) -> String {
+    format!("{s:?}").chars().take(5).collect()
 }
 
 /// **Whether a smaller cell of `piece`'s face is what its reading
