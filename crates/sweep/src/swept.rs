@@ -58,7 +58,7 @@ use geom_core::{
     Affine3, Arc2, ArcSweep, Band, Decide, Indeterminate, Margin, Point2, Point3, Real,
     RigidMotion, RigidMotionError, Sign, Tol, UnitVec3, Vec2, Vec3,
 };
-use profile::{SegmentKind, ValidatedArc};
+use profile::SegmentKind;
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite, MevSite};
 use topo::{Body, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, SurfaceKey};
@@ -323,8 +323,9 @@ pub(crate) fn sliver_text(
 }
 
 /// A carrier class in SWEPT traversal order: the validated
-/// [`SegmentKind`] as a traversal carries it, its turn and recorded
-/// directions the traversal's — the turn reversed, a director negated and an arc's radials swapped where the
+/// [`SegmentKind`] as a traversal carries it, its sweep, turn and
+/// recorded directions the traversal's — the sweep negated, the turn
+/// flipped, a director negated and an arc's radials swapped where the
 /// traversal runs the canonical segment backwards.
 ///
 /// A type of its own, not the canonical kind: a validated segment's
@@ -343,8 +344,8 @@ impl<T: Real> Traversed<T> {
     }
 
     /// A canonical kind traversed backward: a line's director negated;
-    /// an arc's carrier and span kept, its turn reversed
-    /// ([`ValidatedArc::reversed`]) and its two radials swapped. Nothing turns, so
+    /// an arc's carrier kept, its sweep reversed ([`Arc2::reversed`]),
+    /// its turn flipped and its two radials swapped. Nothing turns, so
     /// the directions stay the ones the profile recorded.
     ///
     /// Every variant answered by name, so a new sweep-bearing kind
@@ -353,9 +354,11 @@ impl<T: Real> Traversed<T> {
         Self(match kind {
             SegmentKind::Arc {
                 arc,
+                turn,
                 radials: [start, end],
             } => SegmentKind::Arc {
                 arc: arc.reversed(),
+                turn: turn.reversed(),
                 radials: [end, start],
             },
             SegmentKind::Line { director } => SegmentKind::Line {
@@ -366,8 +369,8 @@ impl<T: Real> Traversed<T> {
 
     /// This traversal run the other way: the reversal involution
     /// [`swept_segments`] applies to a canonical kind, applied to a
-    /// traversed one (an arc's turn reversed, its carrier and span
-    /// kept). On a collapsed run ([`Self::continued`],
+    /// traversed one (an arc's sweep negated and its turn flipped, the
+    /// carrier kept). On a collapsed run ([`Self::continued`],
     /// `revolve::full` reverses one) it swaps what the run carries: the
     /// reversed run's start radial is the last member's end radial, so
     /// it misses the run's carrier at its start by up to the cosurface
@@ -388,19 +391,24 @@ impl<T: Real> Traversed<T> {
     /// ends on the opposite radial, `−radial`, whatever its sense, so
     /// both radials are the caller's construction and nothing divides.
     ///
-    /// The half-turn's span is spelled as the arc lowering spells a
-    /// unit-bulge arc's sweep (`4·atan 1`), not as `T::pi()`: the certifier samples
+    /// The half-turn is spelled as the arc lowering spells a unit-bulge
+    /// arc's sweep (`4·atan 1`), not as `T::pi()`: the certifier samples
     /// it at fractions `i/8`, and the symbolic tier folds the trig of
     /// `q·atan 1` in closed form (rule D) where a fraction of `π` other
     /// than a half-multiple stays an atom.
     pub(crate) fn half_turn(centre: Point2<T>, radius: T, turn: ArcSweep, radial: Vec2<T>) -> Self {
+        let half = Arc2 {
+            centre,
+            radius,
+            sweep: T::from_f64(4.0) * T::one().atan(),
+        };
+        let arc = match turn {
+            ArcSweep::Cw => half.reversed(),
+            ArcSweep::Ccw => half,
+        };
         Self(SegmentKind::Arc {
-            arc: ValidatedArc {
-                centre,
-                radius,
-                span: T::from_f64(4.0) * T::one().atan(),
-                turn,
-            },
+            arc,
+            turn,
             radials: [radial, -radial],
         })
     }
@@ -409,7 +417,7 @@ impl<T: Real> Traversed<T> {
     /// (a collapsed run, [`collapse_runs`]): a line keeps ITS director;
     /// an arc keeps ITS centre, radius, turn and start radial —
     /// `next`'s carrier is the same one only within the cosurface
-    /// margin — its span is the two summed,
+    /// margin — its sweep is the two summed (same turn, so same sign),
     /// and its end radial is `next`'s, the one recorded at the run's
     /// stored last endpoint. The end the run's carrier implies
     /// therefore differs from that endpoint by at most the margin plus
@@ -429,17 +437,20 @@ impl<T: Real> Traversed<T> {
             (
                 SegmentKind::Arc {
                     arc,
+                    turn,
                     radials: [start, _],
                 },
                 SegmentKind::Arc {
                     arc: more,
                     radials: [_, end],
+                    ..
                 },
             ) => SegmentKind::Arc {
-                arc: ValidatedArc {
-                    span: arc.span + more.span,
+                arc: Arc2 {
+                    sweep: arc.sweep + more.sweep,
                     ..arc
                 },
+                turn,
                 radials: [start, end],
             },
             _ => unreachable!("a run never joins a line and an arc"),
@@ -448,16 +459,17 @@ impl<T: Real> Traversed<T> {
 
     /// Part of this traversal, from a point on it onward: a line stays
     /// a line and keeps its director, and an arc keeps its centre,
-    /// radius and turn, spans `span` and takes `radials`, its unit
+    /// radius and turn, sweeps `sweep` and takes `radials`, its unit
     /// radials at the part's two ends (a loft's sub-arc piece,
     /// `loft::segment_pieces`, which hands in the arc's own at the
     /// segment's ends and its start radial turned by the cut's angle
     /// between them).
-    pub(crate) fn part(self, span: T, radials: [Vec2<T>; 2]) -> Self {
+    pub(crate) fn part(self, sweep: T, radials: [Vec2<T>; 2]) -> Self {
         Self(match self.0 {
             line @ SegmentKind::Line { .. } => line,
-            SegmentKind::Arc { arc, .. } => SegmentKind::Arc {
-                arc: ValidatedArc { span, ..arc },
+            SegmentKind::Arc { arc, turn, .. } => SegmentKind::Arc {
+                arc: Arc2 { sweep, ..arc },
+                turn,
                 radials,
             },
         })
@@ -574,7 +586,7 @@ impl<T: Real> SweptSeg<T> {
 
 /// Builds the swept traversal of one canonical loop: forward, or
 /// reversed via the profile crate's reversal involution (endpoints
-/// swapped, turn reversed; the carrier and span kept).
+/// swapped, sweep negated, turn flipped; the carrier kept).
 ///
 /// **The one home of that involution for a validated loop** — every
 /// caller that has one comes through here. Each verb reverses for its
@@ -625,11 +637,7 @@ pub(crate) fn sketch_segment<T: Real, S: SweptChord<T>>(seg: &S) -> SketchSegmen
     let (a, b) = (seg.a(), seg.b());
     match seg.kind().get() {
         SegmentKind::Line { .. } => SketchSegment::Line { a, b },
-        SegmentKind::Arc { arc, .. } => SketchSegment::Arc {
-            a,
-            b,
-            arc: arc.arc(),
-        },
+        SegmentKind::Arc { arc, .. } => SketchSegment::Arc { a, b, arc },
     }
 }
 
@@ -807,7 +815,8 @@ fn register_placed_carrier_ends<T: Real>(
 /// The edge spec of a profile segment carried into 3-space by one
 /// placement: `PlacedSegment` description, line or circle carrier per
 /// the crate docs' carrier conventions (arc axis = turn-signed plane
-/// normal, span |Δθ| the arc's own, [`profile::ValidatedArc::span`]).
+/// normal, span |Δθ| from the segment's sweep and turn — see
+/// [`Arc2::span`]).
 ///
 /// `place` and `normal` are the placement the segment is lowered
 /// through and its plane normal — the sketch placement for a base
@@ -873,13 +882,13 @@ pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
                 param_end: span,
             }
         }
-        SegmentKind::Arc { arc, .. } => {
+        SegmentKind::Arc { arc, turn, .. } => {
             let c_world = centre(arc.centre);
             let radius = validated_arc_radius(arc.radius);
             let carrier = match radial {
                 None => {
                     let turned = place.frame_onto(sketch_direction(seg));
-                    let signed = match arc.turn {
+                    let signed = match turn {
                         ArcSweep::Cw => turned.reversed_as_difference(),
                         ArcSweep::Ccw => turned,
                     };
@@ -890,7 +899,7 @@ pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
                 }
                 Some(radial) => {
                     let turned = radial.frame_onto(sketch_direction(seg));
-                    let fixed = match arc.turn {
+                    let fixed = match turn {
                         ArcSweep::Cw => turned.reversed_as_difference(),
                         ArcSweep::Ccw => turned,
                     };
@@ -902,7 +911,7 @@ pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
                     ))
                 }
             };
-            let param_end = arc.span;
+            let param_end = arc.span(turn);
             // The carrier end, stated where it is guaranteed
             // (`register_placed_carrier_ends` carries the proof), about the
             // very carrier and span the spec carries.
@@ -910,7 +919,7 @@ pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
                 &carrier,
                 param_end,
                 place,
-                arc.arc(),
+                arc,
                 sketch_direction(seg),
                 tol,
             );
@@ -1254,8 +1263,15 @@ pub(crate) fn cosurface<T: Decide, S: SweptChord<T>>(
                 Sign::Zero
             ))
         }
-        (SegmentKind::Arc { arc: a1, .. }, SegmentKind::Arc { arc: a2, .. }) => {
-            if a1.turn != a2.turn {
+        (
+            SegmentKind::Arc {
+                arc: a1, turn: t1, ..
+            },
+            SegmentKind::Arc {
+                arc: a2, turn: t2, ..
+            },
+        ) => {
+            if t1 != t2 {
                 return Ok(false);
             }
             // Margin: center distance plus radius difference (meters,
@@ -1671,17 +1687,9 @@ mod tests {
         a: Point2<T>,
         b: Point2<T>,
     ) -> SegmentKind<T> {
-        let span = match turn {
-            ArcSweep::Ccw => arc.sweep,
-            ArcSweep::Cw => arc.reversed().sweep,
-        };
         SegmentKind::Arc {
-            arc: ValidatedArc {
-                centre: arc.centre,
-                radius: arc.radius,
-                span,
-                turn,
-            },
+            arc,
+            turn,
             radials: [(a - arc.centre).normalize(), (b - arc.centre).normalize()],
         }
     }
@@ -1835,11 +1843,9 @@ mod tests {
                         panic!("a bulge leg of a definite sign records its radials");
                     };
                     let (a, e) = (lp.vertices()[0], lp.vertices()[1]);
-                    let SegmentKind::Arc { arc, .. } = arc_from(arc, ArcSweep::Cw, a, e) else {
-                        unreachable!("an arc's own kind")
-                    };
                     let kind = SegmentKind::Arc {
                         arc,
+                        turn: ArcSweep::Cw,
                         radials: [start, end],
                     };
                     (a, e, kind)
@@ -1871,10 +1877,11 @@ mod tests {
                     // Minted as validation mints a carrier that records
                     // no radial: each vertex's offset over its own rim.
                     let radials = [(a - arc.centre) / arc.rim(a), (e - arc.centre) / arc.rim(e)];
-                    let SegmentKind::Arc { arc, .. } = arc_from(arc, ArcSweep::Ccw, a, e) else {
-                        unreachable!("an arc's own kind")
+                    let kind = SegmentKind::Arc {
+                        arc,
+                        turn: ArcSweep::Ccw,
+                        radials,
                     };
-                    let kind = SegmentKind::Arc { arc, radials };
                     (a, e, kind)
                 }
             };
@@ -2153,8 +2160,7 @@ mod tests {
     /// **The carrier's span meets the pushforward's as a THEOREM at a
     /// parameter bulge of either sign**, at `Sym<f64>` (a point) and at
     /// `Sym<Interval>` (a box that keeps the sign). The span is the
-    /// stored sweep signed by the decided turn
-    /// ([`profile::ValidatedArc::span`]), so the
+    /// stored sweep signed by the decided turn ([`Arc2::span`]), so the
     /// carrier and the pushforward read the one `atan b` atom and rule D
     /// folds both. Spelled through `abs` (`|sweep|`), the carrier mints
     /// an atom related to `atan b` only through the sign of `b`, and the
@@ -2470,12 +2476,13 @@ mod carried_directions {
             }
             SegmentKind::Arc {
                 arc,
+                turn,
                 radials: [rs, re],
             } => {
                 let SegmentKind::Arc {
                     radials: [at_a, at_b],
                     ..
-                } = arc_from(arc.arc(), arc.turn, seg.a, seg.b)
+                } = arc_from(arc, turn, seg.a, seg.b)
                 else {
                     unreachable!("an arc's own kind")
                 };

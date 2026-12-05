@@ -14,11 +14,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
-use profile::ValidatedArc;
 
 use common::{frame_of, profile, rounded_rect, tol};
 use geom::Curve3;
-use geom_core::{Point2, Point3, Vec3};
+use geom_core::{Arc2, Point2, Point3, Vec3};
 use profile::{LoopRole, Profile, SegmentKind, SketchPlane};
 
 fn close3(p: Point3<f64>, q: Point3<f64>, tol: f64) -> bool {
@@ -60,13 +59,8 @@ fn pr4_dry_run_rounded_rect_arc_frames_on_a_tilted_plane() {
     let mut arcs_seen = 0;
     for seg in vp.loops()[0].segments() {
         let SegmentKind::Arc {
-            arc:
-                ValidatedArc {
-                    centre,
-                    radius,
-                    turn,
-                    ..
-                },
+            arc: Arc2 { centre, radius, .. },
+            turn,
             ..
         } = seg.kind
         else {
@@ -124,13 +118,8 @@ fn pr4_dry_run_hole_arcs_flip_axis() {
     assert_eq!(hole.role(), LoopRole::Hole);
     for seg in hole.segments() {
         let SegmentKind::Arc {
-            arc:
-                ValidatedArc {
-                    centre,
-                    radius,
-                    turn,
-                    ..
-                },
+            arc: Arc2 { centre, radius, .. },
+            turn,
             ..
         } = seg.kind
         else {
@@ -231,7 +220,7 @@ fn pr3_dry_run_joins_are_definitely_smooth_or_definitely_corner() {
 /// A validated arc's stored sweep; zero for a line.
 fn stored_sweep(seg: &profile::ValidatedSegment<f64>) -> f64 {
     match seg.kind {
-        SegmentKind::Arc { arc, .. } => arc.sweep(),
+        SegmentKind::Arc { arc, .. } => arc.sweep,
         SegmentKind::Line { .. } => 0.0,
     }
 }

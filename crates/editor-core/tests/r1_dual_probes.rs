@@ -218,7 +218,7 @@ where
                                     d.sc(arc.centre.x);
                                     d.sc(arc.centre.y);
                                     d.sc(arc.radius);
-                                    d.sc(arc.span);
+                                    d.sc(arc.sweep);
                                 }
                             }
                         }

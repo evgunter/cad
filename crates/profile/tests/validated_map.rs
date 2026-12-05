@@ -15,7 +15,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
-use profile::ValidatedArc;
 
 use common::{annulus, bracket, chain, l_profile, lens, lift, profile, rounded_rect, tol};
 use geom_core::{ArcSweep, Decide, Dual64, Point2, Point3, Real};
@@ -112,10 +111,7 @@ type Channel<T> = (&'static str, fn(T) -> f64);
 fn shape<T: Real>(kind: SegmentKind<T>) -> char {
     match kind {
         SegmentKind::Line { .. } => 'L',
-        SegmentKind::Arc {
-            arc: ValidatedArc { turn, .. },
-            ..
-        } => turned(turn),
+        SegmentKind::Arc { turn, .. } => turned(turn),
     }
 }
 
@@ -135,7 +131,7 @@ fn shapes<T: Real>(segs: &[profile::ValidatedSegment<T>]) -> String {
 /// A loop's blend arcs: canonical segment index and shape, in order.
 fn blends<T: Real>(arcs: Vec<profile::BlendArc<T>>) -> Vec<(usize, char)> {
     arcs.into_iter()
-        .map(|b| (b.segment, turned(b.arc.turn)))
+        .map(|b| (b.segment, turned(b.turn)))
         .collect()
 }
 
@@ -329,10 +325,7 @@ fn the_carried_decisions_are_the_f64_ones() {
             matches!(
                 s.kind,
                 SegmentKind::Arc {
-                    arc: ValidatedArc {
-                        turn: ArcSweep::Cw,
-                        ..
-                    },
+                    turn: ArcSweep::Cw,
                     ..
                 }
             ),

@@ -29,7 +29,7 @@
 )]
 
 use crate::common;
-use profile::ValidatedArc;
+use geom_core::Arc2;
 
 use common::{lift, profile, tol};
 use geom_core::k_stats::{self, Probe};
@@ -69,22 +69,22 @@ fn probe_canonical_form_is_bit_identical_to_f64() {
                     (
                         SegmentKind::Arc {
                             arc:
-                                ValidatedArc {
+                                Arc2 {
                                     centre: cf,
                                     radius: rf,
-                                    span: wf,
-                                    turn: tf,
+                                    sweep: wf,
                                 },
+                            turn: tf,
                             ..
                         },
                         SegmentKind::Arc {
                             arc:
-                                ValidatedArc {
+                                Arc2 {
                                     centre: cq,
                                     radius: rq,
-                                    span: wq,
-                                    turn: tq,
+                                    sweep: wq,
                                 },
+                            turn: tq,
                             ..
                         },
                     ) => {

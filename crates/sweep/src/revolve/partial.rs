@@ -786,7 +786,7 @@ pub(super) fn section_centre<T: Real>(segs: &[SweptSeg<T>]) -> Point2<T> {
     for s in segs {
         points.push(s.a);
         if let SegmentKind::Arc { arc, .. } = s.kind.get() {
-            points.push(arc.arc().apex(s.a, s.b));
+            points.push(arc.apex(s.a, s.b));
         }
     }
     // The count is summed in `T` beside the coordinates, one per point,

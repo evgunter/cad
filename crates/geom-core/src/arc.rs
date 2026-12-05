@@ -2,9 +2,8 @@
 //! endpoints.
 //!
 //! [`Arc2`] is the one arc value the sketch layers share: `profile`'s
-//! stored segment and `geom-brep`'s sketch segment hold one, and
-//! `profile`'s validated arc, which holds its sweep's sign once as the
-//! turn its classifier decided, hands one out. It carries the carrier and the interval's signed length;
+//! stored and validated segments and `geom-brep`'s sketch segment all
+//! hold one. It carries the carrier and the interval's signed length;
 //! the endpoints belong to whatever holds it (a loop's vertex table, a
 //! sketch segment's `a` and `b`), which is why its one evaluation,
 //! [`Arc2::point_from`], takes the start point as an argument.
@@ -178,6 +177,22 @@ impl<T: Real> Arc2<T> {
         Self {
             sweep: -self.sweep,
             ..self
+        }
+    }
+
+    /// **The arc's parameter span |Δθ|**: the sweep turned by `turn`,
+    /// the decided sense of its sign — a clockwise arc's span is its
+    /// reversal's sweep. Where `turn` is the sweep's decided sign this
+    /// is `|sweep|` to the bit at `f64` and its enclosure at `Interval`.
+    /// It is spelled through the turn, not `abs`, so that at `Sym` it is
+    /// `±sweep`, the node an evaluation turns through, which the
+    /// symbolic tier's trig folds (rule D); `abs(sweep)` would be an
+    /// opaque atom, and no sign is read off the number.
+    #[must_use]
+    pub fn span(self, turn: ArcSweep) -> T {
+        match turn {
+            ArcSweep::Cw => self.reversed().sweep,
+            ArcSweep::Ccw => self.sweep,
         }
     }
 

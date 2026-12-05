@@ -133,7 +133,7 @@ pub fn stored_scalars<T: Real>(vp: &crate::ValidatedProfile<T>) -> Vec<T> {
         for s in lp.segments() {
             out.extend([s.start.x, s.start.y, s.end.x, s.end.y]);
             if let crate::SegmentKind::Arc { arc, .. } = s.kind {
-                out.extend([arc.centre.x, arc.centre.y, arc.radius, arc.span]);
+                out.extend([arc.centre.x, arc.centre.y, arc.radius, arc.sweep]);
             }
         }
     }
@@ -159,8 +159,8 @@ pub fn decided_facts<T: Real>(vp: &crate::ValidatedProfile<T>) -> String {
         for s in lp.segments() {
             match s.kind {
                 crate::SegmentKind::Line { .. } => out.push_str(" L"),
-                crate::SegmentKind::Arc { arc, .. } => {
-                    let _ = write!(out, " {:?}", arc.turn);
+                crate::SegmentKind::Arc { turn, .. } => {
+                    let _ = write!(out, " {turn:?}");
                 }
             }
         }

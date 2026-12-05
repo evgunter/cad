@@ -1175,18 +1175,16 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
         }
         profile::SegmentKind::Arc {
             arc,
+            turn,
             radials: [start_radial, end_radial],
-            ..
         } => {
             // The skin decided the sub-arc count over the sweep's bracket
             // (`segment_curve`) before this arc reached a wall, so a
             // sweep with no bracket here is the two disagreeing.
             let (lo, _) = arc
-                .span
+                .span(turn)
                 .structure_bracket()
                 .ok_or(LoftError::SectionStructure)?;
-            let span = arc.span;
-            let arc = arc.arc();
             let m = crate::skin::sub_arc_count(lo);
             let steps = T::count(m);
             let delta = arc.sweep / steps;
@@ -1235,7 +1233,7 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
                     } else {
                         (arc.point_from(seg.a, f[1]), radial_at(f[1]))
                     };
-                    piece(a, b, seg.kind.part(span * (f[1] - f[0]), [ra, rb]))
+                    piece(a, b, seg.kind.part(arc.sweep * (f[1] - f[0]), [ra, rb]))
                 })
                 .collect())
         }
@@ -1884,9 +1882,7 @@ fn profile_all<T: Real>(profile: &ValidatedProfile<T>, holds: impl Fn(T) -> bool
                     && point_all(&s.end, holds)
                     && match &s.kind {
                         profile::SegmentKind::Line { .. } => true,
-                        profile::SegmentKind::Arc { arc, .. } => {
-                            point_all(&arc.centre, holds) && holds(arc.radius) && holds(arc.span)
-                        }
+                        profile::SegmentKind::Arc { arc, .. } => arc_all(arc, holds),
                     }
             })
     })

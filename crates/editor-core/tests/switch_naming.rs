@@ -393,7 +393,7 @@ fn hole_circle_anchor_recovers_reversal() {
             "canonical seg {c} carries program seg {p_seg}'s carrier, copied"
         );
         assert_eq!(
-            arc.sweep().to_bits(),
+            arc.sweep.to_bits(),
             (-stored.sweep).to_bits(),
             "canonical seg {c} carries program seg {p_seg}'s negated sweep"
         );
