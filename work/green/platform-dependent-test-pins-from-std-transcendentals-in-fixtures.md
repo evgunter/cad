@@ -111,13 +111,22 @@ every library target, fixtures included, at zero. The section above
 listing fixture functions is history; the fixtures no longer read the
 system libm.
 
-Measured on that PR: nothing pinned moved. The constant arguments that
-feed byte goldens and bit pins (`elbow_path`'s `tan(π/8)`,
-`narrowed_boss`/`domed_boss`'s `tan(π/8)` spelled `FRAC_PI_2/4`, the
-STEP corpus's `tan(π/6)` and `tan(π/8)`, `asin 0.6`, `acos 0.96`) give
-the same bits under glibc 2.39 and `libm`; `arc_polygon`-shaped
-arguments (`cos`/`sin` of `k·τ/n`, `tan(π/2n)`, n = 3..64) differ on
-114 of 4,216. A ±1-ulp nudge of the old fixtures' results flipped one
+Measured on that PR: no pin moved, and what shows it is the diff (no
+golden, digest or pinned literal changed outside `work/`) and the
+suites (the twelve crates' fast set at the default ε and 1e-12, the
+pin-named tests with the slow set, and the hosted kernel and app
+jobs), not the arguments. The fixture bodies themselves did move where
+an argument is not a constant: `arc_polygon`-shaped arguments (`cos`/`sin`
+of `k·τ/n`, `tan(π/2n)`, n = 3..64) differ between glibc 2.39 and
+`libm` on 114 of 4,216 evaluations, so those bodies changed by an ulp
+here and there and the pins that read them still hold. The constant
+arguments behind the byte goldens and bit pins (`elbow_path`'s
+`tan(π/8)`, `narrowed_boss`/`domed_boss`'s `tan(π/8)` spelled
+`FRAC_PI_2/4`, the STEP corpus's `tan(π/6)` and `tan(π/8)`, `asin 0.6`,
+`acos 0.96`) gave the same bits under both on that box; no test holds
+that equality, so it is an observation, not a guarantee.
+
+A ±1-ulp nudge of the old fixtures' results flipped one
 verdict (`sweep::all
 pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates`,
 case "Lbot cyl fib4 psi=0.9 seam cp S", through `cylinder_of_arcs_at`

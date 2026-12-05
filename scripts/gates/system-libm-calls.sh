@@ -37,9 +37,21 @@
 # So THE SCOPES — every `allow`/`expect` naming `clippy::disallowed_methods`
 # in `crates/*/src` and `interval-transcendentals/src`, per file — are
 # pinned at `system-libm-scopes.counts`, and a new one, or one gone, is
-# red here. `interval-transcendentals` needs no census of its own: its
-# library pads `libm`'s trig in two modules (its two pinned scopes), and
-# any other call is a plain clippy error in its job.
+# red here. What that holds is the count of those spellings, per file,
+# and no more. In `interval-transcendentals` a call outside its two
+# pinned modules (`trig.rs`, `invtrig.rs`, which pad `libm`'s trig) and
+# outside any other scope is a plain clippy error in its job.
+#
+# WHAT THE PIN CANNOT SEE: a scope spelled another way —
+# `#[cfg_attr(not(test), allow(clippy::disallowed_methods))]`, or a group
+# that silences the lint, `#[allow(clippy::style)]` or
+# `#[allow(clippy::all)]`; and a call added INSIDE a pinned scope (a
+# std `exp` or `hypot` in `interval-transcendentals`' `trig.rs`, under
+# its pinned `#![expect]`): the count does not move, and that job's
+# plain clippy passes. In the lint job's crates the forced census reads
+# through every attribute, so the exposure is the viewer on a run whose
+# scope excludes it, and `interval-transcendentals`
+# (`work/oneround/the-system-libm-gates-do-not-hold-a-scope-by-what-it-covers.md`).
 #
 # THE SCOPE RULE the census reads (`-p NAME` is `crates/NAME/`): every
 # package under `crates/` is named as its directory.

@@ -101,7 +101,7 @@ at `f7619cccd` (before) and on PR 8258's fix head (after), at the default ε,
 1e-6 and 1e-12 (a test that sets its own band reads it at every row), on
 glibc 2.39; red/green before → after, and whether the output is the same:
 
-- `a_circle_of_radius_1500_places_its_roots_within_the_zero_band`, `CAD_FUZZ_SEED=0x8b36961a61c3e5d1` (effort 1): default: red → red (same failure text), 1e-6: red → red (same failure text), 1e-12: red → red (same failure text).
+- `a_circle_of_radius_1500_places_its_roots_within_the_zero_band`, `CAD_FUZZ_SEED=0x8b36961a61c3e5d1` (effort 1): default, 1e-6 and 1e-12: red → red, on a drawn depth that differs in its last digit (below).
 - `a_circle_of_radius_1500_places_its_roots_within_the_zero_band`, `CAD_FUZZ_SEED=0x0ca449810f9ad01d` (effort 1): default: red → red, 1e-6: red → red, 1e-12: red → red.
 - `a_circle_of_radius_1500_places_its_roots_within_the_zero_band`, `CAD_FUZZ_SEED=0x6038ba4ccdc8fbcd` (effort 1): default: red → red, 1e-6: red → red, 1e-12: red → red.
 - `a_circle_of_radius_1500_places_its_roots_within_the_zero_band`, `CAD_FUZZ_SEED=0x291ac36f7167dc59` (effort 1): default: red → red, 1e-6: red → red, 1e-12: red → red.

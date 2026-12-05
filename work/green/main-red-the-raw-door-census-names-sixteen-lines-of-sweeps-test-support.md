@@ -28,3 +28,10 @@ asks of its region rule), or the fixtures author through the `path`
 lattice. The earlier main red of this census
 (`main-red-the-profile-raw-door-census-names-two-lines-of-mesh-trimmed-rs`)
 was a different file and is closed.
+
+**Red on main at `ddcc86f33b` too (2026-12-05).** Run there, executed,
+it names the same sixteen sites, at main's lines there:
+`crates/sweep/src/test_support/keyed.rs` 46, 132, 151, 304,
+308, 338, 339 and `crates/sweep/src/test_support.rs` 128, 1059, 1179,
+1217, 1293, 1345, 1455, 2180, 2242. PR 8258's hosted kernel job (run
+47498182891, merged with that commit) reds on it in its slow-set step.

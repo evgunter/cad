@@ -52,10 +52,12 @@ pass enables (`not(debug_assertions)`, a feature combination other than
 none and all, another target); a function the list does not name (a
 newly stabilised std method, or a `num_traits::Float` method, whose
 `std` feature the graph unifies on); crates outside `crates/`
-(`interval-transcendentals` is held by its own job's plain clippy and
-its root's deny line, `scripts/gates/system-libm-calls.sh`); and the
-viewer on a run whose scope excludes it (the viewer job's plain clippy
-holds it, with the allow/expect scopes the gate pins).
+(`interval-transcendentals` is held only by its own job's plain clippy
+and its root's deny line, which a scope over a call hides); the viewer
+on a run whose scope excludes it (the viewer job's plain clippy, which a
+scope hides likewise); and a macro defined in a crate the scoped run did
+not select. `scripts/gates/system-libm-calls.sh` says what its pin of
+the scopes holds and what it does not.
 
 `--check` exits 1 on a red; `--selftest` drives `main()` over planted
 diagnostics, the cases in `SELFTEST`.
