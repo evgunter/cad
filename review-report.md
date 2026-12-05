@@ -24,7 +24,7 @@ No glimpse of another review lane's branch, scratch, artifact or comment occurre
 | six spellings planted past `unread-carrier-use.sh`, compiled, gate run | gate green on all six | the gate's own statement of purpose |
 | five probe rows (seat, moved image, self pair, stale use, token instrumentation over 40 rows) | as reported below | — |
 | the two hosted reds, on the BASE `d64513bad`, at the hosted seed `0xe9458757271d7d24` | both red, same messages, same three mismatches | the hosted log of run 47444057212 |
-| the committed meter (`apply-meter.py`, `run-tallies.sh`, `tally.py`) on sweep and step-import, base against head | see C1 | the PR's first-meter figures |
+| the committed meter (`apply-meter.py`, `run-tallies.sh`, `tally.py`) on sweep and step-import, base `d64513bad` against the frozen head, at 1e-9 and 1e-12 | 0 cells differ, 0 per-test buckets differ (C1) | the PR's first-meter figures |
 | `unread-carrier-use.sh` and its selftest, `engine-leaves.sh` | green | — |
 | `git merge-base --is-ancestor ce5c177e96 87b91da018` | not an ancestor | the PR body's sentence |
 
@@ -68,7 +68,7 @@ No glimpse of another review lane's branch, scratch, artifact or comment occurre
 
 ### NOTE
 
-**n1. C4 holds by construction, and does not need the "faces are not split" correction. BY-INSPECTION, likely.** The glue is read on the operands a Boolean is handed (`ops.rs:1578`), `settled` uses on those operands, `glued_use` on their clones, `of_result` on the same pair with the kept side stored in the pair and the moved closure a function of the body and that side (`glue.rs:101-113`, `mod.rs:1836-1842`), so its census is the glue's. A fold step's glue is `Given` (`glue.rs:316` returns before deciding), whose "check" is that two faces resolve. A fragment that took a new key misses the map and reads `None` at base and head alike; one that kept its key wears its record. So the census of 21k sector faces is not needed for the claim, and I did not establish it: `pair_search` runs before `insert::mint_plans`, and I did not read every operator that runs before it. `face_alignment`'s panic has one production caller (`rules.rs:270`), which passes the star and `k` it is iterating and the reach it built from that sector's face; the `vertex` it builds the reach from is a separate argument of `apply_rule_a` from `star`, tied by its callers, which I did not read.
+**n1. C4 holds by construction, and does not need the "faces are not split" correction. BY-INSPECTION, likely.** The glue is read on the operands a Boolean is handed (`ops.rs:1578`), `settled` uses on those operands, `glued_use` on their clones, `of_result` on the same pair with the kept side stored in the pair and the moved closure a function of the body and that side (`glue.rs:101-113`, `mod.rs:1836-1842`), so its census is the glue's. A fold step's glue is `Given` (`glue.rs:316-341` returns before any pair is decided), whose "check" is that two faces resolve. A fragment that took a new key misses the map and reads `None` at base and head alike; one that kept its key wears its record. So the census of 21k sector faces is not needed for the claim, and I did not establish it: `pair_search` runs before `insert::mint_plans`, and I did not read every operator that runs before it. `face_alignment`'s panic has one production caller (`rules.rs:270`), which passes the star and `k` it is iterating and the reach it built from `star.vertex` (`rules.rs:197`) and that sector's face, so the mint's check cannot fail there.
 
 **n2. The failed-check message is wrong for a given pair.** `mod.rs:2650`: "the verdict the glue read on … is no use" is what a `Given` pair whose face does not resolve would print, and no verdict was read.
 
@@ -96,7 +96,14 @@ The meter: it counts classifications through `k_stats`' one body, by (predicate,
 
 On sweep and step-import: the first meter wrote a rayon worker's tally only if the worker ended, so those decisions were not compared. I re-ran the committed meter on both crates, base `d64513bad` against the frozen head:
 
-METER_RESULTS_PLACEHOLDER
+| ε | crate | decisions, base = head | cells | cells that differ | tests | per-test buckets that differ | of which on worker threads |
+|---|---|---|---|---|---|---|---|
+| 1e-9 | sweep | 106 055 643 | 4473 | 0 | 4920 | 0 | 1 730 115 |
+| 1e-12 | sweep | 108 563 208 | 4479 | 0 | 4913 | 0 | 1 735 230 |
+| 1e-9 | step-import | 4 955 493 | 1186 | 0 | 488 | 0 | 47 919 |
+| 1e-12 | step-import | 4 912 059 | 1190 | 0 | 486 | 0 | 44 532 |
+
+Each figure is judged against the PR's first-meter one, and in all four the PR's total is mine less the worker-thread decisions to the unit (106 055 643 − 1 730 115 = 104 325 528, and so on): the first meter lost exactly the workers' tallies, about 1.6% of sweep's and 1% of step-import's, and lost them alike on both sides. So the first-meter "0 differ" was evidence about the 98% it counted and none about the rest; with the committed meter the rest is equal too. "Per-test buckets" is a comparison `tally.py` does not make (each test's tally compared with its own, which closes the cancellation between tests); it is equal as well (`review/probes/meter-rerun-sweep-step-import.txt`). What stays unseen is what no count of signs can see, listed above.
 
 **C2.** The check passes exactly what its text says and no more than keys can say: seats swapped, a face read over on the other seat, and a face on a new record are refused (the PR's row; mutant C's first half). It does not refuse a closure face the verdict was not re-read over IN ANY ROW (M1). It passes another body with the same keys, a seated reading used at rest, a face against itself, and a use kept past a record's move (m5). A seat with no faces: no mint makes one, and no use could be minted on one (m6).
 

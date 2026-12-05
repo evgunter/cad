@@ -1,0 +1,5 @@
+== 1e-12-step-import.tsv: 4912059 decisions at base, 4912059 at head, 1190 (predicate, scalar, outcome) cells, 0 differ
+== 1e-12-sweep.tsv: 108563208 decisions at base, 108563208 at head, 4479 (predicate, scalar, outcome) cells, 0 differ
+== 1e-9-step-import.tsv: 4955493 decisions at base, 4955493 at head, 1186 (predicate, scalar, outcome) cells, 0 differ
+== 1e-9-sweep.tsv: 106055643 decisions at base, 106055643 at head, 4473 (predicate, scalar, outcome) cells, 0 differ
+cells that differ: 0
