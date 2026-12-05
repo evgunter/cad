@@ -269,49 +269,73 @@ fn verdict<T: Scalar>(what: &str, body: &Body<T>) -> Embedding {
     .verdict
 }
 
-/// `body` refuses the door, `Departure`, on a pair holding a torus:
-/// never embedded, never read to cross.
-fn refuses_on_a_torus<T: Scalar>(what: &str, body: &Body<T>) {
+/// The kinds of a pair's two faces, in order of name.
+type Kinds = [&'static str; 2];
+
+/// Two tori; a plane and a torus.
+const TORI: Kinds = ["torus", "torus"];
+const PLANE_TORUS: Kinds = ["plane", "torus"];
+
+/// The kind of `body`'s surface on face `f`.
+fn kind<T: Real>(body: &Body<T>, f: topo::FaceKey) -> &'static str {
+    match body.face_surface(f) {
+        Ok(geom::Surface::Plane { .. }) => "plane",
+        Ok(geom::Surface::Torus { .. }) => "torus",
+        _ => "other",
+    }
+}
+
+/// `body` refuses the door, `Uncertified` by the departure, across a
+/// shared edge, on a pair of the faces `kinds`: never embedded, never
+/// read to cross.
+fn refuses<T: Scalar>(what: &str, body: &Body<T>, kinds: Kinds) {
     let verdict = verdict(what, body);
-    let Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) = verdict else {
-        panic!("{what}: refuses uncertified: {verdict:?}")
+    let Embedding::Refused(EngineRefusal::Uncertified {
+        a,
+        b,
+        arm: CertificateArm::Departure,
+        shared: topo::clearance::SharedCell::Edge(_),
+    }) = verdict
+    else {
+        panic!("{what}: refuses uncertified across an edge, by the departure: {verdict:?}")
     };
-    assert_eq!(arm, CertificateArm::Departure, "{what}");
-    assert!(
-        [a, b]
-            .iter()
-            .any(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Torus { .. }))),
-        "{what}: the refused pair holds a torus"
-    );
+    let mut got = [kind(body, a), kind(body, b)];
+    got.sort_unstable();
+    assert_eq!(got, kinds, "{what}: the refused pair");
 }
 
 /// Every op's body, in every pose, is embedded, but where `pinned`
-/// names the op and pose: there it refuses on a torus.
+/// names the op and pose: there it [`refuses`] on the pair it names.
 fn embedded_in_every_pose<T: Scalar>(
     witness: &str,
     scalar: &str,
     ops: Vec<(&str, AtRestBody<T>)>,
-    pinned: impl Fn(&str, &str) -> bool,
+    pinned: impl Fn(&str, &str) -> Option<Kinds>,
 ) {
     for (op, body) in &ops {
         for (pose, body) in poses(body) {
             let what = format!("{witness}, {op}, {pose}, at {scalar}");
-            if pinned(op, pose) {
-                refuses_on_a_torus(&what, &body);
-            } else {
-                assert_eq!(verdict(&what, &body), Embedding::Embedded, "{what}");
+            match pinned(op, pose) {
+                Some(kinds) => refuses(&what, &body, kinds),
+                None => assert_eq!(verdict(&what, &body), Embedding::Embedded, "{what}"),
             }
         }
     }
 }
 
 /// **At `Interval` the ops that hold the reflex corner refuse**, in
-/// every pose: the stored line through the corner is an enclosure some
-/// fifty ulps wide, past the touch, so a cell whose side lies in it is
-/// cut by the line and not presented
+/// every pose, on the pair `kinds`. Traced on the coaxial seam: the
+/// stored line through the corner is an enclosure about a hundred ulps
+/// wide (some fifty either side of the cell's side), past the touch, so
+/// the cell is cut by the line and not presented
 /// (`work/embedchart/a-chart-line-enclosed-wider-than-the-touch-at-interval-cuts-the-cell-at-a-reflex-corner.md`).
-fn at_interval(reflex: &'static [&'static str]) -> impl Fn(&str, &str) -> bool {
-    move |op, _| reflex.contains(&op)
+/// The bar's and the vertex-on-the-face's are pinned under that cause
+/// untraced.
+fn at_interval(
+    reflex: &'static [&'static str],
+    kinds: Kinds,
+) -> impl Fn(&str, &str) -> Option<Kinds> {
+    move |op, _| reflex.contains(&op).then_some(kinds)
 }
 
 /// **The coaxial seam is embedded**, `A ∪ B` and `B − A`, in the five
@@ -324,7 +348,7 @@ fn the_coaxial_seam_is_embedded_at_f64() {
         "the coaxial seam",
         "f64",
         coaxial_ops::<f64>(turn),
-        |_, _| false,
+        |_, _| None,
     );
 }
 
@@ -337,18 +361,23 @@ fn the_coaxial_seam_refuses_at_interval() {
         "the coaxial seam",
         "Interval",
         coaxial_ops::<Interval>(turn),
-        at_interval(&["A ∪ B", "B − A"]),
+        at_interval(&["A ∪ B", "B − A"], TORI),
     );
 }
 
 /// **The bar on the donut's meridian plane is embedded**, in its four
-/// ops, the five poses, at `f64`; mirrored, `T ∪ P` and `T − P` refuse
-/// as they do with the reflex corner refused
+/// ops, the five poses, at `f64`; mirrored, `T ∪ P` refuses on two tori
+/// and `T − P` on a plane and a torus, as they do with the reflex corner
+/// refused
 /// (`work/embedchart/the-bar-on-the-donuts-meridian-plane-mirrored-refuses-at-f64.md`).
 #[test]
 fn the_bar_on_the_meridian_plane_is_embedded_at_f64() {
     embedded_in_every_pose("the bar", "f64", bar_ops::<f64>(), |op, pose| {
-        pose == "mirrored across a generic plane" && ["T ∪ P", "T − P"].contains(&op)
+        match (op, pose) {
+            ("T ∪ P", "mirrored across a generic plane") => Some(TORI),
+            ("T − P", "mirrored across a generic plane") => Some(PLANE_TORUS),
+            _ => None,
+        }
     });
 }
 
@@ -360,7 +389,7 @@ fn the_bar_on_the_meridian_plane_at_interval() {
         "the bar",
         "Interval",
         bar_ops::<Interval>(),
-        at_interval(&["T ∪ P", "T − P"]),
+        at_interval(&["T ∪ P", "T − P"], PLANE_TORUS),
     );
 }
 
@@ -372,7 +401,7 @@ fn the_vertex_on_the_box_face_is_embedded_at_f64() {
         "the vertex on the face",
         "f64",
         vertex_on_face_ops::<f64>(),
-        |_, _| false,
+        |_, _| None,
     );
 }
 
@@ -384,7 +413,7 @@ fn the_vertex_on_the_box_face_at_interval() {
         "the vertex on the face",
         "Interval",
         vertex_on_face_ops::<Interval>(),
-        at_interval(&["T ∪ P", "T − P"]),
+        at_interval(&["T ∪ P", "T − P"], PLANE_TORUS),
     );
 }
 
@@ -400,19 +429,7 @@ fn the_coaxial_seam_off_the_grid_refuses_at_its_reflex_vertex() {
         for turn in [0.7, 0.9] {
             for (op, body) in coaxial_ops::<T>(turn) {
                 let what = format!("swept {turn}, {op}, at {scalar}");
-                let body = body.into_body();
-                let verdict = verdict(&what, &body);
-                let Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) = verdict
-                else {
-                    panic!("{what}: refuses uncertified: {verdict:?}")
-                };
-                assert_eq!(arm, CertificateArm::Departure, "{what}");
-                for f in [a, b] {
-                    assert!(
-                        matches!(body.face_surface(f), Ok(geom::Surface::Torus { .. })),
-                        "{what}: the refused pair is two tori"
-                    );
-                }
+                refuses(&what, &body.into_body(), TORI);
             }
         }
     }
