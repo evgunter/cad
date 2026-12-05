@@ -2,10 +2,11 @@
 id: the-sector-machinerys-defects-found-while-weighing-what-a-bound-holds
 kind: issue
 title: Defects in the sector machinery found by reading it for the sector-bound question: a Zero acted on at a lever from below, one lever where every sign is acted on, two corner predicates, a point placed on a tangent ray
-status: open
+status: parked
 opened: 2026-11-23
 priority: P1
 cost: M
+blocked_on: [a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys]
 ---
 
 
@@ -43,3 +44,23 @@ Found on 2026-11-23 by the two designers weighing what a sector bound holds (the
 **On another slate, noted there too:** `topo::boolean::vtxfac::held_reads` hands `one_carrier` a ball of the pierce's shortest arm where `ConsumedExtent`'s doc requires a ball enclosing both faces; that under-states in the wrong-answer direction for that ladder (`work/heldrecords/pierce-and-rim-balls-are-built-from-an-arm.md`, on PR 7628's branch until it merges).
 
 P1 by `work/README.md` Priority (two implementations of one underlying logic; the wrong bounds are latent, with no wrong answer shown).
+
+
+## Read against PR 7634's branch after `sector-departure` landed (2026-12-05)
+
+A read-only agent checked each defect above against `oneround/ev-sector-bound` at `7202169fe5` (`topo` and `geom-brep` production code only; nothing built or run).
+
+**Gone:** `apex_extrema_inside`'s Zero at a bare length from below (it takes a `CornerArm` and decides at both bounds, a straddle refused); `corner_shape` / `apex_corner_shape`'s Zero at `SlitTip` (every rung through `CornerArm::decide*`; likely, not sure: that a straddle carries no rejected sign was not traced); the curved bound's diameter lever at the corner predicates (`CornerArm::of(own.reach(), next.reach())`); three of the four forms of how an edge leaves a vertex (`Leaves::Edge(Departure)`); `splitting::rules::edge_wedge`'s `p + along`; `census.rs`' `edge_wedge_shape(own * arm, next * arm, …)`.
+
+**Left, on `the-bound-side-reading-takes-the-departure-record` (a row on PR 7634's branch, as `the-links-cone-takes-the-departure-record` is):** `bound_side::first_order_as` acting on every sign at one lever; the curved bound's `edge_extent_inf` at the seam (`Behind::CurvedEdge { extent }`, `BoundSupport::Conic`); one bound with two levers (`Departure`'s `reach` beside `Behind::CurvedEdge.extent`); `conic_bend_side`'s `BendBounds::Unbounded` arm.
+
+**Left, on other rows:** the two corner predicates (`validate::wedge_holds_named`, `star::corner::corner_holds`), on the parked `a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray`; `link::second_order::reach` through the point door, `link`'s `fan` rim at `reach · 1.01 / cos(π/8)` and `second_order::thorns`' `along(d, l)`, on `the-links-cone-takes-the-departure-record`.
+
+**Left, and this row's alone:**
+
+- `side_reader::aimed_ray`'s start at `reach.length() * −2`.
+- `SlitTips`' key is wider than what it marks: `SlitTips::of` inserts `(v, f)` for each shared end and `Orbit::corner` asks it for every corner of that face there. A wrong answer on a valid body is not shown; a body with a boundary edge leaving a slit's root along the slit would settle it.
+- `vtxfac::held_reads` hands `one_carrier` a ball of the shortest arm where `ConsumedExtent`'s doc requires one enclosing both faces. `work/heldrecords/pierce-and-rim-balls-are-built-from-an-arm.md` has the site and not this under-statement.
+- Whether any row reaches `edge_wedge`'s apex arm: not checked.
+
+**Beside the rows:** `tied_vertex::Leaving` (from main on 2026-12-03) is a further form of how an edge leaves a vertex, not built from `Departure::of`, levered at `edge_extent_inf`; `work/embedcorner/a-sides-departure-is-read-twice-levered-two-ways.md` carries it.

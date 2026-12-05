@@ -2,11 +2,12 @@
 id: a-torus-corner-of-two-wall-arcs-leaving-one-side-of-its-column-reads-no-run
 kind: issue
 title: A torus corner of two wall arcs that both leave the vertex on one side of its v column (a wedge) is no graph over v, and no reading takes it as a run over u: the fat corner bar's two-wall corners stay unread
-status: dispatched
+status: closed
+closed: 2026-12-05
+pr: 8302
 opened: 2026-12-02
 priority: P1
 cost: M
-branch: embedchart/torus-wedge
 ---
 
 
@@ -63,3 +64,30 @@ stand between a wedge and `curve_onward` today, not one: that dispatch
 order, and `onward`'s own scope (`periodic_axes(s) == [false; 2]`),
 which a torus never meets. Left as it is in that pass; reading the
 wedge as a run over `u` changes both.
+
+## Closed
+
+`embedchart/torus-wedge`. `reading` gives a wedge of two wall images
+`Reading::Wedge` (the one test, `wedge`, that `present_walls` asks too)
+where both read as curves and the other spans less than a turn
+(`walls_run`). It is presented by the shared wall as a curve
+(`present_curved`): over `u`, the wall up to `V` and the other wall on
+from it as one run (`curve_onward`, its periodic scope widened to two
+wall images, whose reach on either axis is under a turn), or the wall
+alone where the other is decided onto its face side. Where either arc's
+piece at `V` is not decided to advance along `u` (near `t = 0, π`) the
+corner stays `Structural` (`wedge_advances`).
+
+On the fat corner bar 160 of the 184 asks that refused at the wedge now
+hold (25 → 185 `Embedded` of 265); the other 24 present the run and
+refuse at `graph_run`, filed on
+`a-run-turning-square-at-its-vertex-is-signed-by-no-separator`. The lens
+body row holds in all ten runs, re-pinned there. The pierced ring is
+unchanged (`the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric`).
+The bar's other 56 refusals did not move: 32 at a two-wall corner at a
+vertex the pair shares alone
+(`a-torus-corner-of-two-wall-images-at-a-vertex-alone-reads-no-run`),
+12 at two shared wall images
+(`a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run`),
+and 12 torus × torus pairs at depth 10, not traced here.
+

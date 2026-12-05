@@ -53,3 +53,20 @@ Couples: EMBEDCORNER's `graph_of` work (PR 8036's `graph_run` change),
 and `curved-presentation-reads-plane-and-cylinder-images-only` (shape
 S), without which the plane is not presented and no pair reaches
 `graph_of`.
+
+## 2026-12-05: the fat corner bar's wedges end here too
+
+`embedchart/torus-wedge` reads a torus corner of two wall images that
+leave the vertex on one side of its `v` column (a wedge) over `u`, as
+one run (`Reading::Wedge`, `curve_onward` on two wall images). On the
+fat corner bar (`germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body`,
+census door on `embedchart/torus-wedge-measure`, dev opt-level 1), 160 of
+the 184 asks that refused at the wedge now hold. The other 24 present
+the wedge run against a presented plane and refuse at the depth floor
+with every piece pair unparted: `graph_of` returns `None` at
+`graph_run` (stamped `graph_of:graph_run`). The other wall image, along
+which the run goes on past `V`, does not advance along the shared
+spiric's tangent there: two spirics of two square planes meet about
+square on the torus, the shape above with a wall image in the
+parallel's place.
+

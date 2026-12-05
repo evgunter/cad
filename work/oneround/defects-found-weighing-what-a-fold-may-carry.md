@@ -2,11 +2,12 @@
 id: defects-found-weighing-what-a-fold-may-carry
 kind: issue
 title: Defects found by three designers weighing what an n-ary fold may carry: acts on record pairs no verdict read, carrier reads where the face is not, a debug panic in the holdings read, one solid's surface left on two records within eps
-status: open
+status: parked
 opened: 2026-11-30
 priority: P1
 cost: M
 refs: [unsourced-levers-await-a-source]
+blocked_on: [a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys]
 ---
 
 

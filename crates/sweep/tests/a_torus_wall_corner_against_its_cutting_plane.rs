@@ -14,14 +14,13 @@
 //!   spirics of two planes, which meet on each torus face: corners of two
 //!   wall images of different spirics.
 //!
-//! Each body refuses the door, `Departure` on a pair holding a plane face
-//! bounded by a spiric, in each of the program's five poses (as built,
-//! turned about a generic axis, a hundred units out, on non-dyadic
+//! Each body is asked the door in each of the program's five poses (as
+//! built, turned about a generic axis, a hundred units out, on non-dyadic
 //! coordinates, mirrored across a generic plane) at both scalars, and is
-//! never read to cross. The door names the first pair it refuses: in
-//! both bodies a plane cap against its torus. A plane face now reads its
-//! spiric by the row's enclosures alone (`Form::Row`), so the plane side
-//! is read; which exit each pair now refuses at is not traced
+//! never read to cross. The lens holds: its torus corners are wedges of
+//! two wall images, read over `u` as one run. The pierced ring refuses
+//! `Departure` on a plane cap against its torus, the torus side unread at
+//! the depth floor
 //! (`work/embedchart/the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -164,23 +163,27 @@ fn kind<T: Real>(body: &Body<T>, f: topo::FaceKey) -> &'static str {
     }
 }
 
-/// **`body` refuses the door on a pair holding a plane face**, which a
-/// spiric bounds in both bodies, `Departure`: never embedded, never read
-/// to cross.
-fn waits_on_the_plane<T: Scalar + Real + geom_core::Certifies>(what: &str, body: &Body<T>) {
+/// **The door's verdict on `body`**, every face against every face.
+fn verdict<T: Scalar + Real + geom_core::Certifies>(what: &str, body: &Body<T>) -> Embedding {
     let of = topo::geometric(body, tol())
         .unwrap_or_else(|findings| panic!("{what}: tier 3 passes it: {findings:?}"));
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: BUDGET,
     };
-    let verdict = topo::clearance::embedded(
+    topo::clearance::embedded(
         &of,
         body.faces().map(|(k, _)| k).collect(),
         geom_core::Band::linear(tol()).unwrap(),
         budgets,
     )
-    .verdict;
+    .verdict
+}
+
+/// **`body` refuses the door on a pair holding a plane face**, which a
+/// spiric bounds, `Departure`: never embedded, never read to cross.
+fn waits_on_the_plane<T: Scalar + Real + geom_core::Certifies>(what: &str, body: &Body<T>) {
+    let verdict = verdict(what, body);
     let Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) = verdict else {
         panic!("{what}: refuses uncertified: {verdict:?}")
     };
@@ -207,19 +210,23 @@ fn the_pierced_ring_waits_on_its_caps_plane() {
     }
 }
 
-/// **The lens refuses on a pair holding a plane face, in every pose at
-/// both scalars.** Its torus corners are of two wall images, but every
-/// one is a wedge, both arcs on one side of the vertex's `v` column,
-/// which the two-wall run does not read
-/// (`work/embedchart/a-torus-corner-of-two-wall-arcs-leaving-one-side-of-its-column-reads-no-run.md`),
-/// so it cannot see the two-wall run either.
+/// **The lens is embedded, in every pose at both scalars.** Its torus
+/// corners are of two wall images, every one a wedge, both arcs on one
+/// side of the vertex's `v` column: no graph over `v`, read over `u` as
+/// one run (`injective`'s `Reading::Wedge`). Red if a wedge is typed
+/// unread, as it was before that reading: the door then refused the lens
+/// `Departure` on a plane cap against its torus.
 #[test]
-fn the_lens_waits_on_its_caps_plane() {
+fn the_lens_holds_in_every_pose() {
     for (pose, body) in poses(&lens::<f64>()) {
-        waits_on_the_plane(&format!("the lens {pose} at f64"), &body);
+        let what = format!("the lens {pose} at f64");
+        let v = verdict(&what, &body);
+        assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
     }
     for (pose, body) in poses(&lens::<Interval>()) {
-        waits_on_the_plane(&format!("the lens {pose} at Interval"), &body);
+        let what = format!("the lens {pose} at Interval");
+        let v = verdict(&what, &body);
+        assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
     }
 }
 
