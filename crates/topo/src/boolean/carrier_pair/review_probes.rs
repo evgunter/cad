@@ -133,3 +133,52 @@ fn probe_a_use_kept_past_a_records_move_is_still_acted_on() {
     );
     assert_ne!(stale.records()[0], lower.get_face(top).unwrap().surface);
 }
+
+/// **A row to keep: a verdict is no use on a face it was not read over
+/// that wears the record it read.** The glue row's fixture (a brick's
+/// face against a prism wall of two faces left on one record): the
+/// door's verdict over the brick's face and the first wall face alone
+/// is a use on those two and none on the second wall face, which wears
+/// the very record read. Red where the key check drops "a face read
+/// over" and keeps "wears the record read" (mutant B's first half,
+/// which the PR's rows pass).
+#[test]
+fn keep_a_verdict_is_no_use_on_an_unread_face_that_wears_the_record_read() {
+    use crate::test_support_fixtures::prism_z;
+    let brick = brick::<f64>((0.0, 1.0), (-1.0, 0.0), (0.0, 1.0), tol());
+    let mut prism = prism_z::<f64>(
+        &[(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)],
+        0.0,
+        1.0,
+        tol(),
+    );
+    let [w1, w2] = [prism.side_faces[0], prism.side_faces[1]];
+    let (key, sense) = prism
+        .body
+        .get_face(w1)
+        .map(|wall| (wall.surface, wall.sense))
+        .unwrap();
+    prism
+        .body
+        .set_face_surface_unvouched_for_tests(w2, crate::euler::FaceSurface::Shared { key, sense })
+        .unwrap();
+    let b = &prism.body;
+    let (face, verdict) = brick
+        .faces()
+        .find_map(|(f, _)| match carrier_pair_decided(&brick, f, b, w1, band()) {
+            Ok(Ok(PairVerdict::One(verdict))) => Some((f, verdict)),
+            _ => None,
+        })
+        .expect("a face of the brick lies on the wall's plane");
+    assert!(verdict.used_on((&brick, face), (b, w1)).is_some());
+    assert_eq!(
+        b.get_face(w2).unwrap().surface,
+        verdict.records()[1],
+        "the neighbour wears the record read"
+    );
+    assert_eq!(
+        verdict.used_on((&brick, face), (b, w2)),
+        None,
+        "and the verdict, read over the first wall face alone, is no use on it"
+    );
+}
