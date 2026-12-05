@@ -419,3 +419,55 @@ fn the_coaxial_seam_off_the_grid_refuses_at_its_reflex_vertex() {
     pinned::<f64>("f64");
     pinned::<Interval>("Interval");
 }
+
+// ---- review B probes (embedchart/reflex-present-review-B) ----
+
+/// A small box about `c`, half-width `h`, grafted into `body` as a
+/// solid of its own: it crosses whatever face passes through `c`.
+fn review_b_grafted(body: &AtRestBody<f64>, c: [f64; 3], h: f64) -> Body<f64> {
+    let b: Body<f64> = brick::<f64>(
+        (c[0] - h, c[0] + h),
+        (c[1] - h, c[1] + h),
+        (c[2] - h, c[2] + h),
+        tol(),
+    );
+    let mut out = body.clone().into_body();
+    topo::graft_disjoint(&mut out, &b).expect("the box grafts");
+    out
+}
+
+/// Claim 6's near-miss: a box crossing the torus beside each reflex
+/// corner the unit presents. Never `Embedded`.
+#[test]
+fn review_b_a_box_crossing_beside_the_reflex_corner_is_never_embedded() {
+    let contour = 1.0 + (0.2f64 * 0.2 - 0.1 * 0.1).sqrt();
+    let on_b = |a: f64, y: f64| [contour * a.cos(), y, contour * a.sin()];
+    let q = core::f64::consts::FRAC_PI_4;
+    let mut cases: Vec<(String, Body<f64>)> = Vec::new();
+    for (op, body) in coaxial_ops::<f64>(q) {
+        for (at, c) in [
+            ("past V", on_b(q + 0.01, 0.1)),
+            ("at V's angle", on_b(q, 0.1)),
+            ("past V, low", { let r = 1.0 + (0.04f64 - 0.06 * 0.06).sqrt(); let a = q + 0.004; [r * a.cos(), 0.06, r * a.sin()] }),
+            ("at V, low", { let r = 1.0 + (0.04f64 - 0.06 * 0.06).sqrt(); [r * q.cos(), 0.06, r * q.sin()] }),
+        ] {
+            for h in [0.01, 0.003] {
+                cases.push((format!("coaxial {op}, {at}, h {h}"), review_b_grafted(&body, c, h)));
+            }
+        }
+    }
+    for (op, body) in bar_ops::<f64>() {
+        for (at, c) in [("outer meridian", [2.5, 0.0, 0.0]), ("inner meridian", [-1.5, 0.0, 0.0]), ("by the bar", [2.0 + 0.5 * (0.19f64 / 0.5).asin().cos(), 0.19, 0.0])] {
+            cases.push((format!("bar {op}, {at}"), review_b_grafted(&body, c, 0.01)));
+        }
+    }
+    let mut bad = Vec::new();
+    for (what, body) in &cases {
+        let v = verdict(what, body);
+        eprintln!("REVIEW-B near-miss {what}: {v:?}");
+        if v == Embedding::Embedded {
+            bad.push(what.clone());
+        }
+    }
+    assert!(bad.is_empty(), "certified a crossing: {bad:?}");
+}

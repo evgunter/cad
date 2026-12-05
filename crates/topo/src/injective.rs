@@ -16074,6 +16074,131 @@ mod presentation_rows {
             p.zero
         );
     }
+    // ---- review B probes (embedchart/reflex-present-review-B) ----
+
+    /// The zero kind and rectangle of a presentation, for the probes.
+    fn review_b_read(
+        surface: &Surface<Interval>,
+        b: &Boundary,
+        local: &[usize],
+        near: &[usize],
+        near_v: &[VertexKey],
+        (u, v): ((f64, f64), (f64, f64)),
+    ) -> Result<(&'static str, (f64, f64), (f64, f64)), String> {
+        let local = Local {
+            edges: local.to_vec(),
+            vertices: Vec::new(),
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface,
+            whole: false,
+            boundary: b,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        match present_chart(&piece, near, near_v, band()) {
+            Ok(Presentation::Of(p)) => Ok((
+                match p.zero {
+                    Zero::None => "none",
+                    Zero::Side(..) => "side",
+                    Zero::Past(..) => "past",
+                    Zero::Corner(..) => "corner",
+                    Zero::Point(..) => "point",
+                    Zero::Through(..) => "through",
+                    Zero::Curve(..) => "curve",
+                },
+                p.x,
+                p.y,
+            )),
+            Ok(Presentation::Vacuous) => Err("vacuous".into()),
+            Ok(Presentation::Pair(..)) => Err("pair".into()),
+            Err(e) => Err(format!("{e:?}")),
+        }
+    }
+
+    /// An L: a convex corner at vertex 5 = (0.5, 0.5) of the line
+    /// `u = 0.5` (face `u > 0.5`) and the line `v = 0.5` (face `v > 0.5`),
+    /// the latter's edge short, ending at vertex 6 = (0.52, 0.5), where the
+    /// boundary turns down (reflex): the face goes on below `v = 0.5`
+    /// past `u = 0.52`.
+    fn review_b_l() -> Boundary {
+        Boundary {
+            sense: true,
+            edges: vec![
+                rim(1, [7, 5], Axis::U, 0.5, (0.5, 0.8), (0.5, 0.5)),
+                rim(2, [5, 6], Axis::V, 0.5, (0.5, 0.5), (0.52, 0.5)),
+                rim(3, [6, 8], Axis::U, 0.52, (0.52, 0.5), (0.52, 0.3)),
+            ],
+            vertices: BTreeMap::new(),
+            extent: Some([(0.2, 0.8), (0.0, 1.0)]),
+            outer: None,
+            facts: None,
+        }
+        .with_runs()
+    }
+
+    /// Claim 3 (M3): an open side makes a convex corner with a clip on
+    /// the other axis, at a vertex the pair shares alone. Prints the zero.
+    #[test]
+    fn review_b_m3_an_open_side_at_a_convex_corner() {
+        let s = cylinder();
+        let b = review_b_l();
+        let cell = ((0.45, 0.6), (0.5, 0.6));
+        let got = review_b_read(&s, &b, &[0, 1, 2], &[], &[vertex(5)], cell);
+        eprintln!("REVIEW-B M3 L-corner, vertex 5 shared alone: {got:?}");
+        // The cell is the face's quadrant past u = 0.5, the side v = 0.5
+        // open past u = 0.52.
+        let Ok((zero, x, y)) = got else {
+            panic!("the L's cell presents: {got:?}");
+        };
+        assert_eq!((x, y), ((0.5, 0.6), (0.5, 0.6)));
+        assert_eq!(zero, "none", "the filter: an open side names no point");
+    }
+
+    /// Claim 2: a clip a few ulps INSIDE the cell is called open, and the
+    /// rectangle drops the strip between the cell's side and the line,
+    /// which past the gap is the face's.
+    #[test]
+    fn review_b_a_clip_a_few_ulps_inside_the_cell_is_open() {
+        let s = cylinder();
+        let gap = stepped([0.5, up()], [5, 6], 0.5);
+        let lo = f64::from_bits(0.5f64.to_bits() - 3);
+        let got = review_b_read(&s, &gap, &[0, 1], &[], &[], ((0.45, 0.55), (lo, 0.6)));
+        eprintln!("REVIEW-B 3 ulps inside, gap: {got:?}");
+        let joined = stepped([0.5, 0.5], [5, 5], 0.5);
+        let ctl = review_b_read(&s, &joined, &[0, 1], &[], &[], ((0.45, 0.55), (lo, 0.6)));
+        eprintln!("REVIEW-B 3 ulps inside, joined: {ctl:?}");
+        assert!(matches!(got, Ok((_, _, (y0, _))) if y0 == 0.5 && y0 > lo));
+    }
+
+    /// Claim 2: a line enclosed ~50 ulps wide about the cell's side is
+    /// not open.
+    #[test]
+    fn review_b_a_line_fifty_ulps_wide_is_not_open() {
+        let s = cylinder();
+        let mut gap = stepped([0.5, up()], [5, 6], 0.5);
+        let wide = Interval::from_bounds(
+            f64::from_bits(0.5f64.to_bits() - 25),
+            f64::from_bits(0.5f64.to_bits() + 25),
+        );
+        for e in &mut gap.edges {
+            for u in &mut e.uses {
+                if let Some(iso) = u.iso.as_mut() {
+                    iso.at = wide;
+                }
+            }
+        }
+        let got = review_b_read(&s, &gap, &[0, 1], &[], &[], ((0.45, 0.55), (0.5, 0.6)));
+        eprintln!("REVIEW-B 50-ulp line, gap: {got:?}");
+        let narrow = stepped([0.5, up()], [5, 6], 0.5);
+        let ctl = review_b_read(&s, &narrow, &[0, 1], &[], &[], ((0.45, 0.55), (0.5, 0.6)));
+        eprintln!("REVIEW-B exact line, gap: {ctl:?}");
+        assert_eq!(got.map(|g| g.0), Err("Local".to_string()));
+    }
+
 
     /// **Rows joined at a vertex are one line whatever values they
     /// hold** ([`joints`], [`present_chart`]'s merge): the second edge
