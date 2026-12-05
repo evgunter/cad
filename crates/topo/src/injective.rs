@@ -4353,7 +4353,7 @@ fn present_chart_in<'a>(
     // The face's part of the cell is the rectangle: what lies outside
     // the sheet's copy of the extent holds none of the face.
     if std::env::var_os("PROBE_VAC").is_some() {
-        eprintln!("PROBE pc cell={cell:?} rect={:?} inside={inside} outside={outside:?} clips={}", (x, y), clips.len());
+        eprintln!("PROBE pc cell={cell:?} rect={:?} inside={inside} outside={outside:?} clips={} extent={:?} unmet={:?} sheet={:?}", (x, y), clips.len(), b.extent, b.unmet, sheet);
     }
     if !inside && !outside.is_empty() {
         return if vacuous(b, piece.surface, (x, y), &outside, posed) {
