@@ -14693,7 +14693,17 @@ fn graph_of<'a>(
                         _ => None,
                     };
                     let t2 = f.and_then(|f| unit(unit(perp(ce, f))? + unit(perp(onward, f))?));
-                    if std::env::var("TMP_G2").is_ok() {
+                    let lv = |q: &Presented<'_>| match &q.zero {
+                        Zero::Curve(sd, _) | Zero::Side(sd, _) => unit(vmid(q.leaving(*sd))),
+                        _ => None,
+                    };
+                    let t3 = lv(px).zip(lv(py)).and_then(|(a, b)| unit(a.cross(b))).map(|n| if n.dot(ce) < 0.0 { -n } else { n });
+                    if let Some(n) = t3 {
+                        eprintln!("TMPG3 ce={:.4} onward={:.4}", n.dot(ce), n.dot(onward));
+                    }
+                    if std::env::var("TMP_G3").is_ok() {
+                        t3?
+                    } else if std::env::var("TMP_G2").is_ok() {
                         t2?
                     } else if std::env::var("TMP_G").is_ok() { tb } else { t }
                 }
