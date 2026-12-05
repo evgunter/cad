@@ -296,12 +296,7 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
         named.push((read, table, vec![Some(keys)]));
     }
     let kind = match kinds.as_slice() {
-        [] => {
-            return Ok(OpOut::plain(
-                ValuePayload::Boolean(BooleanValue::Empty),
-                names::empty(),
-            ));
-        }
+        [] => return Ok(OpOut::empty()),
         [one] => *one,
         _ => topo::BooleanResultKind::Assembly,
     };

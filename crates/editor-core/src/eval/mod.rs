@@ -1793,6 +1793,14 @@ impl<T: topo::AtRestPolicy + Decide> ValuePayload<T> {
         }
     }
 
+    /// **Whether this value is ∅**, the empty value: the one predicate
+    /// every seat that reads ∅ by its algebra asks (`docs/DESIGN.md`
+    /// `[topology.conventions]`).
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        matches!(self, Self::Boolean(BooleanValue::Empty))
+    }
+
     /// **The body at output `index`**: a one-body value's at 0, a
     /// split's half at its port ([`crate::SplitHalf::output_body`]), a
     /// family's member at its place.
