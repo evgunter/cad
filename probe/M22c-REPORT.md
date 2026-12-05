@@ -100,8 +100,5 @@ sliver or flip.
 - PR 7848's own build (`LinePlace`) was not run. Arm 3 is the hand collapse, which differs from 7848 in the turn-along-the-ray
   edits (B2) and in point 4 (unplaced marks). 7848's "bottom cap 0.45 → 0.25 without point 4" row therefore has no counterpart
   here: the bottom cap reads to 0.45 in arm 3.
-- Fixture widths are a 0.05 grid; "widest" is the last width of the grid read without a gap.
-- The fixed-line crossing test treats each face as its loops' vertex polygons (exact for these planar bricks). It is not the
-  kernel's crossing walk.
-- Fixtures have no drive (no document), so certified / refused / volume there are the aims' readings, not leaves.
-- Kernel defects off the question: none seen.
+- Fixture widths are a 0.05 grid. The crossing test reads each face as its loops' vertex polygons (exact for planar bricks), not
+  the kernel's walk. Fixtures have no drive, so there are no leaves there. Kernel defects off the question: none seen.
