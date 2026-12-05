@@ -186,3 +186,30 @@ reach numbers are re-taken with the real private step at `Sym` (which
 mints unknowns, so no identity is proved through the ray).
 (BOXFINISH orchestrator)
 
+
+## Re-weighed with the form reading, as one question (2026-12-05): the door is withdrawn
+
+Ev asked on PR 7835 whether the fixed place was a fix for one case of
+a general issue. Three fresh designers weighed it with PR 7852 as one
+question
+(`work/boxfinish/an-interval-over-a-box-covers-far-more-than-the-configurations-a-document-reaches.md`)
+and agreed after one round:
+
+- **The place door of this weighing is not built.** A line computed
+  from the body is a built value, legitimate under DESIGN `[scalars]`,
+  and it keeps its relation to the face at every member. The
+  measurement read as showing the ray had to be fixed (the tilted
+  cut losing certified mass) was the leaf's record holding the
+  reader's route: with the casts off the record the cut certifies
+  whole on the riding ray.
+- **Whether one line for every member still buys reach** is measured
+  four ways (M22c: the riding ray; with the form reading; with a
+  first-order reading; one fixed line). If it does, the reader uses
+  the mechanism already on main and no second one.
+- **`Real::chosen_point` is on main** (PR 7659, PR 8270): a point of a
+  value's enclosure returned as a value of the same scalar, on every
+  scalar, with no gate. It is in substance the projection this
+  weighing rejected and the direction Ev held back on PR 7155. It is
+  put to Ev on PR 7835: ratified with a README sentence and a gated
+  list of callers, or taken out.
+(BOXFINISH orchestrator)
