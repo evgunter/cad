@@ -3903,7 +3903,12 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
             let u = chart()
                 .and_then(|w| w.u)
                 .map_or(full_turn(), |u| within_turn(u.lo, u.hi));
-            superset(u, along(origin, axis))
+            let v = along(origin, axis);
+            let v = match (std::env::var("PROBE_FIX").as_deref(), &boundary.outer, boundary.extent) {
+                (Ok("window"), Some(_), Some([_, met])) => met,
+                _ => v,
+            };
+            superset(u, v)
         }
         Surface::Cone {
             frame, half_angle, ..

@@ -3613,7 +3613,26 @@ fn sheets(
     let mut on = [Sheet::Free; 2];
     let extent = match face_extent(surface, b, band)? {
         Extent::Known(extent) => extent,
-        Extent::Wraps => return Ok(Sheets::On(on)),
+        Extent::Wraps => {
+            if std::env::var("PROBE_FIX").as_deref() == Ok("sheets")
+                && b.outer.is_some()
+                && let Some(extent) = b.extent
+            {
+                for axis in [Axis::U, Axis::V] {
+                    if periodic(surface, axis) {
+                        continue;
+                    }
+                    let (lo, hi) = extent[axis.index()];
+                    let (clo, chi) = axis.of(cell);
+                    let slack = chart_slack(&[lo, hi, clo, chi]);
+                    if chi.min(hi) - clo.max(lo) <= slack {
+                        return Ok(Sheets::Missed);
+                    }
+                    on[axis.index()] = Sheet::Within(lo, hi);
+                }
+            }
+            return Ok(Sheets::On(on));
+        }
         Extent::Unknown => {
             for axis in [Axis::U, Axis::V] {
                 if periodic(surface, axis) {
