@@ -2,7 +2,8 @@
 id: a-crosss-cap-and-wall-refuse-across-their-rim-at-interval
 kind: issue
 title: The equal rods' cross (∪, meeting axes) holds at f64 but refuses at Interval off the grid mirrored, at a rod's cap against its own wall across the rim
-status: open
+status: closed
+closed: 2026-12-05
 opened: 2026-12-02
 priority: P2
 cost: M
@@ -106,3 +107,15 @@ One leg is left, and `a_nodes_corners_hold` pins it
 | off the grid, mirrored across a generic plane | `Uncertified { Departure }`, cap `1v1 × 5v5` across the rim `6v1` |
 
 Not read on past that first exit, and not traced.
+
+## Closed (EMBEDCHART, 2026-12-05)
+
+The last leg (off the grid, `∪`, mirrored across a generic plane) holds
+since `embedchart/clip-end-k`, confirmed by its own run, not assumed.
+It refused at the wall `5v5`'s cell `u ∈ (6.2801, τ)`, `v ∈ (5.5986,
+5.6)`, whose face part is the sliver at the corner where the rim `12v1`
+meets the seam ruling `13v1`: the rim's `u` end there was its map's
+`[−1.07e-14, 1.07e-14]` (a turn on), short of the ruling's held
+`[−2.97e-14, 2.95e-14]`. Read as the corner, it holds; with the end read
+by its map again it refuses at the same pair. `a_nodes_corners_hold`
+asserts every leg holding at both scalars.

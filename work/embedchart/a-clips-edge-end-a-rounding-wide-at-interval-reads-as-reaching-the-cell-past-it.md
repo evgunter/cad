@@ -156,3 +156,26 @@ row pins it. P and M were rejected. The exact `angle_rate` slope lands
 after K as its own unit
 (`a-harmonic-rows-winding-slope-is-read-as-tau-k-over-tau-not-the-stored-k`):
 before K it reddens two green rows, under K none.
+
+## Closed (EMBEDCHART, 2026-12-05)
+
+`embedchart/clip-end-k` reads an image's end at a corner as the corner:
+`clearance::boundary_of`'s images take each end from the lift's joint
+points (`clearance::image_ends`, `Lift::joint_point`), and the lift now
+sees a harmonic coordinate line (`Pcurve::coordinate_line`). At the
+pinned cell (the bore wall `1v11`, turned, `Interval`) the floor arc
+`4v3`'s end at the seam was its map's `[6.283185307179583,
+6.283185307179592]`; it is now the seam ruling `37v1`'s held `u`,
+`[6.283185307179585, 6.283185307179588]`, whose copy a turn back ends at
+`few_ulps(0)` exactly, the touch's own bound, so the reach and the touch
+read one value (`injective::corner_reach_rows`). The wedge holds in all
+five poses at both scalars, the crossing rods' `A ∪ B` and `A ∖ B`
+mirrored hold, and `a_nodes_corners_hold`'s last `Interval` leg holds:
+each refused at a wall's corner sliver where a rim's end at a seam ruling
+was read through its map. Residue filed: the per-copy slack this row's
+"Mechanism" names
+(`the-reach-and-the-cover-grant-few-ulps-at-the-cells-scale-on-a-periodic-axis-where-the-sheet-reads-a-turns`),
+the line moved a turn and back
+(`a-line-a-deck-moved-is-wrapped-back-to-its-cell-through-two-roundings-of-a-turn`),
+and `on_cell_side`'s raw cell
+(`on-cell-side-reads-the-raw-cell-not-the-rectangle-clipped-to-the-extent`).
