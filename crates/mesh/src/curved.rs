@@ -401,7 +401,7 @@ pub(crate) fn tessellate_curved(
     // `Unresolved`, and an unresolved triangle adds no point.
     let mut added: Vec<(f64, f64)> = Vec::new();
     let mut corrections = 0usize;
-    let (interior, triangles, verdict) = loop {
+    let (interior, triangles, verdict, book) = loop {
         // CDT: boundary entries (fixed walk order) + constraints + grid.
         let mut cdt: ConstrainedDelaunayTriangulation<SpadePoint<f64>> =
             ConstrainedDelaunayTriangulation::new();
@@ -531,6 +531,7 @@ pub(crate) fn tessellate_curved(
         let mut triangles = Vec::new();
         // The face's verdict over its triangles (`cert::FaceVerdict`).
         let mut verdict = cert::FaceVerdict::new();
+        let mut book = crate::join::Book::default();
         for f in cdt.inner_faces() {
             let vs = f.vertices();
             let m: Vec<(f64, f64, PatchVertex, bool)> =
@@ -562,7 +563,8 @@ pub(crate) fn tessellate_curved(
                     || crate::correction::chart_centroid(&uv),
                 ));
             }
-            triangles.push(if flip { [ids[0], ids[2], ids[1]] } else { ids });
+            let wound = crate::tessellate::Wound(flip);
+            book.push(&mut triangles, wound.of(ids), wound.of(uv), wound.of(pole));
         }
         if let Some(points) = pass.round(&verdict, corrections) {
             added.extend(points);
@@ -570,7 +572,7 @@ pub(crate) fn tessellate_curved(
             continue;
         }
         crate::correction::note_rounds(corrections);
-        break (interior, triangles, verdict);
+        break (interior, triangles, verdict, book);
     };
 
     // D2 addendum row 5 (`DESIGN.md`: kernel bug detectable only by
@@ -612,9 +614,12 @@ pub(crate) fn tessellate_curved(
     // on top of that and is not separately measured. Under the price
     // already paid for the pole half, and it buys the case a
     // mechanical check.
+    // This lane reads no fold.
+    let splits = book.splits(&triangles);
     let patch = Patch {
         interior,
         triangles,
+        splits,
     };
     #[cfg(debug_assertions)]
     {
