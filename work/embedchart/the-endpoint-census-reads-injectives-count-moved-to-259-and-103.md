@@ -2,11 +2,12 @@
 id: the-endpoint-census-reads-injectives-count-moved-to-259-and-103
 kind: issue
 title: The certified-endpoint census reads topo injective.rs at 275 reads, 105 asking (and still moving) against a roster of 223 and 111
-status: dispatched
+status: closed
+closed: 2026-12-05
+pr: 8295
 opened: 2026-12-03
 priority: P1
 cost: E
-branch: embedchart/endpoint-census
 ---
 
 Filed by GREEN (lane `green-p1-batch-a`, PR 8086) from
@@ -46,3 +47,18 @@ constant), with `speeds`' 2 left counted and named as
 The pin is gone. `clearance.rs` (65/20), `interval.rs` (58/24) and the
 new `lift.rs` (4/0), also red on main, are named the same way, so the
 census is green on its own.
+
+## 2026-12-05 — closed by PR 8295
+
+The census counts `injective.rs` and is green with no pin (284 reads, 95
+asking at merge). Each ask is judged at its call site:
+- `lies_back` refuses unless the arcs are decided no one conic, or their
+  direction product is decided negative. A straddling product reads as
+  lying back.
+- `curves_lean` gives no lean for a refused row.
+
+The census door (`germ_plane_torus_spiric::*` and the box edge, 951 asks)
+is unmoved. Every mutant reds only its own rows. The `whole_line`
+sentinel's two meanings are filed as
+`a-chart-rows-refused-box-reads-as-the-whole-line-which-means-coverage-elsewhere`
+(P2). PR 8302 adds one class-2 read and re-counts on landing.
