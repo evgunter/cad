@@ -11140,6 +11140,9 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             )
             .map(|(certificate, facts)| (certificate.into_parts(), facts))
         })?;
+        if std::env::var_os("TMP_GATE").is_some() {
+            crate::clearance::tmp_gate(&body, tol, "validate");
+        }
         // The records, each read where it lies: one the census read and
         // did not confirm refuses; one no lane reads is held on its
         // citation, and the bar says so.
@@ -11191,6 +11194,9 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             )
             .map(|(certificate, facts)| (certificate.into_parts(), facts))
         })?;
+        if std::env::var_os("TMP_GATE").is_some() {
+            crate::clearance::tmp_gate(&body, tol, "assembled");
+        }
         let band = linear_band(tol)?;
         let region = CertifiedLanes::<T>::held().region;
         // What the arrivals carried in, confirmed where the graft put it

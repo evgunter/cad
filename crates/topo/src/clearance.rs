@@ -9382,3 +9382,34 @@ mod lens_pencil_rows {
         refuses_at_the_node("moved into the band", &ask(&done, r, straddle, None));
     }
 }
+
+/// MEASUREMENT ONLY: the embedding question asked of every solid of a
+/// body at rest, printed, never acted on.
+pub(crate) fn tmp_gate<T: geom_core::Real + 'static>(body: &Body<T>, tol: geom_core::Tol, door: &str) {
+    use std::any::Any;
+    let test = std::thread::current().name().unwrap_or("?").to_string();
+    let Ok(band) = Band::linear(tol) else { return };
+    let budgets = Budgets { max_cell_depth: DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: 1 << 16 };
+    let any: &dyn Any = body;
+    macro_rules! ask {
+        ($b:expr, $scalar:literal) => {{
+            let b = $b;
+            let Ok(of) = crate::geometric(b, tol) else {
+                eprintln!("TMPGATE test={test} door={door} {} tier3-refused", $scalar);
+                return;
+            };
+            for (solid, _) in b.solids() {
+                let faces = b.faces_of_solid(solid).unwrap_or_default();
+                if faces.is_empty() { continue; }
+                let n = faces.len();
+                let r = embedded(&of, faces, band, budgets);
+                eprintln!("TMPGATE test={test} door={door} {} solid={solid:?} faces={n} verdict={:?}", $scalar, r.verdict);
+            }
+        }};
+    }
+    if let Some(b) = any.downcast_ref::<Body<f64>>() {
+        ask!(b, "f64");
+    } else if let Some(b) = any.downcast_ref::<Body<Interval>>() {
+        ask!(b, "Interval");
+    }
+}
