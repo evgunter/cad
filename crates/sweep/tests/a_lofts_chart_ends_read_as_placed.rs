@@ -195,7 +195,7 @@ fn a_split_rims_cut_is_never_read_as_a_chart_end() {
         );
         read(&body, "minted again");
         for (when, body) in [("as split", split), ("minted again", body)] {
-            let finished = topo::finish(body, tol())
+            let finished = topo::finish(topo::Built::of(body), tol())
                 .unwrap_or_else(|e| panic!("{scalar}, {when}: the split body finishes: {e:?}"));
             let m = topo::mass_properties(
                 &finished,

@@ -2,11 +2,13 @@
 id: a-moved-copys-pick-span-crosses-its-frame-unconverted
 kind: issue
 title: Two copies' crossings are ordered by spans each certified on the ray carried into its own frame, which is the caller's only to within that carry's rounding
-status: open
+status: closed
 opened: 2026-10-22
 priority: P1
 cost: M
 design: true
+closed: 2026-11-30
+pr: 7928
 ---
 
 
@@ -106,3 +108,14 @@ when D′1–D′3 (PRs 5592, 5613, 5636) merged. A re-read after D′ said
 which was false: the edge lane's `own_crossing` and `Candidate`'s
 chord ends were placed in the world, which is what the self-occlusion
 half was. PR 7792 moved the chord's reading into the part's frame.
+
+## Closed by PR 7928 (`vgeom/pick-band`, 2026-11-30)
+
+The band verdict Ev ruled on PR 7793: every drawn target handed to one
+`pick_face` under its composed map, the ray posed inside the session
+box and carried once per target, crossings computed as if exact and
+ordered only beyond `K·ε` of each other's triangles. The viewer's
+cross-group merge and `own_crossing` are kernel calls; the outline arm
+asks `mark_in_front`. The twin witness landed
+(`moved_copy_pick.rs`), with no wrong answer over 12,000 coincident
+rays at effort 10.

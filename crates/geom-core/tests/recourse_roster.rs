@@ -32,6 +32,8 @@ const CARRIERS: &[NameCarrier] = &[
     // The forwarders a `FORWARDS` line names, declared so their callers'
     // names are read (`roster_violations` holds each line to one).
     NameCarrier::Call("divisor"),
+    NameCarrier::Call("dehomogenized"),
+    NameCarrier::Call("net_drift"),
     NameCarrier::Call("forward"),
     NameCarrier::Call("registered"),
     NameCarrier::Call("render_as"),
@@ -155,8 +157,15 @@ const INDIRECT: &[(&str, &str)] = &[
     ("period.rs: read: rows.straddle", ROW_FIELD),
     ("period.rs: read: rows.turn", ROW_FIELD),
     ("period.rs: registered: turn", FORWARDS),
+    ("running.rs: dehomogenized: name", FORWARDS),
+    (
+        "running.rs: dehomogenized: h.map(|c| c.shadow)",
+        CARRIER_CALL,
+    ),
     ("running.rs: divisor: name", FORWARDS),
+    ("running.rs: net_drift: h", CARRIER_CALL),
     ("solved.rs: decide_admit: row", FORWARDS),
+    ("solved.rs: decide_reaching: row", FORWARDS),
     (
         "sym.rs: register_equal: return SymRegistration::Witnessed;",
         NOT_A_NAME,

@@ -46,20 +46,19 @@ fn surface(k: usize) -> Surface<f64> {
         },
         1 => Surface::Cylinder {
             frame: frame(at),
-            radius: 0.4,
+            radius: geom::Radius::fixture(0.4, geom_core::Tol::witness()),
         },
         2 => Surface::Sphere {
             frame: frame(at),
-            radius: 0.45,
+            radius: geom::Radius::fixture(0.45, geom_core::Tol::witness()),
         },
         3 => Surface::Cone {
             frame: frame(Point3::new(0.5, 0.0, -0.8)),
-            half_angle: 0.4,
+            half_angle: geom::HalfAngle::fixture(0.4),
         },
         _ => Surface::Torus {
             frame: frame(at),
-            major_radius: 0.35,
-            minor_radius: 0.12,
+            ring: geom::RingTorus::fixture(0.35, 0.12, geom_core::Tol::witness()),
         },
     }
 }
@@ -97,7 +96,7 @@ struct Read {
 
 fn read_of<T: geom_core::Real>(
     meetings: Vec<crate::curve_face::Meeting<T>>,
-    at: impl Fn(T) -> f64,
+    at: impl Fn(T::Value) -> f64,
 ) -> Read {
     let mut read = Read {
         inside: Vec::new(),
@@ -105,9 +104,16 @@ fn read_of<T: geom_core::Real>(
     };
     for m in meetings {
         match m.on_span {
-            OnSpan::Inside { t } => read.inside.push(at(t)),
-            OnSpan::End(SpanEnd::Start) => read.ends[0] = true,
-            OnSpan::End(SpanEnd::Stop) => read.ends[1] = true,
+            OnSpan::Inside => read.inside.push(at(m.place.value())),
+            OnSpan::End(SpanEnd::Start)
+            | OnSpan::Joined {
+                end: SpanEnd::Start,
+                ..
+            } => read.ends[0] = true,
+            OnSpan::End(SpanEnd::Stop)
+            | OnSpan::Joined {
+                end: SpanEnd::Stop, ..
+            } => read.ends[1] = true,
         }
     }
     read
@@ -127,7 +133,7 @@ fn at_interval(
 ) -> Option<Read> {
     let lift = |x: f64| Interval::from_bounds(x, x);
     let curve = Curve3::Nurbs(std::sync::Arc::new(net.map_scalar(lift)));
-    let surface = s.map_scalar(lift);
+    let surface = s.map_scalar(geom_core::lift::Stated(&lift));
     let found = cross(
         &Span::new(&curve, (lift(span.0), lift(span.1))),
         &surface,

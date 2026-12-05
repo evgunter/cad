@@ -182,9 +182,10 @@ fn a_creased_wall_and_its_creased_edges_import_split_at_the_knot() {
         let m = tessellate(b, 1e-2, tol).unwrap_or_else(|e| panic!("{name} meshes: {e:?}"));
         check_mesh(&m).unwrap_or_else(|e| panic!("{name}: the mesh is watertight: {e:?}"));
         let v = body
-            .measure(topo::Settle::Resolution(quantity::Length::from_meters(
-                1e-6,
-            )))
+            .measure(
+                topo::Settle::Resolution(quantity::Length::from_meters(1e-6))
+                    .within(topo::test_support::pinned_budget()),
+            )
             .unwrap_or_else(|e| panic!("{name} measures: {e:?}"))
             .enclosure;
         assert!(
@@ -319,9 +320,10 @@ fn a_rational_wall_splits_where_its_rims_carry_no_knot() {
     // scaled by 3/4: π/6 · (1 + 1/2 + 1/4) · 3/4.
     let frustum = core::f64::consts::PI / 6.0 * 1.75 * 0.75;
     let v = body
-        .measure(topo::Settle::Resolution(quantity::Length::from_meters(
-            1e-6,
-        )))
+        .measure(
+            topo::Settle::Resolution(quantity::Length::from_meters(1e-6))
+                .within(topo::test_support::pinned_budget()),
+        )
         .unwrap_or_else(|e| panic!("the half cone measures: {e:?}"))
         .enclosure;
     assert!(
@@ -359,7 +361,7 @@ fn the_circular_half_frustum_promotes_whole_instead_of_splitting() {
     let cones: Vec<f64> = b
         .faces()
         .filter_map(|(fk, _)| match b.face_surface(fk) {
-            Ok(geom::Surface::Cone { half_angle, .. }) => Some(*half_angle),
+            Ok(geom::Surface::Cone { half_angle, .. }) => Some(half_angle.get()),
             _ => None,
         })
         .collect();
@@ -432,9 +434,10 @@ fn gated(
     let m = tessellate(b, 1e-2, tol).unwrap_or_else(|e| panic!("{name} meshes: {e:?}"));
     check_mesh(&m).unwrap_or_else(|e| panic!("{name}: the mesh is watertight: {e:?}"));
     let v = body
-        .measure(topo::Settle::Resolution(quantity::Length::from_meters(
-            1e-6,
-        )))
+        .measure(
+            topo::Settle::Resolution(quantity::Length::from_meters(1e-6))
+                .within(topo::test_support::pinned_budget()),
+        )
         .unwrap_or_else(|e| panic!("{name} measures: {e:?}"))
         .enclosure;
     assert!(

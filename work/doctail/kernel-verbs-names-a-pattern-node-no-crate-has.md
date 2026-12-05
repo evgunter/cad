@@ -2,8 +2,10 @@
 id: kernel-verbs-names-a-pattern-node-no-crate-has
 kind: issue
 title: docs/KERNEL-VERBS.md names Node::Pattern and PlacedUnion as shipped, and no crate has either
-status: open
+status: closed
 opened: 2026-11-22
+closed: 2026-12-03
+pr: 8176
 priority: P4
 cost: E
 ---
@@ -31,3 +33,7 @@ placement reading it (`crates/pncad/src/pattern.rs`; the viewer's
 ## Fix
 
 Re-word both rows to say what exists. The fix is written here.
+
+## Closed
+
+`docs/KERNEL-VERBS.md`: the hole-features row says that a placed cutter body subtracted from the part spells a counterbore. The patterns row describes body repetition as it ships: `docs/DESIGN.md` `[repetition]`, `crates/pncad/src/pattern.rs`, the viewer's `PatternTool`, and `each k` in a profile since PR 7263. Neither row names `Node::Pattern` or `PlacedUnion` any more.

@@ -80,7 +80,7 @@ fn probe_a_pipped_cube_all_edges() {
     let req = BlendRequest {
         body: &pipped,
         edges: edges.clone(),
-        size: 0.12,
+        size: geom_core::Size::fixture(0.12),
     };
     match run_battery(&req, band()) {
         Ok(v) => {
@@ -89,7 +89,7 @@ fn probe_a_pipped_cube_all_edges() {
                 v.chains.len(),
                 v.chains
                     .iter()
-                    .filter(|ch| matches!(ch.closure, sweep::blend::battery::ChainClosure::Closed))
+                    .filter(|ch| matches!(ch.closure, sweep::blend::ChainClosure::Closed))
                     .count()
             );
         }
@@ -179,7 +179,7 @@ fn probe_d_rim_arc_orientation() {
             let req = BlendRequest {
                 body: &pipped,
                 edges: vec![k],
-                size: 0.02,
+                size: geom_core::Size::fixture(0.02),
             };
             let verdict = run_battery(&req, band());
             // A meridian is a smooth seam: no chain, no convexity.

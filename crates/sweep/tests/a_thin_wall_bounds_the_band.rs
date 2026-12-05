@@ -23,7 +23,7 @@ use geom_core::{Sign, Tol};
 use sweep::Revolution;
 use sweep::blend::battery::Convexity;
 use sweep::blend::{BlendError, fillet_edges};
-use sweep::test_support::{corners, revolved_about_y, rim_arcs_at};
+use sweep::test_support::{corners, keyed};
 use topo::validate_geometric;
 
 const WALL: f64 = 0.05;
@@ -31,7 +31,8 @@ const BORE: f64 = 0.225;
 
 /// The thin flared wall's meridian: down the bore to the corner
 /// `K = (BORE, 0)`, down-out along the 30° cone, across the wall, and
-/// back up the outer wall. Returns the corners and the outer corner.
+/// back up the outer wall. Returns the corners and the outer corner;
+/// `K` is vertex [`INNER_CORNER`].
 fn thin_flare() -> (Vec<(f64, f64)>, (f64, f64)) {
     let (s, c) = (0.5_f64, 0.75_f64.sqrt());
     let (dir, n) = ((s, -c), (c, s));
@@ -42,6 +43,12 @@ fn thin_flare() -> (Vec<(f64, f64)>, (f64, f64)) {
     let ko = (BORE + WALL, k.1 + WALL * n.1 + t * dir.1);
     (vec![(BORE, 1.0), k, e, eo, ko, (BORE + WALL, 1.0)], ko)
 }
+
+/// [`thin_flare`]'s inner corner `K`, the rim its row fillets.
+const INNER_CORNER: usize = 1;
+
+/// A flat frustum's base rim, its vertex `(1, 0)`.
+const FRUSTUM_BASE: usize = 1;
 
 /// The band's deepest point, on the inner corner's bisector.
 fn bisector_point(r: f64) -> (f64, f64) {
@@ -54,13 +61,9 @@ fn bisector_point(r: f64) -> (f64, f64) {
 fn a_band_past_a_thin_walls_far_face_refuses_at_the_reach_meter() {
     let tol = Tol::witness();
     let (pts, ko) = thin_flare();
-    let body = sweep::test_support::finished(
-        "body",
-        revolved_about_y(corners(&pts), Revolution::Full, tol),
-        tol,
-    );
-    let edges = rim_arcs_at(&body, BORE, 0.0);
-    assert!(!edges.is_empty(), "the inner corner's rim");
+    let made = keyed::revolved_about_y(corners(&pts), Revolution::Full, tol);
+    let body = sweep::test_support::finished("body", made.body.clone(), tol);
+    let edges = made.rim_in(&body, 0, INNER_CORNER);
     let past = |r: f64| {
         let p = bisector_point(r);
         p.0 > BORE + WALL && p.1 > ko.1
@@ -103,16 +106,13 @@ fn a_cone_foot_past_its_bend_never_reaches_the_headroom() {
     // A flat (60° half-angle) frustum's base rim: the ball's foot sits up
     // the cone, where `ρ` is smaller than at the edge, and the foot's own
     // bend is past the ball from `r ≈ 0.268`.
-    let body = sweep::test_support::finished(
-        "body",
-        revolved_about_y(
-            corners(&[(0.1, 0.0), (1.0, 0.0), (0.2, 0.8 * t30), (0.1, 0.8 * t30)]),
-            Revolution::Full,
-            tol,
-        ),
+    let made = keyed::revolved_about_y(
+        corners(&[(0.1, 0.0), (1.0, 0.0), (0.2, 0.8 * t30), (0.1, 0.8 * t30)]),
+        Revolution::Full,
         tol,
     );
-    let edges = rim_arcs_at(&body, 1.0, 0.0);
+    let body = sweep::test_support::finished("body", made.body.clone(), tol);
+    let edges = made.rim_in(&body, 0, FRUSTUM_BASE);
     for r in [0.22, 0.27, 0.3, 0.5] {
         match fillet_edges(&body, &edges, r, tol) {
             Err(e) => assert!(

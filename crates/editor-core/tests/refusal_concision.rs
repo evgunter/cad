@@ -240,18 +240,6 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
-            "DegenerateTorus",
-            BooleanError::DegenerateTorus {
-                operand: Operand::B,
-                face,
-                convention: topo::TorusConvention::Ring,
-                verdict: geom_brep::recourse::Refused::Zero(geom_brep::recourse::Classified {
-                    margin: MarginDiag::value(5.0e-10),
-                    band,
-                }),
-            },
-        ),
-        (
             "CurvedPierceUnsupported",
             BooleanError::CurvedPierceUnsupported {
                 operand: Operand::A,
@@ -518,6 +506,14 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "NodeUnbuilt (an edge along a branch)",
+            BooleanError::NodeUnbuilt {
+                a_face: face,
+                b_face: face,
+                why: topo::NodeWhy::EdgeAlongBranch(topo::Operand::A),
+            },
+        ),
+        (
             "NonFiniteSectorChord",
             BooleanError::NonFiniteSectorChord {
                 vertex: VertexKey::default(),
@@ -696,6 +692,15 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             BooleanError::RimCuspArmUnbuilt {
                 pair: declaration,
                 wedge: WedgeEnd::Slit,
+            },
+        ),
+        (
+            "RimOverlapArmUnbuilt",
+            BooleanError::RimOverlapArmUnbuilt {
+                faces: [
+                    (topo::FaceKey::default(), SurfaceKind::Cylinder),
+                    (topo::FaceKey::default(), SurfaceKind::Torus),
+                ],
             },
         ),
         (
@@ -954,7 +959,10 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
 fn as_the_viewer_shows_it(e: topo::BooleanError) -> String {
     editor_core::NodeError {
         node: editor_core::RecipeNodeId::new(0, 5),
-        kind: editor_core::NodeErrorKind::Boolean(e),
+        kind: editor_core::NodeErrorKind::Boolean {
+            error: Box::new(e),
+            site: Box::default(),
+        },
         escalations: std::sync::Arc::new(Vec::new()),
         sym: std::sync::Arc::default(),
     }

@@ -251,6 +251,18 @@ pub(crate) fn sentence(
     on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
     tone: Option<(&Theme, crate::frame::Tone)>,
 ) -> Option<crate::session::Selection> {
+    sentence_drawn(ui, said, on_screen, tone).1
+}
+
+/// [`sentence`], with the label's response beside what it selects: for
+/// a caller that hangs a hover on the whole sentence (a toolbar badge,
+/// `app::draw_badge`).
+pub(crate) fn sentence_drawn(
+    ui: &mut egui::Ui,
+    said: &pncad::document::Sentence,
+    on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    tone: Option<(&Theme, crate::frame::Tone)>,
+) -> (egui::Response, Option<crate::session::Selection>) {
     use pncad::document::{Mentioned, Run};
     // A mention's text: the kernel's one spelling, which is what
     // `Sentence::from(mention)` spells too — the text
@@ -295,8 +307,7 @@ pub(crate) fn sentence(
         );
     }
     if !linked {
-        ui.add(egui::Label::new(wrapped_in_region(ui, job)));
-        return None;
+        return (ui.add(egui::Label::new(wrapped_in_region(ui, job))), None);
     }
     let galley = wrapped_in_region(ui, job);
     let ground = ui.painter().add(egui::Shape::Noop);
@@ -342,14 +353,15 @@ pub(crate) fn sentence(
             .collect();
         ui.painter().set(ground, egui::Shape::Vec(shapes));
     }
-    if response.clicked() {
+    let followed = if response.clicked() {
         response
             .interact_pointer_pos()
             .and_then(&under)
             .and_then(|run| runs[run].1.clone())
     } else {
         None
-    }
+    };
+    (response, followed)
 }
 
 /// The one place the wrap rule [`message`]'s doc states is spelled,
@@ -506,6 +518,8 @@ pub(crate) fn number_field<Num: egui::emath::Numeric>(
         drag,
         prefix: String::new(),
         rendered,
+        room: None,
+        said: None,
     }
     .custom_formatter(move |value, _| over.text(value))
 }
@@ -545,6 +559,13 @@ pub(crate) struct NumberField<'a> {
     drag: egui::DragValue<'a>,
     prefix: String,
     rendered: std::rc::Rc<core::cell::RefCell<String>>,
+    /// The room the field is drawn in, where it is not the one its
+    /// prefix asks for ([`Self::room`]).
+    room: Option<f32>,
+    /// What the field says on hover, whole, where that is not its
+    /// prefix and its text, and whether its prefix cut it short
+    /// ([`Self::said`]).
+    said: Option<(String, bool)>,
 }
 
 impl<'a> NumberField<'a> {
@@ -553,6 +574,21 @@ impl<'a> NumberField<'a> {
         let prefix = prefix.to_string();
         self.drag = self.drag.prefix(prefix.clone());
         self.prefix = prefix;
+        self
+    }
+
+    /// **Draw the field in `room` points**, whatever its prefix: a field
+    /// whose prefix says more than its name keeps the room its name
+    /// gave it.
+    pub(crate) fn in_room(mut self, room: f32) -> Self {
+        self.room = Some(room);
+        self
+    }
+
+    /// **What the field says on hover**: `said`, and said whenever the
+    /// field is clipped or `shortened` — one hover, never two.
+    pub(crate) fn said(mut self, said: String, shortened: bool) -> Self {
+        self.said = Some((said, shortened));
         self
     }
 
@@ -631,8 +667,10 @@ impl egui::Widget for NumberField<'_> {
             drag,
             prefix,
             rendered,
+            room,
+            said,
         } = self;
-        let room = NumberField::room(ui, &prefix);
+        let room = room.unwrap_or_else(|| NumberField::room(ui, &prefix));
         let origin = ui.cursor().min;
         let height = ui.spacing().interact_size.y;
         let bounds = egui::Rect::from_min_size(origin, egui::vec2(room, height));
@@ -653,26 +691,33 @@ impl egui::Widget for NumberField<'_> {
         ui.advance_cursor_after_rect(rect);
         response.rect = rect;
         response.interact_rect = response.interact_rect.intersect(rect);
-        if clipped {
-            if !response.has_focus() {
-                let visuals = ui.style().interact(&response);
-                let font = egui::TextStyle::Button.resolve(ui.style());
-                let painter = ui.painter_at(rect);
-                let mark = painter.layout_no_wrap("…".to_owned(), font, visuals.text_color());
-                let pad = ui.spacing().button_padding.x;
-                let cover = egui::Rect::from_min_max(
-                    egui::pos2(rect.right() - mark.size().x - pad, rect.top() + 1.0),
-                    egui::pos2(rect.right() - 1.0, rect.bottom() - 1.0),
-                );
-                painter.rect_filled(cover, 0.0, visuals.weak_bg_fill);
-                painter.galley(
-                    egui::pos2(cover.left(), rect.center().y - mark.size().y / 2.0),
-                    mark,
-                    visuals.text_color(),
-                );
+        if clipped && !response.has_focus() {
+            let visuals = ui.style().interact(&response);
+            let font = egui::TextStyle::Button.resolve(ui.style());
+            let painter = ui.painter_at(rect);
+            let mark = painter.layout_no_wrap("…".to_owned(), font, visuals.text_color());
+            let pad = ui.spacing().button_padding.x;
+            let cover = egui::Rect::from_min_max(
+                egui::pos2(rect.right() - mark.size().x - pad, rect.top() + 1.0),
+                egui::pos2(rect.right() - 1.0, rect.bottom() - 1.0),
+            );
+            painter.rect_filled(cover, 0.0, visuals.weak_bg_fill);
+            painter.galley(
+                egui::pos2(cover.left(), rect.center().y - mark.size().y / 2.0),
+                mark,
+                visuals.text_color(),
+            );
+        }
+        match said {
+            Some((said, shortened)) if clipped || shortened => {
+                response = response.on_hover_text(said);
             }
-            let whole = rendered.borrow().clone();
-            response = response.on_hover_text(format!("{prefix}{whole}"));
+            Some(_) => {}
+            None if clipped => {
+                let whole = rendered.borrow().clone();
+                response = response.on_hover_text(format!("{prefix}{whole}"));
+            }
+            None => {}
         }
         response
     }
@@ -996,9 +1041,15 @@ pub(crate) struct FieldVocabulary<Number, Text> {
 /// a number read out of it becomes.
 #[derive(Clone, Debug)]
 pub(crate) struct FieldShowing {
-    /// The quantity's name, written into the field ahead of its number
-    /// ([`named_field`]'s rule); `None` for a field whose row names it.
+    /// The quantity's name, said ahead of its number
+    /// ([`crate::props::Equation::head`]); `None` for a field whose row
+    /// names it beside.
     pub(crate) name: Option<String>,
+    /// The expression driving the value, said between the name and the
+    /// value; `None` for a literal and for a draft.
+    pub(crate) expression: Option<String>,
+    /// The room the row gives the field ([`FieldRoom`]).
+    pub(crate) room: FieldRoom,
     /// The notation the field shows and authors in, and its tick.
     pub(crate) writing: crate::forms::FieldWriting,
     /// What the value IS — [`crate::props::SlotValue::of`]'s argument,
@@ -1065,6 +1116,109 @@ struct OpenEdit {
     /// the buffer (`drag_value.rs`, `change != 0.0`), and a field
     /// showing text is not stepped by a key.
     copy: String,
+}
+
+/// **The room a row gives a value field.**
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum FieldRoom {
+    /// The room a field over a number has, its literal head ahead of
+    /// it ([`NumberField::room`]): a row of several fields that does
+    /// not wrap (a vector's components).
+    Number,
+    /// What the row leaves the field, where that is more than
+    /// [`Self::Number`]: a row whose field is all it holds besides its
+    /// words and picker.
+    Left(f32),
+    /// **A wrapping line's**: the width left from where the field would
+    /// be drawn; where its whole equation does not fit there, the field
+    /// starts the next line and has that line's whole width. Only on a
+    /// line of its own is its head cut. A profile editor's held step,
+    /// whose arguments wrap under its controls (`ui.horizontal_wrapped`).
+    Wrapping,
+}
+
+/// **What a value field says ahead of its value, in the room it says
+/// it in** ([`Self::fit`]).
+struct FieldHead {
+    /// The head, and whether it cut the expression short to fit.
+    head: (String, bool),
+    /// The field's room.
+    room: f32,
+}
+
+impl FieldHead {
+    /// **The head over a number**: `<name> =`, or `=` alone where the
+    /// row names the field beside it (a Properties row's label), so a
+    /// row reads `distance = 0.004` beside `distance = 2 * t = 0.004 m`.
+    fn literal(said: &props::Equation<'_>) -> String {
+        props::Equation {
+            name: said.name,
+            expression: None,
+            value: String::new(),
+        }
+        .head()
+        .unwrap_or_else(|| props::DRIVEN.to_owned())
+    }
+
+    /// The width a field saying `head` then `value` is drawn at: both
+    /// texts in the field's font, inside its button padding.
+    fn width(ui: &egui::Ui, head: &str, value: &str) -> f32 {
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let text = |text: String| {
+            ui.fonts_mut(|fonts| {
+                fonts
+                    .layout_no_wrap(text, font.clone(), egui::Color32::PLACEHOLDER)
+                    .size()
+                    .x
+            })
+        };
+        text(format!("{head} ")) + text(value.to_owned()) + 2.0 * ui.spacing().button_padding.x
+    }
+
+    /// **The field's [`props::Equation::head`] in `room`**: the whole
+    /// head where it and `value` fit, else the expression cut short
+    /// ([`props::Equation::head_fitting`]) until they do. Over a number
+    /// the head is [`Self::literal`].
+    fn fit(ui: &egui::Ui, said: &props::Equation<'_>, value: &str, room: f32) -> Self {
+        let (head, shortened) = said.head_fitting(|head| Self::width(ui, head, value) <= room);
+        Self {
+            head: (head.unwrap_or_else(|| Self::literal(said)), shortened),
+            room,
+        }
+    }
+}
+
+/// **The room `kind` gives a field saying `said` over `value`**, here
+/// on `ui`'s line — for [`FieldRoom::Wrapping`], after moving to the
+/// next line where the whole equation does not fit what is left of
+/// this one (`egui::Ui::end_row`). The field is drawn from the cursor
+/// ([`NumberField`]), so the line has to be chosen before it is.
+fn field_room(ui: &mut egui::Ui, said: &props::Equation<'_>, value: &str, kind: FieldRoom) -> f32 {
+    let number = NumberField::room(ui, &format!("{} ", FieldHead::literal(said)));
+    match kind {
+        FieldRoom::Number => number,
+        FieldRoom::Left(left) => number.max(left),
+        FieldRoom::Wrapping => {
+            let whole = FieldHead::width(
+                ui,
+                &said.head().unwrap_or_else(|| FieldHead::literal(said)),
+                value,
+            );
+            // What is left of the line from the cursor, and no more
+            // than is on screen: a pane narrower than the line it lays
+            // out (a side panel at the window's edge) clips it.
+            let left = |ui: &egui::Ui| {
+                ui.available_size_before_wrap()
+                    .x
+                    .min(ui.clip_rect().right() - ui.cursor().min.x)
+            };
+            let at_start = ui.cursor().min.x <= ui.max_rect().left() + 0.5;
+            if whole > left(ui) && !at_start {
+                ui.end_row();
+            }
+            left(ui)
+        }
+    }
 }
 
 /// **A panel value field: one number, two doors and a gesture** — the
@@ -1153,6 +1307,9 @@ struct OpenEdit {
 /// [`crate::props::no_reading`] and no field. A field showing FIXED
 /// TEXT is not showing its number and keeps its text door, which is
 /// how a driven slot and a slot mid-expression stay editable.
+///
+/// Answers the field drawn, for a row that brings it into view and
+/// focuses it; `None` where none was.
 pub(crate) fn value_field_ops<Op>(
     ui: &mut egui::Ui,
     showing: FieldShowing,
@@ -1160,9 +1317,11 @@ pub(crate) fn value_field_ops<Op>(
     doors: FieldVocabulary<impl Fn(props::SlotValue) -> Op, impl Fn(String) -> Op>,
     ops: &mut Vec<Op>,
     notices: &mut Vec<crate::frame::Message>,
-) {
+) -> Option<egui::Response> {
     let FieldShowing {
         name,
+        expression,
+        room: kind,
         writing,
         dimension,
         number,
@@ -1179,12 +1338,18 @@ pub(crate) fn value_field_ops<Op>(
         // stand-in — `0.0` — is a small literal landing over an
         // expression nobody typed.
         Err(unit) => {
-            let marker = props::no_reading(unit);
-            ui.weak(match name {
-                Some(name) => format!("{name} {marker}"),
-                None => marker,
-            });
-            return;
+            let said = props::Equation {
+                name: name.as_deref(),
+                expression: expression.as_deref(),
+                value: props::no_reading(unit),
+            };
+            let room = field_room(ui, &said, &said.value, kind);
+            let (head, shortened) = FieldHead::fit(ui, &said, &said.value, room).head;
+            let response = ui.weak(format!("{head} {}", said.value));
+            if shortened {
+                response.on_hover_text(said.to_string());
+            }
+            return None;
         }
     };
     // The text this frame's field rendered, taken from the formatter
@@ -1212,9 +1377,24 @@ pub(crate) fn value_field_ops<Op>(
                 )
             })
         });
-    let mut field = number_field(&mut number, writing.tick, over);
-    if let Some(name) = name {
-        field = field.prefix(format!("{name} "));
+    let said = props::Equation {
+        name: name.as_deref(),
+        expression: expression.as_deref(),
+        value: fixed.clone().unwrap_or_default(),
+    };
+    // What the field will draw in the value's place: its fixed text,
+    // or its number as the formatter spells it.
+    let value = fixed.clone().unwrap_or_else(|| over.text(number));
+    let room = field_room(ui, &said, &value, kind);
+    let FieldHead {
+        head: (head, shortened),
+        room,
+    } = FieldHead::fit(ui, &said, &value, room);
+    let mut field = number_field(&mut number, writing.tick, over)
+        .in_room(room)
+        .prefix(format!("{head} "));
+    if said.expression.is_some() {
+        field = field.said(said.to_string(), shortened);
     }
     let widget = ui.add(
         field
@@ -1351,6 +1531,7 @@ pub(crate) fn value_field_ops<Op>(
         // in this vocabulary.
         Some(props::FieldEdit::Empty) | None => {}
     }
+    Some(widget)
 }
 
 /// **Open a field's keyboard edit on `text`**, all of it selected —
@@ -1994,28 +2175,6 @@ pub(crate) fn angle_picker(ui: &mut egui::Ui, salt: &str, chosen: &mut AngleUnit
         && let Some(unit) = row.as_angle()
     {
         *chosen = unit;
-    }
-}
-
-/// The picker for a field of `dimension` over a whole working
-/// `notation` — for a form whose dimension is itself a choice, where
-/// [`length_picker`] and [`angle_picker`] are for one whose dimension
-/// is fixed. It draws nothing for a dimension with no units to offer
-/// ([`crate::props::unit_options`]), and a pick lands in the one
-/// component of `notation` its unit measures (`Notation::with`), so the
-/// typed pairing holds here too.
-pub(crate) fn notation_picker(
-    ui: &mut egui::Ui,
-    salt: &str,
-    dimension: Dimension,
-    notation: &mut props::Notation,
-) {
-    use props::WorkingNotation as _;
-    let Some(shown) = notation.unit(dimension) else {
-        return;
-    };
-    if let Some(row) = pick_unit(ui, "creation_unit", salt, dimension, shown) {
-        *notation = notation.with(row);
     }
 }
 
@@ -4007,7 +4166,7 @@ mod value_field_tests {
     /// (at a slot) whether the field shows a number or a SOURCE.
     #[derive(Clone)]
     enum Subject {
-        /// A document variable's row — `Selection::Variable`'s arm.
+        /// A document variable's row in the variables list.
         Variable(VarId),
         /// A feature's slot row — `slot_value_ui`.
         Slot { node: RecipeNodeId, slot: SlotId },
@@ -4194,6 +4353,7 @@ mod value_field_tests {
                 Subject::Slot { .. } => crate::pane::properties::slot_showing(
                     &self.slot(),
                     None,
+                    None,
                     self.session.notation(),
                 ),
             }
@@ -4273,7 +4433,7 @@ mod value_field_tests {
                         &mut ops,
                         &mut notices,
                     ),
-                }
+                };
                 *rect = ui.min_rect();
             });
             self.texts = super::field_tests::painted_texts(&output.shapes);
@@ -4749,7 +4909,7 @@ mod value_field_tests {
         );
         assert_eq!(
             text,
-            Some(format!("{} 4e308 mm", props::DRIVEN)),
+            Some("4e308 mm".to_owned()),
             "and says its value in the working unit"
         );
         assert_eq!(
@@ -4767,15 +4927,11 @@ mod value_field_tests {
         let super::FieldShowing { text, number, .. } = row.field();
         assert_eq!(
             text,
-            Some(format!(
-                "{} {}",
-                props::DRIVEN,
-                props::computed_text(
-                    Dimension::Length,
-                    // The chain's own products, left to right.
-                    (0..20).fold(0.004, |v, _| v * 1e15) * 1e8,
-                    crate::props::Notation::DEFAULT
-                )
+            Some(props::computed_text(
+                Dimension::Length,
+                // The chain's own products, left to right.
+                (0..20).fold(0.004, |v, _| v * 1e15) * 1e8,
+                crate::props::Notation::DEFAULT
             )),
             "in metres the same row reads its value"
         );
@@ -4914,7 +5070,7 @@ mod value_field_tests {
     /// **A driven field shows its value, and its keyboard edit opens on
     /// the whole source, all of it selected.**
     ///
-    /// The field's rest text is `= 0.008 m`, nine characters; the
+    /// The field's rest text is `0.008 m`, seven characters; the
     /// source is twelve. The widget selects the length of what it
     /// rendered, so an edit seeded without re-selecting would replace
     /// the first nine characters of the source and keep the rest —
@@ -4926,7 +5082,7 @@ mod value_field_tests {
         let mut row = Row::driven_distance("chrome-driven-seed", "base_r * 2.0");
         let (_, render) = row.showing();
         assert_eq!(
-            render, "= 0.008 m",
+            render, "0.008 m",
             "a driven slot shows the value its expression equals, and its unit"
         );
         row.click_in();

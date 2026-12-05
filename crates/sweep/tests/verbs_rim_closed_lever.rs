@@ -24,12 +24,15 @@
 
 use crate::common::approx::band;
 use geom::SurfaceKind;
-use geom_core::{Point2, Tol};
+use geom_core::{Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{BlendError, Convexity};
-use sweep::test_support::{arcs_at, one_edge_rim_at, revolved_about_y};
+use sweep::test_support::dome_rims::EQUATOR;
+use sweep::test_support::{
+    CircleAt, RevolvedBody, Within, assert_circle_census, keyed, revolved_about_y,
+};
 use topo::query::{self, SurfaceKindSet};
 use topo::{Body, EdgeKey};
 
@@ -48,28 +51,18 @@ fn closed_edge(body: &Body<f64>, edge: EdgeKey) -> bool {
     start == end
 }
 
-/// The one OPEN arc at radius `rim_r` and station `rim_y`, which a
-/// partial revolve leaves where a full one mints a rim: the raw scan
-/// is what selects it, because it is deliberately not a rim and no rim
-/// door will hand it back.
-fn open_arc_at(body: &Body<f64>, rim_r: f64, rim_y: f64) -> EdgeKey {
-    let hits = arcs_at(body, rim_r, rim_y);
-    assert_eq!(
-        hits.len(),
-        1,
-        "a partial revolve leaves one arc at radius {rim_r}, station {rim_y}"
-    );
-    hits[0]
-}
+/// [`neck_flare`]'s profile vertex `(1, 1)`, where the cylinder meets
+/// the cone: a full revolve's closed rim, a partial one's open arc.
+const CORNER: usize = 2;
 
 /// A neck-and-flare ring: a cylinder wall meeting a cone wall at a
 /// 30° dihedral on a latitude rim of radius 1. The profile stays OFF
 /// the axis, the same authoring shape as a shell wall: an annular
 /// profile mints the CLOSED rims these rows are about with no pole or
 /// apex beside them.
-fn neck_flare(rev: Revolution<f64>) -> Body<f64> {
+fn neck_flare(rev: Revolution<f64>) -> RevolvedBody<f64> {
     let t30 = (30.0f64).to_radians().tan();
-    revolved(
+    keyed::revolved_about_y(
         vec![
             (Point2::new(0.2, 0.0), 0.0),
             (Point2::new(1.0, 0.0), 0.0),
@@ -78,6 +71,7 @@ fn neck_flare(rev: Revolution<f64>) -> Body<f64> {
             (Point2::new(0.2, 2.0), 0.0),
         ],
         rev,
+        tol(),
     )
 }
 
@@ -96,9 +90,9 @@ fn neck_flare(rev: Revolution<f64>) -> Body<f64> {
 #[test]
 fn full_and_partial_revolve_decide_the_same_honest_dihedral() {
     let full = neck_flare(Revolution::Full);
-    let rim = one_edge_rim_at(&full, 1.0, 1.0);
+    let rim = full.one_edge_rim(0, CORNER);
     let out = fillet_edges(
-        &sweep::test_support::at_rest(&full, tol()),
+        &sweep::test_support::at_rest(&full.body, tol()),
         &[rim],
         0.05,
         tol(),
@@ -110,9 +104,27 @@ fn full_and_partial_revolve_decide_the_same_honest_dihedral() {
     );
 
     let part = neck_flare(Revolution::Partial(1.0));
-    let arc = open_arc_at(&part, 1.0, 1.0);
+    // The partial revolve's wedge arc is no rim, so the record's seed
+    // is the selection; the census says it is the one edge the corner
+    // left (the profile states the circle exactly, and `1e-9` is far
+    // inside every other circle's distance from it).
+    let arc = part.rim_seed(0, CORNER);
+    assert_circle_census(
+        &part,
+        &[arc],
+        CircleAt {
+            centre: Point3::new(0.0, 1.0, 0.0),
+            axis: Vec3::new(0.0, 1.0, 0.0),
+            radius: 1.0,
+        },
+        Within {
+            length: 1e-9,
+            angle: 1e-9,
+        },
+        "the partial revolve's corner",
+    );
     let open = fillet_edges(
-        &sweep::test_support::at_rest(&part, tol()),
+        &sweep::test_support::at_rest(&part.body, tol()),
         &[arc],
         0.05,
         tol(),
@@ -180,22 +192,12 @@ fn a_co_surface_seam_meridian_reads_smooth_at_exactly_zero() {
 fn a_dome_equator_rim_decides_convex_at_an_honest_lever() {
     // Sphere zone from the equator (1, 0) up 45° along the unit
     // circle; the top annulus and inner cylinder close the ring.
-    let a45 = core::f64::consts::FRAC_1_SQRT_2;
-    let bulge = (core::f64::consts::FRAC_PI_4 / 4.0).tan();
-    let dome = revolved(
-        vec![
-            (Point2::new(0.5, 0.0), 0.0),
-            (Point2::new(1.0, 0.0), bulge),
-            (Point2::new(a45, a45), 0.0),
-            (Point2::new(0.5, a45), 0.0),
-        ],
-        Revolution::Full,
-    );
-    let rim = one_edge_rim_at(&dome, 1.0, 0.0);
+    let dome = keyed::dome(1.0, tol());
+    let rim = dome.one_edge_rim(0, EQUATOR);
     let req = BlendRequest {
         body: &dome,
         edges: vec![rim],
-        size: 0.05,
+        size: geom_core::Size::fixture(0.05),
     };
     let verdict = run_battery(&req, band()).expect("a plane–sphere closed rim resolves");
     let link = verdict.chains[0].first();
@@ -221,7 +223,7 @@ fn a_boss_root_rim_decides_concave_at_an_honest_lever() {
     let rim_r = (3.0f64).sqrt() / 2.0;
     let bore_y = (1.0f64 - 0.04).sqrt();
     let bulge = (((0.2f64).acos() - core::f64::consts::FRAC_PI_6) / 4.0).tan();
-    let boss = revolved(
+    let boss = keyed::revolved_about_y(
         vec![
             (Point2::new(0.2, 0.0), 0.0),
             (Point2::new(2.0, 0.0), 0.0),
@@ -230,12 +232,14 @@ fn a_boss_root_rim_decides_concave_at_an_honest_lever() {
             (Point2::new(0.2, bore_y), 0.0),
         ],
         Revolution::Full,
+        tol(),
     );
-    let rim = one_edge_rim_at(&boss, rim_r, 0.5);
+    // The root rim: profile vertex `(√3/2, 0.5)`.
+    let rim = boss.one_edge_rim(0, 3);
     let req = BlendRequest {
         body: &boss,
         edges: vec![rim],
-        size: 0.05,
+        size: geom_core::Size::fixture(0.05),
     };
     let verdict = run_battery(&req, band()).expect("a plane–sphere closed rim resolves");
     let link = verdict.chains[0].first();

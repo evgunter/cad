@@ -41,6 +41,37 @@ fn a_sphere_cap_past_a_hemisphere_reaches_its_rims_antipode() {
     );
 }
 
+/// **The ball holding a face is read about the point asked, out to the
+/// face's far side**: the cap of [`a_sphere_cap_past_a_hemisphere_reaches_its_rims_antipode`]
+/// read from its rim point holds the antipode, 2 away, on its surface to
+/// rounding, and leaves a point 2.5 out beyond the antipode outside. Red
+/// against the ball the cover names about its own centre (centred off
+/// the rim point), and against a radius read from the boundary alone
+/// (about 1.73, which leaves the antipode out).
+#[test]
+fn the_ball_holding_a_face_is_read_about_the_point_asked() {
+    let z = -0.5_f64;
+    let (body, face) = crate::test_support_fixtures::sphere_cap(z, Tol::witness());
+    let rim = Point3::new((1.0 - z.powi(2)).sqrt(), 0.0, z);
+    let ball = super::face_ball_about(&body, face, rim, band()).unwrap();
+    assert!(
+        ball.center().equals_exactly(rim),
+        "the ball is read about the point asked"
+    );
+    let antipode = Point3::origin() - (rim - Point3::origin());
+    assert!(
+        ball.stand_off(antipode) <= 1e-12,
+        "the antipode stands {} off the ball",
+        ball.stand_off(antipode)
+    );
+    let beyond = rim + (antipode - rim) * 1.25;
+    assert!(
+        ball.stand_off(beyond) > 0.4,
+        "a point 2.5 from the rim stands {} off the ball",
+        ball.stand_off(beyond)
+    );
+}
+
 /// **A sphere cap's axial range reaches its pole**: the cap above
 /// `z = −0.5` reaches the north pole, 1.5 up the axis from its rim,
 /// where its boundary reaches nothing. (How far below the rim the cover
@@ -94,11 +125,11 @@ fn a_ruled_face_on_a_lone_vertex_has_no_cover() {
         },
         geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
         geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: 0.5,
+            half_angle: geom::HalfAngle::fixture(0.5),
         },
     ] {
         let mut body = crate::Body::<f64>::new();
@@ -123,4 +154,92 @@ fn a_ruled_face_on_a_lone_vertex_has_no_cover() {
             surface.kind()
         );
     }
+}
+
+/// The minted cover's nearest distance from `p`.
+fn minted_near(
+    surface: &geom::Surface<f64>,
+    boundary: &[(geom::Curve3<f64>, f64, f64)],
+    points: &[Point3<f64>],
+    p: Point3<f64>,
+) -> f64 {
+    let cover = super::minted_face_cover(surface, boundary, points, band()).unwrap();
+    cover.distance_range(&geom::cover::Site::Point(p)).0
+}
+
+/// **A minted plane face's cover holds the face**: a unit square's
+/// centre, in none of its four edges' covers, is in their convex hull.
+/// A cover of the first edge alone, or the union of the four, misses it.
+#[test]
+fn a_minted_plane_faces_cover_holds_its_interior() {
+    use geom_core::UnitVec3;
+    let corners = [
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(1.0, 1.0, 0.0),
+        Point3::new(0.0, 1.0, 0.0),
+    ];
+    let boundary: Vec<_> = (0..4)
+        .map(|i| {
+            let (a, b) = (corners[i], corners[(i + 1) % 4]);
+            (geom::Curve3::line(a, UnitVec3::checked(b - a)), 0.0, 1.0)
+        })
+        .collect();
+    let plane = geom::Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let near = minted_near(&plane, &boundary, &corners, Point3::new(0.5, 0.5, 0.0));
+    assert!(
+        near <= 1e-12,
+        "the square's centre stands {near} off its cover"
+    );
+    // A half disc, its chord first: its arc bulges past its two points,
+    // so a point inside it is held only by the hull of both arcs.
+    let (a, b) = (Point3::new(-1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+    let half_disc = [
+        (geom::Curve3::line(a, UnitVec3::exact_x()), 0.0, 2.0),
+        (
+            geom::Curve3::circle(
+                Point3::origin(),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            ),
+            0.0,
+            core::f64::consts::PI,
+        ),
+    ];
+    let near = minted_near(&plane, &half_disc, &[a, b], Point3::new(0.0, 0.5, 0.0));
+    assert!(
+        near <= 1e-12,
+        "the half disc's inside stands {near} off its cover"
+    );
+}
+
+/// **A minted cone face's cover holds the apex**: a face on a cone
+/// lies on rulings that can end at the apex, which its rim's hull does
+/// not hold.
+#[test]
+fn a_minted_cone_faces_cover_holds_its_apex() {
+    let (half, h) = (0.5_f64, 1.0_f64);
+    let r = h * half.tan();
+    let rim = (
+        geom::Curve3::circle(
+            Point3::new(0.0, 0.0, h),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        ),
+        0.0,
+        core::f64::consts::TAU,
+    );
+    let cone = geom::Surface::Cone {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        half_angle: geom::HalfAngle::fixture(half),
+    };
+    let near = minted_near(&cone, &[rim], &[Point3::new(r, 0.0, h)], Point3::origin());
+    assert!(
+        near <= 1e-12,
+        "the apex stands {near} off the cone face's cover"
+    );
 }

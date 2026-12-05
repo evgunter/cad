@@ -32,7 +32,7 @@ fn sector<T: Real + AtRestPolicy>(alpha: f64) -> Result<Body<T>, String> {
         FaceSurface::New {
             surface: Surface::Cone {
                 frame: geom::Frame::new(apex, v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-                half_angle: f(alpha),
+                half_angle: geom::HalfAngle::fixture(f(alpha)),
             },
             sense: true,
         },
@@ -50,7 +50,12 @@ fn sector<T: Real + AtRestPolicy>(alpha: f64) -> Result<Body<T>, String> {
             tol,
         )
         .map_err(|e| format!("mev ruling {e:?}"))?;
-    let rim = Curve3::circle(p(0.0, 0.0, h), v(0.0, 0.0, 1.0), f(r), v(1.0, 0.0, 0.0));
+    let rim = Curve3::circle(
+        p(0.0, 0.0, h),
+        v(0.0, 0.0, 1.0),
+        geom_core::Size::fixture(f(r)),
+        v(1.0, 0.0, 0.0),
+    );
     let arc = body
         .mev(
             MevSite::Fan {
@@ -160,8 +165,14 @@ fn truncated<T: Real + AtRestPolicy>(alpha: f64, inner: f64) -> Result<Body<T>, 
     let (r_in, h_in, r_out, h_out) = (inner * s, inner * c, SL * s, SL * c);
     let (a1, a2) = (p(r_in, 0.0, h_in), p(r_out, 0.0, h_out));
     let (b1, b2) = (p(-r_in, 0.0, h_in), p(-r_out, 0.0, h_out));
-    let rim =
-        |h: f64, r: f64| Curve3::circle(p(0.0, 0.0, h), v(0.0, 0.0, 1.0), f(r), v(1.0, 0.0, 0.0));
+    let rim = |h: f64, r: f64| {
+        Curve3::circle(
+            p(0.0, 0.0, h),
+            v(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(f(r)),
+            v(1.0, 0.0, 0.0),
+        )
+    };
     let mut body = Body::<T>::new();
     let seed = body.mvfs(a1, true).map_err(|e| format!("mvfs {e:?}"))?;
     body.set_face_surface(
@@ -169,7 +180,7 @@ fn truncated<T: Real + AtRestPolicy>(alpha: f64, inner: f64) -> Result<Body<T>, 
         FaceSurface::New {
             surface: Surface::Cone {
                 frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-                half_angle: f(alpha),
+                half_angle: geom::HalfAngle::fixture(f(alpha)),
             },
             sense: true,
         },

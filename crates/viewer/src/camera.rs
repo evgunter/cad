@@ -705,8 +705,8 @@ impl Camera {
 
     /// The unit vector from the target toward the eye.
     pub fn direction_to_eye(&self) -> Vec3<f64> {
-        let (sp, cp) = self.pitch.sin_cos();
-        let (sy, cy) = self.yaw.sin_cos();
+        let (sp, cp) = pncad::geom_core::Real::sin_cos(self.pitch);
+        let (sy, cy) = pncad::geom_core::Real::sin_cos(self.yaw);
         Vec3::new(cp * cy, cp * sy, sp)
     }
 
@@ -721,7 +721,7 @@ impl Camera {
     /// `forward × world_up`, which is well defined for every
     /// reachable pitch because `|pitch| < π/2` strictly.
     pub fn right(&self) -> Vec3<f64> {
-        let (sy, cy) = self.yaw.sin_cos();
+        let (sy, cy) = pncad::geom_core::Real::sin_cos(self.yaw);
         // forward × (0,0,1), simplified: the pitch factors cancel
         // under normalization.
         Vec3::new(-sy, cy, 0.0)
@@ -780,7 +780,7 @@ impl Camera {
         if aspect <= 0.0 {
             return Err(CameraError::UnusableBounds);
         }
-        let t = 1.0 / (self.fov_y * 0.5).tan();
+        let t = 1.0 / pncad::geom_core::Real::tan(self.fov_y * 0.5);
         Ok([
             [t / aspect, 0.0, 0.0, 0.0],
             [0.0, t, 0.0, 0.0],
@@ -909,7 +909,7 @@ impl Camera {
         // The projection scales view-space x by `t / aspect` and y by
         // `t`, where `t = cot(fov_y / 2)`; inverting that on a point at
         // unit distance down the view axis gives the offsets below.
-        let half_height = (self.fov_y * 0.5).tan();
+        let half_height = pncad::geom_core::Real::tan(self.fov_y * 0.5);
         let (f, r, u) = (self.forward(), self.right(), self.up());
         let sx = ndc_x * half_height * aspect;
         let sy = ndc_y * half_height;
@@ -1159,8 +1159,8 @@ fn sphere(extent: Option<Aabb>) -> Result<(Point3<f64>, f64), CameraError> {
 /// it is tall, the horizontal one binds.
 fn stand_off(radius: f64, fov_y: f64, aspect: f64) -> f64 {
     let half_v = fov_y * 0.5;
-    let half_h = (half_v.tan() * aspect).atan();
-    radius * FRAMING_MARGIN / half_v.min(half_h).sin()
+    let half_h = pncad::geom_core::Real::atan(pncad::geom_core::Real::tan(half_v) * aspect);
+    radius * FRAMING_MARGIN / pncad::geom_core::Real::sin(half_v.min(half_h))
 }
 
 /// Whether a field of view is too narrow for a fit at ANY aspect: the

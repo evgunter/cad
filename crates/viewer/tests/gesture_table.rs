@@ -104,16 +104,17 @@ use viewer::display::DisplayFault;
 use viewer::props::SlotValue;
 use viewer::session::{
     CancelDoor, DocSession, FaceSelection, FreeMoveName, GestureName, Hovered, PartSelectSpec,
-    PatternRuleSpec, RangeTarget, Refusal, Selection, SessionOp, ValueGestureName,
+    PatternRuleSpec, RangeTarget, Refusal, SaveAct, Selection, SessionOp, ValueGestureName,
 };
 
-/// The number of `SessionOp` variants, which is also the number of
-/// samples `every_op` owes. Not a free-standing claim: `expected`'s
+/// The number of answers `expected` hands out, which is also the
+/// number of samples `every_op` owes: one per `SessionOp` variant, and
+/// two for `SaveAnyway`, whose answer is the door it repeats. Not a free-standing claim: `expected`'s
 /// exhaustive match hands out the indices `0..OP_COUNT`, and
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 65;
+const OP_COUNT: usize = 74;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -160,6 +161,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
     let var = VarId::new(0, 0x7468_6963_6b6e);
     vec![
         SessionOp::Select(Selection::Node(node)),
+        SessionOp::Follow(Selection::Node(node)),
         SessionOp::Hover(Some(Hovered::Face(FaceSelection {
             name: face(node),
             node,
@@ -225,9 +227,16 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::CancelEvaluation,
         SessionOp::StopRange,
         SessionOp::Reevaluate,
+        SessionOp::ReadFolder,
         SessionOp::Open(save_to.with_file_name("no-such-document.pncad")),
         SessionOp::Save(save_to.to_path_buf()),
+        SessionOp::Overwrite(save_to.to_path_buf()),
         SessionOp::SaveAsNewDocument(save_to.with_file_name("forked.pncad")),
+        SessionOp::SaveAnyway(SaveAct::Save, save_to.to_path_buf()),
+        SessionOp::SaveAnyway(
+            SaveAct::NewDocument,
+            save_to.with_file_name("forked-anyway.pncad"),
+        ),
         SessionOp::SetBodyOn { node, on: false },
         SessionOp::SetSpaceHidden {
             space: VarId::WORLD,
@@ -265,6 +274,28 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             axis_heading: Formula::turn_over(4).expect("a quarter turn"),
             angle: common::ang(1.0),
         },
+        SessionOp::AddTube {
+            major_radius: len(0.02),
+            window: pncad::document::TubeWindow::Full,
+            minor_radius: len(0.005),
+        },
+        SessionOp::AddHollowTube {
+            major_radius: len(0.02),
+            window: pncad::document::TubeWindow::Full,
+            minor_radius: len(0.005),
+            wall: len(0.001),
+        },
+        SessionOp::AddLoft {
+            first: node,
+            then: vec![(
+                node,
+                vec![pncad::document::StationMove::Slide {
+                    along: pncad::document::Axis3::Z,
+                    by: len(0.01),
+                }],
+            )],
+            v_degree: Formula::count(1),
+        },
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![node.into(), node.into()]),
         },
@@ -301,6 +332,11 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             target: node,
             distance: len(0.001),
             selection: vec![face(node)],
+        },
+        SessionOp::AddShell {
+            target: node,
+            thickness: len(0.001),
+            open: vec![face(node)],
         },
         SessionOp::AddPart {
             of: node,
@@ -446,6 +482,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // Layer-3 moves: neither the document nor the history is
         // touched, so a drag has nothing to protect from them.
         SessionOp::Select(_) => (0, true),
+        // A link followed is a selection move, as `Select` is.
+        SessionOp::Follow(_) => (72, true),
         SessionOp::Hover(_) => (1, true),
         SessionOp::DeleteNode { .. } => (2, false),
         SessionOp::SetSlot { .. } => (3, false),
@@ -482,12 +520,20 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // nothing a drag previews against.
         SessionOp::StopRange => (62, true),
         SessionOp::Reevaluate => (19, true),
+        // Reads the folder: neither the document nor a preview moves.
+        SessionOp::ReadFolder => (65, true),
         SessionOp::Open(_) => (20, false),
         // Save writes the COMMITTED history, which a preview is not
         // in. Whether a save under an open drag should be permitted at
         // all is an open question; this row records today's answer and
         // makes a change to it visible.
         SessionOp::Save(_) => (21, true),
+        // The same write naming no head, permitted as Save is.
+        SessionOp::Overwrite(_) => (66, true),
+        // Save anyway repeats the door it names, so it is permitted as
+        // that door is: Save and Overwrite are, the fork is not.
+        SessionOp::SaveAnyway(SaveAct::Save | SaveAct::Overwrite, _) => (67, true),
+        SessionOp::SaveAnyway(SaveAct::NewDocument, _) => (68, false),
         SessionOp::SetBodyOn { .. } => (22, true),
         // The free-move gesture is a SECOND drag with its own state
         // and its own in-flight refusal; a value gesture says nothing
@@ -502,6 +548,10 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::AddDatum { .. } => (63, false),
         SessionOp::AddExtrude { .. } => (31, false),
         SessionOp::AddRevolve { .. } => (32, false),
+        SessionOp::AddTube { .. } => (69, false),
+        SessionOp::AddHollowTube { .. } => (70, false),
+        SessionOp::AddLoft { .. } => (71, false),
+        SessionOp::AddShell { .. } => (73, false),
         SessionOp::AddBoolean { .. } => (33, false),
         SessionOp::AddSplit { .. } => (34, false),
         SessionOp::AddPattern { .. } => (36, false),
@@ -837,11 +887,18 @@ fn a_value_gesture_and_a_free_move_probe_do_not_disturb_each_other() {
         ),
     );
     let mut ws = pncad::workspace::Workspace::open(&bench.dir).expect("the workspace opens");
-    ws.resave(&doc, tol).expect("the assembly stores");
+    ws.resave(
+        &doc,
+        pncad::workspace::Replaces::Overwrite,
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("the assembly stores");
     let mut session = common::asm::open_bench(&bench, tol);
     session.pump();
     assert!(
-        viewer::world::is_drawn(session.doc(), post),
+        viewer::world::is_drawn(session.doc(), &session.run_standing(), post),
         "the probed instance is drawn"
     );
 
@@ -895,8 +952,13 @@ fn a_value_gesture_and_a_free_move_probe_do_not_disturb_each_other() {
             "{slot:?}: mid-drag, the landing still answers the shown document's spaces"
         );
         assert_eq!(
-            viewer::display::free_move_check(session.doc(), spaces, post),
-            viewer::display::free_move_check(session.committed_doc(), spaces, post),
+            viewer::display::free_move_check(session.doc(), &session.run_standing(), spaces, post),
+            viewer::display::free_move_check(
+                session.committed_doc(),
+                &session.run_standing(),
+                spaces,
+                post
+            ),
             "{slot:?}: the shown and committed documents admit the same probes"
         );
         // The member the read takes is the dragged value, so the two
@@ -904,8 +966,8 @@ fn a_value_gesture_and_a_free_move_probe_do_not_disturb_each_other() {
         // they show, which the probe's admission and the prune read,
         // are the graph's.
         assert_eq!(
-            viewer::world::shown_spaces(session.doc()),
-            viewer::world::shown_spaces(session.committed_doc()),
+            viewer::world::shown_spaces(session.doc(), &session.run_standing()),
+            viewer::world::shown_spaces(session.committed_doc(), &session.run_standing()),
             "{slot:?}: the two documents show the same spaces"
         );
 
@@ -920,6 +982,7 @@ fn a_value_gesture_and_a_free_move_probe_do_not_disturb_each_other() {
         assert!(
             viewer::display::free_move_check(
                 session.committed_doc(),
+                &session.run_standing(),
                 session.space_evaluation(),
                 post
             )
@@ -1027,6 +1090,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
     match op {
         SessionOp::CancelGesture | SessionOp::CancelFreeMove => true,
         SessionOp::Select(_)
+        | SessionOp::Follow(_)
         | SessionOp::Hover(_)
         | SessionOp::DeleteNode { .. }
         | SessionOp::RemoveConstraint { .. }
@@ -1056,9 +1120,12 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::CancelEvaluation
         | SessionOp::StopRange
         | SessionOp::Reevaluate
+        | SessionOp::ReadFolder
         | SessionOp::Open(_)
         | SessionOp::Save(_)
+        | SessionOp::Overwrite(_)
         | SessionOp::SaveAsNewDocument(_)
+        | SessionOp::SaveAnyway(..)
         | SessionOp::SetBodyOn { .. }
         | SessionOp::SetSpaceHidden { .. }
         | SessionOp::BeginFreeMove { .. }
@@ -1072,6 +1139,9 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::EditProfile { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }
+        | SessionOp::AddTube { .. }
+        | SessionOp::AddHollowTube { .. }
+        | SessionOp::AddLoft { .. }
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }
@@ -1081,6 +1151,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AddFusedPattern { .. }
         | SessionOp::AddFillet { .. }
         | SessionOp::AddChamfer { .. }
+        | SessionOp::AddShell { .. }
         | SessionOp::AddPart { .. }
         | SessionOp::AddInstance { .. }
         | SessionOp::AcceptPartVersion { .. }
@@ -2062,10 +2133,13 @@ fn a_probe_on_another_instance_cannot_steer_the_open_one() {
         "and its preview names a probe that is not in flight"
     );
     assert_eq!(
-        session
-            .display_view()
-            .moved
-            .get(&session.committed_doc().node_space(open).expect("placed")),
+        session.display_view().moved.get(
+            &session
+                .committed_doc()
+                .node_space(open)
+                .expect("placed")
+                .into()
+        ),
         Some(&held),
         "so the open probe still shows its own frame"
     );
@@ -2162,10 +2236,13 @@ fn the_open_probes_own_instance_driven_again_lands_its_frame() {
         "and it leaves the probe live with its field no longer drawn"
     );
     assert_eq!(
-        session
-            .display_view()
-            .moved
-            .get(&session.committed_doc().node_space(probed).expect("placed")),
+        session.display_view().moved.get(
+            &session
+                .committed_doc()
+                .node_space(probed)
+                .expect("placed")
+                .into()
+        ),
         Some(&held),
         "still showing the frame it was dragged to"
     );

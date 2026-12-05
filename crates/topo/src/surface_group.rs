@@ -253,12 +253,7 @@ pub(super) fn wrap_rims_within<T: Decide>(
     Ok(Some(
         found
             .into_iter()
-            .map(|(_, circle)| Rim {
-                center: circle.frame().origin(),
-                axis: circle.axis_unit(),
-                radius: circle.radius(),
-                u_ref: circle.u_ref(),
-            })
+            .map(|(_, circle)| Rim::on_frame(circle.frame(), circle.radius_size()))
             .collect(),
     ))
 }
@@ -308,7 +303,7 @@ mod wrap_rims_holds_rows {
                     Vec3::new(tilt, 0.0, (1.0 - tilt * tilt).sqrt()),
                     Vec3::unit_x(),
                 ),
-                1.0,
+                geom_core::Size::fixture(1.0),
             )
         };
         assert_eq!(
