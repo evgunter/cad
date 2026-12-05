@@ -932,6 +932,37 @@ pub enum SegmentKind<T: Real> {
 /// once, as the turn the classifier decided; the signed sweep Δθ from
 /// the segment's start to its end is [`ValidatedArc::sweep`], and the
 /// plain carrier value [`ValidatedArc::arc`].
+///
+/// A turn is one of two senses, so an arc that turns neither way
+/// cannot be written: the classifier reads a stored arc whose
+/// straightness is `Zero` as a line, and refuses a full turn whose
+/// sense is `Zero` (`ShapeIssue::DegenerateTurn`), before an arc
+/// exists.
+///
+/// ```
+/// use geom_core::{ArcSweep, Point2};
+/// use profile::ValidatedArc;
+///
+/// let arc = ValidatedArc {
+///     centre: Point2::new(0.0, 0.0),
+///     radius: 1.0,
+///     span: 1.0,
+///     turn: ArcSweep::Cw,
+/// };
+/// assert_eq!(arc.sweep(), -1.0);
+/// ```
+///
+/// ```compile_fail
+/// use geom_core::{Point2, Sign};
+/// use profile::ValidatedArc;
+///
+/// let arc = ValidatedArc {
+///     centre: Point2::new(0.0, 0.0),
+///     radius: 1.0,
+///     span: 1.0,
+///     turn: Sign::Zero,
+/// };
+/// ```
 #[derive(Debug, Clone, Copy)]
 pub struct ValidatedArc<T: Real> {
     /// The carrier circle's centre (sketch coordinates).
