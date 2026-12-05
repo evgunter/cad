@@ -16075,6 +16075,87 @@ mod presentation_rows {
         );
     }
 
+    /// REVIEW-A PROBE (M3 reach): an open side whose edge leaves the
+    /// corner across the rectangle but stops at a second, reflex vertex
+    /// short of the far side. `d` on `u = 0.45` going up, `c` on `v = 0.5`
+    /// from the corner vertex 3 to vertex 4 at `u = 0.5`, then down: the
+    /// corner (3) is convex, `c` is open. Vertex 3 is a loose shared
+    /// vertex. Prints the zero kind; under M3 it is a corner point.
+    #[test]
+    fn review_a_m3_an_open_side_reaches_a_corner_point() {
+        let s = cylinder();
+        let b = Boundary {
+            sense: true,
+            edges: vec![
+                rim(1, [2, 3], Axis::U, 0.45, (0.45, 0.7), (0.45, 0.5)),
+                rim(2, [3, 4], Axis::V, 0.5, (0.45, 0.5), (0.5, 0.5)),
+                rim(3, [4, 5], Axis::U, 0.5, (0.5, 0.5), (0.5, 0.3)),
+            ],
+            vertices: BTreeMap::new(),
+            extent: Some([(0.2, 0.8), (0.0, 1.0)]),
+            outer: None,
+            facts: None,
+        }
+        .with_runs();
+        let local = Local {
+            edges: vec![0, 1, 2],
+            vertices: vec![vertex(3)],
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u: ABOVE.0,
+            v: ABOVE.1,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        let got = present_chart(&piece, &[], &[vertex(3)], band());
+        let Ok(Presentation::Of(p)) = got else {
+            panic!("REVIEW-A M3: not presented: {:?}", read(got));
+        };
+        eprintln!("REVIEW-A M3: x {:?} y {:?} zero {:?}", p.x, p.y, p.zero);
+        assert!(
+            !matches!(p.zero, Zero::Point(..)),
+            "an open side names a corner point: {:?}",
+            p.zero
+        );
+    }
+
+    /// REVIEW-A PROBE (claim 2): a line a few ulps INSIDE the cell is
+    /// called open, and the rectangle is cut to it: the strip between the
+    /// cell's side and the line, past the reflex vertex, is the face's
+    /// interior and is dropped.
+    #[test]
+    fn review_a_a_line_a_few_ulps_inside_is_open_and_cuts_face() {
+        let s = cylinder();
+        let b = Boundary {
+            sense: true,
+            edges: vec![
+                rim(1, [1, 3], Axis::V, 0.5, (0.2, 0.5), (0.5, 0.5)),
+                rim(2, [3, 4], Axis::U, 0.5, (0.5, 0.5), (0.5, 0.3)),
+            ],
+            vertices: BTreeMap::new(),
+            extent: Some([(0.2, 0.8), (0.0, 1.0)]),
+            outer: None,
+            facts: None,
+        }
+        .with_runs();
+        let mut lo = 0.5f64;
+        for _ in 0..4 {
+            lo = lo.next_down();
+        }
+        let cell = ((0.45, 0.55), (lo, 0.6));
+        let got = chart_near(&s, &b, &[0, 1], &[0], cell);
+        eprintln!("REVIEW-A inside: cell v lo {lo:e}, read {got:?}, zero {:?}",
+            zero_near(&s, &b, &[0, 1], &[0], cell));
+        assert!(
+            !matches!(got, Read::Of(_, (y0, _)) if y0 > lo),
+            "the rectangle drops face between the cell's side and the line: {got:?}"
+        );
+    }
+
     /// **Rows joined at a vertex are one line whatever values they
     /// hold** ([`joints`], [`present_chart`]'s merge): the second edge
     /// starts at the first's vertex and its row holds the line an ulp
