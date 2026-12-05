@@ -1,0 +1,17 @@
+diff --git a/crates/topo/src/boolean/mod.rs b/crates/topo/src/boolean/mod.rs
+index dcb8e2505..6e5613eaa 100644
+--- a/crates/topo/src/boolean/mod.rs
++++ b/crates/topo/src/boolean/mod.rs
+@@ -2646,11 +2646,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
+         } else {
+             ((b2, f2), (b1, f1))
+         };
+-        Some(glue.used_on(a, b).unwrap_or_else(|| {
+-            unreachable!(
+-                "the verdict the glue read on {key:?} is no use on those faces as they stand"
+-            )
+-        }))
++        glue.used_on(a, b)
+     }
+ 
+     /// The rim a pair glued `Junction` was certified over; none for any

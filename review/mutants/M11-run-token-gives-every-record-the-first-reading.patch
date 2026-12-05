@@ -1,0 +1,15 @@
+diff --git a/crates/topo/src/one_record.rs b/crates/topo/src/one_record.rs
+index 079aca23c..d1b18d451 100644
+--- a/crates/topo/src/one_record.rs
++++ b/crates/topo/src/one_record.rs
+@@ -592,8 +592,8 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
+                     }))
+             };
+             let unread = ReadOn {
+-                faces: [kept_face, f],
+-                records: [worn(kept_face)?, worn(f)?],
++                faces: [kept_face, records[0].1],
++                records: [worn(kept_face)?, worn(records[0].1)?],
+             };
+             retired.push(Retired::read_by(
+                 k,

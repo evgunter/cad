@@ -1,0 +1,14 @@
+diff --git a/crates/topo/src/boolean/nary.rs b/crates/topo/src/boolean/nary.rs
+index ba0576258..6de54fef9 100644
+--- a/crates/topo/src/boolean/nary.rs
++++ b/crates/topo/src/boolean/nary.rs
+@@ -316,7 +316,8 @@ impl MemberLineage {
+                              which that member does not hold"
+                         )
+                     });
+-                into.insert((member, worn.surface));
++                let _ = worn;
++                into.insert((member, face.surface));
+             }
+         }
+         RecordLineage { records }

@@ -1,0 +1,17 @@
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index 823824319..08e645a6f 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -6532,10 +6532,8 @@ impl OneRecordTokens {
+                         .moved
+                         .iter()
+                         .map(|&f| {
+-                            let used = match side {
+-                                Operand::A => glue.used_on((a, f), (b, pair.b)),
+-                                Operand::B => glue.used_on((a, pair.a), (b, f)),
+-                            };
++                            let _ = (f, side);
++                            let used = glue.used_on((a, pair.a), (b, pair.b));
+                             used.unwrap_or_else(|| {
+                                 unreachable!(
+                                     "the glue's verdict on {:?} is no use on {f:?}, a face its \

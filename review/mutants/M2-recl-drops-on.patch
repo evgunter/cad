@@ -1,0 +1,13 @@
+diff --git a/crates/topo/src/boolean/recl.rs b/crates/topo/src/boolean/recl.rs
+index 70d008506..cd47372b7 100644
+--- a/crates/topo/src/boolean/recl.rs
++++ b/crates/topo/src/boolean/recl.rs
+@@ -326,7 +326,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
+         // The pair is one carrier only as the glue door recorded it; C8:
+         // a curved face's unglued coincidence keeps the frontier refusal.
+         let rel = match by {
+-            super::fan::Coincident::Glued(verdict) => verdict.on(sa.face, sb.face),
++            super::fan::Coincident::Glued(verdict) => verdict,
+             super::fan::Coincident::Frontier(operand) => {
+                 let (body, face) = match operand {
+                     Operand::A => (a_body, sa.face),

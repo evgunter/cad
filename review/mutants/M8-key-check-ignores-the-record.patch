@@ -1,0 +1,16 @@
+diff --git a/crates/topo/src/boolean/carrier_pair/verdict.rs b/crates/topo/src/boolean/carrier_pair/verdict.rs
+index c88469518..d251a3201 100644
+--- a/crates/topo/src/boolean/carrier_pair/verdict.rs
++++ b/crates/topo/src/boolean/carrier_pair/verdict.rs
+@@ -144,10 +144,7 @@ impl<T: Real> SameCarrier<T> {
+         (b, fb): (&Body<T>, FaceKey),
+     ) -> Option<CarrierUse> {
+         let read = |body: &Body<T>, face: FaceKey, side: &ReadSide| {
+-            side.faces.contains(&face)
+-                && body
+-                    .get_face(face)
+-                    .is_some_and(|f| f.surface == side.record)
++            side.faces.contains(&face) && body.get_face(face).is_some()
+         };
+         (read(a, fa, &self.sides[0]) && read(b, fb, &self.sides[1])).then_some(CarrierUse {
+             aligned: self.aligned,

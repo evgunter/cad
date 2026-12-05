@@ -1,0 +1,28 @@
+== M1-fan-meeting-drops-on
+     Summary [  78.871s] 4664 tests run: 4664 passed, 495 skipped
+== M2-recl-drops-on
+     Summary [  80.473s] 4664 tests run: 4664 passed, 495 skipped
+== M4-of-result-checks-decided-pair-only
+     Summary [  78.854s] 4664 tests run: 4664 passed, 495 skipped
+== M6-lineage-takes-the-accumulations-key
+     Summary [  81.111s] 4664 tests run: 4664 passed, 495 skipped
+== M7-key-check-skips-the-second-seat
+     Summary [  80.933s] 4664 tests run: 4664 passed, 495 skipped
+== M8-key-check-ignores-the-record
+        FAIL [   0.184s]  topo boolean::carrier_pair::verdict::rows::probe_a_stale_use_is_acted_on_after_its_record_moved
+        FAIL [   0.198s]  topo boolean::carrier_pair::verdict::rows::a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear
+     Summary [  83.030s] 4664 tests run: 4662 passed, 2 failed, 495 skipped
+error: test run failed
+== M9-split-mint-unchecked
+     Summary [  86.078s] 4664 tests run: 4664 passed, 495 skipped
+== MG-glue-reread-forced-true
+        FAIL [   0.240s]  topo boolean::glued_pair_rows::a_glued_verdict_is_a_use_on_every_face_its_glue_moves
+     Summary [  82.441s] 4664 tests run: 4663 passed, 1 failed, 495 skipped
+error: test run failed
+== M10-glued-use-skips-on-a-failed-check
+     Summary [  81.936s] 4664 tests run: 4664 passed, 495 skipped
+== M11-run-token-gives-every-record-the-first-reading
+        FAIL [   0.191s]  topo one_record::rows::a_run_retires_each_record_onto_the_kept_one_with_its_own_reading
+     Summary [  81.611s] 4664 tests run: 4663 passed, 1 failed, 495 skipped
+error: test run failed
+ALL-DONE

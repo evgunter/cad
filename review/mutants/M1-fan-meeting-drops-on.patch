@@ -1,0 +1,14 @@
+diff --git a/crates/topo/src/boolean/fan.rs b/crates/topo/src/boolean/fan.rs
+index 60428f513..16bec9be3 100644
+--- a/crates/topo/src/boolean/fan.rs
++++ b/crates/topo/src/boolean/fan.rs
+@@ -247,7 +247,8 @@ pub(super) fn meeting<T: geom_brep::ScalarLanes>(
+         } else {
+             (b.face, a.face)
+         };
+-        verdict.on(fa, fb)
++        let _ = (fa, fb);
++        verdict
+     });
+     if let Some(fan) = Fan::of(a, b) {
+         return Ok(

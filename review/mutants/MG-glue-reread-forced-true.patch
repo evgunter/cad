@@ -1,0 +1,13 @@
+diff --git a/crates/topo/src/boolean/glue.rs b/crates/topo/src/boolean/glue.rs
+index b41854048..8f9a8315e 100644
+--- a/crates/topo/src/boolean/glue.rs
++++ b/crates/topo/src/boolean/glue.rs
+@@ -367,7 +367,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
+     // moves more. Apart, in band or Distinct: left to the stage that meets
+     // the pair (module doc).
+     let verdict = |census: &GlueCensus, (fa, fb), first: &super::SameCarrier<T>| {
+-        if census.moved.len() == 1 && census.moved.contains(&census.decided_face((fa, fb))) {
++        if true || (census.moved.len() == 1 && census.moved.contains(&census.decided_face((fa, fb)))) {
+             Some(first.clone())
+         } else {
+             match super::carrier_pair::carrier_pair_decided_over(
