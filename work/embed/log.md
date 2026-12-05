@@ -1019,3 +1019,7 @@ Two designers weighed the question of 21:22Z (draws and each round on `analysis/
 No EMBEDCORNER lane is in `beside_curve`, `corner_read` or `unread_corner`.
 - **gate-standing (PR 8269):** in review. It touches `finish.rs`, `validate.rs` and `boolean/` only.
 - **PR 8195 (`embedcorner/two-shared-arcs`):** held on PR 8191. It names `corner_read` and `beside_curve` in a row's prose only, and edits neither.
+
+## 2026-12-05 21:58Z: the verdict-read pins are merged (PR 8356) (EMBED orchestrator)
+
+Merged on the orchestrator's read at `06b99c1a36`: two random rows (a pieced locus against its covers; a rim's crossing count as the parity of its edges' counts, with an edge used twice counting nothing), the kept-runs row carrying each end's certification, and a BOXES row for the cover's two nearest-from-a-point homes. Five mutants built across the two rows, each red by name. The gate's one red was main's own row (`a_flush_union_at_the_session_boxs_wall_holds` at 1e-12, filed on `work/green/`), annotated on the PR. This closes the cost pass's re-read findings m2, m3 and the certified flag; m1 went to the conic-run unit.
