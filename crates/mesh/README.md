@@ -84,9 +84,10 @@ worst triangle, and takes the coarsest step that bound allows.
   (`chords::tighten`): each boundary chord's image, on each face of the
   edge that reads a lattice, spans at most one lattice step on each
   chart axis, certified per piece of the edge from the image's speed
-  bound over that piece. The pieces are the edge's least dyadic
-  partition (`schedule.rs`), so a boundary is chorded finely only
-  where its image is fast. The image is the one the
+  bound over that piece. The pieces are a dyadic partition of the
+  edge, each at its own count and never more chords in all than the
+  whole edge at one count (`schedule.rs`), so a boundary is chorded
+  finely only where its image is fast. The image is the one the
   face's lane reads: on the curved lane an iso circle, which moves at
   unit speed along its own axis; on the trimmed lane's cone, sphere,
   torus and spindle arms and the NURBS lane the stored row, whose speed
@@ -126,8 +127,11 @@ defined:
   where this constant goes: at 1/2 the worst triangle beside the
   boundary passes the headroom and faces refuse, so it waits on the
   bound for a boundary run, as `UNPROVED_HEADROOM` does.
-- **termination:** `trimmed::MAX_GRID_RETRIES` decides when to stop and
-  refuse, and never changes a mesh's shape.
+- **termination:** `trimmed::MAX_GRID_RETRIES` and
+  `trimmed::MAX_FOLD_ROUNDS` (32) decide when the trimmed lane stops
+  rebuilding a face and refuses, and never change a mesh's shape. The
+  fold budget is the most rounds a face that meshes was measured to
+  take (18, beside a sphere's pole) twice over.
 - **work:** `schedule::MAX_PIECE_ASKS` (2¹²) bounds the pieces one
   edge's chord schedule search asks. The search cuts the piece of
   greatest count first, so past the bound every piece not yet cut keeps

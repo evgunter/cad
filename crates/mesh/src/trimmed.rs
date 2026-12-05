@@ -349,14 +349,17 @@ const MAX_GRID_RETRIES: usize = 6;
 /// triangle by a point inside it, and a fold left after this many
 /// refuses [`TessellateError::FoldedTriangle`]. A backstop as
 /// [`MAX_GRID_RETRIES`] is, and its own: a fold never spends a
-/// refinement's round. Measured, and not guarded: over the `mesh` suite at
-/// ε 10⁻⁹, 10⁻⁶ and 10⁻¹² and `sweep`'s meshing modules, a face that
-/// meshes took at most three (the table is in
-/// `work/tesslane/the-mesh-cures-a-side-two-faces-can-both-make-three-ways.md`);
-/// the faces that reach this budget refuse as they did before the cure
-/// split folds (`sweep`'s `spheres_crossing_off_every_edge` beside its
-/// pole). Read through [`budget`].
-const MAX_FOLD_ROUNDS: usize = 6;
+/// refinement's round. What it rests on, measured: near a sphere's pole
+/// a fold's split can stand edge-on again beside itself, and the loop
+/// converges on one limit point, the centroid landing either side of it
+/// with the swing halving about every two rounds until no triangle
+/// stands edge-on. Over `sweep`'s `spheres_crossing_off_every_edge`
+/// beside its pole, a face that meshes took at most 18 rounds, and the
+/// budget takes that twice over, rounded to a power of two. A face whose
+/// splits multiply its folds instead (that family at 10⁻⁷) does not
+/// converge at any budget, and refuses as the fold (`attempt`'s caller).
+/// Read through [`budget`].
+const MAX_FOLD_ROUNDS: usize = 32;
 
 /// A retry budget: `rounds`, or under `cfg(test)` an override a row sets
 /// on both to reach an exhaustion through the real call path
@@ -374,6 +377,10 @@ fn budget(rounds: usize) -> usize {
 struct Rounds {
     folds: usize,
     refines: usize,
+    /// Whether the last rebuild was asked by a fold and the census has
+    /// not yet read the attempt that follows: a refusal before it is the
+    /// fold's, not its own cause's.
+    curing_a_fold: bool,
 }
 
 /// **The trimmed lane's unproved headroom**: the chord pass chords a
@@ -751,8 +758,17 @@ pub(crate) fn tessellate_trimmed(
                 outcome = Some(Ok(patch));
                 break;
             }
+            // An attempt that refuses while a fold's split is being
+            // tried refuses as the fold: its own cause is the cure's
+            // debris (the splits multiplied the folds until one triangle
+            // stood inside the rounding), and the fold is what asked for
+            // the rebuild.
             Err(e) => {
-                outcome = Some(Err(e));
+                outcome = Some(Err(if rounds.curing_a_fold {
+                    TessellateError::FoldedTriangle { face: fk }
+                } else {
+                    e
+                }));
                 break;
             }
         }
@@ -1064,9 +1080,13 @@ impl TrimmedFace<'_> {
                 return Err(TessellateError::FoldedTriangle { face: fk });
             }
             rounds.folds += 1;
+            rounds.curing_a_fold = true;
             candidates.extend(folds);
             return Ok(Next::Rebuild);
         }
+        // No fold is left: the cure is done, and what follows refuses as
+        // itself.
+        rounds.curing_a_fold = false;
         // Refinement retry (module docs): a centroid is strictly
         // interior to its kept triangle, hence inside the trim polygon;
         // splitting an offending triangle shrinks the empty region its

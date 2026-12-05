@@ -22,3 +22,5 @@ That is `ssi::march_cone_ruled`'s coverage check (DESIGN's error taxonomy, row 5
 **Reproduce.** `mesh`'s `chords::tests::near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks` builds the pose; change its `count(1e-5)` to `count(1e-6)`.
 
 **Not measured.** Whether the missed cells hold a real branch (a second arc near the apex) or the tube's width near the apex is under-read; and at which `d` it starts.
+
+**At ε 10⁻⁶, nearer and farther** (PR 8331's ε rows, 2026-12-05; `mesh`'s `chords::tests::near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks`, its cone and ball at `d` from the apex): the union refuses `GermSectionUnbuilt { a_kind: Cone, b_kind: Sphere, why: Carry(March(TubeStraddles { verdict: Zero(.. margin 0.0 ..), band: { zero: 1e-6, escalate: 1e-5 }, boxes: 164 })) }` at `d` of 10⁻², 10⁻³ and 10⁻⁴, builds at 3·10⁻², 2·10⁻² and 5·10⁻³, and refuses `VertexNearConeAxis` at 10⁻⁵ (inside the band, the expected answer). At ε 10⁻⁹ and 10⁻¹² every one of those builds. A straddle decided at a margin of exactly 0.0 at 10⁻² is far outside any distance the band reads; the row stands down at ε 10⁻⁶ pinned to that refusal at `d = 10⁻²`.

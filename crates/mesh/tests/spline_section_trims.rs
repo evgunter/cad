@@ -142,6 +142,20 @@ fn a_thin_rod_round_a_balls_pole_meshes() {
     every_op_meshes("the rod round the pole", &ball, &rod);
 }
 
+/// **A rod a millionth short of a ball's pole, unioned, meshes at a
+/// coarse δ.** At δ `10⁻¹` the face beside the pole folds over the chord
+/// beside it, and the fold cure's splits walk the fold toward the pole,
+/// two fewer folds a round, until none is left: eight rounds, past the
+/// six the fold budget once was (`trimmed::MAX_FOLD_ROUNDS`). The mesh
+/// is closed, wound outward and within δ ([`got`]).
+#[test]
+fn a_rod_a_millionth_short_of_a_balls_pole_meshes_at_a_coarse_delta() {
+    let (ball, rod) = rod_by_the_pole(1e-6);
+    let union = topo::union(&ball, &rod, tol()).expect("the ball and the rod union");
+    let body = &union.body().expect("a body").body;
+    assert_eq!(got(body, 1e-1), Got::Meshed);
+}
+
 /// **A cone face bounded by a spline section meshes**: the unit cone
 /// against a rod of radius 0.15 tilted 1.3 about `x` through its flank.
 #[test]

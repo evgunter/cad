@@ -958,12 +958,22 @@ pub(crate) fn ceil_count(span: f64, step: f64) -> Result<usize, TessellateError>
     if step.is_nan() || step.is_sign_negative() {
         return Err(TessellateError::StepNotPositive { span, step });
     }
-    let raw = (span / step).ceil();
-    if !(raw.is_finite() && raw < MAX_COUNT) {
-        return Err(TessellateError::ResolutionOverflow { count: raw });
+    Ok(capped_count((span / step).ceil())?.max(1))
+}
+
+/// A whole count of chords or cells as a `usize`, under the `MAX_COUNT`
+/// (2^24) sanity cap: an edge's chord schedule's total is read here.
+///
+/// # Errors
+///
+/// [`TessellateError::ResolutionOverflow`] when the count is not finite
+/// (NaN included) or at/above the cap.
+pub(crate) fn capped_count(count: f64) -> Result<usize, TessellateError> {
+    if !(count.is_finite() && count < MAX_COUNT) {
+        return Err(TessellateError::ResolutionOverflow { count });
     }
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    Ok(if raw < 1.0 { 1 } else { raw as usize })
+    Ok(count as usize)
 }
 
 #[cfg(test)]
