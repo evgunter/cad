@@ -405,3 +405,32 @@ fn a_set_no_record_holds_refuses_the_operation() {
         }
     }
 }
+
+/// **A run no record holds refuses the merge**: five adjacent walls of
+/// one prism, each `1` long and leaning `0.6 ε` per unit more than the
+/// last. Each adjacent pair reads one carrier over the two of them, so
+/// the five are one run; but every wall's record reads a wall at the far
+/// end of the run at least `1.8 ε` off it, in band, so none holds the run
+/// and the merge refuses the call.
+#[test]
+fn a_run_no_record_holds_refuses_the_merge() {
+    let s = 0.6 * tol().eps();
+    let profile = [
+        (0.0, -1.0),
+        (5.0, -1.0),
+        (5.0, 10.0 * s),
+        (4.0, 6.0 * s),
+        (3.0, 3.0 * s),
+        (2.0, s),
+        (1.0, 0.0),
+        (0.0, 0.0),
+    ];
+    let mut pr = topo::test_support::prism::<f64>(&profile, 1.0, tol());
+    match pr.body.merge_coplanar_faces(tol()) {
+        Err(topo::MergeCoplanarError::RunUnheld { faces, undecided }) => {
+            assert_eq!(faces.len(), 5, "the run is the five walls: {faces:?}");
+            assert!(undecided, "each record is passed over on readings in band");
+        }
+        other => panic!("the merge refuses the run: {:?}", other.map(|o| o.groups.len())),
+    }
+}

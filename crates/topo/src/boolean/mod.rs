@@ -10863,6 +10863,10 @@ mod tests {
                 record: 0,
                 faces: [face; 2],
             },
+            BooleanError::NoRecordHolds {
+                faces: [vec![face], vec![face, face]],
+                undecided: true,
+            },
             BooleanError::ToolSeatUnread {
                 record: 0,
                 cells: [Cell::Face(face); 2],
