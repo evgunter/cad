@@ -2,11 +2,10 @@
 id: a-parted-path-with-no-turn-is-reported-as-an-empty-flip-crossing
 kind: issue
 title: A leaf whose path parts from its witness with no sign turned is reported as a flip crossing that names no predicate
-status: open
+status: spec
 opened: 2026-11-24
 priority: P1
 cost: M
-design: true
 ---
 
 
@@ -181,4 +180,42 @@ decision turned in any population measured.
 `Parted`; (2) the reader door, the side reader through it, the census;
 (3) the remaining readers through it (`Foot::on_carrier`, the
 point-in-solid rays, the pair walk); (4) the conversion row.
+(BOXFINISH orchestrator)
+
+## Decided (Ev, 2026-12-05, PR 7700)
+
+- **A parted leaf is a kernel defect and panics**: "sure, as long as
+  there are open rows at P1 to retire the typed refusal". The row is
+  `a-parted-leaf-panics-once-its-known-causes-are-closed` (P1), parked
+  on its gates; until it closes the leaf is refused as a typed
+  `Parted`.
+- **A record holds a reader's answer, not its route**: "i don't yet
+  see why this is sound, but if it is then go ahead". It is, on two
+  conditions, now in E6's sentence: an attempt answers only from signs
+  definite over the leaf (so it is by itself a proof of the answer at
+  every member), and the recorded answer is all the reader hands its
+  caller (so what the build does next depends on nothing an attempt
+  read). The argument: a certificate says every member of the leaf
+  builds as the nominal did, and its proof is an induction along the
+  build over the values the build's next step depends on. Which
+  attempt answered is not such a value; the answer is, and it is
+  recorded and compared. Two attempts that both answer cannot
+  disagree, since each proves the same fact about the same members;
+  if they did, the leaf's answer would differ from the witness's and
+  the leaf would be refused as a named flip. What an attempt may leave
+  behind (a cache entry, a registered identity) is a true fact, which
+  can change whether a later question is decided and never its answer.
+
+**This row is now the first unit: the gate.** `FlipEvidence` holds at
+least one named decision by type (`is_empty`,
+`Unproven::FlipUnfounded` and the unnamed flip go);
+`classify_replay`'s failure arm reads the failed node's log; `Parted`
+with its node and step, refused at once; the lane-parity test over
+driven witnesses with every kind of node a document can hold among
+them; a planted parting at zero width that pins the refusal and what
+the drive spends on it. Letter M; single FULL review (the gate of
+every certificate: believing it takes more than reading it, and the
+change is narrow). The reader door is the second unit
+(`an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log`),
+the remaining readers the third, the conversion the fourth.
 (BOXFINISH orchestrator)
