@@ -8082,13 +8082,21 @@ mod tests {
         let chosen = x.chosen_point();
         let want = wide.chosen_point();
         assert_eq!(chosen.value().repr_bits(), want.repr_bits());
-        assert_ne!(chosen.value().repr_bits(), wide.repr_bits(), "a point inside");
+        assert_ne!(
+            chosen.value().repr_bits(),
+            wide.repr_bits(),
+            "a point inside"
+        );
         assert_eq!(
             chosen.node(),
             Sym::<crate::Interval>::from_f64(want.lo()).node(),
             "its node is the chosen point's literal"
         );
         let point = Sym::opaque(crate::Interval::from_bounds(2.0, 2.0));
-        assert_eq!(point.chosen_point().node(), point.node(), "a point keeps its node");
+        assert_eq!(
+            point.chosen_point().node(),
+            point.node(),
+            "a point keeps its node"
+        );
     }
 }
