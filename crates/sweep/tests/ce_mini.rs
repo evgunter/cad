@@ -42,3 +42,5 @@ mod band_planar_mitre;
 mod band_turn_overrun_probe;
 #[path = "band_turn_overrun_verdict.rs"]
 mod band_turn_overrun_verdict;
+#[path = "a_reflex_corner_on_a_cells_side.rs"]
+mod a_reflex_corner_on_a_cells_side;
