@@ -659,6 +659,19 @@ pub mod test_support {
         crate::side_reader::shell_aims_report(body, band)
     }
 
+    /// Probe (M22c): a boxed body's aims and reader against `members`
+    /// `f64` members across `span`, printed as `P2 ` lines.
+    pub fn p2_report<T: geom_core::Decide>(
+        name: &str,
+        body: &Body<T>,
+        member: &dyn Fn(f64) -> Body<f64>,
+        span: (f64, f64),
+        members: usize,
+        band: geom_core::Band,
+    ) {
+        crate::side_reader::p2_report(name, body, member, span, members, band);
+    }
+
     /// Each face's aimed ray's own reading, every face aimed at
     /// (`side_reader`): the curved edge-meeting ray's probes read it.
     pub fn each_aim<T: geom_core::Decide>(body: &Body<T>, band: geom_core::Band) -> Vec<String> {

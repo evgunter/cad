@@ -1,0 +1,144 @@
+P2 slab w=0.05 aim top side=Out | Ok(Side(Out))
+P2 slab w=0.05 aim bottom side=Out | Ok(Side(Out))
+P2 slab w=0.05 aim wall(+0,-1) side=Out | Ok(Side(Out))
+P2 slab w=0.05 aim wall(+1,+0) side=Out | Ok(Side(Out))
+P2 slab w=0.05 aim wall(+0,+1) side=Out | Ok(Side(Out))
+P2 slab w=0.05 aim wall(-1,+0) side=Out | Ok(Side(Out))
+P2 slab w=0.05 reader side=Out | Ok(Side(Out))
+P2 slab w=0.05 sym_seconds 0.160
+P2 slab w=0.05 wrong 0 of 100 members; member aims unread {}
+P2 slab w=0.05 line bottom crosses {"bottom>top": 100}
+P2 slab w=0.05 line top crosses {"top>bottom": 100}
+P2 slab w=0.05 line wall(+0,+1) crosses {"wall(+0,+1)>wall(+0,-1)": 100}
+P2 slab w=0.05 line wall(+0,-1) crosses {"wall(+0,-1)>wall(+0,+1)": 100}
+P2 slab w=0.05 line wall(+1,+0) crosses {"wall(+1,+0)>wall(-1,+0)": 100}
+P2 slab w=0.05 line wall(-1,+0) crosses {"wall(-1,+0)>wall(+1,+0)": 100}
+P2 slab w=0.05 took 1.106
+P2 slab w=0.1 aim top side=Out | Ok(Side(Out))
+P2 slab w=0.1 aim bottom side=Out | Ok(Side(Out))
+P2 slab w=0.1 aim wall(+0,-1) side=Out | Ok(Side(Out))
+P2 slab w=0.1 aim wall(+1,+0) side=Out | Ok(Side(Out))
+P2 slab w=0.1 aim wall(+0,+1) side=Out | Ok(Side(Out))
+P2 slab w=0.1 aim wall(-1,+0) side=Out | Ok(Side(Out))
+P2 slab w=0.1 reader side=Out | Ok(Side(Out))
+P2 slab w=0.1 sym_seconds 0.162
+P2 slab w=0.1 wrong 0 of 100 members; member aims unread {}
+P2 slab w=0.1 line bottom crosses {"bottom>top": 100}
+P2 slab w=0.1 line top crosses {"top>bottom": 100}
+P2 slab w=0.1 line wall(+0,+1) crosses {"wall(+0,+1)>wall(+0,-1)": 100}
+P2 slab w=0.1 line wall(+0,-1) crosses {"wall(+0,-1)>wall(+0,+1)": 100}
+P2 slab w=0.1 line wall(+1,+0) crosses {"wall(+1,+0)>wall(-1,+0)": 100}
+P2 slab w=0.1 line wall(-1,+0) crosses {"wall(-1,+0)>wall(+1,+0)": 100}
+P2 slab w=0.1 took 1.069
+P2 slab w=0.15 aim top side=Out | Ok(Side(Out))
+P2 slab w=0.15 aim bottom side=Out | Ok(Side(Out))
+P2 slab w=0.15 aim wall(+0,-1) side=Out | Ok(Side(Out))
+P2 slab w=0.15 aim wall(+1,+0) side=Out | Ok(Side(Out))
+P2 slab w=0.15 aim wall(+0,+1) side=Out | Ok(Side(Out))
+P2 slab w=0.15 aim wall(-1,+0) side=Out | Ok(Side(Out))
+P2 slab w=0.15 reader side=Out | Ok(Side(Out))
+P2 slab w=0.15 sym_seconds 0.162
+P2 slab w=0.15 wrong 0 of 100 members; member aims unread {}
+P2 slab w=0.15 line bottom crosses {"bottom>top": 100}
+P2 slab w=0.15 line top crosses {"top>bottom": 100}
+P2 slab w=0.15 line wall(+0,+1) crosses {"wall(+0,+1)>wall(+0,-1)": 100}
+P2 slab w=0.15 line wall(+0,-1) crosses {"wall(+0,-1)>wall(+0,+1)": 100}
+P2 slab w=0.15 line wall(+1,+0) crosses {"wall(+1,+0)>wall(-1,+0)": 100}
+P2 slab w=0.15 line wall(-1,+0) crosses {"wall(-1,+0)>wall(+1,+0)": 100}
+P2 slab w=0.15 took 1.058
+P2 slab w=0.2 aim top side=Out | Ok(Side(Out))
+P2 slab w=0.2 aim bottom side=Out | Ok(Side(Out))
+P2 slab w=0.2 aim wall(+0,-1) side=Out | Ok(Side(Out))
+P2 slab w=0.2 aim wall(+1,+0) side=Out | Ok(Side(Out))
+P2 slab w=0.2 aim wall(+0,+1) side=Out | Ok(Side(Out))
+P2 slab w=0.2 aim wall(-1,+0) side=Out | Ok(Side(Out))
+P2 slab w=0.2 reader side=Out | Ok(Side(Out))
+P2 slab w=0.2 sym_seconds 0.165
+P2 slab w=0.2 wrong 0 of 100 members; member aims unread {}
+P2 slab w=0.2 line bottom crosses {"bottom>top": 100}
+P2 slab w=0.2 line top crosses {"top>bottom": 100}
+P2 slab w=0.2 line wall(+0,+1) crosses {"wall(+0,+1)>wall(+0,-1)": 100}
+P2 slab w=0.2 line wall(+0,-1) crosses {"wall(+0,-1)>wall(+0,+1)": 100}
+P2 slab w=0.2 line wall(+1,+0) crosses {"wall(+1,+0)>wall(-1,+0)": 100}
+P2 slab w=0.2 line wall(-1,+0) crosses {"wall(-1,+0)>wall(+1,+0)": 100}
+P2 slab w=0.2 took 1.091
+P2 slab w=0.25 aim top side=Out | Ok(Side(Out))
+P2 slab w=0.25 aim bottom side=Out | Ok(Side(Out))
+P2 slab w=0.25 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -5.1118172792969325, hi: 0.030021394332504538, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 slab w=0.25 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -5.1118172792969325, hi: 0.03002139433250526, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 slab w=0.25 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -5.1118172792969325, hi: 0.030021394332504538, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 slab w=0.25 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -5.1118172792969325, hi: 0.03002139433250598, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 slab w=0.25 reader side=Out | Ok(Side(Out))
+P2 slab w=0.25 sym_seconds 0.163
+P2 slab w=0.25 wrong 0 of 100 members; member aims unread {}
+P2 slab w=0.25 line bottom crosses {"bottom>top": 100}
+P2 slab w=0.25 line top crosses {"top>bottom": 100}
+P2 slab w=0.25 line wall(+0,+1) crosses {"wall(+0,+1)>wall(+0,-1)": 100}
+P2 slab w=0.25 line wall(+0,-1) crosses {"wall(+0,-1)>wall(+0,+1)": 100}
+P2 slab w=0.25 line wall(+1,+0) crosses {"wall(+1,+0)>wall(-1,+0)": 100}
+P2 slab w=0.25 line wall(-1,+0) crosses {"wall(-1,+0)>wall(+1,+0)": 100}
+P2 slab w=0.25 took 1.144
+P2 slab w=0.3 aim top side=Out | Ok(Side(Out))
+P2 slab w=0.3 aim bottom side=Out | Ok(Side(Out))
+P2 slab w=0.3 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -5.390799078382732, hi: 2.4194348178695106, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 slab w=0.3 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -5.390799078382732, hi: 2.4194348178695138, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 slab w=0.3 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -5.390799078382732, hi: 2.419434817869515, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 slab w=0.3 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -5.390799078382732, hi: 2.4194348178695124, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 slab w=0.3 reader side=Out | Ok(Side(Out))
+P2 slab w=0.3 sym_seconds 0.166
+P2 slab w=0.3 wrong 0 of 100 members; member aims unread {}
+P2 slab w=0.3 line bottom crosses {"bottom>top": 100}
+P2 slab w=0.3 line top crosses {"top>bottom": 100}
+P2 slab w=0.3 line wall(+0,+1) crosses {"wall(+0,+1)>wall(+0,-1)": 100}
+P2 slab w=0.3 line wall(+0,-1) crosses {"wall(+0,-1)>wall(+0,+1)": 100}
+P2 slab w=0.3 line wall(+1,+0) crosses {"wall(+1,+0)>wall(-1,+0)": 100}
+P2 slab w=0.3 line wall(-1,+0) crosses {"wall(-1,+0)>wall(+1,+0)": 100}
+P2 slab w=0.3 took 1.067
+P2 slab w=0.35 aim top side=Out | Ok(Side(Out))
+P2 slab w=0.35 aim bottom side=Out | Ok(Side(Out))
+P2 slab w=0.35 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 slab w=0.35 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 slab w=0.35 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 slab w=0.35 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 slab w=0.35 reader side=Out | Ok(Side(Out))
+P2 slab w=0.35 sym_seconds 0.162
+P2 slab w=0.35 wrong 0 of 100 members; member aims unread {}
+P2 slab w=0.35 line bottom crosses {"bottom>top": 100}
+P2 slab w=0.35 line top crosses {"top>bottom": 100}
+P2 slab w=0.35 line wall(+0,+1) crosses {"wall(+0,+1)>wall(+0,-1)": 100}
+P2 slab w=0.35 line wall(+0,-1) crosses {"wall(+0,-1)>wall(+0,+1)": 100}
+P2 slab w=0.35 line wall(+1,+0) crosses {"wall(+1,+0)>wall(-1,+0)": 100}
+P2 slab w=0.35 line wall(-1,+0) crosses {"wall(-1,+0)>wall(+1,+0)": 100}
+P2 slab w=0.35 took 1.168
+P2 slab w=0.4 aim top side=Out | Ok(Side(Out))
+P2 slab w=0.4 aim bottom side=Out | Ok(Side(Out))
+P2 slab w=0.4 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 slab w=0.4 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 slab w=0.4 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 slab w=0.4 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 slab w=0.4 reader side=Out | Ok(Side(Out))
+P2 slab w=0.4 sym_seconds 0.172
+P2 slab w=0.4 wrong 0 of 100 members; member aims unread {}
+P2 slab w=0.4 line bottom crosses {"bottom>top": 100}
+P2 slab w=0.4 line top crosses {"top>bottom": 100}
+P2 slab w=0.4 line wall(+0,+1) crosses {"wall(+0,+1)>wall(+0,-1)": 100}
+P2 slab w=0.4 line wall(+0,-1) crosses {"wall(+0,-1)>wall(+0,+1)": 100}
+P2 slab w=0.4 line wall(+1,+0) crosses {"wall(+1,+0)>wall(-1,+0)": 100}
+P2 slab w=0.4 line wall(-1,+0) crosses {"wall(-1,+0)>wall(+1,+0)": 100}
+P2 slab w=0.4 took 1.231
+P2 slab w=0.45 aim top side=Out | Ok(Side(Out))
+P2 slab w=0.45 aim bottom side=Out | Ok(Side(Out))
+P2 slab w=0.45 aim wall(+0,-1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 slab w=0.45 aim wall(+1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 slab w=0.45 aim wall(+0,+1) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 slab w=0.45 aim wall(-1,+0) side=- | Ok(SetAside(Crossing(Escalated { face: FaceKey(1v1), diag: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("side_at_infinity_winding") } })))
+P2 slab w=0.45 reader side=Out | Ok(Side(Out))
+P2 slab w=0.45 sym_seconds 0.167
+P2 slab w=0.45 wrong 0 of 100 members; member aims unread {}
+P2 slab w=0.45 line bottom crosses {"bottom>top": 100}
+P2 slab w=0.45 line top crosses {"top>bottom": 100}
+P2 slab w=0.45 line wall(+0,+1) crosses {"wall(+0,+1)>wall(+0,-1)": 100}
+P2 slab w=0.45 line wall(+0,-1) crosses {"wall(+0,-1)>wall(+0,+1)": 100}
+P2 slab w=0.45 line wall(+1,+0) crosses {"wall(+1,+0)>wall(-1,+0)": 100}
+P2 slab w=0.45 line wall(-1,+0) crosses {"wall(-1,+0)>wall(+1,+0)": 100}
+P2 slab w=0.45 took 1.197

@@ -450,6 +450,56 @@ fn m14_probe() {
     }
 }
 
+// ---- probe (M22c): the side reader's arms over the fixture bricks ----
+
+/// Probe: prints only. Arms by environment (`BOXFINISH_M14_FIX=1`,
+/// the form reading's switches, and whatever a later arm adds);
+/// `BOXFINISH_P2_WIDTHS`, `BOXFINISH_P2_KINDS`, `BOXFINISH_P2_MEMBERS`.
+#[test]
+#[ignore = "probe: cargo nextest run -p topo m22c_probe --run-ignored all --no-capture"]
+fn m22c_probe() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    let widths: Vec<f64> = std::env::var("BOXFINISH_P2_WIDTHS").map_or_else(
+        |_| vec![0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45],
+        |v| v.split(',').map(|x| x.parse().unwrap()).collect(),
+    );
+    let kinds: Vec<usize> = std::env::var("BOXFINISH_P2_KINDS").map_or_else(
+        |_| vec![0, 1, 2, 3],
+        |v| v.split(',').map(|x| x.parse().unwrap()).collect(),
+    );
+    let members: usize =
+        std::env::var("BOXFINISH_P2_MEMBERS").map_or(100, |v| v.parse().unwrap());
+    for kind in kinds {
+        let name = M14_KINDS[kind];
+        for &w in &widths {
+            let start = std::time::Instant::now();
+            geom_core::sym::with_session(budget, || {
+                let top = Sym::param_over(
+                    ParamSymbol::new(test_utils::symbol_id("m14_top")),
+                    Interval::from_bounds(1.0 - w, 1.0 + w),
+                    1.0 - w,
+                    1.0 + w,
+                );
+                let body = m14_body::<Boxed>(kind, top, tol);
+                crate::side_reader::p2_report(
+                    &format!("{name} w={w}"),
+                    &body,
+                    &|at| m14_body::<f64>(kind, at, tol),
+                    (1.0 - w, 1.0 + w),
+                    members,
+                    band,
+                );
+            });
+            println!("P2 {name} w={w} took {:.3}", start.elapsed().as_secs_f64());
+        }
+    }
+}
+
 // ---- probe (M15): why the census is undecided on the tilted cap ----
 
 fn m15_census<T: Decide + crate::props::AtRestPolicy + geom_core::Bounds>(

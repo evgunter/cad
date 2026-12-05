@@ -252,6 +252,7 @@ fn main() {
     match std::env::var("BOXFINISH_M16_RUN").as_deref() {
         Ok("slabs") => return m16_slabs(tol, band),
         Ok("verbs") => return m16_verbs(tol, band),
+        Ok("p2") => return m22c_slab(tol, band),
         _ => {}
     }
     let budget = SymBudget {
@@ -283,5 +284,43 @@ fn main() {
             Ok(body) => rows(&format!("slab w={w} iv"), &body, band, tol),
             Err(e) => println!("M14 slab w={w} iv door refuses | {e}"),
         }
+    }
+}
+
+/// Probe (M22c): the door's slab under whatever arm the environment
+/// sets, `P2 ` lines (`BOXFINISH_P2_WIDTHS`, `BOXFINISH_P2_MEMBERS`).
+fn m22c_slab(tol: Tol, band: Band) {
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    let widths: Vec<f64> = std::env::var("BOXFINISH_P2_WIDTHS").map_or_else(
+        |_| vec![0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45],
+        |v| v.split(',').map(|x| x.parse().unwrap()).collect(),
+    );
+    let members: usize =
+        std::env::var("BOXFINISH_P2_MEMBERS").map_or(100, |v| v.parse().unwrap());
+    for w in widths {
+        let start = std::time::Instant::now();
+        geom_core::sym::with_session(budget, || {
+            let top = Sym::param_over(
+                ParamSymbol::new(0x4d31_3400),
+                Interval::from_bounds(1.0 - w, 1.0 + w),
+                1.0 - w,
+                1.0 + w,
+            );
+            match slab::<Sym<Interval>>(top, tol) {
+                Ok(body) => topo::test_support::p2_report(
+                    &format!("slab w={w}"),
+                    &body,
+                    &|at| slab::<f64>(at, tol).expect("a member builds"),
+                    (1.0 - w, 1.0 + w),
+                    members,
+                    band,
+                ),
+                Err(e) => println!("P2 slab w={w} door refuses | {e}"),
+            }
+        });
+        println!("P2 slab w={w} took {:.3}", start.elapsed().as_secs_f64());
     }
 }

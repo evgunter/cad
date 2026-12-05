@@ -2074,6 +2074,45 @@ pub(crate) fn classify(
                 counts.numeric,
             );
         }
+        // PROBE (M22): one compact line per leaf, its time, its verdict and
+        // what it bisects on, under `BOXFINISH_P2_LEAF` (no other trace).
+        if std::env::var_os("BOXFINISH_P2_LEAF").is_some() {
+            let dt = started.elapsed().as_secs_f64() * 1e3;
+            let spans: Vec<String> = box_
+                .order()
+                .iter()
+                .filter_map(|n| Some((n, box_.get(*n)?)))
+                .map(|(n, axis)| {
+                    let (lo, hi) = axis.span();
+                    format!("{}=[{lo:e},{hi:e}]", n.full())
+                })
+                .collect();
+            let why = match &verdict {
+                LeafVerdict::Certified(_) => "CERTIFIED".to_owned(),
+                LeafVerdict::Bisect {
+                    deciding,
+                    unsettled,
+                } => {
+                    let log = match leaf.result(*deciding) {
+                        Some(NodeResult::Ok(v)) => Some(&v.escalations),
+                        Some(NodeResult::Failed(e)) => Some(&e.escalations),
+                        _ => None,
+                    };
+                    let first: String = log
+                        .and_then(|log| log.first())
+                        .map_or(String::new(), |e| format!("{:?}", e.source))
+                        .chars()
+                        .take(900)
+                        .collect();
+                    format!("BISECT deciding={} {unsettled:?} first={first}", deciding.0)
+                }
+                LeafVerdict::Refused(r) => {
+                    let t: String = format!("REFUSED {}", render_reason(r)).chars().take(300).collect();
+                    t
+                }
+            };
+            eprintln!("[p2-leaf] {}\t{dt:.1}\t{why}", spans.join(" "));
+        }
         if probe {
             let spans: Vec<String> = box_
                 .order()

@@ -1,0 +1,176 @@
+//! Probe (M22e): the two-parameter plate (a 2×2 plate with a round hole,
+//! extruded) widened to three independent parameters — the hole's
+//! radius, the extrude's depth, and the hole's centre `x` — driven with
+//! 1, 2 or 3 of them varying at one half-width each. Prints only.
+//!
+//! `BOXFINISH_P2E_HALVES=0.05,0.1 BOXFINISH_P2E_DIMS=1,2,3
+//!  cargo nextest run -p editor-core --features test-support p2e_plate --run-ignored all --no-capture`
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use crate::fixture::{insert, len, step};
+use crate::m10_3_driver_interval::uniform;
+
+use editor_core::analysis::{AnalysisPolicy, analyzed_box};
+use editor_core::drive::{DriveConfig, certifying_vector, drive};
+use editor_core::{
+    Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileDoc, ProfileProgram, UnitSym,
+    VarName,
+};
+use geom_core::Tol;
+
+const VARS: [(&str, f64); 3] = [("hole_r", 0.25), ("depth", 0.5), ("hole_x", 1.0)];
+
+/// The plate with `dims` of its three parameters varying by `± half`,
+/// each at `nominal + offset[i]`.
+fn plate(dims: usize, half: f64, offset: [f64; 3]) -> ProfileDoc {
+    let mut doc = ProfileDoc::empty_derived("boxfinish-p2e-plate", Tol::witness());
+    for (i, (n, v)) in VARS.iter().enumerate() {
+        doc = step(
+            doc,
+            DocEdit::DeclareVar {
+                name: VarName::from_static(n),
+                def: editor_core::VarDecl::Free(FreeVar::Continuous {
+                    dim: Dimension::Length,
+                    value: v + offset[i],
+                    display_unit: UnitSym::canonical_for(Dimension::Length),
+                    distribution: (i < dims).then(|| uniform(half)),
+                }),
+            },
+        )
+        .0;
+    }
+    let p = |n: &'static str| Formula::named(VarName::from_static(n), Dimension::Length);
+    let (doc, prof) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![
+                LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)])
+                    .expect("finite plate corners"),
+                LoopProgram::Circle {
+                    centre: [p("hole_x"), len(1.0)],
+                    radius: p("hole_r"),
+                },
+            ],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, _) = insert(
+        doc,
+        Node::Extrude {
+            profile: prof.into(),
+            distance: p("depth"),
+        },
+    );
+    doc
+}
+
+fn list<T: std::str::FromStr>(key: &str, default: &str) -> Vec<T>
+where
+    T::Err: std::fmt::Debug,
+{
+    std::env::var(key)
+        .unwrap_or_else(|_| default.to_owned())
+        .split(',')
+        .map(|x| x.parse().unwrap())
+        .collect()
+}
+
+/// Probe: prints only.
+#[test]
+#[ignore = "probe: prints the drive's leaves, volume by class and member replays"]
+fn p2e_plate() {
+    let halves: Vec<f64> = list("BOXFINISH_P2E_HALVES", "0.05");
+    let dims: Vec<usize> = list("BOXFINISH_P2E_DIMS", "1,2,3");
+    let leaves: usize = list("BOXFINISH_P2E_LEAVES", "256")[0];
+    let members: usize = list("BOXFINISH_P2E_MEMBERS", "0")[0];
+    for &half in &halves {
+        for &d in &dims {
+            let doc = plate(d, half, [0.0; 3]);
+            let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+            let started = std::time::Instant::now();
+            let v = match drive(
+                &doc,
+                &analyzed,
+                &DriveConfig {
+                    max_leaves: leaves,
+                    ..DriveConfig::default()
+                },
+                &editor_core::Stop::default(),
+                Tol::witness(),
+            ) {
+                Ok(v) => v,
+                Err(e) => {
+                    println!("P2E dims {d} half {half}: the drive refuses: {e:?}");
+                    continue;
+                }
+            };
+            let secs = started.elapsed().as_secs_f64();
+            let vol = |b: &editor_core::analysis::ParamBox| -> f64 {
+                b.varying()
+                    .map(|(_, lo, hi)| (hi - lo) / (2.0 * half))
+                    .product()
+            };
+            let mut by = std::collections::BTreeMap::<String, (usize, f64)>::new();
+            for l in v.certified() {
+                let e = by.entry("Certified".to_owned()).or_default();
+                e.0 += 1;
+                e.1 += vol(&l.box_);
+            }
+            for l in v.refused() {
+                let k = format!("{:?}", l.reason.class());
+                let e = by.entry(k).or_default();
+                e.0 += 1;
+                e.1 += vol(&l.box_);
+            }
+            println!(
+                "P2E dims {d} half {half}: receipt {:?}; {secs:.1} s; by class {by:?}",
+                v.receipt()
+            );
+            for l in v.refused() {
+                let spans: Vec<(f64, f64)> = l.box_.varying().map(|(_, lo, hi)| (lo, hi)).collect();
+                let reason: String = format!("{:?}", l.reason).chars().take(300).collect();
+                println!("P2E dims {d} half {half}: REFUSED {spans:?} | {reason}");
+            }
+            if members > 0 {
+                // Members on a lattice through the root, replayed at f64
+                // where a certified leaf holds them.
+                let witness_key = v.witness_vector().key();
+                let per = (members as f64).powf(1.0 / d as f64).round().max(2.0) as usize;
+                let (mut equal, mut differ, mut none) = (0usize, 0usize, 0usize);
+                let total = per.pow(d as u32);
+                for idx in 0..total {
+                    let mut off = [0.0; 3];
+                    let mut k = idx;
+                    for o in off.iter_mut().take(d) {
+                        let i = k % per;
+                        k /= per;
+                        *o = -half + 2.0 * half * (i as f64) / ((per - 1) as f64);
+                    }
+                    let held = v.certified().iter().any(|l| {
+                        l.box_
+                            .varying()
+                            .zip(off.iter())
+                            .all(|((_, lo, hi), o)| lo <= *o && *o <= hi)
+                    });
+                    if !held {
+                        none += 1;
+                        continue;
+                    }
+                    let member = plate(d, half, off);
+                    let ev = crate::blocks::run(&member);
+                    if certifying_vector(&member, &ev).key() == witness_key {
+                        equal += 1;
+                    } else {
+                        differ += 1;
+                        println!("P2E dims {d} half {half}: member {off:?} DIFFERS");
+                    }
+                }
+                println!(
+                    "P2E dims {d} half {half}: members {total}: certified-held {} (equal {equal}, differ {differ}), in none {none}",
+                    equal + differ
+                );
+            }
+        }
+    }
+}

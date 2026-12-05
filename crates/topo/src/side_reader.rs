@@ -801,6 +801,236 @@ pub(crate) fn m14_mid<T: geom_core::Real>(x: T) -> f64 {
     }
 }
 
+/// Probe (M22c): the fixed lines `BOXFINISH_M14_FIX` casts, by face:
+/// `(face, aim, out, start)` at their middles.
+#[cfg(any(test, feature = "test-support"))]
+type P2Line = (FaceKey, [f64; 3], [f64; 3], f64);
+#[cfg(any(test, feature = "test-support"))]
+thread_local! {
+    static P2_LINES: std::cell::RefCell<Vec<P2Line>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Probe (M22c): a planar face's label off its normal's middle.
+#[cfg(any(test, feature = "test-support"))]
+fn p2_label<T: Decide>(body: &Body<T>, face: FaceKey) -> String {
+    match crate::face_normal::face_plane(body, face) {
+        Some(p) => {
+            let n = [p.normal.x, p.normal.y, p.normal.z].map(m14_mid);
+            if n[2] > 0.5 {
+                "top".to_owned()
+            } else if n[2] < -0.5 {
+                "bottom".to_owned()
+            } else {
+                format!("wall({:+.0},{:+.0})", n[0], n[1])
+            }
+        }
+        None => "?".to_owned(),
+    }
+}
+
+/// Probe (M22c): each face's aim reading by label, with the fixed line
+/// it cast when `BOXFINISH_M14_FIX` is set.
+#[cfg(any(test, feature = "test-support"))]
+fn p2_aims<T: Decide>(body: &Body<T>, band: Band) -> Vec<(String, String, Option<P2Line>)> {
+    let mut out = Vec::new();
+    for (solid, _) in body.solids() {
+        let Ok(sel) = SolidFaces::of(body, solid) else {
+            out.push(("?".to_owned(), "no selection".to_owned(), None));
+            continue;
+        };
+        let geos: Vec<_> = match sel
+            .faces()
+            .iter()
+            .map(|&f| face_geo(body, f, &sel.charts, band).map(|g| (f, g)))
+            .collect()
+        {
+            Ok(geos) => geos,
+            Err(e) => {
+                out.push(("?".to_owned(), format!("no geometry: {e:?}"), None));
+                continue;
+            }
+        };
+        for (face, geo) in &geos {
+            P2_LINES.with(|l| l.borrow_mut().clear());
+            let read = match aim_at(body, *face, geo, band) {
+                Ok(Some((aim, normal))) => {
+                    format!(
+                        "{:?}",
+                        aimed_ray(body, sel.faces(), &geos, *face, aim, normal, band)
+                    )
+                }
+                Ok(None) => "no aim".to_owned(),
+                Err(e) => format!("aim refuses: {e:?}"),
+            };
+            let line = P2_LINES.with(|l| l.borrow().last().copied());
+            out.push((p2_label(body, *face), read, line));
+        }
+    }
+    out
+}
+
+/// Probe (M22c): the faces a line crosses at `f64`, by label, in order
+/// of advance past `start` (each face's loops' vertices as one polygon
+/// per loop; a crossing is inside the outer loop and outside the rest).
+#[cfg(any(test, feature = "test-support"))]
+fn p2_crossed(body: &Body<f64>, line: &P2Line) -> Vec<(f64, String)> {
+    use crate::live::BoundaryMember;
+    let (_, q, out, start) = *line;
+    let n = (out[0] * out[0] + out[1] * out[1] + out[2] * out[2]).sqrt();
+    let d = [-out[0] / n, -out[1] / n, -out[2] / n];
+    let mut hits = Vec::new();
+    for (face, _) in body.faces() {
+        let view = body.proven_face(face);
+        let mut loops: Vec<Vec<[f64; 3]>> = Vec::new();
+        for (_, members, _) in view.boundary_by_loop() {
+            let mut pts = Vec::new();
+            for member in members {
+                if let BoundaryMember::Edge { he, half, .. } = member {
+                    let p = body.linked_vertex_point(half.start, EntityId::HalfEdge(he), "start");
+                    pts.push([p.x, p.y, p.z]);
+                }
+            }
+            if pts.len() >= 3 {
+                loops.push(pts);
+            }
+        }
+        let Some(outer) = loops.first() else { continue };
+        // Newell normal of the outer loop.
+        let mut nn = [0.0f64; 3];
+        for i in 0..outer.len() {
+            let (a, b) = (outer[i], outer[(i + 1) % outer.len()]);
+            nn[0] += (a[1] - b[1]) * (a[2] + b[2]);
+            nn[1] += (a[2] - b[2]) * (a[0] + b[0]);
+            nn[2] += (a[0] - b[0]) * (a[1] + b[1]);
+        }
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let den = dot(nn, d);
+        if den.abs() < 1e-300 {
+            continue;
+        }
+        let o = outer[0];
+        let t = dot(nn, [o[0] - q[0], o[1] - q[1], o[2] - q[2]]) / den;
+        if t < start {
+            continue;
+        }
+        let x = [q[0] + t * d[0], q[1] + t * d[1], q[2] + t * d[2]];
+        // Project on the dominant plane and wind.
+        let k = (0..3)
+            .max_by(|&i, &j| nn[i].abs().total_cmp(&nn[j].abs()))
+            .unwrap_or(2);
+        let (u, v) = ((k + 1) % 3, (k + 2) % 3);
+        let inside = |pts: &Vec<[f64; 3]>| {
+            let mut c = false;
+            for i in 0..pts.len() {
+                let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
+                if (a[v] > x[v]) != (b[v] > x[v]) {
+                    let s = a[u] + (x[v] - a[v]) * (b[u] - a[u]) / (b[v] - a[v]);
+                    if x[u] < s {
+                        c = !c;
+                    }
+                }
+            }
+            c
+        };
+        if inside(outer) && !loops[1..].iter().any(inside) {
+            hits.push((t, p2_label(body, face)));
+        }
+    }
+    hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+    hits
+}
+
+#[cfg(any(test, feature = "test-support"))]
+fn p2_side(read: &str) -> &'static str {
+    if read.contains("Side(Out)") {
+        "Out"
+    } else if read.contains("Side(In)") {
+        "In"
+    } else if read.contains("Side(") {
+        "Side?"
+    } else if read.contains("Pair(") {
+        "Pair"
+    } else {
+        "-"
+    }
+}
+
+/// Probe (M22c): one boxed body against `members` `f64` members across
+/// `[lo, hi]`: each aim's reading by label, the reader's, wrong sides,
+/// and the fixed lines' crossings at the members. Prints `P2 ` lines.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn p2_report<T: Decide>(
+    name: &str,
+    body: &Body<T>,
+    member: &dyn Fn(f64) -> Body<f64>,
+    (lo, hi): (f64, f64),
+    members: usize,
+    band: Band,
+) {
+    let started = std::time::Instant::now();
+    let aims = p2_aims(body, band);
+    let reader = aimed_rays_report(body, band);
+    let aims_t = started.elapsed().as_secs_f64();
+    for (label, read, _) in &aims {
+        let cut: String = read.chars().take(400).collect();
+        println!("P2 {name} aim {label} side={} | {cut}", p2_side(read));
+    }
+    for r in &reader {
+        let cut: String = r.chars().take(200).collect();
+        println!("P2 {name} reader side={} | {cut}", p2_side(r));
+    }
+    println!("P2 {name} sym_seconds {aims_t:.3}");
+    let mut wrong = 0usize;
+    let mut member_unread = std::collections::BTreeMap::<String, usize>::new();
+    // label -> (pattern of faces crossed -> members)
+    let mut patterns =
+        std::collections::BTreeMap::<String, std::collections::BTreeMap<String, usize>>::new();
+    for i in 0..members {
+        let at = lo + (hi - lo) * (i as f64) / ((members - 1) as f64);
+        let m = member(at);
+        let maims = p2_aims(&m, band);
+        for (label, read, line) in &aims {
+            let sym = p2_side(read);
+            for (ml, mr, _) in maims.iter().filter(|(ml, _, _)| ml == label) {
+                let ms = p2_side(mr);
+                if ms != "Out" && ms != "In" {
+                    *member_unread.entry(ml.clone()).or_default() += 1;
+                }
+                if (sym == "Out" || sym == "In") && (ms == "Out" || ms == "In") && sym != ms {
+                    wrong += 1;
+                    println!("P2 {name} WRONG aim {label} at {at}: sym {sym} member {ms}");
+                }
+            }
+            if let Some(line) = line {
+                let crossed: Vec<String> =
+                    p2_crossed(&m, line).into_iter().map(|(_, l)| l).collect();
+                *patterns
+                    .entry(label.clone())
+                    .or_default()
+                    .entry(crossed.join(">"))
+                    .or_default() += 1;
+            }
+        }
+        let mr = aimed_rays_report(&m, band);
+        for (s, r) in reader.iter().zip(&mr) {
+            let (a, b) = (p2_side(s), p2_side(r));
+            if (a == "Out" || a == "In") && (b == "Out" || b == "In") && a != b {
+                wrong += 1;
+                println!("P2 {name} WRONG reader at {at}: sym {a} member {b}");
+            }
+        }
+    }
+    println!("P2 {name} wrong {wrong} of {members} members; member aims unread {member_unread:?}");
+    for (label, _, line) in &aims {
+        if let Some((_, q, out, start)) = line {
+            println!("P2 {name} fixedline {label} q {q:?} out {out:?} start {start}");
+        }
+    }
+    for (label, pats) in &patterns {
+        println!("P2 {name} line {label} crosses {pats:?}");
+    }
+}
+
 /// What one aimed ray reads ([`aimed_ray`]).
 #[derive(Debug)]
 enum Aimed {
@@ -961,6 +1191,15 @@ fn aimed_ray_inner<T: Decide>(
     }
     let (aim, out) = if std::env::var_os("BOXFINISH_M14_FIX").is_some() {
         let m = |x: T| T::from_f64(m14_mid(x));
+        #[cfg(any(test, feature = "test-support"))]
+        P2_LINES.with(|l| {
+            l.borrow_mut().push((
+                face,
+                [aim.x, aim.y, aim.z].map(m14_mid),
+                [out.x, out.y, out.z].map(m14_mid),
+                m14_mid(start.clone()),
+            ));
+        });
         (Point3::new(m(aim.x), m(aim.y), m(aim.z)), out.map(m))
     } else {
         (aim, out)

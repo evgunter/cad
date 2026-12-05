@@ -127,12 +127,46 @@ fn m19_tilted_cut() {
             println!("M19 half {half}: REFUSED {:?} | {reason}", spans(&l.box_));
         }
         let witness_key = v.witness_vector().key();
+        // PROBE (M22c): `BOXFINISH_P2_MEMBERS` members evenly across the
+        // root, each replayed at `f64` where a certified leaf holds it.
+        if let Some(n) = std::env::var("BOXFINISH_P2_MEMBERS")
+            .ok()
+            .map(|v| v.parse::<usize>().unwrap())
+        {
+            let (mut equal, mut differ, mut uncovered) = (0usize, 0usize, 0usize);
+            for i in 0..n {
+                let at = -half + 2.0 * half * (i as f64) / ((n - 1) as f64);
+                if !v.certified().iter().any(|l| {
+                    let (lo, hi) = spans(&l.box_)[0];
+                    lo <= at && at <= hi
+                }) {
+                    uncovered += 1;
+                    continue;
+                }
+                let member = tilted_cut(0.5 + at, half);
+                let ev = crate::blocks::run(&member);
+                if certifying_vector(&member, &ev).key() == witness_key {
+                    equal += 1;
+                } else {
+                    differ += 1;
+                    println!("M19 half {half}: P2 member lift offset {at} DIFFERS");
+                }
+            }
+            println!(
+                "M19 half {half}: P2 members {n}: in a certified leaf {} (equal {equal}, differ {differ}), in none {uncovered}",
+                equal + differ
+            );
+        }
+        let replay7 = std::env::var_os("BOXFINISH_P2_SKIP7").is_none();
         for l in v.certified() {
             let span = spans(&l.box_);
             println!(
                 "M19 half {half}: CERTIFIED {span:?} key {:032x}",
                 l.verdict_vector_key
             );
+            if !replay7 {
+                continue;
+            }
             let (lo, hi) = span[0];
             for f in [0.0, 1.0, 0.5, 0.123, 0.377, 0.61, 0.889] {
                 let at = lo + f * (hi - lo);

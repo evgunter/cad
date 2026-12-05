@@ -424,6 +424,8 @@ mod onb_wall_normal_census;
 // PROBE: M3's ignored print rows no longer compile against main (operand spelling); gated out.
 #[path = "boxfinish_m19_probe.rs"]
 mod boxfinish_m19_probe;
+#[path = "boxfinish_p2_probe.rs"]
+mod boxfinish_p2_probe;
 #[cfg(any())]
 #[path = "boxfinish_m3_probe.rs"]
 mod boxfinish_m3_probe;
