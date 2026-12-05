@@ -33,9 +33,9 @@ W = "crates/topo/src/wedge_reach.rs"
 D = "crates/topo/src/pcurves/decision.rs"
 C = "crates/topo/src/cover.rs"
 
-GB = "-p geom-brep -E test(/reach::tests/)"
+GB = "-p geom-brep -E test(/reach::reach_rows/)"
 TW = (
-    "-p topo -E test(/wedge_reach::tests|turn_reach_rows|cover_reach_rows"
+    "-p topo -E test(/wedge_reach::wedge_reach_rows|turn_reach_rows|cover_reach_rows"
     "|rim_face_opposed_rows|touch_sheets_part_rows/)"
 )
 SLIT = "-p topo -E test(/pole_slit_tests|a_slit_tip_at_a_cone_apex/)"
@@ -146,6 +146,8 @@ M = [
     ("r1_minted_cover_first_arc_only", [
         (C, ".reduce(|a, b| Some(a?.hull(b?)))\n            .flatten()?;\n        let held",
          ".reduce(|a, _| a)\n            .flatten()?;\n        let held")], [TW]),
+    ("v2_hold_uncharged", [(C, "let near = geom_core::running::distance_toward_zero(near, scale);",
+                            "let (near, _) = (near, scale);")], [TW]),
     ("r1_cone_cover_without_apex", [(C, "Surface::Cone { frame, .. } => ruled(Some(frame.origin())),",
                                      "Surface::Cone { .. } => ruled(None),")], [TW]),
 ]

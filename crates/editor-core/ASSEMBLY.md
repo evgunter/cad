@@ -772,7 +772,11 @@ only, so a failed assertion quiets nothing.
   folder a save moves to; the history of a session with no folder,
   an untitled native session's and the browser session's, runs on a
   store in memory (`HistoryArea::in_memory`), and a native session's
-  is copied into the folder at its first save. Open: the versions read of a session with no
+  is copied into the folder at its first save. Python's `Workspace`
+  reads the same store: `head`, a document's `history` (its nodes,
+  their parents, children and states, and the node the head is),
+  `in_memory`, and `from_` naming the stores a write door copies from.
+  Open: the versions read of a session with no
   folder, which is on no store, and prune (`work/versions/`), and
   what an id anchors to beyond one directory.*
 - **AQ2, AQ3, AQ7** — discharged into A13, A11, A12.

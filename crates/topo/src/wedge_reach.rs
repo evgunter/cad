@@ -831,7 +831,7 @@ pub(crate) fn spanned<T: Decide>(rim: &RimPieces<'_, T>, carrier: &Curve3<T>) ->
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tests {
+mod wedge_reach_rows {
     use geom::cover::Cover;
     use geom_core::{Band, Point3, Tol, Vec3};
 
@@ -916,7 +916,13 @@ mod tests {
             "the wall's cover holds its vertices"
         );
         let slot = body.faces[crate::edge_faces(&body, edge)[1]].surface;
-        for key in [cyl, slot] {
+        // The two sides may share one surface key: each key is shrunk once.
+        let keys = if slot == cyl {
+            vec![cyl]
+        } else {
+            vec![cyl, slot]
+        };
+        for key in keys {
             if let Some(geom::Surface::Cylinder { radius, .. }) = body.surface_mut(key) {
                 *radius = geom::Radius::fixture(radius.get() * 1e-3, tol);
             }

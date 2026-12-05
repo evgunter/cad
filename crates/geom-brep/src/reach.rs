@@ -447,7 +447,7 @@ pub fn gate_at_reach<T: Real, R, E>(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tests {
+mod reach_rows {
     use core::cell::Cell;
 
     use geom_core::test_support::fixture_lever;

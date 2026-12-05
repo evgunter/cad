@@ -18,7 +18,7 @@ Three doors must take the unfinished reader:
 - the boolean graft.
 
 Their faces' surface or boundary is stale. Today only
-`wedge_reach::tests::the_unfinished_doors_read_their_reaches_unfinished`
+`wedge_reach::wedge_reach_rows::the_unfinished_doors_read_their_reaches_unfinished`
 keeps them on it, and that test reads their code.
 
 The finished reader takes a bare `&Body`. About forty call sites build one:
