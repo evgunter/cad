@@ -5,7 +5,7 @@ use geom_brep::NormalAlignment;
 use geom_core::{Band, Point3, Tol, Vec3};
 
 use super::parallel_face::{
-    COPLANAR, COPLANAR_STRADDLE, FaceAlignment, FaceReach, FaceUnreached, face_alignment,
+    COPLANAR, COPLANAR_STRADDLE, FaceAlignment, FaceUnreached, SectorReach, face_alignment,
 };
 use super::rules::{Graze, WallReading, apply_rule_a};
 use super::{PlaneSide, SplitPlane};
@@ -91,8 +91,10 @@ fn a_face_a_hundred_deep_is_not_read_parallel_where_its_mid_side_corner_reads_fl
             matches!(near, Ok(NormalAlignment::Parallel(_))),
             "{label}: at the corner's arm the tilt is a Zero: {near:?}"
         );
-        let reach = FaceReach::from_vertex(&body, vertex, top, band).unwrap();
-        let over = face_alignment(&reach, plane.normal, (&star, k), band);
+        let SectorReach::Tangent(reach) = SectorReach::of(&body, &star, k, band).unwrap() else {
+            panic!("a plane face has a tangent plane")
+        };
+        let over = face_alignment(&reach, plane.normal, band);
         assert!(
             matches!(over, Ok(FaceAlignment::Oblique(_))),
             "{label}: at the face's reach it is not parallel: {over:?}"
@@ -138,14 +140,16 @@ fn a_tilt_within_the_band_at_one_reach_and_past_it_at_the_other_refuses() {
         panic!("the cap has a tangent plane at its rim")
     };
     let across = outward.vec().cross(Vec3::unit_z()).normalize();
-    let reach = FaceReach::from_vertex(&body, vertex, cap, band).unwrap();
+    let SectorReach::Tangent(reach) = SectorReach::of(&body, &star, k, band).unwrap() else {
+        panic!("the cap has a tangent plane at its rim")
+    };
     let read = |sine: f64| {
         let plane = crate::test_support_fixtures::split_plane(
             Point3::origin(),
             outward.vec() + across * sine,
             tol,
         );
-        face_alignment(&reach, plane.normal, (&star, k), band)
+        face_alignment(&reach, plane.normal, band)
     };
     let eps = band.zero();
     let flat = read(0.004 * eps);
@@ -197,7 +201,13 @@ fn a_face_holding_a_lone_vertex_has_no_reach_from_below() {
         boundary_reach_below_past_scaffolding(&body, top, pivot).map(|_| ()),
         Err(BoundaryReachUnread::LoneVertex)
     );
-    let reach = FaceReach::from_vertex(&body, corner, top, band).map(|_| ());
+    let star = Star::walk(&body, corner, &SlitTips::default(), band).unwrap();
+    let k = star
+        .sectors
+        .iter()
+        .position(|s| s.face == top)
+        .expect("the corner's star holds the top face");
+    let reach = SectorReach::of(&body, &star, k, band).map(|_| ());
     assert_eq!(
         reach,
         Err(FaceUnreached::Boundary {

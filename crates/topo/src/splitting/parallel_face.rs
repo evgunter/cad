@@ -21,15 +21,15 @@
 //! (`work/oneround/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
 //!
 //! This module holds the verdict, the reach and the door: the verdict's
-//! field is private to it, and the reach is built only from a face
-//! ([`FaceReach::from_vertex`]).
+//! field is private to it, and the reach is built only from a sector of a
+//! star ([`SectorReach::of`]), with that sector's normal.
 
-use geom_brep::{NormalAlignment, ParallelSense};
+use geom_brep::{NormalAlignment, OutwardNormal, ParallelSense};
 use geom_core::{Band, Decide, Decided, Indeterminate, Lever, MarginDiag, Real, Sign, UnitVec3};
 
 use super::PlaneSide;
 use crate::body::Body;
-use crate::entity::{FaceKey, VertexKey};
+use crate::entity::FaceKey;
 use crate::face_reach::{UncoveredFace, face_extent};
 use crate::live::Proven;
 use crate::star::{Star, StarFace};
@@ -44,22 +44,38 @@ pub(super) const COPLANAR: &str = "split_sector_coplanar";
 /// at the reach from above refuses on.
 pub(super) const COPLANAR_STRADDLE: &str = "split_sector_coplanar_straddle";
 
-/// **How far a face reaches from one of its vertices, from both sides**:
-/// from above, its cover's far distance ([`face_extent`]); from below,
-/// its boundary's reach
+/// **How far a sector's face reaches from the star's vertex, from both
+/// sides, with its outward normal there**: from above, its cover's far
+/// distance ([`face_extent`]); from below, its boundary's reach
 /// ([`boundary_reach_below_past_scaffolding`](crate::cover::boundary_reach_below_past_scaffolding)).
-/// Built only from the face, which it holds with the vertex it is read
-/// from.
+/// Built only from a sector of a star ([`SectorReach::of`]), so the
+/// normal and the reach are one sector's.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct FaceReach<T: Real> {
-    face: FaceKey,
-    vertex: VertexKey,
     below: Lever<T>,
     above: Lever<T>,
+    normal: OutwardNormal<T>,
 }
 
-impl<T: geom_brep::ScalarLanes> FaceReach<T> {
-    /// The reach of `face` from `vertex`, a vertex of it.
+/// **A sector's reach, as its face stands at the vertex**: a face with a
+/// tangent plane there ([`FaceReach`]), or a cone's apex, which has none
+/// and is read along its rulings (`rules::apex_reading`), with its face's
+/// reach from above.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum SectorReach<T: Real> {
+    /// A tangent plane at the vertex.
+    Tangent(FaceReach<T>),
+    /// The vertex is the apex of the face's cone.
+    Apex {
+        /// The face's reach from above.
+        above: Lever<T>,
+        /// The apex.
+        apex: crate::sector_face::ConeApex<T>,
+    },
+}
+
+impl<T: geom_brep::ScalarLanes> SectorReach<T> {
+    /// The reach of `star`'s sector `k`'s face from the star's vertex.
     ///
     /// # Errors
     ///
@@ -68,32 +84,47 @@ impl<T: geom_brep::ScalarLanes> FaceReach<T> {
     /// [`boundary_reach_below_past_scaffolding`](crate::cover::boundary_reach_below_past_scaffolding):
     /// the split reads a face whose boundary holds the null edges it
     /// minted at earlier vertices.
-    pub(super) fn from_vertex(
+    pub(super) fn of(
         body: &Body<T>,
-        vertex: VertexKey,
-        face: FaceKey,
+        star: &Star<T>,
+        k: usize,
         band: Band,
     ) -> Result<Self, FaceUnreached> {
+        let (vertex, sector) = (star.vertex, &star.sectors[k]);
+        let face = sector.face;
         let above = face_extent(body, vertex, face, band).map_err(FaceUnreached::Uncovered)?;
         let pivot = body.resolve_vertex_point(vertex, Proven);
         let below = crate::cover::boundary_reach_below_past_scaffolding(body, face, pivot)
             .map_err(|why| FaceUnreached::Boundary { face, why })?;
-        Ok(Self {
-            face,
-            vertex,
-            below,
-            above,
+        Ok(match sector.at {
+            StarFace::Tangent(normal) => Self::Tangent(FaceReach {
+                below,
+                above,
+                normal,
+            }),
+            StarFace::Apex(apex) => Self::Apex { above, apex },
         })
     }
 
-    /// The reach from above: the lever of a Zero acted on over the face.
+    /// The face's reach from above: the lever of a Zero acted on over the
+    /// face.
     pub(super) fn above(&self) -> Lever<T> {
-        self.above
+        match self {
+            Self::Tangent(reach) => reach.above,
+            Self::Apex { above, .. } => *above,
+        }
+    }
+}
+
+impl<T: Real> FaceReach<T> {
+    /// The face's outward normal at the vertex.
+    pub(super) fn normal(&self) -> OutwardNormal<T> {
+        self.normal
     }
 }
 
 /// Why a face has no reach from one of its vertices
-/// ([`FaceReach::from_vertex`]).
+/// ([`SectorReach::of`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum FaceUnreached {
     /// The face has no cover, so no reach from above.
@@ -180,39 +211,21 @@ impl<T: Decide> ParallelFace<T> {
 /// **Whether a face's outward normal is parallel to the split plane's
 /// over the face**: the sine between the face's outward normal at the
 /// vertex and `plane_normal` ([`COPLANAR`]), levered at `reach`, the
-/// face's from that vertex. The normal is the one the star read at the
-/// reach's vertex on the reach's face, its sector `k`. Parallel where it
-/// decides zero at the reach from above; oblique where it decides past
-/// the band at the reach from below (module docs, on what the oblique
-/// reading does not show).
+/// face's from that vertex, the normal and the reach one sector's.
+/// Parallel where it decides zero at the reach from above; oblique where
+/// it decides past the band at the reach from below (module docs, on what
+/// the oblique reading does not show).
 ///
 /// # Errors
 ///
 /// The funnel's [`Indeterminate`] for a sine in the band at either
 /// reach, and the two reaches' straddle of it ([`COPLANAR_STRADDLE`]).
-///
-/// # Panics
-///
-/// Where the star is not read at the reach's vertex, its sector `k` is
-/// not on the reach's face, or that sector stands at a cone's apex,
-/// which has no tangent plane: every caller reads the reach of the
-/// sector it reads, and an apex before it.
 pub(super) fn face_alignment<T: Decide>(
     reach: &FaceReach<T>,
     plane_normal: UnitVec3<T>,
-    (star, k): (&Star<T>, usize),
     band: Band,
 ) -> Result<FaceAlignment<T>, Indeterminate> {
-    let sector = &star.sectors[k];
-    if star.vertex != reach.vertex || sector.face != reach.face {
-        unreachable!(
-            "a face's reach from {:?} on {:?} levers the normal of {:?} on {:?}",
-            reach.vertex, reach.face, star.vertex, sector.face
-        );
-    }
-    let StarFace::Tangent(outward) = sector.at else {
-        unreachable!("an apex's sector is read along its rulings, never over its face")
-    };
+    let outward = reach.normal;
     let at = |arm| geom_brep::normal_alignment(COPLANAR, plane_normal.get(), outward, arm, band);
     let upper = match at(reach.above)? {
         NormalAlignment::Parallel(normal) => {
