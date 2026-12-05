@@ -353,7 +353,7 @@ fn a_body_that_meshes_records_mains_k_stream() {
             "ball less a slab turned 0.3",
             0x1587_ba3b_91f0_f3a5,
             0xcbf2_9ce4_8422_2325,
-            0x971c_1a48_0bb1_7c4b,
+            0x04c3_a29c_6ff4_6132,
         ),
         (
             "pipe cut on a tilt",

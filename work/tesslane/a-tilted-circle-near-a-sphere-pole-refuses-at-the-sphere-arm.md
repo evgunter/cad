@@ -266,3 +266,12 @@ On this branch's base (`24cb41990c5`, no fold point), release, uniform → grade
 - The other face of a circle can pass its own pole (the r 0.01 ball's face asked 1,600 uniform), and the same halving grades it.
 
 **Spindle**: no boolean builds a ball beside a lemon's apex today (`CurvedPairUnsupported`, sphere × spindle), so the class is not reached there. The cone's is.
+
+## On PR 8033's head (merged at `06c254b763`, carrying main `56e1786ff69`)
+
+- **Folds.** Only the 1e-7 circle's six cells fold (beside the pole and on the trimmed face; each union and `a ∖ b`). These still mesh, passing volume and outward winding: the tilted pair at d 1e-5, δ 1e-1; the ringed tube at δ 2e-2; and the rod by the pole at gap 1e-4 and 1e-6, δ 2e-2. Every other probed cell meshes too: 52 sphere cells and 105 rod, tube and cone cells.
+- **Nets.** The rod at gap 1e-2 and −0.05 meshes in 0.095 to 0.27 s (median 0.169 s), and at gap 1e-6 in 0.16 to 0.25 s.
+- **PR 7573's pair trigger**, over `sweep`'s 72 meshing modules (241 tests whose meshes both runs read): trigger on 7,567,798 triangles, off 7,557,508, so the trigger adds 10,290 (0.14 %) where it added 413,416 (4.9 %) on main. Six tests move with it:
+  - the two lens rows: 28,720 → 31,364 and 28,516 → 31,096, where they were 189,772 → 433,656 and 132,172 → 301,672;
+  - `snowman::a_cap_thinner_than_delta_encloses_its_volume`: its own witness, 12 → 3,604, and it fails with the trigger off;
+  - three more, by 32 to 1,214 each.
