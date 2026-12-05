@@ -91,3 +91,5 @@ Another seed (EMBEDCHART lane `embedchart/vertex-curves`, PR 8138's `corrupt inp
 And `CAD_FUZZ_SEED=0xac749c42205debe5` on the next run of that gate: the same panic at `HalfEdgeKey(4v1)`.
 
 Another seed (EMBEDCHART lane `embedchart/clip-end-k`, PR 8328's `corrupt input (release profile)` gate, 2026-12-05): `CAD_FUZZ_SEED=0x9899ad11a27d17a7`, the same panic at `HalfEdgeKey(3v1)` (`crates/topo/src/pcurves/site.rs:407`). Replayed locally with that seed, it fails identically on main `ba98c9e1d` and on the branch.
+
+- 2026-12-05 — **another seed, from EMBEDCHART's PR 8336** (its diff touches no file under `pcurves/`, `splitting/` or `review_d18.rs`): the same job drew `0x94954e9d760824d8` (run 47567650694) and panicked on `HalfEdgeKey(4v1)` at `crates/topo/src/pcurves/site.rs:407`. It reproduces on main (`1d79044ae3`) with the command above and that seed.

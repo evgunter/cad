@@ -89,3 +89,13 @@ definition, but it answers the same question with another rule. And the
 "moves linearly" half of `coordinate_line` (an angle, or a free channel
 with no `cos` or `sin` term) is spelled again in `clearance::monotone_axes`,
 `chart_region::pcurve_entry`'s harmonic arm and `Pcurve::stretched`.
+
+## Two more spellings (`embedchart/opposite-quadrant`, PR 8336)
+
+`corner_cut`'s chart corner is now one function, `chart_corners`, which
+`rect_corners` reads too. Two spellings remain of "a vertex's two lines
+are the rectangle's sides": `zero_of`'s corner of two clips (both
+clips hold the vertex) and `rect_corners` (its lines touch the sides,
+no clip holds it). `zero_of` reads the second only where the first
+names nothing, so they cannot disagree on a zero, but a fold onto the
+corner helper would read one.

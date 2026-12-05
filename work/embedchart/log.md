@@ -714,3 +714,20 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   - With `t` square to both faces' leaving directions, the fat bar goes 185 → 191 and the tie bar goes 7/3 → 10/0. The candidate list adds no ask, and slope by abscissa is dropped.
   - The square-run row carries the fix (square-to-both `t` in `graph_of` plus a doc correction), to be dispatched after U merges.
   - Filed `a-sharp-notch-at-a-runs-vertex-needs-a-two-piece-presentation` (P2, M) for the 12 left at `graph_run`. Designers archived.
+- 2026-12-05 evening:
+  - **U (PR 8348):** the implementer fixed the overrun at the source. `graph_read`'s `GraphRun::Alone` arm records a stop at V only where the column end is exactly V's reading. It did not use the `past.is_none()` any-width read clamp the square-run designers proposed. That clamp is unsound: a curve read alone is continued past V over R, and `sign_on` relies on ψ=0 along it. The orchestrator ruled for the bounded stop.
+    - Tie bar 7/3 unchanged, fat bar unchanged.
+    - Filed: `a-cell-past-a-vertex-only-by-the-faces-own-box-reads-the-curve-continued` (the box-strip question).
+    - Filed: `a-zero-read-alone-through-a-corner-on-a-wall-or-chart-line-records-no-stop-at-the-vertex`. The fat bar's 30–100 ulp overrun is `present_wall`'s, not `present_curved`'s.
+    - Designer A was unarchived to check whether square-to-both's 191 survives a bounded `present_wall` stop. In review (single).
+  - **Opposite-quadrant (PR 8336):** dual review, both APPROVE-WITH-FIXES. B's M1 (a corner past V on a wide line) was withdrawn: the grown strip lies outside the cell. The implementer kept a refusal of wide-line corners anyway, as a deliberate narrowing at no measured cost. Fix pass in progress.
+  - **Clip-end-k (PR 8328):** review B is APPROVE-WITH-FIXES.
+    - It confirms main's wedge ×1.1 cover was an over-read and not an argued cover, so K lands with that pose pinned refusing.
+    - It confirms `band_planar_oblique_fillet::a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose` is red on main.
+    - Asked for: a guard that the map end meets the corner, and `plain_constant` in `coordinate_line`.
+    - Review A pending.
+- 2026-12-05 21:50 — face-box design converged (designers A and B, Opus):
+  - Ruling: the strip past V is bridged by a corner-extreme stop, conditions (a)–(d), with (d) read over the widened R. It needs no tolerance. Provenance plus few_ulps is rejected because it bridges reflex corners.
+  - Measured: square-to-both plus the stop gives 191/74 on the fat bar and 10/0 on the tie bar.
+  - Units: (1) the corner-extreme stop, which lands green on its own; (2) square-to-both t. Both dispatch after PR 8348 merges. The square-run row's design was revised accordingly.
+  - Both designers archived.
