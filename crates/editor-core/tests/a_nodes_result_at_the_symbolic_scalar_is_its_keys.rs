@@ -232,7 +232,7 @@ fn driven(
     doc: &ProfileDoc,
     max_leaves: usize,
     parallel: bool,
-    plain_memo: bool,
+    memo: editor_core::MemoDial,
     tol: Tol,
 ) -> ParamBoxVerdict {
     drive(
@@ -241,7 +241,7 @@ fn driven(
         &DriveConfig {
             max_leaves,
             parallel,
-            plain_memo,
+            memo,
             ..DriveConfig::default()
         },
         &editor_core::Stop::default(),
@@ -267,7 +267,7 @@ fn two_drives_are_the_same_on_one_thread_or_many_and_with_the_table_or_without()
         ("retrying", retrying(1.0e4, tol), 3),
         ("registering", registering(tol), 8),
     ] {
-        let reference = driven(&doc, max_leaves, false, true, tol);
+        let reference = driven(&doc, max_leaves, false, editor_core::MemoDial::Table, tol);
         assert!(
             reference.certified().len() + reference.refused().len() > 1,
             "{label}: the drive has more than one leaf"
@@ -276,9 +276,13 @@ fn two_drives_are_the_same_on_one_thread_or_many_and_with_the_table_or_without()
             label != "retrying" || reference.decisions().retried > 0,
             "premise: the retrying drive retries; re-cut the fixture if it stops"
         );
-        for (parallel, plain_memo) in [(true, true), (false, false), (true, false)] {
-            let other = driven(&doc, max_leaves, parallel, plain_memo, tol);
-            let what = format!("{label}: parallel {parallel}, the table serving {plain_memo}");
+        for (parallel, memo) in [
+            (true, editor_core::MemoDial::Table),
+            (false, editor_core::MemoDial::Off),
+            (true, editor_core::MemoDial::Off),
+        ] {
+            let other = driven(&doc, max_leaves, parallel, memo, tol);
+            let what = format!("{label}: parallel {parallel}, {memo:?}");
             assert_eq!(reference.serialize(), other.serialize(), "{what}");
             assert_eq!(reference.certified(), other.certified(), "{what}");
             assert_eq!(reference.refused(), other.refused(), "{what}");
