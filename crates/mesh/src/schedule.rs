@@ -7,18 +7,17 @@
 //! into. **The schedule is a dyadic partition of each root (the span,
 //! or its sub-arcs), each piece chorded uniformly in the parameter at
 //! its own count, never more chords in all than the roots' own counts;
-//! where the search finishes inside its budget, every piece it leaves
-//! uncut asks at most [`PIECE_SLACK`] times what any partition of that
-//! piece asks, rounded up, or at most two chords, and every cut it keeps
-//! asks strictly fewer than the piece.** A piece is cut only at its
-//! midpoint `½(a + b)`.
+//! where the search finishes inside its budget, it is the least such
+//! partition under the pieces' asks as the search reads them (each half
+//! at most half its piece, below), and where it does not, no piece it
+//! leaves uncut asks more than the last piece it cut.** A piece is cut
+//! only at its midpoint `½(a + b)`.
 //!
-//! **Where the search stops cutting, and what that costs.** A piece is
-//! not cut where its count is at most two (two halves ask at least one
-//! chord each), or at most [`PIECE_SLACK`] times its
-//! [`PieceAsk::floor`], rounded up: the floor is a lower bound on what
-//! any partition of the piece asks in total, so such a piece asks at most
-//! an eighth more than its least partition, rounded up. Every other
+//! **Where the search stops cutting.** A piece is not cut where its
+//! count is at most two (two halves ask at least one chord each), or at
+//! most its [`PieceAsk::floor`] rounded up: the floor is a lower bound on
+//! what any partition of the piece asks in total, and a total is a whole
+//! number, so no partition of such a piece asks fewer. Every other
 //! piece is cut, and a cut is kept whenever the halves' best partitions,
 //! not the halves themselves, ask less than the piece. So a plateau does
 //! not stop it: a piece whose count does not drop at one cut and drops
@@ -66,13 +65,6 @@ pub(crate) struct PieceAsk {
     /// least the piece's.
     pub floor: f64,
 }
-
-/// **How near its floor a piece's count may stand and not be cut**,
-/// `9/8`: a piece asking at most `⌈9/8 · floor⌉` chords is a leaf, since
-/// no partition of it asks fewer than its floor. A choice, of work
-/// against chords: each leaf asks at most an eighth more than any
-/// partition of it could, rounded up.
-pub(crate) const PIECE_SLACK: f64 = 1.125;
 
 /// **The search's work bound**: the pieces one edge's search may ask
 /// ([`PieceAsk`]), its roots counted, `2¹²`, so under `2¹¹` cuts. Each ask
@@ -143,9 +135,8 @@ pub(crate) fn partition<E>(
     while let Some((_, core::cmp::Reverse(i))) = open.pop() {
         let ((a, b), p) = (nodes[i].span, nodes[i].p);
         let m = 0.5 * (a + b);
-        let leaf = !p.count.is_finite()
-            || p.count <= 2.0_f64.max((PIECE_SLACK * p.floor).ceil())
-            || !(a < m && m < b);
+        let leaf =
+            !p.count.is_finite() || p.count <= 2.0_f64.max(p.floor.ceil()) || !(a < m && m < b);
         if leaf {
             continue;
         }
@@ -376,7 +367,7 @@ mod tests {
             if let (Some(_), Some(_)) = (read(a, m), read(m, b)) {
                 cut.push(count);
                 walk.extend([((a, m), count), ((m, b), count)]);
-            } else if count > 2.0_f64.max((PIECE_SLACK * p.floor).ceil()) {
+            } else if count > 2.0_f64.max(p.floor.ceil()) {
                 open.push(count);
             }
         }

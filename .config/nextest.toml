@@ -877,7 +877,7 @@ not (
   (binary_id(mesh) & test(=chords::tests::each_arm_of_the_rule_answers_its_lanes_lattice)) |
   (binary_id(mesh) & test(=chords::tests::the_circles_phase_against_the_cuts_moves_its_count_and_a_vertex_on_the_approach_halves_it)) |
   (binary_id(mesh) & test(=chords::tests::near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks)) |
-  (binary_id(mesh) & test(=chords::tests::at_a_fine_delta_the_budget_leaves_the_schedule_a_finished_search_finds)) |
+  (binary_id(mesh) & test(=chords::tests::at_a_fine_delta_the_search_finishes_inside_its_budget_or_leaves_what_a_finished_one_does)) |
   (binary_id(mesh::all) & test(=spline_section_trims::a_rod_a_millionth_short_of_a_balls_pole_meshes_at_a_coarse_delta)) |
   (binary_id(sweep::all) & test(=spheres_crossing_off_every_edge::a_circle_beside_a_pole_meshes_across_the_delta_sweep_where_the_fold_cure_converges)) |
   (binary_id(mesh) & test(=trimmed::tests::the_cone_and_torus_arms_boundary_chords_step_within_their_lattice)) |
