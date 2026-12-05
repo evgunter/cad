@@ -542,3 +542,35 @@ fn a_period_moved_seam_column_is_its_other_end() {
         );
     }
 }
+
+/// REVIEW-B PROBE: at `Dual`, a free channel whose linear term carries
+/// the parameter (value 0, derivative 1) moves with the parameter, so it
+/// is no constant by structure (`SpanLocate::plain_constant`'s doc: a
+/// structure decision reads that, not the value channel). Red if
+/// `coordinate_line` reads it as held.
+#[test]
+fn review_b_probe_a_dual_linear_term_that_moves_with_the_parameter_is_not_held() {
+    use geom_brep::Channel;
+    use geom_core::Dual;
+    let k = |x: f64| Dual::constant(x);
+    let p = Pcurve::<Dual<f64>>::Harmonic {
+        u: Channel::Free {
+            c: k(1.0),
+            a: k(0.0),
+            b: k(0.0),
+            l: Dual::new(0.0, 1.0),
+        },
+        v: Channel::Free {
+            c: k(0.0),
+            a: k(0.0),
+            b: k(0.0),
+            l: k(1.0),
+        },
+    };
+    let held = p.coordinate_line();
+    assert!(
+        held.is_none(),
+        "u = 1 + s·t moves with the parameter s, yet reads as held: {:?}",
+        held.map(|h| (h.line.axis, h.line.value.value))
+    );
+}

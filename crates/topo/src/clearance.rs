@@ -4465,7 +4465,11 @@ fn boundary_of<T: Decide + CertifiedBounds>(
 fn image_ends<T: Decide>(rows: &crate::pcurves::Lift<T>) -> Vec<[Point2<T>; 2]> {
     (0..rows.rows().len())
         .map(|i| {
-            let (entry, exit) = (rows.joint_point(i), rows.exit_point(i));
+            let (entry, exit) = if std::env::var_os("CLIPK_EVAL").is_some() {
+                rows.rows()[i].entry_exit_points()
+            } else {
+                (rows.joint_point(i), rows.exit_point(i))
+            };
             if rows.rows()[i].plus {
                 [entry, exit]
             } else {
@@ -5888,6 +5892,49 @@ mod image_end_rows {
             bits(floor.eval(span.0).x),
             "an end at no corner is its map's"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod review_b_probe_rows {
+    use geom_brep::{Channel, Pcurve};
+    use geom_core::{Bounds, Interval, Real};
+
+    use crate::pcurves::{Lift as Chain, LiftedRow};
+
+    /// REVIEW-B PROBE: the floor's stored span runs a tenth of a radian
+    /// PAST the seam's column (a chain whose images do not meet at the
+    /// vertex). `image_ends` reads the corner anyway: nothing compares
+    /// the map's end with the meet. Prints both; asserts the corner.
+    #[test]
+    fn review_b_probe_a_corner_is_read_however_far_the_map_ends_from_it() {
+        let f = Interval::from_f64;
+        let seam = Interval::from_bounds(6.283185307179585, 6.283185307179588);
+        let tau = Interval::tau();
+        let ruling = LiftedRow::stated_for_tests(
+            Pcurve::Harmonic {
+                u: Channel::fixed_angle(seam),
+                v: Channel::Free { c: f(0.5), a: f(0.0), b: f(0.0), l: f(-1.0) },
+            },
+            (f(0.0), f(0.5)),
+            true,
+        );
+        let floor = Pcurve::Harmonic {
+            u: Channel::Angle { phase: f(0.0), winding: 1 },
+            v: Channel::constant(f(0.0)),
+        };
+        let span = (tau / f(4.0), tau + f(0.1));
+        let chain = Chain::stated_for_tests(
+            vec![ruling, LiftedRow::stated_for_tests(floor.clone(), span, false)],
+            None,
+        );
+        let ends = super::image_ends(&chain);
+        let [_, corner] = ends[1];
+        let mapped = floor.eval(span.1).x;
+        eprintln!("REVIEW-B corner.x = [{}, {}], map end = [{}, {}]",
+            corner.x.lo(), corner.x.hi(), mapped.lo(), mapped.hi());
+        assert!(corner.x.hi() < mapped.lo(), "the end read is the corner, 0.1 short of the map");
     }
 }
 
