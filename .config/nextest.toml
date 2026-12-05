@@ -1214,7 +1214,7 @@ not (
 section-trims = { max-threads = 2 }
 
 [[profile.ci.overrides]]
-filter = 'binary_id(mesh::all) & test(/^spline_section_trims::/)'
+filter = '(binary_id(mesh::all) & (test(=spline_section_trims::a_ball_centred_inside_a_cylinder_wall_meshes) | test(=spline_section_trims::a_ball_centred_outside_a_cylinder_wall_meshes) | test(=spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis) | test(=spline_section_trims::a_thin_rod_by_a_balls_pole_meshes) | test(=spline_section_trims::a_thin_rod_round_a_balls_pole_meshes) | test(=spline_section_trims::a_cone_against_a_tilted_rod_meshes) | test(=spline_section_trims::a_cone_against_a_ball_on_its_flank_meshes)))'
 test-group = 'section-trims'
 
 [profile.ci.junit]
