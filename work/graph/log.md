@@ -25,3 +25,9 @@
   Claimed `the-tree-view-nests-a-nodes-inputs-under-its-consumer` from
   CHROME (`git mv`), parented here; it closes on Ev's answer. No units
   are filed until Ev answers the first question.
+- 2026-12-05 — Picked up (GRAPH orchestrator). Fable is unavailable
+  this sitting and Ev has said to run every lane on Opus 5.5 and to
+  skip the experiments: the design pass on
+  `the-viewer-has-no-graph-view-of-the-document` goes to two Opus 5.5
+  designers (no Fable, no draw, no DESIGN-FORK-LOG row), and reviews
+  run on Opus 5.5.
