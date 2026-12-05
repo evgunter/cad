@@ -139,6 +139,7 @@ mod rigid_motion;
 pub(crate) use rigid_motion::squared_columns;
 pub mod svd;
 mod unit_vec;
+mod unit_vec2;
 mod vec;
 
 pub use affine::Affine3;
@@ -154,4 +155,5 @@ pub use svd::{Svd, Svd2x3, Svd3x4};
 pub use unit_vec::{
     LeveredUnitError, UNIT_DIRECTION_ARM, UnitVec3, UnitVec3Error, decide_unit_direction,
 };
+pub use unit_vec2::UnitVec2;
 pub use vec::{LengthOutOfFormat, NoDirection, Vec2, Vec3};

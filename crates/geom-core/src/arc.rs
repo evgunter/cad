@@ -15,7 +15,7 @@ mod pair;
 
 pub use pair::{Circles, Circles2, CirclesAt};
 
-use crate::linalg::{Point2, Vec2};
+use crate::linalg::{Point2, UnitVec2, Vec2};
 use crate::real::SymRegistration;
 use crate::{Real, Tol};
 
@@ -128,7 +128,7 @@ impl<T: Real> Arc2<T> {
         b: Point2<T>,
         x: T,
         turn: ArcSweep,
-    ) -> (Self, [Vec2<T>; 2]) {
+    ) -> (Self, [UnitVec2<T>; 2]) {
         let sign: T = turn.sign();
         let len = a.distance(b);
         let unit = (b - a) / len;
@@ -146,15 +146,33 @@ impl<T: Real> Arc2<T> {
         let along = unit * (x + x);
         let across = normal * (T::one() - x2);
         let radials = [(-along - across) * scale, (along - across) * scale];
-        (arc, radials)
+        (arc, radials.map(UnitVec2::by_identity))
     }
 
     /// **The carrier point along the unit `radial`**: `centre +
     /// radial·radius`, the one spelling of "the centre plus the radius
     /// along a direction". At a radial its construction recorded it is
     /// the vertex that radial points at, as a form.
-    pub fn on_radial(self, radial: Vec2<T>) -> Point2<T> {
-        self.centre + radial * self.radius
+    pub fn on_radial(self, radial: UnitVec2<T>) -> Point2<T> {
+        self.centre + radial.get() * self.radius
+    }
+
+    /// **The unit radial at fraction `s` of this arc's sweep**, from the
+    /// unit `radial` at its start: `radial` turned by `s·sweep` in
+    /// [`Arc2::point_from`]'s half-angle form about the unit circle at the
+    /// origin, `r + (R − I)·r`. A rotation of a unit, so a unit over the
+    /// reals at every value of `radial`, `sweep` and `s`; at `s = 0` it is
+    /// `radial` itself, and nothing divides.
+    #[must_use]
+    pub fn radial_from(self, radial: UnitVec2<T>, s: T) -> UnitVec2<T> {
+        let origin = Point2::new(T::zero(), T::zero());
+        let unit = Self {
+            centre: origin,
+            radius: T::one(),
+            ..self
+        };
+        let r = radial.get();
+        UnitVec2::by_identity(unit.point_from(Point2::new(r.x, r.y), s) - origin)
     }
 
     /// The same arc read at another scalar: `f` applied to the centre's
@@ -458,13 +476,13 @@ impl<T: Real> Arc2<T> {
         self,
         a: Point2<T>,
         b: Point2<T>,
-        [start, end]: [Vec2<T>; 2],
+        [start, end]: [UnitVec2<T>; 2],
         tol: Tol,
     ) -> [(&'static str, SymRegistration); 8] {
         let (from, to) = (self.on_radial(start), self.on_radial(end));
         let (turned, back) = (
-            self.on_turned_radial(start),
-            self.reversed().on_turned_radial(end),
+            self.on_turned_radial(start.get()),
+            self.reversed().on_turned_radial(end.get()),
         );
         [
             ("the start radial's x", from.x.register_equal(a.x, tol)),
@@ -650,7 +668,8 @@ mod tests {
                 "x = {x}: the arc is from_chord's"
             );
             assert!(arc.radius > 0.0, "x = {x}: the radius {}", arc.radius);
-            for (end, radial, what) in [(a, ra, "start"), (b, rb, "end")] {
+            for (end, unit, what) in [(a, ra, "start"), (b, rb, "end")] {
+                let radial = unit.get();
                 let want = (end - arc.centre) / arc.radius;
                 assert!(
                     (radial - want).norm() < 1e-12,
@@ -661,7 +680,7 @@ mod tests {
                     "x = {x}: the {what} radial is unit"
                 );
                 assert!(
-                    arc.on_radial(radial).distance(end) < 1e-12,
+                    arc.on_radial(unit).distance(end) < 1e-12,
                     "x = {x}: on_radial lands on the {what}"
                 );
             }
@@ -676,8 +695,8 @@ mod tests {
     fn register_radials_refuses_a_planted_lie_at_the_exact_witness() {
         let (arc, a, b) = quarter_circle::<Interval>();
         let (x, y) = (
-            Vec2::new(Interval::from_f64(1.0), Interval::from_f64(0.0)),
-            Vec2::new(Interval::from_f64(0.0), Interval::from_f64(1.0)),
+            UnitVec2::<Interval>::exact_x(),
+            UnitVec2::<Interval>::exact_y(),
         );
         let answers = |radials| {
             arc.register_radials(a, b, radials, Tol::witness())
@@ -751,7 +770,7 @@ mod tests {
                 radius: rho,
                 sweep: <Sym<Interval> as Real>::pi(),
             };
-            let x = Vec2::new(zero - one, zero);
+            let x = -UnitVec2::<Sym<Interval>>::exact_x();
             let a = Point2::new(arc.centre.x - rho, arc.centre.y);
             let sign = |m: Sym<Interval>| m.sign_within(band).map(|d| d.sign).ok();
             (

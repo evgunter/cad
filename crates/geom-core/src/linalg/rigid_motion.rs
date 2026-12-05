@@ -270,7 +270,9 @@
 //! one home, [`frame`](super::frame)'s module docs; nothing is
 //! restated here.
 
-use crate::linalg::{Affine3, Angle, Mat3, Point3, Turns, UnitVec3, UnitVec3Error, Vec2, Vec3};
+use crate::linalg::{
+    Affine3, Angle, Mat3, Point3, Turns, UnitVec2, UnitVec3, UnitVec3Error, Vec2, Vec3,
+};
 use crate::predicate::{Band, Decide, Indeterminate, Lever, Margin, Sign};
 use crate::real::Real;
 use crate::spline::SpanLocate;
@@ -1572,36 +1574,29 @@ impl<T: Real> RigidMotion<T> {
     }
 
     /// **This frame turned about its own `w` onto the direction of `d`**,
-    /// a vector of its own `uv` plane: `d` normalized once
-    /// ([`Vec2::normalize`]) to `(c, s)`, then `u` becomes this frame
-    /// turning `(c, s, 0)` and `v` this frame turning `(−s, c, 0)`, `w`
-    /// and the origin kept. `(c, s)` is unit by its construction, and
-    /// its quarter turn is unit and perpendicular to it with it, so the
-    /// image is a rigid frame and nothing is decided: the one
-    /// arithmetic is the normalization a sketch direction is read by.
-    /// The image is measured as [`RigidMotion::carried_by`]'s is, and is
-    /// re-squared only past its rounding. A zero `d` yields a poisoned
-    /// frame, as [`Vec2::normalize`] yields a poisoned direction.
-    ///
-    /// The turned axes are [`RigidMotion::transform_vec`] of the sketch
-    /// vectors, the same arithmetic a placement's linear part applies
-    /// to `(c, s, 0)`, so within its rounding `u` is a placed sketch
-    /// direction bit for bit.
+    /// a vector of its own `uv` plane: `d` normalized
+    /// ([`UnitVec2::normalized`]), then [`RigidMotion::spun_onto`]. A
+    /// zero `d` yields a poisoned frame.
     #[must_use]
     pub fn spun_toward(self, d: Vec2<T>) -> Self {
-        self.spun_onto(d.normalize())
+        self.spun_onto(UnitVec2::normalized(d))
     }
 
     /// **This frame turned about its own `w` onto the unit `c`**, a
-    /// direction of its own `uv` plane already normalized (a sketch
-    /// direction, [`Vec2::normalize`]'s): [`Self::spun_toward`] with its
-    /// normalization taken, `u` this frame turning `(c, s, 0)` and `v`
-    /// turning `(−s, c, 0)`, `w` and the origin kept. `c` is not
-    /// trusted: the image is measured as one frame, its column norms
-    /// among the margins, so a `c` off unit past its rounding is squared
-    /// with the frame (Gram–Schmidt from `w`) or, past `√ε`, poisons it.
+    /// direction of its own `uv` plane: `u` becomes this frame turning
+    /// `(c, 0)` and `v` this frame turning `c`'s quarter turn, `w` and
+    /// the origin kept. No arithmetic is taken on `c`, so the frame's
+    /// `u` is `c` placed, node for node. `c` and its quarter turn are a
+    /// unit and perpendicular at every value of `c`'s inputs, so the
+    /// image is a rotation of this one; it is measured as
+    /// [`RigidMotion::carried_by`]'s is, and re-squared only past its
+    /// rounding. The turned axes are [`RigidMotion::transform_vec`] of
+    /// the sketch vectors, the arithmetic a placement's linear part
+    /// applies, so within its rounding `u` is a placed sketch direction
+    /// bit for bit.
     #[must_use]
-    pub fn spun_onto(self, c: Vec2<T>) -> Self {
+    pub fn spun_onto(self, c: UnitVec2<T>) -> Self {
+        let c = c.get();
         let along = Vec3::new(c.x, c.y, T::zero());
         let left = Vec3::new(T::zero() - c.y, c.x, T::zero());
         Self::measured_frame(
