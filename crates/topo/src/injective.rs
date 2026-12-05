@@ -5220,7 +5220,13 @@ fn beside_line<'a>(
         local: &local,
         ..*piece
     };
-    let read = present_chart_in(&alone, near_edges, near_vertices, band, posed).ok()?;
+    let read = present_chart_in(&alone, near_edges, near_vertices, band, posed);
+    if std::env::var_os("PROBE_CLIP").is_some() && read.is_err() {
+        let imgs: Vec<_> = b.edges.get(s).map(|r| r.uses.iter().map(|u| (u.image, u.iso.map(|i| (i.held, i.at)))).collect()).unwrap_or_default();
+        let others: Vec<_> = piece.local.edges.iter().filter_map(|&i| b.edges.get(i).map(|r| (i, r.uses.iter().map(|u| (u.image, u.iso.map(|i| (i.held, i.at)))).collect::<Vec<_>>()))).collect();
+        eprintln!("PROBE besidefail cell=({:?},{:?}) w={w} s={s} s_uses={imgs:?} local={others:?} err={:?}", piece.u, piece.v, read.as_ref().err());
+    }
+    let read = read.ok()?;
     let Presentation::Of(r) = &read else {
         return None;
     };

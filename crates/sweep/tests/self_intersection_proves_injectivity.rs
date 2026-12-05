@@ -11263,3 +11263,62 @@ fn a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose() {
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// MEASUREMENT ONLY.
+#[test]
+fn tmp_clipk_rods() {
+    use core::f64::consts::{FRAC_PI_2, PI};
+    use geom_core::{Affine3, Vec3};
+    fn operands<T: Scalar>(x0: f64, spin: f64) -> (topo::AtRestBody<T>, topo::AtRestBody<T>) {
+        let tilt = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), -PI / 4.0);
+        let spun = |b: topo::AtRestBody<T>| {
+            if spin == 0.0 {
+                b
+            } else {
+                moved(
+                    &b,
+                    &Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), spin),
+                )
+            }
+        };
+        let a = built(topo::subtract(
+            &spun(rod((-3.0, 3.0))),
+            &moved(&slab(0.0), &tilt),
+            tol(),
+        ));
+        let onto_x = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), FRAC_PI_2);
+        let b = moved(&spun(rod((x0, 3.0))), &onto_x);
+        (a, b)
+    }
+    fn ops<T: Scalar>(x0: f64, spin: f64) -> Vec<(&'static str, Option<topo::AtRestBody<T>>)> {
+        let (a, b) = operands::<T>(x0, spin);
+        let body = |r: Result<topo::BooleanResult<T>, topo::BooleanError>| match r {
+            Ok(topo::BooleanResult::Body(b)) => Some(b.body),
+            _ => None,
+        };
+        vec![
+            ("A ∪ B", body(topo::union(&a, &b, tol()))),
+            ("A ∩ B", body(topo::intersect(&a, &b, tol()))),
+            ("A ∖ B", body(topo::subtract(&a, &b, tol()))),
+            ("B ∖ A", body(topo::subtract(&b, &a, tol()))),
+        ]
+    }
+    for (op, body) in ops::<Interval>(0.2, 0.0) {
+        if op != "A ∪ B" { continue; }
+        let body = body.unwrap();
+        let report = embedding_of_finished(&in_named_pose(body, "mirrored"));
+        eprintln!("TMP {op} mirrored: {:?}", report.verdict);
+    }
+}
+
+/// MEASUREMENT ONLY.
+#[test]
+fn tmp_clipk_node() {
+    let ops = node_operations::<Interval>(0.7, 1.1);
+    for (op, twin) in ops {
+        if op != "∪" { continue; }
+        let m = mirrored_generically(&twin.into_body());
+        let at = injective(&m, None, BUDGET);
+        eprintln!("TMP node {op} mirrored: {:?}", at.verdict);
+    }
+}
