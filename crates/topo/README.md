@@ -2072,7 +2072,7 @@ already and reads no extent.
   against, over that face. The order is the order written: for an
   operator its members' list order, and a member's own records in its
   face order; for a merge, the run's face order; for a half revolve, the
-  first cap's. An undecided reading passes a record over, and where no
+  first cap's; for import, the file's order. An undecided reading passes a record over, and where no
   record holds the act refuses, whatever the order. One rule computes it
   for every act. Values only rule a record out: between two that hold,
   the act's order chooses. The
