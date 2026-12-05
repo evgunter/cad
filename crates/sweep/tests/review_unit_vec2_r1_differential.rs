@@ -387,3 +387,98 @@ fn review_unit_vec2_r1_stages_over_boxes() {
     }
     std::fs::write(format!("{}/stages.txt", out_dir()), out).unwrap();
 }
+
+/// The far-pose bulge of `profile`'s
+/// `a_far_poses_table_validates_with_its_radials_minted`, `b` its bulge.
+fn far_bulge<T: profile::ArcCarrierScalar>(b: T) -> ConstructedLoop<T> {
+    let w = tol();
+    let l = T::from_f64;
+    let p = |x: f64, y: f64| Point2::new(l(5.0e6 + 1.0e6 * x), l(5.0e6 + 1.0e6 * y));
+    profile::Open
+        .at(p(0.0, 0.0))
+        .line_to(p(4.0, 0.0), w)
+        .unwrap()
+        .arc_to(profile::Bulge { p: p(4.0, 4.0), b }, w)
+        .unwrap()
+        .line_to(p(0.0, 4.0), w)
+        .unwrap()
+        .line_to(profile::Start, w)
+        .unwrap()
+        .loop_
+}
+
+/// The far-pose table and the far-pose constructed loop, swept: at `f64`
+/// (validation, the door, the finish) and over a box on the bulge.
+#[test]
+#[ignore = "a reviewer's differential: writes files, asserts nothing"]
+fn review_unit_vec2_r1_the_far_pose_swept() {
+    const B: f64 = -3.891_660_468_318_744_5e-1;
+    let mut out = String::new();
+    let stage64 = |vp: Result<ValidatedProfile<f64>, profile::ProfileError>| -> String {
+        let vp = match vp {
+            Ok(vp) => vp,
+            Err(e) => return format!("validation: {e:?}"),
+        };
+        let side = ExtrudeSide::Along;
+        match extrude(&vp, Extrusion::Distance { depth: 1.0e6, side }, tol()) {
+            Err(e) => format!("door: {e:?}"),
+            Ok(slab) => match topo::take::<f64>(&std::sync::Arc::new(slab.body), tol()) {
+                Err(e) => format!("finish: {e:?}"),
+                Ok(_) => "finished".to_owned(),
+            },
+        }
+    };
+    for route in ["constructed", "table"] {
+        let lp = far_bulge::<f64>(B);
+        let got = stage64(match route {
+            "constructed" => ConstructedProfile::new(SketchPlane::xy(), vec![lp]).validate(tol()),
+            _ => Profile::new(SketchPlane::xy(), vec![lp.into_loop()]).validate(tol()),
+        });
+        let short: String = got.chars().take(400).collect();
+        writeln!(out, "f64 | {route} | {short}").unwrap();
+    }
+    let budget = || SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    for half in [tol().eps() / 64.0, 1e-6] {
+        for route in ["constructed", "table"] {
+            let (got, counts) = with_session(budget(), || {
+                let b: S = Sym::param(
+                    ParamSymbol::new(0x9b1),
+                    Interval::from_bounds(B - half, B + half),
+                );
+                let lp = far_bulge::<S>(b);
+                stage(match route {
+                    "constructed" => {
+                        ConstructedProfile::new(SketchPlane::xy(), vec![lp]).validate(tol())
+                    }
+                    _ => Profile::new(SketchPlane::xy(), vec![lp.into_loop()]).validate(tol()),
+                })
+            });
+            let short: String = got.chars().take(400).collect();
+            writeln!(
+                out,
+                "box ±{half:e} | {route} | symbolic {} numeric {} frozen {} | {short}",
+                counts.symbolic, counts.numeric, counts.frozen
+            )
+            .unwrap();
+        }
+    }
+    std::fs::write(format!("{}/far_pose.txt", out_dir()), out).unwrap();
+}
+
+/// Whether a verb's loop read back as a table (`into_loop`) still holds
+/// the directions its verb recorded: the count of segments that do.
+#[test]
+#[ignore = "a reviewer's differential: writes files, asserts nothing"]
+fn review_unit_vec2_r1_what_into_loop_keeps() {
+    let mut out = String::new();
+    for (verb, c) in VERBS {
+        let lp = verb_loop::<f64>(verb, c, tol());
+        let recorded = lp.as_loop().directions().iter().flatten().count();
+        let kept = lp.into_loop().directions().iter().flatten().count();
+        writeln!(out, "{verb}: recorded {recorded}, kept by into_loop {kept}").unwrap();
+    }
+    std::fs::write(format!("{}/into_loop.txt", out_dir()), out).unwrap();
+}
