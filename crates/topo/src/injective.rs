@@ -14748,7 +14748,18 @@ fn graph_of<'a>(
                 | Zero::Point(..)
                 | Zero::Through(..) => return None,
             };
-            (along.whole && along.edges == [e.key]).then(|| along.ending(reached, end.as_ref()))?
+            let r = (along.whole && along.edges == [e.key]).then(|| along.ending(reached, end.as_ref()))?;
+            if std::env::var_os("TMP_ULP").is_some() && end.is_some() {
+                eprintln!(
+                    "TMPULP zero curve={} past={:?} params={:?} stops={:?} reached={reached:?} ending={r:?} span=({:?},{:?}) end={end:?}",
+                    matches!(&p.zero, Zero::Curve(..)),
+                    match &p.zero { Zero::Curve(_, c) => c.past.map(|_| ()), _ => None },
+                    along.params,
+                    along.stops.len(),
+                    span.0, span.1,
+                );
+            }
+            r
         })
         .fold(reached, |(a, b), (c, d)| (a.min(c), b.max(d)));
     let middle = at(geom::mid_param(piece.0, piece.1));
@@ -14823,6 +14834,16 @@ fn graph_run(
         past.partial_cmp(&0.0),
         Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
     ) {
+        tmp_stamp("graph_run:past-v");
+        if std::env::var_os("TMP_ULP").is_some() {
+            let ulps = |x: f64, y: f64| (x.to_bits() as i64 - y.to_bits() as i64).abs();
+            eprintln!(
+                "TMPULP past-v piece={piece:?} at={} end={:?} past={past:e} ulps={}",
+                end.at,
+                end.end,
+                end.end.pick((ulps(piece.0, end.at), ulps(piece.1, end.at)))
+            );
+        }
         return None;
     }
     // Defence, unreachable while every run end comes from a corner
@@ -14845,7 +14866,11 @@ fn graph_run(
     let onward = -end.end.away();
     let advance = t.dot(d);
     let turn = at(away * onward);
-    graph_slope(advance * turn, m.dot(d) * turn)
+    let r = graph_slope(advance * turn, m.dot(d) * turn);
+    if r.is_none() {
+        tmp_stamp("graph_run:advance");
+    }
+    r
 }
 
 /// **A graph's edge's slope over the parameters it is read over, where
