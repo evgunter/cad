@@ -1,0 +1,67 @@
+diff --git a/crates/stl/src/lib.rs b/crates/stl/src/lib.rs
+index 35b0b2769a..de1998a869 100644
+--- a/crates/stl/src/lib.rs
++++ b/crates/stl/src/lib.rs
+@@ -202,3 +202,33 @@ pub(crate) fn facets(mesh: &mesh::Mesh) -> Result<Vec<Facet>, StlError> {
+     }
+     Ok(out)
+ }
++
++/// PLANT s1: the scope spelled through cfg_attr.
++#[cfg_attr(not(test), allow(clippy::disallowed_methods))]
++#[must_use]
++pub fn plant_cfg_attr(x: f64) -> f64 {
++    x.sin()
++}
++/// PLANT s2: the scope spelled as the lint's group.
++#[allow(clippy::style)]
++#[must_use]
++pub fn plant_group(x: f64) -> f64 {
++    x.cos()
++}
++/// PLANT s3: the scope spelled as every clippy lint.
++#[allow(clippy::all)]
++#[must_use]
++pub fn plant_all(x: f64) -> f64 {
++    x.tan()
++}
++/// CONTROL: the scope spelled plainly.
++#[allow(clippy::disallowed_methods)]
++#[must_use]
++pub fn plant_plain(x: f64) -> f64 {
++    x.exp()
++}
++/// CONTROL: no scope.
++#[must_use]
++pub fn plant_bare(x: f64) -> f64 {
++    x.ln()
++}
+diff --git a/interval-transcendentals/src/trig.rs b/interval-transcendentals/src/trig.rs
+index 3a003eefce..1289382e85 100644
+--- a/interval-transcendentals/src/trig.rs
++++ b/interval-transcendentals/src/trig.rs
+@@ -128,3 +128,9 @@ impl DInterval {
+         Self::make(lo, hi, self.dec.min(Decoration::Com))
+     }
+ }
++
++/// PLANT: a std call inside an existing pinned scope.
++#[must_use]
++pub fn plant_in_scope(x: f64) -> f64 {
++    x.exp() + x.hypot(1.0)
++}
+diff --git a/interval-transcendentals/src/trig.rs b/interval-transcendentals/src/trig.rs
+index 3a003eefce..c717a0fae3 100644
+--- a/interval-transcendentals/src/trig.rs
++++ b/interval-transcendentals/src/trig.rs
+@@ -128,3 +128,10 @@ impl DInterval {
+         Self::make(lo, hi, self.dec.min(Decoration::Com))
+     }
+ }
++
++/// PLANT: a std call inside an existing pinned scope.
++#[must_use]
++pub fn plant_in_scope(x: f64) -> f64 {
++    x.exp() + x.hypot(1.0)
++}
++const _: fn(f64) -> f64 = plant_in_scope;
