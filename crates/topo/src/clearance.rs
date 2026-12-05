@@ -5060,6 +5060,7 @@ fn split_by<T: Real>(
         let axis_v = split_axis(cell, root, axes);
         let (lo, hi) = if axis_v { cell.v } else { cell.u };
         let mid = crate::injective::probe_line_cut(&root.boundary, &root.surface, axis_v, (lo, hi))
+            .or_else(|| crate::injective::probe_corner_cut(&root.boundary, &root.surface, axis_v, (cell.u, cell.v)))
             .unwrap_or_else(|| geom::mid_param(lo, hi));
         if !(lo < mid && mid < hi) {
             return None;
@@ -5094,6 +5095,7 @@ fn split_self<T: Real>(pair: CellPair, w: &Window<'_, T>) -> Option<[CellPair; 3
     let axis_v = split_axis(cell, w, Axes::Metric);
     let (lo, hi) = if axis_v { cell.v } else { cell.u };
     let mid = crate::injective::probe_line_cut(&w.boundary, &w.surface, axis_v, (lo, hi))
+        .or_else(|| crate::injective::probe_corner_cut(&w.boundary, &w.surface, axis_v, (cell.u, cell.v)))
         .unwrap_or_else(|| geom::mid_param(lo, hi));
     if !(lo < mid && mid < hi) {
         return None;

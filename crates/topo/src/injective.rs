@@ -41438,6 +41438,9 @@ pub(crate) fn probe_line_cut(b: &Boundary, surface: &Surface<Interval>, axis_v: 
     if std::env::var_os("PROBE_LINES").is_none() {
         return None;
     }
+    if std::env::var_os("PROBE_CORNERS").is_some() {
+        return None;
+    }
     let held = if axis_v { Axis::V } else { Axis::U };
     let mid = geom::mid_param(lo, hi);
     let mut best: Option<f64> = None;
@@ -41458,4 +41461,43 @@ pub(crate) fn probe_line_cut(b: &Boundary, surface: &Surface<Interval>, axis_v: 
         }
     }
     best
+}
+
+/// PROBE: a chart corner of the face (a vertex two iso edges on
+/// different axes end at) strictly inside the cell: its line on the
+/// split axis.
+pub(crate) fn probe_corner_cut(b: &Boundary, surface: &Surface<Interval>, axis_v: bool, cell: ((f64, f64), (f64, f64))) -> Option<f64> {
+    if std::env::var_os("PROBE_CORNERS").is_none() {
+        return None;
+    }
+    let mut at: BTreeMap<VertexKey, [Option<Interval>; 2]> = BTreeMap::new();
+    for e in &b.edges {
+        if e.uses.len() > 1 {
+            continue;
+        }
+        for u in &e.uses {
+            let Some(iso) = u.iso else { continue };
+            if iso.full || !iso.at.is_certified() {
+                continue;
+            }
+            for v in e.ends {
+                at.entry(v).or_default()[iso.held.index()] = Some(iso.at);
+            }
+        }
+    }
+    let inside = |axis: Axis, x: Interval| {
+        let (lo, hi) = axis.of(cell);
+        let x = if periodic(surface, axis) { wrap(x, geom::mid_param(lo, hi)) } else { x };
+        (lo + few_ulps(lo) < x.lo() && x.hi() < hi - few_ulps(hi)).then_some(x)
+    };
+    let held = if axis_v { Axis::V } else { Axis::U };
+    let (lo, hi) = held.of(cell);
+    let mid = geom::mid_param(lo, hi);
+    at.values()
+        .filter_map(|&[u, v]| {
+            let (u, v) = (inside(Axis::U, u?)?, inside(Axis::V, v?)?);
+            Some(if axis_v { v } else { u })
+        })
+        .map(|x| x.lo())
+        .min_by(|a, b| (a - mid).abs().total_cmp(&(b - mid).abs()))
 }
