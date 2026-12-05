@@ -26,3 +26,4 @@ Token counts, first reports (harness): A 165,524 (29 tool uses, 467 s); B 253,80
 ## Round 1 (2026-12-05T21:37Z)
 
 Each designer shown the other's first report in full, asked what moved it, whether its own argument against the other's answer is answered, and to check the other's checkable claims.
+- **A, round 1** (2026-12-05T21:39Z): MOVED to B's final state (the question measures the run on its lane as a bracket refined until the lever decision resolves; tier 3 keeps no run). Withdraws the stated factor: "a bracket sized by a guess, however well stated" under `[tolerance.measure]`. Each of its objections to the decision-driven reading it now calls answered; one survives as a build detail (the predicate takes the best rate the cell can certify across its arms). Checked and confirmed B's code claims (tier 3 never reads a run; the far raise is the question's; the question holds both boundaries with keys; the lane is the interval scalar).
