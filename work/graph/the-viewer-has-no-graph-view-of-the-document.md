@@ -7,6 +7,7 @@ opened: 2026-11-22
 priority: P1
 cost: X
 points: 40
+design: true
 ---
 
 **Ev suggested this** (in chat, 2026-11-22): "this would be a bigger project, but a graph display for the parts?".

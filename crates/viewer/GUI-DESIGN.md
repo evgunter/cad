@@ -1,6 +1,6 @@
 # GUI design — the ratified plan
 
-The viewer's design plan: clauses `G1`–`G5` and the GUI questions
+The viewer's design plan: clauses `G1`–`G6` and the GUI questions
 `GQ1`–`GQ7`, ratified with GUI v1 and listed in `docs/DESIGN.md`'s
 companion table. **Changing what a clause here decides is a design
 decision and waits for Ev** (`CLAUDE.md`, *Git workflow*); re-wording
@@ -136,6 +136,23 @@ line is refused rather than defaulted. Where the environment names no
 config directory there is no file and the store keeps nothing, which
 the toolbar says beside the picker rather than discovering silently at
 the end of the session (the badge paragraph above).
+
+## The recipe graph (G6)
+
+The viewer draws the document's recipe DAG as a graph beside the
+feature tree: **the tree is the list and the graph is the shape.** The
+tree stays one row per node in evaluation order and carries the words
+(failures, readouts, toggles); the graph carries what a list cannot
+show: what the product is made from, which branches are independent,
+what an edit recomputes, how far a failure reached. The result DAG
+(GQ2) is not a second graph: it is this one, each node wearing its
+result. A box is one recipe node, and its status is the tree's answer
+to which row a failure belongs to, so the graph never blames a
+different node and writes no failure words of its own (G4). An arrow
+is one read, and the arrows are exactly the edges evaluation schedules
+by. The layout is a pure function of the recipe's structure, never of
+values or results, and is never stored. A box selects as its tree row
+does; the graph holds no edit doors, so edits stay in the forms.
 
 ## The GUI questions
 

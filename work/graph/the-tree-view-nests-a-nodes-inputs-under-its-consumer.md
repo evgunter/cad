@@ -7,6 +7,7 @@ opened: 2026-11-01
 priority: P2
 cost: M
 design: true
+parent: the-viewer-has-no-graph-view-of-the-document
 ---
 
 ## Finding

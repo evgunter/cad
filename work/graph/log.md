@@ -4,3 +4,24 @@
   program-sized row out on its own (`work/README.md`, Track size): with
   it CHROME stood at 65 of 30. The row moved by `git mv`, id and body
   unchanged. Nothing has been dispatched on it. (CHROME orchestrator)
+- 2026-12-05 — Design pass on `the-viewer-has-no-graph-view-of-the-document`
+  (GRAPH orchestrator). Two Opus 5.5 designers (labelled A and B), same
+  problem statement, no options. First reports agreed on the core: a
+  read-only recipe-graph pane beside a flat tree, boxes select, the
+  result DAG is the recipe DAG wearing statuses, one-hop navigation
+  already shipped (`relations.rs`), and the CHROME nesting row is the
+  same question. They split on edge classes, ratified text, editor-core
+  and docking. Round 1 (each shown the other's report): crossed on
+  three points, converged on seat-derived edge classes. Round 2 (the
+  four live points, each side's current argument): converged on the
+  text's home (a short G6 clause of product decisions in GUI-DESIGN,
+  mechanics in README), crossed again on the rest. Round 3: the
+  orchestrator, reading the double swap as close calls, proposed a
+  resolution (no named spine, class-weighted straightening with a
+  vertical-chain test; seat vocabulary lifted out of `world.rs` inside
+  the viewer, no editor-core edit; tabbed with Features by default);
+  both accepted. The `[ev]` PR asks graph-pane vs lanes-in-the-tree,
+  whether G6 settles the planned tree view, and what "parts" meant.
+  Claimed `the-tree-view-nests-a-nodes-inputs-under-its-consumer` from
+  CHROME (`git mv`), parented here; it closes on Ev's answer. No units
+  are filed until Ev answers the first question.
