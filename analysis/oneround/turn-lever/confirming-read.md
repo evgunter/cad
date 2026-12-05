@@ -1,7 +1,6 @@
 # Confirming read of `oneround/turn-lever` at `fc69f8b802`, reviewer r1
 
-Three claims read to falsify them, nothing else. Raw results and scripts:
-`analysis/oneround/turn-lever/review-r1/confirm/`. No helper was used.
+Raw results, scripts: `analysis/oneround/turn-lever/review-r1/confirm/`. No helper used.
 **Verdict, for the fix pass as far as read: APPROVE.** No MAJOR, no MINOR, 4 NOTE.
 
 ## K1, the declaration tied to its consumer: CONFIRMED (executed)
