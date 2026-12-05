@@ -43198,9 +43198,21 @@ fn tmp_zk(p: &Presented<'_>) -> &'static str {
 /// MEASUREMENT ONLY: whether the zero is read zero under the graph.
 fn tmp_zero(psi: &Psi, on: &On, p: &Presented<'_>, _band: Band) -> String {
     let Psi::Graph { piece, .. } = *psi else { return "nograph".into() };
+    let sine = |sd: Side| {
+        let f = p.leaving(sd);
+        psi.rate(p.whole(), f) / (psi.gradient_norm() * f.norm())
+    };
+    let Psi::Graph { slope, .. } = *psi else { unreachable!() };
     match &p.zero {
-        Zero::Curve(_, c) => format!(
-            "holds={} under={} run={}",
+        Zero::Curve(sd, c) => format!(
+            "sine={:?} slope={slope:?} piece={piece:?} params={:?} ending={:?} stops={} whole={} past={} onedges={} holds={} under={} run={}",
+            sine(*sd),
+            c.along.params.as_ref().map(|q| q.t),
+            c.along.ending(piece, on.run.as_ref()),
+            c.along.stops.len(),
+            c.along.whole,
+            c.past.is_some(),
+            c.along.on_edges,
             on.holds(&c.along, false),
             c.along.under_graph(piece, on.run.as_ref()),
             c.run.map(|r| r.edge).is_none_or(|o| on.run.is_some_and(|r| r.edge == o))
