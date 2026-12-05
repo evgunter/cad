@@ -4,7 +4,7 @@ kind: issue
 title: Defects in the sector machinery found by reading it for the sector-bound question: a Zero acted on at a lever from below, one lever where every sign is acted on, two corner predicates, a point placed on a tangent ray
 status: open
 opened: 2026-11-23
-priority: P1
+priority: P3
 cost: M
 ---
 

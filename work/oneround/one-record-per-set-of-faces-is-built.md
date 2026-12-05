@@ -2,11 +2,12 @@
 id: one-record-per-set-of-faces-is-built
 kind: unit
 title: One record per set of faces is built: the kept record is the first in written order that every moving face reads Zero against (PR 7926's rule)
-status: open
+status: dispatched
 opened: 2026-12-04
 priority: P1
 cost: H
 refs: [8220, the-one-record-rule-leaves-its-mechanics-at-seven-sites-unsaid]
+branch: oneround/one-record-rule
 ---
 
 
