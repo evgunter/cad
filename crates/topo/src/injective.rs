@@ -13130,7 +13130,18 @@ fn first_order(
                             let (c, _) = rim.arc.as_ref()?;
                             let sv = sl.dot(c.eval(at(run.at)) - Point3::new(at(0.0), at(0.0), at(0.0)));
                             let oracle = std::env::var_os("TMP_SQ_ORACLE").is_some();
+                            let exact = std::env::var_os("TMP_SQ_EXACT").is_some();
                             let pick = |q: &Presented<'_>| {
+                                if exact && matches!(q.surface, Surface::Plane { .. }) {
+                                    // A plane's chart is affine: its rectangle's
+                                    // abscissa is extreme at its corners.
+                                    let o = Point3::new(at(0.0), at(0.0), at(0.0));
+                                    let c = [(q.x.0, q.y.0), (q.x.0, q.y.1), (q.x.1, q.y.0), (q.x.1, q.y.1)]
+                                        .map(|(a, b)| sl.dot(q.image((a, a), (b, b)) - o));
+                                    let hi = c.iter().map(|i| i.hi()).fold(f64::NEG_INFINITY, f64::max);
+                                    let lo = c.iter().map(|i| i.lo()).fold(f64::INFINITY, f64::min);
+                                    return if hi <= sv.lo() { with(parts_.0) } else if lo >= sv.hi() { with(parts_.1) } else { psi };
+                                }
                                 if oracle {
                                     return match &q.zero { Zero::Curve(_, c) if c.run.is_some() => psi, _ => with(parts_.0) };
                                 }
@@ -14755,6 +14766,14 @@ fn graph_of<'a>(
         .into_iter()
         .flatten()
         .try_fold(slope, |slope, s| Some(hull(slope, s?)));
+    if let (Some(sl), true) = (slope, std::env::var_os("TMP_SQ_DIAG").is_some()) {
+        let runs: Vec<Interval> = [run_of(px, x.boundary), run_of(py, y.boundary)].into_iter().flatten().flatten().collect();
+        if let Some(r) = runs.first() {
+            TMP_SQ_BUILT.with(|f| f.set(true));
+            let own = graph_slope(advance, m.dot(d)).unwrap_or(sl);
+            TMP_SQ_PARTS.with(|f| f.set((own, *r)));
+        }
+    }
     let Some(slope) = slope else {
         tmp_stamp("graph_of:graph_run");
         return tmp_square(x, y, px, py, e, carrier, piece, end?, (hx, hy), t64, m64, reached);
