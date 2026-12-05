@@ -985,8 +985,8 @@ tiers".
   subdivision, which shrinks as the walk cuts. It is an enclosure,
   refined until each margin it enters resolves ([tolerance.measure]);
   and a certified cell is discharged whole, so the pair that holds it
-  answers for every such part in it. Where the two leave what they share along
-  one tangent ray (an edge's end, a cusp or a knife slit; at a
+  answers for every such part in it. Where the two leave what they
+  share along one tangent ray (an edge's end, a cusp or a knife slit; at a
   vertex, two faces' corners sharing a ray, or one face's two edges
   leaving it along one), the angle is zero and the parting is read
   one order up: half the run squared times their relative curvature
