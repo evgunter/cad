@@ -507,7 +507,14 @@ pub(crate) fn tessellate_curved(
         // side away. A free HULL side has no neighbour to flip against;
         // it keeps a sliver whose apex is its own middle, and the sliver
         // asks for that middle again. Only a polygon that is no box has
-        // one (`loops_the_meridian_guard_admits`' strutted cap).
+        // one (`loops_the_meridian_guard_admits`' strutted cap), and
+        // that out-of-contract body is the only one found to reach this
+        // refusal: searched, with it and with the old silent skip in its
+        // place, over a ball, two sphere wedges, a cone, a donut, the
+        // seamed hemisphere and a hemisphere wedge, at five δ from 0.3 to
+        // 10⁻³ and first guesses 1.5 to 10 times coarse (245 cells, 154
+        // of them corrected): the two answer alike on every one. So no
+        // valid body holds it, and no row does but the strutted cap's.
         for &(u, v) in &added {
             use spade::PositionInTriangulation as At;
             let at = crate::cdt::lattice_point(u, v, metric);
@@ -549,7 +556,7 @@ pub(crate) fn tessellate_curved(
             let pole = [m[0].3, m[1].3, m[2].3];
             // A pole or apex entry has no azimuth (`crate::chart_table`).
             let (bound, scale) = row.cert(tri, uv, pole);
-            if verdict.read(bound, tol.delta, scale, tol.eps) == cert::Verdict::Exceeded {
+            if crate::correction::fires(verdict.read(bound, tol.delta, scale, tol.eps)) {
                 let free = core::array::from_fn(|k| {
                     !cdt.exists_constraint(vs[k].fix(), vs[(k + 1) % 3].fix())
                 });
@@ -1221,7 +1228,7 @@ fn grid_counts(
     has_pole: bool,
     meridian_interior: usize,
 ) -> Result<(usize, usize), TessellateError> {
-    let steps = crate::correction::first_guess(row.steps(delta));
+    let steps = row.steps(crate::correction::first_guess_target(delta));
     let (hu, hv) = steps;
     // The lattice the row lays: the periodic steps capped on a torus and
     // a spindle sheet, which this lane reads alone.

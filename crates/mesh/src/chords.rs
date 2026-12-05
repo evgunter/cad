@@ -541,7 +541,12 @@ impl FaceLattice {
                     what: "a curved-lane face the doors gave no rectangle (router defect)",
                 })?;
                 Some(Self {
-                    steps: AnalyticRow::of(body, fk, surface)?.steps(delta),
+                    // The lane's own first guess
+                    // (`correction::first_guess_target`, δ outside a row's
+                    // seam), so the rims are tightened to the lattice the
+                    // lane lays.
+                    steps: AnalyticRow::of(body, fk, surface)?
+                        .steps(crate::correction::first_guess_target(delta)),
                     reads: Reads::Iso(rectangle.clone()),
                 })
             }

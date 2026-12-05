@@ -15,32 +15,33 @@
 //! * **A rim-only cap wearing a spur** — a meridian strut from the rim
 //!   toward the pole, walked up and back.
 //!
-//! **Both spur bodies stand outside `tessellate`'s contract.** The strut
-//! is a scaffolding edge (`EdgeCurveSpec::arc_of_circle`), not the face's
-//! wrap edge, and its tip is a valence-1 vertex: `topo::validate` passes
-//! both bodies and `topo::validate_closed` refuses both
-//! (`ScaffoldingStrutVertex`), the spur short of the pole and the one
-//! that reaches it. `mesh::tessellate` asks for "a closed solid at rest
+//! **A cap wearing a strut stands outside `tessellate`'s contract.** The
+//! strut is a scaffolding edge (`EdgeCurveSpec::arc_of_circle`), not the
+//! face's wrap edge, and its tip is a valence-1 vertex: `topo::validate`
+//! passes the body and `topo::validate_closed` refuses it
+//! (`ScaffoldingStrutVertex`), whether the strut stops short of the pole
+//! or reaches it. `mesh::tessellate` asks for "a closed solid at rest
 //! (tier 2, with tier-3 geometry)" and does not re-validate, and the
 //! census where it joins the patches names this very input, a tier-1
 //! scaffolding strut, as a broken precondition of its assertion
-//! (`tessellate::joined`'s docs). So nothing here is a promise about a
-//! valid body. The rows record what the lanes answer today on a body
+//! (`tessellate::joined`'s docs). So the strut's cells are no promise
+//! about a valid body. They record what the lanes answer today on a body
 //! tier 2 refuses, kept until mesh's door refuses a strut typed
 //! (`work/tesslane/mesh-walk-refuses-a-face-holding-a-lone-ring.md`
 //! carries that unit and its conditions):
 //!
-//! * the meridian guard admits both loops, which is the one claim about
-//!   the guard;
-//! * the spur that reaches the pole meshes watertight at the two δ
-//!   pinned. It is the shape of the one-face seamed cap, whose valid
-//!   statement carries a wrap edge from rim to pole and back; no builder
-//!   of that body exists in this suite, so the pins stay on the strut;
-//! * the spur that stops short leaves the pole interior, and its answer
+//! * the meridian guard admits the strutted loop, which is the one claim
+//!   about the guard;
+//! * the strut that stops short leaves the pole interior, and its answer
 //!   changes cell by cell (the row's doc has the scan). A STEP file
-//!   stating either never reaches this lane: import makes the pole the
+//!   stating it never reaches this lane: import makes the pole the
 //!   tip of one wrap edge, the seamed statement
 //!   (`step-import/tests/chart_singularity_vertex.rs`).
+//!
+//! **The valid body is the seamed cap**: the same shape with a WRAP edge
+//! from rim to pole and back (`the_one_face_ball::wrap_tip_hemisphere`,
+//! tier-3 valid). It is what a strut reaching the pole only looks like,
+//! and it is the body the row holds to "meshes watertight".
 //!
 //! Every outcome here is read where debug assertions run, which is
 //! every profile this workspace builds; the census is a `debug_assert`,
@@ -177,15 +178,18 @@ fn cap_with_a_spur(tip: f64) -> Body<f64> {
     body
 }
 
-/// **Two spur bodies outside the contract, at two δ each: four cells,
-/// pinned as what they answer today.** The module docs say what the
-/// bodies are (`topo::validate_closed` refuses both) and why nothing
-/// here is a promise.
+/// **A strutted cap outside the contract and the valid seamed cap, at
+/// two δ each: four cells, pinned as what they answer today.** The module
+/// docs say what the strutted body is (`topo::validate_closed` refuses
+/// it) and why its cells are no promise.
 ///
-/// * The guard admits both: each loop has a meridian, so no answer is
+/// * The guard admits both loops: each has a meridian, so no answer is
 ///   `MeridianFreeCurvedFace`. That is the row's one claim about a guard.
-/// * The spur that REACHES the pole meshes watertight at both δ.
-/// * The spur that stops SHORT refuses `Triangulation` at these two δ.
+/// * The VALID seamed cap (a wrap edge from rim to pole and back,
+///   tier-3 valid) meshes watertight at both δ. These two cells are a
+///   promise: a valid body, meshed.
+/// * The strut that stops SHORT of the pole refuses `Triangulation` at
+///   these two δ.
 ///   **That is two cells of a face whose answer changes at the
 ///   neighbouring δ.** Over tips 0.02 to 1.0 short of the pole and δ 0.3
 ///   to 10⁻³ (96 cells, dev, default ε) the face refuses `Triangulation`
@@ -215,14 +219,24 @@ fn cap_with_a_spur(tip: f64) -> Body<f64> {
 ///   row that pinned a panic is not wanted, and one that forbade it
 ///   cannot pass until the door refuses the strut.
 #[test]
-fn four_cells_of_two_strutted_caps_outside_the_contract_answer_as_pinned() {
+fn a_strutted_cap_outside_the_contract_and_the_valid_seamed_cap_answer_as_pinned() {
+    let seamed = crate::the_one_face_ball::wrap_tip_hemisphere();
+    assert_eq!(
+        topo::validate_geometric(&seamed, Tol::witness()),
+        Ok(()),
+        "the seamed cap is tier-3 valid"
+    );
+    let strutted = cap_with_a_spur(FRAC_PI_2 - 0.3);
+    assert!(
+        topo::validate(&strutted).is_ok() && topo::validate_closed(&strutted).is_err(),
+        "the strutted cap is tier-1 valid and tier 2 refuses it"
+    );
     let measured: Vec<(&str, f64, String)> = [
-        ("short of the pole", FRAC_PI_2 - 0.3),
-        ("to the pole", FRAC_PI_2),
+        ("a strut short of the pole", strutted),
+        ("the valid seamed cap", seamed),
     ]
     .into_iter()
-    .flat_map(|(name, tip)| {
-        let body = cap_with_a_spur(tip);
+    .flat_map(|(name, body)| {
         [0.01, 0.1].map(|delta| (name, delta, disposition(&body, SurfaceKind::Sphere, delta)))
     })
     .collect();
@@ -234,10 +248,18 @@ fn four_cells_of_two_strutted_caps_outside_the_contract_answer_as_pinned() {
         );
     }
     let want = [
-        ("short of the pole", 0.01, "refused: Triangulation"),
-        ("short of the pole", 0.1, "refused: Triangulation"),
-        ("to the pole", 0.01, "mesh: Sphere face emitted, watertight"),
-        ("to the pole", 0.1, "mesh: Sphere face emitted, watertight"),
+        ("a strut short of the pole", 0.01, "refused: Triangulation"),
+        ("a strut short of the pole", 0.1, "refused: Triangulation"),
+        (
+            "the valid seamed cap",
+            0.01,
+            "mesh: Sphere face emitted, watertight",
+        ),
+        (
+            "the valid seamed cap",
+            0.1,
+            "mesh: Sphere face emitted, watertight",
+        ),
     ];
     let got: Vec<(&str, f64, &str)> = measured
         .iter()

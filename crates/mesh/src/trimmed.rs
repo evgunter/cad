@@ -517,7 +517,7 @@ fn edge_carrier(body: &Body<f64>, ek: EdgeKey) -> Result<&geom::Curve3<f64>, Tes
 /// boundary chord's UV step (`chords::tighten`), so the lattice and the
 /// trim polygon are sized from one value.
 pub(crate) fn arm_steps(row: &AnalyticRow<'_>, target: f64) -> (f64, f64) {
-    crate::correction::first_guess(row.steps(target))
+    row.steps(crate::correction::first_guess_target(target))
 }
 
 /// **A trimmed face's domain**: its outer loop's lift and each ring's,
@@ -1645,7 +1645,7 @@ impl TrimmedFace<'_> {
                         }
                     }
                 }
-                if verdict == cert::Verdict::Exceeded {
+                if crate::correction::fires(verdict) {
                     refine.push(correction_point());
                 }
                 let wound = crate::tessellate::Wound(flip);

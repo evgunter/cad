@@ -99,15 +99,26 @@ pub(crate) fn budget() -> usize {
     MAX_CORRECTION_ROUNDS
 }
 
-/// A lane's analytic steps as its first guess: the steps themselves, or
-/// under `cfg(test)` scaled by a row's factor (`tests::STEP_SCALE`). Both
-/// lanes' step readers pass through here, so one seam coarsens either.
-pub(crate) fn first_guess((hu, hv): (f64, f64)) -> (f64, f64) {
+/// The target a lane's first guess is sized at: δ, or under `cfg(test)`
+/// a coarser one a row sets (`tests::STEP_SCALE`, the factor on the
+/// steps, so its square on the target). Both lanes' step readers and the
+/// chord pass's tightening pass through here, so one seam coarsens
+/// either lane's lattice and the rims tightened to it.
+///
+/// **What a forced guess is.** The lattice a natural run lays at the
+/// coarser target, with every structural cap the step functions carry
+/// (`sizing::MAX_ANGULAR_STEP`, the periodic caps), while the rims' own
+/// chord counts and every certificate stay at δ. So the first guess is a
+/// lattice some natural run makes, on a face no natural run pairs it
+/// with: its triangles read over δ, which is what the rows need. Scaling
+/// the steps themselves went past the caps (a ball laid on two columns),
+/// a face no natural guess makes at any target.
+pub(crate) fn first_guess_target(delta: f64) -> f64 {
     #[cfg(test)]
     let scale = tests::STEP_SCALE.with(std::cell::Cell::get);
     #[cfg(not(test))]
     let scale = 1.0;
-    (hu * scale, hv * scale)
+    delta * scale * scale
 }
 
 /// The middle of side `k` (corner `k` to corner `k + 1`) in the chart.
@@ -171,6 +182,15 @@ pub(crate) fn point(
     }
 }
 
+/// **Whether a triangle's verdict asks for a point**: on
+/// [`cert::Verdict::Exceeded`] alone (module docs, "Which verdict fires
+/// it, and why only that one"). The one spelling both lanes read. An
+/// `Unresolved` triangle does not fire: that verdict is the one ε
+/// decides, and a point added on it would let ε choose the mesh.
+pub(crate) fn fires(verdict: cert::Verdict) -> bool {
+    verdict == cert::Verdict::Exceeded
+}
+
 /// **One pass's correction points**, each location once: a side's middle
 /// is asked by both its triangles, and a location queued twice would
 /// enter the next pass at a vertex already there, which refuses (module
@@ -218,7 +238,8 @@ pub(crate) mod tests {
     use super::*;
 
     thread_local! {
-        /// A factor on both lanes' analytic steps ([`first_guess`]), 1
+        /// A factor on both lanes' analytic steps, its square on the
+        /// target they are sized at ([`first_guess_target`]), 1
         /// unless a row sets it. A row cannot do without it: no body of
         /// the lib's rows reaches the rectangle lane's correction or the
         /// chart lane's budget end at its shipped first guess, and the
@@ -368,6 +389,37 @@ pub(crate) mod tests {
         } else {
             0
         }
+    }
+
+    /// **The round fires on `Exceeded` alone** ([`fires`]): not on
+    /// `Certified`, and not on `Unresolved`, the verdict ε decides. A
+    /// unit row on the one spelling both lanes read, because no body of
+    /// the suites gives a triangle whose first verdict is `Unresolved` and
+    /// which a point would then change: with both lanes firing on
+    /// `Unresolved` too, no other row moves. Red where `fires` answers
+    /// for `Unresolved`. The three verdicts are made by `cert::verdict`
+    /// itself, at the same bound a hair past δ: at a magnitude whose
+    /// rounding is small it is `Exceeded`; at one whose rounding covers
+    /// the excess, `Certified` under a coarse ε and `Unresolved` under a
+    /// fine one.
+    #[test]
+    fn the_round_fires_on_exceeded_alone() {
+        use crate::sizing::Eps;
+        let (delta, bound) = (1.0, 1.0 + 1e-12);
+        let within = cert::verdict(0.5, delta, 1.0, Eps::exactly(1e-9));
+        let over = cert::verdict(bound, delta, 1.0, Eps::exactly(1e-9));
+        let absorbed = cert::verdict(bound, delta, 1e3, Eps::exactly(1e-9));
+        let unresolved = cert::verdict(bound, delta, 1e3, Eps::exactly(1e-14));
+        assert_eq!(within, cert::Verdict::Certified);
+        assert_eq!(over, cert::Verdict::Exceeded);
+        assert_eq!(absorbed, cert::Verdict::Certified);
+        assert!(
+            matches!(unresolved, cert::Verdict::Unresolved { .. }),
+            "the same bound under a fine ε: {unresolved:?}"
+        );
+        assert!(fires(over), "over δ past its rounding: a point");
+        assert!(!fires(within) && !fires(absorbed), "certified: none");
+        assert!(!fires(unresolved), "the verdict ε decides: none");
     }
 
     /// **The loop tail's condition** ([`Pass::round`]): another round
