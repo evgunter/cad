@@ -17,7 +17,7 @@
 use crate::common;
 
 use common::{annulus, bracket, chain, l_profile, lens, lift, profile, rounded_rect, tol};
-use geom_core::{Decide, Dual64, Point2, Point3, Real, Sign};
+use geom_core::{ArcSweep, Decide, Dual64, Point2, Point3, Real};
 use profile::test_support::stored_scalars;
 use profile::{LoopRole, Profile, SegmentKind, SketchPlane, ValidatedProfile};
 
@@ -111,11 +111,15 @@ type Channel<T> = (&'static str, fn(T) -> f64);
 fn shape<T: Real>(kind: SegmentKind<T>) -> char {
     match kind {
         SegmentKind::Line { .. } => 'L',
-        SegmentKind::Arc {
-            turn: Sign::Positive,
-            ..
-        } => '+',
-        SegmentKind::Arc { .. } => '-',
+        SegmentKind::Arc { turn, .. } => turned(turn),
+    }
+}
+
+/// A turn as one character: `+` counterclockwise, `-` clockwise.
+fn turned(turn: ArcSweep) -> char {
+    match turn {
+        ArcSweep::Ccw => '+',
+        ArcSweep::Cw => '-',
     }
 }
 
@@ -127,7 +131,7 @@ fn shapes<T: Real>(segs: &[profile::ValidatedSegment<T>]) -> String {
 /// A loop's blend arcs: canonical segment index and shape, in order.
 fn blends<T: Real>(arcs: Vec<profile::BlendArc<T>>) -> Vec<(usize, char)> {
     arcs.into_iter()
-        .map(|b| (b.segment, shape(b.kind)))
+        .map(|b| (b.segment, turned(b.turn)))
         .collect()
 }
 
@@ -321,7 +325,7 @@ fn the_carried_decisions_are_the_f64_ones() {
             matches!(
                 s.kind,
                 SegmentKind::Arc {
-                    turn: Sign::Negative,
+                    turn: ArcSweep::Cw,
                     ..
                 }
             ),

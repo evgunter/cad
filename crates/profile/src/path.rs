@@ -7689,10 +7689,10 @@ mod fillet_stored_form {
     fn on_the_doors_carrier(arc: &Seg<f64>, centre: Point2<f64>, radius: f64) -> Seg<f64> {
         let toward_apex = (arc.a.lerp(arc.b, 0.5) - centre).normalize();
         let apex = centre + toward_apex * radius;
-        let (sweep, turn) = match &arc.kind {
-            SegKind::Arc(g) => (g.arc.sweep, g.turn),
-            SegKind::Line => (0.0, Sign::Zero),
+        let SegKind::Arc(g) = &arc.kind else {
+            panic!("a fillet arc classifies as an arc");
         };
+        let (sweep, turn) = (g.arc.sweep, g.turn);
         Seg {
             kind: SegKind::Arc(seg::ArcGeom {
                 arc: Arc2 {

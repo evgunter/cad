@@ -27,8 +27,8 @@ use geom_core::ladder::{Answering, Climb, Refusal, Rung, climb};
 use geom_core::one_line::on_one_line_2d;
 use geom_core::period::{Exact, Extent, Period, TurnRows};
 use geom_core::{
-    Arc2, Band, Circles2, Decide, Decided, Expression, InfSpeed, Line2, Margin, MarginDiag, Point2,
-    Real, Sign, Vec2,
+    Arc2, ArcSweep, Band, Circles2, Decide, Decided, Expression, InfSpeed, Line2, Margin,
+    MarginDiag, Point2, Real, Sign, Vec2,
 };
 
 use crate::validate::{ArcCheck, RecordedDirection, SegmentKind};
@@ -77,9 +77,8 @@ pub(crate) struct ArcGeom<T: Real> {
     pub arc: Arc2<T>,
     /// Which carrier points the arc holds.
     pub span: ArcSpan<T>,
-    /// The turn sense: `Positive` = counterclockwise sweep,
-    /// `Negative` = clockwise.
-    pub turn: Sign,
+    /// Which way the arc winds about its centre.
+    pub turn: ArcSweep,
 }
 
 /// Which carrier points an arc holds ([`arc_span`]).
@@ -421,7 +420,8 @@ fn full_turn<T: Decide, E: From<ShapeIssue<T>>>(
     }
     let turn = match decide(Gate::FullTurnSense, reach, band).map_err(escalated)? {
         Sign::Zero => return Err(ShapeIssue::DegenerateTurn { margin: m }.into()),
-        turn @ (Sign::Positive | Sign::Negative) => turn,
+        Sign::Positive => ArcSweep::Ccw,
+        Sign::Negative => ArcSweep::Cw,
     };
     check(arc)?;
     let kind = SegKind::Arc(ArcGeom {
@@ -494,14 +494,19 @@ fn classify<T: Decide, E: From<ShapeIssue<T>>>(
     };
     let straightness =
         decide(Gate::SegmentStraightness, sagitta(bow, len), band).map_err(escalated)?;
-    let kind = match segment {
-        Segment::Line => SegKind::Line,
-        Segment::Arc(..) if straightness == Sign::Zero => SegKind::Line,
-        Segment::Arc(arc) => {
-            let turn = straightness;
+    // A stored arc whose straightness reads Zero is a line: the one
+    // place a classified arc's turn is read off a decision.
+    let turn = match straightness {
+        Sign::Positive => Some(ArcSweep::Ccw),
+        Sign::Negative => Some(ArcSweep::Cw),
+        Sign::Zero => None,
+    };
+    let kind = match (segment, turn) {
+        (Segment::Line, _) | (Segment::Arc(..), None) => SegKind::Line,
+        (Segment::Arc(arc), Some(turn)) => {
             let span = match turn {
-                Sign::Negative => arc.reversed().sweep,
-                Sign::Positive | Sign::Zero => arc.sweep,
+                ArcSweep::Cw => arc.reversed().sweep,
+                ArcSweep::Ccw => arc.sweep,
             };
             check(arc)?;
             let apex = arc.apex(a, b);
@@ -1508,8 +1513,8 @@ fn heading_on<T: Real>(kind: &SegKind<T>, p: Point2<T>, unit: Vec2<T>) -> Vec2<T
         SegKind::Arc(g) => {
             let ccw = perp(p - g.arc.centre) * (T::one() / g.arc.radius);
             match g.turn {
-                Sign::Negative => -ccw,
-                Sign::Positive | Sign::Zero => ccw,
+                ArcSweep::Cw => -ccw,
+                ArcSweep::Ccw => ccw,
             }
         }
     }
