@@ -31030,6 +31030,90 @@ mod presentation_rows {
         }
     }
 
+    /// **The directions' product is read only where it certifies**
+    /// ([`away_product`]): the arc that runs on from [`continues`]'s
+    /// first, and the one that lies back over it, each with its parameter
+    /// at the vertex a refused crossing of the same value ([`trv`]), so
+    /// every end the product carries is the certified one's. Neither runs
+    /// on, nor lies back ([`lies_back`]): an undecided direction is
+    /// neither reading's. Red if `away_product` answers a product that
+    /// does not certify.
+    #[test]
+    fn a_direction_product_that_does_not_certify_decides_no_continuation() {
+        let e = generic_arc_held();
+        let first = ellipse_rim(e, (0.0, 1.0), [1, 2]);
+        let refused_at_vertex = |mut r: Rim| {
+            let (_, span) = r.arc.as_mut().expect("an arc");
+            span.0 = trv(span.0.lo());
+            r
+        };
+        let on = ellipse_rim(e, (1.0, 2.0), [2, 3]);
+        let back = ellipse_rim(e.reversed(), (-1.0, 0.0), [2, 1]);
+        assert!(continues(&first, &on, vertex(2)), "certified: runs on");
+        assert!(lies_back(&first, &back, vertex(2)), "certified: lies back");
+        let (on, back) = (refused_at_vertex(on), refused_at_vertex(back));
+        assert!(!continues(&first, &on, vertex(2)), "refused: no run on");
+        assert!(!lies_back(&first, &back, vertex(2)), "refused: no lying back");
+    }
+
+    /// **A bracket that does not certify is no one value**
+    /// ([`one_value`]), whatever its ends: two refused crossings of one
+    /// point ([`trv`]), and one against the certified point. Red if
+    /// `one_value` reads their ends without asking.
+    #[test]
+    fn a_refused_point_is_no_one_value() {
+        let (x, k) = (iv0(1.4), trv(1.4));
+        assert!(one_value(x, x, false), "certified: one value");
+        assert!(one_value(x, -x, true), "certified: its negation");
+        assert!(!one_value(k, k, false), "refused twice");
+        assert!(!one_value(x, k, false) && !one_value(k, x, false), "refused once");
+    }
+
+    /// **A chart row's box that does not certify is read as the whole
+    /// line** ([`bounds`], [`ChartCurve::at`], [`ChartCurve::rate`]): a
+    /// harmonic row whose constant is a refused crossing ([`trv`]) of the
+    /// same value as a certified one. Red if `bounds` admits it.
+    #[test]
+    fn a_chart_rows_box_that_does_not_certify_is_the_whole_line() {
+        let row = |c: Interval| {
+            ChartCurve::harmonic_for_tests(Harmonic {
+                p0: [c, iv0(0.0)],
+                pa: [iv0(0.0); 2],
+                pb: [iv0(0.0); 2],
+                pl: [iv0(0.25), iv0(1.0)],
+            })
+        };
+        let t = Interval::from_bounds(0.5, 1.0);
+        let (kept, refused) = (row(iv0(0.5)), row(trv(0.5)));
+        let u = kept.at(t)[0];
+        assert!(u.is_certified() && u.lo().is_finite() && u.hi().is_finite(), "{u:?}");
+        for x in refused.at(t) {
+            assert!(x.lo() == f64::NEG_INFINITY && x.hi() == f64::INFINITY, "{x:?}");
+        }
+        assert!(bounds(trv(0.0), iv0(1.0)).is_none() && bounds(iv0(0.0), trv(1.0)).is_none());
+        assert!(bounds(iv0(0.0), iv0(1.0)).is_some());
+    }
+
+    /// **A corner's other edge stays behind its column on a step exactly
+    /// zero only where the step certifies** ([`stays_behind`]): a step
+    /// across the columns that is a refused crossing of zero ([`trv`]),
+    /// which no decision signs either. Red if the exact-zero read does
+    /// not ask.
+    #[test]
+    fn a_refused_zero_step_does_not_stay_behind() {
+        let leaving = |du: Interval| Leaving {
+            d: [du, iv0(1.0)],
+            near: [iv0(0.0); 2],
+            far: [iv0(0.0), iv0(1.0)],
+            speed: [1.0, 1.0],
+            leaves: Leaves::Face,
+        };
+        for onward in [true, false] {
+            assert!(stays_behind(&leaving(iv0(0.0)), Axis::U, onward, band()), "certified");
+            assert!(!stays_behind(&leaving(trv(0.0)), Axis::U, onward, band()), "refused");
+        }
+    }
+
     /// **A plane through a line edge answers nothing at a shared vertex
     /// off the line** ([`planes_through`], [`sign_on`]): the pair shares
     /// the edge and the vertex `(2, 1, 0)` apart from it, and the plane,
