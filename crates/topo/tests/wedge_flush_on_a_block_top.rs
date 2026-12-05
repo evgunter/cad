@@ -107,13 +107,13 @@ fn a_wedge_tilted_over_a_block_top_rests_on_it_or_refuses_every_op_on_its_bounds
                         if pose == "sunk" && op.contains('∪') {
                             top_on_the_blocks_record(&label, op, &bb.body, &block);
                         }
-                        topo::test_support::volume_at(op, &bb.body, tol, 1e-7).volume
+                        topo::test_support::volume_at(op, &bb.body, tol, tol.eps()).volume
                     }
                     Ok(_) => 0.0,
                     Err(e) => panic!("{label}, {op}: the wedge rests on the block: {e:?}"),
                 };
                 assert!(
-                    (got - want).abs() <= 1e-6 * (18.0 + s),
+                    (got - want).abs() <= 1e-6_f64.max(10.0 * tol.eps()) * (18.0 + s),
                     "{label}, {op}: volume {got}, the closed form {want}"
                 );
             }

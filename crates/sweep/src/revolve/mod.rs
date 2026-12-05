@@ -879,8 +879,11 @@ pub enum RevolveError {
     /// `[topo.one-record.kept]`; the merge's
     /// [`topo::MergeCoplanarError::RunUnheld`]).
     RunUnheld {
-        /// The merge's refusal.
-        refusal: Box<topo::MergeCoplanarError>,
+        /// The run's faces, in the body's face order.
+        faces: Vec<topo::FaceKey>,
+        /// Whether a record was passed over on undecided readings alone
+        /// (else each was ruled out by a face read apart from it).
+        undecided: bool,
     },
     /// An Euler operator or attachment gate refused — including every
     /// D4 ¶2 certification failure
@@ -1215,8 +1218,22 @@ impl RevolveError {
             ),
             // The merge's own sentence names the undecided pair or vertex
             // and its recourse.
-            Self::MergeUndecided { refusal } | Self::RunUnheld { refusal } => {
+            Self::MergeUndecided { refusal } => {
                 write!(f, "{}", geom_brep::recourse::read_at(&**refusal, at))
+            }
+            Self::RunUnheld { faces, undecided } => {
+                write!(
+                    f,
+                    "{} faces of the turn are one surface pair by pair, and no one of \
+                     their descriptions holds them all{}. {}",
+                    faces.len(),
+                    if *undecided {
+                        ", one being within the band of a face"
+                    } else {
+                        ""
+                    },
+                    geom_core::MOVE_RECOURSE
+                )
             }
             Self::Op { source } => {
                 write!(

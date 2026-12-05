@@ -2337,10 +2337,8 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
         (
             "RunUnheld",
             E::RunUnheld {
-                refusal: Box::new(topo::MergeCoplanarError::RunUnheld {
-                    faces: vec![topo::FaceKey::default()],
-                    undecided: true,
-                }),
+                faces: vec![topo::FaceKey::default()],
+                undecided: true,
             },
         ),
         ("Op", E::Op { source: euler() }),

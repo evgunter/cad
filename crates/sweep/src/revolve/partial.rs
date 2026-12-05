@@ -393,9 +393,9 @@ fn closing_merge<T: Decide + topo::AtRestPolicy>(
                 | topo::MergeCoplanarError::Join { .. } => RevolveError::MergeUndecided {
                     refusal: Box::new(refusal),
                 },
-                topo::MergeCoplanarError::RunUnheld { .. } => RevolveError::RunUnheld {
-                    refusal: Box::new(refusal),
-                },
+                topo::MergeCoplanarError::RunUnheld { faces, undecided } => {
+                    RevolveError::RunUnheld { faces, undecided }
+                }
                 refusal => unreachable!(
                     "a partial turn's closing merge refuses a tier-2-valid turn whose runs are \
                      simple regions of one record each: {refusal:?}"

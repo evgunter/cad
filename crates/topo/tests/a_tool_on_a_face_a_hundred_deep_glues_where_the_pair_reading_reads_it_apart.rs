@@ -112,9 +112,9 @@ fn a_tool_on_a_face_a_hundred_deep_glues_where_the_pair_reading_reads_it_apart()
                             );
                         }
                     }
-                    let got = topo::test_support::volume_at(op, &bb.body, tol, 1e-7).volume;
+                    let got = topo::test_support::volume_at(op, &bb.body, tol, tol.eps()).volume;
                     assert!(
-                        (got - want).abs() <= 1e-6 * 200.49,
+                        (got - want).abs() <= 1e-6_f64.max(10.0 * tol.eps()) * 200.49,
                         "{label}, {op}: volume {got}, the closed form {want}"
                     );
                 }

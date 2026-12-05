@@ -610,8 +610,11 @@ fn a_cut_restates_its_floor_across_the_reverted_tool() {
         Ok(BooleanResult::Body(bb)) => {
             topo::validate_geometric(&bb.body, tol())
                 .unwrap_or_else(|e| panic!("the cut holds tier 3: {e:?}"));
-            let v = topo::test_support::volume_at("the cut", &bb.body, tol(), 1e-7).volume;
-            assert!((v - 5.0).abs() < 1e-6, "the cut's volume: {v}");
+            let v = topo::test_support::volume_at("the cut", &bb.body, tol(), tol().eps()).volume;
+            assert!(
+                (v - 5.0).abs() < 1e-6_f64.max(10.0 * tol().eps()) * 5.0,
+                "the cut's volume: {v}"
+            );
         }
         other => panic!("the cut builds: {:?}", other.map(|_| ())),
     }

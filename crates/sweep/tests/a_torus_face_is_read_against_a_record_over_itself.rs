@@ -4,9 +4,9 @@
 //! Two tubes of one donut profile (`R = 2`, `r = 0.5`) about the sketch
 //! `y` axis: the candidate's, a quarter turn from the profile's own
 //! plane, and the moving face's, a tenth of a radian of it turned
-//! `1e-8` rad about the world `x` axis, the line the profile's plane
+//! `10 ε` rad about the world `x` axis, the line the profile's plane
 //! meets the ring's at the turn's start. A point of the ring at angle
-//! `φ` from there moves `1e-8 · R · sin φ`: by `20 ε` at the quarter
+//! `φ` from there moves `10 ε · R · sin φ`: by `20 ε` at the quarter
 //! turn, where the candidate's face ends and the two tori part past the
 //! band; by under `2 ε` over the moving face, inside the escalation
 //! band. So the moving face reads the candidate's record in band over
@@ -50,11 +50,14 @@ fn a_short_torus_face_reads_a_long_ones_record_in_band_over_itself() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("the witness band");
     let candidate = tube(std::f64::consts::FRAC_PI_2);
-    // `1 / 628 318 531` of a turn is `1e-8` rad, to a part in a billion.
+    // `10 ε` rad as a fraction of a turn, `1 / round(2π / 10ε)`: at
+    // ε = 1e-9 that is `1 / 628 318 531`, to a part in a billion.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let den = (std::f64::consts::TAU / (10.0 * tol.eps())).round() as u64;
     let tilt = RigidMotion::turned(
         Point3::new(0.0, 0.0, 0.0),
         UnitVec3::exact_x(),
-        Turns::new(1, 628_318_531).expect("a fraction of a turn"),
+        Turns::new(1, den).expect("a fraction of a turn"),
     );
     let short = tube(0.1);
     let moving = finished(
