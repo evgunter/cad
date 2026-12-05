@@ -30,3 +30,12 @@ so these two are the mirror's. The torus pair's split cells stay wide
 
 **Reproducer:** `sweep::all a_reflex_corner_on_a_cells_side::the_bar_on_the_meridian_plane_is_embedded_at_f64`
 pins both as refusing.
+
+## Masked since PR 8275's one-sided touch (2026-12-05)
+
+With the touch made one-sided, the bar's `T ∪ P` and `T − P` refuse in
+every pose at `f64`, all on a plane and a torus
+(`a-chart-line-a-rounding-of-the-grid-inside-a-cell-at-a-reflex-corner-is-never-its-side`),
+so the mirrored pose's own refusal is no longer told apart. It is
+measured above on the two-sided touch: mirrored, `T ∪ P` on two tori,
+`T − P` on a plane and a torus. Re-read once that row lands.

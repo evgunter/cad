@@ -338,6 +338,14 @@ fn at_interval(
     move |op, _| reflex.contains(&op).then_some(kinds)
 }
 
+/// **Where a line through the reflex corner is a rounding of the grid
+/// inside the cell**, `which` names the op and pose: the cell is cut by
+/// the line and refused at every depth, on a plane and a torus
+/// (`work/embedchart/a-chart-line-a-rounding-of-the-grid-inside-a-cell-at-a-reflex-corner-is-never-its-side.md`).
+fn off_the_grid(which: impl Fn(&str, &str) -> bool) -> impl Fn(&str, &str) -> Option<Kinds> {
+    move |op, pose| which(op, pose).then_some(PLANE_TORUS)
+}
+
 /// **The coaxial seam is embedded**, `A ∪ B` and `B − A`, in the five
 /// poses at `f64`. Red if a cell whose side holds `B`'s reflex corner is
 /// refused.
@@ -365,20 +373,21 @@ fn the_coaxial_seam_refuses_at_interval() {
     );
 }
 
-/// **The bar on the donut's meridian plane is embedded**, in its four
-/// ops, the five poses, at `f64`; mirrored, `T ∪ P` refuses on two tori
-/// and `T − P` on a plane and a torus, as they do with the reflex corner
-/// refused
-/// (`work/embedchart/the-bar-on-the-donuts-meridian-plane-mirrored-refuses-at-f64.md`).
+/// **The bar on the donut's meridian plane at `f64`**: `T ∩ P` and
+/// `P − T` are embedded in the five poses; `T ∪ P` and `T − P`, which hold
+/// the reflex corners, refuse on a plane and a torus in every pose. The
+/// torus's meridian is stored at `u = 0` and the window's grid starts a
+/// rounding below it, so the line lies a rounding inside every cell
+/// along it, never its side, and that cell is `Local` at every depth
+/// ([`off_the_grid`]).
 #[test]
-fn the_bar_on_the_meridian_plane_is_embedded_at_f64() {
-    embedded_in_every_pose("the bar", "f64", bar_ops::<f64>(), |op, pose| {
-        match (op, pose) {
-            ("T ∪ P", "mirrored across a generic plane") => Some(TORI),
-            ("T − P", "mirrored across a generic plane") => Some(PLANE_TORUS),
-            _ => None,
-        }
-    });
+fn the_bar_on_the_meridian_plane_at_f64() {
+    embedded_in_every_pose(
+        "the bar",
+        "f64",
+        bar_ops::<f64>(),
+        off_the_grid(|op, _| ["T ∪ P", "T − P"].contains(&op)),
+    );
 }
 
 /// [`the_bar_on_the_meridian_plane_is_embedded_at_f64`], at `Interval`:
@@ -394,14 +403,18 @@ fn the_bar_on_the_meridian_plane_at_interval() {
 }
 
 /// **The one-face torus whose vertex lies on the box face is
-/// embedded**, in its four ops, the five poses, at `f64`.
+/// embedded**, in its four ops, the five poses, at `f64`, but mirrored:
+/// there `T ∪ P` and `T − P` refuse on a plane and a torus, pinned under
+/// [`off_the_grid`]'s cause, untraced.
 #[test]
 fn the_vertex_on_the_box_face_is_embedded_at_f64() {
     embedded_in_every_pose(
         "the vertex on the face",
         "f64",
         vertex_on_face_ops::<f64>(),
-        |_, _| None,
+        off_the_grid(|op, pose| {
+            pose == "mirrored across a generic plane" && ["T ∪ P", "T − P"].contains(&op)
+        }),
     );
 }
 
