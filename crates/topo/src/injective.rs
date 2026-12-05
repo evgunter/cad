@@ -36920,6 +36920,66 @@ mod presentation_rows {
         assert_eq!(sign(&sphere, short), None, "a cell short of the vertex");
     }
 
+    /// REVIEW-A PROBE: V's two lines as enclosures a few ulps wide, the
+    /// cell's sides at their low bounds: the corner is named and the
+    /// rectangle's sides move to the lines' HIGH (outward) bounds, so V
+    /// is inside the rectangle. Red under a mutant reading `line.lo()`.
+    #[test]
+    fn review_a_probe_a_wide_line_moves_the_side_to_its_outward_bound() {
+        let mut b = notched();
+        let (lo, hi) = (0.5f64.next_down().next_down(), 0.5f64.next_up().next_up());
+        for i in [2, 3] {
+            for u in &mut b.edges[i].uses {
+                if let Some(iso) = u.iso.as_mut() {
+                    iso.at = Interval::from_bounds(lo, hi);
+                }
+            }
+        }
+        let s = sheet();
+        let got = presented_near(
+            &s,
+            &b,
+            &[2, 3],
+            (&[], &[vertex(4)]),
+            ((0.25, lo), (0.25, lo)),
+            |p| match p {
+                Ok(Presentation::Of(p)) => Some((p.zero, (p.x, p.y))),
+                _ => None,
+            },
+        );
+        assert!(
+            matches!(got, Some((Zero::Point(Side::XHi, Side::YHi, _), r)) if r == ((0.25, hi), (0.25, hi))),
+            "wide lines: {got:?}"
+        );
+    }
+
+    /// REVIEW-A PROBE: the L's convex corner (0, 0), vertex 1, at the
+    /// corner of two clips, and its reflex corner (½, ½), vertex 4, at the
+    /// opposite corner of the same cell, both shared vertices. On main the
+    /// two clips' point names vertex 1; with the opposite-quadrant rule
+    /// there are two points and the zero is none.
+    #[test]
+    fn review_a_probe_two_points_in_one_cell() {
+        let b = notched();
+        let s = sheet();
+        let got = presented_near(
+            &s,
+            &b,
+            &[0, 2, 3, 5],
+            (&[], &[vertex(1), vertex(4)]),
+            ((0.0, 0.5), (0.0, 0.5)),
+            |p| match p {
+                Ok(Presentation::Of(p)) => Some(p.zero),
+                _ => None,
+            },
+        );
+        eprintln!("REVIEW-A two points: {got:?}");
+        assert!(
+            matches!(got, Some(Zero::Point(Side::XLo, Side::YLo, v)) if v == vertex(1)),
+            "{got:?}"
+        );
+    }
+
     /// **Of two reflex corners in a cell, the cut is at the one nearest
     /// its middle**: the staircase's corners at `u = 1` and `u = 2`, the
     /// cell `u ∈ [0, 3.2]`, its middle `1.6`. Red if the choice is the
