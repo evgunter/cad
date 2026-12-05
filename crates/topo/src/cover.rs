@@ -620,11 +620,11 @@ pub(crate) fn boundary_reach_below<T: Decide>(
     reach_below(body, face, pivot, false, false)
 }
 
-/// **How far `face` reaches from `pivot`, from below, over every point
-/// of its boundary**: [`boundary_reach_below`] with a lone vertex read as
-/// the point of the face it is, its distance from `pivot`, rather than
-/// refused. The lesser bound of a tangent half or whole plane's arm
-/// (`census::tangent_sectors`).
+/// **How far `face` reaches from `pivot`, from below, over its boundary's
+/// edges**: [`boundary_reach_below`] with a lone vertex passed over rather
+/// than refused, the fold over the edges a point of the face each and so
+/// from below still. The lesser bound of a tangent half or whole plane's
+/// arm (`census::tangent_sectors`).
 ///
 /// # Errors
 ///
@@ -662,13 +662,11 @@ fn reach_below<T: Decide>(
     face: FaceKey,
     pivot: Point3<T>,
     past_scaffolding: bool,
-    lone_is_a_point: bool,
+    pass_lone: bool,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
     let view = body.face(face).ok_or(BoundaryReachUnread::StaleFace)?;
     let mut reaches = view.boundary().filter_map(|member| match member {
-        BoundaryMember::Isolated { point, .. } if lone_is_a_point => {
-            Some(Ok(geom_brep::ExtentBall::point(point).lever_from(pivot)))
-        }
+        BoundaryMember::Isolated { .. } if pass_lone => None,
         BoundaryMember::Isolated { .. } => Some(Err(BoundaryReachUnread::LoneVertex)),
         BoundaryMember::Edge { edge, .. } => match edge_reach_bounds(body, edge, pivot) {
             Some(reach) => Some(Ok(reach.below())),

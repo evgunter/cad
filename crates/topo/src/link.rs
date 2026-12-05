@@ -8029,10 +8029,11 @@ mod arm_rows {
     /// and off the long one's. Each decision is levered at the lesser of
     /// the two arms it compares: against the long bound at 1e3 (a turn of
     /// `1e-8`, definite), against the short one at 1 (`1e-11`, Zero). A
-    /// lever of the whole cone (its least reach, 1) reads both Zero; the
-    /// row is red under that mutant. The corner's turned directions, drawn
-    /// between its two bounds, take the lesser arm, 1, whichever bound is
-    /// long.
+    /// lever of the whole cone (its least reach, 1) would read both Zero.
+    /// The corner's turned directions, drawn between its two bounds, take
+    /// the lesser arm, 1, whichever bound is long. Red under the mutants
+    /// that lever a turn at its second operand's arm alone, or draw a
+    /// direction at its first bound's.
     #[test]
     fn each_decision_is_levered_at_the_lesser_of_its_two_arms() {
         let m = Vec3::new(0.0, 0.0, 1.0);

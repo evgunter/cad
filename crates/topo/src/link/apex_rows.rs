@@ -207,10 +207,10 @@ fn read<T: Decide>(p: Point3<T>, pieces: Vec<TangentPiece<T, Dir<T>>>) -> TouchV
 /// round the nappe is not read, its material is read the other way
 /// round, a nappe on the wrong side of the material passes, or a nappe
 /// not held whole is read.
-fn a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds<T: Decide>(interval: bool) {
+fn a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds<T: Decide>() {
     let unread = TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::NoTangentPlane));
     let up = v::<T>(0.0, 1.0, 0.0);
-    for (i, p) in apexes::<T>().into_iter().enumerate() {
+    for p in apexes::<T>() {
         let rests = |what: &str, pieces: Vec<TangentPiece<T, Dir<T>>>| {
             let got = read(p, pieces);
             assert!(
@@ -293,17 +293,12 @@ fn a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds<T: Decide>(interval:
             .into_iter()
             .collect::<Vec<_>>();
         twice.push(whole(p, up));
-        // Two rulings on one ray read apart Zero; a kilometre off on
-        // `Interval` at the finest band that reading is in band.
-        let fine = interval && i == 1 && Tol::witness().eps() <= 1e-12;
-        let got = read(p, twice);
+        // Two rulings on one ray read apart Zero, a kilometre off too:
+        // the reading is two unit directions' distance apart at the arm,
+        // with no point a kilometre off to round.
         assert_eq!(
-            got,
-            if fine {
-                TouchVerdict::Unread(TouchUnread::InBand)
-            } else {
-                TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::NoTangentPlane))
-            },
+            read(p, twice),
+            TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::NoTangentPlane)),
             "two whole turns at {p:?}"
         );
     }
@@ -1157,12 +1152,12 @@ fn two_nappes_in_band_of_each_other_refuse_in_band_interval() {
 
 #[test]
 fn a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds_f64() {
-    a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds::<f64>(false);
+    a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds::<f64>();
 }
 
 #[test]
 fn a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds_interval() {
-    a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds::<Interval>(true);
+    a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds::<Interval>();
 }
 
 #[test]
