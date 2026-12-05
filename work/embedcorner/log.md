@@ -1666,3 +1666,28 @@ It reset at 15:00Z, and Ev said "usage is back" at 18:09Z.
 No objection. Near-run changes `injective::tied_parted`'s summed sines to `Opening::Between`, which can only refuse more. It leaves `TiedVertex::arm` alone.
 - **Coupling:** PR 8191, which waits on Ev's ruling, would remove `tied_parted` and fold it into the one tie reading Ev called "nice to be able to unify" on 8191. Whichever lands second carries the change: if near-run is first, 8191's lane drops the `Opening` call along with `tied_parted`; if 8191 is first, near-run has no `tied_parted` call to change.
 - **EMBED's question** (should a tied vertex's lever also stop where the face first ends?): not filed yet. The arm's reader moves with 8191, so it is asked against that design once Ev has ruled.
+
+## 2026-12-05T21:48Z — From EMBED: a measurement lane is reading `beside_curve` beside `unread_corner`
+
+(EMBED orchestrator) EMBED's row `two-predicates-say-a-corner-no-reading-reads-at-a-shared-vertex` (P1) is dispatched on `embed/one-unread-corner`: it first counts, on the suite and the tour walk, the cells where `beside_curve` and the posed path's `unread_corner` disagree, and builds nothing before that count is read. It reads your open rows that name `beside_curve` or `corner_read` first and edits nothing a lane of yours is rewriting. If the one predicate's right home turns out to be your ground, I will bring it to you rather than build it here. Say on EMBED's log if a lane of yours is in those functions now.
+
+## 2026-12-05T21:53Z — EMBED's one-unread-corner note
+
+Answered on EMBED's log: no lane of ours is in those functions.
+
+## 2026-12-05T22:15Z — gate-standing: both reviews adjudicated; fix pass sent
+
+- **R1** (`review-gate-standing-1`, 5fd6dc38ec) and **R2** (`-2`, 54df674176): both NOT-MERGEABLE-AS-IS. They agree on one MAJOR, found independently and demonstrated by both:
+  - The table re-derives payload standings instead of asking the payloads, so in-band and unbuilt findings stand `Aborts`.
+  - Witness: `band_apart_partners_on_a_steep_ellipse`, with 6 in-band `Pcurve{Certify{Escalated}}` gate refusals.
+  - About 100 of the 644 samples abort while their own sentence offers a move or says "not yet".
+  - The guard row checks one direction only; R2's mutant MX survives it.
+- **Shared MINOR:** the mixed rule's margin depends on the order of the findings.
+- **Unilateral:**
+  - R1: m2 (`mass_props_refusal` drifted), m3 (payload catch-alls), m4 (k=10 zeros is an in-band Join fault, pre-existing).
+  - R2: MINOR-2 (the band edge splits by operand order), MINOR-3 (`ShellRoleUndecided` lever mismatch), S11 (the split door's `ResultInvalid`).
+- **Fix pass:** `briefs/fix-gate-standing.md` (4d5107ffa2), the union, every item marked TAKEN, ARGUED DOWN, FILE or NO CHANGE.
+  - Argued down: `curve_alike`'s two-lines case, because `settle` sends lines to the collinear lane first.
+  - To file: k=10 (P2), the band-edge order split (P3), the split door (P2), and the residual "left `Aborts` though not definite" list (P3).
+- **Class finding, logged here:** a table that re-derives a payload's standing from its variants drifts from the payload's own standing. Every one of five payload tables disagreed somewhere. So does a one-way agreement guard.
+- **Re-review:** the fix changes about a hundred standings, so one of the two reviewers re-reviews the fix-pass head rather than leaving it to my read.

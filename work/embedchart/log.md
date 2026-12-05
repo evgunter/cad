@@ -726,3 +726,26 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
     - It confirms `band_planar_oblique_fillet::a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose` is red on main.
     - Asked for: a guard that the map end meets the corner, and `plain_constant` in `coordinate_line`.
     - Review A pending.
+- 2026-12-05 21:50 — face-box design converged (designers A and B, Opus):
+  - Ruling: the strip past V is bridged by a corner-extreme stop, conditions (a)–(d), with (d) read over the widened R. It needs no tolerance. Provenance plus few_ulps is rejected because it bridges reflex corners.
+  - Measured: square-to-both plus the stop gives 191/74 on the fat bar and 10/0 on the tie bar.
+  - Units: (1) the corner-extreme stop, which lands green on its own; (2) square-to-both t. Both dispatch after PR 8348 merges. The square-run row's design was revised accordingly.
+  - Both designers archived.
+- 2026-12-05 22:10:
+  - **Merged 8336 (opposite-quadrant)**, dual review.
+    - A wide line's corner sits at its outward bound. Sound, because the cell's side is at or short of line.lo.
+    - A loose vertex never cancels a two-clip Point.
+    - The donut census goes 2/4 → 0/4 and the π/4 seam 10/10 → 0/10.
+  - **Merged 8348 (U)**, single review.
+    - A curve read alone stops at V only where the column end is exactly V's reading.
+    - Its row is closed.
+  - **Clip-end-k (8328)** is ready but conflicts with main after 8336; the implementer is merging main in.
+  - **Dispatched the corner-extreme stop** on `embedchart/corner-extreme-stop`, dual review. Its row is the face-box row, now re-titled.
+- 2026-12-05 22:45 — **merged 8328 (clip-end K)**, dual review.
+  - **What it changes:** a coordinate line now has one definition (`Pcurve::coordinate_line`). An image's end at a corner is read as the other line's held value, by `corner_or_map`, only where the map's end lies within few_ulps of that value; otherwise the end keeps the map's reading.
+  - **Soundness:** this rests on the joint concession (review A measured the corner and the map ends disjoint in 3877 cases, so it is not "by structure").
+  - **Measured:**
+    - Rods ×2 and the node: refused → Embedded.
+    - Wedge ×1.1 at Interval: Embedded → pinned refusal. Main's cover there was an unargued over-read.
+  - **Filed** (P1): `a-cylinder-windows-strip-past-its-rim-is-covered-by-no-edge-once-its-rulings-end-at-their-corners`, which names the split between Use.image (corner ends) and Use.curve/extent (map ends).
+  - Its CI gate is red only on flush_union, a known main-red.
