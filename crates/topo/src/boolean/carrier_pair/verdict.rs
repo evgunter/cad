@@ -29,7 +29,7 @@ use geom_brep::carrier_eq::PairDoorReading;
 use geom_brep::{CarrierEqError, CarrierRelation, CarrierVerdict, ExtentBall, ScalarLanes};
 use geom_core::{Band, Decided, MarginDiag};
 
-use super::{PairExtent, PairSide, PairUnread, seated_ball, seated_carriers, seated_extent};
+use super::{PairExtent, PairUnread, seated_carriers, seated_extent};
 use crate::Seat;
 use crate::SurfaceKey;
 use crate::body::Body;
@@ -48,7 +48,7 @@ use crate::entity::FaceKey;
 ///   ([`carrier_pair_decided`](super::carrier_pair_decided)): each seat's
 ///   face and the record it wore.
 /// - **One face read against the record another wears, over the first
-///   face alone** ([`super::face_against_record`]): the first seat holds
+///   face alone** ([`super::zero_against`]): the first seat holds
 ///   the face read and its record; the second the face that names the
 ///   record, which is not read over, and that record.
 /// - **A pair the glue door holds, as its act left it**
@@ -68,7 +68,7 @@ use crate::entity::FaceKey;
 /// Only the face-pair readings make one, and the glue door from them
 /// ([`carrier_pair_decided`](super::carrier_pair_decided),
 /// [`seated_pair_decided`](super::seated_pair_decided),
-/// [`super::face_against_record`], [`Self::held`]), so no reading of a
+/// [`super::zero_against`], [`Self::held`]), so no reading of a
 /// corner's neighbourhood is one and no public constructor takes a
 /// relation:
 ///
@@ -150,6 +150,27 @@ impl<T: ScalarLanes> SameCarrier<T> {
     #[must_use]
     pub fn read_over(&self) -> [&BTreeSet<FaceKey>; 2] {
         [&self.sides[0].faces, &self.sides[1].faces]
+    }
+
+    /// **One face read Zero against the record another wears, over the
+    /// first face alone** ([`super::zero_against`]): `sides` the face read
+    /// and its record, then the face that names the record and that
+    /// record; the ball read and the margin that decided it.
+    pub(in crate::boolean) fn read_onto(
+        aligned: bool,
+        sides: [(SurfaceKey, FaceKey); 2],
+        region: ExtentBall<T>,
+        margin: MarginDiag,
+    ) -> Self {
+        Self {
+            aligned,
+            sides: sides.map(|(record, face)| ReadSide {
+                record,
+                faces: [face].into(),
+            }),
+            region,
+            margin,
+        }
     }
 
     /// **A pair the glue door holds, as its act left it**
@@ -412,17 +433,14 @@ impl<T: ScalarLanes> PairVerdict<T> {
 pub(super) enum Over {
     /// One ball enclosing both faces ([`seated_extent`]).
     Pair,
-    /// The ball enclosing the first face alone: a face read against the
-    /// record the second wears ([`super::face_against_record`]).
-    First,
 }
 
 /// **The face-pair reading**: the carrier ladder on the two faces'
 /// descriptions, each read from its seat, over one ball enclosing both
-/// faces, or over the first alone (`over`), built from their covers
+/// faces, built from their covers
 /// ([`geom_brep::carrier_eq::pair_door_reading`]); two torus faces the
 /// ring reads apart are apart only where a point of one witnesses it
-/// ([`super::torus_pair_witnessed`]).
+/// ([`crate::record_reading::torus_pair_witnessed`]).
 ///
 /// # Errors
 ///
@@ -449,16 +467,18 @@ pub(super) fn read<T: ScalarLanes>(
     ];
     let extent: PairExtent<T> = match *over {
         Over::Pair => seated_extent((a, fa), (b, fb), band),
-        Over::First => seated_ball(a, fa, band)
-            .map(|reach| PairExtent { reach })
-            .ok_or(PairSide::First),
     }
     .map_err(PairUnread::Extent)?;
     let ladder = match geom_brep::carrier_eq::pair_door_reading(&ca, &cb, &extent.consumed(), band)
     {
         Ok(PairDoorReading::RingApart {
             relation, upper, ..
-        }) => super::torus_pair_witnessed((a, fa, &ca), (b, fb, &cb), (relation, upper), band),
+        }) => crate::record_reading::torus_pair_witnessed(
+            (a, fa, &ca),
+            (b, fb, &cb),
+            (relation, upper),
+            band,
+        ),
         Ok(PairDoorReading::Verdict(verdict)) => Ok(verdict),
         Err(refusal) => Err(refusal),
     };

@@ -385,19 +385,19 @@ fn closing_merge<T: Decide + topo::AtRestPolicy>(
     else {
         unreachable!("the partial build reports a partial revolve, its caps not yet merged")
     };
-    let outcome =
-        body.merge_coplanar_faces(tol)
-            .map_err(|refusal| match refusal {
-                topo::MergeCoplanarError::Escalated { .. }
-                | topo::MergeCoplanarError::RunUnheld { .. }
-                | topo::MergeCoplanarError::Join { .. } => RevolveError::MergeUndecided {
-                    refusal: Box::new(refusal),
-                },
-                refusal => unreachable!(
-                    "a partial turn's closing merge refuses a tier-2-valid turn whose runs are \
+    let outcome = body
+        .merge_coplanar_faces(tol)
+        .map_err(|refusal| match refusal {
+            topo::MergeCoplanarError::Escalated { .. }
+            | topo::MergeCoplanarError::RunUnheld { .. }
+            | topo::MergeCoplanarError::Join { .. } => RevolveError::MergeUndecided {
+                refusal: Box::new(refusal),
+            },
+            refusal => unreachable!(
+                "a partial turn's closing merge refuses a tier-2-valid turn whose runs are \
                      simple regions of one record each: {refusal:?}"
-                ),
-            })?;
+            ),
+        })?;
     if caps.is_none() && outcome.groups.is_empty() && outcome.joins.is_empty() {
         // Nothing merged and nothing joined: every key stands.
         return Ok(Revolved {

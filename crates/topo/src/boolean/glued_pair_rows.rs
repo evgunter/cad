@@ -70,8 +70,7 @@ fn a_glued_pairs_row_carries_the_doors_margin() {
         let rows = &out.body().expect("the union builds").coincidences;
         let mut read = 0;
         for pair in decls.pairs.iter().filter(|p| p.class().is_one_carrier()) {
-            let Ok(verdict) =
-                super::carrier_pair::zero_against((&b, pair.b), (&a, pair.a), band())
+            let Ok(verdict) = super::carrier_pair::zero_against((&b, pair.b), (&a, pair.a), band())
             else {
                 panic!("{what}: the door glued {pair:?} on a margin");
             };
@@ -415,7 +414,7 @@ fn a_glued_tangency_records_the_margin_the_door_certified() {
     let decls = glue::decided_glue(&a, &b, &none, band(), tol())
         .unwrap()
         .into_parts()
-            .0;
+        .0;
     let tangent: Vec<_> = decls
         .pairs
         .iter()
@@ -509,7 +508,7 @@ fn a_glued_rest_pair_records_the_margin_the_door_decided() {
     let decls = glue::decided_glue(&lower, &upper, &none, band(), tol())
         .unwrap()
         .into_parts()
-            .0;
+        .0;
     let rest: Vec<_> = decls
         .pairs
         .iter()
@@ -721,8 +720,16 @@ fn a_glued_verdict_is_read_over_each_face_it_moves() {
         .into_parts();
     let kept = brick.get_face(face).unwrap().surface;
     let copy = b.get_face(w1).unwrap().surface;
-    assert_eq!(a.get_face(face).unwrap().surface, kept, "the brick keeps its record");
-    assert_eq!(b.get_face(w2).unwrap().surface, copy, "both wall faces wear one record");
+    assert_eq!(
+        a.get_face(face).unwrap().surface,
+        kept,
+        "the brick keeps its record"
+    );
+    assert_eq!(
+        b.get_face(w2).unwrap().surface,
+        copy,
+        "both wall faces wear one record"
+    );
     assert_ne!(
         copy,
         wall.get_face(w1).unwrap().surface,
@@ -738,11 +745,12 @@ fn a_glued_verdict_is_read_over_each_face_it_moves() {
         let Some(super::Glued::OneCarrier { verdict }) = pair.decided() else {
             panic!("the door glued {pair:?} one carrier");
         };
-        assert_eq!(verdict.records(), [kept, copy], "{pair:?}: the records the act left");
-        let own = super::carrier_pair::face_against_record((&wall, pair.b), (&brick, face), band())
-            .unwrap()
-            .unwrap()
-            .one()
+        assert_eq!(
+            verdict.records(),
+            [kept, copy],
+            "{pair:?}: the records the act left"
+        );
+        let own = super::carrier_pair::zero_against((&wall, pair.b), (&brick, face), band())
             .unwrap()
             .region();
         let region = verdict.region();
@@ -914,7 +922,12 @@ fn a_glued_pairs_margin_is_its_worst_reading() {
     let base = block("base", (0.0, 5.0), (0.0, 1.0));
     let a = super::union(&base, &block("post", (0.0, 1.0), (1.0, 2.0)), tol()).unwrap();
     let a = finished("one post", (*a.body().unwrap().body).clone(), tol());
-    let a = super::union(&a, &block("post", (4.0, 5.0), (1.0, 2.0 + 0.5 * eps)), tol()).unwrap();
+    let a = super::union(
+        &a,
+        &block("post", (4.0, 5.0), (1.0, 2.0 + 0.5 * eps)),
+        tol(),
+    )
+    .unwrap();
     let a = finished("two posts", (*a.body().unwrap().body).clone(), tol());
     let b = block("slab", (0.5, 4.5), (2.0 + 0.2 * eps, 2.5));
     let (decls, ..) = door(&a, &b);
@@ -922,9 +935,8 @@ fn a_glued_pairs_margin_is_its_worst_reading() {
         a.faces()
             .map(|(f, _)| f)
             .find(|&f| {
-                crate::boolean::carrier_pair::face_witnesses(&a, f).is_some_and(|ps| {
-                    ps.iter().all(|p| p.z > 1.5 && p.x >= x0 && p.x <= x0 + 1.0)
-                })
+                crate::record_reading::face_witnesses(&a, f)
+                    .is_some_and(|ps| ps.iter().all(|p| p.z > 1.5 && p.x >= x0 && p.x <= x0 + 1.0))
             })
             .unwrap()
     };

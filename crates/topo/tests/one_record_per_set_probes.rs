@@ -129,7 +129,8 @@ fn a_slab_pair_keeps_the_first_record_that_holds_at_every_length() {
     for len in [1.0, 15.0, 100.0] {
         let x = slab(-1.0, 0.0, 0.5 * tol().eps());
         let y = slab(0.0, len, 0.0);
-        for (order, p, q, leaning_first) in [("X ∪ Y", &x, &y, true), ("Y ∪ X", &y, &x, false)] {
+        for (order, p, q, leaning_first) in [("X ∪ Y", &x, &y, true), ("Y ∪ X", &y, &x, false)]
+        {
             let what = format!("{order} at L = {len}");
             let u = united(p, q).unwrap_or_else(|e| panic!("{what}: the union builds: {e}"));
             let tops = horizontal(&u, true, 0.0);
@@ -177,7 +178,11 @@ fn a_two_footed_block_keeps_the_first_written_record() {
         let u = united(p, q).unwrap_or_else(|e| panic!("{order}: the union builds: {e}"));
         // The plate's top left beside the near foot.
         let tops = horizontal(&u, true, 0.0);
-        assert_eq!(tops.len(), 1, "{order}: one record on the plate's top: {tops:?}");
+        assert_eq!(
+            tops.len(),
+            1,
+            "{order}: one record on the plate's top: {tops:?}"
+        );
         assert_eq!(
             leans(tops[0].1, 0.3),
             !plate_first,
@@ -282,7 +287,8 @@ fn a_plate_with_blocks_either_side_of_its_top_builds_in_every_order() {
     let x = block("X", (0.5, 1.5), (0.0, 1.0), (0.9 * eps, 1.0));
     let y = block("Y", (2.5, 3.5), (0.0, 1.0), (-0.9 * eps, 1.0));
     for order in ORDERS3 {
-        nary(&[&p, &x, &y], &order).unwrap_or_else(|e| panic!("P=0, X=1, Y=2 in {order:?}: builds: {e}"));
+        nary(&[&p, &x, &y], &order)
+            .unwrap_or_else(|e| panic!("P=0, X=1, Y=2 in {order:?}: builds: {e}"));
     }
 }
 
@@ -407,7 +413,10 @@ fn a_set_no_record_holds_refuses_the_operation() {
                     "{order}: the set is the two tops and the bottom: {faces:?}"
                 );
             }
-            other => panic!("{order}: refuses, no record holding the set: {:?}", other.map(|_| ())),
+            other => panic!(
+                "{order}: refuses, no record holding the set: {:?}",
+                other.map(|_| ())
+            ),
         }
     }
 }
@@ -437,6 +446,9 @@ fn a_run_no_record_holds_refuses_the_merge() {
             assert_eq!(faces.len(), 5, "the run is the five walls: {faces:?}");
             assert!(undecided, "each record is passed over on readings in band");
         }
-        other => panic!("the merge refuses the run: {:?}", other.map(|o| o.groups.len())),
+        other => panic!(
+            "the merge refuses the run: {:?}",
+            other.map(|o| o.groups.len())
+        ),
     }
 }

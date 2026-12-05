@@ -28,9 +28,9 @@
 #![allow(clippy::expect_used, clippy::panic)]
 
 use geom_core::{Band, Point3, Tol, Vec3};
+use topo::AtRestBody;
 use topo::boolean::{PairVerdict, carrier_pair_decided};
 use topo::test_support::{face_facing, finished, mapped_cube, prism};
-use topo::AtRestBody;
 
 /// How far the slab's side is bent in at its middle vertex. The same
 /// bent slab stands in three files, each a row on a different door:

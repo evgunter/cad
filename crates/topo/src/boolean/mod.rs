@@ -1607,11 +1607,11 @@ pub(crate) struct Glue<T: geom_brep::ScalarLanes> {
     pub(crate) clones: Option<CloneSlot<T>>,
     /// Each set the glue door acted on, its one record as each operand's
     /// arena holds it ([`glue::Seed`]): what the result makes one record.
-    pub(crate) seeds: Vec<glue::Seed>,
+    pub(in crate::boolean) seeds: Vec<glue::Seed>,
     /// Where the caller asks for them, the operands as the glue door's
     /// act left them, A's then B's, put there only where the door moved
     /// a face: the bodies the result's faces are read back to.
-    pub(crate) acted: Option<CloneSlot<T>>,
+    pub(in crate::boolean) acted: Option<CloneSlot<T>>,
 }
 
 /// Where an operation puts its operand clones for its caller
@@ -1683,7 +1683,7 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
 
     /// Puts the operands the glue door's act left where the caller asked
     /// for them, if it did ([`Self::acted`]).
-    pub(crate) fn keep_acted(&self, a: &Body<T>, b: &Body<T>) {
+    pub(in crate::boolean) fn keep_acted(&self, a: &Body<T>, b: &Body<T>) {
         if let Some(slot) = &self.acted {
             let mut held = slot
                 .lock()
@@ -1712,9 +1712,7 @@ enum Glued<T: geom_brep::ScalarLanes> {
     /// One carrier: the face-pair door's verdict
     /// ([`carrier_pair::carrier_pair_decided`]), which holds the margin
     /// that decided it.
-    OneCarrier {
-        verdict: SameCarrier<T>,
-    },
+    OneCarrier { verdict: SameCarrier<T> },
     /// Distinct carriers tangent along a locus the witness lane
     /// certified ([`verify_distinct`]).
     Tangent(Tangency<T>),

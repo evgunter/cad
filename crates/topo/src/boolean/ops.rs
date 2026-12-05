@@ -1351,8 +1351,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     }
     let mut vertex_merges = desc.vertex_merges();
     let mut cone_splits = cones.splits().clone();
-    let glued_pairs =
-        OneRecordTokens::of_result(op, &body, (a, b), decls, (&desc, &fin.graft))?;
+    let glued_pairs = OneRecordTokens::of_result(op, &body, (a, b), decls, (&desc, &fin.graft))?;
     let mut discarded = [BTreeSet::new(), BTreeSet::new()];
     // A substituted fragment leaves the result as a discard does.
     for (operand, face) in fin
@@ -1563,7 +1562,7 @@ pub(super) enum Joined<'o, T: crate::props::AtRestPolicy> {
         /// pairs the glue door decided ([`super::glue`]).
         decls: Box<Glue<T>>,
         /// The operands as the glue door's act left them, A's then B's.
-        operands: [std::borrow::Cow<'o, Body<T>>; 2],
+        operands: Box<[std::borrow::Cow<'o, Body<T>>; 2]>,
     },
 }
 
@@ -1734,7 +1733,7 @@ pub(super) fn through_the_join<'o, T: Decide + Bounds + crate::props::AtRestPoli
         connected: Box::new(connected),
         interior_loops,
         decls: Box::new(glued.into_owned()),
-        operands,
+        operands: Box::new(operands),
     })
 }
 
@@ -2945,6 +2944,7 @@ pub(crate) fn section_report(
 /// undeclared operands: the test doors' road to the pipeline's own
 /// readings.
 #[cfg(any(test, feature = "test-support"))]
+#[allow(clippy::type_complexity)]
 fn reduced_as_the_op_does(
     op: BooleanOp,
     a: &Body<f64>,
@@ -6562,7 +6562,12 @@ impl OneRecordTokens {
         let mut deferred: Vec<crate::one_record::OneRecord> = Vec::new();
         for seed in &decls.seeds {
             match seed {
-                &super::glue::Seed::Acted { a, b, kept: at, held } => {
+                &super::glue::Seed::Acted {
+                    a,
+                    b,
+                    kept: at,
+                    held,
+                } => {
                     let Some(b) = in_result(Operand::B, b) else {
                         continue;
                     };
@@ -6621,7 +6626,9 @@ impl OneRecordTokens {
                         }
                     }
                     if !retiring.is_empty() {
-                        deferred.push(crate::one_record::OneRecord::retiring(kept, retiring, *held));
+                        deferred.push(crate::one_record::OneRecord::retiring(
+                            kept, retiring, *held,
+                        ));
                     }
                 }
             }

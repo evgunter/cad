@@ -11,7 +11,7 @@
 //! sets; each set keeps the first of its records in written order that
 //! holds it, a set none holds refusing the operation
 //! ([`BooleanError::NoRecordHolds`]), and the door acts on each set in
-//! its working copies of the operands ([`Door`]) before anything else
+//! its working copies of the operands ([`GlueDoor`]) before anything else
 //! reads them. Each pair glues under the class its senses decide, on
 //! the worst margin of its own faces' readings: opposed senses a `Rest`
 //! contact, aligned senses a continuation. A pair every record is ruled
@@ -39,12 +39,12 @@ use geom_core::{Band, Bounds, Decide};
 use super::PairVerdict;
 use super::section_table::SectionTable;
 use super::{
-    BooleanError, DeclarationRead, Glue, GluedPair, Operand, TangencyFailure,
-    carrier_pair_decided, verify_distinct,
+    BooleanError, DeclarationRead, Glue, GluedPair, Operand, TangencyFailure, carrier_pair_decided,
+    verify_distinct,
 };
+use crate::SurfaceKey;
 use crate::body::Body;
 use crate::boxes;
-use crate::SurfaceKey;
 use crate::entity::FaceKey;
 use crate::one_record::RuledOut;
 
@@ -188,7 +188,7 @@ pub(crate) fn decided_glue<'o, 'd, T: Decide + Bounds + crate::props::AtRestPoli
     decls: &'d Glue<T>,
     band: Band,
     tol: geom_core::Tol,
-) -> Result<Door<'o, 'd, T>, BooleanError> {
+) -> Result<GlueDoor<'o, 'd, T>, BooleanError> {
     let declared = |fa, fb| decls.pairs.iter().any(|d| d.a == fa && d.b == fb);
     // Each pair's slot, in enumeration order: a tangency or nothing now,
     // a one-carrier pair once its set's act is done.
@@ -329,11 +329,11 @@ pub(crate) fn decided_glue<'o, 'd, T: Decide + Bounds + crate::props::AtRestPoli
             _ => false,
         };
         if !decls.pairs.iter().any(&guarded) {
-            return Ok(Door::unmoved(a, b, Cow::Borrowed(decls)));
+            return Ok(GlueDoor::unmoved(a, b, Cow::Borrowed(decls)));
         }
         let mut kept = decls.clone();
         kept.pairs.retain(|d| !guarded(d));
-        return Ok(Door::unmoved(a, b, Cow::Owned(kept)));
+        return Ok(GlueDoor::unmoved(a, b, Cow::Owned(kept)));
     }
     for (fa, fb) in overlapping_pairs(GLUE_PAIRS, a, b, |_| true, band)? {
         if declared(fa, fb) {
@@ -349,7 +349,7 @@ pub(crate) fn decided_glue<'o, 'd, T: Decide + Bounds + crate::props::AtRestPoli
                 held.push((found.len(), fa, fb));
                 found.push(None);
             }
-            Err(RuledOut::Apart) => found.push(
+            Err(RuledOut::Definite) => found.push(
                 distinct(a, fa, b, fb, band)?
                     .filter(|glue| !unglued(fa, fb, glue))
                     .map(|glue| GluedPair::distinct(fa, fb, glue)),
@@ -390,7 +390,9 @@ pub(crate) fn decided_glue<'o, 'd, T: Decide + Bounds + crate::props::AtRestPoli
         } else {
             let [on_a, on_b] = k.retirements([&operands[0], &operands[1]])?;
             let listed = |m: std::collections::BTreeMap<SurfaceKey, (bool, BTreeSet<FaceKey>)>| {
-                m.into_iter().map(|(r, (agree, faces))| (r, agree, faces)).collect()
+                m.into_iter()
+                    .map(|(r, (agree, faces))| (r, agree, faces))
+                    .collect()
             };
             seeds.push(Seed::Deferred {
                 kept: k.at,
@@ -415,21 +417,21 @@ pub(crate) fn decided_glue<'o, 'd, T: Decide + Bounds + crate::props::AtRestPoli
         out.seeds.extend(seeds);
         Cow::Owned(out)
     };
-    Ok(Door { glue, operands })
+    Ok(GlueDoor { glue, operands })
 }
 
 /// **What the glue door hands the operation**: the glue, and the two
 /// operands as its act left them (`[topo.one-record.boolean]`): each
 /// set's faces on the set's one record, A's then B's. An operand no set
 /// moved is the caller's own.
-pub(crate) struct Door<'o, 'd, T: geom_brep::ScalarLanes> {
+pub(super) struct GlueDoor<'o, 'd, T: geom_brep::ScalarLanes> {
     /// The caller's pairs, and each pair the door glued.
-    pub(crate) glue: Cow<'d, Glue<T>>,
+    pub(super) glue: Cow<'d, Glue<T>>,
     /// The operands as the act left them, A's then B's.
     operands: [Cow<'o, Body<T>>; 2],
 }
 
-impl<'o, 'd, T: geom_brep::ScalarLanes> Door<'o, 'd, T> {
+impl<'o, 'd, T: geom_brep::ScalarLanes> GlueDoor<'o, 'd, T> {
     /// The door over `glue` with nothing moved.
     fn unmoved(a: &'o Body<T>, b: &'o Body<T>, glue: Cow<'d, Glue<T>>) -> Self {
         Self {
@@ -439,23 +441,23 @@ impl<'o, 'd, T: geom_brep::ScalarLanes> Door<'o, 'd, T> {
     }
 
     /// Operand A as the act left it.
-    pub(crate) fn a(&self) -> &Body<T> {
+    pub(super) fn a(&self) -> &Body<T> {
         &self.operands[0]
     }
 
     /// Operand B as the act left it.
-    pub(crate) fn b(&self) -> &Body<T> {
+    pub(super) fn b(&self) -> &Body<T> {
         &self.operands[1]
     }
 
     /// The glue and the operands as the act left them.
-    pub(crate) fn into_cows(self) -> (Cow<'d, Glue<T>>, [Cow<'o, Body<T>>; 2]) {
+    pub(super) fn into_cows(self) -> (Cow<'d, Glue<T>>, [Cow<'o, Body<T>>; 2]) {
         (self.glue, self.operands)
     }
 
     /// The two operands, owned.
     #[cfg(any(test, feature = "test-support"))]
-    pub(crate) fn into_parts(self) -> (Glue<T>, [Body<T>; 2]) {
+    pub(super) fn into_parts(self) -> (Glue<T>, [Body<T>; 2]) {
         let [a, b] = self.operands;
         (self.glue.into_owned(), [a.into_owned(), b.into_owned()])
     }
@@ -464,7 +466,7 @@ impl<'o, 'd, T: geom_brep::ScalarLanes> Door<'o, 'd, T> {
 /// **What the result owes a set the glue door kept a record for**
 /// ([`super::ops`]'s `OneRecordTokens::of_result`).
 #[derive(Clone, Debug)]
-pub(crate) enum Seed {
+pub(super) enum Seed {
     /// A set the door acted on: its record as each operand's arena holds
     /// it, the kept record in its own operand's and its copy in the
     /// other's (the kept description cloned, bit for bit). The one
@@ -501,7 +503,7 @@ pub(crate) enum Seed {
 
 impl Seed {
     /// Whether the door acted on the set.
-    pub(crate) fn acted(&self) -> bool {
+    pub(super) fn acted(&self) -> bool {
         matches!(self, Self::Acted { .. })
     }
 }
@@ -534,7 +536,11 @@ impl Set {
     /// **The sets `held` chains**: two pairs sharing a face are in one
     /// set, each set's faces in their operand's face order, the sets in
     /// the order of their first pair.
-    fn chained<T: geom_core::Real>(a: &Body<T>, b: &Body<T>, held: &[(usize, FaceKey, FaceKey)]) -> Vec<Self> {
+    fn chained<T: geom_core::Real>(
+        a: &Body<T>,
+        b: &Body<T>,
+        held: &[(usize, FaceKey, FaceKey)],
+    ) -> Vec<Self> {
         let mut root: Vec<usize> = (0..held.len()).collect();
         fn find(root: &mut [usize], i: usize) -> usize {
             let mut i = i;
@@ -559,7 +565,7 @@ impl Set {
         };
         let (oa, ob) = (order(a), order(b));
         let mut sets: Vec<(usize, Self)> = Vec::new();
-        for i in 0..held.len() {
+        for (i, &(_, fa, fb)) in held.iter().enumerate() {
             let r = find(&mut root, i);
             let at = match sets.iter().position(|&(k, _)| k == r) {
                 Some(at) => at,
@@ -574,11 +580,11 @@ impl Set {
                 }
             };
             let set = &mut sets[at].1;
-            if !set.faces[0].contains(&held[i].1) {
-                set.faces[0].push(held[i].1);
+            if !set.faces[0].contains(&fa) {
+                set.faces[0].push(fa);
             }
-            if !set.faces[1].contains(&held[i].2) {
-                set.faces[1].push(held[i].2);
+            if !set.faces[1].contains(&fb) {
+                set.faces[1].push(fb);
             }
         }
         for (_, set) in &mut sets {
@@ -597,7 +603,11 @@ impl Set {
     /// # Errors
     ///
     /// The ruling where no record holds ([`crate::one_record::first_held`]).
-    fn kept<T: geom_brep::ScalarLanes>(&self, bodies: [&Body<T>; 2], band: Band) -> Result<KeptSet<T>, RuledOut> {
+    fn kept<T: geom_brep::ScalarLanes>(
+        &self,
+        bodies: [&Body<T>; 2],
+        band: Band,
+    ) -> Result<KeptSet<T>, RuledOut> {
         let ops = [Operand::A, Operand::B];
         let record = |o: Operand, f: FaceKey| bodies[o.index()].proven_face(f).record().surface;
         let mut candidates: Vec<(Operand, SurfaceKey, FaceKey)> = Vec::new();
@@ -633,8 +643,8 @@ impl Set {
                             }
                             Err(r) => {
                                 ruling = Some(ruling.map_or(r, |q| q.and(r)));
-                                if r == RuledOut::Apart {
-                                    return Err(RuledOut::Apart);
+                                if r == RuledOut::Definite {
+                                    return Err(RuledOut::Definite);
                                 }
                             }
                         }
@@ -666,7 +676,11 @@ impl<T: Decide + crate::props::AtRestPolicy> KeptSet<T> {
     /// [`BooleanError::OneRecordUncertified`]: a moved boundary that does
     /// not certify on the kept record after every face moved read Zero
     /// against it, a kernel defect.
-    fn act(&self, operands: &mut [Cow<'_, Body<T>>; 2], tol: geom_core::Tol) -> Result<[SurfaceKey; 2], BooleanError>
+    fn act(
+        &self,
+        operands: &mut [Cow<'_, Body<T>>; 2],
+        tol: geom_core::Tol,
+    ) -> Result<[SurfaceKey; 2], BooleanError>
     where
         T: geom_brep::ScalarLanes,
     {
@@ -731,8 +745,14 @@ impl<T: Decide + crate::props::AtRestPolicy> KeptSet<T> {
     where
         T: geom_brep::ScalarLanes,
     {
-        let sense_kept = operands[self.at.index()].proven_face(self.witness).record().sense;
-        let mut out = [std::collections::BTreeMap::new(), std::collections::BTreeMap::new()];
+        let sense_kept = operands[self.at.index()]
+            .proven_face(self.witness)
+            .record()
+            .sense;
+        let mut out = [
+            std::collections::BTreeMap::new(),
+            std::collections::BTreeMap::new(),
+        ];
         for o in [Operand::A, Operand::B] {
             let p = o.index();
             for &f in &self.moved[p] {
@@ -760,7 +780,9 @@ impl<T: Decide + crate::props::AtRestPolicy> KeptSet<T> {
 
     /// Whether `f` of the kept record's operand wears the kept record.
     fn on_kept(&self, operand: &Body<T>, f: FaceKey) -> bool {
-        operand.get_face(f).is_some_and(|face| face.surface == self.record)
+        operand
+            .get_face(f)
+            .is_some_and(|face| face.surface == self.record)
     }
 
     /// **A held pair's verdict on the operands the act left**: the pair's
@@ -779,7 +801,10 @@ impl<T: Decide + crate::props::AtRestPolicy> KeptSet<T> {
         T: geom_brep::ScalarLanes,
     {
         let faces = [fa, fb];
-        let sense_kept = operands[self.at.index()].proven_face(self.witness).record().sense;
+        let sense_kept = operands[self.at.index()]
+            .proven_face(self.witness)
+            .record()
+            .sense;
         let mut aligned = [true; 2];
         let mut read = Vec::new();
         for (o, f) in [(Operand::A, fa), (Operand::B, fb)] {
