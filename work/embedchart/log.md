@@ -573,3 +573,31 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   the unit row).
 - Extent-sliver now lands second: it resolves the textual conflicts and
   closes GREEN's slab/rods row.
+
+## 2026-12-05 06:35Z — extent-sliver merged
+
+- PR 8266 merged at 86ffe8fa9f. CI is green except main's 1e-12 flush
+  union; the slow set passes 112/112.
+- Fix pass: `off_every` is gone, and the extent reads the lift's banded
+  `vertex_at_singular_point` (A's 1e-15 probe pinned). The meet is loud
+  (`meet_readings`) at `Interval` off a singular set and recorded at
+  `f64`: rounded ends differ by an ulp, and ten topo rows caught a loud
+  f64. `Lift::joint_point`'s doc now names both corner readers. GREEN's
+  slab/rods row is closed. The unit row is closed.
+- New P3 finding: the touch's rounded comparison admits half an ulp past
+  `few_ulps`. A turn out, that exceeds `chart_slack` (a refusal, not
+  unsound).
+- All three EMBEDCHART PRs of this round are in. Open: the grid-on-line
+  design pair (A/B running).
+
+## 2026-12-05 06:32Z — two units dispatched
+
+- `the-endpoint-census-reads-injectives-count…` (P1 E): brief
+  `fix-endpoint-census.md`, branch `embedchart/endpoint-census`, single
+  review. Disposition the moved reads and drop the census pin.
+- `a-torus-corner-of-two-wall-arcs-leaving-one-side…` (P1 M): brief
+  `fix-torus-wedge.md`, branch `embedchart/torus-wedge`, dual review.
+  The wedge is read as a run over u through `curve_onward`, widened to
+  a torus's wall images; if that is a fork with EMBEDCORNER, report it.
+- Held for the grid-on-line design pair (it touches the touch): the
+  clip-end rounding row and the two reflex-adjacent rounding rows.

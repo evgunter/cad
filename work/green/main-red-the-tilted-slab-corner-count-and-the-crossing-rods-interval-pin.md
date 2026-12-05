@@ -2,8 +2,9 @@
 id: main-red-the-tilted-slab-corner-count-and-the-crossing-rods-interval-pin
 kind: issue
 title: Main red in the slow set: a_rod_less_a_tilted_slab reads 18 corners at Interval against its pin of 16, and the crossing rods' booleans hold off the grid at Interval against their pin
-status: open
+status: closed
 opened: 2026-12-05
+closed: 2026-12-05
 ---
 
 
@@ -24,3 +25,12 @@ which leaves `injective.rs` reading as main does (PR 8129 is in main). So they
 are main's, not the pencil's. Neither is red in the nightly of `2d018a0675`.
 Not traced: which of the 169 commits between that nightly and `58029dc4b8`
 moved them.
+
+## 2026-12-05: closed by `embedchart/extent-sliver` (PR 8266)
+
+Both pins re-measured on main `139954ba57` (as found) and re-pinned in
+that PR, which edits the file and so runs these slow rows in its gate:
+`a_rod_less_a_tilted_slab_holds_across_its_curved_corners` at
+`(13, 18)`; the crossing rods' off-grid legs at `Interval` `Embedded`
+(`A ∪ B`, `A ∖ B` main's; `B ∖ A` moved by that PR's extent fix). Which
+main commit moved the first two is not traced.

@@ -2,7 +2,9 @@
 id: a-cell-just-past-a-curved-faces-line-keeps-a-sliver-of-its-extent-with-no-zero
 kind: issue
 title: A curved face's cell that lies just past one of its lines, by the touch, keeps a sliver of the face's extent (the extent read off its rows' looser end enclosures at Interval) presented with no zero, which no separator parts at any depth
-status: open
+status: closed
+closed: 2026-12-05
+pr: 8266
 opened: 2026-12-02
 priority: P0
 cost: M
@@ -89,3 +91,55 @@ stated, so it is a choice, not taken here:
    it by the touch says the cell holds none of the face where every
    line the cell is inside meets it at a convex corner (`convex`), with
    the cover (`sides_are_the_faces`) holding.
+
+## 2026-12-05: the fix (`embedchart/extent-sliver`)
+
+Reading (1), in `clearance::extent_of`: a face's extent is read at its
+corners. Where the chain passes from a row holding an axis to one
+moving monotonically on it, the moving row's end there is the overlap
+of the two rows' end enclosures; an axis a row is monotone on is read at
+its ends, any other by the row's chart box.
+
+Before (main) → after, at `Interval` (sweep `all`, dev profile,
+opt-level 1):
+
+| witness | main | branch |
+|---|---|---|
+| torus/cylinder cut, turned and a hundred units off | pinned `Uncertified` across `7v1` | `Embedded` |
+| rounded pocket on the grid, as built / turned / a hundred units off | pinned at an edge; main `139954ba57` refuses `Budget { Depth 40 }` `3v1 × 39v3` (red on main) | `Embedded` |
+| `a_nodes_corners_hold` `∪`, six legs | pinned refusing | `Holds` (off the grid mirrored still refuses) |
+| crossing rods off the grid, `B ∖ A` | pinned across the mitre's ellipse | `Embedded` (`A ∪ B`, `A ∖ B` off the grid were already `Embedded` on main `139954ba57`, GREEN's row on PR 8236) |
+
+The three sweep witnesses this row names
+(`turned_and_moved_rounded_rectangles_chamfer_whole`,
+`the_short_and_close_witnesses_build_at_their_closed_forms_at_interval`,
+`a_turned_l_plates_run_builds_at_interval`) already build on main and
+still do.
+
+## 2026-12-05: review fix pass
+
+How a corner is met now depends on what the joint's two ends are
+(`clearance::Meet`). At `Interval` on a chart with no singular set they
+are met by `Real::meet_readings`, and a disjoint pair is loud. At `f64`
+(rounded values, not enclosures) or on a chart with a singular set they
+are met where they overlap, and each corner that narrows is recorded by
+its vertex. On a spline net (whose joints state a gap) no corner is
+met. `face_extent` keeps the met hull only where every recorded vertex
+is decided off every singular point by `vertex_at_singular_point` at
+the question's band (`Boundary::chart_extent`); otherwise it keeps the
+unmet hull. The band-free distance test (`off_every`) is gone.
+
+## Landed; closed (EMBEDCHART, 2026-12-05)
+
+PR 8266 (`embedchart/extent-sliver`) merged at head `86ffe8fa9f`, after
+a dual review (both APPROVE-WITH-FIXES) and a fix pass:
+- the singular guard is now the lift's own `vertex_at_singular_point`
+  at the question's band (`Boundary::chart_extent`);
+- the meet is loud at `Interval` off any singular set, recorded at
+  `f64` and on singular charts, and absent on spline nets;
+- `meets` has rows through `lifted_rows`.
+
+The torus cut, the pocket, the node union and the crossing rods'
+`B ∖ A` at `Interval` now read `Embedded`. Follow-ups are filed in the
+PR body, among them the touch's own rounding
+(`the-touch-rounds-its-own-slack-and-admits-a-cell-past-chart-slack`).
