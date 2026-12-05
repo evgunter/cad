@@ -2303,6 +2303,12 @@ impl Along {
             std::env::var_os("TMP_SQ_CLAMP").is_some()
                 && (end.end.pick((a, b)) - end.at).abs() <= 8.0 * f64::EPSILON * end.at.abs().max(1.0)
         };
+        if let Some(end) = end {
+            let over = end.end.pick((end.at - a, b - end.at));
+            if std::env::var_os("TMP_SQ_BROAD").is_some() && over > 8.0 * f64::EPSILON * end.at.abs().max(1.0) {
+                eprintln!("TMPBROAD over={over:.3e} span=({a:.6},{b:.6}) at={:.6} edges={} whole={} on_edges={} stops={}", end.at, self.edges.len(), self.whole, self.on_edges, self.stops.len());
+            }
+        }
         Some(match end {
             Some(end) if self.stops.contains(&end.vertex) || near_v(end) => {
                 end.end.pick(((a.max(end.at), b), (a, b.min(end.at))))
