@@ -79,7 +79,7 @@ Former `refs` `fillet-nonpositive-radius-false-fact-refusal` named FILLET items 
 
 ## Note (GERM `[sizes]` build spec, 2026-11-26)
 
-`docs/GERM-SIZES-BUILD-SPEC.md` (ruled Q8) mints the blend corner torus
+the `[sizes]` build spec (`docs/GERM-SIZES-BUILD-SPEC.md`, deleted when its last stage merged; read it at `358240c112`) (ruled Q8) mints the blend corner torus
 (`sweep/src/blend/open/planar.rs:430`) through `RingTorus::of` on the
 run's band, and the corner spheres (`planar.rs:249`, `reach.rs:1780`)
 through the radius witness's band mint. A positive blend size below the
