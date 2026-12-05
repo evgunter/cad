@@ -1725,295 +1725,6 @@ impl ValidationError {
     }
 }
 
-impl ValidationError {
-    /// **What this finding is to a caller of the door whose result it
-    /// refuses** ([`geom_core::ladder::Refusal`]), the one place each
-    /// finding's standing is stated, read from what it read
-    /// (`[failure.taxonomy]`, `[tolerance]`'s structural act):
-    ///
-    /// - a reading in band, or one whose margin was poisoned, is ranked
-    ///   by its margin, or kept in band where it carries none: the
-    ///   operands' ill-conditioning, whose lever the finding's ending
-    ///   names;
-    /// - a Zero no act is built for, and a lane the kernel does not run
-    ///   here, is unbuilt (row 2, spelled [`Refusal::Limit`] until the
-    ///   ladder carries its own arm,
-    ///   `work/onecopy/row-2-is-a-typed-standing-in-code.md`), as is a
-    ///   limit of how a quantity is measured;
-    /// - a definite contradiction of what is stored, a broken structure,
-    ///   and a payload that mixes classes abort: the door built it
-    ///   wrong, or the finding is not yet split by cause.
-    ///
-    /// Each arm agrees with the finding's ending: a finding that ends in
-    /// the defect ending aborts. Exhaustive with no catch-all arm.
-    ///
-    /// # Errors
-    ///
-    /// [`Aborts`] for a definite finding.
-    ///
-    /// [`Refusal::Limit`]: geom_core::ladder::Refusal::Limit
-    /// [`Aborts`]: geom_core::ladder::Aborts
-    #[allow(clippy::too_many_lines)] // one arm per finding
-    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
-        use crate::validate::{CensusUnsupportedCause, OrientationUnread, Undecidable};
-        use geom_core::ladder::{Aborts, Refusal};
-        let standing = match self {
-            // In band: a margin the band could not decide.
-            Self::WrapTipUndecided { cause, .. }
-            | Self::RingContactEscalated { source: cause, .. }
-            | Self::CycleSideUndecided { source: cause, .. }
-            | Self::RingPairContactEscalated { source: cause, .. }
-            | Self::PinchCornerEscalated { source: cause, .. }
-            | Self::TiedVertexUnread {
-                cause:
-                    crate::TieRefused::InBand(cause)
-                    | crate::TieRefused::Narrow(crate::TieGap::InBand(cause)),
-                ..
-            } => Ok(Refusal::Margin(*cause)),
-            Self::CensusEscalated { cause }
-                if crate::census::is_span_precision(cause.predicate) =>
-            {
-                Ok(Refusal::Limit)
-            }
-            Self::CensusEscalated { cause } => Ok(Refusal::Margin(*cause)),
-            Self::SliverDihedral { check, cause, .. } => check.refusal(cause),
-            Self::MixedDihedral { stations, .. } if stations.is_first_order() => {
-                Ok(Refusal::InBand)
-            }
-            Self::NoDihedralArm {
-                verdict: geom_brep::recourse::Refused::Zero(_),
-                ..
-            }
-            | Self::SeamRegionCoverUnresolved { .. } => Ok(Refusal::InBand),
-            Self::JoinUndecidedAtRest { undecided } => undecided.refusal(),
-            Self::MergeUndecidedAtRest { refusal, .. } => match &**refusal {
-                crate::merge_faces::MergeCoplanarError::Escalated { diag, .. } => {
-                    Ok(Refusal::Margin(*diag))
-                }
-                _ => Err(Aborts),
-            },
-            Self::ChartSingularityUndecided { reading, .. } => Ok(reading.refusal()),
-            Self::RingNestingUndecided { source, .. } => contain_refusal(source),
-            // A loop that is a lone vertex is a defect of a finished body.
-            Self::FaceThroughEdgeWedgeUndecided { why, .. }
-            | Self::CoincidentWedgesOverlapUndecided { why, .. }
-            | Self::BoundaryCrossesItselfUndecided { why, .. } => match why {
-                crate::link::TouchUnread::LoneLoop => Err(Aborts),
-                why => why.refusal(),
-            },
-            Self::OrientationUndecided { reading, .. } => match reading {
-                OrientationUnread::Pair(pair) => Ok(Refusal::Margin(pair.gap)),
-                OrientationUnread::Ray(source) => source.refusal(),
-                OrientationUnread::Volume { .. } => Err(Aborts),
-            },
-            Self::ShellRoleUndecided { error, .. } => shell_role_refusal(error),
-            // `MayOverlap` spans a pair the census could not examine and
-            // a broken part it could not walk, and no field says which.
-            Self::CensusUndecidable { reason, .. } => match reason {
-                Undecidable::ThinInBand => Ok(Refusal::InBand),
-                Undecidable::MayOverlap => Err(Aborts),
-            },
-            Self::CensusUnsupported { cause, .. } => match cause {
-                CensusUnsupportedCause::ContactLane(_)
-                | CensusUnsupportedCause::CurvedEdge(_)
-                | CensusUnsupportedCause::Meeting(_) => Ok(Refusal::Limit),
-                CensusUnsupportedCause::Containment(source) => contain_refusal(source),
-                CensusUnsupportedCause::ChartRegion(_)
-                | CensusUnsupportedCause::FaceUnboundable => Err(Aborts),
-            },
-            // An incidence read: in band where it is undecided, a defect
-            // where it is a definite miss.
-            Self::PlanarFaceResidual { .. }
-            | Self::PlanarFaceEscalated { .. }
-            | Self::PlanarBoundaryResidual { .. }
-            | Self::PlanarBoundaryEscalated { .. }
-            | Self::EdgeCertification { .. }
-            | Self::Pcurve { .. } => match self.incidence_read() {
-                Some(geom_brep::IncidenceRead::Undecided(cause)) => Ok(Refusal::Margin(cause)),
-                _ => Err(Aborts),
-            },
-            // A tie whose two sides stay within the zero of each other, or
-            // that part only past second order: no act reads either yet.
-            Self::TiedVertexUnread {
-                cause:
-                    crate::TieRefused::Narrow(crate::TieGap::Zero) | crate::TieRefused::CurveAlike,
-                ..
-            } => Ok(Refusal::Limit),
-            // A lane the kernel does not run here, or a limit of how a
-            // quantity is measured.
-            Self::ApproxLaneUnsupported { .. }
-            | Self::SheetApexReached { .. }
-            | Self::VolumeSignUnresolved { .. }
-            | Self::SessionBoxUnshown { .. }
-            | Self::CensusLaneUnsupported { .. } => Ok(Refusal::Limit),
-            Self::SessionBoxUncovered { cause, .. } => match cause {
-                crate::validate::UncoveredCause::Edge(why) => why.refusal(),
-                crate::validate::UncoveredCause::NotDescribed
-                | crate::validate::UncoveredCause::PoisonedNet
-                | crate::validate::UncoveredCause::InfiniteNet
-                | crate::validate::UncoveredCause::Datum(..)
-                | crate::validate::UncoveredCause::Unnamed(_)
-                | crate::validate::UncoveredCause::LoneVertex
-                | crate::validate::UncoveredCause::NoLoop(_) => Err(Aborts),
-            },
-            Self::VolumeUncomputable { source, .. } => mass_props_refusal(source),
-            // Definite: a contradiction of what is stored, or a broken
-            // structure.
-            Self::OutsideSessionBox { .. }
-            | Self::Band { .. }
-            | Self::DanglingDescription { .. }
-            | Self::UncertifiableSurface { .. }
-            | Self::PoisonedSurfaceDescription { .. }
-            | Self::ApproxCertification { .. }
-            | Self::PoisonedSurfaceDatum { .. }
-            | Self::PoisonedCurveDatum { .. }
-            | Self::DescriptionNotAdjacent { .. }
-            | Self::TransverseNotIntrinsic { .. }
-            | Self::MixedDihedral { .. }
-            | Self::ScaffoldAtRest { .. }
-            | Self::JoinableVertexAtRest { .. }
-            | Self::MergeableFacesAtRest { .. }
-            | Self::TangentNotIntrinsic { .. }
-            | Self::LaminaWedge { .. }
-            | Self::NoDihedralArm { .. }
-            | Self::LoopRoleInverted { .. }
-            | Self::CurvedSenseInverted { .. }
-            | Self::SeamRegionOvercovered { .. }
-            | Self::ChartSingularityNotAVertex { .. }
-            | Self::WrapTipOffChartSingularity { .. }
-            | Self::WrapTipWithoutChartSingularity { .. }
-            | Self::NegativeVolume { .. }
-            | Self::SliverInsideOut { .. }
-            | Self::RingMeetsOuter { .. }
-            | Self::RingOutsideOuter { .. }
-            | Self::CycleOffFaceSide { .. }
-            | Self::EssentialCyclesUnpaired { .. }
-            | Self::RingMeetsRing { .. }
-            | Self::PinchCornerCrossed { .. }
-            | Self::TiedVertexUnread { .. }
-            | Self::ShellWinding { .. }
-            | Self::SolidOuterShells { .. }
-            | Self::UnrecordedContact { .. }
-            | Self::StaleContactDeclaration { .. }
-            | Self::ContactContradicted { .. }
-            | Self::FaceThroughEdgeWedge { .. }
-            | Self::CoincidentWedgesOverlap { .. }
-            | Self::BoundaryCrossesItself { .. }
-            | Self::ArcEndOffCorner { .. }
-            | Self::InstanceInterference { .. }
-            | Self::SameSideInterference { .. }
-            | Self::TouchInterference { .. }
-            | Self::CuspEdgesMissing { .. }
-            | Self::MaterialOnBothSides { .. }
-            | Self::DanglingTopology { .. }
-            | Self::DanglingGeometry { .. }
-            | Self::NextPrevMismatch { .. }
-            | Self::LoopCycleOverrun { .. }
-            | Self::ParentLoopMismatch { .. }
-            | Self::UnreachableHalfEdge { .. }
-            | Self::EdgeHalvesIdentical { .. }
-            | Self::EdgeSlotBackpointerMismatch { .. }
-            | Self::HalfEdgeUnclaimed { .. }
-            | Self::HalfEdgeMultiplyClaimed { .. }
-            | Self::EdgeNotAntiparallel { .. }
-            | Self::EmanatingStartMismatch { .. }
-            | Self::EmptyLoopVertexWithEmanating { .. }
-            | Self::LoneVertexWithIncidence { .. }
-            | Self::VertexOrbitOverrun { .. }
-            | Self::OrbitForeignMember { .. }
-            | Self::SplitVertexOrbit { .. }
-            | Self::OuterListedAsRing { .. }
-            | Self::BackPointerMismatch { .. }
-            | Self::OrphanEntity { .. }
-            | Self::MultiplyOwned { .. }
-            | Self::OrphanGeometry { .. }
-            | Self::Unmovable { .. }
-            | Self::SolidWithoutShells { .. }
-            | Self::ShellWithoutFaces { .. }
-            | Self::EdgeAcrossShells { .. }
-            | Self::MissingProvenance { .. }
-            | Self::LeakedProvenance { .. }
-            | Self::ScaffoldingEmptyLoop { .. }
-            | Self::ScaffoldingStrutVertex { .. }
-            | Self::ShellDisconnected { .. }
-            | Self::NullScaffoldShared { .. }
-            | Self::LeakedNullFaceRecord { .. }
-            | Self::StaleNullFaceLoop { .. }
-            | Self::StaleNullFaceOwnership { .. }
-            | Self::NullEdgeAtRest { .. }
-            | Self::NullFaceAtRest { .. } => Err(Aborts),
-        };
-        // A margin that could not be read is no reading of the operands:
-        // at rest it ends as a defect, whichever decision it stopped.
-        match standing {
-            Ok(Refusal::Margin(cause)) if cause.margin.is_invalid() => Err(Aborts),
-            standing => standing,
-        }
-    }
-}
-
-/// A shell's role refusal as a finding's standing
-/// ([`ValidationError::ShellRoleUndecided`]): an aimed pair or a volume
-/// in band is ranked by it, a sign left unresolved by how the volume was
-/// measured is a limit, and a refused measurement or ray stands as its
-/// own refusal does.
-fn shell_role_refusal(
-    error: &crate::props::ShellClassifyError,
-) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
-    use crate::props::ShellClassifyError;
-    use geom_core::ladder::{Aborts, Refusal};
-    match error {
-        ShellClassifyError::Escalated { source, .. } => Ok(Refusal::Margin(*source)),
-        ShellClassifyError::RayInBand { pair, .. } => Ok(Refusal::Margin(pair.gap)),
-        ShellClassifyError::ZeroVolume { .. } => Ok(Refusal::InBand),
-        ShellClassifyError::SignUnresolved { .. } => Ok(Refusal::Limit),
-        ShellClassifyError::Props { source, .. } => mass_props_refusal(source),
-        ShellClassifyError::Corner { volume, .. } => shell_role_refusal(volume),
-        ShellClassifyError::Ray { source, .. } => source.refusal(),
-        ShellClassifyError::Band { .. } | ShellClassifyError::Straddles { .. } => Err(Aborts),
-    }
-}
-
-/// A containment refusal as a finding's standing: an escalation ranked
-/// by its margin, a schedule no ray settled in band, a curved face's
-/// refusal as the solid door states it; a loop a finished body holds
-/// that cannot be read, and a face that does not resolve, abort.
-fn contain_refusal(
-    source: &crate::contain::ContainError,
-) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
-    use crate::contain::ContainError;
-    use geom_core::ladder::Aborts;
-    match source {
-        ContainError::Escalated { .. } | ContainError::RayExhausted(_) => source.refusal(),
-        ContainError::EmptyLoop(_)
-        | ContainError::LoopUnreadable(_)
-        | ContainError::Uncrossable(_)
-        | ContainError::Curved(_)
-        | ContainError::StaleFace(_)
-        | ContainError::ArcEndClearOfCorners(_) => Err(Aborts),
-    }
-}
-
-/// A volume's refusal as a finding's standing
-/// ([`ValidationError::VolumeUncomputable`]'s docs): a face or a ringed
-/// curved face whose measurement lane is not built is unbuilt; corrupt
-/// structure, a bad band and a definite inconsistency abort.
-fn mass_props_refusal(
-    source: &crate::props::MassPropsError,
-) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
-    use crate::props::MassPropsError;
-    use geom_brep::props::PropsError;
-    use geom_core::ladder::{Aborts, Refusal};
-    match source {
-        MassPropsError::Face {
-            source: PropsError::Unimplemented | PropsError::NotIsoRectangle { .. },
-            ..
-        }
-        | MassPropsError::RingOnCurvedFace { .. } => Ok(Refusal::Limit),
-        _ => Err(Aborts),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::FindingFamily;
@@ -2227,23 +1938,172 @@ pub(crate) mod standing_tests {
         assert_eq!(standing(vec![definite()]), Err(Aborts), "definite alone");
     }
 
-    /// **A finding's standing agrees with its ending**: every sample
-    /// whose words at rest end in the defect ending aborts. A standing
-    /// that typed such a finding would offer a recourse its own sentence
-    /// denies.
+    /// **What a finding's words at rest end in**, the class its standing
+    /// must agree with ([`a_finding_stands_as_its_ending_reads`]).
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Ends {
+        /// A kernel's or a file's defect: the finding aborts.
+        Defect,
+        /// No way through yet (row 2): typed.
+        NotYet,
+        /// The last resort a precision limit offers, or a narrower box:
+        /// typed.
+        KernelLimit,
+        /// A tolerance its margin sizes: typed.
+        Sized,
+        /// A lever on the geometry alone: typed, unless the finding is
+        /// listed in [`DEFINITE_WITH_A_LEVER`] or [`NOT_SPLIT`].
+        Lever,
+    }
+
+    fn ends(words: &str) -> Option<Ends> {
+        if words.contains(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
+            || words.contains(geom_core::KERNEL_DEFECT_ENDING)
+        {
+            Some(Ends::Defect)
+        } else if words.contains(geom_core::NOT_YET_ENDING) {
+            Some(Ends::NotYet)
+        } else if words.contains(geom_core::KERNEL_LIMIT_RECOURSE)
+            || words.contains(geom_brep::recourse::BOX_SCALAR_RECOURSE)
+        {
+            Some(Ends::KernelLimit)
+        } else if words.contains("tighten the tolerance below") {
+            Some(Ends::Sized)
+        } else if words.contains("Recourse:") {
+            Some(Ends::Lever)
+        } else {
+            None
+        }
+    }
+
+    /// **Definite findings whose words name a lever by design**: invalid
+    /// input the caller's move cures (row 1(a)), which aborts, by a
+    /// segment of the sample's name, each with why.
+    const DEFINITE_WITH_A_LEVER: &[(&str, &str)] = &[
+        ("Band", "a band the run's tolerance cannot form"),
+        ("OutsideSessionBox", "a body past the session box"),
+        (
+            "PendingFace",
+            "a face pending its description, scaffolding no finished body holds",
+        ),
+        ("PendingSurface", "a face pending its description"),
+        ("PlaceholderChart", "a face pending its description"),
+        (
+            "SessionBoxUncovered(not described)",
+            "a face pending its description",
+        ),
+        ("RingMeetsOuter", "a hole decided touching its outline"),
+        ("RingMeetsRing", "two holes decided touching"),
+        ("RingOutsideOuter", "a hole decided outside its outline"),
+        ("CycleOffFaceSide", "a loop decided off its face's region"),
+        (
+            "UnrecordedContact",
+            "a contact decided where no record holds one",
+        ),
+        ("StaleContactDeclaration", "a record no contact witnesses"),
+        ("InstanceInterference", "two instances decided overlapping"),
+        ("SameSideInterference", "two instances decided overlapping"),
+        ("TouchInterference", "two instances decided overlapping"),
+        ("LaminaWedge", "two faces decided flat against each other"),
+        ("SliverInsideOut", "a solid decided inside-out"),
+        ("InsideOut", "a solid decided inside-out"),
+        ("SingularTurn", "a corner decided on a pole"),
+        (
+            "TangentOrientationFlips",
+            "an edge described as one tangency that is not one",
+        ),
+        ("WrongLane", "a door handed a pair its lane does not take"),
+        (
+            "FittedGradeAtClosedFormDoor",
+            "an image handed to the wrong door",
+        ),
+        (
+            "ResolutionFinerThanEps",
+            "a measurement asked finer than the tolerance",
+        ),
+        ("Budget", "a measurement given less than one reading"),
+        ("EmptyContains", "a measurement asked of an empty range"),
+        (
+            "CarrierTilt",
+            "a declaration whose carriers are decided apart",
+        ),
+    ];
+
+    /// **Payloads that mix classes, not split yet**: they abort until a
+    /// field says which class they are
+    /// (`work/embedcorner/findings-that-abort-though-not-definite.md`).
+    const NOT_SPLIT: &[(&str, &str)] = &[
+        (
+            "CensusUndecidable",
+            "may-overlap carries its cause in its words alone",
+        ),
+        (
+            "ShortLoop",
+            "a collapsed loop beside a periodic wrap not built",
+        ),
+    ];
+
+    /// Whether `pattern` names the sample `name`: one of its `/` segments.
+    fn names(name: &str, pattern: &str) -> bool {
+        name.split('/').any(|segment| segment == pattern)
+    }
+
+    /// **A finding's standing agrees with its ending, both ways**: one
+    /// whose words at rest end in a defect aborts, and one whose words
+    /// offer a way through (not yet, a last resort, a sized tolerance or
+    /// a lever) stands typed, unless it is listed as definite with a
+    /// lever by design, or as a payload not split yet. Every listed entry
+    /// names a sample that aborts, and every class of ending is reached.
     #[test]
-    fn a_finding_that_ends_as_a_defect_aborts() {
-        let mut defects = 0;
+    fn a_finding_stands_as_its_ending_reads() {
+        let mut wrong = Vec::new();
+        let mut reached = Vec::new();
+        let mut used = Vec::new();
         for (name, finding) in crate::test_support_samples::validation_error_samples() {
             let words = finding.render(geom_brep::recourse::Reading::AtRest);
-            if words.contains(geom_core::KERNEL_OR_FILE_DEFECT_ENDING) {
-                defects += 1;
-                assert_eq!(finding.refusal(), Err(Aborts), "{name}: {words}");
+            let standing = finding.refusal();
+            let ending = ends(&words);
+            reached.extend(ending);
+            let listed = DEFINITE_WITH_A_LEVER
+                .iter()
+                .chain(NOT_SPLIT)
+                .find(|(pattern, _)| names(&name, pattern));
+            if standing == Err(Aborts)
+                && let Some((pattern, _)) = listed
+            {
+                used.push(*pattern);
+            }
+            let agrees = match ending {
+                Some(Ends::Defect) => standing == Err(Aborts),
+                Some(Ends::NotYet | Ends::KernelLimit | Ends::Sized | Ends::Lever) => {
+                    standing.is_ok() || listed.is_some()
+                }
+                None => true,
+            };
+            if !agrees {
+                wrong.push(format!("{name} {ending:?} {standing:?}: {words}"));
             }
         }
         assert!(
-            defects > 20,
-            "the samples reach the defect ending: {defects}"
+            wrong.is_empty(),
+            "{} disagree:\n{}",
+            wrong.len(),
+            wrong.join("\n")
         );
+        for class in [
+            Ends::Defect,
+            Ends::NotYet,
+            Ends::KernelLimit,
+            Ends::Sized,
+            Ends::Lever,
+        ] {
+            assert!(reached.contains(&class), "no sample ends {class:?}");
+        }
+        for (pattern, why) in DEFINITE_WITH_A_LEVER.iter().chain(NOT_SPLIT) {
+            assert!(
+                used.contains(pattern),
+                "{pattern} ({why}) names no sample that aborts: drop it"
+            );
+        }
     }
 }

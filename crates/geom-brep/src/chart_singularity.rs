@@ -426,18 +426,6 @@ pub enum Undecided {
 }
 
 impl Undecided {
-    /// What this reading is to a ladder ([`Refusal`]): its reading's
-    /// standing ([`Unread::refusal`]).
-    #[must_use]
-    pub const fn refusal(&self) -> Refusal {
-        match self {
-            Self::Boundary(cause) | Self::Side(SideUnread::Banded(cause)) => {
-                Refusal::Margin(*cause)
-            }
-            Self::Side(SideUnread::Straddle) | Self::SplineSide => Refusal::Limit,
-        }
-    }
-
     /// The undecided reading `why` is, or `None` for an exempt one.
     #[must_use]
     pub fn of<T>(why: &Unread<T>) -> Option<Self> {
@@ -465,16 +453,23 @@ impl Undecided {
     /// in its lever alone where the reading straddles its bound.
     #[must_use]
     pub fn recourse(&self, at: impl Into<ReadAt>) -> String {
+        self.end().render(at)
+    }
+
+    /// **[`Self::recourse`]'s ending, as the decision that picks it**,
+    /// which a reader at rest stands the refusal by
+    /// ([`crate::recourse::End::standing`]). A spline net's collapsed side
+    /// is a reading not built yet (row 2), beside the lever that avoids it.
+    #[must_use]
+    pub fn end(&self) -> crate::recourse::End<'_> {
+        use crate::recourse::End;
         match self {
-            Self::Boundary(cause) => ON_BOUNDARY.recourse(RefusedArm::Undecided(cause), at),
+            Self::Boundary(cause) => End::Sized(ON_BOUNDARY, RefusedArm::Undecided(cause)),
             Self::Side(SideUnread::Banded(cause)) => {
-                LOOP_SIDE.recourse(RefusedArm::Undecided(cause), at)
+                End::Sized(LOOP_SIDE, RefusedArm::Undecided(cause))
             }
-            Self::Side(SideUnread::Straddle) => LOOP_SIDE.recourse(RefusedArm::Straddle, at),
-            Self::SplineSide => {
-                let _: ReadAt = at.into();
-                SPLINE_SIDE_RECOURSE.to_owned()
-            }
+            Self::Side(SideUnread::Straddle) => End::Sized(LOOP_SIDE, RefusedArm::Straddle),
+            Self::SplineSide => End::Text(SPLINE_SIDE_RECOURSE.into(), Ok(Refusal::Limit)),
         }
     }
 }

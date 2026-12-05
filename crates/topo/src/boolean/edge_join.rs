@@ -248,42 +248,59 @@ pub struct JoinUndecided {
 }
 
 impl JoinUndecided {
-    /// The escalation this refusal carries, where its reading is a
-    /// margin the band could not decide: what a reader over stored
-    /// geometry ends at rest itself ([`JOIN_SUBJECT`], [`JOIN_LEVER`]).
-    #[must_use]
-    pub fn diag(&self) -> Option<&Indeterminate> {
-        match &self.reading {
-            JoinReading::Regularity(diag)
-            | JoinReading::Crease(diag)
-            | JoinReading::Carrier(diag)
-            | JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(diag)) => Some(diag),
-            JoinReading::CarrierUnwalked(_)
-            | JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(_)) => None,
-        }
-    }
-
-    /// What this refusal is to a ladder ([`geom_core::ladder::Refusal`]),
-    /// at a door and at rest alike: a margin in band ranked by it, an
-    /// unwalked carrier by its own standing, an image's refusal an abort.
-    ///
-    /// # Errors
-    ///
-    /// [`geom_core::ladder::Aborts`] for an image's refusal.
-    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+    /// **What escalated, split once**: a margin the band could not
+    /// decide, or a reading that carries none. [`Self::diag`] and
+    /// [`Self::refusal`] both read it.
+    const fn escalation(&self) -> JoinEscalation<'_> {
         match &self.reading {
             JoinReading::Regularity(diag)
             | JoinReading::Crease(diag)
             | JoinReading::Carrier(diag)
             | JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(diag)) => {
-                Ok(geom_core::ladder::Refusal::Margin(*diag))
+                JoinEscalation::Margin(diag)
             }
-            JoinReading::CarrierUnwalked(why) => Ok(why.refusal()),
-            JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(_)) => {
-                Err(geom_core::ladder::Aborts)
-            }
+            JoinReading::CarrierUnwalked(why) => JoinEscalation::Unwalked(*why),
+            JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(_)) => JoinEscalation::Image,
         }
     }
+
+    /// The escalation this refusal carries, where its reading is a
+    /// margin the band could not decide: what a reader over stored
+    /// geometry ends at rest itself ([`JOIN_SUBJECT`], [`JOIN_LEVER`]).
+    #[must_use]
+    pub fn diag(&self) -> Option<&Indeterminate> {
+        match self.escalation() {
+            JoinEscalation::Margin(diag) => Some(diag),
+            JoinEscalation::Unwalked(_) | JoinEscalation::Image => None,
+        }
+    }
+
+    /// What this refusal is to a ladder ([`geom_core::ladder::Refusal`]):
+    /// a margin in band ranked by it, an unwalked carrier by its own
+    /// standing, an image's refusal an abort. A reader at rest ends a
+    /// margin that could not be read in its lever and a note, and stands
+    /// it as a ladder keeps it ([`geom_core::ladder::Kept::of`]).
+    ///
+    /// # Errors
+    ///
+    /// [`geom_core::ladder::Aborts`] for an image's refusal.
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        match self.escalation() {
+            JoinEscalation::Margin(diag) => Ok(geom_core::ladder::Refusal::Margin(*diag)),
+            JoinEscalation::Unwalked(why) => Ok(why.refusal()),
+            JoinEscalation::Image => Err(geom_core::ladder::Aborts),
+        }
+    }
+}
+
+/// What a join's reading escalated on ([`JoinUndecided::escalation`]).
+enum JoinEscalation<'a> {
+    /// A margin the band could not decide.
+    Margin(&'a Indeterminate),
+    /// A spline carrier's piece walk that could not run.
+    Unwalked(geom::PieceWalkRefusal),
+    /// An image's chart class refused.
+    Image,
 }
 
 /// The question an undecided join asks ([`JoinRefusal::Undecided`]).

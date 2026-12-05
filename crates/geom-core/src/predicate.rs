@@ -2091,6 +2091,16 @@ impl StoredCulprit {
 }
 
 impl SizedWords<'_> {
+    /// **The standing of a sign-certain refusal that keeps no reading**,
+    /// the class of [`Self::sign_certain_recourse`]'s ending.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::ladder::Aborts`] where it ends in a defect.
+    pub fn sign_certain_standing(self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
+        Shows::Refused.standing(self.refused, None)
+    }
+
     /// **The ending of a sign-certain refusal that keeps no reading**
     /// (D4 ¶1 (iv)): a verdict decided on a sign the decision refuses is
     /// [`Shows::Refused`] by that class's definition, so it ends as a
@@ -2102,6 +2112,30 @@ impl SizedWords<'_> {
 }
 
 impl Shows {
+    /// **The standing of a reading of this class**, the class of the
+    /// ending [`Self::ending`] gives it, as [`crate::ladder::Refusal::recourse`]
+    /// renders each standing: an offer is ranked by its margin (`read`, the
+    /// reading it offers on); a lever alone is in band; a size only a
+    /// tolerance below the floor decides, and a margin that could not be
+    /// read, are limits no tolerance moves; a reading on the refused side
+    /// of stored data is a defect.
+    fn standing(
+        &self,
+        refused: RefusedReading,
+        read: Option<Indeterminate>,
+    ) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
+        use crate::ladder::{Aborts, Refusal};
+        match self {
+            Self::Offer(_) => Ok(read.map_or(Refusal::InBand, Refusal::Margin)),
+            Self::NoSize | Self::Refused => match refused {
+                RefusedReading::AsShown => Ok(Refusal::InBand),
+                RefusedReading::Defect(_) => Err(Aborts),
+            },
+            Self::Unresolved | Self::Past => Ok(Refusal::InBand),
+            Self::Floor | Self::Unreadable => Ok(Refusal::Limit),
+        }
+    }
+
     /// The ending a reading of this class gives a sized decision
     /// ([`MarginDiag::sized_recourse`]).
     fn ending(self, words: SizedWords<'_>) -> String {
@@ -2643,6 +2677,28 @@ impl MarginDiag {
     #[must_use]
     pub fn sized_recourse(self, band: Band, words: SizedWords<'_>) -> String {
         self.shows(band, words.passes).ending(words)
+    }
+
+    /// **The standing of [`Self::sized_recourse`]'s ending**: the same
+    /// class of the same reading, ranked by this margin where the ending
+    /// offers a tolerance.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::ladder::Aborts`] where it ends in a defect.
+    pub fn sized_standing(
+        self,
+        band: Band,
+        words: SizedWords<'_>,
+    ) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
+        let read = Indeterminate {
+            margin: self,
+            band,
+            predicate: None,
+            terminal_sliver: false,
+        };
+        self.shows(band, words.passes)
+            .standing(words.refused, Some(read))
     }
 
     /// **Whether this reading is certainly on the refused side** of a
