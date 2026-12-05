@@ -77,3 +77,46 @@ Two Opus designers (`briefs/design-square-run.md` on `embedchart/briefs`)
 are weighing a separator for a run that turns square at V. The options:
 (G), a graph over a direction both edges advance along (the bisector);
 (J), two graphs joined at V; or another reading.
+
+## Design (2026-12-05, square-run design pair, converged)
+
+Measured on embedchart/design-square-run-A (switch TMP_UX), fat corner bar, 265 asks. Main is 185 embedded / 80.
+- U (the curve zero clamp, row `a-curve-zero-on-its-own-edge-runs-an-ulp-past-the-vertex-so-the-graph-refuses-it`) alone moves nothing: 185 / 80.
+- U plus `t` square to both faces' leaving directions: 191 / 74.
+- U plus a candidate list of `t`s: the identical 6 asks, so the list adds no ask. Drop it.
+- Tie bar `a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name`: 7/3 becomes 10/0 (both designers measured this).
+
+U's rule is that a side zero, or a curve zero with `past.is_none()`, is read within its edge's span at any width, and a `past`-read zero is never trimmed. The overrun is 1.3e-14 to 3.9e-14, so a tolerance will not do.
+
+The fix for this row, landed after U:
+1. `graph_of`, at a run, takes `t` square to both faces' leaving directions, oriented along the shared edge. Neither face's rate then depends on the slope. It falls back to the shared edge's tangent where that direction gives nothing, so existing certificates keep their direction.
+2. A doc correction: `t` is a choice, not a premise, since every premise is re-checked for any `t`.
+
+Both designers drop slope by abscissa: under square-to-both it only narrows |∇ψ|. The 12 asks left at `graph_run` (the sharp notch) go to `a-sharp-notch-at-a-runs-vertex-needs-a-two-piece-presentation`.
+
+## Design revised (2026-12-05 evening: square-run designer A, face-box designers A and B, converged)
+
+The U clamp above (a `past.is_none()` zero read within its edge span at any width) is **withdrawn as unsound**. A curve read alone through a corner is continued past V over R, and `sign_on` relies on ψ=0 along it. The implementer of PR 8348 argued this, its reviewer confirmed it, and designer A conceded. PR 8348 instead records a stop only where the column end is exactly V's reading. On its own that moves no fat-bar or tie-bar ask.
+
+The premise square-to-both needs is a **corner-extreme stop**. On the column end on t's side, record a stop at V (`Graph::stops`, and the same in `present_wall`) when all of these hold:
+- (a) V's other edge leaves exactly along the column's coordinate line (an iso pcurve off a plane; on a plane, 3D direction·column ref exactly 0), or is certified away from the strip.
+- (b) The curve leaves V certified away from the strip.
+- (c) The corner is convex: the curve's leaving direction is on the other edge's face side, certified.
+- (d) Every other edge in reach of R, **as widened to V's reading** (not `piece.local`), reads certified off the strip.
+
+Soundness: no boundary in R passes V's exact column value, so R's part past it lies wholly outside the face, at any width. This is the same certificate as `sides_are_the_faces`' convex corner. It needs no tolerance and adds no concession. A provenance-plus-few_ulps form was rejected: it bridges reflex corners (86 on the fat bar), where the strip holds face points.
+
+Measured (embedchart/design-face-box-B @ 9aa889b0e, TMP_FB; and embedchart/design-square-run-A) on PR 8348 plus square-to-both plus the stop:
+- Fat bar: 191/74.
+- Tie bar: 10/0.
+- Every verdict is identical to the tolerance probe's.
+- The stop alone, without square-to-both: 185/80 and 7/3, i.e. no change.
+
+Units, in order:
+1. The corner-extreme stop in `graph_read` and `present_wall`, with (d) over the widened R. This also closes the same (d) gap in PR 8348's exact rule. It changes no verdict alone. Rows in both readers:
+   - Stopped: an end past V's reading by 1 ulp and by 0.1, with (a)–(d) holding.
+   - Not stopped: a reflex corner; the other edge leaving into the strip; a far edge reaching the strip; a plane line not exactly on the column.
+   - Answers the face-box row `a-cell-past-a-vertex-only-by-the-faces-own-box-reads-the-curve-continued` and the wall/line-corner stop row.
+2. Square-to-both `t` (this row): `graph_of` at a run takes `t` square to both faces' leaving directions, falling back to today's. Add a doc note that `t` is a choice. Pin the fat bar's 6 asks and the tie bar's 3.
+
+The 12 asks left at `graph_run` go to `a-sharp-notch-at-a-runs-vertex-needs-a-two-piece-presentation`.

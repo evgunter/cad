@@ -1197,10 +1197,12 @@ fn wedge_reads_zero_at_the_offer<T: Decide>(
 /// A new site levering against its own fold is a silent
 /// non-comparability, so route new callers through this function. One
 /// reader of the same sine does not: `topo`'s embedding question levers
-/// it at the reach alone, and so reads a definite corner where this fold
-/// reads the smooth class beside a face whose radius is far below its
-/// reach
-/// (`work/embed/the-departure-is-levered-at-the-reach-alone-where-check-4-folds-the-faces-curvature-arms.md`).
+/// it at how far the narrower face runs from the shared edge
+/// (`docs/DESIGN.md` `[topology.tiers]`), on the class this fold's
+/// reading gave the edge, which it reads from tier 3's verdict and never
+/// decides. So the two agree on the class and differ in the margin
+/// beside a face whose radius is far below its run
+/// (`work/restfront/check-4-reads-an-edges-wedge-at-stations-where-the-embedding-question-reads-the-same-margin-over-the-whole-edge.md`).
 pub fn folded_lever_arm<'r, T: Real>(
     s1: &Surface<T>,
     s2: &Surface<T>,

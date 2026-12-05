@@ -2,11 +2,12 @@
 id: a-plane-face-on-a-conics-plane-keeps-a-run-of-one-rounding-from-the-conics-arcs
 kind: issue
 title: a plane section face on an elliptic cut keeps a run of one rounding from the ellipse's arcs, so every pair across them is levered at 1e-16 and splits to the depth floor though the carrier arm signs it
-status: open
+status: dispatched
 opened: 2026-12-03
 priority: P0
 cost: M
 refs: [the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs, a-spanning-faces-run-is-raised-by-the-question-and-not-kept-by-tier-3, two-shared-walls-converging-are-presented-on-one-and-never-parted]
+branch: embed/conic-run
 ---
 
 
