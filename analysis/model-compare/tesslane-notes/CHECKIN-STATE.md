@@ -409,3 +409,9 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Thin lemon P1 row CLOSED. Remaining P0/P1 in flight: PR 8033 (two P0 + P2), PR 7615 (unit), near-pole circle (P1); PR 8244/8233 await Ev.
 - briefs/PR-8301-merged.md @ cb2a25ff39f: notes for lanes in curved.rs/walk.rs. Sent to the 7615 lane priority now (merge main before its one push; re-run only mesh fast set, goldens, the football file at three ε) and to the near-pole lane (later).
 - The 8033 lane does not touch curved.rs/walk.rs; it merges main anyway before its push (it was told ≥ 48454945ffc; main is now 4dfc86c898e: tell it at its report if its push conflicts).
+
+## 09:59Z 2026-12-05 check-in
+- 09:58Z 7615 lane receipt of the PR 8301 note: finishes sweep then mutants, merges main keeping both sides, re-runs mesh fast set + goldens + football file at three ε.
+- Heads unchanged (8033 24cb41990c5; 7615 0c8419b36df; pole e0a82d63f4d; 8244 ef56ce70a01, 0 comments). incoming 0; disk 6.2G.
+- Near-pole lane alive (09:50Z, Opus 5.5): "schedule built in tighten; sphere poses pass, timing spline nets". 8033 lane alive (09:49Z): "section-trim rows launched at ε 1e-12; ~50 min left".
+- Re-armed +25 (10:25Z).
