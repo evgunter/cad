@@ -484,10 +484,11 @@ fn a_small_tilted_seam_crosses_the_wall_on_the_quartic_arm() {
 /// parallels in closed form, matched by foot, and the join cuts both
 /// sides' chords from them on the carried lane (SECTARMS stage 3b-i;
 /// before, the join had no arm for the pair and refused
-/// `CurvedBooleanUnsupported`). Both unions and both differences build,
-/// tiers 1 to 3, their volumes agreeing by inclusion and exclusion; the
-/// intersection, in both orders, escalates at the merge
-/// (`NeighbourCoincidence`, `carrier_torus_witness`), typed.
+/// `CurvedBooleanUnsupported`). Every op builds in both orders, tiers 1
+/// to 3, its volume agreeing by inclusion and exclusion. The merge
+/// decides the two coaxial tori apart: its torus witness reads the
+/// faces' edge midpoints as well as their vertices, which all lie on
+/// circles both tori share.
 #[test]
 fn a_coaxial_seam_on_the_torus_is_placed_by_its_arc() {
     let tol = Tol::witness();
@@ -558,27 +559,12 @@ fn a_coaxial_seam_on_the_torus_is_placed_by_its_arc() {
             volume("B − A", topo::subtract(&b, &a, tol)),
             vb - shared,
         ),
+        ("A ∩ B", volume("A ∩ B", topo::intersect(&a, &b, tol)), shared),
+        ("B ∩ A", volume("B ∩ A", topo::intersect(&b, &a, tol)), shared),
     ] {
         assert!(
             (got - want).abs() <= 1e-9 * want,
             "{op}: {got} against {want} by inclusion and exclusion"
-        );
-    }
-    for (op, x, y) in [("A ∩ B", &a, &b), ("B ∩ A", &b, &a)] {
-        let r = topo::intersect(x, y, tol);
-        assert!(
-            matches!(
-                &r,
-                Err(BooleanError::Merge(m)) if matches!(
-                    m.error(),
-                    topo::MergeCoplanarError::Escalated {
-                        decision: topo::MergeDecision::NeighbourCoincidence,
-                        ..
-                    }
-                )
-            ),
-            "{op}: escalates at the merge: {:?}",
-            r.err()
         );
     }
 }
