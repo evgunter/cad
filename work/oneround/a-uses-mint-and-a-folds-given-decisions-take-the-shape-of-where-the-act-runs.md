@@ -2,11 +2,10 @@
 id: a-uses-mint-and-a-folds-given-decisions-take-the-shape-of-where-the-act-runs
 kind: unit
 title: A use's mint and a fold's given decisions take the shape of where the act runs
-status: parked
+status: open
 opened: 2026-12-04
 priority: P1
 cost: M
-blocked_on: [a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys]
 parent: a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys
 refs: [8220]
 ---

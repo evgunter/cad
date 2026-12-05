@@ -4,6 +4,8 @@ kind: issue
 title: split: wall_graze's escalation of a grazed wall's unreadable sense is reached by no row at one band, and no fixture shows a production path to it
 status: open
 opened: 2026-12-05
+priority: P3
+cost: M
 ---
 
 
