@@ -2787,6 +2787,10 @@ pub(crate) fn less_sin_series<T: Real>(x: T, tail: T) -> T {
 /// marginal predicate (D9). `sqrt` and `abs` use the std/hardware
 /// operations because IEEE 754 *requires* them to be exact/correctly
 /// rounded, so they are already bit-identical everywhere (and faster).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the one home of `libm`'s trig at f64 (clippy.toml, the system libm)"
+)]
 impl Real for f64 {
     fn same_value(self, other: Self) -> bool {
         self.to_bits() == other.to_bits()
@@ -3145,6 +3149,35 @@ impl Real for f64 {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    /// **`libm`'s trig is `<f64 as Real>`'s, bit for bit.** The
+    /// certification files, which may not name `Real`, spell trig at
+    /// `f64` as `libm::sin`/`cos`/`atan2` (`system_libm_census.py`'s
+    /// `CERTIFICATION_SITES`) on this equality. Re-pointing either side
+    /// at another function reds here.
+    #[test]
+    fn libm_trig_is_reals_f64_trig() {
+        let mut moved = Vec::new();
+        for k in -4000_i32..=4000 {
+            let x = f64::from(k) * 1.0e-3 * core::f64::consts::PI + 1.0e-7 * f64::from(k % 7);
+            let y = f64::from(k % 61) - 30.5;
+            let pairs = [
+                ("sin", <f64 as Real>::sin(x), libm::sin(x)),
+                ("cos", <f64 as Real>::cos(x), libm::cos(x)),
+                ("sin_cos.0", <f64 as Real>::sin_cos(x).0, libm::sin(x)),
+                ("sin_cos.1", <f64 as Real>::sin_cos(x).1, libm::cos(x)),
+                ("atan2", <f64 as Real>::atan2(y, x), libm::atan2(y, x)),
+            ];
+            for (name, real, pinned) in pairs {
+                if real.to_bits() != pinned.to_bits() {
+                    moved.push(format!(
+                        "{name}({x:e}, {y}): Real {real:e}, libm {pinned:e}"
+                    ));
+                }
+            }
+        }
+        assert!(moved.is_empty(), "Real's f64 trig is not libm's: {moved:?}");
+    }
 
     /// **A scalar's width about zero** ([`width`]): zero at a finite
     /// point, the enclosure's own width either side of zero at

@@ -8646,7 +8646,7 @@ mod seated_windows {
                                         vs.0 + (vs.1 - vs.0) * f64::from(j) / 4.0,
                                     );
                                     let d = p - o;
-                                    let u = d.dot(y).atan2(d.dot(x));
+                                    let u = geom_core::Real::atan2(d.dot(y), d.dot(x));
                                     let lifted = u + ((w.u.0 - u) / turn).ceil() * turn;
                                     assert!(
                                         lifted <= w.u.1,

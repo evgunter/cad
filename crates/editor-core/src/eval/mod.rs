@@ -4061,9 +4061,9 @@ impl ComputingTwist {
             7.0_f64.sqrt(),
         );
         let tipped = [
-            self.axis[0] + 0.5 * (k * s3).sin(),
-            self.axis[1] + 0.5 * (k * s5).cos(),
-            self.axis[2] + 0.5 * (k * s7).sin(),
+            self.axis[0] + 0.5 * geom_core::Real::sin(k * s3),
+            self.axis[1] + 0.5 * geom_core::Real::cos(k * s5),
+            self.axis[2] + 0.5 * geom_core::Real::sin(k * s7),
         ];
         let norm = tipped.iter().map(|c| c.powi(2)).sum::<f64>().sqrt();
         let axis = if norm > 0.25 {
@@ -4079,9 +4079,9 @@ impl ComputingTwist {
             // angle may reach.
             angle: (self.angle + k * (s2 - 1.0)).rem_euclid(std::f64::consts::TAU),
             by: [
-                self.by[0] + (k * s3 * s5).cos(),
-                self.by[1] + (k * s5 * s7).sin(),
-                self.by[2] + (k * s2 * s7).cos(),
+                self.by[0] + geom_core::Real::cos(k * s3 * s5),
+                self.by[1] + geom_core::Real::sin(k * s5 * s7),
+                self.by[2] + geom_core::Real::cos(k * s2 * s7),
             ],
         }
     }
@@ -4342,10 +4342,7 @@ where
 
 /// The symbolic tier's solve: its lane scalar's quote, and the tier's
 /// own `atan2`, which records the expression. Its value channel is
-/// therefore `Real::atan2` (`libm`'s at `f64`), not the platform one the
-/// `f64` and dual lanes keep, and may differ from the `f64` lane's by an
-/// ulp: `Sym` mints its value and its recorded node together inside
-/// `geom-core`, which has no door to set one beside the other. A chart's
+/// `Real::atan2` (`libm`'s at `f64`), the one the `f64` lane reads. A chart's
 /// spin is set from its frames, as on the interval lane, so a chart's map
 /// differs from the `f64` lane's by its rounding.
 impl<T: crate::mate::SolveScalar> crate::mate::SolveScalar for geom_core::Sym<T>

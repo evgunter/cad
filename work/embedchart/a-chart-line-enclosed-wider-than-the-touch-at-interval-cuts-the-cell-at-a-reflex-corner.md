@@ -57,3 +57,14 @@ stated at the enclosure's width, or a presentation that keeps the whole
 cell where the clip's edges do not reach its rectangle) is open.
 
 **Reproducer:** `sweep::all a_reflex_corner_on_a_cells_side::the_coaxial_seam_refuses_at_interval`.
+
+## Note from the grid-on-line design pair (2026-12-05)
+
+A candidate for this row, not built: read the open side at the line's
+**outward** bound ("O"), and cut at the same bound. It drops nothing,
+because the rectangle's side is already moved to that bound. One
+designer notes that O answers this row's "keep the whole cell" option
+for an enclosure of any width. Neither the 0.7/0.9 seam nor the π/4
+seam moved at `Interval` under O alone. The refusing cell there has the
+π/4 enclosure 6.4e-15 outside the cell, and a window end 4e-13 off a
+stored v-line. Probe: `embedchart/design-gridline-B` (`PROBE_OUTWARD`).
