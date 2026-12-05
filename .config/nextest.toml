@@ -346,18 +346,26 @@ failure-output = "immediate-final"
 # A projected net's speed bound against the chart map's derivative, 120
 # drawn nets on six charts (a local release run):
 #   44 s     geom-brep pcurve_cache::speed_net_search::a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span
+# and conic arcs minted at 24 turns of the chart frame, or 24 places
+# round a torus's tube:
+#    6 s     geom-brep pcurve_cache::speed_net_search::a_drawn_arcs_bound_holds_at_every_turn_of_the_chart_frame
+#    9 s     geom-brep pcurve_cache::speed_net_search::a_drawn_meridian_arcs_bound_holds_wherever_it_sits_round_the_tube
 # A sphere, torus or cone face bounded by a spline section's projected
 # image: every op of one quadric pair, built once and meshed at four δ,
 # at every ε. Seconds at ε 1e-9 / 1e-6 / 1e-12 (local release runs, 4
-# vCPUs, three rows at once, two at 1e-12, where a row holds about 6 GB;
-# the time is the booleans'):
-#  146 / 7 / 831 s   mesh::all spline_section_trims::a_ball_centred_inside_a_cylinder_wall_meshes
-#  146 / 7 / 469 s   mesh::all spline_section_trims::a_ball_centred_outside_a_cylinder_wall_meshes
-#  235 / 10 / 160 s   mesh::all spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis
-#  178 / 10 / 1472 s   mesh::all spline_section_trims::a_thin_rod_by_a_balls_pole_meshes
-#  143 / 8 / 625 s   mesh::all spline_section_trims::a_thin_rod_round_a_balls_pole_meshes
-#  201 / 13 / 1458 s   mesh::all spline_section_trims::a_cone_against_a_tilted_rod_meshes
-#  183 / 13 / 517 s   mesh::all spline_section_trims::a_cone_against_a_ball_on_its_flank_meshes
+# vCPUs and 16 GB; three rows at once, two at 1e-12). At 1e-12 a row's
+# time is a quarter the booleans' and three quarters the row's own checks
+# (winding, the enclosed volume, sampled distance), `tessellate` under
+# 20 s; its memory peaks inside the booleans (3.4 to 6.5 GB, the turned
+# ball 0.5 GB), which is why the `section-trims` group below runs two at
+# once:
+#   74 / 7 / 849 s   mesh::all spline_section_trims::a_ball_centred_inside_a_cylinder_wall_meshes
+#   77 / 7 / 461 s   mesh::all spline_section_trims::a_ball_centred_outside_a_cylinder_wall_meshes
+#  229 / 10 / 171 s   mesh::all spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis
+#   93 / 10 / 1482 s   mesh::all spline_section_trims::a_thin_rod_by_a_balls_pole_meshes
+#   67 / 8 / 607 s   mesh::all spline_section_trims::a_thin_rod_round_a_balls_pole_meshes
+#  102 / 13 / 1543 s   mesh::all spline_section_trims::a_cone_against_a_tilted_rod_meshes
+#   90 / 13 / 548 s   mesh::all spline_section_trims::a_cone_against_a_ball_on_its_flank_meshes
 # A ball scraping a torus's tube, every op in both orders through a
 # cut-in (unmeshed):
 #   93 s     sweep::all germ_sphere_no_crossings::a_ball_scraping_the_tube_builds_through_a_cut_in
@@ -1178,9 +1186,10 @@ not (
 )
 """
 
-# The seven `spline_section_trims` rows each hold @PEAK@ at ε 1e-12
-# (measured peaks, local release runs), on a hosted runner of 16 GB: two
-# at once fit and three do not.
+# The seven `spline_section_trims` rows each hold up to 6.5 GB at ε
+# 1e-12 (peaks 0.5, 3.4, 3.6, 4.1, 5.3, 6.3 and 6.5 GB, measured on a
+# 16 GB machine): two at once fit in 16 GB and three do not. Under
+# 7 GB a row, so two and not one.
 [test-groups]
 section-trims = { max-threads = 2 }
 
