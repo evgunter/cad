@@ -288,7 +288,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeStore<T> {
                 let mut hasher = std::hash::DefaultHasher::new();
                 seed.hash(&mut hasher);
                 key.hash(&mut hasher);
-                hasher.finish() % 3 == 0
+                hasher.finish().is_multiple_of(3)
             }
         };
         #[cfg(not(any(test, feature = "test-support")))]
