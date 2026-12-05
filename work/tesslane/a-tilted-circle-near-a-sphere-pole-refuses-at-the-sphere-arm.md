@@ -2,7 +2,7 @@
 id: a-tilted-circle-near-a-sphere-pole-refuses-at-the-sphere-arm
 kind: issue
 title: a sphere face whose tilted circle passes near a chart pole refuses at the trimmed lane's sphere arm
-status: open
+status: dispatched
 opened: 2026-10-28
 priority: P1
 cost: M
@@ -113,3 +113,7 @@ PR 7602 turned this row from latent into a regression of drawn geometry. On main
 ## 2026-12-02 — a spline section near the pole pays the same uniform schedule (TESSLANE, `a-sphere-or-torus-face-a-spline-section-bounds-meshes`)
 
 A fitted section's projected image is chorded on the same rule, uniform in the carrier's parameter and as fine everywhere as at the image's nearest approach to the pole axis. Measured at δ 5e-3: a ball r 0.3 across a cylinder's wall, the loop 0.09 m from the axis, asks 58 chords of a half loop where the latitude alone asks 18; a thin rod whose wall passes 1e-6 m from the pole (the section 7.7e-4 m from the axis) asks 3,592 of one arc, and the union's sphere face then carries 8,256 triangles and takes 28 s at δ 2e-4. A bound on the image's chart LENGTH is available from the same per-span readings (Σ bound × Δt: 3.18 against sup × span = 10.5 on the wall pose's azimuth), and using it needs a schedule that is not uniform in the parameter.
+
+## Dispatched (2026-12-05, TESSLANE, branch `tesslane/near-pole-circle`)
+
+Letter M. Tier: dual review, sequential (`docs/SECOND-REVIEWER-PROTOCOL.md`): either route under "What a fix owes" changes what the chord pass or the sphere arm promises both faces of an edge, and a schedule or chart near a pole is logic a reading does not settle. Implementer on Opus 5.5. Stacked on PR 8033's branch (`tesslane/projected-spline-trims`, head `24cb41990c5`), whose chord pass and speed bounds this unit builds on; main's join (PR 7573) and PR 7615's sizing arrive by merge when those heads are up. Stage 1 measures and proposes; if the fix changes the chord pass's uniform schedule, the orchestrator rules whether that is a design fork before stage 2.
