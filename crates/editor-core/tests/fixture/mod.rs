@@ -1715,6 +1715,12 @@ pub fn newest(doc: &ProfileDoc) -> RecipeNodeId {
     *doc.ids().last().expect("the document holds a node")
 }
 
+/// **Whether `id` evaluated to ∅**, the empty value
+/// ([`editor_core::ValuePayload::is_empty`]).
+pub fn is_empty(ev: &Evaluation<f64>, id: RecipeNodeId) -> bool {
+    ev.value(id).is_some_and(|v| v.payload.is_empty())
+}
+
 pub fn insert(doc: ProfileDoc, node: AuthoredNode) -> (ProfileDoc, RecipeNodeId) {
     let (doc, minted) = step(
         doc,

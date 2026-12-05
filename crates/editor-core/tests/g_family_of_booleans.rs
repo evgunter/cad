@@ -7,7 +7,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::blocks::{block, block_on};
-use crate::fixture::{self, insert};
+use crate::fixture::{self, insert, is_empty};
 use editor_core::{
     Bodies, BodyRead, BooleanValue, EntityKey, Entry, Evaluation, Formula, InterrogateError,
     MemberAt, Node, NodeResult, Operand, PinRefusal, ProfileDoc, RecipeNodeId, RoleSeg, StableName,
@@ -55,14 +55,6 @@ fn span_in(ev: &Evaluation<f64>, id: RecipeNodeId, at: RecipeNodeId) -> (f64, f6
     (
         xs.iter().copied().fold(f64::INFINITY, f64::min),
         xs.iter().copied().fold(f64::NEG_INFINITY, f64::max),
-    )
-}
-
-/// Whether `id` evaluated to the empty value.
-fn is_empty(ev: &Evaluation<f64>, id: RecipeNodeId) -> bool {
-    matches!(
-        ev.value(id).map(|v| &v.payload),
-        Some(ValuePayload::Boolean(BooleanValue::Empty))
     )
 }
 
