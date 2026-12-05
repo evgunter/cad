@@ -394,3 +394,9 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - 08:49Z lemon implementer receipt of the fix list. Heads unchanged; incoming 0; disk 6.0G; 8244 0 comments.
 - 7615 lane alive 08:58Z (pre-push list, sweep leg at default ε). 8033 lane alive 09:05Z: mutants done, ruling's conditions folded in and rows pass; re-running the 300-seed surveys with a temporary counter for the largest restriction count, then the corpus pass.
 - Re-armed +25.
+
+## 09:30Z 2026-12-05 PR 8301 fix pass in; closing prepared
+- 09:29Z fix-pass report (saved pr8301-fix-pass-report.md): head 78f1a5f333eab8949603de0f98ab2bd5a374eb8b, all 12 items done (w/10 cells argued down for time: w/2 makes the leg live). walk::LoopPolygon{points, wrap_strip}; floor on the spindle arm only; other arms assert.
+- My read of the delta (curved.rs, walk.rs, test file): fine. PR body patched (scratchpad lemon-body-2.md).
+- State-sync commit 8d3effba7bf is LOCAL in ~/.local/share/cad-work/tesslane-lemon (unit closed pr=8301, ## Closed, log entry). DO NOT PUSH until the hosted run on 78f1a5f333 concludes (a push cancels it). Then: push, merge with gh api PUT .../pulls/8301/merge -f merge_method=merge -f sha=<full head> (tracker-only commit on a green head merges without a fresh run), unsubscribe, tell the lane it is done, remove worktree.
+- main moved to fecf50483e5; PR 8301 mergeable=true.
