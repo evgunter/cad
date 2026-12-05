@@ -9481,6 +9481,7 @@ where
 /// pairing obligation.
 impl<T> AtRestPolicy for geom_core::Dual<T>
 where
+    geom_core::Dual<T>: geom_core::Bounds,
     geom_core::Dual<T>: Decide
         + geom_core::TangentTransport
         + geom_brep::ScalarLanes
@@ -9624,7 +9625,11 @@ where
         records: crate::ContactRecords,
         _tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
-        crate::Replay::of(crate::Built::completed(body, records))
+        let r = crate::Replay::of(crate::Built::completed(body, records));
+        if let Ok(replay) = &r {
+            crate::probe_m23b::log::<Self>(replay, "finish", _tol);
+        }
+        r
     }
 
     /// Tier 2 alone, holding the records the arrivals carried: a dual
@@ -9635,8 +9640,10 @@ where
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
         let assembled = assembled.into_assembled();
         let built = crate::Built::of(assembled.body).recording(assembled.carried);
+        let body = crate::Replay::of(built)?;
+        crate::probe_m23b::log::<Self>(&body, "assembled", _tol);
         Ok(crate::Censused {
-            body: crate::Replay::of(built)?,
+            body,
             rows: Vec::new(),
             findings: Vec::new(),
         })

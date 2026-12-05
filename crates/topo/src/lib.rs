@@ -239,6 +239,7 @@ pub mod pcurves;
 pub mod pieces;
 pub(crate) mod policy_lane;
 pub mod props;
+mod probe_m23b;
 pub mod provenance;
 pub mod query;
 pub(crate) mod ray_walk;
