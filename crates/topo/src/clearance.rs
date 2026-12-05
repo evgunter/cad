@@ -3758,8 +3758,19 @@ fn lifted_ends<T: CertifiedBounds>((lo, hi): (T, T)) -> Option<(f64, f64)> {
 /// the whole turn where that reaches a period or an end does not certify.
 fn within_turn<T: CertifiedBounds>(lo: T, hi: T) -> (f64, f64) {
     let turn = full_turn();
+    let snap = |(lo, hi): (f64, f64)| {
+        if std::env::var_os("TMP_WIN").is_some()
+            && hi - lo >= injective::TURN - injective::few_ulps(injective::TURN)
+            && lo.abs() < 1e-12
+        {
+            (0.0, if std::env::var_os("TMP_WIN2").is_some() { injective::TURN } else { injective::TURN_CEILING })
+        } else {
+            (lo, hi)
+        }
+    };
     lifted_ends((lo, hi))
         .filter(|&(lo, hi)| hi - lo < turn.1 - turn.0)
+        .map(snap)
         .unwrap_or(turn)
 }
 
@@ -5011,6 +5022,13 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
 /// (too much).
 const LEAN: f64 = 2.0;
 
+fn tmp_cut(u: (f64, f64)) -> Option<f64> {
+    std::env::var_os("TMP_CUT")?;
+    [0.0, core::f64::consts::PI, core::f64::consts::TAU]
+        .into_iter()
+        .find(|&c| u.0 < c && c < u.1)
+}
+
 /// [`split`], with the axis chosen by `axes`, and the cell by `refine`:
 /// the one side a smaller cell would help
 /// ([`injective::Outcome::Split`]), halved within [`LEAN`] and while its
@@ -5036,9 +5054,10 @@ fn split_by<T: Real>(
     });
     let halve = |split_b: bool| {
         let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
-        let axis_v = split_axis(cell, root, axes);
+        let cut = tmp_cut(cell.u);
+        let axis_v = cut.is_none() && split_axis(cell, root, axes);
         let (lo, hi) = if axis_v { cell.v } else { cell.u };
-        let mid = geom::mid_param(lo, hi);
+        let mid = cut.unwrap_or_else(|| geom::mid_param(lo, hi));
         if !(lo < mid && mid < hi) {
             return None;
         }
@@ -5069,9 +5088,10 @@ fn split_by<T: Real>(
 /// where the axis cannot be bisected.
 fn split_self<T: Real>(pair: CellPair, w: &Window<'_, T>) -> Option<[CellPair; 3]> {
     let cell = pair.a;
-    let axis_v = split_axis(cell, w, Axes::Metric);
+    let cut = tmp_cut(cell.u);
+    let axis_v = cut.is_none() && split_axis(cell, w, Axes::Metric);
     let (lo, hi) = if axis_v { cell.v } else { cell.u };
-    let mid = geom::mid_param(lo, hi);
+    let mid = cut.unwrap_or_else(|| geom::mid_param(lo, hi));
     if !(lo < mid && mid < hi) {
         return None;
     }

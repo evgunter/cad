@@ -1296,7 +1296,11 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
         let read = |span: Option<(T, T)>, radius: Option<T>| match radius {
             None => Some(None),
             Some(radius) => {
-                let (lo, hi) = widened(span?, chord_slack(envelope, radius)?)?;
+                let whole = span.is_some_and(|(a, b): (T, T)| {
+                    std::env::var_os("TMP_WIN3").is_some()
+                        && matches!((a.structure_bracket(), b.structure_bracket()), (Some((a, _)), Some((_, b))) if b - a >= core::f64::consts::TAU - 8.0 * f64::EPSILON * core::f64::consts::TAU.max(a.abs()).max(b.abs()))
+                });
+                let (lo, hi) = if whole { span? } else { widened(span?, chord_slack(envelope, radius)?)? };
                 Some(Some(ParamWindow::new(lo, hi)))
             }
         };

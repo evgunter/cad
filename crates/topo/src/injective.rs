@@ -3799,6 +3799,9 @@ fn sides_are_the_faces(
             let covers = run_on(b, lines, c, merged).is_some_and(|ranges| {
                 covered(axis.of(rect), &ranges, lines.periodic[axis.index()])
             });
+            if std::env::var_os("TMP_TR4").is_some() {
+                eprintln!("TMPRX4 side={:?} covers={} on_side={} at=({:e},{:e}) cell={:?} convex={}", c.side, covers, on_cell_side(c, cell), c.at.lo(), c.at.hi(), cell, convex_corners);
+            }
             match (covers, on_cell_side(c, cell)) {
                 (true, _) => Some(false),
                 (false, true) => Some(true),
@@ -4072,6 +4075,7 @@ fn present_chart_in<'a>(
         }
     };
     let (mut x, mut y) = (within(Axis::U), within(Axis::V));
+    let sheet_cell = (x, y);
     let mut clips: Vec<Clip> = Vec::new();
     let mut outside: Vec<(Side, Interval, usize)> = Vec::new();
     // Whether some near line whose edges reach the cell has it on its
@@ -4288,17 +4292,22 @@ fn present_chart_in<'a>(
     // The width is read at the touch's scale, never wider, as
     // `a_filleted_drum_certifies_across_its_fillet` pins.
     let no_width = |(lo, hi): (f64, f64)| hi - lo <= few_ulps(lo).max(few_ulps(hi));
-    if !piece.whole && (no_width(x) || no_width(y)) {
+    let moved = |a: Side, b: Side| {
+        std::env::var_os("TMP_NW").is_none() || merged.iter().any(|c| c.side == a || c.side == b)
+    };
+    if !piece.whole
+        && ((no_width(x) && moved(Side::XLo, Side::XHi)) || (no_width(y) && moved(Side::YLo, Side::YHi)))
+    {
         return Err(Unpresented::Local);
     }
     // Every clip's side must be the edges' own, run on past its corners,
     // and every corner convex ([`sides_are_the_faces`]).
     if !piece.whole {
-        let Some(open) = sides_are_the_faces(b, lines, &merged, (x, y), cell) else {
+        let Some(open) = sides_are_the_faces(b, lines, &merged, (x, y), if std::env::var_os("TMP_SNAP").is_some() { sheet_cell } else { cell }) else {
             if std::env::var_os("TMP_TR3").is_some() {
                 eprintln!(
-                    "TMPRX3 face={:?} cell u{:?} v{:?} clips={:?}",
-                    piece.face, piece.u, piece.v,
+                    "TMPRX3 face={:?} cell u{:?} v{:?} rect x{:?} y{:?} extent={:?} clips={:?}",
+                    piece.face, piece.u, piece.v, x, y, b.extent,
                     merged.iter().map(|c| {
                         let (lo, hi) = c.side.axis().of(cell);
                         let at = if c.side.into() > 0.0 { lo } else { hi };

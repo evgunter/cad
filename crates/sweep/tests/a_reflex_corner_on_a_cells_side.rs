@@ -315,6 +315,15 @@ fn embedded_in_every_pose<T: Scalar>(
     for (op, body) in &ops {
         for (pose, body) in poses(body) {
             let what = format!("{witness}, {op}, {pose}, at {scalar}");
+            if std::env::var_os("TMP_REPORT").is_some() {
+                let v = verdict(&what, &body);
+                let kinds = match &v {
+                    Embedding::Refused(EngineRefusal::Uncertified { a, b, .. }) => format!("{} {}", kind(&body, *a), kind(&body, *b)),
+                    _ => String::new(),
+                };
+                eprintln!("TMPREPORT {what}: {} {kinds}", format!("{v:?}").chars().take(160).collect::<String>());
+                continue;
+            }
             match pinned(op, pose) {
                 Some(kinds) => refuses(&what, &body, kinds),
                 None => assert_eq!(verdict(&what, &body), Embedding::Embedded, "{what}"),
