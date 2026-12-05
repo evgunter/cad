@@ -57,3 +57,25 @@ vertex key against chain adjacency. A row where they disagree (a vertex
 the loop passes twice, as at a seam) decides which. Not folded in PR 8328:
 `corner_cut` reads only lines, so folding it changes no end K reads and
 has nothing to pin.
+
+## 2026-12-05: zero by structure, six spellings (review B of PR 8328)
+
+The predicate "this coefficient is zero by structure" is spelled six
+ways:
+
+- `geom_brep::Pcurve::coordinate_line` (`pcurve_cache.rs`):
+  `plain_constant() == Some(0.0)`, since PR 8328's fix pass;
+- `geom_brep::Pcurve::stretched` (`pcurve_cache.rs`):
+  `structure_bracket() == Some((0.0, 0.0))`;
+- `topo::cover` (`cover.rs`, the closed run's straight test): the same
+  `structure_bracket` reading;
+- `topo::chart_region::exact_zero`: `lo == hi == 0` through `Bounds`;
+- `topo::clearance::monotone_axes`: `injective::exactly(Interval::from_certified(x), 0.0)`;
+- `topo::link` (`link.rs`, the parts sum): `plain_constant() == Some(0.0)`.
+
+The `structure_bracket` ones read the value channel, so at `Dual` a
+coefficient of value `0` carrying a parameter (derivative non-zero)
+reads as zero though it moves with the parameter. Review B's probe
+showed this for `coordinate_line` (now fixed, with a row); `stretched`
+and `cover` predate it and are not fixed. The fold: one predicate, the
+plain constant's, read by all six.
