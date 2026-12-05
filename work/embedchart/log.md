@@ -731,3 +731,13 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   - Measured: square-to-both plus the stop gives 191/74 on the fat bar and 10/0 on the tie bar.
   - Units: (1) the corner-extreme stop, which lands green on its own; (2) square-to-both t. Both dispatch after PR 8348 merges. The square-run row's design was revised accordingly.
   - Both designers archived.
+- 2026-12-05 22:10:
+  - **Merged 8336 (opposite-quadrant)**, dual review.
+    - A wide line's corner sits at its outward bound. Sound, because the cell's side is at or short of line.lo.
+    - A loose vertex never cancels a two-clip Point.
+    - The donut census goes 2/4 → 0/4 and the π/4 seam 10/10 → 0/10.
+  - **Merged 8348 (U)**, single review.
+    - A curve read alone stops at V only where the column end is exactly V's reading.
+    - Its row is closed.
+  - **Clip-end-k (8328)** is ready but conflicts with main after 8336; the implementer is merging main in.
+  - **Dispatched the corner-extreme stop** on `embedchart/corner-extreme-stop`, dual review. Its row is the face-box row, now re-titled.

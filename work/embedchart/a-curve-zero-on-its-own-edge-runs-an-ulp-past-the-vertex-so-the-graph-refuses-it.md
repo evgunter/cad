@@ -2,11 +2,12 @@
 id: a-curve-zero-on-its-own-edge-runs-an-ulp-past-the-vertex-so-the-graph-refuses-it
 kind: issue
 title: A curve zero on the shared edge, not read past it, ends an ulp past V's parameter (Params::nearest moves a turn with outward rounding; Along::ending clips only at stops, which curves never list), so graph_run and under_graph refuse it
-status: dispatched
+status: closed
+closed: 2026-12-05
+pr: 8348
 opened: 2026-12-05
 priority: P1
 cost: E
-branch: embedchart/curve-ulp-past-v
 ---
 
 
@@ -50,3 +51,15 @@ Row: a curve zero ending at V by key, overshooting by an ulp, is read
 within the span. Its mutant (no clamp) must go red. Also split the
 measure branch's `graph_of:graph_run` stamp, which conflates the
 advance check with the past-V check.
+
+## Closed (2026-12-05, PR 8348)
+
+The cause was not `Params::nearest`. A curve read alone through a non-conic corner is continued past V by `graph_read`'s `GraphRun::Alone` arm, and `narrowed`'s bracket then runs a few ulps past t_V.
+
+The fix is `Graph::ends_at`, which becomes `Along::stops`. It is recorded only where the column end on t's side is exactly V's reading. The cut is the curve within V's reading, a by-key bridge as wide as that reading.
+
+The any-width `past.is_none()` clamp first proposed here was rejected as unsound. Measured effect:
+- tie bar: 7/3, unchanged; one ask moves from `graph_run:past-v` to `graph_of:unsigned`;
+- fat bar: unchanged.
+
+The remaining strip is the corner-extreme stop. Its spec is in the "## Design revised" section of `a-run-turning-square-at-its-vertex-is-signed-by-no-separator`.
