@@ -2436,13 +2436,30 @@ where
                     s
                 }
             };
+            // **Distance only clears beside a shared edge.** Two faces
+            // that share an edge part within the band of each other out
+            // to about K·ε over the sine of their opening, far past the
+            // cells that touch the edge. A pair of them that distance
+            // has not cleared is the certificate's, near every shared
+            // cell, asked first on the strip to the edge
+            // ([`injective::strip`]); it never reaches distance, which
+            // could neither clear it nor tell a parting in the band from
+            // a coincidence.
+            let mut routed = false;
             let near = if meet || sh.is_empty() || apart {
                 None
             } else {
                 let la = self.locals.get(false, task.i, x, pair.a, band);
                 let lb = self.locals.get(true, task.j, y, pair.b, band);
                 let near = Near::of(sh, &la, &lb);
-                (!near.is_empty()).then_some((near, la, lb))
+                if !near.is_empty() {
+                    Some((near, la, lb))
+                } else if !same && sh.shares_edge() {
+                    routed = true;
+                    Some((sh.as_near(), la, lb))
+                } else {
+                    None
+                }
             };
             if meet || near.is_some() {
                 let outcome = if meet {
@@ -2461,10 +2478,15 @@ where
                     }
                 } else if let Some((near, la, lb)) = &near {
                     let (px, py) = (piece_of(x, pair.a, la), piece_of(y, pair.b, lb));
+                    let faces = (&x.poses, &y.poses);
                     if same {
                         injective::certify_self(&px, &py, near, band, &x.poses)
+                    } else if routed {
+                        injective::strip(&px, &py, sh, band, faces).unwrap_or_else(|| {
+                            injective::certify_pair_in(&px, &py, near, band, faces)
+                        })
                     } else {
-                        injective::certify_pair_in(&px, &py, near, band, (&x.poses, &y.poses))
+                        injective::certify_pair_in(&px, &py, near, band, faces)
                     }
                 } else {
                     unreachable!("a touching pair meets or is near")
@@ -2942,6 +2964,11 @@ fn piece_of<'a, T: Real>(w: &'a Window<'_, T>, c: Cell, local: &'a Local) -> Pie
 fn ball_of(surface: &Surface<Interval>, c: Cell) -> Ball {
     let (u, v) = centre(c.u, c.v);
     Ball::holding(surface.point_eval(u, v), c.enc)
+}
+
+/// The ball of the chart rectangle `u × v`, as a cell's.
+pub(crate) fn ball_over(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)) -> Ball {
+    ball_of(surface, Cell::on(surface, u, v))
 }
 
 // ------------------------------------- the minimum-separation door

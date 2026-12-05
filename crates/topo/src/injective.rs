@@ -912,6 +912,19 @@ impl Shared {
         self.edges.is_empty() && self.vertices.is_empty()
     }
 
+    /// Whether the two faces share an edge.
+    pub(crate) fn shares_edge(&self) -> bool {
+        !self.edges.is_empty()
+    }
+
+    /// Every shared feature, as the cells a pair is near.
+    pub(crate) fn as_near(&self) -> Near {
+        Near {
+            edges: self.edges.clone(),
+            vertices: self.vertices.clone(),
+        }
+    }
+
     /// The cell the two scopes meet on: an edge where they share one,
     /// else a vertex.
     pub(crate) fn cell(&self, x: &Boundary) -> Option<SharedCell> {
@@ -1062,7 +1075,25 @@ pub(crate) struct Piece<'a> {
     pub(crate) ball: Ball,
 }
 
-impl Piece<'_> {
+impl<'a> Piece<'a> {
+    /// This piece's face over the rectangle `u × v`, with that
+    /// rectangle's `local` boundary and `ball`.
+    fn grown<'b>(&self, (u, v): ((f64, f64), (f64, f64)), local: &'b Local, ball: Ball) -> Piece<'b>
+    where
+        'a: 'b,
+    {
+        Piece {
+            face: self.face,
+            surface: self.surface,
+            whole: self.whole,
+            boundary: self.boundary,
+            u,
+            v,
+            local,
+            ball,
+        }
+    }
+
     /// Whether the cell holds the face's vertex `v`: its ball is not
     /// decided clear of it ([`Local`]).
     fn holds(&self, v: VertexKey) -> bool {
@@ -1189,6 +1220,102 @@ pub(crate) fn certify_pair_in(
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
     departure(x, y, near, band, true, faces)
+}
+
+/// **The strip**: a pair of two faces that share an edge, neither of
+/// whose pieces holds it, certified on the two pieces grown to hold it.
+///
+/// **What a certificate claims.** [`certify_pair_in`] answering
+/// `Certified` on pieces `X` and `Y` says: for `p` a point of `X`'s face
+/// in `X`'s rectangle and `q` one of `Y`'s face in `Y`'s, `S(p) = S(q)`
+/// only on a shared cell the pair is near, where `f` is injective, but
+/// for the points the presentations drop (the module's ε concessions).
+/// Every separator signs `ψ` over the whole presented rectangle, whose
+/// pieces cover the face's part of the piece's rectangle, so the claim
+/// is of point sets and is monotone in them: certified on `X' ⊇ X` and
+/// `Y' ⊇ Y` it holds on `X` and `Y`.
+///
+/// **The hull.** For each shared edge, each piece's rectangle is grown
+/// to hold that edge's chart image on its own face ([`strip_rect`]),
+/// the grown piece's ball and [`Local`] are read afresh, and the pair is
+/// asked as it would be at any cell near that edge, levered at the
+/// edge's run ([`extent_of`]). Both pieces are grown: a piece that holds
+/// no shared cell is presented with no zero, read by the separator's
+/// value against the band, which is what a pair parting within the band
+/// beside a shallow wedge cannot pass.
+///
+/// **Chart the grown rectangle holds off the face.** No separator's
+/// claim needs a piece inside its face's boundary. The presentation
+/// clips the grown rectangle by the grown piece's own `Local`; chart
+/// points it keeps off the face only widen what is signed. A side read
+/// past the shared cell ([`Zero::Past`]) rests on the carrier's own
+/// injectivity over its chart ([`by_kind`]), not on the trim. The
+/// carrier arm holds a piece lying along a crease to tier 3's turn of
+/// that edge ([`held_to_turns`]): the grown piece lies along it by
+/// construction. Of `X`, the grown reading drops only points near a
+/// line of the face or near a side of the grown rectangle that is a side
+/// of `X`'s rectangle too, which `X`'s own reading drops.
+///
+/// `None` where no hull certifies, a grown pair's refusal included: it
+/// is the grown rectangle's, not the pair's, and the pair goes on as a
+/// pair near every shared cell. Only a line edge on a plane is grown
+/// to; any other shared edge is skipped.
+pub(crate) fn strip(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    shared: &Shared,
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+) -> Option<Outcome> {
+    shared.edges.iter().find_map(|&(i, j)| {
+        let ((ux, vx), (uy, vy)) = (strip_rect(x, i)?, strip_rect(y, j)?);
+        let (bx, by) = (
+            crate::clearance::ball_over(x.surface, ux, vx),
+            crate::clearance::ball_over(y.surface, uy, vy),
+        );
+        let (lx, ly) = (
+            Local::of(x.boundary, bx, band),
+            Local::of(y.boundary, by, band),
+        );
+        let near = Near::of(shared, &lx, &ly);
+        if near.is_empty() {
+            return None;
+        }
+        let (hx, hy) = (x.grown((ux, vx), &lx, bx), y.grown((uy, vy), &ly, by));
+        match certify_pair_in(&hx, &hy, &near, band, faces) {
+            certified @ Outcome::Certified { .. } => Some(certified),
+            _ => None,
+        }
+    })
+}
+
+/// **A piece's rectangle grown to hold the shared edge `i`**: the hull
+/// of the rectangle and the edge's two ends in the chart, on a plane
+/// whose edge is a line. `None` on any other face or edge, or where an
+/// end does not read finite.
+fn strip_rect(p: &Piece<'_>, i: usize) -> Option<((f64, f64), (f64, f64))> {
+    let Surface::Plane { frame } = p.surface else {
+        return None;
+    };
+    let (carrier, (t0, t1)) = p.boundary.edges.get(i)?.arc.as_ref()?;
+    if carrier.is_curved() {
+        return None;
+    }
+    let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
+    let (mut u, mut v) = (p.u, p.v);
+    for t in [*t0, *t1] {
+        let d = carrier.eval(t) - origin;
+        let (cu, cv) = (d.dot(u_ref), d.dot(v_ref));
+        if ![cu.lo(), cu.hi(), cv.lo(), cv.hi()]
+            .iter()
+            .all(|c| c.is_finite())
+        {
+            return None;
+        }
+        u = (u.0.min(cu.lo()), u.1.max(cu.hi()));
+        v = (v.0.min(cv.lo()), v.1.max(cv.hi()));
+    }
+    Some((u, v))
 }
 
 // ------------------------------------------------------------ helpers

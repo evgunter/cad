@@ -418,6 +418,117 @@ fn the_sector_slivers_meet_is_certified_by_the_reach_lever_once_its_faces_are_re
     );
 }
 
+/// Turns about an axis through the origin: the poses the sector
+/// sliver's `∩` is asked in. Two of them (`z 1.1`, `(1,2,3) 0.9`) do not
+/// build within two bands: the boolean escalates a wedge vertex in the
+/// band of the block's top.
+const SLIVER_POSES: [((f64, f64, f64), f64); 9] = [
+    ((0.0, 0.0, 1.0), 0.0),
+    ((0.0, 0.0, 1.0), 0.3),
+    ((0.0, 0.0, 1.0), 1.1),
+    ((1.0, 0.0, 0.0), 0.7),
+    ((1.0, 2.0, 3.0), 0.9),
+    ((0.0, 1.0, 0.0), 2.0),
+    ((3.0, -1.0, 2.0), -1.3),
+    ((1.0, 1.0, 0.0), 0.5),
+    ((2.0, -3.0, 1.0), 2.5),
+];
+
+/// `p` turned by `th` about `ax` (Rodrigues).
+fn turned(ax: (f64, f64, f64), th: f64, p: Point3<f64>) -> Point3<f64> {
+    let n = (ax.0 * ax.0 + ax.1 * ax.1 + ax.2 * ax.2).sqrt();
+    let k = Vec3::new(ax.0 / n, ax.1 / n, ax.2 / n);
+    let v = Vec3::new(p.x, p.y, p.z);
+    let (c, s) = (th.cos(), th.sin());
+    let r = v * c + k.cross(v) * s + k * (k.dot(v) * (1.0 - c));
+    Point3::new(r.x, r.y, r.z)
+}
+
+/// The sector sliver's `∩` with its far end `depth` apart, turned by
+/// `pose`, asked whole; `None` where the boolean does not build it.
+fn sliver_asked<T>(
+    pose: ((f64, f64, f64), f64),
+    depth: f64,
+) -> Option<topo::clearance::EmbeddingReport>
+where
+    T: geom_core::Decide
+        + geom_core::Bounds
+        + geom_core::CertifiedBounds
+        + geom_core::Certifies
+        + topo::AtRestPolicy<Finished = AtRestBody<T>>
+        + topo::props::CertifiedPolicy
+        + geom_brep::ScalarLanes,
+{
+    let tol = Tol::witness();
+    let (ax, th) = pose;
+    let lift = |p: Point3<f64>| turned(ax, th, p).map(T::from_f64);
+    let block = common::finished(
+        "block",
+        common::mapped_cube(
+            move |u, v, w| lift(Point3::new(20.0 * u, 20.0 * v, 20.0 * w - 20.0)),
+            tol,
+        ),
+        tol,
+    );
+    let e = [[10.0, 1.0, -depth], [0.2e-3, 1e-3, 0.0], [0.0, 0.0, 1e-3]];
+    let corner = Vec3::new(5.0, 5.0, 0.0);
+    let wedge = common::finished(
+        "wedge",
+        common::mapped_cube(move |u, v, w| lift(at(e, u, v, w) + corner), tol),
+        tol,
+    );
+    let meet = match intersect(&block, &wedge, tol) {
+        Ok(BooleanResult::Body(b)) => b.body.clone().into_body(),
+        Ok(other) => panic!("the sliver's ∩ is a body: {other:?}"),
+        Err(_) => return None,
+    };
+    let geometric = topo::geometric(&meet, tol).expect("the ∩ passes tier 3's local battery");
+    Some(topo::clearance::embedded(
+        &geometric,
+        meet.faces().map(|(k, _)| k).collect(),
+        Band::linear(tol).unwrap(),
+        topo::clearance::Budgets {
+            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    ))
+}
+
+/// The sector sliver's `∩` (the row above) with its far end two bands
+/// apart or a hair less: `19.9·ε`, `20·ε`, and `25·ε`. Its two faces
+/// share the 1 mm tip edge and part at about `2e-9` rad over 10 m, so
+/// beyond about half the run they stand inside the band of each other,
+/// and the half of the narrower face the walk's first cut leaves off the
+/// edge is never clear by distance. Read by the angle on the strip to
+/// the edge (`injective::strip`), levered at the faces' 10 m, the sliver
+/// is `Embedded` in every pose that builds, at both scalars.
+#[test]
+fn a_sector_sliver_two_bands_deep_is_certified_in_every_pose_that_builds() {
+    let eps = Tol::witness().eps();
+    for depth in [19.9, 20.0, 25.0] {
+        for (scalar, ask) in [
+            ("f64", sliver_asked::<f64> as fn(_, _) -> _),
+            ("Interval", sliver_asked::<geom_core::Interval>),
+        ] {
+            let mut built = 0;
+            for pose in SLIVER_POSES {
+                let Some(report) = ask(pose, depth * eps) else {
+                    continue;
+                };
+                built += 1;
+                assert!(
+                    matches!(report.verdict, topo::clearance::Embedding::Embedded),
+                    "the sliver {depth}ε deep in pose {pose:?} at {scalar} reads Embedded: {report:?}"
+                );
+            }
+            assert!(
+                built >= 7,
+                "the sliver {depth}ε deep builds in at least 7 poses at {scalar}: {built}"
+            );
+        }
+    }
+}
+
 /// The plane arm's lever, on a 10 m wedge resting at the origin on a
 /// block's top (20 m square), its bottom tilted so the far end stands
 /// `5·K·ε` below: `0.5·Kε` at a one-metre arm, in band there, and
