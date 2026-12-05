@@ -8807,7 +8807,8 @@ fn continues(e: &Rim, o: &Rim, v: VertexKey) -> bool {
 fn lies_back(e: &Rim, o: &Rim, v: VertexKey) -> bool {
     match one_conic_read(e, o) {
         Some(false) => false,
-        Some(true) => away_product(e, o, v).is_none_or(|p| !(p.hi() < 0.0)),
+        Some(true) => away_product(e, o, v)
+            .is_none_or(|p| p.hi().partial_cmp(&0.0) != Some(core::cmp::Ordering::Less)),
         None => true,
     }
 }
