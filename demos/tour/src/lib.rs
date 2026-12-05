@@ -1245,3 +1245,45 @@ pub fn cli() {
         None => println!("tolerance: never committed (no predicate ran)"),
     }
 }
+
+#[cfg(test)]
+mod review_unit_vec2_census {
+    use super::*;
+    use pncad::topo::readback::{euler_counts, vertex_point};
+
+    fn census(stop: &TourStop, tol: Tol) {
+        for b in &stop.bodies {
+            let c = euler_counts(&b.body);
+            let mut bits: Vec<[u64; 3]> = b
+                .body
+                .vertices()
+                .map(|(k, _)| {
+                    let p = vertex_point(&b.body, k).expect("live");
+                    [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]
+                })
+                .collect();
+            bits.sort_unstable();
+            let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+            for v in bits.iter().flatten() {
+                h = (h ^ v).wrapping_mul(0x0100_0000_01b3);
+            }
+            let vol = pncad::prelude::mass_properties(&crate::booleans::at_rest(&b.body, tol), tol, crate::printed())
+                .map(|m| m.enclosure.volume);
+            println!(
+                "CENSUS {} / {}: V{} E{} F{} vertex-bits {h:016x} volume {vol:?}",
+                stop.name, b.name, c.v, c.e, c.f
+            );
+        }
+    }
+
+    #[test]
+    fn review_rocker_and_curvedcut_stops() {
+        let tol = Tol::witness();
+        for s in rocker::stops(tol) {
+            census(&s, tol);
+        }
+        for s in curvedcut::stops(tol) {
+            census(&s, tol);
+        }
+    }
+}

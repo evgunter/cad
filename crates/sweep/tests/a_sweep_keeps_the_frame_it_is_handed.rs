@@ -1395,3 +1395,58 @@ fn a_loft_of_arc_sections_at_interval_turns_its_rims_onto_enclosed_units() {
     }
     assert!(rims > 0, "the loft's caps have circle rims");
 }
+
+/// Reviewer probe: the symbolic tier's decision counts on a verb's slab
+/// over the narrow box, the loop validated as constructed.
+#[test]
+fn review_verb_slab_decision_counts() {
+    for ((verb, c, _), _) in profile::test_support::ARC_VERBS.into_iter().zip(VERB_SLABS) {
+        for half in [vertex_box(), wide_box()] {
+            let mut got = String::new();
+            let mut counts = None;
+            in_session(|| {
+                got = verb_slab_stage(verb, c, half, |_| {});
+                counts = geom_core::sym::session_counts();
+            });
+            let short: String = got.chars().take(40).collect();
+            println!("COUNTS {verb} ±{half:e}: {short} {counts:?}");
+        }
+    }
+}
+
+/// Reviewer probe (claim 10b): the far-pose bulge loop, as a table and as
+/// constructed, validated and extruded at `f64` and lifted to `Interval`.
+#[test]
+fn review_far_pose_table_and_constructed_extrude() {
+    use profile::{Bulge, Open, Start};
+    let w = tol();
+    let p = |x: f64, y: f64| Point2::new(5.0e6 + 1.0e6 * x, 5.0e6 + 1.0e6 * y);
+    let lp = Open
+        .at(p(0.0, 0.0))
+        .line_to(p(4.0, 0.0), w)
+        .unwrap()
+        .arc_to(Bulge { p: p(4.0, 4.0), b: -3.891_660_468_318_744_5e-1 }, w)
+        .unwrap()
+        .line_to(p(0.0, 4.0), w)
+        .unwrap()
+        .line_to(Start, w)
+        .unwrap()
+        .loop_;
+    let ext = |what: &str, v: Result<profile::ValidatedProfile<f64>, profile::ProfileError>| match v {
+        Err(e) => println!("FARPOSE {what}: validation {e:?}"),
+        Ok(v) => {
+            let r = extrude(&v, Extrusion::Distance { depth: 1.0, side: ExtrudeSide::Along }, w);
+            println!("FARPOSE {what}: extrude {}", match &r { Ok(_) => "ok".to_string(), Err(e) => format!("{e:?}").chars().take(200).collect() });
+        }
+    };
+    ext("table f64", Profile::new(SketchPlane::xy(), vec![lp.clone().into_loop()]).validate(w));
+    ext("constructed f64", ConstructedProfile::new(SketchPlane::xy(), vec![lp.clone()]).validate(w));
+    let table_i = lp.into_loop().map_scalar(Interval::from_f64);
+    match Profile::new(SketchPlane::<Interval>::xy(), vec![table_i]).validate(w) {
+        Err(e) => println!("FARPOSE table Interval: validation {e:?}"),
+        Ok(v) => {
+            let r = extrude(&v, Extrusion::Distance { depth: Interval::from_f64(1.0), side: ExtrudeSide::Along }, w);
+            println!("FARPOSE table Interval: extrude {}", match &r { Ok(_) => "ok".to_string(), Err(e) => format!("{e:?}").chars().take(200).collect() });
+        }
+    }
+}
