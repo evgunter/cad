@@ -49,3 +49,24 @@ Read by the implementer lane on `3685e22f6`, before any building. Findings only.
    With each departure known only within `[below, above]`, a distance read off such a position is linear in several independent levers, with coefficients of either sign: the picture with every ray at its bound from below and the picture with every ray at its bound from above do not bound it (its extremes lie at the mixed corners). `geom_brep::decide_at_lever` takes one lever, `decide_at_levers` two read together (below with below, above with above); neither covers these.
 2. **Every one of these readings decides through `link::metric`** (`settle_as`, `sign_as`, `sign_over`, with a `Reading`: the slack over the tie, the charged first-order residue), whose docs call it the one door every verdict sign of the touch analysis comes through. `geom_brep::decide_at_lever_off` carries a gap but no slack and no charge. And a reader hands out a `Material` or a `TouchVerdict` out of a chain of decisions, not out of one margin.
 3. **Readings already at one lever:** `rest::whole_nappes` and `rest::at_apex` (the least reach over every lobe's ends), `second_order::thorns`' polygon (the least reach over the cycle's horns), `second_order::cusp` (the lesser of its two departures). The face-tie fan's rim (`link::fan`, the edge and inside tangent fans and `FaceSector::cleared`) is a position sized from the face's cover, as the design says, not a departure.
+
+## The generic reader's shape (the lane's plan, 2026-12-05)
+
+Built so far (`83d448ca1`): `geom_brep::settle_at_bounds`, the one agreement, which takes the lever's two bounds and the caller's rule at one length (`decide_at_lever_off` its caller with the gap rule); `link::metric::settle_at_arm`, its caller with the link's slack rule; `link::Dir` (a unit direction and its arm at both bounds, a bound's from its departure, a drawn one's the lesser of what it is drawn between) with its three readings, a plane side, a turn and an ahead, each `arm × (a quantity of unit vectors)` at the lesser of its operands' arms; rows `link::dir_rows` (the turn row red under the mutant that reads the greater arm).
+
+The readers' primitives, as each picture supplies them (points: as today; directions: from `Dir`):
+
+| reader's act today | point picture | direction picture |
+|---|---|---|
+| `Cone::side`, a probe's side of a sector's plane | `n·(q − p)` | `Dir::side`, the probe's arm |
+| `wedge_side`, `ahead` (drawn in to the ray's point) | `within(p, x, |r − p|)` | `Dir::turn`, `Dir::ahead`, the lesser arm |
+| a probe along a chord (`c0.mid(c1)`, `ladder`, `crossing`'s `at(t)`) | `q + (w − q)·t` | the unit `normalize(q̂·(1 − t) + ŵ·t)`, drawn (the lesser arm) |
+| where an arc meets a plane (`on_plane`, `ray_meets`) | the chord's point at `oq/(oq − ow)` | the same `t` over the unit quantities `n·q̂`, `n·ŵ`, drawn |
+| `crossing`'s widened stretch `zero/(zero + ow)` | `ow` in metres | `ow·arm` at each bound of the arm, decided as "nonzero or refuse" |
+| `ArcReach` references (centroid `(a − p) + (b − p)`, bisector) | carried to `q`'s distance, or out to the ray's reach | the unit sum, drawn; one reach (no `Out`: a direction has no distance to carry it to) |
+| `ArcReach::clears_as` (the segment's clearance of `p`) | `to_segment` | `|q̂ × ŵ|`-shaped: the arc's end directions not opposite, at the lesser arm |
+| `Link::of`'s `ball` and `reach`; `rest::near` | as today | none: a tangent link confirms nothing "inside the ball", every reading already at its arm |
+
+So the readers take a `Picture` (two impls: `Points`, `Directions`), and `Sector`'s wedges, `Cone`'s probes and `Link`'s cuts hold the picture's element type. `second_order` reads the tied ray's cut through the same `Dir` (its `reach` and `along` go: the cycle's and the corner's arms become `Dir::drawn`'s). The census feeds `Dir::of_departure` at a corner and a face's reach from the point, from below and from above, for an edge's or an inside face's half or whole plane (refusing where there is no bound from below).
+
+Order of the work: (1) the `Picture` trait and `Sector`/`Cone` generic over it, `Points` only, every verdict on the base unchanged (the suite and a per-verdict differential); (2) `Directions` and the census feed, `second_order` with it, the seam deleted; (3) the rows the suite cannot tell apart (an ellipse from its minor axis's end, a corner of reaches 1e3 apart with a third direction read against the short one, the two cubes); (4) the measurements of the acceptance.
