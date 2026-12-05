@@ -1897,9 +1897,16 @@ pub(crate) fn full_turn() -> (f64, f64) {
 }
 
 /// **The range from `lo`'s least to `hi`'s greatest**: a box's two ends,
-/// each enclosed, read as one enclosure. `None` where they are not finite
-/// and in order.
+/// each enclosed, read as one enclosure. `None` where either end does not
+/// certify, or they are not finite and in order: a chart row's box
+/// (`geom_brep::Pcurve::chart_box`, `rate_box`) is formed by operations
+/// that can clamp (a spiric's `f` is a square root), and a box that does
+/// not certify is read as no box, which its readers take as the whole
+/// line ([`ChartCurve::at`], [`ChartCurve::rate`]) or as no deck.
 pub(crate) fn bounds(lo: Interval, hi: Interval) -> Option<Interval> {
+    if !(lo.is_certified() && hi.is_certified()) {
+        return None;
+    }
     let (lo, hi) = (lo.lo(), hi.hi());
     (lo <= hi && lo.is_finite() && hi.is_finite()).then(|| Interval::from_bounds(lo, hi))
 }
@@ -8768,7 +8775,9 @@ fn lies_back(e: &Rim, o: &Rim, v: VertexKey) -> bool {
 }
 
 /// The product of `e`'s and `o`'s tangents away from `v`, each along its
-/// parameter from the end it has there.
+/// parameter from the end it has there; `None` where it does not
+/// certify, so each reader's one-sided read of it ([`continues`],
+/// [`lies_back`], [`alone_run`]) decides only a certified product.
 fn away_product(e: &Rim, o: &Rim, v: VertexKey) -> Option<Interval> {
     let away = |r: &Rim| {
         let (c, span) = r.arc.as_ref()?;
@@ -8781,7 +8790,7 @@ fn away_product(e: &Rim, o: &Rim, v: VertexKey) -> Option<Interval> {
             End::Finish => d * at(-1.0),
         })
     };
-    Some(away(e)?.dot(away(o)?))
+    Some(away(e)?.dot(away(o)?)).filter(|p| p.is_certified())
 }
 
 /// **An edge straight in the face's chart, leaving `v`**: its chart
@@ -9093,7 +9102,7 @@ fn leaves_graph(
 /// ([`line_advances`]).
 fn stays_behind(l: &Leaving, column: Axis, onward: bool, band: Band) -> bool {
     let step = column.of((l.d[0], l.d[1]));
-    if step.lo() == 0.0 && step.hi() == 0.0 {
+    if step.is_certified() && step.lo() == 0.0 && step.hi() == 0.0 {
         return true;
     }
     line_advances(l, column, toward(!onward), band)
@@ -14191,10 +14200,11 @@ fn one_plane(
 
 /// **`y` is `x`'s one value**: `x` is a point and `y` the same point, or
 /// with `negated` its negation. A point is the one value every member
-/// has; two brackets alike are not one value.
+/// has; two brackets alike are not one value, and a bracket that does
+/// not certify is no value at all, however narrow its ends.
 fn one_value(x: Interval, y: Interval, negated: bool) -> bool {
     let k = if negated { -x.lo() } else { x.lo() };
-    x.lo() == x.hi() && y.lo() == k && y.hi() == k
+    x.is_certified() && y.is_certified() && x.lo() == x.hi() && y.lo() == k && y.hi() == k
 }
 
 /// [`one_value`] on every component.
