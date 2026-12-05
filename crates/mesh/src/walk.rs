@@ -918,8 +918,9 @@ fn closing_side(starts: &[bool]) -> usize {
     (0..starts.len()).rev().find(|&k| starts[k]).unwrap_or(0)
 }
 
-/// **The wrap strip**: where a loop walks one wrap edge from pole to pole
-/// and back (the one-face ball), how the walk places its two sides.
+/// **The wrap strip**: where a loop walks its meridian from one singular
+/// point to another and back (the one-face ball, a lemon revolved full),
+/// how the walk places its two sides.
 #[derive(Clone, Copy, Debug)]
 struct WrapStrip {
     /// The far side's column less the near side's: `±τ`.
@@ -942,12 +943,13 @@ struct WrapStrip {
 ///    tip is the far one.
 ///
 /// The far side stands one period from the near side, and the loop's lift
-/// (`topo::Body::loop_lift`) says which: the strip's two traversals are
-/// one edge's two halves, so they share a chart image, and the lift moves
-/// the far half's by the turn the face takes round the far tip, the joint's
-/// stored element there (`topo::pcurves`' singular turn: the walk leaves
-/// along the edge it arrived on, a whole turn on the face's side). The
-/// period is that move less the near half's. No height, side or area is
+/// (`topo::Body::loop_lift`) says which: the strip walks each of its
+/// meridian's edges once each way, so its two sides share a chart image,
+/// and the lift moves the side the far tip opens by the turn the face
+/// takes round the far tip, the joint's stored element there
+/// (`topo::pcurves`' singular turn: the walk leaves along the edge it
+/// arrived on, a whole turn on the face's side). The period is that
+/// move less the near side's. No height, side or area is
 /// read here. The loop's shape is the strip's, so a lift that does not
 /// move the far half one whole turn of the azimuth, and by nothing else,
 /// contradicts it.

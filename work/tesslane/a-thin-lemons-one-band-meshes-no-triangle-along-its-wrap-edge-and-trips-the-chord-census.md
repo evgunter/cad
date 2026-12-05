@@ -78,3 +78,9 @@ name, at least as `OverusedSide` did.
 **Letter M. Tier: single review, FULL, on Fable 5.2.** The change is in what the rectangle lane emits for a face narrower than δ, on ground where a debug assert is the only stop today, and bodies thinner than δ have produced a wrong mesh that every check passed three times in this program; believing the change takes more than reading it. One reviewer: the mechanism is one lane's, not a rule several lanes share.
 
 Dispatched on branch `tesslane/thin-lemon-band`, cut from main with the join's split in it (PR 7573). Stage 1 measures where the band's triangles go and what the chord census reads, on that main, and stops if the fix is not the lane's own (a change to #884's ruling on the census is Ev's).
+
+- 2026-12-05 — the class is wider than "narrower than δ" (PR 8301's
+  review): without the row floor every lemon with `(r + R)/r ≤ 1e-2`
+  panicked at δ ≥ `2h`, `R = −0.99` included (310 of the reviewer's 878
+  cells), and so did the lemon drawn as two arcs meeting at its widest
+  point (one band, its wrap meridian two edges).
