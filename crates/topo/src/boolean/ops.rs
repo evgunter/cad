@@ -6477,9 +6477,13 @@ pub(super) fn used_on_every_moved_face<T: geom_brep::ScalarLanes>(
     census: &super::glue::GlueCensus,
 ) {
     for &f in &census.moved {
-        let used = match census.moving() {
-            Operand::A => glue.used_on((a, f), (b, fb)),
-            Operand::B => glue.used_on((a, fa), (b, f)),
+        let (x, y) = match census.moving() {
+            Operand::A => ((a, f), (b, fb)),
+            Operand::B => ((a, fa), (b, f)),
+        };
+        let used = match glue.verdict() {
+            Some(verdict) => verdict.used_on(x, y),
+            None => glue.unread_use_on(x, y),
         };
         if used.is_none() {
             unreachable!(

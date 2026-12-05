@@ -42,3 +42,5 @@ The verdict/use unit built a record lineage beside `MemberLineage` and took it o
 - **A member whose face the lump dropped.** A member's copy of a coincident face that the lump drops is no face of the accumulation and so absent from a lineage read off faces, though the pass judged it one carrier with the set.
 - **By key, never by value**: two members' identical copies read an exact Zero at `f64` and an enclosure at the box scalars (the note in `edge_wedge::one_surface_seam`).
 
+**Records a merge retires with no door verdict, unmarked.** The same review took the token's reading out (`Reading::Unread` with it), so nothing now marks that `Body::run_token` retires records on the merge's own margins with no verdict of the face-pair door behind it, and `OneRecord::retiring` and `Retired::new` are `pub(crate)` and take any keys (three production callers: the Boolean's result lowering, `Body::run_token` and `Body::one_record_across`; and `merge_faces`' test door). This unit closes it: the door-act mints the set's one record from the rule's readings, and a token minted elsewhere has no door to come through.
+

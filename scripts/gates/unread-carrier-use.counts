@@ -1,15 +1,17 @@
-# Production sites of the one reading-less one-carrier record,
-# `OneCarrierGlue::given_unread` (scripts/gates/unread-carrier-use.sh):
-# path count. Each records a pair with no reading behind it in the act
-# that uses it.
+# Production call sites of the one mint of a one-carrier use no verdict
+# was read for, `OneCarrierGlue::unread_use_on`
+# (scripts/gates/unread-carrier-use.sh): path count. Each restates a
+# given pair's orientation on the faces an act uses it on, with no key
+# check.
 #
-# boolean/mod.rs: `GluedPair::one_carrier_glue`, a pair an n-ary fold
-# step is given, whose step faces the deciding reading need not have
-# enclosed
+# The given pairs are an n-ary fold step's, whose step faces the deciding
+# reading need not have enclosed
 # (`work/oneround/a-given-one-carrier-verdict-is-used-over-faces-it-was-not-read-over.md`).
-# Four acts use the record it returns (`GluedPairs::settled` and
-# `glued_use`, `OneRecordTokens::of_result`'s two arms); under the act at
+# Three acts use them: `GluedPairs::settled` and `GluedPairs::glued_use`
+# (boolean/mod.rs), and `used_on_every_moved_face`, the one-record act's
+# check in `OneRecordTokens::of_result` (boolean/ops.rs). Under the act at
 # the Boolean's door (PR 8220) a fold step has no given one-carrier pair,
-# and the site goes
+# and the sites go
 # (`work/oneround/a-uses-mint-and-a-folds-given-decisions-take-the-shape-of-where-the-act-runs.md`).
-crates/topo/src/boolean/mod.rs 1
+crates/topo/src/boolean/mod.rs 2
+crates/topo/src/boolean/ops.rs 1

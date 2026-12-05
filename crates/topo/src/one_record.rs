@@ -3,10 +3,11 @@
 //! `[topo.one-record]`).
 //!
 //! A verdict that faces lie on one carrier ends with them on one
-//! surface record. The deciding reading mints a [`OneRecord`]: the kept
+//! surface record. The act's own census mints a [`OneRecord`]: the kept
 //! record, and each record it retires onto it with the faces it moves
-//! there ([`moved_closure`]); the reading records its own row. [`Body::one_record`] is the one act that
-//! consumes a token; no caller hands it a record.
+//! there ([`moved_closure`]); the reading that decided it records its
+//! own row. [`Body::one_record`] is the one act that consumes a token;
+//! no caller hands it a record.
 //! A verdict decided from values reaches only the faces it was read
 //! over, so a face the token does not move keeps its record, whatever
 //! record it wears.

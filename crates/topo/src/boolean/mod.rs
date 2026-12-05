@@ -1768,9 +1768,9 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
                 Some(OneCarrierGlue::read(verdict.clone()))
             }
             Origin::Decided(Glued::Tangent(_) | Glued::Junction(_)) => None,
-            Origin::Given(_) => self.class().aligned().map(OneCarrierGlue::given_unread),
+            Origin::Given(_) => self.class().aligned().map(OneCarrierGlue::given),
             #[cfg(test)]
-            Origin::Bare(class) => class.aligned().map(OneCarrierGlue::given_unread),
+            Origin::Bare(class) => class.aligned().map(OneCarrierGlue::given),
         }
     }
 
@@ -2562,7 +2562,11 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
             .one_carrier
             .iter()
             .map(move |(&(fa, fb), glue)| {
-                let verdict = glue.used_on((a, fa), (b, fb)).unwrap_or_else(|| {
+                let used = match glue.verdict() {
+                    Some(verdict) => verdict.used_on((a, fa), (b, fb)),
+                    None => glue.unread_use_on((a, fa), (b, fb)),
+                };
+                let verdict = used.unwrap_or_else(|| {
                     unreachable!(
                         "the one-carrier glue of {fa:?} and {fb:?} is no use on those faces"
                     )
@@ -2600,7 +2604,11 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
         } else {
             ((b2, f2), (b1, f1))
         };
-        Some(glue.used_on(a, b).unwrap_or_else(|| {
+        let used = match glue.verdict() {
+            Some(verdict) => verdict.used_on(a, b),
+            None => glue.unread_use_on(a, b),
+        };
+        Some(used.unwrap_or_else(|| {
             unreachable!("the one-carrier glue of {key:?} is no use on those faces as they stand")
         }))
     }

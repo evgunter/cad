@@ -704,10 +704,14 @@ fn a_tangency_along_a_line_glues_with_both_cover_directions() {
 /// decided faces (the tops and the bottoms, glued as continuations, are
 /// other records): the first-written side's record is kept, and the
 /// glue moves the prism's decided face with its same-record neighbour.
-/// Each pair's verdict is read over the brick's face and both wall faces.
-/// Red where the glue uses a verdict read over the decided faces alone
-/// (the one-record act's own check on that is
-/// [`the_act_takes_no_verdict_read_over_fewer_faces_than_it_moves`]).
+/// Each pair's verdict is read over the brick's face on its seat and
+/// both wall faces on the prism's, and holds as its region the ball over
+/// all three it consumed, wider than the first pair's two faces. Red
+/// where the glue uses a verdict read over the decided faces alone (the
+/// one-record act's own check on that is
+/// [`the_act_takes_no_verdict_read_over_fewer_faces_than_it_moves`]),
+/// records the moved faces on the kept seat too, or holds the decided
+/// pair's ball as a re-read verdict's region.
 #[test]
 fn a_glued_verdict_is_read_over_every_face_its_glue_moves() {
     let (brick, face, wall, [w1, w2]) = brick_against_a_wall_on_one_record();
@@ -717,6 +721,7 @@ fn a_glued_verdict_is_read_over_every_face_its_glue_moves() {
         .into_owned();
     let decided = decls.one_carrier_faces();
     let mut read = Vec::new();
+    let mut wider = false;
     for pair in decls.pairs.iter().filter(|p| p.a == face) {
         let Some(super::Glued::OneCarrier { verdict, .. }) = pair.decided() else {
             panic!("the door glued {pair:?} one carrier");
@@ -729,16 +734,44 @@ fn a_glued_verdict_is_read_over_every_face_its_glue_moves() {
             "the glue moves the decided wall face and its neighbour"
         );
         assert_eq!(
-            verdict.read_over()[1].iter().copied().collect::<Vec<_>>(),
-            vec![w1, w2],
-            "{pair:?}: the verdict is read over both wall faces"
+            verdict
+                .read_over()
+                .map(|faces| faces.iter().copied().collect::<Vec<_>>()),
+            [vec![face], vec![w1, w2]],
+            "{pair:?}: the verdict is read over the brick's face and both wall faces"
         );
+        let consumed = super::carrier_pair::glue_extent(
+            &brick,
+            face,
+            b,
+            pair.b,
+            (super::Operand::B, &census.moved),
+            band(),
+        )
+        .unwrap()
+        .reach;
+        let decided_pair = super::carrier_pair::pair_extent(&brick, face, b, pair.b, band())
+            .unwrap()
+            .reach;
+        let region = verdict.region();
+        assert!(
+            region.center().equals_exactly(consumed.center())
+                && region.radius().to_bits() == consumed.radius().to_bits(),
+            "{pair:?}: the region held is the ball over the three faces read, {consumed:?}: \
+             {region:?}"
+        );
+        wider |= decided_pair.radius() < consumed.radius();
         read.push((pair.a, pair.b));
     }
     assert_eq!(
         read,
         vec![(face, w1), (face, w2)],
         "the brick's face is glued to both wall faces"
+    );
+    assert!(
+        wider,
+        "the ball over the three faces is wider than a decided pair's (the brick's face and the \
+         first wall face)"
     );
 }
 
@@ -804,6 +837,97 @@ fn the_act_takes_no_verdict_read_over_fewer_faces_than_it_moves() {
         (&brick, &wall),
         (face, w1),
         &census,
+    );
+}
+
+/// **The one-record act's check, the first operand moving.** As
+/// [`the_act_takes_no_verdict_read_over_fewer_faces_than_it_moves`] with
+/// the seats turned: the prism is the first operand and its two wall
+/// faces move, the brick's record kept, and a verdict read over the brick's
+/// face and the first wall face alone is no use on the second. Red where
+/// the check's first-operand arm uses the verdict on the decided pair
+/// alone.
+#[test]
+#[should_panic(expected = "is no use on")]
+fn the_act_takes_no_verdict_read_over_fewer_faces_than_its_first_operand_moves() {
+    let (brick, face, wall, [w1, w2]) = brick_against_a_wall_on_one_record();
+    let verdict = match super::carrier_pair_decided(&wall, w1, &brick, face, band()) {
+        Ok(Ok(super::PairVerdict::One(verdict))) => verdict,
+        other => panic!("the wall and the brick's face read one carrier: {other:?}"),
+    };
+    let decided = [[w1, w2].into(), [face].into()];
+    let census = glue::GlueCensus::of(
+        (&wall, w1),
+        (&brick, face),
+        &decided,
+        Some(super::Operand::B),
+    );
+    assert_eq!(
+        (census.moving(), census.moved.clone()),
+        (super::Operand::A, [w1, w2].into()),
+        "the census moves both wall faces, on the first operand"
+    );
+    super::ops::used_on_every_moved_face(
+        &super::OneCarrierGlue::read(verdict),
+        (&wall, &brick),
+        (w1, face),
+        &census,
+    );
+}
+
+/// **The Boolean's result lowering makes the one-record act's check.** A
+/// glue whose pair holds a verdict read over the prism's first wall face
+/// and the brick's face alone, the brick's record kept (so the prism, the
+/// first operand, moves both its wall faces), handed to
+/// `OneRecordTokens::of_result` itself: the lowering panics before it
+/// mints a token. The result stands in for a Boolean's: the prism's own
+/// faces (an A clone's keys are result keys) and the brick's record
+/// bridged to another of its records. Red where the lowering does not
+/// make the check, or makes it on the decided pair alone.
+#[test]
+#[should_panic(expected = "is no use on")]
+fn the_result_lowering_takes_no_verdict_read_over_fewer_faces_than_it_moves() {
+    let (brick, face, wall, [w1, w2]) = brick_against_a_wall_on_one_record();
+    let verdict = match super::carrier_pair_decided(&wall, w1, &brick, face, band()) {
+        Ok(Ok(super::PairVerdict::One(verdict))) => verdict,
+        other => panic!("the wall and the brick's face read one carrier: {other:?}"),
+    };
+    assert_eq!(
+        verdict
+            .read_over()
+            .map(|faces| faces.iter().copied().collect::<Vec<_>>()),
+        [vec![w1], vec![face]],
+        "the verdict is read over the decided pair alone"
+    );
+    let decls = Glue {
+        pairs: vec![super::GluedPair::one_carrier(
+            w1,
+            face,
+            verdict,
+            super::Operand::B,
+        )],
+        ..Glue::none()
+    };
+    let wall_record = wall.get_face(w1).unwrap().surface;
+    let elsewhere = wall
+        .faces()
+        .map(|(_, f)| f.surface)
+        .find(|&k| k != wall_record)
+        .unwrap();
+    let mut graft = super::combine::GraftMap::default();
+    graft
+        .surfaces
+        .insert(brick.get_face(face).unwrap().surface, elsewhere);
+    assert!(
+        wall.get_face(w2).unwrap().surface == wall_record,
+        "the second wall face wears the record the census moves"
+    );
+    let _ = super::ops::OneRecordTokens::of_result(
+        super::BooleanOp::Union,
+        &wall,
+        (&wall, &brick),
+        &decls,
+        (&super::ops::Descendants::default(), &graft),
     );
 }
 

@@ -121,12 +121,13 @@ fn a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear() {
 }
 
 /// **A verdict is no use on a face it was not read over, though the face
-/// wears the very record read.** A brick's face `y = 0` against the first
-/// of a prism's two wall faces, the two wall faces on one record (a body
-/// below tier 3): the door's verdict over the brick's face and the first
-/// wall face alone is a use on those two and none on the second wall
-/// face. Red where the key check drops "a face read over" and keeps
-/// "wears the record read".
+/// wears the very record read, on either seat.** A brick's face `y = 0`
+/// against the first of a prism's two wall faces, the two wall faces on
+/// one record (a body below tier 3): the door's verdict over the brick's
+/// face and the first wall face alone is a use on those two and none on
+/// the second wall face, read with the prism on the second seat and
+/// again with it on the first. Red where the key check drops "a face read
+/// over" and keeps "wears the record read", on either seat.
 #[test]
 fn a_verdict_is_no_use_on_an_unread_face_that_wears_the_record_read() {
     use crate::test_support_fixtures::prism_z;
@@ -167,6 +168,52 @@ fn a_verdict_is_no_use_on_an_unread_face_that_wears_the_record_read() {
         verdict.used_on((&brick, face), (b, w2)),
         None,
         "and the verdict, read over the first wall face alone, is no use on it"
+    );
+    let first = verdict_of(b, w1, &brick, face);
+    assert!(first.used_on((b, w1), (&brick, face)).is_some());
+    assert_eq!(
+        first.used_on((b, w2), (&brick, face)),
+        None,
+        "read with the prism on the first seat, the verdict is no use on its unread wall face"
+    );
+}
+
+/// **A given glue's use is minted only on faces that resolve.** A fold
+/// step's given orientation, read in no step here, restates itself on
+/// the stacked pair's two faces, and is no use where either seat's face
+/// is a key its body does not hold; a read glue mints no unread use at
+/// all. Red where the given glue's use skips the check that both faces
+/// resolve.
+#[test]
+fn a_given_glues_use_is_none_on_a_face_that_does_not_resolve() {
+    let (lower, top, upper, bottom) = stacked();
+    let given = crate::boolean::OneCarrierGlue::<f64>::given(false);
+    let used = given.unread_use_on((&lower, top), (&upper, bottom));
+    assert!(
+        matches!(used, Some(u) if u.faces == [top, bottom] && !u.aligned()),
+        "a restated use on two faces that resolve: {used:?}"
+    );
+    let gone = FaceKey::default();
+    assert_eq!(
+        lower.get_face(gone).or(upper.get_face(gone)).map(|_| ()),
+        None,
+        "the null key resolves in neither body"
+    );
+    assert_eq!(
+        given.unread_use_on((&lower, gone), (&upper, bottom)),
+        None,
+        "no use where the first seat's face does not resolve"
+    );
+    assert_eq!(
+        given.unread_use_on((&lower, top), (&upper, gone)),
+        None,
+        "no use where the second seat's face does not resolve"
+    );
+    let read = crate::boolean::OneCarrierGlue::read(verdict_of(&lower, top, &upper, bottom));
+    assert_eq!(
+        read.unread_use_on((&lower, top), (&upper, bottom)),
+        None,
+        "a read glue's uses are its verdict's, never an unread one"
     );
 }
 

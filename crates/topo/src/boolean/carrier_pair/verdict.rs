@@ -20,7 +20,7 @@
 //! what the glue records of a pair glued one carrier
 //! ([`OneCarrierGlue`]): the fields of each are private to it. A pair a
 //! fold step is given is restated as a use with no reading behind it
-//! ([`OneCarrierGlue::given_unread`]).
+//! ([`OneCarrierGlue::unread_use_on`]).
 
 use std::collections::BTreeSet;
 
@@ -174,55 +174,67 @@ impl<T: ScalarLanes> SameCarrier<T> {
 /// **What the glue records of a pair glued one carrier**: the face-pair
 /// door's verdict, read in this operation, or, for a pair a fold step was
 /// given, the orientation its decision carries with no reading in this
-/// step. Its variants are private: a given pair is recorded only through
-/// [`Self::given_unread`], whose sites are counted
-/// (`scripts/gates/unread-carrier-use.sh`).
+/// step. It hands out no use itself: a read glue's uses are its
+/// verdict's key check ([`Self::verdict`], [`SameCarrier::used_on`]), and
+/// a given glue's are minted by [`Self::unread_use_on`] alone, whose call
+/// sites are counted (`scripts/gates/unread-carrier-use.sh`).
 #[derive(Clone, Debug)]
-pub(in crate::boolean) struct OneCarrierGlue<T: ScalarLanes>(Glued<T>);
+pub(in crate::boolean) struct OneCarrierGlue<T: ScalarLanes>(Grounds<T>);
 
+/// What a one-carrier glue stands on.
 #[derive(Clone, Debug)]
-enum Glued<T: ScalarLanes> {
+enum Grounds<T: ScalarLanes> {
+    /// The face-pair door's verdict, read in this operation.
     Read(SameCarrier<T>),
+    /// A fold step's given orientation, read in no step of this one.
     Given { aligned: bool },
 }
 
 impl<T: ScalarLanes> OneCarrierGlue<T> {
     /// The face-pair door's verdict, as the glue records it.
     pub(in crate::boolean) fn read(verdict: SameCarrier<T>) -> Self {
-        Self(Glued::Read(verdict))
+        Self(Grounds::Read(verdict))
     }
 
     /// **A given pair's orientation, with no reading behind it**: a fold
     /// step's pair (`GivenDecision`), whose step faces need not be the
     /// faces the deciding reading enclosed
     /// (`work/oneround/a-given-one-carrier-verdict-is-used-over-faces-it-was-not-read-over.md`).
-    /// Its uses are restated on the faces they are asked for, checking
-    /// only that each resolves. The one reading-less mint; its call sites
-    /// are counted (`scripts/gates/unread-carrier-use.sh`).
-    pub(in crate::boolean) fn given_unread(aligned: bool) -> Self {
-        Self(Glued::Given { aligned })
+    /// Its uses are minted by [`Self::unread_use_on`] alone.
+    pub(in crate::boolean) fn given(aligned: bool) -> Self {
+        Self(Grounds::Given { aligned })
     }
 
     /// Whether the two faces' outward normals agree.
     pub(in crate::boolean) fn aligned(&self) -> bool {
         match &self.0 {
-            Glued::Read(verdict) => verdict.aligned(),
-            Glued::Given { aligned } => *aligned,
+            Grounds::Read(verdict) => verdict.aligned(),
+            Grounds::Given { aligned } => *aligned,
         }
     }
 
-    /// **A use on `fa` of `a` and `fb` of `b`**, A's face then B's: a
-    /// read verdict's key check ([`SameCarrier::used_on`]); a given
-    /// pair's orientation restated on the two faces, where each resolves.
-    /// None where the check fails.
-    pub(in crate::boolean) fn used_on(
+    /// The verdict a read glue holds; none for a given one.
+    pub(in crate::boolean) fn verdict(&self) -> Option<&SameCarrier<T>> {
+        match &self.0 {
+            Grounds::Read(verdict) => Some(verdict),
+            Grounds::Given { .. } => None,
+        }
+    }
+
+    /// **A given glue's use on `fa` of `a` and `fb` of `b`**, A's face
+    /// then B's: its orientation restated on the two faces, where each
+    /// resolves, with no key check. The one mint of a use no verdict was
+    /// read for; its call sites are counted
+    /// (`scripts/gates/unread-carrier-use.sh`). None for a read glue,
+    /// whose uses are its verdict's, and where a face does not resolve.
+    pub(in crate::boolean) fn unread_use_on(
         &self,
         (a, fa): (&Body<T>, FaceKey),
         (b, fb): (&Body<T>, FaceKey),
     ) -> Option<CarrierUse> {
         match &self.0 {
-            Glued::Read(verdict) => verdict.used_on((a, fa), (b, fb)),
-            Glued::Given { aligned } => (a.get_face(fa).is_some() && b.get_face(fb).is_some())
+            Grounds::Read(_) => None,
+            Grounds::Given { aligned } => (a.get_face(fa).is_some() && b.get_face(fb).is_some())
                 .then_some(CarrierUse {
                     aligned: *aligned,
                     faces: [fa, fb],
@@ -236,7 +248,7 @@ impl<T: ScalarLanes> OneCarrierGlue<T> {
 /// shell takes one. It holds the two faces it was checked on and the
 /// orientation, and decides nothing. Its mints are a verdict's key check
 /// ([`SameCarrier::used_on`]) and a given pair's restatement
-/// ([`OneCarrierGlue::used_on`]); no code outside the Boolean engine
+/// ([`OneCarrierGlue::unread_use_on`]); no code outside the Boolean engine
 /// names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::boolean) struct CarrierUse {
