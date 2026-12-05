@@ -8770,8 +8770,42 @@ fn continues(e: &Rim, o: &Rim, v: VertexKey) -> bool {
 /// `o` leaves `v` the way `e` does, decided as [`continues`] decides the
 /// other way. The two arcs then share every point near `v`, which no
 /// cell reads: [`reading`] types such a corner unread.
+///
+/// **Undecided reads as lying back.** Both callers ([`reading_in`])
+/// admit a reading only on `!lies_back`, so the refusing answer here is
+/// `true`: `false` only where the two are decided no one conic (every
+/// number [`one_conic`] compares certifies, [`conic_reads_certify`]) or
+/// the directions' product is certified and not positive at its low end.
 fn lies_back(e: &Rim, o: &Rim, v: VertexKey) -> bool {
-    one_conic(e, o) && away_product(e, o, v).is_some_and(|p| p.lo() > 0.0)
+    if !one_conic(e, o) {
+        return !(conic_reads_certify(e) && conic_reads_certify(o));
+    }
+    away_product(e, o, v).is_none_or(|p| p.lo() > 0.0)
+}
+
+/// **Whether every number [`one_conic`] compares of `r`'s carrier
+/// certifies**: a circle's centre, axis and radius, an ellipse's also
+/// its seam direction and semi-axes; any other carrier, whose kind alone
+/// decides it no one conic with a conic, trivially. Where one does not,
+/// [`one_value`] refuses it, and `one_conic`'s `false` decides nothing.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
+fn conic_reads_certify(r: &Rim) -> bool {
+    let all = |xs: &[Interval]| xs.iter().all(|x| x.is_certified());
+    let framed = |f: geom::Frame<Interval>| {
+        let (p, n) = (f.origin(), f.axis());
+        all(&[p.x, p.y, p.z, n.x, n.y, n.z])
+    };
+    match r.arc.as_ref().map(|(c, _)| c) {
+        Some(Curve3::Circle(a)) => framed(a.frame()) && all(&[a.radius()]),
+        Some(Curve3::Ellipse(a)) => {
+            let u = a.u_ref();
+            framed(a.frame()) && all(&[u.x, u.y, u.z, a.semi_u(), a.semi_v()])
+        }
+        _ => true,
+    }
 }
 
 /// The product of `e`'s and `o`'s tangents away from `v`, each along its
@@ -10044,7 +10078,9 @@ fn tangent_away(c: &ChartCurve, end: End, t: Interval) -> [Interval; 2] {
 /// decides: [`curves_corner`] that the corner is read at all,
 /// [`present_curves_corner`] which sector is the face, and [`reading`]
 /// that a curve beside a curve has a first-order corner. `None` where
-/// an edge has no parameter at `v`.
+/// an edge has no parameter at `v`, or where the lean does not certify
+/// or is unbounded (a chart row read as the whole line): every caller
+/// refuses on `None`, while an undecided lean admits a run.
 fn curves_lean(
     surface: &Surface<Interval>,
     b: &Boundary,
@@ -10065,7 +10101,12 @@ fn curves_lean(
         b.vertices.get(&far).map(|p| (*p - *at_v).norm())
     };
     let (l1, l2) = (chord(r1)?, chord(r2)?);
-    Some(sine * Interval::from_bounds(l1.lo().min(l2.lo()), l1.hi().min(l2.hi())))
+    let lean = sine * Interval::from_bounds(l1.lo().min(l2.lo()), l1.hi().min(l2.hi()));
+    // A chart row that does not certify reads as the whole line
+    // ([`ChartCurve::at`]), whose lean is unbounded: no lean at all, never
+    // an undecided one, which [`alone_run`] and [`reading_in`] admit a run
+    // on.
+    (lean.is_certified() && Real::is_bounded(lean)).then_some(lean)
 }
 
 /// **Present a cell at a corner of two curves whose vertex `V` is the
@@ -23448,6 +23489,97 @@ mod presentation_rows {
         );
     }
 
+    /// **A corner whose chart row does not certify has no lean, never an
+    /// undecided one** ([`curves_lean`]): the disc of two unit
+    /// semicircles meets itself at `(1, 0)` at a straight angle, its lean
+    /// a certified enclosure of zero, undecided at the band, which
+    /// [`alone_run`] and [`reading_in`] admit a run on. With the lower
+    /// half's chart row's `sin` coefficient a refused crossing of the same value
+    /// ([`trv`]), the row's box does not certify, its image and rates are
+    /// the whole line ([`bounds`]), and the lean is none: every caller
+    /// refuses on `None`. Red if `curves_lean` answers an unbounded or
+    /// uncertified lean. Asked by the review of PR 8295.
+    #[test]
+    fn a_corner_whose_chart_row_does_not_certify_has_no_lean() {
+        let s = floor();
+        let b = halves(true, 11, None);
+        let row = |sb: Interval| {
+            ChartCurve::harmonic_for_tests(Harmonic {
+                p0: [iv0(0.0); 2],
+                pa: [iv0(1.0), iv0(0.0)],
+                pb: [iv0(0.0), sb],
+                pl: [iv0(0.0); 2],
+            })
+        };
+        let upper = row(iv0(1.0));
+        let lean = |lower: &ChartCurve| {
+            curves_lean(
+                &s,
+                &b,
+                vertex(1),
+                [(&b.edges[0], &upper), (&b.edges[1], lower)],
+            )
+        };
+        let certified = lean(&row(iv0(-1.0))).expect("a certified lean");
+        assert!(
+            certified.is_certified()
+                && interval_sign_as(certified, SELF_INTERSECTION_CORNER, band()).is_none(),
+            "a straight angle, undecided: {certified:?}"
+        );
+        let refused = lean(&row(trv(-1.0)));
+        assert!(refused.is_none(), "refused: no lean: {refused:?}");
+    }
+
+    /// **An arc lying back whose direction does not certify is still
+    /// read by nothing** ([`lies_back`]): the lying-back arc of
+    /// [`an_arc_of_one_circle_that_does_not_continue_the_shared_arc_is_not_read`],
+    /// its parameter at the vertex a refused crossing of the same value
+    /// ([`trv`]). Its directions' product does not certify, which is
+    /// undecided, and `lies_back` reads undecided as lying back: no
+    /// reading of the corner, shared on either side, and the arc typed
+    /// unread at any depth. Red if an undecided `lies_back` admits the
+    /// curve reading (`Structural` turns `Local`). Found by the review of
+    /// PR 8295.
+    #[test]
+    fn a_lying_back_arc_whose_direction_does_not_certify_is_not_read() {
+        let s = floor();
+        let local = both_arcs();
+        let (z, x) = (
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+        );
+        let mut back = halves(
+            true,
+            11,
+            Some((
+                Curve3::circle(origin(), z, geom_core::Size::fixture(iv0(1.0)), x),
+                core::f64::consts::FRAC_PI_2,
+            )),
+        );
+        let readings = |b: &Boundary| {
+            [OnShared::Read, OnShared::Both].map(|on| {
+                let c = Corner {
+                    vertex: vertex(1),
+                    read: 0,
+                    other: 1,
+                    on,
+                };
+                reading_in(&s, b, false, c, band()).is_some()
+            })
+        };
+        assert_eq!(readings(&back), [false, false], "certified: no reading");
+        {
+            let (_, span) = back.edges[1].arc.as_mut().expect("an arc");
+            span.0 = crate::test_support_fixtures::trv(span.0.lo());
+        }
+        assert_eq!(readings(&back), [false, false], "refused: no reading");
+        assert_eq!(
+            read(on_halves(&s, &back, &local)),
+            Read::Structural,
+            "an arc lying back, its direction refused"
+        );
+    }
+
     /// **A curve run on past the shared cell reads only where admitted**
     /// ([`sign_on`], [`past_read`]): against a presentation whose zero set
     /// is on the shared cell, under a separator that lists the shared
@@ -31030,14 +31162,16 @@ mod presentation_rows {
         }
     }
 
-    /// **The directions' product is read only where it certifies**
-    /// ([`away_product`]): the arc that runs on from [`continues`]'s
-    /// first, and the one that lies back over it, each with its parameter
-    /// at the vertex a refused crossing of the same value ([`trv`]), so
-    /// every end the product carries is the certified one's. Neither runs
-    /// on, nor lies back ([`lies_back`]): an undecided direction is
-    /// neither reading's. Red if `away_product` answers a product that
-    /// does not certify.
+    /// **The directions' product is read only where it certifies, and
+    /// undecided reads in each reader's refusing direction**
+    /// ([`away_product`], [`continues`], [`lies_back`]): the arc that runs
+    /// on from [`continues`]'s first, and the one that lies back over it,
+    /// each with its parameter at the vertex a refused crossing of the
+    /// same value ([`trv`]), so every end the product carries is the
+    /// certified one's. Neither runs on, and each lies back: both callers
+    /// of `lies_back` admit a reading only on its `false`. Red if
+    /// `away_product` answers a product that does not certify, or if
+    /// `lies_back` reads an undecided product as not lying back.
     #[test]
     fn a_direction_product_that_does_not_certify_decides_no_continuation() {
         let e = generic_arc_held();
@@ -31050,12 +31184,62 @@ mod presentation_rows {
         let on = ellipse_rim(e, (1.0, 2.0), [2, 3]);
         let back = ellipse_rim(e.reversed(), (-1.0, 0.0), [2, 1]);
         assert!(continues(&first, &on, vertex(2)), "certified: runs on");
+        assert!(
+            !lies_back(&first, &on, vertex(2)),
+            "certified: runs on, not back"
+        );
         assert!(lies_back(&first, &back, vertex(2)), "certified: lies back");
         let (on, back) = (refused_at_vertex(on), refused_at_vertex(back));
         assert!(!continues(&first, &on, vertex(2)), "refused: no run on");
         assert!(
-            !lies_back(&first, &back, vertex(2)),
-            "refused: no lying back"
+            lies_back(&first, &on, vertex(2)),
+            "refused: undecided, read as back"
+        );
+        assert!(lies_back(&first, &back, vertex(2)), "refused: still back");
+    }
+
+    /// **A conic whose compared numbers do not certify is not decided
+    /// apart** ([`lies_back`], [`conic_reads_certify`]): two arcs of one
+    /// unit circle meeting end to end, and the second again with its
+    /// radius a refused crossing of the same value ([`trv`]). [`one_conic`]
+    /// then answers `false`, refusing the one value ([`one_value`]), and
+    /// `lies_back` reads that as undecided, so as lying back. Red if a
+    /// `one_conic` refusal reads as the two being decided no one conic.
+    #[test]
+    fn a_conic_that_does_not_certify_is_not_decided_apart() {
+        let (z, x) = (
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+        );
+        let rim = |radius: Interval, span: (f64, f64), ends: [u64; 2]| Rim {
+            key: edge(1),
+            arc: Some((
+                Curve3::circle(
+                    Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+                    z,
+                    geom_core::Size::fixture(radius),
+                    x,
+                ),
+                (iv0(span.0), iv0(span.1)),
+            )),
+            stated: None,
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: None,
+            }],
+        };
+        let first = rim(iv0(1.0), (0.0, 1.0), [1, 2]);
+        let on = rim(iv0(1.0), (1.0, 2.0), [2, 3]);
+        assert!(one_conic(&first, &on), "certified: one circle");
+        assert!(!lies_back(&first, &on, vertex(2)), "certified: runs on");
+        let refused = rim(trv(1.0), (1.0, 2.0), [2, 3]);
+        assert!(!one_conic(&first, &refused), "refused: no one conic");
+        assert!(
+            lies_back(&first, &refused, vertex(2)),
+            "refused: undecided, read as back"
         );
     }
 
