@@ -16057,18 +16057,20 @@ mod presentation_rows {
         let Ok(Presentation::Of(p)) = present_chart(&piece, &[0, 1], &[], band()) else {
             panic!("the cell above presents");
         };
-        assert!(
-            matches!(p.zero, Zero::Past(Side::YLo, _)),
-            "the open side is past the shared cell: {:?}",
-            p.zero
-        );
         let plane = Psi::Carrier(Implicit::Plane {
             o: Point3::new(iv0(0.0), iv0(0.0), iv0(0.5)),
             n: Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
         });
+        assert_eq!(
+            sign_on(&plane, None, &p, None, band()).map(|d| d.side()),
+            None,
+            "the carrier arm reads no open side: {:?}",
+            p.zero
+        );
         assert!(
-            sign_on(&plane, None, &p, None, band()).is_none(),
-            "the carrier arm reads no open side"
+            matches!(p.zero, Zero::Past(Side::YLo, _)),
+            "the open side is past the shared cell: {:?}",
+            p.zero
         );
     }
 
