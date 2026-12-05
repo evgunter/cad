@@ -367,3 +367,12 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 ## 08:14Z 2026-12-05 check-in
 - Heads unchanged. incoming 0. Disk 6.0G. PR 8244: 0 comments. PR 8301 hosted run on 5b65b270bed in progress (lint, kernel, app running; meter green).
 - Re-armed +25.
+
+## 08:25Z 2026-12-05 PR 8301 hosted run GREEN on first pushed head 5b65b270bed
+- lint, meter, kernel, app, gate ok all success (08:04:49Z → 08:24:41Z, 20 min wall; test (app) 18.5 min, over the 15-min bar: friction note for the log entry at closing).
+
+## 08:41Z 2026-12-05 near-pole stage 1 ruled
+- 08:37Z interim (saved pole-stage1-interim.md), lane head e0a82d63f4: binding term = azimuth s_u·Δt/h_u; uniform / local sum / certified halving = 22,638/50/164 (d 1e-3), 2,265,386/51/258 (d 1e-5). Prototype graded schedule meshes every ChordBudget cell d 1e-3..1e-5. Route A (graded schedule) vs B (face-local chart).
+- RULED 08:4xZ: route A, NOT a fork for Ev, no designers. Where I looked: the count sentence in crates/mesh/README.md [mesh.sizing] was written by unit commit b17f584ba57 (2026-11-14), not ratified text; the bullet's decision (rim chords at the face's grid step; "a boundary chord spans at most one lattice step") is kept verbatim; A dominates B (B misses cone/spindle apexes, fails the antipode face, re-introduces PR 7602's retired re-chart). Brief briefs/near-pole-stage-1-ruling.md @ 15e5745dfa3, pointer sent priority now.
+- OWED at closing: log line on work/tesslane/log.md recording this unilateral ruling and where I looked; PR body says the same and quotes the README sentence before/after.
+- Lane owes a SECOND interim (rule in code + tables re-taken) before mutants.
