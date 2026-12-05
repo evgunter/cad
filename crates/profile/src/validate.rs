@@ -1016,7 +1016,7 @@ impl<T: Real> ValidatedLoop<T> {
     ///
     /// ```
     /// use geom_core::{Point2, Tol};
-    /// use profile::{ArcSweep, Center, Open, Profile, SegmentKind, SketchPlane, Start};
+    /// use profile::{ArcSweep, Center, ConstructedProfile, Open, SegmentKind, SketchPlane, Start};
     ///
     /// let tol = Tol::witness();
     /// // The tour rocker's eye slot: two R = 1 lobes meeting tip to
@@ -1038,7 +1038,7 @@ impl<T: Real> ValidatedLoop<T> {
     ///         tol,
     ///     )
     ///     .expect("the near candidate resolves the tip");
-    /// let slot = Profile::new(SketchPlane::xy(), vec![eye.into()])
+    /// let slot = ConstructedProfile::new(SketchPlane::xy(), vec![eye.into()])
     ///     .validate(tol)
     ///     .expect("the eye slot validates");
     ///

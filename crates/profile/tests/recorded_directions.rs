@@ -534,6 +534,69 @@ fn a_verbs_loop_read_back_as_a_table_carries_no_directions_and_validates() {
     });
 }
 
+/// **A verb-built loop read as a table has its arcs' radials minted at
+/// validation; the constructed door keeps the verb's.** A tangent arc
+/// off an oblique hop: through `ConstructedProfile` each validated
+/// radial is the one the verb recorded (its departure turned a quarter),
+/// bit for bit; through `Profile::new` of the same loop (`into()`, which
+/// gives the provenance up) each is the vertex's offset from the centre
+/// over its own length, as validation mints any table's. The two are
+/// spellings of one direction, unit to rounding, and here they differ in
+/// their last bits: a caller that wants the verb's directions validates
+/// the loop it built ([`ConstructedProfile`]).
+#[test]
+fn a_tables_arcs_radials_are_minted_and_the_constructed_door_keeps_the_verbs() {
+    let t = tol();
+    let built = || {
+        Open.at(Point2::new(0.0, 0.0))
+            .line_to(Point2::new(3.0, 1.0), t)
+            .unwrap()
+            .tangent()
+            .tangent_arc_to(Point2::new(2.0, 3.0), t)
+            .unwrap()
+            .line_to(Start, t)
+            .unwrap()
+    };
+    let recorded = built().loop_.as_loop().directions()[1].expect("the tangent arc records");
+    let (vs, ve) = radials(recorded);
+    let constructed = validated(vec![built().loop_]);
+    let table = Profile::new(SketchPlane::xy(), vec![built().into()])
+        .validate(t)
+        .expect("the table validates");
+    let arc_of = |vp: &ValidatedProfile<f64>| {
+        let s = vp.loops()[0]
+            .segments()
+            .iter()
+            .find(|s| matches!(s.kind, profile::SegmentKind::Arc { .. }))
+            .copied()
+            .expect("an arc");
+        let profile::SegmentKind::Arc { arc, .. } = s.kind else {
+            unreachable!("found as an arc")
+        };
+        (s, arc)
+    };
+    let (cs, _) = arc_of(&constructed);
+    let (crs, cre) = arc_radials(cs.kind);
+    assert_eq!(
+        (bits(crs), bits(cre)),
+        (bits(vs), bits(ve)),
+        "the constructed door keeps the verb's radials"
+    );
+    let (ts, tarc) = arc_of(&table);
+    let (trs, tre) = arc_radials(ts.kind);
+    let minted = |p: Point2<f64>| (p - tarc.centre).normalize();
+    assert_eq!(
+        (bits(trs), bits(tre)),
+        (bits(minted(ts.start)), bits(minted(ts.end))),
+        "the table's radials are minted from its points"
+    );
+    assert_ne!(
+        (bits(trs), bits(tre)),
+        (bits(vs), bits(ve)),
+        "the two spellings differ here, so the row tells them apart"
+    );
+}
+
 /// **A hop between two points that share a variable mints its axis with
 /// no width**: the slab whose width `W` carries a box, drawn through its
 /// four corners. The side from (W, 0) to (W, 1) is (0, 1) at every `W`,
