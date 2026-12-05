@@ -32,3 +32,17 @@ about 27 s of the next cell):
 
 Wall reads where the clamp may bind over part of the box: 1,074 of 16,378 (after),
 over the whole box: 0.
+
+## Delta look at dc6e62d553 (merged into this branch at f9c6ac731e)
+
+| probe | result |
+|---|---|
+| the roots, 14,903 boxes, exact oracle | 0 outside, 0 unbounded, never wider than main's bounded reading |
+| f64 bits, quadratic_roots (4,088,434) and the wall's About::Start (20,000) | identical to main |
+| wall nearest at f64, 20,000 | identical to main's reading in every case (the met form's first reading) |
+| cone B, C at f64, 50,000; sphere Start | identical to main (sphere nearest b is main's rounding residue again: nonzero in 48,895) |
+| wall nearest at Interval, 25,000 boxes over 3 seeds, exact oracle | 0 members outside b, c or the exit root; met b and c never wider than main's (first round: c wider in 1,825 of 5,000) |
+| the door over u in [-w, w] | bounded at every w, as before |
+| Sym meet rows under three mutants (first alone, second always built, a fresh opaque node) | each of the four rows red under at least one |
+| topo containment_about_a_boxed_rim_answers_as_its_members_do, with and without the Sym override | frustum Err/In 6 -> 3, In/In 6 -> 9, Err/Out 21 -> 19, Out/Out 18 -> 20; cylinder and sphere cap identical |
+| the gap's undecided asks on the first round's tour traces (old probe tree) | before the change 5,424 carried a Trv margin (4 ms in all, the tier skipped); after, 0 Trv and 3,732 valid (21.7 s) |
