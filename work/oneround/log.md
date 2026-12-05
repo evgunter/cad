@@ -1447,3 +1447,4 @@
     - **The census row is re-banded P3 and re-titled** with the hosted evidence; it stays this program's until a lane on that script takes it.
     - Both lanes told nothing further is owed.
   - **Check-in at 05:04Z:** nothing new from Ev on PRs 8221, 8239, 8274, 8277 or 7272. `sector-departure`, `verdict-use` and `system-libm` have not pushed since the last look.
+  - **Correction to the check-in line above, mine (05:04Z):** `verdict-use` HAS pushed, `d9978c2d6e` at 04:56Z (I wrote the line in the command that read the heads, before reading them). Its report has not come; its hosted run is its lane's to read.
