@@ -523,6 +523,8 @@ fn the_curved_lane_misses_when_its_chart_or_sense_changes_and_nothing_else_does(
         },
     )
     .unwrap();
+    crate::common::at_rest_probe::report("patch_memo base", &base, &[0.05]);
+    crate::common::at_rest_probe::report("patch_memo re-charted", &rotated, &[0.05]);
     assert_eq!(
         misses_between(&base, &rotated),
         vec![at],

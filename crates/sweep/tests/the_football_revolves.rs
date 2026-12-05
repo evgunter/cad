@@ -1235,3 +1235,39 @@ fn a_kill_across_a_closed_meridian_through_a_horns_cusp_has_no_turn() {
         got.map(|_| ())
     );
 }
+
+#[test]
+#[ignore = "measurement probe: the thin lemon's tiers and stored lift"]
+fn at_rest_probe_thin_lemon() {
+    let tol = Tol::witness();
+    let (big, r) = THIN_LEMONS[0];
+    let h = half_length(big, r);
+    let Some(body) = thin_lemon("probe", football_halves(big, r), Revolution::Full, tol) else {
+        eprintln!("AT-REST thin lemon :: not admitted at this ε");
+        return;
+    };
+    let cut = |s: String| s.chars().take(400).collect::<String>();
+    let tier = |r: Result<(), Vec<topo::ValidationError>>| match r {
+        Ok(()) => "ok".to_string(),
+        Err(e) => cut(format!("{e:?}")),
+    };
+    eprintln!("AT-REST thin lemon :: tier1 {}", tier(topo::validate(&body)));
+    eprintln!("AT-REST thin lemon :: tier2 {}", tier(topo::validate_closed(&body)));
+    eprintln!("AT-REST thin lemon :: tier3 {}", tier(topo::validate_geometric(&body, tol)));
+    for (fk, face) in body.faces() {
+        let lift = body
+            .loop_lift(face.outer)
+            .map(|l| format!("winding {:?}; rows {}", l.winding(), cut(format!("{:?}", l.iter().collect::<Vec<_>>()))))
+            .unwrap_or_else(|g| format!("{g:?}"));
+        eprintln!(
+            "AT-REST thin lemon :: face {fk:?} {:?}: {lift}",
+            body.face_surface(fk).map(|s| s.kind())
+        );
+    }
+    for d in [10.0 * h, 2.0 * h] {
+        eprintln!(
+            "AT-REST thin lemon :: δ {d:e}: {}",
+            cut(format!("{:?}", mesh::tessellate(&body, d, tol).map(|m| mesh::validate::triangle_count(&m))))
+        );
+    }
+}

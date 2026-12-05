@@ -474,3 +474,11 @@ fn a_zero_width_slit_passes_the_door_and_trips_the_spatial_check_feature_sized()
         other => panic!("the slit must refuse at the walk-consistency check; got {other:?}"),
     }
 }
+
+#[test]
+#[ignore = "measurement probe"]
+fn at_rest_probe_slit_witness() {
+    use crate::common::at_rest_probe::report;
+    report("slit witness (D9 corpus `slit`)", &crate::common::witness_bodies::slit().0, &[0.05, 0.15]);
+    report("slit witness minted", &crate::common::witness_bodies::minted(crate::common::witness_bodies::slit().0), &[0.05, 0.15]);
+}

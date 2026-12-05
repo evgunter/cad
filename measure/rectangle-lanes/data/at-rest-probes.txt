@@ -1,0 +1,252 @@
+AT-REST slit witness (D9 corpus `slit`) :: tier1 validate: ok
+AT-REST slit witness (D9 corpus `slit`) :: tier2 validate_closed: 1 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(6v1) }]
+AT-REST slit witness (D9 corpus `slit`) :: tier3 validate_geometric: 1 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(6v1) }]
+AT-REST slit witness (D9 corpus `slit`) :: finish (validate_completed): 1 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(6v1) }]
+AT-REST slit witness (D9 corpus `slit`) :: face FaceKey(1v1) Cylinder rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(9v1) }
+AT-REST slit witness (D9 corpus `slit`) :: face FaceKey(2v1) Cylinder rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(10v1) }
+AT-REST slit witness (D9 corpus `slit`) :: [main] δ 0.05: UnsupportedCurvedDomain { face: FaceKey(1v1), off_bbox: 1, first_uv: (0.75, 0.5), max_distance: 0.5 }
+AT-REST slit witness (D9 corpus `slit`) :: [main] δ 0.15: UnsupportedCurvedDomain { face: FaceKey(1v1), off_bbox: 1, first_uv: (0.75, 0.5), max_distance: 0.5 }
+AT-REST slit witness minted :: tier1 validate: ok
+AT-REST slit witness minted :: tier2 validate_closed: 1 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(6v1) }]
+AT-REST slit witness minted :: tier3 validate_geometric: 1 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(6v1) }]
+AT-REST slit witness minted :: finish (validate_completed): 1 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(6v1) }]
+AT-REST slit witness minted :: face FaceKey(1v1) Cylinder rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(9v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Free { c: 1.0, a: 0.0, b: 0.0, l: -1.0 } }, params: (0.0, 1.0), stored: None, plus: true }", "LiftedRow { half_edge: HalfEdgeKey(1v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Free { c: 0.0, a: 0.0, b
+AT-REST slit witness minted :: face FaceKey(2v1) Cylinder rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(10v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Free { c: 1.0, a: 0.0, b: 0.0, l: -1.0 } }, params: (0.0, 1.0), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(8v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: -1 }, v: Free { c: 1.0, a: 0.0
+AT-REST slit witness minted :: [main] δ 0.05: UnsupportedCurvedDomain { face: FaceKey(1v1), off_bbox: 1, first_uv: (0.75, 0.5), max_distance: 0.5 }
+AT-REST slit witness minted :: [main] δ 0.15: UnsupportedCurvedDomain { face: FaceKey(1v1), off_bbox: 1, first_uv: (0.75, 0.5), max_distance: 0.5 }
+AT-REST strutted cap :: tier1 validate: ok
+AT-REST strutted cap :: tier2 validate_closed: 1 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(3v1) }]
+AT-REST strutted cap :: tier3 validate_geometric: 1 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(3v1) }]
+AT-REST strutted cap :: finish (validate_completed): 1 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(3v1) }]
+AT-REST strutted cap :: face FaceKey(1v1) Sphere rings 0: outer lift winding Some(Winding { deck: Deck { u: 1, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(3v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Angle { phase: 0.5235987755982989, winding: 0 } }, params: (3.141592653589793, 6.283185307179586), stored: None, plus: true }", "LiftedRow { half_edge: HalfEdgeKey(5v1), lift: Deck { u: 1, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 6.283185307
+AT-REST strutted cap :: face FaceKey(2v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(4v1) }
+AT-REST strutted cap :: [main] δ 0.01: Triangulation { face: FaceKey(1v1) }
+AT-REST strutted cap :: [main] δ 0.1: Triangulation { face: FaceKey(1v1) }
+AT-REST torus bounded by one meridian circle :: tier1 validate: ok
+AT-REST torus bounded by one meridian circle :: tier2 validate_closed: ok
+AT-REST torus bounded by one meridian circle :: tier3 validate_geometric: 4 finding(s): [EssentialCyclesUnpaired { face: FaceKey(1v1), essential: 1 }, EssentialCyclesUnpaired { face: FaceKey(2v1), essential: 1 }, JoinableVertexAtRest { vertex: VertexKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(2v1) }]
+AT-REST torus bounded by one meridian circle :: finish (validate_completed): 4 finding(s): [EssentialCyclesUnpaired { face: FaceKey(1v1), essential: 1 }, EssentialCyclesUnpaired { face: FaceKey(2v1), essential: 1 }, JoinableVertexAtRest { vertex: VertexKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(2v1) }]
+AT-REST torus bounded by one meridian circle :: face FaceKey(1v1) Torus rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 1, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(3v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Angle { phase: 0.0, winding: 1 } }, params: (3.141592653589793, 6.283185307179586), stored: None, plus: true }", "LiftedRow { half_edge: HalfEdgeKey(1v1), lift: Deck { u: 0, v: 1, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Angl
+AT-REST torus bounded by one meridian circle :: face FaceKey(2v1) Torus rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: -1, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(4v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Angle { phase: 0.0, winding: 1 } }, params: (3.141592653589793, 6.283185307179586), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(2v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Ang
+AT-REST torus bounded by one meridian circle :: [main] δ 0.05: SingleColumnCurvedFace { face: FaceKey(1v1), surface: Torus }
+AT-REST torus bounded by one meridian circle :: [main] δ 0.1: SingleColumnCurvedFace { face: FaceKey(1v1), surface: Torus }
+AT-REST torus bounded by one meridian circle :: [main] δ 0.025: SingleColumnCurvedFace { face: FaceKey(1v1), surface: Torus }
+AT-REST cylinder bounded by one generator :: tier1 validate: ok
+AT-REST cylinder bounded by one generator :: tier2 validate_closed: 2 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(1v1) }, ScaffoldingStrutVertex { vertex: VertexKey(2v1) }]
+AT-REST cylinder bounded by one generator :: tier3 validate_geometric: 2 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(1v1) }, ScaffoldingStrutVertex { vertex: VertexKey(2v1) }]
+AT-REST cylinder bounded by one generator :: finish (validate_completed): 2 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(1v1) }, ScaffoldingStrutVertex { vertex: VertexKey(2v1) }]
+AT-REST cylinder bounded by one generator :: face FaceKey(1v1) Cylinder rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(1v1) }
+AT-REST cylinder bounded by one generator :: [main] δ 0.05: SingleColumnCurvedFace { face: FaceKey(1v1), surface: Cylinder }
+AT-REST cylinder bounded by one generator :: [main] δ 0.1: SingleColumnCurvedFace { face: FaceKey(1v1), surface: Cylinder }
+AT-REST cylinder bounded by one generator :: [main] δ 0.025: SingleColumnCurvedFace { face: FaceKey(1v1), surface: Cylinder }
+AT-REST sphere cap over a disc (z 0.5) :: tier1 validate: ok
+AT-REST sphere cap over a disc (z 0.5) :: tier2 validate_closed: ok
+AT-REST sphere cap over a disc (z 0.5) :: tier3 validate_geometric: 3 finding(s): [ChartSingularityNotAVertex { face: FaceKey(1v1), point: North, lies: Interior }, JoinableVertexAtRest { vertex: VertexKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(2v1) }]
+AT-REST sphere cap over a disc (z 0.5) :: finish (validate_completed): 3 finding(s): [ChartSingularityNotAVertex { face: FaceKey(1v1), point: North, lies: Interior }, JoinableVertexAtRest { vertex: VertexKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(2v1) }]
+AT-REST sphere cap over a disc (z 0.5) :: face FaceKey(1v1) Sphere rings 0: outer lift winding Some(Winding { deck: Deck { u: 1, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(3v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Angle { phase: 0.5235987755982989, winding: 0 } }, params: (3.141592653589793, 6.283185307179586), stored: None, plus: true }", "LiftedRow { half_edge: HalfEdgeKey(1v1), lift: Deck { u: 1, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 6.283185307
+AT-REST sphere cap over a disc (z 0.5) :: face FaceKey(2v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(4v1) }
+AT-REST sphere cap over a disc (z 0.5) :: [main] δ 0.05: MeridianFreeCurvedFace { face: FaceKey(1v1), surface: Sphere }
+AT-REST sphere cap over a disc (z 0.5) :: [main] δ 0.1: MeridianFreeCurvedFace { face: FaceKey(1v1), surface: Sphere }
+AT-REST sphere cap over a disc (z 0.5) :: [main] δ 0.025: MeridianFreeCurvedFace { face: FaceKey(1v1), surface: Sphere }
+AT-REST sphere of two rim-only caps (z 0.5) :: tier1 validate: ok
+AT-REST sphere of two rim-only caps (z 0.5) :: tier2 validate_closed: ok
+AT-REST sphere of two rim-only caps (z 0.5) :: tier3 validate_geometric: 4 finding(s): [ChartSingularityNotAVertex { face: FaceKey(1v1), point: North, lies: Interior }, ChartSingularityNotAVertex { face: FaceKey(2v1), point: South, lies: Interior }, JoinableVertexAtRest { vertex: VertexKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(2v1) }]
+AT-REST sphere of two rim-only caps (z 0.5) :: finish (validate_completed): 4 finding(s): [ChartSingularityNotAVertex { face: FaceKey(1v1), point: North, lies: Interior }, ChartSingularityNotAVertex { face: FaceKey(2v1), point: South, lies: Interior }, JoinableVertexAtRest { vertex: VertexKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(2v1) }]
+AT-REST sphere of two rim-only caps (z 0.5) :: face FaceKey(1v1) Sphere rings 0: outer lift winding Some(Winding { deck: Deck { u: 1, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(3v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Angle { phase: 0.5235987755982989, winding: 0 } }, params: (3.141592653589793, 6.283185307179586), stored: None, plus: true }", "LiftedRow { half_edge: HalfEdgeKey(1v1), lift: Deck { u: 1, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 6.283185307
+AT-REST sphere of two rim-only caps (z 0.5) :: face FaceKey(2v1) Sphere rings 0: outer lift winding Some(Winding { deck: Deck { u: -1, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(4v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Angle { phase: 0.5235987755982989, winding: 0 } }, params: (3.141592653589793, 6.283185307179586), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(2v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, windi
+AT-REST sphere of two rim-only caps (z 0.5) :: [main] δ 0.05: MeridianFreeCurvedFace { face: FaceKey(1v1), surface: Sphere }
+AT-REST sphere of two rim-only caps (z 0.5) :: [main] δ 0.1: MeridianFreeCurvedFace { face: FaceKey(1v1), surface: Sphere }
+AT-REST sphere of two rim-only caps (z 0.5) :: [main] δ 0.025: MeridianFreeCurvedFace { face: FaceKey(1v1), surface: Sphere }
+AT-REST cone apex cap over a disc :: tier1 validate: ok
+AT-REST cone apex cap over a disc :: tier2 validate_closed: ok
+AT-REST cone apex cap over a disc :: tier3 validate_geometric: 4 finding(s): [LoopRoleInverted { face: FaceKey(2v1), loop: LoopKey(2v1) }, CurvedSenseInverted { face: FaceKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(2v1) }]
+AT-REST cone apex cap over a disc :: finish (validate_completed): 4 finding(s): [LoopRoleInverted { face: FaceKey(2v1), loop: LoopKey(2v1) }, CurvedSenseInverted { face: FaceKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(2v1) }]
+AT-REST cone apex cap over a disc :: face FaceKey(1v1) Cone rings 0: outer lift winding Some(Winding { deck: Deck { u: 1, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(3v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Free { c: 1.414213562373095, a: 0.0, b: 0.0, l: 0.0 } }, params: (3.141592653589793, 6.283185307179586), stored: None, plus: true }", "LiftedRow { half_edge: HalfEdgeKey(1v1), lift: Deck { u: 1, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 6.283
+AT-REST cone apex cap over a disc :: face FaceKey(2v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(4v1) }
+AT-REST cone apex cap over a disc :: [main] δ 0.05: MeridianFreeCurvedFace { face: FaceKey(1v1), surface: Cone }
+AT-REST cone apex cap over a disc :: [main] δ 0.1: MeridianFreeCurvedFace { face: FaceKey(1v1), surface: Cone }
+AT-REST cone apex cap over a disc :: [main] δ 0.025: MeridianFreeCurvedFace { face: FaceKey(1v1), surface: Cone }
+AT-REST one-rim cylinder face over a disc :: tier1 validate: ok
+AT-REST one-rim cylinder face over a disc :: tier2 validate_closed: ok
+AT-REST one-rim cylinder face over a disc :: tier3 validate_geometric: 3 finding(s): [LoopRoleInverted { face: FaceKey(2v1), loop: LoopKey(2v1) }, JoinableVertexAtRest { vertex: VertexKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(2v1) }]
+AT-REST one-rim cylinder face over a disc :: finish (validate_completed): 3 finding(s): [LoopRoleInverted { face: FaceKey(2v1), loop: LoopKey(2v1) }, JoinableVertexAtRest { vertex: VertexKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(2v1) }]
+AT-REST one-rim cylinder face over a disc :: face FaceKey(1v1) Cylinder rings 0: outer lift winding Some(Winding { deck: Deck { u: 1, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(3v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Free { c: 1.0, a: 0.0, b: 0.0, l: 0.0 } }, params: (3.141592653589793, 6.283185307179586), stored: None, plus: true }", "LiftedRow { half_edge: HalfEdgeKey(1v1), lift: Deck { u: 1, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 6.283185307179586, 
+AT-REST one-rim cylinder face over a disc :: face FaceKey(2v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(4v1) }
+AT-REST one-rim cylinder face over a disc :: [main] δ 0.05: MeridianFreeCurvedFace { face: FaceKey(1v1), surface: Cylinder }
+AT-REST one-rim cylinder face over a disc :: [main] δ 0.1: MeridianFreeCurvedFace { face: FaceKey(1v1), surface: Cylinder }
+AT-REST one-rim cylinder face over a disc :: [main] δ 0.025: MeridianFreeCurvedFace { face: FaceKey(1v1), surface: Cylinder }
+AT-REST patch_memo base :: tier1 validate: ok
+AT-REST patch_memo base :: tier2 validate_closed: ok
+AT-REST patch_memo base :: tier3 validate_geometric: ok
+AT-REST patch_memo base :: finish (validate_completed): ok
+AT-REST patch_memo base :: face FaceKey(1v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(47v1) }
+AT-REST patch_memo base :: face FaceKey(2v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(16v1) }
+AT-REST patch_memo base :: face FaceKey(3v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(34v1) }
+AT-REST patch_memo base :: face FaceKey(4v1) Cylinder rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(36v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Free { c: 1.0, a: 0.0, b: 0.0, l: 0.0 } }, params: (0.0, 1.5707963267948966), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(20v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Free { 
+AT-REST patch_memo base :: face FaceKey(5v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(38v1) }
+AT-REST patch_memo base :: face FaceKey(6v1) Cylinder rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(40v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Free { c: 1.0, a: 0.0, b: 0.0, l: 0.0 } }, params: (0.0, 1.5707963267948966), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(24v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Free { 
+AT-REST patch_memo base :: face FaceKey(7v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(42v1) }
+AT-REST patch_memo base :: face FaceKey(8v1) Cylinder rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(44v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Free { c: 1.0, a: 0.0, b: 0.0, l: 0.0 } }, params: (0.0, 1.5707963267948966), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(28v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Free { 
+AT-REST patch_memo base :: face FaceKey(9v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(46v1) }
+AT-REST patch_memo base :: face FaceKey(10v1) Cylinder rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(48v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Free { c: 1.0, a: 0.0, b: 0.0, l: 0.0 } }, params: (0.0, 1.5707963267948966), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(32v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Free { 
+AT-REST patch_memo base :: [main] δ 0.05: mesh 44 triangles
+AT-REST patch_memo re-charted :: tier1 validate: ok
+AT-REST patch_memo re-charted :: tier2 validate_closed: ok
+AT-REST patch_memo re-charted :: tier3 validate_geometric: 1 finding(s): [Pcurve { finding: Unminted { face: FaceKey(4v1) } }]
+AT-REST patch_memo re-charted :: finish (validate_completed): ok
+AT-REST patch_memo re-charted :: face FaceKey(1v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(47v1) }
+AT-REST patch_memo re-charted :: face FaceKey(2v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(16v1) }
+AT-REST patch_memo re-charted :: face FaceKey(3v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(34v1) }
+AT-REST patch_memo re-charted :: face FaceKey(4v1) Cylinder rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(36v1) }
+AT-REST patch_memo re-charted :: face FaceKey(5v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(38v1) }
+AT-REST patch_memo re-charted :: face FaceKey(6v1) Cylinder rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(40v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Free { c: 1.0, a: 0.0, b: 0.0, l: 0.0 } }, params: (0.0, 1.5707963267948966), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(24v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Free { 
+AT-REST patch_memo re-charted :: face FaceKey(7v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(42v1) }
+AT-REST patch_memo re-charted :: face FaceKey(8v1) Cylinder rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(44v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Free { c: 1.0, a: 0.0, b: 0.0, l: 0.0 } }, params: (0.0, 1.5707963267948966), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(28v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Free { 
+AT-REST patch_memo re-charted :: face FaceKey(9v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(46v1) }
+AT-REST patch_memo re-charted :: face FaceKey(10v1) Cylinder rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(48v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Free { c: 1.0, a: 0.0, b: 0.0, l: 0.0 } }, params: (0.0, 1.5707963267948966), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(32v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Free { 
+AT-REST patch_memo re-charted :: [main] δ 0.05: mesh 44 triangles
+AT-REST slit ball :: tier1 validate: ok
+AT-REST slit ball :: tier2 validate_closed: ok
+AT-REST slit ball :: tier3 validate_geometric: 6 finding(s): [DescriptionNotAdjacent { edge: EdgeKey(2v3) }, ScaffoldAtRest { edge: EdgeKey(4v1) }, TiedVertexUnread { vertex: VertexKey(3v1), edges: [EdgeKey(2v3), EdgeKey(4v1)], cause: HigherOrder }, TiedVertexUnread { vertex: VertexKey(4v1), edges: [EdgeKey(2v3), EdgeKey(4v1)], cause: HigherOrder }, MergeableFacesAtRest { edge: EdgeKey(2v3), faces: [FaceKey(2v1), FaceKey(1v3)] }, MergeableFace
+AT-REST slit ball :: finish (validate_completed): 6 finding(s): [DescriptionNotAdjacent { edge: EdgeKey(2v3) }, ScaffoldAtRest { edge: EdgeKey(4v1) }, TiedVertexUnread { vertex: VertexKey(3v1), edges: [EdgeKey(2v3), EdgeKey(4v1)], cause: HigherOrder }, TiedVertexUnread { vertex: VertexKey(4v1), edges: [EdgeKey(2v3), EdgeKey(4v1)], cause: HigherOrder }, MergeableFacesAtRest { edge: EdgeKey(2v3), faces: [FaceKey(2v1), FaceKey(1v3)] }, MergeableFace
+AT-REST slit ball :: face FaceKey(1v3) Sphere rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(8v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Angle { phase: -0.4292036732051034, winding: 1 } }, params: (0.0, 1.0), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(5v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Angle { phase: 
+AT-REST slit ball :: face FaceKey(2v1) Sphere rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(7v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Angle { phase: -0.4292036732051034, winding: 1 } }, params: (0.0, 1.0), stored: None, plus: true }", "LiftedRow { half_edge: HalfEdgeKey(4v3), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Angle { phase: 1
+AT-REST slit ball :: [main] δ 0.05: SingleColumnCurvedFace { face: FaceKey(2v1), surface: Sphere }
+AT-REST slit ball :: [main] δ 0.1: SingleColumnCurvedFace { face: FaceKey(2v1), surface: Sphere }
+AT-REST slit ball :: [main] δ 0.025: SingleColumnCurvedFace { face: FaceKey(2v1), surface: Sphere }
+AT-REST slit witness (D9 corpus `slit`) :: tier1 validate: ok
+AT-REST slit witness (D9 corpus `slit`) :: tier2 validate_closed: 1 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(6v1) }]
+AT-REST slit witness (D9 corpus `slit`) :: tier3 validate_geometric: 1 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(6v1) }]
+AT-REST slit witness (D9 corpus `slit`) :: finish (validate_completed): 1 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(6v1) }]
+AT-REST slit witness (D9 corpus `slit`) :: face FaceKey(1v1) Cylinder rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(9v1) }
+AT-REST slit witness (D9 corpus `slit`) :: face FaceKey(2v1) Cylinder rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(10v1) }
+AT-REST slit witness (D9 corpus `slit`) :: [chart] δ 0.05: DomainUnread { face: FaceKey(1v1), cause: Gap(LiftGap { half_edge: HalfEdgeKey(9v1) }) }
+AT-REST slit witness (D9 corpus `slit`) :: [chart] δ 0.15: DomainUnread { face: FaceKey(1v1), cause: Gap(LiftGap { half_edge: HalfEdgeKey(9v1) }) }
+AT-REST slit witness minted :: tier1 validate: ok
+AT-REST slit witness minted :: tier2 validate_closed: 1 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(6v1) }]
+AT-REST slit witness minted :: tier3 validate_geometric: 1 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(6v1) }]
+AT-REST slit witness minted :: finish (validate_completed): 1 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(6v1) }]
+AT-REST slit witness minted :: face FaceKey(1v1) Cylinder rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(9v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Free { c: 1.0, a: 0.0, b: 0.0, l: -1.0 } }, params: (0.0, 1.0), stored: None, plus: true }", "LiftedRow { half_edge: HalfEdgeKey(1v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Free { c: 0.0, a: 0.0, b
+AT-REST slit witness minted :: face FaceKey(2v1) Cylinder rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(10v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Free { c: 1.0, a: 0.0, b: 0.0, l: -1.0 } }, params: (0.0, 1.0), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(8v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: -1 }, v: Free { c: 1.0, a: 0.0
+AT-REST slit witness minted :: [chart] δ 0.05: TrimLoopOrientation { face: FaceKey(2v1) }
+AT-REST slit witness minted :: [chart] δ 0.15: TrimLoopOrientation { face: FaceKey(2v1) }
+AT-REST strutted cap :: tier1 validate: ok
+AT-REST strutted cap :: tier2 validate_closed: 1 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(3v1) }]
+AT-REST strutted cap :: tier3 validate_geometric: 1 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(3v1) }]
+AT-REST strutted cap :: finish (validate_completed): 1 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(3v1) }]
+AT-REST strutted cap :: face FaceKey(1v1) Sphere rings 0: outer lift winding Some(Winding { deck: Deck { u: 1, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(3v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Angle { phase: 0.5235987755982989, winding: 0 } }, params: (3.141592653589793, 6.283185307179586), stored: None, plus: true }", "LiftedRow { half_edge: HalfEdgeKey(5v1), lift: Deck { u: 1, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 6.283185307
+AT-REST strutted cap :: face FaceKey(2v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(4v1) }
+AT-REST strutted cap :: [chart] δ 0.01: DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }
+AT-REST strutted cap :: [chart] δ 0.1: DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }
+AT-REST strutted cap :: [chart] δ 0.2: DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }
+AT-REST seamed cap (wrap_tip_hemisphere) :: tier1 validate: ok
+AT-REST seamed cap (wrap_tip_hemisphere) :: tier2 validate_closed: ok
+AT-REST seamed cap (wrap_tip_hemisphere) :: tier3 validate_geometric: ok
+AT-REST seamed cap (wrap_tip_hemisphere) :: finish (validate_completed): ok
+AT-REST seamed cap (wrap_tip_hemisphere) :: face FaceKey(2v1) Sphere rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(1v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Angle { phase: 1.5707963267948966, winding: -1 } }, params: (0.0, 1.5707963267948966), stored: None, plus: true }", "LiftedRow { half_edge: HalfEdgeKey(5v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: A
+AT-REST seamed cap (wrap_tip_hemisphere) :: face FaceKey(3v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(6v1) }
+AT-REST seamed cap (wrap_tip_hemisphere) :: [chart] δ 0.01: mesh 510 triangles
+AT-REST seamed cap (wrap_tip_hemisphere) :: [chart] δ 0.1: mesh 58 triangles
+AT-REST seamed cap (wrap_tip_hemisphere) :: [chart] δ 0.2: mesh 30 triangles
+AT-REST torus bounded by one meridian circle :: tier1 validate: ok
+AT-REST torus bounded by one meridian circle :: tier2 validate_closed: ok
+AT-REST torus bounded by one meridian circle :: tier3 validate_geometric: 4 finding(s): [EssentialCyclesUnpaired { face: FaceKey(1v1), essential: 1 }, EssentialCyclesUnpaired { face: FaceKey(2v1), essential: 1 }, JoinableVertexAtRest { vertex: VertexKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(2v1) }]
+AT-REST torus bounded by one meridian circle :: finish (validate_completed): 4 finding(s): [EssentialCyclesUnpaired { face: FaceKey(1v1), essential: 1 }, EssentialCyclesUnpaired { face: FaceKey(2v1), essential: 1 }, JoinableVertexAtRest { vertex: VertexKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(2v1) }]
+AT-REST torus bounded by one meridian circle :: face FaceKey(1v1) Torus rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 1, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(3v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Angle { phase: 0.0, winding: 1 } }, params: (3.141592653589793, 6.283185307179586), stored: None, plus: true }", "LiftedRow { half_edge: HalfEdgeKey(1v1), lift: Deck { u: 0, v: 1, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Angl
+AT-REST torus bounded by one meridian circle :: face FaceKey(2v1) Torus rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: -1, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(4v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Angle { phase: 0.0, winding: 1 } }, params: (3.141592653589793, 6.283185307179586), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(2v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Ang
+AT-REST torus bounded by one meridian circle :: [chart] δ 0.05: DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 0, v: 1, twin: false } } } }
+AT-REST torus bounded by one meridian circle :: [chart] δ 0.1: DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 0, v: 1, twin: false } } } }
+AT-REST torus bounded by one meridian circle :: [chart] δ 0.025: DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 0, v: 1, twin: false } } } }
+AT-REST cylinder bounded by one generator :: tier1 validate: ok
+AT-REST cylinder bounded by one generator :: tier2 validate_closed: 2 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(1v1) }, ScaffoldingStrutVertex { vertex: VertexKey(2v1) }]
+AT-REST cylinder bounded by one generator :: tier3 validate_geometric: 2 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(1v1) }, ScaffoldingStrutVertex { vertex: VertexKey(2v1) }]
+AT-REST cylinder bounded by one generator :: finish (validate_completed): 2 finding(s): [ScaffoldingStrutVertex { vertex: VertexKey(1v1) }, ScaffoldingStrutVertex { vertex: VertexKey(2v1) }]
+AT-REST cylinder bounded by one generator :: face FaceKey(1v1) Cylinder rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(1v1) }
+AT-REST cylinder bounded by one generator :: [chart] δ 0.05: DomainUnread { face: FaceKey(1v1), cause: Gap(LiftGap { half_edge: HalfEdgeKey(1v1) }) }
+AT-REST cylinder bounded by one generator :: [chart] δ 0.1: DomainUnread { face: FaceKey(1v1), cause: Gap(LiftGap { half_edge: HalfEdgeKey(1v1) }) }
+AT-REST cylinder bounded by one generator :: [chart] δ 0.025: DomainUnread { face: FaceKey(1v1), cause: Gap(LiftGap { half_edge: HalfEdgeKey(1v1) }) }
+AT-REST sphere cap over a disc (z 0.5) :: tier1 validate: ok
+AT-REST sphere cap over a disc (z 0.5) :: tier2 validate_closed: ok
+AT-REST sphere cap over a disc (z 0.5) :: tier3 validate_geometric: 3 finding(s): [ChartSingularityNotAVertex { face: FaceKey(1v1), point: North, lies: Interior }, JoinableVertexAtRest { vertex: VertexKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(2v1) }]
+AT-REST sphere cap over a disc (z 0.5) :: finish (validate_completed): 3 finding(s): [ChartSingularityNotAVertex { face: FaceKey(1v1), point: North, lies: Interior }, JoinableVertexAtRest { vertex: VertexKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(2v1) }]
+AT-REST sphere cap over a disc (z 0.5) :: face FaceKey(1v1) Sphere rings 0: outer lift winding Some(Winding { deck: Deck { u: 1, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(3v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Angle { phase: 0.5235987755982989, winding: 0 } }, params: (3.141592653589793, 6.283185307179586), stored: None, plus: true }", "LiftedRow { half_edge: HalfEdgeKey(1v1), lift: Deck { u: 1, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 6.283185307
+AT-REST sphere cap over a disc (z 0.5) :: face FaceKey(2v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(4v1) }
+AT-REST sphere cap over a disc (z 0.5) :: [chart] δ 0.05: DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }
+AT-REST sphere cap over a disc (z 0.5) :: [chart] δ 0.1: DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }
+AT-REST sphere cap over a disc (z 0.5) :: [chart] δ 0.025: DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }
+AT-REST sphere of two rim-only caps (z 0.5) :: tier1 validate: ok
+AT-REST sphere of two rim-only caps (z 0.5) :: tier2 validate_closed: ok
+AT-REST sphere of two rim-only caps (z 0.5) :: tier3 validate_geometric: 4 finding(s): [ChartSingularityNotAVertex { face: FaceKey(1v1), point: North, lies: Interior }, ChartSingularityNotAVertex { face: FaceKey(2v1), point: South, lies: Interior }, JoinableVertexAtRest { vertex: VertexKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(2v1) }]
+AT-REST sphere of two rim-only caps (z 0.5) :: finish (validate_completed): 4 finding(s): [ChartSingularityNotAVertex { face: FaceKey(1v1), point: North, lies: Interior }, ChartSingularityNotAVertex { face: FaceKey(2v1), point: South, lies: Interior }, JoinableVertexAtRest { vertex: VertexKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(2v1) }]
+AT-REST sphere of two rim-only caps (z 0.5) :: face FaceKey(1v1) Sphere rings 0: outer lift winding Some(Winding { deck: Deck { u: 1, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(3v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Angle { phase: 0.5235987755982989, winding: 0 } }, params: (3.141592653589793, 6.283185307179586), stored: None, plus: true }", "LiftedRow { half_edge: HalfEdgeKey(1v1), lift: Deck { u: 1, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 6.283185307
+AT-REST sphere of two rim-only caps (z 0.5) :: face FaceKey(2v1) Sphere rings 0: outer lift winding Some(Winding { deck: Deck { u: -1, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(4v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Angle { phase: 0.5235987755982989, winding: 0 } }, params: (3.141592653589793, 6.283185307179586), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(2v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, windi
+AT-REST sphere of two rim-only caps (z 0.5) :: [chart] δ 0.05: DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }
+AT-REST sphere of two rim-only caps (z 0.5) :: [chart] δ 0.1: DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }
+AT-REST sphere of two rim-only caps (z 0.5) :: [chart] δ 0.025: DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }
+AT-REST cone apex cap over a disc :: tier1 validate: ok
+AT-REST cone apex cap over a disc :: tier2 validate_closed: ok
+AT-REST cone apex cap over a disc :: tier3 validate_geometric: 4 finding(s): [LoopRoleInverted { face: FaceKey(2v1), loop: LoopKey(2v1) }, CurvedSenseInverted { face: FaceKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(2v1) }]
+AT-REST cone apex cap over a disc :: finish (validate_completed): 4 finding(s): [LoopRoleInverted { face: FaceKey(2v1), loop: LoopKey(2v1) }, CurvedSenseInverted { face: FaceKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(2v1) }]
+AT-REST cone apex cap over a disc :: face FaceKey(1v1) Cone rings 0: outer lift winding Some(Winding { deck: Deck { u: 1, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(3v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Free { c: 1.414213562373095, a: 0.0, b: 0.0, l: 0.0 } }, params: (3.141592653589793, 6.283185307179586), stored: None, plus: true }", "LiftedRow { half_edge: HalfEdgeKey(1v1), lift: Deck { u: 1, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 6.283
+AT-REST cone apex cap over a disc :: face FaceKey(2v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(4v1) }
+AT-REST cone apex cap over a disc :: [chart] δ 0.05: DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }
+AT-REST cone apex cap over a disc :: [chart] δ 0.1: DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }
+AT-REST cone apex cap over a disc :: [chart] δ 0.025: DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }
+AT-REST one-rim cylinder face over a disc :: tier1 validate: ok
+AT-REST one-rim cylinder face over a disc :: tier2 validate_closed: ok
+AT-REST one-rim cylinder face over a disc :: tier3 validate_geometric: 3 finding(s): [LoopRoleInverted { face: FaceKey(2v1), loop: LoopKey(2v1) }, JoinableVertexAtRest { vertex: VertexKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(2v1) }]
+AT-REST one-rim cylinder face over a disc :: finish (validate_completed): 3 finding(s): [LoopRoleInverted { face: FaceKey(2v1), loop: LoopKey(2v1) }, JoinableVertexAtRest { vertex: VertexKey(1v1) }, JoinableVertexAtRest { vertex: VertexKey(2v1) }]
+AT-REST one-rim cylinder face over a disc :: face FaceKey(1v1) Cylinder rings 0: outer lift winding Some(Winding { deck: Deck { u: 1, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(3v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Free { c: 1.0, a: 0.0, b: 0.0, l: 0.0 } }, params: (3.141592653589793, 6.283185307179586), stored: None, plus: true }", "LiftedRow { half_edge: HalfEdgeKey(1v1), lift: Deck { u: 1, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 6.283185307179586, 
+AT-REST one-rim cylinder face over a disc :: face FaceKey(2v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(4v1) }
+AT-REST one-rim cylinder face over a disc :: [chart] δ 0.05: DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }
+AT-REST one-rim cylinder face over a disc :: [chart] δ 0.1: DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }
+AT-REST one-rim cylinder face over a disc :: [chart] δ 0.025: DomainUnread { face: FaceKey(1v1), cause: OuterOpen { winding: Winding { deck: Deck { u: 1, v: 0, twin: false } } } }
+AT-REST patch_memo base :: tier1 validate: ok
+AT-REST patch_memo base :: tier2 validate_closed: ok
+AT-REST patch_memo base :: tier3 validate_geometric: ok
+AT-REST patch_memo base :: finish (validate_completed): ok
+AT-REST patch_memo base :: face FaceKey(1v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(47v1) }
+AT-REST patch_memo base :: face FaceKey(2v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(16v1) }
+AT-REST patch_memo base :: face FaceKey(3v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(34v1) }
+AT-REST patch_memo base :: face FaceKey(4v1) Cylinder rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(36v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Free { c: 1.0, a: 0.0, b: 0.0, l: 0.0 } }, params: (0.0, 1.5707963267948966), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(20v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Free { 
+AT-REST patch_memo base :: face FaceKey(5v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(38v1) }
+AT-REST patch_memo base :: face FaceKey(6v1) Cylinder rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(40v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Free { c: 1.0, a: 0.0, b: 0.0, l: 0.0 } }, params: (0.0, 1.5707963267948966), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(24v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Free { 
+AT-REST patch_memo base :: face FaceKey(7v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(42v1) }
+AT-REST patch_memo base :: face FaceKey(8v1) Cylinder rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(44v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Free { c: 1.0, a: 0.0, b: 0.0, l: 0.0 } }, params: (0.0, 1.5707963267948966), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(28v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Free { 
+AT-REST patch_memo base :: face FaceKey(9v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(46v1) }
+AT-REST patch_memo base :: face FaceKey(10v1) Cylinder rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(48v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Free { c: 1.0, a: 0.0, b: 0.0, l: 0.0 } }, params: (0.0, 1.5707963267948966), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(32v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Free { 
+AT-REST patch_memo base :: [chart] δ 0.05: mesh 44 triangles
+AT-REST patch_memo re-charted :: tier1 validate: ok
+AT-REST patch_memo re-charted :: tier2 validate_closed: ok
+AT-REST patch_memo re-charted :: tier3 validate_geometric: 1 finding(s): [Pcurve { finding: Unminted { face: FaceKey(4v1) } }]
+AT-REST patch_memo re-charted :: finish (validate_completed): ok
+AT-REST patch_memo re-charted :: face FaceKey(1v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(47v1) }
+AT-REST patch_memo re-charted :: face FaceKey(2v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(16v1) }
+AT-REST patch_memo re-charted :: face FaceKey(3v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(34v1) }
+AT-REST patch_memo re-charted :: face FaceKey(4v1) Cylinder rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(36v1) }
+AT-REST patch_memo re-charted :: face FaceKey(5v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(38v1) }
+AT-REST patch_memo re-charted :: face FaceKey(6v1) Cylinder rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(40v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Free { c: 1.0, a: 0.0, b: 0.0, l: 0.0 } }, params: (0.0, 1.5707963267948966), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(24v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Free { 
+AT-REST patch_memo re-charted :: face FaceKey(7v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(42v1) }
+AT-REST patch_memo re-charted :: face FaceKey(8v1) Cylinder rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(44v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Free { c: 1.0, a: 0.0, b: 0.0, l: 0.0 } }, params: (0.0, 1.5707963267948966), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(28v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Free { 
+AT-REST patch_memo re-charted :: face FaceKey(9v1) Plane rings 0: outer lift LiftGap { half_edge: HalfEdgeKey(46v1) }
+AT-REST patch_memo re-charted :: face FaceKey(10v1) Cylinder rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(48v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 1 }, v: Free { c: 1.0, a: 0.0, b: 0.0, l: 0.0 } }, params: (0.0, 1.5707963267948966), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(32v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Free { 
+AT-REST patch_memo re-charted :: [chart] δ 0.05: DomainUnread { face: FaceKey(4v1), cause: Gap(LiftGap { half_edge: HalfEdgeKey(36v1) }) }
+AT-REST slit ball :: tier1 validate: ok
+AT-REST slit ball :: tier2 validate_closed: ok
+AT-REST slit ball :: tier3 validate_geometric: 6 finding(s): [DescriptionNotAdjacent { edge: EdgeKey(2v3) }, ScaffoldAtRest { edge: EdgeKey(4v1) }, TiedVertexUnread { vertex: VertexKey(3v1), edges: [EdgeKey(2v3), EdgeKey(4v1)], cause: HigherOrder }, TiedVertexUnread { vertex: VertexKey(4v1), edges: [EdgeKey(2v3), EdgeKey(4v1)], cause: HigherOrder }, MergeableFacesAtRest { edge: EdgeKey(2v3), faces: [FaceKey(2v1), FaceKey(1v3)] }, MergeableFace
+AT-REST slit ball :: finish (validate_completed): 6 finding(s): [DescriptionNotAdjacent { edge: EdgeKey(2v3) }, ScaffoldAtRest { edge: EdgeKey(4v1) }, TiedVertexUnread { vertex: VertexKey(3v1), edges: [EdgeKey(2v3), EdgeKey(4v1)], cause: HigherOrder }, TiedVertexUnread { vertex: VertexKey(4v1), edges: [EdgeKey(2v3), EdgeKey(4v1)], cause: HigherOrder }, MergeableFacesAtRest { edge: EdgeKey(2v3), faces: [FaceKey(2v1), FaceKey(1v3)] }, MergeableFace
+AT-REST slit ball :: face FaceKey(1v3) Sphere rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(8v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Angle { phase: -0.4292036732051034, winding: 1 } }, params: (0.0, 1.0), stored: None, plus: false }", "LiftedRow { half_edge: HalfEdgeKey(5v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Angle { phase: 
+AT-REST slit ball :: face FaceKey(2v1) Sphere rings 0: outer lift winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows ["LiftedRow { half_edge: HalfEdgeKey(7v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Angle { phase: -0.4292036732051034, winding: 1 } }, params: (0.0, 1.0), stored: None, plus: true }", "LiftedRow { half_edge: HalfEdgeKey(4v3), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Angle { phase: 1
+AT-REST slit ball :: [chart] δ 0.05: SelfTouchingTrimLoop { face: FaceKey(2v1) }
+AT-REST slit ball :: [chart] δ 0.1: SelfTouchingTrimLoop { face: FaceKey(2v1) }
+AT-REST slit ball :: [chart] δ 0.025: SelfTouchingTrimLoop { face: FaceKey(2v1) }
+AT-REST thin lemon :: tier1 ok
+AT-REST thin lemon :: tier2 ok
+AT-REST thin lemon :: tier3 ok
+AT-REST thin lemon :: face FaceKey(2v1) Ok(Spindle): winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows [LiftedRow { half_edge: HalfEdgeKey(1v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Angle { phase: 0.004472139681777751, winding: -1 } }, params: (0.0, 0.008944279363555501), stored: None, plus: true }, LiftedRow { half_edge: HalfEdgeKey(2v1), lift: Deck { u: 1, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 6.283185307179586, win
+AT-REST thin lemon :: δ 4.47212477463554e-2: Ok(16)
+AT-REST thin lemon :: δ 8.94424954927108e-3: Ok(16)
+AT-REST thin lemon :: tier1 ok
+AT-REST thin lemon :: tier2 ok
+AT-REST thin lemon :: tier3 ok
+AT-REST thin lemon :: face FaceKey(2v1) Ok(Spindle): winding Some(Winding { deck: Deck { u: 0, v: 0, twin: false } }); rows [LiftedRow { half_edge: HalfEdgeKey(1v1), lift: Deck { u: 0, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 0.0, winding: 0 }, v: Angle { phase: 0.004472139681777751, winding: -1 } }, params: (0.0, 0.008944279363555501), stored: None, plus: true }, LiftedRow { half_edge: HalfEdgeKey(2v1), lift: Deck { u: 1, v: 0, twin: false }, pcurve: Harmonic { u: Angle { phase: 6.283185307179586, win

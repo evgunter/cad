@@ -11,6 +11,7 @@
 /// The Euler-door witnesses the iso-rectangle shape door is measured
 /// on, shared with `curved`'s in-crate rows (its own header says how).
 pub mod witness_bodies;
+pub mod at_rest_probe;
 
 /// Pipe walls the chart lane meshes with no lattice node, and the count
 /// such a face holds.

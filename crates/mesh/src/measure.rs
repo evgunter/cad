@@ -399,6 +399,17 @@ fn outcome_json(o: &Outcome) -> String {
     }
 }
 
+/// A refusal's outcome with the refusing face's own notes, where its lane
+/// ran and recorded.
+fn refusal_json(r: &Run, f: FaceKey) -> String {
+    let mut o = outcome_json(&r.outcome);
+    if let Some(x) = r.faces.iter().find(|x| x.face == f) {
+        o.pop();
+        let _ = write!(o, ",\"lane\":\"{}\",\"notes\":{}}}", x.lane, notes_json(&x.notes));
+    }
+    o
+}
+
 fn notes_json(notes: &[(&'static str, f64)]) -> String {
     // Points added sum over rounds; a fold round is one `fold_added`
     // note; every other key keeps its last value.
@@ -559,7 +570,7 @@ pub(crate) fn shadow(body: &Body<f64>, delta: f64, tol: Tol) {
                 };
                 match culprit {
                     Some(f) => {
-                        kept.push((f, outcome_json(&on.outcome)));
+                        kept.push((f, refusal_json(&on, f)));
                         keep.push(f);
                     }
                     None => break on,
@@ -593,7 +604,7 @@ pub(crate) fn shadow(body: &Body<f64>, delta: f64, tol: Tol) {
                 };
                 match culprit {
                     Some(f) => {
-                        rowless_kept.push((f, outcome_json(&r.outcome)));
+                        rowless_kept.push((f, refusal_json(&r, f)));
                         if curved.contains(&f) {
                             keep_c.push(f);
                         } else {

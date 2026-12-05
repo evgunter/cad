@@ -2752,6 +2752,11 @@ fn repeat_columns(
         })
     };
     while one_between(nu) {
+        // The measurement's third switch: the least count past `nu`.
+        if std::env::var("CAD_MESH_POLE_LEAST").is_ok_and(|v| v == "1") {
+            nu += 1;
+            continue;
+        }
         #[allow(clippy::cast_precision_loss)]
         let doubled = 2.0 * nu as f64;
         nu = ceil_count(doubled, 1.0)?;

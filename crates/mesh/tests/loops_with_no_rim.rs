@@ -549,3 +549,11 @@ fn a_rim_free_loop_whose_openings_are_two_edges_still_meshes() {
         }
     }
 }
+
+#[test]
+#[ignore = "measurement probe"]
+fn at_rest_probe_rim_free_loops() {
+    use crate::common::at_rest_probe::report;
+    report("torus bounded by one meridian circle", &torus_on_one_meridian_circle(), &[0.05, 0.1, 0.025]);
+    report("cylinder bounded by one generator", &one_seam_cylinder(), &[0.05, 0.1, 0.025]);
+}

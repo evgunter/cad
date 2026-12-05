@@ -250,6 +250,7 @@ fn a_slit_between_the_tips_is_not_the_strip() {
         .map(|(f, _)| f)
         .find(|&f| f != ball_face)
         .unwrap();
+    crate::common::at_rest_probe::report("slit ball", &body, &[DELTA, 2.0 * DELTA, 0.5 * DELTA]);
     assert_eq!(
         mesh::tessellate(&body, DELTA, tol()).map(|_| ()),
         Err(mesh::TessellateError::SingleColumnCurvedFace {

@@ -375,3 +375,21 @@ fn a_rim_only_torus_face_refuses_at_the_shape_door_on_the_same_fact() {
         );
     }
 }
+
+#[test]
+#[ignore = "measurement probe: cargo nextest run --run-ignored only -E 'test(/at_rest_probe/)' --no-capture"]
+fn at_rest_probe_meridian_free_bodies() {
+    use crate::common::at_rest_probe::report;
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+    };
+    let cylinder = Surface::Cylinder {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+    };
+    report("sphere cap over a disc (z 0.5)", &one_circle_cut(&unit_rim(0.5), sphere(1.0), Some(plane(0.5, false))), &[0.05, 0.1, 0.025]);
+    report("sphere of two rim-only caps (z 0.5)", &one_circle_cut(&unit_rim(0.5), sphere(1.0), None), &[0.05, 0.1, 0.025]);
+    report("cone apex cap over a disc", &one_circle_cut(&rim(1.0, 1.0), cone, Some(plane(1.0, true))), &[0.05, 0.1, 0.025]);
+    report("one-rim cylinder face over a disc", &one_circle_cut(&rim(1.0, 1.0), cylinder, Some(plane(1.0, true))), &[0.05, 0.1, 0.025]);
+}

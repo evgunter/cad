@@ -261,3 +261,11 @@ fn a_strutted_cap_outside_the_contract_and_the_valid_seamed_cap_answer_as_pinned
         .collect();
     assert_eq!(got, want);
 }
+
+#[test]
+#[ignore = "measurement probe"]
+fn at_rest_probe_strutted_and_seamed_caps() {
+    use crate::common::at_rest_probe::report;
+    report("strutted cap", &cap_with_a_spur(FRAC_PI_2 - 0.3), &[0.01, 0.1, 0.2]);
+    report("seamed cap (wrap_tip_hemisphere)", &crate::the_one_face_ball::wrap_tip_hemisphere(), &[0.01, 0.1, 0.2]);
+}
