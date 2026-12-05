@@ -1,0 +1,13 @@
+# Round 1: the measurement is in
+
+Both designers recommended, apart and at the first report, the same final state: an edge with no locus of its own is the carrier-less entry, and the placeholder circle is retired. Both also said what that rested on had not been measured. It has now been: `/root/.local/share/cad-work/oneround-forks/scf/measurement.md` (a lane's report from main at `e042317ae3`, each line marked MEASURED or READ; read it whole). You may now also read the other designer's first report, named in your dispatch. The tree is as before, read only.
+
+What the measurement says that neither first report had:
+
+1. **The joined points are not always one point.** `fuse` (the Boolean's zips and partings, the split's pinch cones): 192 of 53,232 two-vertex joints are not the same bits. Most are about one ULP apart; three fixtures join pairs 0.3, 0.4 and 0.99999 of the tolerance apart. The full revolve's joints are the same bits every time. The blend's and the chord sugar's are one vertex every time.
+2. **The placeholder being certified is what makes the kill re-certify.** `kev_describing` on a killed edge with a certified carrier re-certifies every edge of the merged fan at the survivor's point; on a killed `NullScaffold` it re-certifies none, on the stated assumption that the two vertices hold one point.
+3. **The endpoint pin is a band read**, as both of you read it: pairs up to 0.99999 of the tolerance apart certify and zip today.
+4. **The placeholder's geometry is decided on.** In ten site-row walks the mint put certified chart images on the placeholder's own halves, and the kill then decided each killed half's turn through the circle. In about a thousand more the site-row walk failed on it and dropped the rows of every half on that face's walked loops.
+5. **Two more facts about the "curve arrives later" sites.** The blend holds its real closed trim circle at the mint and discards it for the placeholder. `step-import`'s assembly mints 437 self-loops through the chord sugar in one phase and re-describes them two phases on.
+
+What to answer, as a final state and not as a patch for these rows: what a join of two vertices that stand within the band of each other and are not the same point IS (what it means, what its mint asks, what its kill owes the edges that end at either vertex), and whether it is the same thing as a join of two vertices at one point; whether your first recommendation stands, changes, or divides by site; and anything in the other designer's report you now take or reject. Say what moved you. Same two sections (`## For Ev`, `## For the orchestrator`), unsigned, 100 lines at most, written to the path your dispatch names.

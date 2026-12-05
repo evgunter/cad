@@ -27,3 +27,7 @@ Dispatched 2026-12-05 at 02:08Z; agents `ac59c04eb8db3eade` (A) and `a665a44e8c2
 - B: the same final state: retire the made-up circle, one carrier-less placeholder everywhere a construction makes an edge whose geometry is not known yet, `fuse` deciding "one point" structurally; the box asked when the geometry arrives. One line: nothing invented is placed in the world, so nothing needs an exemption. Confidence likely. Rejected the framing (not about the box). Proposed changing the same two texts, and a rename (the entry says "no carrier yet", not "zero-length"); the box clause kept.
 
 They agree on the final state at the first report: no reconciliation round. Where they differ is inside it and goes to the unit's spec: the blend's lone trim (A: state its real trim circle at the mint, or carrier-less until described; B: carrier-less between its mint and its description), the name (B), the interim for PR 7272 (A: the row pinned to the refusal and the class reported; B silent).
+
+## Round 1 (dispatched 2026-12-05 at 03:33Z)
+
+Not a disagreement: new evidence. The measurement both first reports asked for (`measurement.md`, from `oneround/null-joint-probe` at `0eef3ca8c2`) found that `fuse`'s joined pairs are not always one point bit for bit (192 of 53,232), which the agreed final state assumed. Each designer was resumed with `round1-ask.md`, the measurement and the other's first report.
