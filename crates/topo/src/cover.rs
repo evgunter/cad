@@ -1660,8 +1660,12 @@ pub const COVER_HOLDS_POINT: &str = "cover_holds_point";
 /// definite miss is a miss of the exact distance.
 ///
 /// A point the band cannot tell is taken as held. That errs toward
-/// serving a Zero, by less than the band: the cover kept may be short of
-/// the point by up to the band, and so the bound from above by as much.
+/// serving a Zero: a point is held when the cover stands off it by up to
+/// the band plus the charge, so the cover kept may be short of the point
+/// by as much, and the bound from above with it. The charge is 16
+/// half-ulps of `|p| + far`, about `1.8e-15 · (|p| + far)`: at ε 1e-12 it
+/// passes ε from about 560 units out, and is about 3ε at the session
+/// box's corner.
 /// That reading decides nothing, so its escalation is not logged
 /// ([`geom_core::k_stats::splice_superseded`]); its verdicts are.
 ///

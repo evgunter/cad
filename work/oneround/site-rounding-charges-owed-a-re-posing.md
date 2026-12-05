@@ -142,7 +142,12 @@ re-posing that empties a file lowers or drops its row in the same change.
   the cover's far distance (`geom_core::running::distance_toward_zero`).
   Added by PR 7262 (the turn lever) at its delta review's ruling V2,
   after a brick 1e6 from the origin at ε 1e-12 read a plane face's cover
-  as missing a vertex by rounding, and the reader panicked. Owed: the
+  as missing a vertex by rounding, and the reader panicked. So charged,
+  a vertex is held when the cover stands off it by up to the band plus
+  the charge (16 half-ulps of `|p| + far`, about `1.8e-15 · (|p| + far)`:
+  at ε 1e-12 it passes ε from about 560 units out, and is about 3ε at the
+  session box's corner), and the bound from above may be short by as
+  much. Owed: the
   cover read in a frame at the face (its balls' centres and its boxes
   relative to a point of it), so the distance is posed well-conditioned
   and the charge can go.
