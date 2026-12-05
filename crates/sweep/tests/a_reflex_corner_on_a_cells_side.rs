@@ -32,6 +32,7 @@ use profile::{Profile, RawLoop, SketchPlane};
 use sweep::test_support::{brick, finished, taken, tube_frame};
 use sweep::{Revolution, RevolveAxis, TubeWindow, revolve, tube_along_arc};
 use topo::clearance::{Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal};
+use topo::LeafBody as _;
 use topo::{AtRestBody, Body};
 
 /// The default whole-query budget the document door runs at.
