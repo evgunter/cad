@@ -90,3 +90,46 @@ fn probe_a_face_against_itself() {
         );
     }
 }
+
+/// A use is `Copy` and holds the records as they were at its mint: kept
+/// past a record's move, `on` (faces only) passes it to an actor.
+#[test]
+fn probe_a_use_kept_past_a_records_move_is_still_acted_on() {
+    let mut lower = brick::<f64>((0.0, 2.0), (0.0, 2.0), (0.0, 1.0), tol());
+    let upper = brick::<f64>((0.0, 1.0), (0.0, 1.0), (1.0, 2.0), tol());
+    let (top, bottom) = (face_facing(&lower, 1.0), face_facing(&upper, -1.0));
+    let read = carrier_pair_decided(&lower, top, &upper, bottom, band());
+    let Ok(Ok(PairVerdict::One(verdict))) = read else {
+        panic!("stacked, the pair reads one carrier: {read:?}")
+    };
+    let used = verdict.used_on((&lower, top), (&upper, bottom)).unwrap();
+    // The top is re-described onto a new record, a plane tilted well
+    // past the band.
+    let sense = lower.get_face(top).unwrap().sense;
+    let side = lower
+        .faces()
+        .map(|(f, _)| f)
+        .find(|&f| f != top && f != face_facing(&lower, -1.0))
+        .unwrap();
+    let wall = lower.face_surface(side).unwrap().clone();
+    lower
+        .set_face_surface_unvouched_for_tests(
+            top,
+            crate::euler::FaceSurface::New {
+                surface: wall,
+                sense,
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        verdict.used_on((&lower, top), (&upper, bottom)),
+        None,
+        "the verdict is no longer a use on the face"
+    );
+    let stale = used.on(top, bottom);
+    eprintln!(
+        "PROBE stale: on() passes {stale:?}; the face now wears {:?}",
+        lower.get_face(top).unwrap().surface
+    );
+    assert_ne!(stale.records()[0], lower.get_face(top).unwrap().surface);
+}

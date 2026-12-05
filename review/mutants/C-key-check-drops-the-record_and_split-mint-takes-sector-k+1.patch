@@ -1,0 +1,28 @@
+diff --git a/crates/topo/src/boolean/carrier_pair/verdict.rs b/crates/topo/src/boolean/carrier_pair/verdict.rs
+index a845e8c92..6e02df089 100644
+--- a/crates/topo/src/boolean/carrier_pair/verdict.rs
++++ b/crates/topo/src/boolean/carrier_pair/verdict.rs
+@@ -145,9 +145,7 @@ impl<T: Real> SameCarrier<T> {
+     ) -> Option<CarrierUse> {
+         let read = |body: &Body<T>, face: FaceKey, side: &ReadSide| {
+             side.faces.contains(&face)
+-                && body
+-                    .get_face(face)
+-                    .is_some_and(|f| f.surface == side.record)
++                && body.get_face(face).is_some()
+         };
+         (read(a, fa, &self.sides[0]) && read(b, fb, &self.sides[1])).then_some(CarrierUse {
+             aligned: self.aligned,
+diff --git a/crates/topo/src/splitting/rules.rs b/crates/topo/src/splitting/rules.rs
+index e8b66d2bd..fe5faa0e9 100644
+--- a/crates/topo/src/splitting/rules.rs
++++ b/crates/topo/src/splitting/rules.rs
+@@ -267,7 +267,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
+         // coplanar with the split plane, so a parallel local normal is
+         // a **tangent contact** — C7 territory, refused typed (never
+         // marched into); the arm for that pair moves at M5 PR 9.
+-        let alignment = face_alignment(&reach, plane.normal, (star, k), band).map_err(sliver)?;
++        let alignment = face_alignment(&reach, plane.normal, (star, (k + 1) % n), band).map_err(sliver)?;
+         let parallel = match alignment {
+             FaceAlignment::Parallel(parallel) => {
+                 if !is_plane {

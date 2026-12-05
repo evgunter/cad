@@ -1,0 +1,75 @@
+diff --git a/crates/topo/src/boolean/fan.rs b/crates/topo/src/boolean/fan.rs
+index 60428f513..16bec9be3 100644
+--- a/crates/topo/src/boolean/fan.rs
++++ b/crates/topo/src/boolean/fan.rs
+@@ -247,7 +247,8 @@ pub(super) fn meeting<T: geom_brep::ScalarLanes>(
+         } else {
+             (b.face, a.face)
+         };
+-        verdict.on(fa, fb)
++        let _ = (fa, fb);
++        verdict
+     });
+     if let Some(fan) = Fan::of(a, b) {
+         return Ok(
+diff --git a/crates/topo/src/boolean/mod.rs b/crates/topo/src/boolean/mod.rs
+index dcb8e2505..b984e33f2 100644
+--- a/crates/topo/src/boolean/mod.rs
++++ b/crates/topo/src/boolean/mod.rs
+@@ -2608,11 +2608,8 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
+             .one_carrier
+             .iter()
+             .map(move |(&(fa, fb), glue)| {
+-                let verdict = glue.used_on((a, fa), (b, fb)).unwrap_or_else(|| {
+-                    unreachable!(
+-                        "the verdict the glue read on {fa:?} and {fb:?} is no use on those faces"
+-                    )
+-                });
++                let verdict = CarrierUse::restated_unread(glue.aligned(), (a, fa), (b, fb))
++                    .unwrap_or_else(|| unreachable!("mutant"));
+                 SettledPair {
+                     a: fa,
+                     b: fb,
+@@ -2646,11 +2643,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
+         } else {
+             ((b2, f2), (b1, f1))
+         };
+-        Some(glue.used_on(a, b).unwrap_or_else(|| {
+-            unreachable!(
+-                "the verdict the glue read on {key:?} is no use on those faces as they stand"
+-            )
+-        }))
++        CarrierUse::restated_unread(glue.aligned(), a, b)
+     }
+ 
+     /// The rim a pair glued `Junction` was certified over; none for any
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index a86a4ee17..33c33f496 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -6532,10 +6532,8 @@ impl OneRecordTokens {
+                         .moved
+                         .iter()
+                         .map(|&f| {
+-                            let used = match side {
+-                                Operand::A => glue.used_on((a, f), (b, pair.b)),
+-                                Operand::B => glue.used_on((a, pair.a), (b, f)),
+-                            };
++                            let _ = (f, side);
++                            let used = glue.used_on((a, pair.a), (b, pair.b));
+                             used.unwrap_or_else(|| {
+                                 unreachable!(
+                                     "the glue's verdict on {:?} is no use on {f:?}, a face its \
+diff --git a/crates/topo/src/boolean/recl.rs b/crates/topo/src/boolean/recl.rs
+index 70d008506..cd47372b7 100644
+--- a/crates/topo/src/boolean/recl.rs
++++ b/crates/topo/src/boolean/recl.rs
+@@ -326,7 +326,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
+         // The pair is one carrier only as the glue door recorded it; C8:
+         // a curved face's unglued coincidence keeps the frontier refusal.
+         let rel = match by {
+-            super::fan::Coincident::Glued(verdict) => verdict.on(sa.face, sb.face),
++            super::fan::Coincident::Glued(verdict) => verdict,
+             super::fan::Coincident::Frontier(operand) => {
+                 let (body, face) = match operand {
+                     Operand::A => (a_body, sa.face),

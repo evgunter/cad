@@ -1,0 +1,42 @@
+diff --git a/crates/topo/src/attach.rs b/crates/topo/src/attach.rs
+index 0a55a3d59..7bb5782ad 100644
+--- a/crates/topo/src/attach.rs
++++ b/crates/topo/src/attach.rs
+@@ -5047,3 +5047,17 @@ mod tests {
+         );
+     }
+ }
++#[allow(dead_code)]
++pub(crate) fn probe_forged(k: SurfaceKey, o: SurfaceKey, f: crate::entity::FaceKey) -> crate::one_record::OneRecord {
++    use crate::one_record::{OneRecord, ReadOn, Reading, Retired};
++    OneRecord::retiring(k, vec![Retired::read_by(o, true, [f].into(), Reading::Used(vec![ReadOn { faces: [f, f], records: [k, o] }]))])
++}
++#[allow(dead_code)]
++pub(crate) fn probe_import(r: crate::one_record::ReadOn) -> crate::one_record::Reading {
++    use crate::one_record::Reading::Unread;
++    Unread(r)
++}
++#[allow(dead_code)]
++pub(crate) fn probe_empty(k: SurfaceKey) -> crate::one_record::OneRecord {
++    crate::one_record::OneRecord::retiring(k, Vec::new())
++}
+diff --git a/crates/topo/src/boolean/vtxfac.rs b/crates/topo/src/boolean/vtxfac.rs
+index d4e8de22f..302ff7d1b 100644
+--- a/crates/topo/src/boolean/vtxfac.rs
++++ b/crates/topo/src/boolean/vtxfac.rs
+@@ -5406,3 +5406,15 @@ mod vtxfac_spline_rows;
+ #[cfg(test)]
+ #[path = "vtxfac_review_rows.rs"]
+ mod vtxfac_review_rows;
++#[allow(dead_code)]
++pub(super) fn probe_turbofish(a: &crate::body::Body<f64>, f: FaceKey) -> Option<super::CarrierUse> {
++    super::CarrierUse::restated_unread::<f64>(true, (a, f), (a, f))
++}
++#[allow(dead_code)]
++pub(super) fn probe_given(a: &crate::body::Body<f64>, f: FaceKey) -> Option<super::CarrierUse> {
++    super::OneCarrierGlue::<f64>::Given { aligned: true }.used_on((a, f), (a, f))
++}
++#[allow(dead_code)]
++pub(super) fn probe_qualified(a: &crate::body::Body<f64>, f: FaceKey) -> Option<super::CarrierUse> {
++    <super::CarrierUse>::restated_unread(true, (a, f), (a, f))
++}
