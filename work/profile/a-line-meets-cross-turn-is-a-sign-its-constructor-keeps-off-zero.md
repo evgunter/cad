@@ -33,3 +33,12 @@ by name rather than through `turn_side`'s `None`. The change is local
 to `line2.rs` and its two readers. geom-core's `line2.rs` is on no
 program's territory; filed here because the profile door is the
 reader that carries the convention.
+
+**A sibling one step on** (the same sweep's second pass, at a sense
+held as a scalar rather than a `Sign`): the `σ` that `turn_side`
+returns reaches `fillet_arc_carrier` (`crates/profile/src/path.rs`)
+as `sgn: T`, a parameter that admits any number where its doc says
+"the literal ±1". With the turn two-valued at `LineMeet`, the door
+can hold the sense as `geom_core::ArcSweep` (whose `sign` is the
+literal ±1) and take the scalar from it where the carrier is built,
+as `sugar::ArcCarrier` now does with its leg's `sweep`.
