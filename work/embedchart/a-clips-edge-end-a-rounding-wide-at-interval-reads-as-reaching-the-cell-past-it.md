@@ -2,11 +2,13 @@
 id: a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it
 kind: issue
 title: at Interval in a turned frame a clip's edge whose end's enclosure lies a rounding past the cover's few_ulps reads as reaching the cell beyond that end, so the wall cell there refuses Local at every depth
-status: dispatched
+status: closed
+closed: 2026-12-05
 opened: 2026-12-02
 priority: P1
 cost: M
 branch: embedchart/clip-end-k
+pr: 8328
 ---
 
 
