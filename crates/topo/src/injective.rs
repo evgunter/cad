@@ -484,10 +484,12 @@ pub(crate) struct Boundary {
     /// sheet, not wrapped. It is the hull of the rows alone: a row's end
     /// at a pole is its pcurve's value there, a rounding to either side
     /// of the singular latitude, and [`face_extent`] puts the latitude
-    /// in. A row that is a coordinate line whose moving
-    /// coordinate is monotone gives its ends, which bound it; any other
-    /// row its chart box over its span (`geom_brep::Pcurve::chart_box`),
-    /// so the hull may be a superset, which holds the face. It is the
+    /// in. A row gives its ends on an axis it moves monotonically on,
+    /// and its chart box over its span (`geom_brep::Pcurve::chart_box`)
+    /// on any other, so the hull may be a superset, which holds the face.
+    /// At a joint from a row holding an axis into one moving on it, the
+    /// moving row's end there is the overlap of the two rows' enclosures
+    /// of the joint, so the hull ends on the face's line. It is the
     /// FACE's extent only where the loop does not wrap a periodic axis.
     /// `None` where the loop has no lift, a row's box or end does not
     /// certify, or a superset spans a whole turn on a periodic axis
@@ -14352,6 +14354,48 @@ mod presentation_rows {
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
             radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
+        }
+    }
+
+    /// **A cell the touch puts past a face's line misses the copy of an
+    /// extent that ends on that line, a turn or more out.** The face's
+    /// extent ends on its line's enclosure (`clearance::extent_of` meets
+    /// the corner's two rows there), and `sheets` moves the extent by a
+    /// rounded `f64` add of whole turns while `placed` moves the line by
+    /// an interval add, so at `|u|` of a turn and more the two can part
+    /// by an ulp. The copy's low end is never below the placed line's
+    /// low end, so a cell that touches the line from outside overlaps the
+    /// copy by at most the touch's `few_ulps`, within `chart_slack`, and
+    /// reads `Missed`. Red if the copy is moved by a rounding below the
+    /// line's, or `chart_slack` is narrowed under the touch.
+    #[test]
+    fn a_cell_touching_a_line_misses_the_copy_of_an_extent_ending_on_it() {
+        let surface = cylinder();
+        for (lo, hi) in [
+            (-1e-323, 1e-323),
+            (-2.9e-14, 2.95e-14),
+            (1.570_796_326_794_895, 1.570_796_326_794_898),
+            (4.283_185_307_179_564, 4.283_185_307_179_608),
+            (6.283_185_307_179_5, 6.283_185_307_179_6),
+        ] {
+            let line = Interval::from_bounds(lo, hi);
+            let b = Boundary {
+                extent: Some([(line.lo(), line.lo() + 1.5), (0.0, 1.0)]),
+                ..Boundary::default()
+            };
+            for k in [-3.0, -2.0, -1.0, 1.0, 2.0, 3.0] {
+                let placed = wrap(line, mid(line) + k * TURN);
+                let mut chi = placed.lo() + few_ulps(placed.lo());
+                while placed.lo() < chi - few_ulps(chi) {
+                    chi = chi.next_down();
+                }
+                let cell = ((chi - 1e-3, chi), (0.2, 0.3));
+                assert!(
+                    matches!(sheets(&surface, &b, cell, band()), Ok(Sheets::Missed)),
+                    "the line {line:?} {k} turns out at {placed:?}: the cell up to {chi} \
+                     misses the copy"
+                );
+            }
         }
     }
 
