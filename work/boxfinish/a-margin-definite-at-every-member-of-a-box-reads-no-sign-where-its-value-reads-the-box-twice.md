@@ -219,3 +219,41 @@ carries its dependence is built; no site is re-spelled for the box's
 sake. The normal form is the first method behind that door; a
 first-order enclosure computed from the same expression is measured
 (M22) as a second.
+
+## Measured 2026-12-05 (M22a.2, M22b, M22c arm 4): the gate on building is passed; notes for the build
+
+The record is `work/boxfinish/log.md` of this date; `[ev]` PR 7852's
+body carries the summary. For the unit, once Ev answers:
+
+- **The method is the first-order enclosure** computed from the
+  expressions the box scalar carries, answering undecided AND invalid
+  asks (the prototype's arm A3; switches on
+  `boxfinish/probe-switch-off`, inert without the M17 sink). The normal
+  form stays a method behind the same door, not a fallback on every
+  ask: as a fallback it costs 43 s a leaf on the tour.
+- **The value travels with the node.** The prototype keeps its values
+  in a side table and
+  `two_drives_are_the_same_on_one_thread_or_many_and_with_the_table_or_without`
+  goes red under it; that is the prototype's defect and the unit's
+  requirement.
+- **Rows that move under it** (32 fail under A3 on the prototype; the
+  standing 30 less three that pass, plus five): pass
+  `the_two_parameter_drive_certifies_after_bisection_and_accounts_for_all_of_it`,
+  `a_band_parameter_certifies_normally_and_prices_nothing`,
+  `the_certification_width_is_no_longer_bounded_by_epsilon`; re-baseline
+  or re-cut `the_margin_thin_accounting_is_goldened_bit_exact`,
+  `m10_10_the_plate_needs_no_door`,
+  `m10_9_the_rim_registrant_discharges_the_plates_endpoint_identity`,
+  `the_directed_search_proves_ground_on_the_plate_the_level_drive_cannot`.
+- **Where it declines and the form decides:** 60 invalid
+  `side_at_infinity_denom` asks on the plate (the value channel's
+  operands are infinite, `sqrt` of `[0, ∞]`); 77 undecided asks over the
+  tour, the corpus and the cut. Where an `atan2` operand box truly holds
+  its cut (20 windings on the plate, 5 on the cut's reader) nothing
+  decides, rightly.
+- **What it does not touch:** an assertion's bound crossing (every
+  split on the tour's first drive), a value found by iteration, the
+  turned decisions of real flips, least-band ties.
+- **Soundness evidence to keep as rows:** the tilted cut's certified set
+  ends 1e-6 to 3e-6 short of the real change at offset 0.399575; the
+  member rebuild at each certified leaf's ends is the regression.

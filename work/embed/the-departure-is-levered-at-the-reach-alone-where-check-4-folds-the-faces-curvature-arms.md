@@ -2,11 +2,11 @@
 id: the-departure-is-levered-at-the-reach-alone-where-check-4-folds-the-faces-curvature-arms
 kind: issue
 title: The embedding question levers how two faces leave their shared edge at the faces' reach alone, where tier 3's wedge check folds their curvature arms in, so it signs as a definite crease an edge check 4 classes smooth
-status: open
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: M
-design: true
+closed: 2026-12-05
 ---
 
 
@@ -108,3 +108,39 @@ stands as it was. The curling sliver the ruling was weighed on is no
 longer signed (its own run is `1e-7`):
 `a_curling_sliver_inside_the_band_of_its_plate_refuses`.
 - 2026-11-24 — **From lane `embed/verdict-read` (PR 7666): the row `margin_reach_rows::the_reach_alone_signs_an_edge_check_4_classes_smooth` is retired.** It pinned the question signing, at a stated reach, an edge check 4 classes smooth. The question no longer classes an edge or reads the reach: it holds tier 3's class (a `Seam` there, across which the other face's carrier is barred) and each face's run. What pins the production reading is `the_class_decides_which_separators_run` and `the_carrier_arm_is_barred_across_a_seam`.
+
+## Closed (2026-12-05)
+
+Answered by what landed, read on main `d22aa370d0` (code read, not
+run).
+
+- **The class half is gone.** Since PR 7666 the question reads an
+  edge's class from tier 3's verdict (`Tier3Facts`, kept in
+  `validate.rs` from `EdgeClass::of`) and decides none. Where check 4
+  reads the edge in band or mixed, tier 3 refuses the body and the
+  question, given no facts, refuses typed. Where check 4 classes it a
+  seam, the carrier arm is barred and no turn is signed. Where it
+  classes it a crease, a turn the question reads that disagrees is
+  `TurnContradicted`. So the title's "signs as a definite crease an
+  edge check 4 classes smooth" cannot happen; the gate is structural
+  and no longer "only because check 4 gates first". The row's pinned
+  test was retired on 24 Nov for
+  `the_carrier_arm_is_barred_across_a_seam` and
+  `the_class_decides_which_separators_run`.
+- **The fold question is settled.** Ev's ruling on PR 7456 fixes the
+  question's lever as how far the narrower face runs from what the two
+  share (`docs/DESIGN.md` `[topology.tiers]`), with no curvature arm;
+  `arm_of` is gone and `extent_of` reads tier 3's kept run.
+- **What is left is not this row's.** Within a class both hold, check 4
+  levers at the lesser of the reach and the curvature arms and the
+  question at the narrower face's run, so their margins differ. That is
+  RESTFRONT's open rows
+  `check-4-reads-an-edges-wedge-at-stations-where-the-embedding-question-reads-the-same-margin-over-the-whole-edge`
+  and
+  `check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease`;
+  an edge check 4 exempts (beside a spline face) has no class and the
+  question still signs it alone, which is
+  `check-4-gives-no-arm-verdict-to-a-mixed-or-nurbs-adjacent-edge`.
+
+The Finding above is kept as filed; its first paragraph's `arm_of` and
+its "Pinned as it is" line describe the tree of 22 Nov.

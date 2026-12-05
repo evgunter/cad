@@ -5677,7 +5677,7 @@ pub(crate) fn curved_overlap<T: Decide>(
 /// which ∖ refuses before it reverts an operand part
 /// (`boolean::ops::no_unjoined_coincidence`). A pair whose reading
 /// escalates is not one; where its edges tie at a vertex tier 3 refuses
-/// the tie (`crate::tied_vertex::settle`, `HigherOrder`).
+/// the tie (`crate::tied_vertex::settle`, `CurveAlike`).
 pub(crate) fn curved_overlaps<T: Decide>(
     body: &Body<T>,
     band: Band,
