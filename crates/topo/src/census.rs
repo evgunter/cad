@@ -24506,16 +24506,17 @@ mod departure_feed_rows {
     use super::departure;
 
     /// **The link's cone holds a curved bound at its edge's reach from
-    /// the vertex, not at its extent from below.** The rim of
-    /// [`crate::test_support_fixtures::oblique_rim_wall_from`] at
-    /// `cos φ = 0.1` is an ellipse of semi-axes 10 and 1, read from the
-    /// end of its minor axis: its far distance from the vertex is `√101`,
-    /// its diameter (the extent from below the link was fed before the
-    /// departure record) 20. Each departure's arm holds `√101` between its
-    /// bounds and stands short of 20 at both: a turn levered at it reads
-    /// half what it read at the diameter. Red under the mutant that feeds
-    /// the record's old one-bound lever (`departure.support().lever()`) in
-    /// place of `Dir::of_departure`'s reach.
+    /// the vertex, from below and from above, not at its extent from
+    /// below.** The rim of [`crate::test_support_fixtures::oblique_rim_wall_from`]
+    /// at `cos φ = 0.1` is an ellipse of semi-axes 10 and 1, read from the
+    /// end of its minor axis, `(0, 1)` in its plane: its far distance from
+    /// there is `√(101 + 1/99)` (at `y = −1/99`, `x² + (y − 1)²` at its
+    /// greatest), its diameter (the extent from below the link was fed
+    /// before the departure record) 20. Each departure's arm holds the far
+    /// distance strictly between its bounds and stands short of 20 at
+    /// both. Red under the mutants that feed the record's one-bound lever
+    /// (`departure.support().lever()`), its reach from below alone
+    /// (`Exact(reach.below())`) or from above alone.
     #[test]
     fn a_curved_bound_enters_the_cone_at_its_reach_from_the_vertex() {
         let phi = 0.1_f64.acos();
@@ -24523,7 +24524,7 @@ mod departure_feed_rows {
             phi,
             core::f64::consts::FRAC_PI_2,
         );
-        let far = 101_f64.sqrt();
+        let far = (101.0 + 1.0 / 99.0_f64).sqrt();
         let mut read = 0;
         for he in body.vertex_orbit_linked(vertex) {
             let (d, line, _) = departure(&body, vertex, he).unwrap();
@@ -24531,13 +24532,11 @@ mod departure_feed_rows {
             let arm = d.arm();
             let (below, above) = (arm.below().length(), arm.above().length());
             assert!(
-                below <= far * (1.0 + 1e-12) && far <= above * (1.0 + 1e-12),
-                "the arm [{below}, {above}] holds the far distance √101"
+                below < far && far < above,
+                "the arm [{below}, {above}] holds the far distance √(101 + 1/99) = {far} \
+                 strictly between its bounds"
             );
-            assert!(
-                above < 19.0,
-                "the arm stands short of the diameter: {above}"
-            );
+            assert!(above < 19.0, "the arm stands short of the diameter: {above}");
             read += 1;
         }
         assert_eq!(read, 2, "the closed rim leaves its vertex both ways");
