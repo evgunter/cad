@@ -1,10 +1,12 @@
 ---
 id: a-cell-past-a-vertex-only-by-the-faces-own-box-reads-the-curve-continued
 kind: issue
-title: A cell whose column reaches past a vertex only by the face's own chart box (another reading of the vertex) reads the alone curve continued past it, so the tie bar's two plane-torus asks still refuse past V
-status: open
+title: A cell past a vertex whose corner is the face's extreme on the column axis reads the alone curve (and a wall) continued past it; record a stop at V by the corner-extreme rule, not by the box's provenance
+status: dispatched
 opened: 2026-12-05
 priority: P2
+cost: M
+branch: embedchart/corner-extreme-stop
 ---
 
 
@@ -37,3 +39,13 @@ needs that no face point lies in the strip, which the box alone does
 not certify, because it is rounded outward from the same readings. Two
 defensible answers that change what is certified: reported, not
 decided.
+
+## Design (2026-12-05, two designers, converged)
+
+The answer does not come from box provenance. Ending at the face's box says nothing about the strip. B found 86 fat-bar ends at REFLEX corners where a provenance-plus-few_ulps bridge drops real face points.
+
+The answer is the **corner-extreme stop**. Its spec, conditions (a)–(d) with (d) read over the widened R, is in the "## Design revised" section of `a-run-turning-square-at-its-vertex-is-signed-by-no-separator`.
+
+It lands as its own unit in `graph_read` and `present_wall`. It also answers `a-zero-read-alone-through-a-corner-on-a-wall-or-chart-line-records-no-stop-at-the-vertex` for walls, and it closes the same (d) gap in PR 8348's exact-reading rule. On its own it changes no verdict.
+
+Probes: embedchart/design-face-box-B @ 9aa889b0e (TMP_FB, TMP_FBV).
