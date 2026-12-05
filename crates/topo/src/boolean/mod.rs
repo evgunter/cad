@@ -1605,6 +1605,13 @@ pub(crate) struct Glue<T: geom_brep::ScalarLanes> {
     /// operation puts them here, so the caller can read a discarded
     /// fragment's region. Clones of the glue share the one slot.
     pub(crate) clones: Option<CloneSlot<T>>,
+    /// Each set the glue door acted on, its one record as each operand's
+    /// arena holds it ([`glue::Seed`]): what the result makes one record.
+    pub(crate) seeds: Vec<glue::Seed>,
+    /// Where the caller asks for them, the operands as the glue door's
+    /// act left them, A's then B's, put there only where the door moved
+    /// a face: the bodies the result's faces are read back to.
+    pub(crate) acted: Option<CloneSlot<T>>,
 }
 
 /// Where an operation puts its operand clones for its caller
@@ -1647,6 +1654,8 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
             records_b: OperandRecords::default(),
             verdicts: Verdicts::Decided,
             clones: None,
+            seeds: Vec::new(),
+            acted: None,
         }
     }
 
@@ -1667,6 +1676,19 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
             records_b: records_b.clone(),
             verdicts,
             clones: None,
+            seeds: Vec::new(),
+            acted: None,
+        }
+    }
+
+    /// Puts the operands the glue door's act left where the caller asked
+    /// for them, if it did ([`Self::acted`]).
+    pub(crate) fn keep_acted(&self, a: &Body<T>, b: &Body<T>) {
+        if let Some(slot) = &self.acted {
+            let mut held = slot
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            *held = [Some(a.clone()), Some(b.clone())];
         }
     }
 
@@ -1692,10 +1714,6 @@ enum Glued<T: geom_brep::ScalarLanes> {
     /// that decided it.
     OneCarrier {
         verdict: SameCarrier<T>,
-        /// The side whose record its moved faces are left on, which
-        /// the census the verdict was read under took
-        /// ([`glue::GlueCensus`]).
-        kept: Operand,
     },
     /// Distinct carriers tangent along a locus the witness lane
     /// certified ([`verify_distinct`]).
@@ -1784,16 +1802,11 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
         }
     }
 
-    /// What a one-carrier glue of this pair keeps and moves, read off
-    /// its operands' keys ([`glue::GlueCensus`]): the kept side its
-    /// deciding reading took, or, for a pair a fold step was given, the
-    /// census over `decided`.
+    /// What a one-carrier glue a fold step was given keeps and moves,
+    /// read off its operands' keys ([`glue::GlueCensus`]) over
+    /// `decided`.
     fn census(&self, a: &Body<T>, b: &Body<T>, decided: &glue::Decided) -> glue::GlueCensus {
-        let kept = match self.origin {
-            Origin::Decided(Glued::OneCarrier { kept, .. }) => Some(kept),
-            _ => None,
-        };
-        glue::GlueCensus::of((a, self.a), (b, self.b), decided, kept)
+        glue::GlueCensus::of((a, self.a), (b, self.b), decided)
     }
 
     /// What the glue door decided; none for a given pair.
@@ -1854,9 +1867,7 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
             Ok(Ok(PairVerdict::One(verdict)))
                 if Some(verdict.relation()) == class.carrier_relation() =>
             {
-                let decided = [[fa].into(), [fb].into()];
-                let census = glue::GlueCensus::of((a, fa), (b, fb), &decided, None);
-                Self::one_carrier(fa, fb, verdict, census.kept)
+                Self::one_carrier(fa, fb, verdict)
             }
             _ => panic!("the glue door glues no {class:?} pair on {read:?}"),
         }
@@ -1864,16 +1875,11 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
 
     /// A one-carrier pair the glue door decided: the face-pair door's
     /// verdict on the two faces.
-    pub(crate) fn one_carrier(
-        a: FaceKey,
-        b: FaceKey,
-        verdict: SameCarrier<T>,
-        kept: Operand,
-    ) -> Self {
+    pub(crate) fn one_carrier(a: FaceKey, b: FaceKey, verdict: SameCarrier<T>) -> Self {
         Self {
             a,
             b,
-            origin: Origin::Decided(Glued::OneCarrier { verdict, kept }),
+            origin: Origin::Decided(Glued::OneCarrier { verdict }),
         }
     }
 
@@ -4153,6 +4159,23 @@ pub enum BooleanError {
         /// The record's two faces, keys of that operand.
         faces: [FaceKey; 2],
     },
+    /// **A set of faces no record holds**: the glue door chained these
+    /// faces of the two operands into one set by pairs each one record
+    /// holds, and no record of the set holds every face that would move
+    /// onto it, each read against it over itself
+    /// (`crates/topo/README.md`, `[topo.one-record.boolean]`). Raised at
+    /// the door, before anything moves.
+    ///
+    /// A limit: the set's faces are one surface pair by pair and none
+    /// by one record (row 2).
+    NoRecordHolds {
+        /// The set's faces, A's then B's, each in its operand's face
+        /// order.
+        faces: [Vec<FaceKey>; 2],
+        /// Whether a record was passed over on undecided readings alone
+        /// (else each was ruled out by a face read apart from it).
+        undecided: bool,
+    },
     /// **A cut's tool holds a meeting between two of its solids that
     /// its record does not say is an area**: the cut reads its tool as
     /// material, its solids fused on the face–face records between them
@@ -5085,6 +5108,8 @@ pub enum BooleanErrorKind {
     PartnerAlongFace,
     /// [`BooleanError::TouchesItself`].
     TouchesItself,
+    /// [`BooleanError::NoRecordHolds`].
+    NoRecordHolds,
     /// [`BooleanError::ToolSeatUnread`].
     ToolSeatUnread,
     /// [`BooleanError::ToolFuseRefused`].
@@ -5373,6 +5398,7 @@ impl BooleanError {
             Self::VertexReadTwice { .. } => BooleanErrorKind::VertexReadTwice,
             Self::PartnerAlongFace { .. } => BooleanErrorKind::PartnerAlongFace,
             Self::TouchesItself { .. } => BooleanErrorKind::TouchesItself,
+            Self::NoRecordHolds { .. } => BooleanErrorKind::NoRecordHolds,
             Self::ToolSeatUnread { .. } => BooleanErrorKind::ToolSeatUnread,
             Self::ToolFuseRefused { .. } => BooleanErrorKind::ToolFuseRefused,
             Self::NonManifoldResult { .. } => BooleanErrorKind::NonManifoldResult,
@@ -5538,6 +5564,7 @@ impl BooleanError {
             | Self::SlitFaceClosesMidSlit { .. }
             | Self::LineWedges { .. }
             | Self::TouchesItself { .. }
+            | Self::NoRecordHolds { .. }
             | Self::ToolSeatUnread { .. } => Ok(Refusal::Limit),
             Self::Band(_)
             | Self::NonManifoldResult { .. }
@@ -6332,6 +6359,18 @@ impl BooleanError {
                  of them",
                 operand_word(*operand),
             ),
+            Self::NoRecordHolds { faces, undecided } => write!(
+                f,
+                "{} faces of the two solids are one surface pair by pair, and no one \
+                 description of them holds every face that would move onto it{}. \
+                 Recourse: bring the faces onto one surface, or apart past ε_input",
+                faces[0].len() + faces[1].len(),
+                if *undecided {
+                    ", one being within the band of a face"
+                } else {
+                    ""
+                },
+            ),
             Self::ToolSeatUnread {
                 record,
                 cells: [Cell::Face(_), Cell::Face(_)],
@@ -6747,12 +6786,12 @@ where
 {
     let band = Band::linear(tol)?;
     let none = Glue::none();
-    let decls = &*glue::decided_glue(a_operand, b_operand, &none, band)?;
+    let door = glue::decided_glue(a_operand, b_operand, &none, band, tol)?;
     boolean_reduce_declared_strategy(
         op,
-        a_operand,
-        b_operand,
-        decls,
+        door.a(),
+        door.b(),
+        &door.glue,
         SweepStrategy::Realized,
         tol,
     )
@@ -6822,7 +6861,8 @@ pub fn sweep_traces_with_pad<T: Decide + Bounds + crate::props::AtRestPolicy>(
 > {
     let band = Band::linear(tol)?;
     let none = Glue::none();
-    let decls = &*glue::decided_glue(a_operand, b_operand, &none, band)?;
+    let door = glue::decided_glue(a_operand, b_operand, &none, band, tol)?;
+    let (a_operand, b_operand, decls) = (door.a(), door.b(), &*door.glue);
     validate_declarations(a_operand, b_operand, decls)?;
     let verified = verify_glued_contacts(a_operand, b_operand, decls, band)?;
     let (sections, _) = glue::section_door(a_operand, b_operand, decls, T::ssi_lane(), band)?;
@@ -7055,7 +7095,8 @@ pub(crate) fn join_refusal(
 ) -> Result<Option<BooleanError>, BooleanError> {
     let band = Band::linear(tol)?;
     let none = Glue::none();
-    let decls = &*glue::decided_glue(a, b, &none, band)?;
+    let door = glue::decided_glue(a, b, &none, band, tol)?;
+    let (a, b, decls) = (door.a(), door.b(), &*door.glue);
     let mut red = boolean_reduce_declared_strategy(op, a, b, decls, SweepStrategy::Realized, tol)?;
     if red.null_pairs.is_empty() {
         return Ok(None);
@@ -10510,7 +10551,9 @@ mod tests {
         a.set_face_surface_unvouched_for_tests(fa, surface).unwrap();
         let band = Band::linear(tol).unwrap();
         let none = Glue::none();
-        let door = glue::decided_glue(&a, &b, &none, band).expect("the door reads every pair");
+        let door = glue::decided_glue(&a, &b, &none, band, Tol::witness())
+            .expect("the door reads every pair")
+            .glue;
         assert!(
             !door.pairs.iter().any(|p| (p.a, p.b) == (fa, fb)),
             "the poisoned pair is glued under no class: {:?}",
@@ -11045,6 +11088,7 @@ mod tests {
                 BooleanErrorKind::VertexReadTwice => "VertexReadTwice",
                 BooleanErrorKind::PartnerAlongFace => "PartnerAlongFace",
                 BooleanErrorKind::TouchesItself => "TouchesItself",
+                BooleanErrorKind::NoRecordHolds => "NoRecordHolds",
                 BooleanErrorKind::ToolSeatUnread => "ToolSeatUnread",
                 BooleanErrorKind::ToolFuseRefused => "ToolFuseRefused",
                 BooleanErrorKind::NonManifoldResult => "NonManifoldResult",

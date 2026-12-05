@@ -31,12 +31,14 @@ use geom_core::{Band, Bounds, Decide};
 use super::PairVerdict;
 use super::section_table::SectionTable;
 use super::{
-    BooleanError, DeclarationRead, Glue, GluedPair, Operand, PairUnread, TangencyFailure,
+    BooleanError, DeclarationRead, Glue, GluedPair, Operand, TangencyFailure,
     carrier_pair_decided, verify_distinct,
 };
 use crate::body::Body;
 use crate::boxes;
+use crate::SurfaceKey;
 use crate::entity::FaceKey;
+use crate::one_record::RuledOut;
 
 /// **The first-written operand**, A: an n-ary operation folds its
 /// members in list order, each step's accumulation its operand A. Where
@@ -84,8 +86,7 @@ pub(super) struct GlueCensus {
 pub(super) type Decided = [BTreeSet<FaceKey>; 2];
 
 impl GlueCensus {
-    /// The census of `fa` on `a` and `fb` on `b`, `kept` where the
-    /// deciding reading took it already.
+    /// The census of a given pair, `fa` on `a` and `fb` on `b`.
     ///
     /// # Panics
     ///
@@ -94,9 +95,8 @@ impl GlueCensus {
         (a, fa): (&Body<T>, FaceKey),
         (b, fb): (&Body<T>, FaceKey),
         decided: &Decided,
-        kept: Option<Operand>,
     ) -> Self {
-        let kept = kept.unwrap_or_else(|| {
+        let kept = {
             crate::one_record::kept_of(
                 &[
                     (
@@ -110,7 +110,7 @@ impl GlueCensus {
                 ],
                 FIRST_WRITTEN,
             )
-        });
+        };
         let moved = match kept {
             Operand::A => crate::one_record::moved_closure(b, &[fb]),
             Operand::B => crate::one_record::moved_closure(a, &[fa]),
@@ -123,14 +123,6 @@ impl GlueCensus {
         match self.kept {
             Operand::A => Operand::B,
             Operand::B => Operand::A,
-        }
-    }
-
-    /// The moving side's decided face, of `fa` and `fb`.
-    fn decided_face(&self, (fa, fb): (FaceKey, FaceKey)) -> FaceKey {
-        match self.kept {
-            Operand::A => fb,
-            Operand::B => fa,
         }
     }
 }
@@ -185,19 +177,20 @@ impl GlueCensus {
 ///
 /// [`BooleanError::ClassificationInvariant`] where the face tree returns
 /// an index past its input; a face box's own refusal.
-pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
-    a: &Body<T>,
-    b: &Body<T>,
+pub(crate) fn decided_glue<'o, 'd, T: Decide + Bounds + crate::props::AtRestPolicy>(
+    a: &'o Body<T>,
+    b: &'o Body<T>,
     decls: &'d Glue<T>,
     band: Band,
-) -> Result<Cow<'d, Glue<T>>, BooleanError> {
+    tol: geom_core::Tol,
+) -> Result<Door<'o, 'd, T>, BooleanError> {
     let declared = |fa, fb| decls.pairs.iter().any(|d| d.a == fa && d.b == fb);
     // Each pair is read over its two faces first: which pairs are one
     // carrier is what says which faces the glue decides.
     // Each pair's slot, in enumeration order: a tangency or nothing now,
     // a one-carrier pair once its census is read.
     let mut found: Vec<Option<GluedPair<T>>> = Vec::new();
-    let mut ones = Vec::new();
+    let mut held: Vec<(usize, FaceKey, FaceKey)> = Vec::new();
     // The circle guard, both clauses (doc above).
     let pad = boxes::sweep_pad(band);
     let riding = |curve: &geom_brep::EdgeCurve<T>, rim: crate::rim_wedge::Rim<T>| {
@@ -333,91 +326,386 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             _ => false,
         };
         if !decls.pairs.iter().any(&guarded) {
-            return Ok(Cow::Borrowed(decls));
+            return Ok(Door::unmoved(a, b, Cow::Borrowed(decls)));
         }
         let mut kept = decls.clone();
         kept.pairs.retain(|d| !guarded(d));
-        return Ok(Cow::Owned(kept));
+        return Ok(Door::unmoved(a, b, Cow::Owned(kept)));
     }
     for (fa, fb) in overlapping_pairs(GLUE_PAIRS, a, b, |_| true, band)? {
         if declared(fa, fb) {
             continue;
         }
-        match carrier_pair_decided(a, fa, b, fb, band) {
-            Ok(Ok(PairVerdict::One(verdict))) => {
-                ones.push((found.len(), fa, fb, verdict));
+        // The pair's own two records are its candidates, A's first
+        // (`[topo.one-record.boolean]`).
+        let pair = Set {
+            faces: [vec![fa], vec![fb]],
+        };
+        match pair.kept([a, b], band) {
+            Ok(_) => {
+                held.push((found.len(), fa, fb));
                 found.push(None);
             }
-            Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds))
-            | Err(PairUnread::OutsideInventory) => found.push(
+            Err(RuledOut::Apart) => found.push(
                 distinct(a, fa, b, fb, band)?
                     .filter(|glue| !unglued(fa, fb, glue))
                     .map(|glue| GluedPair::distinct(fa, fb, glue)),
             ),
-            // In band, or unread: left to the stage that meets the pair
-            // (module doc).
-            Ok(Err(_)) | Err(PairUnread::Extent(_)) => {}
+            // Passed over on an undecided reading: left to the stage that
+            // meets the pair (module doc).
+            Err(RuledOut::Undecided) => {}
         }
     }
-    // A one-carrier pair's verdict is the one read over every face it
-    // moves, under the census of the pairs this glue leaves on one record:
-    // read again over those that survive until none drops.
-    // The pair's own reading where its census moves the decided face
-    // alone; read again over the decided faces and the closure where it
-    // moves more. Apart, in band or Distinct: left to the stage that meets
-    // the pair (module doc).
-    let verdict = |census: &GlueCensus, (fa, fb), first: &super::SameCarrier<T>| {
-        if census.moved.len() == 1 && census.moved.contains(&census.decided_face((fa, fb))) {
-            Some(first.clone())
-        } else {
-            match super::carrier_pair::carrier_pair_decided_over(
-                a,
-                fa,
-                b,
-                fb,
-                (census.moving(), &census.moved),
-                band,
-            ) {
-                Ok(Ok(read)) => read.one(),
-                _ => None,
+    // The held pairs chain into sets; each set keeps the first record
+    // that holds it, read on the operands at rest, and only then does
+    // anything move.
+    let sets = Set::chained(a, b, &held);
+    let mut kept = Vec::with_capacity(sets.len());
+    for set in &sets {
+        match set.kept([a, b], band) {
+            Ok(k) => kept.push(k),
+            Err(ruling) => {
+                return Err(BooleanError::NoRecordHolds {
+                    faces: set.faces.clone(),
+                    undecided: ruling == RuledOut::Undecided,
+                });
             }
         }
-    };
-    let declared_faces = decls.one_carrier_faces();
-    let mut live = ones;
-    let glued = loop {
-        let mut decided = declared_faces.clone();
-        for &(_, fa, fb, ..) in &live {
-            decided[0].insert(fa);
-            decided[1].insert(fb);
+    }
+    let mut operands = [Cow::Borrowed(a), Cow::Borrowed(b)];
+    let mut seeds = Vec::with_capacity(kept.len());
+    for k in &kept {
+        let records = k.act(&mut operands, tol)?;
+        seeds.push(Seed {
+            a: records[0],
+            b: records[1],
+            kept: k.at,
+        });
+        for &(slot, fa, fb) in &held {
+            if let Some(verdict) = k.verdict_of((fa, fb), records, [&operands[0], &operands[1]]) {
+                found[slot] = Some(GluedPair::one_carrier(fa, fb, verdict));
+            }
         }
-        let read: Vec<_> = live
-            .into_iter()
-            .map(|(slot, fa, fb, first)| {
-                let census = GlueCensus::of((a, fa), (b, fb), &decided, None);
-                let verdict = verdict(&census, (fa, fb), &first);
-                ((slot, fa, fb, first), census.kept, verdict)
-            })
-            .collect();
-        if read.iter().all(|(_, _, verdict)| verdict.is_some()) {
-            break read;
-        }
-        live = read
-            .into_iter()
-            .filter(|(_, _, verdict)| verdict.is_some())
-            .map(|(pair, ..)| pair)
-            .collect();
-    };
-    for ((slot, fa, fb, ..), kept, verdict) in glued {
-        found[slot] = verdict.map(|read| GluedPair::one_carrier(fa, fb, read, kept));
     }
     let found: Vec<GluedPair<T>> = found.into_iter().flatten().collect();
-    if found.is_empty() {
-        return Ok(Cow::Borrowed(decls));
+    let glue = if found.is_empty() && seeds.is_empty() {
+        Cow::Borrowed(decls)
+    } else {
+        let mut out = decls.clone();
+        out.pairs.extend(found);
+        out.seeds.extend(seeds);
+        Cow::Owned(out)
+    };
+    Ok(Door { glue, operands })
+}
+
+/// **What the glue door hands the operation**: the glue, and the two
+/// operands as its act left them (`[topo.one-record.boolean]`): each
+/// set's faces on the set's one record, A's then B's. An operand no set
+/// moved is the caller's own.
+pub(crate) struct Door<'o, 'd, T: geom_brep::ScalarLanes> {
+    /// The caller's pairs, and each pair the door glued.
+    pub(crate) glue: Cow<'d, Glue<T>>,
+    /// The operands as the act left them, A's then B's.
+    operands: [Cow<'o, Body<T>>; 2],
+}
+
+impl<'o, 'd, T: geom_brep::ScalarLanes> Door<'o, 'd, T> {
+    /// The door over `glue` with nothing moved.
+    fn unmoved(a: &'o Body<T>, b: &'o Body<T>, glue: Cow<'d, Glue<T>>) -> Self {
+        Self {
+            glue,
+            operands: [Cow::Borrowed(a), Cow::Borrowed(b)],
+        }
     }
-    let mut out = decls.clone();
-    out.pairs.extend(found);
-    Ok(Cow::Owned(out))
+
+    /// Operand A as the act left it.
+    pub(crate) fn a(&self) -> &Body<T> {
+        &self.operands[0]
+    }
+
+    /// Operand B as the act left it.
+    pub(crate) fn b(&self) -> &Body<T> {
+        &self.operands[1]
+    }
+
+    /// The glue and the operands as the act left them.
+    pub(crate) fn into_cows(self) -> (Cow<'d, Glue<T>>, [Cow<'o, Body<T>>; 2]) {
+        (self.glue, self.operands)
+    }
+
+    /// The two operands, owned.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn into_parts(self) -> (Glue<T>, [Body<T>; 2]) {
+        let [a, b] = self.operands;
+        (self.glue.into_owned(), [a.into_owned(), b.into_owned()])
+    }
+}
+
+/// **One set's record, as each operand holds it**: the kept record in
+/// its own operand's arena, and its copy in the other's (the kept
+/// description cloned, bit for bit). The one identification of the two
+/// keys as one record: the result's act moves the faces the graft
+/// carries on one of them onto the other ([`super::ops`]'s
+/// `OneRecordTokens::of_result`), by key.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Seed {
+    /// The record in A's arena.
+    pub(crate) a: SurfaceKey,
+    /// The record in B's arena.
+    pub(crate) b: SurfaceKey,
+    /// The operand whose arena holds the kept record; the other's is
+    /// its copy.
+    pub(crate) kept: Operand,
+}
+
+/// **A set of faces** the glue door's held pairs chain together, each
+/// operand's in its face order, A's then B's.
+#[derive(Clone, Debug)]
+struct Set {
+    faces: [Vec<FaceKey>; 2],
+}
+
+/// The kept record of a set, and what holding it read.
+struct KeptSet<T: geom_brep::ScalarLanes> {
+    /// The operand whose record is kept.
+    at: Operand,
+    /// The record kept, in `at`'s arena.
+    record: SurfaceKey,
+    /// The set's first face in `at` that wears it.
+    witness: FaceKey,
+    /// Each face that moves, each read against the record over itself.
+    readings: std::collections::BTreeMap<(Operand, FaceKey), super::SameCarrier<T>>,
+    /// The faces that move, A's then B's: each face of the set off the
+    /// kept record, with its closure ([`crate::one_record::moved_closure`]).
+    moved: [BTreeSet<FaceKey>; 2],
+}
+
+impl Set {
+    /// **The sets `held` chains**: two pairs sharing a face are in one
+    /// set, each set's faces in their operand's face order, the sets in
+    /// the order of their first pair.
+    fn chained<T: geom_core::Real>(a: &Body<T>, b: &Body<T>, held: &[(usize, FaceKey, FaceKey)]) -> Vec<Self> {
+        let mut root: Vec<usize> = (0..held.len()).collect();
+        fn find(root: &mut [usize], i: usize) -> usize {
+            let mut i = i;
+            while root[i] != i {
+                root[i] = root[root[i]];
+                i = root[i];
+            }
+            i
+        }
+        for i in 0..held.len() {
+            for j in 0..i {
+                if held[i].1 == held[j].1 || held[i].2 == held[j].2 {
+                    let (ri, rj) = (find(&mut root, i), find(&mut root, j));
+                    if ri != rj {
+                        root[ri.max(rj)] = ri.min(rj);
+                    }
+                }
+            }
+        }
+        let order = |body: &Body<T>| -> std::collections::BTreeMap<FaceKey, usize> {
+            body.faces().enumerate().map(|(i, (f, _))| (f, i)).collect()
+        };
+        let (oa, ob) = (order(a), order(b));
+        let mut sets: Vec<(usize, Self)> = Vec::new();
+        for i in 0..held.len() {
+            let r = find(&mut root, i);
+            let at = match sets.iter().position(|&(k, _)| k == r) {
+                Some(at) => at,
+                None => {
+                    sets.push((
+                        r,
+                        Self {
+                            faces: [Vec::new(), Vec::new()],
+                        },
+                    ));
+                    sets.len() - 1
+                }
+            };
+            let set = &mut sets[at].1;
+            if !set.faces[0].contains(&held[i].1) {
+                set.faces[0].push(held[i].1);
+            }
+            if !set.faces[1].contains(&held[i].2) {
+                set.faces[1].push(held[i].2);
+            }
+        }
+        for (_, set) in &mut sets {
+            set.faces[0].sort_by_key(|f| oa.get(f).copied());
+            set.faces[1].sort_by_key(|f| ob.get(f).copied());
+        }
+        sets.into_iter().map(|(_, set)| set).collect()
+    }
+
+    /// **The set's kept record** (`[topo.one-record.kept]`): its
+    /// records in written order, A's faces' in A's face order then B's,
+    /// each a candidate; the first that every face moving onto it reads
+    /// Zero against, each face of the set off it and the closure of
+    /// those, read over itself on the operands at rest.
+    ///
+    /// # Errors
+    ///
+    /// The ruling where no record holds ([`crate::one_record::first_held`]).
+    fn kept<T: geom_brep::ScalarLanes>(&self, bodies: [&Body<T>; 2], band: Band) -> Result<KeptSet<T>, RuledOut> {
+        let ops = [Operand::A, Operand::B];
+        let record = |o: Operand, f: FaceKey| bodies[o.index()].proven_face(f).record().surface;
+        let mut candidates: Vec<(Operand, SurfaceKey, FaceKey)> = Vec::new();
+        for o in ops {
+            for &f in &self.faces[o.index()] {
+                let r = record(o, f);
+                if !candidates.iter().any(|&(p, k, _)| p == o && k == r) {
+                    candidates.push((o, r, f));
+                }
+            }
+        }
+        let ((at, kept, witness), (readings, moved)) =
+            crate::one_record::first_held(candidates, |&(at, kept, witness)| {
+                let mut readings = std::collections::BTreeMap::new();
+                let mut moved = [BTreeSet::new(), BTreeSet::new()];
+                let mut ruling: Option<RuledOut> = None;
+                for o in ops {
+                    let body = bodies[o.index()];
+                    let moving: Vec<FaceKey> = self.faces[o.index()]
+                        .iter()
+                        .copied()
+                        .filter(|&f| !(o == at && record(o, f) == kept))
+                        .collect();
+                    let closure = crate::one_record::moved_closure(body, &moving);
+                    for &f in &closure {
+                        match super::carrier_pair::zero_against(
+                            (body, f),
+                            (bodies[at.index()], witness),
+                            band,
+                        ) {
+                            Ok(verdict) => {
+                                readings.insert((o, f), verdict);
+                            }
+                            Err(r) => {
+                                ruling = Some(ruling.map_or(r, |q| q.and(r)));
+                                if r == RuledOut::Apart {
+                                    return Err(RuledOut::Apart);
+                                }
+                            }
+                        }
+                    }
+                    moved[o.index()] = closure;
+                }
+                ruling.map_or(Ok((readings, moved)), Err)
+            })?;
+        Ok(KeptSet {
+            at,
+            record: kept,
+            witness,
+            readings,
+            moved,
+        })
+    }
+}
+
+impl<T: Decide + crate::props::AtRestPolicy> KeptSet<T> {
+    /// **The act on the set** (`[topo.one-record.act]`), in the working
+    /// copies: the kept description cloned into the other operand's arena,
+    /// and each operand's moved faces re-pointed onto the record its arena
+    /// holds, each sense restated so its material side is unchanged.
+    /// Returns the record each arena holds, A's then B's.
+    ///
+    /// # Errors
+    ///
+    /// [`BooleanError::OneRecordUncertified`]: a moved boundary that does
+    /// not certify on the kept record after every face moved read Zero
+    /// against it, a kernel defect.
+    fn act(&self, operands: &mut [Cow<'_, Body<T>>; 2], tol: geom_core::Tol) -> Result<[SurfaceKey; 2], BooleanError>
+    where
+        T: geom_brep::ScalarLanes,
+    {
+        let at = self.at.index();
+        let other = 1 - at;
+        let sense_kept = operands[at].proven_face(self.witness).record().sense;
+        let description = operands[at]
+            .get_surface(self.record)
+            .map_err(|_| BooleanError::ClassificationInvariant {
+                what: "the glue door: a set's kept record is not described",
+            })?
+            .clone();
+        let mut records = [self.record; 2];
+        records[other] = operands[other].to_mut().add_surface(description);
+        for (o, operand) in [Operand::A, Operand::B].into_iter().zip(operands.iter_mut()) {
+            let p = o.index();
+            let mut retired: std::collections::BTreeMap<SurfaceKey, (bool, BTreeSet<FaceKey>)> =
+                std::collections::BTreeMap::new();
+            for &f in &self.moved[p] {
+                let face = operand.proven_face(f).record();
+                let aligned = self.readings.get(&(o, f)).map(super::SameCarrier::aligned);
+                let Some(aligned) = aligned else {
+                    return Err(BooleanError::ClassificationInvariant {
+                        what: "the glue door: a face the set moves was not read",
+                    });
+                };
+                retired
+                    .entry(face.surface)
+                    .or_insert_with(|| {
+                        (
+                            crate::one_record::charts_agree(aligned, [face.sense, sense_kept]),
+                            BTreeSet::new(),
+                        )
+                    })
+                    .1
+                    .insert(f);
+            }
+            if retired.is_empty() {
+                continue;
+            }
+            let token = crate::one_record::OneRecord::retiring(
+                records[p],
+                retired
+                    .into_iter()
+                    .map(|(record, (agree, faces))| {
+                        crate::one_record::Retired::new(record, agree, faces)
+                    })
+                    .collect(),
+            );
+            operand
+                .to_mut()
+                .one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)
+                .map_err(|source| BooleanError::OneRecordUncertified { source })?;
+        }
+        Ok(records)
+    }
+
+    /// **A held pair's verdict on the operands the act left**: the pair's
+    /// orientation, each face against the kept record (a face on it by
+    /// key reading as its sense says), the records `records` each face
+    /// now wears, and the region and margin of the readings of the
+    /// pair's faces that moved, the margin the worst of them. None where
+    /// the pair is not this set's.
+    fn verdict_of(
+        &self,
+        (fa, fb): (FaceKey, FaceKey),
+        records: [SurfaceKey; 2],
+        operands: [&Body<T>; 2],
+    ) -> Option<super::SameCarrier<T>>
+    where
+        T: geom_brep::ScalarLanes,
+    {
+        let faces = [fa, fb];
+        let sense_kept = operands[self.at.index()].proven_face(self.witness).record().sense;
+        let mut aligned = [true; 2];
+        let mut read = Vec::new();
+        for (o, f) in [(Operand::A, fa), (Operand::B, fb)] {
+            if let Some(verdict) = self.readings.get(&(o, f)) {
+                aligned[o.index()] = verdict.aligned();
+                read.push(verdict);
+            } else if o == self.at && operands[o.index()].get_face(f)?.surface == self.record {
+                aligned[o.index()] =
+                    operands[o.index()].proven_face(f).record().sense == sense_kept;
+            } else {
+                return None;
+            }
+        }
+        super::SameCarrier::held(aligned[0] == aligned[1], records, faces, &read)
+    }
 }
 
 /// **What the glue door glues of `fa` and `fb` on distinct carriers**

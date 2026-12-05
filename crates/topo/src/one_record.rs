@@ -114,6 +114,56 @@ pub(crate) fn charts_agree(materials_agree: bool, [a, b]: [bool; 2]) -> bool {
     materials_agree == (a == b)
 }
 
+/// **Why a candidate record does not hold** the faces that would move
+/// onto it (`[topo.one-record.kept]`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RuledOut {
+    /// A face read apart from it: a definite reading.
+    Apart,
+    /// No face read apart, and one read neither Zero nor apart: in band,
+    /// or unread.
+    Undecided,
+}
+
+impl RuledOut {
+    /// The two rulings of one candidate's faces, as one: a definite
+    /// reading rules it out whatever else is undecided.
+    #[must_use]
+    pub(crate) fn and(self, other: Self) -> Self {
+        if self == Self::Apart || other == Self::Apart {
+            Self::Apart
+        } else {
+            Self::Undecided
+        }
+    }
+}
+
+/// **The kept record**: the first of `candidates`, in the act's written
+/// order, that `holds` (every face that would move onto it reads Zero
+/// against it, over that face), with what holding it read. Where none
+/// holds, the ruling: [`RuledOut::Apart`] where every candidate is ruled
+/// out by a definite reading, [`RuledOut::Undecided`] where one is ruled
+/// out by undecided readings alone. Values only rule a candidate out:
+/// between two that hold the order chooses.
+///
+/// # Errors
+///
+/// That ruling.
+pub(crate) fn first_held<C, R>(
+    candidates: impl IntoIterator<Item = C>,
+    mut holds: impl FnMut(&C) -> Result<R, RuledOut>,
+) -> Result<(C, R), RuledOut> {
+    let mut ruling = RuledOut::Apart;
+    for candidate in candidates {
+        match holds(&candidate) {
+            Ok(read) => return Ok((candidate, read)),
+            Err(RuledOut::Undecided) => ruling = RuledOut::Undecided,
+            Err(RuledOut::Apart) => {}
+        }
+    }
+    Err(ruling)
+}
+
 /// **Whether `face`'s record is also worn by a face of `body` outside
 /// `decided`**, the faces the verdicts leave on one record: the census
 /// [`kept_of`] reads on each side. Keys only.

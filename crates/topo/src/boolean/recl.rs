@@ -3025,9 +3025,11 @@ mod tests {
                 &pa.body,
                 &pb.body,
                 &crate::boolean::Glue::none(),
-                band
+                band,
+                tol
             )
             .expect("the door reads every pair")
+            .glue
             .pairs
             .iter()
             .any(|p| (p.a, p.b) == (fa, fb) && p.class() == GlueClass::Tangent),
@@ -3103,8 +3105,9 @@ mod tests {
         // reads no carrier verdict over them, glues nothing, and leaves
         // the pair to the stage that meets it.
         let none = crate::boolean::Glue::none();
-        let glued = crate::boolean::glue::decided_glue(&ca, &cb, &none, band)
-            .expect("an uncovered pair is left unread, not refused");
+        let glued = crate::boolean::glue::decided_glue(&ca, &cb, &none, band, tol)
+            .expect("an uncovered pair is left unread, not refused")
+            .glue;
         assert!(
             glued.pairs.is_empty(),
             "no pair is glued over faces with no cover: {glued:?}"

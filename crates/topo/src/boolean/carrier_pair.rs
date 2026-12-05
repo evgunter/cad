@@ -251,59 +251,55 @@ pub fn seated_pair_decided<T: geom_brep::ScalarLanes>(
     verdict::read((a, fa), (b, fb), &Over::Pair, band)
 }
 
-/// **The glue's reading of a one-carrier pair**: [`carrier_pair_decided`]
-/// over the faces the verdict moves as well as the two it decides
-/// ([`glue_extent`]), so it is read once over everything it acts on
-/// (`[coincidence.door]`). `moved` is the moving side and its faces
-/// ([`super::glue::GlueCensus`]).
+/// **One face read against the record another face wears, over the
+/// first face alone** (`[topo.one-record.kept]`): the carrier ladder on
+/// `fm`'s description and `fk`'s, over the ball enclosing `fm` only. The
+/// reading every act takes of a face that would move onto `fk`'s record:
+/// `fk` names the record and the orientation, and is not read over.
 ///
 /// # Errors
 ///
-/// As [`carrier_pair_decided`]; a moved face whose extent does not
-/// read is its side's.
+/// As [`carrier_pair_decided`]; a face whose extent does not read is
+/// [`PairSide::First`].
 ///
 /// # Panics
 ///
 /// As [`carrier_pair_decided`].
-pub(super) fn carrier_pair_decided_over<T: geom_brep::ScalarLanes>(
-    a: &Body<T>,
-    fa: FaceKey,
-    b: &Body<T>,
-    fb: FaceKey,
-    moved: (super::Operand, &std::collections::BTreeSet<FaceKey>),
+pub(crate) fn face_against_record<T: geom_brep::ScalarLanes>(
+    (m, fm): (&Body<T>, FaceKey),
+    (k, fk): (&Body<T>, FaceKey),
     band: Band,
 ) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
-    let over = Over::Moved(moved.0, moved.1);
-    verdict::read((Seat::own(a), fa), (Seat::own(b), fb), &over, band)
+    verdict::read((Seat::own(m), fm), (Seat::own(k), fk), &Over::First, band)
 }
 
-/// **The extent a glue verdict is read over**: one ball enclosing the
-/// two decided faces and every face the verdict moves ([`face_ball`]).
+/// **Whether `moving` reads Zero against the record `on` wears, over
+/// `moving`** ([`face_against_record`]): its verdict where it does; where
+/// it does not, how the record is ruled out
+/// ([`crate::one_record::RuledOut`]): by a definite reading (apart, or
+/// two kinds or a kind outside the inventory, which no reading
+/// compares), or undecided (in band, or an extent that does not read).
 ///
 /// # Errors
 ///
-/// The side whose face's extent cannot be read.
-pub(super) fn glue_extent<T: geom_brep::ScalarLanes>(
-    a: &Body<T>,
-    fa: FaceKey,
-    b: &Body<T>,
-    fb: FaceKey,
-    (side, moved): (super::Operand, &std::collections::BTreeSet<FaceKey>),
+/// That ruling.
+///
+/// # Panics
+///
+/// As [`carrier_pair_decided`].
+pub(crate) fn zero_against<T: geom_brep::ScalarLanes>(
+    moving: (&Body<T>, FaceKey),
+    on: (&Body<T>, FaceKey),
     band: Band,
-) -> Result<PairExtent<T>, PairSide> {
-    let PairExtent { reach } = pair_extent(a, fa, b, fb, band)?;
-    let (body, blame) = match side {
-        super::Operand::A => (a, PairSide::First),
-        super::Operand::B => (b, PairSide::Second),
-    };
-    let mut parts = vec![reach];
-    for &f in moved {
-        parts.push(face_ball(body, f, band).ok_or(blame)?);
+) -> Result<SameCarrier<T>, crate::one_record::RuledOut> {
+    use crate::one_record::RuledOut;
+    match face_against_record(moving, on, band) {
+        Ok(Ok(PairVerdict::One(verdict))) => Ok(verdict),
+        Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds)) | Err(PairUnread::OutsideInventory) => {
+            Err(RuledOut::Apart)
+        }
+        Ok(Err(_)) | Err(PairUnread::Extent(_)) => Err(RuledOut::Undecided),
     }
-    let reach = ExtentBall::enclosing(&parts)
-        .and_then(ExtentBall::readable)
-        .ok_or(blame)?;
-    Ok(PairExtent { reach })
 }
 
 /// The two faces' carrier descriptions, each read from its seat

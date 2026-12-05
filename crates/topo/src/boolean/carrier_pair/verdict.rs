@@ -28,7 +28,7 @@ use geom_brep::carrier_eq::PairDoorReading;
 use geom_brep::{CarrierEqError, CarrierRelation, CarrierVerdict, ExtentBall, ScalarLanes};
 use geom_core::{Band, Decided, MarginDiag};
 
-use super::{PairExtent, PairUnread, glue_extent, seated_carriers, seated_extent};
+use super::{PairExtent, PairSide, PairUnread, seated_ball, seated_carriers, seated_extent};
 use crate::Seat;
 use crate::SurfaceKey;
 use crate::body::Body;
@@ -138,6 +138,43 @@ impl<T: ScalarLanes> SameCarrier<T> {
     #[must_use]
     pub fn read_over(&self) -> [&BTreeSet<FaceKey>; 2] {
         [&self.sides[0].faces, &self.sides[1].faces]
+    }
+
+    /// **A pair the glue door holds, as its act left it**
+    /// (`[topo.one-record.boolean]`): `aligned` its orientation; on each
+    /// seat, A's then B's, the record `records` names (the set's kept
+    /// record, or its copy in the other operand's arena) and the pair's
+    /// face `faces` names; the region enclosing every reading in `read`
+    /// (each of the pair's faces that moved, read against the kept record
+    /// over itself), and their worst margin. None where nothing was read
+    /// or the regions do not enclose readably.
+    pub(in crate::boolean) fn held(
+        aligned: bool,
+        records: [SurfaceKey; 2],
+        faces: [FaceKey; 2],
+        read: &[&Self],
+    ) -> Option<Self> {
+        let (first, rest) = read.split_first()?;
+        let regions: Vec<ExtentBall<T>> = read.iter().map(|v| v.region).collect();
+        let region = ExtentBall::enclosing(&regions).and_then(ExtentBall::readable)?;
+        let margin = rest
+            .iter()
+            .fold(first.margin, |worst, v| worst.worst(v.margin));
+        Some(Self {
+            aligned,
+            sides: [
+                ReadSide {
+                    record: records[0],
+                    faces: [faces[0]].into(),
+                },
+                ReadSide {
+                    record: records[1],
+                    faces: [faces[1]].into(),
+                },
+            ],
+            region,
+            margin,
+        })
     }
 
     /// **This verdict, for an act on `fa` of `a` and `fb` of `b`** (the
@@ -359,21 +396,18 @@ impl<T: ScalarLanes> PairVerdict<T> {
     }
 }
 
-/// The region a pair's verdict is read over, beside the two faces.
-pub(super) enum Over<'a> {
-    /// The two faces alone ([`seated_extent`]).
+/// The region a pair's verdict is read over.
+pub(super) enum Over {
+    /// One ball enclosing both faces ([`seated_extent`]).
     Pair,
-    /// The two faces and every face the verdict moves, on the moving
-    /// side ([`glue_extent`]).
-    Moved(
-        crate::boolean::Operand,
-        &'a std::collections::BTreeSet<FaceKey>,
-    ),
+    /// The ball enclosing the first face alone: a face read against the
+    /// record the second wears ([`super::face_against_record`]).
+    First,
 }
 
 /// **The face-pair reading**: the carrier ladder on the two faces'
 /// descriptions, each read from its seat, over one ball enclosing both
-/// faces (and the faces `over` names), built from their covers
+/// faces, or over the first alone (`over`), built from their covers
 /// ([`geom_brep::carrier_eq::pair_door_reading`]); two torus faces the
 /// ring reads apart are apart only where a point of one witnesses it
 /// ([`super::torus_pair_witnessed`]).
@@ -385,13 +419,13 @@ pub(super) enum Over<'a> {
 pub(super) fn read<T: ScalarLanes>(
     (a, fa): (Seat<'_, T>, FaceKey),
     (b, fb): (Seat<'_, T>, FaceKey),
-    over: &Over<'_>,
+    over: &Over,
     band: Band,
 ) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
     let (ca, cb) = seated_carriers((a, fa), (b, fb))?;
     // The carriers read, so both faces resolve.
     let record = |seat: Seat<'_, T>, face| seat.body().proven_face(face).record().surface;
-    let mut sides = [
+    let sides = [
         ReadSide {
             record: record(a, fa),
             faces: [fa].into(),
@@ -401,12 +435,11 @@ pub(super) fn read<T: ScalarLanes>(
             faces: [fb].into(),
         },
     ];
-    if let Over::Moved(side, moved) = *over {
-        sides[side.index()].faces.extend(moved.iter().copied());
-    }
     let extent: PairExtent<T> = match *over {
         Over::Pair => seated_extent((a, fa), (b, fb), band),
-        Over::Moved(side, moved) => glue_extent(a.body(), fa, b.body(), fb, (side, moved), band),
+        Over::First => seated_ball(a, fa, band)
+            .map(|reach| PairExtent { reach })
+            .ok_or(PairSide::First),
     }
     .map_err(PairUnread::Extent)?;
     let ladder = match geom_brep::carrier_eq::pair_door_reading(&ca, &cb, &extent.consumed(), band)

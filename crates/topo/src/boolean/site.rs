@@ -199,6 +199,17 @@ macro_rules! each_cited {
                 $c!(*operand, Face, *f);
                 $c!(*operand, Face, *g);
             }
+            BooleanError::NoRecordHolds {
+                faces: [on_a, on_b],
+                ..
+            } => {
+                for f in on_a {
+                    $c!(Operand::A, Face, *f);
+                }
+                for f in on_b {
+                    $c!(Operand::B, Face, *f);
+                }
+            }
             BooleanError::PoisonedCarrierDatum {
                 pair: [(o, f), (p, g)],
                 ..
