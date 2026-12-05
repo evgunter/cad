@@ -57,7 +57,10 @@ fn a_finished_spindle_body_turned_rigidly_finishes_with_its_home_volume() {
         let body = match try_revolved_about_y_at(verts, Revolution::Full, tol) {
             Ok(body) => body,
             Err(e) if format!("{e:?}").contains("KernelLimit") => {
-                println!("SKIPPED at ε = {}: {name} does not revolve: {e:?}", tol.eps());
+                println!(
+                    "SKIPPED at ε = {}: {name} does not revolve: {e:?}",
+                    tol.eps()
+                );
                 continue;
             }
             Err(e) => panic!("{name} revolves: {e:?}"),

@@ -112,6 +112,8 @@ mod a_face_moved_off_its_edges_ends_as_their_incidence_read_at_rest;
 mod a_face_off_the_tangent_ruling;
 #[path = "a_face_reads_its_chart_image.rs"]
 mod a_face_reads_its_chart_image;
+#[path = "a_finished_revolved_body_moved_rigidly_stays_finished.rs"]
+mod a_finished_revolved_body_moved_rigidly_stays_finished;
 #[path = "a_flank_touch_at_a_shared_corner.rs"]
 mod a_flank_touch_at_a_shared_corner;
 #[path = "a_flat_frustum_revolves.rs"]
