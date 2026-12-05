@@ -2,11 +2,13 @@
 id: a-rounding-bound-leaves-its-home-as-a-bare-scalar
 kind: issue
 title: A rounding bound leaves geom_core::running as a bare scalar, and a Rounded's fields are public
-status: open
+status: parked
 opened: 2026-12-05
 priority: P1
 cost: H
 design: true
+blocked_on: [8299]
+pr: 8299
 ---
 
 Found by the review of `oneround/rounded-fields` (PR 8247), which moved
