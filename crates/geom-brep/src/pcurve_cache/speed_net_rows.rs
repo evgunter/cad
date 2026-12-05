@@ -545,7 +545,9 @@ fn a_net_along_a_torus_core_circle_refuses_within_its_budget() {
 /// channels, and its azimuth reads within [`QUARTER_SLACK`] of the
 /// sampled speed.
 ///
-/// *Breaks if* spending the budget is a refusal of its own.
+/// *Breaks if* spending the budget is a refusal of its own. That the
+/// open parts are read and not dropped is
+/// [`a_net_that_spends_its_budget_is_bounded_where_its_open_parts_are`]'s.
 #[test]
 fn a_net_beside_a_torus_core_circle_spends_its_budget_and_is_bounded() {
     let beside = (
@@ -617,4 +619,35 @@ fn a_thin_rings_equator_arc_reads_on_the_images_own_pieces() {
             moved.0
         );
     }
+}
+
+/// **A net that spends its budget is bounded where its open parts
+/// are.** A quarter of the ellipse of radii 2.01 and 1.9999 about the
+/// axis, `10⁻⁷` above the core circle's plane of a torus of major radius
+/// 2 (a hand-built image): it runs beside the core circle, so it spends
+/// its part's restrictions long before its end, and it crosses the
+/// core's radius just short of its end, where the tube angle turns at
+/// 29,391 (sampled). The parts still open when the budget ends hold that
+/// crossing and are read as they stand. The bound answers and is at or
+/// above the image's speed sampled at 400,000 points of the span, on
+/// both channels.
+///
+/// *Breaks if* the parts still open when the budget is spent are dropped
+/// (a mutant run against it: the tube bound then reads 1,841, a
+/// sixteenth of the image's speed).
+#[test]
+fn a_net_that_spends_its_budget_is_bounded_where_its_open_parts_are() {
+    let beside = (
+        Vec3::new(0.0, 0.0, 1e-7),
+        Vec3::new(2.01, 0.0, 0.0),
+        Vec3::new(0.0, 1.9999, 0.0),
+    );
+    let net = Arc::new(conic_arc(beside, 0.0, FRAC_PI_2, 1));
+    let image = image(ProjectedChart::Torus { major: 2.0 }, &net);
+    let bound = image
+        .speed_bound(0.0, 1.0)
+        .unwrap_or_else(|e| panic!("a bound, got {e:?}"));
+    let moved = sampled(&image, (0.0, 1.0), 400_000, (true, true));
+    assert!(moved.1 > 1e4, "the fast stretch was sampled: {moved:?}");
+    dominates("across the core's radius", moved, bound);
 }

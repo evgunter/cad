@@ -1344,13 +1344,6 @@ macro_rules! nurbs_curve {
                                 .unwrap_or_else(|| T::from_f64(f64::NAN));
                             ((held[*i], held[*i + 1]), bound)
                         })
-                        .collect::<Vec<_>>()
-                        .into_iter()
-                        .rev()
-                        .collect::<Vec<_>>()
-                        .into_iter()
-                        .zip(self.speed_pieces_by_span(self.is_rational())?.iter())
-                        .map(|((_, bound), (i, _))| ((held[*i], held[*i + 1]), bound))
                         .collect(),
                 )
             }
