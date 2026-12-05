@@ -41501,3 +41501,26 @@ pub(crate) fn probe_corner_cut(b: &Boundary, surface: &Surface<Interval>, axis_v
         .map(|x| x.lo())
         .min_by(|a, b| (a - mid).abs().total_cmp(&(b - mid).abs()))
 }
+
+/// PROBE: the middle of the widest gap, round the turn, between the
+/// face's iso lines held on `axis_v`'s channel.
+pub(crate) fn probe_gap_anchor(b: &Boundary, axis_v: bool) -> Option<f64> {
+    let held = if axis_v { Axis::V } else { Axis::U };
+    let mut xs: Vec<f64> = b
+        .edges
+        .iter()
+        .flat_map(|e| e.uses.iter())
+        .filter_map(|u| u.iso)
+        .filter(|iso| iso.held == held && !iso.full && iso.at.is_certified())
+        .map(|iso| geom::mid_param(iso.at.lo(), iso.at.hi()).rem_euclid(TURN))
+        .collect();
+    xs.sort_by(f64::total_cmp);
+    let (&first, &last) = (xs.first()?, xs.last()?);
+    let mut best = (first + TURN - last, (last + first + TURN) / 2.0);
+    for w in xs.windows(2) {
+        if w[1] - w[0] > best.0 {
+            best = (w[1] - w[0], (w[0] + w[1]) / 2.0);
+        }
+    }
+    Some(best.1.rem_euclid(TURN))
+}

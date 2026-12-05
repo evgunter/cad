@@ -3761,6 +3761,9 @@ fn probe_turn<T: CertifiedBounds>(lo: T, hi: T, hull_lo: Option<f64>) -> (f64, f
     let w = within_turn(lo, hi);
     let wide = lifted_ends((lo, hi)).is_none_or(|(a, b)| b - a >= crate::injective::TURN);
     match hull_lo {
+        Some(h) if wide && std::env::var_os("PROBE_GAP").is_some() && h.is_finite() => {
+            (h, (h + crate::injective::TURN_CEILING).next_up())
+        }
         Some(h) if wide && std::env::var_os("PROBE_ANCHOR").is_some() && h.is_finite() => {
             (h, (h + crate::injective::TURN_CEILING).next_up())
         }
@@ -3905,7 +3908,10 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
         }
         Surface::Cylinder { frame, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
-            let hu = crate::cover::probe_hull_lo(body, face).0;
+            let mut hu = crate::cover::probe_hull_lo(body, face).0;
+            if std::env::var_os("PROBE_GAP").is_some() {
+                hu = hu.and(crate::injective::probe_gap_anchor(&boundary, false));
+            }
             let u = chart()
                 .and_then(|w| w.u)
                 .map_or(full_turn(), |u| probe_turn(u.lo, u.hi, hu));
@@ -3936,7 +3942,11 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
         Surface::Sphere { .. } => superset(full_turn(), full_latitude()),
         Surface::Torus { .. } => {
             let rect = chart().and_then(|w| w.u.zip(w.v));
-            let (hu, hv) = crate::cover::probe_hull_lo(body, face);
+            let (mut hu, mut hv) = crate::cover::probe_hull_lo(body, face);
+            if std::env::var_os("PROBE_GAP").is_some() {
+                hu = hu.and(crate::injective::probe_gap_anchor(&boundary, false));
+                hv = hv.and(crate::injective::probe_gap_anchor(&boundary, true));
+            }
             let (u, v) = rect.map_or((full_turn(), full_turn()), |(u, v)| {
                 (probe_turn(u.lo, u.hi, hu), probe_turn(v.lo, v.hi, hv))
             });
