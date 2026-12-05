@@ -83,9 +83,13 @@ reproduce the two lens rows off and on; say whether "already sound,
 for nothing" is true; say whether a body with no near-pole density
 pays more than about 1%; and say whether you would merge on it.
 
-**R-C. Earlier rulings of mine that the reviews or the implementer
-corrected** are in the PR description's review section. If any still
-reads wrong there, say so.
+**R-C. Two earlier judgements of mine were corrected by
+measurement**, and the PR description says so: the wider trigger
+(`e8f4d0b640a`) was built on my ruling and withdrawn when it failed
+the overhead line; and my first account that the foot is what
+recovers the lost bodies was wrong (with the pair trigger on, the
+chart midpoint loses none either). If the description still
+overstates either, say so.
 
 ## Claims to falsify (each briefly; this is an addendum)
 
