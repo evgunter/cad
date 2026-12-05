@@ -176,15 +176,15 @@ raw `cargo` invocations yourself.
   home) — more than every idle lane combined. Check
   `~/.mngr/worktrees/<yours>/target` BEFORE sweeping another program's
   live lane, which costs them a rebuild mid-unit.
-- **A red CI run's failure COUNT is not the failure surface** (#1128).
-  Hosted CI passes neither fail-fast flag to `cargo nextest run` and
-  nextest stops at the first failure, so a run reports ~1 failure per
-  shard however many exist — measured, hosted 1-2 against local
-  `--no-fail-fast` 22, nineteen of them one family. The workflow's
-  `fail-fast: false` is the MATRIX setting (one shard not cancelling
-  the other), which makes this read as handled. A systematic breakage
-  and a lone stale assertion look identical; before concluding a red is
-  small, run it locally with `--no-fail-fast`.
+- **A hosted red step lists every failure it ran; nextest's FAIL lines
+  are not the job.** The `ci` nextest profile sets `fail-fast = false`
+  and the gate's nextest steps pass `--no-fail-fast`, so a red step's
+  log names all of its failures. The `test` job is several steps (the
+  default eps, the other eps rows, the slow set, `doc-tests`), and
+  doc-tests run under `cargo test`, outside nextest: list the job's
+  steps and open each red one. Locally, `cargo nextest run` without
+  `--profile ci` or `--no-fail-fast` stops at the first failure, so a
+  local count of one is not a count.
 - An OOM-killed test shows as a bare "Terminated" single-row FAIL —
   check what else was running and rerun quiet before diagnosing a bug.
 

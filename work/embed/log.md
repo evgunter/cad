@@ -1019,3 +1019,35 @@ Two designers weighed the question of 21:22Z (draws and each round on `analysis/
 No EMBEDCORNER lane is in `beside_curve`, `corner_read` or `unread_corner`.
 - **gate-standing (PR 8269):** in review. It touches `finish.rs`, `validate.rs` and `boolean/` only.
 - **PR 8195 (`embedcorner/two-shared-arcs`):** held on PR 8191. It names `corner_read` and `beside_curve` in a row's prose only, and edits neither.
+
+## 2026-12-05 21:58Z: the verdict-read pins are merged (PR 8356) (EMBED orchestrator)
+
+Merged on the orchestrator's read at `06b99c1a36`: two random rows (a pieced locus against its covers; a rim's crossing count as the parity of its edges' counts, with an edge used twice counting nothing), the kept-runs row carrying each end's certification, and a BOXES row for the cover's two nearest-from-a-point homes. Five mutants built across the two rows, each red by name. The gate's one red was main's own row (`a_flush_union_at_the_session_boxs_wall_holds` at 1e-12, filed on `work/green/`), annotated on the PR. This closes the cost pass's re-read findings m2, m3 and the certified flag; m1 went to the conic-run unit.
+
+## 2026-12-05 22:36Z: near-run's three measurements: fixed counts cannot hold the cylinder, and the unit's control is a regression on main (EMBED orchestrator)
+
+Scratch, gate profile, ε 1e-9, each row alone, the clamped foot on throughout.
+
+- **The rounded cylinder's zeros are all resolution.** A ruling 1.08e-4 long joins two parts that share no vertex; three shapes around it read zero: a stranger arc of a circle against a shared line (16 pieces, bulge 3.0e-4), a stranger vertex against a shared ellipse (32 pieces, bulge about 1e-3), a stranger line against a shared circle's arc (8 pieces). The lane's earlier "half a metre away" was the two pieces' middles, not their nearest points.
+- **The band across a rod's seam is resolution and nothing else**: zero at 32 pieces to a conic, and at 64 it passes at main's time (52.5 s with the gauge's piece form, smallest kept run 3.18e-4; 51.3 s on chords alone, 1.80e-4; the gap is about 5.7e-4).
+- **The gauge reads the stranger vertex against the ellipse** (1.03e-4) at any count; that is its place in the unit.
+- **The cylinder does not come back under any fixed count tried** (conics at 64, circle strangers at 64: 4 zeros left). The lane's sentence stands as the finding: a 1.08e-4 edge between strangers needs every curve near it read under 1e-4, and another body will have a 1e-5 edge.
+- **The unit's control (the revolved notch) is refused on main without the unit**: `the_controls_are_embedded_whole` on a clean main at `2247d94daf` fails in 0.26 s, `Refused(Uncertified { a: 1v1, b: 2v1, shared: Edge(3v1), arm: Departure })`; it held at `a60dc87b17`. Every `parts` call passes by a wide margin, so it is an at-once refusal elsewhere in `departure`.
+
+**Ruled.** The clamped foot and the gauge's point and piece forms are taken. No arc closed forms (a line against a circle's arc in space is a quartic; a second family of bounds the designers' answer would delete) and no count-chasing. So **the unit cannot land on fixed counts and waits on PR 8367**; its body is corrected in place to say so. Meanwhile the lane prototypes the search in scratch and measures it in the kernel (the cylinder, the band, the hole, its own rows, the tour's spring, the sweep's fast set): the search is the same under either answer to PR 8367's first decision, and its cost is what that PR lacks.
+
+**The regression on main** is bisected by a measurement lane on `embed/notch-regression` (Opus 5.5), which files it on the slate of whichever program owns the cause.
+
+## 2026-12-05 22:57Z: spline-locus measured: the over-read is real on four edges of the tour, and the reading is the whole carrier (EMBED orchestrator)
+
+The lane's probe (gate profile for the sweep; the tour's release walk): of 932 spline loci read in the sweep file, every one spans its carrier's whole domain; of 768 in the tour, 32 readings (16 edges of the teapot's spout-and-pot join) stop short, and on 4 of those edges the run is over-read by 8 to 12% (dense sampling tells the over-read from cover fatness). No `Periodic` locus exists in either population. No verdict is expected to move (runs near 2e-2 against a band of 1e-8).
+
+**Answered: a spline's shared locus is its carrier over the whole held domain**, as the line and circle arms read theirs: the carrier is where the two surfaces meet, so a point of the face beside its continuation is no farther from the other surface than from the carrier. Barring stations past the arc's ends is not built (it needs the whole carrier anyway). No body that is `Embedded` on a lever that is not there could be constructed above the band; the pins are a reading-level strip, the teapot's four edges, a constructed periodic span and a control, each two-sided.
+
+Two things the note raised beyond its unit: `near_from_edge` on `embed/near-run` reads the edge's own arc for every kind, a line included, where the far run reads the carrier (the lane files it on this slate, pointing at the fork's home row); and three Interval rows are red on `embed/conic-run` at `4f4370cdde` (`a_nodes_corners_hold`, the rounded cylinder in every pose, the crossing rods at a vertex alone), unverified, taken to the conic-run lane to say whether they are its own or main's.
+
+## 2026-12-05 22:58Z: one-unread-corner measured: the two predicates disagree on no cell of the suite or the tour; one predicate is built, the guard dropped (EMBED orchestrator)
+
+The lane instrumented `present`'s quadric arm (ε 1e-9; the sweep file whole, 146 of 146 green; the tour walk, verdicts as main): of 14,941 sphere first-order cells in the sweep where both predicates are asked, and 294 in the tour, **none disagree**, and `unread_corner` fires on no cell of any kind, with or without its "exactly one shared vertex in reach" guard. The two are the same test in kind (`corner_read` per vertex, asked as the pair near that vertex alone); the posed one adds the guard and a narrower "on the shared cell" (near vertices only). A scratch fixture (a lune cavity in miniature, a cell holding two shared vertices E1 and T) shows the right answer is "unread at T only": the stored-chart predicate over-claims E1 and the guard costs a split at T; neither direction yields a wrong `Embedded`.
+
+**Answered: one predicate**, the stored chart's loop lifted and asked on each pose in reach, the posed answer the vertices unread in every pose, no guard, the stored-chart definition of "on the shared cell". Dropping the guard brings a refusal forward only if a smaller cell's poses are a subset of its parent's; that claim is pinned on the fixture rather than argued, and a cell that gains a pose stops the unit. EMBEDCORNER's one open row on this ground is `beside_curve`'s last arm, which the unit does not touch.
