@@ -1995,8 +1995,9 @@ enum Zero {
     /// One side.
     Side(Side, Along),
     /// One side that runs on past the shared cell, over an edge the
-    /// other face does not share ([`partial_zero`]); read only where
-    /// [`sign_on`] admits it.
+    /// other face does not share or into the face's interior where the
+    /// side is open ([`partial_zero`]); read only where [`sign_on`]
+    /// admits it.
     Past(Side, Along),
     /// Two adjacent sides.
     Corner((Side, Along), (Side, Along)),
