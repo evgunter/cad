@@ -1,9 +1,9 @@
-# Second fix pass: each mutant of mutants.py planted alone on edba61174e, topo's whole ci profile (4693 tests).
-# Six of the reviews' definitions are the same text as one of this pass's and were run once:
+# Each mutant of mutants.py planted alone on 38c8a40d37 (this branch merged with oneround/ev-sector-bound at 7202169fe5),
+# topo's whole ci profile (4707 tests). Six of the reviews' definitions are the same text as one of this pass's and were run once:
 #   r1-kc-s0-membership-dropped = keycheck-first-seat-no-membership; r1-given-arm-always = given-use-unresolved;
 #   r1-region-of-a-re-read = r2-D-G = re-read-region-is-the-pairs; r2-D-C = moved-first-operand-decided-only;
 #   r2-D-A = of-result-never-checks; r2-D-J = moved-on-both-seats.
-# mutant | failed of 4693 | the rows that red (first six)
+# mutant | failed of 4707 | the rows that red (first six)
 keycheck-always | 7 failed | a_glued_pairs_record_is_no_use_on_a_face_that_wears_another_record,a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear,a_verdict_is_no_use_on_an_unread_face_that_wears_the_record_read,the_act_takes_no_verdict_read_over_fewer_faces_than_it_moves,the_act_takes_no_verdict_read_over_fewer_faces_than_its_first_operand_moves,the_result_lowering_takes_no_verdict_read_over_fewer_faces_than_it_moves
 keycheck-no-membership | 4 failed | a_verdict_is_no_use_on_an_unread_face_that_wears_the_record_read,the_act_takes_no_verdict_read_over_fewer_faces_than_it_moves,the_act_takes_no_verdict_read_over_fewer_faces_than_its_first_operand_moves,the_result_lowering_takes_no_verdict_read_over_fewer_faces_than_it_moves
 keycheck-no-record | 3 failed | a_glued_pairs_record_is_no_use_on_a_face_that_wears_another_record,a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear,the_settled_pairs_are_no_use_on_a_face_that_wears_another_record
