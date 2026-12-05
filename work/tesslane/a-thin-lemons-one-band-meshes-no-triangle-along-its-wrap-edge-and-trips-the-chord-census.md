@@ -2,7 +2,7 @@
 id: a-thin-lemons-one-band-meshes-no-triangle-along-its-wrap-edge-and-trips-the-chord-census
 kind: issue
 title: A thin lemon's one band, narrower than the mesh δ, emits no triangle along its wrap edge and trips the chord census's debug assert
-status: dispatched
+status: review
 opened: 2026-11-25
 priority: P1
 cost: M
