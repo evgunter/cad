@@ -1,0 +1,211 @@
+//! **The reader door** (`k_stats::read_in_turn`, ERROR-DESIGN E6): a
+//! question read off attempts tried in turn records its answer once and
+//! nothing of its route; an attempt answers only from readings definite
+//! over the run; where none answers, one escalation, the question's.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom_core::k_stats::{
+    AttemptEnd, Attempted, Bracket, Recorded, Unanswered, check_unlogged, decide, read_in_turn,
+};
+use geom_core::{Band, Interval, Margin, Sign, Tol};
+
+fn band() -> Band {
+    Band::linear(Tol::witness()).unwrap()
+}
+
+/// A margin the band does not decide at `f64`: inside `(zero, escalate)`.
+fn in_band(b: Band) -> f64 {
+    f64::midpoint(b.zero(), b.escalate())
+}
+
+fn names(r: &Recorded) -> Vec<&'static str> {
+    r.verdicts.iter().map(|v| v.predicate).collect()
+}
+
+fn escalated(r: &Recorded) -> Vec<&'static str> {
+    r.escalations.iter().map(|e| e.predicate()).collect()
+}
+
+/// One attempt: decide `steps` definite readings, then `last` (answer
+/// with its sign where it decides, end on it where it does not).
+fn attempt(b: Band, steps: &[&'static str], last: f64) -> Result<Attempted<()>, ()> {
+    for &step in steps {
+        decide(step, Margin::of(1.0f64), b).unwrap();
+    }
+    Ok(Attempted {
+        read: decide("door_row_last", Margin::of(last), b).map_err(AttemptEnd::from),
+        report: (),
+    })
+}
+
+/// An attempt that claims `read` and decides nothing.
+fn claims(read: Result<Sign, AttemptEnd>) -> Result<Attempted<()>, ()> {
+    Ok(Attempted { read, report: () })
+}
+
+/// **An attempt leaves nothing on the record, abandoned or answering**:
+/// the first attempt decides two readings and ends undecided, the second
+/// decides one and answers; the open frame holds the answer, once, under
+/// the question's name, and no verdict and no escalation of either.
+/// Red where an attempt's run reaches the frame (a splice of it, or the
+/// attempt run under the caller's frame).
+#[test]
+fn an_attempt_leaves_no_step_and_no_escalation_on_the_record() {
+    let b = band();
+    let scope = Bracket::open();
+    let read = read_in_turn("door_row_question", [0, 1], |i| match i {
+        0 => attempt(b, &["door_row_a", "door_row_b"], in_band(b)),
+        _ => attempt(b, &["door_row_c"], -1.0),
+    });
+    let log = scope.finish();
+    assert_eq!(read, Ok(Ok(Sign::Negative)), "the second attempt answers");
+    assert_eq!(names(&log), ["door_row_question"], "the answer, once");
+    assert_eq!(log.verdicts[0].sign, Sign::Negative, "the answer as read");
+    assert!(log.escalations.is_empty(), "no attempt's escalation: {log:?}");
+    assert!(log.marks.is_empty(), "no attempt's mark: {log:?}");
+}
+
+/// **The door hands back what it recorded and nothing else**: over every
+/// sign an answer can take, the returned sign is the recorded verdict's.
+/// Red where the door returns another value than it records.
+#[test]
+fn the_door_returns_the_sign_it_records() {
+    let b = band();
+    for margin in [-1.0f64, 0.0, 1.0] {
+        let scope = Bracket::open();
+        let read = read_in_turn("door_row_question", [()], |()| attempt(b, &[], margin));
+        let log = scope.finish();
+        let Ok(Ok(sign)) = read else {
+            panic!("a decided attempt answers at {margin}: {read:?}")
+        };
+        assert_eq!(log.verdicts.len(), 1, "one record at {margin}: {log:?}");
+        assert_eq!(log.verdicts[0].sign, sign, "returned as recorded at {margin}");
+    }
+}
+
+/// **Unanswered: one escalation, the question's**, on the first undecided
+/// attempt's margin in the question's order, whatever the attempts
+/// decided before ending; terminal only where every undecided ending is.
+#[test]
+fn an_unanswered_question_records_one_escalation_named_for_it() {
+    let b = band();
+    let (near, far) = (b.zero() * 2.0, in_band(b));
+    let scope = Bracket::open();
+    let read = read_in_turn("door_row_question", [near, far], |m| {
+        attempt(b, &["door_row_a"], m)
+    });
+    let log = scope.finish();
+    let Ok(Err(Unanswered::Escalated {
+        escalation,
+        attempts,
+    })) = read
+    else {
+        panic!("nothing answers: {read:?}")
+    };
+    assert_eq!(attempts.len(), 2, "every attempt was read");
+    assert_eq!(escalated(&log), ["door_row_question"], "one, the question's");
+    assert!(log.verdicts.is_empty(), "no attempt's verdict: {log:?}");
+    assert_eq!(log.escalations[0].source, escalation, "returned as recorded");
+    let first = decide("door_row_last", Margin::of(near), b).unwrap_err();
+    assert_eq!(escalation.margin, first.margin, "the first ending's margin");
+}
+
+/// **An enclosure wholly in the band is terminal for the question only
+/// where every undecided attempt's is**: one attempt whose enclosure
+/// straddles the band (a narrower box may decide it) makes the
+/// question's escalation refinable.
+#[test]
+fn the_questions_escalation_is_terminal_only_where_every_ending_is() {
+    let b = band();
+    let inside = in_band(b);
+    let wholly = Interval::from_bounds(inside * 0.9, inside * 1.1);
+    let straddling = Interval::from_bounds(-1.0, 1.0);
+    let read = |second: Interval| {
+        read_in_turn("door_row_question", [wholly, second], |m| {
+            claims(decide("door_row_last", Margin::of(m), b).map_err(AttemptEnd::from))
+        })
+    };
+    let Ok(Err(Unanswered::Escalated { escalation, .. })) = read(wholly) else {
+        panic!("two terminal attempts answer nothing")
+    };
+    assert!(escalation.terminal_sliver, "every ending terminal: terminal");
+    let Ok(Err(Unanswered::Escalated { escalation, .. })) = read(straddling) else {
+        panic!("a terminal and a straddling attempt answer nothing")
+    };
+    assert!(!escalation.terminal_sliver, "one refinable ending: refinable");
+}
+
+/// **No answer from an undecided reading, through the unlogged door
+/// too**: an attempt that catches `check_unlogged`'s undecided outcome
+/// and answers anyway has read a sign not definite over the run, so it
+/// has ended undecided on that reading, and the next attempt is read.
+/// Red where `unlogged` drops its escalations inside an attempt (the
+/// M19 shape: nothing on the log, an answer built past it).
+#[test]
+fn an_attempt_that_answers_past_an_undecided_reading_has_not_answered() {
+    let b = band();
+    for logged in [false, true] {
+        let scope = Bracket::open();
+        let read = read_in_turn("door_row_question", [0, 1], |i| {
+            if i == 0 {
+                let caught = if logged {
+                    decide("door_row_logged", Margin::of(in_band(b)), b).is_err()
+                } else {
+                    check_unlogged("door_row_unlogged", in_band(b), b, "F23").is_err()
+                };
+                claims(Ok(if caught { Sign::Positive } else { Sign::Zero }))
+            } else {
+                claims(Ok(Sign::Negative))
+            }
+        });
+        let log = scope.finish();
+        assert_eq!(
+            read,
+            Ok(Ok(Sign::Negative)),
+            "the second attempt answers (logged {logged})"
+        );
+        assert_eq!(names(&log), ["door_row_question"]);
+        assert!(log.escalations.is_empty(), "{log:?}");
+    }
+}
+
+/// **An attempt that ends on an unlogged undecided reading ends on its
+/// margin**: what it says of itself (`Unread`) does not hide the reading.
+#[test]
+fn an_unlogged_undecided_reading_is_the_attempts_ending() {
+    let b = band();
+    let scope = Bracket::open();
+    let read = read_in_turn("door_row_question", [()], |()| {
+        let _ = check_unlogged("door_row_unlogged", in_band(b), b, "F23");
+        claims(Err(AttemptEnd::Unread))
+    });
+    let log = scope.finish();
+    assert!(
+        matches!(read, Ok(Err(Unanswered::Escalated { .. }))),
+        "the unlogged reading is the question's escalation: {read:?}"
+    );
+    assert_eq!(escalated(&log), ["door_row_question"]);
+}
+
+/// **Outside an attempt `check_unlogged` leaves nothing**, as its ledger
+/// rows rest on: the forwarding is the door's alone.
+#[test]
+fn outside_an_attempt_the_unlogged_door_leaves_nothing() {
+    let b = band();
+    let scope = Bracket::open();
+    let _ = check_unlogged("door_row_unlogged", in_band(b), b, "F23");
+    assert_eq!(scope.finish(), Recorded::default());
+}
+
+/// **Every attempt definitely unread records nothing**: no reading a
+/// narrower box may decide, so no escalation and no verdict.
+#[test]
+fn a_question_no_attempt_reads_records_nothing() {
+    let scope = Bracket::open();
+    let read = read_in_turn("door_row_question", [(), ()], |()| {
+        claims(Err(AttemptEnd::Unread))
+    });
+    assert!(matches!(read, Ok(Err(Unanswered::Unread { .. }))));
+    assert_eq!(scope.finish(), Recorded::default());
+}

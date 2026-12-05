@@ -6832,6 +6832,24 @@ impl fmt::Display for ShellClassifyPayload<'_> {
     }
 }
 
+/// A shell role's volume refusal as the side reader's last attempt
+/// ends ([`crate::side_reader::side_at_infinity`]): a margin in band is
+/// a reading a narrower box may decide, an enclosure that straddles
+/// zero one that may settle, and every other refusal reads nothing.
+impl crate::side_reader::VolumeRefusal for ShellClassifyError {
+    fn ending(&self) -> geom_core::k_stats::AttemptEnd {
+        use geom_core::k_stats::AttemptEnd;
+        match self {
+            Self::Straddles { .. } => AttemptEnd::Unsettled,
+            other => match other.arm() {
+                Some(RefusedArm::Undecided(source)) => AttemptEnd::Undecided(*source),
+                Some(RefusedArm::Straddle) => AttemptEnd::Unsettled,
+                _ => AttemptEnd::Unread,
+            },
+        }
+    }
+}
+
 impl ShellClassifyError {
     /// The refusal's data, with no key, label or ending.
     #[must_use]
@@ -7127,7 +7145,13 @@ fn shell_role_reading<T: geom_brep::ScalarLanes>(
         ShellRole::Outer => Ok(SolidContainment::Out),
         ShellRole::Void => Ok(SolidContainment::In),
     };
-    match side_at_infinity(body, &SolidFaces::of_shell(body, shell), band, volume) {
+    match side_at_infinity(
+        body,
+        &SolidFaces::of_shell(body, shell),
+        band,
+        volume,
+        |source| ShellClassifyError::Escalated { shell, source },
+    ) {
         Ok(Ok(SolidContainment::In)) => Ok(ShellRole::Void),
         Ok(Ok(_)) => Ok(ShellRole::Outer),
         Ok(Err(SideUnread::InBand(pair))) => Err(ShellClassifyError::RayInBand {
