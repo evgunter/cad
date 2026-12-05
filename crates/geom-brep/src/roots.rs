@@ -355,6 +355,23 @@ pub fn spread_readings<T: Decide>(
     Ok((below, above))
 }
 
+/// **The two ends of a rounded value's enclosure, each decided under
+/// `row`**: [`spread_readings`] of a [`geom_core::Rounded`], its ends its
+/// own ([`geom_core::Rounded::lower_end`], [`geom_core::Rounded::upper_end`]).
+///
+/// # Errors
+///
+/// The band's escalation when either end lies in its gap.
+pub fn rounded_readings<T: Decide>(
+    row: &'static str,
+    read: geom_core::Rounded<T>,
+    band: Band,
+) -> Result<(geom_core::Decided, geom_core::Decided), Indeterminate> {
+    let below = geom_core::k_stats::decide_reported(row, Margin::of(read.lower_end()), band)?;
+    let above = geom_core::k_stats::decide_reported(row, Margin::of(read.upper_end()), band)?;
+    Ok((below, above))
+}
+
 /// The angle from an extreme of a first harmonic to its roots: geom's
 /// [`geom::arc_past`], its one home.
 pub use geom::arc_past;

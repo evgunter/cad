@@ -64,7 +64,7 @@ fn marginal_witness_slack_vs_remint_freshness() {
         Point3::new(0.0, 0.0, 0.0),
         Point3::new(2.0, 0.0, 0.0),
         &resolve,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band,
         geom_brep::NurbsLane::certified(),
     )
@@ -100,7 +100,7 @@ fn marginal_witness_slack_vs_remint_freshness() {
         Point3::new(0.0, 0.0, 0.0),
         Point3::new(2.0, 0.0, 0.0),
         &resolve,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band,
         geom_brep::NurbsLane::certified(),
     )

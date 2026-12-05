@@ -425,6 +425,7 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
 - It also saw main read `a_cone_cut_out_through_its_base…` Embedded
   against its pin; added to the nodes-union trace lane's scope.
 - both-shared (8129) still in dual review; lens-pencil working.
+- 2026-12-03 — (`embedchart/nodes-union-repin`) The cross's union mirrored on the grid now holds at `Interval`, a true certificate, and is re-pinned. PR 8075's ellipse piece walk lets `cell_region` place the cells past the seam-crossing vertex `Outside`, clearing the four symmetric vertex-alone wall pairs in every on-grid pose. `a-crosss-cap-and-wall-refuse-across-their-rim-at-interval` stays open on its seven other legs, re-measured. Also re-pinned: the cone cut beside the wrap, `Embedded` by the same floor through `departure`'s carrier arm (EMBEDCONE's row reads ready to close; its status is EMBEDCONE's).
 
 ## 2026-12-03 21:00Z
 
@@ -461,3 +462,114 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   mid-turn (8129 fix pass, 8138 fix pass, 8152 lane and its reviewer,
   lens-pencil) with nothing pushed. Usage restored; all five resumed on
   main `eb01dbd02`.
+
+## 2026-12-04 19:08Z
+
+- both-shared (8129) MERGED at `a193471f7` after its fix pass (`b01b04934`):
+  slope-hull row, pencil row pins the seam vertex, guard rows, nodes row
+  split so the lens legs can't be masked, one `corner_lean`/`runs_through`,
+  `OnShared` enum, `meeting` anchor. The lane showed the asked O-crease check
+  wrong (two creases may turn apart while the cell lies along one) and
+  documented why the read arc's turn suffices. CI red only on main's
+  `ruled_region` 30/29 and the ∪ leg 8152 re-pins. Row closed.
+- 8152 review APPROVE-WITH-FIXES (both certificates hold under independent
+  oracles; 88k-arc fuzz of the piece walk clean); doc fixes and the move
+  into `a_nodes_corners_hold` sent to the lane.
+- 8138 told how 8129's `OnShared` changes its merge.
+
+## 2026-12-04 19:40Z
+
+- nodes-union re-pin (8152) MERGED at `d83b4a089`: the ∪-mirrored-Interval
+  leg of `a_nodes_corners_hold` holds and the cone cut beside the wrap is
+  Embedded, both traced true (independent oracles; walk-off mutant red).
+  EMBEDCONE's beside-the-wrap row keeps the evidence, status left to
+  EMBEDCONE. New GREEN P0s: the 1e-12 cross-mirror rows, and `review_curved`'s
+  six germ-plane invariant failures on main. Main's only kernel red is now
+  `ruled_region` 30/29 (hosted).
+
+## 2026-12-04 22:30Z
+
+- vertex-curves (8138) MERGED at `fc60aa717` after its fix pass
+  (`23fb9b1b1`): rows for `alone_run`'s turn and conic-carrier guards, the
+  thin-cylinder row reads the lean in the metric again, the sampled-face-point
+  oracle, `alone_run` scoped to plane and cylinder charts, `span_width` and
+  `alone_pair` as one home each. 8129's merge kept `!= OnShared::Both` and
+  `stuck(.., near)` (read in the tree). Census 48 asks Refused→Embedded, none
+  from Crosses; tour byte-identical. CI's lint red was main's (pncad-py
+  `Doc.action`, fixed on main by d91bd8d before the merge).
+- Departure row closed: every shape it carried has its own row.
+- Lens-pencil (draft 8236) still finishing; dual review when it reports.
+
+## 2026-12-04 22:23Z
+
+- Both open P0s end in a design choice; dual Opus designers on each (briefs
+  `design-extent-sliver.md`, `design-reflex-clip-end.md`, briefs `75e7938e5`,
+  tree main `ac5aa9563`):
+  - `a-cell-just-past-a-curved-faces-line-keeps-a-sliver-of-its-extent-with-no-zero`:
+    tighten `extent_of` at a held line, or read the touch at a convex corner.
+  - `zero-of-reads-local-where-a-shared-vertex-is-the-corner-of-no-one-clip-pair`
+    (its reflex half): present a cell whose side holds a reflex vertex, and
+    with what zero.
+- 2026-12-04 23:40Z — Design pairs back. **Reflex** (`zero-of-reads-local-…-clip-pair`): both designers agree on the core — a clip on the cell's own side cuts nothing, so the cell is presented; its uncovered side carries only `Past`/`Through`, never `Side`/`Corner` (with a mutant row); five topo rows re-pinned on the zero kind. No ratified text touched, so dispatched: brief `briefs/fix-reflex-present.md`, branch `embedchart/reflex-present`. They split only on the follow-up for a vertex strictly inside a cell (A: the walk cuts at V's line; B: a two-piece presentation): round 2 sent. **Sliver** (`a-cell-just-past-…-sliver`): both reject reading 2 and fix in `clearance::extent_of` (EMBEDWALK's file; no active EMBEDWALK lane, note to its log when it lands). They split on mechanism (A: per-axis monotone corners with the rule in `Lift`, measured closing the torus legs too; B: per-joint overlap only, torus by piece boxes): round 2 sent. Possible main red to check: `germ_circle_torus::a_coaxial_seam_on_the_torus_is_placed_by_its_arc` (`A ∩ B` returns `None`), handed to the reflex implementer.
+- 2026-12-04 23:45Z — Reflex pair converged after three rounds (they crossed once): the follow-up for a vertex strictly inside a cell is the walk cutting at V's line on one axis (a typed coordinate on `Outcome::Split`), not a two-piece presentation — smaller soundness surface, no new claim in `first_order`. Filed `a-cell-with-a-reflex-vertex-strictly-inside-is-cut-at-the-vertexs-line` (P1, after the core lands). The quadrant-opposite row stays its own small unit. Left a note in EMBEDSMOOTH's log on re-scoping its no-implicit-carrier reflex row. Reflex designers archived. Sliver pair: designer A's round 2 converges on one unit in `extent_of` (per axis, monotone axes read at their corners, corners by B's overlap rule off the singular set); awaiting B.
+- 2026-12-04 23:52Z — Sliver pair converged in round 2 on one unit local to `clearance::extent_of`: one row type with a monotone flag per axis and a held axis by `iso_of`; each joint's ends met by overlap (skip same-axis joints and the singular set; disjoint enclosures left alone); hull from monotone axes' ends, box elsewhere. Both measured: neither half alone closes the witnesses, together they close the torus row's two `Interval` legs and the pocket row's three. No `injective.rs` or `chart_slack` change; `Lift`/`iso_of` unification and `row_of` piece boxes become separate EMBEDWALK rows. Dispatched: brief `briefs/fix-extent-sliver.md`, branch `embedchart/extent-sliver` (it notes EMBEDWALK's log and GREEN's pocket row). Sliver designers archived.
+- 2026-12-05 00:41Z — Lens-pencil (PR 8236, head `1837d86ada`) reported: the cylinder node's lens is parted by the pencil (μ·P₊·P₋ + R; plane signs from the one-arc arm; a sagitta lower bound). Census `SecondOrder` at a node 343 → 14, Embedded 1342 → 1630, no `Crosses` or pinned refusal moved, tour identical. Tier 3 keeps no tie at a lens node, so the pencil reads the parting itself (filed `work/embedcorner/tier-3-keeps-no-tie-at-a-lens-node.md`); two design questions (whether tier 3 should keep the lens; the `parts` doc sentence on a carrier moved by ε) handed to the reviewers to weigh. CI red only on main's rows (filed `work/green/main-red-the-tilted-slab-corner-count-and-the-crossing-rods-interval-pin.md` in the PR). Dual Opus review dispatched (brief `briefs/review-lens-pencil.md`). Extent-sliver draft PR 8266 is open.
+- 2026-12-05 01:45Z — Lens-pencil (PR 8236) dual review in: both APPROVE-WITH-FIXES, no MAJOR. R's algebra, the concession (inside Ev's √(2·band/κ_rel)) and no-tie-from-tier-3 hold. Main finding (A demonstrated, B by inspection): the sagitta's κ = 2|μ|·sinₑ·sin_f/3r is not a lower bound because the two sines are read along different directions (54% over at θ = 0.5; fails for axes under 60°). Also: the plane-sign decision, radius scaling, sagitta factor and arc-membership guard have no row that a mutant turns red; 17 asks moved to the depth floor against `[topology.tiers]`; the turn check drifted from separator 1's. An 11-item fix pass was sent to the lane, plus two rows to file. Q1 (should tier 3 keep the lens as a fact): both reviewers say it is Ev's call but does not block; the pencil stands as the reading where tier 3 holds no fact, and the row `tier-3-keeps-no-tie-at-a-lens-node` (on the PR) carries the question. Q2: "known to ε" is in neither DESIGN nor the topo README, so the `parts` sentence is kept descriptive and cites PR 8077. Its tension with "whole family" for an `Interval` carrier is to be raised with Ev once the PR lands.
+- 2026-12-05 02:18Z — Reflex-present (PR 8275, head `4cb19f2d4`, gate green) reported: a cell whose side holds a reflex corner's vertex is presented whole (an open clip cuts nothing). An open side carries only `Past`/`Through`. A sphere through the shared circle is added for a `Past` side, which the bar needs. Census: coaxial seam 3/9 → 0/9, bar and one-face torus 9/20 → 0/20, box edge 27/60 → 6/60. The tour is byte-identical, and nothing moved from `Crosses` or a pinned refusal. Body rows: 28 of 100 asks moved refused → embedded. Rows filed in the PR: the box edge's remaining shape, the `Interval` line wider than the touch (a design question), the bar mirrored at f64, and a GREEN row for the coaxial seam's escalation pin (red on main and nightly). Dual Opus review dispatched (brief `briefs/review-reflex-present.md`).
+- 2026-12-05 03:22Z — Reflex-present (PR 8275) dual review in: both APPROVE-WITH-FIXES, no MAJOR. Soundness rule, sphere, re-pins and sweep confirmed. Both reviewers demonstrated that M3 is reachable (an L-shape whose open clip's edge ends at a second reflex vertex) and that the `Point` there is sound, so the filter is to be dropped and pinned. Both also demonstrated that `on_cell_side` is two-sided: a line a few ulps inside the cell is called open, which drops a strip of face. It is to be made one-sided and spelled once with the `outside` touch test. Fix pass sent with the `shared_normal` premise, tests able to catch a false `Embedded`, and docs and style. Extent-sliver (PR 8266, head `e134af248`) reported. Its fix: joints met by overlap, the hull read per axis, and the singular set guarded. It moved the torus cut's two `Interval` legs, the pocket's three, 7 of 8 `∪` legs of `a_nodes_corners_hold`, and the crossing rods' three off-grid `Interval` legs. The tilted slab's receipt went (13,16) → (13,18). The tour is identical, and the only CI red is main's 1e-12 flush union. These re-pins overlap the GREEN row PR 8236 filed for the same two tests, which reviewers are to settle. Dual Opus review dispatched (brief `briefs/review-extent-sliver.md`).
+
+## 2026-12-05 04:05Z — extent-sliver reviews in
+
+- PR 8266 (extent-sliver): both reviewers APPROVE-WITH-FIXES. Both
+  confirmed the corrected attribution at 776657a3 (only B∖A off-grid,
+  the torus cut, the pocket and the node legs are this PR's). Must-fix
+  sent: the singular guard `off_every` is a band-free second spelling
+  of the lift's `vertex_at_singular_point` (A probed a vertex 1e-15 off
+  a pole read off by one, on by the other); a disjoint pair at a met
+  joint is tolerated silently; `meets` has no row through `boundary_of`;
+  `Lift::joint_point`'s "one spelling" doc is now false. Plus the
+  helix-shaped harmonic's wrap guard, per-axis row type, high-side ulp
+  pin, stale docs and three rows citing `Row::Bulging`. Reviewers
+  archived.
+- Lens-pencil (8236) and reflex-present (8275) still in fix passes.
+
+## 2026-12-05 04:40Z — reflex-present: one-sided touch
+
+- PR 8275's fix pass made `on_cell_side` one-sided, as both reviewers
+  asked. Re-measured, the bar goes back to main's 9/20 and the box edge
+  6/60 → 18/60. Traced cause: the window's grid starts at u = −3.49e-16,
+  so the stored meridian at u = 0 lies a rounding *inside* every cell
+  along that side, never on it. The coaxial seam survives because its
+  grid lands exactly on π/4.
+- Decided: one-sided (sound, no new concession). The lane re-pins the bar
+  and vertex-on-face f64 rows to refusing and files a P1 row with two
+  unweighed candidates: a stated two-sided-touch concession (an eighth),
+  or a grid snapped to stored lines. Weigh with designers before
+  dispatch.
+
+## 2026-12-05 05:15Z — reflex-present merged; grid-on-line design pair
+
+- PR 8275 merged at d902999420 (gate ok, CI green). The bar and the
+  vertex-on-face f64 rows are pinned refusing under the grid-rounding
+  cause. The unit row `zero-of-reads-local-…` is closed.
+- The straddling-cell row's design D assumed the two-sided touch ("V
+  within ulps of the children's side, which the touch takes"). Under
+  the one-sided reading, one child may see the line a rounding inside
+  it. So D's cut value and the grid-rounding row's options, (b) a
+  concession or (c) a grid snapped to stored lines, are weighed
+  together: two designers (brief `design-grid-on-line.md`), sessions
+  `embedchart-design-gridline-A`/`-B`. D's dispatch waits on them.
+
+## 2026-12-05 05:30Z — lens-pencil merged
+
+- PR 8236 merged at c20e6d0cfd. The kernel is red only on main's three
+  (the 1e-12 flush union; the tilted slab and the crossing rods, which
+  PR 8266 re-pins). κ is now read along the arcs' bisector, a proven
+  lower bound; 10 of 12 mutants are red, and the two cross-checks stay
+  green as argued. The unit row is closed.
+- Q1 (tier 3 holds no tie at a lens) is noted on the embedcorner row as
+  Ev's call and non-blocking. Q2 (what a carrier separator concedes) is
+  not raised: Ev's 8077 ruling decides R within the band (reasons on
+  the unit row).
+- Extent-sliver now lands second: it resolves the textual conflicts and
+  closes GREEN's slab/rods row.

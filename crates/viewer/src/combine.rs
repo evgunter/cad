@@ -1,6 +1,8 @@
-//! **Combining bodies**: the modal layer-3 tools that turn body picks
-//! into exactly one committed combining edit, and the lowering their
-//! ops go through (GAUTH-4, Phase B).
+//! **The seated creation tools**: the modal layer-3 tools that turn
+//! node picks into exactly one committed edit — the combining ones
+//! (boolean, part), the ones that cut, copy or repeat one body (split,
+//! mirror, pattern) and the loft, which skins picked profiles into a
+//! body — and the lowering their ops go through (GAUTH-4, Phase B).
 //!
 //! # Shape
 //!
@@ -421,7 +423,7 @@ impl BooleanTool {
 /// **A body seat and the plane read beside it** — what the split and
 /// the mirror tools hold, one value for both.
 ///
-/// The plane is a FACE pick, held as the mate tool holds its picks and
+/// The plane is a FACE pick, held as the placement editor holds its picks and
 /// marked as they are (`crate::marks::Held`): a face is a name, so it
 /// survives by resolving against the landed evaluation
 /// ([`Self::reconcile_plane`]) and is re-seated by a rename, where the
@@ -564,7 +566,7 @@ impl PlaneSeats {
     }
 
     /// **The plane's survival step**: a held face re-read against the
-    /// landed pair, as the mate tool re-reads its picks, and a held
+    /// landed pair, as the placement editor re-reads its picks, and a held
     /// variable looked up in the landed document; each dropped when it
     /// no longer resolves.
     fn reconcile_plane(
@@ -845,7 +847,7 @@ impl Say for PlaneEvent {
     fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::PlaneLost { role, plane, .. } => {
-                crate::matetool::pick_lost(f, role.name(), plane, by)
+                crate::placement::pick_lost(f, role.name(), plane, by)
             }
             Self::DefinedLost { role, var } => crate::seats::pick_gone(f, role.name(), by.var(var)),
             Self::NotAPlane { role, var } => say!(
@@ -1265,7 +1267,7 @@ impl Say for AssertionEvent {
     fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::FaceLost { role, face, .. } => {
-                crate::matetool::pick_lost(f, role.name(), face, by)
+                crate::placement::pick_lost(f, role.name(), face, by)
             }
             Self::SeveralCopies { node, copies } => {
                 let held = HeldNodes::of_nodes(by.document(), [node.clone()]);
@@ -1294,47 +1296,6 @@ impl core::fmt::Display for AssertionEvent {
                 let held = HeldNodes::of_nodes(None, [node.clone()]);
                 pncad::document::display_said(self, Speaker::held(&held), f)
             }
-        }
-    }
-}
-
-/// **The Transform tool before its door opens**: a pick opens the
-/// placement editor in its place ([`crate::matetool::MateTool::moving`]),
-/// and a split picked whole waits here for the half that is the body.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct TransformTool {
-    split: Option<SpokenNode>,
-}
-
-impl TransformTool {
-    /// A tool waiting for its pick.
-    pub const fn new() -> Self {
-        Self { split: None }
-    }
-
-    /// The split picked whole, waiting for its half.
-    pub fn awaiting_half(&self) -> Option<&SpokenNode> {
-        self.split.as_ref()
-    }
-
-    /// Wait on `split` for its half.
-    pub(crate) fn await_half(&mut self, split: SpokenNode) {
-        self.split = Some(split);
-    }
-
-    /// The split, spoken again from `doc` ([`SpokenNode::respoken`]).
-    pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
-        self.split = self.split.take().map(|split| split.respoken(doc));
-    }
-
-    /// The survival step: a split `doc` no longer holds stops waiting.
-    pub fn reconcile(&mut self, doc: &Doc<ProfileProgram>) {
-        if self
-            .split
-            .as_ref()
-            .is_some_and(|split| doc.node(split.id()).is_none())
-        {
-            self.split = None;
         }
     }
 }
@@ -1863,12 +1824,16 @@ pub fn step_clear_of(
     // no output.
     let (node, port) = crate::world::read_output(doc, input)
         .unwrap_or_else(|| unreachable!("a body read the session admitted names an output"));
-    let value = eval.usable(node).map_err(|standing| {
+    eval.built(node).map_err(|standing| {
         let standing = crate::tree::standing_as_drawn(standing, eval);
         let held = held_by(&standing, doc);
         StepClearFault::NoValue { standing, held }
     })?;
     let spoken = || doc.spoken(node);
+    // A family built, and is no one body to step clear of.
+    let Ok(value) = eval.usable(node) else {
+        return Err(StepClearFault::NotOneBody { input: spoken() });
+    };
     let body = match port {
         Some(port) => match value.payload.output_body(u32::from(port)) {
             Ok(body) => Some(body),
@@ -2023,4 +1988,136 @@ pub fn part_node(
 /// part form's and a boolean seat's (`seats::Port::body_read`).
 pub fn member_read(read: impl Into<Operand>, at: &[i64]) -> pncad::document::BodyRead<Formula> {
     pncad::document::BodyRead::indexed(read, at.iter().map(|&i| Formula::count(i)).collect())
+}
+
+/// **The loft tool**: the profiles a loft skins, in skin order,
+/// committing one [`SessionOp::AddLoft`].
+///
+/// A pick appends a section, so the pick order IS the skin order (a
+/// node picked twice is a section twice, which the loft's evaluation
+/// judges). The tool routes picks and does not judge them: a pick that
+/// is no profile, or loops that do not correspond, are the commit
+/// door's and the evaluation's refusals, as the boolean tool leaves a
+/// member's kind to its door.
+///
+/// **Each later section stands one step further along the first's own
+/// `z`** ([`LOFT_SECTION_STEP`] times its place), its station a single
+/// slide the Properties slot rows then edit, and the v degree is 1,
+/// which every count of sections admits. A station's SHAPE (which
+/// moves, along which axes) is not edited here: only
+/// `DocEdit::SetLoftSections` re-writes it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LoftTool {
+    sections: Vec<SpokenNode>,
+}
+
+/// How far each later loft section stands from the one before it, along
+/// the first section's own `z`, as the loft tool commits it, metres.
+pub const LOFT_SECTION_STEP: f64 = 0.01;
+
+impl LoftTool {
+    /// Feed one node pick: the next section, in skin order.
+    pub fn pick(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId) {
+        self.sections.push(doc.spoken(node));
+    }
+
+    /// The held sections' nodes, in skin order.
+    pub fn picks(&self) -> Vec<RecipeNodeId> {
+        self.sections.iter().map(SpokenNode::id).collect()
+    }
+
+    /// Drop every section.
+    pub fn clear(&mut self) {
+        self.sections.clear();
+    }
+
+    /// **The panel's held-picks line**: `section 1`, `section 2`, … in
+    /// skin order, one more said open while fewer than two are held,
+    /// each said by `by` as a seat says its pick.
+    pub fn line(&self, by: Speaker<'_>) -> String {
+        let shown = self.sections.len().max(2);
+        picks_line((0..shown).map(|i| {
+            (
+                format!("section {}", i + 1),
+                self.sections
+                    .get(i)
+                    .map(|node| pick_said(by, node, &Port::ALONE, Seat::LoftSection)),
+            )
+        }))
+    }
+
+    /// The survival step ([`crate::seats`]): a section whose node left
+    /// the document leaves the list, and the sections after it close up.
+    pub fn reconcile(&mut self, doc: &Doc<ProfileProgram>) -> Vec<SeatEvent> {
+        let (kept, gone): (Vec<_>, Vec<_>) = core::mem::take(&mut self.sections)
+            .into_iter()
+            .partition(|node| doc.node(node.id()).is_some());
+        self.sections = kept;
+        gone.into_iter()
+            .map(|node| SeatEvent::PickLost {
+                seat: Seat::LoftSection,
+                node,
+            })
+            .collect()
+    }
+
+    /// The held sections spoken again from `doc` ([`Seats::respeak`]).
+    pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
+        for node in &mut self.sections {
+            *node = node.respoken(doc);
+        }
+    }
+
+    /// **The sections the commit skins**: the first, and the later ones
+    /// in skin order.
+    ///
+    /// # Errors
+    ///
+    /// [`SeatError::Empty`] naming [`Seat::LoftSection`] while none is
+    /// held, and [`SeatError::OnlyOne`] while one is. Node kinds refuse
+    /// at the session door.
+    pub fn sections(&self) -> Result<(RecipeNodeId, Vec<RecipeNodeId>), SeatError> {
+        let seat = Seat::LoftSection;
+        match &self.sections[..] {
+            [] => Err(SeatError::Empty { seat }),
+            [_] => Err(SeatError::OnlyOne { seat }),
+            [first, then @ ..] => Ok((first.id(), then.iter().map(SpokenNode::id).collect())),
+        }
+    }
+}
+
+/// **The loft the loft tool commits** ([`SessionOp::AddLoft`]): through
+/// `first` and then `then` in skin order, each later section slid
+/// [`LOFT_SECTION_STEP`] further along the first's own `z` than the one
+/// before, written in `notation`'s length unit, at v degree 1.
+///
+/// # Errors
+///
+/// The notation's [`pncad::document::DimensionError`] where it cannot
+/// write a station.
+pub fn loft_op(
+    first: RecipeNodeId,
+    then: &[RecipeNodeId],
+    notation: crate::props::Notation,
+) -> Result<SessionOp, pncad::document::DimensionError> {
+    use crate::props::WorkingNotation as _;
+    let then = then
+        .iter()
+        .zip(1_u32..)
+        .map(|(&node, place)| {
+            let by = notation.length_literal(LOFT_SECTION_STEP * f64::from(place))?;
+            Ok((
+                node,
+                vec![pncad::document::StationMove::Slide {
+                    along: pncad::document::Axis3::Z,
+                    by,
+                }],
+            ))
+        })
+        .collect::<Result<_, pncad::document::DimensionError>>()?;
+    Ok(SessionOp::AddLoft {
+        first,
+        then,
+        v_degree: Formula::count(1),
+    })
 }

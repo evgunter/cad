@@ -157,7 +157,7 @@ fn the_reach_meters_an_island_that_is_a_second_solid() {
     let req = BlendRequest {
         body: &body,
         edges: edges.clone(),
-        size: 0.25,
+        size: geom_core::Size::fixture(0.25),
     };
     let err = band_reach(&req, band()).expect_err("the band reaches the island");
     assert!(reach_refusal(&err), "refused by the reach meter: {err:?}");
@@ -198,7 +198,7 @@ fn a_co_requested_band_replaces_only_its_own_strip() {
     let req = BlendRequest {
         body: &body,
         edges: req,
-        size: 0.25,
+        size: geom_core::Size::fixture(0.25),
     };
     let err =
         band_reach(&req, band()).expect_err("the island's lower faces stay in the void's band");
@@ -239,7 +239,7 @@ fn a_convex_band_through_a_thin_wall_is_refused_by_the_reach_meter() {
         let req = BlendRequest {
             body: &body,
             edges: edges.clone(),
-            size: r,
+            size: geom_core::Size::fixture(r),
         };
         let err = band_reach(&req, band()).expect_err("the band leaves through the far wall");
         assert!(
@@ -251,7 +251,7 @@ fn a_convex_band_through_a_thin_wall_is_refused_by_the_reach_meter() {
         let req = BlendRequest {
             body: &body,
             edges: edges.clone(),
-            size: r,
+            size: geom_core::Size::fixture(r),
         };
         if let Err(e) = band_reach(&req, band()) {
             panic!("r {r}: the band stays inside the wall: {e:?}");
@@ -275,7 +275,7 @@ fn the_reach_replays_at_the_interval_scalar() {
     let req = |r: f64| BlendRequest {
         body: &body,
         edges: edges.clone(),
-        size: iv(r),
+        size: geom_core::Size::fixture(iv(r)),
     };
     let err = band_reach(&req(1.6), band()).expect_err("the band leaves through the far wall");
     assert!(reach_refusal(&err), "refused by the reach meter: {err:?}");

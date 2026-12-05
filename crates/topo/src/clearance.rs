@@ -981,7 +981,7 @@ pub enum CertificateArm {
     /// `EdgeClass::End`), and at a vertex two faces share alone with an
     /// edge of each tied there. A pair it does not decide splits, or
     /// refuses naming it where no depth decides it: no analytic carrier,
-    /// no run, a stuck face, or the vertex of a lens, which it does not
+    /// no run, a stuck face, or the vertex of a lens its pencil does not
     /// read.
     SecondOrder,
 }
@@ -8661,5 +8661,275 @@ mod first_finding_rows {
         let r = walk.receipt;
         assert_eq!((r.refused, r.violated), (1, 0), "{r:?}");
         assert!(r.holds(), "{r:?}");
+    }
+}
+
+/// **The lens's pencil, one cell pair about its node** (`injective`'s
+/// `pencil`): a lens's two faces through the node `(r, 0, 0)`, each
+/// face's cell the square of side `2·10⁻³·r` about the node in its chart,
+/// asked of the departure at `band`, each face's run from every edge
+/// stated where `runs` says. The lens: the top piece of two equal rods'
+/// difference, axes meeting at `θ`, by hand, `B`'s radius moved by `δ`
+/// (`node_lens::node_lens`).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod lens_pencil_rows {
+    use super::{Cell, Side, Which, ball_of, piece_of};
+    use crate::clearance::{CertificateArm, EngineRefusal, SharedCell};
+    use crate::injective::{self, FacePoses, Local, Near, Outcome, Piece, Shared};
+    use crate::node_lens::node_lens;
+    use geom::Surface;
+    use geom_core::{Band, Bounds, Point3, Sign, Tol};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn eps() -> f64 {
+        Tol::witness().eps()
+    }
+
+    /// `read` asked of the lens pair through the node `(r, 0, 0)` of
+    /// `done`, the wall about `z` first.
+    fn on_node<R>(
+        done: &crate::AtRestBody<f64>,
+        r: f64,
+        band: Band,
+        runs: Option<f64>,
+        read: impl FnOnce(&Piece<'_>, &Piece<'_>, &Near, (&FacePoses, &FacePoses)) -> R,
+    ) -> R {
+        let of = done.geometric();
+        let body = of.body();
+        let faces = body.faces().map(|(k, _)| k).collect();
+        let mut windows = Side::windows_of(&of, faces, Which::First).unwrap();
+        let node = Point3::new(r, 0.0, 0.0);
+        let gap = |w: &super::Window<'_, f64>, u: f64, v: f64| {
+            let p = w.surface.point_eval(u, v);
+            let m = |c: geom_core::interval::Interval| geom::mid_param(c.lo(), c.hi());
+            (m(p.x) - node.x)
+                .hypot(m(p.y) - node.y)
+                .hypot(m(p.z) - node.z)
+        };
+        // Each cylinder window's chart point nearest the node: a grid,
+        // narrowed about its best point.
+        let mut through = Vec::new();
+        for (i, w) in windows.of.iter().enumerate() {
+            if !matches!(w.surface, Surface::Cylinder { .. }) {
+                continue;
+            }
+            let (mut u, mut v) = (w.u, w.v);
+            let mut best = (f64::INFINITY, 0.0, 0.0);
+            for _ in 0..6 {
+                for a in 0..=64 {
+                    for b in 0..=64 {
+                        let (pu, pv) = (
+                            u.0 + (u.1 - u.0) * f64::from(a) / 64.0,
+                            v.0 + (v.1 - v.0) * f64::from(b) / 64.0,
+                        );
+                        let d = gap(w, pu, pv);
+                        if d < best.0 {
+                            best = (d, pu, pv);
+                        }
+                    }
+                }
+                let (du, dv) = ((u.1 - u.0) / 16.0, (v.1 - v.0) / 16.0);
+                u = ((best.1 - du).max(w.u.0), (best.1 + du).min(w.u.1));
+                v = ((best.2 - dv).max(w.v.0), (best.2 + dv).min(w.v.1));
+            }
+            if best.0 < 1e-6 * r {
+                through.push((i, best.1, best.2));
+            }
+        }
+        // The two of them that share the node's vertex.
+        let pair = through
+            .iter()
+            .flat_map(|&a| through.iter().map(move |&b| (a, b)))
+            .find(|&((i, ..), (j, ..))| {
+                i < j
+                    && !Shared::of(&windows.of[i].boundary, &windows.of[j].boundary, false)
+                        .is_empty()
+            });
+        let Some(((i, ui, vi), (j, uj, vj))) = pair else {
+            panic!("two walls through the node sharing it: {through:?}");
+        };
+        if let Some(metres) = runs {
+            for k in [i, j] {
+                let keys: Vec<_> = windows.of[k].boundary.edges.iter().map(|e| e.key).collect();
+                windows.of[k].boundary = windows.of[k]
+                    .boundary
+                    .clone()
+                    .with_stated_runs(&keys, metres);
+            }
+        }
+        let h = 1e-3 * r;
+        let cell = |w: &super::Window<'_, f64>, u: f64, v: f64| {
+            let clamp = |(lo, hi): (f64, f64), (a, b): (f64, f64)| (lo.max(a), hi.min(b));
+            Cell::on(
+                &w.surface,
+                clamp((u - h, u + h), w.u),
+                clamp((v - h, v + h), w.v),
+            )
+        };
+        let (wa, wb) = (&windows.of[i], &windows.of[j]);
+        let (ca, cb) = (cell(wa, ui, vi), cell(wb, uj, vj));
+        let la = Local::of(&wa.boundary, ball_of(&wa.surface, ca), band);
+        let lb = Local::of(&wb.boundary, ball_of(&wb.surface, cb), band);
+        let near = Near::of(&Shared::of(&wa.boundary, &wb.boundary, false), &la, &lb);
+        read(
+            &piece_of(wa, ca, &la),
+            &piece_of(wb, cb, &lb),
+            &near,
+            (&wa.poses, &wb.poses),
+        )
+    }
+
+    fn ask(done: &crate::AtRestBody<f64>, r: f64, band: Band, runs: Option<f64>) -> Outcome {
+        on_node(done, r, band, runs, |x, y, near, poses| {
+            injective::certify_pair_in(x, y, near, band, poses)
+        })
+    }
+
+    fn certified(what: &str, o: &Outcome) {
+        assert!(
+            matches!(o, Outcome::Certified { .. }),
+            "{what}: certified: {o:?}"
+        );
+    }
+
+    /// Refused, or split, typed `SecondOrder` at the node: never
+    /// certified. A cell pair whose one-arc presentation is `Local`
+    /// while its cell reaches past the conceded ball splits.
+    fn refuses_at_the_node(what: &str, o: &Outcome) {
+        assert!(
+            matches!(
+                o,
+                Outcome::Refuse(EngineRefusal::Uncertified {
+                    shared: SharedCell::Vertex(_),
+                    arm: CertificateArm::SecondOrder,
+                    ..
+                }) | Outcome::Split {
+                    shared: SharedCell::Vertex(_),
+                    arm: CertificateArm::SecondOrder,
+                    ..
+                }
+            ),
+            "{what}: refuses or splits SecondOrder at the node: {o:?}"
+        );
+    }
+
+    /// **The pencil parts the lens at its node, on the side its planes
+    /// read**: the exact lens at right angles, radius 1, at the run's
+    /// band, certified, and the pencil's side the one its product reads
+    /// on the face of the wall about `z` (`x² + z² − 1 = z² − y² > 0`
+    /// over it, `B`'s carrier positive there) or of the lune
+    /// (`y² − z² < 0`). Red if the pencil is withdrawn or either plane's
+    /// side is misread, here or by the turn it then contradicts.
+    #[test]
+    fn the_pencil_parts_a_lens_at_its_node() {
+        let done = node_lens(1.0, core::f64::consts::FRAC_PI_2, 0.0);
+        certified("the lens at its node", &ask(&done, 1.0, band(), None));
+        let (side, wall_first) = on_node(&done, 1.0, band(), None, |x, y, near, poses| {
+            let about_z = |p: &Piece<'_>| match p.surface {
+                Surface::Cylinder { frame, .. } => {
+                    let a = frame.axis_unit().get();
+                    a.z.lo() > 0.5 || a.z.hi() < -0.5
+                }
+                _ => false,
+            };
+            (
+                injective::pencil_side(x, y, near, band(), poses),
+                about_z(x),
+            )
+        });
+        let want = if wall_first {
+            Sign::Positive
+        } else {
+            Sign::Negative
+        };
+        assert_eq!(side, Some(want), "the side the product reads");
+    }
+
+    /// **Each plane is read over the face presented against its own arc,
+    /// and decided**: against arc 0 the arc's own plane reads a side;
+    /// read as arc 1's (its plane does not vanish on arc 0's curve) it
+    /// reads none; and the plane through the node that holds the face's
+    /// normal and the direction it leaves arc 0 in, which the face's corner
+    /// lies on both sides of, reads none. Red if the arc-membership guard or the sign's decision is
+    /// dropped.
+    #[test]
+    fn each_plane_is_read_on_its_own_arc_and_decided() {
+        let done = node_lens(1.0, core::f64::consts::FRAC_PI_2, 0.0);
+        let reads = on_node(&done, 1.0, band(), None, |x, y, near, poses| {
+            let read = |which, across| {
+                injective::pencil_plane_side(x, y, near, which, across, band(), poses.0)
+            };
+            [read((0, 0), false), read((0, 1), false), read((0, 0), true)]
+        });
+        assert!(reads[0].is_some(), "its own plane reads a side: {reads:?}");
+        assert_eq!(reads[1], None, "another arc's plane reads none: {reads:?}");
+        assert_eq!(
+            reads[2], None,
+            "a plane the face crosses reads none: {reads:?}"
+        );
+    }
+
+    /// **The relative curvature is read from below, at any angle and
+    /// radius**: the lens with `B`'s axis turned `θ` from `A`'s, radius
+    /// `r`, whose relative curvature at the node is greatest,
+    /// `sin θ / r`, along the bisector of the arcs. At the run's band the
+    /// lens is certified. With each face's run stated so that the greatest
+    /// curvature's sagitta is 0.99 of the band's escalation, it refuses: a
+    /// curvature read above the greatest would pass it. With the run so
+    /// that the curvature the pencil reads, `(2/3)·sin θ / r`, gives a
+    /// sagitta of 1.05 of the escalation, it is certified: a curvature
+    /// read low by more, or with the radius dropped, would not. Red if the
+    /// curvature is read above its greatest, scaled, or off its radius.
+    #[test]
+    fn the_curvature_is_read_from_below_at_any_angle_and_radius() {
+        let esc = band().escalate();
+        for (theta, r) in [(0.5_f64, 0.7_f64), (0.7, 1.3)] {
+            let done = node_lens(r, theta, 0.0);
+            let what = format!("θ = {theta}, r = {r}");
+            certified(&what, &ask(&done, r, band(), None));
+            let greatest = theta.sin() / r;
+            let short = (2.0 * 0.99 * esc / greatest).sqrt();
+            refuses_at_the_node(
+                &format!("{what}, a run short of the greatest's sagitta"),
+                &ask(&done, r, band(), Some(short)),
+            );
+            let read = 2.0 / 3.0 * greatest;
+            let long = (2.0 * 1.05 * esc / read).sqrt();
+            certified(
+                &format!("{what}, a run past the read curvature's sagitta"),
+                &ask(&done, r, band(), Some(long)),
+            );
+        }
+    }
+
+    /// **A carrier moved within the band is read; moved past it, or into
+    /// it, the lens refuses at the node**: the lens at radius `1.3`, `B`'s
+    /// radius moved by `δ = ε/4`, which the at-rest gate admits. The
+    /// residual, `r² − (r + δ)²` over the face, read over the radius, is
+    /// about `2δ`. At the run's band, and at a band whose zero is `2.3δ`,
+    /// it is within, and the pencil parts the lens: the carrier moved by ε
+    /// the reading concedes. At a band whose escalation is `δ/10` it is
+    /// decided past it, the node no tangency to that band, and at a band
+    /// whose zero is `δ` and escalation `4δ` it is in the band; both refuse
+    /// (or split) `SecondOrder` at the node, never certified. Red if the
+    /// residual is not decided, or not read over the radius (`2.6δ`).
+    #[test]
+    fn a_lens_with_a_carrier_moved_is_read_within_the_band_and_refuses_past_it() {
+        let (r, delta) = (1.3, eps() / 4.0);
+        let done = node_lens(r, core::f64::consts::FRAC_PI_2, delta);
+        certified(
+            "moved by ε/4, at the run's band",
+            &ask(&done, r, band(), None),
+        );
+        let wide = Band::new(2.3 * delta, 10.0 * delta).unwrap();
+        certified("moved by ε/4, within 2.3δ", &ask(&done, r, wide, None));
+        let past = Band::new(delta / 100.0, delta / 10.0).unwrap();
+        refuses_at_the_node("moved past the band", &ask(&done, r, past, None));
+        let straddle = Band::new(delta, 4.0 * delta).unwrap();
+        refuses_at_the_node("moved into the band", &ask(&done, r, straddle, None));
     }
 }

@@ -10878,7 +10878,7 @@ impl<T: Decide> Placement<T> {
                 astride: None,
             }) => Err(refused(cause)),
             Err(WalkStop {
-                miss: BranchMiss::OnMark,
+                miss: BranchMiss::OnMark(_),
                 astride: None,
             }) => Err(PcurveCertifyError::PlacementTurnsExceeded),
         }
@@ -13934,7 +13934,7 @@ mod incidence {
             }
             _ => {}
         }
-        let error = off[0].error + off[1].error + off[2].error;
+        let error = geom_core::running::summed_bound(off);
         let anchor = geom_core::Point3::new(off[0].value, off[1].value, off[2].value);
         if let Some(frame) = moved.frame_mut() {
             *frame = frame.with_origin(anchor);
@@ -14185,6 +14185,43 @@ mod incidence {
             check: PcurveCheck::ChartClass,
             sample: 0,
             cause,
+        }
+    }
+
+    #[cfg(test)]
+    #[allow(clippy::unwrap_used)]
+    mod anchored_rows {
+        use geom_core::{Point3, Vec3};
+
+        /// **The anchored read's slack is its three offsets' bounds
+        /// summed.** A circle read on a sphere does not slide, so each
+        /// channel of the offset is one difference of two exact
+        /// coordinates, charged `u` of its result; the slack is the sum of
+        /// the three, which a reading of the widest alone falls short of.
+        #[test]
+        fn the_anchored_slack_sums_its_offsets_bounds() {
+            let (centre, anchor) = (Point3::new(0.1, 0.7, 0.3), Point3::new(1.3, -0.45, 1.3));
+            let carrier = geom::Curve3::circle(
+                centre,
+                Vec3::unit_z(),
+                geom_core::Size::fixture(0.5),
+                Vec3::unit_x(),
+            );
+            let sphere = geom::Surface::Sphere {
+                frame: geom::Frame::new(anchor, Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
+            };
+            let (_, _, slack, _) = super::anchored(&carrier, &sphere, (0.0, 1.0)).unwrap();
+            let u = geom_core::UNIT_ROUNDOFF;
+            let charge = |a: f64, k: f64| u * (a - k).abs();
+            let want = charge(anchor.x, centre.x)
+                + charge(anchor.y, centre.y)
+                + charge(anchor.z, centre.z);
+            assert!(
+                charge(anchor.x, centre.x) < want / 2.0,
+                "the fixture's widest channel is not the sum"
+            );
+            assert_eq!(slack, want, "the slack is the offsets' bounds summed");
         }
     }
 }

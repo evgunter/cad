@@ -838,7 +838,7 @@ fn the_snowman_waist_fillets() {
     let req = sweep::blend::battery::BlendRequest {
         body: &body,
         edges: waist.clone(),
-        size: r,
+        size: geom_core::Size::fixture(r),
     };
     let verdict = sweep::blend::battery::run_battery(&req, Band::linear(Tol::witness()).unwrap())
         .unwrap_or_else(|e| panic!("the battery passes the waist: {e:?}"));

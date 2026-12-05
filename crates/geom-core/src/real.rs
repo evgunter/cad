@@ -657,6 +657,25 @@ pub trait Real:
         None
     }
 
+    /// **The frame [`RigidMotion::squared`](crate::RigidMotion::squared)
+    /// squares from bracket directions `w` and `u`, enclosed**: columns
+    /// `[u, v, w]` that hold, entry by entry, the frame every point of the
+    /// box `(w, u)` squares to over the reals, each inside the plain
+    /// evaluation of the squaring at this scalar, and the plain entry
+    /// itself wherever that is not certified. Decides nothing.
+    ///
+    /// Only a plain enclosure answers (`Interval`, by the squaring's
+    /// centered form). `None`, the default, is every other scalar's
+    /// answer: a point scalar (`f64`, a dual or form over it) has no box
+    /// to enclose, and a dual or form over an enclosure carries a value
+    /// channel the centered form does not speak for, so each squares by
+    /// the plain formula.
+    #[must_use]
+    fn square_frame(w: [Self; 3], u: [Self; 3]) -> Option<[[Self; 3]; 3]> {
+        let _ = (w, u);
+        None
+    }
+
     /// **An enclosure of the unit direction a stated `v` names**,
     /// [`Real::enclose_rotation`]'s one-column case: the direction
     /// `v/|v|`, each component enclosed, where this scalar's value is a
@@ -2207,40 +2226,17 @@ pub mod bounds_allowlist {
     //! last act is that entry.
     //!
     //! **What it owes "brackets never decide", stated at the substance and
-    //! not at the grep.** ONE `lo` and ONE `hi` call appear in
-    //! `validate.rs`, and they are disclosed here rather than left to be
-    //! discovered: check 1's
-    //! [`Bounds::lo`](super::Bounds::lo) of each representability margin an
-    //! analytic surface's or edge carrier's conventions state (`geom`'s
-    //! `Surface::representability_margins` — a cylinder's, sphere's or
-    //! torus tube's radius; a carrier's sizes are held by their types; a
-    //! carrier's frame has no margin, being a `geom::Frame`, rigid by its
-    //! type, so no bracket of it is read), the representability read. Its `hi` decides nothing either: the datum
-    //! passes on `lo` alone, and `hi` only says which refusal a margin not
-    //! passed is reported as, outside the convention where the whole
-    //! bracket is, undecided where it straddles zero (ONEHOME fork 259).
-    //! The certified half's own
+    //! not at the grep.** No `lo` or `hi` call appears in `validate.rs`:
+    //! the one it held, check 1's read of each stored datum's convention
+    //! margin against zero, retired with the margins, since every scalar
+    //! datum an analytic surface or carrier stores is held inside its
+    //! convention by its type (DESIGN `[sizes]`). The certified half's own
     //! bracket read is `props`' certified quadrature, already ratified at
-    //! the `props.rs` seam; this one compares a STORED DATUM's margin inside
-    //! its convention with zero — a radius that is zero, negative or poison
-    //! does not describe a small cylinder, sphere or torus, it fails to
-    //! describe one — so the read is about whether the datum lies inside
-    //! the convention its variant states and not about where geometry lies,
-    //! and the value never crosses into a certificate. It takes no `k_stats` name and
-    //! no band of its own precisely because it meters nothing — the chamfer's
-    //! `NonpositiveSize` precedent; where a convention is itself stated to
-    //! within the run's ε (the frame's), the ε is inside the margin `geom`
-    //! computes and the read still compares with zero — and the geometric
-    //! question beside it (`R - r`) does go through `decide`. `S88`'s named blind spot (a
-    //! bracket read behind a renamed accessor) has no instance here any
-    //! more: the accessor is gone and the read is spelled `Bounds::lo`
-    //! where a grep sees it. What this entry discloses is a different
-    //! shape — a bracket read that DECIDES NOTHING — with its one in-fence
-    //! instance written down, and the count is not left to prose:
+    //! the `props.rs` seam. The count is not left to prose:
     //! `scripts/gates/bounds-allowlist.sh` pins compound BOUNDS per file,
     //! not reads, so `crates/topo/tests/r1_lane1_bracket_read_census.rs`
     //! counts the file's bracket reads over the code view against the
-    //! two disclosed here and reds on a third. The door itself carries
+    //! none disclosed here and reds on one. The door itself carries
     //! [`Bounds`](super::Bounds) beside [`CertifiedEnclosure`](super::CertifiedEnclosure)
     //! for its callee: the certified quadrature it hands the body to
     //! reads both, under the M5 PR 11 entry.
@@ -2872,7 +2868,9 @@ impl Real for f64 {
             return f64::NAN;
         };
         let [big_a, big_b, d] = parts.map(|e| e.estimate());
-        let rise = big_a.hypot(big_b) + d.abs();
+        // `libm`'s `hypot`, not the system's: theirs differ by an ulp
+        // between machines, and the belly is read at the escalation.
+        let rise = libm::hypot(big_a, big_b) + d.abs();
         // A zero denominator is `A = B = D = 0`, whose belly is zero.
         if rise == 0.0 {
             return 0.0;
