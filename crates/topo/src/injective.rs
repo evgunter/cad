@@ -12910,13 +12910,16 @@ fn departure(
 
 // ---- MEASUREMENT ONLY (embed/wedge-trace): an env-gated trace.
 pub(crate) fn wt_on() -> bool {
-    std::env::var_os("WT_TRACE").is_some()
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("WT_TRACE").is_some())
 }
 pub(crate) fn wt_route() -> bool {
-    std::env::var_os("WT_ROUTE").is_some()
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("WT_ROUTE").is_some())
 }
 pub(crate) fn wt_strip() -> bool {
-    std::env::var_os("WT_STRIP").is_some()
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("WT_STRIP").is_some())
 }
 fn wt_zero(q: &Presented<'_>) -> String {
     let z = format!("{:?}", q.zero);
