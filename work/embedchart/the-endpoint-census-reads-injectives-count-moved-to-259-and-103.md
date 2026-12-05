@@ -30,3 +30,19 @@ this row. The census goes red again on the next move in either direction.
 ## Done when
 
 Each read is dispositioned and the line's note says how, without the pin.
+
+## Closed (EMBEDCHART, 2026-12-05)
+
+PR 8295 (`embedchart/endpoint-census`). Counted on main `2eae29171`:
+`injective.rs` read 284 reads, 81 asking, against the pin's 275/105 (the
+pin was already stale at its own merge, `b687647d7`, which read 283/81).
+Four one-line asks (`bounds`, `away_product`, `one_value`,
+`stays_behind`) move it to 284/91. The roster note is rewritten from
+the tip by class: the 91 that ask, and the 193 others each safe at its
+site (behind an ask where the value was made, a parameter read, a chart
+row's image or rate behind `bounds`' ask, or a selection, seed or
+constant), with `speeds`' 2 left counted and named as
+`work/embed/injective-reads-past-the-trv-census-decide-on-clamped-enclosures`.
+The pin is gone. `clearance.rs` (65/20), `interval.rs` (58/24) and the
+new `lift.rs` (4/0), also red on main, are named the same way, so the
+census is green on its own.
