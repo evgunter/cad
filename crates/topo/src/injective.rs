@@ -11758,7 +11758,7 @@ impl PastVertex {
 /// curve's own run is monotone across the columns and meets the strip
 /// only in its continuation, the other edge lies on `c`'s line or
 /// leaves it away from the strip, and every other edge in reach of `R`
-/// reads off the strip ([`strip_clear`]). So `R`'s part past `c` lies
+/// reads off the strip ([`strip_empty`]). So `R`'s part past `c` lies
 /// wholly inside the face or wholly outside it. It borders the vertex
 /// on the other edge's side the face is not on, so it lies outside:
 /// trimming the zero there drops no point of the face. This is the
@@ -11773,7 +11773,7 @@ fn stops_at_vertex(
     local: &Local,
 ) -> bool {
     !th.conic
-        && strip_clear(piece, ei, th.corner.other, past, local)
+        && strip_empty(piece, ei, th.corner.other, past, local)
         && (past.at_reading() || corner_extreme(piece, th, away, past))
 }
 
@@ -11833,10 +11833,11 @@ fn corner_extreme(piece: &Piece<'_>, th: &Through, away: [Interval; 2], past: Pa
 /// **Every edge in reach of `R` but the curve `ei` and the corner's
 /// `other` reads certified off the strip past the vertex's reading**
 /// ([`stops_at_vertex`]), `local` read over `R` as widened to the
-/// vertex: a plane's line by its ends, an iso line by its chart image on
-/// every copy by whole turns that can meet the strip; an analytic seam
-/// is no boundary. Any other edge is not read off it.
-fn strip_clear(
+/// vertex: a plane's edge by its cover's support along the column's
+/// reference, an iso line by its chart image on every copy by whole
+/// turns that can meet the strip; an analytic seam is no boundary. Any
+/// other edge is not read off it.
+fn strip_empty(
     piece: &Piece<'_>,
     ei: usize,
     other: usize,
@@ -11860,27 +11861,9 @@ fn strip_clear(
         if !piece.whole && r.arc.is_some() && seam(r) {
             return true;
         }
-        let reading = if let Surface::Plane { frame } = *piece.surface {
-            r.arc
-                .as_ref()
-                .filter(|(c, _)| !c.is_curved())
-                .map(|(c, (t0, t1))| {
-                    let reference = match column {
-                        Axis::U => frame.u_ref(),
-                        Axis::V => frame.v_ref(),
-                    };
-                    let on = |x: Point3<Interval>| (x - frame.origin()).dot(reference);
-                    hull(on(c.eval(*t0)), on(c.eval(*t1)))
-                })
-        } else {
-            match r.uses.as_slice() {
-                [u] => u
-                    .iso
-                    .filter(|i| !i.full)
-                    .and(u.image)
-                    .map(|[p, q]| hull(column.of((p.x, p.y)), column.of((q.x, q.y)))),
-                _ => None,
-            }
+        let reading = match *piece.surface {
+            Surface::Plane { frame } => plane_reading(b, r, frame, column),
+            _ => iso_reading(r, column),
         };
         let Some(x) = reading else {
             return false;
@@ -11891,6 +11874,38 @@ fn strip_clear(
         turn_ladder((x.lo(), x.hi()), strip)
             .is_some_and(|ks| ks.into_iter().all(|k| !past.meets(x + turns(k))))
     })
+}
+
+/// **A plane's edge read on a column axis of its frame** ([`strip_empty`]):
+/// the range of its cover along the axis's reference, from the frame's
+/// origin. `None` where the edge has no carrier or no cover.
+fn plane_reading(
+    b: &Boundary,
+    r: &Rim,
+    frame: geom::Frame<Interval>,
+    column: Axis,
+) -> Option<Interval> {
+    let (c, span) = r.arc.as_ref()?;
+    let ends = (b.vertices.get(&r.ends[0])?, b.vertices.get(&r.ends[1])?);
+    let cover = crate::cover::edge_cover_over(c, *span, (*ends.0, *ends.1)).ok()?;
+    let reference = match column {
+        Axis::U => frame.u_ref(),
+        Axis::V => frame.v_ref(),
+    };
+    let o = (frame.origin() - Point3::origin()).dot(reference);
+    let (lo, hi) = cover.range_along(reference);
+    Some(Interval::from_bounds((lo - o).lo(), (hi - o).hi()))
+}
+
+/// **An iso edge read on a column axis** ([`strip_empty`]): the hull of
+/// its chart image's ends on that axis; `None` for any other edge, or a
+/// full one.
+fn iso_reading(r: &Rim, column: Axis) -> Option<Interval> {
+    let [u] = r.uses.as_slice() else {
+        return None;
+    };
+    let [p, q] = u.iso.filter(|i| !i.full).and(u.image)?;
+    Some(hull(column.of((p.x, p.y)), column.of((q.x, q.y))))
 }
 
 /// **Every lift of the curve whose column coordinate can meet the
