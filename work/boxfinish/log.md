@@ -1179,3 +1179,23 @@ member builds on the fixtures or 2,534 replays on the cut.
   step). 13,152 asks pass a `Hull` and have no member value to check
   against. Corpus pass, the straddles' cause and per-leaf cost asked
   for; M20-pruning not yet reported.
+
+**2026-12-05 20:13 UTC, M23a (probe 3, `boxfinish/probe-3` at
+`2acf0d2cd1`): no drift at a dual.** A hook at the end of
+`evaluate_recorded` (and `evaluate_nested` when record-bound) ran
+`validate_geometric_structural` on the dual body and on the record's
+body at every node the record built a value, and compared counts and
+each edge's and face's carrier key. Corpus: editor-core's whole suite
+plus three ignored rows (917 dual evaluations, 107 tests, 43
+documents), pncad (1), the tour's certified path (12); no dual path in
+the Python binding, demos/wild or tools (read). 6,175 comparisons: 0
+differences in structure, 0 in verdict. No check 11 or 12 finding on
+any dual body; check 7's closed form refuses 131 times, identically on
+the record's body through the same lane-free door (DL3's measured
+limit, the door's and not the dual's). 338 part-inner dual bodies
+validated alone (the record keeps no body there): all pass. Not
+compared yet: arena key sets as such, incidence, and value bits; asked
+for with M23b. On PR 8350 (body and comment). The lane also met reds
+it lists as not its own (revalue_corpus ×11, the seat digests, and
+others) with no open row; asked to re-run them with its hook inert
+before anyone treats them as main's.
