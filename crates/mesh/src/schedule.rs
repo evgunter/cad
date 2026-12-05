@@ -10,16 +10,18 @@
 //! whole span, is among the partitions, so the total is never more
 //! than the whole span's own count.
 //!
-//! **The search is exact where it prunes.** A piece is not cut where no
-//! partition of it can ask less than it does: where its count is at
-//! most two (two halves ask at least one chord each), or at most the
-//! ceiling of its [`PieceAsk::floor`], a lower bound on what any
-//! partition of it asks in total. The floor is additive the right way
-//! (the halves' floors sum to at least the piece's), so a pruned piece
-//! loses nothing, and the answer is the least partition however its
-//! halves' counts plateau: a piece whose count does not drop at one cut
-//! and drops at two is still cut twice, because a cut is kept whenever
-//! the halves' best partitions, not the halves themselves, ask less.
+//! **Where the search stops cutting, and what that costs.** A piece is
+//! not cut where its count is at most two (two halves ask at least one
+//! chord each), or at most [`PIECE_SLACK`] times its
+//! [`PieceAsk::floor`], rounded up: the floor is a lower bound on what
+//! any partition of the piece asks in total, so such a piece asks at most
+//! an eighth more than its least partition, rounded up. Every other
+//! piece is cut, and a cut is kept whenever the halves' best partitions,
+//! not the halves themselves, ask less than the piece. So a plateau does
+//! not stop it: a piece whose count does not drop at one cut and drops
+//! at two is still cut twice. The floor is additive the right way (the
+//! halves' floors sum to at least the piece's), so it reads every piece
+//! the same whatever its depth.
 //!
 //! **What stops it.** A piece whose midpoint is not strictly inside it
 //! in `f64` is a leaf, so the depth is at most the span's binary
@@ -44,10 +46,22 @@ pub(crate) struct PieceAsk {
     pub floor: f64,
 }
 
+/// **How near its floor a piece's count may stand and not be cut**,
+/// `9/8`: a piece asking at most `⌈9/8 · floor⌉` chords is a leaf, since
+/// no partition of it asks fewer than its floor. A choice, of work
+/// against chords: each leaf asks at most an eighth more than any
+/// partition of it could, rounded up.
+pub(crate) const PIECE_SLACK: f64 = 1.125;
+
 /// **The search's work bound**: the pieces one edge's search may ask
-/// ([`PieceAsk`]), `2¹²`. Each ask reads every side's speed bound over
-/// the piece. Past it, every piece not yet cut keeps its own count,
-/// which keeps the rule ([module docs](self)).
+/// ([`PieceAsk`]), `2¹²`, so at most `2¹¹` cuts. Each ask reads every
+/// side's speed bound over the piece. A choice of work, not a derived
+/// number: an edge's search spends asks only on pieces whose count stands
+/// above `9/8` of their floor, so one that reaches it has an image whose
+/// bound stays loose against its chart displacement over two thousand
+/// cuts. Past it, every piece not yet cut keeps its own count, which
+/// keeps the rule ([module docs](self)) and is no finer than the whole
+/// span's own count.
 pub(crate) const MAX_PIECE_ASKS: usize = 1 << 12;
 
 /// The least dyadic partition of `[t0, t1]` ([module docs](self)):
@@ -77,7 +91,7 @@ fn best(
     out: &mut Vec<(f64, f64, f64)>,
 ) -> f64 {
     let m = 0.5 * (a + b);
-    let prunes = !p.count.is_finite() || p.count <= 2.0_f64.max(p.floor.ceil());
+    let prunes = !p.count.is_finite() || p.count <= 2.0_f64.max((PIECE_SLACK * p.floor).ceil());
     if prunes || *budget < 2 || !(a < m && m < b) {
         out.push((a, b, p.count));
         return p.count;
@@ -136,6 +150,79 @@ mod tests {
         assert_eq!(pieces.last().unwrap().1, 1.0);
         assert!(pieces.windows(2).all(|w| w[0].1 == w[1].0), "contiguous");
         assert_eq!(total, pieces.iter().map(|p| p.2).sum::<f64>());
+    }
+
+    /// An arc passing a pole at distance `d` at parameter `at`, read at
+    /// step `h`: its azimuth speed `1/√(d² + (t − at)²)`, a piece's count
+    /// its sup over the piece, its floor the exact integral.
+    fn near_pole(at: f64, d: f64, h: f64) -> impl FnMut(f64, f64) -> PieceAsk {
+        move |a, b| {
+            let near = at.clamp(a, b) - at;
+            let sup = 1.0 / d.hypot(near);
+            PieceAsk {
+                count: (sup * (b - a) / h).ceil().max(1.0),
+                floor: (((b - at) / d).asinh() - ((a - at) / d).asinh()) / h,
+            }
+        }
+    }
+
+    /// **Where the approach falls against the cuts moves the count by
+    /// less than a quarter.** The near-pole profile at `d = 10⁻⁶` slid
+    /// through 512 phases across the span's middle eighth, which crosses
+    /// cuts of every depth from the fourth. The least partition's total
+    /// moves with the phase, since which pieces neighbour the approach
+    /// does; its spread is held under a quarter of its least. What that
+    /// rests on: at every phase the approach is closed in from both sides
+    /// by a chain of pieces each at least its own length from it, so the
+    /// phase changes only how the levels' pieces split between the two
+    /// chains, one piece a level at most.
+    #[test]
+    fn the_approachs_phase_against_the_cuts_moves_the_count_by_under_a_quarter() {
+        let (d, h) = (1e-6, 0.1);
+        let totals: Vec<f64> = (0..512)
+            .map(|k| {
+                let at = 0.4375 + 0.125 * f64::from(k) / 512.0;
+                let mut budget = MAX_PIECE_ASKS;
+                least_partition(0.0, 1.0, &mut budget, &mut near_pole(at, d, h)).0
+            })
+            .collect();
+        let least = totals.iter().copied().fold(f64::INFINITY, f64::min);
+        let most = totals.iter().copied().fold(0.0, f64::max);
+        let uniform = near_pole(0.5, d, h)(0.0, 1.0).count;
+        assert!(most < 1.25 * least, "spread {least}..{most}");
+        assert!(
+            most * 1000.0 < uniform,
+            "graded {most} against uniform {uniform}"
+        );
+    }
+
+    /// **A cut is kept only where it asks strictly fewer.** The span asks
+    /// 10, its halves 5 and `right`, and anything shorter 100. With the
+    /// halves one chord under the span the cut is kept; with them equal
+    /// to it the span stays one piece, so a tie goes uncut.
+    #[test]
+    fn a_cut_is_kept_one_chord_under_and_a_tie_stays_uncut() {
+        for (right, pieces) in [(4.0, 2), (5.0, 1)] {
+            let mut ask = |a: f64, b: f64| PieceAsk {
+                count: if b - a == 1.0 {
+                    10.0
+                } else if b - a < 0.5 {
+                    100.0
+                } else if a == 0.0 {
+                    5.0
+                } else {
+                    right
+                },
+                floor: 0.0,
+            };
+            let mut budget = MAX_PIECE_ASKS;
+            let (total, cut) = least_partition(0.0, 1.0, &mut budget, &mut ask);
+            assert_eq!(
+                (total, cut.len()),
+                (5.0 + right.min(5.0), pieces),
+                "right half {right}"
+            );
+        }
     }
 
     /// **The whole span is a partition**: a flat profile is never cut,
