@@ -136,6 +136,8 @@ mod a_lofted_lens_blade_certifies_its_sign;
 mod a_lofts_chart_ends_read_as_placed;
 #[path = "a_long_bound_beside_a_short_arm.rs"]
 mod a_long_bound_beside_a_short_arm;
+#[path = "a_lune_on_a_cap_reads_at_its_width.rs"]
+mod a_lune_on_a_cap_reads_at_its_width;
 #[path = "a_minted_vertex_on_a_curved_face.rs"]
 mod a_minted_vertex_on_a_curved_face;
 #[path = "a_mirrored_loft_placement_is_no_sketch_plane.rs"]

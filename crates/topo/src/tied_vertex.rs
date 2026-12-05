@@ -25,8 +25,9 @@
 //! whose sides part at a constant rate; the sine between their rays,
 //! levered at the arm, over-reads it alike. So such a pair is first read
 //! at the height of one edge's span off the other's carrier
-//! ([`geom_brep::span_height`], [`lune`]), tied or not, and only a width
-//! decided past the band goes on to the ray and the tie.
+//! ([`geom_brep::span_height`], [`lune`]), tied or not, where their
+//! curvatures differ, and only a width decided past the band goes on to
+//! the ray and the tie.
 //!
 //! **What refuses** ([`TieRefused`]): a parting the band leaves
 //! undecided at either bound, a corner normal whose reading escalated,
@@ -75,10 +76,8 @@ pub(crate) struct Leaving<T: geom_core::Real> {
 /// the edge's carrier is not certified.
 pub(crate) fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<Leaving<T>> {
     let h = body.half_edges.get(he)?;
-    let record = body.edges.get(h.edge)?;
-    let curve = body
-        .get_curve_geom(record.curve)
-        .and_then(crate::null::CurveGeom::certified)?;
+    let view = body.edge(h.edge)?;
+    let (record, curve) = (view.record(), view.certified()?);
     let plus = record.he_plus == he;
     let (deriv, _) = curve.walk_tangents(plus);
     let (t0, t1) = curve.params();
@@ -224,18 +223,21 @@ fn same_way<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> bool {
     )
 }
 
-/// **A tie whose two edges meet again at their far ends, read at its
+/// **A pair whose two edges meet again at their far ends, read at its
 /// width**: where the two leave both ends the same way ([`same_way`]),
-/// so the face between them is the one beside both carriers' spans,
-/// the height of one edge's span off the other's carrier
-/// ([`geom_brep::span_height`]), the straight side's carrier first,
-/// decided at both bounds. `None` where the two do not share both ends,
-/// or neither way round reads; `Some(Ok)` where the width is definite.
+/// so the face between them is the one beside both carriers' spans, and
+/// curve differently at the vertex, the height of one edge's span off
+/// the other's carrier ([`geom_brep::span_height`]), the straight side's
+/// carrier first, decided at both bounds. Two that curve alike
+/// ([`curve_alike`]) are left to the vertex: they nearly coincide along
+/// the span, where the height's bound from above, the two bulges summed,
+/// says nothing. `None` where the pair is not read here; `Some(Ok)` where
+/// the width is definite.
 ///
 /// # Errors
 ///
-/// [`zero_cause`] where it reads Zero; [`TieGap::InBand`] where in band or
-/// its bounds straddle it.
+/// [`TieRefused::Narrow`]: [`TieGap::Zero`] where it reads Zero,
+/// [`TieGap::InBand`] where in band or its bounds straddle it.
 fn lune<T: Decide>(
     body: &Body<T>,
     x: &Leaving<T>,
@@ -252,13 +254,12 @@ fn lune<T: Decide>(
         return None;
     }
     let back = |side: &Leaving<T>| leaving(body, crate::validate::mate(body, side.he)?);
-    if !(same_way(x, y, band) && same_way(&back(x)?, &back(y)?, band)) {
+    if !(same_way(x, y, band) && same_way(&back(x)?, &back(y)?, band))
+        || curve_alike(x, y, parting(x, y).norm(), band)
+    {
         return None;
     }
-    let curve = |side: &Leaving<T>| {
-        body.get_curve_geom(body.edges.get(side.edge)?.curve)
-            .and_then(crate::null::CurveGeom::certified)
-    };
+    let curve = |side: &Leaving<T>| body.edge(side.edge)?.certified();
     let (cx, cy) = (curve(x)?, curve(y)?);
     let ways = if x.straight {
         [(cy, cx), (cx, cy)]
@@ -276,7 +277,7 @@ fn lune<T: Decide>(
             band,
         ) {
             Ok(Sign::Positive) => Ok(()),
-            Ok(Sign::Zero) => Err(zero_cause(x, y, parting(x, y).norm(), band)),
+            Ok(Sign::Zero) => Err(TieRefused::Narrow(TieGap::Zero)),
             // A height is no less than zero, so a definite Negative is a
             // poisoned reading, which reads nothing.
             Ok(Sign::Negative) => Err(TieRefused::Unread),
@@ -502,13 +503,11 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                 // A lune's width, read before the ray: the angle its two
                 // sides leave at, levered at the arm, over-reads it alike.
                 if let Some(Err(cause)) = lune(body, x, y, band) {
-                    if let Settled::Refused(cause) = settle(x, y, Err(cause)) {
-                        errors.push(crate::ValidationError::TiedVertexUnread {
-                            vertex,
-                            edges: [x.edge, y.edge],
-                            cause,
-                        });
-                    }
+                    errors.push(crate::ValidationError::TiedVertexUnread {
+                        vertex,
+                        edges: [x.edge, y.edge],
+                        cause,
+                    });
                     continue;
                 }
                 if !tied(x, y, band) {
