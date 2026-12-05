@@ -21,3 +21,14 @@
 | tokens, first report (harness) | 165,316 (27 tool uses, 587 s) | 239,788 (44 tool uses, 1,010 s) | 163,698 (23 tool uses, 606 s) |
 
 Agreement on the final state: none on the chain (split / area-only / keep). On the output merge all three retire `OutputRunOnRecords`; B and C make it the ordinary merge that acts, A makes it read keys only and leaves the judgement to the finish gate.
+
+## Round 2 (dispatched 19:15Z, all three in by 19:22Z; each was shown the other two's first reports, by path, with a one-line summary of each and the same questions: what moved you, is each objection to your first answer answered, where do you still differ and what measurement would settle it)
+
+- **A moved** from the written-order split to B's state: withdrew the split (written order would decide the face partition, against DESIGN's "the written order decides only which description a glued face keeps"; and it decided on the operand's face, not the result's) and its keys-only output merge. Adds: DESIGN `[coincidence.booleans]`' "Where its verdicts decide Zero … glues" has to change.
+- **B held**, with three corrections taken from the others: the rule that gives way is named (a pair decided Zero glues becomes a pair glues where a record holds its set; C4 changes); a class still goes to Ev (a tool wider than the wall shares area with both tops and refuses; the base built it); the touch-or-area reading is new work.
+- **C moved** from Keep to B's state (the door refuses a pair no stage meets; the refusal depends on the frame through box-overlap pairs), with one addition: a pair chains only where its faces meet.
+- **Agreed final state:** only faces that share area must end on one record; a held chain is as built; in a chain no record holds, touch-only pairs are not glued and move nothing, area pairs chain again and such a set no record holds refuses; a pair with no certificate that its interiors are apart counts as sharing area; the Boolean's output merge is the ordinary merge and `OutputRunOnRecords` goes.
+- **Not agreed (text and scope, not the state):** which approved sentence carries the unglued Zero pair (A: DESIGN `[coincidence.booleans]`; B: C4; C adopts B's wordings); whether the faces-meet test lands with the answer (C) or as its own row (B).
+- **Reconciliation ends here** (agreement is judged on the final state): three hold one state.
+- Tokens as the harness reports them, in total after round 2: A 185,995 (round 2: 7 tool uses, 92 s); B 265,867 (5 tool uses, 175 s); C 182,614 (5 tool uses, 76 s).
+- Five measurements the designers name were asked of the unit's lane at 19:2xZ (the 33 by pose; the wider tool's union on the base; the base's A∖B edge and reading; the frame probe; crossing bars).
