@@ -1403,7 +1403,7 @@ impl<T> ChartWindow<T> {
 /// rounded up and one ulp more, so the window is at least one turn and
 /// an ulp wide whatever its sum rounds to: every angle has a value in
 /// it.
-pub(crate) fn turn_window(lines: &[f64]) -> (f64, f64) {
+fn turn_window(lines: &[f64]) -> (f64, f64) {
     use crate::injective::{TURN, TURN_CEILING};
     let mut at: Vec<f64> = lines.iter().map(|x| x.rem_euclid(TURN)).collect();
     at.sort_by(f64::total_cmp);

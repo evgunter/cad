@@ -2829,6 +2829,12 @@ fn toward_face(tau: [Interval; 2], orientation: PolygonOrientation) -> [Interval
     left_turn(tau).map(|x| orientation.to_interior(x))
 }
 
+/// A half-edge's coordinate line at one of its ends ([`corner_cut`]):
+/// the axis it holds, its value, the side of it the face is on, and the
+/// way the edge runs from that end along it (each a sign, `None` where
+/// not decided).
+type LineAt = (Axis, Interval, Option<f64>, Option<f64>);
+
 /// **Where the walk cuts a cell of this face that holds one of its
 /// reflex chart corners strictly inside**, on `axis` (the walk's split,
 /// `clearance`'s `cut_at`): the line on `axis` of such a corner, the
@@ -2861,11 +2867,7 @@ pub(crate) fn corner_cut(
     axis: Axis,
     cell: ChartRect,
 ) -> Option<f64> {
-    // Each half-edge's line at each of its ends: the axis it holds, its
-    // value, the side of it the face is on, and the way the edge runs
-    // from that end along it.
-    let mut meet: BTreeMap<VertexKey, Vec<Option<(Axis, Interval, Option<f64>, Option<f64>)>>> =
-        BTreeMap::new();
+    let mut meet: BTreeMap<VertexKey, Vec<Option<LineAt>>> = BTreeMap::new();
     for r in b.edges.iter().filter(|r| r.uses.len() == 1) {
         for u in &r.uses {
             for v in r.ends {
@@ -2895,11 +2897,9 @@ pub(crate) fn corner_cut(
             let [Some(p), Some(q)] = uses[..] else {
                 return None;
             };
-            let reflex =
-                |(_, _, _, away): (Axis, Interval, Option<f64>, Option<f64>),
-                 (_, _, face, _): (Axis, Interval, Option<f64>, Option<f64>)| {
-                    away.zip(face).is_some_and(|(away, face)| away == -face)
-                };
+            let reflex = |(_, _, _, away): LineAt, (_, _, face, _): LineAt| {
+                away.zip(face).is_some_and(|(away, face)| away == -face)
+            };
             if p.0 == q.0 || !(reflex(p, q) && reflex(q, p)) {
                 return None;
             }

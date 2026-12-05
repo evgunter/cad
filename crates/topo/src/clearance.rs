@@ -3758,8 +3758,8 @@ fn lifted_ends<T: CertifiedBounds>((lo, hi): (T, T)) -> Option<(f64, f64)> {
 /// A periodic channel's window from its ends: their certified range
 /// where that is less than a turn; the turn from its low end where it
 /// reaches one, as the chart window's whole turn does
-/// ([`crate::cover::turn_window`]); the canonical turn where an end does
-/// not certify.
+/// ([`crate::cover::PeriodicChartWindow`], "a whole turn"); the
+/// canonical turn where an end does not certify.
 fn within_turn<T: CertifiedBounds>(lo: T, hi: T) -> (f64, f64) {
     lifted_ends((lo, hi)).map_or(full_turn(), |(lo, hi)| {
         if hi - lo < injective::TURN {
