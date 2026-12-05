@@ -3732,6 +3732,14 @@ fn vacuous(
     posed: bool,
 ) -> bool {
     let lines = Lines::of(surface);
+    if std::env::var("PROBE_STRIP").is_ok() && matches!(surface, Surface::Cylinder { .. }) {
+        eprintln!("PROBE_STRIP vacuous cell {cell:?} posed {posed}");
+        for &(side, line, ei) in outside {
+            let r = line_ranges(b, lines, &same_side(side, outside.iter().map(|&(s, _, e)| (s, e))), side.axis(), Some(ei));
+            eprintln!("PROBE_STRIP   out {side:?} line {line:?} ei {ei} ranges {r:?}");
+        }
+        eprintln!("PROBE_STRIP   extent {:?} unmet {:?}", b.extent, b.unmet);
+    }
     outside.iter().any(|&(side, line, ei)| {
         let (lo, hi) = side.axis().of(cell);
         // Which end of the line is read. The stored branch reads its near

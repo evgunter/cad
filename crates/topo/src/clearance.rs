@@ -3953,6 +3953,9 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
         },
         Surface::Approx(_) => unreachable!("an approximated face is read as its fit"),
     };
+    if std::env::var("PROBE_STRIP").is_ok() && matches!(charted, Surface::Cylinder { .. }) {
+        eprintln!("PROBE_STRIP window face {face:?} u {u:?} v {v:?}");
+    }
     if !(u.0.is_finite() && u.1.is_finite() && v.0.is_finite() && v.1.is_finite()) {
         return unsupported("a face whose carrier window is not a finite rectangle");
     }
@@ -4391,6 +4394,9 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     };
                     let [p, q] = ends.map(|p| Point2::new(lift.of(p.x), lift.of(p.y)));
                     let ends = [corner_or_map(p, map(t0)), corner_or_map(q, map(t1))];
+                    if std::env::var("PROBE_STRIP").is_ok() && matches!(f.surface(), Ok(Surface::Cylinder { .. })) {
+                        eprintln!("PROBE_STRIP row he {:?} corner [{p:?},{q:?}] map [{:?},{:?}] read {ends:?}", row.half_edge, map(t0), map(t1));
+                    }
                     images.insert(
                         row.half_edge,
                         (
