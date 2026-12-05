@@ -4314,6 +4314,8 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         };
         let mut halves: BTreeMap<EdgeKey, Vec<HalfEdgeKey>> = BTreeMap::new();
         let mut images: BTreeMap<HalfEdgeKey, Image> = BTreeMap::new();
+        // Each half-edge's start vertex: the joint the chain enters it at.
+        let mut starts: BTreeMap<HalfEdgeKey, Point3<Interval>> = BTreeMap::new();
         // The outer loop's half-edges in the walk's order; `None` once a
         // ring has edges.
         let mut outer: Option<Vec<HalfEdgeKey>> = Some(Vec::new());
@@ -4324,6 +4326,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 out.vertices.insert(member.vertex(), p);
                 pts.push(p);
                 if let BoundaryMember::Edge { edge, he, .. } = *member {
+                    starts.insert(he, p);
                     let ek = edge.key();
                     halves.entry(ek).or_default().push(he);
                     cycle = true;
@@ -4341,22 +4344,32 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     let surface = f.surface().ok()?;
                     let periodic =
                         [Axis::U, Axis::V].map(|axis| injective::periodic(surface, axis));
-                    out.extent = extent_of(
+                    let meet = if surface.spline_chart().is_some() {
+                        Meet::Not
+                    } else if T::WITNESS != geom_core::Witness::Inexact
+                        && geom_brep::chart_singularity::singular_points(surface).is_empty()
+                    {
+                        Meet::Loud
+                    } else {
+                        Meet::Recorded
+                    };
+                    let hull = extent_of(
                         periodic,
-                        rows.iter().map(|row| {
-                            let (t0, t1) = row.params();
-                            let end = |t: T| {
-                                let q = row.pcurve.eval(t);
+                        meet,
+                        lifted_rows(
+                            &rows,
+                            lift,
+                            |he| starts.get(&he).copied(),
+                            |p, t| {
+                                let q = p.eval(t);
                                 [lift.of(q.x), lift.of(q.y)]
-                            };
-                            row_of(
-                                &row.pcurve,
-                                (lift.of(t0), lift.of(t1)),
-                                [end(t0), end(t1)],
-                                lift,
-                            )
-                        }),
+                            },
+                        )
+                        .into_iter(),
                     );
+                    out.extent = hull.as_ref().map(|h| h.met);
+                    out.unmet = hull.as_ref().map(|h| h.unmet);
+                    out.corners = hull.map(|h| h.corners).unwrap_or_default();
                 }
                 for row in rows {
                     let (t0, t1) = row.params();
@@ -4465,109 +4478,247 @@ pub(crate) fn chart_use(
     })
 }
 
-/// One row of a loop as [`extent_of`] reads it.
-enum Row {
-    /// A coordinate line whose moving coordinate is monotone
-    /// ([`monotone_line`]): its two ends' chart points `[u, v]`, whose
-    /// hull is the row's.
-    Ends([[Interval; 2]; 2]),
-    /// Any other image, which may bulge past its ends: its chart box over
-    /// its whole span, `[u, v]`, which holds it.
-    Bulging([Interval; 2]),
+/// How [`extent_of`] reads a row on one chart axis.
+#[derive(Debug, Clone, Copy)]
+enum AxisRead {
+    /// At its two ends: the row moves monotonically on the axis
+    /// ([`monotone_axes`]), so its extremes there are its ends.
+    Ends,
+    /// By its chart box over its whole span on the axis, which holds it.
+    Box(Interval),
 }
 
-/// **One row of a loop's lift as [`extent_of`] reads it**: a monotone
-/// coordinate line by its `ends`, its chart points at `t0` and `t1`; any
-/// other row by its chart box over its whole span
-/// ([`geom_brep::Pcurve::chart_box`], the row crossed by `lift` and read
-/// at the interval scalar, so the box holds the row for every member of
-/// its numbers and of `t0`, `t1`). `None` where the box does not
-/// certify.
-///
-/// **A row that is no monotone line is never read by its ends.** Its
-/// extreme on an axis can lie between them: a harmonic channel's
-/// anywhere, a focal image's slant at the section's far or near vertex
-/// wherever the arc runs through one, a projected or spline image's
-/// wherever it turns. An extent drawn too small is not a refusal that a
-/// smaller cell repairs: a cell that misses it reads the face as absent
-/// (in [`injective`], `sheets` answers `Sheets::Missed`, which
-/// `present_chart` reads as a vacuous cell; the enum is private to that
-/// module, so it is named here and not linked), so the part of the face
-/// it leaves out is never asked. The box over the whole span holds every
-/// point of the row, so the hull it enters is a superset.
+/// **One row of a loop's lift as [`extent_of`] reads it.** `ends` are its
+/// chart points `[u, v]` where the chain enters and leaves it, `axes` how
+/// each axis is read, `held` the axis it holds as a coordinate line
+/// ([`iso_of`]), `joint` the vertex the chain enters it at, and `meets`
+/// whether that joint is one chart point of the two rows on the lift's
+/// chain (not the closing joint of a loop that winds).
+#[derive(Debug, Clone, Copy)]
+struct Row {
+    ends: [[Interval; 2]; 2],
+    axes: [AxisRead; 2],
+    held: Option<Axis>,
+    joint: Option<Point3<Interval>>,
+    meets: bool,
+}
+
+/// **A row read for [`extent_of`]**, its `ends` in chain order. On an
+/// axis the row is not monotone on, its extreme can lie between its ends
+/// (a harmonic channel's anywhere, a focal image's slant at the section's
+/// far or near vertex, a projected or spline image's wherever it turns),
+/// so that axis is read by [`geom_brep::Pcurve::chart_box`] over the
+/// whole span, the row crossed by `lift` and read at the interval scalar,
+/// so the box holds the row for every member of its numbers and of `t0`,
+/// `t1`. `None` where that box does not certify.
 fn row_of<T: CertifiedBounds>(
     pcurve: &Pcurve<T>,
     (t0, t1): (Interval, Interval),
     ends: [[Interval; 2]; 2],
     lift: Lift<'_, T>,
+    (joint, meets): (Option<Point3<Interval>>, bool),
 ) -> Option<Row> {
-    if monotone_line(pcurve, lift) {
-        return Some(Row::Ends(ends));
-    }
-    let w = pcurve.map_scalar(lift.sealed()).chart_box(t0, t1);
-    Some(Row::Bulging([
-        injective::bounds(w.u_min, w.u_max)?,
-        injective::bounds(w.v_min, w.v_max)?,
-    ]))
+    let monotone = monotone_axes(pcurve, lift);
+    let axes = if monotone == [true, true] {
+        [AxisRead::Ends; 2]
+    } else {
+        let w = pcurve.map_scalar(lift.sealed()).chart_box(t0, t1);
+        let boxed = [
+            injective::bounds(w.u_min, w.u_max)?,
+            injective::bounds(w.v_min, w.v_max)?,
+        ];
+        [0, 1].map(|k| {
+            if monotone[k] {
+                AxisRead::Ends
+            } else {
+                AxisRead::Box(boxed[k])
+            }
+        })
+    };
+    Some(Row {
+        ends,
+        axes,
+        held: iso_of(pcurve, lift).map(|(held, ..)| held),
+        joint,
+        meets,
+    })
+}
+
+/// **The outer loop's lifted rows as [`extent_of`] reads them**, in chain
+/// order: each row's ends at its entry and exit (`point`, its image's
+/// chart point at a parameter, crossed by `lift`), and the vertex it is
+/// entered at (`start`, by half-edge). The closing joint of a loop that
+/// winds is no meeting of two ends on one sheet, so it is not met.
+fn lifted_rows<T: CertifiedBounds>(
+    rows: &crate::pcurves::Lift<T>,
+    lift: Lift<'_, T>,
+    start: impl Fn(HalfEdgeKey) -> Option<Point3<Interval>>,
+    point: impl Fn(&Pcurve<T>, T) -> [Interval; 2],
+) -> Vec<Option<Row>> {
+    rows.iter()
+        .enumerate()
+        .map(|(i, row)| {
+            let (t0, t1) = row.params();
+            let (entry, exit) = row.entry_exit();
+            let end = |t: T| point(&row.pcurve, t);
+            row_of(
+                &row.pcurve,
+                (lift.of(t0), lift.of(t1)),
+                [end(entry), end(exit)],
+                lift,
+                (start(row.half_edge), i > 0 || rows.closes_in_chart()),
+            )
+        })
+        .collect()
+}
+
+/// **How [`extent_of`] meets a corner**, by what the two rows' ends at
+/// a joint are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Meet {
+    /// Enclosures, at the interval scalar, of one chart point on a chart
+    /// with no singular set: met by [`Real::meet_readings`], a disjoint
+    /// pair the lift's defect, loud.
+    Loud,
+    /// Ends that may be two chart points of one vertex (a chart with a
+    /// singular set) or are not enclosures (a body at `f64`, whose ends
+    /// are rounded values): met where they overlap, each corner that
+    /// narrows recorded by its vertex ([`ChartHull::corners`]).
+    Recorded,
+    /// A spline net's chart, whose joints state a chart-space gap: two
+    /// rows' ends there need hold no common point, so none is met.
+    Not,
+}
+
+/// [`extent_of`]'s reading of a face's chart extent.
+#[derive(Debug, Clone)]
+struct ChartHull {
+    /// The hull with every corner met.
+    met: [(f64, f64); 2],
+    /// The hull of the rows' own ends and boxes, no corner met.
+    unmet: [(f64, f64); 2],
+    /// The vertex of each corner `met` narrowed on a chart with a
+    /// singular set (`None` where the vertex is not known): `met` holds
+    /// only where each is off that set ([`Boundary::corners`]).
+    corners: Vec<Option<Point3<Interval>>>,
 }
 
 /// **The face's own extent in its chart** ([`Boundary::extent`]): the
-/// hull, on each axis, of the outer loop's lifted chain. A row that is a
-/// monotone coordinate line contributes its ends, which are its hull;
-/// any other row its chart box over its span, which holds it, so the
-/// extent is then a superset. A superset spanning a whole turn on an axis
-/// `periodic` marks is not taken: a reader would read it as a loop that
-/// wraps. On an axis that is not periodic no width means a wrap. A row
-/// whose box or end does not certify (`None` as an item) is `None`, and
-/// no reader may take the face's extent as known.
+/// hull, on each axis, of the outer loop's lifted chain, its rows in
+/// chain order. A row contributes its two ends on an axis it is read at
+/// its ends on, its box on any other, so the extent is then a superset.
+///
+/// **A corner is read once.** Where the chain passes from a row holding
+/// an axis to one moving monotonically on it, the moving row's end on
+/// that axis is the overlap of the two rows' enclosures of the joint.
+/// That rests on the lift's convention (`Lift::joint_point`): its chain
+/// meets at every joint, its rows' ends enclosing one chart point there,
+/// but for the closing joint of a loop that winds
+/// (not met, [`Row::meets`]) and a joint on the chart's singular set,
+/// where the two ends are two chart points of one vertex, and but for a
+/// spline net's joints, which state a gap. How each is met is `meet`'s
+/// ([`Meet`]); a recorded corner is kept by the reader only where its
+/// vertex is off the singular set ([`Boundary::corners`]).
+///
+/// A joint where both rows hold the axis is a line continuing or two
+/// meridians at a pole, and is not met.
+///
+/// A row that is no coordinate line, or reads an axis by its box, may
+/// be a superset or wind (a helix-shaped harmonic read at its ends), so
+/// a hull with one spanning a whole turn on an axis `periodic` marks is
+/// not taken: a reader would read it as a loop that wraps. A row whose
+/// box or end does not certify (`None` as an item) is `None`, and no
+/// reader may take the face's extent as known.
 fn extent_of(
     periodic: [bool; 2],
+    meet: Meet,
     rows: impl Iterator<Item = Option<Row>>,
-) -> Option<[(f64, f64); 2]> {
-    let mut hull = [(f64::INFINITY, f64::NEG_INFINITY); 2];
-    let mut bulged = false;
-    for row in rows {
-        let boxes: Vec<[Interval; 2]> = match row? {
-            Row::Ends(ends) => ends.to_vec(),
-            Row::Bulging(enclosure) => {
-                bulged = true;
-                vec![enclosure]
-            }
-        };
-        for b in boxes {
-            for (h, c) in hull.iter_mut().zip(b) {
-                if !c.is_certified() {
-                    return None;
+) -> Option<ChartHull> {
+    let unmet = rows.collect::<Option<Vec<Row>>>()?;
+    let mut rows = unmet.clone();
+    let mut corners = Vec::new();
+    let n = rows.len();
+    for i in 0..n {
+        let j = (i + 1) % n;
+        if i == j || !rows[j].meets || meet == Meet::Not {
+            continue;
+        }
+        let (a, b) = (unmet[i], unmet[j]);
+        for axis in [Axis::U, Axis::V] {
+            let k = axis.index();
+            let moves = |r: Row| r.held != Some(axis) && matches!(r.axes[k], AxisRead::Ends);
+            let (mover, end) = if a.held == Some(axis) && moves(b) {
+                (j, 0)
+            } else if b.held == Some(axis) && moves(a) {
+                (i, 1)
+            } else {
+                continue;
+            };
+            let (x, y) = (a.ends[1][k], b.ends[0][k]);
+            if meet == Meet::Loud {
+                rows[mover].ends[end][k] = Real::meet_readings(x, || y);
+            } else if let Some(m) = overlap(x, y) {
+                let was = rows[mover].ends[end][k];
+                if (m.lo(), m.hi()) != (was.lo(), was.hi()) {
+                    rows[mover].ends[end][k] = m;
+                    corners.push(b.joint);
                 }
-                *h = (h.0.min(c.lo()), h.1.max(c.hi()));
             }
         }
     }
-    if bulged && injective::wraps(periodic, hull) {
+    let hull = |rows: &[Row]| -> Option<[(f64, f64); 2]> {
+        let mut hull = [(f64::INFINITY, f64::NEG_INFINITY); 2];
+        for row in rows {
+            for (k, h) in hull.iter_mut().enumerate() {
+                let read = match row.axes[k] {
+                    AxisRead::Ends => [row.ends[0][k], row.ends[1][k]],
+                    AxisRead::Box(b) => [b, b],
+                };
+                for c in read {
+                    if !c.is_certified() {
+                        return None;
+                    }
+                    *h = (h.0.min(c.lo()), h.1.max(c.hi()));
+                }
+            }
+        }
+        hull.iter().all(|h| h.0 <= h.1).then_some(hull)
+    };
+    let wide = unmet
+        .iter()
+        .any(|r| r.held.is_none() || r.axes.iter().any(|a| matches!(a, AxisRead::Box(_))));
+    let (met, unmet) = (hull(&rows)?, hull(&unmet)?);
+    if wide && injective::wraps(periodic, unmet) {
         return None;
     }
-    hull.iter().all(|h| h.0 <= h.1).then_some(hull)
+    Some(ChartHull {
+        met,
+        unmet,
+        corners,
+    })
 }
 
-/// Whether a chart image is a coordinate line along which the moving
-/// coordinate is monotone: a line or an iso arc, which move it
-/// linearly, or a harmonic whose moving channel is an angle or a free
-/// channel with no harmonic term (`c + l·t`). A free channel with one
-/// (`c + a·cos t + b·sin t + l·t`) can turn back, so it is not.
-fn monotone_line<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> bool {
+/// The overlap of two enclosures; `None` where they do not overlap.
+fn overlap(a: Interval, b: Interval) -> Option<Interval> {
+    let (lo, hi) = (a.lo().max(b.lo()), a.hi().min(b.hi()));
+    (lo <= hi).then(|| Interval::from_bounds(lo, hi))
+}
+
+/// The axes `[u, v]` a chart image moves monotonically on: both for a
+/// line or an iso arc; for a harmonic, each channel that is an angle or
+/// a free channel with no harmonic term (`c + l·t`). A free channel with
+/// one (`c + a·cos t + b·sin t + l·t`) can turn back, and so can every
+/// other image.
+fn monotone_axes<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> [bool; 2] {
     let zero = |x: T| injective::exactly(Interval::from_certified(x), 0.0);
     let moves_monotone = |ch: &Channel<T>| match *ch {
         Channel::Angle { .. } => true,
         Channel::Free { a, b, .. } => zero(a) && zero(b),
     };
     match p {
-        Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => iso_of(p, lift).is_some(),
-        Pcurve::Harmonic { u, v } => match iso_of(p, lift) {
-            Some((Axis::U, _, _)) => moves_monotone(v),
-            Some((Axis::V, _, _)) => moves_monotone(u),
-            None => false,
-        },
-        _ => false,
+        Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => [iso_of(p, lift).is_some(); 2],
+        Pcurve::Harmonic { u, v } => [moves_monotone(u), moves_monotone(v)],
+        _ => [false; 2],
     }
 }
 
@@ -5793,9 +5944,11 @@ mod wiring_rows {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod extent_rows {
-    use super::{Row, extent_of, row_of};
+    use super::{AxisRead, Row, extent_of, row_of};
+    use crate::injective::Axis;
     use core::f64::consts::{PI, TAU};
     use geom_brep::{Channel, Pcurve};
+    use geom_core::Point3;
     use geom_core::{Bounds, Interval, Real};
 
     /// The harmonic image `u = t`, `v = sin t`, which bulges to `v = 1`
@@ -5815,6 +5968,14 @@ mod extent_rows {
         }
     }
 
+    /// [`extent_of`]'s met hull on a chart with no singular set.
+    fn hull(
+        periodic: [bool; 2],
+        rows: impl Iterator<Item = Option<Row>>,
+    ) -> Option<[(f64, f64); 2]> {
+        extent_of(periodic, super::Meet::Loud, rows).map(|h| h.met)
+    }
+
     /// A cylinder's chart: its azimuth periodic, its height not.
     const CYLINDER: [bool; 2] = [true, false];
 
@@ -5832,25 +5993,31 @@ mod extent_rows {
     /// **A harmonic row's extent holds its bulge, not its ends alone.**
     /// `v = sin t` is `0` at both ends of `[0, π]` and `1` between, so a
     /// hull of its ends misses the face's points over the bulge. Red if
-    /// a row that is no monotone line is read by its ends.
+    /// an axis the row is not monotone on is read by its ends.
     #[test]
     fn a_harmonic_rows_extent_holds_its_bulge() {
-        let Some(Row::Bulging([u, v])) = super::certified_lift(|lift| {
+        let Some(Row {
+            ends,
+            axes: [AxisRead::Ends, AxisRead::Box(v)],
+            ..
+        }) = super::certified_lift(|lift| {
             row_of(
                 &arch(),
                 (Interval::from_f64(0.0), Interval::from_f64(PI)),
                 flat(PI),
                 lift,
+                (None, true),
             )
         })
-        .flatten() else {
+        .flatten()
+        else {
             panic!("the arch is read by its enclosure");
         };
         assert!(
-            u.lo() <= 0.0 && PI <= u.hi() && v.hi() >= 1.0,
-            "the enclosure holds the arch: {u:?} {v:?}"
+            ends[0][0].lo() <= 0.0 && PI <= ends[1][0].hi() && v.hi() >= 1.0,
+            "the arch is read at its ends on u and by its box on v: {ends:?} {v:?}"
         );
-        let [(_, _), (_, top)] = extent_of(
+        let [(_, _), (_, top)] = hull(
             CYLINDER,
             [super::certified_lift(|lift| {
                 row_of(
@@ -5858,6 +6025,7 @@ mod extent_rows {
                     (Interval::from_f64(0.0), Interval::from_f64(PI)),
                     flat(PI),
                     lift,
+                    (None, true),
                 )
             })
             .flatten()]
@@ -5909,16 +6077,23 @@ mod extent_rows {
                         (Interval::from_f64(t0), Interval::from_f64(t1)),
                         [end(t0), end(t1)],
                         lift,
+                        (None, true),
                     )
                 })
                 .flatten()
             };
             assert!(
-                matches!(row(), Some(Row::Bulging(_))),
+                matches!(
+                    row(),
+                    Some(Row {
+                        axes: [AxisRead::Box(_), AxisRead::Box(_)],
+                        ..
+                    })
+                ),
                 "sense {sense}: the arc is read by its enclosure"
             );
             let [(u_lo, u_hi), (v_lo, v_hi)] =
-                extent_of([true, false], [row()].into_iter()).expect("an extent");
+                hull([true, false], [row()].into_iter()).expect("an extent");
             let far = p.eval(PI);
             assert!(
                 far.y > p.eval(t0).y.max(p.eval(t1).y) + 0.2,
@@ -5955,13 +6130,14 @@ mod extent_rows {
     #[test]
     fn a_bulging_extent_a_whole_turn_wide_is_unknown() {
         assert!(
-            extent_of(
+            hull(
                 CYLINDER,
                 [super::certified_lift(|lift| row_of(
                     &arch(),
                     (Interval::from_f64(0.0), Interval::from_f64(TAU)),
                     flat(TAU),
-                    lift
+                    lift,
+                    (None, true),
                 ))
                 .flatten()]
                 .into_iter()
@@ -5975,11 +6151,12 @@ mod extent_rows {
                 (Interval::from_f64(0.0), Interval::from_f64(TAU)),
                 flat(TAU),
                 lift,
+                (None, true),
             )
         })
         .flatten()];
         assert!(
-            extent_of([false, false], wide.into_iter()).is_some(),
+            hull([false, false], wide.into_iter()).is_some(),
             "a superset a turn wide on an axis that is not periodic is taken"
         );
     }
@@ -6036,12 +6213,21 @@ mod extent_rows {
                 (Interval::from_f64(t0), Interval::from_f64(t1)),
                 [end(t0), end(t1)],
                 lift,
+                (None, true),
             )
         })
         .flatten();
-        assert!(matches!(row, Some(Row::Bulging(_))), "read by its box");
-        let [(u_lo, u_hi), (v_lo, v_hi)] =
-            extent_of(CYLINDER, [row].into_iter()).expect("an extent");
+        assert!(
+            matches!(
+                row,
+                Some(Row {
+                    axes: [AxisRead::Box(_), AxisRead::Box(_)],
+                    ..
+                })
+            ),
+            "read by its box"
+        );
+        let [(u_lo, u_hi), (v_lo, v_hi)] = hull(CYLINDER, [row].into_iter()).expect("an extent");
         let top = (0..=200)
             .map(|k| p.eval(t0 + (t1 - t0) * f64::from(k) / 200.0))
             .inspect(|q| {
@@ -6089,12 +6275,21 @@ mod extent_rows {
                 (Interval::from_f64(0.0), Interval::from_f64(1.0)),
                 [end(0.0), end(1.0)],
                 lift,
+                (None, true),
             )
         })
         .flatten();
-        assert!(matches!(row, Some(Row::Bulging(_))), "read by its box");
-        let [(u_lo, u_hi), (v_lo, v_hi)] =
-            extent_of(CYLINDER, [row].into_iter()).expect("an extent");
+        assert!(
+            matches!(
+                row,
+                Some(Row {
+                    axes: [AxisRead::Box(_), AxisRead::Box(_)],
+                    ..
+                })
+            ),
+            "read by its box"
+        );
+        let [(u_lo, u_hi), (v_lo, v_hi)] = hull(CYLINDER, [row].into_iter()).expect("an extent");
         let top = (0..=200)
             .map(|k| p.eval(f64::from(k) / 200.0))
             .inspect(|q| {
@@ -6170,15 +6365,20 @@ mod extent_rows {
             let q = p.eval(t);
             [q.x, q.y].map(|x| geom_core::interval::Interval::from_bounds(x, x))
         };
-        let Some(Row::Bulging([u, _])) = super::certified_lift(|lift| {
+        let Some(Row {
+            axes: [AxisRead::Box(u), _],
+            ..
+        }) = super::certified_lift(|lift| {
             row_of(
                 &p,
                 (Interval::from_f64(-1.0), Interval::from_f64(1.0)),
                 [end(-1.0), end(1.0)],
                 lift,
+                (None, true),
             )
         })
-        .flatten() else {
+        .flatten()
+        else {
             panic!("the wall is read by its enclosure");
         };
         let top = p.eval(0.0).x;
@@ -6186,6 +6386,255 @@ mod extent_rows {
             top > p.eval(1.0).x && u.hi() >= top,
             "the enclosure holds the bulge {top}: {u:?}"
         );
+    }
+
+    /// A row stated by its chain-order ends `[u, v]`, monotone on both
+    /// axes, holding `held` where it is a coordinate line, entered at
+    /// `joint`.
+    fn stated(
+        ends: [[(f64, f64); 2]; 2],
+        held: Option<Axis>,
+        joint: Option<Point3<Interval>>,
+    ) -> Option<Row> {
+        Some(Row {
+            ends: ends.map(|p| p.map(|(lo, hi)| Interval::from_bounds(lo, hi))),
+            axes: [AxisRead::Ends; 2],
+            held,
+            joint,
+            meets: true,
+        })
+    }
+
+    /// The vertex the arc is entered at, as a chart with a singular set
+    /// would test it against its poles.
+    fn corner() -> Point3<Interval> {
+        Point3::new(
+            Interval::from_f64(1.0),
+            Interval::from_f64(0.0),
+            Interval::from_f64(0.0),
+        )
+    }
+
+    /// The chain the extent row read: the line `u = line` up to `v = 1`,
+    /// an arc moving on `u` out to `π/2` entered at `entry`, the line
+    /// `u = π/2` down, and back along `v = 0`.
+    fn corner_chain(entry: (f64, f64), line: (f64, f64)) -> Vec<Option<Row>> {
+        let h = core::f64::consts::FRAC_PI_2;
+        vec![
+            stated(
+                [[line, (0.0, 0.0)], [line, (1.0, 1.0)]],
+                Some(Axis::U),
+                None,
+            ),
+            stated(
+                [[entry, (1.0, 1.0)], [(h, h), (1.0, 1.0)]],
+                Some(Axis::V),
+                Some(corner()),
+            ),
+            stated(
+                [[(h, h), (1.0, 1.0)], [(h, h), (0.0, 0.0)]],
+                Some(Axis::U),
+                None,
+            ),
+            stated(
+                [[(h, h), (0.0, 0.0)], [line, (0.0, 0.0)]],
+                Some(Axis::V),
+                None,
+            ),
+        ]
+    }
+
+    /// **A corner is read once: a row moving into a held line ends there
+    /// on the two enclosures' overlap.** The arc's entry is read
+    /// `±4.3e-14` about `u = 0` and the line holds `u = 0` exactly, so
+    /// the extent's `u` starts at `0`, not past the line. Red if the
+    /// joint is not met.
+    #[test]
+    fn a_monotone_row_entering_from_a_held_line_ends_on_the_line() {
+        let [(u_lo, _), _] = hull(
+            CYLINDER,
+            corner_chain((-4.3e-14, 4.3e-14), (0.0, 0.0)).into_iter(),
+        )
+        .expect("an extent");
+        assert_eq!(u_lo, 0.0, "the extent starts on the line u = 0");
+    }
+
+    /// **A helix is read at its ends and still not taken across a whole
+    /// turn**: `u = t`, `v = t` over `[0, 2π]` moves monotonically on both
+    /// axes, so it is read at its ends, but it is no coordinate line and
+    /// winds a turn of the cylinder's azimuth, so its hull is a loop that
+    /// wraps, not an extent. Red if the whole-turn guard reads only rows
+    /// read by a box.
+    #[test]
+    fn a_helix_a_whole_turn_long_gives_no_extent() {
+        let helix = Pcurve::Harmonic {
+            u: Channel::Angle {
+                phase: 0.0,
+                winding: 1,
+            },
+            v: Channel::Free {
+                c: 0.0,
+                a: 0.0,
+                b: 0.0,
+                l: 1.0,
+            },
+        };
+        let at = |t: f64| [Interval::from_f64(t), Interval::from_f64(t)];
+        let row = super::certified_lift(|lift| {
+            row_of(
+                &helix,
+                (Interval::from_f64(0.0), Interval::from_f64(TAU)),
+                [at(0.0), at(TAU)],
+                lift,
+                (None, true),
+            )
+        })
+        .flatten();
+        assert!(
+            matches!(
+                row,
+                Some(Row {
+                    axes: [AxisRead::Ends, AxisRead::Ends],
+                    held: None,
+                    ..
+                })
+            ),
+            "read at its ends, holding nothing"
+        );
+        assert!(
+            hull(CYLINDER, [row].into_iter()).is_none(),
+            "a turn wide: no extent"
+        );
+    }
+
+    /// **A spline net's joint is not met**: its two rows' ends need hold
+    /// no common point, its joint stating a chart-space gap, so the arc
+    /// keeps its own entry. Red if a spline chart's corner is met.
+    #[test]
+    fn a_spline_nets_joint_is_not_met() {
+        let h = extent_of(
+            CYLINDER,
+            super::Meet::Not,
+            corner_chain((-4.3e-14, 4.3e-14), (0.0, 0.0)).into_iter(),
+        )
+        .expect("an extent");
+        assert_eq!(h.met[0].0, -4.3e-14, "the arc's own entry");
+        assert!(h.corners.is_empty(), "nothing met, nothing recorded");
+    }
+
+    /// **On a chart with no singular set two disjoint enclosures of one
+    /// joint are the lift's defect, loud** (`Real::meet_readings`). Red if
+    /// the meet takes either end silently.
+    #[test]
+    #[should_panic(expected = "disjoint")]
+    fn a_disjoint_joint_on_a_chart_with_no_singular_set_is_loud() {
+        let _ = extent_of(
+            [false, false],
+            super::Meet::Loud,
+            corner_chain((-TAU - 1e-14, -TAU + 1e-14), (0.0, 0.0)).into_iter(),
+        );
+    }
+
+    /// **On a chart with a singular set a pair that does not overlap is
+    /// read as it is, and a corner the meet narrows is recorded by its
+    /// vertex**, with the hull of the rows' own ends beside it, for the
+    /// reader to decide the vertex off the singular set. Red if a
+    /// narrowed corner goes unrecorded, or a disjoint pair is met.
+    #[test]
+    fn a_corner_on_a_chart_with_a_singular_set_is_recorded_by_its_vertex() {
+        let h = extent_of(
+            CYLINDER,
+            super::Meet::Recorded,
+            corner_chain((-4.3e-14, 4.3e-14), (0.0, 0.0)).into_iter(),
+        )
+        .expect("an extent");
+        assert_eq!(h.met[0].0, 0.0, "met on the line");
+        assert_eq!(h.unmet[0].0, -4.3e-14, "the arc's own entry, unmet");
+        assert_eq!(h.corners.len(), 1, "one corner narrowed: {:?}", h.corners);
+        assert!(
+            h.corners[0].is_some_and(|q| q.x.lo() == 1.0),
+            "recorded at its vertex"
+        );
+        let apart = extent_of(
+            [false, false],
+            super::Meet::Recorded,
+            corner_chain((-TAU - 1e-14, -TAU + 1e-14), (0.0, 0.0)).into_iter(),
+        )
+        .expect("an extent");
+        assert!(apart.met[0].0 <= -TAU, "a turn away, read as it is");
+        assert!(apart.corners.is_empty(), "nothing narrowed");
+    }
+
+    /// **The closing joint of a lift that winds is not met**, read through
+    /// [`super::lifted_rows`]: the unit square's chain at `Interval`, each
+    /// row over a computed span so its moving end has width, once closed
+    /// and once stated winding a turn of `u`. Closed, the bottom row's
+    /// entry meets the left column's `u = 0`; winding, it keeps its own
+    /// enclosure, which reaches below `0`. Red if the closing joint is met
+    /// on a lift that winds.
+    #[test]
+    fn the_closing_joint_of_a_lift_that_winds_is_not_met() {
+        use crate::joint::{Deck, Winding};
+        use crate::pcurves::{Lift as Chain, LiftedRow};
+        let f = Interval::from_f64;
+        let span = (f(0.1) + f(0.2), f(1.2) + f(1.0));
+        let row = |v: f64, u: (f64, f64)| {
+            LiftedRow::stated_for_tests(Pcurve::iso_row(f(v), (f(u.0), f(u.1)), span), span, true)
+        };
+        let column = |u: f64, v: (f64, f64)| {
+            LiftedRow::stated_for_tests(
+                Pcurve::iso_column(f(u), (f(v.0), f(v.1)), span),
+                span,
+                true,
+            )
+        };
+        let square = || {
+            vec![
+                row(0.0, (0.0, 1.0)),
+                column(1.0, (0.0, 1.0)),
+                row(1.0, (1.0, 0.0)),
+                column(0.0, (1.0, 0.0)),
+            ]
+        };
+        let lo = |winding: Deck| {
+            let chain = Chain::stated_for_tests(square(), Some(Winding { deck: winding }));
+            let rows = super::certified_lift(|lift| {
+                super::lifted_rows(
+                    &chain,
+                    lift,
+                    |_| None,
+                    |p, t| {
+                        let q = p.eval(t);
+                        [lift.of(q.x), lift.of(q.y)]
+                    },
+                )
+            })
+            .expect("the rows certify");
+            assert_eq!(
+                rows.iter().map(|r| r.map(|r| r.meets)).collect::<Vec<_>>(),
+                vec![
+                    Some(chain.closes_in_chart()),
+                    Some(true),
+                    Some(true),
+                    Some(true)
+                ],
+                "only the closing joint of a winding lift is not met"
+            );
+            extent_of([false, false], super::Meet::Loud, rows.into_iter())
+                .expect("an extent")
+                .met[0]
+                .0
+        };
+        assert_eq!(
+            lo(Deck::IDENTITY),
+            0.0,
+            "closed: the entry meets the column"
+        );
+        let turn = Deck {
+            u: 1,
+            ..Deck::IDENTITY
+        };
+        assert!(lo(turn) < 0.0, "winding: the entry keeps its own end");
     }
 }
 

@@ -5047,14 +5047,15 @@ fn a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold() {
 /// is [`a_nodes_lens_is_parted_by_its_pencil`]'s, so no leg here masks
 /// it.
 ///
-/// `∪` at `Interval` holds on the grid mirrored across a generic plane.
-/// On the grid each rod's seam line meets the other's on a section
-/// ellipse, and two faces of different walls meet at that point alone;
-/// a cell of one past that corner, where the carriers cross, is placed
-/// off its face by `cell_region` once the ellipse arc beside it is read
-/// clear piece by piece (`splitting::containment::arc_distance_floor`).
-/// Every other pose is pinned refusing away from the nodes, its walk run
-/// to the depth floor or uncertified across a cap's rim or a seam line
+/// `∪` at `Interval` holds too. On the grid each rod's seam line meets
+/// the other's on a section ellipse, and two faces of different walls
+/// meet at that point alone; a cell of one past that corner, where the
+/// carriers cross, is placed off its face by `cell_region` once the
+/// ellipse arc beside it is read clear piece by piece
+/// (`splitting::containment::arc_distance_floor`). Red there if a wall's
+/// extent reaches past its seam line by its rows' looser end enclosures
+/// (`clearance::extent_of`). [`UNION_REFUSES_AT_INTERVAL`]'s leg is
+/// pinned refusing away from the nodes
 /// (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`):
 /// red when that is read, and then the pin goes.
 ///
@@ -5065,6 +5066,7 @@ fn a_nodes_corners_hold() {
         ("on the grid", 1.0, core::f64::consts::FRAC_PI_2),
         ("off the grid", 0.7, 1.1),
     ];
+    let mut union_at_interval = Vec::new();
     for (grid, r, theta) in builds {
         let floats = node_operations::<f64>(r, theta);
         let twins = node_operations::<Interval>(r, theta);
@@ -5092,26 +5094,7 @@ fn a_nodes_corners_hold() {
                     "∪" => {
                         assert_holds(&what, &injective(&float, None, BUDGET), &float);
                         let at_interval = injective(&twin, None, BUDGET);
-                        if grid == "on the grid"
-                            && what.ends_with("mirrored across a generic plane")
-                        {
-                            assert_holds(&format!("{what} at Interval"), &at_interval, &twin);
-                            continue;
-                        }
-                        assert!(
-                            matches!(
-                                at_interval.verdict,
-                                BoundVerdict::Refused(
-                                    EngineRefusal::Budget { .. }
-                                        | EngineRefusal::Uncertified {
-                                            arm: CertificateArm::Departure,
-                                            ..
-                                        }
-                                )
-                            ),
-                            "{what} at Interval: refuses off the nodes: {:?}",
-                            at_interval.verdict
-                        );
+                        union_at_interval.push((what, at_interval, twin));
                     }
                     _ => {
                         holds_at_both(&what, float, twin);
@@ -5120,7 +5103,35 @@ fn a_nodes_corners_hold() {
             }
         }
     }
+    let refusing: Vec<String> = union_at_interval
+        .iter()
+        .filter(|(what, ..)| UNION_REFUSES_AT_INTERVAL.contains(&what.as_str()))
+        .filter(|(_, at, _)| {
+            !matches!(
+                at.verdict,
+                BoundVerdict::Refused(
+                    EngineRefusal::Budget { .. }
+                        | EngineRefusal::Uncertified {
+                            arm: CertificateArm::Departure,
+                            ..
+                        }
+                )
+            )
+        })
+        .map(|(what, at, _)| format!("{what} at Interval: {:?}", at.verdict))
+        .collect();
+    assert!(refusing.is_empty(), "pinned refusing: {refusing:#?}");
+    for (what, at, twin) in &union_at_interval {
+        if !UNION_REFUSES_AT_INTERVAL.contains(&what.as_str()) {
+            assert_holds(&format!("{what} at Interval"), at, twin);
+        }
+    }
 }
+
+/// The legs of [`a_nodes_corners_hold`] whose `∪` at `Interval` is
+/// pinned refusing away from the nodes, uncertified across a cap's rim
+/// (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`).
+const UNION_REFUSES_AT_INTERVAL: [&str; 1] = ["off the grid, ∪, mirrored across a generic plane"];
 
 /// **A node's lens is parted by its pencil**, at both scalars, in every
 /// build and pose of [`a_nodes_corners_hold`]. `∖` is two solids touching
@@ -5295,7 +5306,7 @@ fn a_rod_less_a_tilted_slab_holds_across_its_curved_corners() {
     // `Interval` no cell is read so.
     assert_eq!(
         (float.cornered, interval.cornered),
-        (13, 16),
+        (13, 18),
         "the corners are read through"
     );
 }
@@ -5671,9 +5682,8 @@ fn a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_it
 /// vertex where the two are not one conic as one value, which an
 /// `Interval` body's and an edge copy's never are
 /// (`injective::alone_run`). Every body builds and is embedded, but for
-/// five at `Interval`, mirrored or off the grid, which refuse across the
-/// mitre's ellipse, an edge their mitre and `A`'s wall share, and are
-/// pinned there. Red if either corner is read by nothing, as both were
+/// two at `Interval`, mirrored, which refuse across the mitre's ellipse,
+/// an edge their mitre and `A`'s wall share, and are pinned there. Red if either corner is read by nothing, as both were
 /// (sixteen of the forty refused at the vertex), or if the narrow
 /// quadrant's lean is dropped, which no separator through the ellipse's
 /// tangent parts from the wall.
@@ -5737,18 +5747,12 @@ fn the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone() {
         }
         out
     }
-    // At `Interval`, mirrored or off the grid, the bodies holding the
-    // mitre's whole ellipse refuse across it, the mitre against `A`'s
+    // At `Interval`, mirrored, the bodies holding the mitre's whole
+    // ellipse refuse across it, the mitre against `A`'s
     // wall, the wall `Local` at its chart's clips at every depth: not a
     // vertex alone
     // (`work/embedchart/a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it.md`).
-    let across = [
-        ("A ∪ B", "mirrored"),
-        ("A ∖ B", "mirrored"),
-        ("A ∪ B", "off the grid"),
-        ("A ∖ B", "off the grid"),
-        ("B ∖ A", "off the grid"),
-    ];
+    let across = [("A ∪ B", "mirrored"), ("A ∖ B", "mirrored")];
     let mut rows = verdicts::<f64>("f64");
     rows.extend(verdicts::<Interval>("Interval"));
     assert_eq!(rows.len(), 40, "four ops in five poses at both scalars");
@@ -11335,7 +11339,7 @@ fn cut_rounded_cylinder<T: Scalar + geom_core::Certifies>() -> topo::AtRestBody<
 }
 
 /// **A rounded cylinder cut just clear of its torus face is embedded in
-/// every pose**, at both scalars, but for two legs pinned refusing.
+/// every pose**, at both scalars.
 /// Where the wall shares its parallel with the torus face, a short
 /// ruling leaves the parallel's end and the cut's ellipse leaves the
 /// ruling's far end: the wall's cell there is a corner of two
@@ -11344,12 +11348,13 @@ fn cut_rounded_cylinder<T: Scalar + geom_core::Certifies>() -> topo::AtRestBody<
 /// not: the torus face against the wall refuses at the depth budget.
 /// Off the grid too: moved by a non-dyadic offset.
 ///
+/// Red too, turned and a hundred units off at `Interval`, if the wall's
+/// extent reaches past the ruling at its chart's seam by its rows' looser
+/// end enclosures (`clearance::extent_of`): the wall's cell there, holding
+/// the ruling and the parallel and no curve, keeps a sliver of it.
+///
 /// Pinned refusing `Uncertified`, the torus face against the wall across
-/// an edge: [`ROUNDED_CUT_PINNED`]'s legs, where the wall's cell at its
-/// chart's seam, holding the ruling and the parallel and no curve, keeps
-/// a sliver of the extent past the ruling by rounding
-/// (`work/embedchart/a-cell-just-past-a-curved-faces-line-keeps-a-sliver-of-its-extent-with-no-zero.md`);
-/// and every leg at ε = `1e-6` or coarser, where the ruling's rise is
+/// an edge, every leg at ε = `1e-6` or coarser, where the ruling's rise is
 /// under the band in each piece `leaves_line` reads
 /// (`work/embedcorner/leaves-line-reads-a-short-straight-other-edge-in-sixty-four-pieces-so-at-a-coarse-eps-its-rise-is-under-the-band.md`).
 /// A pinned leg that certifies is red too, so the pin moves with it.
@@ -11369,7 +11374,7 @@ fn a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose() {
         for (pose, body) in posed {
             let report = embedding_of_finished(&body);
             println!("[coordinate-line-corner] the cut, {pose}, at {scalar}: {report:?}");
-            let pinned = tol().eps() >= 1e-6 || ROUNDED_CUT_PINNED.contains(&(pose, scalar));
+            let pinned = tol().eps() >= 1e-6;
             let ok = match report.verdict {
                 Embedding::Embedded => !pinned,
                 Embedding::Refused(EngineRefusal::Uncertified {
@@ -11398,11 +11403,3 @@ fn a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose() {
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
-
-/// The legs of
-/// [`a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose`]
-/// pinned refusing, as (pose, scalar).
-const ROUNDED_CUT_PINNED: [(&str, &str); 2] = [
-    ("turned about a generic axis", "Interval"),
-    ("a hundred units off", "Interval"),
-];
