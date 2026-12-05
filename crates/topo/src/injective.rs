@@ -41479,7 +41479,7 @@ pub(crate) fn probe_corner_cut(b: &Boundary, surface: &Surface<Interval>, axis_v
     if std::env::var_os("PROBE_CORNERS").is_none() {
         return None;
     }
-    let mut at: BTreeMap<VertexKey, [Option<Interval>; 2]> = BTreeMap::new();
+    let mut at: BTreeMap<VertexKey, [Option<(Interval, f64)>; 2]> = BTreeMap::new();
     for e in &b.edges {
         if e.uses.len() > 1 {
             continue;
@@ -41489,35 +41489,27 @@ pub(crate) fn probe_corner_cut(b: &Boundary, surface: &Surface<Interval>, axis_v
             if iso.full || !iso.at.is_certified() {
                 continue;
             }
-            // PROBE_FACESIDE: the line's bound on its face side, as a point.
-            let at_ = if std::env::var_os("PROBE_FACESIDE").is_some() {
-                match face_side(u, iso, b.orientation()) {
-                    Some(sigma) if sigma > 0.0 => Interval::from_bounds(iso.at.hi(), iso.at.hi()),
-                    Some(_) => Interval::from_bounds(iso.at.lo(), iso.at.lo()),
-                    None => iso.at,
-                }
-            } else {
-                iso.at
-            };
+            let sigma = face_side(u, iso, b.orientation()).unwrap_or(0.0);
             for v in e.ends {
-                at.entry(v).or_default()[iso.held.index()] = Some(at_);
+                at.entry(v).or_default()[iso.held.index()] = Some((iso.at, sigma));
             }
         }
     }
-    let inside = |axis: Axis, x: Interval| {
+    let inside = |axis: Axis, (x, sigma): (Interval, f64)| {
         let (lo, hi) = axis.of(cell);
         let x = if periodic(surface, axis) { wrap(x, geom::mid_param(lo, hi)) } else { x };
-        (lo + few_ulps(lo) < x.lo() && x.hi() < hi - few_ulps(hi)).then_some(x)
+        (lo + few_ulps(lo) < x.lo() && x.hi() < hi - few_ulps(hi)).then_some((x, sigma))
     };
     let held = if axis_v { Axis::V } else { Axis::U };
     let (lo, hi) = held.of(cell);
     let mid = geom::mid_param(lo, hi);
+    let faceside = std::env::var_os("PROBE_FACESIDE").is_some();
     at.values()
         .filter_map(|&[u, v]| {
             let (u, v) = (inside(Axis::U, u?)?, inside(Axis::V, v?)?);
             Some(if axis_v { v } else { u })
         })
-        .map(|x| if std::env::var_os("PROBE_FACESIDE_HI").is_some() { x.hi() } else { x.lo() })
+        .map(|(x, sigma)| if faceside && sigma > 0.0 { x.hi() } else { x.lo() })
         .min_by(|a, b| (a - mid).abs().total_cmp(&(b - mid).abs()))
 }
 
