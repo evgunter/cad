@@ -20,3 +20,6 @@
 ## step-import-d
      2  blend/surgery.rs:trim-chord-mef          clear-walk-failed
 ## pncad-d
+## tour-d
+  2208  blend/surgery.rs:trim-chord-mef          clear-walk-failed
+     3  fuse.rs:loops-mekr                       clear-walk-failed

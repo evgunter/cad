@@ -145,3 +145,12 @@ fuse.rs:loops-mekr: mints=4 two=4 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
 fuse.rs:chord-mef: mints=18 two=18 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
 revolve/full.rs:lamina-mekr: mints=2 two=2 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
 revolve/full.rs:zip_seam-mef: mints=4 two=4 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+## tour-d
+revolve/full.rs:lamina-mekr: mints=409 two=409 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+revolve/full.rs:zip_seam-mef: mints=1674 two=1674 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+fuse.rs:loops-mekr: mints=4823 two=4823 nonbitwise=0 (no-bit-scalar 39) max_dist=0eps
+fuse.rs:chord-mef: mints=5757 two=5757 nonbitwise=0 (no-bit-scalar 18) max_dist=0eps
+blend/surgery.rs:trim-chord-mef: mints=1605 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+blend/surgery.rs:annulus-lone-trim-mef: mints=1121 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+euler_ring.rs:mekr_chord: mints=6 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+euler.rs:mef_chord: mints=42 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
