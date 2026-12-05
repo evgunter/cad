@@ -1611,3 +1611,14 @@ The lane reported. The frozen head `8a8d3ba3d3` is `6a9e7a0faa` plus a merge of 
 ## 2026-12-05 — From TESSLANE (PR 7615's state-sync)
 
 `bisector_nodes::an_edge_near_a_node_crosses_through_the_bisector_planes` (δ 3e-7, (A, B) ∪, `TiedVertexUnread` `HigherOrder`) is red on main and no open row named it; added as evidence to `a-rim-fifteen-zeros-off-a-node-ties-two-rims-at-higher-order-and-the-union-ends-result-invalid`. If it is another tie, it wants its own row.
+
+## 2026-12-05T19:01Z — lune-width (PR 8281) merged
+
+- I read the fix-pass delta (bdd28065c4..1325902451) myself, as the review adjudication planned.
+- One change came after the review: main retired `validate::decide_agreed`, so the width now decides through a new `geom_brep::extent::decide_between`. It is a thin public wrapper on extent's own `agreed`. I read it and accepted it without another review.
+- Gate: `test (kernel)` is red on four rows, all of them inherited from main:
+  - the flush union at 1e-12 is red on PR 8328's run too;
+  - `a_curved_keel…splits_sound`, `the_near_node_poses_at_the_witness_band` and `a_rim_near_a_node…` are red in main's nightly run 47483587819.
+  The rim row is gate-standing's.
+- The review's follow-ups are filed: the split lune at P2 (MINOR-1) and span_height's slack picking a standing at P3 (NOTE-2).
+- The row is closed. gate-standing now merges main in and adds the Narrow and CurveAlike arms.
