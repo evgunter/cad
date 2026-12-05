@@ -1145,3 +1145,37 @@
 all green: main's push run does not run the suite, so the first full
 read of the merged head is tonight's nightly. No lane report is
 waiting; four `[ev]` PRs wait on Ev (7700, 7852, 7835, 8350).
+
+**2026-12-05 20:06 UTC, M22c arms 1 to 3 (probe 2, `boxfinish/probe-2`
+at `f48e0e3fbb`, `probe/M22c-REPORT.md`); M22a.1 interim.** Measured
+by the lane, answer-only on in every arm; no wrong side in 13,500
+member builds on the fixtures or 2,534 replays on the cut.
+- **On the one driven document (the tilted cut) the side reader is not
+  what limits it**: one ray for every member (the hand collapse) is the
+  riding ray leaf for leaf at all nine half-widths (certified volume
+  8.258 both), and 3 to 5 % slower. The cut bisects on Boolean
+  predicates (`bool_join_nearest` 63 of the undecided at ±0.45), never
+  on a side-reader one. The form reading is what moves it: 417 leaves
+  against 787, certified volume 8.852 against 8.258.
+- **On PR 7848's fixtures the fixed ray buys walls** (slab walls 0.05 →
+  0.2, the tilts' readers 0.05 → 0.15) and the form reading moves only
+  the top caps (0.3 → 0.45). The lane's own cast of each fixed line at
+  100 members: on the axis-aligned bodies no face stops being crossed
+  up to 0.45, so the walls' stop at 0.25 (`sai_winding`) is not members
+  crossing differently; the lane infers it is the turn of a face the
+  line never crosses. On the tilts the fixed line does leave the body
+  (the top line misses every member from 0.3), after its reading has
+  already stopped.
+- So the fixed ray is a fix for a fixture population and leaves the
+  driven one where it was, which is the shape of Ev's question on
+  PR 7835. Arm 4 (the first-order reading at the reader's asks) is the
+  comparison that says whether the general reading covers the walls
+  too; it waits on probe 1's answering switch.
+- **M22a.1, interim** (probe 1, `boxfinish/probe-switch-off` at
+  `ae7c3c4b5c`, observe only): on the tour's first drive the
+  first-order reading decides 30,181 of 37,229 undecided asks, the form
+  reading 1,964, the centred 1,164, with no sign disagreement and no
+  decline; 0.66 ms an ask against 0.39 (centred) and 41 (form, fullest
+  step). 13,152 asks pass a `Hull` and have no member value to check
+  against. Corpus pass, the straddles' cause and per-leaf cost asked
+  for; M20-pruning not yet reported.
