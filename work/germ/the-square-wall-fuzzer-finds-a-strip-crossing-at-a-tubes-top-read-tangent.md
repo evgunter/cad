@@ -134,3 +134,5 @@ a strip crossing at a tube circle's top: R 62.79382200103899, r 44.5559650251369
 ```
 
 The next two runs of PR 7721 drew `CAD_FUZZ_SEED=0x7524c41ade058619` (run 45485049297) and `CAD_FUZZ_SEED=0x03acbac5e63306b2` (run 45491038880, three mismatches): three consecutive draws failing on a PR whose diff does not touch `section_cert`.
+
+2026-12-05, the EMBEDCORNER lune-width lane, locally on main `e503d293f` (dev profile): `CAD_FUZZ_SEED=0x44c75a69443fee3d CAD_FUZZ_EFFORT=1` gives two mismatches, both a strip crossing at a tube circle's top read `Tangent("section_torus_square_wall_fold_half")` (`R 0.2869, r 0.02305, top 6.08e-10`; `R 14.92, r 14.05, top 1.49e-9`).

@@ -19,15 +19,30 @@
 //! booleans' tied germs share, so the fact says which side of the ray
 //! the face lies (the horn between them, or the whole turn but it).
 //!
+//! **A lune, read at its width.** Where the tie's two edges meet again
+//! at their far ends, a face between them closes there, and a parting
+//! levered at the arm reads the far end, four times the width of a lune
+//! whose sides part at a constant rate; the sine between their rays,
+//! levered at the arm, over-reads it alike. So such a pair is first read
+//! at the height of one edge's span off the other's carrier
+//! ([`geom_brep::span_height`], [`lune`]), tied or not, where their
+//! curvatures differ, and only a width decided past the band goes on to
+//! the ray and the tie.
+//!
 //! **What refuses** ([`TieRefused`]): a parting the band leaves
 //! undecided at either bound, a corner normal whose reading escalated,
-//! a curvature that does not read, and a parting that reads Zero at
-//! both bounds, which no order read here decides. One exception
-//! ([`settle`]): two straight edges along one ray coincide, and the
-//! census reads two overlapping line edges, a shared bound included,
-//! against the body's records at tier 3′ (`census::ee_collinear_lane`);
-//! no fact is kept for them. It has no lane for two overlapping arcs, so
-//! two arcs that curve alike refuse.
+//! a curvature that does not read, a parting that reads Zero at both
+//! bounds, and a lune whose width is not decided past the band. A Zero
+//! is told by what the curvatures read at the vertex ([`zero_cause`]):
+//! two that curve alike there part, if at all, past any order read here
+//! ([`TieRefused::CurveAlike`]); two whose curvatures differ stand
+//! within the band of each other along the shorter
+//! ([`TieRefused::Narrow`]). One exception ([`settle`]): two straight
+//! edges along one ray coincide, and the census reads two overlapping
+//! line edges, a shared bound included, against the body's records at
+//! tier 3′ (`census::ee_collinear_lane`); no fact is kept for them. It
+//! has no lane for two overlapping arcs, so two arcs that curve alike
+//! refuse.
 //!
 //! **What is not read.** A side on an uncertified carrier (check 2's);
 //! and a ray one side leaves along inside another face's corner rather
@@ -61,10 +76,8 @@ pub(crate) struct Leaving<T: geom_core::Real> {
 /// the edge's carrier is not certified.
 pub(crate) fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<Leaving<T>> {
     let h = body.half_edges.get(he)?;
-    let record = body.edges.get(h.edge)?;
-    let curve = body
-        .get_curve_geom(record.curve)
-        .and_then(crate::null::CurveGeom::certified)?;
+    let view = body.edge(h.edge)?;
+    let (record, curve) = (view.record(), view.certified()?);
     let plus = record.he_plus == he;
     let (deriv, _) = curve.walk_tangents(plus);
     let (t0, t1) = curve.params();
@@ -125,9 +138,25 @@ pub enum TieRefused {
     /// A curvature at the vertex did not read, or the face's two sides
     /// part out of its tangent plane there.
     Unread,
-    /// The parting reads Zero at both bounds of the arm: the two curve
+    /// The parting reads Zero at both bounds of the arm, and the two
+    /// curvatures agree at the vertex ([`curve_alike`]): the two curve
     /// alike to second order there, and part, if at all, past it.
-    HigherOrder,
+    CurveAlike,
+    /// The two stand within the band of each other along the shorter,
+    /// though their curvatures differ: a face between them whose two
+    /// edges meet at both ends, a lune or a lens, no wider than the band
+    /// ([`lune`]), or a parting whose sagitta at the shorter's extent
+    /// reads Zero.
+    Narrow(TieGap),
+}
+
+/// How narrow a [`TieRefused::Narrow`] reads.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TieGap {
+    /// Within the band's zero.
+    Zero,
+    /// In band, or its two bounds straddle it.
+    InBand(Indeterminate),
 }
 
 /// The parting square to `x`'s ray: `y`'s curvature vector less `x`'s,
@@ -135,6 +164,126 @@ pub enum TieRefused {
 fn parting<T: Decide>(x: &Leaving<T>, y: &Leaving<T>) -> Vec3<T> {
     let parting = y.bend - x.bend;
     parting - x.dir * parting.dot(x.dir)
+}
+
+/// **Whether `x` and `y` curve alike at their vertex**: both straight,
+/// or the parting's `size` over the larger curvature `κ`, levered at that
+/// curvature's radius (`½·size/κ²`, the parting's sagitta at `1/κ`),
+/// reads Zero. A ratio, so it reads what the two curves are and not how
+/// long their edges run; where neither side curves at the vertex the two
+/// agree.
+fn curve_alike<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, size: T, band: Band) -> bool {
+    if x.straight && y.straight {
+        return true;
+    }
+    let most = x.bend.norm().max(y.bend.norm());
+    if !matches!(
+        crate::validate::decide(
+            "tied_vertex_curved",
+            Margin::sign_of(most),
+            Band::enclosure_sign()
+        ),
+        Ok(Sign::Positive)
+    ) {
+        return true;
+    }
+    matches!(
+        crate::validate::decide(
+            "tied_vertex_alike",
+            Margin::levered_inv(size * T::from_f64(0.5) / most, most),
+            band,
+        ),
+        Ok(Sign::Zero)
+    )
+}
+
+/// The cause of a tie whose parting, of `size`, leaves the two within
+/// the band's zero along the shorter: [`TieRefused::CurveAlike`] where
+/// they curve alike ([`curve_alike`]), else [`TieRefused::Narrow`].
+fn zero_cause<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, size: T, band: Band) -> TieRefused {
+    if curve_alike(x, y, size, band) {
+        TieRefused::CurveAlike
+    } else {
+        TieRefused::Narrow(TieGap::Zero)
+    }
+}
+
+/// Whether `x` and `y` leave their vertex the same way: the cosine
+/// between them, levered at the shorter extent from below, decided
+/// positive.
+fn same_way<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> bool {
+    let arm = x.extent.min(y.extent).length();
+    matches!(
+        crate::validate::decide(
+            "tied_vertex_sense",
+            Margin::of(x.dir.dot(y.dir) * arm),
+            band
+        ),
+        Ok(Sign::Positive)
+    )
+}
+
+/// **A pair whose two edges meet again at their far ends, read at its
+/// width**: where the two leave both ends the same way ([`same_way`]),
+/// so the face between them is the one beside both carriers' spans, and
+/// curve differently at the vertex, the height of one edge's span off
+/// the other's carrier ([`geom_brep::span_height`]), the straight side's
+/// carrier first, decided at both bounds. Two that curve alike
+/// ([`curve_alike`]) are left to the vertex: they nearly coincide along
+/// the span, where the height's bound from above, the two bulges summed,
+/// says nothing. `None` where the pair is not read here; `Some(Ok)` where
+/// the width is definite.
+///
+/// # Errors
+///
+/// [`TieRefused::Narrow`]: [`TieGap::Zero`] where it reads Zero,
+/// [`TieGap::InBand`] where in band or its bounds straddle it.
+fn lune<T: Decide>(
+    body: &Body<T>,
+    x: &Leaving<T>,
+    y: &Leaving<T>,
+    band: Band,
+) -> Option<Result<(), TieRefused>> {
+    let ends = |edge: EdgeKey| {
+        let e = body.edges.get(edge)?;
+        let at = |he| body.half_edges.get(he).map(|h| h.start);
+        Some([at(e.he_plus)?, at(e.he_minus)?])
+    };
+    let ([a0, a1], [b0, b1]) = (ends(x.edge)?, ends(y.edge)?);
+    if x.edge == y.edge || a0 == a1 || !([a0, a1] == [b0, b1] || [a0, a1] == [b1, b0]) {
+        return None;
+    }
+    let back = |side: &Leaving<T>| leaving(body, crate::validate::mate(body, side.he)?);
+    if !(same_way(x, y, band) && same_way(&back(x)?, &back(y)?, band))
+        || curve_alike(x, y, parting(x, y).norm(), band)
+    {
+        return None;
+    }
+    let curve = |side: &Leaving<T>| body.edge(side.edge)?.certified();
+    let (cx, cy) = (curve(x)?, curve(y)?);
+    let ways = if x.straight {
+        [(cy, cx), (cx, cy)]
+    } else {
+        [(cx, cy), (cy, cx)]
+    };
+    let height = ways.into_iter().find_map(|(span, carrier)| {
+        geom_brep::span_height::span_height(span.carrier(), span.params(), carrier.carrier())
+    })?;
+    Some(
+        match crate::validate::decide_agreed(
+            ("tied_vertex_lune_width", "tied_vertex_lune_width_straddle"),
+            height.lower,
+            height.upper,
+            band,
+        ) {
+            Ok(Sign::Positive) => Ok(()),
+            Ok(Sign::Zero) => Err(TieRefused::Narrow(TieGap::Zero)),
+            // A height is no less than zero, so a definite Negative is a
+            // poisoned reading, which reads nothing.
+            Ok(Sign::Negative) => Err(TieRefused::Unread),
+            Err(diag) => Err(TieRefused::Narrow(TieGap::InBand(diag))),
+        },
+    )
 }
 
 /// **A tie decided**: the size of its parting first, then, where one
@@ -169,7 +318,7 @@ pub(crate) fn read_tie<T: Decide>(
         band,
     ) {
         Ok(Sign::Positive) => {}
-        Ok(Sign::Zero) => return Err(TieRefused::HigherOrder),
+        Ok(Sign::Zero) => return Err(zero_cause(x, y, size, band)),
         // A size is no less than zero, so a definite Negative is a
         // poisoned reading, which reads nothing.
         Ok(Sign::Negative) => return Err(TieRefused::Unread),
@@ -300,7 +449,7 @@ pub(crate) enum Settled<T: geom_core::Real> {
 /// either way (two opposed lines there pass too): two straight sides
 /// leave nothing for a tie to read beyond their direction.
 /// The census has no lane for two arcs that overlap, so two curved sides
-/// that curve alike refuse [`TieRefused::HigherOrder`].
+/// that curve alike refuse [`TieRefused::CurveAlike`].
 pub(crate) fn settle<T: geom_core::Real>(
     x: &Leaving<T>,
     y: &Leaving<T>,
@@ -308,7 +457,7 @@ pub(crate) fn settle<T: geom_core::Real>(
 ) -> Settled<T> {
     match decided {
         Ok(tie) => Settled::Kept(tie),
-        Err(TieRefused::HigherOrder) if x.straight && y.straight => Settled::StraightPair,
+        Err(TieRefused::CurveAlike) if x.straight && y.straight => Settled::StraightPair,
         Err(cause) => Settled::Refused(cause),
     }
 }
@@ -316,7 +465,9 @@ pub(crate) fn settle<T: geom_core::Real>(
 /// **Every tie at every vertex, decided**: each decided one kept in
 /// `facts`, each undecided one refused as
 /// [`crate::ValidationError::TiedVertexUnread`], in vertex-arena order,
-/// but two coincident lines ([`settle`]). Where the
+/// but two coincident lines ([`settle`]), and each pair whose edges meet
+/// again at their far ends refused where its width is not decided past
+/// the band ([`lune`]). Where the
 /// pair is the corner of more than one face, every corner is read, and
 /// the horn kept is the face's that is the horn between them.
 pub(crate) fn tied_vertex_errors<T: Decide>(
@@ -349,6 +500,16 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
     for (vertex, at) in sides.iter() {
         for (i, x) in at.iter().enumerate() {
             for y in &at[i + 1..] {
+                // A lune's width, read before the ray: the angle its two
+                // sides leave at, levered at the arm, over-reads it alike.
+                if let Some(Err(cause)) = lune(body, x, y, band) {
+                    errors.push(crate::ValidationError::TiedVertexUnread {
+                        vertex,
+                        edges: [x.edge, y.edge],
+                        cause,
+                    });
+                    continue;
+                }
                 if !tied(x, y, band) {
                     continue;
                 }
@@ -397,7 +558,7 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod rows {
-    use super::{Leaving, Settled, TieRefused, read_at_corner, read_tie, settle, tied};
+    use super::{Leaving, Settled, TieGap, TieRefused, read_at_corner, read_tie, settle, tied};
     use crate::entity::FaceKey;
     use geom_brep::WedgeEnd;
     use geom_core::interval::Interval;
@@ -623,29 +784,56 @@ mod rows {
         }
     }
 
-    /// **Two that curve alike refuse as higher order**: two lines along
+    /// **Two that curve alike refuse as alike**: two lines along
     /// one ray, and an ellipse at the end of its major axis against its
     /// osculating circle (`a = 2, b = 1` against `r = 1/2`, both of
     /// curvature 2: four-point contact, parting at fourth order), whose
     /// parting reads Zero at both bounds of the arm.
     /// Red if a Zero parting is read as a side, or passed.
     #[test]
-    fn two_that_curve_alike_refuse_as_higher_order() {
+    fn two_that_curve_alike_refuse_as_alike() {
         let n = Vec3::new(0.0, 0.0, 1.0);
         let a = side::<f64>(1, [1.0, 0.0, 0.0], [0.0; 3], 1.0);
         let b = side::<f64>(2, [1.0, 0.0, 0.0], [0.0; 3], 2.0);
         assert_eq!(
             read_tie(&a, &b, None, band()).err(),
-            Some(TieRefused::HigherOrder)
+            Some(TieRefused::CurveAlike)
         );
         let ellipse = side::<f64>(3, [1.0, 0.0, 0.0], [0.0, 2.0, 0.0], 1.0);
         let circle = side::<f64>(4, [1.0, 0.0, 0.0], [0.0, 2.0, 0.0], 1.0);
         for horn in [Some((face(), n)), None] {
             assert_eq!(
                 read_tie(&ellipse, &circle, horn, band()).err(),
-                Some(TieRefused::HigherOrder)
+                Some(TieRefused::CurveAlike)
             );
         }
+    }
+
+    /// **A Zero is told by the curvatures at the vertex.** A line and an
+    /// arc of curvature 1 along one ray, the shorter `a` long: past
+    /// `√(2·escalate)` the tie is kept; under `√(2·zero)` it reads Zero,
+    /// and since the two curve apart at a rate of one it is narrow, not
+    /// alike. Two arcs of curvature 1 and `1 + 1e-12` on the same short
+    /// arm are alike. Red if the cause is chosen without reading the
+    /// curvatures, either way.
+    #[test]
+    fn a_short_arm_whose_curvatures_differ_is_narrow_not_alike() {
+        let zero = band().zero();
+        let line = |a: f64| side::<f64>(1, [1.0, 0.0, 0.0], [0.0; 3], a);
+        let arc = |a: f64, k: f64| side::<f64>(2, [1.0, 0.0, 0.0], [0.0, k, 0.0], a);
+        let long = 2.0 * band().escalate().sqrt();
+        assert!(read_tie(&line(long), &arc(long, 1.0), None, band()).is_ok());
+        let short = 0.5 * (2.0 * zero).sqrt();
+        assert_eq!(
+            read_tie(&line(short), &arc(short, 1.0), None, band()).err(),
+            Some(TieRefused::Narrow(TieGap::Zero)),
+            "a line and an arc on a short arm"
+        );
+        assert_eq!(
+            read_tie(&arc(short, 1.0), &arc(short, 1.0 + 1e-12), None, band()).err(),
+            Some(TieRefused::CurveAlike),
+            "two arcs alike on the same arm"
+        );
     }
 
     /// **The both-bounds guard at the band's edge.** A line and an arc
@@ -676,7 +864,7 @@ mod rows {
     /// **A Zero is acted on only where the arm's two bounds agree.** A
     /// parting whose sagitta reads Zero at the shorter side's extent
     /// from below but in band at its extent from above is refused in
-    /// band, not passed as higher order. Red if the Zero is levered at
+    /// band, not refused as a Zero. Red if the Zero is levered at
     /// the extent from below alone.
     #[test]
     fn a_zero_at_the_lower_bound_alone_refuses_in_band() {
@@ -732,10 +920,10 @@ mod rows {
     }
 
     /// **Two lines that curve alike are the census's; two arcs refuse.**
-    /// Two straight sides along one ray read `HigherOrder` and are left
+    /// Two straight sides along one ray read `CurveAlike` and are left
     /// to the census's collinear overlap, neither kept nor refused; two
     /// arcs of one circle along one ray read the same and refuse
-    /// `HigherOrder`, the census having no lane for them; a line and an
+    /// `CurveAlike`, the census having no lane for them; a line and an
     /// arc that part decide and are kept. Red if the exception is
     /// widened past two lines, or dropped.
     #[test]
@@ -758,7 +946,7 @@ mod rows {
         );
         assert!(matches!(
             settle(&c, &d, read_tie(&c, &d, None, band())),
-            Settled::Refused(TieRefused::HigherOrder)
+            Settled::Refused(TieRefused::CurveAlike)
         ));
         assert!(matches!(
             settle(&a, &c, read_tie(&a, &c, None, band())),
@@ -769,7 +957,7 @@ mod rows {
     /// **An ellipse and its osculating circle tie at higher order**: the
     /// ellipse `a = 2`, `b = 1` and its osculating circle at `θ = π/4`, off
     /// its vertices, leaving that point together. Their curvature vectors
-    /// there are one, so the tie reads `HigherOrder`, and `settle` refuses
+    /// there are one, so the tie reads `CurveAlike`, and `settle` refuses
     /// it, as every curved pair alike to second order. The census reads
     /// them as no overlap along one curve
     /// (`census::curved::tests::a_meeting_of_two_curves_that_are_not_one_is_no_overlap`).
@@ -787,10 +975,10 @@ mod rows {
         let ellipse = side_between::<f64>(1, d1, bend, 1.0, 1.0);
         let circle = side_between::<f64>(2, d1, bend, 1.0, 1.0);
         let read = read_tie(&ellipse, &circle, None, band());
-        assert_eq!(read.err(), Some(TieRefused::HigherOrder));
+        assert_eq!(read.err(), Some(TieRefused::CurveAlike));
         assert!(matches!(
             settle(&ellipse, &circle, read_tie(&ellipse, &circle, None, band())),
-            Settled::Refused(TieRefused::HigherOrder)
+            Settled::Refused(TieRefused::CurveAlike)
         ));
     }
 

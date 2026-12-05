@@ -770,6 +770,14 @@ pub fn edge_extent_sup<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T) -> Leve
     Lever::of_consumed_extent(extent_sup(carrier, t0, t1, chord(carrier, t0, t1)))
 }
 
+/// **An edge's arc from above**: its length over `(t0, t1)`, no more
+/// than the carrier's speed bound times the parameter span. The lever of
+/// a bound that rests on the arc itself, a span's bulge off its chord
+/// ([`crate::span_height`]).
+pub fn edge_arc_sup<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T) -> Lever<T> {
+    Lever::of_consumed_extent(speed_sup(carrier) * (t1 - t0).abs())
+}
+
 fn extent_sup<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T, chord: T) -> T {
     let two = T::from_f64(2.0);
     let span = (t1 - t0).abs();

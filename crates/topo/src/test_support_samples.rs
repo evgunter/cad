@@ -1683,7 +1683,17 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         ValidationError::TiedVertexUnread {
             vertex,
             edges: [edge, edge],
-            cause: crate::TieRefused::HigherOrder,
+            cause: crate::TieRefused::CurveAlike,
+        },
+        ValidationError::TiedVertexUnread {
+            vertex,
+            edges: [edge, edge],
+            cause: crate::TieRefused::Narrow(crate::TieGap::Zero),
+        },
+        ValidationError::TiedVertexUnread {
+            vertex,
+            edges: [edge, edge],
+            cause: crate::TieRefused::Narrow(crate::TieGap::InBand(diag())),
         },
         ValidationError::CensusLaneUnsupported { subject: pair },
         ValidationError::InstanceInterference {
