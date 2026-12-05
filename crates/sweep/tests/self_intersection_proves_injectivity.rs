@@ -5737,6 +5737,7 @@ fn the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone() {
         for (op, body) in ops::<T>(0.2, 0.0) {
             let body = body.unwrap_or_else(|| panic!("{op} builds at {scalar}"));
             for pose in FOUR_POSES {
+                eprintln!("PROBE POSE {op} {pose} {scalar}");
                 let report = embedding_of_finished(&in_named_pose(body.clone(), pose));
                 out.push((op, pose, scalar, report));
             }
@@ -8476,8 +8477,9 @@ fn a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose() {
             "the wedge through the collar {what} at f64: {float:?}"
         );
         let body = interval;
+        eprintln!("PROBE POSE {what}");
         let interval = embedding(&body);
-        if what == "turned about a generic axis" {
+        if what == "turned about a generic axis" && std::env::var_os("PROBE_K").is_none() {
             assert_refuses_at_the_wall_beside_the_seam(&body, &interval.verdict, what);
         } else {
             assert_eq!(
