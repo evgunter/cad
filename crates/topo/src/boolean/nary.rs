@@ -1382,11 +1382,8 @@ fn tool_parts<T: Decide + AtRestPolicy>(
         };
         let body = crate::carve::solids_alone(tool, &[keep]).map_err(|_| unread())?;
         let held = within.records(&body, 0).map_err(|_| unread())?;
-        T::finish(crate::Built::of(body).recording(held), tol).map_err(|findings| {
-            BooleanError::ResultInvalid {
-                findings: crate::finish::gate_probe(findings),
-            }
-        })
+        T::finish(crate::Built::of(body).recording(held), tol)
+            .map_err(|findings| BooleanError::ResultInvalid { findings })
     };
     let mut parts = Vec::with_capacity(groups.len());
     for (g, own) in groups.iter().zip(own) {
