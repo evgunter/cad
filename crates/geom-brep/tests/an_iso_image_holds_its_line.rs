@@ -102,6 +102,95 @@ fn an_image_no_mint_held_to_a_line_holds_none() {
     );
 }
 
+/// **A harmonic image lies on a coordinate line where a channel is
+/// constant by structure** ([`Pcurve::coordinate_line`]), at `f64` and at
+/// `Interval`: a rim (`u` an angle winding once, `v` a constant) is the
+/// row `v = c` at the angle's rate, a ruling (`u` an angle of no
+/// windings, `v` linear) the column at the phase, at its linear rate.
+/// A channel is constant only where its `cos`, `sin` and linear terms are
+/// each the point zero, and the other must move linearly, so a ruling's
+/// linear channel holds nothing and a sinusoid (a tilted section's) is no
+/// line. Every iso image's line is its stored one.
+///
+/// Red under a reading that takes a free channel with a linear term as
+/// constant (the ruling reads as the row its `v` starts on), or one
+/// whose moving channel has a `cos` term.
+#[test]
+fn a_harmonic_holds_a_coordinate_line_only_by_structure() {
+    use geom_brep::Channel;
+    fn at<T: Decide + Bounds>(scalar: &str) {
+        let c = |x: f64| T::from_f64(x);
+        let line = |p: &Pcurve<T>| {
+            p.coordinate_line()
+                .map(|h| (h.line.axis, point(h.line.value), point(h.rate)))
+        };
+        let rim = Pcurve::Harmonic {
+            u: Channel::Angle {
+                phase: c(0.0),
+                winding: 1,
+            },
+            v: Channel::constant(c(0.25)),
+        };
+        let (axis, value, rate) = line(&rim).expect("a rim lies on a row");
+        assert_eq!(
+            (axis, value),
+            (ChartAxis::V, Some(0.25)),
+            "{scalar}: a rim is the row it holds"
+        );
+        let turn = geom_brep::angle_rate::<T>(1);
+        assert_eq!(rate, point(turn), "{scalar}: at the angle's rate");
+        let ruling = Pcurve::Harmonic {
+            u: Channel::fixed_angle(c(0.5)),
+            v: Channel::Free {
+                c: c(1.0),
+                a: T::zero(),
+                b: T::zero(),
+                l: c(2.0),
+            },
+        };
+        assert_eq!(
+            line(&ruling),
+            Some((ChartAxis::U, Some(0.5), Some(2.0))),
+            "{scalar}: a ruling is the column at its phase, its linear term the rate"
+        );
+        let plane_line = Pcurve::Harmonic {
+            u: Channel::Free {
+                c: c(1.0),
+                a: T::zero(),
+                b: T::zero(),
+                l: c(-3.0),
+            },
+            v: Channel::constant(c(4.0)),
+        };
+        assert_eq!(
+            line(&plane_line),
+            Some((ChartAxis::V, Some(4.0), Some(-3.0))),
+            "{scalar}: a free channel with a linear term moves; the constant one is held"
+        );
+        let section = Pcurve::Harmonic {
+            u: Channel::fixed_angle(c(0.5)),
+            v: Channel::Free {
+                c: c(1.0),
+                a: c(0.3),
+                b: T::zero(),
+                l: T::zero(),
+            },
+        };
+        assert!(
+            line(&section).is_none(),
+            "{scalar}: a channel moving by a sinusoid runs no coordinate line"
+        );
+        let iso = Pcurve::iso_row(c(0.75), (c(0.0), c(1.0)), (c(0.0), c(1.0)));
+        assert_eq!(
+            iso.coordinate_line().map(|h| point(h.line.value)),
+            iso.held_line().map(|h| point(h.line.value)),
+            "{scalar}: an iso image's coordinate line is its stored one"
+        );
+    }
+    at::<f64>("f64");
+    at::<Interval>("Interval");
+}
+
 /// The unit square `(u, v) ↦ (u, v, 0)`, bilinear, its domain `[0, 1]²`.
 fn unit_chart<T: Real>() -> Surface<T> {
     let k = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
@@ -452,4 +541,40 @@ fn a_period_moved_seam_column_is_its_other_end() {
             "[{lo}, {hi}]: the computed sum misses hi"
         );
     }
+}
+
+/// **A coefficient that moves with a parameter of its scalar is no zero
+/// by structure** ([`Pcurve::coordinate_line`]): at `Dual`, a free
+/// channel `u = 1 + s·t` whose linear term is `0` in value but carries
+/// the parameter `s` (derivative 1) moves with `s`, so it holds no line on `u`; its `v` channel is
+/// linear, so it lies on no coordinate line at all. The structural zero is the scalar's plain constant, not its value
+/// channel (`SpanLocate::plain_constant`).
+///
+/// Red under a reading of the value channel (`structure_bracket`): the
+/// image then reads as the column `u = 1`.
+#[test]
+fn a_dual_linear_term_that_moves_with_the_parameter_is_not_held() {
+    use geom_brep::Channel;
+    use geom_core::Dual;
+    let k = |x: f64| Dual::constant(x);
+    let p = Pcurve::<Dual<f64>>::Harmonic {
+        u: Channel::Free {
+            c: k(1.0),
+            a: k(0.0),
+            b: k(0.0),
+            l: Dual::new(0.0, 1.0),
+        },
+        v: Channel::Free {
+            c: k(0.0),
+            a: k(0.0),
+            b: k(0.0),
+            l: k(1.0),
+        },
+    };
+    let held = p.coordinate_line();
+    assert!(
+        held.is_none(),
+        "u = 1 + s·t moves with the parameter s, yet reads as held: {:?}",
+        held.map(|h| (h.line.axis, h.line.value.value))
+    );
 }
