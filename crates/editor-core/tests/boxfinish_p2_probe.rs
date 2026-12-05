@@ -182,3 +182,35 @@ fn p2e_plate() {
         }
     }
 }
+
+/// Probe: the members listed in `BOXFINISH_P2E_POINTS` (lines `mask r
+/// depth x`, offsets), each rebuilt at `f64` and compared with its
+/// mask's nominal vector. Prints only.
+#[test]
+#[ignore = "probe: rebuilds listed members at f64"]
+fn p2e_points() {
+    let path = std::env::var("BOXFINISH_P2E_POINTS").expect("a points file");
+    let text = std::fs::read_to_string(path).unwrap();
+    let mut keys = std::collections::BTreeMap::new();
+    let (mut equal, mut differ) = (0usize, 0usize);
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        let m = parts[0];
+        let mask = [0, 1, 2].map(|i| m.as_bytes()[i] == b'1');
+        let off = [1, 2, 3].map(|i| parts[i].parse::<f64>().unwrap());
+        let witness = *keys.entry(m.to_owned()).or_insert_with(|| {
+            let nominal = plate(mask, 0.1, [0.0; 3]);
+            let ev = crate::blocks::run(&nominal);
+            certifying_vector(&nominal, &ev).key()
+        });
+        let member = plate(mask, 0.1, off);
+        let ev = crate::blocks::run(&member);
+        if certifying_vector(&member, &ev).key() == witness {
+            equal += 1;
+        } else {
+            differ += 1;
+            println!("P2E point {line} DIFFERS");
+        }
+    }
+    println!("P2E points: equal {equal}, differ {differ}");
+}

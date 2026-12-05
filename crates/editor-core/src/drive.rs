@@ -1386,6 +1386,13 @@ pub fn drive(
     let witness_key = witness_vector.key();
     // What each node reads is the document's, so it is taken once.
     let reads = doc.free_reads();
+    // PROBE (M22e): what each node reads, once per drive.
+    if std::env::var_os("BOXFINISH_P2_LEAF").is_some() {
+        for (node, vars) in &reads {
+            let v: Vec<String> = vars.iter().map(|v| v.full().to_string()).collect();
+            eprintln!("[p2-reads] {} {}", node.0, v.join(","));
+        }
+    }
     // The witness EVALUATION stays alive for the whole drive, not just
     // long enough to take its vector: `diff_verdicts` names a leaf's
     // turns against it, and the engine takes the two evaluations rather
