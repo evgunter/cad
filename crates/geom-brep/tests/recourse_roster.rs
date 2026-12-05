@@ -152,6 +152,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("spline_incidence_as"),
     NameCarrier::Call("spline_point_incidence_as"),
     NameCarrier::Call("spread_readings"),
+    NameCarrier::Call("rounded_readings"),
     NameCarrier::Call("harmonic_roots_as"),
     NameCarrier::Call("constant_residual_as"),
     NameCarrier::Call("plane_conic_offset_as"),

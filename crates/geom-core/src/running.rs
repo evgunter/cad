@@ -12,6 +12,12 @@
 //! has. Each operation evaluates its value as the plain expression
 //! does, so a shadowed value is bit-identical to the plain one.
 //!
+//! Several values' bounds are read as one by [`summed_bound`],
+//! [`widest_bound`] and [`weighted_bound`], a box of points' by
+//! [`box_drift`] and [`euclidean`], and a homogeneous net's by
+//! [`Tracked::net_drift`]; each hands back the bound as a bare scalar,
+//! which its caller then combines.
+//!
 //! It is a rounding ESTIMATE in the `f64` lane's sense, not an
 //! enclosure: at `Interval` a [`Rounded`]'s value is already an enclosure
 //! of the chain and its bound rides along as a second one. A [`Tracked`]
@@ -125,19 +131,14 @@ impl<T: Real> Rounded<T> {
         }
     }
 
-    /// `k·self` for a constant factor `k`, as `T::lit(k) * self.value`:
-    /// the bound scaled by `|k|`, and the product's own rounding,
-    /// `u·|k·value|`, charged unless `k` is a normal power of two, whose
-    /// product is exact where it is normal (as [`Rounded::step`]'s).
+    /// `2·self`, as `2 * self.value`: exact where it does not overflow,
+    /// so twice the bound and nothing charged.
     #[must_use]
-    pub fn scaled(self, k: crate::Lit) -> Self {
-        let factor = T::lit(k);
-        let value = factor * self.value;
-        let error = factor.abs() * self.error;
-        if power_of_two(k.get()) {
-            Self { value, error }
-        } else {
-            Self::charged(value, error)
+    pub fn doubled(self) -> Self {
+        let two = T::lit(crate::lit!(2.0));
+        Self {
+            value: two * self.value,
+            error: two * self.error,
         }
     }
 
@@ -277,10 +278,11 @@ impl<T: Real> Sub for Rounded<T> {
 impl<T: Real> Neg for Rounded<T> {
     type Output = Self;
 
-    /// Exact: the bound is unchanged.
+    /// The plain `−value`, exact (a zero's sign flips with it, as the
+    /// plain negation's does): the bound is unchanged.
     fn neg(self) -> Self {
         Self {
-            value: T::zero() - self.value,
+            value: -self.value,
             error: self.error,
         }
     }
@@ -490,10 +492,26 @@ impl<T: SpanLocate> Tracked<T> {
         self.shadow.error
     }
 
-    /// **[`box_drift`] of points at `T`**, read on their shadows: zero at
-    /// an enclosure, where nothing is charged.
-    pub fn box_drift<const N: usize>(points: impl IntoIterator<Item = [Self; N]>) -> [f64; N] {
-        box_drift(points.into_iter().map(|p| p.map(|c| c.shadow)))
+    /// **How far the box of a homogeneous net's points can move as a
+    /// set**: each point out of homogeneous form
+    /// ([`Tracked::dehomogenized`], its weight read under `name`), the
+    /// box's drift per channel the widest bound there ([`box_drift`], on
+    /// the shadows), and the [`euclidean`] length of the channels' drifts
+    /// (the weight's channel is exact, and adds nothing). `None` where a
+    /// weight's bound reaches it; NaN where a point's bound is NaN (a
+    /// coordinate at infinity, `|h/w|·e_w = ∞·0`), which bounds nothing.
+    /// Zero at an enclosure, where nothing is charged.
+    pub fn net_drift<const N: usize>(
+        net: impl IntoIterator<Item = [Self; N]>,
+        name: &'static str,
+    ) -> Option<f64> {
+        let mut drift = [0.0f64; N];
+        for h in net {
+            let point = Self::dehomogenized(h, name)?;
+            let held = drift.map(|error| Rounded { value: 0.0, error });
+            drift = box_drift([held, point.map(|c| c.shadow)]);
+        }
+        Some(euclidean(drift))
     }
 
     /// **[`Rounded::step`] at `T`**: the value by
@@ -583,9 +601,12 @@ pub fn cross<T: Real>(a: [Rounded<T>; 3], b: [Rounded<T>; 3]) -> [Rounded<T>; 3]
 }
 
 /// **One bound for several values at once, summed**: `Σ errorᵢ`. It
-/// bounds `Σ |valueᵢ − exactᵢ|`, so the error of their sum, and a
-/// vector's distance from its exact counterpart in any norm up to the
-/// sum of its components' magnitudes (the Euclidean among them).
+/// bounds `Σ |valueᵢ − exactᵢ|`, so how far their sum moves with their
+/// errors, and a vector's distance from its exact counterpart in any
+/// norm up to the sum of its components' magnitudes (the Euclidean
+/// among them). The sum is not formed here, so its own rounding is not
+/// in it. Each bound is read as stored: a negative one (which no door of
+/// this module stores) subtracts.
 #[must_use]
 pub fn summed_bound<T: Real>(values: impl IntoIterator<Item = Rounded<T>>) -> T {
     values.into_iter().fold(T::zero(), |sum, r| sum + r.error)
@@ -1318,37 +1339,24 @@ mod tests {
         d.components().iter().sum::<f64>().abs()
     }
 
-    /// **A scaled value is within its bound of the exact one scaled, and
-    /// an absolute value keeps its bound.** The cancelled sum's drift
-    /// times `3` (a factor whose product rounds) and `−3` stays inside
-    /// the scaled bound, which the drift alone would pass if only the
-    /// value were scaled; `3·0.1` from an exact `0.1` drifts by its
-    /// product's rounding, which is charged; `2·x` is exact and charges
-    /// nothing. `|x|` is `x`'s magnitude with `x`'s bound.
+    /// **A doubled value carries its bound doubled, and an absolute value
+    /// keeps its bound.** The cancelled sum doubled is twice its value and
+    /// twice its bound, to the bit, and its drift from the exact sum
+    /// doubled stays inside that bound, which the drift alone passes. `|x|`
+    /// is `x`'s magnitude with `x`'s bound.
     #[test]
-    fn a_scaled_value_carries_its_bound_scaled() {
+    fn a_doubled_value_carries_its_bound_doubled() {
         let (x, exact) = cancelled();
-        assert!(gap(x.value, &exact) > 0.0, "the fixture drifts: {x:?}");
-        for k in [crate::lit!(3.0), crate::lit!(-3.0), crate::lit!(1e6 + 1.0)] {
-            let got = x.scaled(k);
-            let k = k.get();
-            assert_eq!(got.value, k * x.value, "the value is the plain product");
-            assert!(
-                gap(got.value, &exact.scaled(k)) <= got.error,
-                "{k}·x = {got:?} misses the exact product by more than its bound"
-            );
-        }
-        let tenth = Rounded::exact(0.1).scaled(crate::lit!(3.0));
-        assert!(
-            gap(tenth.value, &crate::exact::Expansion::product(0.1, 3.0)) <= tenth.error
-                && tenth.error > 0.0,
-            "3·0.1 rounds, and is charged: {tenth:?}"
-        );
-        let doubled = x.scaled(crate::lit!(2.0));
+        let doubled = x.doubled();
         assert_eq!(
             (doubled.value, doubled.error),
             (2.0 * x.value, 2.0 * x.error),
             "a doubling is exact: twice the value, twice the bound, nothing charged"
+        );
+        assert!(
+            gap(doubled.value, &exact.scaled(2.0)) > x.error
+                && gap(doubled.value, &exact.scaled(2.0)) <= doubled.error,
+            "the doubled drift passes the undoubled bound and stays inside its own: {doubled:?}"
         );
         let negative = (-x).abs();
         assert_eq!(
@@ -1398,7 +1406,7 @@ mod tests {
             "each weight's magnitude times its bound"
         );
         let (x, ex) = cancelled();
-        let y = x.scaled(crate::lit!(-3.0));
+        let y = x * Rounded::exact(-3.0);
         let mut exact = ex.scaled(0.75);
         exact.add_expansion(&ex.scaled(-3.0).scaled(-0.25));
         let mut formed = crate::exact::Expansion::product(x.value, 0.75);
@@ -1418,9 +1426,10 @@ mod tests {
     /// **A box of points drifts by its widest bound per channel, and as a
     /// set by their Euclidean length.** Points bounded `(1, 2)` and
     /// `(3, 0.5)`: the box's sides move by `(3, 2)`; a NaN in one
-    /// channel leaves the other read. `(3, 4)` reads `5`. At `f64` a
-    /// tracked point's drift is its `Rounded` shadow's; at an enclosure,
-    /// zero.
+    /// channel leaves the other read. `(3, 4)` reads `5`. A homogeneous
+    /// net of two points drifts by the Euclidean length of each channel's
+    /// widest, the channels' widest drawn from different points; a point
+    /// at infinity makes it NaN; at an enclosure it is zero.
     #[test]
     fn a_box_drifts_by_its_widest_bound_per_channel() {
         let at = |value: f64, error: f64| Rounded { value, error };
@@ -1437,22 +1446,56 @@ mod tests {
         assert_eq!(euclidean([3.0, 4.0]), 5.0, "the Euclidean length");
         assert!(euclidean([f64::NAN, 0.0]).is_nan(), "a NaN bound reads NaN");
         let tracked = |x: f64| Tracked::exact(x) * Tracked::exact(3.0);
-        let shadow = |x: f64| Rounded::exact(x) * Rounded::exact(3.0);
-        assert_eq!(
-            Tracked::box_drift([[tracked(0.1), tracked(0.7)], [tracked(0.2), tracked(1.0)]]),
-            box_drift([[shadow(0.1), shadow(0.7)], [shadow(0.2), shadow(1.0)]]),
-            "at f64 a tracked box drifts as its shadows' box"
+        let point = |[x, y, z]: [f64; 3]| [tracked(x), tracked(y), tracked(z), Tracked::exact(1.0)];
+        // Each coordinate `fl(3a)` carries its product's `u·|3a|`, and its
+        // quotient by the exact weight `1` its own: `2u·|fl(3a)|`.
+        let bound = |a: f64| 2.0 * UNIT_ROUNDOFF * (3.0 * a).abs();
+        let (p, q) = ([0.1, 0.7, 0.2], [0.4, 0.05, 0.9]);
+        let want = [bound(q[0]), bound(p[1]), bound(q[2])]
+            .iter()
+            .map(|b| b * b)
+            .sum::<f64>()
+            .sqrt();
+        let got = Tracked::net_drift([point(p), point(q)], "running_test_weight").unwrap();
+        assert!(
+            (got - want).abs() <= 1e-15 * want,
+            "a net drifts by the Euclidean length of its channels' widest bounds: {got:e}, not {want:e}"
+        );
+        let far = Tracked::net_drift(
+            [point(p), point([f64::INFINITY, 0.7, 0.2])],
+            "running_test_weight",
         );
         assert!(
-            box_drift([[shadow(0.1)], [shadow(0.2)]])[0] > 0.0,
-            "the fixture's products round"
+            far.is_some_and(f64::is_nan),
+            "a coordinate at infinity has a NaN bound, which the net's drift keeps: {far:?}"
         );
-        let enclosed = Tracked::exact(crate::Interval::from_f64(0.1))
-            * Tracked::exact(crate::Interval::from_f64(3.0));
+        let enclosed = |x: f64| Tracked::exact(crate::Interval::from_f64(x));
         assert_eq!(
-            Tracked::box_drift([[enclosed]]),
-            [0.0],
+            Tracked::net_drift(
+                [[enclosed(0.1), enclosed(0.2), enclosed(0.3), enclosed(1.0)]],
+                "running_test_weight"
+            ),
+            Some(0.0),
             "an enclosure drifts by nothing"
         );
+    }
+
+    /// **A negation is the plain one, to the bit.** `−(+0)` is `−0` and
+    /// `−(−0)` is `+0`, as the plain `-x` reads them, so a shadowed value
+    /// stays bit-identical through it; the bound is unchanged.
+    #[test]
+    fn a_negation_is_the_plain_negation_to_the_bit() {
+        for x in [0.0f64, -0.0, 0.3, -2.5] {
+            let got = -Rounded {
+                value: x,
+                error: 0.25,
+            };
+            assert_eq!(
+                (got.value.to_bits(), got.error),
+                ((-x).to_bits(), 0.25),
+                "−{x:?} reads {:?}",
+                got.value
+            );
+        }
     }
 }

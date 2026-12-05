@@ -738,15 +738,7 @@ fn cut_rounding<T: SpanLocate>(cell: &Cell<T>) -> f64 {
     if super::mutants::spline_cut_uncharged() {
         return 0.0;
     }
-    let mut points = Vec::with_capacity(cell.net.len());
-    for control in &cell.net {
-        let Some(point) = Tracked::dehomogenized(*control, WEIGHT) else {
-            return f64::INFINITY;
-        };
-        points.push(point);
-    }
-    let [x, y, z, _] = Tracked::box_drift(points);
-    geom_core::running::euclidean([x, y, z])
+    Tracked::net_drift(cell.net.iter().copied(), WEIGHT).unwrap_or(f64::INFINITY)
 }
 
 /// Where [`Cell::split_at`] cuts a cell's range: a literal fraction.

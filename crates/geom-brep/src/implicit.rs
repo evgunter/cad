@@ -2365,6 +2365,38 @@ mod tests {
         }
     }
 
+    /// **The phase's bound is its two components' bounds summed.** On a
+    /// tilted frame both `e_u` and `e_v` round, by different amounts: the
+    /// phase vector's error is held by the sum of the two, which the
+    /// larger alone falls short of.
+    #[test]
+    fn the_phase_bound_sums_its_two_components() {
+        use geom_core::running::{cross, dot, exact_vec};
+        let frame = geom::Frame::new(
+            Point3::new(0.3, -0.2, 0.1),
+            Vec3::new(0.3, -0.7, 1.1),
+            Vec3::new(1.0, 0.4, 0.0),
+        );
+        let circle = geom::Circle::new(frame, geom_core::Size::fixture(1.3));
+        let sc = Point3::new(1.1, 0.4, -0.7);
+        let h = circle_sphere_harmonic(&circle, sc, 0.9);
+        let f = circle.frame();
+        let c = exact_vec(f.origin() - Point3::origin());
+        let o = exact_vec(sc - Point3::origin());
+        let e = [c[0] - o[0], c[1] - o[1], c[2] - o[2]];
+        let (n, u) = (exact_vec(f.axis()), exact_vec(f.u_ref()));
+        let (e_u, e_v) = (dot(e, u), dot(e, cross(n, u)));
+        assert!(
+            e_u.error > 0.0 && e_v.error > 0.0,
+            "both components round: {e_u:?}, {e_v:?}"
+        );
+        assert_eq!(
+            h.phase_error,
+            e_u.error + e_v.error,
+            "the phase's bound is the two components' summed"
+        );
+    }
+
     /// **A circle's residual extremes against a sphere are its extremes'
     /// enclosure, the frame's charge included.** A frame on an axis
     /// leaning `2⁻²⁸` off `z`, its unit vectors' rounding defect charged
@@ -3582,7 +3614,11 @@ mod conic_tests {
         let u = geom_core::UNIT_ROUNDOFF;
         let (n, toward) = (Vec3::new(0.3, -0.5, 0.8), Vec3::new(1.0, 0.4, -0.2));
         let at = Point3::new(3.7, -1.2, 0.6);
-        let conics: [Box<dyn Conic<f64>>; 4] = [
+        // An anchor on two signed zeros, whose `v_ref` runs along `−y`: at
+        // `t = 0` its `y` sums three negative zeros, so a running value that
+        // read a zero's sign otherwise would show.
+        let signed_zero = Point3::new(-0.0, -0.0, 0.6);
+        let conics: [Box<dyn Conic<f64>>; 5] = [
             Box::new(geom::Ellipse::anchored(
                 at,
                 n,
@@ -3611,9 +3647,21 @@ mod conic_tests {
                 geom_core::Size::fixture(0.7),
                 geom_core::Size::fixture(0.7),
             )),
+            Box::new(geom::Ellipse::anchored(
+                signed_zero,
+                Vec3::new(0.0, 0.0, -1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                geom_core::Size::fixture(0.5),
+                geom_core::Size::fixture(0.8),
+            )),
         ];
+        assert!(
+            conics[4].point_at(0.0).y.to_bits() == (-0.0f64).to_bits(),
+            "the signed-zero fixture's point at 0 has a negative zero"
+        );
         let q3 = |v: Vec3<f64>| [Q::of(v.x), Q::of(v.y), Q::of(v.z)];
-        for conic in &conics {
+        let anchors = [at, at, at, at, signed_zero];
+        for (k, conic) in conics.iter().enumerate() {
             let (a, b) = conic.semi_axes();
             let f = conic.frame();
             let (ax, ur) = (q3(f.axis()), q3(f.u_ref()));
@@ -3622,7 +3670,7 @@ mod conic_tests {
                 ax[2].mul(&ur[0]).sub(&ax[0].mul(&ur[2])),
                 ax[0].mul(&ur[1]).sub(&ax[1].mul(&ur[0])),
             ];
-            let zero = at;
+            let zero = anchors[k];
             let zero_q = q3(zero - Point3::origin());
             for t in [
                 0.0, 1e-9, -3e-7, 1e-4, -2.5e-3, 0.04, -0.7, 1.3, 2.0, -3.1, 3.1,

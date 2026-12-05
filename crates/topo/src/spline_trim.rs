@@ -238,15 +238,9 @@ impl<T: Decide<Value = T>> Patch<T> {
         if !tracks::<T>() || mutant("spline-trim-charge-dropped") {
             return Floor::Uncharged(Margin::of(gap));
         }
-        let mut points = Vec::with_capacity(self.net.len());
-        for control in &self.net {
-            let Some(point) = Tracked::dehomogenized(*control, SPLINE_TRIM_WEIGHT) else {
-                return poison;
-            };
-            points.push(point);
-        }
-        let [x, y, z, _] = Tracked::box_drift(points);
-        let cut = euclidean([x, y, z]);
+        let Some(cut) = Tracked::net_drift(self.net.iter().copied(), SPLINE_TRIM_WEIGHT) else {
+            return poison;
+        };
         if !cut.is_finite() {
             return poison;
         }

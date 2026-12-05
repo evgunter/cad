@@ -42,9 +42,12 @@
 //! The roots of a crossing the pose read are this core's
 //! ([`harmonic_roots_as`]):
 //!
-//! - **root slack** — at either root the extremes' errors move the
-//!   residual by `δR = (hi·δlo − lo·δhi)/(hi − lo)` — the NEAR extreme's
-//!   error, plus only a share `|near|/(hi − lo)` of the far one's — so
+//! - **root slack** — at either root the residual is the extremes'
+//!   blend with weights `hi/(hi − lo)` and `−lo/(hi − lo)`, so their
+//!   errors move it by `δR = |hi/(hi − lo)|·δlo + |lo/(hi − lo)|·δhi`
+//!   (`(hi·δlo − lo·δhi)/(hi − lo)` where the extremes straddle zero, the
+//!   pose's crossing, and larger off it) — the NEAR extreme's error, plus
+//!   only a share `|near|/(hi − lo)` of the far one's — so
 //!   the root moves by `δR / |R′|`, `|R′| = √(−lo·hi)` at both roots;
 //!   the phase's error moves it by itself, and the angle arithmetic
 //!   rounds by [`geom_core::SHORT_CHAIN_ULPS`] half-ulps of a turn. That
@@ -213,9 +216,11 @@ pub fn harmonic_roots_as<T: Decide>(
     } = *h;
     let (lo_value, hi_value) = (lo.value, hi.value);
     // At either root `R = lo·(1 − cos ψ)/2 + hi·(1 + cos ψ)/2` with
-    // `(1 + cos ψ)/2 = −lo/(hi − lo)`, so the extremes' errors move the
-    // residual there by `(hi·δlo − lo·δhi)/(hi − lo)`, and the phase's
-    // moves the root itself; `|R′| = √(−lo·hi)` at both roots.
+    // `(1 + cos ψ)/2 = −lo/(hi − lo)`: the extremes' errors move the
+    // residual there by their shares under those two weights' magnitudes,
+    // which is `(hi·δlo − lo·δhi)/(hi − lo)` where the extremes straddle
+    // zero; the phase's moves the root itself; `|R′| = √(−lo·hi)` at both
+    // roots.
     let swing = hi_value - lo_value;
     let slope = ((T::zero() - lo_value) * hi_value).max(T::zero()).sqrt();
     let at_root =
@@ -305,5 +310,27 @@ mod tests {
             phase_noise: 0.0,
         };
         assert_eq!(h.most(), 0.75, "the larger magnitude, bound included");
+    }
+
+    /// **The noise is the larger extreme's bound, on either side.** With
+    /// the wider bound on the lower extreme and then on the upper, the
+    /// noise is that wider one each time.
+    #[test]
+    fn the_noise_is_the_wider_extremes_bound() {
+        let harmonic = |lo_error: f64, hi_error: f64| FirstHarmonic {
+            lo: Rounded {
+                value: -0.5,
+                error: lo_error,
+            },
+            hi: Rounded {
+                value: 0.6,
+                error: hi_error,
+            },
+            cos_part: 1.0,
+            sin_part: 0.0,
+            phase_noise: 0.0,
+        };
+        assert_eq!(harmonic(0.25, 0.1).noise(), 0.25, "the lower's wider");
+        assert_eq!(harmonic(0.1, 0.25).noise(), 0.25, "the upper's wider");
     }
 }
