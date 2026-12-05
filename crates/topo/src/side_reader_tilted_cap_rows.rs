@@ -410,7 +410,7 @@ fn m14_probe() {
     };
     for (kind, name) in M14_KINDS.iter().enumerate() {
         for w in M14_WIDTHS {
-            for f in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+            for f in (0..100).map(|i| -1.0 + 2.0 * f64::from(i) / 99.0) {
                 let member = m14_body::<f64>(kind, 1.0 + f * w, tol);
                 println!(
                     "M14 {name} w={w} member {} | {:?}",

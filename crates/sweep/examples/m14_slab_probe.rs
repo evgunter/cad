@@ -259,7 +259,7 @@ fn main() {
         max_degree: 8,
     };
     for w in [0.05, 0.1, 0.25, 0.45] {
-        for f in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+        for f in (0..100).map(|i| -1.0 + 2.0 * f64::from(i) / 99.0) {
             let member = slab::<f64>(1.0 + f * w, tol).expect("a member builds");
             println!(
                 "M14 slab w={w} member {} | {:?}",
