@@ -14,7 +14,7 @@ use geom_core::{Decide, Point2, Real, Tol};
 
 use super::program::{ClosedLoop, Step, Target};
 use super::{
-    ArrivesTangent, Core, Dir, FirstSeg, Flavor, HasPos, Incoming, NoAng, PartialPath, PathError,
+    ArrivesTangent, Core, UnitVec2, FirstSeg, Flavor, HasPos, Incoming, NoAng, PartialPath, PathError,
     PosData, SeamArrival, Start, Tip, WithIncoming, in_state, leg_arm, leg_end_tip, onto_arc_geom,
     sealed, seam_joint,
 };
@@ -131,7 +131,7 @@ impl<T: Decide> ArcOnto<T> {
     pub(super) fn director_kernel(
         mut self,
         step: Step<T>,
-        arrival: Result<Dir<T>, PathError<T>>,
+        arrival: Result<UnitVec2<T>, PathError<T>>,
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
         self.core.record(step);
@@ -145,7 +145,7 @@ impl<T: Decide> ArcOntoStart<T> {
     pub(super) fn director_kernel(
         mut self,
         step: Step<T>,
-        arrival: Result<Dir<T>, PathError<T>>,
+        arrival: Result<UnitVec2<T>, PathError<T>>,
         tol: Tol,
     ) -> Result<ClosedLoop<T>, PathError<T>> {
         self.core.record(step);
@@ -165,9 +165,9 @@ fn tip_pos<T: Real>(tip: &Tip<T>) -> Result<&PosData<T>, PathError<T>> {
 fn depart<T: Decide>(
     core: &mut Core<T>,
     pos: &PosData<T>,
-    departure: Dir<T>,
+    departure: UnitVec2<T>,
     tol: Tol,
-) -> Result<Dir<T>, PathError<T>> {
+) -> Result<UnitVec2<T>, PathError<T>> {
     if let Some(inc) = &pos.incoming {
         core.pend_junction(inc, departure, tol)?;
     }
@@ -181,7 +181,7 @@ fn land<T: Decide>(
     tip: &Tip<T>,
     bound_at: usize,
     p: Point2<T>,
-    arrival: Dir<T>,
+    arrival: UnitVec2<T>,
     tol: Tol,
 ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
     let pos = tip_pos(tip)?;
@@ -200,7 +200,7 @@ fn close<T: Decide>(
     mut core: Core<T>,
     tip: &Tip<T>,
     bound_at: usize,
-    arrival: Option<Dir<T>>,
+    arrival: Option<UnitVec2<T>>,
     tol: Tol,
 ) -> Result<ClosedLoop<T>, PathError<T>> {
     let start_pos = core.start_pos.ok_or(PathError::UnderdeterminedLeg {

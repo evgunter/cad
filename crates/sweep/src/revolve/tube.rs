@@ -60,7 +60,7 @@ use geom_core::k_stats::decide;
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::predicate::BandError;
 use geom_core::{
-    Band, Decide, Indeterminate, InfSpeed, Margin, Point2, Real, RigidMotion, Sign, Tol, Vec2,
+    Band, Decide, Indeterminate, InfSpeed, Margin, Point2, Real, RigidMotion, Sign, Tol, UnitVec2, Vec2,
 };
 
 use super::axis::AxisFrame;
@@ -616,7 +616,7 @@ fn circle_traversal<T: Real>(
     // the centre moved by the radius along the sketch `x` axis, which
     // is the construction itself, for the positive radius a circle
     // carrier stores.
-    let x = Vec2::new(T::one(), T::zero());
+    let x = UnitVec2::exact_x();
     let arc = |a, b, radial, canonical_vertex, canonical_segment| SweptSeg {
         a,
         b,

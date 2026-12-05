@@ -138,7 +138,7 @@ use super::arc_fillet::{self, ArcCarrierScalar, carrier_tangent};
 use super::program::{ArcData, ClosedLoop, Step, Target};
 use super::verbs::{self, ArcLen, Center, DirectedPoint, PendingArc, Radius, Sweep, Via};
 use super::{
-    Core, Dir, FirstSeg, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open, PAIRED, PartialPath,
+    Core, UnitVec2, FirstSeg, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open, PAIRED, PartialPath,
     PathError, PendingMeta, Plain, SeamArrival, Start, Tip, WithIncoming, in_state, leg_end_tip,
     linear_band, seam_joint,
 };
@@ -153,7 +153,7 @@ use super::{
 pub(super) fn open_ray<T: geom_core::Decide>(
     core: &mut Core<T>,
     at: Point2<T>,
-    dir: Dir<T>,
+    dir: UnitVec2<T>,
     radius: T,
     tol: Tol,
 ) -> Result<(), PathError<T>> {
@@ -710,7 +710,7 @@ impl<T: Real> RadiusArrivalAt<T> {
 pub struct RadiusArrivalDir<T: Real> {
     core: Core<T>,
     spec: Radius<T>,
-    dir: Dir<T>,
+    dir: UnitVec2<T>,
     resolver: verbs::ArcResolver<T>,
 }
 
@@ -734,7 +734,7 @@ fn radius_complete<T: geom_core::Decide>(
     core: Core<T>,
     spec: Radius<T>,
     at: Point2<T>,
-    dir: Dir<T>,
+    dir: UnitVec2<T>,
     resolver: verbs::ArcResolver<T>,
     tol: Tol,
 ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
@@ -776,7 +776,7 @@ impl<T: geom_core::Decide> RadiusArrival<T> {
         RadiusArrivalDir {
             core: self.core,
             spec: self.spec,
-            dir: Dir::from_angle(theta),
+            dir: UnitVec2::of_angle(theta),
             resolver: self.resolver,
         }
     }
@@ -815,7 +815,7 @@ impl<T: geom_core::Decide> RadiusArrivalAt<T> {
             self.core,
             self.spec,
             self.at,
-            Dir::from_angle(theta),
+            UnitVec2::of_angle(theta),
             self.resolver,
             tol,
         )
@@ -875,7 +875,7 @@ impl<T: geom_core::Decide> ViaArrival<T> {
             self.core,
             self.q,
             self.p,
-            Dir::from_angle(theta),
+            UnitVec2::of_angle(theta),
             self.resolver,
             tol,
         )
@@ -916,7 +916,7 @@ fn via_complete<T: geom_core::Decide>(
     core: Core<T>,
     q: Point2<T>,
     p: Point2<T>,
-    dir: Dir<T>,
+    dir: UnitVec2<T>,
     resolver: verbs::ArcResolver<T>,
     tol: Tol,
 ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
@@ -971,7 +971,7 @@ impl<T: geom_core::Decide> ViaArrivalStart<T> {
         via_close(
             self.core,
             self.q,
-            Dir::from_angle(theta),
+            UnitVec2::of_angle(theta),
             self.resolver,
             SeamArrival::Undeclared,
             tol,
@@ -1003,7 +1003,7 @@ impl<T: geom_core::Decide> ViaArrivalStart<T> {
 fn via_close<T: geom_core::Decide>(
     mut core: Core<T>,
     q: Point2<T>,
-    dir: Dir<T>,
+    dir: UnitVec2<T>,
     resolver: verbs::ArcResolver<T>,
     seam: SeamArrival,
     tol: Tol,
@@ -1125,7 +1125,7 @@ fn through_point<T: Real>(wire: &ArcData<T>) -> Option<Point2<T>> {
 
 /// A point-mode incoming's derived pieces: (centre, winding, start
 /// tangent, anchor).
-type PointCarrier<T> = (Point2<T>, crate::sugar::ArcSweep, Dir<T>, Point2<T>);
+type PointCarrier<T> = (Point2<T>, crate::sugar::ArcSweep, UnitVec2<T>, Point2<T>);
 
 /// The shared Bulge-shaped derivation: carrier from chord + bulge (the
 /// existing closed form), winding from the bulge's sign, start tangent
@@ -1137,7 +1137,7 @@ fn bulge_carrier<T: geom_core::Decide>(
     b: T,
     told: fn(T) -> geom_core::Told,
     tol: Tol,
-) -> Result<(Point2<T>, crate::sugar::ArcSweep, Dir<T>), PathError<T>> {
+) -> Result<(Point2<T>, crate::sugar::ArcSweep, UnitVec2<T>), PathError<T>> {
     let band = linear_band(tol)?;
     // The bulge's sign IS the travel sense, so the classification that
     // gates it degenerate also decides the winding — one funnel row.

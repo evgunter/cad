@@ -56,7 +56,7 @@ use geom_brep::{
 };
 use geom_core::{
     Affine3, Arc2, Band, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion,
-    RigidMotionError, Sign, Tol, UnitVec3, Vec2, Vec3,
+    RigidMotionError, Sign, Tol, UnitVec2, UnitVec3, Vec2, Vec3,
 };
 use profile::SegmentKind;
 use topo::construction::Construct;
@@ -158,8 +158,7 @@ impl<T: Real> Placing<T> {
     /// squared with its frame. The placement and the turn are rigid, so
     /// a unit direction comes out unit, and the result carries that as
     /// its type ([`Unit3`]); nothing is re-derived from placed points.
-    pub(crate) fn direction(self, d: Unit2<T>) -> Unit3<T> {
-        let Unit2(d) = d;
+    pub(crate) fn direction(self, d: UnitVec2<T>) -> Unit3<T> {
         Unit3(self.carry_frame(self.motion.spun_onto(d)).u())
     }
 
@@ -185,12 +184,11 @@ impl<T: Real> Placing<T> {
     }
 
     /// **The station's frame turned onto a unit sketch direction** the
-    /// sweep holds as one ([`Unit2`]): [`Self::frame_toward`] with
+    /// sweep holds as one ([`UnitVec2`]): [`Self::frame_toward`] with
     /// nothing normalized ([`RigidMotion::spun_onto`]), so its `u` is
     /// [`Self::direction`] of that direction, node for node. An arc's
     /// carrier and wall are turned onto its recorded start radial so.
-    pub(crate) fn frame_onto(self, d: Unit2<T>) -> RigidMotion<T> {
-        let Unit2(d) = d;
+    pub(crate) fn frame_onto(self, d: UnitVec2<T>) -> RigidMotion<T> {
         self.carry_frame(self.motion.spun_onto(d))
     }
 
@@ -402,7 +400,7 @@ impl<T: Real> Traversed<T> {
     /// it at fractions `i/8`, and the symbolic tier folds the trig of
     /// `q·atan 1` in closed form (rule D) where a fraction of `π` other
     /// than a half-multiple stays an atom.
-    pub(crate) fn half_turn(centre: Point2<T>, radius: T, turn: Sign, radial: Vec2<T>) -> Self {
+    pub(crate) fn half_turn(centre: Point2<T>, radius: T, turn: Sign, radial: UnitVec2<T>) -> Self {
         let half = Arc2 {
             centre,
             radius,
@@ -471,7 +469,7 @@ impl<T: Real> Traversed<T> {
     /// `loft::segment_pieces`, which hands in the arc's own at the
     /// segment's ends and its start radial turned by the cut's angle
     /// between them).
-    pub(crate) fn part(self, sweep: T, radials: [Vec2<T>; 2]) -> Self {
+    pub(crate) fn part(self, sweep: T, radials: [UnitVec2<T>; 2]) -> Self {
         Self(match self.0 {
             line @ SegmentKind::Line { .. } => line,
             SegmentKind::Arc { arc, turn, .. } => SegmentKind::Arc {
@@ -648,16 +646,8 @@ pub(crate) fn sketch_segment<T: Real, S: SweptChord<T>>(seg: &S) -> SketchSegmen
     }
 }
 
-/// **A unit sketch direction**, read only from the directions a
-/// segment's traversal holds ([`sketch_direction`]): the ones the
-/// profile recorded, or a half turn's construction; a line's is its
-/// chord over its length, taken once ([`sketch_chord`]). The
-/// station's frame carries it to a [`Unit3`] ([`Placing::direction`]).
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Unit2<T: Real>(Vec2<T>);
-
 /// **A unit world direction the sweep holds by construction**: a
-/// [`Unit2`] or a station axis carried by a rigid frame
+/// [`UnitVec2`] or a station axis carried by a rigid frame
 /// ([`Placing::direction`], or an axis of [`Placing::frame`]), a
 /// sketch plane's own normal
 /// ([`Unit3::from_frame`]), or, on the vector arm alone, the user's
@@ -706,13 +696,13 @@ impl<T: Real> Unit3<T> {
 /// ([`Traversed`]). Every placed copy is the station's frame turning it
 /// ([`Placing::direction`]), so no door divides a difference of placed
 /// points by its own length.
-pub(crate) fn sketch_direction<T: Real, S: SweptChord<T>>(seg: &S) -> Unit2<T> {
+pub(crate) fn sketch_direction<T: Real, S: SweptChord<T>>(seg: &S) -> UnitVec2<T> {
     match seg.kind().get() {
         SegmentKind::Line { .. } => sketch_chord(seg).0,
         SegmentKind::Arc {
             radials: [start, _],
             ..
-        } => Unit2(start),
+        } => start,
     }
 }
 
@@ -740,9 +730,8 @@ pub(crate) fn sketch_right_vector<T: Real, S: SweptChord<T>>(seg: &S) -> Vec2<T>
 /// read once (`Vec2::direction_and_length`): a line's director and the
 /// span its carrier runs, from its points, as [`sketch_vector`] reads
 /// them.
-pub(crate) fn sketch_chord<T: Real, S: SweptChord<T>>(seg: &S) -> (Unit2<T>, T) {
-    let (d, length) = (seg.b() - seg.a()).direction_and_length();
-    (Unit2(d), length)
+pub(crate) fn sketch_chord<T: Real, S: SweptChord<T>>(seg: &S) -> (UnitVec2<T>, T) {
+    UnitVec2::chord(seg.b() - seg.a())
 }
 
 /// The arc parameter span |Δθ|: the sweep signed by the segment's
@@ -822,13 +811,12 @@ fn register_placed_carrier_ends<T: Real>(
     param_end: T,
     place: Placing<T>,
     arc: Arc2<T>,
-    radial: Unit2<T>,
+    radial: UnitVec2<T>,
     tol: Tol,
 ) {
     let Some(circle) = carrier.as_circle() else {
         return;
     };
-    let Unit2(radial) = radial;
     for (param, sketch, fact) in [
         (
             T::zero(),
@@ -837,7 +825,7 @@ fn register_placed_carrier_ends<T: Real>(
         ),
         (
             param_end,
-            arc.on_turned_radial(radial),
+            arc.on_turned_radial(radial.get()),
             "a placed arc's carrier end from its placed sketch carrier end",
         ),
     ] {

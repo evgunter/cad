@@ -28,10 +28,10 @@ use geom_core::one_line::on_one_line_2d;
 use geom_core::period::{Exact, Extent, Period, TurnRows};
 use geom_core::{
     Arc2, Band, Circles2, Decide, Decided, Expression, InfSpeed, Line2, Margin, MarginDiag, Point2,
-    Real, Sign, Vec2,
+    Real, Sign, UnitVec2, Vec2,
 };
 
-use crate::validate::{ArcCheck, RecordedDirection, SegmentKind};
+use crate::validate::{ArcCheck, SegmentKind};
 use crate::{Segment, SegmentDirections};
 
 /// The left normal: `v` rotated +90° counterclockwise, (−y, x).
@@ -173,24 +173,6 @@ pub(crate) enum SegIssue<T: Real> {
         /// ([`resolves`]'s margin).
         headroom: MarginDiag,
     },
-    /// A recorded direction disagrees with the vertices it points at
-    /// (`segment_direction` classified the miss definitely off), or is
-    /// the other kind's ([`RecordedDirection::Kind`]).
-    DirectionInconsistent {
-        /// Which direction.
-        which: RecordedDirection,
-    },
-    /// `segment_direction` read a recorded direction off its vertex at
-    /// a magnitude whose `f64` rounding is itself past the band
-    /// (`segment_direction_resolution`).
-    DirectionBelowSceneResolution {
-        /// Which direction.
-        which: RecordedDirection,
-        /// What `segment_direction` classified.
-        margin: MarginDiag,
-        /// What `segment_direction_resolution` classified.
-        headroom: MarginDiag,
-    },
 }
 
 impl<T: Real> From<ShapeIssue<T>> for SegIssue<T> {
@@ -212,10 +194,6 @@ impl<T: Real> SegIssue<T> {
             Self::Shape(issue) => issue.predicate(),
             Self::Inconsistent { check } => check.predicate(),
             Self::BelowSceneResolution { .. } => Gate::ArcCarrierResolution.predicate(),
-            Self::DirectionInconsistent { .. } => Gate::SegmentDirection.predicate(),
-            Self::DirectionBelowSceneResolution { .. } => {
-                Gate::SegmentDirectionResolution.predicate()
-            }
         }
     }
 }
@@ -692,68 +670,8 @@ fn check_carrier<T: Decide>(
     Ok(())
 }
 
-/// The rounding a recorded direction carries into `segment_direction`'s
-/// miss ‖o + ℓ·d − p‖, in ulps of the check's scale, counted as
-/// [`ON_CARRIER_ULPS`] is: the direction's own (a chord's quotient, or a
-/// lowering's rational radial) 4, the length ℓ 2, and the walk's product,
-/// sum and distance 2.
-const DIRECTION_ULPS: f64 = 8.0;
-
-/// **The recorded directions of a table segment, against its vertices**
-/// ([`Consistency::Decide`]): a line's director walked the chord's
-/// length from its start, and an arc's radial walked its stored radius
-/// from the centre, each must land on the vertex it points at — the
-/// **`segment_direction`** predicate, margin ‖o + ℓ·d − p‖ (meters,
-/// direct), which is Zero exactly when `d` is `(p − o)/ℓ`. For an arc
-/// that is the reading its readers make of a recorded radial (the
-/// centre plus the stored radius along it is the vertex), not a mint of
-/// one: a radial minted from the points is the offset over its own
-/// length ([`mint_radial`]), and passes here to the carrier band. A
-/// definite miss is refused typed where the scene resolves it
-/// (**`segment_direction_resolution`**, [`resolves`]'s margin).
-///
-/// An arc `s` reads as a line keeps no carrier, so its radials are not
-/// read either. Directions of the other kind than the stored segment
-/// are refused without a decision ([`RecordedDirection::Kind`]).
-pub(crate) fn check_directions<T: Decide>(
-    s: &Seg<T>,
-    stored: Segment<T>,
-    recorded: SegmentDirections<T>,
-    band: Band,
-) -> Result<(), SegIssue<T>> {
-    match (stored, recorded, &s.kind) {
-        (Segment::Line, SegmentDirections::Line(d), _) => {
-            check_direction(s.a, s.b, s.len, d, RecordedDirection::Director, band)
-        }
-        (Segment::Arc(_), SegmentDirections::Arc { .. }, SegKind::Line) => Ok(()),
-        (Segment::Arc(_), SegmentDirections::Arc { start, end }, SegKind::Arc(g)) => {
-            let c = g.arc.centre;
-            check_direction(
-                c,
-                s.a,
-                g.arc.radius,
-                start,
-                RecordedDirection::StartRadial,
-                band,
-            )?;
-            check_direction(
-                c,
-                s.b,
-                g.arc.radius,
-                end,
-                RecordedDirection::EndRadial,
-                band,
-            )
-        }
-        _ => Err(SegIssue::DirectionInconsistent {
-            which: RecordedDirection::Kind,
-        }),
-    }
-}
-
-/// Whether recorded directions are of the stored segment's kind, the
-/// one structural half of [`check_directions`], which a constructed
-/// segment owes too.
+/// Whether recorded directions are of the stored segment's kind, which
+/// a constructed segment owes by its construction.
 pub(crate) fn directions_match_kind<T: Real>(
     stored: Segment<T>,
     recorded: SegmentDirections<T>,
@@ -763,47 +681,6 @@ pub(crate) fn directions_match_kind<T: Real>(
         (Segment::Line, SegmentDirections::Line(_))
             | (Segment::Arc(_), SegmentDirections::Arc { .. })
     )
-}
-
-/// [`check_directions`]' one reading: `d` walked `len` from `o` against `p`.
-fn check_direction<T: Decide>(
-    o: Point2<T>,
-    p: Point2<T>,
-    len: T,
-    d: Vec2<T>,
-    which: RecordedDirection,
-    band: Band,
-) -> Result<(), SegIssue<T>> {
-    // The one reading, and what "unit" means here: a miss within the
-    // band bounds both the turn and the stretch, (|d| − 1)·ℓ ≤ miss by
-    // the triangle inequality: the direction is a unit to within ε at
-    // arm ℓ.
-    let miss = (o + d * len).distance(p);
-    let read = decide_reported(Gate::SegmentDirection, Margin::of(miss), band)
-        .map_err(SegIssue::escalated)?;
-    match read.sign {
-        Sign::Zero => Ok(()),
-        Sign::Positive | Sign::Negative => {
-            let gate = decide_reported(
-                Gate::SegmentDirectionResolution,
-                Margin::of(resolution_headroom(
-                    reach(o).max(reach(p)),
-                    DIRECTION_ULPS,
-                    band,
-                )),
-                band,
-            )
-            .map_err(SegIssue::escalated)?;
-            match gate.sign {
-                Sign::Positive => Err(SegIssue::DirectionInconsistent { which }),
-                Sign::Zero | Sign::Negative => Err(SegIssue::DirectionBelowSceneResolution {
-                    which,
-                    margin: read.margin,
-                    headroom: gate.margin,
-                }),
-            }
-        }
-    }
 }
 
 /// **A direction minted from the vector `w`**: the axis it lies along
@@ -835,23 +712,34 @@ fn check_direction<T: Decide>(
 ///
 /// [`AxisUnsigned`] where the sign reading escalates: the direction is
 /// along an axis and which way is undecided over the box.
-fn axis_or<T: Decide>(w: Vec2<T>, quotient: Vec2<T>) -> Result<Vec2<T>, AxisUnsigned<T>> {
+fn axis_or<T: Decide>(
+    w: Vec2<T>,
+    quotient: UnitVec2<T>,
+) -> Result<UnitVec2<T>, AxisUnsigned<T>> {
     let proved = |c: T| {
         let of = c.expression()?;
         Some((of, of.proves_zero()?))
     };
-    let sign = |zero: T::Expression, other: T| {
+    let sense = |zero: T::Expression, other: T| {
         let read = geom_core::k_stats::unlogged("F43", || axis_sign(other, Band::least()));
         match read {
-            Ok(Sign::Positive) => Ok(Some(T::one())),
-            Ok(Sign::Negative) => Ok(Some(-T::one())),
+            Ok(Sign::Positive) => Ok(Some(geom_core::ArcSweep::Ccw)),
+            Ok(Sign::Negative) => Ok(Some(geom_core::ArcSweep::Cw)),
             Ok(Sign::Zero) => Ok(None),
             Err(source) => Err(AxisUnsigned { zero, source }),
         }
     };
+    // The proof is given up where the axis is chosen on it: the zero
+    // component is the axis's literal.
     let axis = match (proved(w.x), proved(w.y)) {
-        (Some((of, zero)), None) => sign(of, w.y)?.map(|s| Vec2::new(zero.zero(), s)),
-        (None, Some((of, zero))) => sign(of, w.x)?.map(|s| Vec2::new(s, zero.zero())),
+        (Some((of, zero)), None) => {
+            drop(zero);
+            sense(of, w.y)?.map(|s| UnitVec2::exact_y().sensed(s))
+        }
+        (None, Some((of, zero))) => {
+            drop(zero);
+            sense(of, w.x)?.map(|s| UnitVec2::exact_x().sensed(s))
+        }
         (None, None) | (Some(_), Some(_)) => None,
     };
     Ok(axis.unwrap_or(quotient))
@@ -918,7 +806,7 @@ pub(crate) fn validated_kind<T: Decide>(
     Ok(match (&s.kind, recorded) {
         (SegKind::Line, Some(SegmentDirections::Line(director))) => SegmentKind::Line { director },
         (SegKind::Line, None | Some(SegmentDirections::Arc { .. })) => SegmentKind::Line {
-            director: mint_director(s.chord, s.unit)?,
+            director: mint_director(s.chord, UnitVec2::normalized(s.chord))?,
         },
         (SegKind::Arc(g), Some(SegmentDirections::Arc { start, end })) => arc(g, [start, end]),
         (SegKind::Arc(g), None) => arc(g, minted_radials(g)?),
@@ -941,13 +829,13 @@ pub(crate) fn validated_kind<T: Decide>(
 /// [`AxisUnsigned`], as [`axis_or`] answers it.
 pub(crate) fn mint_director<T: Decide>(
     chord: Vec2<T>,
-    unit: Vec2<T>,
-) -> Result<Vec2<T>, AxisUnsigned<T>> {
+    unit: UnitVec2<T>,
+) -> Result<UnitVec2<T>, AxisUnsigned<T>> {
     axis_or(chord, unit)
 }
 
 /// **The radial at `p`, minted**: the axis `p − centre` lies along, or
-/// that vector over the rim at `p` ([`Arc2::rim`], [`axis_or`]). The
+/// that vector over its own length ([`UnitVec2::normalized`], [`axis_or`]). The
 /// one mint of an arc's direction from its points. The divisor is the
 /// offset's own measured length, so a minted radial is a unit by
 /// construction: a vertex that holds only its points is on the carrier
@@ -964,9 +852,9 @@ pub(crate) fn mint_director<T: Decide>(
 pub(crate) fn mint_radial<T: Decide>(
     arc: Arc2<T>,
     p: Point2<T>,
-) -> Result<Vec2<T>, AxisUnsigned<T>> {
+) -> Result<UnitVec2<T>, AxisUnsigned<T>> {
     let w = p - arc.centre;
-    axis_or(w, w / arc.rim(p))
+    axis_or(w, UnitVec2::normalized(w))
 }
 
 /// One read-back of a constructed arc against what was authored, past

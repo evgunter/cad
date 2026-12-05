@@ -61,7 +61,7 @@ use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::{Band, Decide, InfSpeed, Margin, Point2, Real, Sign, Tol, Told, Vec2};
 
 use super::arc_fillet::{ArcFilletTrims, FilletSide, SideCarrier};
-use super::{Dir, PathError, unit_from_components};
+use super::{UnitVec2, PathError, unit_from_components};
 use crate::sugar::ArcSweep;
 
 /// A monomorphized handle on the arc-carrier resolution machinery
@@ -97,7 +97,7 @@ pub struct DirectedPoint<T: Real> {
     /// The bound position.
     pub at: Point2<T>,
     /// The bound (or intrinsic incoming) direction.
-    pub dir: super::Dir<T>,
+    pub dir: super::UnitVec2<T>,
 }
 
 /// An opened fillet whose incoming side is the tangent RAY of the
@@ -110,7 +110,7 @@ pub(crate) struct PendingRay<T: Real> {
     /// The ray's origin (the consumed directed point).
     pub origin: Point2<T>,
     /// The ray's direction.
-    pub dir: Dir<T>,
+    pub dir: UnitVec2<T>,
     /// The fillet radius.
     pub radius: T,
 }
@@ -196,7 +196,7 @@ impl<T: Real> Pending<T> {
         match self {
             Pending::Ray(p) => FilletSide {
                 anchor: p.origin,
-                carrier: SideCarrier::Ray(p.dir.unit),
+                carrier: SideCarrier::Ray(p.dir.get()),
             },
             Pending::Arc(p) => FilletSide {
                 anchor: p.anchor,
@@ -347,7 +347,7 @@ pub(crate) fn radius_carrier<T: Decide>(
             radius: super::authored_length(radius),
         }
     })?;
-    let n = Vec2::new(-dp.dir.unit.y, dp.dir.unit.x);
+    let n = Vec2::new(-dp.dir.get().y, dp.dir.get().x);
     let centre = dp.at + n * (spec.side.sign::<T>() * spec.r);
     Ok((centre, spec.side.winding()))
 }
@@ -371,7 +371,7 @@ pub(crate) fn via_carrier<T: Decide>(
             chord: super::length(c),
         }
     })?;
-    let n = Vec2::new(-dp.dir.unit.y, dp.dir.unit.x);
+    let n = Vec2::new(-dp.dir.get().y, dp.dir.get().x);
     let across = d.dot(n);
     // The signed offset of q from the tangent LINE, meters — zero means
     // no tangent circle reaches q (the collinear class).
@@ -416,7 +416,7 @@ pub struct TangentArcLeg<T: Real> {
     /// signed sweep.
     pub arc: geom_core::Arc2<T>,
     /// The end tangent (departure rotated by the signed sweep).
-    pub end_dir: Dir<T>,
+    pub end_dir: UnitVec2<T>,
     /// The chord length, meters (the junction-lever cap).
     pub chord: T,
 }
@@ -513,13 +513,13 @@ pub(crate) fn tangent_arc_leg<T: Decide>(
     })?;
     sweep_gates(r, datum, band)?;
     let sgn = side.sign::<T>();
-    let n = Vec2::new(-dp.dir.unit.y, dp.dir.unit.x);
+    let n = Vec2::new(-dp.dir.get().y, dp.dir.get().x);
     let centre = dp.at + n * (sgn * r);
     // Rotate (at − centre) about the centre by the SIGNED sweep.
     let signed = sgn * angle;
     let end = centre + super::rotated(dp.at - centre, signed);
     let four = T::from_f64(4.0);
-    let end_dir = super::turned(dp.dir.unit, signed);
+    let end_dir = super::turned(dp.dir, signed);
     let chord = (end - dp.at).norm_squared().sqrt();
     Ok(TangentArcLeg {
         end,
@@ -536,6 +536,6 @@ pub(crate) fn tangent_arc_leg<T: Decide>(
 
 /// Re-exported director construction so arrival builders normalize
 /// components through the ONE shared door.
-pub(crate) fn director<T: Decide>(dx: T, dy: T, tol: Tol) -> Result<Dir<T>, PathError<T>> {
+pub(crate) fn director<T: Decide>(dx: T, dy: T, tol: Tol) -> Result<UnitVec2<T>, PathError<T>> {
     unit_from_components(dx, dy, tol)
 }

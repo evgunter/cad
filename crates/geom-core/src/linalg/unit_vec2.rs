@@ -18,7 +18,7 @@
 //!   gate that owns it, and a zero `v` is poison.
 //! - [`UnitVec2::new`]: a vector a user typed, its length decided under
 //!   the caller's band, then divided.
-//! - `-u`, [`UnitVec2::sensed`], [`UnitVec2::quarter_turn`],
+//! - `-u` ([`UnitVec2::reversed`]), [`UnitVec2::sensed`], [`UnitVec2::quarter_turn`],
 //!   [`UnitVec2::turned_by`] and [`UnitVec2::reflected_across`]: a
 //!   unit's image under a rotation or a reflection, each an isometry
 //!   over the reals.
@@ -114,6 +114,12 @@ impl<T: Real> UnitVec2<T> {
     pub fn chord(v: Vec2<T>) -> (Self, T) {
         let (d, length) = v.direction_and_length();
         (Self(d), length)
+    }
+
+    /// **The opposite direction**: `-self`, exact at every scalar.
+    #[must_use]
+    pub fn reversed(self) -> Self {
+        -self
     }
 
     /// **The quarter turn counterclockwise**: `(−y, x)`, a swap and a

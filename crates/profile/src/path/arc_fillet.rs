@@ -72,7 +72,7 @@ use geom_core::{
 
 use super::program::Overrun;
 use super::{
-    ArcData, CornerReason, CornerRefusal, CornerWindow, Dir, LegFit, LeveredTurn, PathError,
+    ArcData, CornerReason, CornerRefusal, CornerWindow, UnitVec2, LegFit, LeveredTurn, PathError,
     PathNoCornerReason, TurnLever, angle, authored_length, length, linear_band, radius_lever,
     ratio,
 };
@@ -1117,7 +1117,7 @@ pub(crate) fn resolve<T: Decide + Bounds>(
 /// classifier: deciding the sign first answers `Positive` and the
 /// `turn / radius` scale below is `±0`, so the stored ray is the zero
 /// vector. An anchor at `(1e200, 0)` about the origin returned
-/// `Ok(Dir { unit: (-0, 0), ang: π })` before this question went
+/// a tangent `(-0, 0)` before this question went
 /// first — an angle asserted over a ray of nothing.
 ///
 /// **Underflow before sign, too**, and it is the silent end. `|P − O|`
@@ -1154,7 +1154,7 @@ pub(crate) fn carrier_tangent<T: Decide>(
     centre: Point2<T>,
     winding: ArcSweep,
     band: Band,
-) -> Result<Dir<T>, PathError<T>> {
+) -> Result<UnitVec2<T>, PathError<T>> {
     let v = p - centre;
     let radius = v.checked_length().map_err(|e| match e {
         LengthOutOfFormat::NonFinite => PathError::NonFiniteDirection {
@@ -1175,8 +1175,7 @@ pub(crate) fn carrier_tangent<T: Decide>(
         }
         Err(source) => return Err(PathError::escalated(source)),
     }
-    let turn = winding.sign::<T>();
-    Ok(Dir::from_unit(Vec2::new(-v.y, v.x) * (turn / radius)))
+    Ok(UnitVec2::normalized(v).quarter_turn().sensed(winding))
 }
 
 /// The scalar obligation the arc-carrier arrival binders impose, NAMED.
