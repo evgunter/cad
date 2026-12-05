@@ -955,6 +955,52 @@ class TestSolidsStatesExistence(unittest.TestCase):
         self.assertEqual(back.node_kind(measure), "measure")
         self.assertEqual(verdict(back, assertion).status, "Violated")
 
+    def test_solids_of_a_member_counts_that_member(self):
+        """`solids(cut[i])` over a row whose member 1 is cut away counts
+        that member: 1, 0, 1, and `= 1` holds, is violated with both
+        numbers, and holds. Inside a binder over the row,
+        `{k in cut: assert(solids(cut[k]) = 1)}` inserts and evaluates
+        member by member."""
+        from test_binders import row
+        from test_part_select import box
+
+        doc = Doc()
+        family = doc.each(3, lambda k: row(doc, k, box(doc)))
+        cut = doc.each(family, lambda k: doc.insert(Node.subtract(family[k], family[1])))
+        claims = []
+        for i in range(3):
+            measure = doc.insert(Node.measure(MeasurePrimitive.solids(cut[i])))
+            claims.append(
+                (
+                    measure,
+                    doc.insert(
+                        Node.assertion(
+                            doc.output(measure), AssertionRelation.Equal, Formula.count(1)
+                        )
+                    ),
+                )
+            )
+
+        def counted(k):
+            measure = doc.insert(Node.measure(MeasurePrimitive.solids(cut[k])))
+            doc.insert(
+                Node.assertion(doc.output(measure), AssertionRelation.Equal, Formula.count(1))
+            )
+            return measure
+
+        each = doc.each(cut, counted)
+        ev = evaluate(doc)
+        self.assertEqual(
+            [ev.value(measure).measure().value for measure, _ in claims], [1.0, 0.0, 1.0]
+        )
+        verdicts = [ev.value(assertion).assertion() for _, assertion in claims]
+        self.assertEqual([v.status for v in verdicts], ["Holds", "Violated", "Holds"])
+        self.assertEqual((verdicts[1].measured, verdicts[1].bound), (0.0, 1.0))
+        self.assertTrue(ev.succeeded(each), "the count inside the binder evaluates")
+        primitive = MeasurePrimitive.solids(cut[0])
+        self.assertEqual(primitive, MeasurePrimitive.solids(cut[0]))
+        self.assertEqual(hash(primitive), hash(MeasurePrimitive.solids(cut[0])))
+        self.assertNotEqual(primitive, MeasurePrimitive.solids(cut[1]))
 
 if __name__ == "__main__":
     unittest.main()

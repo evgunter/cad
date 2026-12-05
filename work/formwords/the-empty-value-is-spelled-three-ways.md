@@ -19,32 +19,35 @@ Every body seat now reads ∅ by its algebra (`docs/DESIGN.md`
 spellings, and each reader translates between them by hand:
 
 - **`BooleanValue::Empty`**, a boolean's result
-  (`crates/editor-core/src/eval/mod.rs:1812`).
+  (`crates/editor-core/src/eval/mod.rs:1836`).
   `ValuePayload::one_body` reads it as `Some(None)`
-  (`crates/editor-core/src/eval/mod.rs:1775`).
+  (`crates/editor-core/src/eval/mod.rs:1788`), and
+  `ValuePayload::is_empty` asks for it alone
+  (`crates/editor-core/src/eval/mod.rs:1800`).
 - **`SplitSide::Empty`**, one half of a split
-  (`crates/editor-core/src/eval/mod.rs:1877`).
+  (`crates/editor-core/src/eval/mod.rs:1899`).
   It is lowered from topo's `SplitPart::Empty`
-  (`crates/topo/src/splitting/finish.rs:111`,
-  `crates/editor-core/src/eval/wire.rs:3304`).
+  (`crates/topo/src/splitting/finish.rs:118`,
+  `crates/editor-core/src/eval/wire.rs:3339`).
   Readers turn it into an `Option` place by hand
-  (`crates/editor-core/src/eval/wire.rs:858`, `:1433`, `:3310`).
+  (`crates/editor-core/src/eval/wire.rs:871`, `:1446`, `:3345`).
 - **A `None` place**, as in:
-  - `FamilyPlace::body` (`crates/editor-core/src/eval/mod.rs:1193`);
-  - `Piece::bodies` (`crates/editor-core/src/eval/mod.rs:1849`);
+  - `FamilyPlace::body` (`crates/editor-core/src/eval/mod.rs:1210`);
+  - `Piece::bodies` (`crates/editor-core/src/eval/mod.rs:1873`);
   - a split half projected through a port, which carries
-    `BooleanValue::Empty` (`crates/editor-core/src/eval/wire.rs`,
-    `split_port`).
+    `BooleanValue::Empty` (`crates/editor-core/src/eval/wire.rs:4191`,
+    `split_port`, through `OpOut::empty_in`, `:91`).
 
 The same ∅ therefore reaches a reader as a `Boolean` payload, as a split
 side, or as a missing body. A reader that matches one spelling and not
 the others treats ∅ as something else: a wrong-kind operand, or a body
 it cannot find.
 
-A related edge: an assemble whose every operand is ∅ grafts nothing.
-It yields a `Body` of no solids rather than `BooleanValue::Empty`, as
-an assemble over an empty domain already did. So ∅ has a fourth form,
-a body with no solids, that only `solids(x)` reads as 0.
+There is no fourth form. An assemble whose every operand is ∅, or that
+reads a family holding no body, grafts nothing, and is
+`BooleanValue::Empty` (`crates/editor-core/src/eval/wire.rs:5882`),
+as a union or an intersect of no body is; no producer at a body seat
+makes a `Body` of no solids.
 
 ## Shape of a fix
 
