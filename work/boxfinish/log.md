@@ -1226,3 +1226,30 @@ Unchecked still: 13,152 tour asks through a `Hull` have no member to
 compare with. The lane had M22c next on its list; corrected (M22c is
 probe 2's and its arms 1 to 3 are done); it now owes the answering
 switch first, for probe 2's arm 4.
+
+**2026-12-05 20:19 UTC, PR 7850's merge of main; main's editor-core
+slow set is red in 20 rows.** The store implementer merged main into
+`boxfinish/node-store` (head `d10a44275f`; a family is now
+`NodeResult::Members`, each member its own entry, no design
+collision). Its drive differential against main at `f56fb4e1ea`: 297
+drives, verdicts and every leaf's receipt identical, 67 multi-leaf
+totals moved and all of them down (4,096 leaves: 66,824 / 394,514 to
+1,304 / 9,584). It still owes the last list; then one report and I
+merge.
+Its whole-suite run found 20 editor-core rows red on main itself, the
+same by name on its branch, and probe 3 met the same set at
+`3328470b0b`: the two retry rows (our P0, bisected by its lane to
+PR 7686), `sym_9_retry_interval` and the dual corpus's at-rest census
+(open GREEN rows), and, with no live row found: `revalue_corpus` ×11,
+the seat4 / seat7 / seat8 digests, `m10_p_lift`,
+`m10_sym_drive_memo_interval` and
+`witness_premises_rows::a_point_replay_states_the_witnesss_vector_on_curved_documents`.
+The nightly cannot show them: its default-eps full suite is killed at
+its budget and writes no report. Decision (mine): the retry-rows lane,
+which holds the bisect builds, tests the unrowed rows at PR 7686 and
+its parent and sends the first failure line of each that does not share
+its cause; I file those and route the bisect. The store PR lands with
+its on/off row red through the same fixture, annotated. **Class:** a
+nightly whose suite is killed at budget reports nothing, so a red main
+is found only by a lane that runs the whole suite locally; GREEN is
+without an orchestrator.
