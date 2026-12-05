@@ -1,0 +1,18 @@
+use std::hint::black_box as bb;
+fn enc(c:f32,f:fn(f32,f32)->f32)->u8{ let e= if c<=0.0031308 {12.92*c} else {1.055*f(c,1.0/2.4)-0.055}; (e*255.0).round() as u8 }
+fn lin(ch:u8,f:fn(f32,f32)->f32)->f32{let c=f32::from(ch)/255.0; if c<=0.04045 {c/12.92} else {f((c+0.055)/1.055,2.4)}}
+fn main(){
+  // every f32 in [0,1] on a 2^-24 grid
+  let mut d=0u64; let n=1u32<<24; let mut eg=None;
+  for i in 0..=n { let c=i as f32/n as f32; if enc(bb(c),f32::powf)!=enc(bb(c),libm::powf){d+=1; eg=Some(c);} }
+  println!("linear f32 -> srgb u8 differs at {d} of {} grid values eg {eg:?}", n+1);
+  let rt=(0..=255u8).filter(|&c| enc(lin(c,libm::powf),libm::powf)!=c || enc(lin(c,f32::powf),f32::powf)!=c).count();
+  println!("u8 roundtrip failures either libm: {rt}");
+  // exp for dolly
+  let mut k=0; for u in -50..=50 { let x=-(u as f64)*0.1; if bb(x).exp().to_bits()!=libm::exp(bb(x)).to_bits(){k+=1;} }
+  println!("exp(-units*0.1) differs for {k} of 101 notch counts");
+  // tan(fov/2) for common fovs
+  for deg in [30.0f64,35.0,40.0,45.0,50.0,60.0,75.0,90.0]{ let h=deg.to_radians()*0.5; println!("fov {deg}: tan differs {}", bb(h).tan().to_bits()!=libm::tan(bb(h)).to_bits()); }
+  // subnormal log2
+  for k in [-1074i32,-1050,-1023]{ let x=f64::from_bits(1u64<<(k+1074)); println!("log2(2^{k}) std {} libm {}", bb(x).log2(), libm::log2(bb(x))); }
+}

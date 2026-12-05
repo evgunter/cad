@@ -1,0 +1,11 @@
+use test_utils::fuzz::Rng;
+fn main(){
+  for (lo,hi) in [(1e-3,1e3),(0.1,10.0),(1e-6,1.0),(1.0,1e4)] {
+    let mut total=0; let mut diff=0; let mut first=None;
+    for seed in [0x4071_461b_4c68_8a45u64, 0x0ca4_4981_0f9a_d01d, 0x5121_c0de, 0x5709_d150] {
+      let mut a=Rng::from_seed(seed); let mut b=Rng::from_seed(seed);
+      for i in 0..1000 { let new=a.log_uniform(lo,hi); let old=10f64.powf(b.range(lo.log10(),hi.log10())); total+=1; if new.to_bits()!=old.to_bits(){diff+=1; if first.is_none(){first=Some((seed,i));}} }
+    }
+    println!("log_uniform({lo:e},{hi:e}): {diff}/{total} draws differ in bits from the base formula; first at {first:x?}");
+  }
+}
