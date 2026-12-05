@@ -3638,8 +3638,14 @@ impl<T: Real> EdgeCurve<T> {
         let z = T::zero();
         let one = T::one();
         let d = axis.dir.get();
-        let b = |a: &T, b: &T| crate::null_probe::same_bits(a, b).unwrap_or(false);
+        let b = |a: &T, b: &T| matches!((crate::null_probe::f64_of(a), crate::null_probe::f64_of(b)), (Some(x), Some(y)) if x == y);
+        let o = c.frame().origin();
+        let u = c.u_ref();
+        let ax = c.axis();
         b(&point.x, &z) && b(&point.y, &z) && b(&d.x, &z) && b(&d.y, &z) && b(&d.z, &one) && b(&c.radius(), &one)
+            && b(&o.x, &axis.origin.x) && b(&o.y, &axis.origin.y) && b(&o.z, &axis.origin.z)
+            && b(&u.x, &(z - one)) && b(&u.y, &z) && b(&u.z, &z)
+            && b(&ax.x, &z) && b(&ax.y, &z) && b(&ax.z, &one)
     }
 
     /// The intensional description (authoritative, D2/U2): D2's two
