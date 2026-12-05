@@ -195,6 +195,13 @@ fn parked(leaving: (u128, u64), entering: u128) -> Option<u64> {
     })
 }
 
+/// Where this thread's next mint would land, inside a session and
+/// outside one, without taking it: two equal answers around a piece of
+/// work say it minted nothing.
+pub(super) fn place() -> ((u128, u64), (u64, u64)) {
+    (OPEN.get(), OUTSIDE.get())
+}
+
 /// The name of this thread's next mint, taken: its scope and ordinal.
 pub(super) fn take() -> (u128, u64) {
     if SESSIONS.get().1 != 0 {
