@@ -6376,6 +6376,34 @@ mod extent_rows {
     /// enclosure misses it**: at the point, or with an enclosure that
     /// reaches it, it is not. Red if the decision reads a point the
     /// enclosure reaches as off it.
+    /// REVIEW PROBE A: a vertex within the band of a pole, which the
+    /// lift's own joint decision (`singular_at`, through
+    /// `vertex_at_singular_point`) reads ON the pole, is read OFF it here.
+    #[test]
+    fn review_probe_a_off_every_disagrees_with_the_lifts_singular_reading() {
+        use geom_core::predicate::Band;
+        let band = Band::linear(geom_core::Tol::witness()).expect("a band");
+        let pole = geom_core::Point3::new(
+            Interval::from_f64(0.0),
+            Interval::from_f64(0.0),
+            Interval::from_f64(1.0),
+        );
+        for off in [1e-15, 1e-12, 1e-10] {
+            let v = geom_core::Point3::new(
+                Interval::from_f64(off),
+                Interval::from_f64(0.0),
+                Interval::from_f64(1.0),
+            );
+            let lift_on = geom_brep::chart_singularity::vertex_at_singular_point(v, pole, band);
+            let here_off = super::off_every(v, &[pole]);
+            eprintln!("REVIEW-PROBE off {off:e}: lift reads on = {lift_on:?}, off_every = {here_off}");
+            assert!(
+                !(matches!(lift_on, Ok(true)) && here_off),
+                "off {off:e}: the lift reads the joint on the pole, off_every reads it off"
+            );
+        }
+    }
+
     #[test]
     fn a_vertex_is_off_a_singular_point_only_where_its_enclosure_misses_it() {
         let at = |x: (f64, f64), z: f64| {
