@@ -2908,6 +2908,15 @@ fn meets(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
         .iter()
         .flat_map(|&r| turned_copies(r, near, periodic))
         .find(|r| r.lo() < want.1 && want.0 < r.hi());
+    if std::env::var_os("PROBE_MISS").is_some() && hit.is_none() {
+        for r in ranges.iter().flat_map(|&r| turned_copies(r, near, periodic)) {
+            let m = (r.hi() - want.0).max(want.1 - r.lo()).min(0.0);
+            let gap = if r.hi() <= want.0 { want.0 - r.hi() } else { r.lo() - want.1 };
+            if gap.abs() < 1e-14 && want.0.abs() < 1e-2 {
+                eprintln!("PROBE miss want={want:?} copy=({:e},{:e}) gap={gap:e} {m}", r.lo(), r.hi());
+            }
+        }
+    }
     if std::env::var_os("PROBE_CLIP").is_some() {
         if let Some(r) = hit {
             let depth = (want.1 - r.lo()).min(r.hi() - want.0);
