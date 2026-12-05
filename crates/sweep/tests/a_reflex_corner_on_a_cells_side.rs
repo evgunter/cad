@@ -392,15 +392,22 @@ fn the_bar_on_the_meridian_plane_at_f64() {
     embedded_in_every_pose("the bar", "f64", bar_ops::<f64>(), mirrored_bar);
 }
 
-/// [`the_bar_on_the_meridian_plane_at_f64`], at `Interval`:
-/// `T ∪ P` and `T − P` refuse ([`at_interval`]).
+/// [`the_bar_on_the_meridian_plane_at_f64`], at `Interval`: `T ∪ P` and
+/// `T − P` refuse in every pose. `T − P` and the mirrored `T ∪ P` on a
+/// plane and a torus ([`at_interval`]); the other `T ∪ P` on its two
+/// tori across their shared parallel, as the mirrored `T ∪ P` does at
+/// `f64` ([`mirrored_bar`]), once the plane's pair is cut at its corner.
 #[test]
 fn the_bar_on_the_meridian_plane_at_interval() {
     embedded_in_every_pose(
         "the bar",
         "Interval",
         bar_ops::<Interval>(),
-        at_interval(&["T ∪ P", "T − P"], PLANE_TORUS),
+        |op, pose| match (op, pose) {
+            ("T ∪ P", "mirrored across a generic plane") | ("T − P", _) => Some(PLANE_TORUS),
+            ("T ∪ P", _) => Some(TORI),
+            _ => None,
+        },
     );
 }
 

@@ -32,7 +32,7 @@
 //!
 //! One walk, and the difference is what it does with a cell pair (the
 //! cut differs too: the injective arm halves by metric axes, cuts a
-//! cell holding one of its face's chart corners at that corner's line
+//! cell holding one of its face's reflex chart corners at that corner's line
 //! (`cut_at`), and splits a cell against itself in three): the bound question DECIDES each
 //! pair at a funnel site; the minimum question takes minima of
 //! enclosure endpoints. Both drop the cells decided outside their faces.
@@ -5178,7 +5178,7 @@ const LEAN: f64 = 2.0;
 
 /// **Where a touching split cuts `cell` of `root` on the axis it
 /// halves** (`true` for `v`): at the line on that axis of one of the
-/// face's chart corners the cell holds strictly inside
+/// face's reflex chart corners the cell holds strictly inside
 /// ([`injective::corner_cut`]), and at the midpoint where it holds none,
 /// or where that line does not strictly split the cell.
 ///

@@ -140,8 +140,8 @@ Built as redesigned, no new concession (the count stays seven).
 
 - **K** (`clearance::cut_at`, reading `injective::corner_cut`): every
   split the injectivity question makes (`split_by` on metric axes, and
-  `split_self`) cuts a cell that holds one of its face's chart corners
-  strictly inside, on the axis halving would take, at that corner's
+  `split_self`) cuts a cell that holds one of its face's reflex chart
+  corners strictly inside, on the axis halving would take, at that corner's
   line on that axis, at the line's bound on the face's side; the
   corner nearest the cell's middle where it holds several; halving
   where it holds none or the cut does not split the cell. A chart
@@ -155,10 +155,17 @@ Built as redesigned, no new concession (the count stays seven).
   none), its high end `TURN_CEILING` past rounded up and one ulp more;
   `clearance::within_turn` keeps such a window as the turn from its low
   end.
-- Kept from B's probe, measured: self-pairs are cut too, and convex
-  corners count. Neither moves any witness (bar, seam, vertex on the
-  face, box edge, census door, both scalars); one rule for every split
-  the question makes, and no convexity to decide.
+- Kept from B's probe, measured: self-pairs are cut too (switched off,
+  no witness moves; one rule for every split the question makes).
+- Not kept: convex corners. Counted, the coaxial seam's mirrored
+  `A ∪ B` at `Interval` moves from `Uncertified` to `Budget` at depth
+  40: `A`'s convex corner at `u = −π/4` is its hull's end, `4.2e-13`
+  inside the slacked window, so the cut leaves a cell of pure slack
+  beside the shared edge (`u (−0.7853981633978551,
+  −0.7853981633974318)`) that the distance lane splits to the floor. A
+  convex corner strictly inside a cell is its quadrant, which a
+  rectangle presents; a reflex one is never at the hull's end. Reflex
+  only moves no other witness.
 
 Measured (dev opt-level 1, refused/asked): the bar's `f64` rows 10/20 →
 2/20 (the mirrored `T ∪ P` on two tori and `T − P` on a plane and a
@@ -172,4 +179,9 @@ coaxial seam 0/10 unchanged; swept 0.7 and 0.9 4/4 → 0/4 as built and
 unchanged, and the vertex on the face goes 10/20 → 2/20: traced, its
 refusals were this row's cause (the window started at `u = −4.04e-14`,
 the cell's side `3.9e-14` short of the line `π/2`, enclosed `1.7e-15`
-wide, within the touch), not the enclosure's width.
+wide, within the touch), not the enclosure's width. The bar's `T ∪ P`
+at `Interval` still refuses in every pose, but in the four unmirrored
+poses on its two tori across their shared parallel (`4v1`, `5v3`
+across `4v1`), the mirrored row's pair, once the plane's pair is cut:
+wide cells (`u` width `0.196`), zeros `Side(YLo)` and `Side(YHi)`,
+the meridian's plane `None`/`None`, the graph `None`/`Negative`.
