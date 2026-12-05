@@ -1580,3 +1580,83 @@ fn a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose() {
 
 /// A seam a twentieth of a radian past a quarter turn.
 const FRAC_PI_2_OFF: f64 = core::f64::consts::FRAC_PI_2 + 0.05;
+
+/// **A block through a seam corner's section face beside its arc never
+/// reads embedded**, at both scalars: the first half of
+/// [`a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose`]
+/// (seams at `1`), with a block a tenth wide grafted in as a solid of
+/// its own about `(0.713, 0.701, 1.5)`, a point of the section's ellipse
+/// on an arc both the section face and a wall face hold. The block
+/// passes through both faces beside that arc. Red if the pair across
+/// the arc is levered past what the faces support and certifies cells
+/// the block passes through.
+#[test]
+fn a_block_through_a_seam_corners_section_face_beside_its_arc_never_holds() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
+    use topo::splitting::SplitPart;
+    fn row<T>(scalar: &str)
+    where
+        T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedBounds,
+        T: topo::CertifiedPolicy + geom_core::Certifies + geom_brep::ScalarLanes,
+        T: topo::validate::ConstructionFacts,
+        T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+    {
+        let at = T::from_f64;
+        let (turn, z, t) = (1.0f64, 2.5, 1.4f64);
+        let cylinder = topo::test_support::finished(
+            "the turned cylinder",
+            sweep::test_support::prism(
+                vec![
+                    (Point2::new(at(turn.cos()), at(turn.sin())), at(1.0)),
+                    (Point2::new(at(-turn.cos()), at(-turn.sin())), at(1.0)),
+                ],
+                at(2.5),
+                tol(),
+            ),
+            tol(),
+        );
+        let plane = topo::test_support::split_plane(
+            Point3::new(at(turn.cos()), at(turn.sin()), at(z)),
+            Vec3::new(at(t.sin()), at(0.0), at(t.cos())),
+            tol(),
+        );
+        let halves = split(&cylinder, &plane, tol()).expect("the cylinder splits");
+        // The wall's point at height 1.5 on the plane `x sin t + z cos t = d`.
+        let d = turn.cos() * t.sin() + z * t.cos();
+        let phi = ((d - 1.5 * t.cos()) / t.sin()).acos();
+        let (cx, cy) = (phi.cos(), phi.sin());
+        let block = sweep::test_support::brick::<T>(
+            (cx - 0.05, cx + 0.05),
+            (cy - 0.05, cy + 0.05),
+            (1.45, 1.55),
+            tol(),
+        );
+        for (side, part) in [("below", halves.below), ("above", halves.above)] {
+            let SplitPart::Body(half) = part else {
+                panic!("{side}, at {scalar}: material on both sides");
+            };
+            let mut body = half.into_body();
+            topo::graft_disjoint(&mut body, &block).expect("the block grafts");
+            let of = topo::geometric(&body, tol()).unwrap_or_else(|_| {
+                topo::test_support::geometric_but_mergeable(&body, tol())
+                    .expect("tier 3's local battery passes")
+            });
+            let report = topo::clearance::embedded(
+                &of,
+                body.faces().map(|(k, _)| k).collect(),
+                geom_core::Band::linear(tol()).unwrap(),
+                Budgets {
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 1024,
+                },
+            );
+            println!("[conic-run] the block through the {side} half at {scalar}: {report:?}");
+            assert!(
+                !matches!(report.verdict, Embedding::Embedded),
+                "the block through the {side} half at {scalar} never reads embedded: {report:?}"
+            );
+        }
+    }
+    row::<f64>("f64");
+    row::<geom_core::Interval>("Interval");
+}

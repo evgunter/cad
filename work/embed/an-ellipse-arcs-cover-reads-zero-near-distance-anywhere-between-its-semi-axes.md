@@ -1,0 +1,72 @@
+---
+id: an-ellipse-arcs-cover-reads-zero-near-distance-anywhere-between-its-semi-axes
+kind: issue
+title: a centre-held ellipse arc's cover reads its near distance about its mean circle less half its axes' difference, so every reader of a near distance from an ellipse reads zero anywhere between its semi-axes
+status: open
+opened: 2026-12-05
+priority: P2
+cost: M
+---
+
+
+
+## Finding
+
+Found by EMBED's lane `embed/conic-run` (2026-12-05).
+
+`geom::cover::Cover::arc` (an ellipse held at its centre, and every
+`Pieced::arcs` piece of one) reads a site's near distance about the
+ellipse's mean circle, radius `(a + b)/2`, less its deviation
+`(a − b)/2` (`Arc::circle_about`, `NearSide::over`). For a point site
+that is the annulus between the two semi-axes over the piece's angle,
+so a point anywhere between radius `b` and `a` from the centre reads
+near distance zero, however far it stands from the ellipse. On an
+ellipse of semi-axes 5.88 and 1 a point 0.836 off it reads zero. It is
+an under-read, never past the distance, so a reader that only refuses
+on it loses power and certifies nothing wrongly.
+
+The unit `a-plane-face-on-a-conics-plane-keeps-a-run-of-one-rounding-from-the-conics-arcs`
+fixed the one reader that made it a refusal on valid bodies, tier 3's
+kept far run (`geom_brep::extent::Locus::distance_below`, now the
+greater of this reading and the ellipse's gauge). The rest, swept on
+`origin/main` at `6a093035b6` with
+`distance_range|range_about|nearest_from|span_pieced|oval_clearance`
+over `crates/*/src`:
+
+- `geom_brep::oval_clearance` reads the cover from a LINE site, whose
+  circle is built another way (`circle_about`'s `Site::Line` arm) and
+  is exact at the centre line: not this defect.
+- `topo::wedge_reach::RimPieces::crossings` reads `range_along`, a
+  support, not a near distance: not this defect.
+- `topo::splitting::containment::arc_distance_floor` reads the near
+  distance from the edge's cover and then its pieces; each piece of a
+  centre-held ellipse is the same annulus over a smaller angle, so a
+  point between the semi-axes reads zero there too. It is the clearance
+  cell door's and the boolean touch gate's "is this edge clear of that
+  point by more than a radius": a zero there declines to clear
+  (sound, lossy). `band_planar_oblique_fillet`'s pose row names this
+  floor as reading "the ellipse's annulus aside".
+- `topo::sphere_region` (the `_` arm reading `arc_cover(..).distance_range(..).0`
+  for a non-circle arc): the same zero for an ellipse arc, read as a
+  gap that only refuses.
+- `topo::cover` (`cover_near` and the boundary meet): face covers; an
+  ellipse edge enters only through a face's boundary cover, with the
+  same zero.
+- near-run's `Chord::curved` (`origin/embed/near-run`, not on main):
+  reads a piece's bulge off its chord from the cover's far distance
+  about the chord's line, and its near reading collapses where a part
+  is nearer than an ellipse piece's bulge; its lane is to read a
+  piece's distance through the gauge (`Gauge::distance_below` takes a
+  box at a box scalar).
+
+Not searched: readers that reach a conic's cover through a generic
+`Curve3::cover_over` call with no name above in the line; the pattern
+cannot see a `distance_range` call on a cover built three calls away.
+
+## What a fix needs
+
+The near reading of `Cover::arc` itself bounded by the ellipse's gauge
+(`max` of today's and `√(h² + σ²(1 − g)²)`), so every reader gains it
+at once, in `geom::cover`, which no program's paths cover. Its cost is
+a few flops per site; its risk is the cover's other readers (support,
+far distance), which it does not touch.
