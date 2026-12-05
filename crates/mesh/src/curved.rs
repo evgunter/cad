@@ -395,124 +395,199 @@ pub(crate) fn tessellate_curved(
 
     // `meta`, the grid and every certificate read UV.
     let metric = cdt_metric(&row, (u0, u1), (v0, v1), (nu, nv));
-    // CDT: boundary entries (fixed walk order) + constraints + grid.
-    let mut cdt: ConstrainedDelaunayTriangulation<SpadePoint<f64>> =
-        ConstrainedDelaunayTriangulation::new();
-    // Per-CDT-vertex metadata, indexed by handle index (insertion order).
-    let mut meta: Vec<(f64, f64, PatchVertex, bool)> = Vec::new();
-    let insert = |cdt: &mut ConstrainedDelaunayTriangulation<SpadePoint<f64>>,
-                  meta: &mut Vec<(f64, f64, PatchVertex, bool)>,
-                  u: f64,
-                  v: f64,
-                  id: PatchVertex,
-                  pole: bool|
-     -> Result<spade::handles::FixedVertexHandle, TessellateError> {
-        // `meta` keeps the chart's own `(u, v)`; only the CDT sees the
-        // floored point.
-        let h = cdt
-            .insert(crate::cdt::lattice_point(u, v, metric))
-            .map_err(|_| TessellateError::Triangulation { face: fk })?;
-        if h.index() == meta.len() {
-            meta.push((u, v, id, pole));
-        }
-        // Two mesh ids at one point (two vertices, or two coincident
-        // edges' chord points) would share this handle's one id. A walk
-        // that is its own UV box (`require_swept_rectangle`) passes no
-        // point twice but at a pole, where one id repeats; the pinch read
-        // is `planar::Pinches`, and this lane refuses rather than mesh
-        // the second id's triangles under the first.
-        match (meta[h.index()].2, id) {
-            (PatchVertex::Shared(was), PatchVertex::Shared(now)) if was != now => {
-                Err(TessellateError::PinchWedge { face: fk })
+    // THE CORRECTION (`crate::correction`, the one home both lanes read):
+    // the grid is a first guess, and a triangle on a chord point the grid
+    // did not place can read over δ. Each such triangle adds a point and
+    // the face is triangulated again, at most `correction::budget()`
+    // times; past that the face refuses `CertificateExceeded`. The round
+    // fires on `Verdict::Exceeded`, which reads no ε; the `tol.eps` handed
+    // to the verdict below decides only between `Certified` and
+    // `Unresolved`, and an unresolved triangle adds no point.
+    let mut added: Vec<(f64, f64)> = Vec::new();
+    let mut corrections = 0usize;
+    let (interior, triangles, verdict, book) = loop {
+        // CDT: boundary entries (fixed walk order) + constraints + grid.
+        let mut cdt: ConstrainedDelaunayTriangulation<SpadePoint<f64>> =
+            ConstrainedDelaunayTriangulation::new();
+        // Per-CDT-vertex metadata, indexed by handle index (insertion order).
+        let mut meta: Vec<(f64, f64, PatchVertex, bool)> = Vec::new();
+        let insert = |cdt: &mut ConstrainedDelaunayTriangulation<SpadePoint<f64>>,
+                      meta: &mut Vec<(f64, f64, PatchVertex, bool)>,
+                      u: f64,
+                      v: f64,
+                      id: PatchVertex,
+                      pole: bool|
+         -> Result<spade::handles::FixedVertexHandle, TessellateError> {
+            // `meta` keeps the chart's own `(u, v)`; only the CDT sees the
+            // floored point.
+            let h = cdt
+                .insert(crate::cdt::lattice_point(u, v, metric))
+                .map_err(|_| TessellateError::Triangulation { face: fk })?;
+            if h.index() == meta.len() {
+                meta.push((u, v, id, pole));
             }
-            _ => Ok(h),
-        }
-    };
-    let mut handles = Vec::with_capacity(polygon.len());
-    for e in &polygon {
-        handles.push(insert(
-            &mut cdt,
-            &mut meta,
-            e.u,
-            e.v,
-            PatchVertex::Shared(e.id),
-            e.pole,
-        )?);
-    }
-    for i in 0..handles.len() {
-        let (a, b) = (handles[i], handles[(i + 1) % handles.len()]);
-        if a != b && !cdt.exists_constraint(a, b) {
-            // `add_constraint` panics on crossing constraints (corrupt
-            // input geometry) — pre-check to keep failure typed.
-            if !cdt.can_add_constraint(a, b) {
-                return Err(TessellateError::Triangulation { face: fk });
+            // Two mesh ids at one point (two vertices, or two coincident
+            // edges' chord points) would share this handle's one id. A walk
+            // that is its own UV box (`require_swept_rectangle`) passes no
+            // point twice but at a pole, where one id repeats; the pinch read
+            // is `planar::Pinches`, and this lane refuses rather than mesh
+            // the second id's triangles under the first.
+            match (meta[h.index()].2, id) {
+                (PatchVertex::Shared(was), PatchVertex::Shared(now)) if was != now => {
+                    Err(TessellateError::PinchWedge { face: fk })
+                }
+                _ => Ok(h),
             }
-            cdt.add_constraint(a, b);
+        };
+        let mut handles = Vec::with_capacity(polygon.len());
+        for e in &polygon {
+            handles.push(insert(
+                &mut cdt,
+                &mut meta,
+                e.u,
+                e.v,
+                PatchVertex::Shared(e.id),
+                e.pole,
+            )?);
         }
-    }
-    // GRID AFTER CONSTRAINTS, and it costs this lane nothing: the open
-    // ranges below put every grid point strictly inside every
-    // constraint BECAUSE `require_swept_rectangle` above has already
-    // established that the boundary polygon IS this box — to within
-    // the ε band it measures against, which is the honest statement of
-    // what the GUARD proves. Since #653 the walk proves more: every
-    // iso side gets one coordinate however many edges carry it, so the
-    // polygon is its own box bitwise and the residual ulps that used to
-    // make the CDT emit slivers here are gone at the source. The
-    // premise, not the ordering, is what carries the argument — which
-    // is why it is a refusal rather than a comment. (The hazard
-    // `planar::triangulate_chart`'s header warns about is a
-    // precondition of PLANAR's crossing bookkeeping, which this lane
-    // does not build; the tests below pin what spade actually does on
-    // a split, which is what that warning turns on.)
-    let (uspan, vspan) = (u1 - u0, v1 - v0);
-    // The face's OWN points, numbered from zero: a grid point takes the
-    // next local index, and takes it only if the CDT did not dedupe it
-    // onto a vertex already inserted. One index per point KEPT, so the
-    // indices are exactly `0..interior.len()`.
-    let mut interior: Vec<Point3<f64>> = Vec::new();
-    for j in 1..nv {
-        #[allow(clippy::cast_precision_loss)]
-        let v = v0 + vspan * (j as f64 / nv as f64);
-        for i in 1..nu {
+        for i in 0..handles.len() {
+            let (a, b) = (handles[i], handles[(i + 1) % handles.len()]);
+            if a != b && !cdt.exists_constraint(a, b) {
+                // `add_constraint` panics on crossing constraints (corrupt
+                // input geometry) — pre-check to keep failure typed.
+                if !cdt.can_add_constraint(a, b) {
+                    return Err(TessellateError::Triangulation { face: fk });
+                }
+                cdt.add_constraint(a, b);
+            }
+        }
+        // GRID AFTER CONSTRAINTS, and it costs this lane nothing: the open
+        // ranges below put every grid point strictly inside every
+        // constraint BECAUSE `require_swept_rectangle` above has already
+        // established that the boundary polygon IS this box — to within
+        // the ε band it measures against, which is the honest statement of
+        // what the GUARD proves. Since #653 the walk proves more: every
+        // iso side gets one coordinate however many edges carry it, so the
+        // polygon is its own box bitwise and the residual ulps that used to
+        // make the CDT emit slivers here are gone at the source. The
+        // premise, not the ordering, is what carries the argument — which
+        // is why it is a refusal rather than a comment. (The hazard
+        // `planar::triangulate_chart`'s header warns about is a
+        // precondition of PLANAR's crossing bookkeeping, which this lane
+        // does not build; the tests below pin what spade actually does on
+        // a split, which is what that warning turns on.)
+        let (uspan, vspan) = (u1 - u0, v1 - v0);
+        // The face's OWN points, numbered from zero: a grid point takes the
+        // next local index, and takes it only if the CDT did not dedupe it
+        // onto a vertex already inserted. One index per point KEPT, so the
+        // indices are exactly `0..interior.len()`.
+        let mut interior: Vec<Point3<f64>> = Vec::new();
+        for j in 1..nv {
             #[allow(clippy::cast_precision_loss)]
-            let u = u0 + uspan * (i as f64 / nu as f64);
+            let v = v0 + vspan * (j as f64 / nv as f64);
+            for i in 1..nu {
+                #[allow(clippy::cast_precision_loss)]
+                let u = u0 + uspan * (i as f64 / nu as f64);
+                let p = surface.eval(u, v);
+                #[allow(clippy::cast_possible_truncation)]
+                let id = PatchVertex::Local(interior.len() as u32);
+                let h = insert(&mut cdt, &mut meta, u, v, id, false)?;
+                if h.index() == meta.len() - 1 && meta[meta.len() - 1].2 == id {
+                    interior.push(p);
+                }
+            }
+        }
+        // The correction's points. One that cannot be inserted refuses, as
+        // on the chart lane (`crate::correction`, "A point that cannot be
+        // inserted"): at a vertex already here it would be no new point,
+        // and on a constraint it would split a rim with a vertex the
+        // neighbouring face does not have. The constraints stand already,
+        // so the triangulation is asked where the point lies first.
+        //
+        // A face this lane is promised does not come here by rounding. Its
+        // polygon is its box, so every hull side is a constraint and a
+        // free side is interior: a middle that rounds a hair off its side
+        // falls inside a neighbouring triangle and Delaunay flips the
+        // side away. A free HULL side has no neighbour to flip against;
+        // it keeps a sliver whose apex is its own middle, and the sliver
+        // asks for that middle again. Only a polygon that is no box has
+        // one (`loops_the_meridian_guard_admits`' strutted cap), and
+        // that out-of-contract body is the only one known to reach this
+        // refusal. What was run is a grid of forced first guesses, not a
+        // search aimed at the arm: a ball, two sphere wedges, a cone, a
+        // donut, the seamed hemisphere and a hemisphere wedge, each at
+        // several δ and first guesses, with this refusal and with a
+        // build that skips the point in its place. The two answer alike
+        // on every cell (PR 7615's body has the grid). So no valid body
+        // is known to hold it, and no row does but the strutted cap's.
+        // The on-a-constraint arm below was reached only with the
+        // rule changed to prefer a constraint side, on no shipped rule.
+        for &(u, v) in &added {
+            use spade::PositionInTriangulation as At;
+            let at = crate::cdt::lattice_point(u, v, metric);
+            match cdt.locate(at) {
+                At::OnVertex(_) => return Err(TessellateError::Triangulation { face: fk }),
+                At::OnEdge(e) if cdt.is_constraint_edge(e.as_undirected()) => {
+                    return Err(TessellateError::Triangulation { face: fk });
+                }
+                _ => {}
+            }
             let p = surface.eval(u, v);
             #[allow(clippy::cast_possible_truncation)]
             let id = PatchVertex::Local(interior.len() as u32);
-            let h = insert(&mut cdt, &mut meta, u, v, id, false)?;
-            if h.index() == meta.len() - 1 && meta[meta.len() - 1].2 == id {
-                interior.push(p);
-            }
+            insert(&mut cdt, &mut meta, u, v, id, false)?;
+            interior.push(p);
         }
-    }
+        // This pass's correction points (`correction::Pass`).
+        let mut pass = crate::correction::Pass::new();
 
-    // Emit: drop pole-degenerate triangles, certify the rest.
-    let mut triangles = Vec::new();
-    // The face's verdict over its triangles (`cert::FaceVerdict`).
-    let mut verdict = cert::FaceVerdict::new();
-    let mut book = crate::join::Book::default();
-    for f in cdt.inner_faces() {
-        let vs = f.vertices();
-        let m: Vec<(f64, f64, PatchVertex, bool)> =
-            vs.iter().map(|v| meta[v.fix().index()]).collect();
-        let ids = [m[0].2, m[1].2, m[2].2];
-        if ids[0] == ids[1] || ids[1] == ids[2] || ids[0] == ids[2] {
-            continue; // pole-collapsed sliver
+        // Emit: drop pole-degenerate triangles, certify the rest.
+        let mut triangles = Vec::new();
+        // The face's verdict over its triangles (`cert::FaceVerdict`).
+        let mut verdict = cert::FaceVerdict::new();
+        let mut book = crate::join::Book::default();
+        for f in cdt.inner_faces() {
+            let vs = f.vertices();
+            let m: Vec<(f64, f64, PatchVertex, bool)> =
+                vs.iter().map(|v| meta[v.fix().index()]).collect();
+            let ids = [m[0].2, m[1].2, m[2].2];
+            if ids[0] == ids[1] || ids[1] == ids[2] || ids[0] == ids[2] {
+                continue; // pole-collapsed sliver
+            }
+            let tri = [
+                ids[0].position(shared, &interior),
+                ids[1].position(shared, &interior),
+                ids[2].position(shared, &interior),
+            ];
+            let uv = [[m[0].0, m[0].1], [m[1].0, m[1].1], [m[2].0, m[2].1]];
+            let pole = [m[0].3, m[1].3, m[2].3];
+            // A pole or apex entry has no azimuth (`crate::chart_table`).
+            let (bound, scale) = row.cert(tri, uv, pole);
+            if crate::correction::fires(verdict.read(bound, tol.delta, scale, tol.eps)) {
+                let free = core::array::from_fn(|k| {
+                    !cdt.exists_constraint(vs[k].fix(), vs[(k + 1) % 3].fix())
+                });
+                // The lattice chart is where this lane's CDT runs, up to
+                // the metric's scaling of each axis, which keeps middles.
+                pass.push(crate::correction::point(
+                    surface,
+                    tri,
+                    free,
+                    |k| crate::correction::chart_middle(&uv, k),
+                    || crate::correction::chart_centroid(&uv),
+                ));
+            }
+            let wound = crate::tessellate::Wound(flip);
+            book.push(&mut triangles, wound.of(ids), wound.of(uv), wound.of(pole));
         }
-        let tri = [
-            ids[0].position(shared, &interior),
-            ids[1].position(shared, &interior),
-            ids[2].position(shared, &interior),
-        ];
-        let uv = [[m[0].0, m[0].1], [m[1].0, m[1].1], [m[2].0, m[2].1]];
-        let pole = [m[0].3, m[1].3, m[2].3];
-        // A pole or apex entry has no azimuth (`crate::chart_table`).
-        let (bound, scale) = row.cert(tri, uv, pole);
-        verdict.read(bound, tol.delta, scale, tol.eps);
-        let wound = crate::tessellate::Wound(flip);
-        book.push(&mut triangles, wound.of(ids), wound.of(uv), wound.of(pole));
-    }
+        if let Some(points) = pass.round(&verdict, corrections) {
+            added.extend(points);
+            corrections += 1;
+            continue;
+        }
+        crate::correction::note_rounds(corrections);
+        break (interior, triangles, verdict, book);
+    };
 
     // D2 addendum row 5 (`DESIGN.md`: kernel bug detectable only by
     // re-derivation -> `debug_assert`). The pole-fan argument in the
@@ -1177,7 +1252,7 @@ fn grid_counts(
     meridian_interior: usize,
     wrap_strip: bool,
 ) -> Result<(usize, usize), TessellateError> {
-    let steps = row.steps(delta);
+    let steps = row.steps(crate::correction::first_guess_target(delta));
     let (hu, hv) = steps;
     // The lattice the row lays: the periodic steps capped on a torus and
     // a spindle sheet, which this lane reads alone.
@@ -1350,6 +1425,82 @@ mod tests {
             raw_outside > 0,
             "the thin band's raw aspect is past the lemma's bound"
         );
+    }
+
+    /// **The rectangle lane's grid is a first guess, and the certificate
+    /// decides** (`crates/mesh/README.md` `[mesh.sizing]`). A sphere
+    /// band (a partial revolve of the unit ball, its walk pole to pole)
+    /// at `δ = 10⁻²` and `10⁻³`, its grid's steps doubled
+    /// (`correction::tests::forced`, test-only), so the grid's cells
+    /// deviate by about four times δ:
+    ///
+    /// - with no correction round (the budget overridden to zero) the
+    ///   face refuses `CertificateExceeded`;
+    /// - with the shipped budget each triangle read over δ adds a point,
+    ///   the body meshes and checks within at least one round and at most
+    ///   the budget, and every sphere triangle, sampled 45 times, stands
+    ///   within δ of the sphere and some stand past a quarter of it;
+    /// - at the lane's own steps no round is run, and the same sampling
+    ///   reads within δ.
+    ///
+    /// The face map runs on rayon, so the switches are set inside a
+    /// one-thread pool, on the worker that runs the faces.
+    #[test]
+    fn an_over_delta_grid_is_corrected_and_refuses_typed_without_the_correction() {
+        let body = sphere_band(1.0);
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .build()
+            .expect("a one-thread pool");
+        let run = |scale: f64, budget: Option<usize>, delta: f64| {
+            pool.install(|| {
+                crate::correction::tests::forced(scale, budget, || {
+                    crate::tessellate(&body, delta, Tol::witness())
+                })
+            })
+        };
+        let farthest =
+            |mesh: &crate::Mesh| crate::correction::tests::farthest_from_its_sphere(&body, mesh);
+        for delta in [1e-2, 1e-3] {
+            let (uncorrected, _) = run(2.0, Some(0), delta);
+            assert!(
+                matches!(
+                    uncorrected,
+                    Err(TessellateError::CertificateExceeded { bound, requested, .. })
+                        if bound > requested
+                ),
+                "δ {delta:e}, steps doubled, no correction round: refuses typed, got {:?}",
+                uncorrected.map(|m| m.patches.len())
+            );
+            let (corrected, rounds) = run(2.0, None, delta);
+            let mesh = corrected.unwrap_or_else(|e| {
+                panic!("δ {delta:e}, steps doubled: the correction meshes the band, got {e:?}")
+            });
+            crate::validate::check_mesh(&mesh).expect("and the mesh checks");
+            let far = farthest(&mesh);
+            assert!(
+                far > 0.25 * delta && far <= delta,
+                "δ {delta:e}, steps doubled and corrected: a sphere triangle stands \
+                 {far:e} from the sphere"
+            );
+            assert!(
+                (1..=crate::correction::MAX_CORRECTION_ROUNDS).contains(&rounds),
+                "δ {delta:e}, steps doubled: {rounds} rounds, of a budget of {}",
+                crate::correction::MAX_CORRECTION_ROUNDS
+            );
+            let (sized, rounds) = run(1.0, None, delta);
+            let sized = sized.unwrap_or_else(|e| panic!("δ {delta:e}: at the lane's steps, {e:?}"));
+            let far = farthest(&sized);
+            assert!(
+                far <= delta,
+                "δ {delta:e}, at the lane's steps: a sphere triangle stands {far:e} from \
+                 the sphere"
+            );
+            assert_eq!(
+                rounds, 0,
+                "δ {delta:e}: at the lane's steps no round is run"
+            );
+        }
     }
 
     fn validated(loops: Vec<ProfileLoop<f64>>) -> ValidatedProfile<f64> {
