@@ -1029,19 +1029,12 @@ fn a_thin_lemon_drawn_as_two_arcs_meshes_closed_and_wound() {
 #[test]
 fn a_thin_lemons_lune_and_half_take_no_row() {
     let tol = Tol::witness();
-    let bodies: [(
-        &str,
-        fn(f64, f64) -> profile::ProfileLoop<f64>,
-        Revolution<f64>,
-    ); 2] = [
-        (
-            "the lune",
-            |big, r| football(big, r),
-            Revolution::Partial(2.0),
-        ),
-        ("the half lemon", half_lemon, Revolution::Full),
-    ];
-    for (what, lp, by) in bodies {
+    let lune: fn(f64, f64) -> profile::ProfileLoop<f64> = |big, r| football(big, r);
+    let half: fn(f64, f64) -> profile::ProfileLoop<f64> = half_lemon;
+    for (what, lp, by) in [
+        ("the lune", lune, Revolution::Partial(2.0)),
+        ("the half lemon", half, Revolution::Full),
+    ] {
         let read = [THIN_LEMONS[0], THIN_LEMONS[1]]
             .into_iter()
             .find_map(|(big, r)| {
