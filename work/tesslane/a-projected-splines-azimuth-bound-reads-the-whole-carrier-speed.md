@@ -48,6 +48,10 @@ ship), over cylinder × ball at four poses, ball × donut, donut × rod, cone
   moves at 3.53, and on the teapot's torus azimuth 1.27 where it moves at
   0.16; neither sets its edge's count.
 
+## On conic arcs (2026-12-05, PR 8033's delta review)
+
+With the lever no longer following the frame's turn, what is left on 3,000 kernel-minted conic arcs (28,434 asks; small circles of a sphere, plane sections of a cylinder) is this row's looseness: a bound up to 176.7 times the image's azimuth speed and 496 times its second channel's. The worst is a sub-span 0.04 of a knot span wide of a 153° arc of a small circle of the unit sphere, where the azimuth moves at 0.038 and the bound reads 6.68: the lever form charges the short sub-span its knot span's whole `sup|C′|`, in a channel the carrier there barely moves along. The median is 1.43 and the 99th percentile 8.1.
+
 ## What a fix owes
 
 The chart-map form per chart kind in `Interval`, taken per axis with the

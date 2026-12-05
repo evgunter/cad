@@ -422,16 +422,20 @@ fn over(stretches: &[Stretch], lever: Lever) -> Result<f64, NoSpeedBound> {
 /// both sides of it. At a kink the two sides' speeds differ and the
 /// image's derivative at the knot is one side's, so the larger is read. A
 /// knot span touched at one point gives a part of no width: its speed over
-/// the lever of that one point.
+/// the lever of that one point. The overlap is read at `f64` on the held
+/// knots' ends, because each overlap's ends are then cut into parts;
+/// [`geom::NurbsCurve3::accel_upper_bound_over`] asks the like question of
+/// its own table by comparing brackets at the net's scalar, because it
+/// keeps only a largest bound and cuts nothing.
 ///
-/// **A part that still reaches the singular set refuses**
+/// A part that still reaches the singular set refuses
 /// ([`NoSpeedBound::ThroughSingularSet`], in [`over`]): the image passes
 /// through or within rounding of the axis there. A minted image's pieces
 /// each hold their radial hull in an open half-plane, so its parts stand
 /// off the axis; that a part's levers inherit that at every scalar is not
 /// proved here, and the refusal stands for where they do not.
 ///
-/// **Cost** (measured, release): every ask rebuilds the whole net's
+/// Cost (measured, release): every ask rebuilds the whole net's
 /// interval speed pieces whatever span is asked, linear in the controls:
 /// about 10 ms at 184 controls, 50 ms at 1,100 and 170 ms at 2,937; the
 /// restriction adds about a quarter. A mesh asks once per half-edge.
@@ -484,10 +488,11 @@ fn net_stretches(
 /// is then within twice the curve's least distance from the axis.
 const HALVE_PAST: f64 = 2.0;
 
-/// How many times a part is halved at most. Measured: over 400 drawn
-/// conic arcs each minted at 24 turns about the chart axis, the largest
-/// azimuth bound over the least is at most 154 at a depth of 2, 2.29 at
-/// 4, and 1.301 at 6 and at 8.
+/// How many times a part is halved at most. Measured on 400 drawn conic
+/// arcs each minted at 24 turns about the chart axis, as the largest
+/// azimuth bound of an arc over its least: at 6 and at 8 it is 1.285 at
+/// most; at 4 one arc reads 1.55; at 2 a great-circle arc 0.03 from a
+/// sphere's pole reads 66 times its image's speed at one turn.
 const HALVING_DEPTH: u32 = 6;
 
 /// The stretches of one part of a net (inside one knot span, inside one
@@ -538,9 +543,7 @@ fn part_stretches(
 /// **The hull lever.** For any direction `d`, every point `p` of the
 /// controls' convex hull has `|p| ≥ d·p/|d| ≥ minᵢ d·pᵢ/|d|`, in the
 /// plane across the axis for `ρ` and in space for the distance from the
-/// origin; and the hull's farthest point from the axis is a control, so
-/// the largest control `ρ` bounds the curve's. That holds of the curve
-/// because a rational part with every weight positive lies in the hull of
+/// origin. That holds of the curve because a rational part with every weight positive lies in the hull of
 /// its controls, and [`piece_controls`] keeps a net's positive weights
 /// positive (each restricted weight is a combination of the span's with
 /// ratios in `[0, 1]`); a weight that does not certify positive here
@@ -603,15 +606,10 @@ fn hull_levers(controls: &[(Vec3<Interval>, Interval)]) -> Result<Levers, NoSpee
         .rho
         .max(support(across(mean)))
         .max(support(across(ends)));
-    let far = |v: Interval| i(v.lo().abs().max(v.hi().abs()));
-    let farthest = controls
-        .iter()
-        .map(|c| hyp(far(c.0.x), far(c.0.y)).hi())
-        .fold(0.0_f64, f64::max);
     let gap_z = i(z.0.max(-z.1).max(0.0));
     Ok(Levers {
         rho,
-        rho_hi: boxed.rho_hi.min(farthest),
+        rho_hi: boxed.rho_hi,
         norm: hyp(i(rho), gap_z)
             .lo()
             .max(support(mean))

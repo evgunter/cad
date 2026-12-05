@@ -66,8 +66,8 @@ fn a_ball_centred_outside_a_cylinder_wall_meshes() {
 /// **The ball with its chart turned**: radius 0.25 about
 /// `(0.3, −0.35, 0.4)`, turned 0.9 about `(1, 2, 3)`. Every op's section
 /// is one whole loop round the ball's pole axis, 0.21 from it at its
-/// nearest: the whole net's control box holds the axis, and each span's
-/// does not.
+/// nearest: the whole net's control box holds the axis, and each part's
+/// lever is read on the net restricted to that part.
 #[test]
 fn a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis() {
     let pose = Affine3::translation(Vec3::new(0.3, -0.35, 0.4))

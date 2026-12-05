@@ -602,12 +602,27 @@ pub(super) fn projected(
     lo: f64,
     hi: f64,
 ) -> Pcurve<f64> {
+    projected_in_pieces(chart, carrier, &[lo, hi])
+}
+
+/// [`projected`] cut into pieces at `breaks` (ascending, its two ends
+/// the image's), every piece on the branch at zero: a speed is the same
+/// on every branch.
+pub(super) fn projected_in_pieces(
+    chart: ProjectedChart<f64>,
+    carrier: FramedCarrier<f64>,
+    breaks: &[f64],
+) -> Pcurve<f64> {
+    let (lo, hi) = (breaks[0], breaks[breaks.len() - 1]);
+    let mut knots = vec![lo];
+    knots.extend(breaks);
+    knots.push(hi);
     Pcurve::Projected(Box::new(ProjectedImage {
         chart,
         carrier,
-        breaks: KnotVector::clamped(vec![lo, lo, hi, hi], 1).unwrap(),
-        azimuth: vec![Quarter(0)],
-        tube: vec![Quarter(0)],
+        breaks: KnotVector::clamped(knots, 1).unwrap(),
+        azimuth: vec![Quarter(0); breaks.len() - 1],
+        tube: vec![Quarter(0); breaks.len() - 1],
         u_off: 0.25,
         v_off: -0.5,
         v_sign: -1.0,
@@ -618,31 +633,7 @@ pub(super) fn projected(
 /// The charts the projected rows sweep, each with which of its channels
 /// are angles.
 pub(super) fn projected_charts() -> Vec<(&'static str, ProjectedChart<f64>, (bool, bool))> {
-    let (sin, cos) = 0.4f64.sin_cos();
-    vec![
-        ("plane", ProjectedChart::Plane, (false, false)),
-        ("cylinder", ProjectedChart::Cylinder, (true, false)),
-        (
-            "cone",
-            ProjectedChart::Cone {
-                sin,
-                cos,
-                nappe: Nappe::Opening,
-            },
-            (true, false),
-        ),
-        (
-            "mirror cone",
-            ProjectedChart::Cone {
-                sin,
-                cos,
-                nappe: Nappe::Mirror,
-            },
-            (true, false),
-        ),
-        ("sphere", ProjectedChart::Sphere, (true, false)),
-        ("torus", ProjectedChart::Torus { major: 2.0 }, (true, true)),
-    ]
+    super::rate_rows::charts_about(2.0)
 }
 
 /// The conics the projected rows sweep, in the chart frame: tilted

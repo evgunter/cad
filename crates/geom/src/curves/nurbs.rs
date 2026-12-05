@@ -1404,6 +1404,11 @@ macro_rules! nurbs_curve {
             /// ([`geom_core::SpanLocate::structure_bracket`]), so at `Interval` a run
             /// whose end may lie on either side of a knot counts that
             /// knot's spans, and a poisoned bracket clears nothing.
+            /// `geom-brep`'s `pcurve_cache::speed::net_stretches` reads
+            /// which spans a span meets by another comparison (the held
+            /// knots' ends at `f64`), because it cuts each overlap into
+            /// parts and so needs its ends, where this keeps a largest
+            /// bound alone.
             pub fn accel_upper_bound_over(&self, (t0, t1): (T, T)) -> T {
                 let table = self.accel_spans();
                 let clear = |x: T, y: T| match (x.structure_bracket(), y.structure_bracket()) {

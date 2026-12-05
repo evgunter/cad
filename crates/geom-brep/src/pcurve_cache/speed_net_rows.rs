@@ -92,6 +92,8 @@ fn a_net_round_the_axis_reads_each_parts_own_lever() {
 /// differ by an order between spans: slow and far, then fast and near
 /// (0.2 from the axis), a kink, then slow and far again and rising. Its
 /// weights swing from ⅓ to 3. No span's reading stands for another's.
+/// `geom`'s `curves::speed_upper_bound::each_spans_bound_is_its_own`
+/// writes the same net: two crates' test trees share no item.
 fn uneven_net() -> (Arc<geom::NurbsCurve3<f64>>, [f64; 6]) {
     let breaks = [0.0, 1.0, 1.5, 1.6, 4.0, 5.0];
     let knots = vec![0.0, 0.0, 0.0, 1.0, 1.5, 1.6, 1.6, 4.0, 5.0, 5.0, 5.0];
@@ -250,9 +252,8 @@ const QUARTER_TURNS: [f64; 15] = [
 /// dominates the sampled image, and over the quarter the azimuth bound
 /// reads within [`QUARTER_SLACK`] of the azimuth's sampled speed.
 ///
-/// *Breaks if* a part is not halved where its box is wide, the lever is
-/// the box's alone, the halving reads the box's far corner, or the
-/// image's piece breaks are not cut at (each a mutant run against it).
+/// *Breaks if* a part is not halved where it is wide, or the lever is the
+/// box's alone (each a mutant run against it).
 #[test]
 fn a_rational_quarter_of_a_parallel_is_bounded_at_every_turn() {
     let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
@@ -292,5 +293,47 @@ fn a_rational_quarter_of_a_parallel_is_bounded_at_every_turn() {
                 );
             }
         }
+    }
+}
+
+/// How far above its sampled azimuth speed the bound of an arc by a pole
+/// may read. Measured 1.16 to 1.21 at the three turns.
+const BY_A_POLE_SLACK: f64 = 1.5;
+
+/// **An arc passing by a pole is halved until each part's lever is its
+/// own.** A one-span rational arc of 2 radians of a great circle of the
+/// unit sphere that passes 0.03 from the pole axis, the chart frame
+/// turned by 2, 3.7 and 5.5 about that axis: the parts near the pole are
+/// a small share of the arc, and a part that still holds both the pole's
+/// neighbourhood and a far stretch reads the near lever for the far
+/// stretch's speed.
+///
+/// *Breaks if* the halving stops at a depth of 2 (the bound reads 66
+/// times the image's speed at the last turn).
+#[test]
+fn an_arc_by_a_pole_is_halved_until_each_parts_lever_is_its_own() {
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    let (sphere, _) = unit_sphere_and_cylinder();
+    let normal = Vec3::new(1.0, 0.0, 0.03).normalize();
+    let a = Vec3::new(0.0, 1.0, 0.0);
+    let b = normal.cross(a);
+    for about in [2.0f64, 3.7, 5.5] {
+        let (sin, cos) = about.sin_cos();
+        let turned = |v: Vec3<f64>| Vec3::new(v.x * cos - v.y * sin, v.x * sin + v.y * cos, v.z);
+        let circle = (Vec3::new(0.0, 0.0, 0.0), turned(a), turned(b));
+        let arc = conic_arc(circle, 0.6, 2.0, 1);
+        let image = chart_pcurve(&geom::Curve3::Nurbs(Arc::new(arc)), &sphere, band)
+            .unwrap_or_else(|e| panic!("turned {about}: an image, got {e:?}"));
+        let bound = image
+            .speed_bound(0.0, 1.0)
+            .unwrap_or_else(|e| panic!("turned {about}: a bound, got {e:?}"));
+        let moved = sampled(&image, (0.0, 1.0), 4_000, (true, false));
+        dominates(&format!("turned {about}"), moved, bound);
+        assert!(
+            bound.0 <= BY_A_POLE_SLACK * moved.0,
+            "turned {about}: the azimuth bound {} against the sampled {}",
+            bound.0,
+            moved.0
+        );
     }
 }

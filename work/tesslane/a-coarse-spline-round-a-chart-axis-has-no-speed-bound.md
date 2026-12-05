@@ -55,4 +55,29 @@ The stage-1 ruling that left this filed is superseded: a coarse net on a sphere 
 
 **What is left**: a part that no piece break and no knot cuts, whose restricted box still reaches the axis, refuses `ThroughSingularSet` as before (`speed_net_rows::a_net_through_the_axis_refuses` holds the true case). On a minted image each piece stands off the axis, so that should be a curve through or within rounding of the axis only; that the restricted box of a part inherits the mint's sector condition at every scalar is not proved, and the refusal stands for where it does not. No halving of a part was built, and none is asked for here unless such an image is found.
 
-Of the two witnesses this row named, the ring on 6 controls is no longer a row (it was not re-measured under the restriction), and the quarter of the equator is `speed_net_rows::a_rational_quarter_of_a_parallel_is_bounded_across_its_piece_break`.
+Of the two witnesses this row named, the ring on 6 controls is no longer a row (it was not re-measured under the restriction), and the quarter of the equator is `speed_net_rows::a_rational_quarter_of_a_parallel_is_bounded_at_every_turn`.
+
+## The quarter turned about the axis (2026-12-05, the delta review of PR 8033)
+
+The restriction answered tightly at one pose only. The same one-span rational quarter started at azimuth τ in place of 0 has controls whose box starts `sin τ` from the axis with no piece break to cut it, so the box's lever read `sin τ` where the curve stands its whole radius off. `speed_bound(0, 1)` over the image's sampled azimuth speed (1.657), on a unit sphere's equator, its parallel at 45° and a unit cylinder's rim alike, at ε 1e-9:
+
+| turn τ | box lever on the restriction | halved, on the hull lever |
+|---|---|---|
+| 0 (the mint cuts it in two) | 1.414 | 1.082 |
+| 0.3 | 3.384 | 1.082 |
+| 0.1 | 10.02 | 1.082 |
+| 1e-2 | 100.0 | 1.082 |
+| 1e-3, −1e-3 | 1000 | 1.082 |
+| 1e-4 | 1.0e4 | 1.082 |
+| 1e-6 | 1.0e6 | 1.082 |
+| 1e-9, 1e-12 (the mint cuts it) | 1.414 | 1.082 |
+| π/4 | 1.414 | 1.082 |
+| 1.2 | 2.760 | 1.082 |
+
+At ε 1e-12 the mint does not cut at τ 1e-9 and the box read 1.0e9. On the mesh, read from `mesh::chords` and not run on a body (no body with a face bounded by a one-span rational conic edge was built; it needs a STEP fixture): a sphere edge's count past `MAX_SPHERE_EDGE_CHORDS` refuses `SphereTrimShape { ChordBudget }`, so at τ 1e-6 an arc of the equator read "passes so near a chart pole" again, under another cause; a cylinder, cone or torus arm has no per-edge budget and would have chorded a rim a thousand times too fine at τ 1e-3.
+
+**The cure built** (`speed::part_stretches`, `speed::hull_levers`): a part is halved while its upper bound on `ρ` exceeds twice its lever, to a depth of 6, and its lever is the hull lever (the least `d·p` over the part's restricted controls, along the controls' mean and along the midpoint of its two end controls), the box's where the hull gives none. Neither alone does it: halving alone reads 1.27 to 1.56 on the quarter, the hull lever alone 1.41 and up to 151 times apart between two turns of one arc.
+
+**Measured, and not proved**: how loose a part's lever reads no longer follows the frame's turn. Over 400 drawn conic arcs (small circles of a sphere, plane sections of a cylinder, one to four rational spans of 11° to 176°) each minted at 24 turns about the axis, the largest azimuth bound over the least: median 8.0, 808 at most on the box; 1.004 and 1.285 at most as built (at a depth of 4 one arc reads 1.55, and at 2 a great-circle arc 0.03 from a pole reads 66 times its image's speed at one turn; 6 and 8 read alike). Over 3,000 such arcs and 28,434 asks none refuses and none is under the image's sampled speed. The search over drawn nets answers 24,316 of 24,480 where it answered 22,427. On the corpus of fitted sections no part halves, the bound is 0.995 to 1.000 of the box's, and 56 of 60 triangle counts are the same; the four that move are the turned ball at δ 1e-3, fewer by 2 to 4 triangles of about 2,800.
+
+A part that truly reaches the axis halves to the depth (127 restrictions where one served) and refuses as before. Rows: `speed_net_rows::a_rational_quarter_of_a_parallel_is_bounded_at_every_turn` (a stated 1.2), `speed_net_search::a_drawn_arcs_bound_holds_at_every_turn_of_the_chart_frame` (a stated 1.5), `speed_net_rows::an_arc_by_a_pole_is_halved_until_each_parts_lever_is_its_own` (the depth).

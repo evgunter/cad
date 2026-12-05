@@ -298,6 +298,9 @@ fn six_decades_of_weight_are_covered() {
 /// whole domain's, which is the largest of them; and a span's length
 /// bound is at most its own bound times its width.
 ///
+/// The net is `geom-brep`'s `pcurve_cache::speed_net_rows::uneven_net`,
+/// written again here: two crates' test trees share no item.
+///
 /// *Breaks if* the pieces are paired to another span (a slow span reads a
 /// fast one's bound, past the slack, or a fast one a slow one's, under
 /// its sample), a span is dropped or repeated, or the ends are another

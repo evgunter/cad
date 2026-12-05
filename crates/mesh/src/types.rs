@@ -731,9 +731,10 @@ pub enum SphereTrimCause {
     /// (`geom_brep::NoSpeedBound::ThroughSingularSet`): no chord schedule
     /// is sized, because none is bounded. A conic's or a line's image
     /// reads its closed form, so it passes through the pole or within
-    /// rounding of it. A spline's reads the box of each part of the edge
-    /// between its knots and the image's own pieces, so it does too, or
-    /// one such part is as wide as its turn round the axis.
+    /// rounding of it. A spline's reads each part of the edge between its
+    /// knots and the image's own pieces, halved while the part is wide
+    /// against its distance from the axis, so the row run on it is a net
+    /// through the axis; no net clear of the axis was found to read it.
     ThroughPole,
     /// The sphere's tightening asks one edge for more chords than the
     /// arm's per-edge budget (`trimmed::MAX_SPHERE_EDGE_CHORDS`): a

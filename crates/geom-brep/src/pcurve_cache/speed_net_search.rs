@@ -19,27 +19,17 @@ use geom_core::{Point3, Vec3};
 use test_utils::fuzz;
 
 use super::projected::{FramedCarrier, ProjectedChart};
-use super::speed_rows::{conic_arc, projected, sampled, unit_sphere_and_cylinder};
+use super::rate_rows::charts_about;
+use super::speed_rows::{conic_arc, projected_in_pieces, sampled, unit_sphere_and_cylinder};
 use super::*;
-use crate::offset::Nappe;
-
-/// The six charts, a torus of major radius `major`.
-fn charts(major: f64) -> [(&'static str, ProjectedChart<f64>); 6] {
-    let (sin, cos) = 0.4f64.sin_cos();
-    let cone = |nappe| ProjectedChart::Cone { sin, cos, nappe };
-    [
-        ("plane", ProjectedChart::Plane),
-        ("cylinder", ProjectedChart::Cylinder),
-        ("cone", cone(Nappe::Opening)),
-        ("mirror cone", cone(Nappe::Mirror)),
-        ("sphere", ProjectedChart::Sphere),
-        ("torus", ProjectedChart::Torus { major }),
-    ]
-}
 
 /// The image's true `(|u′|, |v′|)` at `t`, the chart map's derivative at
 /// the framed net. A cone's `v` is read under both nappe signs and the
 /// larger taken: either is bounded by `|C′|`.
+///
+/// A second truth beside the sampled chord slopes the static rows read
+/// (`test_utils::rates::sampled`): exact at a point, where a chord
+/// slope is an average, so it also holds a span of no width.
 fn true_speed(chart: &ProjectedChart<f64>, net: &geom::NurbsCurve3<f64>, t: f64) -> (f64, f64) {
     let (p, d) = (net.eval(t), net.deriv(t));
     let rho_sq = p.x * p.x + p.y * p.y;
@@ -160,21 +150,23 @@ fn draw_asks(g: &mut fuzz::Rng, (d0, d1): (f64, f64), breaks: &[f64]) -> Vec<(f6
 }
 
 /// How many of the asks must be answered. On the head 99 in 100 are
-/// (24,333 of 24,480 at 120 nets); with no part halved and the box's
+/// (24,316 of 24,480 at 120 nets); with no part halved and the box's
 /// lever alone 92 in 100 are, a lever read off the whole net's control
 /// box answers 48 in 100, and a bound that refuses everything answers
 /// none and would otherwise pass.
 const ANSWERED_FLOOR: (usize, usize) = (19, 20);
 
 /// **A drawn net's bound dominates the chart map's derivative on every
-/// asked span.** 120 nets by the effort dial, each on six charts over
-/// about thirty asks: where the bound answers it is at or above the
+/// asked span.** 120 nets by the effort dial, each on six charts, its
+/// image cut into one to six pieces at drawn parameters that are no knot
+/// of the net's, over about thirty asks: where the bound answers it is at or above the
 /// image's true speed at 601 points of the span on both axes; it refuses
 /// only at a singular set; and at least [`ANSWERED_FLOOR`] of the asks
 /// are answered.
 ///
 /// *Breaks if* (each a mutant run against it) one part is read for the
-/// whole span, the last stretch stands for the largest, a part's box is
+/// whole span, a part reads the first part's restriction or a half its
+/// parent's or its sibling's, the last stretch stands for the largest, a part's box is
 /// its neighbour's, the pieces are paired to the wrong span, a ruled
 /// chart's second channel reads the first stretch's speed, the lever is
 /// read off the whole net's box, or no wide part is halved (the floor).
@@ -192,13 +184,14 @@ fn a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span() 
             .fold(0.0, f64::max);
         let major = scale * g.range(0.3, 1.2);
         let asks = draw_asks(&mut g, domain, &breaks);
-        for (name, chart) in charts(major) {
-            let image = projected(
-                chart,
-                FramedCarrier::Net(Arc::clone(&net)),
-                domain.0,
-                domain.1,
-            );
+        // Up to five piece breaks that are no knot of the net's.
+        let mut cuts = vec![domain.0];
+        cuts.extend((0..g.below(6)).map(|_| g.range(domain.0, domain.1)));
+        cuts.push(domain.1);
+        cuts.sort_by(f64::total_cmp);
+        cuts.dedup();
+        for (name, chart, _) in charts_about::<f64>(major) {
+            let image = projected_in_pieces(chart, FramedCarrier::Net(Arc::clone(&net)), &cuts);
             for &(t0, t1) in &asks {
                 asked += 1;
                 let what = || {
@@ -242,8 +235,8 @@ fn a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span() 
 }
 
 /// How far apart the azimuth bounds of one arc may read between two
-/// turns of the chart frame about its axis. Measured 1.301 at most over
-/// 400 arcs; with the box's lever and no halving it is 808.
+/// turns of the chart frame about its axis. Measured 1.285 at most over
+/// 400 arcs; with the box's lever and no halving it is in the hundreds.
 const TURN_SPREAD: f64 = 1.5;
 
 /// The turns each arc is minted at: these, and as many again drawn.
@@ -260,8 +253,7 @@ const TURNS: [f64; 8] = [0.0, 1e-6, 1e-3, 1e-2, 0.1, -1e-3, 0.5, 1.0];
 /// where the image's own speed does not change with the turn.
 ///
 /// *Breaks if* (each a mutant run against it) no wide part is halved, the
-/// lever is the box's alone, the halving reads the box's far corner, or
-/// the halving stops at a depth of 2.
+/// lever is the box's alone, or the halving stops at a depth of 2.
 #[test]
 fn a_drawn_arcs_bound_holds_at_every_turn_of_the_chart_frame() {
     let mut g = fuzz::start("projected_arc_turn_spread");
