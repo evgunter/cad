@@ -897,18 +897,27 @@ pub(crate) fn site_rows<T: Decide>(
     curves: SiteCarriers<'_, T>,
     band: Band,
 ) -> Result<SiteRows<T>, SiteRowRefusal> {
+    let probe_ph = matches!(curves, SiteCarriers::New(edge) if edge.probe_is_placeholder());
+    let probe = |what: &str| {
+        if probe_ph {
+            geom_brep::null_probe::emit(&format!("SITEROWS\t{what}"));
+        }
+    };
     let Some(chart) = face
         .surface
         .described()
         .ok()
         .and_then(DescribedChart::minting)
     else {
+        probe("leave-chart-mints-nothing");
         return Ok(SiteRows::Leave);
     };
     let walks = site_walks(body, chart, face, from)?;
     if walks.is_empty() {
+        probe("leave-no-walks");
         return Ok(SiteRows::Leave);
     }
+    probe("walked");
     let kept_halves = |key: LoopKey| {
         from.rows
             .loops
@@ -1104,6 +1113,7 @@ pub(crate) fn site_rows<T: Decide>(
         };
         let Ok(pinned) = walk_cycle(chart, face.sense, n, item, |i| keep[i], &reach, band, true)
         else {
+            probe("clear-walk-failed");
             return Ok(SiteRows::Clear(every_half()));
         };
         for (i, (image, .., element)) in pinned.into_iter().enumerate() {
@@ -1119,11 +1129,11 @@ pub(crate) fn site_rows<T: Decide>(
         }
     }
     match certify_walked(derived, chart.surface(), band, None) {
-        Ok(rows) => Ok(SiteRows::Mint {
+        Ok(rows) => Ok({ probe(&format!("mint-{}-images-{}-on-placeholder-halves", rows.len(), rows.iter().filter(|r| matches!(r.0, SiteHalf::NewPlus | SiteHalf::NewMinus)).count())); SiteRows::Mint {
             images: rows.into_iter().map(|(at, cache, _)| (at, cache)).collect(),
             joints,
-        }),
-        Err(_) => Ok(SiteRows::Clear(every_half())),
+        }}),
+        Err(_) => { probe("clear-certify-failed"); Ok(SiteRows::Clear(every_half())) }
     }
 }
 
