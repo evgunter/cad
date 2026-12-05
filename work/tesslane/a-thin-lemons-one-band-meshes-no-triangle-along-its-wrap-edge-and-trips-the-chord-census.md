@@ -2,10 +2,11 @@
 id: a-thin-lemons-one-band-meshes-no-triangle-along-its-wrap-edge-and-trips-the-chord-census
 kind: issue
 title: A thin lemon's one band, narrower than the mesh δ, emits no triangle along its wrap edge and trips the chord census's debug assert
-status: open
+status: dispatched
 opened: 2026-11-25
 priority: P1
 cost: M
+branch: tesslane/thin-lemon-band
 ---
 
 
@@ -71,3 +72,9 @@ name, at least as `OverusedSide` did.
   stanza is ever dropped, this case must be revisited under #884's
   "if that floor is ever falsified" clause, because a release build
   would then return the open mesh as `Ok`.
+
+## Unit (2026-12-05, TESSLANE)
+
+**Letter M. Tier: single review, FULL, on Fable 5.2.** The change is in what the rectangle lane emits for a face narrower than δ, on ground where a debug assert is the only stop today, and bodies thinner than δ have produced a wrong mesh that every check passed three times in this program; believing the change takes more than reading it. One reviewer: the mechanism is one lane's, not a rule several lanes share.
+
+Dispatched on branch `tesslane/thin-lemon-band`, cut from main with the join's split in it (PR 7573). Stage 1 measures where the band's triangles go and what the chord census reads, on that main, and stops if the fix is not the lane's own (a change to #884's ruling on the census is Ev's).
