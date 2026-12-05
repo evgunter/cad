@@ -203,3 +203,19 @@ form gives no sign at an exact comparison); no sampled hold-back.
 - a test-only instrument that compares the form's answer with a
   one-member rounded reading, with a row asserting it asked.
 (BOXFINISH orchestrator)
+
+## Re-weighed with the fixed place, as one question (2026-12-05)
+
+Ev answered decision 1 "yes, assuming that there's not a better way to
+do the information flow there", and asked on PR 7835 whether the fixed
+place was a one-case fix for a general issue. Three fresh designers
+weighed both as one question
+(`work/boxfinish/an-interval-over-a-box-covers-far-more-than-the-configurations-a-document-reaches.md`)
+and agreed after one round: the dependence stays in the expression and
+is read at every place a value is consulted (a margin's sign, a
+value's validity, a selection's arm), on any certified enclosure of
+the expression, the ratified sentence naming no method. No scalar that
+carries its dependence is built; no site is re-spelled for the box's
+sake. The normal form is the first method behind that door; a
+first-order enclosure computed from the same expression is measured
+(M22) as a second.
