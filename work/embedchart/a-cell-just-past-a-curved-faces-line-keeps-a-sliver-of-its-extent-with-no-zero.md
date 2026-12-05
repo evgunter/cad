@@ -105,9 +105,9 @@ opt-level 1):
 | witness | main | branch |
 |---|---|---|
 | torus/cylinder cut, turned and a hundred units off | pinned `Uncertified` across `7v1` | `Embedded` |
-| rounded pocket on the grid, as built / turned / a hundred units off | pinned at an edge, refused at vertex `27v3` (red on main) | `Embedded` |
+| rounded pocket on the grid, as built / turned / a hundred units off | pinned at an edge; main `139954ba57` refuses `Budget { Depth 40 }` `3v1 × 39v3` (red on main) | `Embedded` |
 | `a_nodes_corners_hold` `∪`, six legs | pinned refusing | `Holds` (off the grid mirrored still refuses) |
-| crossing rods off the grid, `A ∪ B`, `A ∖ B`, `B ∖ A` | pinned across the mitre's ellipse | `Embedded` |
+| crossing rods off the grid, `B ∖ A` | pinned across the mitre's ellipse | `Embedded` (`A ∪ B`, `A ∖ B` off the grid were already `Embedded` on main `139954ba57`, GREEN's row on PR 8236) |
 
 The three sweep witnesses this row names
 (`turned_and_moved_rounded_rectangles_chamfer_whole`,

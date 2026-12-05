@@ -5268,9 +5268,7 @@ fn a_rod_less_a_tilted_slab_holds_across_its_curved_corners() {
     // seam rulings and the arc, is read at a corner of two of them with
     // the third beside it (`injective::beside_wall`), so the walk does not
     // split it into the cells it read through a corner before; at
-    // `Interval` no cell is read so, and each wall half's extent ends on
-    // its seam rulings (`clearance::extent_of`), so its cells there are
-    // read through the corner.
+    // `Interval` no cell is read so.
     assert_eq!(
         (float.cornered, interval.cornered),
         (13, 18),

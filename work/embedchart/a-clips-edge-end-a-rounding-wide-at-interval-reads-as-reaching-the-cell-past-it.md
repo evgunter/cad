@@ -116,9 +116,11 @@ meets the joint into a monotone row with the held line's end in
 row (an end read a rounding past its line by the moving row's looser
 enclosure). Not folded into that unit.
 
-The same unit moves three of the five crossing rods' legs this row's
-pin cites: `A ∪ B`, `A ∖ B` and `B ∖ A` off the grid at `Interval` are
-`Embedded`
+Of the five crossing rods' legs this row's pin cites, `A ∪ B` and
+`A ∖ B` off the grid at `Interval` are already `Embedded` on main
+(`139954ba57`; GREEN's
+`main-red-the-tilted-slab-corner-count-and-the-crossing-rods-interval-pin`,
+PR 8236), and this unit moves `B ∖ A` off the grid to `Embedded`
 (`the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone`,
 re-pinned there). `A ∪ B` and `A ∖ B` mirrored still refuse across the
 mitre's ellipse and stay pinned to this row.
