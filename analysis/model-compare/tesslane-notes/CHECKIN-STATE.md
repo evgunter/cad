@@ -436,3 +436,14 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Heads unchanged; incoming 0; disk 6.2G; 8244 0 comments.
 - 7615 lane (11:39Z): main merged, on the short re-run list (mesh + football). 8033 lane (11:36Z): polling its final three-ε rows (verify4: topo, fast/search at 1e-6 and 1e-12, trims 1e-6).
 - Re-armed +25 (12:09Z).
+
+## 12:11Z 2026-12-05 check-in
+- Heads unchanged; incoming 0; disk 6.2G; 8244 0 comments. Near-pole lane working (11:40Z: "release builds running; schedule rows and spread measure in progress"). 8033 and 7615 lanes on their final runs at 11:36–11:39Z. Re-armed +25 (12:36Z): list_events on 8033 and 7615 then (both said near done an hour ago).
+
+## 12:16Z 2026-12-05 PR 7615 integrated head PUSHED; addendum dispatched
+- 12:14Z push report (saved certdec-push-report.md): head 8851f0af837f30c6b68579b8250bb3b378eaa86d (was 0c8419b36d): merge of join-split @0ac014e78ff, integration pins, delta fixes A–N (two commits), merge of main 983d60ed2f (PR 7573), merge of main 8c59af5f8e (PR 8301, no conflict). Said plainly: rule mutants' sweep rows not re-run on this tree; item I's grid not reproduced; B's base log is from main 080fefddfe.
+- PR body: lane pushed PR-7615-body.md to branch tesslane/certdec-pr-body @ 727f1e575b; PR description patched 12:16Z (scratchpad pr7615-body-3.md: my header + lane body + Review section).
+- Addendum brief briefs/PR-7615-addendum-brief.md @ b654683c85e sent 12:1xZ to BOTH reviewers: R1 session_01BJC3B1zR5JLGyercsSAZjQ, R2 session_01BJC3B1bAKyf5Sr2rnoD1ME. Rulings put to attack: R-A lat-68 cell relaxed; R-B point rule a fit; R-C two unreachable refusal arms kept; R-D cure order.
+- Implementer told to hold pushes. Hosted run on 8851f0af83 in flight (PR mergeable=true).
+- After both addenda: adjudicate; fix pass if any; closing: state-sync LAST (unit a-refused-certificate-adds-a-point-and-no-face-sizes-below-delta closed pr=7615; rectangle-faces-move-to-the-chart-lane un-parks: blocked_on [7615] must be cleared in the same commit or lint errors; it is design:true → weigh with designers; PR 7486 closes with it), log entry (no experiment row), merge; delete nothing others stack on (branch tesslane/certdec-pr-body can go after merge).
+- OWED to the near-pole lane: when 8033's head is up, tell it to merge 8033's then 7615's (or main, if 7615 has merged).
