@@ -3662,7 +3662,7 @@ fn along<T: Decide>(
 /// it; a pair is asked the must-carry rule again over that interval
 /// ([`geom_brep::reask_pair`]), since the verdict reads the edge's
 /// extent and stations, which the shortening moves.
-fn re_anchored<T: Decide>(
+fn re_anchored<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
     moved: VertexKey,

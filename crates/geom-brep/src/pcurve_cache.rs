@@ -10878,7 +10878,7 @@ impl<T: Decide> Placement<T> {
                 astride: None,
             }) => Err(refused(cause)),
             Err(WalkStop {
-                miss: BranchMiss::OnMark,
+                miss: BranchMiss::OnMark(_),
                 astride: None,
             }) => Err(PcurveCertifyError::PlacementTurnsExceeded),
         }

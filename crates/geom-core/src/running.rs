@@ -60,6 +60,21 @@ pub fn rounding_charge<T: Real>(terms: T) -> T {
     T::from_f64(SHORT_CHAIN_ULPS * f64::EPSILON * 0.5) * terms
 }
 
+/// **A distance computed from coordinates no larger than `scale`, moved
+/// toward zero by its rounding**: a short chain's charge
+/// ([`rounding_charge`]) at that scale, and the distance read as
+/// [`Rounded::toward_zero`] reads it. A distance that is zero to
+/// rounding reads zero, and one decided past the band on it is the
+/// exact distance's. For a reading whose chain stands far from the
+/// origin: a point's nearest distance to a region holding it, which its
+/// coordinates' rounding moves by about `u` of the point's own size.
+#[must_use]
+pub fn distance_toward_zero<T: Real>(distance: T, scale: T) -> T {
+    Rounded::exact(distance)
+        .with_charge(rounding_charge(scale))
+        .toward_zero()
+}
+
 /// A value and a first-order bound on its accumulated rounding (module
 /// docs).
 #[derive(Debug, Clone, Copy)]
