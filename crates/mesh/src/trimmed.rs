@@ -307,11 +307,13 @@
 //! point added for one of them would stay in the face for good, since
 //! nothing removes a point. So a triangle's reading over δ is acted on
 //! only in a triangulation with no fold. (A side two faces can both make
-//! is no cure of this loop any more: it is cut where `tessellate` joins
-//! the patches, `crate::join`, from the corners each face's `Book`
-//! offers.)
+//! is no cure of this loop: it is cut where `tessellate` joins the
+//! patches, `crate::join`, from the corners each face's `Book` offers.)
 //!
-//! What follows from the order, each as built:
+//! What follows from the order, each as built. No face of the suites
+//! with its own first guess takes both cures, so the order is held on a
+//! forced one
+//! (`tests::a_face_takes_both_cures_fold_first_on_two_counts`):
 //!
 //! - **A fold at the fold budget's end refuses without a correction
 //!   tried**, whatever the certificates read
@@ -400,7 +402,7 @@ use crate::types::{SphereTrimCause, TessellateError};
 /// **The ceiling on one face's triangulations is the two budgets' sum
 /// and one**: each rebuild raises one count, a count is raised only
 /// below its budget, so a face is triangulated at most
-/// `MAX_FOLD_ROUNDS + MAX_CORRECTION_ROUNDS + 1` = 13 times before it
+/// `MAX_FOLD_ROUNDS + MAX_CORRECTION_ROUNDS + 1` times before it
 /// is accepted or refuses.
 const MAX_FOLD_ROUNDS: usize = 6;
 
@@ -5008,6 +5010,90 @@ pub(super) mod tests {
         );
     }
 
+    /// **A face that takes both cures takes the fold first, on two
+    /// counts.** The pair of unit balls whose section circle passes
+    /// `10⁻³` from a pole (`sweep`'s
+    /// `tilted_sphere_pair::a_circle_near_the_pole_meshes_at_a_coarse_delta`)
+    /// at `δ = 4·10⁻²` with the first guess twice coarse
+    /// (`correction::tests::forced`): its sphere faces fold beside the
+    /// pole and read over δ, so one face's rebuilds run fold, fold,
+    /// correction, fold, then corrections. No face of the suites with its
+    /// own first guess takes both cures, which is why the cell is forced.
+    /// Read through the two budgets' seams and the rounds a face ran:
+    ///
+    /// - a fold budget of three and the shipped correction budget: the
+    ///   body meshes and checks, some face having run three correction
+    ///   rounds;
+    /// - a fold budget of two: `FoldedTriangle`, one correction round
+    ///   run. The third fold comes after a correction, so the cures
+    ///   interleave, and at the fold budget's end the face refuses with
+    ///   correction rounds left. A correction that also spends the fold
+    ///   count, a correction tried first at the fold budget's end, and
+    ///   the correction read ahead of the fold each mesh this cell;
+    /// - a fold budget of nothing: `FoldedTriangle` with no correction
+    ///   round run, though the certificate reads over δ: the fold is read
+    ///   first;
+    /// - a fold budget of three and a correction budget of two:
+    ///   `CertificateExceeded` at two rounds. The budgets are two counts.
+    #[test]
+    fn a_face_takes_both_cures_fold_first_on_two_counts() {
+        use geom_core::{Tol, Vec3};
+        let tol = Tol::witness();
+        let ball = |c: Vec3<f64>| {
+            sweep::test_support::finished(
+                "the ball",
+                sweep::test_support::ball_poled_y(1.0, c, tol),
+                tol,
+            )
+        };
+        let c = Vec3::new(2.0, 2.0, 0.5);
+        let s = 0.7f64 + 1e-3;
+        let lean = Vec3::new(1.4 * (1.0 - s * s).sqrt(), 1.4 * s, 0.0);
+        let body = topo::boolean::union(&ball(c), &ball(c + lean), tol)
+            .expect("the pair unions")
+            .body()
+            .expect("a body")
+            .body
+            .clone()
+            .into_body();
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .build()
+            .expect("a one-thread pool");
+        let run = |folds: usize, corrections: Option<usize>| {
+            pool.install(|| {
+                LAST_ATTEMPT.with(|a| a.set(Some(folds)));
+                let answer = crate::correction::tests::forced(2.0, corrections, || {
+                    crate::tessellate(&body, 4e-2, tol)
+                });
+                LAST_ATTEMPT.with(|a| a.set(None));
+                answer
+            })
+        };
+        let (mesh, rounds) = run(3, None);
+        let mesh = mesh.unwrap_or_else(|e| panic!("three fold rounds: meshes, got {e:?}"));
+        crate::validate::check_mesh(&mesh).expect("and the mesh checks");
+        assert_eq!(rounds, 3, "three fold rounds: the correction's rounds");
+        let folded = |answer: Result<crate::Mesh, TessellateError>| {
+            matches!(answer, Err(TessellateError::FoldedTriangle { .. }))
+        };
+        let (answer, rounds) = run(2, None);
+        assert!(
+            folded(answer) && rounds == 1,
+            "two fold rounds: FoldedTriangle after one correction round, got {rounds} rounds"
+        );
+        let (answer, rounds) = run(0, None);
+        assert!(
+            folded(answer) && rounds == 0,
+            "no fold round: FoldedTriangle with no correction tried, got {rounds} rounds"
+        );
+        let (answer, rounds) = run(3, Some(2));
+        assert!(
+            matches!(answer, Err(TessellateError::CertificateExceeded { .. })) && rounds == 2,
+            "a correction budget of two: CertificateExceeded at two rounds, got {rounds}"
+        );
+    }
+
     /// **At one cell the rule meshes a body its two alternatives refuse.**
     /// The tilted pair of balls at `δ = 10⁻²` with the sphere arm's first
     /// guess four times coarse (`correction::tests::forced`): under the
@@ -5017,12 +5103,13 @@ pub(super) mod tests {
     /// the same body is still over δ when the budget ends and refuses
     /// `CertificateExceeded`; either mutant reds here.
     ///
-    /// **It is a fit to this cell and shows no better rule.** It holds
-    /// that the choice among sides reaches a body's answer, and that a
-    /// change of rule is seen. Over a grid about it (this body at three
-    /// δ and seven forced guesses) the rule and a centroid are a wash,
-    /// each meshing cells the other refuses, and only the longest side
-    /// is worse
+    /// **It is one cell of a grid.** It holds that the choice among sides
+    /// reaches a body's answer, and that a change of rule is seen. Over
+    /// the grid about it (this body at three δ and seven forced guesses,
+    /// through the same seam) the rule meshes every cell either
+    /// alternative meshes and cells neither does; at this δ the guesses
+    /// four times coarse and coarser take the same rounds, so they are
+    /// not independent cells. No natural face reads the difference
     /// (`work/tesslane/the-corrections-point-rule-is-not-shown-better-than-a-centroid.md`
     /// has the grid). The row holds the relation at its cell and no
     /// round count.

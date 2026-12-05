@@ -58,14 +58,16 @@
 //! in f64 a centroid of a triangle under four epsilons high can round
 //! onto a side ([`chart_centroid`]), and a middle that rounds off its
 //! side is argued away only for the rectangle lane's box (at the check
-//! in `curved`). On the rectangle lane a search of 245 cells found no
-//! valid body that reaches the at-a-vertex arm, and a build that skips
-//! the point where this one refuses answers every one of those cells
-//! alike; its on-a-constraint arm was reached only with the rule
-//! changed to prefer a constraint side. So on valid bodies no row
-//! holds either arm, and a build without them survives the suites: the
-//! one row that reaches the refusal is a body outside `tessellate`'s
-//! contract (`loops_the_meridian_guard_admits`' strutted cap).
+//! in `curved`). On the rectangle lane neither arm has been reached on a
+//! valid body. What was run is a grid of forced first guesses over
+//! seven bodies, not a search aimed at the arms: no cell of it reaches
+//! the at-a-vertex arm, and a build that skips the point where this one
+//! refuses answers every cell alike. The on-a-constraint arm was
+//! reached only with the rule changed to prefer a constraint side. So
+//! on valid bodies no row holds either arm, and a build without them
+//! survives the suites: the one row that reaches the refusal is a body
+//! outside `tessellate`'s contract
+//! (`loops_the_meridian_guard_admits`' strutted cap).
 //!
 //! # Why the rectangle lane has one
 //!
@@ -103,11 +105,14 @@ use crate::cert;
 /// [`CertificateExceeded`](crate::types::TessellateError::CertificateExceeded).
 /// It is a budget, not a proof: nothing bounds the rounds a face needs.
 ///
-/// MEASURED, not held by a row: no natural face of the suites came
-/// near the budget (PR 7615's body carries the table, per suite and
-/// chart). A first guess forced coarse takes more, and the forced rows
-/// hold what theirs take (`trimmed::tests`, `curved::tests`): one of
-/// them ends exactly at the budget.
+/// The value is a margin and no derived bound. MEASURED, not held by a
+/// row: the suites' natural faces and the forced rows (`trimmed::tests`,
+/// `curved::tests`) all take fewer rounds than this, and PR 7615's body
+/// carries the counts. Each forced row asserts its rounds within the
+/// budget and pins no count but
+/// `trimmed::tests::a_face_takes_both_cures_fold_first_on_two_counts`;
+/// none ends at the budget. A first guess forced coarser than the rows'
+/// reaches it and passes it.
 ///
 /// Both lanes read it, through [`budget`].
 pub(crate) const MAX_CORRECTION_ROUNDS: usize = 6;
@@ -181,18 +186,21 @@ pub(crate) fn chart_centroid(uv: &[[f64; 2]; 3]) -> (f64, f64) {
 ///
 /// A side's distance is its chord's middle against the surface at the
 /// side's middle, one surface evaluation for each free side. The side
-/// chosen is the one whose split lowers the reading: on a ruled chart the
-/// longest side can lie along a ruling, where a point moves no
-/// certificate. A constraint side is never chosen: a boundary side's
+/// chosen is the free one whose distance is greatest; a side along a
+/// ruling of a ruled chart has its chord on the surface, a distance of
+/// nothing, and is chosen last. A constraint side is never chosen: a boundary side's
 /// middle is the neighbouring face's to place, and a crease link's is the
 /// crease's. Among equal distances the later side wins. No ε is read, and
 /// nothing but the triangle's own corners.
 ///
-/// **Not shown better than a centroid.** The rule is the one built, and
-/// nothing measured prefers another: on forced first guesses it and a
-/// point at the triangle's centroid each mesh bodies the other refuses,
-/// about as many, and the middle of the longest free side meshes fewer
-/// (`work/tesslane/the-corrections-point-rule-is-not-shown-better-than-a-centroid.md`).
+/// **What is shown for the rule, and what is not.** On one body with
+/// its first guess forced coarse, the rule meshes every cell that a
+/// point at the triangle's centroid or at the middle of the longest
+/// free side meshes, and cells neither does. No natural face reads the
+/// difference: nothing shows the rule better on a body with its own
+/// first guess
+/// (`work/tesslane/the-corrections-point-rule-is-not-shown-better-than-a-centroid.md`
+/// has the grid and what limits it).
 pub(crate) fn point(
     surface: &Surface<f64>,
     p: [Point3<f64>; 3],

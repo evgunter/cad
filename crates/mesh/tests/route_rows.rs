@@ -237,10 +237,7 @@ fn no_non_iso_form(body: &Body<f64>, fk: topo::FaceKey) -> bool {
 /// `0x3291_1c0a_47a1_aeaa` and `0x018d_08e3_72f2_6f85`, measured against
 /// main with nothing else changed): in each, one vertex by 2.2e-16 m, and
 /// in three of them three to eight triangles of the slab face's fan
-/// turned, the same 185 vertices, 366 triangles and volume. With the
-/// trimmed lane's sphere arm sized at δ the meshes hold 116 vertices and
-/// 228 triangles at `x0 = 0.3` and 106 and 208 at `x0 = 0.6`, each
-/// checked here.
+/// turned, the same 185 vertices, 366 triangles and volume.
 #[test]
 fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
     const PINNED: [(f64, f64, u64); 8] = [

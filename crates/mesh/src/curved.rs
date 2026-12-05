@@ -512,14 +512,15 @@ pub(crate) fn tessellate_curved(
         // it keeps a sliver whose apex is its own middle, and the sliver
         // asks for that middle again. Only a polygon that is no box has
         // one (`loops_the_meridian_guard_admits`' strutted cap), and
-        // that out-of-contract body is the only one found to reach this
-        // refusal: searched, with it and with the old silent skip in its
-        // place, over a ball, two sphere wedges, a cone, a donut, the
-        // seamed hemisphere and a hemisphere wedge, at five δ from 0.3 to
-        // 10⁻³ and first guesses 1.5 to 10 times coarse (245 cells, 154
-        // of them corrected): the two answer alike on every one. So no
-        // valid body found holds it, and no row does but the strutted
-        // cap's. The on-a-constraint arm below was reached only with the
+        // that out-of-contract body is the only one known to reach this
+        // refusal. What was run is a grid of forced first guesses, not a
+        // search aimed at the arm: a ball, two sphere wedges, a cone, a
+        // donut, the seamed hemisphere and a hemisphere wedge, each at
+        // several δ and first guesses, with this refusal and with a
+        // build that skips the point in its place. The two answer alike
+        // on every cell (PR 7615's body has the grid). So no valid body
+        // is known to hold it, and no row does but the strutted cap's.
+        // The on-a-constraint arm below was reached only with the
         // rule changed to prefer a constraint side, on no shipped rule.
         for &(u, v) in &added {
             use spade::PositionInTriangulation as At;

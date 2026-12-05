@@ -1455,9 +1455,9 @@ fn a_cut_ends_at_the_nearest_of_several_boundary_hits() {
 ///   split at the foot and on the pair trigger, these refused
 ///   `FoldedTriangle` where main meshed them.
 ///
-/// **Measured, the margin a half**: over these 30 cells the mesh encloses
-/// 0.673 to 0.858 of the body's volume, read at the default ε with every
-/// chart-lane face sized at δ. They are read at the default ε only.
+/// **The margin is a half**: each of these 30 cells encloses at least
+/// half the body's volume, which the row asserts. They are read at the
+/// default ε only.
 ///
 /// **Three-face caps**, which also meet the box's face.
 ///
@@ -1465,8 +1465,7 @@ fn a_cut_ends_at_the_nearest_of_several_boundary_hits() {
 ///   0°, height 0.03) at δ 0.05, and toward 70° (azimuth 20°, height
 ///   0.05) at δ 1 and 0.3. Split at the sphere's chart midpoint a piece
 ///   folds and the face refuses `FoldedTriangle`; at the foot each
-///   meshes, a closed manifold within the row's band (0.658, 0.582 and
-///   0.582 of the body's volume, measured).
+///   meshes, a closed manifold within the row's band.
 /// - *Held to a closed manifold of positive volume, and no more*, two
 ///   cells: toward latitude 45°, azimuth 300°, height 0.03, δ 0.3, and
 ///   toward latitude 68°, azimuth 0°, height 0.03, δ 0.1. On each the
@@ -1474,13 +1473,18 @@ fn a_cut_ends_at_the_nearest_of_several_boundary_hits() {
 ///   trigger nor the foot acts and the cap is what the two lanes lay: on
 ///   the first the sphere's triangles take a point of the box's arc; the
 ///   second is a cap thinner than δ whose rim holds too few chord points
-///   at δ (ten sphere triangles). They enclose 0.238 and 0.244 of the
-///   body's volume, measured and not pinned: δ bounds distance and not
-///   volume. The second witnesses nothing of the foot: the
-///   chart-midpoint split meshes it too, the same mesh. Both are cells
-///   of a family that meshes down to a
-///   few hundredths of its volume
-///   (`work/tesslane/a-thin-cap-clipped-by-a-third-face-meshes-nearly-flat.md`).
+///   at δ. Each encloses under half the body's volume, which is not
+///   pinned: δ bounds distance and not volume. The second witnesses
+///   nothing of the foot: the chart-midpoint split meshes it too, the
+///   same mesh.
+///
+/// **These two are cells of a family, not exceptions.** A chart-lane
+/// face sized at δ holds about half the triangles it held at δ/2, and a
+/// cap lower than δ can then lose most of its volume, which the
+/// certificate allows: every such cap scanned meshes a closed manifold
+/// of positive volume, and some enclose a few hundredths of the body's
+/// (`work/tesslane/a-thin-cap-clipped-by-a-third-face-meshes-nearly-flat.md`
+/// has the scans, cell by cell).
 #[test]
 fn a_cap_thinner_than_delta_encloses_its_volume() {
     let box_ = finished(

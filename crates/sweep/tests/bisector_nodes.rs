@@ -1706,11 +1706,9 @@ fn rod_y(h: f64) -> Body<f64> {
 /// and within its mesh's chordal deficit of the mesh's enclosed volume,
 /// `δ ·` the body's surface area at `δ = 2e-3`
 /// (`mesh::validate::check_volume`, whose doc carries the argument), an
-/// oracle independent of the quadrature. Measured over this module's 288
-/// calls: the worst miss is 0.38 of that bound (0.29% of the volume), and
-/// no triangle, sampled 28 times, stands past δ from its surface (0.987 δ
-/// at most). The bound replaces a fitted half percent, which a prism
-/// inscribed at δ passes by itself at radius 0.5.
+/// oracle independent of the quadrature. Every row that reads it holds
+/// within that bound; a fitted fraction of the volume is not read, since
+/// a prism inscribed at δ passes one by itself.
 fn assert_volume(body: &topo::AtRestBody<f64>, want: f64, what: &str) {
     let tol = Tol::witness();
     let m = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol)).unwrap();
@@ -1971,16 +1969,16 @@ fn a_rod_against_a_bore_builds_every_operation() {
     }
 }
 
-/// A built body's volume within half a percent of its mesh's enclosed
-/// volume: volume only, since the results pinch at the nodes.
+/// A built body's measured volume against its mesh's enclosed volume,
+/// within the mesh's chordal deficit, `δ ·` the body's surface area at
+/// `δ = 2e-3` (`mesh::validate::check_volume`), as [`assert_volume`]
+/// reads it: volume only, since the results pinch at the nodes.
 fn mesh_agrees(body: &topo::AtRestBody<f64>, tol: Tol, what: &str) {
     let mesh = mesh::tessellate(body, 2e-3, tol).expect("the result tessellates");
-    let meshed = mesh::validate::signed_volume(&mesh);
-    let v = topo::test_support::pinned_volume("the measured body", body, tol).volume;
-    assert!(
-        (meshed - v).abs() <= 5e-3 * v,
-        "{what}: the mesh encloses {meshed}, the body {v}"
-    );
+    let m = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap_or_else(|e| panic!("{what}: the body's mass properties, {e:?}"));
+    mesh::validate::check_volume(&mesh, m.enclosure.volume, m.enclosure.surface_area, 2e-3)
+        .unwrap_or_else(|e| panic!("{what}: the mesh's volume against the body's, {e:?}"));
 }
 
 /// **Two crossing bores at a slant, one of them turned inside its brick**:
@@ -2084,14 +2082,7 @@ fn slanted_bores_build_every_operation_one_difference_pinched_to_itself_row() {
             close(vu.0 + vi.0, vx.0 + vy.0, vu.1 + vi.1 + vx.1 + vy.1, "∪ + ∩");
             close(vd.0, vx.0 - vi.0, vd.1 + vx.1 + vi.1, "∖");
             for (got, op) in [(&i, "∩"), (&u, "∪"), (&d, "∖")] {
-                let mesh = mesh::tessellate(&got.body, 2e-3, tol).expect("the result tessellates");
-                let meshed = mesh::validate::signed_volume(&mesh);
-                let v = measure(&got.body).0;
-                assert!(
-                    (meshed - v).abs() <= 5e-3 * v,
-                    "{}: the mesh encloses {meshed}, the body {v}",
-                    cut(op)
-                );
+                mesh_agrees(&got.body, tol, &cut(op));
             }
             for (got, op) in [(&i, "∩"), (&u, "∪")] {
                 assert_eq!(got.solids, 1, "{}: one solid", cut(op));

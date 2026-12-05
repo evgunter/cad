@@ -192,8 +192,8 @@ fn cap_with_a_spur(tip: f64) -> Body<f64> {
 ///   these two δ.
 ///   **That is two cells of a face whose answer changes at the
 ///   neighbouring δ.** Over tips 0.02 to 1.0 short of the pole and δ 0.3
-///   to 10⁻³ the face refuses `Triangulation` at about two cells in
-///   three, and at the rest its sphere face certifies and the join's
+///   to 10⁻³ the face refuses `Triangulation` at most cells, and at
+///   the rest its sphere face certifies and the join's
 ///   census panics ("chord segment … is an edge of N face triangles"),
 ///   which is the broken precondition that census' doc names and not a
 ///   defect of a valid body. No scan is committed: a row that pinned a
