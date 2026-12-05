@@ -1691,3 +1691,11 @@ Answered on EMBED's log: no lane of ours is in those functions.
   - To file: k=10 (P2), the band-edge order split (P3), the split door (P2), and the residual "left `Aborts` though not definite" list (P3).
 - **Class finding, logged here:** a table that re-derives a payload's standing from its variants drifts from the payload's own standing. Every one of five payload tables disagreed somewhere. So does a one-way agreement guard.
 - **Re-review:** the fix changes about a hundred standings, so one of the two reviewers re-reviews the fix-pass head rather than leaving it to my read.
+
+## 2026-12-05T22:56Z — A new P0 from EMBEDCHART: the brick through a steep elliptic end (main red), dispatched
+
+EMBEDCHART filed `main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-vertex-at-f64` (P0, M) on our board, from PR 8328's review B.
+- **The red:** `band_planar_oblique_fillet::a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose` (slow set) refuses `Uncertified` at vertex 18, arm `Departure`.
+- **When it turned:** between main `4b70ad079` and `ba98c9e1d`. The first-parent merges there that touch `crates/` are three: PR 7634 (oneround/ev-sector-bound, 66 files), PR 8302 (embedchart/torus-wedge) and PR 8309 (embedchart/grid-on-line).
+- **Dispatched:** session_013QoYWVYGjM9J6XZPUQGULD, branch `embedcorner/brick-steep-end`, brief `briefs/brick-steep-end.md` (fa773f37b2). It bisects the three merges, traces the cell and reports before it builds, because the turning change may be another program's.
+- **Tier:** decided when the cause is known.
