@@ -39,8 +39,9 @@
 # `pin_ledger.py` as `cover-kind-match`'s are): the sites that still
 # hand a door a number or a point. A pin never rises above the merge
 # base's (GATE_BASE); a file git moved keeps its pins, and a file split
-# from another cites it (`# from OLD_PATH`), its pins summed with the
-# origin's and held to the origin's base pin.
+# from another, or one that takes over another's site, cites it
+# (`# from OLD_PATH`), its pins summed with the origin's and held to the
+# origin's base pin.
 #
 # WHAT IT COUNTS: every reference in production code (comments, string
 # literals and `#[cfg(test)]` items stripped, test-only mounts dropped,
@@ -136,7 +137,7 @@ gate() {
   fi
   if grep -q '^RAISED ' <<<"$report"; then
     grep '^RAISED ' <<<"$report"
-    gate_error "a pin is above the merge base's (above), and a pin only falls. A file moved by git keeps its pins; a file split from another cites it (\`# from OLD_PATH\`), and its pins are summed with the origin's. Otherwise — $RULE"
+    gate_error "a pin is above the merge base's (above), and a pin only falls. A file moved by git keeps its pins; a file split from another, or one that takes over another's site, cites it (\`# from OLD_PATH\`), and its pins are summed with the origin's. Otherwise — $RULE"
     failed=1
   fi
   if grep -q '^FELL ' <<<"$report"; then

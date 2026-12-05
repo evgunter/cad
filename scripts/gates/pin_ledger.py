@@ -1,13 +1,15 @@
 """A ledger of pins that only fall: `KIND COUNT FILE` lines, one per (kind, file).
 
 Read by `cover_kind_match.py` and `lever_doors.py`, so both gates read a
-pin, follow a moved file and credit a split file the same way.
+pin, follow a moved file and credit a split file, or one that takes over
+another's site, the same way.
 
 A PIN FOLLOWS A MOVE. `renames` lists `old new` path pairs (git's own
 rename detection against the merge base): a base pin on `old` is held as
 one on `new`.
 
-A SPLIT FILE CITES ITS ORIGIN: `# from OLD_PATH` at the end of a line.
+A SPLIT FILE, OR ONE THAT TAKES OVER ANOTHER'S SITE, CITES ITS ORIGIN:
+`# from OLD_PATH` at the end of a line.
 Every line that cites one origin is summed WITH that origin's own line,
 and the sum is held to the origin's base pin. So a citation moves a pin
 between files and never raises the total: a new site that cites an
