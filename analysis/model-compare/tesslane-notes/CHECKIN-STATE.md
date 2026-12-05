@@ -423,3 +423,8 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - 10:35Z second interim (saved pole-second-interim.md), head 07c67b2a88: mesh/src/schedule.rs, Schedule::of; exact dyadic search; MAX_PIECE_ASKS 2^12 counted; ChordBudget variant + MAX_SPHERE_EDGE_CHORDS retired; counts 22,639→292, 2,265,386→480, 6,282,511→378; times down to ms. OPEN: rod gap 1e-6 δ 2e-2 drew and now FOLDS (regression); nets far from pole +0.1–0.2 s slower; uniform kept as "fallback" (stability reason — against memories/output-stability-as-justification.md unless it is the zero-cut member of the family).
 - RULED: go on; briefs/near-pole-second-interim-ruled.md @ 4bf5cbf22f8 (7 notes), pointer priority now. Lane may test main's fold point on a throwaway scratch merge.
 - For the review brief later: claims = pose spread of the count, never finer than uniform, plateau, work bound exhaustion, crease joints bitwise, the uniform/graded switch, the fold regression, net timings, the retired variant's readers, README sentence before/after.
+
+## 10:51Z 2026-12-05 check-in
+- 10:36Z near-pole lane receipt of the second-interim ruling. Heads: pole 07c67b2a883; others unchanged. incoming 0; disk 6.2G; 8244 0 comments.
+- 8033 lane (10:28Z): "all 7 eps 1e-12 rows pass; timing split at 1e-9 running". 7615 lane (10:34Z): "merged tree green through sweep; 6 mutant builds running".
+- Re-armed +25 (11:17Z).
