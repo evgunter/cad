@@ -1,0 +1,12 @@
+--- a/crates/topo/src/clearance.rs
++++ b/crates/topo/src/clearance.rs
+@@ -4661,7 +4661,8 @@
+             } else {
+                 continue;
+             };
+-            let Some(m) = overlap(a.ends[1][k], b.ends[0][k]) else {
++            let (x, y) = (a.ends[1][k], b.ends[0][k]);
++            let Some(m) = (if meet == Meet::Enclosed { Some(<Interval as geom_core::Real>::meet_readings(x, || y)) } else { overlap(x, y) }) else {
+                 continue;
+             };
+             let was = rows[mover].ends[end][k];

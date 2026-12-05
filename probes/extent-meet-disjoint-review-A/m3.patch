@@ -1,0 +1,11 @@
+--- a/crates/topo/src/clearance.rs
++++ b/crates/topo/src/clearance.rs
+@@ -4647,7 +4647,7 @@
+     let n = rows.len();
+     for i in 0..n {
+         let j = (i + 1) % n;
+-        if i == j || !rows[j].meets || meet == Meet::Not {
++        if i == j || !rows[j].meets || meet != Meet::Recorded {
+             continue;
+         }
+         let (a, b) = (unmet[i], unmet[j]);

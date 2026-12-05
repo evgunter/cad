@@ -1,0 +1,15 @@
+--- a/crates/topo/src/clearance.rs
++++ b/crates/topo/src/clearance.rs
+@@ -4661,9 +4661,9 @@
+             } else {
+                 continue;
+             };
+-            let Some(m) = overlap(a.ends[1][k], b.ends[0][k]) else {
+-                continue;
+-            };
++            let (x, y) = (a.ends[1][k], b.ends[0][k]);
++            let holder = if mover == j { x } else { y };
++            let m = overlap(x, y).unwrap_or(holder);
+             let was = rows[mover].ends[end][k];
+             if (m.lo(), m.hi()) != (was.lo(), was.hi()) {
+                 rows[mover].ends[end][k] = m;
