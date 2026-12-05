@@ -63,3 +63,11 @@ stand with no row:
 For each arm: a row on a buildable input, or the arm typed as the
 invariant it is (`[sizes]` S3a's lesson: a refusal argued unreachable
 becomes a kernel invariant), or its deletion where the type closes it.
+
+## Taken in part
+
+GERM `[sizes]` S7 (`germ/sizes-s7`) retired the first bullet: tier 3's
+check 1 torus arm, with `geom::ring_torus`,
+`ValidationError::DegenerateTorus` / `DegenerateTorusEscalated`,
+`geom_brep::TorusRefusal` and `Surface::representability_margins`. The
+other four arms stand as filed.

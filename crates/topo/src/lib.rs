@@ -1719,12 +1719,12 @@ pub use boolean::{
     PierceRingRecord, Placed, PlacedBooleanError, ReductionContacts, RefusedRow, SectionUnbuilt,
     SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling, SharedStarts,
     ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
-    SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal, TorusConvention, UncutFace,
-    UnreadPartner, VfContact, VoidContainment, VoidEvidence, VoidInsertError, VoidInserted,
-    VvContact, WallRung, boolean_op_with, boolean_placed, boolean_reduce, decision_words,
-    flush_pair_relation, insert_void, insert_voids, intersect, is_conventional_vertex, join_covers,
-    joinable_vertices, joined_cell, joined_edge, nary_boolean, nary_boolean_apart, nary_placed,
-    overlap, subtract, tangent_pair_relation, union,
+    SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal, UncutFace, UnreadPartner,
+    VfContact, VoidContainment, VoidEvidence, VoidInsertError, VoidInserted, VvContact, WallRung,
+    boolean_op_with, boolean_placed, boolean_reduce, decision_words, flush_pair_relation,
+    insert_void, insert_voids, intersect, is_conventional_vertex, join_covers, joinable_vertices,
+    joined_cell, joined_edge, nary_boolean, nary_boolean_apart, nary_placed, overlap, subtract,
+    tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,
@@ -1892,7 +1892,8 @@ pub use replace_face::{
 pub use revert::RevertError;
 pub use separation::{Separation, SolidOwners, SolidSeparation, SolidsMeet};
 pub use shell::{
-    HoleRim, RimNaming, RimShell, ShellError, ShellNaming, ShellRetired, Shelled, shell, shell_open,
+    HoleRim, RimNaming, RimShell, ShellError, ShellNaming, ShellRetired, Shelled, ThicknessRefusal,
+    ThicknessVerdict, shell, shell_open,
 };
 pub use splitting::{
     BoundClass, Escalation, FinishDesync, KnifeEdge, KnifeEdgeSite, LoopContainment, LoopDecision,
