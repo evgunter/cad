@@ -10886,15 +10886,11 @@ fn vase(k: f64, raise: f64, moved: bool) -> Body<f64> {
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, k * z + raise)))
         .collect::<Vec<_>>();
-    let mut body = sweep::loft_body::<f64>(
-        &[circle(1.0), circle(1.3), circle(1.0)],
-        &places,
-        2,
-        tol(),
-    )
-    .expect("the vase lofts")
-    .body
-    .into_body();
+    let mut body =
+        sweep::loft_body::<f64>(&[circle(1.0), circle(1.3), circle(1.0)], &places, 2, tol())
+            .expect("the vase lofts")
+            .body
+            .into_body();
     if !moved {
         return body;
     }
