@@ -607,6 +607,18 @@ pub trait Real:
     /// the diagnostic; this method never replaces one.
     fn is_poison(self) -> bool;
 
+    /// **Did the value's expression leave its domain somewhere?** At the
+    /// interval scalar, whether its decoration is below `Def`
+    /// ([`crate::Interval::is_certified`]): some operand went outside its
+    /// domain and the backend clamped, so the enclosure is of another
+    /// expression than the one asked for. A point scalar carries no
+    /// decoration and answers `false`; the dual and symbolic scalars ask
+    /// their value channel. A fact about the representation, as
+    /// [`Self::is_poison`] is, for a reader of STRUCTURE
+    /// ([`is_certified_exact_zero`]); a margin is still read through
+    /// `Decide`. Declared, never defaulted: a new scalar states its own.
+    fn is_uncertified(self) -> bool;
+
     /// **Is every value this scalar carries a finite number?** At a
     /// point scalar, whether the value is finite (`x − x` is not the
     /// poison, [`is_finite_length`]); at the interval scalar, whether
@@ -1587,6 +1599,15 @@ pub fn radius_gap<T: Real>(norm: T, radius: T) -> T {
 /// says at the call what an exact zero means there.
 pub fn is_exact_zero<T: Real>(x: T) -> bool {
     !(x * T::zero()).is_poison() && (x * (T::one() / x)).is_poison()
+}
+
+/// [`is_exact_zero`], and the zero a statement: at the interval scalar
+/// an `[−0, 0]` whose decoration is not certified
+/// ([`Real::is_uncertified`]) is the enclosure of another expression,
+/// so it says nothing about this one's coefficient. The reading of a
+/// stored coefficient as a structural zero.
+pub fn is_certified_exact_zero<T: Real>(x: T) -> bool {
+    is_exact_zero(x) && !x.is_uncertified()
 }
 
 /// `x` with a zero of either sign stated as `+0.0`; every other value,
@@ -2953,6 +2974,11 @@ impl Real for f64 {
     /// `f64`'s one poison value is NaN.
     fn is_poison(self) -> bool {
         self.is_nan()
+    }
+
+    /// A point carries no decoration.
+    fn is_uncertified(self) -> bool {
+        false
     }
 
     /// A point: the value is a finite number.

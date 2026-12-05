@@ -2433,6 +2433,10 @@ impl Real for Probe {
         Real::is_poison(self.0)
     }
 
+    fn is_uncertified(self) -> bool {
+        Real::is_uncertified(self.0)
+    }
+
     fn is_bounded(self) -> bool {
         Real::is_bounded(self.0)
     }

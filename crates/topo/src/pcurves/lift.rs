@@ -3,8 +3,8 @@
 
 use geom::Surface;
 use geom_brep::{ChartAxis, ChartImage, ChartLine, HeldLine, Pcurve, PcurveCertifyError};
-use geom_core::predicate::Band;
-use geom_core::{Decide, Point2, Real};
+use geom_core::predicate::{Band, Indeterminate, Margin, Sign};
+use geom_core::{Decide, Interval, Point2, Real};
 
 use super::{
     ChartPeriods, DerivedRow, DescribedChart, PinMiss, WalkFail, WalkItem, edge_record, entry_exit,
@@ -280,14 +280,14 @@ impl<T: Real> LiftedRow<T> {
     }
 
     /// **The chart line the image lies on, as the chain runs it**: the
-    /// image's own held line ([`Pcurve::held_line`]), its rate negated
-    /// where the chain traverses the image backward, so the rate's sign is
-    /// the way the chain runs along the line. `None` where the image is
-    /// no iso image.
+    /// image's own held line ([`Pcurve::held_line`], the one reading of a
+    /// coordinate line), its rate negated where the chain traverses the
+    /// image backward, so the rate's sign is the way the chain runs along
+    /// the line. `None` where the image holds no line.
     pub fn held_line(&self) -> Option<HeldLine<T>> {
         let line = self.pcurve.held_line()?;
         Some(HeldLine {
-            rate: if self.plus { line.rate } else { -line.rate },
+            rate: line.rate.map(|rate| if self.plus { rate } else { -rate }),
             ..line
         })
     }
@@ -303,12 +303,18 @@ impl<T: Decide> LiftedRow<T> {
     }
 }
 
-/// **A maximal run of the chain's images on one held axis**
-/// ([`Lift::runs`]): consecutive rows whose lines all hold `axis`, each
-/// with the line it was read on ([`LiftedRow::held_line`]: the rate in
-/// chain order), in chain order. Two consecutive images holding one axis
-/// meet only on one line, so in a loop whose joints close a run is one
-/// side; whether its pieces state one value is the reader's to check.
+/// **A maximal run of the chain's images along one line, one way**
+/// ([`Lift::runs`]): consecutive rows each joined to the one before it
+/// [`JointKind::InRun`], each with the line it was read on
+/// ([`LiftedRow::held_line`]: the rate in chain order), in chain order.
+/// Two consecutive images holding one axis meet on one line only off the
+/// chart's singular set: two meridians meeting at a pole or an apex hold
+/// one axis at two values, and are two runs. Two images of one line that
+/// run opposite ways, or whose way is not shown, are two runs too. So a
+/// run is one side of the loop, running one way; whether its pieces
+/// state one value is the reader's to check. A loop that winds a period
+/// has no joint at its closure in the chart, so its last run and its
+/// first stay two runs there, though they hold one line a period apart.
 #[derive(Clone, Debug)]
 pub struct HeldRun<T> {
     /// The channel the run's lines hold fixed.
@@ -319,11 +325,94 @@ pub struct HeldRun<T> {
 }
 
 /// Why the chain has no runs ([`Lift::runs`]): the first row, in chain
-/// order, whose image is no iso image and so lies on no held line.
+/// order, whose image lies on no held line ([`Pcurve::held_line`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotHeld {
     /// The row's index in [`Lift::rows`].
     pub row: usize,
+}
+
+/// **Which joints of a lift lie on its chart's singular set**: entry `i`
+/// for the joint into row `i`. Made only by [`Lift::singular_joints`],
+/// which answers the empty set structurally on a chart that has no
+/// singular set and decides each joint's vertex at the caller's band
+/// otherwise, so no reader can state "none" of a chart that has one. A
+/// lift states no incidence: [`Lift::read`] has no band, and the
+/// element at a joint records its turn, not that it was one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SingularJoints(Vec<bool>);
+
+impl SingularJoints {
+    /// A set a suite states for a lift it states
+    /// ([`Lift::stated_for_tests`]), whose rows are on no body.
+    #[cfg(test)]
+    pub(crate) fn stated_for_tests(on: Vec<bool>) -> Self {
+        Self(on)
+    }
+
+    /// Whether the joint into row `i` is on the singular set.
+    fn on(&self, i: usize) -> bool {
+        self.0[i]
+    }
+}
+
+/// **What a joint of a lift is** ([`Lift::joint`]), read off the two
+/// images' variants and lines and the joint's incidence, never off a
+/// value: the one decision [`Lift::runs`] groups by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JointKind {
+    /// Two images of one line, running one way, off the singular set: a
+    /// cut inside a run. The only kind [`Lift::runs`] joins across.
+    InRun,
+    /// A row of the chart meeting a column: the joint's point is the meet
+    /// of their two held values.
+    Corner,
+    /// Two images holding one axis whose way along it reverses, or is not
+    /// shown for either: the run breaks here.
+    Reverses,
+    /// On the chart's singular set (a pole, an apex, a collapsed side of
+    /// a net): the chain runs along the singular latitude from the
+    /// arriving image's exit to the entering image's entry.
+    Singular,
+    /// Either image holds no line.
+    Unheld,
+    /// No image arrives in the chart: an open run's first row, or the
+    /// closure joint of a loop that winds a period.
+    Unjoined,
+}
+
+/// **A joint of a lift, whole** ([`Lift::joint`]): its point
+/// ([`Lift::joint_point`]), the arriving and the entering image's own
+/// values there through their maps, and what it is.
+#[derive(Clone, Copy, Debug)]
+pub struct Joint<T: Real> {
+    /// The joint's chart point: the meet at a [`JointKind::Corner`], the
+    /// entering image's own value everywhere else.
+    pub point: Point2<T>,
+    /// The arriving image's value where the chain leaves it; `None` at a
+    /// [`JointKind::Unjoined`] joint.
+    pub arriving: Option<Point2<T>>,
+    /// The entering image's value where the chain enters it.
+    pub entering: Point2<T>,
+    /// What the joint is.
+    pub kind: JointKind,
+}
+
+impl Joint<Interval> {
+    /// **The joint as one enclosure**: the hull, channel by channel, of
+    /// its point and both images' own values there, the one reading of a
+    /// joint a reader in enclosures holds, so it never has two readings
+    /// of one joint to compare. A point scalar has no such reading: its
+    /// readers take [`Joint::point`].
+    #[must_use]
+    pub fn enclosure(&self) -> Point2<Interval> {
+        let hull = |a: Point2<Interval>, b: Point2<Interval>| {
+            let h = geom_core::spline::SpanLocate::enclosure_hull;
+            Point2::new(h(a.x, b.x), h(a.y, b.y))
+        };
+        let near = hull(self.point, self.entering);
+        self.arriving.map_or(near, |p| hull(near, p))
+    }
 }
 
 /// Why a loop has no lift to read ([`Lift::read`]): the first
@@ -442,33 +531,152 @@ impl<T: Real> Lift<T> {
 }
 
 impl<T: Decide> Lift<T> {
-    /// **The chain grouped into its held runs** ([`HeldRun`]): maximal
-    /// runs of consecutive rows whose images hold one chart axis, in
-    /// chain order. A whole loop's chain is a cycle, so its last run and
-    /// its first are one where they hold the same axis; an open run's
-    /// are not joined. Consecutive runs hold different axes, by
-    /// construction.
+    /// **The chain grouped into its runs** ([`HeldRun`]): maximal runs of
+    /// consecutive rows joined [`JointKind::InRun`] ([`Lift::joint`]), in
+    /// chain order, so a run breaks at every other kind of joint and the
+    /// runs and the kinds are one decision. A loop that closes in its
+    /// chart is a cycle, so its last run and its first are one where the
+    /// joint into the first row is in a run; a loop that winds a period and
+    /// an open run join nothing at their closure.
     ///
     /// # Errors
     ///
     /// [`NotHeld`] for the first row whose image lies on no held line.
-    pub fn runs(&self) -> Result<Vec<HeldRun<T>>, NotHeld> {
+    ///
+    /// # Panics
+    ///
+    /// Where `singular` is another lift's: its length is not this one's.
+    pub fn runs(&self, singular: &SingularJoints) -> Result<Vec<HeldRun<T>>, NotHeld> {
         let mut runs: Vec<HeldRun<T>> = Vec::new();
         for (row, lifted) in self.rows.iter().enumerate() {
             let line = lifted.held_line().ok_or(NotHeld { row })?;
+            let joined = row > 0 && self.kind(row, singular) == JointKind::InRun;
             match runs.last_mut() {
-                Some(run) if run.axis == line.line.axis => run.members.push((row, line)),
+                Some(run) if joined => run.members.push((row, line)),
                 _ => runs.push(HeldRun {
                     axis: line.line.axis,
                     members: vec![(row, line)],
                 }),
             }
         }
-        if self.winding.is_some() && runs.len() > 1 && runs[0].axis == runs[runs.len() - 1].axis {
+        if runs.len() > 1 && self.kind(0, singular) == JointKind::InRun {
             let last = runs.pop().map(|run| run.members).unwrap_or_default();
             runs[0].members.splice(0..0, last);
         }
         Ok(runs)
+    }
+
+    /// **The joint into row `i`, whole** ([`Joint`]): its point
+    /// ([`Lift::joint_point`]), the arriving image's own value where the
+    /// chain leaves it and the entering image's where the chain enters it,
+    /// and its kind, read off the two images' lines and `singular`, the
+    /// joints' incidence:
+    ///
+    /// - [`JointKind::Unjoined`] where no image arrives in the chart (an
+    ///   open run's first row, the closure joint of a loop that winds);
+    /// - else [`JointKind::Singular`] where the joint is on the singular
+    ///   set;
+    /// - else [`JointKind::Unheld`] where either image holds no line;
+    /// - else [`JointKind::Corner`] where one holds a row and the other a
+    ///   column;
+    /// - else, both on one axis, [`JointKind::InRun`] where both rates are
+    ///   shown one way ([`k_stats::prove`](geom_core::k_stats::prove) of
+    ///   each, `lift_run_way`), and [`JointKind::Reverses`] otherwise.
+    ///
+    /// # Panics
+    ///
+    /// Where `i` is not a row of the chain, or `singular` is another
+    /// lift's.
+    #[must_use]
+    pub fn joint(&self, i: usize, singular: &SingularJoints) -> Joint<T> {
+        let kind = self.kind(i, singular);
+        Joint {
+            point: self.joint_point(i),
+            arriving: (kind != JointKind::Unjoined)
+                .then(|| self.before(i))
+                .flatten()
+                .map(|before| self.rows[before].entry_exit_points().1),
+            entering: self.rows[i].entry_exit_points().0,
+            kind,
+        }
+    }
+
+    /// The kind of the joint into row `i` ([`Lift::joint`]).
+    fn kind(&self, i: usize, singular: &SingularJoints) -> JointKind {
+        assert_eq!(
+            singular.0.len(),
+            self.rows.len(),
+            "a lift's singular joints are its own: one per row"
+        );
+        let Some(before) = self.before(i) else {
+            return JointKind::Unjoined;
+        };
+        if singular.on(i) {
+            return JointKind::Singular;
+        }
+        let (Some(a), Some(b)) = (self.rows[before].held_line(), self.rows[i].held_line()) else {
+            return JointKind::Unheld;
+        };
+        if a.line.axis != b.line.axis {
+            return JointKind::Corner;
+        }
+        let way = |line: HeldLine<T>| {
+            line.rate.and_then(|rate| {
+                geom_core::k_stats::prove("lift_run_way", Margin::of(rate))
+                    .ok()
+                    .filter(|sign| *sign != Sign::Zero)
+            })
+        };
+        match (way(a), way(b)) {
+            (Some(x), Some(y)) if x == y => JointKind::InRun,
+            _ => JointKind::Reverses,
+        }
+    }
+
+    /// **Which of the lift's joints lie on its chart's singular set**
+    /// ([`SingularJoints`]): none, deciding nothing, on a chart with no
+    /// singular set (a plane, a cylinder, a ring torus, a net with no
+    /// collapsed side); otherwise each joint's vertex, the entry vertex of
+    /// the row it leads into, decided on the set at `band` by the walk's
+    /// own reading (`singular_at`), so a joint the mint decided as a turn
+    /// reads on it here at the mint's band.
+    ///
+    /// # Errors
+    ///
+    /// [`Indeterminate`] where a joint's incidence is undecided at `band`.
+    ///
+    /// # Panics
+    ///
+    /// Where a row's half-edge, its loop, its face or its vertex does not
+    /// resolve in `body`, or the face's chart is pending: a lift is read
+    /// off a body whose rows its own chart stores.
+    pub fn singular_joints(
+        &self,
+        body: &Body<T>,
+        band: Band,
+    ) -> Result<SingularJoints, Indeterminate> {
+        use super::decision::Singular;
+        let Some(first) = self.rows.first() else {
+            return Ok(SingularJoints(Vec::new()));
+        };
+        let r#loop = proven(&body.half_edges, first.half_edge, EntityId::HalfEdge).parent_loop;
+        let face = proven(&body.loops, r#loop, EntityId::Loop).face;
+        let surface = body.proven_face(face).expect_described();
+        if !super::decision::has_singular_set(surface) {
+            return Ok(SingularJoints(vec![false; self.rows.len()]));
+        }
+        let chart = DescribedChart::of(surface);
+        self.rows
+            .iter()
+            .map(|row| {
+                match super::decision::singular_at(chart, entry_vertex(body, row.half_edge), band) {
+                    Singular::Off => Ok(false),
+                    Singular::On(_) | Singular::Sides(_) | Singular::Collapsed => Ok(true),
+                    Singular::Undecided(cause) | Singular::SideUndecided(cause) => Err(cause),
+                }
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(SingularJoints)
     }
 
     /// **The chart point of the joint into row `i`**, from the row before
@@ -489,14 +697,17 @@ impl<T: Decide> Lift<T> {
     /// reads it: the rectangle certificate (`props::quad_lane`), the loop
     /// polygon (`chart_region`), the spline trim's chain (`spline_trim`),
     /// the corners two spline walls share (`boolean::spline_known`) and
-    /// an offset's extracted row (`replace_face`). The meet of two held
-    /// lines has one spelling ([`Lift::corner`]), which this,
-    /// [`Lift::exit_point`] and [`Lift::stored_corners`] each read. A
-    /// face's chart extent (`clearance::extent_of`) meets a corner of its
-    /// own: a line held by its image's variant or a harmonic's constant
-    /// channel (`clearance::iso_of`) against any row moving monotonically
-    /// on it, as the overlap of the two rows' end enclosures, which this
-    /// meet does not reach (`work/embedwalk/two-definitions-of-a-coordinate-line-lifts-corner-and-clearances-iso-of.md`).
+    /// an offset's extracted row (`replace_face`). A held line is
+    /// [`Pcurve::held_line`]'s, an iso image's or a harmonic's constant
+    /// channel, the one reading `clearance::iso_of` reads too. The meet
+    /// of two held lines has one spelling ([`Lift::corner`]), which this,
+    /// [`Lift::exit_point`] and [`Lift::stored_corners`] each read; a
+    /// reader that wants the joint whole, with both images' own values
+    /// and its kind, reads [`Lift::joint`]. A face's chart extent
+    /// (`clearance::extent_of`) meets a corner of its own: a held line
+    /// against any row moving monotonically on it, as the overlap of the
+    /// two rows' end enclosures, which this meet does not reach, since
+    /// its mover is in general no held line.
     ///
     /// # Panics
     ///
@@ -541,7 +752,7 @@ impl<T: Decide> Lift<T> {
     /// `None` at an end:
     /// - where there is no corner: the neighbour there holds no line
     ///   across the row's (a cut between two images on one line, an image
-    ///   that is no iso image), or there is no neighbour (an open run's
+    ///   that holds no line), or there is no neighbour (an open run's
     ///   end, the closure joint of a loop that winds a period);
     /// - where either row sits on the twin sheet (`lift.twin`): the twin
     ///   map is no whole-period move, and a stored branch across it is

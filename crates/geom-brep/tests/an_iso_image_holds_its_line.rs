@@ -97,7 +97,7 @@ fn an_image_no_mint_held_to_a_line_holds_none() {
     let held = still.held_line().expect("an iso image holds its line");
     assert_eq!(
         (held.line.axis, held.line.value, held.rate),
-        (ChartAxis::U, 0.5, 0.0),
+        (ChartAxis::U, 0.5, Some(0.0)),
         "an iso image with a zero rate holds the line it stores"
     );
 }

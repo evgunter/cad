@@ -645,6 +645,11 @@ impl<T: KinkJacobian> Real for Dual<T> {
     }
 
     /// The value channel, as for [`Real::is_poison`].
+    fn is_uncertified(self) -> bool {
+        self.value.is_uncertified()
+    }
+
+    /// The value channel, as for [`Real::is_poison`].
     fn is_bounded(self) -> bool {
         self.value.is_bounded()
     }

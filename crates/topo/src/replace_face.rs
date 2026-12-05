@@ -2807,9 +2807,9 @@ fn iso_image_row<T: Decide>(
 ///   be a parameter off its carrier.
 /// - **No corner** at an end: the image's own value there, through its
 ///   map. That is every end that is not a rectangle's corner: a cut
-///   between two images on one line; a neighbour that is no iso image (a
-///   trimmed side meeting a general curve in UV, a harmonic image), or
-///   an iso image along the same line; an open run's end and the closure
+///   between two images on one line; a neighbour that holds no line (a
+///   trimmed side meeting a general curve in UV), or an iso image along
+///   the same line; an open run's end and the closure
 ///   joint of a loop that winds a period; and either row on the twin
 ///   sheet. Such an end is an interior point of the row or of its
 ///   domain's side, and its rounding moves the new edge's end along its

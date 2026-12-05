@@ -666,6 +666,10 @@ impl Real for Interval {
         self.0.is_nai() || self.0.is_empty()
     }
 
+    fn is_uncertified(self) -> bool {
+        !self.is_certified()
+    }
+
     /// Both endpoints finite, and not poison: `[MAX, ∞]` from an
     /// overflow is unbounded, where [`is_finite_length`]'s `x − x`
     /// reads the entire line and not poison.

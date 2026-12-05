@@ -4767,34 +4767,19 @@ fn row_at_interval<T: CertifiedBounds>(
     }
 }
 
-/// **A chart image that is a coordinate line, by variant**: which
-/// coordinate it holds, the value, and whether its moving coordinate is
-/// an angle. An iso image states its line ([`Pcurve::held_line`]: the
-/// coordinate is its variant's, nothing is read off a number). A
-/// harmonic image holds a coordinate where that channel's coefficients
-/// are the point zero, which is exact structure too, so no zero is
-/// decided here. The value is crossed by `lift`.
+/// **A chart image that is a coordinate line**: which coordinate it
+/// holds, the value, and whether its moving coordinate is an angle. The
+/// line is [`Pcurve::held_line`]'s, the one reading the lift's corners
+/// read too, structure and never a zero decided here. The value is
+/// crossed by `lift`.
 fn iso_of<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> Option<IsoImage> {
-    let zero = |x: T| injective::exactly(Interval::from_certified(x), 0.0);
-    match p {
-        Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => p
-            .held_line()
-            .map(|held| (held.line.axis.into(), lift.of(held.line.value), false)),
-        Pcurve::Harmonic { u, v } => {
-            let constant = |ch: &Channel<T>| match *ch {
-                Channel::Angle { phase, winding: 0 } => Some(lift.of(phase)),
-                Channel::Free { c, a, b, l } if zero(a) && zero(b) && zero(l) => Some(lift.of(c)),
-                _ => None,
-            };
-            let angle = |ch: &Channel<T>| matches!(ch, Channel::Angle { .. });
-            if let Some(at) = constant(u) {
-                Some((Axis::U, at, angle(v)))
-            } else {
-                constant(v).map(|at| (Axis::V, at, angle(u)))
-            }
-        }
-        _ => None,
-    }
+    let held = p.held_line()?.line;
+    let angle = match (p, held.axis) {
+        (Pcurve::Harmonic { v, .. }, geom_brep::ChartAxis::U) => v.winding().is_some(),
+        (Pcurve::Harmonic { u, .. }, geom_brep::ChartAxis::V) => u.winding().is_some(),
+        _ => false,
+    };
+    Some((held.axis.into(), lift.of(held.value), angle))
 }
 
 // --------------------------------------------------- the subdivision

@@ -275,6 +275,32 @@ impl<T: Real> Channel<T> {
         }
     }
 
+    /// **The value this channel holds the image's coordinate at**, where
+    /// it is constant by its coefficients: an angle's phase where it has
+    /// no windings, a free channel's constant where its `a`, `b` and `l`
+    /// are each a certified exact zero. `None` for a moving channel.
+    pub fn held(self) -> Option<T> {
+        let zero = geom_core::is_certified_exact_zero::<T>;
+        match self {
+            Channel::Angle { phase, winding: 0 } => Some(phase),
+            Channel::Free { c, a, b, l } if zero(a) && zero(b) && zero(l) => Some(c),
+            Channel::Angle { .. } | Channel::Free { .. } => None,
+        }
+    }
+
+    /// **The channel's rate along the image's parameter**, where it has
+    /// one: an angle's windings as a slope ([`angle_rate`]), a free
+    /// channel's `l` where its `a` and `b` are each a certified exact
+    /// zero. `None` for a free channel with trig terms.
+    pub fn rate(self) -> Option<T> {
+        let zero = geom_core::is_certified_exact_zero::<T>;
+        match self {
+            Channel::Angle { winding, .. } => Some(angle_rate(winding)),
+            Channel::Free { a, b, l, .. } if zero(a) && zero(b) => Some(l),
+            Channel::Free { .. } => None,
+        }
+    }
+
     /// The windings of an angle channel; `None` on a free one.
     pub fn winding(self) -> Option<i32> {
         match self {
@@ -1163,33 +1189,66 @@ impl<T: Real> ChartLine<T> {
     }
 }
 
-/// **The chart line an iso image lies on, and how it runs along it**
-/// ([`Pcurve::held_line`]): the image's own [`ChartLine`], and the moving
-/// channel's rate along the image's own parameter.
+/// **The chart line an image lies on, and how it runs along it**
+/// ([`Pcurve::held_line`]): the [`ChartLine`] its held coordinate states,
+/// and the moving channel's rate along the image's own parameter where
+/// that channel has one.
 #[derive(Clone, Copy, Debug)]
 pub struct HeldLine<T> {
     /// The line: the channel held fixed and the value it is held at.
     pub line: ChartLine<T>,
-    /// The moving channel's rate: an `IsoLine`'s rate, an `IsoArc`'s
-    /// whole displacement (its parameter increases with the carrier's).
-    /// Its sign is the way the image runs along the line.
-    pub rate: T,
+    /// The moving channel's rate, its sign the way the image runs along
+    /// the line: an `IsoLine`'s rate, an `IsoArc`'s whole displacement
+    /// (its parameter increases with the carrier's), a harmonic angle's
+    /// windings as a slope ([`angle_rate`]), a harmonic free channel's
+    /// linear coefficient. `None` where the moving channel has `cos t` or
+    /// `sin t` terms: the image lies on the line and may turn back along
+    /// it, so it states no one way.
+    pub rate: Option<T>,
 }
 
 impl<T: Real> Pcurve<T> {
-    /// **The chart line the image lies on** ([`HeldLine`]): what an
-    /// [`Pcurve::IsoLine`] or an [`Pcurve::IsoArc`] stores as its
-    /// [`ChartLine`], with the rate it moves along it. The one reading
-    /// of a held line; a reader that admits fewer images filters this
-    /// one. `None` for every image that is not an iso image: no other
-    /// variant states a line.
+    /// **The chart line the image lies on** ([`HeldLine`]), the one
+    /// reading of a coordinate line, read off structure and never off a
+    /// number decided against a band:
+    ///
+    /// - an [`Pcurve::IsoLine`] or [`Pcurve::IsoArc`] states its
+    ///   [`ChartLine`];
+    /// - a [`Pcurve::Harmonic`] holds a coordinate where that channel is
+    ///   constant by its coefficients: an angle of no windings
+    ///   ([`Channel::Angle`], `winding: 0`), or a free channel whose `a`,
+    ///   `b` and `l` are each a certified exact zero
+    ///   ([`geom_core::is_certified_exact_zero`]). It holds `u` where `u`
+    ///   is constant, else `v`. Its held coordinate evaluates to the held
+    ///   value bit for bit (`c + 0·cos t + 0·sin t + 0·t`), so every point
+    ///   of the image is on the line, at every scalar.
+    ///
+    /// `None` for every other image.
     pub fn held_line(&self) -> Option<HeldLine<T>> {
-        let (line, rate) = match *self {
-            Pcurve::IsoLine { line, rate, .. } => (line, rate),
-            Pcurve::IsoArc { line, gd, .. } => (line, gd),
-            _ => return None,
-        };
-        Some(HeldLine { line, rate })
+        match *self {
+            Pcurve::IsoLine { line, rate, .. } => Some(HeldLine {
+                line,
+                rate: Some(rate),
+            }),
+            Pcurve::IsoArc { line, gd, .. } => Some(HeldLine {
+                line,
+                rate: Some(gd),
+            }),
+            Pcurve::Harmonic { u, v } => {
+                if let Some(at) = u.held() {
+                    Some(HeldLine {
+                        line: ChartLine::column(at),
+                        rate: v.rate(),
+                    })
+                } else {
+                    v.held().map(|at| HeldLine {
+                        line: ChartLine::row(at),
+                        rate: u.rate(),
+                    })
+                }
+            }
+            _ => None,
+        }
     }
 
     /// **Whether the image's FORM is one no iso line of its chart takes**:
