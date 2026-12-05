@@ -1265,3 +1265,35 @@ PR body that reports a count at its head without the count before it;
 PR 7686 printed "1310 / 374" and no reader set 374 against 54. Reviews
 of a unit that touches the symbolic tier get "the frozen and symbolic
 counts on a named fixture, before and after" as a claim to falsify.
+
+**2026-12-05 20:55 UTC, the side reader four ways, with the first-order
+reading answering (probe 1, on its M14 harness; it crossed my
+correction that M22c was probe 2's, and supplies the arm probe 2 could
+not run).** Answer-only on in every arm; grid 0.05 / 0.1 / 0.25 / 0.45;
+no wrong side in any arm (2,000 f64 members an arm).
+- **The reader (any aim answers), widest half-width, today / form /
+  affine / affine + invalid margins / fixed ray:** slab and lined brick
+  0.45 in every arm; brick 0.1 / 0.1 / 0.45 / 0.45 / 0.1; tilt
+  (0.3, 0.2) 0.05 / 0.05 / 0.25 / 0.45 / 0.1; tilt (−0.45, 0.6) 0.05 /
+  0.05 / 0.1 / 0.45 / 0.1. Per aim it is mixed (slab walls: affine
+  0.05, affine + invalid 0.1, fixed 0.1), which agrees with probe 2's
+  fixed column on its finer grid.
+- **The tilted cut at ±0.45:** today 0.672 certified (43 leaves, budget
+  0.328); form 0.895 (37); affine 0.944 (28), budget 0.0007, and 9
+  leaves refused as a named flip (`enters_material` 6,
+  `bool_join_nearest` 3) from offset 0.39987 up, which the lane infers
+  is the document's real flip at 0.4 (not rebuilt; asked for). Fixed
+  ray identical to today. Member replays of every certified leaf agree
+  in every arm; parted 0.
+- **The winding under the first-order reading:** not exact (a quantity
+  that is ±π·reach at every member reads [4.26, 4.71]), but decided: 18
+  of 18 valid asks, 37 of 44 invalid ones, 5 declining where an atan2
+  operand box really holds its cut.
+- **Decision (mine):** the fixed ray buys no reach the general reading
+  does not, so no mechanism is built for the ray; draft PR 7848 and the
+  row `the-side-readers-ray-rides-the-body-it-reads-over-a-box` close
+  once M22a.2's member rebuilds are in for the answering reading (the
+  gate on building it at all). Put on PRs 7852 and 7835 (bodies and one
+  comment each); neither question to Ev changes. Probe 2 re-runs arm 4
+  on its own harness when probe 1 names the switches, as an
+  independent check.
