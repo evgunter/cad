@@ -22324,6 +22324,62 @@ mod presentation_rows {
         );
     }
 
+    /// REVIEW PROBE (curve-ulp-past-v): a cell wholly on the continued
+    /// side of the vertex, its column end on the FAR side equal to the
+    /// vertex's reading, records no stop. Red under a mutant that takes
+    /// either column end (`lo || hi`) instead of the one on V's side.
+    #[test]
+    fn review_probe_a_cell_wholly_past_the_vertex_records_no_stop() {
+        let b = quarter(segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)), Vec::new());
+        let s = floor();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        for v in [(-0.02, 0.0), (-0.02, -0.01), (-0.02, 1e-300)] {
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: (0.98, 1.02),
+                v,
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            let p = present_plane(&piece, &[0], &[], band());
+            let c = match p {
+                Ok(Presentation::Of(p)) => match p.zero {
+                    Zero::Curve(_, c) => *c,
+                    z => {
+                        eprintln!("v {v:?}: zero {z:?}");
+                        continue;
+                    }
+                },
+                p => {
+                    eprintln!("v {v:?}: not presented: {:?}", read(p));
+                    continue;
+                }
+            };
+            let t = c.along.params.map(|p| p.t);
+            eprintln!("v {v:?}: t {t:?} stops {:?} past {:?}", c.along.stops, c.past);
+            let end = RunEnd {
+                edge: edge(20),
+                vertex: vertex(1),
+                at: 0.0,
+                end: End::Start,
+            };
+            assert!(
+                c.along.stops.is_empty(),
+                "v {v:?}: no stop on a cell wholly past the vertex"
+            );
+            assert!(
+                !c.along.under_graph((0.0, 0.1), Some(&end)),
+                "v {v:?}: the arc continued is not zero under a graph stopping at V"
+            );
+        }
+    }
+
     /// **A reflex corner is read by no presentation**: the line reaches
     /// `(1, 0)` from `(2, 0)`, so it leaves the vertex outside the
     /// circle, on the arc's other side, and the face is the three
