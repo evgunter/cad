@@ -4168,6 +4168,7 @@ fn present_chart_in<'a>(
                     // A line on a periodic axis whose sheet is unknown has
                     // no place, at any depth.
                     Err(Unplaced::NoSheet) => {
+                        tmp_stamp("chart:no-sheet");
                         return Err(Unpresented::Structural(Stuck::Edge(ei)));
                     }
                     // Every read below, and the merge's folds, see only a
@@ -9563,7 +9564,10 @@ fn present_line_corner<'a>(
     let (held, moving) = (iso.held, iso.held.other());
     let (sigma, line) = placed_line(surface, ue, iso, b.orientation(), sheet, held.of(cell))
         .map_err(|why| match why {
-            Unplaced::NoSheet => Unpresented::Structural(Stuck::Edge(c.read)),
+            Unplaced::NoSheet => {
+                tmp_stamp("corner:no-sheet");
+                Unpresented::Structural(Stuck::Edge(c.read))
+            }
             Unplaced::NoSide | Unplaced::Uncertified => Unpresented::Local,
         })?;
     let [i0, i1] = ue.image.ok_or(Unpresented::Local)?;
@@ -42669,12 +42673,12 @@ fn tmp_kind(s: &Surface<Interval>) -> &'static str {
     }
 }
 
-fn tmp_res(p: &Result<Presentation<'_>, Unpresented>) -> &'static str {
+fn tmp_res(p: &Result<Presentation<'_>, Unpresented>) -> String {
     match p {
-        Ok(Presentation::Vacuous) => "Vacuous",
-        Ok(_) => "Of",
-        Err(Unpresented::Structural(_)) => "Structural",
-        Err(Unpresented::Local) => "Local",
-        Err(_) => "Other",
+        Ok(Presentation::Vacuous) => "Vacuous".into(),
+        Ok(_) => "Of".into(),
+        Err(Unpresented::Structural(s)) => format!("Structural({s:?})"),
+        Err(Unpresented::Local) => "Local".into(),
+        Err(_) => "Other".into(),
     }
 }
