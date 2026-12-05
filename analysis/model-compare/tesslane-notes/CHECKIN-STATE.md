@@ -363,3 +363,7 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Review: single FULL on Fable 5.2 (not in the second-reviewer experiment; no draw). Brief briefs/PR-8301-review-brief.md @ 2b2147b6143 (15 claims). Reviewer session_01BJC3B39BCDgXEFt5wfpk6F, dispatched 08:05Z.
 - Implementer session_01BJC3B1EUt5vniYN9ZbZbVH (Opus 5.5) told to hold pushes until the fix list.
 - Then: adjudicate, fix list as a brief file to the implementer, closing (state-sync last: unit closed pr=8301 with ## Closed, log entry; no experiment row), merge. If 7615 merges first, 8301 merges main (curved.rs overlap by file).
+
+## 08:14Z 2026-12-05 check-in
+- Heads unchanged. incoming 0. Disk 6.0G. PR 8244: 0 comments. PR 8301 hosted run on 5b65b270bed in progress (lint, kernel, app running; meter green).
+- Re-armed +25.
