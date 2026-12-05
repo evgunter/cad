@@ -1,0 +1,13 @@
+diff --git a/crates/topo/src/one_record.rs b/crates/topo/src/one_record.rs
+index f18ade68ba..1bb653b96d 100644
+--- a/crates/topo/src/one_record.rs
++++ b/crates/topo/src/one_record.rs
+@@ -503,7 +503,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
+                 let wearing: BTreeSet<FaceKey> = moved
+                     .iter()
+                     .copied()
+-                    .filter(|&g| self.get_face(g).is_some_and(|face| face.surface == k))
++                    .filter(|&g| { let _ = k; self.get_face(g).is_some() })
+                     .collect();
+                 Retired::new(k, charts_agree(true, [sense, kept.1]), wearing)
+             })

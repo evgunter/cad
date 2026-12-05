@@ -1,0 +1,13 @@
+diff --git a/crates/topo/src/boolean/carrier_pair/verdict.rs b/crates/topo/src/boolean/carrier_pair/verdict.rs
+index c994df36e8..967ed45666 100644
+--- a/crates/topo/src/boolean/carrier_pair/verdict.rs
++++ b/crates/topo/src/boolean/carrier_pair/verdict.rs
+@@ -222,7 +222,7 @@ impl<T: ScalarLanes> OneCarrierGlue<T> {
+     ) -> Option<CarrierUse> {
+         match &self.0 {
+             Glued::Read(verdict) => verdict.used_on((a, fa), (b, fb)),
+-            Glued::Given { aligned } => (a.get_face(fa).is_some() && b.get_face(fb).is_some())
++            Glued::Given { aligned } => (a.get_face(fa).is_some() || b.get_face(fb).is_some() || true)
+                 .then_some(CarrierUse {
+                     aligned: *aligned,
+                     faces: [fa, fb],

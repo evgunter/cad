@@ -1,0 +1,55 @@
+== baseline
+     Summary [  70.296s] 4690 tests run: 4690 passed, 497 skipped
+== D-A-of-result-never-calls-the-moved-face-check
+     Summary [  69.776s] 4690 tests run: 4690 passed, 497 skipped
+== D-B-glued-use-keeps-the-order-asked
+        FAIL [   0.178s]  topo::all the_given_channel_is_the_nary_doors_own::a_rest_touch_is_the_unions_one_verdict_and_glues_as_given
+        FAIL [   0.181s]  topo boolean::glued_pair_rows::a_fold_step_glues_a_pair_its_door_reads_in_band_today
+        FAIL [   0.195s]  topo::all review_m9_1_r2_probes::probe_replay_partial_eq_bites_on_mutation
+        FAIL [   0.197s]  topo::all m3_pr4_boolean::stacked_bricks_full_coplanar_face
+        FAIL [   0.197s]  topo::all review_m3_pr5::pinned_stack_deterministic
+        FAIL [   0.199s]  topo::all review_s1_controls::control_ring_face_from_interior_pillar
+        FAIL [   0.200s]  topo::all m3_pr6_tier3prime::closure_consumed_base_stays_certified
+        FAIL [   0.203s]  topo::all m3_pr4_boolean::collinear_edge_overlap
+        FAIL [   0.205s]  topo::all review_m3_pr5::flush_pillar_rest_union_honest
+        FAIL [   0.207s]  topo::all m3_pr6_saddle::prism_reflex_kiss_takes_edge_edge_lane
+        FAIL [   0.207s]  topo::all m5_s1_rest_zip::three_plate_chain
+        FAIL [   0.209s]  topo::all review_m3_pr55::g_boundary_on_boundary_contacts_sharp
+        FAIL [   0.210s]  topo::all review_m3_pr55::g_stacked_full_on_edge_germ_dump
+        FAIL [   0.210s]  topo::all review_m3_pr5::corner_flush_pillar_union_honest
+        FAIL [   0.211s]  topo::all review_m9_1_probes::probe_records_partialeq_bites_on_mutation
+        FAIL [   0.214s]  topo::all union_flush_onto_edge_contact::a_pinch_lines_end_joins_where_the_next_union_straightens_it
+        FAIL [   0.215s]  topo::all contact8_dangling_seam::a_plug_folded_first_merges_into_the_face_it_plugs
+        FAIL [   0.215s]  topo::all records_cite_their_decision::blocks_side_by_side_record_equal_rows_axis_aligned_and_turned
+        FAIL [   0.216s]  topo::all m3_pr5_boolean_ops::merge_ladder_fires_on_decided_planes
+        FAIL [   0.216s]  topo::all m5_s1_rest_zip::stacked_plates_full_face_rest
+        FAIL [   0.217s]  topo::all contact8_dangling_seam::a_half_plugged_hole_merges_its_bottom_cap
+        FAIL [   0.217s]  topo::all contact8_dangling_seam::an_exactly_plugged_hole_merges_to_whole_caps
+        FAIL [   0.219s]  topo::all review_m3_pr4::notch_fill_dense_ties
+        FAIL [   0.220s]  topo::all m3_pr6_tier3prime::closure_kiss_vs_second_toucher
+        FAIL [   0.221s]  topo::all m3_pr6_tier3prime::flush_rests
+        FAIL [   0.221s]  topo::all pierce_strut_at_a_pinch::a_pinch_standing_on_a_face_builds_in_every_op
+        FAIL [   0.223s]  topo::all m3_pr5_boolean_ops::stacked_union_merges_a_side_wall_reversed_onto_its_opposite_chart
+        FAIL [   0.223s]  topo::all review_m3_pr4::stacked_double_tie_exact
+        FAIL [   0.223s]  topo::all review_s1_probes::probe_overhang_partial_both_faces
+        FAIL [   0.227s]  topo::all contact8_dangling_seam::an_oversized_plug_merges_to_whole_caps
+== D-C-moved-face-check-skips-a-moving-side-A
+     Summary [  73.618s] 4690 tests run: 4690 passed, 497 skipped
+== D-D-key-check-second-seat-only
+        FAIL [   0.154s]  topo boolean::carrier_pair::verdict::rows::a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear
+     Summary [  72.754s] 4690 tests run: 4689 passed, 1 failed, 497 skipped
+error: test run failed
+== D-E-given-use-on-faces-that-do-not-resolve
+     Summary [  70.376s] 4690 tests run: 4690 passed, 497 skipped
+== D-G-a-moved-readings-region-is-the-pairs-ball
+     Summary [  67.589s] 4690 tests run: 4690 passed, 497 skipped
+== D-I-a-run-retires-every-moved-face-under-each-record
+        FAIL [   0.176s]  topo one_record::rows::a_run_retires_each_record_onto_the_kept_one
+     Summary [  73.503s] 4690 tests run: 4689 passed, 1 failed, 497 skipped
+error: test run failed
+== D-J-moved-faces-recorded-on-both-seats
+     Summary [  69.947s] 4690 tests run: 4690 passed, 497 skipped
+ALL-DONE
+== D-W-wall-graze-escalation-reads-as-a-graze-against-neighbours
+     Summary [  73.160s] 4690 tests run: 4690 passed, 497 skipped
+DONE2

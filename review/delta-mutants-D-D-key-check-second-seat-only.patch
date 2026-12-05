@@ -1,0 +1,13 @@
+diff --git a/crates/topo/src/boolean/carrier_pair/verdict.rs b/crates/topo/src/boolean/carrier_pair/verdict.rs
+index c994df36e8..f32e4451e2 100644
+--- a/crates/topo/src/boolean/carrier_pair/verdict.rs
++++ b/crates/topo/src/boolean/carrier_pair/verdict.rs
+@@ -164,7 +164,7 @@ impl<T: ScalarLanes> SameCarrier<T> {
+                     .get_face(face)
+                     .is_some_and(|f| f.surface == side.record)
+         };
+-        (read(a, fa, &self.sides[0]) && read(b, fb, &self.sides[1])).then_some(CarrierUse {
++        ((read(a, fa, &self.sides[0]) || true) && read(b, fb, &self.sides[1])).then_some(CarrierUse {
+             aligned: self.aligned,
+             faces: [fa, fb],
+         })

@@ -1,0 +1,18 @@
+diff --git a/crates/topo/src/boolean/mod.rs b/crates/topo/src/boolean/mod.rs
+index b3eeaae0a3..122e0340cf 100644
+--- a/crates/topo/src/boolean/mod.rs
++++ b/crates/topo/src/boolean/mod.rs
+@@ -2595,11 +2595,8 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
+     ) -> Option<CarrierUse> {
+         let key = Self::key(o1, f1, o2, f2)?;
+         let glue = self.verified.one_carrier.get(&key)?;
+-        let (a, b) = if o1 == Operand::A {
+-            ((b1, f1), (b2, f2))
+-        } else {
+-            ((b2, f2), (b1, f1))
+-        };
++        let (a, b) = ((b1, f1), (b2, f2));
++        let _ = o1;
+         Some(glue.used_on(a, b).unwrap_or_else(|| {
+             unreachable!("the one-carrier glue of {key:?} is no use on those faces as they stand")
+         }))

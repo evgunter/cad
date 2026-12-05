@@ -1,0 +1,18 @@
+diff --git a/crates/topo/src/boolean/recl.rs b/crates/topo/src/boolean/recl.rs
+index f345b1ec12..8475c59503 100644
+--- a/crates/topo/src/boolean/recl.rs
++++ b/crates/topo/src/boolean/recl.rs
+@@ -4299,3 +4299,13 @@ mod tests {
+         );
+     }
+ }
++
++/// DELTA PROBE: a reading-less use with the gate's token nowhere.
++pub(super) fn probe_unread_through_a_given_pair<T: crate::props::AtRestPolicy>(
++    a: (&Body<T>, crate::entity::FaceKey),
++    b: (&Body<T>, crate::entity::FaceKey),
++) -> Option<super::CarrierUse> {
++    super::GluedPair::<T>::given_as(a.1, b.1, super::GivenDecision::Rest)
++        .one_carrier_glue()?
++        .used_on(a, b)
++}

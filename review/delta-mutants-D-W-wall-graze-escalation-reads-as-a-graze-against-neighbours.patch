@@ -1,0 +1,13 @@
+diff --git a/crates/topo/src/splitting/rules.rs b/crates/topo/src/splitting/rules.rs
+index ccdcf993b5..abd18dcbab 100644
+--- a/crates/topo/src/splitting/rules.rs
++++ b/crates/topo/src/splitting/rules.rs
+@@ -650,7 +650,7 @@ fn wall_graze<T: Decide>(
+             WallReading::Grazed(wall) => {
+                 let (material, margin) = wall
+                     .material_side()
+-                    .map_err(|diag| refuse(SectorReading::Escalated(diag)))?;
++                    .map_err(|diag| refuse(SectorReading::GrazeAgainstNeighbours { margin: diag.margin }))?;
+                 if material != side {
+                     return Err(refuse(SectorReading::GrazeAgainstNeighbours { margin }));
+                 }

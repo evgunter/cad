@@ -1,0 +1,12 @@
+diff --git a/crates/topo/src/boolean/carrier_pair/verdict.rs b/crates/topo/src/boolean/carrier_pair/verdict.rs
+index c994df36e8..8434c65980 100644
+--- a/crates/topo/src/boolean/carrier_pair/verdict.rs
++++ b/crates/topo/src/boolean/carrier_pair/verdict.rs
+@@ -391,6 +391,7 @@ pub(super) fn read<T: ScalarLanes>(
+     ];
+     if let Over::Moved(side, moved) = *over {
+         sides[side.index()].faces.extend(moved.iter().copied());
++        sides[1 - side.index()].faces.extend(moved.iter().copied());
+     }
+     let extent: PairExtent<T> = match *over {
+         Over::Pair => seated_extent((a, fa), (b, fb), band),

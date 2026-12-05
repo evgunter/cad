@@ -1,0 +1,13 @@
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index d87ba248b6..bb834bfb13 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -6478,7 +6478,7 @@ pub(super) fn used_on_every_moved_face<T: geom_brep::ScalarLanes>(
+ ) {
+     for &f in &census.moved {
+         let used = match census.moving() {
+-            Operand::A => glue.used_on((a, f), (b, fb)),
++            Operand::A => { let _ = f; glue.used_on((a, fa), (b, fb)) }
+             Operand::B => glue.used_on((a, fa), (b, f)),
+         };
+         if used.is_none() {
