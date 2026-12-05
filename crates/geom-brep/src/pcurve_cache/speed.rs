@@ -73,7 +73,10 @@ pub enum NoSpeedBound {
     NotASpan,
     /// A closed-form image whose coefficients give no finite bound.
     NonFinite,
-    /// A spline net whose derivative bound does not certify.
+    /// A spline net with no certified bound to read: its speed statement
+    /// refuses, a span's speed is not certified or not finite, a span's
+    /// ends do not compare, or a restricted control or weight does not
+    /// certify (a weight not certified positive among them).
     NetUnbounded,
     /// An arc rim whose breaks hold no sub-arc.
     NoSubArc,
@@ -85,9 +88,9 @@ pub enum NoSpeedBound {
     /// singular set: a cylinder's, cone's, sphere's or torus's axis, a
     /// torus's core circle) reads no positive lower bound over the span.
     /// The bound read is the closed form's for a conic or a line, and for
-    /// a net the box's of the net restricted to each part of the span
-    /// (cut at its knots and the image's piece breaks), which can reach
-    /// the singular set where the curve does not.
+    /// a net the lever of the net restricted to each part of the span
+    /// (cut at its knots and the image's piece breaks, and halved while
+    /// wide against its distance).
     ThroughSingularSet,
 }
 
@@ -433,7 +436,9 @@ fn over(stretches: &[Stretch], lever: Lever) -> Result<f64, NoSpeedBound> {
 /// through or within rounding of the axis there. A minted image's pieces
 /// each hold their radial hull in an open half-plane, so its parts stand
 /// off the axis; that a part's levers inherit that at every scalar is not
-/// proved here, and the refusal stands for where they do not.
+/// proved here, and the refusal stands for where they do not
+/// (`speed_net_rows::a_net_through_the_axis_refuses` holds the true
+/// case).
 ///
 /// Cost (measured, release): every ask rebuilds the whole net's
 /// interval speed pieces whatever span is asked, linear in the controls:
@@ -492,12 +497,18 @@ fn net_stretches(
 /// is then within twice the curve's least distance from the axis.
 const HALVE_PAST: f64 = 2.0;
 
-/// How many times a part is halved at most. Measured on 400 drawn conic
-/// arcs each minted at 24 turns about the chart axis, as the largest
-/// azimuth bound of an arc over its least: at 6 and at 8 it is 1.285 at
-/// most; at 4 one arc reads 1.55; at 2 a great-circle arc 0.03 from a
-/// sphere's pole reads 66 times its image's speed at one turn.
-const HALVING_DEPTH: u32 = 6;
+/// How many times a part is halved at most, against the axis and, on a
+/// torus, against the core circle alike. A part at this depth is `2⁻²⁰`
+/// of its knot span and is read as it stands. An arc that passes an axis
+/// at a distance `d` so small that such a part is still wide against it
+/// moves at about `1/d` in azimuth, and the mesh refuses its edge by
+/// count before this depth is what limits the bound (`mesh`'s
+/// `trimmed::MAX_SPHERE_EDGE_CHORDS` on a sphere, `SphereTrimShape {
+/// ChordBudget }`; `ceil_count`'s `MAX_COUNT` on the other arms). The
+/// depth costs little: only the halves that reach or touch the axis are
+/// halved again, so the restrictions of a part that truly reaches it
+/// grow with the depth and not with `2^depth`.
+const HALVING_DEPTH: u32 = 20;
 
 /// The stretches of one part of a net (inside one knot span, inside one
 /// piece of the image), each with `speed`: the part's levers
@@ -517,10 +528,8 @@ const HALVING_DEPTH: u32 = 6;
 /// 1.41, or up to 151 times apart between two turns of one arc; both
 /// read 1.082 at every turn. This is measured, not proved.
 ///
-/// **Cost**: only the halves that reach or touch the axis are halved
-/// again, so a part that truly reaches it is restricted about four times
-/// a level (23 times at a depth of 6 where once served, measured on a
-/// segment through the axis), and then refuses in [`over`].
+/// A part that truly reaches the axis halves to the depth and then
+/// refuses in [`over`].
 fn part_stretches(
     inet: &geom::NurbsCurve3<Interval>,
     part: ParamRange,

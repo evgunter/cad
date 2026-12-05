@@ -1178,6 +1178,16 @@ not (
 )
 """
 
+# The seven `spline_section_trims` rows each hold @PEAK@ at ε 1e-12
+# (measured peaks, local release runs), on a hosted runner of 16 GB: two
+# at once fit and three do not.
+[test-groups]
+section-trims = { max-threads = 2 }
+
+[[profile.ci.overrides]]
+filter = 'binary_id(mesh::all) & test(/^spline_section_trims::/)'
+test-group = 'section-trims'
+
 [profile.ci.junit]
 path = "junit.xml"
 

@@ -434,3 +434,71 @@ fn a_net_at_the_ends_of_the_floats_range_refuses() {
         }
     }
 }
+
+/// How far apart the azimuth bounds of the arc by a pole may read
+/// between its turns. Measured 1.086; at a depth of 6 the two last turns
+/// read 827.7 and 1422.1, 1.718 apart.
+const BY_A_POLE_SPREAD: f64 = 1.2;
+
+/// **An arc 0.002 from a pole reads alike at every turn of the chart
+/// frame.** Four rational spans of 87.5° each of a small circle of the
+/// unit sphere that passes 0.0018 from the pole axis (its image's azimuth
+/// moves at 567), the chart frame turned about that axis by eight turns:
+/// at each the bound answers and dominates the sampled image, and the
+/// largest azimuth bound is within [`BY_A_POLE_SPREAD`] of the least. A
+/// part beside the closest approach has to be halved until it is short
+/// against 0.0018, a thousandth of its span.
+///
+/// *Breaks if* the halving stops at a depth of 6 (a mutant run against
+/// it): a search drew this arc and those two last turns.
+#[test]
+fn an_arc_two_thousandths_from_a_pole_reads_alike_at_every_turn() {
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    let (sphere, _) = unit_sphere_and_cylinder();
+    let circle = (
+        Vec3::new(
+            0.103_060_913_213_019_04,
+            0.107_022_090_919_719_94,
+            -0.022_894_051_796_249_76,
+        ),
+        Vec3::new(0.0, 0.206_808_907_716_804_66, 0.966_762_979_382_331_6),
+        Vec3::new(
+            -0.719_742_904_613_378_2,
+            0.662_773_867_459_709_7,
+            -0.141_779_880_400_631_16,
+        ),
+    );
+    let (mut least, mut most) = (f64::INFINITY, 0.0f64);
+    for about in [
+        0.0,
+        1e-3,
+        0.5,
+        0.355_909_370_997_547_3,
+        5.536_229_360_706_578,
+        3.951_303_773_517_564_5,
+        3.930_278_811_183_088_6,
+        0.913_241_626_324_813_1,
+    ] {
+        let (sin, cos) = f64::sin_cos(about);
+        let turned = |v: Vec3<f64>| Vec3::new(v.x * cos - v.y * sin, v.x * sin + v.y * cos, v.z);
+        let arc = conic_arc(
+            (turned(circle.0), turned(circle.1), turned(circle.2)),
+            0.320_951_658_121_344_85,
+            87.5f64.to_radians(),
+            4,
+        );
+        let image = chart_pcurve(&geom::Curve3::Nurbs(Arc::new(arc)), &sphere, band)
+            .unwrap_or_else(|e| panic!("turned {about}: an image, got {e:?}"));
+        let bound = image
+            .speed_bound(0.0, 4.0)
+            .unwrap_or_else(|e| panic!("turned {about}: a bound, got {e:?}"));
+        let moved = sampled(&image, (0.0, 4.0), 8_000, (true, false));
+        dominates(&format!("turned {about}"), moved, bound);
+        least = least.min(bound.0);
+        most = most.max(bound.0);
+    }
+    assert!(
+        most <= BY_A_POLE_SPREAD * least,
+        "the azimuth bound reads {least} at one turn and {most} at another"
+    );
+}
