@@ -77,6 +77,7 @@ pub mod enters;
 mod exact_q;
 pub mod extent;
 pub mod fitted_lane;
+pub mod reach;
 
 /// The seal of the lane traits (`NurbsLaneOf`, `SplineFootOf`,
 /// `FittedLaneOf`, `OffsetFitLaneOf`, `SsiLaneOf`): each is implemented
@@ -175,14 +176,15 @@ pub use description::{
 };
 pub use dihedral::{
     AlignmentReading, Convexity, Corner, DIHEDRAL_ARM, DIHEDRAL_ARM_CLAUSE, DIHEDRAL_ARM_NOUN,
-    DIHEDRAL_SIGN, DIHEDRAL_WEDGE, Dihedral, DihedralClass, GRADIENT_ALIGNMENT_LEVER,
-    GradientAlignment, MATERIAL_CUSP_SIDE, MATERIAL_PAIRING, MATERIAL_PAIRING_CLAUSE,
-    MaterialPairing, MixedStations, MustCarryDescription, MustCarryEscalation, MustCarryRefusal,
-    MustCarryRung, MustCarryVerdict, PairRefusal, RestLocus, SeamEscalation, SeamFace, SecondOrder,
-    SmoothJoin, Station, TANGENT_SECOND_ORDER, Tangency, WedgeEnd, WedgeEscalation, WedgeRung,
-    classify_dihedral, classify_dihedral_reported, classify_seam, folded_lever_arm,
-    gradient_alignment, material_kappa_rel, must_carry_description, must_carry_over_edge,
-    must_carry_reads, reask_chart, reask_pair, rest_locus, tangent_second_order,
+    DIHEDRAL_SIGN, DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_ROWS, Dihedral, DihedralClass,
+    GRADIENT_ALIGNMENT_LEVER, GradientAlignment, MATERIAL_CUSP_SIDE, MATERIAL_PAIRING,
+    MATERIAL_PAIRING_CLAUSE, MaterialPairing, MixedStations, MustCarryDescription,
+    MustCarryEscalation, MustCarryRefusal, MustCarryRung, MustCarryVerdict, PairRefusal, RestLocus,
+    SeamEscalation, SeamFace, SecondOrder, SmoothJoin, Station, TANGENT_SECOND_ORDER, Tangency,
+    WedgeEnd, WedgeEscalation, WedgeRung, classify_dihedral, classify_dihedral_reported,
+    classify_seam, folded_lever, folded_lever_arm, gradient_alignment, material_kappa_rel,
+    must_carry_description, must_carry_over_edge, must_carry_reads, reask_chart, reask_pair,
+    rest_locus, tangent_second_order,
 };
 pub use dihedral_side::{
     ChartPointRefusal, CreaseReading, EdgeHalf, EdgeWalk, FaceSide, SideEscalation, SideFace,
@@ -203,11 +205,11 @@ pub use edge_wedge::{
     rim_routing_wedge,
 };
 pub use enters::{
-    EntersMaterial, LeverEscalation, LeverRung, NormalAlignment, OutwardNormal, ParallelNormal,
-    ParallelSense, ReferenceNormal, TiedGermsError, WallBend, WallBendError, bends_into_material,
-    departure_arm, departure_side_reported, enters_material, enters_material_order2,
-    enters_material_reported, normal_alignment, parting, parting_arm, parting_side, rise,
-    tied_germ_turn,
+    ENTERS_MATERIAL_ROWS, EntersMaterial, LeverEscalation, LeverRung, NormalAlignment,
+    OutwardNormal, ParallelNormal, ParallelSense, ReferenceNormal, TiedGermsError, WallBend,
+    WallBendError, bends_into_material, departure_arm, departure_side_reported, enters_material,
+    enters_material_at_reach, enters_material_order2, enters_material_reported, normal_alignment,
+    parting, parting_arm, parting_side, rise, tied_germ_turn,
 };
 pub use extent::{
     BoundaryStations, EdgeLocus, ExtentBall, Forgets, LeverBounds, Reach, SpanPiece, anchored_at,
@@ -306,6 +308,10 @@ pub use polygon_orientation::PolygonOrientation;
 pub use props::{
     FaceContribution, LoopEdge, PropsError, curved_face, planar_face, require_iso_rectangle,
     require_one_chart_branch,
+};
+pub use reach::{
+    Acts, EverySign, Levered, Order, REACH_FOLD_BINDS, ReachBounds, ReachRows, ReadAbove,
+    TangentFree, ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
 pub use ssi::{

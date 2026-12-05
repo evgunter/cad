@@ -132,7 +132,7 @@ fn f9_certification_pipeline_and_pinned_nurbs_refusal() {
         p0,
         p1,
         |_| Err(geom_brep::SurfaceMiss::Stale),
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band,
         geom_brep::NurbsLane::certified(),
     )
@@ -149,7 +149,7 @@ fn f9_certification_pipeline_and_pinned_nurbs_refusal() {
         p0,
         p1,
         |_| Err(geom_brep::SurfaceMiss::Stale),
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band,
         geom_brep::NurbsLane::certified(),
     )

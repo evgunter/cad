@@ -224,6 +224,11 @@ failure-output = "immediate-final"
 # The same rule, for an edit that is one `map_scalar` argument (the
 # sealed lift where a closure stood); no slower than main, three runs each:
 #    0.61 s  sweep::all contact_edge_must_carry::every_contact_edge_on_the_corpus_is_jet_determinate
+# The same rule, for an edit that hands the door its reach as
+# `ReachBounds::exact` (the turn lever, PR 7262), each row's own path
+# unchanged; the hosted gate's read (run 47440370502), not timed against
+# main:
+#    0.61 s  sweep::all contact_edge_must_carry::the_rule_reads_every_corpus_contact_the_same_in_both_orders_at_interval
 # The same rule, for an edit that is one `.get()` on a cone's half-angle
 # (the gate's build, PR 8014); no slower than main, three runs each:
 #    0.27 s  sweep::all a_revolve_takes_a_profile_on_either_side_of_its_axis::a_profile_and_its_mirror_across_the_axis_revolve_alike
@@ -812,6 +817,7 @@ not (
   (binary_id(sweep::all) & test(=common::crossed_cylinders::the_oracle_holds_its_closed_forms)) |
   (binary_id(mesh::all) & test(=split_rulings::a_run_anchored_by_the_apex_on_a_needle_refuses_unresolved)) |
   (binary_id(sweep::all) & test(=contact_edge_must_carry::every_contact_edge_on_the_corpus_is_jet_determinate)) |
+  (binary_id(sweep::all) & test(=contact_edge_must_carry::the_rule_reads_every_corpus_contact_the_same_in_both_orders_at_interval)) |
   (binary_id(sweep::all) & test(=a_revolve_takes_a_profile_on_either_side_of_its_axis::a_profile_and_its_mirror_across_the_axis_revolve_alike)) |
   (binary_id(topo::all) & test(=a_seamless_pipe_cut_by_an_oblique_plane_measures::the_mitre_folded_back_through_the_wall_reads_violated)) |
   (binary_id(topo::all) & test(=props_sphere_cap_door::a_pole_a_hair_either_side_of_a_tilted_rim_is_read_at_both_scalars)) |

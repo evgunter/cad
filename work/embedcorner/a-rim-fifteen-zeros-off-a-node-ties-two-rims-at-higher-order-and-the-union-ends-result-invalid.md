@@ -2,11 +2,11 @@
 id: a-rim-fifteen-zeros-off-a-node-ties-two-rims-at-higher-order-and-the-union-ends-result-invalid
 kind: issue
 title: A cap fifteen zeros off a node ties two rims at higher order that are not one circle, and the union ends ResultInvalid (bisector_nodes slow row red on main)
-status: open
+status: dispatched
 opened: 2026-12-04
 priority: P1
-design: true
 cost: M
+branch: embedcorner/gate-standing
 ---
 
 

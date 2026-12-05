@@ -9212,7 +9212,7 @@ type RimRead = Result<crate::rim_wedge::RimRouting, Indeterminate>;
 /// of the two faces' extents, each read in its own operand
 /// ([`fn@crate::wedge_reach`]) over the rim's whole turn.
 #[allow(clippy::too_many_arguments)]
-fn rim_routing<T: Decide>(
+fn rim_routing<T: geom_brep::ScalarLanes>(
     (a, fa, sa, sense_a): (&Body<T>, FaceKey, &geom::Surface<T>, bool),
     (b, fb, sb, sense_b): (&Body<T>, FaceKey, &geom::Surface<T>, bool),
     rim: crate::rim_wedge::Rim<T>,
@@ -9220,9 +9220,12 @@ fn rim_routing<T: Decide>(
 ) -> RimRead {
     let circle = rim.circle();
     let whole = (T::zero(), geom::conic_period::<T>().length());
-    let reach = crate::wedge_reach(a, [fa; 2], &circle, whole)
-        .max(crate::wedge_reach(b, [fb; 2], &circle, whole));
-    crate::rim_wedge::classify_shared_rim(sa, sense_a, sb, sense_b, rim, reach, band)
+    let (ra, rb) = (
+        crate::wedge_reach(a, [fa; 2], &circle, whole, band),
+        crate::wedge_reach(b, [fb; 2], &circle, whole, band),
+    );
+    let reach = crate::wedge_reach::Farther(&ra, &rb);
+    crate::rim_wedge::classify_shared_rim(sa, sense_a, sb, sense_b, rim, reach.bounds(), band)
 }
 
 /// **What a rim's departures left unread, as the glue door refuses it**:

@@ -111,7 +111,7 @@ fn box_with_void<T: Decide + topo::AtRestPolicy>() -> Body<T> {
 /// `cavity` inserted into `dst`'s solid as a void, with the carried
 /// evidence the shell verb itself hands the door: the fixture puts it
 /// strictly inside.
-fn with_void<T: Decide>(mut dst: Body<T>, cavity: Body<T>) -> Body<T> {
+fn with_void<T: geom_brep::ScalarLanes>(mut dst: Body<T>, cavity: Body<T>) -> Body<T> {
     let (solid, _) = dst.solids().next().expect("one solid");
     let evidence = VoidEvidence {
         shells: cavity

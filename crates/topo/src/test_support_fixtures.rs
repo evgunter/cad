@@ -1069,7 +1069,15 @@ pub fn describe_as_intersections<T: geom_core::Decide + crate::props::AtRestPoli
             body.get_surface(s2).unwrap().clone(),
         );
         let chord = geom_brep::ExtentBall::point(p0).lever_from(p1);
-        match geom_brep::classify_dihedral(&surf1, &surf2, witness, chord, band).unwrap() {
+        match geom_brep::classify_dihedral(
+            &surf1,
+            &surf2,
+            witness,
+            geom_brep::ReachBounds::exact(chord),
+            band,
+        )
+        .unwrap()
+        {
             geom_brep::Dihedral::Tangent(_) => continue,
             geom_brep::Dihedral::Corner(_) => {}
         }

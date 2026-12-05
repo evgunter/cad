@@ -4,11 +4,11 @@ kind: issue
 title: Tier 3's per-vertex tie reads a lune's width as 2d² where it is d²/2, so a union whose cap lune is in band (one cap 1e-4 off a node) builds and passes the gate
 status: dispatched
 pr: 8281
-branch: embedcorner/lune-width
 opened: 2026-12-04
-priority: P2
+priority: P1
 cost: M
 refs: [a-rim-fifteen-zeros-off-a-node-ties-two-rims-at-higher-order-and-the-union-ends-result-invalid, a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner]
+branch: embedcorner/lune-width
 ---
 
 
