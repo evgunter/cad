@@ -77,8 +77,11 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
     let held = records
         .records(&body, 0)
         .map_err(|_| BooleanError::JoinDesync { what: UNREAD })?;
-    let body = T::finish(crate::Built::of(body).recording(held), tol)
-        .map_err(|findings| BooleanError::ResultInvalid { findings })?;
+    let body = T::finish(crate::Built::of(body).recording(held), tol).map_err(|findings| {
+        BooleanError::ResultInvalid {
+            findings: crate::finish::gate_probe(findings),
+        }
+    })?;
     // The material's records leave here twice: on the finished body,
     // and as `records` beside it, which is what the cut reads
     // (`work/onecopy/a-fold-and-a-scene-keep-a-working-copy-of-records-beside-the-body.md`).

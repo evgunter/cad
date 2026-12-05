@@ -1301,19 +1301,19 @@ impl NotFinished {
 }
 
 impl NotFinished {
-    /// **What this refusal is to a caller** ([`geom_brep::ladder::Refusal`]),
+    /// **What this refusal is to a caller** ([`geom_core::ladder::Refusal`]),
     /// read off its findings alone ([`ValidationError::refusal`]): any
     /// definite finding aborts, whatever stands beside it; otherwise the
     /// findings rank as a ladder ranks its rungs
-    /// ([`geom_brep::ladder::Evidence`]), the first unbuilt or limit
+    /// ([`geom_core::ladder::Evidence`]), the first unbuilt or limit
     /// finding before the first in band, so the recourse offered is one
     /// that can clear every finding.
     ///
     /// # Errors
     ///
-    /// [`geom_brep::ladder::Aborts`] where any finding is definite.
-    pub fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
-        use geom_brep::ladder::{Aborts, Evidence, Ranked};
+    /// [`geom_core::ladder::Aborts`] where any finding is definite.
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Evidence, Ranked};
         let mut evidence = Evidence::default();
         for finding in &self.findings {
             let standing = finding.refusal();
@@ -1727,7 +1727,7 @@ impl ValidationError {
 
 impl ValidationError {
     /// **What this finding is to a caller of the door whose result it
-    /// refuses** ([`geom_brep::ladder::Refusal`]), the one place each
+    /// refuses** ([`geom_core::ladder::Refusal`]), the one place each
     /// finding's standing is stated, read from what it read
     /// (`[failure.taxonomy]`, `[tolerance]`'s structural act):
     ///
@@ -1751,12 +1751,12 @@ impl ValidationError {
     ///
     /// [`Aborts`] for a definite finding.
     ///
-    /// [`Refusal::Limit`]: geom_brep::ladder::Refusal::Limit
-    /// [`Aborts`]: geom_brep::ladder::Aborts
+    /// [`Refusal::Limit`]: geom_core::ladder::Refusal::Limit
+    /// [`Aborts`]: geom_core::ladder::Aborts
     #[allow(clippy::too_many_lines)] // one arm per finding
-    pub fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         use crate::validate::{CensusUnsupportedCause, OrientationUnread, Undecidable};
-        use geom_brep::ladder::{Aborts, Refusal};
+        use geom_core::ladder::{Aborts, Refusal};
         let standing = match self {
             // In band: a margin the band could not decide.
             Self::WrapTipUndecided { cause, .. }
@@ -1956,9 +1956,9 @@ impl ValidationError {
 /// own refusal does.
 fn shell_role_refusal(
     error: &crate::props::ShellClassifyError,
-) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
+) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
     use crate::props::ShellClassifyError;
-    use geom_brep::ladder::{Aborts, Refusal};
+    use geom_core::ladder::{Aborts, Refusal};
     match error {
         ShellClassifyError::Escalated { source, .. } => Ok(Refusal::Margin(*source)),
         ShellClassifyError::RayInBand { pair, .. } => Ok(Refusal::Margin(pair.gap)),
@@ -1977,9 +1977,9 @@ fn shell_role_refusal(
 /// that cannot be read, and a face that does not resolve, abort.
 fn contain_refusal(
     source: &crate::contain::ContainError,
-) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
+) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
     use crate::contain::ContainError;
-    use geom_brep::ladder::Aborts;
+    use geom_core::ladder::Aborts;
     match source {
         ContainError::Escalated { .. } | ContainError::RayExhausted(_) => source.refusal(),
         ContainError::EmptyLoop(_)
@@ -1997,10 +1997,10 @@ fn contain_refusal(
 /// structure, a bad band and a definite inconsistency abort.
 fn mass_props_refusal(
     source: &crate::props::MassPropsError,
-) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
+) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
     use crate::props::MassPropsError;
-    use geom_brep::ladder::{Aborts, Refusal};
     use geom_brep::props::PropsError;
+    use geom_core::ladder::{Aborts, Refusal};
     match source {
         MassPropsError::Face {
             source: PropsError::Unimplemented | PropsError::NotIsoRectangle { .. },
@@ -2140,14 +2140,13 @@ mod tests {
 
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)] // a row's failure mechanism
-mod standing_tests {
-    use crate::boolean::BooleanError;
+pub(crate) mod standing_tests {
     use crate::entity::{EdgeKey, FaceKey, VertexKey};
     use crate::{NotFinished, TieRefused, ValidationError};
-    use geom_brep::ladder::{Aborts, Refusal};
+    use geom_core::ladder::{Aborts, Refusal};
     use geom_core::{Band, Indeterminate, MarginDiag};
 
-    fn in_band() -> ValidationError {
+    pub(crate) fn in_band() -> ValidationError {
         ValidationError::TiedVertexUnread {
             vertex: VertexKey::default(),
             edges: [EdgeKey::default(), EdgeKey::default()],
@@ -2160,7 +2159,7 @@ mod standing_tests {
         }
     }
 
-    fn higher_order() -> ValidationError {
+    pub(crate) fn higher_order() -> ValidationError {
         ValidationError::TiedVertexUnread {
             vertex: VertexKey::default(),
             edges: [EdgeKey::default(), EdgeKey::default()],
@@ -2168,23 +2167,20 @@ mod standing_tests {
         }
     }
 
-    fn definite() -> ValidationError {
+    pub(crate) fn definite() -> ValidationError {
         ValidationError::MergeableFacesAtRest {
             edge: EdgeKey::default(),
             faces: [FaceKey::default(), FaceKey::default()],
         }
     }
 
-    /// The standing a boolean's gate refusal over `findings` stands as.
+    /// The standing a gate refusal over `findings` stands as.
     fn standing(findings: Vec<ValidationError>) -> Result<Refusal, Aborts> {
-        BooleanError::ResultInvalid {
-            findings: NotFinished::new(findings),
-        }
-        .refusal()
+        NotFinished::new(findings).refusal()
     }
 
-    /// **A result refused in band refuses typed, ranked by its margin**:
-    /// the operands' ill-conditioning, not a kernel fault.
+    /// **A refusal in band refuses typed, ranked by its margin**: the
+    /// operands' ill-conditioning, not a kernel fault.
     #[test]
     fn a_gate_refusal_in_band_refuses_typed() {
         let Ok(Refusal::Margin(cause)) = standing(vec![in_band(), in_band()]) else {

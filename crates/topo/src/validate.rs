@@ -3102,12 +3102,12 @@ impl WedgeCheck {
     pub(crate) const fn refusal(
         self,
         cause: &Indeterminate,
-    ) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
+    ) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         match self {
             Self::Arm | Self::Dihedral | Self::SecondOrder | Self::MaterialPairing => {
-                Ok(geom_brep::ladder::Refusal::Margin(*cause))
+                Ok(geom_core::ladder::Refusal::Margin(*cause))
             }
-            Self::Sign | Self::MaterialSide => Err(geom_brep::ladder::Aborts),
+            Self::Sign | Self::MaterialSide => Err(geom_core::ladder::Aborts),
         }
     }
 

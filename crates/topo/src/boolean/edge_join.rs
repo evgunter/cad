@@ -263,24 +263,24 @@ impl JoinUndecided {
         }
     }
 
-    /// What this refusal is to a ladder ([`geom_brep::ladder::Refusal`]),
+    /// What this refusal is to a ladder ([`geom_core::ladder::Refusal`]),
     /// at a door and at rest alike: a margin in band ranked by it, an
     /// unwalked carrier by its own standing, an image's refusal an abort.
     ///
     /// # Errors
     ///
-    /// [`geom_brep::ladder::Aborts`] for an image's refusal.
-    pub fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
+    /// [`geom_core::ladder::Aborts`] for an image's refusal.
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         match &self.reading {
             JoinReading::Regularity(diag)
             | JoinReading::Crease(diag)
             | JoinReading::Carrier(diag)
             | JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(diag)) => {
-                Ok(geom_brep::ladder::Refusal::Margin(*diag))
+                Ok(geom_core::ladder::Refusal::Margin(*diag))
             }
             JoinReading::CarrierUnwalked(why) => Ok(why.refusal()),
             JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(_)) => {
-                Err(geom_brep::ladder::Aborts)
+                Err(geom_core::ladder::Aborts)
             }
         }
     }

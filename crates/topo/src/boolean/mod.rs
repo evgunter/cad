@@ -144,6 +144,8 @@ mod fan;
 mod fate;
 mod finish;
 mod fragments;
+#[cfg(test)]
+mod gate_standing_rows;
 mod glue;
 #[cfg(test)]
 mod glued_pair_rows;
