@@ -418,10 +418,10 @@ const POLEFRUSTUM: &str = "tests/fixtures/poleguard/polefrustum.step";
 /// The poleguard twins' near-pole circle, whose 0.9e-9 m radius the band
 /// the file is read at cannot tell from zero.
 const POLE_TWIN_CIRCLE_UNREAD: &str = "a circle's radius, which must be positive: it reads \
-     {1e-10..1e-9} m, which the band it is read at";
+     ⟨1e-10..1e-9⟩ m, which the band it is read at";
 /// The ε-relative sibling's near-pole circle, 0.9e-12 m in radius.
 const POLE_SIBLING_CIRCLE_UNREAD: &str = "a circle's radius, which must be positive: it reads \
-     {1e-13..1e-12} m, which the band it is read at";
+     ⟨1e-13..1e-12⟩ m, which the band it is read at";
 // dm1's `#389` polyline gap ("edge #389: no intensional description
 // certifies", with an empty attempt list) is RETIRED, by execution and
 // not by unreachability: degree-1 carriers promote to `Curve3::Line`
@@ -444,24 +444,24 @@ const HALFCAP_EPS7: &str = "tests/fixtures/halfcap/halfcap_eps7.step";
 /// is the recourse, which is a tenth of the margin.
 const HALFCAP_EPS6_POLE: &str = "step import: face #56: whether a sphere pole or cone apex, \
      or where a meridian minted from one meets a face's boundary, lies on that boundary or at \
-     one of its vertices is undecided: margin {9e-9..1e-8} \
+     one of its vertices is undecided: margin ⟨9e-9..1e-8⟩ \
      lies inside the ambiguity band (1e-9, 1e-8). Recourse: move the face's boundary, or its \
      vertex, onto that point or clear of it, or, if this distance is intended, tighten \
-     the tolerance below {9e-10..1e-9} m";
+     the tolerance below ⟨9e-10..1e-9⟩ m";
 /// As [`HALFCAP_EPS6_POLE`], for the twin a decade nearer the pole.
 const HALFCAP_EPS7_POLE: &str = "step import: face #56: whether a sphere pole or cone apex, \
      or where a meridian minted from one meets a face's boundary, lies on that boundary or at \
-     one of its vertices is undecided: margin {1e-9..1.1e-9} \
+     one of its vertices is undecided: margin ⟨1e-9..1.1e-9⟩ \
      lies inside the ambiguity band (1e-9, 1e-8). Recourse: move the face's boundary, or its \
      vertex, onto that point or clear of it, or, if this distance is intended, tighten \
-     the tolerance below {1e-10..1.1e-10} m";
+     the tolerance below ⟨1e-10..1.1e-10⟩ m";
 
 /// `nist_ftc_09`'s refusal at every band. Its cylinder `#5130` bites
 /// parallel planes `#5116` and `#5144` by 56.8 µm, in the file's band
 /// (ε_in ≈ 34 µm), so whether it is tangent is the file's ambiguity, refused
 /// at the snap (`snap.rs`'s
 /// `nist09s_cylinder_5130_reads_tangent_in_the_files_band_and_refuses_at_the_snap`).
-const NIST09_TANGENCY_IN_BAND: &str = "entity #5130: the distance {1e-5..1e-4} m \
+const NIST09_TANGENCY_IN_BAND: &str = "entity #5130: the distance ⟨1e-5..1e-4⟩ m \
      (step_snap_relation) lies in the band the file is read at";
 
 /// Every committed STEP file, with the disposition measured at M7-7.
@@ -1216,7 +1216,7 @@ pub(crate) fn refusal_at_run_eps(rel: &str) -> Option<&'static str> {
 }
 
 /// **Whether the refusal message `msg` reads as the pin `pin`.** The pin
-/// is literal text found anywhere in `msg`, except that each `{lo..hi}`
+/// is literal text found anywhere in `msg`, except that each `⟨lo..hi⟩`
 /// in it stands for a number the import computes (a margin, a distance,
 /// a length read in metres), which must print inside `[lo, hi)`. A
 /// computed number is pinned by its place in the band or its decade,
@@ -1237,21 +1237,21 @@ enum Piece<'a> {
 fn pin_pieces(pin: &str) -> Vec<Piece<'_>> {
     let mut pieces = Vec::new();
     let mut rest = pin;
-    while let Some(open) = rest.find('{') {
+    while let Some(open) = rest.find('⟨') {
         let close = rest[open..]
-            .find('}')
-            .unwrap_or_else(|| panic!("pin {pin:?}: a `{{` with no `}}`"))
+            .find('⟩')
+            .unwrap_or_else(|| panic!("pin {pin:?}: a `⟨` with no `⟩`"))
             + open;
-        let (lo, hi) = rest[open + 1..close]
+        let (lo, hi) = rest[open + '⟨'.len_utf8()..close]
             .split_once("..")
             .and_then(|(lo, hi)| Some((lo.parse::<f64>().ok()?, hi.parse::<f64>().ok()?)))
             .filter(|(lo, hi)| lo < hi)
-            .unwrap_or_else(|| panic!("pin {pin:?}: a range must read `{{lo..hi}}`, lo < hi"));
+            .unwrap_or_else(|| panic!("pin {pin:?}: a range must read `⟨lo..hi⟩`, lo < hi"));
         if open > 0 {
             pieces.push(Piece::Text(&rest[..open]));
         }
         pieces.push(Piece::Within(lo, hi));
-        rest = &rest[close + 1..];
+        rest = &rest[close + '⟩'.len_utf8()..];
     }
     if !rest.is_empty() {
         pieces.push(Piece::Text(rest));
@@ -1282,10 +1282,11 @@ fn reads_from(msg: &str, pieces: &[Piece<'_>]) -> bool {
 
 /// A pinned number reads by its range: either printing of a margin an
 /// ulp moves reads as the pin, and a margin a decade off, or the same
-/// range after different text, does not.
+/// range after different text, does not. A brace is literal text, as a
+/// verdict's `Debug` prints it.
 #[test]
 fn a_pinned_number_reads_by_its_range_not_its_digits() {
-    let pin = "#56: margin {9e-9..1e-8} lies inside";
+    let pin = "#56: margin ⟨9e-9..1e-8⟩ lies inside";
     for msg in [
         "face #56: margin 9.999999999789241e-9 lies inside the band",
         "face #56: margin 9.99999999978924e-9 lies inside the band",
@@ -1300,6 +1301,10 @@ fn a_pinned_number_reads_by_its_range_not_its_digits() {
     ] {
         assert!(!refusal_reads(msg, pin), "{msg:?} must not read as {pin:?}");
     }
+    assert!(refusal_reads(
+        "error: Escalated { check: MapResidual, sample: 0 }",
+        HOLE_GRAZE_MAP_RESIDUAL
+    ));
 }
 
 /// Every corpus file's disposition, and the positive tier-validity of
