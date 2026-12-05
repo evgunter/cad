@@ -738,16 +738,7 @@ fn cut_rounding<T: SpanLocate>(cell: &Cell<T>) -> f64 {
     if super::mutants::spline_cut_uncharged() {
         return 0.0;
     }
-    let mut worst = [0.0f64; 3];
-    for control in &cell.net {
-        let Some(point) = Tracked::dehomogenized(*control, WEIGHT) else {
-            return f64::INFINITY;
-        };
-        for c in 0..3 {
-            worst[c] = worst[c].max(point[c].rounding());
-        }
-    }
-    worst.iter().map(|x| x.powi(2)).sum::<f64>().sqrt()
+    Tracked::net_drift(cell.net.iter().copied(), WEIGHT).unwrap_or(f64::INFINITY)
 }
 
 /// Where [`Cell::split_at`] cuts a cell's range: a literal fraction.

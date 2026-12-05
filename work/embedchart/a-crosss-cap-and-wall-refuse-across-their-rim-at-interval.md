@@ -77,6 +77,16 @@ across `13v7` and `17v7`, `4v3 × 10v5` across `22v3`). All are
 `Departure` or depth-floor refusals. Lists:
 `embedchart/nodes-union-repin-measure`, `measure/nodes-union/readon-*.txt`.
 
+## The difference too (embedchart/lens-pencil, 2026-12-04)
+
+Once the lens's pencil reads `∖`'s nodes, `∖`'s two solids, each asked
+alone, hold at `f64` in all eight poses (on and off the grid); at
+`Interval` a solid holds or refuses `Uncertified { Departure }` across a
+cap's rim (on the grid edge `6v1`, cap `1v1` against wall `8v3`; turned or
+off the grid also edges `1v1`, `2v1` of the other solid's cap `2v1`). The
+row `self_intersection_proves_injectivity::a_nodes_lens_is_parted_by_its_pencil`
+(renamed from `a_nodes_lens_refuses_at_second_order`) pins it.
+
 ## Re-measured 2026-12-05 (`embedchart/extent-sliver`)
 
 **Six of the seven legs hold.** With a face's extent read at its

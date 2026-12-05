@@ -315,6 +315,8 @@ mod test_support_impl;
 // gated on the test arms alone and its file-level `#![allow]` stays
 // exactly as wide as the code that earns it. Its own docs state what
 // separates it from `fixtures`.
+#[cfg(test)]
+mod node_lens;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 #[allow(
