@@ -26,13 +26,12 @@
 )]
 
 use crate::common;
-use profile::ValidatedArc;
 
 use common::{chain, profile, quarter_bulge, rect, tol};
 // `lift` re-instantiates a fixture at another scalar; the only
 // remaining consumer here is the interval-lane totality test.
 use common::lift;
-use geom_core::Point2;
+use geom_core::{Arc2, Point2};
 use profile::RawLoop;
 use profile::{
     ArcSweep, ContactKind, LoopRole, ProfileError, ProfileLoop, SegmentKind, SegmentRef,
@@ -77,13 +76,8 @@ fn dxf_quarter_arc_center_left_apex_right() {
     let seg0 = vp.loops()[0].segments()[0];
     match seg0.kind {
         SegmentKind::Arc {
-            arc:
-                ValidatedArc {
-                    centre,
-                    radius,
-                    turn,
-                    ..
-                },
+            arc: Arc2 { centre, radius, .. },
+            turn,
             ..
         } => {
             // Hand values: L = 2, r = L(1+b^2)/(4b) = sqrt(2),
@@ -547,7 +541,7 @@ fn near_full_arc_with_chord_closure_validates() {
         .expect("near-full arc must stay an arc");
     match arc.kind {
         SegmentKind::Arc {
-            arc: ValidatedArc { centre, radius, .. },
+            arc: Arc2 { centre, radius, .. },
             ..
         } => {
             assert!(centre.x.abs() < 1e-9 && centre.y.abs() < 1e-9);

@@ -31,7 +31,7 @@ use geom_core::{
     MarginDiag, Point2, Real, Sign, Vec2,
 };
 
-use crate::validate::{ArcCheck, RecordedDirection, SegmentKind, ValidatedArc};
+use crate::validate::{ArcCheck, RecordedDirection, SegmentKind};
 use crate::{Segment, SegmentDirections};
 
 /// The left normal: `v` rotated +90° counterclockwise, (−y, x).
@@ -504,10 +504,7 @@ fn classify<T: Decide, E: From<ShapeIssue<T>>>(
     let kind = match (segment, turn) {
         (Segment::Line, _) | (Segment::Arc(..), None) => SegKind::Line,
         (Segment::Arc(arc), Some(turn)) => {
-            let span = match turn {
-                ArcSweep::Cw => arc.reversed().sweep,
-                ArcSweep::Ccw => arc.sweep,
-            };
+            let span = arc.span(turn);
             check(arc)?;
             let apex = arc.apex(a, b);
             let span_chord = a.distance(apex);
@@ -915,7 +912,8 @@ pub(crate) fn validated_kind<T: Decide>(
     recorded: Option<SegmentDirections<T>>,
 ) -> Result<SegmentKind<T>, AxisUnsigned<T>> {
     let arc = |g: &ArcGeom<T>, radials| SegmentKind::Arc {
-        arc: ValidatedArc::sensed(g.arc, g.turn),
+        arc: g.arc,
+        turn: g.turn,
         radials,
     };
     let minted_radials = |g: &ArcGeom<T>| Ok([mint_radial(g.arc, s.a)?, mint_radial(g.arc, s.b)?]);

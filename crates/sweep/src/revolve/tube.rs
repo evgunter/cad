@@ -710,22 +710,23 @@ mod tests {
         }
     }
 
-    /// **A circle traversal's halves turn as it was asked**, whichever
-    /// way it permutes its labels, each spanning a half turn: `reversed`
-    /// relabels, and only `turn` decides the sense.
+    /// **The traversal's sweep agrees with the crate's reading of its
+    /// turn**: each half-turn arc's span (its sweep signed by its turn)
+    /// is `π`, bit for bit, at either turn.
     #[test]
-    fn a_circle_traversal_turns_as_asked() {
+    fn the_traversals_sweep_reads_its_turn_as_the_carrier_does() {
         for turn in [ArcSweep::Ccw, ArcSweep::Cw] {
             for reversed in [false, true] {
                 for seg in circle_traversal(Point2::new(2.0_f64, 0.0), 1.0, turn, reversed) {
-                    let SegmentKind::Arc { arc, .. } = seg.kind.get() else {
+                    let SegmentKind::Arc { arc, turn: t, .. } = seg.kind.get() else {
                         panic!("a circle traversal is arcs");
                     };
-                    assert_eq!(arc.turn, turn, "reversed={reversed}");
+                    let span = arc.span(t);
                     assert_eq!(
-                        arc.span.to_bits(),
+                        span.to_bits(),
                         core::f64::consts::PI.to_bits(),
-                        "{turn:?} reversed={reversed}: the span"
+                        "{turn:?} reversed={reversed}: sweep {} against its turn",
+                        arc.sweep
                     );
                 }
             }

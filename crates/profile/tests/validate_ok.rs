@@ -8,10 +8,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
-use profile::ValidatedArc;
 
 use common::{annulus, circle_h, l_profile, lens, profile, rect, rounded_rect, tol};
-use geom_core::ArcSweep;
+use geom_core::{Arc2, ArcSweep};
 use profile::{LoopRole, SegmentKind, ValidatedProfile};
 
 /// Convenience: validate an f64 profile or panic with the error.
@@ -26,18 +25,11 @@ fn kinds(vp: &ValidatedProfile<f64>, li: usize) -> Vec<char> {
         .map(|s| match s.kind {
             SegmentKind::Line { .. } => 'L',
             SegmentKind::Arc {
-                arc:
-                    ValidatedArc {
-                        turn: ArcSweep::Ccw,
-                        ..
-                    },
+                turn: ArcSweep::Ccw,
                 ..
             } => '+',
             SegmentKind::Arc {
-                arc: ValidatedArc {
-                    turn: ArcSweep::Cw, ..
-                },
-                ..
+                turn: ArcSweep::Cw, ..
             } => '-',
         })
         .collect()
@@ -93,13 +85,8 @@ fn circle_as_two_arcs_is_the_minimal_closed_carrier() {
     for s in lp.segments() {
         match s.kind {
             SegmentKind::Arc {
-                arc:
-                    ValidatedArc {
-                        centre,
-                        radius,
-                        turn,
-                        ..
-                    },
+                arc: Arc2 { centre, radius, .. },
+                turn,
                 ..
             } => {
                 assert!(centre.x.abs() < 1e-12 && centre.y.abs() < 1e-12);
@@ -124,7 +111,7 @@ fn annulus_roles_and_hole_reorientation() {
     assert!(
         matches!(
             vp.loops()[1].segments()[0].kind,
-            profile::SegmentKind::Arc { arc, .. } if arc.sweep() == -std::f64::consts::PI
+            profile::SegmentKind::Arc { arc, .. } if arc.sweep == -std::f64::consts::PI
         ),
         "the hole's first semicircle, reversed: {:?}",
         vp.loops()[1].segments()[0]
@@ -162,7 +149,7 @@ fn rounded_rectangle_alternates_lines_and_ccw_arcs() {
     // about (3.5, 0.5) with radius 0.5.
     match lp.segments()[1].kind {
         SegmentKind::Arc {
-            arc: ValidatedArc { centre, radius, .. },
+            arc: Arc2 { centre, radius, .. },
             ..
         } => {
             assert!((centre.x - 3.5).abs() < 1e-12);
