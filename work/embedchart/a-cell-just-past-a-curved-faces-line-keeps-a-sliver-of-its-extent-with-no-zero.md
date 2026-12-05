@@ -2,11 +2,12 @@
 id: a-cell-just-past-a-curved-faces-line-keeps-a-sliver-of-its-extent-with-no-zero
 kind: issue
 title: A curved face's cell that lies just past one of its lines, by the touch, keeps a sliver of the face's extent (the extent read off its rows' looser end enclosures at Interval) presented with no zero, which no separator parts at any depth
-status: dispatched
+status: closed
+closed: 2026-12-05
+pr: 8266
 opened: 2026-12-02
 priority: P0
 cost: M
-branch: embedchart/extent-sliver
 ---
 
 
@@ -127,3 +128,18 @@ met. `face_extent` keeps the met hull only where every recorded vertex
 is decided off every singular point by `vertex_at_singular_point` at
 the question's band (`Boundary::chart_extent`); otherwise it keeps the
 unmet hull. The band-free distance test (`off_every`) is gone.
+
+## Landed; closed (EMBEDCHART, 2026-12-05)
+
+PR 8266 (`embedchart/extent-sliver`) merged at head `86ffe8fa9f`, after
+a dual review (both APPROVE-WITH-FIXES) and a fix pass:
+- the singular guard is now the lift's own `vertex_at_singular_point`
+  at the question's band (`Boundary::chart_extent`);
+- the meet is loud at `Interval` off any singular set, recorded at
+  `f64` and on singular charts, and absent on spline nets;
+- `meets` has rows through `lifted_rows`.
+
+The torus cut, the pocket, the node union and the crossing rods'
+`B ∖ A` at `Interval` now read `Embedded`. Follow-ups are filed in the
+PR body, among them the touch's own rounding
+(`the-touch-rounds-its-own-slack-and-admits-a-cell-past-chart-slack`).
