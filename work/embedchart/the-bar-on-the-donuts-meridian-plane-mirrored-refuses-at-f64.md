@@ -39,3 +39,16 @@ every pose at `f64`, all on a plane and a torus
 so the mirrored pose's own refusal is no longer told apart. It is
 measured above on the two-sided touch: mirrored, `T ∪ P` on two tori,
 `T − P` on a plane and a torus. Re-read once that row lands.
+
+## Re-read after `embedchart/grid-on-line` (2026-12-05)
+
+Unmasked: the other four poses of `T ∪ P` and `T − P` embed at `f64`,
+and the mirrored pose refuses as first measured above: `T ∪ P` on two
+tori (`4v1`, `5v3` across `4v1`), `T − P` on a plane and a torus (`2v9`,
+`4v1` across `15v1`). `the_bar_on_the_meridian_plane_at_f64` pins both
+(`mirrored_bar`). At `Interval` the same torus pair is now where `T ∪ P`
+refuses in the four unmirrored poses (the plane's pair cut at its
+corner): cells `u (9.228428419920014, 9.424777960769378)`, `4v1` at
+`v (−π/2, 3.2e-15)` with zero `Side(YLo)` and `5v3` at
+`v (3.926990816987296, 4.712388980384812)` with `Side(YHi)`; the
+meridian's plane `None`/`None`, the graph `None`/`Negative`.

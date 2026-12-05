@@ -20,11 +20,12 @@
 //!
 //! Each op's body is embedded through the door in the program's five
 //! poses at `f64`, but the bar's mirrored union and difference. At
-//! `Interval` the ops that hold the reflex corner refuse in every pose,
-//! the line through the corner enclosed wider than the touch. The
-//! coaxial seam rebuilt with `A` swept `0.7` puts the reflex vertex
-//! strictly inside `B`'s cells, which no rectangle presents: pinned
-//! refusing.
+//! `Interval` the coaxial seam's and the bar's ops that hold the reflex
+//! corner refuse in every pose, the line through the corner enclosed
+//! wider than the touch, and the vertex-on-the-face's in its mirrored
+//! pose. The coaxial seam rebuilt with `A` swept `0.7` or `0.9` puts the
+//! reflex vertex strictly inside the cells halving makes; the walk cuts
+//! such a cell at the vertex's line, and it is embedded as the seam is.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -336,8 +337,9 @@ fn embedded_in_every_pose<T: Scalar>(
 /// wide (some fifty either side of the cell's side), past the touch, so
 /// the cell is cut by the line and not presented
 /// (`work/embedchart/a-chart-line-enclosed-wider-than-the-touch-at-interval-cuts-the-cell-at-a-reflex-corner.md`).
-/// The bar's and the vertex-on-the-face's are pinned under that cause
-/// untraced.
+/// The bar's is pinned under that cause untraced; the mirrored
+/// vertex-on-the-face's ends at a cell on its corner line's non-face
+/// side, holding the line's enclosure, about twenty ulps wide.
 fn at_interval(
     reflex: &'static [&'static str],
     kinds: Kinds,
@@ -345,12 +347,15 @@ fn at_interval(
     move |op, _| reflex.contains(&op).then_some(kinds)
 }
 
-/// **Where a line through the reflex corner is a rounding of the grid
-/// inside the cell**, `which` names the op and pose: the cell is cut by
-/// the line and refused at every depth, on a plane and a torus
-/// (`work/embedchart/a-chart-line-a-rounding-of-the-grid-inside-a-cell-at-a-reflex-corner-is-never-its-side.md`).
-fn off_the_grid(which: impl Fn(&str, &str) -> bool) -> impl Fn(&str, &str) -> Option<Kinds> {
-    move |op, pose| which(op, pose).then_some(PLANE_TORUS)
+/// **The bar mirrored across a generic plane** refuses its union on two
+/// tori and its difference on a plane and a torus, at `f64`
+/// (`work/embedchart/the-bar-on-the-donuts-meridian-plane-mirrored-refuses-at-f64.md`).
+fn mirrored_bar(op: &str, pose: &str) -> Option<Kinds> {
+    match (op, pose) {
+        ("T ∪ P", "mirrored across a generic plane") => Some(TORI),
+        ("T − P", "mirrored across a generic plane") => Some(PLANE_TORUS),
+        _ => None,
+    }
 }
 
 /// **The coaxial seam is embedded**, `A ∪ B` and `B − A`, in the five
@@ -380,75 +385,87 @@ fn the_coaxial_seam_refuses_at_interval() {
     );
 }
 
-/// **The bar on the donut's meridian plane at `f64`**: `T ∩ P` and
-/// `P − T` are embedded in the five poses; `T ∪ P` and `T − P`, which hold
-/// the reflex corners, refuse on a plane and a torus in every pose. The
-/// torus's meridian is stored at `u = 0` and the window's grid starts a
-/// rounding below it, so the line lies a rounding inside every cell
-/// along it, never its side, and that cell is `Local` at every depth
-/// ([`off_the_grid`]).
+/// **The bar on the donut's meridian plane at `f64`**: every op is
+/// embedded in the five poses, but the mirrored `T ∪ P` and `T − P`
+/// ([`mirrored_bar`]). The torus's meridians at `u = 0` and `π` span its
+/// whole turn, so its window is the turn from the middle of the widest
+/// gap between them, and the meridian through the reflex corners is a
+/// line strictly inside it, where the walk cuts a cell holding a corner.
+/// Red if the window keeps its slack (its grid then starts a rounding
+/// below `u = 0`, and the line lies a rounding inside every cell along
+/// it), or a cell holding a corner is halved.
 #[test]
 fn the_bar_on_the_meridian_plane_at_f64() {
-    embedded_in_every_pose(
-        "the bar",
-        "f64",
-        bar_ops::<f64>(),
-        off_the_grid(|op, _| ["T ∪ P", "T − P"].contains(&op)),
-    );
+    embedded_in_every_pose("the bar", "f64", bar_ops::<f64>(), mirrored_bar);
 }
 
-/// [`the_bar_on_the_meridian_plane_is_embedded_at_f64`], at `Interval`:
-/// `T ∪ P` and `T − P` refuse ([`at_interval`]).
+/// [`the_bar_on_the_meridian_plane_at_f64`], at `Interval`: `T ∪ P` and
+/// `T − P` refuse in every pose. `T − P` and the mirrored `T ∪ P` on a
+/// plane and a torus ([`at_interval`]); the other `T ∪ P` on its two
+/// tori across their shared parallel, as the mirrored `T ∪ P` does at
+/// `f64` ([`mirrored_bar`]), once the plane's pair is cut at its corner.
 #[test]
 fn the_bar_on_the_meridian_plane_at_interval() {
     embedded_in_every_pose(
         "the bar",
         "Interval",
         bar_ops::<Interval>(),
-        at_interval(&["T ∪ P", "T − P"], PLANE_TORUS),
+        |op, pose| match (op, pose) {
+            ("T ∪ P", "mirrored across a generic plane") | ("T − P", _) => Some(PLANE_TORUS),
+            ("T ∪ P", _) => Some(TORI),
+            _ => None,
+        },
     );
 }
 
 /// **The one-face torus whose vertex lies on the box face is
-/// embedded**, in its four ops, the five poses, at `f64`, but mirrored:
-/// there `T ∪ P` and `T − P` refuse on a plane and a torus, pinned under
-/// [`off_the_grid`]'s cause, untraced.
+/// embedded**, in its four ops, the five poses, at `f64`. Red if its
+/// whole-turn window starts on a line, as it does at its hull's low end.
 #[test]
 fn the_vertex_on_the_box_face_is_embedded_at_f64() {
     embedded_in_every_pose(
         "the vertex on the face",
         "f64",
         vertex_on_face_ops::<f64>(),
-        off_the_grid(|op, pose| {
-            pose == "mirrored across a generic plane" && ["T ∪ P", "T − P"].contains(&op)
-        }),
+        |_, _| None,
     );
 }
 
-/// [`the_vertex_on_the_box_face_is_embedded_at_f64`], at `Interval`:
-/// `T ∪ P` and `T − P` refuse ([`at_interval`]).
+/// [`the_vertex_on_the_box_face_is_embedded_at_f64`], at `Interval`: the
+/// mirrored `T ∪ P` and `T − P` refuse ([`at_interval`]); every other
+/// body is embedded, its line through the reflex corner enclosed within
+/// the touch.
 #[test]
 fn the_vertex_on_the_box_face_at_interval() {
+    let mirrored = at_interval(&["T ∪ P", "T − P"], PLANE_TORUS);
     embedded_in_every_pose(
         "the vertex on the face",
         "Interval",
         vertex_on_face_ops::<Interval>(),
-        at_interval(&["T ∪ P", "T − P"], PLANE_TORUS),
+        |op, pose| {
+            (pose == "mirrored across a generic plane")
+                .then(|| mirrored(op, pose))
+                .flatten()
+        },
     );
 }
 
-/// **The coaxial seam off the grid refuses, `Departure`, on a torus
-/// pair**: `A` swept `0.7` and `0.9` puts `B`'s reflex vertex strictly
-/// inside its cells at every depth, where the face is the cell less a
-/// quadrant, which no rectangle presents. As built, both scalars: never
-/// embedded, never read to cross. Red, as it should turn, when a
-/// straddling cell is read.
+/// **The coaxial seam off the grid is embedded at `f64`**: `A` swept
+/// `0.7` and `0.9` puts `B`'s reflex vertex strictly inside the cells
+/// halving makes, and the walk cuts such a cell at the vertex's line, so
+/// each half holds it on its side. In the five poses; at `Interval` both
+/// ops refuse, as the seam's do ([`at_interval`]). Red if a cell holding
+/// the corner is halved.
 #[test]
-fn the_coaxial_seam_off_the_grid_refuses_at_its_reflex_vertex() {
+fn the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex() {
     for turn in [0.7, 0.9] {
-        embedded_in_every_pose(&format!("swept {turn}"), "f64", coaxial_ops::<f64>(turn), |_, _| None);
-    }
-    for turn in [0.7, 0.9] {
-        embedded_in_every_pose(&format!("swept {turn}"), "Interval", coaxial_ops::<Interval>(turn), at_interval(&["A ∪ B", "B − A"], TORI));
+        let witness = format!("the coaxial seam swept {turn}");
+        embedded_in_every_pose(&witness, "f64", coaxial_ops::<f64>(turn), |_, _| None);
+        embedded_in_every_pose(
+            &witness,
+            "Interval",
+            coaxial_ops::<Interval>(turn),
+            at_interval(&["A ∪ B", "B − A"], TORI),
+        );
     }
 }

@@ -2830,19 +2830,25 @@ fn toward_face(tau: [Interval; 2], orientation: PolygonOrientation) -> [Interval
 }
 
 /// **Where the walk cuts a cell of this face that holds one of its
-/// chart corners strictly inside**, on `axis` (the walk's split,
+/// reflex chart corners strictly inside**, on `axis` (the walk's split,
 /// `clearance`'s `cut_at`): the line on `axis` of such a corner, the
 /// one nearest the cell's middle on it, at the line's bound on the
-/// face's side. `None` where the cell holds no such corner, or a
-/// corner's face side across that line is not decided.
+/// face's side. `None` where the cell holds no such corner.
 ///
 /// A **chart corner** is a vertex at which exactly two of the face's
 /// half-edges meet, coordinate lines held on different axes, a seam's
 /// two halves not counted: they are the chart's identification, and
-/// the face goes on across them. It lies
+/// the face goes on across them. It is **reflex** where the face lies
+/// on three of its quadrants: each edge runs from the vertex away from
+/// the side of the other's line the face is on (decided, both). It lies
 /// **strictly inside** where each of its lines, moved by whole turns to
 /// the cell on a periodic axis, lies inside the cell past the touch
 /// ([`few_ulps`]) on its axis.
+///
+/// Only a reflex corner: a convex one strictly inside a cell is its
+/// quadrant, which a rectangle presents, and one at the end of the
+/// face's extent is where its window's slack lies, so a cut there
+/// leaves a strip of slack beside the face's edge.
 ///
 /// The bound on the face's side: the half of the cell on that side
 /// has the whole enclosure of the line at or outside its side, so the
@@ -2855,37 +2861,22 @@ pub(crate) fn corner_cut(
     axis: Axis,
     cell: ChartRect,
 ) -> Option<f64> {
-    let mut meet: BTreeMap<VertexKey, Vec<Option<(Axis, Interval, Option<f64>)>>> =
+    // Each half-edge's line at each of its ends: the axis it holds, its
+    // value, the side of it the face is on, and the way the edge runs
+    // from that end along it.
+    let mut meet: BTreeMap<VertexKey, Vec<Option<(Axis, Interval, Option<f64>, Option<f64>)>>> =
         BTreeMap::new();
-    let mut away: BTreeMap<(VertexKey, usize), f64> = BTreeMap::new();
     for r in b.edges.iter().filter(|r| r.uses.len() == 1) {
         for u in &r.uses {
-            let line = u
-                .iso
-                .filter(|iso| iso.at.is_certified())
-                .map(|iso| (iso.held, iso.at, face_side(u, iso, b.orientation())));
-            for (i, v) in r.ends.into_iter().enumerate() {
+            for v in r.ends {
+                let line = u.iso.filter(|iso| iso.at.is_certified()).map(|iso| {
+                    let away = forward(u, iso)
+                        .zip(End::of(r, v))
+                        .map(|(f, end)| f * end.away());
+                    (iso.held, iso.at, face_side(u, iso, b.orientation()), away)
+                });
                 meet.entry(v).or_default().push(line);
-                if let (Some(iso), Some([p0, p1])) = (u.iso, u.image) {
-                    let (here, there) = if i == 0 { (p0, p1) } else { (p1, p0) };
-                    let d = iso.moving(there) - iso.moving(here);
-                    away.insert((v, iso.held.index()), if d.lo() > 0.0 { 1.0 } else if d.hi() < 0.0 { -1.0 } else { 0.0 });
-                }
             }
-        }
-    }
-    let reflex_only = std::env::var_os("OPT_REFLEX").is_some();
-    let convex_only = std::env::var_os("OPT_CONVEX").is_some();
-    let mut keep: BTreeMap<VertexKey, bool> = BTreeMap::new();
-    for (k, uses) in &meet {
-        if let [Some(p), Some(q)] = uses[..] && p.0 != q.0 {
-            let (pu, pv) = if p.0 == Axis::U { (p, q) } else { (q, p) };
-            // the U-held edge runs along v; reflex where it runs away from the V-line's face side
-            let a = away.get(&(*k, Axis::U.index())).copied().unwrap_or(0.0);
-            let reflex = pv.2.is_some_and(|s| a == -s);
-            let _ = pu;
-            keep.insert(*k, if reflex_only { reflex } else if convex_only { !reflex } else { true });
-            if std::env::var_os("TMP_TR4").is_some() { eprintln!("TMPCORNER v={k:?} reflex={reflex} u={:?} v={:?}", pu.1, pv.1); }
         }
     }
     let inside = |held: Axis, at: Interval| {
@@ -2899,30 +2890,31 @@ pub(crate) fn corner_cut(
     };
     let (lo, hi) = axis.of(cell);
     let middle = geom::mid_param(lo, hi);
-    let every = std::env::var_os("MUT_K_EVERY").is_some();
-    let both = std::env::var_os("MUT_K_BOTH").is_some();
-    meet.iter()
-        .filter(|(k, _)| keep.get(*k).copied().unwrap_or(true))
-        .map(|(_, u)| u)
+    meet.values()
         .filter_map(|uses| {
-            if every {
-                return uses.iter().flatten().find(|l| l.0 == axis).and_then(|&(h, a, s)| { let a = inside(h, a)?; Some(if s? > 0.0 { a.hi() } else { a.lo() }) });
-            }
             let [Some(p), Some(q)] = uses[..] else {
                 return None;
             };
-            if p.0 == q.0 {
+            let reflex =
+                |(_, _, _, away): (Axis, Interval, Option<f64>, Option<f64>),
+                 (_, _, face, _): (Axis, Interval, Option<f64>, Option<f64>)| {
+                    away.zip(face).is_some_and(|(away, face)| away == -face)
+                };
+            if std::env::var_os("MUT_K_EVERY").is_some() {
+                return uses.iter().flatten().find(|l| l.0 == axis).and_then(|&(h, a, s, _)| { let a = inside(h, a)?; Some(if s? > 0.0 { a.hi() } else { a.lo() }) });
+            }
+            let convex_too = std::env::var_os("OPT_CONVEX_TOO").is_some();
+            if p.0 == q.0 || !(convex_too || (reflex(p, q) && reflex(q, p))) {
                 return None;
             }
-            if !both { inside(p.0, p.1)?; inside(q.0, q.1)?; }
-            let (held, at, side) = if p.0 == axis { p } else { q };
+            if std::env::var_os("MUT_K_BOTH").is_none() {
+                inside(p.0, p.1)?;
+                inside(q.0, q.1)?;
+            }
+            let (held, at, side, _) = if p.0 == axis { p } else { q };
             let at = inside(held, at)?;
             if std::env::var_os("MUT_CUT_MID").is_some() { return Some(geom::mid_param(at.lo(), at.hi())); }
             if std::env::var_os("MUT_CUT_OUT").is_some() { return Some(if side? > 0.0 { at.lo() } else { at.hi() }); }
-            if std::env::var_os("OPT_REFLEX").is_some() {
-                // the U-held use's other end against the corner: reflex where the edge runs away from the face side of the V line
-                let _ = ();
-            }
             Some(if side? > 0.0 { at.hi() } else { at.lo() })
         })
         .min_by(|x, y| (x - middle).abs().total_cmp(&(y - middle).abs()))
@@ -3900,11 +3892,10 @@ fn edge_ranges(b: &Boundary, edges: &[usize], held: Axis) -> Option<Vec<Interval
 /// [`convex`].
 ///
 /// **A cell a reflex corner's vertex lies strictly inside is refused
-/// here at every depth**, and the walk cuts a cell holding a chart
-/// corner (two coordinate lines) at the corner's line before it asks
-/// ([`corner_cut`]), so only a corner with a curved edge reaches here:
-/// a line through the vertex cuts the cell, and
-/// its edges, ending at the vertex, do not cover its side. The face's
+/// here at every depth**; where both its edges are coordinate lines the
+/// walk cuts such a cell at the corner's line before it asks
+/// ([`corner_cut`]). A line through the vertex cuts the cell, and its
+/// edges, ending at the vertex, do not cover its side. The face's
 /// part of the cell is the cell less a quadrant, and no one presentation
 /// of that part is signed by a first-order separator holding the shared
 /// edge's carrier: it vanishes on that edge's chart line past the

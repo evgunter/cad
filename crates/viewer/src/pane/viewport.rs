@@ -471,8 +471,8 @@ fn push_circle(
     let at = |k: u32| {
         let turn = std::f64::consts::TAU * f64::from(k) / f64::from(CONSTRUCTION_LEGS_PER_TURN);
         [
-            centre.x + radius * turn.cos(),
-            centre.y + radius * turn.sin(),
+            centre.x + radius * pncad::geom_core::Real::cos(turn),
+            centre.y + radius * pncad::geom_core::Real::sin(turn),
         ]
     };
     for k in 0..CONSTRUCTION_LEGS_PER_TURN {

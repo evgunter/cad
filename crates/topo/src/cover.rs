@@ -2041,20 +2041,44 @@ mod chart_window_slack_rows {
     /// at its end.** For lines anywhere round the turn, at its ends
     /// among them, the window is at least a true turn wide (`TAU` is
     /// short of `2π` by a rounding), and it starts in the middle of the
-    /// widest gap. Red if the window loses its ulp, or is anchored on a
-    /// line.
+    /// widest gap. Red if the window loses its ulp past the rounded sum
+    /// (a line at `0` then gives a window short of `2π`), or is anchored
+    /// on a line.
     #[test]
     fn a_whole_turn_window_is_a_turn_from_the_widest_gaps_middle() {
         use super::turn_window;
         use core::f64::consts::{PI, TAU};
-        let true_turn = TAU + 2.4492935982947064e-16;
+        // `2π − TAU`, to well under an ulp of it.
+        let short = 2.4492935982947064e-16;
+        // `hi > lo + 2π`, exactly: `lo + TAU` is `s + e` with no rounding
+        // (Knuth's two-sum), and `hi − s` is exact, `hi` within a few
+        // ulps of `s`.
+        let holds_a_turn = |lo: f64, hi: f64| {
+            let s = lo + TAU;
+            let v = s - lo;
+            let e = (lo - (s - v)) + (TAU - v);
+            hi - s > e + short
+        };
+        // Anchors where `lo + TURN_CEILING` rounds down by most of an
+        // ulp: the window is a turn only with the ulp past the sum.
+        for k in 0..4096 {
+            let line = TAU * f64::from(k) / 4096.0;
+            let (lo, hi) = turn_window(&[line]);
+            assert!(
+                holds_a_turn(lo, hi),
+                "a line at {line}: the window [{lo}, {hi}] is less than a turn"
+            );
+        }
         for (lines, from) in [
             (&[][..], 0.0),
             (&[0.0, PI][..], 1.5 * PI),
             (&[0.0, TAU, PI][..], 1.5 * PI),
             (&[0.7, 0.9][..], 0.9 + (TAU - 0.2) / 2.0),
             (&[-0.1, 6.0][..], 3.0 - 0.05),
-            (&[TAU.next_down()][..], (TAU.next_down() + 0.5 * TAU).rem_euclid(TAU)),
+            (
+                &[TAU.next_down()][..],
+                (TAU.next_down() + 0.5 * TAU).rem_euclid(TAU),
+            ),
         ] {
             let (lo, hi) = turn_window(lines);
             assert!(
@@ -2062,7 +2086,7 @@ mod chart_window_slack_rows {
                 "lines {lines:?}: the turn starts at {lo}, not the widest gap's middle {from}"
             );
             assert!(
-                hi - lo > true_turn,
+                holds_a_turn(lo, hi),
                 "lines {lines:?}: the window [{lo}, {hi}] is less than a turn"
             );
             assert!(
