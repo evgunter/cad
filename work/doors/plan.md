@@ -66,6 +66,10 @@ designers (mirror two pieces; flush union), then the rest by the board.
 - **Viewer-only diffs never select the ε rows in the per-PR gate**: run
   ε-sensitive sketch rows at `CAD_TOLERANCE_EPS=1e-6` and `1e-12`.
 
+## User-visible choices are picked, not asked
+
+A choice that is easy to reverse and whose effect the person using the viewer sees, such as a tool's name, what a click opens or a panel's wording, is not a fork. Pick one, build it, and say in the PR what was picked. Ev, PR 8205, 2026-12-04: such choices "would've been really easy to change later, and the consequences are clearly visible to the user rather than architecture (ie i will see their effects later, rather than just never knowing about them) so feel free to just pick something and continue on cases like this". Ev keeps this out of `memories/` because it concerns GUI programs only (PR 8210). A choice whose effect is architecture, which Ev would never see, is still weighed first.
+
 ## Review posture
 
 AUTHOR's, inherited unchanged by both halves: no duals; a style review
