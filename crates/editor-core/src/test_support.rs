@@ -1716,7 +1716,7 @@ pub fn quieting(
 #[must_use]
 pub fn saying(
     row: &crate::coincide::NamedCoincidence,
-) -> Option<(&'static [crate::measure::MeasureVerb], bool)> {
+) -> Option<(&'static [crate::measure::PairMeasure], bool)> {
     crate::checks::at_rest::saying_of(row)
 }
 

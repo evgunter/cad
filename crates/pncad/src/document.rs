@@ -182,8 +182,8 @@ pub use editor_core::{Label, LabelFault};
 // is what a caller who read a name out of a file has to handle.
 pub use editor_core::{
     ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, Claim, ClearanceBounds, FaceName,
-    MeasureOutcome, MeasurePrimitive, MeasureVerb, Measured, NotAFaceName, ObservedRefusal,
-    SitedFace, SitedRef, UnevaluatedReason, measure,
+    MeasureOutcome, MeasurePrimitive, MeasureReads, MeasureVerb, Measured, NotAFaceName,
+    ObservedRefusal, PairMeasure, SitedFace, SitedRef, UnevaluatedReason, measure,
 };
 
 // Expressions and their text door.

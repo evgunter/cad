@@ -2851,20 +2851,23 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
     tol: Tol,
 ) -> OpResult<T> {
     let dim = primitive.dim();
-    if let crate::measure::MeasurePrimitive::Solids { of } = primitive {
-        return solids_of(doc, results_at(0), *of).map(|count| {
-            OpOut::plain(
-                ValuePayload::Measure {
-                    value: T::count(count),
-                    dim,
-                },
-                names::empty(),
-            )
-        });
-    }
+    let (measure, refs) = match primitive.reads() {
+        crate::measure::MeasureReads::Solids { of } => {
+            return solids_of(doc, results_at(0), *of).map(|count| {
+                OpOut::plain(
+                    ValuePayload::Measure {
+                        value: T::count(count),
+                        dim,
+                    },
+                    names::empty(),
+                )
+            });
+        }
+        crate::measure::MeasureReads::Pair { measure, refs } => (measure, refs),
+    };
     let mut cells = Vec::with_capacity(2);
     let mut poses = Vec::with_capacity(2);
-    for (index, &var) in primitive.refs().into_iter().enumerate() {
+    for (index, &var) in refs.into_iter().enumerate() {
         // Each reference reads its own body: two ports of one split are
         // two bodies (`reads_projected`).
         let results = results_at(index);
@@ -3000,7 +3003,7 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
         unreachable!("a primitive reads two references")
     };
     let measured =
-        super::measure::primitive(primitive, ca, cb, band(tol)?).and_then(super::measure::finite);
+        super::measure::primitive(measure, ca, cb, band(tol)?).and_then(super::measure::finite);
     let value = measured.map_err(|refusal| match refusal {
         super::measure::PrimitiveRefusal::Unsupported(u) => NodeErrorKind::MeasureUnsupported(u),
         super::measure::PrimitiveRefusal::Escalated(source) => {

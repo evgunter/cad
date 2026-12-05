@@ -222,12 +222,111 @@ impl<R> MeasurePrimitive<R> {
 
     /// Which primitive this is, without its references.
     pub fn kind(&self) -> MeasureVerb {
-        match self {
-            Self::Distance { .. } => MeasureVerb::Distance,
-            Self::Angle { .. } => MeasureVerb::Angle,
-            Self::Gap { .. } => MeasureVerb::Gap,
-            Self::Solids { .. } => MeasureVerb::Solids,
+        match self.reads() {
+            MeasureReads::Pair { measure, .. } => measure.into(),
+            MeasureReads::Solids { .. } => MeasureVerb::Solids,
         }
+    }
+
+    /// **What this primitive reads**: a measure between two references,
+    /// in argument order, or the one body a count of solids reads. The
+    /// one split a reader of either shape makes, so a reader of two
+    /// carriers holds a [`PairMeasure`] and needs no arm for a count.
+    pub fn reads(&self) -> MeasureReads<'_, R> {
+        match self {
+            Self::Distance { a, b } => MeasureReads::Pair {
+                measure: PairMeasure::Distance,
+                refs: [a, b],
+            },
+            Self::Angle { a, b } => MeasureReads::Pair {
+                measure: PairMeasure::Angle,
+                refs: [a, b],
+            },
+            Self::Gap { outer, inner } => MeasureReads::Pair {
+                measure: PairMeasure::Gap,
+                refs: [outer, inner],
+            },
+            Self::Solids { of } => MeasureReads::Solids { of },
+        }
+    }
+}
+
+/// **What a [`MeasurePrimitive`] reads** ([`MeasurePrimitive::reads`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MeasureReads<'a, R> {
+    /// A measure between two references, in argument order (a gap's
+    /// outer, then its inner).
+    Pair {
+        /// The measure.
+        measure: PairMeasure,
+        /// Its two references.
+        refs: [&'a R; 2],
+    },
+    /// A count of the solids of one body.
+    Solids {
+        /// The body counted.
+        of: &'a R,
+    },
+}
+
+/// **A measure between two references**: every [`MeasureVerb`] but the
+/// count of solids, which reads one body. A reader that compares two
+/// carriers (the closed forms, the quieting rule, a two-seat
+/// assertion) holds one of these, so a count never reaches it.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub enum PairMeasure {
+    /// [`MeasurePrimitive::Distance`].
+    Distance,
+    /// [`MeasurePrimitive::Angle`].
+    Angle,
+    /// [`MeasurePrimitive::Gap`].
+    Gap,
+}
+
+impl PairMeasure {
+    /// The primitive's name, as [`MeasureVerb::verb`] says it.
+    #[must_use]
+    pub const fn verb(self) -> &'static str {
+        self.kind().verb()
+    }
+
+    /// This measure as a [`MeasureVerb`].
+    #[must_use]
+    pub const fn kind(self) -> MeasureVerb {
+        match self {
+            Self::Distance => MeasureVerb::Distance,
+            Self::Angle => MeasureVerb::Angle,
+            Self::Gap => MeasureVerb::Gap,
+        }
+    }
+
+    /// The F1 dimension it yields: an angle's is `Angle`, a distance's
+    /// and a gap's `Length`.
+    #[must_use]
+    pub const fn dim(self) -> Dimension {
+        match self {
+            Self::Angle => Dimension::Angle,
+            Self::Distance | Self::Gap => Dimension::Length,
+        }
+    }
+
+    /// **The primitive this measure names over `a` and `b`**, in
+    /// argument order (a gap's outer, then its inner).
+    #[must_use]
+    pub fn over<R>(self, a: R, b: R) -> MeasurePrimitive<R> {
+        match self {
+            Self::Distance => MeasurePrimitive::Distance { a, b },
+            Self::Angle => MeasurePrimitive::Angle { a, b },
+            Self::Gap => MeasurePrimitive::Gap { outer: a, inner: b },
+        }
+    }
+}
+
+impl From<PairMeasure> for MeasureVerb {
+    fn from(measure: PairMeasure) -> Self {
+        measure.kind()
     }
 }
 

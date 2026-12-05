@@ -18,9 +18,9 @@ use crate::corpus;
 use crate::fixture::{self, insert};
 use editor_core::{
     AssertionRelation, AssertionVerdict, BodyRead, CheckEvidence, CheckFinding, CheckId,
-    ChecksConfig, Coord, Evaluation, Formula, MeasurePrimitive, MeasureVerb, NamedCell,
-    NamedCoincidence, Node, Operand, ProfileDoc, Quieting, RecipeNodeId, RoleSeg, Severity,
-    Speaker, StableName, TargetAxis, ValuePayload, VarKind, enforce_checks,
+    ChecksConfig, Coord, Evaluation, Formula, NamedCell, NamedCoincidence, Node, Operand,
+    PairMeasure, ProfileDoc, Quieting, RecipeNodeId, RoleSeg, Severity, Speaker, StableName,
+    TargetAxis, ValuePayload, VarKind, enforce_checks,
 };
 use geom_core::Tol;
 
@@ -142,7 +142,7 @@ pub(crate) fn verdicts(ev: &Evaluation<f64>, assertion: RecipeNodeId) -> Vec<boo
 /// arrival's without the `⊔`'s key, a family member's by the name it
 /// wraps), read as an axis or a centre where the row is one of poses; a
 /// tool as its read. What the completeness half of the law authors.
-fn written_in_the_rules_language(row: &NamedCoincidence) -> Vec<(MeasureVerb, [Operand; 2])> {
+fn written_in_the_rules_language(row: &NamedCoincidence) -> Vec<(PairMeasure, [Operand; 2])> {
     let Some((verbs, poses)) = editor_core::test_support::saying(row) else {
         return Vec::new();
     };
@@ -211,7 +211,7 @@ fn written_in_the_rules_language(row: &NamedCoincidence) -> Vec<(MeasureVerb, [O
 /// it (a pose its cell does not have, a read the door does not take).
 fn author_written(
     doc: &ProfileDoc,
-    verb: MeasureVerb,
+    verb: PairMeasure,
     [a, b]: [Operand; 2],
 ) -> Option<(ProfileDoc, RecipeNodeId)> {
     let mut action = editor_core::Recording::start(doc, Tol::witness());
@@ -233,13 +233,7 @@ fn author_written(
                 .ok()?;
         }
     }
-    let primitive = match verb {
-        MeasureVerb::Gap => MeasurePrimitive::Gap { outer: a, inner: b },
-        MeasureVerb::Distance => MeasurePrimitive::Distance { a, b },
-        MeasureVerb::Angle => MeasurePrimitive::Angle { a, b },
-        // A count of one body's solids is no length a check can quiet.
-        MeasureVerb::Solids => return None,
-    };
+    let primitive = verb.over(a, b);
     let measured = action.measure(&[primitive]).ok()?;
     let assertion = action
         .insert(Node::Assertion(editor_core::Claim::Value {

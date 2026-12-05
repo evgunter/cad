@@ -20,7 +20,7 @@
 
 use crate::fixture;
 use editor_core::{
-    CapEnd, DocEdit, EditError, EntityKind, MeasurePrimitive, MeasureVerb, Node, Operand,
+    CapEnd, DocEdit, EditError, EntityKind, MeasurePrimitive, Node, Operand, PairMeasure,
     ProfileDoc, ProfileProgram, RecipeNodeId, SitedRef, SlotKind, StableName, VarKind, VarName,
     apply,
 };
@@ -254,21 +254,12 @@ fn a_selection_authored_twice_is_two_variables_and_a_named_one_is_shared() {
 }
 
 /// What each measure primitive admits, as the door says it (FORK-VTX).
-const TABLE: [(MeasureVerb, [bool; 4]); 3] = [
+const TABLE: [(PairMeasure, [bool; 4]); 3] = [
     // [body, face, edge, vertex]
-    (MeasureVerb::Distance, [false, true, true, true]),
-    (MeasureVerb::Angle, [false, true, true, false]),
-    (MeasureVerb::Gap, [false, true, true, true]),
+    (PairMeasure::Distance, [false, true, true, true]),
+    (PairMeasure::Angle, [false, true, true, false]),
+    (PairMeasure::Gap, [false, true, true, true]),
 ];
-
-fn primitive<R>(verb: MeasureVerb, a: R, b: R) -> MeasurePrimitive<R> {
-    match verb {
-        MeasureVerb::Distance => MeasurePrimitive::Distance { a, b },
-        MeasureVerb::Angle => MeasurePrimitive::Angle { a, b },
-        MeasureVerb::Gap => MeasurePrimitive::Gap { outer: a, inner: b },
-        MeasureVerb::Solids => unreachable!("the table holds the two-seat verbs"),
-    }
-}
 
 /// **FORK-VTX at the edit door**: every primitive against every kind a
 /// reference can name, in the first argument, against a face (which
@@ -293,8 +284,7 @@ fn each_primitive_admits_its_kinds_at_the_edit_door() {
         for ((kind, name), admitted) in kinds.iter().zip(admits) {
             let got = editor_core::measure(
                 &doc,
-                &[primitive(
-                    verb,
+                &[verb.over(
                     crate::fixture::sited_ref(name.clone()),
                     crate::fixture::sited_ref(p.faces[1].clone()),
                 )],
@@ -309,7 +299,11 @@ fn each_primitive_admits_its_kinds_at_the_edit_door() {
                     false,
                 ) => {
                     assert_eq!(found, *kind, "{verb:?} at a {kind}");
-                    assert_eq!(expected, SlotKind::Measured(verb), "{verb:?} at a {kind}");
+                    assert_eq!(
+                        expected,
+                        SlotKind::Measured(verb.kind()),
+                        "{verb:?} at a {kind}"
+                    );
                 }
                 (other, _) => panic!(
                     "{verb:?} at a {kind}: admitted {admitted}, got {:?}",
