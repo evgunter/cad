@@ -400,3 +400,12 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - My read of the delta (curved.rs, walk.rs, test file): fine. PR body patched (scratchpad lemon-body-2.md).
 - State-sync commit 8d3effba7bf is LOCAL in ~/.local/share/cad-work/tesslane-lemon (unit closed pr=8301, ## Closed, log entry). DO NOT PUSH until the hosted run on 78f1a5f333 concludes (a push cancels it). Then: push, merge with gh api PUT .../pulls/8301/merge -f merge_method=merge -f sha=<full head> (tracker-only commit on a green head merges without a fresh run), unsubscribe, tell the lane it is done, remove worktree.
 - main moved to fecf50483e5; PR 8301 mergeable=true.
+
+## 09:33Z 2026-12-05 check-in
+- PR 8301 run on 78f1a5f333 in progress (lint, kernel, app, meter). Other heads unchanged; incoming 0; disk 6.0G; 8244 0 comments. Re-armed +25.
+
+## 09:50Z 2026-12-05 PR 8301 MERGED
+- Hosted run on 78f1a5f333 all green (09:28:49Z → 09:48:49Z). State-sync 8d3effba7bfa pushed, merged 09:5xZ: merge commit 4dfc86c898e7d7aa478eb9e388fe718940ff9801. Unsubscribed. Lemon lane told done. Worktree tesslane-lemon removed. /home/user/cad (tesslane/orchestrator) merged main and pushed.
+- Thin lemon P1 row CLOSED. Remaining P0/P1 in flight: PR 8033 (two P0 + P2), PR 7615 (unit), near-pole circle (P1); PR 8244/8233 await Ev.
+- briefs/PR-8301-merged.md @ cb2a25ff39f: notes for lanes in curved.rs/walk.rs. Sent to the 7615 lane priority now (merge main before its one push; re-run only mesh fast set, goldens, the football file at three ε) and to the near-pole lane (later).
+- The 8033 lane does not touch curved.rs/walk.rs; it merges main anyway before its push (it was told ≥ 48454945ffc; main is now 4dfc86c898e: tell it at its report if its push conflicts).
