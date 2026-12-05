@@ -770,6 +770,14 @@ pub fn edge_extent_sup<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T) -> Leve
     Lever::of_consumed_extent(extent_sup(carrier, t0, t1, chord(carrier, t0, t1)))
 }
 
+/// **An edge's arc from above**: its length over `(t0, t1)`, no more
+/// than the carrier's speed bound times the parameter span. The lever of
+/// a bound that rests on the arc itself, a span's bulge off its chord
+/// ([`crate::span_height`]).
+pub fn edge_arc_sup<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T) -> Lever<T> {
+    Lever::of_consumed_extent(speed_sup(carrier) * (t1 - t0).abs())
+}
+
 fn extent_sup<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T, chord: T) -> T {
     let two = T::from_f64(2.0);
     let span = (t1 - t0).abs();
@@ -1403,6 +1411,30 @@ pub fn decide_at_levers<T: geom_core::Decide>(
             band,
         ),
     }
+}
+
+/// **A datum bounded from both sides, decided**: `lower` and `upper`,
+/// margins no more and no less than it, each decided under `names.0`,
+/// the verdict where the two agree, else their straddle under `names.1`
+/// ([`agreed`]): [`decide_at_lever`] for a datum whose bounds are not a
+/// lever's (a span's height, [`crate::span_height`]).
+///
+/// # Errors
+///
+/// Either reading's escalation, or the straddle.
+pub fn decide_between<T: geom_core::Decide>(
+    names: (&'static str, &'static str),
+    lower: geom_core::Margin<T>,
+    upper: geom_core::Margin<T>,
+    band: geom_core::Band,
+) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+    use geom_core::k_stats::decide_reported;
+    agreed(
+        names.1,
+        decide_reported(names.0, lower, band)?,
+        decide_reported(names.0, upper, band)?,
+        band,
+    )
 }
 
 /// Two readings of one datum, `lower` at the lesser end of what it may
@@ -2256,6 +2288,10 @@ impl<T: SpanLocate> Locus<T> {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod locus_fuzz;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
