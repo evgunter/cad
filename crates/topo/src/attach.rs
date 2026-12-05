@@ -152,16 +152,10 @@ impl<T: Decide> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        let kept = token.kept;
-        let agree = |k: SurfaceKey| {
-            token
-                .others
-                .iter()
-                .find(|&&(o, _)| o == k && o != kept)
-                .map(|&(_, a)| a)
-        };
-        let mut wearers = token
-            .moved
+        let kept = token.kept();
+        let agree = |k: SurfaceKey| token.charts_agree(k);
+        let moved = token.moved();
+        let mut wearers = moved
             .iter()
             .filter_map(|&f| self.get_face(f).map(|face| (f, face)))
             .filter_map(|(f, face)| agree(face.surface).map(|a| (f, face.sense == a)));
@@ -238,15 +232,7 @@ impl<T: Decide> Body<T> {
             // one instead, intrinsic forms kept intrinsic; one naming
             // neither rests where its sides' keys say.
             let renamed = (!collapsed)
-                .then(|| {
-                    rekeyed(&held, |k| {
-                        if token.others.iter().any(|&(o, _)| o == k) {
-                            kept
-                        } else {
-                            k
-                        }
-                    })
-                })
+                .then(|| rekeyed(&held, |k| if token.retires(k) { kept } else { k }))
                 .flatten()
                 .filter(|d| names(d, sp) && names(d, sm));
             let at_rest = match renamed {
@@ -360,7 +346,7 @@ impl<T: Decide> Body<T> {
         };
         // One reader for every listed edge, so a face's boundary is
         // collected once however many of its edges are listed.
-        let wedges = crate::wedge_reach::WedgeReach::new(self);
+        let wedges = crate::wedge_reach::WedgeReach::unfinished(self, band);
 
         // ---- The listed edges. ----
         let mut written: Written<T> = Written::with_capacity(redescriptions.len());
@@ -383,11 +369,12 @@ impl<T: Decide> Body<T> {
                 });
             }
             let (p_start, p_end) = self.edge_endpoints(edge);
-            let reach = wedges.reach(
+            let reach_read = wedges.reach(
                 crate::edge_faces(self, edge),
                 &spec.carrier,
                 (spec.param_start, spec.param_end),
             );
+            let reach = reach_read.bounds();
             let curve = crate::policy_lane::certify_stated(
                 origin,
                 spec.clone(),
@@ -960,12 +947,15 @@ impl<T: Decide> Body<T> {
             }
             let (p_start, p_end) = self.edge_endpoints(edge);
             let resolve = |k: SurfaceKey| self.slot_surface(&[], sides.repoint(k)).cloned();
-            let reach = crate::wedge_reach(
+            let carrier = spec.carrier.clone();
+            let reach_read = crate::wedge_reach(
                 self,
                 crate::edge_faces(self, edge),
-                &spec.carrier,
+                &carrier,
                 (spec.param_start, spec.param_end),
+                band()?,
             );
+            let reach = reach_read.bounds();
             let origin =
                 crate::policy_lane::Origin::Kernels(crate::policy_lane::KernelSite::ReDescription);
             let kept = self
@@ -1440,7 +1430,7 @@ impl<T: Decide> Body<T> {
         band: Band,
     ) -> Result<EdgeDescriptionSpec<T>, geom_brep::PairRefusal>
     where
-        T: Decide,
+        T: geom_brep::ScalarLanes,
     {
         // A certified description names described surfaces only: the
         // certification door refuses a pending key.
@@ -1455,7 +1445,7 @@ impl<T: Decide> Body<T> {
             [surface(ka), surface(kb)],
             carrier,
             interval,
-            crate::wedge_reach(self, faces, carrier, interval),
+            crate::wedge_reach(self, faces, carrier, interval, band).bounds(),
             declared,
             band,
         )
@@ -1480,7 +1470,7 @@ impl<T: Decide> Body<T> {
         band: Band,
     ) -> Result<Option<EdgeDescriptionSpec<T>>, geom_brep::PairRefusal>
     where
-        T: Decide,
+        T: geom_brep::ScalarLanes,
     {
         let sides = crate::readback::edge_sides_of(
             self,
@@ -1498,7 +1488,8 @@ impl<T: Decide> Body<T> {
             return Ok(None);
         };
         let (fa, fb) = sides.faces();
-        let reach = crate::wedge_reach(self, [fa, fb], carrier, interval);
+        let reach_read = crate::wedge_reach(self, [fa, fb], carrier, interval, band);
+        let reach = reach_read.bounds();
         geom_brep::reask_chart([a, b], carrier, interval, reach, band)
     }
 
@@ -2745,7 +2736,7 @@ mod tests {
     #[test]
     fn a_move_off_the_faces_own_boundary_is_refused_by_both_doors() {
         let (mut body, _, membrane) = brick_with_inlay();
-        assert_eq!(validate_geometric(&body, tol()), Ok(()));
+        rests_but_for_its_one_plane(&body);
         let sense = sense(&body, membrane);
         let front = face_at(&body, 1, 0.0);
         let far = plane_moved(&body, membrane, Vec3::new(0.0, 0.0, 4.0));
@@ -2846,7 +2837,7 @@ mod tests {
             )),
             "the four still name the cap"
         );
-        assert_eq!(validate_geometric(&body, tol()), Ok(()));
+        rests_but_for_its_one_plane(&body);
 
         assert_err_deep_unchanged(
             &mut body,
@@ -2876,7 +2867,7 @@ mod tests {
             body.get_surface(copy).err() == Some(crate::SurfaceMiss::Stale),
             "the copy is reaped"
         );
-        assert_eq!(validate_geometric(&body, tol()), Ok(()));
+        rests_but_for_its_one_plane(&body);
     }
 
     /// **A scaffold vouches for nothing and is not asked, by either
@@ -2984,7 +2975,7 @@ mod tests {
                 Vec3::unit_z(),
                 Vec3::unit_x(),
             ),
-            radius: 0.5,
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         };
         for (label, surface) in [
             ("the patch through the cap", nurbs_plane(1.0)),
@@ -3083,7 +3074,7 @@ mod tests {
         assert_eq!(edges.len(), 1, "the wall is bounded by its rim alone");
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let charts = || vec![Rechart::new(sphere.clone(), seed.face, true)];
         assert_err_deep_unchanged(
@@ -3366,7 +3357,7 @@ mod tests {
                 "{e:?} names its he_plus side's chart"
             );
         }
-        assert_eq!(validate_geometric(&body, tol()), Ok(()));
+        rests_but_for_its_one_plane(&body);
     }
 
     /// The describing door's argument refusals, each with the body
@@ -3650,7 +3641,7 @@ mod tests {
     ) {
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let plane = Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -3683,7 +3674,12 @@ mod tests {
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(Point3::new(-1.0, 0.0, 0.0)),
             },
-            carrier: geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x()),
+            carrier: geom::Curve3::circle(
+                Point3::origin(),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            ),
             param_start: 0.0,
             param_end: core::f64::consts::TAU,
         }
@@ -3978,7 +3974,7 @@ mod tests {
         let (mut body, top, membrane) = inlay_on_own_key();
         let sense = sense(&body, membrane);
         let own = surf(&body, membrane);
-        assert_eq!(validate_geometric(&body, tol()), Ok(()));
+        rests_but_for_its_one_plane(&body);
 
         // Lifts RechartStrandsDescriptions: a ring on the cap whose edges name `own` is the row's premise.
         let (ring, _) = body.lifting_rechart_refusals_for_tests(|b| demoted(b, top, membrane));
@@ -3986,7 +3982,7 @@ mod tests {
             .mfkrh(ring, FaceSurface::Shared { key: own, sense })
             .unwrap();
         assert_eq!(surf(&body, made.face), own);
-        assert_eq!(validate_geometric(&body, tol()), Ok(()));
+        rests_but_for_its_one_plane(&body);
     }
 
     /// **`kef` between two coplanar faces on distinct keys refuses the
@@ -4481,8 +4477,24 @@ mod tests {
         let specs = body.carried_redescriptions(&charts).unwrap();
         body.set_face_surfaces_describing(charts, &specs, tol())
             .unwrap();
-        assert_eq!(validate_geometric(&body, tol()), Ok(()));
+        rests_but_for_its_one_plane(&body);
         (body, top, split.face, split.he_minus)
+    }
+
+    /// Valid at rest but for check 12: the fixture's planar faces either
+    /// side of an edge are one plane facing one way, a pair the merge
+    /// would make one face, which no door ships and a hand-built fixture
+    /// does.
+    #[track_caller]
+    fn rests_but_for_its_one_plane(body: &Body<f64>) {
+        let rest = crate::test_support::but_mergeable_at(
+            validate_geometric(body, tol()),
+            &crate::test_support::glued_edges(body, geom_core::Tol::witness()),
+        );
+        assert!(
+            rest.is_empty(),
+            "valid at rest but for its one plane: {rest:?}"
+        );
     }
 
     /// `op`'s refusal, with the body deep-unchanged by it.
@@ -4994,7 +5006,7 @@ mod tests {
                 FaceSurface::New {
                     surface: Surface::Cylinder {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        radius: 1.0,
+                        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
                     sense: true,
                 },

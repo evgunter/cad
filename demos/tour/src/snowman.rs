@@ -262,10 +262,10 @@ fn placed(body: &Body<f64>, slot: f64) -> Body<f64> {
 /// [`crate::declares_no_contacts`].
 fn scene_body(name: &str, color: [f64; 3], bb: BooleanBody<f64>, slot: f64) -> SceneBody {
     let body = placed(&bb.body, slot);
-    if crate::declares_no_contacts(&bb.contacts) {
+    if crate::declares_no_contacts(bb.contacts()) {
         SceneBody::plain(name, color, body)
     } else {
-        SceneBody::seamed(name, color, body, bb.contacts)
+        SceneBody::seamed(name, color, body, bb.contacts().clone())
     }
 }
 
@@ -301,10 +301,11 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         match *rolled.body.face_surface(f).expect("its surface") {
             Surface::Torus {
                 frame,
-                major_radius,
-                minor_radius,
+                ring: torus_ring,
                 ..
             } => {
+                let major_radius = torus_ring.major_radius();
+                let minor_radius = torus_ring.minor_radius();
                 let (center, axis) = (frame.origin(), frame.axis());
                 assert!(
                     axis.x == 0.0 && axis.z == 0.0 && axis.y.abs() == 1.0,

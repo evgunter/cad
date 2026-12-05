@@ -631,6 +631,14 @@ pub enum ClearanceRefusal {
         /// The scalar this build ran at ([`geom_core::Real::NAME`]).
         scalar: &'static str,
     },
+    /// **The body is not valid at rest.** The strict question over one
+    /// body reads what tier 3 decided on it, and tier 3's local battery
+    /// refused it: whether its boundary crosses itself is not asked of a
+    /// body with no verdict. The findings, whole.
+    NotValid {
+        /// What the battery found.
+        findings: topo::NotFinished,
+    },
     /// The run's tolerance admits no linear band, so nothing here can be
     /// classified at all.
     ToleranceHasNoBand(
@@ -694,6 +702,7 @@ impl ClearanceRefusal {
             Self::ToleranceHasNoBand(error) => format!("{error:?}"),
             Self::RecordedContact { a, b } => format!("{a:?}/{b:?}"),
             Self::Stopped(stopped) => format!("{stopped:?}"),
+            Self::NotValid { findings } => format!("{:?}", findings.first()),
         }
     }
 
@@ -710,6 +719,7 @@ impl ClearanceRefusal {
             Self::ToleranceHasNoBand(_) => "tolerance_has_no_band",
             Self::RecordedContact { .. } => "recorded_contact",
             Self::Stopped(_) => "stopped",
+            Self::NotValid { .. } => "not_valid",
         }
     }
 }
@@ -765,6 +775,11 @@ impl crate::spoken::Say for ClearanceRefusal {
                  itself there by declaration and the injectivity question is not asked"
             ),
             Self::Stopped(stopped) => write!(f, "the leaf's replay stopped: {stopped}"),
+            Self::NotValid { findings } => write!(
+                f,
+                "the body is not valid at rest, so whether its boundary crosses itself is not \
+                 asked: {findings}"
+            ),
         }
     }
 }
@@ -999,6 +1014,9 @@ impl SelectionRefusal {
                 let (word, node, through) = match *standing {
                     NodeStanding::NotEvaluated { node } => ("not_evaluated", node, None),
                     NodeStanding::NotInDocument { node } => ("not_in_document", node, None),
+                    NodeStanding::Members { .. } => {
+                        unreachable!("a family that is no one value refuses as `NoBodies`")
+                    }
                     NodeStanding::Failed { node } => ("failed", node, None),
                     NodeStanding::Poisoned { node, through } => ("poisoned", node, Some(through)),
                 };
@@ -1442,9 +1460,30 @@ impl crate::eval::AtLeaf for Replayed<'_> {
         // one body can name one face twice, and a face is never at a
         // distance from itself.
         let same_body = a.at == b.at && a.body == b.body;
+        // The strict question over one body reads tier 3's facts on it
+        // (`topo::Geometric`). The leaf here is read as a bare body, so
+        // tier 3's local battery is run over it for them, once, and both
+        // selections' windows read that one verdict; a body the battery
+        // refuses is not asked.
+        let strict_same = same_body && matches!(query.bound, ClearanceBound::StrictlyPositive);
+        let verdict = if strict_same {
+            match engine.battery(body_a.body(), query.tol) {
+                Ok(of) => Some(of),
+                Err(findings) => {
+                    return ClearanceReport::refused(ClearanceRefusal::NotValid { findings });
+                }
+            }
+        } else {
+            None
+        };
+        let on_verdict = |bare| match &verdict {
+            Some(of) => engine.reading(bare, of),
+            None => bare,
+        };
+        let windows_a = on_verdict(windows_a);
         if same_body
             && matches!(query.bound, ClearanceBound::StrictlyPositive)
-            && let Some((x, y)) = recorded_contact(ev, a, body_a.body(), &faces_a, &faces_b)
+            && let Some((x, y)) = recorded_contact(framed_a.holding(), &faces_a, &faces_b)
         {
             return ClearanceReport::refused(ClearanceRefusal::RecordedContact { a: x, b: y });
         }
@@ -1459,7 +1498,7 @@ impl crate::eval::AtLeaf for Replayed<'_> {
                 Which::Second,
                 body_b.motion(),
             ) {
-                Ok(w) => w,
+                Ok(w) => on_verdict(w),
                 Err(r) => return ClearanceReport::refused(refused(r)),
             }
         };
@@ -1838,10 +1877,8 @@ fn framed_of<'e, T: topo::AtRestPolicy + geom_core::Decide>(
     sel: &Selection,
 ) -> Result<&'e crate::eval::Framed<T>, ClearanceRefusal> {
     let refuse = ClearanceRefusal::Selection;
-    let value = ev
-        .usable(sel.at)
-        .map_err(|standing| refuse(SelectionRefusal::NodeDidNotBuild(standing)))?;
-    crate::names::interrogate::output_body(&value.payload, sel.body)
+    crate::names::interrogate::node_output_body(ev, sel.at, sel.body)
+        .map_err(|standing| refuse(SelectionRefusal::NodeDidNotBuild(standing)))?
         .map_err(|e| refuse(SelectionRefusal::no_body(sel, e)))
 }
 
@@ -1923,25 +1960,15 @@ fn faces_of<T: topo::AtRestPolicy + geom_core::Decide>(
     })
 }
 
-/// **A contact record between the two scopes**: the first record of the
-/// selection's body whose one cell bounds a face of one scope and whose
-/// other bounds a face of the other. The records are the selected
-/// body's, as its value's carry holds them: a family member's or a
-/// split side's own ([`crate::Carry::member`]), else the one body's.
+/// **A contact record between the two scopes**: the first record the
+/// selection's body holds whose one cell bounds a face of one scope and
+/// whose other bounds a face of the other.
 fn recorded_contact<T: topo::AtRestPolicy + geom_core::Decide>(
-    ev: &Evaluation<T>,
-    sel: &Selection,
-    body: &Body<T>,
+    body: &crate::eval::Held<T>,
     fa: &[FaceKey],
     fb: &[FaceKey],
 ) -> Option<(topo::Cell, topo::Cell)> {
-    let value = ev.value(sel.at)?;
-    let carry = match &value.carry.members {
-        Some(_) => value.carry.member(usize::try_from(sel.body).ok()?),
-        None if sel.body == 0 => &value.carry,
-        None => return None,
-    };
-    let records = Arc::clone(&carry.contacts);
+    let records = body.records();
     let loop_face = |he| {
         body.get_half_edge(he)
             .and_then(|h| body.get_loop(h.parent_loop))
@@ -2057,15 +2084,16 @@ fn verify_witness(
     // replay of the same node mints the same frame, so reading them
     // needs nothing carried across from the interval pass.
     let framed_at = |sel: &Selection| -> Result<&crate::eval::Framed<f64>, String> {
-        let value = ev.usable(sel.at).map_err(|standing| {
-            format!("the f64 rebuild has no value for a face of the violating pair: {standing}")
-        })?;
-        crate::names::interrogate::output_body(&value.payload, sel.body).map_err(|e| {
-            format!(
-                "the f64 rebuild has no body for a face of the violating pair: {}",
-                SelectionRefusal::no_body(sel, e)
-            )
-        })
+        crate::names::interrogate::node_output_body(&ev, sel.at, sel.body)
+            .map_err(|standing| {
+                format!("the f64 rebuild has no value for a face of the violating pair: {standing}")
+            })?
+            .map_err(|e| {
+                format!(
+                    "the f64 rebuild has no body for a face of the violating pair: {}",
+                    SelectionRefusal::no_body(sel, e)
+                )
+            })
     };
     let (fx, fy) = (framed_at(sel_a)?, framed_at(sel_b)?);
     // In the frame the interval pass asked it in: the same structural

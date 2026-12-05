@@ -42,7 +42,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use geom_core::{Band, Decide};
+use geom_core::Band;
 
 use super::nary::{FaceDescent, MemberFace};
 use super::overlap::{OverlapRefusal, overlap_as};
@@ -147,7 +147,7 @@ impl PartialEq for HeldRefusal {
 /// tool's faces turned): a row saying `f` holds `m` is read against the
 /// geometry, so a row naming a face that lies elsewhere refuses rather
 /// than names.
-fn on_carrier<T: Decide>(
+fn on_carrier<T: geom_brep::ScalarLanes>(
     (body, f): (&Body<T>, FaceKey),
     (member, m): (&Body<T>, MemberFace),
     band: Band,
@@ -248,7 +248,7 @@ impl Holdings {
     /// built by hand over `body` and `operands`, A's then B's.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    pub fn read_records<T: Decide>(
+    pub fn read_records<T: geom_brep::ScalarLanes>(
         op: BooleanOp,
         naming: &BooleanNaming,
         body: &Body<T>,
@@ -288,7 +288,7 @@ impl Holdings {
     /// the result holds, or a finished face holds no operand face: the
     /// boolean keeps every kept face, and every finished face is a piece
     /// of one.
-    pub(crate) fn of_records<T: Decide>(
+    pub(crate) fn of_records<T: geom_brep::ScalarLanes>(
         op: BooleanOp,
         naming: &BooleanNaming,
         body: &Body<T>,

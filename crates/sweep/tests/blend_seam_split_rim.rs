@@ -49,7 +49,7 @@ use sweep::Revolution;
 use sweep::blend::arms::{Branch, Meridian, SupportTrace, sheet_center};
 use sweep::blend::build::fillet_edges;
 use sweep::test_support::{
-    assert_full_revolve_rim, assert_naming_totality, revolved_about_y, rim_arcs_at,
+    RevolvedBody, assert_full_revolve_rim, assert_naming_totality, keyed, lantern_rims,
 };
 use topo::{Body, EdgeKey, FaceKey, SurfaceKey, validate_geometric};
 
@@ -75,7 +75,9 @@ const SHOULDER: (f64, f64) = (0.8, 0.6);
 const TOP: f64 = 1.2;
 const LIP_R: f64 = 0.2;
 /// The bore of the ANNULAR twin: inside every trim circle below, so the
-/// twin's rims are the lantern's rims as single closed edges.
+/// twin's rims are the lantern's rims as single closed edges. Its
+/// profile authors the lantern's rim vertices at the lantern's indices,
+/// so [`lantern_rims`] names its rims too.
 const BORE: f64 = 0.1;
 
 /// The lantern's profile, from the bottom pole outward.
@@ -86,17 +88,17 @@ const BORE: f64 = 0.1;
 /// radial again, the top DISK. Both ends touch the axis, and the full
 /// revolve sweeps every wall as one band and every rim as one closed
 /// edge.
-fn lantern() -> Body<f64> {
-    sweep::test_support::lantern(tol())
+fn lantern() -> RevolvedBody<f64> {
+    keyed::lantern(tol())
 }
 
 /// The same solid bored on-axis at [`BORE`], so the profile is ANNULAR
 /// and each of the three rims is ONE closed edge — the shape the
 /// annulus door already served. Outside the bore the two bodies are the
 /// same solid, so a fillet of the same rim removes the same material.
-fn bored_lantern() -> Body<f64> {
+fn bored_lantern() -> RevolvedBody<f64> {
     let bulge = (0.6f64.asin() / 4.0).tan();
-    revolved_about_y(
+    keyed::revolved_about_y(
         vec![
             v(BORE, 0.0, 0.0),
             v(1.0, 0.0, bulge),
@@ -146,26 +148,25 @@ fn lip_center(r: f64) -> (f64, f64) {
     (SHOULDER.0 + SHOULDER.1 - y - r * SQRT_2, y)
 }
 
-/// One rim of the lantern: its name, its circle's radius and station,
-/// and the ball centre its two supports put the ball at.
-type Rim = (&'static str, f64, f64, fn(f64) -> (f64, f64));
+/// One rim of the lantern: its name, the authored vertex that makes it
+/// ([`lantern_rims`]), and the ball centre its two supports put the
+/// ball at.
+type Rim = (&'static str, usize, fn(f64) -> (f64, f64));
 
 /// The three rims a pole-touching revolve of this profile splits.
 fn rims() -> [Rim; 3] {
     [
         (
             "the plane×sphere neck",
-            1.0,
-            0.0,
+            lantern_rims::NECK,
             neck_center as fn(f64) -> (f64, f64),
         ),
         (
             "the sphere×cone shoulder",
-            SHOULDER.0,
-            SHOULDER.1,
+            lantern_rims::SHOULDER,
             shoulder_center,
         ),
-        ("the cone×plane lip", LIP_R, TOP, lip_center),
+        ("the cone×plane lip", lantern_rims::LIP, lip_center),
     ]
 }
 
@@ -209,10 +210,11 @@ fn band_torus(body: &Body<f64>, face: FaceKey) -> (Point3<f64>, f64, f64) {
     match body.face_surface(face).unwrap() {
         &Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring: torus_ring,
             ..
         } => {
+            let major_radius = torus_ring.major_radius();
+            let minor_radius = torus_ring.minor_radius();
             let center = frame.origin();
             (center, major_radius, minor_radius)
         }
@@ -248,9 +250,10 @@ fn volume(body: &Body<f64>) -> f64 {
 #[test]
 fn every_lantern_rim_carves_whole_to_its_closed_form() {
     let r = 0.05;
-    let source = sweep::test_support::finished("source", lantern(), tol());
-    for (name, rim_r, rim_y, center) in rims() {
-        let arcs = rim_arcs_at(&source, rim_r, rim_y);
+    let made = lantern();
+    let source = sweep::test_support::finished("source", made.body.clone(), tol());
+    for (name, vertex, center) in rims() {
+        let arcs = made.rim_in(&source, 0, vertex);
         assert_full_revolve_rim(&arcs, name);
         let out = fillet_edges(&source, &arcs, r, tol())
             .unwrap_or_else(|e| panic!("{name} fillets whole, got {e:?}"));
@@ -287,7 +290,7 @@ fn every_lantern_rim_carves_whole_to_its_closed_form() {
 #[test]
 fn the_band_over_two_arcs_is_one_annulus_wall() {
     let source = lantern();
-    let arcs = rim_arcs_at(&source, SHOULDER.0, SHOULDER.1);
+    let arcs = source.rim(0, lantern_rims::SHOULDER);
     let out = fillet_edges(
         &sweep::test_support::at_rest(&source, tol()),
         &arcs,
@@ -329,8 +332,8 @@ fn the_band_over_two_arcs_is_one_annulus_wall() {
 #[test]
 fn each_side_of_a_revolved_rim_is_one_face() {
     let source = lantern();
-    for (name, rim_r, rim_y, _) in rims() {
-        let arcs = rim_arcs_at(&source, rim_r, rim_y);
+    for (name, vertex, _) in rims() {
+        let arcs = source.rim(0, vertex);
         assert_full_revolve_rim(&arcs, name);
         let (a, b) = faces_of(&source, arcs[0]);
         assert_ne!(
@@ -351,10 +354,10 @@ fn a_seam_split_rim_removes_what_its_one_edge_twin_removes() {
     let r = 0.05;
     let (lantern, bored) = (lantern(), bored_lantern());
     let (v_lantern, v_bored) = (volume(&lantern), volume(&bored));
-    for (name, rim_r, rim_y, _) in rims() {
-        let split = rim_arcs_at(&lantern, rim_r, rim_y);
+    for (name, vertex, _) in rims() {
+        let split = lantern.rim(0, vertex);
         assert_eq!(split.len(), 1, "{name} is ONE edge on the lantern");
-        let whole = rim_arcs_at(&bored, rim_r, rim_y);
+        let whole = bored.rim(0, vertex);
         assert_eq!(whole.len(), 1, "{name} is ONE edge on the bored twin");
 
         let cut_split = v_lantern
@@ -398,10 +401,11 @@ fn a_seam_split_rim_removes_what_its_one_edge_twin_removes() {
 #[test]
 fn the_three_rims_fillet_in_sequence_to_one_valid_solid() {
     let r = 0.05;
-    let mut body = lantern();
+    let made = lantern();
+    let mut body = made.body.clone();
     let mut bands = 0;
-    for (name, rim_r, rim_y, _) in rims() {
-        let arcs = rim_arcs_at(&body, rim_r, rim_y);
+    for (name, vertex, _) in rims() {
+        let arcs = made.rim_in(&body, 0, vertex);
         assert_eq!(arcs.len(), 1, "{name} is still one edge before its carve");
         let out = fillet_edges(&sweep::test_support::at_rest(&body, tol()), &arcs, r, tol())
             .unwrap_or_else(|e| panic!("{name} fillets on the running result, got {e:?}"));
@@ -449,12 +453,16 @@ fn the_lanterns_arms_fold_both_sense_bits() {
     let base_n = Vec3::new(0.0, -1.0, 0.0);
     let top_n = Vec3::new(0.0, 1.0, 0.0);
     let shoulder = Point3::new(SHOULDER.0, SHOULDER.1, 0.0);
-    let sheet_at = |p: Point3<f64>| Meridian {
-        axis: geom::Line {
-            origin,
-            dir: geom_core::UnitVec3::exact_y(),
-        },
-        rim: p,
+    let sheet_at = |p: Point3<f64>| {
+        Meridian::new(
+            geom::Line {
+                origin,
+                dir: geom_core::UnitVec3::exact_y(),
+            },
+            p,
+            geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
+        )
+        .expect("the sheet's frame mints")
     };
     let sphere = |side: SurfaceSide| SupportTrace::Round {
         center: origin,
@@ -515,7 +523,7 @@ fn the_lanterns_arms_fold_both_sense_bits() {
         ] {
             let (sa, sb) = (sigma(side_a), sigma(side_b));
             let c = sheet_center(
-                sheet.rim,
+                sheet.rim(),
                 sheet.sheet_normal(),
                 ta(side_a),
                 tb(side_b),
@@ -557,7 +565,7 @@ fn the_lanterns_arms_fold_both_sense_bits() {
 #[test]
 fn a_revolved_rims_band_records_every_birth_and_every_death() {
     let source = lantern();
-    let arcs = rim_arcs_at(&source, SHOULDER.0, SHOULDER.1);
+    let arcs = source.rim(0, lantern_rims::SHOULDER);
     let out = fillet_edges(
         &sweep::test_support::at_rest(&source, tol()),
         &arcs,

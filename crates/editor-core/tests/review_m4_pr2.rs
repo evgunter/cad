@@ -450,18 +450,28 @@ fn eval_digest(ev: &Evaluation<f64>) -> String {
                             }
                         }
                     }
-                    ValuePayload::Instances(v) => {
-                        for b in v {
-                            let _ = match b {
-                                Some(b) => writeln!(s, "inst\n{}", fingerprint(b.body())),
-                                None => writeln!(s, "inst empty"),
-                            };
-                        }
-                    }
                     other => {
                         let _ = writeln!(s, "{}", other.kind_name());
                     }
                 }
+            }
+            // A family of bodies: its members' bodies as its read gathers
+            // them, as its `Instances` value was fingerprinted.
+            NodeResult::Members(f) if f.of_bodies() => {
+                let _ = write!(s, "{id:?} Ok key={:?} ", f.content_key);
+                for place in &f
+                    .bodies_of_family()
+                    .expect("a family of bodies gathers")
+                    .places
+                {
+                    let _ = match &place.body {
+                        Some(b) => writeln!(s, "inst\n{}", fingerprint(b.body())),
+                        None => writeln!(s, "inst empty"),
+                    };
+                }
+            }
+            NodeResult::Members(f) => {
+                let _ = writeln!(s, "{id:?} Ok key={:?} family", f.content_key);
             }
             NodeResult::Failed(e) => {
                 let _ = writeln!(s, "{id:?} Failed {:?}", std::mem::discriminant(&e.kind));
@@ -486,7 +496,7 @@ fn four_way_schedule_memo_identity_on_rich_doc() {
     // revolve all Ok; exactly the bad extrude Failed and its subtract
     // Poisoned.
     assert!(seq.value(_ids[4]).is_some(), "union must succeed");
-    assert!(seq.value(_ids[5]).is_some(), "the ring must succeed");
+    assert!(seq.built(_ids[5]).is_ok(), "the ring must succeed");
     assert!(seq.value(_ids[7]).is_some(), "revolve must succeed");
     assert!(
         seq.value(_ids[8]).is_some(),

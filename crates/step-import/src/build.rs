@@ -41,7 +41,7 @@
 use std::collections::BTreeMap;
 
 use geom::{Curve3, Surface};
-use geom_brep::Pcurve;
+use geom_brep::{ChartLine, Pcurve};
 use geom_core::k_stats::decide;
 use geom_core::{Margin, Point3, Sign, Tol, Vec3};
 
@@ -241,13 +241,9 @@ enum Running {
         /// The chord's length.
         len: f64,
     },
-    /// The iso of the wall reversed along it, on `[lo, hi]`: `lo + hi − t`.
-    Mirror {
-        /// The domain's start.
-        lo: f64,
-        /// The domain's end.
-        hi: f64,
-    },
+    /// The carrier is the iso run back, reflected through 0
+    /// (`geom_brep::reversed_column`): `−t`, exactly.
+    Mirror,
 }
 
 /// **Builds one shell** (module docs). `moves` receives a record for each
@@ -362,11 +358,11 @@ pub(crate) fn build<'a>(
 
 impl IsoMap {
     fn image(self, t0: f64, t1: f64) -> Pcurve<f64> {
-        // Held to the iso's own ends where the map lands one unit of the
-        // last place past one: its arithmetic rounds once, so its image
-        // may step one place past the end, and that step is the end. A
-        // coordinate farther out is left as it lands, and certification
-        // reads it.
+        // A chord's coordinate is held to the iso's own ends where the
+        // map lands one unit of the last place past one: its arithmetic
+        // rounds, so its image may step one place past the end, and that
+        // step is the end. A coordinate farther out is left as it lands,
+        // and certification reads it.
         let held = |x: f64, a: f64, b: f64| {
             let (lo, hi) = (a.min(b), a.max(b));
             if x < lo && x >= lo.next_down() {
@@ -377,15 +373,46 @@ impl IsoMap {
                 x
             }
         };
-        let at = |t: f64| match self.running {
-            Running::Own => t,
-            Running::Chord { from, to, len } => held(from + (to - from) * (t / len), from, to),
-            Running::Mirror { lo, hi } => held(lo + hi - t, lo, hi),
+        let line = if self.column {
+            ChartLine::column(self.fixed)
+        } else {
+            ChartLine::row(self.fixed)
         };
+        // The carrier's own parameter and its reflection through 0 are
+        // the maps `t` and `0 − t`, stated: neither reads the span.
+        let (from, to, len) = match self.running {
+            Running::Own => {
+                return Pcurve::IsoLine {
+                    line,
+                    at0: 0.0,
+                    rate: 1.0,
+                };
+            }
+            Running::Mirror => {
+                return Pcurve::IsoLine {
+                    line,
+                    at0: 0.0,
+                    rate: -1.0,
+                };
+            }
+            Running::Chord { from, to, len } => (from, to, len),
+        };
+        let at = |t: f64| held(from + (to - from) * (t / len), from, to);
         if self.column {
             Pcurve::iso_column(self.fixed, (at(t0), at(t1)), (t0, t1))
         } else {
             Pcurve::iso_row(self.fixed, (at(t0), at(t1)), (t0, t1))
+        }
+    }
+
+    /// The image over the carrier's whole run, which an edge's
+    /// description states until its ends are built and
+    /// [`Self::image`] reads its span: a chord's `[0, len]`. The
+    /// carrier's own parameter and its reflection do not read a span.
+    fn whole(self) -> Pcurve<f64> {
+        match self.running {
+            Running::Own | Running::Mirror => self.image(0.0, 0.0),
+            Running::Chord { len, .. } => self.image(0.0, len),
         }
     }
 }
@@ -1180,12 +1207,38 @@ fn deferred_carrier(
     Ok(carrier)
 }
 
+/// **The meridian circle at the azimuth `radial`** about `axis`, centred
+/// at `center`: normal `radial × axis`, reference direction `radial`.
+/// `radial` is a direction the caller already decided off the axis
+/// (`checked_direction`), so the frame is the one the pair states about
+/// the normal, unit by the pair's squareness and held as such
+/// ([`UnitVec3::held`](geom_core::UnitVec3::held),
+/// [`RigidMotion::squared_about_stated`](geom_core::RigidMotion::squared_about_stated)),
+/// its stated-point read kept.
+fn meridian(
+    center: Point3<f64>,
+    (radial, axis): (Vec3<f64>, Vec3<f64>),
+    radius: geom_core::Size<f64>,
+) -> Curve3<f64> {
+    Curve3::Circle(geom::Circle::new(
+        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            center,
+            geom_core::UnitVec3::held(radial.cross(axis)),
+            radial,
+        )),
+        radius,
+    ))
+}
+
 /// **A periodic surface's own generators through `p`**: the ruling of a
 /// cylinder or a cone, the meridian and the parallel of a sphere, and a
 /// torus's tube circle and parallel, each the surface's iso through the
 /// azimuth (and, on a sphere or a torus, the station or tube angle) of
 /// `p`. None where `p` stands on the axis, where no azimuth is read, or on
-/// a surface with no periodic chart coordinate.
+/// a surface with no periodic chart coordinate. A parallel whose radius
+/// is no size ([`geom_core::Size::new`]: a sphere's at a pole, where the
+/// station's cosine underflows, or a torus's past the floats) is not
+/// offered: it is no curve.
 fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>> {
     let Some(frame) = surface.frame() else {
         return Vec::new();
@@ -1202,7 +1255,7 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
             let origin = frame.origin();
             // A direction not unit to rounding has no generator to offer.
             geom_core::UnitVec3::stated(axis)
-                .map(|axis| Curve3::line(origin + radial * radius, axis))
+                .map(|axis| Curve3::line(origin + radial * radius.get(), axis))
                 .into_iter()
                 .collect()
         }
@@ -1231,22 +1284,27 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
             let Ok((dir, _)) = Vec3::new(rho, along, 0.0).checked_direction() else {
                 return Vec::new();
             };
-            vec![
-                Curve3::circle(center, radial.cross(axis), radius, radial),
-                Curve3::circle(
-                    center + axis * (radius * dir.y),
-                    axis,
-                    radius * dir.x,
-                    frame.square().u_ref,
-                ),
+            let parallel = geom_core::Size::new(radius.get() * dir.x).ok().map(|size| {
+                Curve3::Circle(geom::Circle::new(
+                    frame.with_origin(center + axis * (radius.get() * dir.y)),
+                    size,
+                ))
+            });
+            [
+                Some(meridian(center, (radial, axis), radius.size())),
+                parallel,
             ]
+            .into_iter()
+            .flatten()
+            .collect()
         }
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
         } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let center = carrier_frame.origin();
             // The tube's direction at `p` in the meridian half-plane,
             // (cos v, sin v) read as the unit vector it is, not an angle.
@@ -1255,20 +1313,25 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
                 return Vec::new();
             };
             let (cv, sv) = (tube.x, tube.y);
-            vec![
-                Curve3::circle(
+            let parallel = geom_core::Size::new(major_radius + minor_radius * cv)
+                .ok()
+                .map(|size| {
+                    Curve3::Circle(geom::Circle::new(
+                        frame.with_origin(center + axis * (minor_radius * sv)),
+                        size,
+                    ))
+                });
+            [
+                Some(meridian(
                     center + radial * major_radius,
-                    radial.cross(axis),
-                    minor_radius,
-                    radial,
-                ),
-                Curve3::circle(
-                    center + axis * (minor_radius * sv),
-                    axis,
-                    major_radius + minor_radius * cv,
-                    frame.square().u_ref,
-                ),
+                    (radial, axis),
+                    ring.minor(),
+                )),
+                parallel,
             ]
+            .into_iter()
+            .flatten()
+            .collect()
         }
         Surface::Plane { .. }
         | Surface::Spindle { .. }
@@ -1348,6 +1411,32 @@ fn param_at(c: &Curve3<f64>, p: Point3<f64>) -> Option<f64> {
         Curve3::Nurbs(n) => spline_foot(n, p).map(|(t, _)| t),
         _ => c.param_near(p, 0.0),
     }
+}
+
+/// **The printed edge, `printed` over `(t0, t1)`, as a span of
+/// `carrier`**: between the feet of its two ends on `carrier`, and where `carrier` repeats, the one of the
+/// two arcs between them that holds the foot of the edge's middle (the
+/// whole period where the ends' feet are one). `None` where a foot does
+/// not resolve.
+fn span_on(
+    carrier: &Curve3<f64>,
+    (printed, (t0, t1)): (&Curve3<f64>, (f64, f64)),
+) -> Option<(f64, f64)> {
+    let foot = |t: f64| param_at(carrier, printed.eval(t));
+    let (a, b) = (foot(t0)?, foot(t1)?);
+    let middle = foot(geom::mid_param(t0, t1))?;
+    let (lo, hi) = (a.min(b), a.max(b));
+    Some(match carrier.period() {
+        None => (lo, hi),
+        Some(period) => {
+            let period = period.length();
+            if lo + (middle - lo).rem_euclid(period) <= hi {
+                (lo, hi)
+            } else {
+                (hi, lo + period)
+            }
+        }
+    })
 }
 
 /// `p`'s distance from `c`, at its foot.
@@ -1442,7 +1531,7 @@ fn iso_of_wall(
         ..Chosen::built(
             Description::Iso {
                 wall,
-                image: map.image(0.0, 1.0),
+                image: map.whole(),
             },
             carrier,
         )
@@ -1474,9 +1563,7 @@ fn iso_of_wall(
                 }
                 match column_match(spec, &iso, (p_start, p_end), file) {
                     Some(ColumnMatch::Column) => {
-                        if let Some((carrier, running)) =
-                            column_carrier(id, net, (column, end), iso, spec, file)?
-                        {
+                        if let Some((carrier, running)) = column_carrier(iso, spec, file) {
                             let map = IsoMap { running, ..own };
                             return Ok(Some(chosen(
                                 wall,
@@ -1516,8 +1603,8 @@ fn iso_of_wall(
 /// the rational iso lies in it) and the printed edge lies on, read at the
 /// file's band by the segment gap where the row is straight as a locus
 /// ([`segment_gap`]) and by [`description_gap`] otherwise. The wall's exact iso is the carrier, on its
-/// own parameter, or on the reversed wall's where the edge runs against
-/// it.
+/// own parameter, or reflected through 0 ([`Running::Mirror`]) where the
+/// edge runs against it.
 fn cap_row(
     id: u64,
     spec: &EdgeSpec,
@@ -1539,7 +1626,7 @@ fn cap_row(
         ..Chosen::built(
             Description::Iso {
                 wall,
-                image: map.image(0.0, 1.0),
+                image: map.whole(),
             },
             carrier,
         )
@@ -1640,9 +1727,7 @@ fn cap_row(
                 if file.read(STEP_EDGE_ON_DESCRIPTION, held) != Read::Zero {
                     continue;
                 }
-                let Some((carrier, running)) =
-                    column_carrier(id, net, (column, end), iso, spec, file)?
-                else {
+                let Some((carrier, running)) = column_carrier(iso, spec, file) else {
                     continue;
                 };
                 let map = IsoMap {
@@ -1682,47 +1767,22 @@ pub(crate) const STEP_ISO_STRAIGHT: &str = "step_iso_straight";
 pub(crate) const STEP_ISO_ENDS: &str = "step_iso_ends";
 
 /// **A wall's boundary column or row as the edge's carrier**, on the
-/// column's own parameter where the edge runs with it, or on the wall's
-/// reversed column, whose parameter `t` is the wall's running coordinate
-/// `lo + hi − t` ([`Running::Mirror`]; a knot vector that is its own
-/// reflection), where the edge runs against it. The one home of that
-/// choice for every rung that carries an edge on a column (the iso rung,
-/// a cap's rim). `None` where the edge runs along neither.
+/// column's own parameter where the edge runs with it, or on the column
+/// run back (`geom_brep::reversed_column`), whose parameter `t` is the
+/// wall's running coordinate `−t` ([`Running::Mirror`]), where the edge
+/// runs against it. The one home of that choice for every rung that
+/// carries an edge on a column (the iso rung, a cap's rim). `None` where
+/// the edge runs along neither.
 fn column_carrier(
-    id: u64,
-    net: &geom::NurbsSurface<f64>,
-    (column, end): (bool, bool),
     iso: geom::NurbsCurve3<f64>,
     spec: &EdgeSpec,
     file: FileBand,
-) -> Result<Option<(geom::NurbsCurve3<f64>, Running)>, StepImportError> {
+) -> Option<(geom::NurbsCurve3<f64>, Running)> {
     if runs_along(&iso, spec, file) {
-        return Ok(Some((iso, Running::Own)));
+        return Some((iso, Running::Own));
     }
-    let reversed = if column {
-        net.reversed_v()
-    } else {
-        net.reversed_u()
-    };
-    let Ok(reversed) = reversed else {
-        return Ok(None);
-    };
-    let back = if column {
-        geom_brep::boundary_iso_u(&reversed, end)
-    } else {
-        geom_brep::boundary_iso_v(&reversed, end)
-    }
-    .map_err(|source| StepImportError::WallColumnStructure { id, source })?;
-    if !runs_along(&back, spec, file) {
-        return Ok(None);
-    }
-    let running_domain = if column {
-        net.knot_values_v().domain()
-    } else {
-        net.knot_values_u().domain()
-    };
-    let (lo, hi) = running_domain;
-    Ok(Some((back, Running::Mirror { lo, hi })))
+    let back = geom_brep::reversed_column(&iso);
+    runs_along(&back, spec, file).then_some((back, Running::Mirror))
 }
 
 /// How the edge on a wall's column is carried ([`column_match`]).
@@ -1988,10 +2048,6 @@ fn circle_column_match(
 /// edge's end). Both the column and the printed spline are then certified
 /// against it ([`circle_column_match`]). `None` where the column reads as
 /// no circle at the band.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn column_circle(
     iso: &geom::NurbsCurve3<f64>,
     ends: (Point3<f64>, Point3<f64>),
@@ -2006,15 +2062,7 @@ fn column_circle(
     if order.forward {
         return Some(circle);
     }
-    match Curve3::circle(
-        circle.frame().origin(),
-        -circle.axis(),
-        circle.radius(),
-        circle.u_ref(),
-    ) {
-        Curve3::Circle(reversed) => Some(reversed),
-        _ => None,
-    }
+    Some(circle.placed(geom::Frame::reversed))
 }
 
 /// Which way round a wall's column's ends `(first, last)` are the edge's
@@ -2307,9 +2355,9 @@ fn singular_point(
             };
             let axis = frame.square().axis;
             let side = if (printed - center).dot(axis) >= 0.0 {
-                radius
+                radius.get()
             } else {
-                -radius
+                -radius.get()
             };
             center + axis * side
         }
@@ -2367,8 +2415,8 @@ enum Rooted {
     /// a definite no-root or a decided graze. The vertex is free.
     Unfixed,
     /// Every construction asked answered that it does not solve this
-    /// root, or read a sine that is no number: the vertex is fixed by a
-    /// construction the kernel does not have.
+    /// root (a surface with no normal where it is sought among them): the
+    /// vertex is fixed by a construction the kernel does not have.
     Unsupported(String),
 }
 
@@ -2382,8 +2430,9 @@ enum Rooted {
 ///
 /// **Every verdict ends.** A definite no-root and a decided graze say the
 /// surface does not fix the vertex along that carrier. An unsupported
-/// root, and a graze whose sine is no number (a spline surface has no
-/// implicit form to read one from), say nothing: where every construction
+/// root (among them a surface with no normal where the root is sought: a
+/// spline surface has no implicit form to read one from) says nothing:
+/// where every construction
 /// asked answers so, the vertex is [`Rooted::Unsupported`], never footed.
 fn rooted(
     solid: &SolidSpec,
@@ -2412,27 +2461,27 @@ fn rooted(
         let (plus, minus) = sides[&e];
         let held = [solid.faces[plus].record, solid.faces[minus].record];
         let spec = &solid.edges[&e];
-        let extent = geom_brep::edge_extent_inf(&spec.carrier, spec.t0, spec.t1);
         for &f in faces {
             if held.contains(&solid.faces[f].record) {
                 continue;
             }
             let surface = solid.surface(f);
-            match root_on(surface, carrier, printed, extent, band) {
+            // The edge as the carrier the root's sine is read on holds it;
+            // where its ends' feet on that carrier do not resolve, the
+            // printed edge it stands in for. No file in the test suite
+            // takes that fallback: a foot fails to resolve only where a
+            // spline carrier's projection runs out its Newton budget (or
+            // on a periodic carrier, which the build has made a spline by
+            // here), and a valid file's printed edge stands within its
+            // tolerance of the carrier it is read on.
+            let printed_edge = (&spec.carrier, (spec.t0, spec.t1));
+            let edge = span_on(carrier, printed_edge).map_or(printed_edge, |span| (carrier, span));
+            match root_on(surface, carrier, printed, edge, band) {
                 Ok(Ok(point)) => return Ok(Rooted::At(point)),
                 Ok(Err(topo::CornerVerdict::Unsupported { what })) => {
                     unsupported.get_or_insert_with(|| {
                         format!(
                             "face #{}'s surface along edge #{e}: {what}",
-                            solid.faces[f].id
-                        )
-                    });
-                }
-                Ok(Err(topo::CornerVerdict::Graze { sine })) if !sine.is_finite() => {
-                    unsupported.get_or_insert_with(|| {
-                        format!(
-                            "face #{}'s surface along edge #{e}: its root reads a sine that is \
-                             no number",
                             solid.faces[f].id
                         )
                     });
@@ -2460,12 +2509,15 @@ fn rooted(
 /// **The root of `surface` along `carrier` from `printed`, settled**
 /// ([`settled`]): Newton seeded at its own root again, so building the
 /// vertex from its own point gives it back. `None` where no root lies
-/// along the carrier there.
+/// along the carrier there. `edge` is the edge as a span of `carrier`
+/// ([`span_on`]; the printed edge where its feet do not resolve), whose
+/// reach from each point a graze is read at levers it
+/// ([`topo::root_along`]).
 fn root_on(
     surface: &Surface<f64>,
     carrier: &Curve3<f64>,
     printed: Point3<f64>,
-    extent: geom_core::Lever<f64>,
+    edge: (&Curve3<f64>, (f64, f64)),
     band: geom_core::Band,
 ) -> Result<Result<Point3<f64>, topo::CornerVerdict<f64>>, geom_core::Indeterminate> {
     let mut verdict = None;
@@ -2474,7 +2526,7 @@ fn root_on(
             return Ok(None);
         };
         Ok(
-            match topo::root_along(surface, carrier, seed, extent, band)? {
+            match topo::root_along(surface, carrier, seed, edge, band)? {
                 Ok(t) => Some(carrier.eval(t)),
                 Err(v) => {
                     verdict.get_or_insert(v);
@@ -2688,8 +2740,18 @@ mod tests {
     #[test]
     fn a_carriers_signature_parts_a_centre_from_an_anchor() {
         let (at, axis, u) = (Point3::new(0.3, -1.2, 2.5), Vec3::unit_z(), Vec3::unit_x());
-        let centred = Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(at, axis, u), 2.0, 0.75));
-        let anchored = Curve3::Ellipse(geom::Ellipse::anchored(at, axis, u, 2.0, 0.75));
+        let centred = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(at, axis, u),
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(0.75),
+        ));
+        let anchored = Curve3::Ellipse(geom::Ellipse::anchored(
+            at,
+            axis,
+            u,
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(0.75),
+        ));
         assert!(centred.eval(1.0).distance(anchored.eval(1.0)) > 0.5);
         assert_ne!(carrier_sig(&centred), carrier_sig(&anchored));
         assert_eq!(carrier_sig(&anchored), carrier_sig(&anchored.clone()));
@@ -2913,7 +2975,7 @@ mod tests {
         };
         let cylinder = |origin: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>| Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, u_ref),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let face = |id: u64| FaceSpec {
             id,
@@ -3037,7 +3099,7 @@ mod tests {
         let disc = |centre: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>| {
             Curve3::Circle(geom::Circle::new(
                 geom::Frame::new(centre, axis, u_ref),
-                1.0,
+                geom_core::Size::fixture(1.0),
             ))
         };
         let edges = [
@@ -3299,12 +3361,15 @@ mod tests {
         let n = Vec3::new(fold.sin(), 0.0, fold.cos());
         let away = Vec3::new(fold.cos(), 0.0, -fold.sin());
         let rim = |centre: Point3<f64>| {
-            Curve3::Circle(geom::Circle::new(geom::Frame::new(centre, z, x), 1.0))
+            Curve3::Circle(geom::Circle::new(
+                geom::Frame::new(centre, z, x),
+                geom_core::Size::fixture(1.0),
+            ))
         };
         let lid_rim = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(second + z * (h - c0 * fold.tan()), n, away),
-            1.0 / fold.cos(),
-            1.0,
+            geom_core::Size::fixture(1.0 / fold.cos()),
+            geom_core::Size::fixture(1.0),
         ));
         let (first_span, second_span) = ((phi, 2.0 * pi - phi), (phi - pi, pi - phi));
         let edges = [
@@ -3365,7 +3430,7 @@ mod tests {
         };
         let wall = |origin: Point3<f64>| Surface::Cylinder {
             frame: geom::Frame::new(origin, z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         SolidSpec {
             id: 1,
@@ -3448,7 +3513,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 2.0,
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         let p = Point3::new(1.0, 4.0, 5.0);
         let rulings = generators_through(&cylinder, p);
@@ -3467,8 +3532,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         let v: f64 = 0.7;
         let q = Point3::new(0.0, 3.0 + v.cos(), v.sin());
@@ -3534,7 +3598,7 @@ mod tests {
             Curve3::circle(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             (0.0, core::f64::consts::FRAC_PI_2),
@@ -3624,5 +3688,137 @@ mod tests {
             .fold(0.0, f64::max);
         assert!(true_sup > 0.3 * bow, "the bow shows: {true_sup:e}");
         assert!(gap >= true_sup, "sound: {gap:e} < {true_sup:e}");
+    }
+
+    /// **`rooted` levers a vertex's root on the chosen carrier, over the
+    /// printed edge's span of it ([`span_on`]), not on the printed edge.**
+    /// Vertex 1 at the origin ends edge 1, whose chosen carrier is a line
+    /// meeting the floor `z = 0` at the sine `0.8·10⁻⁹` there, held by two
+    /// planes through it; its printed curve, a quadratic spline to the
+    /// line's point at 1, bulges `1.5` off the line. Read on the line over
+    /// `[0, 1]`, the floor's root at the vertex reaches 1 and grazes under
+    /// `(10⁻⁹, 10⁻⁸)`: the floor does not fix the vertex. Read on the
+    /// printed spline, which reaches past `1.5` from the vertex, the sine
+    /// reads in band and the vertex escalates. This shows the lever, not a
+    /// valid file admitted: a printed edge `1.5` off the carrier its faces
+    /// hold is no valid file, and a valid one's printed edge stands within
+    /// tolerance of it.
+    #[test]
+    fn a_vertex_is_rooted_on_the_chosen_carrier_over_the_printed_edges_span() {
+        let s = 0.8e-9_f64;
+        let dir = Vec3::new((1.0 - s * s).sqrt(), 0.0, s);
+        let line = Curve3::Line(geom::Line {
+            origin: Point3::origin(),
+            dir: geom_core::UnitVec3::squared(dir),
+        });
+        let printed = Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+                vec![Point3::origin(), Point3::new(0.5, 3.0, 0.0), line.eval(1.0)],
+                vec![1.0; 3],
+            )
+            .unwrap(),
+        ));
+        let plane = |axis: Vec3<f64>| Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), axis, dir),
+        };
+        let face = |id: u64| FaceSpec {
+            id,
+            record: id + 100,
+            sense: true,
+            loops: Vec::new(),
+            band: false,
+        };
+        let stated = [
+            (10, plane(Vec3::new(0.0, 1.0, 0.0))),
+            (11, plane(Vec3::new(-s, 1.0, dir.x) / 2.0_f64.sqrt())),
+            (12, plane(Vec3::unit_z())),
+        ];
+        let solid = SolidSpec {
+            id: 1,
+            faces: stated.iter().map(|&(id, _)| face(id)).collect(),
+            edges: BTreeMap::from([(
+                1,
+                EdgeSpec {
+                    start: 1,
+                    end: 2,
+                    carrier: printed,
+                    t0: 0.0,
+                    t1: 1.0,
+                    reversed: false,
+                    curve: None,
+                },
+            )]),
+            vertices: BTreeMap::from([(1, Point3::origin()), (2, line.eval(1.0))]),
+            surfaces: crate::entities::records_of(stated.into_iter().map(|(id, s)| (id + 100, s))),
+            band_seams: std::collections::BTreeSet::new(),
+        };
+        let sides = BTreeMap::from([(1, (0, 1))]);
+        let chosen = BTreeMap::from([(1, Chosen::built(Description::Intersection, line))]);
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        let got = rooted(
+            &solid,
+            &sides,
+            &chosen,
+            (&[1], &[0, 1, 2]),
+            Point3::origin(),
+            band,
+        );
+        assert!(
+            matches!(got, Ok(Rooted::Unfixed)),
+            "levered on the line over [0, 1], the floor grazes and does not fix the vertex"
+        );
+    }
+
+    /// **A vertex's root is levered at the reach of the carrier its sine
+    /// is read on, not the printed edge's.** As the row above, at
+    /// [`root_on`] with each region handed in. The chosen carrier is a line
+    /// meeting `z = 0` at the sine `0.8·10⁻⁹` at its origin; the printed
+    /// edge is a quadratic spline between the line's points at `±1` that
+    /// bulges `1.5` off it. The edge read on the line is `[−1, 1]`
+    /// ([`span_on`]), whose reach from the root is 1: the graze reads Zero
+    /// under `(10⁻⁹, 10⁻⁸)` and is served. The printed spline reaches
+    /// `1.5` from the root (its middle), where the same sine reads in band.
+    /// Like the row above, it shows the lever, not a valid file admitted.
+    #[test]
+    fn a_vertex_root_is_levered_on_the_carrier_its_sine_is_read_on() {
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        let s = 0.8e-9_f64;
+        let line = Curve3::Line(geom::Line {
+            origin: Point3::origin(),
+            dir: geom_core::UnitVec3::squared(Vec3::new((1.0 - s * s).sqrt(), 0.0, s)),
+        });
+        let printed = Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+                vec![line.eval(-1.0), Point3::new(0.0, 3.0, 0.0), line.eval(1.0)],
+                vec![1.0; 3],
+            )
+            .unwrap(),
+        ));
+        let span = span_on(&line, (&printed, (0.0, 1.0))).unwrap();
+        assert!(
+            (span.0 + 1.0).abs() < 1e-9 && (span.1 - 1.0).abs() < 1e-9,
+            "the edge read on the line: {span:?}"
+        );
+        let floor = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let on_line = root_on(&floor, &line, Point3::origin(), (&line, span), band);
+        assert!(
+            matches!(on_line, Ok(Err(topo::CornerVerdict::Graze { .. }))),
+            "levered on the line, a graze: {on_line:?}"
+        );
+        let on_printed = root_on(
+            &floor,
+            &line,
+            Point3::origin(),
+            (&printed, (0.0, 1.0)),
+            band,
+        );
+        assert!(
+            on_printed.is_err(),
+            "levered on the printed spline, in band: {on_printed:?}"
+        );
     }
 }

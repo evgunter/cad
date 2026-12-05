@@ -44,8 +44,7 @@ use super::BlendError;
 use super::naming::BlendNaming;
 use super::reach::Consumed;
 use super::surgery::{
-    SourceFaces, disagrees, face_of_half, invariant_broken, loop_of_half, loop_walk, op,
-    unresolved, unwalked,
+    SourceFaces, disagrees, invariant_broken, loop_of_half, loop_walk, op, unresolved, unwalked,
 };
 
 /// One feature the carve takes, read off the source.
@@ -104,7 +103,7 @@ fn across<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Result<(LoopKey, FaceKe
     let m = body.mate(he).ok_or_else(unread)?;
     Ok((
         loop_of_half(body, m).ok_or_else(unread)?,
-        face_of_half(body, m).ok_or_else(unread)?,
+        body.face_of_half_edge(m).ok_or_else(unread)?,
     ))
 }
 

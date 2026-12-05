@@ -30,7 +30,7 @@ fn sphere(c: Vec3<f64>) -> Surface<f64> {
             v3(k, k, -k),
             v3(1.0, -1.0, 0.0) * (1.0 / 2.0_f64.sqrt()),
         ),
-        radius: R,
+        radius: geom::Radius::fixture(R, geom_core::Tol::witness()),
     }
 }
 
@@ -39,7 +39,7 @@ fn sphere(c: Vec3<f64>) -> Surface<f64> {
 fn octant(c: Vec3<f64>) -> Vec<LoopEdge<f64>> {
     let arc = |axis: Vec3<f64>, u_ref: Vec3<f64>, s: u32, e: u32| {
         edge(
-            Curve3::circle(p3(c.x, c.y, c.z), axis, R, u_ref),
+            Curve3::circle(p3(c.x, c.y, c.z), axis, geom_core::Size::fixture(R), u_ref),
             0.0,
             FRAC_PI_2,
             s,
@@ -120,7 +120,7 @@ fn a_pole_free_tilted_cap_holds_its_sense_against_its_boundary() {
     use geom_core::Sign;
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: R,
+        radius: geom::Radius::fixture(R, geom_core::Tol::witness()),
     };
     let rho = R * 0.75_f64.sqrt();
     let rim = |a: f64, b: f64| {
@@ -128,7 +128,7 @@ fn a_pole_free_tilted_cap_holds_its_sense_against_its_boundary() {
             Curve3::circle(
                 p3(0.5 * R, 0.0, 0.0),
                 v3(1.0, 0.0, 0.0),
-                rho,
+                geom_core::Size::fixture(rho),
                 v3(0.0, 1.0, 0.0),
             ),
             a,
@@ -178,14 +178,14 @@ fn a_pole_free_tilted_cap_holds_its_sense_against_its_boundary() {
 fn holes_that_overlap_bound_no_face_under_either_bit() {
     let s = Surface::Sphere {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cap = |th: f64, forward: bool| {
         LoopEdge::hand_built(
             Curve3::circle(
                 p3(th.cos(), 0.0, 0.0),
                 v3(1.0, 0.0, 0.0),
-                th.sin(),
+                geom_core::Size::fixture(th.sin()),
                 v3(0.0, 1.0, 0.0),
             ),
             0.0,
@@ -232,7 +232,7 @@ fn the_sphere_less_two_caps_measures_under_its_encoded_side() {
     let pole = v3(a.cos(), 0.0, a.sin());
     let s = Surface::Sphere {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), pole, v3(-a.sin(), 0.0, a.cos())),
-        radius: R,
+        radius: geom::Radius::fixture(R, geom_core::Tol::witness()),
     };
     // A whole circle about `axis` at angular radius `th`, run clockwise
     // about it, so the cap it bounds is on its right.
@@ -241,7 +241,7 @@ fn the_sphere_less_two_caps_measures_under_its_encoded_side() {
             Curve3::circle(
                 p3(0.0, 0.0, 0.0) + axis * (R * th.cos()),
                 axis,
-                R * th.sin(),
+                geom_core::Size::fixture(R * th.sin()),
                 u_ref,
             ),
             0.0,
@@ -284,7 +284,7 @@ fn general_cap(c: Vec3<f64>, r: f64, d: Vec3<f64>, theta: f64, n: usize) -> Vec<
                 Curve3::circle(
                     p3(c.x, c.y, c.z) + d * (r * theta.cos()),
                     d,
-                    r * theta.sin(),
+                    geom_core::Size::fixture(r * theta.sin()),
                     u,
                 ),
                 k as f64 * step,
@@ -313,7 +313,7 @@ fn a_thin_cap_in_a_general_pose_keeps_the_fans_absolute_floor() {
     let d = v3(0.8, 0.5, 0.33);
     let s = Surface::Sphere {
         frame: geom::Frame::new(p3(c.x, c.y, c.z), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: R,
+        radius: geom::Radius::fixture(R, geom_core::Tol::witness()),
     };
     for n in [1usize, 3, 7] {
         // From well clear of the area decide's band (`props_sphere_loop_area`,

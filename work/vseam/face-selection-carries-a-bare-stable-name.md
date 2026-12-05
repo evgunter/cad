@@ -1,7 +1,7 @@
 ---
 id: face-selection-carries-a-bare-stable-name
 kind: issue
-title: FaceSelection::name is a bare StableName, so the mate tool re-checks what its door decided
+title: FaceSelection::name is a bare StableName, so the placement editor re-checks what its door decided
 status: open
 opened: 2026-09-17
 priority: P3
@@ -18,17 +18,17 @@ name is made.
 `crates/viewer/src/session/select.rs`'s `FaceSelection` carries
 `pub name: StableName` — a face by its door's own rule (the picking
 door refuses `SelectionRefusal::NotAFace` before a selection exists)
-and not by its type, with every field public. So `matetool.rs`'s
+and not by its type, with every field public. So `placement.rs`'s
 `picked_member` calls `FaceName::new` on a name the picker already
 proved is a face, and has to say what it does when the constructor
 refuses.
 
 **What it does today**: it answers a typed arm,
-`MateToolError::PickIsNotAFace { side, refusal }`, in every build —
+`PlacementError::PickIsNotAFace { side, refusal }`, in every build —
 the head constructor's own `NotAFaceName` carried rather than
 restated, so the sentence a user reads names the kind. It is not a
 `debug_assert`: the rule lives in the picking DOOR and the value is a
-`pub`-field struct any caller of `MateTool::pick` can build, so a
+`pub`-field struct any caller of `PlacementEditor::pick` can build, so a
 release build must refuse it rather than reach a head the type
 forbids. Rows:
 `crates/viewer/tests/rv_matehead_probes.rs`'s two.
@@ -40,26 +40,26 @@ reading it through `Deref`/`AsRef`. `picked_member` then takes the
 name it is given.
 
 **What taking it removes**: the `FaceName::new` call in
-`picked_member`, the `MateToolError::PickIsNotAFace` arm and its
+`picked_member`, the `PlacementError::PickIsNotAFace` arm and its
 rendering, and the two rows above — one refusal arm fewer in the
 tool's closed enum, because the state it answers stops being
 constructible instead of being answered.
 
-Cited: `crates/viewer/src/matetool.rs`'s `picked_member` and
-`MateToolError::PickIsNotAFace`,
+Cited: `crates/viewer/src/placement.rs`'s `picked_member` and
+`PlacementError::PickIsNotAFace`,
 `crates/viewer/src/session/select.rs`'s `FaceSelection`.
 
 ## 2026-10-21 — re-banded
 
 P1 → P3. Making an unconstructible state a type; nothing is wrong today, since `picked_member` refuses it in every build. Latent unsoundness, P3's band.
 
-## 2026-11-02 — the mate tool's half is gone
+## 2026-11-02 — the placement editor's half is gone
 
-Found by PLACING's `placing/mate-kinds` unit: the mate tool now takes a
-face, an edge or a vertex (`matetool::MatePick`) and reads each as its
+Found by PLACING's `placing/mate-kinds` unit: the placement editor now takes a
+face, an edge or a vertex (`placement::MatePick`) and reads each as its
 NAME's entity kind, so it makes no `FaceName` and
-`MateToolError::PickIsNotAFace` is gone; a name the chosen kind does
-not read is `MateToolError::KindDoesNotRead`
+`PlacementError::PickIsNotAFace` is gone; a name the chosen kind does
+not read is `PlacementError::KindDoesNotRead`
 (`crates/viewer/tests/rv_matehead_probes.rs`). What is left of this row
 is the type itself: `FaceSelection::name` is still a bare `StableName`
 for every other consumer of a face pick.
@@ -68,8 +68,8 @@ for every other consumer of a face pick.
 `VertexSelection` (`crates/viewer/src/session/select.rs`) is a third
 `{ name: StableName, node, body }` struct beside `FaceSelection` and
 `EdgeSelection`, each with an identical `tree::PickedEntity` impl
-(`crates/viewer/src/tree.rs`), and `matetool::MatePick` is a sub-enum of
+(`crates/viewer/src/tree.rs`), and `placement::MatePick` is a sub-enum of
 `Selection`'s three pick arms. The entity kind is held twice — by the
-type and by `name.kind` — and the mate tool reads the second
+type and by `name.kind` — and the placement editor reads the second
 (`MatePick::entity`). A fix that makes the name's kind a type would
 also say whether the three structs are one generic pick.

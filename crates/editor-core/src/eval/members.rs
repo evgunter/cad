@@ -8,20 +8,21 @@
 //! ([`crate::Doc::bind_member`]), and over the results with each
 //! operation it reads as a member replaced by that member
 //! ([`overlay`]). A read of a family whole — a list entry spliced in,
-//! `…xs`, or an indexed read `xs[i]`, a selection's among them —
-//! reads the family the member stands for ([`super::NodeValue::whole`]),
-//! so one operation may read a family plainly at one seat and whole at
-//! another. A member that refuses
-//! refuses the family, naming the member.
+//! `…xs`, a product — reads the family the member stands for
+//! ([`super::NodeValue::whole`]) through the one door,
+//! [`super::FamilyResult::bodies`]: the family of bodies its read
+//! gathers at a port, one place per member in index order, `None` at a
+//! member that holds no body there. An indexed read `xs[i]`, a
+//! selection's among them, reads member `i` alone and gathers nothing.
+//! So one operation may read a family plainly at one seat and whole at
+//! another. A member that refuses refuses the family, naming the member.
 //!
-//! A family of bodies is its members' bodies as an `Instances`
-//! payload, one place per member in index order, `None` at a member
-//! that is a boolean's empty result; it is named `Member { at, of }`
-//! over each member's own names, each body at its member's place
-//! ([`crate::names::name_family`]). A family of anything else is
-//! [`ValuePayload::Family`], with no output. Each keeps each member's
-//! whole value ([`Members`]), which is what a reader of one member
-//! reads, and what the memo serves a member from.
+//! Every family is no one value: its result is [`NodeResult::Members`],
+//! its members and nothing whole, bodies included. It keeps each
+//! member's whole value ([`Members`]), which is what a reader of one
+//! member reads, and what the memo serves a member from; a gathered
+//! family is named `Member { at, of }` over each member's own names,
+//! each body at its member's place ([`crate::names::name_family`]).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -30,8 +31,7 @@ use geom_core::Decide;
 
 use super::memo::KeyHasher;
 use super::{
-    ContentKey, NamingKey, NodeError, NodeErrorKind, NodeResult, NodeStep, NodeValue, ValuePayload,
-    tag,
+    ContentKey, NamingKey, NodeError, NodeErrorKind, NodeResult, NodeStep, NodeValue, tag,
 };
 use crate::doc::Doc;
 use crate::node::RecipeNodeId;
@@ -70,7 +70,7 @@ impl<T: topo::AtRestPolicy + Decide> Members<T> {
 
     /// **The place of the member at `at`**, its index values: its
     /// position among the members, which is its body's place in the
-    /// family's names and in its `Instances` payload.
+    /// family's names and among the bodies its read gathers.
     pub(crate) fn position(&self, at: &[u32]) -> Option<usize> {
         self.members
             .binary_search_by(|(values, _)| values.as_slice().cmp(at))
@@ -258,21 +258,23 @@ fn overlay<T: topo::AtRestPolicy + Decide>(
         .iter()
         .map(|(&id, result)| {
             let member = match result {
-                NodeResult::Ok(value) => value
-                    .members
-                    .as_ref()
-                    .and_then(|members| members.bound_at(bound))
-                    .map(|member| NodeValue {
-                        family: Some(Arc::new(value.clone())),
+                NodeResult::Members(family) => {
+                    family.members.bound_at(bound).map(|member| NodeValue {
+                        family: Some(Arc::new(family.clone())),
                         ..member.clone()
-                    }),
-                _ => None,
+                    })
+                }
+                NodeResult::Ok(_) | NodeResult::Failed(_) | NodeResult::Poisoned { .. } => None,
             };
             // A failed operation stands as the nearest failed ancestor
             // of whatever reads it, which is all a reader asks of it.
             let result = match (member, result) {
                 (Some(member), _) => NodeResult::Ok(member),
                 (None, NodeResult::Ok(value)) => NodeResult::Ok(value.clone()),
+                // A family over indices this member does not bind all of
+                // is read as it stands, which the yield rules confine to
+                // a read of it whole.
+                (None, NodeResult::Members(family)) => NodeResult::Members(family.clone()),
                 (None, NodeResult::Failed(_)) => NodeResult::Poisoned { through: id },
                 (None, NodeResult::Poisoned { through }) => {
                     NodeResult::Poisoned { through: *through }
@@ -285,8 +287,8 @@ fn overlay<T: topo::AtRestPolicy + Decide>(
 
 /// **The node `id`, evaluated once per member** of the indices `chain`
 /// it reaches, its value the family of them; `eval_member` evaluates
-/// it at one member's environment, results, prior value, lane and
-/// index values.
+/// it at one member's environment, results, prior value (the prior
+/// run's member, of `prior`'s), lane and index values.
 ///
 /// # Errors
 ///
@@ -300,7 +302,7 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
     id: RecipeNodeId,
     chain: &[VarId],
     results: &BTreeMap<RecipeNodeId, NodeResult<T>>,
-    prior: super::NodePrior<'_, T>,
+    prior: super::FamilyPrior<'_, T>,
     cancel: &super::CancelToken,
     op_env: &super::wire::OpEnv<'_, T>,
     eval_member: impl Fn(
@@ -332,10 +334,10 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         },
     );
     // Each member is looked up at its own keys: in the evaluation's
-    // family value by its values, or in the drive's store.
+    // family by its values, or in the drive's store.
     let prior_members = match prior {
-        super::NodePrior::Held(p) => p.members.as_ref(),
-        super::NodePrior::None | super::NodePrior::Store(..) => None,
+        super::FamilyPrior::Held(p) => Some(p),
+        super::FamilyPrior::None | super::FamilyPrior::Store(..) => None,
     };
     let mut members = Vec::new();
     let mut reused = true;
@@ -376,8 +378,8 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         };
         let over = overlay(results, &bound);
         let prior_member = match prior {
-            super::NodePrior::Store(..) => prior,
-            super::NodePrior::None | super::NodePrior::Held(_) => prior_members
+            super::FamilyPrior::Store(store, box_) => super::NodePrior::Store(store, box_),
+            super::FamilyPrior::None | super::FamilyPrior::Held(_) => prior_members
                 .and_then(|m| m.at(&narrow))
                 .map_or(super::NodePrior::None, super::NodePrior::Held),
         };
@@ -385,6 +387,12 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         reused &= step.reused;
         match step.result {
             NodeResult::Ok(value) => members.push((narrow, value)),
+            // A family of families is one member per value of all its
+            // indices (`chain` is every index the node reaches), so a
+            // member is one value.
+            NodeResult::Members(_) => {
+                unreachable!("a member binds every index its node reaches, so it is one value")
+            }
             NodeResult::Failed(NodeError { kind, .. }) => {
                 return Ok(fail(NodeErrorKind::MemberRefused {
                     at,
@@ -403,13 +411,12 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         over: chain.into(),
         members,
     };
-    Ok(match family_value(id, members) {
-        Ok(value) => NodeStep {
-            result: NodeResult::Ok(value),
-            reused,
-        },
-        Err(kind) => fail(kind),
-    })
+    // A family whose names do not gather refuses as one value's would.
+    let result = match family_value(id, members) {
+        Ok(result) => result,
+        Err(kind) => return Ok(fail(kind)),
+    };
+    Ok(NodeStep { result, reused })
 }
 
 /// **A member's content key**: its operation's at the member's values,
@@ -442,19 +449,21 @@ pub(super) fn at_words(at: &[(VarId, i64)]) -> impl Iterator<Item = u64> + '_ {
     })
 }
 
-/// **The family's value**: a family of bodies as their `Instances`,
-/// each body named at its member's place; any other as
-/// [`ValuePayload::Family`] with no output. Its keys are its members',
-/// in order.
+/// **The family's result** ([`NodeResult::Members`]): its members, and
+/// what they carry together; no whole value, a family of bodies among
+/// them, which a read of one of its ports gathers
+/// ([`super::FamilyResult::bodies`]), gathered here at each port its
+/// members hold bodies at ([`super::FamilyResult::ports`]). Its keys are
+/// its members', in order.
+///
+/// # Errors
+///
+/// The gather's refusal, a family whose names do not gather
+/// ([`crate::names::name_family`]), as one value's naming refuses it.
 pub(super) fn family_value<T: topo::AtRestPolicy + Decide>(
     id: RecipeNodeId,
     members: Members<T>,
-) -> Result<NodeValue<T>, NodeErrorKind> {
-    let bodies: Option<Vec<Option<&super::Framed<T>>>> = members
-        .members
-        .iter()
-        .map(|(_, value)| value.payload.one_body())
-        .collect();
+) -> Result<NodeResult<T>, NodeErrorKind> {
     let mut content = KeyHasher::new();
     let mut naming = KeyHasher::new();
     content.write_tag(tag::member::FAMILY);
@@ -468,32 +477,6 @@ pub(super) fn family_value<T: topo::AtRestPolicy + Decide>(
             h.write_u64((key >> 64) as u64);
         }
     }
-    let (payload, outputs) = match bodies {
-        Some(bodies) => {
-            let tables: Vec<(crate::names::MemberAt, &crate::names::NameTable)> = members
-                .members
-                .iter()
-                .map(|(values, value)| {
-                    let table = value
-                        .output(0)
-                        .map(super::OutputNames::table)
-                        .unwrap_or_else(|| unreachable!("a body's value names its output"));
-                    (members.member_at(values), table)
-                })
-                .collect();
-            let raw: Vec<Option<&topo::Body<T>>> = bodies
-                .iter()
-                .map(|body| body.map(super::Framed::body))
-                .collect();
-            let table =
-                crate::names::name_family(id, &tables, &raw).map_err(NodeErrorKind::Naming)?;
-            (
-                ValuePayload::Instances(bodies.into_iter().map(|body| body.cloned()).collect()),
-                Arc::from([super::OutputNames::new(table, Arc::default())]),
-            )
-        }
-        None => (ValuePayload::Family, Arc::from([])),
-    };
     // A family carries its members' carries together, each member's
     // as its own: every member is evaluated on its own, so its records
     // are keyed in its own arena, a boolean member's riding its payload.
@@ -517,22 +500,23 @@ pub(super) fn family_value<T: topo::AtRestPolicy + Decide>(
             marks: value.marks.to_vec(),
         });
     }
-    Ok(NodeValue {
-        payload,
-        outputs,
+    let family = super::FamilyResult {
+        node: id,
+        members: Arc::new(members),
         carry,
         coincidences: coincidences.into(),
-        motion: None,
-        members: Some(Arc::new(members)),
-        family: None,
         verdicts: Arc::new(log.verdicts),
         escalations: Arc::new(log.escalations),
         marks: Arc::new(log.marks),
-        witness: super::WitnessSlot {},
         content_key: content.finish(),
         naming_key: NamingKey(naming.finish().0),
         sym: Arc::default(),
-    })
+        gathered: super::Gathered::default(),
+    };
+    for &port in family.ports() {
+        family.bodies(port)?;
+    }
+    Ok(NodeResult::Members(family))
 }
 
 #[cfg(test)]
@@ -602,7 +586,7 @@ mod tests {
             id,
             &[k],
             &BTreeMap::new(),
-            crate::eval::NodePrior::None,
+            crate::eval::FamilyPrior::None,
             cancel,
             &op_env,
             |_, _, _, _, at| {
@@ -649,17 +633,13 @@ mod tests {
             seen.set(seen.get() + 1);
         });
         let Ok(NodeStep {
-            result: NodeResult::Ok(value),
+            result: NodeResult::Members(family),
             ..
         }) = step
         else {
             panic!("a family of five evaluates");
         };
         assert_eq!(evaluated, 5, "one evaluation per member");
-        let members = value
-            .members
-            .as_ref()
-            .expect("a family's value holds its members");
-        assert_eq!(members.members.len(), 5, "five members held");
+        assert_eq!(family.members.members.len(), 5, "five members held");
     }
 }

@@ -120,7 +120,7 @@ fn seam_delta(
         p0,
         p1,
         &lookup,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -138,14 +138,14 @@ fn r2_probe_sphere_seam_bit_move() {
     let d = DRIFT;
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     // Meridian in the x-z halfplane (x > 0): a circle about -y so the
     // traversal runs south-to-north, radius r + d (radial drift).
     let carrier = Curve3::circle(
         Point3::origin(),
         Vec3::new(0.0, -1.0, 0.0),
-        r + d,
+        geom_core::Size::fixture(r + d),
         Vec3::unit_x(),
     );
     let (delta, legacy, now) = seam_delta(
@@ -171,7 +171,7 @@ fn r2_probe_cone_seam_bit_move() {
     let d = DRIFT;
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     let (s, c) = half_angle.sin_cos();
     // Ruling direction in the seam halfplane; drift along the outward
@@ -211,7 +211,7 @@ fn r2_probe_small_cylinder_seam_bit_move() {
     let d = DRIFT;
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let carrier = Curve3::line(Point3::new(r + d, 0.0, 0.0), geom_core::UnitVec3::exact_z());
     let (delta, legacy, now) = seam_delta(

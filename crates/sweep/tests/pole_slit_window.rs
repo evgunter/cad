@@ -39,7 +39,7 @@
 
 use geom_core::{Band, Bounds, Decide, Dual64, Interval, Point2, Point3, Real, Tol, Vec3};
 use sweep::Revolution;
-use sweep::test_support::{finished, revolved_about_y_at};
+use sweep::test_support::{RevolvedBody, finished, keyed};
 use topo::construction::Construct;
 use topo::{
     Body, BooleanError, BooleanOp, BooleanResult, SolidContainment, SweepStrategy, ValidationError,
@@ -51,9 +51,9 @@ fn f<T: Real>(x: f64) -> T {
 }
 
 /// The unit dome, its base merged to one disc.
-fn dome<T: Decide + topo::AtRestPolicy>() -> Body<T> {
+fn dome<T: Decide + topo::AtRestPolicy>() -> RevolvedBody<T> {
     let bulge = (core::f64::consts::FRAC_PI_2 / 4.0).tan();
-    let mut body = revolved_about_y_at(
+    let mut body = keyed::revolved_about_y_at(
         vec![
             (Point2::new(f(0.0), f(0.0)), f(0.0)),
             (Point2::new(f(1.0), f(0.0)), f(bulge)),
@@ -66,6 +66,9 @@ fn dome<T: Decide + topo::AtRestPolicy>() -> Body<T> {
         .expect("the pole-split base merges");
     body
 }
+
+/// [`dome`]'s base rim, at its vertex `(1, 0)`.
+const DOME_BASE: usize = 1;
 
 /// The dome's slit: its seam meridian restated as a plain chart image.
 fn slits<T: Decide + topo::AtRestPolicy>() -> Vec<Body<T>> {
@@ -154,7 +157,9 @@ fn a_slit_dome_answers_containment_at_interval() {
 
 /// The slit face's azimuth window walk: the one sphere face the slit
 /// leaves.
-fn window<T: Decide>(slit: &Body<T>) -> Result<Option<(T, T)>, topo::ChartWindowError> {
+fn window<T: geom_brep::ScalarLanes>(
+    slit: &Body<T>,
+) -> Result<Option<(T, T)>, topo::ChartWindowError> {
     let band = Band::linear(Tol::witness()).expect("the witness band");
     let mut spheres = slit
         .faces()
@@ -286,7 +291,7 @@ fn assert_refused_at_the_gate<T: Decide + topo::AtRestPolicy + Bounds>(
     slit: &Body<T>,
     poles: &[(f64, f64, f64)],
 ) {
-    let Err(errors) = topo::finish(slit.clone(), Tol::witness()) else {
+    let Err(errors) = topo::finish(topo::Built::of(slit.clone()), Tol::witness()) else {
         panic!("{what}: a slit body is not a finished body");
     };
     assert_eq!(
@@ -369,8 +374,9 @@ fn a_slit_operand_refuses_at_the_boolean_gate_at_interval() {
 fn a_slit_body_does_not_finish_at_a_dual() {
     let tol = Tol::witness();
     let whole = dome::<Dual64>();
-    let rim = sweep::test_support::rim_arcs_at(&whole, 1.0, 0.0);
-    let whole = topo::finish(whole, tol).expect("the unslit dome passes tier 2");
+    let rim = whole.rim(0, DOME_BASE);
+    let whole = topo::finish(topo::Built::of(whole.into_body()), tol)
+        .expect("the unslit dome passes tier 2");
     let filleted = sweep::blend::fillet_edges(&whole, &rim, f(0.05), tol).map(|_| ());
     assert!(
         filleted.is_ok(),
@@ -378,7 +384,7 @@ fn a_slit_body_does_not_finish_at_a_dual() {
     );
     for (i, slit) in slits::<Dual64>().iter().enumerate() {
         assert_eq!(
-            topo::finish(slit.clone(), tol)
+            topo::finish(topo::Built::of(slit.clone()), tol)
                 .map(|_| ())
                 .map_err(topo::NotFinished::into_findings),
             validate_closed(slit),

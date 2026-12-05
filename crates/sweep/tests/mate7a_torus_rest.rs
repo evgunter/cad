@@ -46,10 +46,7 @@ fn window(deg: f64) -> TubeWindow<f64> {
 }
 
 /// Segment A of the chain: a tube along the lily's lower stem arc,
-/// starting at the origin heading `+z`. `None` at ε = 1e-12, where its
-/// torus wall is past limb 2's reach (the kernel's limit,
-/// `work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`),
-/// as for segment B and the socket.
+/// starting at the origin heading `+z`.
 fn segment_a() -> Option<AtRestBody<f64>> {
     Some(finished(
         "segment A",
@@ -72,7 +69,7 @@ fn segment_a_tube() -> Option<sweep::Revolved<f64>> {
         TUBE,
         Tol::witness(),
     );
-    test_utils::kernel_limit::pinned(body, Tol::witness().eps(), &[1e-12], "segment A")
+    test_utils::kernel_limit::pinned(body, Tol::witness().eps(), &[], "segment A")
 }
 
 /// Segment B: the SAME tube radius on a tighter ring, continuing from
@@ -123,7 +120,7 @@ fn socket() -> Option<AtRestBody<f64>> {
         Tol::witness(),
     );
     let body =
-        test_utils::kernel_limit::pinned(body, Tol::witness().eps(), &[1e-12], "the socket")?.body;
+        test_utils::kernel_limit::pinned(body, Tol::witness().eps(), &[], "the socket")?.body;
     Some(finished("the socket", body, Tol::witness()))
 }
 
@@ -165,8 +162,8 @@ fn torus_faces(body: &Body<f64>, minor: f64) -> Vec<FaceKey> {
         .filter(|&f| {
             matches!(
                 body.face_surface(f),
-                Ok(geom::Surface::Torus { minor_radius, .. })
-                    if (*minor_radius - minor).abs() < 1e-12
+                Ok(geom::Surface::Torus { ring, .. })
+                    if (ring.minor_radius() - minor).abs() < 1e-12
             )
         })
         .collect();
@@ -194,7 +191,7 @@ fn peg_in_socket_union_holds(s: &AtRestBody<f64>, p: &AtRestBody<f64>) {
     let bb = r.body().expect("a union of two solids is not empty");
     assert_eq!(topo::validate_closed(&bb.body), Ok(()), "tier 2");
     assert_eq!(
-        topo::validate_pseudomanifold(&bb.body, &bb.contacts, Tol::witness()),
+        topo::validate_pseudomanifold(&bb.body, bb.contacts(), Tol::witness()),
         Ok(()),
         "tier 3′"
     );
@@ -269,7 +266,7 @@ fn two_coincident_full_tori_are_one_body() {
             "{op}: tier 3"
         );
         assert_eq!(
-            topo::validate_pseudomanifold(&bb.body, &bb.contacts, Tol::witness()),
+            topo::validate_pseudomanifold(&bb.body, bb.contacts(), Tol::witness()),
             Ok(()),
             "{op}: tier 3′"
         );
@@ -341,7 +338,7 @@ fn the_g1_tube_chain_is_one_bent_tube() {
             "{order}: tier 3"
         );
         assert_eq!(
-            topo::validate_pseudomanifold(&bb.body, &bb.contacts, Tol::witness()),
+            topo::validate_pseudomanifold(&bb.body, bb.contacts(), Tol::witness()),
             Ok(()),
             "{order}: tier 3′"
         );
@@ -369,7 +366,8 @@ fn the_g1_tube_chain_is_one_bent_tube() {
 ///   radius `R`);
 /// - the chain passes the crossing layer and refuses at the fallback's
 ///   extent; the kissing pair refuses at the crossing layer (escalated
-///   where the run's band puts the sampled margin in its window).
+///   where the run's band puts the sampled margin in its window, and at
+///   ε 1e-12 on the contact's tangent touch).
 #[test]
 fn subtract_and_intersect_on_the_torus_rest_fixtures() {
     let (Some(s), Some(p)) = (socket(), segment_a()) else {
@@ -408,7 +406,7 @@ fn subtract_and_intersect_on_the_torus_rest_fixtures() {
                     "{what}: tier 3"
                 );
                 assert_eq!(
-                    topo::validate_pseudomanifold(&bb.body, &bb.contacts, Tol::witness()),
+                    topo::validate_pseudomanifold(&bb.body, bb.contacts(), Tol::witness()),
                     Ok(()),
                     "{what}: tier 3′"
                 );
@@ -430,7 +428,18 @@ fn subtract_and_intersect_on_the_torus_rest_fixtures() {
             let err = r.expect_err(op);
             // The edge's touch, read in the band's gap, escalates on the
             // circle × torus roots, at the edge and the torus; or the
-            // touch keeps the frontier.
+            // touch keeps the frontier; or, at the finest band, where the
+            // kissing circle certifies on both tori, the contact's tangent
+            // touch (`contact_tangent_touch`) reads in band: the tori
+            // kiss exactly, so the true margin is zero, and at ε 1e-12 its
+            // enclosure (about ±8.2e-12, measured) straddles zero inside
+            // the band, wider than the zero band.
+            let contact_touch_in_band = |diag: &geom_core::Indeterminate| {
+                diag.predicate == Some("contact_tangent_touch")
+                    && geom_core::test_support::lower(diag.margin) < 0.0
+                    && geom_core::test_support::upper(diag.margin) > 0.0
+                    && geom_core::test_support::upper(diag.margin) < diag.band.escalate()
+            };
             assert!(
                 matches!(
                     err,
@@ -439,7 +448,17 @@ fn subtract_and_intersect_on_the_torus_rest_fixtures() {
                             decision: topo::BooleanDecision::ArcTorusRoots,
                             ..
                         }
-                ),
+                ) || (Tol::witness().eps() <= 1e-12
+                    && matches!(
+                        &err,
+                        BooleanError::Escalated {
+                            decision: topo::BooleanDecision::Coincidence(
+                                topo::Coincide::Contact,
+                                _
+                            ),
+                            diag,
+                        } if contact_touch_in_band(diag)
+                    )),
                 "{name}, {op}: the crossing layer's refusal: {err:?}"
             );
         }
@@ -458,7 +477,10 @@ fn the_chain_fixture_is_g1_with_one_shared_rim() {
     let radii = |body: &Body<f64>| {
         body.faces()
             .filter_map(|(fk, _)| match body.face_surface(fk) {
-                Ok(&geom::Surface::Torus { minor_radius, .. }) => Some(minor_radius),
+                Ok(&geom::Surface::Torus { ring, .. }) => {
+                    let minor_radius = ring.minor_radius();
+                    Some(minor_radius)
+                }
                 _ => None,
             })
             .collect::<Vec<_>>()
@@ -530,7 +552,8 @@ fn the_rim_routing_reads_the_second_faces_sense_and_not_the_firsts() {
         let s = b.get_face(fb).expect("the wall face resolves").sense;
         b.set_face_sense(fb, !s).expect("the key is live");
     }
-    let errors = topo::finish(b, Tol::witness()).expect_err("inward walls are not a finished body");
+    let errors = topo::finish(topo::Built::of(b), Tol::witness())
+        .expect_err("inward walls are not a finished body");
     let mut inverted: Vec<_> = errors
         .iter()
         .map(|e| match e {

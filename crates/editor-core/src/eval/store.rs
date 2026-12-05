@@ -82,14 +82,15 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use super::{ContentKey, NamingKey, NodeResult, NodeValue};
+use super::{ContentKey, NamingKey, NodeResult};
 use crate::analysis::ParamBox;
 use crate::doc::Doc;
 use crate::{ProfileProgram, RecipeNodeId, VarId};
 use geom_core::predicate::Decide;
 
 /// **Whether the store may hold or serve a result reached through
-/// `values`** (a node's inputs, or its own value): not where any carries
+/// `carries`** (what a node's inputs carry, a family's as its members',
+/// or what its own value carries): not where any carries
 /// a door's census or pieces (`Carry::touches_census`). A census runs
 /// once, where its first reader asks for it, and logs and counts in
 /// that reader (`product::Census`), so a door served to one leaf with
@@ -99,9 +100,9 @@ use geom_core::predicate::Decide;
 /// So the door and every reader of it are built in every leaf, as with
 /// no store.
 pub(crate) fn bars_the_store<'a, T: topo::AtRestPolicy + Decide + 'a>(
-    mut values: impl Iterator<Item = &'a NodeValue<T>>,
+    mut carries: impl Iterator<Item = &'a super::Carry<T>>,
 ) -> bool {
-    values.any(|v| v.carry.touches_census())
+    carries.any(super::Carry::touches_census)
 }
 
 /// **What a drive reads of each node of its document**: the free
@@ -331,9 +332,11 @@ impl<T: topo::AtRestPolicy + Decide> Pending<'_, T> {
     /// result carries a door's census ([`bars_the_store`]).
     pub(crate) fn settle(self, result: &NodeResult<T>) {
         let barred = match result {
-            NodeResult::Ok(v) => bars_the_store(core::iter::once(v)),
+            NodeResult::Ok(v) => bars_the_store(core::iter::once(&v.carry)),
             NodeResult::Failed(_) => false,
-            NodeResult::Poisoned { .. } => true,
+            // A family is built in each leaf from its members, each an
+            // entry of its own, and is never an entry whole.
+            NodeResult::Members(_) | NodeResult::Poisoned { .. } => true,
         };
         match self {
             Self::Claim(claim) if !barred => claim.publish(result),

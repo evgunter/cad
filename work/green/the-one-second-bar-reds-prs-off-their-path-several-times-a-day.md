@@ -2,13 +2,14 @@
 id: the-one-second-bar-reds-prs-off-their-path-several-times-a-day
 kind: issue
 title: The fast set's one-second bar redded five PRs off their path in one evening, on four rows none of them touches
-status: dispatched
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: M
 design: true
 pr: 7448
 branch: green/fast-set-bar
+closed: 2026-12-03
 ---
 
 
@@ -103,3 +104,14 @@ Left open: PR 7397 decides the policy.
   - **On CI:** 1.104 s on PR 7553's hosted run.
   - **Locally,** medians of eight interleaved runs: 2.67 s on main `a7522805e0` and 2.70 s on the PR. That is within noise, so the row sits at the bar on main (about 1.09 s there).
   - **What the PR does:** it moves the row to the slow set with that measurement.
+
+**Another sighting (ONEROUND, 2026-12-01).** `sweep::all a_cylinder_resting_on_a_box_top_grazes_along_a_line::a_box_face_ending_inside_the_wall_builds_every_op_at_its_closed_form` straddles the 1.0 s bar by runner: 1.200 s alone (1.200, 1.201, 1.207) on PR 8000's kernel job 142645085062 and 1.201 s on PR 7985's, against 0.875 s on job 142581564625 of the same morning. It reds the fast-set time check of PRs whose diff does not reach it (PR 8000 changes one line of `.config/nextest.toml`).
+
+## Closed (GREEN orchestrator, 2026-12-03)
+
+Fixed by PR 7448 (`02f10b1ed3`): the gate re-times a test alone before a bar
+reds a PR, under Ev's ratified wording (PR 7397, then 7705). PR 7739
+(`ee028068d0`) then scaled those times to the median hosted runner by a
+reference workload timed beside them. A test that is over its bar when run
+alone is a real red and gets its own row (for example PR 8095's sweep
+ruling).

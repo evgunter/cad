@@ -21,7 +21,7 @@ use crate::common::approx::band;
 use geom::NurbsCurve3;
 use geom_brep::SketchSegment;
 use geom_core::{Affine3, Point2, Point3, Vec3};
-use sweep::skin::{SkinError, make_compatible, segment_curve, skin, skin_parameters};
+use sweep::skin::{SegmentError, SkinError, make_compatible, segment_curve, skin, skin_parameters};
 use sweep::test_support::bulge_arc;
 
 /// Ring tolerance: the acceptance scale for a claim that is exact in
@@ -54,8 +54,11 @@ fn sections() -> Vec<Vec<NurbsCurve3<f64>>> {
             },
         ];
         segs.iter()
-            .enumerate()
-            .map(|(i, s)| segment_curve(i, *s, place).expect("segment converts"))
+            .map(|s| {
+                segment_curve(*s)
+                    .expect("segment converts")
+                    .map_points(|p| place.transform_point(p))
+            })
             .collect::<Vec<_>>()
     };
     // Section 1 is scaled 1.6×: the middle is NOT the average of the
@@ -78,7 +81,9 @@ fn an_arc_segment_converts_to_its_exact_carrier_circle() {
         Point2::new(0.0, 1.0),
         (core::f64::consts::PI / 8.0).tan(),
     );
-    let c = segment_curve(0, seg, place).expect("converts");
+    let c = segment_curve(seg)
+        .expect("converts")
+        .map_points(|p| place.transform_point(p));
     assert_eq!(c.degree(), 2);
     // Every sample lies on the unit circle — the rational quadratic is
     // the carrier, not a fit of it. Sample count derives from the
@@ -103,7 +108,7 @@ fn a_half_turn_arc_splits_into_sub_arcs_and_stays_exact() {
     // bulge = tan(θ/4) with θ = 3π/2 — three quarter-turn sub-arcs.
     let bulge = (3.0 * core::f64::consts::PI / 8.0).tan();
     let seg = bulge_arc(Point2::new(1.0, 0.0), Point2::new(0.0, -1.0), bulge);
-    let c = segment_curve(0, seg, Affine3::identity()).expect("converts");
+    let c = segment_curve(seg).expect("converts");
     assert!(
         c.control().len() >= 7,
         "a 3/4-turn needs ≥ 3 sub-arcs, got {} control points",
@@ -263,21 +268,13 @@ fn a_v_degree_the_sections_cannot_carry_refuses_typed() {
 fn incompatible_sections_refuse_at_the_skin_door() {
     // Straight from `segment_curve`, no compatibility pass: a line
     // (degree 1) and an arc (degree 2) cannot skin.
-    let line = segment_curve(
-        0,
-        SketchSegment::Line {
-            a: Point2::new(0.0, 0.0),
-            b: Point2::new(1.0, 0.0),
-        },
-        Affine3::identity(),
-    )
+    let line = segment_curve(SketchSegment::Line {
+        a: Point2::new(0.0, 0.0),
+        b: Point2::new(1.0, 0.0),
+    })
     .expect("line");
-    let arc = segment_curve(
-        1,
-        bulge_arc(Point2::new(0.0, 1.0), Point2::new(1.0, 1.0), 0.3),
-        Affine3::identity(),
-    )
-    .expect("arc");
+    let arc =
+        segment_curve(bulge_arc(Point2::new(0.0, 1.0), Point2::new(1.0, 1.0), 0.3)).expect("arc");
     assert!(matches!(
         skin(&[line.clone(), arc.clone()], 1),
         Err(SkinError::SectionShapeMismatch { section: 1, .. })
@@ -307,8 +304,12 @@ fn a_degenerate_segment_refuses_with_the_shared_recourse() {
         a: Point2::new(1.0, 1.0),
         b: Point2::new(1.0, 1.0),
     };
-    match segment_curve(3, seg, Affine3::identity()) {
-        Err(e @ SkinError::DegenerateSection { section: 3, .. }) => {
+    match segment_curve(seg) {
+        Err(
+            e @ SegmentError::Degenerate {
+                what: "zero-length chord",
+            },
+        ) => {
             let msg = e.to_string();
             assert_eq!(
                 msg.matches(geom_core::COINCIDENCE_RECOURSE).count(),
@@ -316,10 +317,10 @@ fn a_degenerate_segment_refuses_with_the_shared_recourse() {
                 "{msg}"
             );
         }
-        other => panic!("expected DegenerateSection, got {}", describe(&other)),
+        other => panic!("expected a degenerate segment, got {}", describe(&other)),
     }
 }
 
-fn describe<T: core::fmt::Debug>(r: &Result<T, SkinError>) -> String {
+fn describe<T: core::fmt::Debug, E: core::fmt::Debug>(r: &Result<T, E>) -> String {
     format!("{r:?}")
 }

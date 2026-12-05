@@ -103,9 +103,13 @@
 //! gate reads such pairs, holding a band: every collinear overlap of
 //! the result's edges ([`crate::census::collinear_overlaps`]), and the
 //! wedges on each ([`crate::census::line_wedges`]). Two curved edges
-//! on one curve are outside every reader, as they are outside the
-//! census's exact sweeps. A single cusp is one edge, so its revert, the
-//! knife slit, is unaffected.
+//! along one curve need a band to read, which this map does not hold, so
+//! it reverts them. ∖ reads them before it reverts an operand part
+//! (`crate::census::curved_overlaps`) and refuses
+//! [`RevertError::CoincidentArcs`]; where the two tie at a vertex, tier 3
+//! refuses the tie (`HigherOrder`), right side or wrong, so no door
+//! finishes them. A single cusp is one edge, so its revert, the knife
+//! slit, is unaffected.
 //!
 //! Functional style (the plan's assumption, made concrete): `revert`
 //! takes `&self` and returns a **new body value** — the operand is
@@ -449,6 +453,16 @@ pub enum RevertError {
         /// Where it ends.
         to: String,
     },
+    /// **Two distinct edges lie along one curve**: the curved twin of
+    /// [`Self::CoincidentEdges`], read where ∖ reverts an operand part
+    /// (`boolean::ops::no_unjoined_coincidence`) by the census's one-curve
+    /// reading. The re-pairing is not built, so the reversal refuses.
+    CoincidentArcs {
+        /// The two edges, in arena order.
+        edges: [EdgeKey; 2],
+        /// A point of their common run.
+        at: String,
+    },
 }
 
 impl core::fmt::Display for RevertError {
@@ -457,6 +471,11 @@ impl core::fmt::Display for RevertError {
             Self::CoincidentEdges { from, to, .. } => write!(
                 f,
                 "two edges lie on one line from {from} to {to}: the complement pairs the faces \
+                 meeting there differently, and that re-pairing is not built"
+            ),
+            Self::CoincidentArcs { at, .. } => write!(
+                f,
+                "two edges lie along one curve through {at}: the complement pairs the faces \
                  meeting there differently, and that re-pairing is not built"
             ),
         }
@@ -552,7 +571,7 @@ mod tests {
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let nurbs = crate::fixtures::patch_spanning(
             geom_core::Point3::new(0.0, 0.0, 0.0),
@@ -750,7 +769,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
         let plane = Surface::Plane {
@@ -820,7 +839,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
         let (t0, t1) = (0.0, core::f64::consts::PI);
@@ -898,7 +917,7 @@ mod tests {
                     start,
                     end,
                     surfaces,
-                    geom_core::test_support::fixture_lever(1.0),
+                    geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band,
                     geom_brep::NurbsLane::certified()
                 ),
@@ -911,7 +930,7 @@ mod tests {
                 start,
                 end,
                 surfaces,
-                geom_core::test_support::fixture_lever(1.0),
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band,
                 geom_brep::NurbsLane::certified(),
             )

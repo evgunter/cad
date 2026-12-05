@@ -302,7 +302,7 @@ fn no_public_door_panics_on_an_all_pending_cube() {
     run(
         "finish",
         panicked(|| {
-            topo::finish(body.clone(), tol)
+            topo::finish(topo::Built::of(body.clone()), tol)
                 .map(|_| ())
                 .map_err(|e| format!("{e:?}").chars().take(200).collect::<String>())
         }),
@@ -320,8 +320,11 @@ fn no_public_door_panics_on_an_all_pending_cube() {
 }
 
 /// **Every refusal a public door gives on the all-pending cube names a
-/// pending face**: its typed pending arm, check 1's
-/// `UncertifiableSurface`, or `ReplaceFaceError::PlaceholderSurface`
+/// pending face**: its typed pending arm (at rest, the session box's
+/// `SessionBoxUncovered` with a pending carrier, which the gate asks
+/// before check 1: a face with no surface has no region to show inside
+/// the box), check 1's `UncertifiableSurface`, or
+/// `ReplaceFaceError::PlaceholderSurface`
 /// (the arm `pending-face-refusals-keep-the-placeholder-name` renames).
 /// A door that answers rather than refuses answers what a pending face
 /// honestly is: nothing to move, no normal, no kind. Red on a door that
@@ -337,14 +340,19 @@ fn every_refusal_on_an_all_pending_cube_names_pending() {
     let band = Band::linear(tol).unwrap();
     let faces = topo::query::all_faces(&body);
     let f0 = faces[0];
-    let pending_finding =
-        |e: &topo::ValidationError| matches!(e, topo::ValidationError::UncertifiableSurface { .. });
+    let pending_finding = |e: &topo::ValidationError| match e {
+        topo::ValidationError::UncertifiableSurface { .. } => true,
+        topo::ValidationError::SessionBoxUncovered { why, cause, .. } => {
+            why.is_pending() && *cause == topo::UncoveredCause::NotDescribed
+        }
+        _ => false,
+    };
 
     let errors = topo::validate::validate_geometric(&body, tol).expect_err("pending at rest");
     assert_eq!(
         errors.iter().filter(|e| pending_finding(e)).count(),
         faces.len(),
-        "check 1 names every face: {errors:?}"
+        "the gate names every face pending: {errors:?}"
     );
     assert!(matches!(
         topo::solid_contain::point_in_solid(&body, Point3::new(0.5, 0.5, 0.5), band, tol),
@@ -398,10 +406,11 @@ fn every_refusal_on_an_all_pending_cube_names_pending() {
             "{door} names the pending face: {got:?}"
         );
     }
-    let not_finished = topo::finish(body.clone(), tol).expect_err("pending at rest");
+    let not_finished =
+        topo::finish(topo::Built::of(body.clone()), tol).expect_err("pending at rest");
     assert!(
-        format!("{not_finished:?}").contains("UncertifiableSurface"),
-        "finish names check 1's pending finding: {not_finished:?}"
+        format!("{not_finished:?}").contains("NotDescribed"),
+        "finish names the pending faces, by the session box's refusal: {not_finished:?}"
     );
     // Raw door: the measured body has pending faces, which tier 3 refuses (UncertifiableSurface).
     let measured = topo::test_support::classify_unvalidated(&body, tol).map(|_| ());

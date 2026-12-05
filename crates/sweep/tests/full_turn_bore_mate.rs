@@ -124,7 +124,7 @@ fn unions_both_ways(c: &AtRestBody<f64>, p: &AtRestBody<f64>, h: f64, tag: &str)
             "{tag}: tier 3"
         );
         assert_eq!(
-            topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol),
+            topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol),
             Ok(()),
             "{tag}: the census"
         );
@@ -292,7 +292,7 @@ fn split_collar() -> Body<f64> {
                 Some(geom::Curve3::circle(
                     Point3::new(center.x, 1.5, center.z),
                     axis,
-                    conic_k.radius(),
+                    conic_k.radius_size(),
                     u_ref,
                 ))
             }
@@ -399,7 +399,7 @@ fn intersect_and_differences_answer_the_closed_form() {
                         assert!(agrees(got, want), "{tag}: {order}: volume {got} vs {want}");
                         assert_eq!(bb.body.shells().count(), 1, "{tag}: {order}: one shell");
                         assert_eq!(
-                            topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol),
+                            topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol),
                             Ok(()),
                             "{tag}: {order}: the census"
                         );

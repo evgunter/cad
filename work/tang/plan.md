@@ -34,7 +34,7 @@ contact corners nearest them: **28 budget points**, 20 live rows.
 |---|---|---|---|---|
 | P1 | `a-declared-seam-subtract-and-intersect-stop-at-the-fallback-extent` | M | parked | The sphere-capped tube declared a Seam builds its union, and its subtract and intersect stop at the fallback extent |
 | P1 | `a-torus-seam-graze-needs-the-rim-root-deflated` | M | parked | A G1 torus chain declared a Seam stops at the graze of an edge leaving the rim: a torus×torus seam certifies no side |
-| P1 | `a-turned-lens-keeps-the-door` | M | parked | The turned lens builds only with its discs declared Rest, which D10 retires |
+| P1 | `a-turned-lens-keeps-the-door` | M | closed | The turned lens builds only with its discs declared Rest, which D10 retires |
 | P1 | `declared-cusps-second-order-wedge-arm` | H | parked | Implementation - declared cusps, the second-order wedge arm (#131 ruling) |
 | P1 | `dev1-cylinder-sphere-circle-locus-arm` | H | parked | The circle loci in general form: TangentLocus as a curve carrier with tangent_at, the certified side as data, wedge routing run on the locus, banked with the kissing arm |
 | P1 | `pinch-carrying-machinery-valence-4` | H | open | design - pinch-carrying machinery to support the intersecting equal-radius boolean family (valence-4 section vertices) |
@@ -101,7 +101,6 @@ Nothing dispatched.
 | pri | item | cost | status | title |
 |---|---|---|---|---|
 | P3 | `a-chorded-ring-on-the-run-at-every-vertex-has-no-homing-reading` | M | open | A ring already chorded with every vertex on the run, or a chart ring every vertex of which has a degenerate ray, refuses RingHomingAmbiguous though a point of it decides |
-| P3 | `a-difference-leaving-a-cusp-along-a-wall-ruling-refuses-sector-straight` | M | open | A difference whose result has a zero-angle cusp along a cylinder wall's ruling refuses Escalated at sector_straight; does a cusp-edged result build or refuse typed? |
 | P3 | `a-glued-rod-answers-differently-by-order-off-the-pinned-angles` | M | open | A rod glued in its bore still answers differently by operand order one step off the pinned angles, and coaxial nested equal rods do too |
 | P3 | `an-approx-walls-edge-residual-is-recorded-against-its-fit` | M | open | An edge on an Approx wall records its residual against the fit, and nothing adds the fit's own distance from the description |
 | P3 | `an-edge-crossing-two-wedges-about-a-contact-line-is-unbuilt` | H | open | An edge crossing two wedges about a contact line is unbuilt: two sections along one edge at one vertex pair do not zip |
@@ -170,3 +169,28 @@ The slate is the item files in `work/tangrim/`; `python3 scripts/work.py status 
 ### Exit criteria
 
 None set: the program closes when its slate is empty.
+
+## Hand-back, 2026-12-02 (the sitting of 2026-11-29 to 2026-12-02)
+
+The sitting's P1 slate is done, apart from two design rows held for the Fable reset. The log has the record; the outcome:
+
+- **Built and merged.** Each merged after reviews:
+  - the turned lens (7863);
+  - the elbow (7870);
+  - the capped tube (7865);
+  - the limb-2 tangent witness (7880);
+  - the strut source retired ([ev] 7883);
+  - the general tangent-locus text ([ev] 7882);
+  - U2b (7886);
+  - the point-touch door (7905);
+  - U2c (7906);
+  - the circle build: step 1 (7936), steps 2–4 (7987).
+- **The circle build (7987) is narrowed.** A coaxial circle is glued only where no other edge of either operand stands within one parting radius ρ of it (`glue.rs` `decided_glue`). Four checks in a row each found a wider fault class under a tighter reach. The last was at ε 1e-12, between the second-order strip and ρ (`tang/a-glued-circle-with-an-edge-a-strip-beyond-it-escalates-mapped-source-at-1e-12`, P2). Widening the reach back towards the strip waits on that row.
+- **Held for Fable** (Fable's weekly limit was reached 2026-11-30 ~19:50Z; it resets 2026-12-07):
+  - `a-rim-through-a-node-whose-cap-the-partner-wall-crosses-is-unbuilt` (P1, design): the square bore mouth and the rod's foot on a plate. It needs the designer pair, one Fable.
+  - `pinch-carrying-machinery-valence-4` (P1, design) has U2b and U2c built. What remains is that rim row and the retirement of `OnBoundary` and `GermOnNode`.
+- **Experiments.** No model-compare or fork rows were recorded for units started while Fable was out, as for the earlier outage. The reviews ran on Opus.
+- **Next sitting.**
+  - First, the rim-through-a-node fork with designers, once Fable is back.
+  - Then the P2 tail by the board's order. The circle residues filed by 7987 sit there; weigh them together, since they share `glue.rs` and the crossing layer.
+- **Load:** 14/30 at hand-back.

@@ -450,8 +450,6 @@ fn refusals(
         node: name.node,
         body: 0,
         t: 1.0,
-        t_lo: 1.0,
-        t_hi: 1.0,
         point: geom_core::Point3::new(0.0, 0.0, 0.0),
     };
     let instance = RecipeNodeId::new(0, test_utils::refusal::tagged(1));
@@ -1005,8 +1003,6 @@ fn two_copies_of_one_body_read_apart_where_a_sentence_names_both() {
         node,
         body: 0,
         t: 1.0,
-        t_lo: 1.0,
-        t_hi: 1.0,
         point: geom_core::Point3::new(0.0, 0.0, 0.0),
     };
     let tie = HitTestError::Ambiguous {

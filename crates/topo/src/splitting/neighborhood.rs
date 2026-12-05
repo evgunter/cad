@@ -166,12 +166,12 @@ fn bound_reading<T: Decide, E>(
     far: impl FnOnce(VertexKey) -> Result<PlaneSide, E>,
     band: Band,
 ) -> Result<(PlaneSide, bool), EntryFault<E>> {
-    if let BoundSupport::Chord { .. } = bound.reach {
+    if let BoundSupport::Chord { .. } = bound.support() {
         return far(body.proven_half_edge_end(bound.he))
             .map(|side| (side, false))
             .map_err(EntryFault::Far);
     }
-    match crate::bound_side::read_plane_side(bound.dir, bound.reach, reference, band) {
+    match crate::bound_side::read_plane_side(bound.dir.get(), bound.support(), reference, band) {
         Ok(BoundSide::Off(Side::Below) | BoundSide::Tied(Descent::Leaves(Side::Below))) => {
             Ok((PlaneSide::Below, false))
         }
@@ -219,7 +219,7 @@ pub struct BoundClass {
 /// far vertex `sides` holds no verdict for, a null edge at `vertex`
 /// ([`SplitReduceError::NullEdgeAtVertex`]), or a vertex near a cone's
 /// axis ([`SplitReduceError::VertexNearConeAxis`]).
-pub fn classify_neighborhood<T: Decide>(
+pub fn classify_neighborhood<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     sides: &SecondaryMap<VertexKey, PlaneSide>,
@@ -234,7 +234,7 @@ pub fn classify_neighborhood<T: Decide>(
         .zip(&hood.classes)
         .map(|(b, &class)| BoundClass {
             he: b.he,
-            real: b.real,
+            real: b.real(),
             class,
         })
         .collect())
@@ -242,7 +242,7 @@ pub fn classify_neighborhood<T: Decide>(
 
 /// [`classify_neighborhood`], keeping the star, `tips` the body's slit
 /// tips.
-pub(super) fn classify<T: Decide>(
+pub(super) fn classify<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     sides: &SecondaryMap<VertexKey, PlaneSide>,
@@ -307,7 +307,7 @@ mod tests {
             crate::test_support_fixtures::oblique_rim_wall_from::<f64>(0.3, 1.0);
         let star = Star::walk(&body, vertex, &SlitTips::default(), band).unwrap();
         let k = (0..star.bounds.len())
-            .find(|&k| !star.bounds[k].real && star.sectors[k].face == wall)
+            .find(|&k| !star.bounds[k].real() && star.sectors[k].face == wall)
             .expect("the wall's straight corner holds a divider");
         let crate::star::StarFace::Tangent(normal) = star.sectors[k].at else {
             panic!("the wall has a tangent plane at the rim")
@@ -346,7 +346,7 @@ mod tests {
             FaceSurface::New {
                 surface: geom::Surface::Cone {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    half_angle: alpha,
+                    half_angle: geom::HalfAngle::fixture(alpha),
                 },
                 sense: true,
             },
@@ -401,7 +401,7 @@ mod tests {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 12f64.sqrt(),
+                    radius: geom::Radius::fixture(12f64.sqrt(), geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -434,19 +434,23 @@ mod spline_departure_rows {
         let (body, edge) = bezier_arc_sheet(1.0, 1.0, geom_core::Tol::witness());
         let he = body.get_edge(edge).unwrap().he_plus;
         let vertex = body.get_half_edge(he).unwrap().start;
-        let (dir, reach) = crate::star::departure(&body, vertex, he).unwrap();
+        let departure = crate::star::Departure::of(&body, vertex, he).unwrap();
+        let dir = departure.dir().get();
         let tangent = Vec3::new(1.0, 2.0, 0.0).normalize();
         assert!(
-            (dir.normalize() - tangent).norm() < 1e-12,
+            (dir - tangent).norm() < 1e-12,
             "the arc leaves along its tangent (1, 2, 0)/√5, got {dir:?}"
         );
+        // Its farthest point from the vertex is its end, 2 off: the
+        // samples read that from below, its cover from above.
+        let reach = departure.reach().outside_the_arm();
         assert!(
-            (dir.norm() - 2.0).abs() < 1e-12,
-            "levered at its extent, the chord's length 2: {dir:?}"
+            (reach.below().length() - 2.0).abs() < 1e-12 && reach.above().length() >= 2.0,
+            "its reach from the vertex is 2: {reach:?}"
         );
         assert!(
-            matches!(reach, crate::bound_side::BoundSupport::Conic { .. }),
-            "a curved edge carries its bend: {reach:?}"
+            matches!(departure.behind(), crate::star::Behind::CurvedEdge { .. }),
+            "a curved edge carries its bend"
         );
     }
 }

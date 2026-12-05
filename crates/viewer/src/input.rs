@@ -574,7 +574,7 @@ impl InputMap {
                     return None;
                 }
                 Some(CameraOp::Dolly {
-                    factor: (-units * self.zoom_rate_per_notch).exp(),
+                    factor: libm::exp(-units * self.zoom_rate_per_notch),
                 })
             }
             ViewportEvent::Pinch { factor } => {
@@ -649,7 +649,8 @@ impl InputMap {
         if !(viewport.height_px.is_finite() && viewport.height_px > 0.0) {
             return None;
         }
-        let visible_height = 2.0 * camera.distance() * (camera.fov_y() * 0.5).tan();
+        let visible_height =
+            2.0 * camera.distance() * pncad::geom_core::Real::tan(camera.fov_y() * 0.5);
         let scale = visible_height / viewport.height_px;
         scale.is_finite().then_some(scale)
     }
