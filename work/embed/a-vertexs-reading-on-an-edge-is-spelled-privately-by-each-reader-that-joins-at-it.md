@@ -119,3 +119,22 @@ side cut at the run's vertex**, `Along::stops` recorded in
   it, and on no whole patch
   (`a_chart_side_stops_at_the_corners_it_makes_and_at_no_other_end`).
   The bound is that test's and the body's, not the reader's.
+
+## The ninth spelling (`embedchart/curve-ulp-past-v`, PR 8348, 2026-12-05)
+
+A second writer of `Along::stops`, which the same `Along::ending` reads:
+**a curve read alone through a corner, stopped at the corner's
+vertex** (`Graph::ends_at`, recorded in `graph_read`'s
+`GraphRun::Alone` arm, carried to `Along::stops` by `present_curved`).
+
+- **What it asks.** Is the column end on the vertex's side exactly the
+  vertex's own chart reading (`a1 == vc.hi()`, or `a0 == vc.lo()`, the
+  side chosen by `rising == (th.end == End::Finish)`)? Here `vc` is
+  `chart.on(column, at(t_V))` on the copy nearest the cell.
+- **What it bridges.** The curve's parameters past `t_V` that
+  `narrowed` brackets in the columns: points of the curve continued,
+  within the vertex's chart reading (2–4 ulps on the tie bar).
+- **Which gate has run before it.** None beyond the equality: the
+  bound is the reading's width, enforced where the stop is recorded.
+  A cell reaching past the reading records none
+  (`a_curve_read_alone_through_a_corner_ends_at_the_vertex_by_key_within_its_reading`).

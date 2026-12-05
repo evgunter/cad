@@ -4,6 +4,7 @@ kind: issue
 title: A plane corner's side read through a vertex keeps R's parameters past it and records no stop, so a run ending there may refuse it by the chart's rounding
 status: open
 opened: 2026-12-05
+priority: P3
 ---
 
 

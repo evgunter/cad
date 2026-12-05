@@ -2146,7 +2146,7 @@ struct Along {
     /// The ends of the side's one edge at which a line of the other axis
     /// whose own edge ends there clips the rectangle ([`corners`]), or
     /// the vertex a curve read alone through a corner is read to
-    /// ([`Graph::stops`]): the zero ends at that vertex, by key
+    /// ([`Graph::ends_at`]): the zero ends at that vertex, by key
     /// ([`Along::ending`]).
     stops: Vec<VertexKey>,
     /// The side is open ([`Clip::open`]): past its edges it runs into the
@@ -2280,9 +2280,11 @@ impl Along {
     /// Its parameters past `end.at` are cut at `end.at`. A curve read
     /// alone through a corner whose columns end at the vertex's own
     /// chart reading ends there the same way: its parameters past the
-    /// vertex's are those whose points that reading holds, the chart's
-    /// rounding of the vertex's point ([`graph_read`] records the stop
-    /// only there, comparing the column ends with that reading exactly).
+    /// vertex's are points of the curve continued that lie within that
+    /// reading ([`graph_read`] records the stop only there, comparing the
+    /// column ends with that reading exactly). What is cut is the curve
+    /// within the vertex's reading, a tolerance of the kind every by-key
+    /// bridge here takes, as wide as that reading.
     ///
     /// **What is bridged, and what bounds it.** The stretch cut off is
     /// the strip between the edge's stored end and the other line's
@@ -2298,8 +2300,8 @@ impl Along {
     /// and no farther, every corner convex), so the side's reach past
     /// the vertex is that line's enclosure and the corner is the face's.
     /// [`graph_read`] records a curve's only where the columns end at
-    /// the vertex's reading, so the curve's reach past the vertex is that
-    /// reading's enclosure. A zero built with a stop it was not recorded
+    /// the vertex's reading, so the curve's reach past the vertex is
+    /// within that reading. A zero built with a stop it was not recorded
     /// with has no such bound.
     ///
     /// This is one more private spelling of a vertex's reading on an
@@ -2312,14 +2314,18 @@ impl Along {
     /// from the clip's own edges ([`corners`]), a line that clips the
     /// rectangle and whose edge has the vertex for an end, and from
     /// nothing about its width.
+    ///
+    /// `None` where the cut leaves nothing: parameters wholly past the
+    /// vertex are no zero up to it.
     fn ending(&self, piece: (f64, f64), end: Option<&RunEnd>) -> Option<(f64, f64)> {
         let (a, b) = self.params?.nearest(piece)?;
-        Some(match end {
+        let (a, b) = match end {
             Some(end) if self.stops.contains(&end.vertex) => {
                 end.end.pick(((a.max(end.at), b), (a, b.min(end.at))))
             }
             _ => (a, b),
-        })
+        };
+        (a <= b).then_some((a, b))
     }
 
     /// **Whether the graph separator over `piece` is zero along this
@@ -7017,7 +7023,7 @@ fn present_curved<'a>(
             above,
             t,
             run,
-            stops,
+            ends_at,
         } = match graph(piece, ei, u.plus, &pieces, through.as_ref(), band) {
             Ok(g) => g,
             // No graph over this axis, here (`Local`) or at any depth
@@ -7096,12 +7102,7 @@ fn present_curved<'a>(
                         whole: matches!(carrier, Curve3::Circle(_) | Curve3::Ellipse(_)),
                         params: Some(Params { t, periodic: true }),
                         on_edges: false,
-                        stops: through
-                            .as_ref()
-                            .filter(|_| stops)
-                            .map(|th| th.corner.vertex)
-                            .into_iter()
-                            .collect(),
+                        stops: ends_at.into_iter().collect(),
                         open: false,
                     }),
                     past,
@@ -11104,11 +11105,11 @@ struct Graph {
     /// Whether the graph runs on along the corner's other edge past the
     /// vertex ([`RunOn`]); `t` then stops at the vertex.
     run: GraphRun,
-    /// The curve read alone through a corner, its columns ending on the
-    /// vertex's side at the vertex's own chart reading: `t` reaches past
-    /// the vertex's parameter only within that reading, and the zero
-    /// ends at the vertex by key ([`Along::stops`]).
-    stops: bool,
+    /// The vertex a curve read alone through a corner ends at by key,
+    /// where its columns end on the vertex's side at the vertex's own
+    /// chart reading: `t` reaches past the vertex's parameter only within
+    /// that reading ([`Along::stops`]).
+    ends_at: Option<VertexKey>,
 }
 
 /// **Whether a graph runs on past the vertex** ([`Graph::run`]), and
@@ -11229,9 +11230,6 @@ fn graph_read(
     };
     let (a0, a1) = column.of(cell);
     let (b0, b1) = other.of(cell);
-    // Where the cell, widened to the vertex, reaches no farther: each
-    // column end that is the vertex's own reading.
-    let at_vertex = vertex.map(|(vc, _)| (a0 == vc.lo(), a1 == vc.hi()));
     // Step 1: the run nearest the cell, monotone across the columns,
     // narrowed to them.
     let mut all = runs(p, surface, (a0, a1))?;
@@ -11376,7 +11374,7 @@ fn graph_read(
                     above,
                     t,
                     run,
-                    stops: false,
+                    ends_at: None,
                 }))
             };
             let run = if let Some((_, ends)) = straight(surface, o, th.corner.vertex) {
@@ -11511,16 +11509,19 @@ fn graph_read(
     }
     // The curve continued past the vertex, where it leaves the columns at
     // the vertex's reading, holds there no parameter whose point is past
-    // that reading: the parameters past the vertex's are the chart's
-    // rounding of the vertex's point. Not a conic's: there the arc past
-    // the vertex is the next edge's, read on.
-    let stops = through.zip(at_vertex).is_some_and(|(th, (lo, hi))| {
-        !th.conic
-            && if rising == (th.end == End::Finish) {
-                hi
-            } else {
-                lo
-            }
+    // that reading: those past the vertex's lie within it. The column end
+    // read is the one the parameters past the vertex's run toward, the
+    // high one where the column rises with them away from the vertex.
+    // Not a conic's: its arc past the vertex is the next edge's, which
+    // its zero holds and the graph's piece is widened by
+    // ([`OnShared::Both`]).
+    let ends_at = through.zip(vertex).and_then(|(th, (vc, _))| {
+        let reading = if rising == (th.end == End::Finish) {
+            a1 == vc.hi()
+        } else {
+            a0 == vc.lo()
+        };
+        (!th.conic && reading).then_some(th.corner.vertex)
     });
     Some(Ok(Graph {
         x,
@@ -11528,7 +11529,7 @@ fn graph_read(
         above,
         t: (ta, tb),
         run: GraphRun::Alone,
-        stops,
+        ends_at,
     }))
 }
 
@@ -22246,17 +22247,19 @@ mod presentation_rows {
     }
 
     /// **A curve read alone through a corner ends at the vertex by key
-    /// where its columns end at the vertex's own reading** ([`Graph::stops`],
-    /// [`Along::ending`]). The quarter disc's arc, read through `(1, 0)`
+    /// where its columns end at the vertex's own reading**
+    /// ([`Graph::ends_at`], [`Along::ending`]). The quarter disc's arc, read through `(1, 0)`
     /// continued below it, is graphed over `v`. In a cell from `v = 0`
     /// up, the columns end at the vertex's reading, the parameters the
     /// columns hold reach past the arc's start, by its rounding alone,
     /// and a run ending at the vertex reads the zero from `t = 0`: the
     /// graph's piece then stops at the vertex. In a cell reaching below
     /// the vertex the columns run past its reading, the curve continued
-    /// is in them, and no stop is recorded. Red if the stop is not
-    /// recorded (the run reads the zero past the vertex and the graph
-    /// refuses it), or if it is recorded whatever the cell reaches.
+    /// is in them, and no stop is recorded; in a cell wholly below it,
+    /// whose far column end is the vertex's reading, neither. Red if the
+    /// stop is not recorded (the run reads the zero past the vertex and
+    /// the graph refuses it), if it is recorded whatever the cell
+    /// reaches, or if either column end at the reading records it.
     #[test]
     fn a_curve_read_alone_through_a_corner_ends_at_the_vertex_by_key_within_its_reading() {
         let b = quarter(segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)), Vec::new());
@@ -22321,6 +22324,17 @@ mod presentation_rows {
         assert!(
             !past.along.under_graph(piece, Some(&end)),
             "the arc continued is not zero under a graph that stops at the vertex"
+        );
+        let beyond = curve((-0.02, 0.0));
+        let t = beyond.along.params.expect("the arc's parameters").t;
+        assert!(t.0 < -1e-3, "wholly past: the arc continued: {t:?}");
+        assert!(
+            beyond.along.stops.is_empty(),
+            "no stop where only the far column end is the vertex's reading"
+        );
+        assert!(
+            !beyond.along.under_graph(piece, Some(&end)),
+            "wholly past: not zero under a graph that stops at the vertex"
         );
     }
 

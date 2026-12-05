@@ -4,6 +4,7 @@ kind: issue
 title: A cell whose column reaches past a vertex only by the face's own chart box (another reading of the vertex) reads the alone curve continued past it, so the tie bar's two plane-torus asks still refuse past V
 status: open
 opened: 2026-12-05
+priority: P2
 ---
 
 

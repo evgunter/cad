@@ -4,6 +4,7 @@ kind: issue
 title: A torus wall or a chart line read alone through a corner keeps its columns' parameters past the vertex and records no stop, so a run ending there refuses it by the chart's rounding
 status: open
 opened: 2026-12-05
+priority: P2
 ---
 
 
