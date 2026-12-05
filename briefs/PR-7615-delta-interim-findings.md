@@ -81,3 +81,48 @@ F. Under the forcing seam at 8 and 10 times, a VALID wrap cap
 
 Confirm receipt in one line. Report with the integration report, one
 line per letter.
+
+## Added 04:23Z: the other delta reviewer's interim (also APPROVE-WITH-FIXES so far, no MAJOR)
+
+It found A and D apart from the first, by mutants of its own, and
+adds:
+
+- **To A.** A second builder of the valid seamed cap:
+  `sweep::test_support::ball_poled_y(1, 0)` met with
+  `brick(y ≥ y0)` through `topo::boolean::intersect`, as
+  `a_remnant_keeps_its_seam.rs` already builds; `validate_closed` Ok
+  at y0 = 0.9, 0.5, 0 and −0.6; its sphere face goes to the rectangle
+  lane and meshes with `check_mesh` Ok at six δ. Use whichever of
+  the two builders `mesh`'s tests can reach without a new
+  dependency.
+
+- **E is now a fix, found twice.** With the rectangle lane's loop
+  going back to `continue` on an `OnVertex` or `OnEdge`-constraint
+  location, the only rows red are
+  `loops_the_meridian_guard_admits::four_cells_of_two_strutted_caps_outside_the_contract_answer_as_pinned`
+  and the fold row. A refusal held only by an out-of-contract body
+  is not held. Find a valid body that reaches it (the valid cap
+  under the forcing seam is the first to try) and make that its row.
+  If no valid body reaches it in an hour's search, say at the site
+  what was tried, and the mutant goes in the table as surviving on
+  valid bodies.
+
+- **G. The test seam scales the grid and not the rims.**
+  `correction::first_guess` scales the rectangle lane's grid, and
+  `chords.rs:544` reads `steps(delta)` directly. Forced at 4 to 8
+  times on a coarse δ, the ball and the seamed cap reach the census
+  panic with 0 rounds: no correction is involved, and the grid is
+  coarser than any natural step. At natural δ up to 10 the ball,
+  cone, donut, washer and sphere wedge all mesh. This is likely the
+  same artifact as note F. Either the seam scales what a coarser
+  first guess would really scale, or its doc states the range in
+  which a forced guess is one a natural run could make, and every
+  row that uses the seam stays inside it. Say which, and answer F
+  with it.
+
+What held for this reviewer, not for you to redo: forced first
+guesses 1.5 to 8 times at five δ on ten valid bodies, 283 meshes Ok
+and checked, every corrected mesh (rounds 1 to 6) checks; `mesh`
+with its slow set on both trees at three ε, the only head red the
+fold row; 12 mutants, all caught but D's and E's; 0 `chord segment`
+panics in any run.
