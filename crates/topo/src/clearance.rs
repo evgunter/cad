@@ -2709,6 +2709,9 @@ where
         if let Err(stop) = walk.split(task, || {
             split_by(pair, x, y, axes, None).map(|(lo, hi)| [lo, hi])
         }) {
+            if std::env::var_os("TMP_TR5").is_some() {
+                eprintln!("TMPBUDGET x={:?} u{:?} v{:?} y={:?} u{:?} v{:?} depth={} touching={}", x.face, pair.a.u, pair.a.v, y.face, pair.b.u, pair.b.v, pair.depth, false);
+            }
             let refusal = EngineRefusal::Budget {
                 stop,
                 a: x.face,
@@ -3951,6 +3954,9 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
         },
         Surface::Approx(_) => unreachable!("an approximated face is read as its fit"),
     };
+    if std::env::var_os("TMP_TR3").is_some() {
+        eprintln!("TMPWINDOW face={face:?} side={side:?} u={u:?} v={v:?}");
+    }
     if !(u.0.is_finite() && u.1.is_finite() && v.0.is_finite() && v.1.is_finite()) {
         return unsupported("a face whose carrier window is not a finite rectangle");
     }
@@ -5191,8 +5197,14 @@ fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis_v: bool) -> f64 {
     } else {
         (Axis::U, cell.u)
     };
-    injective::corner_cut(&root.boundary, &root.surface, axis, (cell.u, cell.v))
-        .filter(|&at| lo < at && at < hi)
+    if std::env::var_os("MUT_K_OFF").is_some() {
+        return geom::mid_param(lo, hi);
+    }
+    let c = injective::corner_cut(&root.boundary, &root.surface, axis, (cell.u, cell.v));
+    if std::env::var_os("TMP_TR3").is_some() && c.is_some() {
+        eprintln!("TMPCUT face={:?} cell u{:?} v{:?} axis_v={axis_v} at={c:?}", root.face, cell.u, cell.v);
+    }
+    c.filter(|&at| lo < at && at < hi)
         .unwrap_or_else(|| geom::mid_param(lo, hi))
 }
 
@@ -5259,7 +5271,7 @@ fn split_self<T: Real>(pair: CellPair, w: &Window<'_, T>) -> Option<[CellPair; 3
     let cell = pair.a;
     let axis_v = split_axis(cell, w, Axes::Metric);
     let (lo, hi) = if axis_v { cell.v } else { cell.u };
-    let mid = cut_at(cell, w, axis_v);
+    let mid = if std::env::var_os("OPT_NOSELF").is_some() { geom::mid_param(lo, hi) } else { cut_at(cell, w, axis_v) };
     if !(lo < mid && mid < hi) {
         return None;
     }
@@ -9419,3 +9431,75 @@ mod lens_pencil_rows {
         refuses_at_the_node("moved into the band", &ask(&done, r, straddle, None));
     }
 }
+/// MEASUREMENT ONLY: the embedding question asked of every solid of a
+/// body at rest, printed, never acted on.
+pub(crate) fn tmp_gate<T: CertifiedBounds + 'static>(
+    body: &Body<T>,
+    facts: &crate::rest_facts::Tier3Facts<T>,
+    band: Band,
+    door: &str,
+) {
+    use std::any::Any;
+    let scalar = std::any::type_name::<T>()
+        .rsplit("::")
+        .next()
+        .unwrap_or("?");
+    let test = std::thread::current().name().unwrap_or("?").to_string();
+    for (solid, _) in body.solids() {
+        let faces = body.faces_of_solid(solid).unwrap_or_default();
+        if faces.is_empty() {
+            continue;
+        }
+        let kinds = {
+            let mut c = BTreeMap::<String, usize>::new();
+            for f in &faces {
+                if let Some(face) = body.face(*f) {
+                    *c.entry(format!("{:?}", face.surface()).chars().take(5).collect())
+                        .or_default() += 1;
+                }
+            }
+            format!("{c:?}")
+        };
+        let any: &dyn Any = body;
+        let anyf: &dyn Any = facts;
+        let started = std::time::Instant::now();
+        let report = if let (Some(b), Some(f)) = (
+            any.downcast_ref::<Body<f64>>(),
+            anyf.downcast_ref::<crate::rest_facts::Tier3Facts<f64>>(),
+        ) {
+            Some(embedded(
+                &crate::Geometric::new(b, std::sync::Arc::new(f.clone())),
+                faces.clone(),
+                band,
+                GATE_BUDGETS_TMP,
+            ))
+        } else if let (Some(b), Some(f)) = (
+            any.downcast_ref::<Body<Interval>>(),
+            anyf.downcast_ref::<crate::rest_facts::Tier3Facts<Interval>>(),
+        ) {
+            Some(embedded(
+                &crate::Geometric::new(b, std::sync::Arc::new(f.clone())),
+                faces.clone(),
+                band,
+                GATE_BUDGETS_TMP,
+            ))
+        } else {
+            None
+        };
+        if let Some(r) = report {
+            eprintln!(
+                "TMPGATE test={test} door={door} {scalar} solid={solid:?} faces={} {kinds} verdict={:?} receipt={:?} ms={}",
+                faces.len(),
+                r.verdict,
+                r.receipt,
+                started.elapsed().as_millis()
+            );
+        }
+    }
+}
+
+/// MEASUREMENT ONLY.
+const GATE_BUDGETS_TMP: Budgets = Budgets {
+    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+    max_cell_pairs: 1 << 16,
+};

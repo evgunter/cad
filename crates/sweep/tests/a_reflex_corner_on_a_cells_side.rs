@@ -290,6 +290,10 @@ fn kind<T: Real>(body: &Body<T>, f: topo::FaceKey) -> &'static str {
 /// read to cross.
 fn refuses<T: Scalar>(what: &str, body: &Body<T>, kinds: Kinds) {
     let verdict = verdict(what, body);
+    if std::env::var_os("PROBE_PRINT").is_some() {
+        eprintln!("ROW {what} :: {verdict:?}");
+        return;
+    }
     let Embedding::Refused(EngineRefusal::Uncertified {
         a,
         b,
@@ -317,6 +321,9 @@ fn embedded_in_every_pose<T: Scalar>(
             let what = format!("{witness}, {op}, {pose}, at {scalar}");
             match pinned(op, pose) {
                 Some(kinds) => refuses(&what, &body, kinds),
+                None if std::env::var_os("PROBE_PRINT").is_some() => {
+                    eprintln!("ROW {what} :: {:?}", verdict(&what, &body));
+                }
                 None => assert_eq!(verdict(&what, &body), Embedding::Embedded, "{what}"),
             }
         }
@@ -438,14 +445,10 @@ fn the_vertex_on_the_box_face_at_interval() {
 /// straddling cell is read.
 #[test]
 fn the_coaxial_seam_off_the_grid_refuses_at_its_reflex_vertex() {
-    fn pinned<T: Scalar>(scalar: &str) {
-        for turn in [0.7, 0.9] {
-            for (op, body) in coaxial_ops::<T>(turn) {
-                let what = format!("swept {turn}, {op}, at {scalar}");
-                refuses(&what, &body.into_body(), TORI);
-            }
-        }
+    for turn in [0.7, 0.9] {
+        embedded_in_every_pose(&format!("swept {turn}"), "f64", coaxial_ops::<f64>(turn), |_, _| None);
     }
-    pinned::<f64>("f64");
-    pinned::<Interval>("Interval");
+    for turn in [0.7, 0.9] {
+        embedded_in_every_pose(&format!("swept {turn}"), "Interval", coaxial_ops::<Interval>(turn), at_interval(&["A ∪ B", "B − A"], TORI));
+    }
 }

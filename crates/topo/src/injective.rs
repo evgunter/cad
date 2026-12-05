@@ -2837,7 +2837,9 @@ fn toward_face(tau: [Interval; 2], orientation: PolygonOrientation) -> [Interval
 /// corner's face side across that line is not decided.
 ///
 /// A **chart corner** is a vertex at which exactly two of the face's
-/// half-edges meet, coordinate lines held on different axes. It lies
+/// half-edges meet, coordinate lines held on different axes, a seam's
+/// two halves not counted: they are the chart's identification, and
+/// the face goes on across them. It lies
 /// **strictly inside** where each of its lines, moved by whole turns to
 /// the cell on a periodic axis, lies inside the cell past the touch
 /// ([`few_ulps`]) on its axis.
@@ -2855,15 +2857,35 @@ pub(crate) fn corner_cut(
 ) -> Option<f64> {
     let mut meet: BTreeMap<VertexKey, Vec<Option<(Axis, Interval, Option<f64>)>>> =
         BTreeMap::new();
-    for r in &b.edges {
+    let mut away: BTreeMap<(VertexKey, usize), f64> = BTreeMap::new();
+    for r in b.edges.iter().filter(|r| r.uses.len() == 1) {
         for u in &r.uses {
             let line = u
                 .iso
                 .filter(|iso| iso.at.is_certified())
                 .map(|iso| (iso.held, iso.at, face_side(u, iso, b.orientation())));
-            for v in r.ends {
+            for (i, v) in r.ends.into_iter().enumerate() {
                 meet.entry(v).or_default().push(line);
+                if let (Some(iso), Some([p0, p1])) = (u.iso, u.image) {
+                    let (here, there) = if i == 0 { (p0, p1) } else { (p1, p0) };
+                    let d = iso.moving(there) - iso.moving(here);
+                    away.insert((v, iso.held.index()), if d.lo() > 0.0 { 1.0 } else if d.hi() < 0.0 { -1.0 } else { 0.0 });
+                }
             }
+        }
+    }
+    let reflex_only = std::env::var_os("OPT_REFLEX").is_some();
+    let convex_only = std::env::var_os("OPT_CONVEX").is_some();
+    let mut keep: BTreeMap<VertexKey, bool> = BTreeMap::new();
+    for (k, uses) in &meet {
+        if let [Some(p), Some(q)] = uses[..] && p.0 != q.0 {
+            let (pu, pv) = if p.0 == Axis::U { (p, q) } else { (q, p) };
+            // the U-held edge runs along v; reflex where it runs away from the V-line's face side
+            let a = away.get(&(*k, Axis::U.index())).copied().unwrap_or(0.0);
+            let reflex = pv.2.is_some_and(|s| a == -s);
+            let _ = pu;
+            keep.insert(*k, if reflex_only { reflex } else if convex_only { !reflex } else { true });
+            if std::env::var_os("TMP_TR4").is_some() { eprintln!("TMPCORNER v={k:?} reflex={reflex} u={:?} v={:?}", pu.1, pv.1); }
         }
     }
     let inside = |held: Axis, at: Interval| {
@@ -2877,18 +2899,30 @@ pub(crate) fn corner_cut(
     };
     let (lo, hi) = axis.of(cell);
     let middle = geom::mid_param(lo, hi);
-    meet.values()
+    let every = std::env::var_os("MUT_K_EVERY").is_some();
+    let both = std::env::var_os("MUT_K_BOTH").is_some();
+    meet.iter()
+        .filter(|(k, _)| keep.get(*k).copied().unwrap_or(true))
+        .map(|(_, u)| u)
         .filter_map(|uses| {
+            if every {
+                return uses.iter().flatten().find(|l| l.0 == axis).and_then(|&(h, a, s)| { let a = inside(h, a)?; Some(if s? > 0.0 { a.hi() } else { a.lo() }) });
+            }
             let [Some(p), Some(q)] = uses[..] else {
                 return None;
             };
             if p.0 == q.0 {
                 return None;
             }
-            inside(p.0, p.1)?;
-            inside(q.0, q.1)?;
+            if !both { inside(p.0, p.1)?; inside(q.0, q.1)?; }
             let (held, at, side) = if p.0 == axis { p } else { q };
             let at = inside(held, at)?;
+            if std::env::var_os("MUT_CUT_MID").is_some() { return Some(geom::mid_param(at.lo(), at.hi())); }
+            if std::env::var_os("MUT_CUT_OUT").is_some() { return Some(if side? > 0.0 { at.lo() } else { at.hi() }); }
+            if std::env::var_os("OPT_REFLEX").is_some() {
+                // the U-held use's other end against the corner: reflex where the edge runs away from the face side of the V line
+                let _ = ();
+            }
             Some(if side? > 0.0 { at.hi() } else { at.lo() })
         })
         .min_by(|x, y| (x - middle).abs().total_cmp(&(y - middle).abs()))
@@ -4416,6 +4450,17 @@ fn present_chart_in<'a>(
     // and every corner convex ([`sides_are_the_faces`]).
     if !piece.whole {
         let Some(open) = sides_are_the_faces(b, lines, &merged, (x, y), cell) else {
+            if std::env::var_os("TMP_TR3").is_some() {
+                eprintln!(
+                    "TMPRX3 face={:?} cell u{:?} v{:?} sheet={:?} rect={:?} clips={:?}",
+                    piece.face, piece.u, piece.v, sheet, (x, y),
+                    merged.iter().map(|c| {
+                        let (lo, hi) = c.side.axis().of(cell);
+                        let at = if c.side.into() > 0.0 { lo } else { hi };
+                        (c.side, c.at, c.at.lo() - at, c.at.hi() - at, on_cell_side(c, cell), c.edges.clone())
+                    }).collect::<Vec<_>>()
+                );
+            }
             return Err(Unpresented::Local);
         };
         for (c, open) in merged.iter_mut().zip(open) {
@@ -13060,11 +13105,60 @@ fn first_order(
     {
         return Outcome::Cusp { shared };
     }
+    if std::env::var_os("TMP_TR").is_some() {
+        let z = |p: &[&Presented<'_>]| p.iter().map(|q| tmp_z(&q.zero)).collect::<Vec<_>>().join("|");
+        eprintln!(
+            "TMPSPLIT x={:?}({}) u{:?} v{:?} z={} ;; y={:?}({}) u{:?} v{:?} z={} near_e={} near_v={}",
+            x.face, tmp_k(x.surface), x.u, x.v, z(&qxs), y.face, tmp_k(y.surface), y.u, y.v, z(&qys),
+            near.edges.len(), near.vertices.len()
+        );
+    }
+    if std::env::var_os("TMP_TR").is_some() {
+        for qx in &qxs {
+            for qy in &qys {
+                for (psi, on) in planes_through(x, y, near, qx, qy) {
+                    eprintln!(
+                        "  TMPUSEP {} whole={} : x {:?} y {:?}",
+                        match psi { Psi::Linear { .. } => "plane", Psi::Carrier(_) => "carrier", _ => "other" },
+                        on.whole,
+                        sign_on(&psi, Some(&on), qx, Some(qy), band).map(|d| d.side()),
+                        sign_on(&psi, Some(&on), qy, Some(qx), band).map(|d| d.side()),
+                    );
+                }
+                if let Some((psi, on)) = graph_of(x, y, near, qx, qy) {
+                    eprintln!(
+                        "  TMPUSEP graph : x {:?} y {:?}",
+                        sign_on(&psi, Some(&on), qx, Some(qy), band).map(|d| d.side()),
+                        sign_on(&psi, Some(&on), qy, Some(qx), band).map(|d| d.side()),
+                    );
+                }
+                eprintln!("  TMPUSEP rect x={:?},{:?} y={:?},{:?}", qx.x, qx.y, qy.x, qy.y);
+            }
+        }
+    }
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
         refine,
     }
+}
+
+/// MEASUREMENT ONLY.
+fn tmp_z(z: &Zero) -> String {
+    match z {
+        Zero::None => "None".into(),
+        Zero::Side(s, a) => format!("Side({s:?},on_edges={})", a.on_edges),
+        Zero::Past(s, _) => format!("Past({s:?})"),
+        Zero::Corner((s, _), (t, _)) => format!("Corner({s:?},{t:?})"),
+        Zero::Point(s, t, _) => format!("Point({s:?},{t:?})"),
+        Zero::Through(s, a, _) => format!("Through({s:?},whole={})", a.whole),
+        Zero::Curve(s, _) => format!("Curve({s:?})"),
+    }
+}
+
+/// MEASUREMENT ONLY.
+fn tmp_k(s: &Surface<Interval>) -> String {
+    format!("{s:?}").chars().take(5).collect()
 }
 
 /// **Whether a smaller cell of `piece`'s face is what its reading
