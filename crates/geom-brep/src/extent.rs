@@ -3502,6 +3502,349 @@ mod tests {
             "a segment 5 above an ellipse's plane: {up}, [{lo}, {hi}]"
         );
     }
+
+    /// An ellipse of semi-axes `a` and `b` about `centre`, square to
+    /// `axis`, its `a` along `u_ref`.
+    fn ellipse_at(
+        centre: Point3<f64>,
+        axis: Vec3<f64>,
+        (a, b): (f64, f64),
+        u_ref: Vec3<f64>,
+    ) -> Curve3<f64> {
+        Curve3::ellipse(
+            centre,
+            axis,
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
+            u_ref,
+        )
+        .unwrap()
+    }
+
+    /// `carrier`'s gauge at `f64` and at `Interval` (each its own
+    /// reading off the lifted curve's points), read at `at`: the `f64`
+    /// reading and the enclosure's two ends.
+    fn gauge_both(carrier: &Curve3<f64>, at: Point3<f64>) -> (f64, (f64, f64)) {
+        use geom_core::{Bounds, Interval};
+        let float = Gauge::of(carrier).expect("an ellipse").distance_below(at);
+        let lifted = carrier.map_scalar(geom_core::lift::Stated(Interval::from_f64));
+        let boxed = Gauge::of(&lifted)
+            .expect("an ellipse")
+            .distance_below(at.map(Interval::from_f64));
+        (float, (boxed.lo(), boxed.hi()))
+    }
+
+    /// **The gauge reads its closed form**: on the ellipse of semi-axes
+    /// 3 and 1 about the origin in the `xy` plane, `√(h² + (1 − g)²)`
+    /// with `g = √((x/3)² + y²)` and the minor semi-axis 1, and on the
+    /// circle of radius 2 the exact `|2 − ρ|`. At `f64` and at
+    /// `Interval`, each reading within a rounding of the value.
+    ///
+    /// Red if the bound is read any larger (a reading past the distance
+    /// levers a pair further than its faces reach) or any smaller,
+    /// down to the mean circle's zero inside the annulus.
+    #[test]
+    fn the_gauge_reads_its_closed_form() {
+        let z = v(0.0, 0.0, 1.0);
+        let long = ellipse_at(p(0.0, 0.0, 0.0), z, (3.0, 1.0), v(1.0, 0.0, 0.0));
+        let round = ellipse_at(p(0.0, 0.0, 0.0), z, (2.0, 2.0 - 1e-9), v(1.0, 0.0, 0.0));
+        let cases = [
+            ("the centre", &long, p(0.0, 0.0, 0.0), 1.0),
+            ("half way to the vertex", &long, p(1.5, 0.0, 0.0), 0.5),
+            (
+                "inside, off both axes",
+                &long,
+                p(1.8, 0.6, 0.0),
+                1.0 - 0.6_f64.hypot(0.6),
+            ),
+            (
+                "twice out along the major axis",
+                &long,
+                p(6.0, 0.0, 0.0),
+                1.0,
+            ),
+            (
+                "two above the centre",
+                &long,
+                p(0.0, 0.0, 2.0),
+                5.0_f64.sqrt(),
+            ),
+            ("on the ellipse", &long, p(0.0, 1.0, 0.0), 0.0),
+            ("inside the circle", &round, p(0.5, 0.0, 0.0), 1.5),
+            ("above the circle", &round, p(0.0, 2.0, 1.0), 1.0),
+        ];
+        for (what, carrier, at, want) in cases {
+            let (float, (lo, hi)) = gauge_both(carrier, at);
+            assert!(
+                (float - want).abs() <= 1e-8,
+                "{what}: the gauge reads {float} against {want}"
+            );
+            assert!(
+                lo <= want + 1e-12 && lo >= want - 1e-6 && hi >= lo && hi <= want + 1e-6,
+                "{what}: the gauge's enclosure [{lo}, {hi}] against {want}"
+            );
+        }
+    }
+
+    /// **The gauge is under the distance it bounds**, over random
+    /// ellipses (`a = b`, `a ≥ b`, `a ≫ b`) in random frames, and points
+    /// inside, outside, on the axes, near a vertex and off the plane,
+    /// at `f64` and at `Interval`. The distance is the least over 20 000
+    /// points of the curve: never under the true one, and over it by no
+    /// more than half the longest step between them, the `δ` an
+    /// overshoot must pass to be seen. Shape 1 (a counterexample
+    /// search), on `CAD_FUZZ_SEED`.
+    #[test]
+    fn the_gauge_stays_under_the_distance_from_an_ellipse() {
+        use test_utils::fuzz;
+        let mut rng = fuzz::start("extent::gauge_under_the_distance_from_an_ellipse");
+        let unit = |rng: &mut fuzz::Rng| loop {
+            let w = v(
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+            );
+            if w.norm() > 0.2 && w.norm() < 1.0 {
+                return w.normalize();
+            }
+        };
+        let samples = 20_000;
+        let mut seen = 0;
+        for case in 0..fuzz::scaled(60) {
+            let a = rng.log_uniform(0.05, 20.0);
+            let b = match case % 3 {
+                0 => a,
+                1 => a * rng.range(0.3, 1.0),
+                _ => a * rng.log_uniform(1e-3, 0.05),
+            };
+            let axis = unit(&mut rng);
+            let u_ref = {
+                let w = unit(&mut rng);
+                (w - axis * w.dot(axis)).normalize()
+            };
+            let v_ref = axis.cross(u_ref);
+            let centre = p(
+                rng.range(-50.0, 50.0),
+                rng.range(-50.0, 50.0),
+                rng.range(-50.0, 50.0),
+            );
+            let carrier = ellipse_at(centre, axis, (a, b), u_ref);
+            let curve: Vec<Point3<f64>> = (0..samples)
+                .map(|k| carrier.eval(core::f64::consts::TAU * f64::from(k) / f64::from(samples)))
+                .collect();
+            let step = curve
+                .windows(2)
+                .map(|w| (w[1] - w[0]).norm())
+                .fold(0.0, f64::max);
+            let off =
+                |s: f64, t: f64, h: f64| centre + u_ref * (a * s) + v_ref * (b * t) + axis * h;
+            let lean = rng.range(0.0, core::f64::consts::TAU);
+            let at = [
+                (
+                    "inside",
+                    off(rng.range(-0.6, 0.6), rng.range(-0.6, 0.6), 0.0),
+                ),
+                ("outside", off(2.0 * lean.cos(), 2.0 * lean.sin(), 0.0)),
+                ("on the major axis", off(rng.range(-1.5, 1.5), 0.0, 0.0)),
+                ("on the minor axis", off(0.0, rng.range(-1.5, 1.5), 0.0)),
+                (
+                    "near a vertex",
+                    off(1.0 - rng.log_uniform(1e-6, 1e-2), 0.0, 0.0),
+                ),
+                (
+                    "off the plane",
+                    off(
+                        rng.range(-1.2, 1.2),
+                        rng.range(-1.2, 1.2),
+                        a * rng.range(-2.0, 2.0),
+                    ),
+                ),
+            ];
+            for (what, point) in at {
+                let near = curve
+                    .iter()
+                    .map(|q| (point - *q).norm())
+                    .fold(f64::INFINITY, f64::min);
+                let (float, (lo, _)) = gauge_both(&carrier, point);
+                let slack = 1e-9 * (a + (point - centre).norm());
+                assert!(
+                    float <= near + slack && lo <= near + slack,
+                    "case {case}, {what}, a {a}, b {b}: the gauge reads {float} (box low {lo}) past the distance {near} (step {step:e}); {}",
+                    fuzz::replay()
+                );
+                seen += 1;
+            }
+        }
+        assert!(seen > 0, "the sweep read no point");
+    }
+
+    /// The farthest any of `face` stands from the nearest of `locus`:
+    /// two dense samplings, a face's run from below by the face's grid
+    /// and over it by the locus's spacing.
+    fn sampled_run(face: &[Point3<f64>], locus: &[Point3<f64>]) -> f64 {
+        face.iter()
+            .map(|x| {
+                locus
+                    .iter()
+                    .map(|q| (*x - *q).norm())
+                    .fold(f64::INFINITY, f64::min)
+            })
+            .fold(0.0, f64::max)
+    }
+
+    /// `run_from_edge` of the face bounded by `edges` from `edges[from]`
+    /// at `f64`, and its enclosure's ends at `Interval`.
+    fn run_both(edges: &[(Curve3<f64>, (f64, f64))], from: usize) -> (f64, (f64, f64)) {
+        use geom_core::{Bounds, Interval};
+        let float = stations(edges)
+            .run_from_edge(&edges[from].0, edges[from].1)
+            .length();
+        let lifted: Vec<(Curve3<Interval>, (Interval, Interval))> = edges
+            .iter()
+            .map(|(c, (t0, t1))| {
+                (
+                    c.map_scalar(geom_core::lift::Stated(Interval::from_f64)),
+                    (Interval::from_f64(*t0), Interval::from_f64(*t1)),
+                )
+            })
+            .collect();
+        let boxed = BoundaryStations::of_boundary(lifted.iter().map(|(c, s)| (c, *s)), [])
+            .run_from_edge(&lifted[from].0, lifted[from].1)
+            .length();
+        (float, (boxed.lo(), boxed.hi()))
+    }
+
+    /// **A strip of a long ellipse runs from its arc no farther than the
+    /// strip reaches, and the gauge reads most of it**: the ellipse of
+    /// semi-axes `1/cos 1.4` and 1 (a steep cut of a unit cylinder), the
+    /// face between its arcs over `θ ∈ [0.24, 1]` and `[−1, −0.24]` and
+    /// the chords across at `θ = ±0.24` and `±1`, read from the first
+    /// arc. Every point of the face is between the semi-axes from the
+    /// centre, where the mean circle reads zero. The face's farthest
+    /// point from the ellipse is about `0.836` off it (the wide chord's
+    /// middle); the gauge there reads `1 − cos 1`, `0.4597`. At `f64` and
+    /// at `Interval`, against the face sampled on a grid.
+    ///
+    /// Red if a station reads past the face (a lever past the run), or
+    /// the run falls back to the mean circle's zero.
+    #[test]
+    fn a_strip_of_a_long_ellipse_runs_under_its_true_run() {
+        let (a, b) = (1.0 / 1.4_f64.cos(), 1.0);
+        let e = ellipse_at(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), (a, b), v(1.0, 0.0, 0.0));
+        let (near, far) = (0.2393_f64, 1.0_f64);
+        let at = |t: f64| p(a * t.cos(), b * t.sin(), 0.0);
+        let edges = [
+            (e.clone(), (near, far)),
+            segment(at(far), at(-far)),
+            (e.clone(), (-far, -near)),
+            segment(at(-near), at(near)),
+        ];
+        let face: Vec<Point3<f64>> = (0..=40)
+            .flat_map(|i| {
+                let x = a * far.cos() + (a * near.cos() - a * far.cos()) * f64::from(i) / 40.0;
+                let half = b * (1.0 - (x / a).powi(2)).sqrt();
+                (0..=20).map(move |j| p(x, half * (f64::from(j) / 10.0 - 1.0), 0.0))
+            })
+            .collect();
+        let locus: Vec<Point3<f64>> = (0..8_000)
+            .map(|k| e.eval(core::f64::consts::TAU * f64::from(k) / 8_000.0))
+            .collect();
+        let run = sampled_run(&face, &locus);
+        let (float, (lo, hi)) = run_both(&edges, 0);
+        assert!(
+            float <= run && hi <= run + 1e-9,
+            "the strip's run {float}, [{lo}, {hi}] stays under its sampled run {run}"
+        );
+        let gauge = 1.0 - far.cos();
+        assert!(
+            (float - gauge).abs() < 1e-9 && lo >= gauge - 1e-9,
+            "the strip's run reads the gauge at the wide chord's middle, {gauge}: {float}, [{lo}, {hi}]"
+        );
+    }
+
+    /// **A face beside a spline edge runs under its true run**: the
+    /// quadratic arch from `(0, 0, 0)` through the control point
+    /// `(1, 1, 0)` to `(2, 0, 0)`, closed by the segment back, read from
+    /// the arch over its own span. The face reaches half a unit from
+    /// the arch (the segment's middle); at `f64` and at `Interval`, the
+    /// run is under the face sampled on a grid and over a third of it.
+    #[test]
+    fn a_face_beside_a_spline_runs_under_its_true_run() {
+        use geom_core::KnotVector;
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let arch = Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                knots,
+                vec![p(0.0, 0.0, 0.0), p(1.0, 1.0, 0.0), p(2.0, 0.0, 0.0)],
+                vec![1.0; 3],
+            )
+            .unwrap(),
+        ));
+        let edges = [
+            (arch.clone(), (0.0, 1.0)),
+            segment(p(2.0, 0.0, 0.0), p(0.0, 0.0, 0.0)),
+        ];
+        let face: Vec<Point3<f64>> = (0..=40)
+            .flat_map(|i| {
+                let x = 2.0 * f64::from(i) / 40.0;
+                let top = x - x * x / 2.0;
+                (0..=20).map(move |j| p(x, top * f64::from(j) / 20.0, 0.0))
+            })
+            .collect();
+        let locus: Vec<Point3<f64>> = (0..=4_000)
+            .map(|k| arch.eval(f64::from(k) / 4_000.0))
+            .collect();
+        let run = sampled_run(&face, &locus);
+        let (float, (lo, hi)) = run_both(&edges, 0);
+        assert!(
+            float <= run && hi <= run + 1e-9 && float >= run / 3.0 && lo >= 0.0,
+            "the arch's face runs {float}, [{lo}, {hi}] against its sampled run {run}"
+        );
+    }
+
+    /// **A face whose stations would be two points on the shared circle
+    /// runs as far as its quarters show**: a disc's rim, a full circle
+    /// through `(1, 0, 0)` and `(0, 1, 0)` on the unit circle about the
+    /// origin, its seam at the first and its middle at the second, read
+    /// from an arc of the unit circle. The disc reaches the origin, 1
+    /// from the unit circle, and no farther; its rim's quarter there
+    /// reads it. At `f64` and at `Interval`.
+    ///
+    /// Red if a closed edge is read at its ends and middle alone: both
+    /// lie on the shared circle, and the run reads zero.
+    #[test]
+    fn a_closed_edge_crossing_the_shared_circle_runs_to_its_quarters() {
+        use geom_core::{Bounds, Interval};
+        let rim = Curve3::circle(
+            p(0.5, 0.5, 0.0),
+            v(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(0.5_f64.sqrt()),
+            v(1.0, -1.0, 0.0).normalize(),
+        );
+        let shared = (circle(1.0), (0.0, core::f64::consts::FRAC_PI_2));
+        let edges = [shared.clone(), (rim, (0.0, core::f64::consts::TAU))];
+        let float = stations(&edges).run_from_edge(&shared.0, shared.1).length();
+        let lifted: Vec<(Curve3<Interval>, (Interval, Interval))> = edges
+            .iter()
+            .map(|(c, (t0, t1))| {
+                (
+                    c.map_scalar(geom_core::lift::Stated(Interval::from_f64)),
+                    (Interval::from_f64(*t0), Interval::from_f64(*t1)),
+                )
+            })
+            .collect();
+        let boxed = BoundaryStations::of_boundary(lifted.iter().map(|(c, s)| (c, *s)), [])
+            .run_from_edge(&lifted[0].0, lifted[0].1)
+            .length();
+        assert!(
+            (1.0 - 1e-9..=1.0 + 1e-12).contains(&float)
+                && boxed.lo() >= 1.0 - 1e-9
+                && boxed.hi() <= 1.0 + 1e-9,
+            "the disc runs 1 from the unit circle: {float}, [{}, {}]",
+            boxed.lo(),
+            boxed.hi()
+        );
+    }
 }
 
 #[cfg(test)]

@@ -613,6 +613,84 @@ fn a_brick_through_a_steep_elliptic_end_builds_in_every_op() {
     );
 }
 
+/// **Within a brick through a steep elliptic end, the end plane is
+/// embedded beside its arc, in every pose, at both scalars**: the
+/// `s = 3` filleted parallelogram met with the brick of
+/// [`a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose`],
+/// on the grid and moved off it by `(0.13, 1/3)`. The meet keeps the
+/// band's end plane as a face between an arc of its ellipse and two
+/// short chords near the ellipse's vertex, every point of it between the
+/// ellipse's two semi-axes from its centre.
+///
+/// Red, that face against the fillet cylinder split to the depth floor
+/// across the arc, if the face's run from the arc is read about the
+/// ellipse's mean circle alone, which reads it zero
+/// (`work/embed/a-plane-face-on-a-conics-plane-keeps-a-run-of-one-rounding-from-the-conics-arcs.md`).
+#[test]
+fn within_a_brick_the_steep_end_plane_is_embedded_beside_its_arc_in_every_pose() {
+    use topo::boolean::{BooleanInputs, SweepStrategy, boolean_op_with};
+    use topo::clearance::Embedding;
+    fn row<T>(scalar: &str, size: fn(f64) -> T)
+    where
+        T: geom_core::Decide + Bounds + geom_core::CertifiedBounds + topo::CertifiedPolicy,
+        T: geom_core::Certifies + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+    {
+        for (grid, (sx, sy)) in [
+            ("on the grid", (0.0, 0.0)),
+            ("off the grid", (0.13, 1.0 / 3.0)),
+        ] {
+            let body = topo::test_support::finished(
+                "the s = 3 parallelogram",
+                leaning_at::<T>(3.0, (sx, sy)),
+                tol(),
+            );
+            let e = edge(&body, [sx, sy, 1.0], [2.0 + sx, sy, 1.0]);
+            let out = fillet_edges(
+                &sweep::test_support::at_rest(&body, tol()),
+                &[e],
+                size(D),
+                tol(),
+            )
+            .unwrap_or_else(|e| panic!("{grid}, at {scalar}: the s = 3 fillet builds: {e:?}"));
+            let filleted = topo::test_support::finished("the filleted body", out.body, tol());
+            let cutter = topo::test_support::finished(
+                "the brick",
+                sweep::test_support::brick::<T>(
+                    (-0.5 + sx, 0.15 + sx),
+                    (-0.5 + sy, 0.05 + sy),
+                    (0.92, 1.5),
+                    tol(),
+                ),
+                tol(),
+            );
+            let what = format!("the brick's meet {grid}, at {scalar}");
+            let built = boolean_op_with(
+                BooleanOp::Intersect,
+                &filleted,
+                &cutter,
+                &BooleanInputs::default(),
+                SweepStrategy::Realized,
+                tol(),
+            )
+            .unwrap_or_else(|e| panic!("{what}: builds: {e:?}"))
+            .body()
+            .expect("a body")
+            .body
+            .clone();
+            for (pose, report) in crate::band_open_mixed_chain::door_in_every_pose(built) {
+                assert!(
+                    matches!(report.verdict, Embedding::Embedded),
+                    "{what}, {pose}: {:?} {:?}",
+                    report.verdict,
+                    report.receipt
+                );
+            }
+        }
+    }
+    row::<f64>("f64", |x| x);
+    row::<Interval>("Interval", iv);
+}
+
 /// **A brick through a steep elliptic end is embedded in every pose, at
 /// both scalars**: the `s = 3` filleted parallelogram less the brick, and
 /// with it, on the grid and moved off it by `(0.13, 1/3)`, in the poses of

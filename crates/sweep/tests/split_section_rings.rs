@@ -1510,3 +1510,73 @@ fn a_split_across_a_ringed_wall_mints_each_segment_on_one_curve() {
         );
     }
 }
+
+/// **A seam corner's section faces are embedded beside their ellipse's
+/// arcs, in every pose, at both scalars.** The halves of
+/// [`a_plane_through_a_seam_corner_is_one_section_face_per_half`]: each
+/// half's section face is a strip of a long ellipse (semi-axes up to
+/// `1/cos 1.4` and 1) between two of its arcs and two cap chords, so
+/// every point of the face lies between the ellipse's two semi-axes
+/// from its centre. Each face's run from either arc is read off the
+/// chords' points, and the chords cross the ellipse's inside. Asked
+/// as built, turned, mirrored and a hundred units out
+/// ([`crate::band_open_mixed_chain::door_in_every_pose`]); the corner
+/// at `(cos 1, sin 1, ·)` is off the dyadic grid.
+///
+/// Red, a cylinder wall against a section face across an arc split to
+/// the depth floor, if a station's distance from the ellipse is read
+/// about its mean circle alone, which reads zero anywhere between its
+/// semi-axes
+/// (`work/embed/a-plane-face-on-a-conics-plane-keeps-a-run-of-one-rounding-from-the-conics-arcs.md`).
+#[test]
+fn a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose() {
+    use topo::clearance::Embedding;
+    use topo::splitting::SplitPart;
+    fn row<T>(scalar: &str)
+    where
+        T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedBounds,
+        T: topo::CertifiedPolicy + geom_core::Certifies,
+        T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+    {
+        let at = T::from_f64;
+        for (turn, z, t) in [(1.0f64, 2.5, 1.4f64), (FRAC_PI_2_OFF, 2.5, 1.4)] {
+            let cylinder = topo::test_support::finished(
+                "the turned cylinder",
+                sweep::test_support::prism(
+                    vec![
+                        (Point2::new(at(turn.cos()), at(turn.sin())), at(1.0)),
+                        (Point2::new(at(-turn.cos()), at(-turn.sin())), at(1.0)),
+                    ],
+                    at(2.5),
+                    tol(),
+                ),
+                tol(),
+            );
+            let plane = topo::test_support::split_plane(
+                Point3::new(at(turn.cos()), at(turn.sin()), at(z)),
+                Vec3::new(at(t.sin()), at(0.0), at(t.cos())),
+                tol(),
+            );
+            let halves = split(&cylinder, &plane, tol())
+                .unwrap_or_else(|e| panic!("seams at {turn}, at {scalar}: splits: {e:?}"));
+            for (side, part) in [("below", halves.below), ("above", halves.above)] {
+                let SplitPart::Body(half) = part else {
+                    panic!("seams at {turn} {side}, at {scalar}: material on both sides");
+                };
+                for (pose, report) in crate::band_open_mixed_chain::door_in_every_pose(half) {
+                    assert!(
+                        matches!(report.verdict, Embedding::Embedded),
+                        "seams at {turn}, {side}, {pose}, at {scalar}: {:?} {:?}",
+                        report.verdict,
+                        report.receipt
+                    );
+                }
+            }
+        }
+    }
+    row::<f64>("f64");
+    row::<geom_core::Interval>("Interval");
+}
+
+/// A seam a twentieth of a radian past a quarter turn.
+const FRAC_PI_2_OFF: f64 = core::f64::consts::FRAC_PI_2 + 0.05;
