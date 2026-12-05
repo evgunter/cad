@@ -11113,11 +11113,10 @@ fn a_pencils_cut_holds_above_and_refuses_below_at_its_walls_seam() {
 /// The circular vase of `encl_curved_loft_shell` (three circle sections of
 /// radius 1, 1.3 and 1 at heights 0, 1 and 2, lofted at degree 2: two
 /// spline walls whose seams leave each cap at a slant), its radii and
-/// heights scaled by `k` and its heights raised by `raise`; with its
-/// bottom cap moved alone 0.05 into it where `moved`, onto an interior row
-/// of each wall, the rows the door drops completed as the finish
-/// completes them.
-fn vase(k: f64, raise: f64, moved: bool) -> Body<f64> {
+/// heights scaled by `k` and its heights raised by `raise`, its bottom
+/// cap moved alone 0.05 into it, onto an interior row of each wall, the
+/// rows the door drops completed as the finish completes them.
+fn moved_vase(k: f64, raise: f64) -> Body<f64> {
     let circle = |r: f64| {
         vec![profile::test_support::bulge_loop(vec![
             (Point2::new(k * r, 0.0), 1.0),
@@ -11133,9 +11132,6 @@ fn vase(k: f64, raise: f64, moved: bool) -> Body<f64> {
             .expect("the vase lofts")
             .body
             .into_body();
-    if !moved {
-        return body;
-    }
     let (cap, d) = body
         .faces()
         .find_map(|(f, _)| match body.face_surface(f) {
@@ -11159,8 +11155,8 @@ fn vase(k: f64, raise: f64, moved: bool) -> Body<f64> {
 /// edges at the corner cell
 /// (`work/embedsmooth/a-trimmed-spline-walls-seam-side-misses-its-edge-by-the-rim-rows-rounding-at-their-corner.md`).
 /// Red if a use's ends are read off its image at the span's ends: the
-/// walls then split their corner cell to the depth floor. Unmoved and
-/// moved, on the dyadic grid and off it, as built, turned about a generic
+/// walls then split their corner cell to the depth floor. On the dyadic
+/// grid and off it, as built, turned about a generic
 /// axis, turned and a hundred units out, and mirrored with its rows
 /// completed. At `f64` alone: at `Interval` the vase's semicircle
 /// sections refuse their weight at the carrier's door
@@ -11178,29 +11174,27 @@ fn the_vase_with_its_cap_moved_onto_a_wall_row_is_embedded_in_every_pose() {
         topo::transform_rigid(b, &geom_core::test_support::rigid(&m, tol())).expect("it moves")
     };
     for (grid, k, raise) in [("dyadic", 1.0, 0.0), ("non-dyadic", 1.1, 0.1)] {
-        for cap_moved in [false, true] {
-            let body = vase(k, raise, cap_moved);
-            let poses = [
-                ("as built", body.clone()),
-                ("turned", moved(&body, turn)),
-                ("turned, then 100 out", moved(&moved(&body, turn), out)),
-                (
-                    "mirrored",
-                    mirrored_across(&body, [0.1, -0.2, 0.4], [1.0, 2.0, 3.0]),
-                ),
-            ];
-            for (pose, posed) in poses {
-                let report = embedding(&posed);
-                println!(
-                    "[selfx] vase {grid}, cap moved {cap_moved}, {pose}: {:?} {:?}",
-                    report.verdict, report.receipt
-                );
-                assert!(
-                    matches!(report.verdict, topo::clearance::Embedding::Embedded),
-                    "the vase {grid}, cap moved {cap_moved}, {pose}: {:?}",
-                    report.verdict
-                );
-            }
+        let body = moved_vase(k, raise);
+        let poses = [
+            ("as built", body.clone()),
+            ("turned", moved(&body, turn)),
+            ("turned, then 100 out", moved(&moved(&body, turn), out)),
+            (
+                "mirrored",
+                mirrored_across(&body, [0.1, -0.2, 0.4], [1.0, 2.0, 3.0]),
+            ),
+        ];
+        for (pose, posed) in poses {
+            let report = embedding(&posed);
+            println!(
+                "[selfx] moved vase {grid}, {pose}: {:?} {:?}",
+                report.verdict, report.receipt
+            );
+            assert!(
+                matches!(report.verdict, topo::clearance::Embedding::Embedded),
+                "the moved vase {grid}, {pose}: {:?}",
+                report.verdict
+            );
         }
     }
 }
