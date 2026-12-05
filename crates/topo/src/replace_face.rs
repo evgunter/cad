@@ -2831,7 +2831,7 @@ fn iso_row_span<T: Decide>(
 /// the moved chart, the carrier transported, the endpoints read off the
 /// transported carrier — or, between two distinct moved charts,
 /// [`plan_between_moved`].
-fn plan_edge<'s, T: Decide>(
+fn plan_edge<'s, T: geom_brep::ScalarLanes>(
     body: &'s Body<T>,
     edge: EdgeKey,
     (charts, slots): (&'s [MovedChart<'_, T>], &ChartSlots),
@@ -2876,7 +2876,9 @@ fn plan_edge<'s, T: Decide>(
                     crate::edge_faces(body, edge),
                     curve.carrier(),
                     curve.params(),
-                ),
+                    band,
+                )
+                .bounds(),
                 (a, b),
                 band,
                 tol,
@@ -3046,7 +3048,14 @@ fn plan_edge<'s, T: Decide>(
                 (old_key, other_key, new_surface, held),
                 (
                     extent,
-                    crate::wedge_reach(body, crate::edge_faces(body, edge), &old_carrier, (t0, t1)),
+                    crate::wedge_reach(
+                        body,
+                        crate::edge_faces(body, edge),
+                        &old_carrier,
+                        (t0, t1),
+                        band,
+                    )
+                    .bounds(),
                 ),
                 band,
                 (
@@ -3203,7 +3212,14 @@ fn plan_edge<'s, T: Decide>(
                 [(old_key, new_surface), (other_key, held)],
                 &carrier,
                 (t0, t1),
-                crate::wedge_reach(body, crate::edge_faces(body, edge), &carrier, (t0, t1)),
+                crate::wedge_reach(
+                    body,
+                    crate::edge_faces(body, edge),
+                    &carrier,
+                    (t0, t1),
+                    band,
+                )
+                .bounds(),
                 band,
             )?;
             match demanded {
@@ -3236,7 +3252,14 @@ fn plan_edge<'s, T: Decide>(
                 [(old_key, new_surface), (other, held)],
                 &carrier,
                 (t0, t1),
-                crate::wedge_reach(body, crate::edge_faces(body, edge), &carrier, (t0, t1)),
+                crate::wedge_reach(
+                    body,
+                    crate::edge_faces(body, edge),
+                    &carrier,
+                    (t0, t1),
+                    band,
+                )
+                .bounds(),
                 carried_declaration,
                 band,
             )?
@@ -3326,7 +3349,14 @@ fn plan_edge<'s, T: Decide>(
                 [(old_key, new_surface), (c.surface, held)],
                 &carrier,
                 (t0, t1),
-                crate::wedge_reach(body, crate::edge_faces(body, edge), &carrier, (t0, t1)),
+                crate::wedge_reach(
+                    body,
+                    crate::edge_faces(body, edge),
+                    &carrier,
+                    (t0, t1),
+                    band,
+                )
+                .bounds(),
                 carried_declaration,
                 band,
             )?
@@ -3410,7 +3440,7 @@ fn plan_between_moved<'w, 's, T: Decide>(
         &geom_brep::EdgeCurve<T>,
         Result<geom_brep::Reach<T>, ReplaceFaceError<T>>,
     ),
-    reach: geom_core::Lever<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     (a, b): (&'s MovedChart<'_, T>, &'s MovedChart<'_, T>),
     band: Band,
     tol: Tol,
@@ -3611,7 +3641,7 @@ fn derive_edge<'w, 's, T: Decide>(
         &'s Surface<T>,
         &'s Surface<T>,
     ),
-    (extent, reach): (geom_core::Lever<T>, geom_core::Lever<T>),
+    (extent, reach): (geom_core::Lever<T>, geom_brep::ReachBounds<'_, T>),
     band: Band,
     (section_lane, (new_slot, neighbour_slot)): (
         Option<impl crate::SectionLaneOf<T>>,
@@ -4012,7 +4042,7 @@ type Reanchored<T> = (EdgeKey, EdgeCurveSpec<T>, Option<T>);
 /// Each spec carries that distance where its carrier is unwound (a line
 /// or a spline, with no turn to choose), the carriers whose non-forward
 /// span the attach door is read as that collapse.
-fn plan_reanchors<T: Decide>(
+fn plan_reanchors<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     boundary: &[EdgeKey],
     corners: &Corners<T>,
@@ -4312,7 +4342,14 @@ fn plan_reanchors<T: Decide>(
                     [(ka, surface(ka)), (kb, surface(kb))],
                     &carrier,
                     (t0, t1),
-                    crate::wedge_reach(body, crate::edge_faces(body, edge), &carrier, (t0, t1)),
+                    crate::wedge_reach(
+                        body,
+                        crate::edge_faces(body, edge),
+                        &carrier,
+                        (t0, t1),
+                        band,
+                    )
+                    .bounds(),
                     || Ok(declared),
                     band,
                 )?
