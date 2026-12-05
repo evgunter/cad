@@ -1,0 +1,10 @@
+# PR 8033: after the fix pass (your report of 00:21Z, head `e9e285cdbf14`)
+
+Taken as reported. I put your PR body on the pull request (with a Review section and the hosted result). Both reviewers now read `e9e285cdbf14` as a delta, by SHA, so the branch may move under them. Your three open points, ruled:
+
+1. **Merge main now**, on top of the head, as one merge commit (`git fetch origin main && git merge origin/main`; `python3 scripts/work.py incoming --base origin/main --program tesslane` first). Resolve by meaning. Then, measure before repairing: `geom-brep`, `geom`, `mesh` whole with the slow set at ε 1e-9; every red is (a) main's own (show it red on `origin/main` alone), (b) a pin of yours main moved (re-pin against `origin/main`), or (c) a real interaction: send me the (c) list BEFORE repairing any of it. `certified_endpoint_census` is red on main for `lift.rs`, `injective.rs` and, at `b7db460e6ca`, `interval.rs`: leave main's lines alone; keep your `speed.rs` line true.
+2. **The table's three "not re-read" rows** (ball × donut on both faces, the teapot) are re-read under the restriction on the merged tree. A table with holes is not the PR's.
+3. **The slow rows and the mutants on the tree you push**: `spline_section_trims` at ε 1e-6 and 1e-12 and the eight mutants ran three commits before the head, and one of those commits is a refusal arm in the function they measure. Re-run all three on the merged tree after its last commit (the 1e-12 leg in the background, two at a time), with the rest of the pre-push list, then ONE push. `.config/nextest.toml`'s comment takes the timing of that run.
+4. One thing to tell me with the report: where the 6 GB a row at ε 1e-12 goes (the bodies' build or the mesh), by measurement if it is cheap.
+
+Report: head; the merge's conflicts and how each was resolved; the (a) / (b) / (c) lists; the three rows; the mutants and the slow rows on the merged tree; the PR body's changed sections. The reviewers get the merge as a short addendum to their delta.
