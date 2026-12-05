@@ -366,6 +366,10 @@ failure-output = "immediate-final"
 # 6cf518d0f and 34a244086, a diff touching nothing in step-import), the
 # row new on main with e79727d30, so it is over the bar, not on it:
 #    1.33 s  step-import::all an_edge_is_read_on_its_description_whatever_recognition_says::a_straight_rim_recognition_declines_is_carried_on_its_column
+# A gated body imported twice, read alike: 0.36 s alone in a local run
+# (0.43 s at the median runner), over the 0.25 s bar a diff that edits its
+# file holds it to (PR 7272), and unchanged by that diff:
+#    0.36 s  step-import::all review_r1_tier_gate_probes::r1_import_is_deterministic_for_a_gated_body
 # The chamfer over rounded outlines, its strips and frustums meeting at
 # junctions: closed rims turned, moved and drawn in arc pieces, pockets,
 # open runs and the plate at the certified scalar, the adversarial rows,
@@ -1003,7 +1007,7 @@ not (
   (binary_id(geom::all) & (test(=surfaces_stretch_sup::the_bound_covers_the_named_carriers_and_never_reads_above_recipe_a))) |
   (binary_id(mesh) & (test(=nurbs_cert::tests::r1_moebius_ruling_degree1_cross_terms_dominated) | test(=nurbs_cert::tests::rational_face_bound_dominates_sampled_hessian) | test(=nurbs_cert::tests::the_bilinear_rational_stratum_is_dominated_at_every_weight_decade))) |
   (binary_id(mesh::all) & (test(=m7_nurbs_trimmed::delta_pair_measured_deviation_is_dominated_by_the_promise) | test(=review_m2_pr6_determinism::survives_eps_row_bitwise_independence))) |
-  (binary_id(step-import::all) & (test(=parser::truncations_refuse_without_panicking) | test(=r1_dm1_probe::the_l_bracket_alone_adopts_its_reversed_slit) | test(=recognize_pins::a_displaced_seam_carrier_refuses_with_the_measured_residual) | test(=review_probes::g7_full_truncation_sweep) | test(=review_probes_m7_3::probe_arc_loft_weights_snapped_to_one_refuses))) |
+  (binary_id(step-import::all) & (test(=review_r1_tier_gate_probes::r1_import_is_deterministic_for_a_gated_body) | test(=parser::truncations_refuse_without_panicking) | test(=r1_dm1_probe::the_l_bracket_alone_adopts_its_reversed_slit) | test(=recognize_pins::a_displaced_seam_carrier_refuses_with_the_measured_residual) | test(=review_probes::g7_full_truncation_sweep) | test(=review_probes_m7_3::probe_arc_loft_weights_snapped_to_one_refuses))) |
   (binary_id(stl::all) & (test(=export::the_acceptance_exports_agree_are_honest_and_are_byte_identical))) |
   (binary_id(sweep) & (test(=offer_rows::every_sphere_offer_passes_just_below_it))) |
   (binary_id(sweep::all) & test(=a_near_right_angle_drum_pair::a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume)) |
