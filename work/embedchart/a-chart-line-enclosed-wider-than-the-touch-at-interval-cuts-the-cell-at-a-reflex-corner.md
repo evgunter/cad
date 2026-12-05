@@ -68,3 +68,17 @@ for an enclosure of any width. Neither the 0.7/0.9 seam nor the π/4
 seam moved at `Interval` under O alone. The refusing cell there has the
 π/4 enclosure 6.4e-15 outside the cell, and a window end 4e-13 off a
 stored v-line. Probe: `embedchart/design-gridline-B` (`PROBE_OUTWARD`).
+
+## Re-measured after `embedchart/grid-on-line` (2026-12-05)
+
+The vertex on the face's `Interval` rows were not this row's: traced on
+main, the torus's window starts at `u = −4.04e-14` (the slack), the
+refusing cell's side lies `3.9e-14` short of the reflex corner's line
+`π/2`, and that line is enclosed `1.7e-15` wide, within the touch. With
+the whole-turn window and the corner cut they embed, but the mirrored
+`T ∪ P` and `T − P`, which stay pinned here. Their deepest pair: a torus
+cell on the corner line's non-face side, cut at the line's face-side
+bound, so that it holds the whole enclosure, `1.76e-14` wide
+(`[4.712388980384681, 4.7123889803846986]`, past the touch); zero
+`None`, the meridian's plane `None`/`None`, the graph `None`/`Negative`. The coaxial seam's and the
+bar's `Interval` rows are unchanged.

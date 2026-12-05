@@ -31,8 +31,9 @@
 //! # Two questions, one subdivision
 //!
 //! One walk, and the difference is what it does with a cell pair (the
-//! cut differs too: the injective arm bisects by metric axes and splits
-//! a cell against itself in three): the bound question DECIDES each
+//! cut differs too: the injective arm halves by metric axes, cuts a
+//! cell holding one of its face's reflex chart corners at that corner's line
+//! (`cut_at`), and splits a cell against itself in three): the bound question DECIDES each
 //! pair at a funnel site; the minimum question takes minima of
 //! enclosure endpoints. Both drop the cells decided outside their faces.
 //! Each entry point takes its readings in [`k_stats::unlogged`]'s scope
@@ -3754,13 +3755,21 @@ fn lifted_ends<T: CertifiedBounds>((lo, hi): (T, T)) -> Option<(f64, f64)> {
     Some((lo.certified_bracket()?.0, hi.certified_bracket()?.1))
 }
 
-/// A periodic channel's window from its ends: their certified range, or
-/// the whole turn where that reaches a period or an end does not certify.
+/// A periodic channel's window from its ends: their certified range
+/// where that is less than a turn; the turn from its low end where it
+/// reaches one; the canonical turn where an end does not certify. Every
+/// whole-turn chart window comes here, as the turn from the widest gap
+/// ([`crate::cover::PeriodicChartWindow`], "a whole turn"), a turn and
+/// an ulp wide: this keeps its start, where the canonical turn would
+/// move it back onto a line at `0`.
 fn within_turn<T: CertifiedBounds>(lo: T, hi: T) -> (f64, f64) {
-    let turn = full_turn();
-    lifted_ends((lo, hi))
-        .filter(|&(lo, hi)| hi - lo < turn.1 - turn.0)
-        .unwrap_or(turn)
+    lifted_ends((lo, hi)).map_or(full_turn(), |(lo, hi)| {
+        if hi - lo < injective::TURN {
+            (lo, hi)
+        } else {
+            injective::turn_from(lo)
+        }
+    })
 }
 
 /// **A spindle sheet's canonical tube-angle range** `[−v*, v*]`, its
@@ -5184,6 +5193,33 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
 /// (too much).
 const LEAN: f64 = 2.0;
 
+/// **Where a touching split of two cells cuts `cell` of `root` on the axis it
+/// halves** (`true` for `v`): at the line on that axis of one of the
+/// face's reflex chart corners the cell holds strictly inside
+/// ([`injective::corner_cut`]), and at the midpoint where it holds none,
+/// or where that line does not strictly split the cell.
+///
+/// No presentation reads a cell with a reflex corner strictly inside:
+/// the face's part of it is the cell less a quadrant
+/// ([`injective`]'s `sides_are_the_faces`), and halving almost never
+/// puts the corner on a side. Cut at the corner's line, the cell's two
+/// halves each hold it on their common side, where the open-side
+/// reading presents them. One axis only: cut on both, the corner is at
+/// the four quarters' common corner, and each quarter holds the face
+/// opposite it across a vertex alone. The axis is the one halving
+/// would take ([`Axes::Metric`]), so the cell still narrows along its
+/// length.
+fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis_v: bool) -> f64 {
+    let (axis, (lo, hi)) = if axis_v {
+        (Axis::V, cell.v)
+    } else {
+        (Axis::U, cell.u)
+    };
+    injective::corner_cut(&root.boundary, &root.surface, axis, (cell.u, cell.v))
+        .filter(|&at| lo < at && at < hi)
+        .unwrap_or_else(|| geom::mid_param(lo, hi))
+}
+
 /// [`split`], with the axis chosen by `axes`, and the cell by `refine`:
 /// the one side a smaller cell would help
 /// ([`injective::Outcome::Split`]), halved within [`LEAN`] and while its
@@ -5211,7 +5247,10 @@ fn split_by<T: Real>(
         let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
         let axis_v = split_axis(cell, root, axes);
         let (lo, hi) = if axis_v { cell.v } else { cell.u };
-        let mid = geom::mid_param(lo, hi);
+        let mid = match axes {
+            Axes::Metric => cut_at(cell, root, axis_v),
+            Axes::Relative => geom::mid_param(lo, hi),
+        };
         if !(lo < mid && mid < hi) {
             return None;
         }
