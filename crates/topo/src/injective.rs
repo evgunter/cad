@@ -7913,10 +7913,16 @@ fn present_wall<'a>(
                         let stop = through.as_ref().zip(tmp_vv).is_some_and(|(th, vv)| {
                             let ub = std::env::var_os("TMP_UB").is_some();
                             let tol = |x: f64| 1e-14 * x.abs().max(1.0);
+                            let fb = |lo: bool| tmp_fb(piece.boundary, piece.local, ei, th, Axis::V, lo, x);
                             let (lo, hi) = (
-                                a.0 == vv.lo() || (ub && a.0 <= vv.lo() && vv.lo() - a.0 < tol(vv.lo())),
-                                a.1 == vv.hi() || (ub && a.1 >= vv.hi() && a.1 - vv.hi() < tol(vv.hi())),
+                                a.0 == vv.lo() || (ub && a.0 <= vv.lo() && vv.lo() - a.0 < tol(vv.lo())) || (a.0 <= vv.lo() && fb(true)),
+                                a.1 == vv.hi() || (ub && a.1 >= vv.hi() && a.1 - vv.hi() < tol(vv.hi())) || (a.1 >= vv.hi() && fb(false)),
                             );
+                            if std::env::var_os("TMP_FBV").is_some() {
+                                eprintln!("TMPFB wall dlo={:e} dhi={:e} why_lo={} why_hi={}", vv.lo() - a.0, a.1 - vv.hi(),
+                                    tmp_fb_why(piece.boundary, piece.local, ei, th, Axis::V, true, x),
+                                    tmp_fb_why(piece.boundary, piece.local, ei, th, Axis::V, false, x));
+                            }
                             let s = if rising == (th.end == End::Finish) { hi } else { lo };
                             if std::env::var_os("TMP_GV").is_some() {
                                 eprintln!("TMPWB lo={lo} hi={hi} stop={s} a={a:?} vv={vv:?}");
@@ -11285,10 +11291,26 @@ fn graph_read(
         // rounding (< 1e-14 relative) read as that reading.
         let ub = std::env::var_os("TMP_UB").is_some();
         let tol = |x: f64| 1e-14 * x.abs().max(1.0);
-        (
-            a0 == vc.lo() || (ub && a0 <= vc.lo() && vc.lo() - a0 < tol(vc.lo())),
-            a1 == vc.hi() || (ub && a1 >= vc.hi() && a1 - vc.hi() < tol(vc.hi())),
-        )
+        let fb = |lo: bool| {
+            through.is_some_and(|th| {
+                tmp_fb(piece.boundary, piece.local, ei, th, column, lo, (b0, b1))
+            })
+        };
+        let r = (
+            a0 == vc.lo() || (ub && a0 <= vc.lo() && vc.lo() - a0 < tol(vc.lo())) || (a0 <= vc.lo() && fb(true)),
+            a1 == vc.hi() || (ub && a1 >= vc.hi() && a1 - vc.hi() < tol(vc.hi())) || (a1 >= vc.hi() && fb(false)),
+        );
+        if std::env::var_os("TMP_FBV").is_some() {
+            let ubr = (
+                a0 == vc.lo() || (a0 <= vc.lo() && vc.lo() - a0 < tol(vc.lo())),
+                a1 == vc.hi() || (a1 >= vc.hi() && a1 - vc.hi() < tol(vc.hi())),
+            );
+            let fbr = (a0 == vc.lo() || (a0 <= vc.lo() && fb(true)), a1 == vc.hi() || (a1 >= vc.hi() && fb(false)));
+            eprintln!("TMPFB gr ub={ubr:?} fb={fbr:?} dlo={:e} dhi={:e} why_lo={} why_hi={}", vc.lo() - a0, a1 - vc.hi(),
+                through.map_or("-".into(), |th| tmp_fb_why(piece.boundary, piece.local, ei, th, column, true, (b0, b1))),
+                through.map_or("-".into(), |th| tmp_fb_why(piece.boundary, piece.local, ei, th, column, false, (b0, b1))));
+        }
+        r
     });
     // Step 1: the run nearest the cell, monotone across the columns,
     // narrowed to them.
@@ -11602,6 +11624,46 @@ fn graph_read(
         run: GraphRun::Alone,
         stops,
     }))
+}
+
+/// MEASUREMENT ONLY (TMP_FB): the strip past `V`'s reading on the
+/// column's `lo` (or high) end holds no point of the face in `R`'s rows,
+/// by structure: `V`'s other edge is the column axis's coordinate line
+/// (its stored pcurve's `iso`), the face lies on its far side from the
+/// strip, `R`'s rows lie within that edge's span, and no other edge is in
+/// reach.
+fn tmp_fb(b: &Boundary, local: &Local, ei: usize, th: &Through, column: Axis, lo: bool, rows: (f64, f64)) -> bool {
+    std::env::var_os("TMP_FB").is_some() && tmp_fb_why(b, local, ei, th, column, lo, rows) == "ok"
+}
+
+fn tmp_fb_why(b: &Boundary, local: &Local, ei: usize, th: &Through, column: Axis, lo: bool, rows: (f64, f64)) -> String {
+    let oi = th.corner.other;
+    let Some(o) = b.edges.get(oi) else { return "no-o".into() };
+    if !local.edges.iter().all(|&i| i == ei || i == oi) {
+        return format!("local={:?} ei={ei} oi={oi}", local.edges);
+    }
+    if local.vertices != [th.corner.vertex] {
+        return format!("vertices={}", local.vertices.len());
+    }
+    let mut why = String::from("no-iso");
+    for u in &o.uses {
+        let Some(iso) = u.iso else { continue };
+        if iso.held != column || iso.full {
+            why = format!("iso-held={:?}", iso.held);
+            continue;
+        }
+        let Some(s) = face_side(u, iso, b.orientation()) else {
+            why = "no-side".into();
+            continue;
+        };
+        if (s > 0.0) != lo {
+            why = format!("side={s}");
+            continue;
+        }
+        let _ = rows;
+        return "ok".into();
+    }
+    why
 }
 
 /// **Every lift of the curve whose column coordinate can meet the
