@@ -4594,6 +4594,19 @@ fn present_chart_in<'a>(
             None => return Err(e),
         },
     };
+    if std::env::var_os("TMP_OQ").is_some()
+        && let Zero::Point(s, t, v) = zero
+        && at_corners.iter().any(|c| c.vertex == v && c.sides == (s, t))
+    {
+        eprintln!(
+            "TMPOQ face={:?} cell u{:?} v{:?} rect {:?} corner {:?} clips={:?} near_e={:?} lines={:?} local={:?}",
+            piece.face, piece.u, piece.v, (x, y), (s, t, v),
+            merged.iter().map(|c| (c.side, c.at, c.edges.iter().map(|&e| b.edges[e].key).collect::<Vec<_>>(), c.open)).collect::<Vec<_>>(),
+            near_edges.iter().map(|&e| b.edges[e].key).collect::<Vec<_>>(),
+            at_corners.iter().find(|c| c.vertex == v).map(|c| c.lines),
+            piece.local.edges.iter().map(|&e| (b.edges[e].key, b.edges[e].ends, b.edges[e].uses.iter().map(|u| u.iso.map(|i| (i.held, i.at.lo()))).collect::<Vec<_>>())).collect::<Vec<_>>()
+        );
+    }
     // A corner at a vertex on no clip: its sides moved out to the
     // vertex's lines, outward, as a clip's are.
     if let Zero::Point(s, t, v) = zero
