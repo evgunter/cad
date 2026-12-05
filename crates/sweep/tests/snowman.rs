@@ -838,7 +838,7 @@ fn the_snowman_waist_fillets() {
     let req = sweep::blend::battery::BlendRequest {
         body: &body,
         edges: waist.clone(),
-        size: r,
+        size: geom_core::Size::fixture(r),
     };
     let verdict = sweep::blend::battery::run_battery(&req, Band::linear(Tol::witness()).unwrap())
         .unwrap_or_else(|e| panic!("the battery passes the waist: {e:?}"));
@@ -871,12 +871,9 @@ fn the_snowman_waist_fillets() {
     assert!(!out.band_faces.is_empty(), "the fillet mints a band");
     for &f in &out.band_faces {
         match *out.body.face_surface(f).unwrap() {
-            geom::Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-                ..
-            } => {
+            geom::Surface::Torus { frame, ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let center = frame.origin();
                 assert!(
                     (center.y - y).abs() < 1e-12,
@@ -1411,8 +1408,12 @@ fn a_cut_ends_at_the_nearest_of_several_boundary_hits() {
         // convex and cuts an ear of it, and the sphere face used to cut
         // the same one, so the mesh came back `Ok` with an edge of four
         // triangles (`NonManifoldEdge { count: 4 }` at δ 4e-3 and others).
-        // The sphere arm keeps no side its neighbour may make, so the cap meshes manifold
-        // and encloses its volume at every δ the review swept.
+        // Where the patches join, a side both make is split in each, and
+        // where both faces lay nothing but the circle's points, every
+        // side inside those triangles is split at the foot on each face's
+        // own surface (`mesh::join`): the cap meshes manifold at every δ
+        // the review swept, and encloses its volume to the margin
+        // [`a_cap_thinner_than_delta_encloses_its_volume`] holds.
         let cap = run(
             BooleanOp::Intersect,
             &carve,
@@ -1433,6 +1434,138 @@ fn a_cut_ends_at_the_nearest_of_several_boundary_hits() {
                 delta,
             );
         }
+    }
+}
+
+/// **A cap thinner than δ encloses its volume** (`mesh::join`). A cap of
+/// the ball less the box `x ≥ 0.5` (the row above's carve) is one sphere
+/// face and one plane face on one circle, and where δ passes its height
+/// both faces lay nothing but the circle's points: without the join's
+/// pair trigger the two patches cover the disc with the same points, and
+/// the cap toward latitude −60° meshed flat (signed volume `−7·10⁻²⁰`) at
+/// every δ from 4e-2 to 4e-3 and at the viewer's scale probe, δ 10⁹. Each
+/// cell here reads the mesh's signed volume against the body's own:
+/// within it, and above half of it.
+///
+/// - The snowman's cap, height 0.001, toward latitude ±60°, azimuth 30°,
+///   at δ 10⁹, 1, 4e-2 … 4e-3.
+/// - A cap of height 0.03 toward latitude ±75°, azimuth 30° and 300°,
+///   reaching within a degree of the pole, at δ 0.3, 0.09, 0.03, 9e-3,
+///   where the sphere's chart is far from its surface: before the join
+///   split at the foot and on the pair trigger, these refused
+///   `FoldedTriangle` where main meshed them.
+///
+/// **The margin is a half**: each of these 30 cells encloses at least
+/// half the body's volume, which the row asserts. They are read at the
+/// default ε only.
+///
+/// **Three-face caps**, which also meet the box's face.
+///
+/// - *The foot's witnesses*, three cells: toward latitude 68° (azimuth
+///   0°, height 0.03) at δ 0.05, and toward 70° (azimuth 20°, height
+///   0.05) at δ 1 and 0.3. Split at the sphere's chart midpoint a piece
+///   folds and the face refuses `FoldedTriangle`; at the foot each
+///   meshes, a closed manifold within the row's band.
+/// - *Held to a closed manifold of positive volume, and no more*, two
+///   cells: toward latitude 45°, azimuth 300°, height 0.03, δ 0.3, and
+///   toward latitude 68°, azimuth 0°, height 0.03, δ 0.1. On each the
+///   join splits no side (its split list is empty), so neither the pair
+///   trigger nor the foot acts and the cap is what the two lanes lay: on
+///   the first the sphere's triangles take a point of the box's arc; the
+///   second is a cap thinner than δ whose rim holds too few chord points
+///   at δ. Each encloses under half the body's volume, which is not
+///   pinned: δ bounds distance and not volume. The second witnesses
+///   nothing of the foot: the chart-midpoint split meshes it too, the
+///   same mesh.
+///
+/// **These two are cells of a family, not exceptions.** A chart-lane
+/// face sized at δ holds about half the triangles it held at δ/2, and a
+/// cap lower than δ can then lose most of its volume, which the
+/// certificate allows: every such cap scanned meshes a closed manifold
+/// of positive volume, and some enclose a few hundredths of the body's
+/// (`work/tesslane/a-thin-cap-clipped-by-a-third-face-meshes-nearly-flat.md`
+/// has the scans, cell by cell).
+#[test]
+fn a_cap_thinner_than_delta_encloses_its_volume() {
+    let box_ = finished(
+        "the box",
+        sweep::test_support::brick::<f64>((0.5, 2.0), (-2.0, 2.0), (-2.0, 2.0), Tol::witness()),
+        Tol::witness(),
+    );
+    let carve = run(BooleanOp::Subtract, &ball(1.0, 0.0), &box_);
+    let cap = |lat: f64, az: f64, h: f64| {
+        run(
+            BooleanOp::Intersect,
+            &carve,
+            &brick_toward(dir(lat, az), 1.0 - h, 3.0, 1.0),
+        )
+    };
+    let enclosed = |what: &str, body: &AtRestBody<f64>, delta: f64| {
+        let m = mesh::tessellate(body, delta, Tol::witness())
+            .unwrap_or_else(|e| panic!("{what}, δ {delta}: meshes, got {e:?}"));
+        assert_eq!(
+            mesh::validate::check_mesh(&m),
+            Ok(()),
+            "{what}, δ {delta}: a closed manifold"
+        );
+        mesh::validate::signed_volume(&m) / crate::common::differential::body_volume(body)
+    };
+    let mut cells = 0usize;
+    for (h, lats, azs, deltas) in [
+        (
+            1e-3,
+            [60.0, -60.0],
+            &[30.0][..],
+            &[1e9, 1.0, 4e-2, 2e-2, 1e-2, 5e-3, 4e-3][..],
+        ),
+        (
+            3e-2,
+            [75.0, -75.0],
+            &[30.0, 300.0][..],
+            &[0.3, 0.09, 0.03, 9e-3][..],
+        ),
+    ] {
+        for lat in lats {
+            for &az in azs {
+                let body = cap(lat, az, h);
+                for &delta in deltas {
+                    let what = format!("the cap of height {h} toward latitude {lat}, azimuth {az}");
+                    let ratio = enclosed(&what, &body, delta);
+                    assert!(
+                        (0.5..=1.0 + 1e-9).contains(&ratio),
+                        "{what}, δ {delta}: encloses {ratio} of the body's volume"
+                    );
+                    cells += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(cells, 30, "the cells this row reads");
+    // THE FOOT'S WITNESSES: caps reaching toward the pole that also meet
+    // the box's face. Split at the sphere's chart midpoint, a piece folds
+    // and the face refuses `FoldedTriangle`; at the foot it meshes, a
+    // closed manifold, within the row's band.
+    for (lat, az, h, delta) in [
+        (68.0, 0.0, 3e-2, 0.05),
+        (70.0, 20.0, 5e-2, 1.0),
+        (70.0, 20.0, 5e-2, 0.3),
+    ] {
+        let what = format!("the three-face cap of height {h} toward latitude {lat}, azimuth {az}");
+        let ratio = enclosed(&what, &cap(lat, az, h), delta);
+        assert!(
+            (0.5..=1.0 + 1e-9).contains(&ratio),
+            "{what}, δ {delta}: encloses {ratio} of the body's volume"
+        );
+    }
+    // The three-face caps the join splits nothing on: a closed manifold
+    // (read by `enclosed`) of positive volume.
+    for (lat, az, delta) in [(45.0, 300.0, 0.3), (68.0, 0.0, 0.1)] {
+        let what = format!("the three-face cap toward latitude {lat}, azimuth {az}");
+        let ratio = enclosed(&what, &cap(lat, az, 3e-2), delta);
+        assert!(
+            ratio > 0.0,
+            "{what}, δ {delta}: encloses a positive volume, got {ratio} of the body's"
+        );
     }
 }
 

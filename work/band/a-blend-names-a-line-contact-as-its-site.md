@@ -7,7 +7,7 @@ opened: 2026-11-12
 priority: P1
 cost: H
 parent: a-fillet-leaves-the-kiss-of-two-touching-solids-as-it-is-with-no-refusal
-blocked_on: [a-finished-body-holds-its-contact-records-at-every-door]
+refs: [a-finished-body-holds-its-contact-records-at-every-door]
 ---
 
 Builds the rule Ev approved on PR 6807 (`a-fillet-leaves-the-kiss-of-two-touching-solids-as-it-is-with-no-refusal.md`, "The rule").

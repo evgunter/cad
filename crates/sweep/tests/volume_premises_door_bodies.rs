@@ -184,6 +184,9 @@ fn compare<T: CertifiedPolicy + CertifiedBounds>(
 }
 
 /// **Bit-equality on door-built bodies and on moved copies of them.**
+/// A moved `Sym<Interval>` copy anchors its faces where the `Interval`
+/// lift does (`Sym`'s `chosen_point` is the value channel's): before,
+/// three of its faces walked a wider box than they lifted.
 #[test]
 fn walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies() {
     let tol = Tol::witness();

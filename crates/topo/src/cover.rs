@@ -1,19 +1,23 @@
 //! **The region a face or an edge can occupy** (DESIGN `[one-way.places]`,
 //! "The region a carrier, an edge or a face can occupy", and
 //! `[one-way.readings]`): topo's one reading of each, [`face_cover`] and
-//! [`edge_cover`]. A face's cover is its carrier's (`geom`'s
-//! `Surface::cover`) met with every trim constraint its one arm per kind
-//! proves; an edge's is its carrier's over its span (`geom`'s
-//! `Curve3::cover_over`) hulled with its ends. Those two readings in
-//! `geom` hold the only kind matches; every bound a door reads (a box in
-//! any frame, a support, a distance range, a ball) is a method on the
+//! [`edge_cover`]. A face's cover starts from its unproven region
+//! ([`face_cover_unproven`]: its carrier's, `geom`'s `Surface::cover`,
+//! or where the carrier is unbounded the region its boundary bounds on
+//! it, `Surface::face_region`) and meets every trim constraint its one
+//! arm per kind proves; an edge's is its carrier's over its span
+//! (`geom`'s `Curve3::cover_over`) hulled with its ends. Those readings
+//! in `geom` hold the kind matches that state a region; this file's arms
+//! match a kind only to prove a constraint, and [`face_extreme_points`]
+//! to name a carrier's critical points. Every bound a door reads (a box
+//! in any frame, a support, a distance range, a ball) is a method on the
 //! cover.
 //!
 //! Its home follows `[topo.homes]` (`crates/topo/README.md`): a reading
 //! over a `Body`.
 
 use geom::Surface;
-use geom::cover::{Cover, ParamWindow, Uncovered};
+use geom::cover::{Apex, Cover, ParamWindow, Uncovered};
 use geom_core::spline::SpanLocate;
 use geom_core::{Band, Decide, Point3, Real, UnitVec3, Vec3};
 
@@ -90,6 +94,16 @@ impl FaceUncovered {
             boundary: Vec::new(),
         }
     }
+
+    /// The refusal of a face whose carrier refused and whose boundary
+    /// left `boundary` unread, for the samples of each cause.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn with_boundary(carrier: Uncovered, boundary: Vec<BoundaryUnknown>) -> Self {
+        Self {
+            carrier: CarrierUnread::Uncovered(carrier),
+            boundary,
+        }
+    }
 }
 
 impl core::fmt::Display for FaceUncovered {
@@ -117,21 +131,6 @@ pub type FaceCovered<T> = Result<Cover<T>, FaceUncovered>;
 
 /// A boundary's cover, or every boundary entity that has none.
 pub(crate) type BoundaryCovered<T> = Result<Cover<T>, Vec<BoundaryUnknown>>;
-
-/// The carrier's cover met with a trim constraint the boundary bounds:
-/// a refusal on either side is the meet's identity, and a refusal on
-/// both keeps both.
-fn and_trim<T: Real>(carrier: FaceCovered<T>, trim: BoundaryCovered<T>) -> FaceCovered<T> {
-    match (carrier, trim) {
-        (Ok(c), Ok(t)) => Ok(c.meet(t)),
-        (Ok(c), Err(_)) => Ok(c),
-        (Err(_), Ok(t)) => Ok(t),
-        (Err(mut why), Err(unknowns)) => {
-            why.boundary.extend(unknowns);
-            Err(why)
-        }
-    }
-}
 
 /// The cover met with a constraint the reading proved, where it proved
 /// one; an unproven one adds nothing.
@@ -181,7 +180,7 @@ pub(crate) const NEAREST_FOOT: &str = "cover_face_nearest_foot";
 /// # Panics
 ///
 /// As [`face_cover`]: `cover` is `face`'s.
-pub fn face_nearest<T: Decide>(
+pub fn face_nearest<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     cover: &Cover<T>,
@@ -235,9 +234,9 @@ pub fn face_nearest<T: Decide>(
 pub(crate) fn meet_within<T: Real>(
     a: &FaceCovered<T>,
     b: &FaceCovered<T>,
-    tolerance: f64,
+    tolerance: geom_core::BandWidth,
 ) -> geom_brep::ExtentBall<T> {
-    let within = |c: &Cover<T>| geom_brep::ExtentBall::of_cover_within(c, T::from_f64(tolerance));
+    let within = |c: &Cover<T>| geom_brep::ExtentBall::of_cover_within(c, tolerance.at::<T>());
     match (a, b) {
         (Ok(a), Ok(b)) => within(&a.clone().meet(b.clone())),
         (Ok(one), Err(_)) | (Err(_), Ok(one)) => within(one),
@@ -274,14 +273,14 @@ pub(crate) fn hull_of_covers<T: Real>(
 /// - **Cone**: the convex hull of the boundary and, where the face may
 ///   hold the apex, the apex: the rulings run through it. A face holds
 ///   the apex only where a loop winds round the axis
-///   ([`cone_may_hold_apex`]). Met with the carrier's frustum over the
+///   ([`cone_hull_may_miss_apex`]). Met with the carrier's frustum over the
 ///   heights the hull spans ([`Cover::cone`]), which is measured about
 ///   the axis ([`Cover::about`]).
 /// - **Sphere**: the ball, met with the chart rectangle or latitude zone
 ///   its boundary spans ([`sphere_window`]), and with the pole-side cut
 ///   along an aim where one is read ([`face_cover_toward`]).
 /// - **Torus**: the tube, met with the chart rectangle its boundary's
-///   certified pcurves span ([`torus_chart_window`]) on a ring torus.
+///   certified pcurves span ([`bounded_chart_window`]) on a ring torus.
 /// - **Spindle**: its tube; the chart window's closed form reads a ring
 ///   torus, so a spindle reads none.
 /// - **Spline**: its control net (the fit's, for an approximation).
@@ -304,8 +303,35 @@ pub(crate) fn hull_of_covers<T: Real>(
 /// boundary is not one with no cover. The bodies are at rest or an
 /// operation's working copies, whose links hold by
 /// [`crate::live::OPERATORS_KEEP_LINKS`].
-pub fn face_cover<T: Decide>(body: &Body<T>, face: FaceKey, band: Band) -> FaceCovered<T> {
-    face_cover_in(body, face, band, None)
+pub fn face_cover<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> FaceCovered<T> {
+    face_cover_in(body, face, band, None, true)
+}
+
+/// [`face_cover`] read without the face's lift: the cone's apex hulled
+/// in whether or not the face holds it, and the sphere's and the
+/// torus's chart windows not read, so each such face reads a looser
+/// cover that still holds it. For a reader that the lift itself
+/// reaches: the turn a lift decides at a joint on a chart's singular
+/// set is levered at its faces' extent, and reading that extent
+/// through the lift would ask the lift again.
+///
+/// # Errors
+///
+/// As [`face_cover`].
+///
+/// # Panics
+///
+/// As [`face_cover`].
+pub(crate) fn face_cover_unlifted<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> FaceCovered<T> {
+    face_cover_in(body, face, band, None, false)
 }
 
 /// [`face_cover`] read along `aim`, which a sphere face's arm reads one
@@ -327,88 +353,220 @@ pub fn face_cover<T: Decide>(body: &Body<T>, face: FaceKey, band: Band) -> FaceC
 /// # Panics
 ///
 /// As [`face_cover`].
-pub fn face_cover_toward<T: Decide>(
+pub fn face_cover_toward<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
     aim: UnitVec3<T>,
 ) -> FaceCovered<T> {
-    face_cover_in(body, face, band, Some(aim))
+    face_cover_in(body, face, band, Some(aim), true)
 }
 
-fn face_cover_in<T: Decide>(
+fn face_cover_in<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
     aim: Option<UnitVec3<T>>,
+    lifts: bool,
 ) -> FaceCovered<T> {
     let f = body.proven_face(face);
     let Ok(surface) = f.surface() else {
         return Err(FaceUncovered::pending());
     };
-    let carrier = surface.cover().map_err(FaceUncovered::of_carrier);
-    // A face with no outline bounds no region: no hull of its boundary
-    // holds it, and its carrier's cover is the one that does.
-    let bounded = f.area_loops().is_ok();
+    let bounded = outer_bounds(f);
+    // Every arm starts from the face's unproven region and meets only
+    // what it proves into it, so the cover holds no more than that
+    // region; the cone's start is the region its apex reading gives.
+    let base = |apex| face_cover_unproven(surface, bounded, apex, || boundary_cover(body, f));
     match surface {
-        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone { .. } if !bounded => {
-            carrier
-        }
-        Surface::Plane { .. } => and_trim(carrier, boundary_cover(body, f).map(Cover::convex)),
+        Surface::Plane { .. } => base(Apex::MayHold),
         Surface::Cylinder { frame, radius } => {
-            if !crate::validate::is_direction(&frame.axis()) {
-                return carrier;
-            }
-            let hull = boundary_cover(body, f).map(Cover::convex);
-            let wall = hull
+            let base = base(Apex::MayHold);
+            let wall = base
                 .as_ref()
                 .ok()
-                .and_then(|h| Cover::wall(frame, *radius, h));
-            and_proven(and_trim(carrier, hull), wall)
+                .and_then(|h| Cover::wall(frame, radius.get(), h));
+            and_proven(base, wall)
         }
         Surface::Cone { frame, half_angle } => {
-            let apex = frame.origin();
-            let Some(at_apex) = Cover::points(vec![apex]) else {
-                return carrier;
-            };
-            let boundary = boundary_cover(body, f);
-            let hull = if cone_may_hold_apex(body, face, surface, band) {
-                boundary.map(|b| b.hull(at_apex))
+            let apex = if lifts && bounded && !cone_hull_may_miss_apex(body, face, surface, band) {
+                Apex::Off
             } else {
-                boundary
-            }
-            .map(Cover::convex);
+                Apex::MayHold
+            };
+            let hull = base(apex);
             let frustum = hull
                 .as_ref()
                 .ok()
-                .and_then(|h| Cover::cone(frame, *half_angle, h));
-            and_proven(and_trim(carrier, hull), frustum)
+                .and_then(|h| Cover::cone(frame, half_angle.get(), h));
+            and_proven(hull, frustum)
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            let zone = sphere_window(body, f, surface, band);
-            let cut = aim.and_then(|aim| pole_side(body, f, (center, *radius), aim, band));
-            and_proven(and_proven(carrier, zone), cut)
+            let zone = lifts
+                .then(|| sphere_window(body, f, surface, band))
+                .flatten();
+            let cut = aim.and_then(|aim| pole_side(body, f, (center, radius.get()), aim, band));
+            and_proven(and_proven(base(Apex::MayHold), zone), cut)
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-        } => {
-            let ring = constraint(|| {
-                geom::is_ring_torus(*major_radius, *minor_radius, band)
-                    .then_some(())
-                    .ok_or(())
-            });
-            let rect = ring
-                .and_then(|()| bounded_torus_window(body, face))
-                .and_then(|(u, v)| Cover::patch(frame, (*major_radius, *minor_radius), Some(u), v));
-            and_proven(carrier, rect)
+        Surface::Torus { frame, ring } => {
+            let rect = lifts
+                .then(|| bounded_chart_window(body, face))
+                .flatten()
+                .and_then(ChartWindow::both)
+                .and_then(|(u, v)| {
+                    Cover::patch(
+                        frame,
+                        (ring.major_radius(), ring.minor_radius()),
+                        Some(u),
+                        v,
+                    )
+                });
+            and_proven(base(Apex::MayHold), rect)
         }
         // A spindle's tube, with no chart window: the window's closed
         // form reads a ring torus.
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => carrier,
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => base(Apex::MayHold),
     }
+}
+
+/// **Whether `f` has an outline** ([`FaceView::area_loops`]): a face
+/// with none (a lone-vertex outer loop) bounds no region, so no hull of
+/// its boundary holds it.
+pub(crate) fn outer_bounds<T: Real>(f: FaceView<'_, T>) -> bool {
+    f.area_loops().is_ok()
+}
+
+/// **A face's region bounded by its carrier and its boundary alone**:
+/// the region every arm of [`face_cover`] starts from, before any
+/// constraint is proven, of a face whose carrier is `surface` and whose
+/// boundary cover `boundary` reads, as the face stands. A face lies in
+/// its carrier's region where that is bounded; where it is not (a plane,
+/// a cylinder, a cone), in the region its boundary bounds on that carrier
+/// ([`Surface::face_region`]: the boundary's convex hull, with a cone's
+/// apex unless `apex` is [`Apex::Off`]). `outer_cycle` is whether its
+/// outer loop is a cycle ([`outer_bounds`]); a lone-vertex loop bounds
+/// no hull. It reads no decision; the session box's first stage reads it
+/// with [`Apex::MayHold`].
+///
+/// # Errors
+///
+/// [`FaceUncovered`]: the carrier's refusal where its boundary bounds no
+/// region, with the boundary's.
+pub(crate) fn face_cover_unproven<T: Decide>(
+    surface: &Surface<T>,
+    outer_cycle: bool,
+    apex: Apex,
+    boundary: impl FnOnce() -> BoundaryCovered<T>,
+) -> FaceCovered<T> {
+    let carrier = surface.cover().map_err(FaceUncovered::of_carrier);
+    if !outer_cycle {
+        return carrier;
+    }
+    carrier.or_else(|mut why| match boundary() {
+        Ok(b) => surface
+            .face_region(b, apex)
+            .map_err(FaceUncovered::of_carrier),
+        Err(unknowns) => {
+            why.boundary.extend(unknowns);
+            Err(why)
+        }
+    })
+}
+
+/// **Points known to lie on `face` where its extremes along the world
+/// axes need not be on its boundary**: the inside read of the session
+/// box (`crate::session_box`). Each candidate is a point of the carrier
+/// where a world coordinate restricted to it is extreme, and is kept
+/// only where [`crate::contain::curved_face_placement`] places it on the
+/// face (in it, on an edge of it or at a vertex of it). A candidate not
+/// so placed is not a point of the face, whatever it would reach.
+///
+/// - **Sphere**: its six axis poles `c ± r·eᵢ`, the only critical
+///   points of `xᵢ` on it.
+/// - **Torus**: along each axis `e` with a part `ê` off the torus axis
+///   (read as `a × (e × a)`, which keeps its direction however small),
+///   its two extremes `c ± (R·ê + r·e)` (the other two critical points
+///   are saddles, never a patch's interior extreme). Along the torus
+///   axis the extremes are the top and bottom circles, and none is a
+///   candidate: a face holding an arc of one inside it has a boundary
+///   that crosses the circle, at the circle's height, unless it holds the
+///   whole circle. A face holding a whole one with no edge at its height
+///   shows no point of it here, so the box reads it by its cover alone and
+///   refuses as a limit where that reaches past, never as past: the
+///   inside read only chooses which refusal. Today's torus doors (the
+///   revolve, the tube, the import's band normalization) seam every full
+///   turn, so a meridian reaches the circle; no check holds a new door to
+///   that.
+/// - **Cone**: its apex. A coordinate is linear along each ruling, so a
+///   ruled face's extremes are on its boundary or at the apex. A finished
+///   face holding its apex carries it as a vertex (tier 3's chart
+///   singularities); a face mid-construction, a cap stated by its rim,
+///   need not.
+/// - **Plane and cylinder**: none, for the same reason.
+/// - **Spindle**: none. Its extremes are a torus's, but the placement
+///   reads no spindle face's trim, so none is shown on the face.
+/// - **Spline**: none. Its critical points have no closed form.
+///
+/// A kind with no point here is bounded from below by its boundary's
+/// points alone.
+pub(crate) fn face_extreme_points<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> Vec<Point3<T>> {
+    let axes = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()];
+    let Ok(&surface) = body.proven_face(face).surface().as_ref() else {
+        return Vec::new();
+    };
+    let candidates: Vec<Point3<T>> = match surface {
+        Surface::Sphere { frame, radius } => {
+            let center = frame.origin();
+            axes.into_iter()
+                .flat_map(|e| [center + e * radius.get(), center - e * radius.get()])
+                .collect()
+        }
+        Surface::Torus { frame, ring } => {
+            let (center, axis) = (frame.origin(), frame.axis());
+            let (big, small) = (ring.major_radius(), ring.minor_radius());
+            let mut at = Vec::new();
+            for e in axes {
+                // `e`'s part off the axis, `a × (e × a)`: each component a
+                // product, or a sum of squares where `e − a(a·e)` would
+                // cancel to `1 − (a·e)²`, so its direction is conditioned
+                // however near `e` the axis lies. Along the axis itself
+                // there is none, and the extremes are the top and bottom
+                // circles, which a finished face's edges read.
+                let off = axis.cross(e.cross(axis));
+                if crate::validate::is_direction(&off) {
+                    let reach = off * (big / off.norm()) + e * small;
+                    at.extend([center + reach, center - reach]);
+                }
+            }
+            at
+        }
+        Surface::Cone { frame, .. } => vec![frame.origin()],
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => Vec::new(),
+    };
+    candidates
+        .into_iter()
+        .filter(|&q| {
+            constraint(|| {
+                use crate::contain::{CurvedPlacement, FaceContainment as F};
+                match crate::contain::curved_face_placement(body, face, q, band) {
+                    Ok(CurvedPlacement::Trim(Some(F::In | F::OnEdge(_) | F::OnVertex(_)))) => {
+                        Ok(())
+                    }
+                    _ => Err(()),
+                }
+            })
+            .is_some()
+        })
+        .collect()
 }
 
 /// **The farthest `face` stands from `at`**: its cover's far distance
@@ -419,7 +577,7 @@ fn face_cover_in<T: Decide>(
 /// # Errors
 ///
 /// [`FaceUncovered`], as [`face_cover`].
-pub(crate) fn face_reach_from<T: Decide>(
+pub(crate) fn face_reach_from<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     at: Point3<T>,
@@ -435,7 +593,7 @@ pub(crate) fn face_reach_from<T: Decide>(
 /// # Errors
 ///
 /// [`FaceUncovered`], as [`face_cover`].
-pub(crate) fn face_ball_about<T: Decide>(
+pub(crate) fn face_ball_about<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     at: Point3<T>,
@@ -459,20 +617,54 @@ pub(crate) fn boundary_reach_below<T: Decide>(
     face: FaceKey,
     pivot: Point3<T>,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
+    reach_below(body, face, pivot, false)
+}
+
+/// [`boundary_reach_below`] of a face read mid-operation, whose boundary
+/// may hold null scaffolding an operator minted: a null edge holds no
+/// point of the face, so it is passed over, and the fold over the edges
+/// that hold a curve is from below still.
+///
+/// # Errors
+///
+/// As [`boundary_reach_below`], but for null scaffolding;
+/// [`BoundaryReachUnread::NoEdge`] where no edge of the boundary holds a
+/// curve.
+pub(crate) fn boundary_reach_below_past_scaffolding<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    pivot: Point3<T>,
+) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
+    reach_below(body, face, pivot, true)
+}
+
+/// The fold both boundary reaches make, null scaffolding passed over
+/// where `past_scaffolding`.
+fn reach_below<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    pivot: Point3<T>,
+    past_scaffolding: bool,
+) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
     let view = body.face(face).ok_or(BoundaryReachUnread::StaleFace)?;
-    let mut reaches = view.boundary().map(|member| match member {
-        BoundaryMember::Isolated { .. } => Err(BoundaryReachUnread::LoneVertex),
-        BoundaryMember::Edge { edge, .. } => edge_reach_bounds(body, edge, pivot)
-            .map(geom_brep::LeverBounds::below)
-            .ok_or(BoundaryReachUnread::Uncertified),
+    let mut reaches = view.boundary().filter_map(|member| match member {
+        BoundaryMember::Isolated { .. } => Some(Err(BoundaryReachUnread::LoneVertex)),
+        BoundaryMember::Edge { edge, .. } => match edge_reach_bounds(body, edge, pivot) {
+            Some(reach) => Some(Ok(reach.below())),
+            None if past_scaffolding => None,
+            None => Some(Err(BoundaryReachUnread::Uncertified)),
+        },
     });
     let first = reaches.next().ok_or(BoundaryReachUnread::NoEdge)??;
     reaches.try_fold(first, |far, reach| Ok(far.max(reach?)))
 }
 
-/// Why [`boundary_reach_below`] read no reach.
+/// Why a face's boundary gave no reach from below
+/// ([`boundary_reach_below`], [`boundary_reach_below_past_scaffolding`]).
+/// Public as the reason [`crate::splitting::SplitReduceError::FaceReachUnread`]
+/// carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum BoundaryReachUnread {
+pub enum BoundaryReachUnread {
     /// The face does not resolve.
     StaleFace,
     /// A loop of the face is a lone vertex.
@@ -490,7 +682,7 @@ pub(crate) enum BoundaryReachUnread {
 /// # Errors
 ///
 /// [`FaceUncovered`], as [`face_cover`].
-pub(crate) fn face_range_along<T: Decide>(
+pub(crate) fn face_range_along<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     at: Point3<T>,
@@ -516,7 +708,7 @@ fn range_from<T: Real>(cover: &Cover<T>, at: Point3<T>, axis: Vec3<T>) -> (T, T)
 /// # Errors
 ///
 /// [`FaceUncovered`], as [`face_cover`].
-pub(crate) fn face_axial_range<T: Decide>(
+pub(crate) fn face_axial_range<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     at: Point3<T>,
@@ -536,7 +728,7 @@ pub(crate) fn face_axial_range<T: Decide>(
 /// # Errors
 ///
 /// [`FaceUncovered`], as [`face_cover`].
-pub(crate) fn cone_face_reach<T: Decide>(
+pub(crate) fn cone_face_reach<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     at: Point3<T>,
@@ -562,20 +754,34 @@ pub(crate) fn cone_face_reach<T: Decide>(
     ))
 }
 
-/// **Whether a face on `cone` may hold its apex**: unless every loop's
-/// lift closes in the chart
-/// ([`crate::pcurves::Lift::closes_in_chart`], an integer winding) and
-/// every vertex of it is decided off the apex. The lift is decided
-/// here, at the band ([`crate::pcurves::Lift::decided`]): the cover is
-/// read mid-operation too, of faces whose rows are not all written. The apex is the chart's
-/// pole, and a bounded face holding it has a loop that winds round it a
-/// whole turn, or one that passes through it, where a loop that closes
-/// in the chart clear of it leaves it outside. Every loop, not the
-/// outer alone: a file's designated outer bound can be a hole, and the
-/// loop enclosing the apex then a ring. A loop whose lift is not
-/// decided, or a vertex whose incidence on the apex is undecided, may
-/// hold it.
-pub(crate) fn cone_may_hold_apex<T: Decide>(
+/// **Whether `face`'s apex may lie outside its boundary's hull**, on
+/// `cone`: unless every loop's lift is decided
+/// ([`crate::pcurves::Lift::decided`], at the band: the cover is read
+/// mid-operation too, of faces whose rows are not all written), every
+/// vertex of it is decided off the apex, and its loops' lifts either all
+/// close in the chart ([`crate::pcurves::Lift::closes_in_chart`]) or
+/// exactly two of them each wind the axis once.
+///
+/// The apex is the chart's pole, and on one nappe the chart is an
+/// annulus about it. A bounded face holding the apex has a loop through
+/// it, or holds it inside: on one nappe, exactly one loop that winds
+/// round it a whole turn (a cap, whose rim is that loop), and across
+/// both nappes a loop winding round each. A loop that closes in the
+/// chart clear of the apex leaves it outside. A face whose loops wind
+/// exactly two is one of two things: the band between them on one nappe
+/// (a connected region of an annulus has at most two boundary curves
+/// that wind it), which holds no apex; or a face across both nappes
+/// through the apex, one winding loop on each. Each winding loop's
+/// projection on the plane square to the axis winds round the axis, so
+/// its hull meets the axis, on its own nappe's side of the apex; the two
+/// hulls' hull holds the segment between, and so the apex. Either way the
+/// apex lies in the boundary's hull, so which of the two the face is
+/// need not be read. Every loop, not the outer alone: a file's
+/// designated outer bound can be a hole, and the loop enclosing the apex
+/// then a ring. A loop whose lift is not decided, one that winds
+/// otherwise, and a vertex whose incidence on the apex is undecided may
+/// leave it outside.
+pub(crate) fn cone_hull_may_miss_apex<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     cone: &Surface<T>,
@@ -588,19 +794,42 @@ pub(crate) fn cone_may_hold_apex<T: Decide>(
     let Some(view) = body.face(face) else {
         return true;
     };
-    view.cycles().any(|(_, cycle)| {
-        let closes =
+    let mut winding_once = 0;
+    for (_, cycle) in view.cycles() {
+        let Some(lift) =
             constraint(|| crate::pcurves::Lift::decided(body, face, cone, &cycle, true, band))
-                .is_some_and(|lift| lift.closes_in_chart());
-        !closes
-            || cycle.iter().any(|&he| {
-                let start = proven(&body.half_edges, he, EntityId::HalfEdge).start;
-                let vertex = body.resolve_vertex_point(start, crate::live::Proven);
-                constraint(|| {
-                    geom_brep::chart_singularity::vertex_at_singular_point(vertex, apex, band)
-                }) != Some(false)
-            })
-    })
+        else {
+            return true;
+        };
+        let at_apex = cycle.iter().any(|&he| {
+            let start = proven(&body.half_edges, he, EntityId::HalfEdge).start;
+            let vertex = body.resolve_vertex_point(start, crate::live::Proven);
+            constraint(|| {
+                geom_brep::chart_singularity::vertex_at_singular_point(vertex, apex, band)
+            }) != Some(false)
+        });
+        if at_apex {
+            return true;
+        }
+        match lift.winding().map(|w| w.deck) {
+            Some(crate::joint::Deck {
+                u: 0,
+                v: 0,
+                twin: false,
+            }) => {}
+            Some(crate::joint::Deck {
+                u: -1 | 1,
+                v: 0,
+                twin: false,
+            }) => winding_once += 1,
+            _ => return true,
+        }
+    }
+    // Three or more loops winding once belong to no valid face: on one
+    // nappe a connected region has at most two boundary curves that wind
+    // it, and across both nappes it has one on each. They read as may
+    // miss the apex, the side that keeps it.
+    !matches!(winding_once, 0 | 2)
 }
 
 /// **How far apart two points of `face` stand at least**: the largest
@@ -641,21 +870,40 @@ pub(crate) fn face_extent_below<T: SpanLocate>(
 ///
 /// As [`face_cover`]: `f` is `face`'s record.
 pub(crate) fn boundary_cover<T: Decide>(body: &Body<T>, f: FaceView<'_, T>) -> BoundaryCovered<T> {
+    boundary_cover_by(body, f, |p| p, |edge| edge_cover_linked(body, edge))
+}
+
+/// [`boundary_cover`] where the face stands under a map: each point the
+/// walk reads placed by `place`, and each edge's cover `edge_cover` of
+/// the edge as it stands there (the image's [`edge_cover_linked`]).
+///
+/// # Errors
+///
+/// As [`boundary_cover`].
+///
+/// # Panics
+///
+/// As [`boundary_cover`].
+pub(crate) fn boundary_cover_by<T: Decide>(
+    body: &Body<T>,
+    f: FaceView<'_, T>,
+    place: impl Fn(Point3<T>) -> Point3<T>,
+    edge_cover: impl Fn(crate::live::EdgeView<'_, T>) -> Result<Cover<T>, EdgeUncovered>,
+) -> BoundaryCovered<T> {
     let mut acc: Option<BoundaryCovered<T>> = None;
     for member in f.boundary() {
         let one = match member {
-            BoundaryMember::Isolated { vertex, point } => {
-                Cover::points(vec![point]).ok_or_else(|| vec![BoundaryUnknown::Vertex(vertex)])
-            }
+            BoundaryMember::Isolated { vertex, point } => Cover::points(vec![place(point)])
+                .ok_or_else(|| vec![BoundaryUnknown::Vertex(vertex)]),
             // A placeholder is a zero-length copy of its one point
             // (`crate::null::is_placeholder`), which its neighbours hold.
             BoundaryMember::Edge { edge, .. } if crate::null::is_placeholder(body, edge.key()) => {
-                Cover::points(vec![body.member_point(&member)])
+                Cover::points(vec![place(body.member_point(&member))])
                     .ok_or_else(|| vec![BoundaryUnknown::Edge(edge.key(), EdgeUncovered::Ends)])
             }
             BoundaryMember::Edge { edge, .. } => {
                 let ek = edge.key();
-                edge_cover_linked(body, edge).map_err(|why| vec![BoundaryUnknown::Edge(ek, why)])
+                edge_cover(edge).map_err(|why| vec![BoundaryUnknown::Edge(ek, why)])
             }
         };
         acc = Some(match (acc, one) {
@@ -678,7 +926,7 @@ pub(crate) fn boundary_cover<T: Decide>(body: &Body<T>, f: FaceView<'_, T>) -> B
 }
 
 /// The pole-side cut of a sphere face along `aim` ([`face_cover_toward`]).
-fn pole_side<T: Decide>(
+fn pole_side<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     f: FaceView<'_, T>,
     (center, radius): (Point3<T>, T),
@@ -745,8 +993,7 @@ pub(crate) const SPHERE_SEAM_UNIT: &str = "cover_sphere_seam_unit";
 /// These faces read no window: one whose side is unencoded, refused or
 /// in disagreement; one whose outer loop is a lone vertex or carries
 /// null scaffolding; one outside the trim's class; one whose trim
-/// escalates; one whose axis is not decided unit; and one whose radius
-/// is not positive (the patch's premise). A face that wraps the azimuth
+/// escalates; and one whose axis is not decided unit. A face that wraps the azimuth
 /// alone, or whose seam direction is not decided a unit normal of the
 /// axis, reads its latitude zone.
 ///
@@ -756,7 +1003,26 @@ pub(crate) const SPHERE_SEAM_UNIT: &str = "cover_sphere_seam_unit";
 /// that refuses past a cycle loop is a torn body and panics
 /// ([`crate::live::OPERATORS_KEEP_LINKS`]). The trim's `CorruptFace` is
 /// a record miss past `face` too, and panics the same way.
-fn sphere_window<T: Decide>(
+fn sphere_window<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    f: FaceView<'_, T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> Option<Cover<T>> {
+    // With no window the face's cover is the sphere's whole cover, true
+    // and looser: what the read failed to decide narrowed nothing, and
+    // its escalations are not logged as a cause; its verdicts are.
+    let (window, log) = geom_core::k_stats::detached(|| sphere_window_read(body, f, surface, band));
+    if window.is_some() {
+        geom_core::k_stats::splice(log);
+    } else {
+        geom_core::k_stats::splice_superseded(log);
+    }
+    window
+}
+
+/// [`sphere_window`]'s read.
+fn sphere_window_read<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     f: FaceView<'_, T>,
     surface: &Surface<T>,
@@ -769,9 +1035,6 @@ fn sphere_window<T: Decide>(
         unreachable!("a sphere's window is read of a sphere")
     };
     let (center, axis, u_ref) = (frame.origin(), frame.axis_unit(), frame.u_ref());
-    if !radius.structure_positive() {
-        return None;
-    }
     let Ok(area) = f.area_loops() else {
         return None;
     };
@@ -795,7 +1058,7 @@ fn sphere_window<T: Decide>(
         let trim = match crate::solid_contain::sphere_chart_trim(
             body,
             f.key(),
-            (surface, center, *radius, axis),
+            (surface, center, radius.get(), axis),
             band,
         ) {
             Ok(Some(trim)) => trim,
@@ -805,7 +1068,7 @@ fn sphere_window<T: Decide>(
         let unit = UnitVec3::new(axis.get(), SPHERE_AXIS, band).map_err(|_| ())?;
         Ok((trim, unit))
     })?;
-    let pole = |sign: T| (sign * *radius, T::zero());
+    let pole = |sign: T| (sign * radius.get(), T::zero());
     let latitude = |(h, rho): (T, T)| h.atan2(rho);
     let lat = ParamWindow::new(
         latitude(trim.south.unwrap_or_else(|| pole(T::zero() - T::one()))),
@@ -828,7 +1091,7 @@ fn sphere_window<T: Decide>(
             &geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 center, unit, u_ref,
             )),
-            (T::zero(), *radius),
+            (T::zero(), radius.get()),
             u,
             lat,
         )
@@ -893,14 +1156,14 @@ pub(crate) struct WindowLoop<'a, T: Real> {
     pub(crate) closes: bool,
 }
 
-/// **A torus face's chart window, from its boundary's stored certified
-/// pcurves — one fold of its loops' lift, for every lane.**
+/// **A periodic face's chart window, from its boundary's stored
+/// certified pcurves — one fold of its loops' lift, for every lane.**
 ///
 /// The caller hands over its own arena traversal as loops of
 /// [`WindowStep`]s and nothing else. The face cover's torus arm and the
-/// embedding walk's torus and sheet windows enter through
-/// [`bounded_torus_window`] and [`bounded_sheet_latitude`]; the
-/// construction rows enter here directly.
+/// embedding walk's torus, sheet and cylinder windows enter through
+/// [`bounded_chart_window`]; the construction rows enter through
+/// [`periodic_chart_window`].
 ///
 /// # Why the window is a superset of the face's chart region
 ///
@@ -949,48 +1212,50 @@ pub(crate) struct WindowLoop<'a, T: Real> {
 /// the surface, no farther from it than `S(P(t))` is, so `q` and
 /// `S(P(t))` are two surface points at most `2·envelope` apart.
 ///
-/// Two surface points are at least their CHORD apart in each channel:
-/// `2r·sin(δv/2)` on the meridian circle, and `2(R − r)·sin(δu/2)` about
-/// the axis, `R − r` the tube's nearest approach to it (`δ ≤ π`, each
-/// angle taken modulo a turn). A chord is at least `(2/π)` of its arc,
-/// so `δv ≤ π·envelope/r` and `δu ≤ π·envelope/(R − r)` ([`chord_slack`]),
-/// at any envelope. The arc length alone, `r·δ`, would claim `2·envelope/r`,
-/// which is short of the chord's `2·asin(envelope/r)`.
+/// Two surface points are at least their CHORD apart in each channel
+/// the window reads, on the circle that channel turns a point along: a
+/// chord of angle `δ` on a circle of radius `ρ` is `2ρ·sin(δ/2)` long
+/// (`δ ≤ π`, the angle taken modulo a turn), and a chord is at least
+/// `(2/π)` of its arc, so `δ ≤ π·envelope/ρ` ([`chord_slack`]) at any
+/// envelope. The arc length alone, `ρ·δ`, would claim `2·envelope/ρ`,
+/// which is short of the chord's `2·asin(envelope/ρ)`. Each carrier
+/// names its circles ([`ChartChannels::of`]):
 ///
-/// [`torus_window_slack`] still refuses an envelope past `(R − r)/2` or
-/// `r/2`: a window that loose is no narrower than the tube's own scale,
-/// and it keeps the ring guard (`R − r` positive).
-pub(crate) struct TorusChartWindow<T: Real> {
+/// - a ring torus: `v` on the meridian circle, `ρ = r`; `u` about the
+///   axis, where the tube's nearest approach to it bounds the circle,
+///   `ρ = R − r`;
+/// - a spindle sheet: `v` on its meridian circle, `ρ = r`;
+/// - a cylinder: `u` about the axis, where both points lie on circles
+///   of the one radius, `ρ = r`.
+///
+/// **The guard, one way for every channel**: [`chord_slack`] refuses an
+/// envelope past `ρ/2`, and the face keeps its whole tube, sheet or
+/// turn. The bound above holds at any envelope, so the guard is not
+/// what makes a window sound; it is what keeps every channel's slack
+/// under a quarter turn a side, where a window still says something
+/// about the face, and it refuses a radius that is not positive (a
+/// torus whose `R − r` is not a ring), whose slack would be no bound.
+/// The period test the walk's window applies after (clearance's
+/// `within_turn`) is then only about the span, and never the guard a
+/// channel rests on.
+///
+/// # A whole turn
+///
+/// A channel whose widened span reaches a whole turn holds the face on
+/// any one turn, since every angle has a value in each: it gets no
+/// slack, and is the turn starting in the middle of the widest gap
+/// between the face's stored lines on that channel ([`turn_window`]),
+/// so that no line sits at the window's end, where a walk's grid would
+/// leave it a rounding inside the cells along that end at every depth.
+pub(crate) struct PeriodicChartWindow<T: Real> {
     u: Option<(T, T)>,
     v: Option<(T, T)>,
     envelope: T,
     loops: usize,
     ok: bool,
-}
-
-/// The certified slack a torus chart window owes an envelope, per
-/// channel `(u, v)` and on each end, or `None` when the envelope is too
-/// large for the argument that derives it ([`TorusChartWindow`], "the
-/// slack").
-///
-/// `envelope` is in metres and both radii are lengths, so the guard is
-/// a comparison of lengths and reads no angle.
-pub(crate) fn torus_window_slack<T: Real>(envelope: T, major: T, minor: T) -> Option<(T, T)> {
-    let half = T::from_f64(0.5);
-    let (tube, ring) = (minor, major - minor);
-    // **The comparison, in the terms [`Real`] has.** There is no
-    // ordering on a generic scalar here — an interval scalar cannot
-    // answer `<=` — so the guard is spelled through the totality
-    // policy the module already builds [`geom_core::poison`] with:
-    // `√(bound − envelope)` is poison exactly when the envelope
-    // exceeds the bound, and at a bracketed scalar it is poison as
-    // soon as it MIGHT, which refuses in the direction that costs the
-    // whole tube rather than a wrong window.
-    let exceeded = |bound: T| (bound * half - envelope).sqrt().is_poison();
-    if exceeded(tube) || exceeded(ring) {
-        return None;
-    }
-    Some((chord_slack(envelope, ring), chord_slack(envelope, tube)))
+    /// The values, in `f64`, of the coordinate lines the steps' images
+    /// lie on, per channel `[u, v]`.
+    lines: [Vec<f64>; 2],
 }
 
 /// A value that is not a bounded number for every value it stands for
@@ -1001,7 +1266,7 @@ fn not_finite<T: Real>(x: T) -> bool {
     !x.is_bounded()
 }
 
-impl<T: SpanLocate> TorusChartWindow<T> {
+impl<T: SpanLocate> PeriodicChartWindow<T> {
     /// An empty accumulator.
     pub(crate) fn new() -> Self {
         Self {
@@ -1010,6 +1275,7 @@ impl<T: SpanLocate> TorusChartWindow<T> {
             envelope: T::zero(),
             loops: 0,
             ok: true,
+            lines: [Vec::new(), Vec::new()],
         }
     }
 
@@ -1022,10 +1288,10 @@ impl<T: SpanLocate> TorusChartWindow<T> {
         }
     }
 
-    /// One half-edge of the open loop. The window reads a torus chart's
-    /// harmonic images; any other image (a Villarceau circle's focal
-    /// section among them) abandons it — which widens the box to the
-    /// whole tube, never narrows it.
+    /// One half-edge of the open loop. The window reads a periodic
+    /// chart's harmonic images; any other image (a Villarceau circle's
+    /// focal section among them) abandons it — which widens the box to
+    /// the whole tube or turn, never narrows it.
     pub(crate) fn step(&mut self, step: &WindowStep<'_, T>) {
         let Some((cache, image, _)) = step else {
             self.ok = false;
@@ -1040,6 +1306,13 @@ impl<T: SpanLocate> TorusChartWindow<T> {
         if image.harmonic_form().is_none() {
             self.ok = false;
             return;
+        }
+        for (lines, (lo, hi)) in self.lines.iter_mut().zip([u, v]) {
+            if let (Some(a), Some(b)) = (lo.structure_bracket(), hi.structure_bracket())
+                && a == b
+            {
+                lines.push(geom::mid_param(a.0, a.1));
+            }
         }
         self.u = Some(self.u.map_or(u, |a| hull_of(a, u)));
         self.v = Some(self.v.map_or(v, |a| hull_of(a, v)));
@@ -1060,32 +1333,128 @@ impl<T: SpanLocate> TorusChartWindow<T> {
         self.ok = false;
     }
 
-    /// **The `v` window alone on a spindle sheet**, widened by its
-    /// slack: the type docs' superset argument on the sheet's meridian
-    /// arc `v ↦ (R + r·cos v, r·sin v)`. `u` is not read: a turn of `u`
-    /// moves an apex by nothing, so no slack bounds it there. The slack
-    /// is the type docs' chord bound on the meridian circle, `π·envelope/r`
-    /// modulo a turn; where the widened window lies strictly inside
-    /// `(−π, π)`, as the caller decides, no representative but the near
-    /// one is a sheet parameter, so the window holds the face's `v`.
-    pub(crate) fn finish_latitude(self, minor: T) -> Option<(T, T)> {
+    /// **The window, widened by its slack**, in each channel its
+    /// carrier reads ([`ChartChannels`]): the type docs' superset
+    /// argument, with the chord slack on that channel's circle, or the
+    /// channel's whole turn where that reaches one (the type docs, "a
+    /// whole turn"). `None`
+    /// whenever a guard fired, in any channel read, and the reader then
+    /// keeps the whole tube, sheet or turn: a window widens, never
+    /// narrows. A channel the carrier does not read is `None` in the
+    /// result; a turn of `u` on a spindle sheet moves an apex by
+    /// nothing, and a cylinder's `v` is affine, bounded by the
+    /// boundary's own enclosure.
+    pub(crate) fn finish(self, channels: ChartChannels<T>) -> Option<ChartWindow<T>> {
         if !self.ok {
             return None;
         }
-        widened(self.v?, chord_slack(self.envelope, minor))
+        let envelope = self.envelope;
+        let read = |span: Option<(T, T)>, radius: Option<T>, lines: &[f64]| match radius {
+            None => Some(None),
+            Some(radius) => {
+                let (lo, hi) = widened(span?, chord_slack(envelope, radius)?)?;
+                let turn = (hi - lo)
+                    .structure_bracket()
+                    .is_none_or(|(_, width)| width >= crate::injective::TURN);
+                let (lo, hi) = if turn {
+                    let (lo, hi) = turn_window(lines);
+                    (T::from_f64(lo), T::from_f64(hi))
+                } else {
+                    (lo, hi)
+                };
+                Some(Some(ParamWindow::new(lo, hi)))
+            }
+        };
+        let [u_lines, v_lines] = &self.lines;
+        Some(ChartWindow {
+            u: read(self.u, channels.u, u_lines)?,
+            v: read(self.v, channels.v, v_lines)?,
+        })
+    }
+}
+
+/// **The channels of a periodic chart a carrier's window reads**, each
+/// as the radius of the circle a point moves on as that channel turns
+/// (the [`PeriodicChartWindow`] docs, "the slack"); `None` for a
+/// channel it does not read.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ChartChannels<T> {
+    pub(crate) u: Option<T>,
+    pub(crate) v: Option<T>,
+}
+
+impl<T: Real> ChartChannels<T> {
+    /// A ring torus's: `u` at the tube's nearest approach to the axis,
+    /// `R − r`, and `v` on the meridian circle, `r`.
+    pub(crate) fn ring(major: T, minor: T) -> Self {
+        Self {
+            u: Some(major - minor),
+            v: Some(minor),
+        }
     }
 
-    /// The window, widened by the certificate slack — see the type
-    /// docs. `None` whenever any guard fired, and the arm then keeps
-    /// the whole tube: no window widens, never narrows.
-    pub(crate) fn finish(self, major: T, minor: T) -> Option<TorusWindowPair<T>> {
-        if !self.ok {
-            return None;
+    /// **The one carrier match of the window**: the channels a face's
+    /// carrier reads, `None` for a carrier with no periodic chart window
+    /// (a cone's `u` would be one more arm, on a radius floor and a
+    /// nappe guard).
+    pub(crate) fn of(surface: &Surface<T>) -> Option<Self> {
+        match *surface {
+            Surface::Torus { ring, .. } => {
+                Some(Self::ring(ring.major_radius(), ring.minor_radius()))
+            }
+            Surface::Spindle { sheet, .. } => Some(Self {
+                u: None,
+                v: Some(sheet.minor_radius()),
+            }),
+            Surface::Cylinder { radius, .. } => Some(Self {
+                u: Some(radius.get()),
+                v: None,
+            }),
+            _ => None,
         }
-        let (su, sv) = torus_window_slack(self.envelope, major, minor)?;
-        let (u, v) = (widened(self.u?, su)?, widened(self.v?, sv)?);
-        Some((ParamWindow::new(u.0, u.1), ParamWindow::new(v.0, v.1)))
     }
+}
+
+/// **A periodic face's chart window, per channel**: `None` in a channel
+/// its carrier does not read ([`ChartChannels`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ChartWindow<T> {
+    pub(crate) u: Option<ParamWindow<T>>,
+    pub(crate) v: Option<ParamWindow<T>>,
+}
+
+impl<T> ChartWindow<T> {
+    /// Both channels, as a ring torus reads them.
+    pub(crate) fn both(self) -> Option<TorusWindowPair<T>> {
+        self.u.zip(self.v)
+    }
+}
+
+/// **A periodic channel's whole-turn window**: one turn from the middle
+/// of the widest gap, round the turn, between the stored `lines` on it,
+/// or from `0` where there are none (the [`PeriodicChartWindow`] docs,
+/// "a whole turn"), a turn and an ulp wide
+/// ([`crate::injective::turn_from`]). Where the hull falls a rounding
+/// short of a turn, the gap the face leaves is between the hull's ends,
+/// which may be no gap between lines; a line can then sit near the
+/// window's end, which costs cells, not points.
+fn turn_window(lines: &[f64]) -> (f64, f64) {
+    use crate::injective::{TURN, turn_from};
+    let mut at: Vec<f64> = lines.iter().map(|x| x.rem_euclid(TURN)).collect();
+    at.sort_by(f64::total_cmp);
+    let from = match (at.first(), at.last()) {
+        (Some(&first), Some(&last)) => {
+            let mut widest = (first + TURN - last, (last + first + TURN) / 2.0);
+            for pair in at.windows(2) {
+                if pair[1] - pair[0] > widest.0 {
+                    widest = (pair[1] - pair[0], geom::mid_param(pair[0], pair[1]));
+                }
+            }
+            widest.1.rem_euclid(TURN)
+        }
+        _ => 0.0,
+    };
+    turn_from(from)
 }
 
 /// `(lo, hi)` widened by `slack` on each end, `None` where an end is not
@@ -1097,16 +1466,29 @@ fn widened<T: Real>((lo, hi): (T, T), slack: T) -> Option<(T, T)> {
 
 /// **The chord slack**: how far in angle a point of a circle of radius
 /// `radius` can move while staying within `2·envelope` of where it was
-/// — `π·envelope/radius` (the type docs, "the slack").
-fn chord_slack<T: Real>(envelope: T, radius: T) -> T {
-    T::from_f64(core::f64::consts::PI) * envelope / radius
+/// — `π·envelope/radius` — or `None` past the guard, an envelope above
+/// `radius/2` ([`PeriodicChartWindow`], "the slack").
+///
+/// `envelope` is in metres and `radius` a length, so the guard is a
+/// comparison of lengths and reads no angle.
+pub(crate) fn chord_slack<T: Real>(envelope: T, radius: T) -> Option<T> {
+    // **The comparison, in the terms [`Real`] has.** There is no
+    // ordering on a generic scalar here — an interval scalar cannot
+    // answer `<=` — so the guard is spelled through the totality
+    // policy the module already builds [`geom_core::poison`] with:
+    // `√(radius/2 − envelope)` is poison exactly when the envelope
+    // exceeds the bound, and at a bracketed scalar it is poison as
+    // soon as it MIGHT, which refuses in the direction that costs the
+    // whole turn rather than a wrong window.
+    let exceeded = (radius * T::from_f64(0.5) - envelope).sqrt().is_poison();
+    (!exceeded).then(|| T::from_f64(core::f64::consts::PI) * envelope / radius)
 }
 
 /// **The face's loops, as [`WindowLoop`]s**, read a loop at a time
 /// through [`FaceView::boundary_by_loop`]: the window
 /// steps the face cover's torus arm and the construction rows read.
 ///
-/// A lone-vertex loop yields an EMPTY loop, which [`torus_chart_window`]
+/// A lone-vertex loop yields an EMPTY loop, which [`periodic_chart_window`]
 /// abandons the window on: it carries no chart image.
 ///
 /// # Panics
@@ -1132,9 +1514,9 @@ pub(crate) fn face_window_steps<T: Decide>(
                 })
                 .collect();
             // The window's slack is each STORED row's certified envelope
-            // ([`TorusChartWindow::step`]), so the lift read is the stored
+            // ([`PeriodicChartWindow::step`]), so the lift read is the stored
             // one: a lift decided at the band, as the cone arm's
-            // ([`cone_may_hold_apex`]), has no certificate to widen by. A
+            // ([`cone_hull_may_miss_apex`]), has no certificate to widen by. A
             // loop with a gap in its rows has no lift (`LiftGap`, the
             // read's one refusal), and says so in its steps: every one is
             // `None`, which abandons the window for the whole tube.
@@ -1170,7 +1552,7 @@ pub(crate) fn face_window_steps<T: Decide>(
 
 /// **A face's window loops, where the face is the side of its one loop
 /// that the loop bounds in the chart** — the requirement the window's
-/// superset argument names ([`TorusChartWindow`]). A loop that closes in
+/// superset argument names ([`PeriodicChartWindow`]). A loop that closes in
 /// the chart also bounds its complement, and the hull of its images
 /// holds only the bounded side. Material lies to the left of the loop
 /// seen from the face's normal, so the face is the bounded side exactly
@@ -1190,8 +1572,8 @@ pub(crate) fn face_window_steps<T: Decide>(
 ///
 /// `None` for a face with a ring, a loop that does not close, an image
 /// that is not straight, an area whose sign is not decided, and a face
-/// on the complement's side: each leaves the window the whole tube or
-/// sheet, which only costs cells.
+/// on the complement's side: each leaves the window the whole tube,
+/// sheet or turn, which only costs cells.
 fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<WindowLoop<'_, T>>> {
     let loops = face_window_steps(body, face);
     let [only] = loops.as_slice() else {
@@ -1228,38 +1610,32 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
     along_sense.structure_positive().then_some(loops)
 }
 
-/// **A torus face's chart window** ([`torus_chart_window`]), read only
+/// **A periodic face's chart window** ([`periodic_chart_window`]) on
+/// the channels its carrier reads ([`ChartChannels::of`]), read only
 /// where the face is its loop's bounded side ([`bounded_side_loops`]).
-/// `None` for a face off a torus and for every face that guard refuses.
-pub(crate) fn bounded_torus_window<T: Decide>(
+/// The one door for every carrier with such a window: a torus reads
+/// both channels, a spindle sheet its `v`, a cylinder its `u`. `None`
+/// for a face on any other carrier and for every face a guard refuses.
+pub(crate) fn bounded_chart_window<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
-) -> Option<TorusWindowPair<T>> {
-    let Ok(&Surface::Torus {
-        major_radius,
-        minor_radius,
-        ..
-    }) = body.proven_face(face).surface()
-    else {
-        return None;
-    };
-    torus_chart_window(&bounded_side_loops(body, face)?, major_radius, minor_radius)
+) -> Option<ChartWindow<T>> {
+    let channels = ChartChannels::of(body.proven_face(face).surface().ok()?)?;
+    periodic_chart_window(&bounded_side_loops(body, face)?, channels)
 }
 
-/// **A spindle sheet face's `v` window**, folded over its loops as
-/// [`torus_chart_window`] folds a torus face's
-/// ([`TorusChartWindow::finish_latitude`]), and read only where the face
-/// is its loop's bounded side ([`bounded_side_loops`]). `None` for a face
-/// off a sheet and for every face that guard refuses.
-pub(crate) fn bounded_sheet_latitude<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<(T, T)> {
-    let Ok(&Surface::Spindle { minor_radius, .. }) = body.proven_face(face).surface() else {
-        return None;
-    };
-    fold_window(&bounded_side_loops(body, face)?).finish_latitude(minor_radius)
-}
-
-fn fold_window<T: SpanLocate>(loops: &[WindowLoop<'_, T>]) -> TorusChartWindow<T> {
-    let mut acc = TorusChartWindow::new();
+/// **The periodic chart window, folded** over a face's loops
+/// ([`WindowLoop`]) and finished on `channels` — see
+/// [`PeriodicChartWindow`]. It reads the loops' stored lift and decides
+/// no branch. A loop that yields NO half-edge (a lone vertex) abandons
+/// the window: it carries no chart image, so the walk cannot see what
+/// bounds the face's chart region. It reads no side: a construction row
+/// enters here only on a face known to be its loop's bounded side.
+pub(crate) fn periodic_chart_window<T: SpanLocate>(
+    loops: &[WindowLoop<'_, T>],
+    channels: ChartChannels<T>,
+) -> Option<ChartWindow<T>> {
+    let mut acc = PeriodicChartWindow::new();
     for lp in loops {
         acc.open_loop();
         for step in &lp.steps {
@@ -1271,20 +1647,7 @@ fn fold_window<T: SpanLocate>(loops: &[WindowLoop<'_, T>]) -> TorusChartWindow<T
             acc.close_loop(lp.closes);
         }
     }
-    acc
-}
-
-/// **The torus window, folded** over a face's loops ([`WindowLoop`]) —
-/// see [`TorusChartWindow`]. It reads the loops' stored lift and decides
-/// no branch. A loop that yields NO half-edge (a lone
-/// vertex) abandons the window: it carries no chart image, so the walk
-/// cannot see what bounds the face's chart region.
-pub(crate) fn torus_chart_window<T: SpanLocate>(
-    loops: &[WindowLoop<'_, T>],
-    major: T,
-    minor: T,
-) -> Option<TorusWindowPair<T>> {
-    fold_window(loops).finish(major, minor)
+    acc.finish(channels)
 }
 
 /// **Topo's reading of the region an edge can occupy** (DESIGN
@@ -1330,6 +1693,102 @@ pub(crate) fn edge_cover_over<T: SpanLocate>(
     Ok(arc.hull(ends))
 }
 
+/// **A cover of a face a door mints, off what the door holds**: its
+/// surface, its boundary's arcs, and `points`, the points of the face
+/// the door reads its reach off. A face on a plane, a cylinder or a cone
+/// lies on segments between its boundary's points (its rulings), or
+/// that end at a cone's apex, so it lies in the convex hull of its
+/// boundary and the apex ([`Cover::convex`]); `points` are hulled in, so
+/// the cover holds them by its construction. A face on a sphere or a
+/// torus lies on its surface, which holds it; `points` are stored data
+/// that cover does not hold by construction, so it is kept only where it
+/// holds them ([`holds_points`]): a point off the surface bounds no reach
+/// from above, and is tier 3's check 2's to name. `None` for a spline
+/// face, or where a boundary arc has no cover.
+pub(crate) fn minted_face_cover<T: Decide>(
+    surface: &Surface<T>,
+    boundary: &[(geom::Curve3<T>, T, T)],
+    points: &[Point3<T>],
+    band: Band,
+) -> Option<Cover<T>> {
+    let ruled = |apex: Option<Point3<T>>| {
+        let arcs = boundary
+            .iter()
+            .map(|(carrier, t0, t1)| {
+                let ends = (carrier.eval(*t0), carrier.eval(*t1));
+                edge_cover_over(carrier, (*t0, *t1), ends).ok()
+            })
+            .reduce(|a, b| Some(a?.hull(b?)))
+            .flatten()?;
+        let held = Cover::points(points.iter().copied().chain(apex).collect())?;
+        Some(arcs.hull(held).convex())
+    };
+    match surface {
+        Surface::Plane { .. } | Surface::Cylinder { .. } => ruled(None),
+        Surface::Cone { frame, .. } => ruled(Some(frame.origin())),
+        Surface::Sphere { .. } | Surface::Torus { .. } => surface
+            .cover()
+            .ok()
+            .filter(|cover| holds_points(cover, points, band)),
+        _ => None,
+    }
+}
+
+/// K name: whether a cover holds a point of its face, asked of a cover
+/// that does not hold the face's stored points by its construction (a
+/// surface's whole cover): the nearest the cover stands from the point,
+/// definitely past the band where it does not.
+pub const COVER_HOLDS_POINT: &str = "cover_holds_point";
+
+/// **Whether `cover` holds every one of `points`**, one-sided: a point
+/// the cover stands definitely off ([`COVER_HOLDS_POINT`]) is not held;
+/// a held point stands zero off.
+///
+/// The nearest distance is computed in floating point from the point's
+/// own coordinates, a short chain over coordinates no larger than the
+/// point's distance from the origin plus the cover's far distance from
+/// it. It is charged that chain's rounding ([`geom_core::running`]) and
+/// decided moved toward zero by the charge, so a point the cover holds
+/// to rounding reads zero off it, wherever the body stands, and a
+/// definite miss is a miss of the exact distance.
+///
+/// A point the band cannot tell is taken as held. That errs toward
+/// serving a Zero: a point is held when the cover stands off it by up to
+/// the band plus the charge, so the cover kept may be short of the point
+/// by as much, and the bound from above with it. The charge is 16
+/// half-ulps of `|p| + far`, about `1.8e-15 · (|p| + far)`: at ε 1e-12 it
+/// passes ε from about 560 units out, and is about 3ε at the session
+/// box's corner.
+/// That reading decides nothing, so its escalation is not logged
+/// ([`geom_core::k_stats::splice_superseded`]); its verdicts are.
+///
+/// For a cover read off a surface alone against a face's stored
+/// vertices, where a vertex off its face's surface is input a body can
+/// carry; that fault is tier 3's check 2's, which re-certifies every
+/// edge, and so its ends, against both its faces' surfaces.
+pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], band: Band) -> bool {
+    points.iter().all(|&p| {
+        let (near, far) = cover.distance_range(&geom::cover::Site::Point(p));
+        let scale = (p - Point3::origin()).norm() + far;
+        let near = geom_core::running::distance_toward_zero(near, scale);
+        let (read, log) = geom_core::k_stats::detached(|| {
+            geom_core::k_stats::decide_reported(
+                COVER_HOLDS_POINT,
+                geom_core::Margin::of(near),
+                band,
+            )
+        });
+        geom_core::k_stats::splice_superseded(log);
+        !matches!(
+            read,
+            Ok(geom_core::Decided {
+                sign: geom_core::Sign::Positive,
+                ..
+            })
+        )
+    })
+}
+
 /// **The carrier's half of an edge's cover**: its cover over the span
 /// ([`geom::Curve3::cover_over`]), with no ends; [`edge_cover_over`]
 /// hulls it with the ends. Topo's readers of a carrier over a span come
@@ -1373,6 +1832,25 @@ pub(crate) fn edge_reach_bounds<T: SpanLocate>(
     ))
 }
 
+/// [`edge_reach_bounds`] as the reach a corner's arm is built from
+/// ([`geom_brep::EdgeReach`]): `e`'s far distance from `pivot`, any
+/// point (a vertex of it, a point's foot on it, a point off it), which
+/// the mint does not check ([`geom_brep::EdgeReach::of_edge`]).
+pub(crate) fn departure_reach<T: SpanLocate>(
+    body: &Body<T>,
+    e: EdgeView<'_, T>,
+    pivot: Point3<T>,
+) -> Option<geom_brep::EdgeReach<T>> {
+    let curve = e.certified()?;
+    let cover = edge_cover_linked(body, e).ok();
+    Some(geom_brep::EdgeReach::of_edge(
+        curve.carrier(),
+        curve.params(),
+        pivot,
+        cover.as_ref(),
+    ))
+}
+
 /// **How far a piece of an edge reaches from `pivot`, bounded from both
 /// sides**: the piece of `carrier` over `span` from a point inside the
 /// edge to one of its vertices (`overlap`'s half-turns, `fate`'s
@@ -1399,6 +1877,37 @@ fn reach_bounds_in<T: SpanLocate>(
 ) -> geom_brep::LeverBounds<T> {
     let above = geom_brep::ExtentBall::of_cover_from(cover, pivot).lever_from(pivot);
     geom_brep::edge_reach_bounds(carrier, span, pivot, above)
+}
+
+/// [`piece_reach_bounds`] as the reach a corner's bound is built from
+/// ([`geom_brep::EdgeReach`], its one mint).
+fn piece_reach<T: SpanLocate>(
+    carrier: &geom::Curve3<T>,
+    span: (T, T),
+    ends: (Point3<T>, Point3<T>),
+    pivot: Point3<T>,
+) -> geom_brep::EdgeReach<T> {
+    let cover = edge_cover_over(carrier, span, ends).ok();
+    geom_brep::EdgeReach::of_edge(carrier, span, pivot, cover.as_ref())
+}
+
+/// **An edge's two halves at `p`, a point inside it at parameter `t`**:
+/// the pieces of `carrier` from `p` to the end of `span` at `t1` and to
+/// the one at `t0` (`ends`, in that order of the carrier), each one's
+/// reach read from `p` ([`piece_reach`]), toward `t1` first. The
+/// one home of a corner at a point inside an edge: the cut's straight
+/// corner, the overlap's half-turns and the census's cone at an edge each
+/// read their two bounds off it, each at its own half.
+pub(crate) fn halves_reach<T: SpanLocate>(
+    carrier: &geom::Curve3<T>,
+    (t, (t0, t1)): (T, (T, T)),
+    p: Point3<T>,
+    (at_t0, at_t1): (Point3<T>, Point3<T>),
+) -> (geom_brep::EdgeReach<T>, geom_brep::EdgeReach<T>) {
+    (
+        piece_reach(carrier, (t, t1), (p, at_t1), p),
+        piece_reach(carrier, (t, t0), (p, at_t0), p),
+    )
 }
 
 /// [`edge_cover_of`] for `edge`, its ends read through its half-edges.
@@ -1446,7 +1955,10 @@ impl<T: Decide> Body<T> {
     /// # Panics
     ///
     /// As [`face_cover`].
-    pub fn face_cover(&self, face: FaceKey, band: Band) -> FaceCovered<T> {
+    pub fn face_cover(&self, face: FaceKey, band: Band) -> FaceCovered<T>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         face_cover(self, face, band)
     }
 }
@@ -1546,3 +2058,147 @@ pub(crate) fn edge_end_point<T: Real>(
 #[cfg(test)]
 #[path = "cover_reach_rows.rs"]
 mod cover_reach_rows;
+
+#[cfg(test)]
+mod chart_window_slack_rows {
+    use super::{ChartChannels, PeriodicChartWindow};
+    use geom_core::{CertifiedEnclosure, Real};
+
+    /// **The slack holds every point the envelope lets the boundary
+    /// reach, at the certifying scalar.** A cylinder face's `u` hull
+    /// `[1, 2]` on radius `0.5`, carrying an envelope of `0.2` m (`ρ/2.5`,
+    /// inside the guard and far above any rounding): a boundary point
+    /// may pull back to any azimuth whose point on the circle lies within
+    /// `2·envelope` of its image's, up to `2·asin(envelope/ρ) ≈ 0.823`
+    /// past each end. Every such azimuth must lie inside the window, at
+    /// both scalars, read at the window's inner brackets. A window
+    /// widened by nothing misses `0.823` a side, and one widened by the
+    /// arc length `2·envelope/ρ = 0.8` misses the last `0.023`.
+    #[test]
+    fn a_wide_envelopes_window_holds_every_azimuth_its_chord_reaches() {
+        let (radius, envelope, hull) = (0.5_f64, 0.2_f64, (1.0_f64, 2.0_f64));
+        let reach = 2.0 * (envelope / radius).asin();
+        let chord = |d: f64| 2.0 * radius * (d * 0.5).sin();
+        macro_rules! lane {
+            ($T:ty, $lane:expr) => {{
+                let at = <$T as Real>::from_f64;
+                let window = PeriodicChartWindow::<$T> {
+                    u: Some((at(hull.0), at(hull.1))),
+                    v: None,
+                    envelope: at(envelope),
+                    loops: 1,
+                    ok: true,
+                    lines: [Vec::new(), Vec::new()],
+                };
+                let channels = ChartChannels {
+                    u: Some(at(radius)),
+                    v: None,
+                };
+                let w = window.finish(channels).expect("inside the guard");
+                assert!(w.v.is_none(), "{}: a cylinder reads no v", $lane);
+                let u = w.u.expect("a cylinder reads its u");
+                let bracket = |x: $T| CertifiedEnclosure::certified_bracket(x).expect("certified");
+                let (inner_lo, inner_hi) = (bracket(u.lo).1, bracket(u.hi).0);
+                for k in 0..=64 {
+                    let d = reach * f64::from(k) / 64.0;
+                    assert!(chord(d) <= 2.0 * envelope * (1.0 + 1e-12));
+                    for theta in [hull.0 - d, hull.1 + d] {
+                        assert!(
+                            inner_lo <= theta && theta <= inner_hi,
+                            "{}: azimuth {theta}, a chord {} from the hull's end, \
+                             lies outside the window [{inner_lo}, {inner_hi}]",
+                            $lane,
+                            chord(d)
+                        );
+                    }
+                }
+            }};
+        }
+        lane!(geom_core::interval::Interval, "Interval");
+        lane!(f64, "f64");
+    }
+
+    /// **A whole-turn window holds every angle, and no stored line sits
+    /// at its end.** For lines anywhere round the turn, at its ends
+    /// among them, the window is at least a true turn wide (`TAU` is
+    /// short of `2π` by a rounding), and it starts in the middle of the
+    /// widest gap. Red if the window loses its ulp past the rounded sum
+    /// (a line at `0` then gives a window short of `2π`), or is anchored
+    /// on a line.
+    #[test]
+    fn a_whole_turn_window_is_a_turn_from_the_widest_gaps_middle() {
+        use super::turn_window;
+        use core::f64::consts::{PI, TAU};
+        // `2π − TAU`, to well under an ulp of it.
+        let short = 2.4492935982947064e-16;
+        // `hi > lo + 2π`, exactly: `lo + TAU` is `s + e` with no rounding
+        // (Knuth's two-sum), and `hi − s` is exact, `hi` within a few
+        // ulps of `s`.
+        let holds_a_turn = |lo: f64, hi: f64| {
+            let s = lo + TAU;
+            let v = s - lo;
+            let e = (lo - (s - v)) + (TAU - v);
+            hi - s > e + short
+        };
+        // Anchors where `lo + TURN_CEILING` rounds down by most of an
+        // ulp: the window is a turn only with the ulp past the sum.
+        for k in 0..4096 {
+            let line = TAU * f64::from(k) / 4096.0;
+            let (lo, hi) = turn_window(&[line]);
+            assert!(
+                holds_a_turn(lo, hi),
+                "a line at {line}: the window [{lo}, {hi}] is less than a turn"
+            );
+        }
+        for (lines, from) in [
+            (&[][..], 0.0),
+            (&[0.0, PI][..], 1.5 * PI),
+            (&[0.0, TAU, PI][..], 1.5 * PI),
+            (&[0.7, 0.9][..], 0.9 + (TAU - 0.2) / 2.0),
+            (&[-0.1, 6.0][..], 3.0 - 0.05),
+            (
+                &[TAU.next_down()][..],
+                (TAU.next_down() + 0.5 * TAU).rem_euclid(TAU),
+            ),
+        ] {
+            let (lo, hi) = turn_window(lines);
+            assert!(
+                (lo - from).abs() < 1e-12,
+                "lines {lines:?}: the turn starts at {lo}, not the widest gap's middle {from}"
+            );
+            assert!(
+                holds_a_turn(lo, hi),
+                "lines {lines:?}: the window [{lo}, {hi}] is less than a turn"
+            );
+            assert!(
+                (0.0..TAU).contains(&lo),
+                "lines {lines:?}: the turn starts at {lo}, outside the first turn"
+            );
+        }
+    }
+
+    /// Past the guard, `ρ/2`, the window refuses in the channel read and
+    /// the face keeps its whole turn; a channel not read is no guard.
+    #[test]
+    fn an_envelope_past_half_the_radius_refuses_the_channel_it_reads() {
+        let window = |envelope: f64| PeriodicChartWindow::<f64> {
+            u: Some((1.0, 2.0)),
+            v: Some((0.0, 0.1)),
+            envelope,
+            loops: 1,
+            ok: true,
+            lines: [Vec::new(), Vec::new()],
+        };
+        let cylinder = ChartChannels {
+            u: Some(0.5),
+            v: None,
+        };
+        assert!(window(0.25 + 1e-9).finish(cylinder).is_none());
+        assert!(window(0.25 - 1e-9).finish(cylinder).is_some());
+        let sheet = ChartChannels {
+            u: None,
+            v: Some(10.0),
+        };
+        assert!(window(0.25 + 1e-9).finish(sheet).is_some());
+    }
+}

@@ -220,7 +220,7 @@ fn n1r1_surface_lift_matches_source_including_normal() {
     }
     let s = NurbsSurface::new(ku, kv, control, weights).unwrap();
     let se = Surface::Nurbs(std::sync::Arc::new(s.clone()));
-    let sd: Surface<Dual64> = se.map_scalar(Dual::constant);
+    let sd: Surface<Dual64> = se.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
     let grid = [0.0, 0.2, 0.5, 0.6, 0.75, 1.0];
     for &u in &grid {
         for &v in &grid {
@@ -338,11 +338,13 @@ mod interval_probes {
         let c = Curve3::circle(
             Point3::new(1.0, -2.0, 0.5),
             Vec3::new(0.0, 0.0, 1.0),
-            2.25,
+            geom_core::Size::fixture(2.25),
             Vec3::new(1.0, 0.0, 0.0),
         );
-        let composed = c.map_scalar(Interval::from_f64).map_scalar(Dual::constant);
-        let lifted = c.map_scalar(Interval::from_f64);
+        let composed = c
+            .map_scalar(geom_core::lift::Embed)
+            .map_scalar(geom_core::lift::Stated(Dual::constant));
+        let lifted = c.map_scalar(geom_core::lift::Embed);
         let Curve3::Circle(conic_k) = lifted else {
             panic!("fixture is a circle")
         };
@@ -363,7 +365,7 @@ mod interval_probes {
                 Dual::constant(axis.y),
                 Dual::constant(axis.z),
             ),
-            Dual::constant(radius),
+            geom_core::Size::fixture(Dual::constant(radius)),
             Vec3::new(
                 Dual::constant(u_ref.x),
                 Dual::constant(u_ref.y),

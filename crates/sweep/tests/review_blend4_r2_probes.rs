@@ -258,7 +258,7 @@ fn r2_corner_arcs_are_sub_pi_turns_about_the_stored_centre_on_both_sides() {
                      got {ac:?} against {center:?}"
                 );
                 assert!(
-                    (ar - *radius).abs() < 1e-12,
+                    (ar - radius.get()).abs() < 1e-12,
                     "{tag}: a corner arc's radius is the fillet radius, got {ar}"
                 );
                 let (t0, t1) = c.params();
@@ -482,7 +482,7 @@ fn r2_the_concave_feet_land_on_their_walls_at_an_oblique_trihedron() {
     let ball = corner_ball(
         verts,
         normals,
-        r,
+        geom_core::Size::fixture(r),
         Convexity::Concave,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )

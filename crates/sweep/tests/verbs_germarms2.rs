@@ -64,7 +64,7 @@ fn wall(b: &Body<f64>) -> (Point3<f64>, Vec3<f64>, f64) {
         if let topo::Surface::Cylinder { frame, radius, .. } = s {
             let (origin, axis) = (frame.origin(), frame.axis());
             assert!(found.is_none(), "the fixture has one wall surface");
-            found = Some((origin, axis, *radius));
+            found = Some((origin, axis, radius.get()));
         }
     }
     found.expect("the fixture has a wall")

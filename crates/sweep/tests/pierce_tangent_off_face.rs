@@ -17,7 +17,7 @@
 //! chart rectangle) misses the edge's. The rows place the touch
 //! by [`reach`], `√(2r·(zero + escalate))`: how far along a line tangent
 //! to a carrier of radius `r` the line stays within the band of it.
-//! The kernel's ball (`topo::boolean::carrier_touch::off_face`) is
+//! The kernel's ball (`topo::boolean::face_reading::window_off_face`) is
 //! `ℓ + |d(m)| + escalate` about the foot of a cluster's middle `m`,
 //! `ℓ` the cluster's half-length in metres and `d(m)` its distance from
 //! the carrier. The localization stops cutting near that same scale,
@@ -262,6 +262,7 @@ fn each_lens_caps_cover_is_its_zone() {
             continue;
         };
         caps += 1;
+        let radius = radius.get();
         let b = lens.face_cover(face, band).unwrap().aabb(0.0);
         let (lo, hi) = if frame.origin().y < RIM {
             (RIM, R1)
@@ -296,7 +297,7 @@ fn a_touch_just_inside_the_lens_face_refuses() {
 
 /// **Outside the face, 0.3 balls from its rim, the edge along the
 /// rim**: the touch's ball reaches the rim, so the face is not cleared
-/// of it (`topo::boolean::carrier_touch::off_face`), but the pair never
+/// of it (`topo::boolean::face_reading::window_off_face`), but the pair never
 /// reaches that door. The face holds the cap `y ≥ RIM`, and its box is
 /// its chart rectangle (`topo::cover::sphere_window`), floored
 /// at `RIM − pad`, `pad = escalate + 2·zero` (the sweep's). The edge

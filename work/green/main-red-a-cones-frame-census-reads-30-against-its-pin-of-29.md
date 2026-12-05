@@ -2,10 +2,12 @@
 id: main-red-a-cones-frame-census-reads-30-against-its-pin-of-29
 kind: issue
 title: Main red on the hosted runner only: topo's cone frame census reads 30 there and 29 on a lane's box (KEPT_CONE), its fixture's points built with the system libm
-status: open
+status: closed
 opened: 2026-12-01
 priority: P0
 cost: E
+closed: 2026-12-04
+pr: 7985
 ---
 
 
@@ -32,3 +34,13 @@ Filed by the ONEROUND orchestrator on 2026-12-01.
 **Candidates, not verified:** std calls on a concrete `f64` in kernel code that are the system libm's and not IEEE-exact: 191 `.hypot(` sites under `crates/*/src` (tests included, unsorted), and `.powf(`, `.cbrt(`, `.exp(`, `.log10(`. D9 routes transcendentals through `libm` because system libms differ; `hypot` and `powf` are the same kind of call and no gate covers them. Or a CPU-dependent path.
 
 **In work:** one hosted run that prints the kept list, to name the query and the row it turns on; and on the box, each family swapped to `libm` in non-test kernel code to see which swap moves the count. The kernel-wide change, if that is what it is, is a unit of its own with a review; PR 7985 stays open and is not re-pinned. **This row's title is right about the red and wrong about the cause for the third time; it is left as filed and this section is the reading that stands.**
+
+**Fifth reading, 12:12Z on 2026-12-01: the cause, measured.** The system libm's `hypot`, at two sites in geom-core, both in the belly that PR 7543's readers pose a plane door's roots from: `<f64 as Real>::harmonic_belly` (`crates/geom-core/src/real.rs`) and `harmonic_belly_near` (`crates/geom-core/src/exact.rs`). The lane counted calls into the system libm with a preload interposer while each census ran: `hypot` and nothing else (41,547 calls on the cone's, 23,758 on the torus's), from exactly those two callers. Nudging every `hypot` result one ulp moves both counts; swapping the two sites to the pinned pure-Rust `libm::hypot` on the box reproduces both of the hosted list's cone differences (the query at `u` 2.2017, kept on hosted because one chart frame refuses in `curve_face_pose_plane_offset` where the other five answer; and one frame of the query at `u` 1.91). No query, on either machine or under any nudge, has two frames answering differently. Nothing points at a CPU path.
+
+**The fix (PR 7985, in work):** the two sites take `hypot` from the workspace's `libm`, as D9 has the transcendentals do; both pins re-taken; its hosted kernel job agreeing with the box on both counts is the gate. **The wider class is its own row on ONEROUND** (`library-f64-calls-reach-the-system-libm`): kernel library code in geom, geom-brep and topo calls the system libm on concrete `f64` at dozens of sites (`hypot`, `powf`, `cbrt`, `exp`, `ln`, and std trig that bypasses `Real`); none of the rest is on these two rows' path.
+
+**Sixth reading, 2026-12-02 (GREEN, `green/slab-pins`): still red on the hosted runner, not re-pinned.** The latest completed nightly (run 46817639255, main `0bc2bfd6e2`) reads "left: 30, right: 29" at ε 1e-6 (job 143290860211, `ruled_region_rows.rs:902`). The default-ε job was killed at its budget with no report, so the 09:47Z "main is green" is a lane-box reading only. The fix has not landed. PR 7985's head `7873fced4c` (last push 2026-12-01 12:10Z) holds the libm fixtures but not the `hypot` swap at `geom-core/src/real.rs:2678` and `exact.rs:483`, which are still `f64::hypot` on main. Its kernel job reads 33 against 32 at every ε. What is owed is still PR 7985 with that swap, and its hosted kernel job agreeing with the box.
+
+## Closed
+
+Fixed by PR 7985 (merged 2026-12-04, main `dc7409d60e`): the belly's two `hypot` sites and the census fixtures read the pinned `libm`, and both pins are re-taken (cone 33, torus 19); a hosted kernel job read both rows green before the merge. The class behind it is `work/oneround/library-f64-calls-reach-the-system-libm.md`.

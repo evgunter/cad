@@ -155,6 +155,51 @@ fn a_contact_is_one_finding() {
     );
 }
 
+/// **A contact's cells are named as each copy's own table names them**:
+/// each entity cell of the rest is found, unique, in the table of the
+/// read it came in through (`NamedCell::Entity`). Red if a cell carries
+/// the product's spelling, `From { read, of }` keyed by its own read,
+/// which the copy's table does not hold: a pick off the finding then
+/// reads as stale, and the finding says each face "through read … at"
+/// the product.
+#[test]
+fn a_contacts_cells_are_named_in_each_copys_own_table() {
+    let (doc, ..) = stacked("s5c-cells-own", 0.0);
+    let run = corpus::eval::<f64>(&doc);
+    let report = editor_core::run_checks(
+        &doc,
+        &run,
+        &ChecksConfig::default(),
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .unwrap_or_else(|e| panic!("the checks run: {e}"));
+    let [rest] = rows(&report, topo::Relation::SameOpposite)
+        .try_into()
+        .unwrap_or_else(|found: Vec<_>| panic!("one rest: {found:?}\n{report}"));
+    let CheckEvidence::UnprovenCoincidence { row, .. } = &rest.evidence else {
+        unreachable!("rows() keeps the lint's findings")
+    };
+    let mut entities = 0;
+    for cell in &row.cells {
+        let editor_core::NamedCell::Entity { input, name } = cell else {
+            continue;
+        };
+        entities += 1;
+        let table = run.table(*input).expect("the copy's read has a table");
+        assert!(
+            matches!(table.lookup(name), Some(editor_core::Entry::Unique(_))),
+            "{name:?} is named in its copy's own table"
+        );
+    }
+    assert_eq!(entities, 2, "the rest's two faces: {row:?}");
+    let said = report.to_string();
+    assert!(
+        !said.contains("through read"),
+        "each face is said as its copy names it, not through the product's read: {said}"
+    );
+}
+
 // ---- Row 12: the contact half of the quieting rule ----
 
 /// **(Row 12) A contact is quiet under a holding `Gap = 0` over its two

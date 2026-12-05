@@ -71,7 +71,7 @@ fn spur(
     let carrier = geom::Curve3::circle(
         Point3::origin(),
         Vec3::new(0.0, 0.0, x),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(x, 0.0, 0.0),
     );
     let tip = carrier.eval(top);

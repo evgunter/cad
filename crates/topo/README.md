@@ -349,14 +349,14 @@ across operands.
 
 *Sources.* That certificate comes from exactly these glues of the
 parent with the target: a verified `Rest` (residual ≡ 0), a verified
-continuation, a glued `Tangent` (along a line from the witness lane, a
-global side by the lane's own contract; along a rim, as below), or a
-rim junction. Where a face across an operand's own edge described
-`TangentIntersection` touches the other operand along a line, the glue
-door glues that touch. The one-profile capsule's joint
-circle is the case measured without one: the door glues no tangency
-between its half ball and the wall of a coaxial rod reaching past the
-joint, so that crossing keeps its typed door.
+continuation, a glued `Tangent` (along a line from the witness lane, or
+along a circle a coaxial pair's pose reading certifies
+(`geom_brep::coaxial_tangent`), each a global side by its own contract;
+along a rim, as below), or a rim junction. Where a face across an
+operand's own edge described `TangentIntersection` touches the other
+operand along a line or a coaxial circle, the glue door glues that
+touch: the one-profile capsule's half ball and the wall of a coaxial rod
+reaching past its joint are glued tangent along the joint circle.
 
 *Which tangencies count.* A `Tangent` or a junction along a rim is a
 tangency along a curve, and the condition asks for a certified side,
@@ -368,7 +368,9 @@ The exclusion is conservative because the condition is read per pair of
 KINDS: a cylinder coaxial with a torus (radius `R ± r`, tangent along an
 equator) does lie on one side of it, but a straight tube leaving a
 torus's end meridian G1 crosses its continuation, and the kinds cannot
-tell the two apart.
+tell the two apart. A tangency glued along a coaxial circle is not read
+by kind: the pose that certified it is the coaxial one, so it counts in
+both directions.
 
 *Reading the side.* Which side the certificate holds is read off the
 parent face, and an endpoint off the carrier is eventless only on that
@@ -843,7 +845,13 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    vertex whose regularity reading lands in the sliver band, so that
    whether it is joinable is undecided, refuses too, with the
    tighten-the-tolerance recourse: a size the run's ε cannot tell from
-   a pole or apex), **chart singularities as vertices** (every sphere
+   a pole or apex), **maximal faces** (exactly what `merge_coplanar_faces` leaves: two
+   faces either side of an edge that the merge would glue are
+   `MergeableFacesAtRest`, and a pair it cannot read is
+   `MergeUndecidedAtRest`; a curved wall's period cut and a curved run
+   the merge records as skipped stand, and a spline record is never
+   decided equal to another by value),
+   **chart singularities as vertices** (every sphere
    pole and cone apex in a face's closure is a vertex of it, placed on
    the boundary by `geom_brep::chart_singularity::place_on_boundary`,
    the reading STEP import normalizes by, and in the interior by the
@@ -910,7 +918,12 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    holds no record its gate read and did not confirm: the gate reads
    each record it is handed where it lies, and one the census read and
    did not confirm (stale, contradicted, in the band, undecided)
-   refuses at the door that handed it over. A record no census lane
+   refuses at the door that handed it over. A record backs a meeting
+   and never its sides, so where the gate confirms an edge–edge record
+   of two edges overlapping along one line or one curve it reads their
+   two material wedges as tier 3′ does, and refuses them overlapping or
+   unread; a record of two edges crossing at a point is read for the
+   meeting alone. A record no census lane
    can read (the lane says so where it declines:
    `ContactReach::NoLane`) is held on its citation only where no
    reading decides its two cells apart; where the tangent locus reads
@@ -1213,8 +1226,10 @@ reparents only within one shell (`EulerOpError::CrossShell`).
   glued face keeps and which fold step a refusal names (DESIGN
   [operations.operators]), and the form is checked at rest on the
   result alone, with no history, by
-  the one predicate the join takes a vertex by: every door that
-  finishes a body, import included, ends with the join, and a vertex
+  the one predicate the join takes a vertex by, and the one test the
+  merge takes a face pair by: every door that can leave such a pair,
+  import and the half revolve included, ends with the merge, and
+  every door that finishes a body ends with the join, and a vertex
   whose regularity reading lands in the sliver band refuses at rest,
   naming the tolerance below which it would be decided.
   Load-bearing dependency: `merge_coplanar_faces` **never fuses two
@@ -2040,9 +2055,11 @@ reaches only the faces it was read over; a structural one is one record
 already and reads no extent.
 
 - **`[topo.one-record.token]` The deciding reading mints a token**
-  (`one_record::OneRecord`). It holds the record kept, the record left,
-  how their charts face, and the moved set; the reading records its row. The moved set is each decided face that wears
-  the other record, every fragment of it, and every face joined to one
+  (`one_record::OneRecord`). It holds the record kept and each record
+  it retires onto it, each with how their charts face and its moved
+  set; the reading records its row. A
+  record's moved set is each decided face that wears
+  it, every fragment of it, and every face joined to one
   of these by an edge across which the two wear one record, to closure
   (`one_record::moved_closure`). The closure starts from the faces that
   move, stays on their record, and never follows an edge both of whose

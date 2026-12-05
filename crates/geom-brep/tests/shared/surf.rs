@@ -21,12 +21,30 @@ use geom_core::Real;
 
 use crate::shared::point::{p3, v3};
 
+/// **The verdict the radius witness's mint refuses `radius` on**, a
+/// radius no cylinder or sphere can hold, decided on the run's band
+/// under the convention's row.
+///
+/// # Panics
+///
+/// Where the mint takes `radius`, or refuses it another way.
+#[allow(clippy::panic)]
+pub(crate) fn unminted(radius: f64) -> Result<geom_core::Sign, geom_core::Indeterminate> {
+    match geom::Radius::given(radius, crate::shared::tol::band()) {
+        Err(geom::NotARadius::NotPositive(geom::RadiusNotPositive { site, verdict })) => {
+            assert_eq!(site, "surface_radius_positive", "radius {radius:e}");
+            verdict.map(|d| d.sign)
+        }
+        got => panic!("radius {radius:e} is refused as not positive: {got:?}"),
+    }
+}
+
 /// The sphere of radius `radius` centred at the origin, polar axis
 /// `+z`, `u_ref = +x`.
 pub(crate) fn sphere<T: Real>(radius: f64) -> Surface<T> {
     Surface::Sphere {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: T::from_f64(radius),
+        radius: geom::Radius::fixture_at(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -35,7 +53,7 @@ pub(crate) fn sphere<T: Real>(radius: f64) -> Surface<T> {
 pub(crate) fn cylinder<T: Real>(radius: f64) -> Surface<T> {
     Surface::Cylinder {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: T::from_f64(radius),
+        radius: geom::Radius::fixture_at(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -44,8 +62,7 @@ pub(crate) fn cylinder<T: Real>(radius: f64) -> Surface<T> {
 pub(crate) fn torus<T: Real>(major: f64, minor: f64) -> Surface<T> {
     Surface::Torus {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        major_radius: T::from_f64(major),
-        minor_radius: T::from_f64(minor),
+        ring: geom::RingTorus::fixture_at(major, minor, geom_core::Tol::witness()),
     }
 }
 
@@ -54,7 +71,7 @@ pub(crate) fn torus<T: Real>(major: f64, minor: f64) -> Surface<T> {
 pub(crate) fn sphere_at<T: Real>(c: [f64; 3], radius: f64) -> Surface<T> {
     Surface::Sphere {
         frame: geom::Frame::new(p3(c[0], c[1], c[2]), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: T::from_f64(radius),
+        radius: geom::Radius::fixture_at(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -62,8 +79,7 @@ pub(crate) fn sphere_at<T: Real>(c: [f64; 3], radius: f64) -> Surface<T> {
 pub(crate) fn torus_at<T: Real>(c: [f64; 3], major: f64, minor: f64) -> Surface<T> {
     Surface::Torus {
         frame: geom::Frame::new(p3(c[0], c[1], c[2]), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        major_radius: T::from_f64(major),
-        minor_radius: T::from_f64(minor),
+        ring: geom::RingTorus::fixture_at(major, minor, geom_core::Tol::witness()),
     }
 }
 

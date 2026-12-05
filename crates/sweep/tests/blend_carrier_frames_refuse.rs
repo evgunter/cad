@@ -14,7 +14,7 @@
 #![allow(clippy::expect_used, clippy::panic)]
 
 use geom::Surface;
-use geom_core::{Band, OrthoAxis, OrthonormalizeError, Point3, Tol, UnitVec3, UnitVec3Error, Vec3};
+use geom_core::{Band, OrthoAxis, Point3, Tol, UnitVec3, UnitVec3Error, Vec3};
 use sweep::blend::Convexity;
 use sweep::blend::arms::{
     Meridian, chamfer_corner_patch, chamfer_strip, corner_ball, plane_plane_blend,
@@ -30,8 +30,10 @@ fn o() -> Point3<f64> {
 }
 
 /// The refusal is the definite zero under `axis`.
-fn degenerate(e: Option<OrthonormalizeError>, axis: OrthoAxis, what: &str) {
-    let e = e.unwrap_or_else(|| panic!("{what}: minted a frame from a degenerate input"));
+fn degenerate(e: Option<geom_core::OrthonormalizeError>, axis: OrthoAxis, what: &str) {
+    let Some(e) = e else {
+        panic!("{what}: minted a frame from a degenerate input")
+    };
     assert_eq!(e.axis, axis, "{what}: the axis that degenerated");
     assert!(
         matches!(e.error, UnitVec3Error::Degenerate),
@@ -46,14 +48,22 @@ fn degenerate(e: Option<OrthonormalizeError>, axis: OrthoAxis, what: &str) {
 fn a_plane_plane_cylinder_refuses_a_normal_along_its_edge() {
     let tau = UnitVec3::exact_z();
     let (n_a, n_b) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
-    let r = plane_plane_blend(o(), tau, n_a, n_b, 0.1, Convexity::Convex, band());
+    let r = plane_plane_blend(
+        o(),
+        tau,
+        n_a,
+        n_b,
+        geom_core::Size::fixture(0.1),
+        Convexity::Convex,
+        band(),
+    );
     degenerate(r.err(), OrthoAxis::V, "n_a along tau");
     let clear = plane_plane_blend(
         o(),
         tau,
         Vec3::new(0.0, 1.0, 0.0),
         n_b,
-        0.1,
+        geom_core::Size::fixture(0.1),
         Convexity::Convex,
         band(),
     );
@@ -85,7 +95,7 @@ fn a_plane_sphere_torus_refuses_a_seam_along_its_axis() {
             u_ref,
             sphere_c,
             1.0,
-            0.1,
+            geom_core::Size::fixture(0.1),
             true,
             Convexity::Convex,
             band(),
@@ -104,7 +114,7 @@ fn a_corner_ball_refuses_dependent_normals() {
         corner_ball(
             [o(); 3],
             [Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), n3],
-            0.1,
+            geom_core::Size::fixture(0.1),
             Convexity::Convex,
             band(),
         )

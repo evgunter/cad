@@ -56,7 +56,7 @@ fn unarmed_tops() -> Vec<Surface<f64>> {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 0.1,
+            radius: geom::Radius::fixture(0.1, geom_core::Tol::witness()),
         },
         Surface::Torus {
             frame: geom::Frame::new(
@@ -64,8 +64,7 @@ fn unarmed_tops() -> Vec<Surface<f64>> {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 0.2,
-            minor_radius: 0.05,
+            ring: geom::RingTorus::fixture(0.2, 0.05, geom_core::Tol::witness()),
         },
         Surface::Nurbs(Arc::new(bowed_patch())),
         Surface::Approx(approx),
@@ -154,7 +153,7 @@ fn the_box_is_read_with_its_pad() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 0.1,
+        radius: geom::Radius::fixture(0.1, geom_core::Tol::witness()),
     };
     let (body, _) = cube_topped(ball);
     assert!(

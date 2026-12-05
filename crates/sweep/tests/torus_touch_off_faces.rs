@@ -273,6 +273,9 @@ fn moved(b: &Body<f64>, turn: &Affine3<f64>) -> Body<f64> {
 /// the dip from a point read off the exact pose stand outside the solid,
 /// where the line × torus door is silent
 /// (`work/germ/the-line-torus-door-misses-silently-within-the-band.md`).
+/// The glue door glues neither circle (`glue::decided_glue`): the hub's
+/// lies on the donut's own top seam, and the sleeve's bottom rim stands
+/// within one parting radius of the equator.
 #[test]
 fn a_touch_along_a_parallel_refuses_off_its_face() {
     let d = donut(1.0);
@@ -433,6 +436,23 @@ fn an_edge_within_the_band_beside_an_off_face_touch_refuses() {
 /// brick over the touch, the whole ball, the rod along it) refuses typed.
 #[test]
 fn near_misses_answer_by_the_closed_form_distance() {
+    // Pinned red at 1e-6 and 1e-12: at δ = −1e-4 the whole ball's union
+    // with the donut builds across the faces' crossing
+    // (`work/lathe/a-whole-ball-sunk-into-the-donut-builds-its-union-across-the-faces-crossing-at-1e-6.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6, 1e-12],
+        "the torus near misses",
+        &[
+            "whole ball, δ = -",
+            "Union A·B: built across a crossing of the faces",
+        ],
+        near_misses_answer_by_the_closed_form_distance_row,
+    );
+}
+
+/// The row [`near_misses_answer_by_the_closed_form_distance`] runs, under its pin.
+fn near_misses_answer_by_the_closed_form_distance_row() {
     let eps = Tol::witness().eps();
     let d = donut(1.0);
     type Fixture = fn(f64) -> (Body<f64>, f64);
@@ -480,6 +500,23 @@ fn near_misses_answer_by_the_closed_form_distance() {
 /// goes unread at the only ε that reaches it today.
 #[test]
 fn the_off_face_touches_build_at_every_scale() {
+    // Pinned red at 1e-12: a touch at ×250 escalates its union's
+    // tangent locus at `st_critical_gap`, ahead of the rod's pins
+    // (`work/orbit/the-off-face-touches-at-x250-escalate-a-tangent-locus-ahead-of-the-rods-pins-at-1e-12.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-12],
+        "the off-face touches at every scale",
+        &[
+            "Union refused: Escalated { decision: Coincidence(TangentLocus, Moot)",
+            "predicate: Some(\"st_critical_gap\")",
+        ],
+        the_off_face_touches_build_at_every_scale_row,
+    );
+}
+
+/// The row [`the_off_face_touches_build_at_every_scale`] runs, under its pin.
+fn the_off_face_touches_build_at_every_scale_row() {
     let eps = Tol::witness().eps();
     for l in [1e-3, 250.0] {
         let d = donut(l);

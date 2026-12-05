@@ -85,8 +85,8 @@ pub trait SolveScalar: Decide {
     /// reads off the copy's turn about the target's direction. A box
     /// scalar and a scalar recording its expression read the angle
     /// window's read (`box_atan2`), whose one jump is that window's cut
-    /// at a generic angle. `f64` and `Probe` read the platform's `atan2`,
-    /// the one the nominal solve has always read. A dual reads its value
+    /// at a generic angle. `f64` and `Probe` read `Real`'s `atan2`, the
+    /// pinned `libm`, with its cut at `π`. A dual reads its value
     /// channel's lane, so its value is that lane's and its tangent is the
     /// dual's own.
     fn solve_atan2(y: Self, x: Self) -> Self;
@@ -172,10 +172,9 @@ impl SolveScalar for f64 {
         self
     }
 
-    /// The platform's `atan2`, not `Real`'s (MSOLVE's
-    /// `the-mate-solve-reads-the-platform-atan2`).
+    /// `Real`'s `atan2`, the pinned `libm` (D9).
     fn solve_atan2(y: f64, x: f64) -> f64 {
-        f64::atan2(y, x)
+        Real::atan2(y, x)
     }
 }
 
@@ -192,7 +191,7 @@ impl SolveScalar for geom_core::Probe {
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {
-        geom_core::Probe(f64::atan2(y.0, x.0))
+        geom_core::Probe(Real::atan2(y.0, x.0))
     }
 }
 
@@ -1273,6 +1272,9 @@ pub(crate) fn arm_of<'a, T: SolveScalar, A>(
         })
         .map(|v| v.by.abs().upper())
         .fold(0.0_f64, |sum, l| sum + l);
+    // Each pose's foot, its norm spelled out rather than read through
+    // [`distance_from`], so a distance whose square overflows reaches
+    // `Arm::of` not finite and refuses as out of range.
     let from_origin = |pose: &PoseValue<T>| {
         let o = pose_origin(pose) - geom_core::linalg::Point3::origin();
         (o.x.powi(2) + o.y.powi(2) + o.z.powi(2)).sqrt().upper()
@@ -1282,6 +1284,22 @@ pub(crate) fn arm_of<'a, T: SolveScalar, A>(
         .map(|(on, to)| from_origin(on) + from_origin(to))
         .fold(0.0_f64, f64::max);
     Arm::of(reach + slid, datum)
+}
+
+/// **How far a pose stands from `about`**, a point of its space, from
+/// above: to its point, its line or its plane
+/// ([`crate::pose::pose_distance`], unsigned), or to its frame's origin;
+/// a direction stands nowhere. A lever reads where the pose stands, so a
+/// frame is its origin here, where a selection's offset reads it as its
+/// `xy` plane.
+pub(crate) fn distance_from<T: SolveScalar>(
+    pose: &PoseValue<T>,
+    about: geom_core::linalg::Point3<T>,
+) -> f64 {
+    match pose {
+        PoseValue::Frame(f) => (about - f.origin()).norm().upper(),
+        _ => crate::pose::pose_distance(pose, about).map_or(0.0, |d| d.abs().upper()),
+    }
 }
 
 // ---- The door's questions of one constraint ----

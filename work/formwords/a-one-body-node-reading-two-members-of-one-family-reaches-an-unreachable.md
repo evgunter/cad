@@ -2,10 +2,11 @@
 id: a-one-body-node-reading-two-members-of-one-family-reaches-an-unreachable
 kind: issue
 title: A one-body node reading two members of one family reaches an unreachable!: mirror(xs[k], plane(xs[i].f)) projects both into one map
-status: open
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: M
+closed: 2026-12-01
 ---
 
 
@@ -42,3 +43,21 @@ The probe that found it now mirrors a member of a second family
 **Owed:** the mirror (and any other one-body node whose pose reads
 another member of its body's family) projected read by read, or
 refused typed at the door; a row.
+
+## Closed (2026-12-01)
+
+Fixed on PR 7938 (`formwords/binders`). The unification alone did not
+fix it: the probe still panicked on that branch, because `run_op` still
+projected a mirror's body read and its plane's read into one map. A
+mirror, a split, a datum and an instance each evaluate their pose off
+the results as they stand, so each now projects its body seat alone
+(`wire::run_op`'s `per_operand`), or nothing. Two members of one family
+read at the body and at the pose are then never in one map.
+
+Rows (`member_read_shapes`):
+- `a_mirror_across_another_member_of_its_own_family`: `mirror(tall[k],
+  plane(tall[next].f))` builds once per member over each of the six
+  faces, and moves with `p`.
+- `a_split_by_another_member_of_its_own_family`: `split(tall[k],
+  plane(tall[next].f))` builds per member, or refuses typed. It reaches
+  the `unreachable!` with `Node::Split` taken back out of `per_operand`.

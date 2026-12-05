@@ -6,7 +6,6 @@ status: open
 opened: 2026-11-22
 priority: P1
 cost: M
-design: true
 ---
 
 
@@ -193,3 +192,11 @@ dual-review unit dispatched after the units now in flight on
 `injective.rs` have landed. It closes EMBEDCHART's row
 `the-lift-reads-a-rows-ends-as-points-at-f64-so-a-joints-two-rows-read-a-rounding-apart`
 with this one.
+
+**Ev's answer (PR 7991, 2026-12-02):** the reading is adopted ("this is
+a good idea"), and so is the removal of the two checks ("this sounds
+like an improvement"). The sentence that states it lives in
+`crates/topo/README.md`, under "A loop's position in its face's chart";
+`docs/DESIGN.md`'s row is left as it was, since that row is not the
+place for that much detail. The row is a unit to cut, with the three
+probes above first.

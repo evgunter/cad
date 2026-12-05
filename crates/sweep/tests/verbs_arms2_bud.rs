@@ -106,14 +106,11 @@ fn census(body: &Body<f64>) -> (usize, usize, usize) {
 
 fn band_torus(body: &Body<f64>, face: topo::FaceKey) -> (f64, f64) {
     let s = body.face_surface(face).unwrap();
-    let Surface::Torus {
-        major_radius,
-        minor_radius,
-        ..
-    } = *s
-    else {
+    let Surface::Torus { ring, .. } = *s else {
         panic!("the band's surface is a torus, got {s:?}");
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     (major_radius, minor_radius)
 }
 
@@ -384,7 +381,7 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
     let req = BlendRequest {
         body: &source,
         edges: vec![mouth],
-        size: R,
+        size: geom_core::Size::fixture(R),
     };
     run_battery(&req, band()).expect("the coaxial mouth passes the battery");
 
@@ -423,7 +420,7 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
     let req = BlendRequest {
         body: &source,
         edges: vec![mouth],
-        size: R,
+        size: geom_core::Size::fixture(R),
     };
     match run_battery(&req, band()) {
         Err(e @ BlendError::SpineUnsupported { .. }) => {

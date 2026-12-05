@@ -102,11 +102,11 @@ pub(crate) fn arc_residual(out: &Blended<f64>) -> (usize, f64) {
                     Surface::Cylinder { frame, radius, .. } => {
                         let (origin, axis) = (frame.origin(), frame.axis());
                         let d = p - origin;
-                        ((d - axis * d.dot(axis)).norm() - radius).abs()
+                        ((d - axis * d.dot(axis)).norm() - radius.get()).abs()
                     }
                     Surface::Sphere { frame, radius, .. } => {
                         let center = frame.origin();
-                        ((p - center).norm() - radius).abs()
+                        ((p - center).norm() - radius.get()).abs()
                     }
                     ref other => panic!("an end arc joins a {other:?}"),
                 };
@@ -682,7 +682,7 @@ fn a_closed_rim_with_one_turn_breaks_there_into_one_open_mixed_chain() {
     let request = sweep::blend::BlendRequest {
         body: &body,
         edges: rim.clone(),
-        size: D,
+        size: geom_core::Size::fixture(D),
     };
     let verdict = sweep::blend::run_battery(&request, band).expect("the verdict admits the turn");
     let [turn] = &verdict.turns[..] else {

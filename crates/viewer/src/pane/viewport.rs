@@ -471,8 +471,8 @@ fn push_circle(
     let at = |k: u32| {
         let turn = std::f64::consts::TAU * f64::from(k) / f64::from(CONSTRUCTION_LEGS_PER_TURN);
         [
-            centre.x + radius * turn.cos(),
-            centre.y + radius * turn.sin(),
+            centre.x + radius * pncad::geom_core::Real::cos(turn),
+            centre.y + radius * pncad::geom_core::Real::sin(turn),
         ]
     };
     for k in 0..CONSTRUCTION_LEGS_PER_TURN {
@@ -585,6 +585,15 @@ mod composed {
             &self.edges
         }
 
+        /// Add a failure's site lane: the lit edges' and vertices' legs
+        /// under this frame's display (`marks::SiteMark::segments`), the
+        /// faces being in the scene's corners (`ViewerApp::sync_scene`,
+        /// which took the mark once for the frame).
+        pub(crate) fn with_site(mut self, site: Vec<[f32; 3]>) -> Self {
+            self.edges.site = site;
+            self
+        }
+
         /// Add the lanes a pick implies nothing about — the committed
         /// profiles, the preview and its construction — which the pane
         /// composes itself.
@@ -641,8 +650,10 @@ mod composed {
         // One tool is open at a time, so the placement editor's active
         // row's two held faces, the mirror's or the split's plane and
         // the assertion tool's face seats share these two slots.
-        // The mate tool's edge and vertex picks are drawn as geometry.
-        let mate = tools.mate().map(crate::matetool::MateTool::active_picks);
+        // The placement editor's edge and vertex picks are drawn as geometry.
+        let mate = tools
+            .placement()
+            .map(crate::placement::PlacementEditor::active_picks);
         let plane = tools
             .mirror()
             .and_then(crate::combine::MirrorTool::face)
@@ -655,11 +666,11 @@ mod composed {
         };
         let entities = mate.map_or([None, None], |picks| {
             picks.map(|pick| match pick.map(crate::tree::HeldPick::pick) {
-                Some(crate::matetool::MatePick::Edge(edge)) => Some(marks::HeldEntity::Edge(edge)),
-                Some(crate::matetool::MatePick::Vertex(vertex)) => {
+                Some(crate::placement::MatePick::Edge(edge)) => Some(marks::HeldEntity::Edge(edge)),
+                Some(crate::placement::MatePick::Vertex(vertex)) => {
                     Some(marks::HeldEntity::Vertex(vertex))
                 }
-                Some(crate::matetool::MatePick::Face(_)) | None => None,
+                Some(crate::placement::MatePick::Face(_)) | None => None,
             })
         });
         let held = marks::Held {
@@ -1302,14 +1313,27 @@ impl ViewerBehavior<'_> {
             self.drafts,
             self.profile_was_drawn.create,
             self.row_was_hovered,
+        )
+        .with_site(
+            on_screen
+                .map(|index| self.site.segments(index, self.display))
+                .unwrap_or_default(),
         );
         let landed = self.session.landed_pair().map(|(doc, _)| doc);
-        // A hover on a stand-in names the node it stands in for.
+        // A hover on a stand-in names the node it stands in for, and one
+        // on a lit site entity the failure that names it.
         if let Some(said) = on_screen
             .zip(landed)
             .and_then(|(index, doc)| marks::stand_in_said(index, doc, self.session.hover()))
         {
-            response.clone().on_hover_text(said);
+            let site = self
+                .session
+                .landed_pair()
+                .and_then(|(doc, run)| marks::site_said(self.site, run, doc, self.session.hover()));
+            response.clone().on_hover_text(match site {
+                Some(site) => format!("{said}; {site}"),
+                None => said,
+            });
         }
         // Held names are mapped onto the drawn picture; while they are
         // judged by a newer run (`DocSession::name_run`), one that
