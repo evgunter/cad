@@ -262,11 +262,18 @@ pub(crate) mod metric {
             })
         }
 
+        /// **Two unit directions' distance apart at an arm**
+        /// (`|u − w|·arm`): two rays of a cone of directions, the
+        /// direction picture's [`Distance::apart`].
+        pub(crate) fn apart_at(u: UnitVec3<T>, w: UnitVec3<T>, arm: geom_core::Lever<T>) -> Self {
+            Self((u.get() - w.get()).norm() * arm.length())
+        }
+
         /// **A parity arc's clearance of the cone's point in a cone of
         /// directions**: the chord between the unit directions `u` and
-        /// `w`, its distance from the point they leave, at the arm `arm`
-        /// (the lesser of theirs). Zero only where the two are opposite:
-        /// then no minor arc runs between them.
+        /// `w`, its distance from the point they leave, at the arm. Zero
+        /// only where the two are opposite: then no minor arc runs
+        /// between them.
         pub(crate) fn chord_clearance(
             u: UnitVec3<T>,
             w: UnitVec3<T>,
@@ -282,12 +289,32 @@ pub(crate) mod metric {
         /// first-order residue of two departures read on one ray, which a
         /// reading one order down charges ([`Reading::charged`]).
         pub(crate) fn parting_at(
-            u: Vec3<T>,
-            w: Vec3<T>,
-            n: Vec3<T>,
+            u: UnitVec3<T>,
+            w: UnitVec3<T>,
+            n: UnitVec3<T>,
             arm: geom_core::Lever<T>,
         ) -> Self {
-            Self(n.dot(w - u) * arm.length())
+            Self(n.get().dot(w.get() - u.get()) * arm.length())
+        }
+
+        /// **A nappe's circle of rulings against a plane at an arm**: the
+        /// circle the rulings of a cone of unit axis `axis` and
+        /// half-angle `half` draw at the arm, its centre's offset from
+        /// the plane through the apex of unit normal `n`
+        /// (`cos α·(axis·n)·arm`), and its spread off that plane
+        /// (`sin α·|n × axis|·arm`), the rulings' offsets lying within
+        /// the spread of the centre's.
+        pub(crate) fn circle_off(
+            axis: UnitVec3<T>,
+            half: geom::HalfAngle<T>,
+            n: UnitVec3<T>,
+            arm: geom_core::Lever<T>,
+        ) -> [Self; 2] {
+            let l = arm.length();
+            [
+                Self(half.cos() * axis.get().dot(n.get()) * l),
+                Self(half.sin() * n.get().cross(axis.get()).norm() * l),
+            ]
         }
 
         /// **Two coplanar sectors' facing**, one link's against the
@@ -955,6 +982,9 @@ pub(crate) struct Bound<T: Real> {
 pub(crate) struct Dir<T: Real> {
     u: UnitVec3<T>,
     arm: geom_brep::LeverBounds<T>,
+    /// A line edge's far vertex, where the direction is one: the real
+    /// point a reader that needs one takes ([`rest::on_carrier`]).
+    far: Option<Point3<T>>,
 }
 
 impl<T: Real> Dir<T> {
@@ -964,12 +994,21 @@ impl<T: Real> Dir<T> {
         Self {
             u: d.dir(),
             arm: d.reach().outside_the_arm(),
+            far: match d.behind() {
+                crate::star::Behind::LineEdge { far, .. } => Some(far),
+                crate::star::Behind::CurvedEdge { .. } => None,
+            },
         }
     }
 
     /// A direction stated with its arm, for a row or a face's reach.
     pub(crate) fn at(u: UnitVec3<T>, arm: geom_brep::LeverBounds<T>) -> Self {
-        Self { u, arm }
+        Self { u, arm, far: None }
+    }
+
+    /// A line edge's far vertex, where this is a line edge's departure.
+    pub(crate) fn far(self) -> Option<Point3<T>> {
+        self.far
     }
 
     /// **The unit direction `u` drawn between `a` and `b`** (a turned
@@ -978,6 +1017,7 @@ impl<T: Real> Dir<T> {
         Self {
             u,
             arm: a.arm.min(b.arm),
+            far: None,
         }
     }
 
@@ -3349,7 +3389,11 @@ fn turned<T: Decide>(
     ];
     let rays: Vec<Dir<T>> = turns
         .iter()
-        .take(if half { turns.len() / 2 + 1 } else { turns.len() })
+        .take(if half {
+            turns.len() / 2 + 1
+        } else {
+            turns.len()
+        })
         .map(|&t| Dir::at(UnitVec3::squared(t), reach))
         .collect();
     let mut wedges: Vec<(Dir<T>, Dir<T>)> = rays.windows(2).map(|w| (w[0], w[1])).collect();
@@ -4416,13 +4460,13 @@ impl<T: Decide> Round<T> {
 /// [`judge`](rest::judge) ran the readings over two links, or
 /// [`one_material`](rest::one_material) over one, and they held, once.
 pub(crate) mod rest {
-    use super::Picture;
     use super::{
         Band, Cone, Decide, Link, Material, Place, Point3, Reading, Segment, Sign, TouchUnread,
         TouchVerdict,
     };
     use super::{CurvedUnread, Distance, Germ, LINK_PLANE, LINK_ROUND, Round, metric};
-    use super::{ahead, pairing, wedge_side, within};
+    use super::{Dir, Picture, UnitVec3, Vec3};
+    use super::{pairing, within};
     use geom_brep::ladder::Evidence;
 
     /// The certificate of a rest: every piece of both links read, on
@@ -4823,10 +4867,10 @@ pub(crate) mod rest {
     /// the bound is the same edge, both are lines, or both are circles'
     /// arcs on one circle ([`super::second_order::one_circle`]).
     fn kept_bound<T: Decide>(
-        link: &Link<T>,
+        link: &Link<T, Dir<T>>,
         j: usize,
         bound: super::Bound<T>,
-        r: Point3<T>,
+        r: Dir<T>,
         rd: Reading<T>,
     ) -> bool {
         let (p, t) = (link.cone.p, &link.cone.sectors[j]);
@@ -4835,10 +4879,10 @@ pub(crate) mod rest {
             return false;
         };
         tags.into_iter().zip(rays).any(|(tag, b)| {
-            wedge_side(p, t.outward, b, r, rd) == Some(Sign::Zero)
-                && ahead(p, b, r, rd) == Some(Sign::Positive)
+            Picture::turn(b, p, t.outward, r, rd).ok() == Some(Sign::Zero)
+                && Picture::ahead(b, p, r, rd).ok() == Some(Sign::Positive)
                 && (tag.kept_with(bound)
-                    || super::second_order::one_circle(p, (b, tag), (r, bound), t.outward, rd))
+                    || super::second_order::one_circle((b, tag), (r, bound), t.outward, rd))
         })
     }
 
@@ -4853,17 +4897,20 @@ pub(crate) mod rest {
     fn on_carrier<T: Decide>(
         face: &super::LinkFace<T>,
         (p, m): (Point3<T>, super::Vec3<T>),
-        r: Point3<T>,
+        r: Dir<T>,
         rd: Reading<T>,
     ) -> bool {
         let geom::Surface::Cylinder { frame, .. } = face.surface else {
             return false;
         };
-        let axis = frame.axis();
-        let along = p + axis * (r - p).norm();
-        wedge_side(p, m, along, r, rd) == Some(Sign::Zero)
+        // The line edge's far vertex: the real point the carrier is read at.
+        let Some(far) = r.far() else {
+            return false;
+        };
+        let along = Dir::at(frame.axis_unit(), r.arm());
+        Picture::turn(along, p, m, r, rd).ok() == Some(Sign::Zero)
             && Round::of(&face.surface, face.sense)
-                .and_then(|round| Distance::off(&round, (r, r)))
+                .and_then(|round| Distance::off(&round, (far, far)))
                 .is_some_and(|d| metric::sign_as(LINK_ROUND, d, rd.band) == Some(Sign::Zero))
     }
 
@@ -4891,7 +4938,7 @@ pub(crate) mod rest {
     /// **Sound**: where it passes, the cone's verdict is the faces' at
     /// every small enough scale (the argument: `crates/topo/README.md`,
     /// tier 3′'s self-touch reading).
-    fn first_order<T: Decide>(link: &Link<T>, rd: Reading<T>) -> Option<TouchUnread> {
+    fn first_order<T: Decide>(link: &Link<T, Dir<T>>, rd: Reading<T>) -> Option<TouchUnread> {
         if !link.tangent() {
             return None;
         }
@@ -4944,16 +4991,15 @@ pub(crate) mod rest {
                 let rays = |x: usize| {
                     let s = &sectors[x];
                     match (s.wedges.first(), s.wedges.get(2)) {
-                        (Some(&(u, _)), Some(&(v, _))) => Some([u - s.apex, v - s.apex]),
+                        (Some(&(u, _)), Some(&(v, _))) => Some([u, v]),
                         _ => None,
                     }
                 };
                 let (Some(rk), Some(rj)) = (rays(k), rays(j)) else {
                     return Some(TouchUnread::Corrupt);
                 };
-                let read = |d: [super::Vec3<T>; 2], on: usize| {
-                    d.map(|d| link.cone.side(&sectors[on], p + d, rd))
-                };
+                let read =
+                    |d: [Dir<T>; 2], on: usize| d.map(|d| link.cone.side(&sectors[on], d, rd));
                 let reads = [read(rk, j), read(rj, k)];
                 let off = |r: &[Option<Sign>; 2]| {
                     r.iter()
@@ -4991,7 +5037,7 @@ pub(crate) mod rest {
     /// [`TouchUnread::InBand`]; anything else is
     /// [`crate::CurvedUnread::NoTangentPlane`], the apex refused. The
     /// argument: `crates/topo/README.md`, beside the first-order one.
-    fn at_apex<T: Decide>(link: &Link<T>, band: Band, rd: Reading<T>) -> TouchVerdict {
+    fn at_apex<T: Decide>(link: &Link<T, Dir<T>>, band: Band, rd: Reading<T>) -> TouchVerdict {
         let p = link.cone.p;
         let (nappes, l) = match whole_nappes(link, rd) {
             Ok(nappes) => nappes,
@@ -5003,7 +5049,7 @@ pub(crate) mod rest {
         if let Some(cut) = off_planes(link, &nappes, l, rd) {
             return cut;
         }
-        let round = match nesting(p, l, &nappes, rd) {
+        let round = match nesting(l, &nappes, rd) {
             Ok(round) => round,
             Err(why) => return why,
         };
@@ -5034,7 +5080,7 @@ pub(crate) mod rest {
             Ok(rest) => rest,
             Err(why) => return TouchVerdict::Unread(why),
         };
-        match one_material(&rest, band) {
+        match one_material_tangent(&rest, band) {
             TouchVerdict::Rest(_) => {}
             other => return other,
         }
@@ -5045,7 +5091,7 @@ pub(crate) mod rest {
             } else {
                 super::Material::In
             };
-            match rest.cone.material_round(nappes[j].centre(p, l), rd) {
+            match rest.cone.material_round(nappes[j].centre(l), rd) {
                 Some(around) if around == want => {}
                 // The nappe winds a third value beside the rest's two.
                 Some(super::Material::In | super::Material::Out) => return TouchVerdict::Crossing,
@@ -5059,6 +5105,25 @@ pub(crate) mod rest {
             TouchVerdict::Rest(Rest { _sealed: () }),
             TouchVerdict::Unread,
         )
+    }
+
+    /// **A unit direction `u`'s side of the plane through the point of
+    /// unit normal `n` at the arm `arm`, at both its bounds**, over `rd`,
+    /// the K row `name`: every ruling a nappe reads is one ([`at_apex`]).
+    fn rise_sign<T: Decide>(
+        name: &'static str,
+        arm: geom_brep::LeverBounds<T>,
+        (u, n): (Vec3<T>, Vec3<T>),
+        rd: Reading<T>,
+    ) -> Option<Sign> {
+        metric::settle_at_arm(
+            (name, "link_nappe_straddle"),
+            arm,
+            |l| Distance::departure(metric::Departure::Rise(u), n, l),
+            rd,
+        )
+        .ok()
+        .map(|d| d.sign)
     }
 
     /// An apex its nappes do not decide ([`at_apex`]).
@@ -5078,22 +5143,38 @@ pub(crate) mod rest {
     /// with rulings decidedly on both sides is a crossing, a half-plane so
     /// cut is not read, and a side left in band refuses in band.
     fn off_planes<T: Decide>(
-        link: &Link<T>,
+        link: &Link<T, Dir<T>>,
         nappes: &[WholeNappe<T>],
-        l: T,
+        l: geom_brep::LeverBounds<T>,
         rd: Reading<T>,
     ) -> Option<TouchVerdict> {
-        let p = link.cone.p;
+        let plain = Reading::plain(rd.band);
         for n in nappes {
-            let (axis, c) = (n.axis, n.centre(p, l));
-            let rho = l * n.cone.half_angle.sin();
+            let axis = n.axis;
+            let (cos, sin) = (n.cone.half_angle.cos(), n.cone.half_angle.sin());
             for t in &link.cone.sectors {
                 let m = t.outward;
-                // The rulings' heights off the plane are `m·(c − p)` give
-                // or take `rho·|m × axis|`, the circle's spread off it.
-                let spread = Distance::apart(c + m.cross(axis) * rho, c);
+                // The rulings' heights off the plane are the circle's
+                // centre's, give or take its spread off the plane.
+                let circle = |at| {
+                    Distance::circle_off(
+                        UnitVec3::squared(axis),
+                        n.cone.half_angle,
+                        UnitVec3::squared(m),
+                        at,
+                    )
+                };
                 if matches!(
-                    metric::settle_as(LINK_PLANE, Distance::of(c, p, m), rd.charged(spread)),
+                    metric::settle_charged_at_arm(
+                        (LINK_PLANE, "link_nappe_straddle"),
+                        l,
+                        rd.band,
+                        |at| {
+                            let [centre, spread] = circle(at);
+                            (centre, rd.charged(spread))
+                        },
+                    )
+                    .map(|d| d.sign),
                     Ok(Sign::Positive | Sign::Negative)
                 ) {
                     continue;
@@ -5103,11 +5184,18 @@ pub(crate) mod rest {
                 // reading above), and only where the spread is decided:
                 // the direction toward them is the plane's normal off the
                 // axis, normalized.
-                if metric::sign_as(super::LINK_TIE, spread, rd.band) != Some(Sign::Positive) {
+                let spread = metric::settle_at_arm(
+                    (super::LINK_TIE, "link_nappe_straddle"),
+                    l,
+                    |at| circle(at)[1],
+                    plain,
+                );
+                if spread.map(|d| d.sign).ok() != Some(Sign::Positive) {
                     return Some(apex_in_band());
                 }
                 let w = (m - axis * m.dot(axis)).normalize();
-                let far = [c + w * rho, c - w * rho].map(|q| link.cone.side(t, q, rd));
+                let far = [T::one(), -T::one()]
+                    .map(|k| rise_sign(LINK_PLANE, l, (axis * cos + w * (sin * k), m), rd));
                 return match far {
                     [Some(Sign::Positive), Some(Sign::Negative)]
                     | [Some(Sign::Negative), Some(Sign::Positive)] => {
@@ -5130,8 +5218,7 @@ pub(crate) mod rest {
     /// rulings of one on both sides of the other are a
     /// [`TouchVerdict::Crossing`], and any other reading refuses in band.
     fn nesting<T: Decide>(
-        p: Point3<T>,
-        l: T,
+        l: geom_brep::LeverBounds<T>,
         nappes: &[WholeNappe<T>],
         rd: Reading<T>,
     ) -> Result<Vec<Option<usize>>, TouchVerdict> {
@@ -5139,8 +5226,8 @@ pub(crate) mod rest {
         let mut inside: Vec<Vec<usize>> = vec![Vec::new(); nappes.len()];
         for i in 0..nappes.len() {
             for j in i + 1..nappes.len() {
-                let reads = [(i, j), (j, i)]
-                    .map(|(a, b)| rulings_against(p, l, &nappes[a], &nappes[b], rd));
+                let reads =
+                    [(i, j), (j, i)].map(|(a, b)| rulings_against(l, &nappes[a], &nappes[b], rd));
                 match reads {
                     [Some(Rulings::Across), _] | [_, Some(Rulings::Across)] => {
                         return Err(TouchVerdict::Crossing);
@@ -5180,10 +5267,10 @@ pub(crate) mod rest {
     }
 
     impl<T: Decide> WholeNappe<T> {
-        /// The centre of the circle the nappe's rulings meet at the arm
-        /// `l` from `p`, about its axis.
-        fn centre(&self, p: Point3<T>, l: T) -> Point3<T> {
-            p + self.axis * (l * self.cone.half_angle.cos())
+        /// The direction of the centre of the circle the nappe's rulings
+        /// meet at the arm `l`: its axis, read at that arm.
+        fn centre(&self, l: geom_brep::LeverBounds<T>) -> Dir<T> {
+            Dir::at(UnitVec3::squared(self.axis), l)
         }
     }
 
@@ -5211,8 +5298,7 @@ pub(crate) mod rest {
     /// which `θ + α_b` is under a quarter turn. The argument:
     /// `crates/topo/README.md`, beside [`at_apex`]'s.
     fn rulings_against<T: Decide>(
-        p: Point3<T>,
-        l: T,
+        l: geom_brep::LeverBounds<T>,
         a: &WholeNappe<T>,
         b: &WholeNappe<T>,
         rd: Reading<T>,
@@ -5222,14 +5308,16 @@ pub(crate) mod rest {
         let (cos, sin) = (a.axis.dot(b.axis), a.axis.cross(b.axis).norm());
         // The unit toward `a`'s ruling square to its axis, and the inward
         // unit normal of the cone's tangent plane along that ruling.
-        let d = a.ruling.normalize();
+        let d = a.ruling;
         let e = (d - a.axis * d.dot(a.axis)).normalize();
         let inward = a.axis * sa - e * ca;
-        let at = |c: T, s: T| p + (a.axis * c + e * s) * l;
+        let at = |c: T, s: T| a.axis * c + e * s;
         let near = at(cos * cb + sin * sb, (sin * cb - cos * sb).abs());
         let far = at(cos * cb - sin * sb, sin * cb + cos * sb);
-        let within = |q| metric::settle_as(LINK_PLANE, Distance::of(q, p, inward), rd).ok();
-        let ahead = metric::settle_as(LINK_PLANE, Distance::of(far, p, a.axis), rd).ok();
+        // `near` and `far` are unit directions: `axis·c + e·s` with `(c, s)`
+        // one angle's cosine and sine and `e` a unit square to the axis.
+        let within = |q: Vec3<T>| rise_sign(LINK_PLANE, l, (q, inward), rd);
+        let ahead = rise_sign(LINK_PLANE, l, (far, a.axis), rd);
         match (within(near), ahead) {
             (Some(Sign::Negative), _) => Some(Rulings::Outside),
             (Some(Sign::Positive), Some(Sign::Negative)) => Some(Rulings::Across),
@@ -5252,20 +5340,17 @@ pub(crate) mod rest {
     /// each other, is [`TouchUnread::InBand`], anything else no nappe
     /// ([`crate::CurvedUnread::NoTangentPlane`]).
     fn whole_nappes<T: Decide>(
-        link: &Link<T>,
+        link: &Link<T, Dir<T>>,
         rd: Reading<T>,
-    ) -> Result<(Vec<WholeNappe<T>>, T), TouchVerdict> {
-        let p = link.cone.p;
-        let reach = |d| super::second_order::reach(p, d);
+    ) -> Result<(Vec<WholeNappe<T>>, geom_brep::LeverBounds<T>), TouchVerdict> {
         let lobes = link.lobes.as_slice();
         let Some(first) = lobes.first() else {
             return Err(apex_unread());
         };
         let l = lobes
             .iter()
-            .flat_map(|a| a.ends.map(|(d, _)| reach(d)))
-            .fold(reach(first.ends[0].0), geom_core::Lever::min)
-            .length();
+            .flat_map(|a| a.ends.map(|(d, _)| d.arm()))
+            .fold(first.ends[0].0.arm(), geom_brep::LeverBounds::min);
         let mut taken = vec![false; lobes.len()];
         let mut nappes = Vec::new();
         for (k, a) in lobes.iter().enumerate() {
@@ -5290,23 +5375,31 @@ pub(crate) mod rest {
                 taken[j] = true;
                 halves.push(&lobes[j]);
                 let [(d0, _), (d1, _)] = a.ends;
-                let apart = Distance::apart(p + d0.normalize() * l, p + d1.normalize() * l);
-                match metric::sign_as(super::LINK_TIE, apart, rd.band) {
+                let apart = metric::settle_at_arm(
+                    (super::LINK_TIE, "link_nappe_straddle"),
+                    l,
+                    |at| Distance::apart_at(d0.unit(), d1.unit(), at),
+                    Reading::plain(rd.band),
+                )
+                .ok()
+                .map(|d| d.sign);
+                match apart {
                     Some(Sign::Positive) => {}
                     Some(Sign::Zero | Sign::Negative) => return Err(apex_unread()),
                     None => return Err(apex_in_band()),
                 }
             }
-            let ruling = a.ends[0].0;
+            let ruling = a.ends[0].0.unit().get();
             let axis = a.cone.nappe_axis(ruling);
             let sides: Vec<Option<Sign>> = halves
                 .iter()
                 .flat_map(|h| h.ends)
                 .map(|(d, _)| {
-                    metric::sign_as(
+                    rise_sign(
                         LINK_PLANE,
-                        Distance::of(p + d.normalize() * l, p, axis.get()),
-                        rd.band,
+                        l,
+                        (d.unit().get(), axis.get()),
+                        Reading::plain(rd.band),
                     )
                 })
                 .collect();
@@ -5374,7 +5467,21 @@ pub(crate) mod rest {
     /// where the sectors read one material ([`super::second_order::thorns`]).
     pub(crate) fn one_material<T: Decide>(link: &Link<T>, band: Band) -> TouchVerdict {
         // The link is read against its own planes and rays: the reading
-        // over the pair it makes with itself.
+        // over the pair it makes with itself. A link of real points holds
+        // no tangent sector, horn or lobe: its sectors are all it has.
+        let rd = reading(link, link, band);
+        if let Some(open) = held_closed(&[link], rd) {
+            return open;
+        }
+        sectors_material(link, rd)
+    }
+
+    /// **[`one_material`] of a link of tangent cones** ([`Link::tangent_of`]),
+    /// its horns and lobes read, over the same readers.
+    pub(crate) fn one_material_tangent<T: Decide>(
+        link: &Link<T, Dir<T>>,
+        band: Band,
+    ) -> TouchVerdict {
         let rd = reading(link, link, band);
         // Read here, not where the link is built, so a nappe's verdict
         // comes through the one door that mints a rest.
@@ -5384,7 +5491,7 @@ pub(crate) mod rest {
         if let Some(open) = held_closed(&[link], rd) {
             return open;
         }
-        if link.tangent() && slit(link, rd) {
+        if slit(link, rd) {
             return TouchVerdict::Unread(TouchUnread::Degenerate);
         }
         if let Some(why) = first_order(link, rd) {
@@ -5666,7 +5773,7 @@ pub(crate) mod rest {
     /// is [`crate::CurvedUnread::Unreadable`]; a horn or sector reaching
     /// it as above, or a reading in band, is [`TouchUnread::InBand`].
     fn lensed<T: Decide>(
-        link: &Link<T>,
+        link: &Link<T, Dir<T>>,
         lenses: &[super::second_order::OneWedge<T>],
         band: Band,
         rd: Reading<T>,
@@ -5704,7 +5811,7 @@ pub(crate) mod rest {
             }
         };
         if let Some(r) = &remainder {
-            match one_material(r, band) {
+            match one_material_tangent(r, band) {
                 TouchVerdict::Rest(_) => {}
                 other => return other,
             }
@@ -5738,7 +5845,7 @@ pub(crate) mod rest {
                 .filter(|&h| !w.caps.iter().any(|&(c, _)| c == h))
                 .any(|h| {
                     let h = &link.horns[h];
-                    on_sector(&link.cone, s, h.apex + h.ends[0].0, rd) != Some(false)
+                    on_sector(&link.cone, s, h.ends[0].0, rd) != Some(false)
                 });
             // The sector that runs on past a mouth is no other sector, but
             // its fan past the wedge may come round to the cap's ray.
@@ -5752,7 +5859,7 @@ pub(crate) mod rest {
             if reaches || crowded {
                 notes.in_band = true;
             }
-            let probe = a.mid(b);
+            let probe = Picture::mid(a, b);
             let around = match &remainder {
                 // A remainder of horns alone is thorns of material.
                 Some(r) => r.cone.material_round(probe, rd),
@@ -5779,7 +5886,7 @@ pub(crate) mod rest {
     /// The reading over two links, `a` and `b`: one link's point read
     /// against the other's planes and rays is moved by both their ties
     /// ([`judge`]'s first paragraph), so twice their sum covers it.
-    fn reading<T: Decide>(a: &Link<T>, b: &Link<T>, band: Band) -> Reading<T> {
+    fn reading<T: Decide, R: Picture<T>>(a: &Link<T, R>, b: &Link<T, R>, band: Band) -> Reading<T> {
         Reading::tied(band, a.cone.tie + b.cone.tie)
     }
 
@@ -7333,14 +7440,26 @@ mod tests {
         let clearance = body("\n        pub(crate) fn clearance(");
         let apart = body("\n        pub(crate) fn apart(");
         let departure = body("\n        pub(crate) fn departure(");
+        let apart_at = body("\n        pub(crate) fn apart_at(");
         let chord = body("\n        pub(crate) fn chord_clearance(");
         let parting_at = body("\n        pub(crate) fn parting_at(");
+        let circle = body("\n        pub(crate) fn circle_off(");
         let facing = body("\n        pub(crate) fn facing(");
         let off = body("\n        pub(crate) fn off(");
         let at = body("\n        pub(crate) fn at(");
         assert!(
             [
-                &of, &clearance, &apart, &departure, &chord, &parting_at, &facing, &off, &at
+                &of,
+                &clearance,
+                &apart,
+                &departure,
+                &apart_at,
+                &chord,
+                &parting_at,
+                &circle,
+                &facing,
+                &off,
+                &at
             ]
             .iter()
             .all(|r| metric.contains(&r.start)),
@@ -7354,21 +7473,24 @@ mod tests {
             .filter(|i| metric.contains(i))
             .collect();
         assert!(
-            builds.len() == 9
+            builds.len() == 12
                 && of.contains(&builds[0])
                 && apart.contains(&builds[1])
                 && clearance.contains(&builds[2])
                 && departure.contains(&builds[3])
-                && chord.contains(&builds[4])
-                && parting_at.contains(&builds[5])
-                && facing.contains(&builds[6])
-                && off.contains(&builds[7])
-                && at.contains(&builds[8]),
-            "`Distance` is built nine times, inside `Distance::parting_at` from two unit \
-             directions' parting at an arm, inside `Distance::of` from a plane, inside \
+                && apart_at.contains(&builds[4])
+                && chord.contains(&builds[5])
+                && parting_at.contains(&builds[6])
+                && circle.contains(&builds[7])
+                && circle.contains(&builds[8])
+                && facing.contains(&builds[9])
+                && off.contains(&builds[10])
+                && at.contains(&builds[11]),
+            "`Distance` is built twelve times, inside `Distance::apart_at`, \
+             `Distance::chord_clearance` and `Distance::parting_at` from unit directions at an \
+             arm, twice inside `Distance::circle_off` from a nappe's circle of rulings, inside `Distance::of` from a plane, inside \
              `Distance::apart` from two points, inside `Distance::clearance` from a segment, \
              inside `Distance::departure` from a bound's departure off a plane, inside \
-             `Distance::chord_clearance` from two unit directions at an arm, inside \
              `Distance::facing` from two coplanar sectors, and inside \
              `Distance::off` and `Distance::at` from a round carrier: {} builds",
             builds.len()
@@ -7431,12 +7553,13 @@ mod tests {
         assert_eq!(
             door.matches("-> Self").count()
                 + door.matches("-> Option<Self>").count()
+                + door.matches("-> [Self; 2]").count()
                 + door.matches("-> Distance").count()
                 - door
                     .matches("impl Fn(geom_core::Lever<T>) -> Distance")
                     .count(),
-            9,
-            "`Distance::of`, `Distance::clearance`, `Distance::apart`, `Distance::departure`, `Distance::chord_clearance`, `Distance::parting_at`, \
+            11,
+            "`Distance::of`, `Distance::clearance`, `Distance::apart`, `Distance::departure`, `Distance::apart_at`, `Distance::chord_clearance`, `Distance::parting_at`, `Distance::circle_off`, \
              `Distance::facing`, `Distance::off` and `Distance::at` are `mod metric`'s only \
              functions returning a `Distance`"
         );

@@ -9640,7 +9640,9 @@ fn self_touch_verdict<T: geom_brep::ScalarLanes>(
     match Link::planar_of(body, geo, &holds, at, band) {
         Ok(link) => rest::one_material(&link, band),
         Err(why) if why.curved_unread() => Link::tangent_of(body, geo, &holds, at, band)
-            .map_or_else(TouchVerdict::from, |link| rest::one_material(&link, band)),
+            .map_or_else(TouchVerdict::from, |link| {
+                rest::one_material_tangent(&link, band)
+            }),
         Err(why) => why.into(),
     }
 }
@@ -9974,7 +9976,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
     p: Point3<T>,
     holds: &[Held],
     band: Band,
-) -> Result<Vec<crate::link::TangentPiece<T>>, TouchUnread> {
+) -> Result<Vec<crate::link::TangentPiece<T, crate::link::Dir<T>>>, TouchUnread> {
     use crate::link::{Bound, TangentFan};
     let face = body.get_face(f).ok_or(TouchUnread::Corrupt)?;
     let surface = match body.get_surface(face.surface) {

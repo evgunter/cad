@@ -20,10 +20,11 @@
 use super::metric::{self, Departure, Distance, Reading};
 use super::{
     Band, Bound, CurvedUnread, Decide, Dir, FaceSector, LINK_PLANE, LINK_SECOND_ORDER, Link,
-    LinkFace, Material, Picture, Place, Point3, Sector, Sign, Tangent, TouchUnread, Vec3,
+    LinkFace, Material, Picture, Place, Sector, Sign, Tangent, TouchUnread, Vec3,
 };
 use crate::entity::EdgeKey;
 use geom_brep::LeverBounds;
+use geom_core::UnitVec3;
 use geom_core::ladder::{Climb, Rung, climb_agreeing};
 
 /// A tangent link: a link of the picture of directions.
@@ -48,19 +49,39 @@ fn toward<T: Decide>(arm: LeverBounds<T>, v: Vec3<T>, n: Vec3<T>, rd: Reading<T>
     .map(|d| d.sign)
 }
 
+/// **Two unit directions' parting off the plane of unit normal `n` at
+/// the arm `l`**: the point `l` along `w` against the plane through the
+/// point `l` along `u` (`n·(w − u)·l`), the first-order residue of two
+/// departures on one ray that a reading one order down charges.
+fn parting<T: Decide>(
+    u: UnitVec3<T>,
+    w: UnitVec3<T>,
+    n: UnitVec3<T>,
+    l: geom_core::Lever<T>,
+) -> Distance<T> {
+    Distance::parting_at(u, w, n, l)
+}
+
+/// A plane's normal or a sheet's direction the link holds as a bare
+/// vector, unit by its construction (a sector's outward normal, a
+/// normalized direction), as the unit the door's readings take.
+fn unit<T: Decide>(v: Vec3<T>) -> UnitVec3<T> {
+    UnitVec3::squared(v)
+}
+
 /// **Two unit directions' first-order parting off the plane of unit
 /// normal `n`, at the arm `arm`** on the band alone: Zero where they are
 /// one ray as the band reads them, at both bounds of the arm.
 fn parting_sign<T: Decide>(
     arm: LeverBounds<T>,
-    (u, w): (Vec3<T>, Vec3<T>),
-    n: Vec3<T>,
+    (u, w): (UnitVec3<T>, UnitVec3<T>),
+    n: UnitVec3<T>,
     band: Band,
 ) -> Option<Sign> {
     metric::settle_at_arm(
         (LINK_PLANE, LINK_PLANE_STRADDLE),
         arm,
-        |l| Distance::parting_at(u, w, n, l),
+        |l| parting(u, w, n, l),
         Reading::plain(band),
     )
     .ok()
@@ -118,11 +139,11 @@ pub(super) fn cusp<T: Decide>(
     band: Band,
 ) -> Result<Cusp, TouchUnread> {
     let arm = d0.arm().min(d1.arm());
-    let (t0, t1) = (d0.unit().get(), d1.unit().get());
-    let w = m.cross(t0).normalize();
+    let (t0, t1) = (d0.unit(), d1.unit());
+    let w = unit(m.cross(t0.get()));
     let plain = Reading::plain(band);
-    match second(arm, (k1 - k0, w), plain, |l| {
-        plain.charged(Distance::parting_at(t0, t1, w, l))
+    match second(arm, (k1 - k0, w.get()), plain, |l| {
+        plain.charged(parting(t0, t1, w, l))
     }) {
         Ok(Sign::Positive) => Ok(Cusp::Horn),
         Ok(Sign::Negative) => Ok(Cusp::Whole),
@@ -280,8 +301,8 @@ fn beside<T: Decide>(
     arm: LeverBounds<T>,
     rd: Reading<T>,
 ) -> Result<Sign, TouchUnread> {
-    let (ua, uc) = (ta.unit().get(), tc.unit().get());
-    match parting_sign(arm, (ua, uc), m, rd.band) {
+    let (ua, uc) = (ta.unit(), tc.unit());
+    match parting_sign(arm, (ua, uc), unit(m), rd.band) {
         Some(Sign::Zero) => {}
         Some(Sign::Positive | Sign::Negative) => {
             return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
@@ -289,7 +310,7 @@ fn beside<T: Decide>(
         None => return Err(TouchUnread::InBand),
     }
     second(arm, (c.bend - a.bend, m), rd, |l| {
-        rd.charged(Distance::parting_at(ua, uc, m, l))
+        rd.charged(parting(ua, uc, unit(m), l))
     })
     .map_err(|_| TouchUnread::InBand)
 }
@@ -314,9 +335,9 @@ pub(super) fn one_circle<T: Decide>(
     let arm = qa.arm().min(qc.arm());
     let across = m.cross(qa.unit().get()).normalize();
     let plain = Reading::plain(rd.band);
-    [m, across].into_iter().all(|n| {
-        second(arm, (c.bend - a.bend, n), plain, |_| plain).ok() == Some(Sign::Zero)
-    })
+    [m, across]
+        .into_iter()
+        .all(|n| second(arm, (c.bend - a.bend, n), plain, |_| plain).ok() == Some(Sign::Zero))
 }
 
 /// One sheet of a tangent link along a ray, one order down ([`parts`]):
@@ -522,7 +543,7 @@ fn misses<T: Decide>(
     // [`beside`] reads a vertex: anchors parting at first order are no
     // point of the picture.
     let off = |n: Vec3<T>, also: Option<Vec3<T>>| -> Result<Sign, TouchUnread> {
-        match parting_sign(arm, (a.at, b.at), n, rd.band) {
+        match parting_sign(arm, (unit(a.at), unit(b.at)), unit(n), rd.band) {
             Some(Sign::Zero) => {}
             Some(Sign::Positive | Sign::Negative) => {
                 return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
@@ -533,7 +554,7 @@ fn misses<T: Decide>(
             let rd = also.map_or(rd, |w| {
                 rd.charged(Distance::departure(Departure::Rise(w), a.normal, l))
             });
-            rd.charged(Distance::parting_at(a.at, b.at, n, l))
+            rd.charged(parting(unit(a.at), unit(b.at), unit(n), l))
         })
         .map_err(|_| TouchUnread::InBand)
     };
@@ -903,11 +924,11 @@ fn kind<T: Decide>(
         let face = &link.faces[k];
         crate::bound_side::FaceBend::at(&face.surface, face.sense, link.cone.sectors[k].apex)
     };
-    let (first, second) = (bend(i), bend(j));
+    let (first, then) = (bend(i), bend(j));
     // The second sheet past the first along `m`, per arc length squared,
     // along `u` (a quadratic form: `u` need not be a unit).
     let rise = |u: Vec3<T>| -> Result<T, TouchUnread> {
-        Ok(second.section(u, m).ok_or(unread)? - first.section(u, m).ok_or(unread)?)
+        Ok(then.section(u, m).ok_or(unread)? - first.section(u, m).ok_or(unread)?)
     };
     // The gap `r` makes along `m` one order down, its sign at both bounds
     // of the arm with the two planes' parting along the unit `u` (its
@@ -936,15 +957,13 @@ fn kind<T: Decide>(
                     None => return Err(TouchUnread::InBand),
                 }
             }
-            Close::Cap(_) | Close::Mouth => {
-                match gap(b, Some(u)) {
-                    Ok(g @ (Sign::Positive | Sign::Negative)) if sigma.is_none_or(|x| x == g) => {
-                        sigma = Some(g);
-                    }
-                    Ok(_) => return Err(unread),
-                    Err(_) => return Err(TouchUnread::InBand),
+            Close::Cap(_) | Close::Mouth => match gap(b, Some(u)) {
+                Ok(g @ (Sign::Positive | Sign::Negative)) if sigma.is_none_or(|x| x == g) => {
+                    sigma = Some(g);
                 }
-            }
+                Ok(_) => return Err(unread),
+                Err(_) => return Err(TouchUnread::InBand),
+            },
         }
     }
     // At a pinch `b₀` is zero, and `b₁` Zero leaves the sheets' parting
@@ -963,10 +982,7 @@ fn kind<T: Decide>(
     // turn by up to twice.
     let polar =
         (rise(u0 + u1)? - rise(u0)? - rise(u1)?) * T::from_f64(0.5) / (T::one() + u0.dot(u1));
-    let sigma = match (
-        gap(polar, Some(mid)),
-        sigma,
-    ) {
+    let sigma = match (gap(polar, Some(mid)), sigma) {
         (Ok(Sign::Zero), Some(g)) if flat => g,
         (Ok(g @ (Sign::Positive | Sign::Negative)), None) => g,
         (Ok(g), Some(e)) if g == e => g,
