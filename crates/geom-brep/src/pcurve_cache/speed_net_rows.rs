@@ -502,3 +502,33 @@ fn an_arc_two_thousandths_from_a_pole_reads_alike_at_every_turn() {
         "the azimuth bound reads {least} at one turn and {most} at another"
     );
 }
+
+/// **A net lying along a torus's core circle refuses within its
+/// budget.** A quarter of the circle of radius 2 about the axis in the
+/// plane `z = 0`, read on a torus chart of major radius 2 (a hand-built
+/// image: no torus holds its own core circle). Every half of it is as
+/// wide against its distance from the core as the whole, so halving buys
+/// nothing at any depth: it refuses [`NoSpeedBound::ThroughSingularSet`]
+/// once its part has spent its restrictions.
+///
+/// *Breaks if* a part is halved without a budget (a mutant run against
+/// it: the row then spends a million restrictions, which is held here
+/// by the clock, 2 s against a measured 5 ms and 18.7 s).
+#[test]
+fn a_net_along_a_torus_core_circle_refuses_within_its_budget() {
+    let core = (
+        Vec3::new(0.0, 0.0, 0.0),
+        Vec3::new(2.0, 0.0, 0.0),
+        Vec3::new(0.0, 2.0, 0.0),
+    );
+    let net = Arc::new(conic_arc(core, 0.3, FRAC_PI_2, 1));
+    let began = std::time::Instant::now();
+    let got = image(ProjectedChart::Torus { major: 2.0 }, &net).speed_bound(0.0, 1.0);
+    assert_eq!(got, Err(NoSpeedBound::ThroughSingularSet));
+    // Measured 5 ms within the budget and 18.7 s without it.
+    assert!(
+        began.elapsed() < std::time::Duration::from_secs(2),
+        "the refusal took {:?}",
+        began.elapsed()
+    );
+}

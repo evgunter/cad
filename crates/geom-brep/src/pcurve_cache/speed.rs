@@ -510,11 +510,20 @@ const HALVE_PAST: f64 = 2.0;
 /// grow with the depth and not with `2^depth`.
 const HALVING_DEPTH: u32 = 20;
 
+/// How many restrictions one part may cost. A part that reaches the axis
+/// at a point costs a few a level (79 at the depth for a segment through
+/// it, counted), since only the halves that reach or touch the axis are
+/// halved again. A part that is wide however it is cut (a stretch lying
+/// along the axis) would be halved at every level, `2²⁰` times: past this
+/// many the rest of the part is read as it stands.
+const PART_RESTRICTIONS: usize = 512;
+
 /// The stretches of one part of a net (inside one knot span, inside one
 /// piece of the image), each with `speed`: the part's levers
 /// ([`hull_levers`]) where its upper bound on `ρ` is within
 /// [`HALVE_PAST`] of its lever, and else its two halves', to
-/// [`HALVING_DEPTH`]; a part at that depth is read as it stands. On a
+/// [`HALVING_DEPTH`] and within [`PART_RESTRICTIONS`]; a part at either
+/// is read as it stands. On a
 /// torus chart (`core` its major radius) a part is halved on the same
 /// terms against the core circle too ([`Levers::tube_far`]).
 ///
@@ -538,13 +547,16 @@ fn part_stretches(
 ) -> Result<Vec<Stretch>, NoSpeedBound> {
     let mut stretches = Vec::new();
     let mut open = vec![(part, 0_u32)];
+    let mut read = 0_usize;
     while let Some((part, depth)) = open.pop() {
+        read += 1;
         let levers = hull_levers(&piece_controls(inet, part))?;
         let (a, b) = (part.start(), part.end());
         let mid = geom::bracket_mid((a, b));
         let wide = levers.rho_hi > HALVE_PAST * levers.rho
             || core.is_some_and(|major| levers.tube_far(major) > HALVE_PAST * levers.tube(major));
-        if wide && depth < HALVING_DEPTH && a < mid && mid < b {
+        let may_halve = depth < HALVING_DEPTH && read < PART_RESTRICTIONS;
+        if wide && may_halve && a < mid && mid < b {
             for (lo, hi) in [(mid, b), (a, mid)] {
                 let half = ParamRange::new(lo, hi).ok_or(NoSpeedBound::NotASpan)?;
                 open.push((half, depth + 1));
