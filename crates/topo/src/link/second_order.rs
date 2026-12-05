@@ -74,6 +74,15 @@ pub(super) fn cusp<T: Decide>(
     let l = arm.length();
     let (t0, t1) = (d0.normalize(), d1.normalize());
     let w = m.cross(t0).normalize();
+    super::lever_log_rays("cusp", &[d0, d1], l, |l| {
+        let lever = Lever::of_consumed_extent(l);
+        let residue = Distance::of(apex + t1 * l, apex + t0 * l, w);
+        let bend = Distance::departure(Departure::Parted(k1 - k0), w, lever);
+        match metric::settle_as(LINK_SECOND_ORDER, bend, Reading::plain(band).charged(residue)) {
+            Ok(s) => format!("{s:?}"),
+            Err(_) => "InBand".into(),
+        }
+    });
     let residue = Distance::of(apex + t1 * l, apex + t0 * l, w);
     let bend = Distance::departure(Departure::Parted(k1 - k0), w, arm);
     match metric::settle_as(
@@ -156,6 +165,10 @@ pub(super) fn thorns<T: Decide>(link: &Link<T>, rd: Reading<T>) -> Result<bool, 
             .fold(reach(p, horns[start].ends[0].0), Lever::min);
         let l = arm.length();
         let vertex = |i: usize| horns[cycle[i]].ends[0];
+        {
+            let keys: Vec<Vec3<T>> = cycle.iter().flat_map(|&i| horns[i].ends.map(|(d, _)| d)).collect();
+            super::lever_log_rays("thorns", &keys, l, |_| String::new());
+        }
         let n = cycle.len();
         let pairs = (0..n).flat_map(|i| {
             (0..n)

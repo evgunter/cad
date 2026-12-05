@@ -10016,6 +10016,8 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
             if let crate::sector_face::VertexFace::Apex(cone) = at {
                 let (d0, ..) = departure(body, half.start, he)?;
                 let (d1, ..) = departure(body, half.start, back)?;
+                lever_note(body, half.start, he, d0, None);
+                lever_note(body, half.start, back, d1, None);
                 let e_in = body.get_half_edge(into).ok_or(TouchUnread::Corrupt)?.edge;
                 out.push(crate::link::TangentPiece::Apex(crate::link::ApexLobe {
                     cone,
@@ -10031,6 +10033,8 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
             let (d1, line1, bend1) = departure(body, half.start, back)?;
             let e_in = body.get_half_edge(into).ok_or(TouchUnread::Corrupt)?.edge;
             let apex = *geo.vmap.get(&half.start).ok_or(TouchUnread::Corrupt)?;
+            lever_note(body, half.start, he, d0, Some(apex));
+            lever_note(body, half.start, back, d1, Some(apex));
             let fan = TangentFan::Corner {
                 d0,
                 d1,
@@ -10222,6 +10226,49 @@ fn departure<T: Decide>(
         crate::star::Behind::CurvedEdge { bend, .. } => (dir, false, bend.curvature),
         crate::star::Behind::LineEdge { .. } => (dir, true, Vec3::zero()),
     })
+}
+
+/// Instrument only: registers what the seam placed `d` at beside the
+/// record's reach, keyed by `d` and by `apex + d`.
+fn lever_note<T: Decide>(
+    body: &Body<T>,
+    v: VertexKey,
+    he: HalfEdgeKey,
+    d: Vec3<T>,
+    apex: Option<Point3<T>>,
+) {
+    if !crate::lever_log::on() {
+        return;
+    }
+    let Ok(dep) = crate::star::Departure::of(body, v, he) else {
+        return;
+    };
+    let b = dep.reach().outside_the_arm();
+    let kind: &'static str = match body.get_half_edge(he).and_then(|h| body.edge(h.edge)).and_then(crate::live::EdgeView::certified) {
+        Some(c) => {
+            let k = format!("{:?}", c.carrier());
+            let k: String = k.chars().take_while(|c| c.is_alphanumeric()).collect();
+            Box::leak(k.into_boxed_str())
+        }
+        None => "uncertified",
+    };
+    let info = crate::lever_log::Info {
+        kind,
+        old: dep.support().lever().length(),
+        below: b.below().length(),
+        above: b.above().length(),
+    };
+    crate::lever_log::register(d, info);
+    if let Some(a) = apex {
+        crate::lever_log::register(a + d, info);
+    }
+    crate::lever_log::line(&[
+        "seam".into(),
+        kind.into(),
+        format!("{:?}", info.old.told_reading()),
+        format!("{:?}", info.below.told_reading()),
+        format!("{:?}", info.above.told_reading()),
+    ]);
 }
 
 /// **Half-edge `he`'s unit direction at `p`**, a point inside its edge,

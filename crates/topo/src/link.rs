@@ -3102,6 +3102,50 @@ fn in_plane<T: Decide>(
     Err(TouchUnread::InBand)
 }
 
+/// Instrument only: logs a reading of the rays `keys` at the lever it
+/// is read at today, `old`, beside the least of their records' bounds,
+/// and the reading `read` at each.
+pub(crate) fn lever_log_rays<T: Decide, K: core::fmt::Debug + Copy>(
+    reader: &str,
+    keys: &[K],
+    old: T,
+    read: impl Fn(T) -> String,
+) {
+    if !crate::lever_log::on() {
+        return;
+    }
+    let infos: Vec<Option<crate::lever_log::Info<T>>> =
+        keys.iter().map(|&k| crate::lever_log::lookup(k)).collect();
+    let kinds: Vec<&str> = infos.iter().map(|i| i.map_or("none", |i| i.kind)).collect();
+    let all: Vec<_> = infos.iter().flatten().collect();
+    let mut f = vec![
+        reader.to_owned(),
+        kinds.join(","),
+        format!("{:?}", old.told_reading()),
+        read(old),
+    ];
+    if all.len() == infos.len() && !all.is_empty() {
+        let below = all.iter().map(|i| i.below).fold(all[0].below, T::min);
+        let above = all.iter().map(|i| i.above).fold(all[0].above, T::min);
+        let seam = all.iter().map(|i| i.old).fold(all[0].old, T::min);
+        f.extend([
+            format!("{:?}", seam.told_reading()),
+            format!("{:?}", below.told_reading()),
+            format!("{:?}", above.told_reading()),
+            read(below),
+            read(above),
+        ]);
+    }
+    crate::lever_log::line(&f);
+}
+
+fn sign_word(s: Option<Sign>) -> String {
+    match s {
+        Some(s) => format!("{s:?}"),
+        None => "InBand".into(),
+    }
+}
+
 /// **A corner's fan** about `apex` in the plane of unit normal `m`, from
 /// `d0` counterclockwise to `d1`: one wedge where `d1` lies left of
 /// `d0` (under half a turn), and past half a turn the rays at a quarter,
@@ -3128,6 +3172,12 @@ fn corner_fan<T: Decide>(
     let (a, b) = (apex + d0, apex + d1);
     let u = d0.normalize();
     let reach = d0.norm().min(d1.norm());
+    lever_log_rays("corner_fan", &[a, b], reach, |l| {
+        let at = apex + d1.normalize() * l;
+        let side = metric::sign_as(LINK_WEDGE, Distance::of(at, apex, m.cross(u)), band);
+        let fore = metric::sign_as(LINK_AHEAD, Distance::of(at, apex, u), band);
+        format!("{}/{}", sign_word(side), sign_word(fore))
+    });
     let quarter = m.cross(u);
     let mut rays = vec![a];
     let whole = |rays: &mut Vec<Point3<T>>, end: Point3<T>| {
@@ -3414,7 +3464,11 @@ fn fan<T: Real>(
         b * back,
         (a - b) * s,
     ];
-    let radius = reach * T::from_f64(1.01) / T::from_f64(core::f64::consts::FRAC_PI_8).cos();
+    let factor = std::env::var("CAD_FAN_RIM_FACTOR")
+        .ok()
+        .and_then(|f| f.parse::<f64>().ok())
+        .unwrap_or(1.01);
+    let radius = reach * T::from_f64(factor) / T::from_f64(core::f64::consts::FRAC_PI_8).cos();
     let rim: Vec<Point3<T>> = turns
         .iter()
         .take(if half {
@@ -4333,6 +4387,18 @@ pub(crate) mod rest {
     /// crossing that only a skipped piece would show refuses rather than
     /// clears.
     pub(crate) fn judge<T: Decide>(a: &Link<T>, b: &Link<T>, band: Band) -> TouchVerdict {
+        let verdict = judge_inner(a, b, band);
+        if crate::lever_log::on() {
+            crate::lever_log::line(&[
+                "verdict_judge".into(),
+                format!("{:?}", (a.cone.p.x.told_reading(), a.cone.p.y.told_reading(), a.cone.p.z.told_reading())),
+                format!("{verdict:?}"),
+            ]);
+        }
+        verdict
+    }
+
+    fn judge_inner<T: Decide>(a: &Link<T>, b: &Link<T>, band: Band) -> TouchVerdict {
         if a.tangent() || b.tangent() {
             return TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::Unreadable));
         }
@@ -5077,6 +5143,10 @@ pub(crate) mod rest {
             .flat_map(|a| a.ends.map(|(d, _)| reach(d)))
             .fold(reach(first.ends[0].0), geom_core::Lever::min)
             .length();
+        {
+            let keys: Vec<super::Vec3<T>> = lobes.iter().flat_map(|a| a.ends.map(|(d, _)| d)).collect();
+            super::lever_log_rays("whole_nappes", &keys, l, |_| String::new());
+        }
         let mut taken = vec![false; lobes.len()];
         let mut nappes = Vec::new();
         for (k, a) in lobes.iter().enumerate() {
@@ -5184,6 +5254,40 @@ pub(crate) mod rest {
     /// material holds (or a needle outside it) a [`TouchVerdict::Crossing`]
     /// where the sectors read one material ([`super::second_order::thorns`]).
     pub(crate) fn one_material<T: Decide>(link: &Link<T>, band: Band) -> TouchVerdict {
+        let verdict = one_material_inner(link, band);
+        if crate::lever_log::on() {
+            crate::lever_log::line(&[
+                "verdict_one".into(),
+                format!("{:?}", (link.cone.p.x.told_reading(), link.cone.p.y.told_reading(), link.cone.p.z.told_reading())),
+                format!("{verdict:?}"),
+            ]);
+        }
+        if crate::lever_log::on() && link.tangent() {
+            let p = link.cone.p;
+            let mut rays = Vec::new();
+            for (s, f) in link.cone.sectors.iter().zip(&link.faces) {
+                for &(a, b) in &s.wedges {
+                    for q in [a, b] {
+                        let kind = crate::lever_log::lookup::<T, _>(q).map_or(
+                            if f.tangent.is_some() { "turned_or_rim" } else { "real" },
+                            |i| i.kind,
+                        );
+                        rays.push(format!("{kind}:{:?}", (q - s.apex).norm().told_reading()));
+                    }
+                }
+            }
+            let _ = p;
+            crate::lever_log::line(&[
+                "one_material".into(),
+                format!("{verdict:?}"),
+                format!("horns={} lobes={}", link.horns.len(), link.lobes.len()),
+                rays.join(" "),
+            ]);
+        }
+        verdict
+    }
+
+    fn one_material_inner<T: Decide>(link: &Link<T>, band: Band) -> TouchVerdict {
         // The link is read against its own planes and rays: the reading
         // over the pair it makes with itself.
         let rd = reading(link, link, band);

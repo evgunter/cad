@@ -215,6 +215,7 @@ pub(crate) mod iso;
 pub mod joint;
 pub(crate) mod lineage;
 pub mod link;
+pub(crate) mod lever_log;
 pub(crate) mod live;
 pub mod loop_points;
 pub(crate) mod loop_side;
