@@ -2829,6 +2829,71 @@ fn toward_face(tau: [Interval; 2], orientation: PolygonOrientation) -> [Interval
     left_turn(tau).map(|x| orientation.to_interior(x))
 }
 
+/// **Where the walk cuts a cell of this face that holds one of its
+/// chart corners strictly inside**, on `axis` (the walk's split,
+/// `clearance`'s `cut_at`): the line on `axis` of such a corner, the
+/// one nearest the cell's middle on it, at the line's bound on the
+/// face's side. `None` where the cell holds no such corner, or a
+/// corner's face side across that line is not decided.
+///
+/// A **chart corner** is a vertex at which exactly two of the face's
+/// half-edges meet, coordinate lines held on different axes. It lies
+/// **strictly inside** where each of its lines, moved by whole turns to
+/// the cell on a periodic axis, lies inside the cell past the touch
+/// ([`few_ulps`]) on its axis.
+///
+/// The bound on the face's side: the half of the cell on that side
+/// has the whole enclosure of the line at or outside its side, so the
+/// line is that side ([`on_cell_side`]), and at `f64` the bound is the
+/// stored value. The other half reaches past the line by no more than
+/// the enclosure's width, onto the side the line's edge leaves empty.
+pub(crate) fn corner_cut(
+    b: &Boundary,
+    surface: &Surface<Interval>,
+    axis: Axis,
+    cell: ChartRect,
+) -> Option<f64> {
+    let mut meet: BTreeMap<VertexKey, Vec<Option<(Axis, Interval, Option<f64>)>>> =
+        BTreeMap::new();
+    for r in &b.edges {
+        for u in &r.uses {
+            let line = u
+                .iso
+                .filter(|iso| iso.at.is_certified())
+                .map(|iso| (iso.held, iso.at, face_side(u, iso, b.orientation())));
+            for v in r.ends {
+                meet.entry(v).or_default().push(line);
+            }
+        }
+    }
+    let inside = |held: Axis, at: Interval| {
+        let (lo, hi) = held.of(cell);
+        let at = if periodic(surface, held) {
+            wrap(at, geom::mid_param(lo, hi))
+        } else {
+            at
+        };
+        (lo + few_ulps(lo) < at.lo() && at.hi() < hi - few_ulps(hi)).then_some(at)
+    };
+    let (lo, hi) = axis.of(cell);
+    let middle = geom::mid_param(lo, hi);
+    meet.values()
+        .filter_map(|uses| {
+            let [Some(p), Some(q)] = uses[..] else {
+                return None;
+            };
+            if p.0 == q.0 {
+                return None;
+            }
+            inside(p.0, p.1)?;
+            inside(q.0, q.1)?;
+            let (held, at, side) = if p.0 == axis { p } else { q };
+            let at = inside(held, at)?;
+            Some(if side? > 0.0 { at.hi() } else { at.lo() })
+        })
+        .min_by(|x, y| (x - middle).abs().total_cmp(&(y - middle).abs()))
+}
+
 /// The moving coordinate's range along a use, outer hull of its ends;
 /// `None` where an end does not certify.
 fn along(u: &Use, iso: Iso) -> Option<Interval> {
