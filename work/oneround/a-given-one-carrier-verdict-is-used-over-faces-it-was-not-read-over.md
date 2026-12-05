@@ -2,11 +2,11 @@
 id: a-given-one-carrier-verdict-is-used-over-faces-it-was-not-read-over
 kind: issue
 title: A one-carrier verdict a fold step is given is restated with no reading and used over accumulation faces the deciding reading did not enclose
-status: open
+status: parked
 opened: 2026-11-30
 priority: P1
 cost: M
-design: true
+blocked_on: [one-record-per-set-of-faces-is-built]
 ---
 
 Found by the unit `a-whole-face-verdict-is-minted-only-from-the-face` and sent to the orchestrator as a design question on 2026-11-30 before the boolean lane was built. The question went to three designers and is `[ev]` PR 7926 (`analysis/design-fork/given-whole-face-verdicts`); what they found weighing it is `work/oneround/defects-found-weighing-what-a-fold-may-carry.md`, which holds the readers this row first listed (the fold's given verdicts, `nary::tool_parts`, the extent a given verdict is used over). This row keeps only what the unit left in the tree for that rule to remove.
