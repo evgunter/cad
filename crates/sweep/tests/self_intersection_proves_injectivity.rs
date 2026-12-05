@@ -8468,6 +8468,7 @@ fn a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose() {
         } else {
             1.0
         };
+        eprintln!("PROBE pose {what}");
         let (float, interval) = posed(wedge_through_a_collar(s), wedge_through_a_collar(s));
         let (float, interval) = (float.into_body(), interval.into_body());
         let float = embedding(&float);

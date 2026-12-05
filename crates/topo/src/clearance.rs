@@ -4382,6 +4382,14 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                         let xp = rows.exit_point(i);
                         let w = |x: Interval| x.hi() - x.lo();
                         let wide = ends.iter().flatten().any(|x| w(*x) > 2e-15);
+                        if std::env::var_os("PROBE_DECK").is_some() {
+                            eprintln!(
+                                "PROBE deck face {face:?} he {:?} plus {} deck {:?} pc={:?} joint={:?} exit={:?}",
+                                row.half_edge, row.plus, row.lift, row.pcurve,
+                                [lift.of(jp.x), lift.of(jp.y)],
+                                [lift.of(xp.x), lift.of(xp.y)]
+                            );
+                        }
                         if wide {
                             eprintln!(
                                 "PROBE face {face:?} he {:?} t=({:?},{:?}) ends={:?} joint={:?} exit={:?} pc={:?}",
