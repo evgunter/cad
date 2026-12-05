@@ -2,10 +2,12 @@
 id: a-torus-face-bounded-by-a-projected-spline-image-has-no-chord-bound
 kind: issue
 title: a torus face bounded by a spline section's projected image refuses in the chord pass, so a rod or a ball through a donut builds and does not mesh
-status: review
+status: closed
 opened: 2026-11-17
 priority: P0
 cost: M
+closed: 2026-12-05
+pr: 8033
 ---
 
 

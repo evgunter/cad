@@ -2,10 +2,12 @@
 id: cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm
 kind: issue
 title: a sphere face bounded by a spline has no trimmed-lane arm (its cone half is carried by the torus-and-cone row)
-status: review
+status: closed
 opened: 2026-10-28
 priority: P0
 cost: H
+closed: 2026-12-05
+pr: 8033
 ---
 
 

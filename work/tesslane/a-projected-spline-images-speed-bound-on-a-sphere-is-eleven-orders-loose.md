@@ -2,10 +2,12 @@
 id: a-projected-spline-images-speed-bound-on-a-sphere-is-eleven-orders-loose
 kind: issue
 title: a projected B-spline image on a sphere chart bounds its speed at 1.4e12 where it moves at 21, so the sphere arm refuses its face at the chord budget
-status: review
+status: closed
 opened: 2026-11-14
 priority: P2
 cost: M
+closed: 2026-12-05
+pr: 8033
 ---
 
 
