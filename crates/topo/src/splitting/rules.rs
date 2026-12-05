@@ -202,7 +202,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
     let in_plane: Vec<bool> = classes
         .iter()
         .zip(&star.bounds)
-        .map(|(&c, b)| c == PlaneSide::On && b.real)
+        .map(|(&c, b)| c == PlaneSide::On && b.real())
         .collect();
     for k in 0..n {
         let sector = &star.sectors[k];
@@ -396,8 +396,8 @@ fn apex_reading<T: Decide>(
         geom_brep::normal_alignment(
             COPLANAR,
             plane.normal.get(),
-            apex.normal_along(bound.dir),
-            bound.reach.lever(),
+            apex.normal_along(bound.dir.get()),
+            bound.support().lever(),
             band,
         )
     });
@@ -516,7 +516,7 @@ pub(super) fn apply_rule_b<T: geom_brep::ScalarLanes>(
         let (prev, next) = (classes[k_prev], classes[(k + 1) % n]);
         classes[k] = match (prev, next) {
             (side @ (PlaneSide::Below | PlaneSide::Above), next) if next == side => {
-                if star.bounds[k].real {
+                if star.bounds[k].real() {
                     match edge_wedge(body, star, k, band)? {
                         Some(true) => side,
                         Some(false) => side.opposite(),
@@ -580,20 +580,24 @@ fn edge_wedge<T: geom_brep::ScalarLanes>(
     };
     let sector_surface = |f| body.proven_face(f).expect_described();
     let (s_own, s_mate) = (sector_surface(own_face), sector_surface(mate_face));
-    let along = star.bounds[k].ray();
-    let edge = proven(&body.half_edges, star.bounds[k].he, EntityId::HalfEdge).edge;
+    let along = star.bounds[k].dir.get();
+    let he = star.bounds[k].he;
+    let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
     let Some(extent_read) = crate::edge_wedge_reach(body, edge, band) else {
         unreachable!("the star read {edge:?}'s departure off its certified carrier")
     };
     let extent = extent_read.bounds();
-    // Both faces are read along the edge's ray: at the vertex where each
-    // has a tangent plane, and out along the ray where either is a cone at
-    // its apex, whose normal is constant along the ruling the ray lies on
-    // and undefined at the apex itself.
-    let p = body.resolve_vertex_point(vertex, Proven);
+    // Both faces are read along the edge: at the vertex where each has a
+    // tangent plane, and where either is a cone at its apex, whose normal
+    // is constant along the ruling the edge leaves on and undefined at the
+    // apex itself, at the edge's own middle, a point of both faces.
     let p = match (own_at, mate_at) {
-        (StarFace::Tangent(_), StarFace::Tangent(_)) => p,
-        _ => p + along,
+        (StarFace::Tangent(_), StarFace::Tangent(_)) => body.resolve_vertex_point(vertex, Proven),
+        _ => body
+            .linked_edge(edge, EntityId::HalfEdge(he), "edge")
+            .certified()
+            .unwrap_or_else(|| unreachable!("the star read {edge:?} off its certified carrier"))
+            .mid_point(),
     };
     let (n_own, n_mate) = (own_at.normal_along(along), mate_at.normal_along(along));
     match geom_brep::classify_dihedral(s_own, s_mate, p, extent, band) {
@@ -782,7 +786,7 @@ mod tests {
             .star
             .bounds
             .iter()
-            .position(|b| b.real && fx.body.half_edge_end(b.he) == Some(far))
+            .position(|b| b.real() && fx.body.half_edge_end(b.he) == Some(far))
             .expect("the in-plane edge is in the orbit");
         let convex = edge_wedge(&fx.body, &hood.star, k, band).unwrap();
         let classes = &hood.classes;
@@ -886,7 +890,7 @@ mod tests {
         )
         .unwrap();
         let k = (0..star.bounds.len())
-            .find(|&k| !star.bounds[k].real && star.sectors[k].face == wall)
+            .find(|&k| !star.bounds[k].real() && star.sectors[k].face == wall)
             .expect("the wall's straight corner holds a divider");
         let StarFace::Tangent(n_wall) = star.sectors[k].at else {
             panic!("the wall has a tangent plane at the rim")

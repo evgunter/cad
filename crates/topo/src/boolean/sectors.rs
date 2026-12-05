@@ -130,7 +130,10 @@ pub(crate) struct BoolSector<T: geom_core::Real> {
 
 impl<T: geom_core::Real> BoolSector<T> {
     /// **The star's sectors, as the pair algebra reads them**: sector `k`
-    /// between bound `k`, its end, and bound `k + 1`, its start.
+    /// between bound `k`, its end, and bound `k + 1`, its start. Each bound
+    /// and the sector's lever are read through the star's seam
+    /// ([`crate::star::Bound::support`], the sector's `seam`),
+    /// which the bound-side unit retires.
     pub(super) fn of_star(star: &Star<T>) -> Vec<Self> {
         star.sectors
             .iter()
@@ -139,14 +142,14 @@ impl<T: geom_core::Real> BoolSector<T> {
                 let (end, start) = (&star.bounds[k], star.start(k));
                 Self {
                     he: end.he,
-                    start: start.dir,
-                    end: end.dir,
-                    start_reach: start.reach,
-                    end_reach: end.reach,
+                    start: start.dir.get(),
+                    end: end.dir.get(),
+                    start_reach: start.support(),
+                    end_reach: end.support(),
                     face: sector.face,
                     at_vertex: sector.at,
                     bend: sector.bend,
-                    arm: sector.arm,
+                    arm: sector.seam,
                 }
             })
             .collect()
@@ -3797,7 +3800,7 @@ mod tests {
 
     /// A unit-radius quarter arc at the origin, leaving along `+x` in
     /// the plane `z = 0` and bending toward `bend` (unit, normal to
-    /// `+x`): its tangent, and its reach as `star::departure` mints it.
+    /// `+x`): its tangent, and its reach as the departure record's door mints it.
     fn quarter_arc(bend: Vec3<f64>) -> (Vec3<f64>, BoundSupport<f64>) {
         let span = core::f64::consts::FRAC_PI_2;
         let carrier = geom::Curve3::circle(
@@ -3839,7 +3842,7 @@ mod tests {
             crate::star::Star::walk(&body, vertex, &crate::sector_shape::SlitTips::default(), b)
                 .unwrap();
         let k = (0..star.bounds.len())
-            .find(|&k| !star.bounds[k].real && star.sectors[k].face == wall)
+            .find(|&k| !star.bounds[k].real() && star.sectors[k].face == wall)
             .expect("the wall's straight corner holds a divider");
         let StarFace::Tangent(normal) = star.sectors[k].at else {
             panic!("the wall has a tangent plane at the rim")
@@ -3847,8 +3850,8 @@ mod tests {
         let divider = &star.bounds[k];
         for (n, want) in [(normal.vec(), SideCode::In), (-normal.vec(), SideCode::Out)] {
             let (code, tie) = pierce_side(
-                divider.dir,
-                divider.reach,
+                divider.dir.get(),
+                divider.support(),
                 OutwardNormal::from_chart(n, true),
                 FaceBend::Plane,
                 NO_CURVATURE(),
@@ -3879,7 +3882,7 @@ mod tests {
         for a in (0..12).map(|k| f64::from(k) * core::f64::consts::TAU / 12.0 + 0.05) {
             for lift in [0.0, 0.3, -0.3] {
                 let n = Vec3::new(a.cos(), lift, a.sin()).normalize();
-                for edge in star.bounds.iter().filter(|e| e.real) {
+                for edge in star.bounds.iter().filter(|e| e.real()) {
                     let split = crate::splitting::bound_side(
                         &body,
                         edge,
@@ -3888,10 +3891,10 @@ mod tests {
                         b,
                     )
                     .unwrap();
-                    let dir = edge.dir;
+                    let dir = edge.dir.get();
                     let boolean = pierce_side(
-                        edge.dir,
-                        edge.reach,
+                        dir,
+                        edge.support(),
                         OutwardNormal::from_chart(n, true),
                         FaceBend::Plane,
                         NO_CURVATURE(),
@@ -5382,10 +5385,11 @@ mod spline_departure_rows {
         let (body, edge) = bezier_arc_sheet(1.0, 1.0, geom_core::Tol::witness());
         let he = body.get_edge(edge).unwrap().he_plus;
         let vertex = body.get_half_edge(he).unwrap().start;
-        let (dir, reach) = crate::star::departure(&body, vertex, he).unwrap();
+        let departure = crate::star::Departure::of(&body, vertex, he).unwrap();
+        let (dir, reach) = (departure.dir().get(), departure.support());
         let tangent = Vec3::new(1.0, 2.0, 0.0).normalize();
         assert!(
-            (dir.normalize() - tangent).norm() < 1e-12,
+            (dir - tangent).norm() < 1e-12,
             "the arc leaves along its tangent (1, 2, 0)/√5, got {dir:?}"
         );
         assert!(

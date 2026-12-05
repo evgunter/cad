@@ -2,13 +2,15 @@
 id: a-sector-bound-is-a-departure-record-not-a-scaled-vector
 kind: unit
 title: A sector bound is a departure record (a unit direction, a reach at both bounds, what stands behind it), a corner's arm a named type, and every sector predicate decides through one both-bounds door
-status: dispatched
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: H
 branch: oneround/sector-departure
 parent: unsourced-levers-await-a-source
 refs: [the-sector-machinerys-defects-found-while-weighing-what-a-bound-holds]
+closed: 2026-12-05
+pr: 7942
 ---
 
 
@@ -26,3 +28,7 @@ The first unit built on PR 7634 (three sentences in `crates/geom-core/README.md`
 **Acceptance.** The four forms the unit covers are one record with one door; no sector predicate takes a scaled vector or a bare `LeverBounds`; no site reads one bound. Measured against the base per decision, on the f64 and `Interval` lanes at ε 1e-9 and 1e-12: the old lever beside the new bounds per carrier kind at `star::departure`, `fate::leaving` and `validate::side`, with both signs at every sector decision; straddles by predicate and carrier kind. Every verdict that moves is reported with its direction; **a class of valid bodies that newly refuses goes to Ev on the PR before it lands** (PR 7140). The defects row's items the design removes are closed with a row each that is red on the old code.
 
 **Closes with it:** `sector-bounds-pack-a-direction-and-its-lever-into-one-vector` (filed on PR 7628's branch) for the sites this unit covers.
+
+## Closed
+
+Landed in `oneround/ev-sector-bound` (PR 7634's branch) with PR 7942, 2026-12-05 (H; a concurrent pair, both NOT-MERGEABLE-AS-IS on the first head; two fix passes, the pair's delta read, a confirming read, and one look at the head merged with main and the turn lever: APPROVE). The record is `topo::star::Departure`, the corner's arm a named type, and the sector predicates decide through one both-bounds door with no opt-outs. Dispatched before 2026-12-04, so no second-reviewer row is owed. What it leaves is part B, `the-bound-side-reading-takes-the-departure-record`, and the pairs of doors on `two-both-bounds-doors-and-two-edge-reaches-are-in-flight-on-two-units`. Reports: `analysis/oneround/sector-departure/` on `oneround/sector-departure-review-r1` and `-r2` (the last at `c25eecd299`).
