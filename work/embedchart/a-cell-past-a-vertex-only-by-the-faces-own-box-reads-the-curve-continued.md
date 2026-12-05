@@ -1,7 +1,7 @@
 ---
 id: a-cell-past-a-vertex-only-by-the-faces-own-box-reads-the-curve-continued
 kind: issue
-title: A cell whose column reaches past a vertex only by the face's own chart box (another reading of the vertex) reads the alone curve continued past it, so the tie bar's two plane-torus asks still refuse past V
+title: A curve read alone through a corner whose cell reaches past the vertex's reading records no stop even where the vertex's corner is the face's extreme on the column axis (the corner-extreme stop), so the tie bar's two plane-torus asks still refuse past V
 status: open
 opened: 2026-12-05
 priority: P2
@@ -37,3 +37,20 @@ needs that no face point lies in the strip, which the box alone does
 not certify, because it is rounded outward from the same readings. Two
 defensible answers that change what is certified: reported, not
 decided.
+
+## Design (2026-12-05)
+
+The question is answered by a **corner-extreme stop**, not by the box's
+provenance. The stop is recorded at V when V's corner is the face's
+extreme on the column axis: V's other edge leaves along the column's
+coordinate line or certified away from the strip, the curve leaves V
+certified away from it, the corner is certified convex, and every
+other edge in reach of `R` as widened to V's reading reads certified
+off the strip. Then no boundary in `R` passes V's exact column value,
+so `R`'s part past it lies wholly outside the face, at any width and
+with no tolerance. A provenance-plus-few-ulps form was rejected: it
+bridges reflex corners, where the strip holds face points. The spec
+lives in the "Design revised" section of
+`work/embedchart/a-run-turning-square-at-its-vertex-is-signed-by-no-separator.md`.
+The stop lands as its own unit after PR 8348, in `graph_read` and
+`present_wall`.
