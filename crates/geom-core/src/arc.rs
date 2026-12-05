@@ -360,11 +360,11 @@ impl<T: Real> Arc2<T> {
     pub fn register_tangent_at(
         self,
         foot: Point2<T>,
-        dir: Vec2<T>,
+        dir: UnitVec2<T>,
         offset: T,
         tol: Tol,
     ) -> [(&'static str, SymRegistration); 2] {
-        let other = foot + Vec2::new(-dir.y, dir.x) * offset;
+        let other = foot + dir.quarter_turn().get() * offset;
         [
             (
                 "the centre's x from the tangent foot",
@@ -761,7 +761,7 @@ mod tests {
     fn register_tangent_at_refuses_a_planted_lie_at_the_exact_witness() {
         let (arc, _, _) = quarter_circle::<Interval>();
         let foot = Point2::new(Interval::from_f64(1.0), Interval::from_f64(0.0));
-        let up = Vec2::new(Interval::from_f64(0.0), Interval::from_f64(1.0));
+        let up = UnitVec2::<Interval>::exact_y();
         let answers = |offset: f64| {
             arc.register_tangent_at(foot, up, Interval::from_f64(offset), Tol::witness())
                 .map(|(_, a)| a)

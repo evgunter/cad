@@ -4552,7 +4552,7 @@ fn fillet_facts(centre: crate::Facts, fit_in: Sign) -> crate::Facts {
 fn register_incoming_tangency<T: Real>(
     fillet: &BuiltArc<T>,
     t1: Point2<T>,
-    u1: Vec2<T>,
+    u1: UnitVec2<T>,
     offset: T,
     tol: Tol,
 ) {
@@ -5096,7 +5096,7 @@ impl<T: Decide> Core<T> {
             fillet_facts(crate::Facts::Registered, trims.fit_in),
         )
         .sensed(sense);
-        register_incoming_tangency(&built, trims.t1, u1, sgn * pending.radius, tol);
+        register_incoming_tangency(&built, trims.t1, pending.dir, sgn * pending.radius, tol);
         // (5) incoming side emission: Positive fit emits the straight
         // piece + constructed joint (exactly the raw fillet's rule),
         // whatever leg the ray departs; Zero fit springs the arc off the
