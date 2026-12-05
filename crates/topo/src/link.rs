@@ -5,8 +5,13 @@
 //! plane and a fan of rays. It is read by crossing parity: where a
 //! direction lies against the material — inside, outside, or on a
 //! sector — no convexity assumed, so a saddle reads like any other
-//! corner ([`Link::reads`]). A link is a cone whose wedges are its faces'
-//! real points, and it is read at their scale too:
+//! corner ([`Link::reads`]). A cone holds its rays in one of two
+//! pictures ([`picture`]), and its readers are written once over either:
+//! real points, each ray fixed by its point at its reach (a link of planar
+//! faces, the boolean's gathered cone), or directions read over extents
+//! ([`Dir`]: a link of tangent sectors, [`FaceSector::tangent`]). A link of
+//! points is a cone whose wedges are its faces' real points, and it is
+//! read at their scale too:
 //! - [`Link::offset`]: a point's signed distance from the cone's
 //!   boundary, negative inside, as a closed form over the sectors, and
 //!   [`Link::lowest_on`] the lowest of it along a segment;
@@ -27,12 +32,16 @@
 //! its partners' orbits and a face the vertex touches
 //! ([`Cone::gathered`]): a cone of tangent sectors, never a link.
 //!
-//! **Every sign decided here is a point's signed distance from a
-//! plane or from a sphere's or cylinder's carrier**, in metres, and it
-//! comes through one door: [`metric`], whose [`metric::Distance`] is
-//! built only from a point and a plane (a point on it and its unit
-//! normal), or from a segment and a round carrier, as its lowest point's
-//! ([`Round`]), or from a bound's departure off a plane to the order read.
+//! **Every sign decided here is a signed distance in metres**: a point's
+//! from a plane or from a sphere's or cylinder's carrier, or a direction's
+//! from a plane or a ray at the extent it is read over, and it comes
+//! through one door: [`metric`], whose [`metric::Distance`] is built only
+//! from a point and a plane (a point on it and its unit normal), from a
+//! segment and a round carrier, as its lowest point's ([`Round`]), from a
+//! direction and a plane or another direction at their extents
+//! ([`metric::Distance::of_dir`], [`metric::Distance::of_dirs`],
+//! [`metric::Distance::of_chord`]), or from a bound's departure off a
+//! plane to the order read.
 //! The one bound-side reading decides its signs at the same door, on the
 //! [`metric::Reading`] its caller passes ([`crate::bound_side`]): the
 //! boolean hands its cones each face's side of the bound a probe stands
@@ -631,6 +640,27 @@ pub(crate) mod metric {
         }
     }
 
+    /// **A unit direction `u`'s side of the plane through the point of
+    /// unit normal `n` at the arm `arm`, at both its bounds**, over `rd`:
+    /// the one spelling of a rise off a plane that a nappe's rulings
+    /// (`rest::rise_sign`) and a sheet's directions one order down
+    /// (`second_order`) read.
+    pub(crate) fn rise_sign<T: Decide>(
+        names: (&'static str, &'static str),
+        arm: geom_brep::LeverBounds<T>,
+        (u, n): (Vec3<T>, Vec3<T>),
+        rd: Reading<T>,
+    ) -> Option<Sign> {
+        settle_at_arm(
+            names,
+            arm,
+            |l| Distance::departure(Departure::Rise(u), n, l),
+            rd,
+        )
+        .ok()
+        .map(|d| d.sign)
+    }
+
     /// **A distance of a cone of directions, at both bounds of its arm**
     /// ([`super::Dir`]): `d` gives the distance the reading stands off by
     /// at an arm (an arm times a quantity of unit vectors), settled at
@@ -958,9 +988,10 @@ pub(crate) enum Hold {
 
 /// **One sector of a cone at its point `p`**: a plane through `apex` of
 /// outward unit normal `outward`, and a fan of wedges in it about the
-/// apex, each a triangle `(apex, a, b)` under half a turn, in turn
+/// apex, each a wedge `(a, b)` under half a turn, in turn
 /// counterclockwise about the outward normal, consecutive wedges on one
-/// ray. Each ray is fixed by its point `a` or `b`, at the ray's reach.
+/// ray. Each ray is of the cone's picture `R` ([`picture::Picture`]):
+/// a point fixing it at its reach, or a direction at its extent.
 #[derive(Clone)]
 pub(crate) struct Sector<T: Real, R = Point3<T>> {
     /// The outward unit normal.
@@ -1126,12 +1157,15 @@ impl<T: Real> Dir<T> {
     /// rays past half a turn (the lesser of its two bounds), a horn cycle's
     /// ray (the least of its horns'), an axis carried to the ray it is read
     /// against. Its open point is on the unit's row.
-    pub(crate) fn lesser_of(u: UnitVec3<T>, of: impl IntoIterator<Item = Self>) -> Self {
-        let extent = of
+    pub(crate) fn lesser_of(
+        u: UnitVec3<T>,
+        of: Self,
+        more: impl IntoIterator<Item = Self>,
+    ) -> Self {
+        let extent = more
             .into_iter()
             .map(Self::arm)
-            .reduce(geom_brep::LeverBounds::min)
-            .expect("a direction carried to at least one extent");
+            .fold(of.arm(), geom_brep::LeverBounds::min);
         Self::one(u, extent)
     }
 
@@ -1362,9 +1396,11 @@ pub(crate) enum Place {
 /// and a fan of rays. Its material near `p` is the set of directions an
 /// odd number of its sectors separate from outside ([`Cone::reads_over`]),
 /// where its sectors pair up at their bounds ([`Cone::closes`]). Its one
-/// claim of scale is each ray's: a ray is fixed by its point, and a
-/// point read against a ray is drawn in no further out than that point
-/// ([`wedge_side`]); planes are read at any distance. It makes no claim
+/// claim of scale is each ray's: a ray of points is fixed by its point,
+/// and a point read against it is drawn in no further out than that point
+/// ([`wedge_side`]); a ray of directions is read over its extent, and two
+/// read against each other at the lesser of theirs ([`Dir`]); planes are
+/// read at any distance. It makes no claim
 /// about how far its sectors are a body's faces — the ball they fill, a
 /// point's offset, a coplanar pair of faces: those are a [`Link`]'s.
 pub(crate) struct Cone<T: Real, R = Point3<T>> {
@@ -2340,8 +2376,8 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
         self.closed && self.wedges.is_empty()
     }
 
-    /// The sector's bounds, where it has them: real points on its first
-    /// ray and its last.
+    /// The sector's bounds, where it has them: its first ray and its
+    /// last, in the cone's picture.
     fn bounds(&self) -> Option<[R; 2]> {
         match (self.closed, self.wedges.first(), self.wedges.last()) {
             (false, Some(first), Some(last)) => Some([first.0, last.1]),
@@ -2910,8 +2946,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             Some(Sign::Negative) => -oq.abs(),
             _ => oq,
         };
-        let zero =
-            reach.unwrap_or_else(|| q.zero_over(w, rd.band.zero_width().at::<T>() + rd.slack()));
+        let zero = reach.unwrap_or_else(|| rd.band.zero_width().at::<T>() + rd.slack());
         let at = |t: T| q.between(w, t);
         let missed = |hit: bool| if hit { Ok(0) } else { Err(Unsettled::Unplaced) };
         match (sq, at_w) {
@@ -3017,8 +3052,10 @@ impl<T: Decide, R: Picture<T>> Link<T, R> {
     }
 
     /// **Sector `s`'s pieces**: each wedge cut at every ray in `rays`
-    /// lying strictly inside it, each piece as the two real points of the
-    /// face its bounding rays meet the wedge's far side at. A ray on the
+    /// lying strictly inside it, each piece as its two bounding rays
+    /// where they meet the wedge's far side ([`picture::Picture::cut`]):
+    /// real points of the face for points, directions at the wedge's far
+    /// side along them for directions. A ray on the
     /// plane is decided inside the wedge, on one of its rays, or outside;
     /// one in band of the plane, outside the wedge or the piece refuses.
     fn pieces(
@@ -3539,9 +3576,9 @@ fn corner_fan<T: Decide>(
         own: false,
     };
     let u = d0.unit();
-    let quarter = Dir::lesser_of(UnitVec3::squared(m.cross(u.get())), [d0, d1]);
-    let back = Dir::lesser_of(u.reversed(), [d0, d1]);
-    let three = Dir::lesser_of(quarter.unit().reversed(), [d0, d1]);
+    let quarter = Dir::lesser_of(UnitVec3::squared(m.cross(u.get())), d0, [d1]);
+    let back = Dir::lesser_of(u.reversed(), d0, [d1]);
+    let three = Dir::lesser_of(quarter.unit().reversed(), d0, [d1]);
     let mut rays = vec![d0];
     let fan = |rays: Vec<Dir<T>>| CornerTurn::Fan(rays.windows(2).map(|w| (w[0], w[1])).collect());
     if spur {
@@ -5106,7 +5143,7 @@ pub(crate) mod rest {
         let Some(far) = r.far() else {
             return false;
         };
-        let along = Dir::lesser_of(frame.axis_unit(), [r]);
+        let along = Dir::lesser_of(frame.axis_unit(), r, []);
         Picture::turn(along, p, m, r, rd).ok() == Some(Sign::Zero)
             && Round::of(&face.surface, face.sense)
                 .and_then(|round| Distance::off(&round, (far, far)))
@@ -5303,23 +5340,16 @@ pub(crate) mod rest {
         )
     }
 
-    /// **A unit direction `u`'s side of the plane through the point of
-    /// unit normal `n` at the arm `arm`, at both its bounds**, over `rd`,
-    /// the K row `name`: every ruling a nappe reads is one ([`at_apex`]).
+    /// A ruling's side of a plane at the nappe's arm
+    /// ([`metric::rise_sign`]): every ruling a nappe reads is one
+    /// ([`at_apex`]).
     fn rise_sign<T: Decide>(
         name: &'static str,
         arm: geom_brep::LeverBounds<T>,
         (u, n): (Vec3<T>, Vec3<T>),
         rd: Reading<T>,
     ) -> Option<Sign> {
-        metric::settle_at_arm(
-            (name, super::LINK_NAPPE_STRADDLE),
-            arm,
-            |l| Distance::departure(metric::Departure::Rise(u), n, l),
-            rd,
-        )
-        .ok()
-        .map(|d| d.sign)
+        metric::rise_sign((name, super::LINK_NAPPE_STRADDLE), arm, (u, n), rd)
     }
 
     /// An apex its nappes do not decide ([`at_apex`]).
@@ -6212,6 +6242,8 @@ pub(crate) mod rest {
 mod cone_fuzz;
 #[cfg(test)]
 mod cone_oracle;
+#[cfg(test)]
+mod dir_fuzz;
 #[cfg(test)]
 mod oracle_rows;
 #[cfg(test)]

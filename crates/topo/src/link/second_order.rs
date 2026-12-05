@@ -15,7 +15,10 @@
 //! `crates/topo/README.md` beside the first-order link claim. Every
 //! reading here is a sign of that picture at the arm `l`, the Taylor
 //! term `Δκ·l²/2` in metres ([`Distance::departure`], `Parted`), under
-//! the K row [`LINK_SECOND_ORDER`].
+//! the K row [`LINK_SECOND_ORDER`]. Each reads a link of the direction
+//! picture ([`Dir`]): the arm is the least extent of the departures it
+//! reads, decided at both bounds of each ([`metric::settle_at_arm`],
+//! [`metric::settle_charged_at_arm`]).
 
 use super::metric::{self, Departure, Distance, Reading};
 use super::{
@@ -32,30 +35,9 @@ use geom_core::ladder::{Climb, Rung, climb_agreeing};
 type TangentLink<T> = Link<T, Dir<T>>;
 
 /// The side of the plane through the point of unit normal `n` that the
-/// unit direction `v` reaches at the arm `arm`, at both its bounds, over
-/// the reading's slack.
+/// unit direction `v` reaches at the arm `arm` ([`metric::rise_sign`]).
 fn toward<T: Decide>(arm: LeverBounds<T>, v: Vec3<T>, n: Vec3<T>, rd: Reading<T>) -> Option<Sign> {
-    metric::settle_at_arm(
-        (LINK_PLANE, LINK_PLANE_STRADDLE),
-        arm,
-        |l| Distance::departure(Departure::Rise(v), n, l),
-        rd,
-    )
-    .ok()
-    .map(|d| d.sign)
-}
-
-/// **Two unit directions' parting off the plane of unit normal `n` at
-/// the arm `l`**: the point `l` along `w` against the plane through the
-/// point `l` along `u` (`n·(w − u)·l`), the first-order residue of two
-/// departures on one ray that a reading one order down charges.
-fn parting<T: Decide>(
-    u: UnitVec3<T>,
-    w: UnitVec3<T>,
-    n: UnitVec3<T>,
-    l: geom_core::Lever<T>,
-) -> Distance<T> {
-    Distance::parting_at(u, w, n, l)
+    metric::rise_sign((LINK_PLANE, LINK_PLANE_STRADDLE), arm, (v, n), rd)
 }
 
 /// A plane's normal or a sheet's direction the link holds as a bare
@@ -77,7 +59,7 @@ fn parting_sign<T: Decide>(
     metric::settle_at_arm(
         (LINK_PLANE, LINK_PLANE_STRADDLE),
         arm,
-        |l| parting(u, w, n, l),
+        |l| Distance::parting_at(u, w, n, l),
         Reading::plain(band),
     )
     .ok()
@@ -93,7 +75,6 @@ fn second<T: Decide>(
     rd: Reading<T>,
     charge: impl Fn(geom_core::Lever<T>) -> Reading<T>,
 ) -> Result<Sign, metric::Refusal> {
-    let _ = rd;
     metric::settle_charged_at_arm(
         (LINK_SECOND_ORDER, LINK_SECOND_ORDER_STRADDLE),
         arm,
@@ -139,7 +120,7 @@ pub(super) fn cusp<T: Decide>(
     let w = unit(m.cross(t0.get()));
     let plain = Reading::plain(band);
     match second(arm, (k1 - k0, w.get()), plain, |l| {
-        plain.charged(parting(t0, t1, w, l))
+        plain.charged(Distance::parting_at(t0, t1, w, l))
     }) {
         Ok(Sign::Positive) => Ok(Cusp::Horn),
         Ok(Sign::Negative) => Ok(Cusp::Whole),
@@ -244,6 +225,7 @@ pub(super) fn thorns<T: Decide>(
         };
         let ray = Dir::lesser_of(
             horns[start].ends[0].0.unit(),
+            horns[start].ends[0].0,
             cycle.iter().flat_map(|&i| horns[i].ends.map(|(d, _)| d)),
         );
         let around = link
@@ -316,7 +298,7 @@ fn beside<T: Decide>(
         None => return Err(TouchUnread::InBand),
     }
     second(arm, (c.bend - a.bend, m), rd, |l| {
-        rd.charged(parting(ua, uc, unit(m), l))
+        rd.charged(Distance::parting_at(ua, uc, unit(m), l))
     })
     .map_err(|_| TouchUnread::InBand)
 }
@@ -560,7 +542,7 @@ fn misses<T: Decide>(
             let rd = also.map_or(rd, |w| {
                 rd.charged(Distance::departure(Departure::Rise(w), a.normal, l))
             });
-            rd.charged(parting(unit(a.at), unit(b.at), unit(n), l))
+            rd.charged(Distance::parting_at(unit(a.at), unit(b.at), unit(n), l))
         })
         .map_err(|_| TouchUnread::InBand)
     };

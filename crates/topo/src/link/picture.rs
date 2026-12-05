@@ -72,7 +72,7 @@ pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
     fn side_along(self, p: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Option<Sign>;
 
     /// `self`'s signed offset from the plane through `p` of unit normal
-    /// `n`, in the picture's own measure.
+    /// `n`, in metres: a point's own, a direction's far point from below.
     fn offset(self, p: Point3<T>, n: Vec3<T>) -> T;
 
     /// **Where the ray along `self` cuts the wedge `(a, b)`** in the plane
@@ -82,14 +82,12 @@ pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
 
     /// **`self`'s distance off a plane outside its sector, as the
     /// widened stretch of a parity arc reads it** ([`super::Cone::against`]):
-    /// `|offset|` with the slack added, in the picture's own measure.
-    fn off_reach(self, p: Point3<T>, n: Vec3<T>, slack: T) -> T;
-
-    /// **A length in metres, in the picture's own measure along the arc
-    /// from `self` to `w`** ([`super::Cone::crossing`]'s widened
-    /// stretch): itself for points; over the arc's arm from below for
-    /// directions, which widens the stretch the most.
-    fn zero_over(self, w: Self, metres: T) -> T;
+    /// `|offset|` with the slack added, in metres in both pictures: one
+    /// rule with the stretch [`super::Cone::crossing`] widens by the band's
+    /// zero and the slack, also in metres.
+    fn off_reach(self, p: Point3<T>, n: Vec3<T>, slack: T) -> T {
+        self.offset(p, n).abs() + slack
+    }
 
     /// The probe a fraction `t` of the way from `self` to `w`.
     fn between(self, w: Self, t: T) -> Self;
@@ -206,14 +204,6 @@ impl<T: Decide> Picture<T> for Point3<T> {
         super::ray_meets(p, m, self, wedge)
     }
 
-    fn off_reach(self, p: Point3<T>, n: Vec3<T>, slack: T) -> T {
-        self.offset(p, n).abs() + slack
-    }
-
-    fn zero_over(self, _: Self, metres: T) -> T {
-        metres
-    }
-
     fn between(self, w: Self, t: T) -> Self {
         self + (w - self) * t
     }
@@ -280,10 +270,14 @@ impl<T: Decide> Picture<T> for Dir<T> {
         None
     }
 
+    /// At the direction's own extent: a plane carries no arm, and the
+    /// base read its point at the point's own distance.
     fn side(self, _: Point3<T>, s: &Sector<T, Self>, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
         Dir::side(self, (LINK_PLANE, LINK_PLANE_STRADDLE), s.outward, rd).map_err(Into::into)
     }
 
+    /// At the lesser of the two extents, the stretch both run, as the
+    /// base drew the farther point in to the nearer's distance.
     fn turn(self, _: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
         Dir::turn(self, (LINK_WEDGE, LINK_WEDGE_STRADDLE), m, x, rd).map_err(Into::into)
     }
@@ -296,6 +290,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
         )
     }
 
+    /// At the lesser of the two extents, as [`Picture::turn`].
     fn ahead(self, _: Point3<T>, x: Self, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
         Dir::ahead(self, (LINK_AHEAD, LINK_AHEAD_STRADDLE), x, rd).map_err(Into::into)
     }
@@ -307,14 +302,10 @@ impl<T: Decide> Picture<T> for Dir<T> {
         )
     }
 
+    /// `x` against the plane of normal `m` through the line of `self`, at
+    /// the lesser of the two extents, as [`Picture::turn`].
     fn side_along(self, _: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Option<Sign> {
-        metric::settle_at_sides(
-            (LINK_PLANE, LINK_PLANE_STRADDLE),
-            self.arm().is_exact() && x.arm().is_exact(),
-            |side| (Distance::of_dirs(self, m, x, side), rd),
-        )
-        .ok()
-        .map(|d| d.sign)
+        Dir::against(self, (LINK_PLANE, LINK_PLANE_STRADDLE), m, x, rd).ok()
     }
 
     /// The far point's offset from below, in metres, as the base's.
@@ -331,14 +322,6 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let alpha = (r.cross(ub).dot(m) / d).max(T::zero());
         let beta = (ua.cross(r).dot(m) / d).max(T::zero());
         Dir::drawn(a, alpha / a.sum_norm(), b, beta / b.sum_norm())
-    }
-
-    fn off_reach(self, p: Point3<T>, n: Vec3<T>, slack: T) -> T {
-        self.offset(p, n).abs() + slack
-    }
-
-    fn zero_over(self, _: Self, metres: T) -> T {
-        metres
     }
 
     /// The probe on the chord between the two ends' far points from
@@ -371,9 +354,12 @@ impl<T: Decide> Picture<T> for Dir<T> {
 
     /// The reference's direction carried to the probe's extent.
     fn carried(self, _: Point3<T>, q: Self, _: ArcReach) -> Self {
-        Dir::lesser_of(self.unit(), [q])
+        Dir::lesser_of(self.unit(), q, [])
     }
 
+    /// The chord between the two ends' far points, each end at its own
+    /// extent and the chord read at each bound, as the base read the
+    /// segment between its two points.
     fn clears(
         self,
         _: Point3<T>,
