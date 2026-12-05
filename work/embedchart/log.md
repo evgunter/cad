@@ -559,3 +559,17 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   concession or (c) a grid snapped to stored lines, are weighed
   together: two designers (brief `design-grid-on-line.md`), sessions
   `embedchart-design-gridline-A`/`-B`. D's dispatch waits on them.
+
+## 2026-12-05 05:30Z — lens-pencil merged
+
+- PR 8236 merged at c20e6d0cfd. The kernel is red only on main's three
+  (the 1e-12 flush union; the tilted slab and the crossing rods, which
+  PR 8266 re-pins). κ is now read along the arcs' bisector, a proven
+  lower bound; 10 of 12 mutants are red, and the two cross-checks stay
+  green as argued. The unit row is closed.
+- Q1 (tier 3 holds no tie at a lens) is noted on the embedcorner row as
+  Ev's call and non-blocking. Q2 (what a carrier separator concedes) is
+  not raised: Ev's 8077 ruling decides R within the band (reasons on
+  the unit row).
+- Extent-sliver now lands second: it resolves the textual conflicts and
+  closes GREEN's slab/rods row.
