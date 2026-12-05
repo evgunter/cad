@@ -389,6 +389,7 @@ fn closing_merge<T: Decide + topo::AtRestPolicy>(
         body.merge_coplanar_faces(tol)
             .map_err(|refusal| match refusal {
                 topo::MergeCoplanarError::Escalated { .. }
+                | topo::MergeCoplanarError::RunUnheld { .. }
                 | topo::MergeCoplanarError::Join { .. } => RevolveError::MergeUndecided {
                     refusal: Box::new(refusal),
                 },
@@ -613,7 +614,12 @@ fn finish_partial<T: Decide + topo::AtRestPolicy>(
     }
     let mut coplanar = None;
     for (k, (verdict, [start_cap, _])) in smooth_joins.into_iter().enumerate() {
-        let row = body.one_record_across(verdict, start_cap, tol)?;
+        let row = body
+            .one_record_across(verdict, start_cap, band, tol)
+            .map_err(|refusal| match refusal {
+                topo::AcrossRefusal::Unheld { undecided } => RevolveError::CapsUnheld { undecided },
+                topo::AcrossRefusal::Op(error) => error.into(),
+            })?;
         match (k, row) {
             (0, row) => coplanar = row,
             (_, None) => {}

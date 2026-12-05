@@ -484,6 +484,26 @@ pub enum MergeCoplanarError {
         /// The re-chart's refusal.
         error: EulerOpError,
     },
+    /// **A run no record holds**: the merge's margins decided the run's
+    /// faces one carrier pair by pair, and no record of the run holds
+    /// every face that would move onto it, each read against it over
+    /// itself ([`Body::one_record_of_run`]; this crate's README
+    /// `[topo.one-record.kept]`). Refused under both failure regimes.
+    RunUnheld {
+        /// The run's faces, in the body's face order.
+        faces: Vec<FaceKey>,
+        /// Whether a record was passed over on undecided readings alone
+        /// (else each was ruled out by a face read apart from it).
+        undecided: bool,
+    },
+    /// **A run of a Boolean's output on more than one record**: the
+    /// Boolean's own merge joins runs on one record, which its glue door
+    /// left them on, and decides no carrier pair from values on the
+    /// pieces of faces it declined whole.
+    OutputRunOnRecords {
+        /// The run's faces, in the body's face order.
+        faces: Vec<FaceKey>,
+    },
     /// A face either side of a shared edge has no extent to compare the
     /// pair's carriers over: its box has no claim to make, or its
     /// boundary cannot be walked. Tier 2 does not read either, and the
@@ -1295,6 +1315,24 @@ impl MergeCoplanarError {
                  not certify on the record the run was left on: {error}. {}",
                 geom_core::KERNEL_DEFECT_ENDING
             ),
+            Self::RunUnheld { faces, undecided } => write!(
+                f,
+                "merge_coplanar_faces: a run of {} faces the merge decided one carrier pair by \
+                 pair is held by no one description of them{}",
+                faces.len(),
+                if *undecided {
+                    ", one being within the band of a face"
+                } else {
+                    ""
+                }
+            ),
+            Self::OutputRunOnRecords { faces } => write!(
+                f,
+                "merge_coplanar_faces: a run of {} faces of a Boolean's output wears more than \
+                 one description: the Boolean's merge joins runs its glue left on one. {}",
+                faces.len(),
+                geom_core::KERNEL_DEFECT_ENDING
+            ),
             Self::PairExtentUnread { face } => write!(
                 f,
                 concat!(
@@ -2059,7 +2097,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 work.proven_face(kept).record(),
                 work.proven_face(other).record(),
             );
-            let token = crate::one_record::OneRecord::retiring(
+            let token = crate::one_record::OneRecord::stated_for_tests(
                 k.surface,
                 vec![crate::one_record::Retired::new(
                     o.surface,
@@ -2212,9 +2250,11 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 .map(|(k, _)| k)
                 .filter(|k| group.contains(k))
                 .collect();
-            surgery
-                .one_record_of_run(&run, tol)
-                .map_err(|error| MergeCoplanarError::OneRecordUncertified { error })?;
+            if join {
+                surgery.one_record_of_run(&run, ctx.band, tol)?;
+            } else if !surgery.wears_one_record(&run) {
+                return Err(MergeCoplanarError::OutputRunOnRecords { faces: run });
+            }
             let description = surgery.kept_description(&group);
             match regime {
                 GroupRegime::RefusesTheCall => {

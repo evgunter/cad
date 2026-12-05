@@ -6568,6 +6568,7 @@ impl OneRecordTokens {
             tokens.push(crate::one_record::OneRecord::retiring(
                 kept,
                 vec![crate::one_record::Retired::new(other, charts_agree, moved)],
+                seed.held,
             ));
         }
         let views = [KeyView::Direct, KeyView::Graft(graft)];
@@ -6608,7 +6609,7 @@ impl OneRecordTokens {
                         .flat_map(|&f| lowered_faces(result, desc, (side, view), f))
                         .filter(|&f| result.get_face(f).is_some_and(|g| g.surface == other))
                         .collect();
-                    Some(crate::one_record::OneRecord::retiring(
+                    Some(crate::one_record::OneRecord::of_given_census(
                         kept,
                         vec![crate::one_record::Retired::new(other, charts_agree, moved)],
                     ))

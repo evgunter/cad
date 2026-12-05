@@ -380,6 +380,7 @@ pub(crate) fn decided_glue<'o, 'd, T: Decide + Bounds + crate::props::AtRestPoli
             a: records[0],
             b: records[1],
             kept: k.at,
+            held: k.held,
         });
         for &(slot, fa, fb) in &held {
             if let Some(verdict) = k.verdict_of((fa, fb), records, [&operands[0], &operands[1]]) {
@@ -457,6 +458,8 @@ pub(crate) struct Seed {
     /// The operand whose arena holds the kept record; the other's is
     /// its copy.
     pub(crate) kept: Operand,
+    /// That the rule held the kept record over every face of the set.
+    pub(crate) held: crate::one_record::Held,
 }
 
 /// **A set of faces** the glue door's held pairs chain together, each
@@ -479,6 +482,8 @@ struct KeptSet<T: geom_brep::ScalarLanes> {
     /// The faces that move, A's then B's: each face of the set off the
     /// kept record, with its closure ([`crate::one_record::moved_closure`]).
     moved: [BTreeSet<FaceKey>; 2],
+    /// That the rule held the record.
+    held: crate::one_record::Held,
 }
 
 impl Set {
@@ -560,7 +565,7 @@ impl Set {
                 }
             }
         }
-        let ((at, kept, witness), (readings, moved)) =
+        let ((at, kept, witness), (readings, moved), held) =
             crate::one_record::first_held(candidates, |&(at, kept, witness)| {
                 let mut readings = std::collections::BTreeMap::new();
                 let mut moved = [BTreeSet::new(), BTreeSet::new()];
@@ -600,6 +605,7 @@ impl Set {
             witness,
             readings,
             moved,
+            held,
         })
     }
 }
@@ -665,6 +671,7 @@ impl<T: Decide + crate::props::AtRestPolicy> KeptSet<T> {
                         crate::one_record::Retired::new(record, agree, faces)
                     })
                     .collect(),
+                self.held,
             );
             operand
                 .to_mut()
