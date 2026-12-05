@@ -2,10 +2,11 @@
 id: a-cell-in-the-quadrant-opposite-a-reflex-chart-corner-names-no-zero
 kind: issue
 title: A curved face's cell in the quadrant opposite a reflex corner of its chart holds the vertex at its rectangle's corner on no clip, names no zero, and is split to the depth floor
-status: open
+status: dispatched
 opened: 2026-12-02
 priority: P1
 cost: M
+branch: embedchart/opposite-quadrant
 ---
 
 
