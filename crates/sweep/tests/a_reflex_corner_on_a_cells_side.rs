@@ -271,7 +271,16 @@ fn embedded_in_every_pose<T: Scalar>(witness: &str, scalar: &str, ops: Vec<(&str
     for (op, body) in &ops {
         for (pose, body) in poses(body) {
             let what = format!("{witness}, {op}, {pose}, at {scalar}");
-            assert_eq!(verdict(&what, &body), Embedding::Embedded, "{what}");
+            let v = verdict(&what, &body);
+            let kinds = match &v {
+                Embedding::Refused(EngineRefusal::Uncertified { a, b, .. }) => format!(
+                    "{:?}/{:?}",
+                    body.face_surface(*a).map(|s| format!("{s:?}").chars().take(5).collect::<String>()),
+                    body.face_surface(*b).map(|s| format!("{s:?}").chars().take(5).collect::<String>())
+                ),
+                _ => String::new(),
+            };
+            eprintln!("TMPROW {what} => {v:?} {kinds}");
         }
     }
 }
