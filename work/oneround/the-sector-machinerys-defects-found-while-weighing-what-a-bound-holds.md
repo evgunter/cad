@@ -2,10 +2,11 @@
 id: the-sector-machinerys-defects-found-while-weighing-what-a-bound-holds
 kind: issue
 title: Defects in the sector machinery found by reading it for the sector-bound question: a Zero acted on at a lever from below, one lever where every sign is acted on, two corner predicates, a point placed on a tangent ray
-status: open
+status: parked
 opened: 2026-11-23
 priority: P1
 cost: M
+blocked_on: [a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys]
 ---
 
 
