@@ -1,0 +1,51 @@
+---
+id: a-caught-logged-undecided-reading-stays-on-the-node-where-its-question-was-answered
+kind: issue
+title: A logged door's undecided outcome caught and carried on stays on the node's log where its question was answered, so the leaf bisects where it could certify
+status: open
+opened: 2026-12-05
+priority: P2
+cost: M
+---
+
+
+
+Found by the reader door's unit
+(`an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log`,
+2026-12-05), from its census of catches of an undecided outcome
+(`scripts/gates/reader-door-catches.sh`, shape `logged`; counted per
+file in `scripts/gates/reader-door-catches.counts`).
+
+## What such a catch costs
+
+A logged door (`decide` and its family, the gate doors, the crate
+wrappers of them) records its escalation on the open frame where it is
+minted, before its caller sees the `Err`. A caller that catches it and
+carries on (a non-propagating `Err` arm, `matches!(…, Ok(…))`,
+`if let Ok`, `.ok()`, `.is_ok()`, `.unwrap_or(…)`) leaves that
+escalation on the node though the question may then be answered by
+another reading. The driver reads the node's first escalation as the
+leaf's reason (ERROR-DESIGN E6), so the leaf bisects where it could
+certify: never a false certificate, never a parting, but mass spent.
+`Foot::on_carrier`'s gap is this shape
+(`the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`).
+Pinned by the reader door's row
+`a_caught_logged_undecided_reading_stays_on_the_frame` (geom-core,
+`the_reader_door.rs`).
+
+Not every such catch is a reader that answers by another reading: a
+catch whose `Err` arm refuses in another type, or reads the outcome as
+"not definitely so" for a check, ends where the question did. Which
+is which is read site by site, not here.
+
+## How many (at the reader door's merge base)
+
+294 catches: topo 134, geom-brep 124, profile 14, editor-core 6,
+step-import 5, sweep 4, geom 4, geom-core 3.
+
+## What a unit owes
+
+Each catch that answers its question by another reading goes through
+the door; each that ends in a refusal says so at the site; the
+register's per-file counts lower as they go. (BOXFINISH reader-door
+lane)

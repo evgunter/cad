@@ -1,0 +1,77 @@
+---
+id: a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
+kind: issue
+title: A ladder that answers past a kept rung, and a run held by hand and spliced superseded, leave the kept readings' verdicts on the node's record
+status: open
+opened: 2026-12-05
+priority: P1
+cost: H
+---
+
+
+
+Found by the reader door's unit
+(`an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log`,
+2026-12-05), from its census of catches of an undecided outcome
+(`scripts/gates/reader-door-catches.sh`; its register,
+`scripts/gates/reader-door-catches.counts`, names every site below by
+file and function against this row).
+
+## What happens
+
+`geom_core::ladder` is the repo's standing reader that tries readings
+in turn, and it records its route by design (`ladder.rs` module docs,
+`Held`): every rung's run is held in a `detached` frame until the
+outcome is known, then
+
+- a rung that passes ahead of every kept rung is spliced at once, whole;
+- under `Answering::Any`, and on every answer of `climb_agreeing` and
+  `climb_differing`, a kept rung's run is spliced SUPERSEDED: its
+  verdicts, marks and samples reach the node, its escalation does not;
+- the answering rung's run is spliced whole.
+
+So a leaf whose first rung is undecided over its box, and whose second
+answers, holds the first rung's verdicts up to the undecided reading and
+then the second's, where its witness (whose first rung answered) holds
+the first rung's alone. ERROR-DESIGN E6 (Ev, PR 7700) says an attempt,
+abandoned or answering, leaves no step and no escalation on the node,
+and the reader records its answer once: every such ladder is a reader
+of E6's kind outside the door (`geom_core::k_stats::read_in_turn`).
+
+A run held by hand (`k_stats::detached`, its recording spliced whole,
+superseded, or dropped by its caller) is the same discipline spelled at
+the site: superseded, it keeps the verdicts and drops the escalation;
+dropped, it leaves nothing at all (the unlogged door's shape).
+
+## How many (at the reader door's merge base)
+
+- Ladders answering past a kept rung (`Answering::Any`,
+  `climb_agreeing`, `climb_differing`): 55 sites, geom-brep 5, profile
+  1, topo 49. Four of them (`ray_walk::walk`, `solid_contain`'s two)
+  are the point-in-solid rays, registered beside
+  `the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`.
+- Runs held by hand (`detached`, `map_detached` outside the funnel's
+  and the ladder's homes): 54 sites, editor-core 4, geom 1, geom-brep
+  27, geom-core 1, mesh 3, topo 18. Seven of them (`curve_pair::span`'s,
+  the foot's gap; `splitting::containment`'s, `point_in_loop`'s arm)
+  are registered beside that row. Which of the rest splice whole (no
+  catch: a parallel walk spliced in order) and which supersede or drop
+  is not read here, site by site.
+
+## Measured partings
+
+- M19/M20 (the tilted cut): the side reader's, which was a
+  `climb(Answering::Any, …)`; through the door since the reader door's
+  unit.
+- M20-pruning: `bool_point_in_solid_edge` against
+  `bool_point_in_solid_advance` is the point-in-solid rays'
+  (`ray_walk::walk`, a ladder); `point_in_loop_side` against
+  `point_in_loop_arm` is `splitting::containment`'s held runs;
+  `plane_eq_parallel` is the pair walk's pruning, no ladder.
+- Any other ladder's parting: not measured.
+
+## What a unit owes
+
+Each site through the door, or argued at the site why the kept rung's
+verdicts cannot differ between a box and its witness. The census's
+register lowers as each goes. (BOXFINISH reader-door lane)

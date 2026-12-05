@@ -19,7 +19,6 @@
 //! ([`geom_core::k_stats::read_in_turn`]): a node's record holds the side
 //! it read, once, and nothing of which ray read it.
 
-use geom_brep::ladder::{Answering, Climb, Rung, climb};
 use geom_core::UnitVec3;
 use geom_core::{Band, Decide, Indeterminate, Point3, Vec3};
 
@@ -875,42 +874,34 @@ fn cast_aims<T: geom_brep::ScalarLanes>(
             });
         }
     };
-    // The ladder ([`climb`]) whose answer is the first aimed ray's side:
-    // every ray from outside reads the one side ([`Answering::Any`]) where
-    // the selection bounds a region (embedded shells, nested as their
-    // roles say); where it does not, the first ray's side is the one read
-    // (work row `side-at-infinity-aimed-rays-disagree`, `[ev]` PR 6592). A
-    // pair in band is kept, and refuses where no ray decides. A set-aside
-    // ray passes, collected for the volume reader that answers after
-    // the rays: a limit a ray met is NOT ranked ahead of a pair, since
-    // the volume, not a refusal, is what follows it.
-    let (mut aimed, mut set_aside) = (0, Vec::new());
-    let read = climb(Answering::Any, &geos, |&(face, ref geo)| {
-        let (aim, normal) = match aim_at(body, face, geo, band) {
-            Ok(Some(aimed_at)) => aimed_at,
-            Ok(None) => return Rung::Passes,
-            Err(e) => return Rung::Aborts(Err(e)),
+    // Every ray from outside reads the one side where the selection
+    // bounds a region (embedded shells, nested as their roles say); where
+    // it does not, the first ray's side is the one read (work row
+    // `side-at-infinity-aimed-rays-disagree`, `[ev]` PR 6592). The first
+    // pair in band refuses where no ray decides; a set-aside ray is
+    // collected for the volume that reads after the rays.
+    let (mut aimed, mut set_aside, mut pair_kept) = (0, Vec::new(), None);
+    for &(face, ref geo) in &geos {
+        let Some((aim, normal)) = aim_at(body, face, geo, band)? else {
+            continue;
         };
         aimed += 1;
-        match aimed_ray(body, faces, &geos, face, aim, normal, band) {
-            Ok(Aimed::Side(side)) => Rung::Answers(Ok(side)),
-            Ok(Aimed::Pair(pair)) => Rung::InBand(pair),
-            Ok(Aimed::SetAside(why)) => {
-                set_aside.push(SetAside {
-                    aimed: face,
-                    aim: Some(crate::census::witness(aim)),
-                    why,
-                });
-                Rung::Passes
+        match aimed_ray(body, faces, &geos, face, aim, normal, band)? {
+            Aimed::Side(side) => return Ok(Rays::Side(side)),
+            Aimed::Pair(pair) => {
+                pair_kept.get_or_insert(pair);
             }
-            Err(e) => Rung::Aborts(Err(e)),
+            Aimed::SetAside(why) => set_aside.push(SetAside {
+                aimed: face,
+                aim: Some(crate::census::witness(aim)),
+                why,
+            }),
         }
-    });
-    match read {
-        Climb::Answered { answer, .. } => answer.map(Rays::Side),
-        Climb::Undecided(pair) => Ok(Rays::InBand(pair)),
-        Climb::Passed => Ok(Rays::Unread { aimed, set_aside }),
     }
+    Ok(match pair_kept {
+        Some(pair) => Rays::InBand(pair),
+        None => Rays::Unread { aimed, set_aside },
+    })
 }
 
 /// What one aimed ray reads ([`aimed_ray`]).

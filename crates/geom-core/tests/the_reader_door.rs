@@ -209,3 +209,25 @@ fn a_question_no_attempt_reads_records_nothing() {
     assert!(matches!(read, Ok(Err(Unanswered::Unread { .. }))));
     assert_eq!(scope.finish(), Recorded::default());
 }
+
+/// **A logged door's undecided outcome, caught and carried on, stays on
+/// the frame** (the census's `logged` shape, and why it never parts a
+/// leaf): over a box whose enclosure straddles the band, `decide`
+/// records its escalation before its caller sees the `Err`, so a caller
+/// that reads it as "not definitely positive" and goes on leaves it on
+/// the node, and the leaf bisects. Red where a door's escalation reaches
+/// its caller and not the frame.
+#[test]
+fn a_caught_logged_undecided_reading_stays_on_the_frame() {
+    let b = band();
+    let scope = Bracket::open();
+    let positive = decide(
+        "door_row_logged",
+        Margin::of(Interval::from_bounds(-1.0, 1.0)),
+        b,
+    )
+    .is_ok_and(|s| s == Sign::Positive);
+    let log = scope.finish();
+    assert!(!positive, "a straddling box is not definitely positive");
+    assert_eq!(escalated(&log), ["door_row_logged"], "{log:?}");
+}

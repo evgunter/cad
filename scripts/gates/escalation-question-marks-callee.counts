@@ -118,6 +118,12 @@ crates/topo/src/boolean/slit.rs 2
 crates/topo/src/pcurves/complete.rs 1
 # pcurves: site_rows reads every half's pcurve: NOT A SEARCH.
 crates/topo/src/pcurves/site.rs 1
+# side_reader cast_aims (2), the probes' report of the side reader's
+# rays: each `?` hands on a fault of the body (a face that does not
+# walk, a reach that refuses), which stops the reader as the door's
+# faulting attempt does; no band reading is kept or passed over: NOT A
+# SEARCH.
+crates/topo/src/side_reader.rs 2
 # containment: place_off (WHICH, ruled). arc_crossings reads its roots
 # through the co-surface arm once, outside its loop; inside it, a root in
 # band of an arc's end returns its `Undecided` refusal, a `return Err` this

@@ -59,7 +59,6 @@ crates/topo/src/ring_path.rs pairs_parity 1 pin a_pair_that_says_nothing_answers
 crates/topo/src/shell.rs band_seam 1 row t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
 crates/topo/src/shell.rs walls_cross 1 pin a_piece_crossing_answers_past_a_piece_in_band
 crates/topo/src/shell.rs wraps_its_period 1 row t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-crates/topo/src/side_reader.rs cast_aims 1 row t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
 crates/topo/src/splitting/finish.rs shell_side 1 pin an_in_band_edge_refuses_typed_only_where_no_edge_decides
 # contact: the ends' ladder, the second end at the point past the first in band.
 crates/topo/src/splitting/pieced_arc.rs contact 1 pin an_end_in_band_blocks_the_walk_but_not_the_other_end
