@@ -31,8 +31,9 @@
 //! # Two questions, one subdivision
 //!
 //! One walk, and the difference is what it does with a cell pair (the
-//! cut differs too: the injective arm bisects by metric axes and splits
-//! a cell against itself in three): the bound question DECIDES each
+//! cut differs too: the injective arm halves by metric axes, cuts a
+//! cell holding one of its face's chart corners at that corner's line
+//! (`cut_at`), and splits a cell against itself in three): the bound question DECIDES each
 //! pair at a funnel site; the minimum question takes minima of
 //! enclosure endpoints. Both drop the cells decided outside their faces.
 //! Each entry point takes its readings in [`k_stats::unlogged`]'s scope

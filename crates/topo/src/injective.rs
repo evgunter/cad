@@ -3866,7 +3866,10 @@ fn edge_ranges(b: &Boundary, edges: &[usize], held: Axis) -> Option<Vec<Interval
 /// [`convex`].
 ///
 /// **A cell a reflex corner's vertex lies strictly inside is refused
-/// here at every depth**: a line through the vertex cuts the cell, and
+/// here at every depth**, and the walk cuts a cell holding a chart
+/// corner (two coordinate lines) at the corner's line before it asks
+/// ([`corner_cut`]), so only a corner with a curved edge reaches here:
+/// a line through the vertex cuts the cell, and
 /// its edges, ending at the vertex, do not cover its side. The face's
 /// part of the cell is the cell less a quadrant, and no one presentation
 /// of that part is signed by a first-order separator holding the shared
