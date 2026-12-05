@@ -1599,3 +1599,11 @@ Designers A (session_013QoYWUknXPgY2WoDnVRHuB) and B (session_013QoYWXw3zsnabAJX
 - **Review:** single FULL on Opus 5.5 (session_013QoYWYbZm72B3qDkH9PGby), brief `briefs/review-lune-width.md` at `5d4c5701ff`, frozen head `6a9e7a0faa`. I dispatched it before the lane's tour walk finished, to save the wait. Any later code commit goes to the reviewer as a delta.
 - **PR 8269** (`embedcorner/gate-standing`, draft): still measuring at 02:23Z (sweep slow rows at 135 of 170).
 - **Friction:** sweep's slow set on the dev profile takes 1.5 h or more per lane. The topo suite's debug slow tail runs past 5–20 min a test, and lune-width stopped it at 7095 of 8289.
+
+## 2026-12-05 03:31Z — lune-width frozen at 8a8d3ba3d3
+
+The lane reported. The frozen head `8a8d3ba3d3` is `6a9e7a0faa` plus a merge of main, so the reviewer reviews it as is and was told the delta.
+- Hosted CI: 4 kernel reds, all red on main per the lane. The reviewer verifies them at step level.
+- Tour walk identical (82 of 85).
+- The lane's three open items go to review: the curve-alike lever `1/κ_max`, the unpinned `same_way`, and the loose circle–circle upper bound.
+- The lane stays up for the fix pass.
