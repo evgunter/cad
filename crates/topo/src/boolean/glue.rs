@@ -378,13 +378,28 @@ pub(crate) fn decided_glue<'o, 'd, T: Decide + Bounds + crate::props::AtRestPoli
     let mut operands = [Cow::Borrowed(a), Cow::Borrowed(b)];
     let mut seeds = Vec::with_capacity(kept.len());
     for k in &kept {
-        let records = k.act(&mut operands, tol)?;
-        seeds.push(Seed {
-            a: records[0],
-            b: records[1],
-            kept: k.at,
-            held: k.held,
-        });
+        let records = if k.acts_at_door([&operands[0], &operands[1]]) {
+            let records = k.act(&mut operands, tol)?;
+            seeds.push(Seed::Acted {
+                a: records[0],
+                b: records[1],
+                kept: k.at,
+                held: k.held,
+            });
+            Some(records)
+        } else {
+            let [on_a, on_b] = k.retirements([&operands[0], &operands[1]])?;
+            let listed = |m: std::collections::BTreeMap<SurfaceKey, (bool, BTreeSet<FaceKey>)>| {
+                m.into_iter().map(|(r, (agree, faces))| (r, agree, faces)).collect()
+            };
+            seeds.push(Seed::Deferred {
+                kept: k.at,
+                record: k.record,
+                retired: [listed(on_a), listed(on_b)],
+                held: k.held,
+            });
+            None
+        };
         for &(slot, fa, fb) in &held {
             if let Some(verdict) = k.verdict_of((fa, fb), records, [&operands[0], &operands[1]]) {
                 found[slot] = Some(GluedPair::one_carrier(fa, fb, verdict));
@@ -446,23 +461,49 @@ impl<'o, 'd, T: geom_brep::ScalarLanes> Door<'o, 'd, T> {
     }
 }
 
-/// **One set's record, as each operand holds it**: the kept record in
-/// its own operand's arena, and its copy in the other's (the kept
-/// description cloned, bit for bit). The one identification of the two
-/// keys as one record: the result's act moves the faces the graft
-/// carries on one of them onto the other ([`super::ops`]'s
-/// `OneRecordTokens::of_result`), by key.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Seed {
-    /// The record in A's arena.
-    pub(crate) a: SurfaceKey,
-    /// The record in B's arena.
-    pub(crate) b: SurfaceKey,
-    /// The operand whose arena holds the kept record; the other's is
-    /// its copy.
-    pub(crate) kept: Operand,
-    /// That the rule held the kept record over every face of the set.
-    pub(crate) held: crate::one_record::Held,
+/// **What the result owes a set the glue door kept a record for**
+/// ([`super::ops`]'s `OneRecordTokens::of_result`).
+#[derive(Clone, Debug)]
+pub(crate) enum Seed {
+    /// A set the door acted on: its record as each operand's arena holds
+    /// it, the kept record in its own operand's and its copy in the
+    /// other's (the kept description cloned, bit for bit). The one
+    /// identification of the two keys as one record: the result's act
+    /// moves the faces the graft carries on one of them onto the other,
+    /// by key.
+    Acted {
+        /// The record in A's arena.
+        a: SurfaceKey,
+        /// The record in B's arena.
+        b: SurfaceKey,
+        /// The operand whose arena holds the kept record; the other's
+        /// is its copy.
+        kept: Operand,
+        /// That the rule held the kept record over every face of the set.
+        held: crate::one_record::Held,
+    },
+    /// A set whose kept record is curved, which the door does not act on
+    /// ([`KeptSet::acts_at_door`]): the result acts on it, moving the
+    /// result's pieces of the faces the rule read onto the kept record.
+    Deferred {
+        /// The operand whose arena holds the kept record.
+        kept: Operand,
+        /// The kept record, in `kept`'s arena.
+        record: SurfaceKey,
+        /// Each operand's records the set retires, A's then B's: each
+        /// with whether its chart faces as the kept one's does, and the
+        /// operand faces that move off it.
+        retired: [Vec<(SurfaceKey, bool, BTreeSet<FaceKey>)>; 2],
+        /// That the rule held the kept record over every face of the set.
+        held: crate::one_record::Held,
+    },
+}
+
+impl Seed {
+    /// Whether the door acted on the set.
+    pub(crate) fn acted(&self) -> bool {
+        matches!(self, Self::Acted { .. })
+    }
 }
 
 /// **A set of faces** the glue door's held pairs chain together, each
@@ -631,7 +672,7 @@ impl<T: Decide + crate::props::AtRestPolicy> KeptSet<T> {
     {
         let at = self.at.index();
         let other = 1 - at;
-        let sense_kept = operands[at].proven_face(self.witness).record().sense;
+        let retired = self.retirements([&operands[0], &operands[1]])?;
         let description = operands[at]
             .get_surface(self.record)
             .map_err(|_| BooleanError::ClassificationInvariant {
@@ -640,34 +681,12 @@ impl<T: Decide + crate::props::AtRestPolicy> KeptSet<T> {
             .clone();
         let mut records = [self.record; 2];
         records[other] = operands[other].to_mut().add_surface(description);
-        for (o, operand) in [Operand::A, Operand::B].into_iter().zip(operands.iter_mut()) {
-            let p = o.index();
-            let mut retired: std::collections::BTreeMap<SurfaceKey, (bool, BTreeSet<FaceKey>)> =
-                std::collections::BTreeMap::new();
-            for &f in &self.moved[p] {
-                let face = operand.proven_face(f).record();
-                let aligned = self.readings.get(&(o, f)).map(super::SameCarrier::aligned);
-                let Some(aligned) = aligned else {
-                    return Err(BooleanError::ClassificationInvariant {
-                        what: "the glue door: a face the set moves was not read",
-                    });
-                };
-                retired
-                    .entry(face.surface)
-                    .or_insert_with(|| {
-                        (
-                            crate::one_record::charts_agree(aligned, [face.sense, sense_kept]),
-                            BTreeSet::new(),
-                        )
-                    })
-                    .1
-                    .insert(f);
-            }
+        for ((operand, retired), &kept) in operands.iter_mut().zip(retired).zip(&records) {
             if retired.is_empty() {
                 continue;
             }
             let token = crate::one_record::OneRecord::retiring(
-                records[p],
+                kept,
                 retired
                     .into_iter()
                     .map(|(record, (agree, faces))| {
@@ -684,6 +703,66 @@ impl<T: Decide + crate::props::AtRestPolicy> KeptSet<T> {
         Ok(records)
     }
 
+    /// **Whether the door acts on the set itself**: where its kept record
+    /// is a plane. A set kept on a curved record is acted on by the result
+    /// ([`Seed::Deferred`]), an interim of the unit that builds the rule
+    /// (`work/oneround/a-moved-curved-face-on-a-clone-record-brings-a-pair-into-the-section-stage.md`).
+    fn acts_at_door(&self, operands: [&Body<T>; 2]) -> bool {
+        matches!(
+            operands[self.at.index()].get_surface(self.record),
+            Ok(geom::Surface::Plane { .. })
+        )
+    }
+
+    /// **The records each operand's moved faces leave**, A's then B's:
+    /// each with whether its chart faces as the kept record's does (from
+    /// the reading of a face that wears it, and the two faces' senses),
+    /// and the faces that move off it.
+    ///
+    /// # Errors
+    ///
+    /// [`BooleanError::ClassificationInvariant`] where a moved face was
+    /// not read.
+    #[allow(clippy::type_complexity)]
+    fn retirements(
+        &self,
+        operands: [&Body<T>; 2],
+    ) -> Result<[std::collections::BTreeMap<SurfaceKey, (bool, BTreeSet<FaceKey>)>; 2], BooleanError>
+    where
+        T: geom_brep::ScalarLanes,
+    {
+        let sense_kept = operands[self.at.index()].proven_face(self.witness).record().sense;
+        let mut out = [std::collections::BTreeMap::new(), std::collections::BTreeMap::new()];
+        for o in [Operand::A, Operand::B] {
+            let p = o.index();
+            for &f in &self.moved[p] {
+                let face = operands[p].proven_face(f).record();
+                let Some(aligned) = self.readings.get(&(o, f)).map(super::SameCarrier::aligned)
+                else {
+                    return Err(BooleanError::ClassificationInvariant {
+                        what: "the glue door: a face the set moves was not read",
+                    });
+                };
+                out[p]
+                    .entry(face.surface)
+                    .or_insert_with(|| {
+                        (
+                            crate::one_record::charts_agree(aligned, [face.sense, sense_kept]),
+                            BTreeSet::new(),
+                        )
+                    })
+                    .1
+                    .insert(f);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Whether `f` of the kept record's operand wears the kept record.
+    fn on_kept(&self, operand: &Body<T>, f: FaceKey) -> bool {
+        operand.get_face(f).is_some_and(|face| face.surface == self.record)
+    }
+
     /// **A held pair's verdict on the operands the act left**: the pair's
     /// orientation, each face against the kept record (a face on it by
     /// key reading as its sense says), the records `records` each face
@@ -693,7 +772,7 @@ impl<T: Decide + crate::props::AtRestPolicy> KeptSet<T> {
     fn verdict_of(
         &self,
         (fa, fb): (FaceKey, FaceKey),
-        records: [SurfaceKey; 2],
+        records: Option<[SurfaceKey; 2]>,
         operands: [&Body<T>; 2],
     ) -> Option<super::SameCarrier<T>>
     where
@@ -707,13 +786,17 @@ impl<T: Decide + crate::props::AtRestPolicy> KeptSet<T> {
             if let Some(verdict) = self.readings.get(&(o, f)) {
                 aligned[o.index()] = verdict.aligned();
                 read.push(verdict);
-            } else if o == self.at && operands[o.index()].get_face(f)?.surface == self.record {
+            } else if o == self.at && self.on_kept(operands[o.index()], f) {
                 aligned[o.index()] =
                     operands[o.index()].proven_face(f).record().sense == sense_kept;
             } else {
                 return None;
             }
         }
+        let records = records.unwrap_or([
+            operands[0].get_face(fa)?.surface,
+            operands[1].get_face(fb)?.surface,
+        ]);
         super::SameCarrier::held(aligned[0] == aligned[1], records, faces, &read)
     }
 }
