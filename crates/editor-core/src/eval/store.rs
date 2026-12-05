@@ -190,9 +190,27 @@ pub(crate) struct NodeStore<T: topo::AtRestPolicy + Decide> {
     reads: Arc<ReadSets>,
     seat: super::PriorSeat,
     slots: Mutex<HashMap<StoreKey, Slot<T>>>,
-    /// Test support: every held entry answered as a duplicate.
+    /// Test support: which held entries are answered as duplicates.
     #[cfg(any(test, feature = "test-support"))]
-    forced: bool,
+    forcing: Forcing,
+}
+
+/// **Test support: which held entries a lookup answers as duplicates**,
+/// as though another leaf had claimed each at this lookup and published
+/// by the time this leaf's own result is checked: a schedule a parallel
+/// drive can take at any node.
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Forcing {
+    /// None: the schedule's own.
+    None,
+    /// Every one: a leaf computes every node itself and is served none.
+    Every,
+    /// About a third, chosen by key and the seed: a leaf both computes
+    /// nodes itself and is served others, so a node it computes is built
+    /// over records served from other leaves, and a node it is served
+    /// was built over records it computed.
+    Some(u64),
 }
 
 /// What a lookup found.
@@ -248,24 +266,36 @@ impl<T: topo::AtRestPolicy + Decide> NodeStore<T> {
             seat,
             slots: Mutex::new(HashMap::new()),
             #[cfg(any(test, feature = "test-support"))]
-            forced: false,
+            forcing: Forcing::None,
         }
     }
 
-    /// **Test support: every held entry is answered as a duplicate**, as
-    /// though another leaf had claimed it at this lookup and published
-    /// by the time this leaf's own result is checked: a schedule a
-    /// parallel drive can take at any node, forced at every one.
+    /// **Test support: held entries answered as duplicates** ([`Forcing`]).
     #[cfg(any(test, feature = "test-support"))]
-    pub(crate) fn force_duplicates(&mut self) {
-        self.forced = true;
+    pub(crate) fn force_duplicates(&mut self, forcing: Forcing) {
+        self.forcing = forcing;
     }
 
-    fn forced(&self) -> bool {
+    /// Whether the held entry under `key` is answered as a duplicate.
+    fn forced(&self, key: &StoreKey) -> bool {
         #[cfg(any(test, feature = "test-support"))]
-        return self.forced;
+        return match self.forcing {
+            Forcing::None => false,
+            Forcing::Every => true,
+            Forcing::Some(seed) => {
+                use std::hash::{Hash as _, Hasher as _};
+                // A fixed hasher, so a key is chosen alike in every run.
+                let mut hasher = std::hash::DefaultHasher::new();
+                seed.hash(&mut hasher);
+                key.hash(&mut hasher);
+                hasher.finish() % 3 == 0
+            }
+        };
         #[cfg(not(any(test, feature = "test-support")))]
-        false
+        {
+            let _ = key;
+            false
+        }
     }
 
     /// What a run handed this store compares itself to.
@@ -293,7 +323,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeStore<T> {
         let held = {
             let mut slots = self.slots();
             match slots.get(&key) {
-                Some(Slot::Held(_)) if self.forced() => {
+                Some(Slot::Held(_)) if self.forced(&key) => {
                     return Taken::Pending(Pending::Duplicate(Duplicate { store: self, key }));
                 }
                 Some(Slot::Held(result)) => Arc::clone(result),

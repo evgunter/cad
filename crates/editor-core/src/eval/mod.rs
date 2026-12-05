@@ -9751,6 +9751,35 @@ pub mod testing {
         )
     }
 
+    /// **A drive with about a third of its held entries answered as
+    /// duplicates**, chosen by key and `seed`
+    /// (`crate::drive::Schedule::SomeHeldDuplicates`):
+    /// a leaf is served some nodes and computes others, so a node it
+    /// computes is built over records other leaves built, and the debug
+    /// check (`store::Duplicate::check`) compares such a node with the
+    /// entry another leaf built over its own.
+    ///
+    /// # Errors
+    ///
+    /// As [`crate::drive::drive`].
+    pub fn drive_forcing_some_duplicates(
+        doc: &crate::Doc<crate::ProfileProgram>,
+        analyzed: &crate::analysis::AnalyzedBox,
+        config: &crate::drive::DriveConfig,
+        seed: u64,
+        stop: &crate::Stop,
+        tol: geom_core::Tol,
+    ) -> Result<crate::drive::ParamBoxVerdict, crate::drive::DriveRefusal> {
+        crate::drive::drive_scheduled(
+            doc,
+            analyzed,
+            config,
+            crate::drive::Schedule::SomeHeldDuplicates(seed),
+            stop,
+            tol,
+        )
+    }
+
     /// **A scalar a test evaluates at, whichever door its runs take**: a
     /// scalar that is its own build of record through
     /// [`crate::evaluate`], a dual through [`evaluate_bound`]. What a test

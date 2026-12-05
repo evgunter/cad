@@ -2815,9 +2815,11 @@ impl NodeRecord {
         self.identities.len()
     }
 
-    /// How many identities the node read: the registrations of every
-    /// record it was built over, each record once by its identity. Read
-    /// by rows; no decision, receipt or count reads it.
+    /// **The registrations of the records the node was built over**,
+    /// each distinct record (by content) counted whole, so two records
+    /// that share some identities count those twice: the count rows read
+    /// the reach of a record's `over` by, and nothing shipped reads.
+    #[cfg(feature = "test-support")]
     #[must_use]
     pub fn read(&self) -> usize {
         self.over.iter().map(|record| record.identities.len()).sum()

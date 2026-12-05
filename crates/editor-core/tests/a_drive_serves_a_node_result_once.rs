@@ -732,8 +732,11 @@ fn two_nodes_with_one_records_content_read_as_one_record_on_every_schedule() {
 /// and the verdict, every leaf with its receipt, and the total equal
 /// to the drive's with no store.
 ///
-/// Mutant: a record's identity by address leaves a duplicate's record
-/// with its own copy of an upstream record, and the check fails.
+/// Mutant: a key without its brackets serves a node a record built over
+/// other upstream records (R2's bracket's assertion), and the check
+/// fails. Every leaf here computes every node itself, so no node is
+/// built over another leaf's records: records by address do not red it
+/// (the mixed row below does).
 #[test]
 fn every_held_entry_forced_into_a_duplicate_changes_nothing_a_reader_sees() {
     let tol = Tol::witness();
@@ -778,5 +781,59 @@ fn every_held_entry_forced_into_a_duplicate_changes_nothing_a_reader_sees() {
         assert_eq!(off.certified(), forced.certified(), "{label}");
         assert_eq!(off.refused(), forced.refused(), "{label}");
         assert_eq!(off.decisions(), forced.decisions(), "{label}: the total");
+    }
+}
+
+/// **A drive whose leaves are served some nodes and compute others reads
+/// the same as one with no store**: the two-band plate of
+/// `m10_4_stackup_interval` on many threads, with about a third of its
+/// held entries answered as duplicates, chosen by key under each of six
+/// seeds (`drive_forcing_some_duplicates`). A node a leaf computes is
+/// then built over records served from other leaves, and the debug
+/// check (`Duplicate::check`) compares it with the entry another leaf
+/// built over its own; the verdict, every leaf with its receipt, and the
+/// total equal the drive's with no store.
+///
+/// Mutant: a record's identity by address (`EachOnce` keyed by the
+/// `Arc`'s pointer) builds such a node over two copies of one upstream
+/// content, and the check fails (at seeds 1 and 5, node 55).
+#[test]
+fn a_drive_served_some_nodes_and_computing_others_reads_as_one_with_no_store() {
+    let tol = Tol::witness();
+    let (doc, _, _) = crate::m10_4_stackup_interval::plate(
+        Some(crate::m10_4_stackup_interval::band(0.12)),
+        Some(crate::m10_4_stackup_interval::band(0.12)),
+    );
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let stop = editor_core::Stop::default();
+    let config = |memo| DriveConfig {
+        max_leaves: 16,
+        parallel: true,
+        memo,
+        ..DriveConfig::default()
+    };
+    let off = drive(&doc, &analyzed, &config(MemoDial::Off), &stop, tol).expect("drives");
+    assert!(
+        off.certified().len() + off.refused().len() > 1,
+        "more than one leaf"
+    );
+    for seed in 0..6 {
+        let mixed = editor_core::eval::testing::drive_forcing_some_duplicates(
+            &doc,
+            &analyzed,
+            &config(MemoDial::Nodes),
+            seed,
+            &stop,
+            tol,
+        )
+        .expect("drives");
+        assert!(
+            mixed.node_store().entries > 0,
+            "seed {seed}: the store held results"
+        );
+        assert_eq!(off.serialize(), mixed.serialize(), "seed {seed}");
+        assert_eq!(off.certified(), mixed.certified(), "seed {seed}");
+        assert_eq!(off.refused(), mixed.refused(), "seed {seed}");
+        assert_eq!(off.decisions(), mixed.decisions(), "seed {seed}: the total");
     }
 }

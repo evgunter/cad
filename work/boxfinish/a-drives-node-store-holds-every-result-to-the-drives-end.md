@@ -9,19 +9,23 @@ cost: M
 ---
 
 Left by the node-store unit (`boxfinish/node-store`). A drive's node
-store (`crates/editor-core/src/eval/store.rs:188`) holds one entry per
-key in a `HashMap` (`store.rs:191`) and drops nothing until the drive
-ends: no bound, no eviction. What it costs, as the unit's reviewers
-measured it:
+store (`crates/editor-core/src/eval/store.rs`, `NodeStore`) holds one
+entry per key in a `HashMap` (its `slots`) and drops nothing until the
+drive ends: no bound, no eviction. What it costs, as the unit's
+reviewers measured it, three separate measurements:
 
-| study | store off | store on |
-|---|---|---|
-| docm9 directed search, one thread | 670 MB RSS, 62.5 s | 902 MB (+35%), 49.9 s |
-| planted notch (158 leaves, 605 entries) | 75 MB | 128 MB (+71%), about 88 kB an entry |
-| two-band plate | 213 MB, 139.6 s | 225 MB, 11.7 s |
-
-docm9's range search ends with 34 entries, 8 of them refusals
-(`NodeStoreSize`, `store.rs:231`).
+- **The planted notch**, one drive: 158 leaves, 605 entries, peak RSS
+  75 MB with the store off and 128 MB with it on (+71%), about 88 kB an
+  entry. This is the one figure here that is a store's size per entry.
+- **The two-band plate**, one drive: 213 MB → 225 MB peak, 139.6 s →
+  11.7 s.
+- **`docm9_range::the_directed_search_proves_ground_on_the_plate_the_level_drive_cannot`**,
+  one thread: the test process's peak RSS 670 MB off, 902 MB on (+35%),
+  wall 62.5 s → 49.9 s. That test runs a `RangeSearch` AND a level
+  `drive()`, so its peak is the process's and not one store's: the
+  range search's store ends at 34 entries (8 refusals, `NodeStoreSize`),
+  which at the notch's rate is a few MB, and most of the rise is likely
+  the level drive's store. Not split by measurement.
 
 **Under eviction**, the drive's `decisions` total
 (`crates/editor-core/src/drive.rs`, `Total`) does not move: it is read

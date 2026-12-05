@@ -1469,14 +1469,13 @@ impl DriveMemos {
         }
     }
 
-    /// Every held entry answered as a duplicate (test support,
-    /// [`Schedule::EveryHeldADuplicate`]).
+    /// Held entries answered as duplicates (test support, [`Schedule`]).
     #[cfg(any(test, feature = "test-support"))]
-    fn force_duplicates(&mut self) {
+    fn force_duplicates(&mut self, forcing: crate::eval::store::Forcing) {
         match &mut self.nodes {
             LaneStore::None => {}
-            LaneStore::Sym(store) => store.force_duplicates(),
-            LaneStore::Plain(store) => store.force_duplicates(),
+            LaneStore::Sym(store) => store.force_duplicates(forcing),
+            LaneStore::Plain(store) => store.force_duplicates(forcing),
         }
     }
 
@@ -1516,14 +1515,19 @@ pub fn drive(
 }
 
 /// **How a parallel drive's leaves meet the store's claims**: as the
-/// schedule has them, or, as test support, with every held entry
-/// answered as a duplicate (`eval::store::NodeStore::forcing_duplicates`),
-/// a schedule a parallel drive can take at any node.
+/// schedule has them, or, as test support, with held entries answered
+/// as duplicates (`eval::store::Forcing`), a schedule a parallel drive
+/// can take at any node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Schedule {
     Natural,
+    /// Every held entry a duplicate.
     #[cfg(any(test, feature = "test-support"))]
     EveryHeldADuplicate,
+    /// About a third of held entries duplicates, chosen by key and the
+    /// seed: a leaf is served some nodes and computes others.
+    #[cfg(any(test, feature = "test-support"))]
+    SomeHeldDuplicates(u64),
 }
 
 /// [`drive`] under `schedule`.
@@ -1567,8 +1571,14 @@ pub(crate) fn drive_scheduled(
     // `symbolic.enabled` already answers.
     let mut memo = DriveMemos::new(doc, config.memo, config.symbolic, &leaf_options(None, stop));
     #[cfg(any(test, feature = "test-support"))]
-    if schedule == Schedule::EveryHeldADuplicate {
-        memo.force_duplicates();
+    match schedule {
+        Schedule::Natural => {}
+        Schedule::EveryHeldADuplicate => {
+            memo.force_duplicates(crate::eval::store::Forcing::Every);
+        }
+        Schedule::SomeHeldDuplicates(seed) => {
+            memo.force_duplicates(crate::eval::store::Forcing::Some(seed));
+        }
     }
     #[cfg(not(any(test, feature = "test-support")))]
     let _ = (&mut memo, schedule);
@@ -1943,21 +1953,27 @@ fn rests<T: topo::AtRestPolicy + geom_core::Decide>(
     }
     // A replay's receipt is its nodes' records and its parts' runs'
     // (`Evaluation::parts_sym`), nothing else: every decision is taken
-    // in a node's scope or a part's.
-    debug_assert_eq!(
-        {
-            let mut sum = out.beyond;
-            for (_, counts) in &out.keyed {
-                sum.absorb(*counts);
-            }
-            SymCounts { frozen: 0, ..sum }
-        },
-        SymCounts {
-            frozen: 0,
-            ..receipt
-        },
-        "a leaf's receipt is its nodes' and its parts' records"
-    );
+    // in a node's scope or a part's. The total is read off those records
+    // and never off the receipt, so this check runs in release: without
+    // it, work outside every scope would drop out of the total unseen.
+    let summed = {
+        let mut sum = out.beyond;
+        for (_, counts) in &out.keyed {
+            sum.absorb(*counts);
+        }
+        SymCounts { frozen: 0, ..sum }
+    };
+    let receipt = SymCounts {
+        frozen: 0,
+        ..receipt
+    };
+    if summed != receipt {
+        unreachable!(
+            "a leaf's receipt {receipt:?} is not the sum of its nodes' and its parts' \
+             records {summed:?}: a correct kernel takes every decision in a node's scope \
+             or a part's run, so the records hold all of the receipt"
+        );
+    }
     out
 }
 
