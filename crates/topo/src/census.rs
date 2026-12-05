@@ -24536,7 +24536,10 @@ mod departure_feed_rows {
                 "the arm [{below}, {above}] holds the far distance √(101 + 1/99) = {far} \
                  strictly between its bounds"
             );
-            assert!(above < 19.0, "the arm stands short of the diameter: {above}");
+            assert!(
+                above < 19.0,
+                "the arm stands short of the diameter: {above}"
+            );
             read += 1;
         }
         assert_eq!(read, 2, "the closed rim leaves its vertex both ways");
