@@ -1006,9 +1006,21 @@ fn a_touch_inside_a_face_with_no_edge_reads_its_tangent_plane() {
 fn a_corner_on_a_whole_ball_reads_as_the_base_read_it() {
     let tol = Tol::witness();
     for (what, edges, rest) in [
-        ("off", [[0.3, 0.1, -0.05], [0.3, -0.1, 0.1], [0.3, 0.05, -0.1]], true),
-        ("into", [[-0.3, 0.1, 0.15], [-0.3, -0.1, 0.1], [-0.2, 0.05, 0.3]], false),
-        ("straddling", [[-0.2, 0.2, 0.1], [0.3, -0.1, 0.1], [0.3, 0.05, -0.1]], false),
+        (
+            "off",
+            [[0.3, 0.1, -0.05], [0.3, -0.1, 0.1], [0.3, 0.05, -0.1]],
+            true,
+        ),
+        (
+            "into",
+            [[-0.3, 0.1, 0.15], [-0.3, -0.1, 0.1], [-0.2, 0.05, 0.3]],
+            false,
+        ),
+        (
+            "straddling",
+            [[-0.2, 0.2, 0.1], [0.3, -0.1, 0.1], [0.3, 0.05, -0.1]],
+            false,
+        ),
     ] {
         let (mut body, face) = whole_ball(Point3::new(0.0, 0.0, -1.0));
         let n = Vec3::new(0.6, 0.0, 0.8);
@@ -1031,7 +1043,9 @@ fn a_corner_on_a_whole_ball_reads_as_the_base_read_it() {
         let corner = body
             .vertices
             .keys()
-            .find(|&v| !before.contains(&v) && (body.points[body.vertices[v].point] - p).norm() < 1e-9)
+            .find(|&v| {
+                !before.contains(&v) && (body.points[body.vertices[v].point] - p).norm() < 1e-9
+            })
             .unwrap();
         let ties = Ties {
             vf: vec![(corner, face)],
