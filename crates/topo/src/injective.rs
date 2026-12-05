@@ -7965,6 +7965,7 @@ fn present_walls<'a>(
     };
     let above = side(&we, ue);
     if above != side(&wo, uo) {
+        tmp_stamp("walls-sides");
         return Err(Unpresented::Structural(Stuck::at(c.vertex)));
     }
     let zero = if shared {
@@ -8423,6 +8424,7 @@ fn present_corner<'a>(
             )
         }
         Reading::Walls(we, wo) => {
+            tmp_stamp("reading-walls");
             present_walls(piece, c, (we, wo), near_edges, near_vertices, band)
         }
         Reading::Wedge => {
@@ -12834,8 +12836,18 @@ fn first_order(
         });
     }
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
+    tmp_take();
     let px = present(x, &ex, &near.vertices, band, &sx);
+    let tx = tmp_take();
     let py = present(y, &ey, &near.vertices, band, &sy);
+    let ty = tmp_take();
+    tmp_note(format!(
+        "x={}:{} {tx:?} y={}:{} {ty:?}",
+        tmp_kind(x.surface),
+        tmp_res(&px),
+        tmp_kind(y.surface),
+        tmp_res(&py)
+    ));
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -43030,5 +43042,56 @@ mod tied_rows {
                 }
             }
         }
+    }
+}
+
+// ------------------------------------------- MEASUREMENT ONLY (TMP_GATE)
+
+thread_local! {
+    static TMP_NOTE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    static TMP_STAMPS: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// MEASUREMENT ONLY.
+pub(crate) fn tmp_last_note() -> String {
+    TMP_NOTE.with(|n| n.borrow().clone())
+}
+
+fn tmp_note(s: String) {
+    TMP_NOTE.with(|n| *n.borrow_mut() = s);
+}
+
+/// MEASUREMENT ONLY: a site reached while presenting one face.
+fn tmp_stamp(site: &'static str) {
+    TMP_STAMPS.with(|n| {
+        let mut v = n.borrow_mut();
+        if !v.contains(&site) {
+            v.push(site);
+        }
+    });
+}
+
+fn tmp_take() -> Vec<&'static str> {
+    TMP_STAMPS.with(|n| std::mem::take(&mut *n.borrow_mut()))
+}
+
+fn tmp_kind(s: &Surface<Interval>) -> &'static str {
+    match s {
+        Surface::Plane { .. } => "Plane",
+        Surface::Torus { .. } => "Torus",
+        Surface::Cylinder { .. } => "Cylinder",
+        Surface::Sphere { .. } => "Sphere",
+        Surface::Cone { .. } => "Cone",
+        _ => "Other",
+    }
+}
+
+fn tmp_res(p: &Result<Presentation<'_>, Unpresented>) -> &'static str {
+    match p {
+        Ok(Presentation::Vacuous) => "Vacuous",
+        Ok(_) => "Of",
+        Err(Unpresented::Structural(_)) => "Structural",
+        Err(Unpresented::Local) => "Local",
+        Err(_) => "Other",
     }
 }
