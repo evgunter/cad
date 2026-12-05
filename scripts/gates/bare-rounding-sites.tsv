@@ -32,7 +32,7 @@ crates/geom-brep/src/curve_face/cull_rows.rs	test	1	oracle
 crates/geom-brep/src/curve_face/ellipse_torus.rs	prod	1	re-pose
 crates/geom-brep/src/curve_face/ellipse_torus.rs	test	1	oracle
 crates/geom-brep/src/curve_face/line_quadric.rs	prod	5	re-pose
-crates/geom-brep/src/curve_face/line_quadric.rs	test	1	oracle
+crates/geom-brep/src/curve_face/line_quadric.rs	test	3	oracle
 crates/geom-brep/src/curve_face/pose.rs	prod	6	re-pose,door
 crates/geom-brep/src/curve_face/pose.rs	test	3	oracle
 crates/geom-brep/src/curve_face/window_rows.rs	test	2	oracle

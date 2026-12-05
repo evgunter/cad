@@ -2,11 +2,11 @@
 id: a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it
 kind: issue
 title: Where topology says two stored values are one point, each reader that joins there spells the by-key reading for itself: at least seven sites in injective.rs
-status: open
+status: parked
 opened: 2026-11-22
 priority: P1
 cost: M
-design: true
+blocked_on: [the-lift-states-one-held-line-breaks-its-runs-and-gives-a-joint-whole]
 ---
 
 
@@ -120,15 +120,100 @@ side cut at the run's vertex**, `Along::stops` recorded in
   (`a_chart_side_stops_at_the_corners_it_makes_and_at_no_other_end`).
   The bound is that test's and the body's, not the reader's.
 
-## 2026-12-05: the row/column half has one spelling (EMBEDSMOOTH, `embedsmooth/lift-corners`)
+## The design (two designers, 2026-12-01)
 
-At a corner where a row of the chart meets a column, a vertex's chart
-point is now read once, from the loop's lift (`Lift::joint_point` /
-`Lift::exit_point`, `[one-way.places]`' lift row), and `boundary_of`
-hands that one value to both uses' `Use::image`. So the by-key
-spellings that read a corner of a row and a column (`run_on`,
-`covered` through the zero side's `on_edges`) now meet two
-ends that are bit-identical, and the line that clips the side holds
-the same value. The by-key `joints` reader stays for what the lift has
-no meet for: a cut between two images on one line, and a joint at an
-image that holds no line. That half of this row is unchanged.
+**The unit is a joint, not a vertex.** A joint is the place in a loop
+where one edge's chart image ends and the next begins. A vertex has no
+one chart point on a face (two on a seam, a whole latitude at a pole,
+one per pass where a loop passes it twice); a joint has one. The lift
+(`topo::pcurves::Lift`) already holds each joint and its chart point
+(`docs/DESIGN.md` `[one-way.places]`, "A loop's position in its face's
+chart"). The certificate's door, `boundary_of` in `clearance.rs`, does
+not read it: it evaluates each image at its two parameter ends, keeps
+both values on the row and discards the loop's order. Every by-key
+reader in `injective.rs` repairs that.
+
+**The seven sites are three questions**, none about a vertex:
+which end of which edge is here (incidence, about 35 key comparisons
+with per-site guards for closed edges, lenses and twice-passed
+vertices); what chart value is there (`line_ends`, `joints`, `run_on`,
+`present_line_corner`, `straight`, `on_vertex`, `ends_on_collapse`,
+`forward`); and which images are one line (`present_chart`'s merge,
+`vacuous`), which `Lift::runs` already answers and the certificate
+never calls.
+
+**The final state.**
+- The door reads each joint once, as one enclosure of the joint's
+  point and of both images' own values there, at every joint. At a
+  corner whose rows lie exactly on their lines that enclosure is the
+  meet; where a row misses the meet by a rounding it holds the miss.
+  The volume certificate's `props::quad_lane::joint_defect` already
+  reads a joint as those three values and charges the stretch between
+  them; this is the same rule in a certificate that works in
+  enclosures.
+- A run of images on one line, through joints off the singular set and
+  running one way, is one side; its line is one enclosure of its
+  members' stated lines. Run membership is the lift's structure, never
+  a comparison of held values.
+- Incidence is by joint: "which end of this use is here" compares
+  joints, not vertex keys. Whether the lifted boundary is an ordered
+  chain or uses naming their two joints with the lift's runs beside
+  them is the implementer's shape.
+- The lift keeps its ratified reading (`joint_point` stays a point for
+  the readers at `f64`) and gains one accessor that returns a joint
+  whole: its point, both images' values there, and its kind (a row
+  meeting a column; a cut; an image that is no line; a joint on the
+  singular set, decided once as the vertex's incidence).
+- What goes from `injective.rs`: `joints` and its bridged range,
+  `line_ends`, `run_on`'s run to the other line (if the probe below
+  bears it out), the merge's "common value or joined by key", and the
+  two checks that decide a joint again in the chart, `on_vertex` and
+  the row-end test in `ends_on_collapse`. C4
+  (`crates/geom-brep/README.md`: "the joint's 3-D coincidence is not
+  decided again in the chart") is the ground for the last two; they are
+  the one place the unit removes a refusal the code makes today, and
+  its PR says so.
+
+**Read, not built.** Neither designer built or ran anything. Before
+the unit is briefed: print the mirrored three-arc disc's three stored
+carriers (if they are one circle as values and the rows still hold
+different `v`, the derivation is at fault and the run rule is
+re-opened); check that the placed clip line and the corner's enclosure
+agree after a whole-turn wrap, which is what lets `run_on` go; and
+diff the 13 cylinder and torus census rows and the tour walk with the
+door built this way. Outside the lift and so needing their own
+one-reading-per-joint: a pose of a sphere (its images are computed,
+its joints' integers not stored) and plane faces (`present_plane`
+projects each carrier's own end; the strip's `hi <= 1.0` is there).
+
+**Ground.** The unit touches `crates/topo/src/pcurves/lift.rs`
+(CHARTTAIL's), `boundary_of` (EMBEDWALK's) and `injective.rs` (EMBED's
+and four sibling tracks'), and every corner reading, so it is a
+dual-review unit dispatched after the units now in flight on
+`injective.rs` have landed. It closes EMBEDCHART's row
+`the-lift-reads-a-rows-ends-as-points-at-f64-so-a-joints-two-rows-read-a-rounding-apart`
+with this one.
+
+**Ev's answer (PR 7991, 2026-12-02):** the reading is adopted ("this is
+a good idea"), and so is the removal of the two checks ("this sounds
+like an improvement"). The sentence that states it lives in
+`crates/topo/README.md`, under "A loop's position in its face's chart";
+`docs/DESIGN.md`'s row is left as it was, since that row is not the
+place for that much detail. The row is a unit to cut, with the three
+probes above first.
+
+## 2026-12-05: the door reads a use's ends as the joint's one enclosure (EMBEDSMOOTH, `embedsmooth/lift-corners`)
+
+`boundary_of` now takes each use's two chart ends (`Use::image`) from
+the loop's lift, as the reading above states it: at each joint, one
+enclosure of the joint's point (`Lift::joint_point`, the meet where a
+row meets a column) and of the two images' own values there
+(`Lift::joint_reading`). The use that leaves the joint and the use
+that arrives at it hold that same enclosure, so no reader of
+`Use::image` sees two readings of one joint. It closed
+`work/embedsmooth/a-trimmed-spline-walls-seam-side-misses-its-edge-by-the-rim-rows-rounding-at-their-corner.md`,
+where the seam's end missed the rim row's held value by 2.5e-14.
+The rest of the unit is not done here: runs read as one side, the
+by-key readers (`joints`, `line_ends`, `run_on`'s run, the merge) and
+the two checks the design removes are all still in place, and the
+three probes are not run.
