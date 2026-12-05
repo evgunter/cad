@@ -2,17 +2,16 @@
 id: graph-pane
 kind: unit
 title: graph: the Recipe graph pane (boxes, status indicator, readout, placed badge; select, hover, follow)
-status: parked
+status: open
 opened: 2026-12-05
 priority: P1
 cost: H
 parent: the-viewer-has-no-graph-view-of-the-document
 refs: [8380]
-blocked_on: [8380]
 ---
 
 
-Design: PR 8380 (G6). Waits on Ev's round-2 answers there.
+Design: PR 8380 (G6); Ev's round-2 answers there settle it.
 
 `Pane::Graph` ("Recipe graph") drawing `crate::graph` through the
 layout: boxes with name, status indicator, short readout and placed

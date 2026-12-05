@@ -48,3 +48,11 @@
   `graph-layered-layout` (`graph/layered-layout`; review: single FULL,
   Opus 5.5 — a hand-rolled layout algorithm). The pane, Properties
   status, tree retirement and cones are parked on PR 8380.
+- 2026-12-05 — Ev answered PR 8380 round 2: a failure's words live in
+  Properties ("(a) works"); thumbnails are a follow-up (filed
+  `graph-node-thumbnails`, P2, so outside this sitting); a find-node
+  field, yes (filed `graph-find-node`). G6's text already says what
+  these answers say, so it is unchanged. Riding this PR, effective at
+  its merge: `graph-pane` and `graph-status-in-properties` open; the
+  tree's retirement, cones and find-node re-parked on the units they
+  need.
