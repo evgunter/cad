@@ -4676,6 +4676,9 @@ fn extent_of(
                 continue;
             };
             let Some(m) = overlap(a.ends[1][k], b.ends[0][k]) else {
+                if std::env::var_os("CLIPEND_DISJOINT").is_some() {
+                    eprintln!("CLIPEND disjoint axis={axis:?} held={:?} mover={:?}", if mover == j { a.ends[1][k] } else { b.ends[0][k] }, rows[mover].ends[end][k]);
+                }
                 continue;
             };
             let was = rows[mover].ends[end][k];
