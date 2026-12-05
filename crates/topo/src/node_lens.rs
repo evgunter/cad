@@ -19,21 +19,35 @@ pub(crate) fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
 
-pub(crate) fn wall(axis: Vec3<f64>, u_ref: Vec3<f64>) -> Surface<f64> {
+/// A wall of radius `r` about `axis` through the origin.
+fn wall_of(axis: Vec3<f64>, u_ref: Vec3<f64>, r: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
 /// The two walls and the table's two ellipses, `e₁` then `e₂`. On `e₁`
 /// the nodes stand at `t = ±π/2` (`N₊` at `π/2`), on `e₂` at `t = ∓π/2`.
 pub(crate) fn pair() -> (Surface<f64>, Surface<f64>, Curve3<f64>, Curve3<f64>) {
+    pair_of(1.0, FRAC_PI_2)
+}
+
+/// `B`'s axis and its chart's reference direction, `A`'s axis `z` turned
+/// `theta` about `x` (`y` at a right angle).
+fn b_axis(theta: f64) -> (Vec3<f64>, Vec3<f64>) {
+    let (s, c) = theta.sin_cos();
+    (Vec3::new(0.0, s, c), Vec3::new(0.0, -c, s))
+}
+
+/// [`pair`] at radius `r`, `B`'s axis turned `theta` from `A`'s about `x`.
+fn pair_of(r: f64, theta: f64) -> (Surface<f64>, Surface<f64>, Curve3<f64>, Curve3<f64>) {
+    let (b, b_ref) = b_axis(theta);
     let (sa, sb) = (
-        wall(Vec3::unit_z(), Vec3::unit_x()),
-        wall(Vec3::unit_y(), Vec3::unit_z()),
+        wall_of(Vec3::unit_z(), Vec3::unit_x(), r),
+        wall_of(b, b_ref, r),
     );
-    let reach = geom_brep::Reach::fixture(Point3::origin(), 1.0);
+    let reach = geom_brep::Reach::fixture(Point3::origin(), r);
     let Ok(EqualCylinderSection::TwoEllipses { e1, e2, .. }) =
         geom_brep::cylinder_cylinder_section(&sa, &sb, &reach.ball(), band())
     else {
@@ -88,7 +102,7 @@ pub(crate) fn arcs(body: &Body<f64>, face: crate::FaceKey) -> Vec<(Curve3<f64>, 
 /// and `e₂`'s `lo` arc meet there. `flip` mints the seed the other way
 /// round.
 pub(crate) fn top_piece(flip: bool, rim_axis: Vec3<f64>) -> Body<f64> {
-    moved_top_piece(flip, rim_axis, 0.0)
+    moved_top_piece(flip, rim_axis, 1.0, FRAC_PI_2, 0.0)
 }
 
 /// **The top piece of `A ∖ B` with `B`'s radius moved by `delta`**:
@@ -96,20 +110,24 @@ pub(crate) fn top_piece(flip: bool, rim_axis: Vec3<f64>) -> Body<f64> {
 /// `B` by `delta`. At `0` it is [`top_piece`]; at a `delta` within the
 /// tolerance it passes the at-rest gate with `B`'s carrier moved, its
 /// nodes no longer `A`'s and `B`'s exact tangency.
-fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, delta: f64) -> Body<f64> {
+fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, r: f64, theta: f64, delta: f64) -> Body<f64> {
     let tol = Tol::witness();
-    let (sa, sb, e1, e2) = pair();
+    let (sa, sb, e1, e2) = pair_of(r, theta);
     let sb = if delta == 0.0 {
         sb
     } else {
-        Surface::Cylinder {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_z()),
-            radius: geom::Radius::fixture(1.0 + delta, tol),
-        }
+        let (b, b_ref) = b_axis(theta);
+        wall_of(b, b_ref, r + delta)
     };
     let mut body = Body::new();
-    let (np, nm) = (Point3::new(1.0, 0.0, 0.0), Point3::new(-1.0, 0.0, 0.0));
-    let (p, q) = (Point3::new(0.0, 1.0, 1.0), Point3::new(0.0, 1.0, 2.0));
+    let (np, nm, p) = (e1.eval(FRAC_PI_2), e1.eval(3.0 * FRAC_PI_2), e1.eval(PI));
+    // The rim stands a radius over the highest point of either ellipse.
+    let top = (0..=64)
+        .map(|k| f64::from(k) * PI / 32.0)
+        .flat_map(|t| [e1.eval(t).z, e2.eval(t).z])
+        .fold(f64::NEG_INFINITY, f64::max)
+        + r;
+    let q = Point3::new(p.x, p.y, top);
     let seed = body.mvfs(np, !flip).unwrap();
     let kb = body
         .set_face_surface(
@@ -183,13 +201,13 @@ fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, delta: f64) -> Body<f64> {
         )
         .unwrap();
     let cap = Surface::Plane {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, top), Vec3::unit_z(), Vec3::unit_x()),
     };
     let kc = body.add_surface(cap);
     let rim = Curve3::circle(
-        Point3::new(0.0, 0.0, 2.0),
+        Point3::new(0.0, 0.0, top),
         rim_axis,
-        geom_core::Size::fixture(1.0),
+        geom_core::Size::fixture(r),
         Vec3::unit_y(),
     );
     body.mef(
@@ -237,13 +255,14 @@ fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, delta: f64) -> Body<f64> {
     body
 }
 
-/// **The lens**, finished: the top piece of `A ∖ B` ([`moved_top_piece`],
-/// `B`'s radius moved by `delta`), whose wall and lune are a lens at
-/// each node.
-pub(crate) fn node_lens(delta: f64) -> crate::AtRestBody<f64> {
+/// **The lens**, finished: the top piece of `A ∖ B` at radius `r`, `B`'s
+/// axis turned `theta` from `A`'s about `x` ([`moved_top_piece`], `B`'s
+/// radius moved by `delta`), whose wall and lune are a lens at each node
+/// `(±r, 0, 0)`.
+pub(crate) fn node_lens(r: f64, theta: f64, delta: f64) -> crate::AtRestBody<f64> {
     crate::test_support::finished(
         "the lens",
-        moved_top_piece(false, Vec3::new(0.0, 0.0, -1.0), delta),
+        moved_top_piece(false, Vec3::new(0.0, 0.0, -1.0), r, theta, delta),
         Tol::witness(),
     )
 }
