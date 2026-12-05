@@ -485,11 +485,12 @@ impl<T: Decide> Lift<T> {
     ///   point is an enclosure, and a reader that measures the arriving
     ///   image's exit against it measures that enclosure's own width.
     ///
-    /// An image stores no ends, so this is where every reader of a corner
-    /// reads it: the rectangle certificate (`props::quad_lane`), the loop
-    /// polygon (`chart_region`), the spline trim's chain (`spline_trim`),
-    /// the corners two spline walls share (`boolean::spline_known`) and
-    /// an offset's extracted row (`replace_face`). The meet of two held
+    /// An image stores no ends, so a reader of a corner reads it here:
+    /// the rectangle certificate (`props::quad_lane`), the loop polygon
+    /// (`chart_region`), the spline trim's chain (`spline_trim`), the
+    /// corners two spline walls share (`boolean::spline_known`), an
+    /// offset's extracted row (`replace_face`) and the embedding
+    /// certificate's boundary and whole-patch test (`clearance`). The meet of two held
     /// lines has one spelling ([`Lift::corner`]), which this,
     /// [`Lift::exit_point`] and [`Lift::stored_corners`] each read. A
     /// face's chart extent (`clearance::extent_of`) meets a corner of its
