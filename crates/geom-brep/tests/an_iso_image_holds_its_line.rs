@@ -477,7 +477,7 @@ fn a_harmonic_image_with_a_constant_channel_holds_its_line() {
             b: T::zero(),
             l: f(l),
         };
-        let read = |u, v| {
+        let read = |u: Channel<T>, v: Channel<T>| {
             Pcurve::Harmonic { u, v }.held_line().map(|h| {
                 (
                     h.line.axis,

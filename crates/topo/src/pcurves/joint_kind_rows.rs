@@ -15,7 +15,7 @@ use core::f64::consts::{FRAC_PI_2, PI};
 use super::{JointKind, Lift, LiftedRow, SingularJoints};
 use crate::joint::{Deck, Winding};
 use geom_brep::{Channel, Pcurve};
-use geom_core::{Bounds as _, Decide, Interval, Point2, Real};
+use geom_core::{Bounds, Decide, Interval, Point2, Real};
 
 /// A span neither of whose ends is a literal: `(0.1 + 0.2, 1.2 + 1)`.
 fn span<T: Real>() -> (T, T) {
@@ -224,7 +224,7 @@ fn a_loop_that_winds_joins_no_run_at_its_closure() {
 /// Red under `Pcurve::held_line` reading iso images alone ("a corner").
 #[test]
 fn a_harmonic_row_meets_a_harmonic_column_at_the_meet() {
-    fn at<T: Decide>(scalar: &str) {
+    fn at<T: Decide + Bounds>(scalar: &str) {
         let f = T::from_f64;
         let turn = |phase: f64, winding: i32| Channel::Angle {
             phase: f(phase),
