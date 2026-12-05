@@ -1995,8 +1995,9 @@ enum Zero {
     /// One side.
     Side(Side, Along),
     /// One side that runs on past the shared cell, over an edge the
-    /// other face does not share ([`partial_zero`]); read only where
-    /// [`sign_on`] admits it.
+    /// other face does not share or into the face's interior where the
+    /// side is open ([`partial_zero`]); read only where [`sign_on`]
+    /// admits it.
     Past(Side, Along),
     /// Two adjacent sides.
     Corner((Side, Along), (Side, Along)),
@@ -14663,6 +14664,43 @@ mod presentation_rows {
         read(present_chart(&piece, near, &[], band()))
     }
 
+    /// The kind of zero [`chart_near`]'s presentation carries, `None`
+    /// where it is not one presented piece.
+    fn zero_near(
+        surface: &Surface<Interval>,
+        b: &Boundary,
+        local: &[usize],
+        near: &[usize],
+        (u, v): ((f64, f64), (f64, f64)),
+    ) -> Option<&'static str> {
+        let local = Local {
+            edges: local.to_vec(),
+            vertices: Vec::new(),
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface,
+            whole: false,
+            boundary: b,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        match present_chart(&piece, near, &[], band()) {
+            Ok(Presentation::Of(p)) => Some(match p.zero {
+                Zero::None => "none",
+                Zero::Side(..) => "side",
+                Zero::Past(..) => "past",
+                Zero::Corner(..) => "corner",
+                Zero::Point(..) => "point",
+                Zero::Through(..) => "through",
+                Zero::Curve(..) => "curve",
+            }),
+            _ => None,
+        }
+    }
+
     /// Every local edge of [`seam_strip`] in the given edge order.
     fn all(n: usize) -> Vec<usize> {
         (0..n).collect()
@@ -16045,17 +16083,23 @@ mod presentation_rows {
 
     /// **Edges that share no vertex are not joined**: the two edges end
     /// at two vertices, an ulp apart, so the face may come through
-    /// between them, and neither cell is read. Where their stored ranges
-    /// overlap instead, the cell below is still not read vacuous: a join
-    /// is a vertex, never an overlap. Red if two edges are joined by
-    /// their ranges.
+    /// between them. The cell below is not read; the cell above has the
+    /// line as its own side, which cuts nothing, and is presented with
+    /// that side open ([`Clip::open`]): shared, it is a side past the
+    /// shared cell, never a zero side. Where their stored ranges overlap
+    /// instead, the cell below is still not read vacuous: a join is a
+    /// vertex, never an overlap. Red if two edges are joined by their
+    /// ranges.
     #[test]
     fn edges_of_a_line_that_share_no_vertex_are_not_joined() {
         let s = cylinder();
         let gap = stepped([0.5, up()], [5, 6], 0.5);
-        for cell in [BELOW, ABOVE] {
-            assert_eq!(chart(&s, &gap, &[0, 1], cell.0, cell.1), Read::Local);
-        }
+        assert_eq!(chart(&s, &gap, &[0, 1], BELOW.0, BELOW.1), Read::Local);
+        assert_eq!(
+            zero_near(&s, &gap, &[0, 1], &[0, 1], ABOVE),
+            Some("past"),
+            "the gap: the side above is open"
+        );
         // Ends that overlap, or are equal, at two vertices. Above the
         // line the clip's cover still joins them by their ranges
         // (`work/embed/a-clips-cover-joins-its-edges-ranges-by-overlap-with-no-shared-vertex`):
@@ -16067,11 +16111,60 @@ mod presentation_rows {
                 Read::Local,
                 "{ends:?}"
             );
-            assert!(
-                matches!(chart(&s, &over, &[0, 1], ABOVE.0, ABOVE.1), Read::Of(..)),
+            assert_eq!(
+                zero_near(&s, &over, &[0, 1], &[0, 1], ABOVE),
+                Some("side"),
                 "{ends:?}"
             );
         }
+    }
+
+    /// **An open side is never a zero the carrier arm reads**
+    /// ([`Clip::open`], [`zero_of`]): [`stepped`]'s gap, both edges
+    /// shared, the cell above with the line its own side. The face goes
+    /// on below the line through the gap, so the side is a side past the
+    /// shared cell, read only against a partner whose zero is on it
+    /// ([`past_read`]); the plane `z = 0.5`, which holds the line's whole
+    /// circle, signs nothing in the carrier arm (no partner). Red if an
+    /// open side is named a zero side: the carrier arm then signs the
+    /// cell across the gap, where the face runs on past its edges and
+    /// the partner was never examined.
+    #[test]
+    fn an_open_side_is_never_a_zero_the_carrier_arm_reads() {
+        let s = cylinder();
+        let gap = stepped([0.5, up()], [5, 6], 0.5);
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: Vec::new(),
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &gap,
+            u: ABOVE.0,
+            v: ABOVE.1,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        let Ok(Presentation::Of(p)) = present_chart(&piece, &[0, 1], &[], band()) else {
+            panic!("the cell above presents");
+        };
+        let plane = Psi::Carrier(Implicit::Plane {
+            o: Point3::new(iv0(0.0), iv0(0.0), iv0(0.5)),
+            n: Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+        });
+        assert_eq!(
+            sign_on(&plane, None, &p, None, band()).map(|d| d.side()),
+            None,
+            "the carrier arm reads no open side: {:?}",
+            p.zero
+        );
+        assert!(
+            matches!(p.zero, Zero::Past(Side::YLo, _)),
+            "the open side is past the shared cell: {:?}",
+            p.zero
+        );
     }
 
     /// **Rows joined at a vertex are one line whatever values they
@@ -16143,9 +16236,10 @@ mod presentation_rows {
 
     /// **A spline chart's edges are not joined** ([`joints`]): a closed
     /// net carries one point at two parameters of a line, so a shared
-    /// vertex does not put two ranges end to end. The patch's one edge
-    /// over the whole line is the control. Red if a joint is read on a
-    /// free-form chart.
+    /// vertex does not put two ranges end to end: the cell below is not
+    /// read, and the line is the cell above's own side, open. The patch's
+    /// one edge over the whole line is the control. Red if a joint is
+    /// read on a free-form chart.
     #[test]
     fn a_spline_charts_edges_are_not_joined() {
         let s = sheet();
@@ -16158,10 +16252,20 @@ mod presentation_rows {
             chart(&s, &whole, &[0], ABOVE.0, ABOVE.1),
             Read::Of(..)
         ));
+        assert_eq!(
+            zero_near(&s, &whole, &[0], &[0], ABOVE),
+            Some("side"),
+            "the control's side above is its edge's"
+        );
         let b = stepped([0.5, up()], [5, 5], 0.5);
-        for cell in [BELOW, ABOVE] {
-            assert_eq!(chart(&s, &b, &[0, 1], cell.0, cell.1), Read::Local);
-        }
+        assert_eq!(chart(&s, &b, &[0, 1], BELOW.0, BELOW.1), Read::Local);
+        // The line is the cell's own side above, open where its edges
+        // are not joined: a side past the shared cell, never a zero side.
+        assert_eq!(
+            zero_near(&s, &b, &[0, 1], &[0, 1], ABOVE),
+            Some("past"),
+            "the side above is open"
+        );
         // The hazard: one edge ends at `u = 1`, the next starts at
         // `u = 0`, one vertex by key, and the line has no edge over
         // `(0.3, 0.5)`.
@@ -24004,17 +24108,21 @@ mod presentation_rows {
     /// **A meridian that ends at the pole's vertex runs on to the pole's
     /// side**: the octant with its meridians' images ending half the
     /// band's zero under the pole, as a vertex in the band and off the
-    /// pole puts them. The cell at the pole is presented with the pole's
-    /// side its zero. With the same images and the meridians ending at
-    /// other vertices, beside the pole's, the cell is `Local`: the gap is
-    /// past the cover's `few_ulps`, and no key closes it. Red where the
-    /// run-on is granted without the vertex's key, or not at all.
+    /// pole puts them. The cell at the pole across the meridian `u = π/2`
+    /// is presented with the pole's side its zero. With the same images
+    /// and the meridians ending at other vertices, beside the pole's, that
+    /// cell is `Local`: the gap is past the cover's `few_ulps`, and no key
+    /// closes it. The cell whose own sides the meridians are is presented
+    /// either way: a line on the cell's side cuts nothing
+    /// ([`Clip::open`]). Red where the run-on is granted without the
+    /// vertex's key, or not at all.
     #[test]
     fn a_meridian_ending_at_the_poles_vertex_runs_on_to_the_poles_side() {
         let q = core::f64::consts::FRAC_PI_2;
         let line = pole_latitude(true);
         let (s, b) = octant_ending_at(line.lo() - 0.5 * band().zero());
-        let at_pole = |b: &Boundary| {
+        let across = (0.0, q + 0.05);
+        let at_pole = |b: &Boundary, u: (f64, f64)| {
             let local = Local {
                 edges: vec![1, 2],
                 vertices: vec![vertex(3)],
@@ -24024,7 +24132,7 @@ mod presentation_rows {
                 surface: &s,
                 whole: false,
                 boundary: b,
-                u: (0.0, q),
+                u,
                 v: (1.5, q.next_up()),
                 local: &local,
                 ball: Ball::holding(origin(), origin()),
@@ -24036,7 +24144,7 @@ mod presentation_rows {
                 Err(e) => Err(e),
             }
         };
-        let got = at_pole(&b);
+        let got = at_pole(&b, across);
         assert!(
             matches!(&got, Ok((Zero::Side(Side::YHi, a), (_, hi)))
                 if *hi == line.hi() && a.vertex == Some(vertex(3))),
@@ -24046,8 +24154,13 @@ mod presentation_rows {
         beside.edges[1].ends[1] = vertex(7);
         beside.edges[2].ends[0] = vertex(8);
         assert!(
-            matches!(at_pole(&beside), Err(Unpresented::Local)),
+            matches!(at_pole(&beside, across), Err(Unpresented::Local)),
             "the meridians end beside the pole, at other vertices"
+        );
+        assert!(
+            matches!(at_pole(&beside, (0.0, q)), Ok((Zero::Side(Side::YHi, a), _))
+                if a.vertex == Some(vertex(3))),
+            "the meridians on the cell's own sides, open"
         );
     }
 
@@ -24057,8 +24170,9 @@ mod presentation_rows {
     /// under `π/2` and the other's 0.01 under, both ending at the pole's
     /// vertex. The stored extent ends an ulp under, so it moves to the
     /// latitude; the short meridian still covers only its own range, so
-    /// the cell across both meridians at the pole is `Local`. Red where
-    /// the run-on is granted by the key, or by the moved extent, alone.
+    /// the cell at the pole across it is `Local`; the cell whose own side
+    /// it is, open there, is presented ([`Clip::open`]). Red where the
+    /// run-on is granted by the key, or by the moved extent, alone.
     #[test]
     fn a_meridian_ending_off_the_pole_does_not_run_on_where_the_extent_moved() {
         let q = core::f64::consts::FRAC_PI_2;
@@ -24070,21 +24184,27 @@ mod presentation_rows {
             edges: vec![1, 2],
             vertices: vec![vertex(3)],
         };
-        let piece = Piece {
-            face: FaceKey::default(),
-            surface: &s,
-            whole: false,
-            boundary: &b,
-            u: (0.0, q),
-            v: (1.5, q.next_up()),
-            local: &local,
-            ball: Ball::holding(origin(), origin()),
+        let at_pole = |u: (f64, f64)| {
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u,
+                v: (1.5, q.next_up()),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            read(present_chart(&piece, &[], &[vertex(3)], band()))
         };
-        let got = present_chart(&piece, &[], &[vertex(3)], band());
+        assert_eq!(
+            at_pole((0.0, q + 0.05)),
+            Read::Local,
+            "the short meridian does not cover its side"
+        );
         assert!(
-            matches!(got, Err(Unpresented::Local)),
-            "the short meridian does not cover its side: {:?}",
-            got.map(|p| matches!(p, Presentation::Vacuous))
+            matches!(at_pole((0.0, q)), Read::Of(..)),
+            "the cell's own side, open"
         );
     }
 
@@ -24092,10 +24212,12 @@ mod presentation_rows {
     /// the pole by the band**: a polar cap whose loop wraps the sphere
     /// (its extent says nothing, so nothing has checked its rows), with a
     /// meridian spur up to the pole's vertex. The cell beside the spur at
-    /// the pole is presented where the spur's image ends half the band's
-    /// zero short of the latitude, and is `Local` where it ends twice
-    /// the band's escalation short: that edge and its vertex name two
-    /// places. Red where the vertex's key alone grants the run-on.
+    /// the pole, across it, is presented where the spur's image ends half
+    /// the band's zero short of the latitude, and is `Local` where it ends
+    /// twice the band's escalation short: that edge and its vertex name
+    /// two places. The cell whose own side the spur is reads either way
+    /// ([`Clip::open`]). Red where the vertex's key alone grants the
+    /// run-on.
     #[test]
     fn an_edge_runs_on_only_where_its_image_ends_at_the_pole_by_the_band() {
         let (s, _) = octant();
@@ -24121,7 +24243,7 @@ mod presentation_rows {
             .with_runs()
             .with_singular(&[vertex(3)])
         };
-        let at_pole = |b: &Boundary| {
+        let at_pole = |b: &Boundary, u: (f64, f64)| {
             let local = Local {
                 edges: vec![1],
                 vertices: vec![vertex(3)],
@@ -24131,22 +24253,33 @@ mod presentation_rows {
                 surface: &s,
                 whole: false,
                 boundary: b,
-                u: (1.2, 1.5),
+                u,
                 v: (1.5, core::f64::consts::FRAC_PI_2.next_up()),
                 local: &local,
                 ball: Ball::holding(origin(), origin()),
             };
             read(present_chart(&piece, &[], &[vertex(3)], band()))
         };
+        let (across, beside) = ((1.2, 1.55), (1.2, 1.5));
         assert!(
-            matches!(at_pole(&cap(top - 0.5 * band().zero())), Read::Of(..)),
+            matches!(
+                at_pole(&cap(top - 0.5 * band().zero()), across),
+                Read::Of(..)
+            ),
             "in the band: {:?}",
-            at_pole(&cap(top - 0.5 * band().zero()))
+            at_pole(&cap(top - 0.5 * band().zero()), across)
         );
         assert_eq!(
-            at_pole(&cap(top - 2.0 * band().escalate())),
+            at_pole(&cap(top - 2.0 * band().escalate()), across),
             Read::Local,
             "past the band"
+        );
+        assert!(
+            matches!(
+                at_pole(&cap(top - 2.0 * band().escalate()), beside),
+                Read::Of(..)
+            ),
+            "past the band, the spur the cell's own side"
         );
     }
 
