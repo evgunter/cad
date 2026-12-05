@@ -4349,7 +4349,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     } else if T::WITNESS != geom_core::Witness::Inexact
                         && geom_brep::chart_singularity::singular_points(surface).is_empty()
                     {
-                        Meet::Loud
+                        Meet::Enclosed
                     } else {
                         Meet::Recorded
                     };
@@ -4576,13 +4576,18 @@ fn lifted_rows<T: CertifiedBounds>(
 /// a joint are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Meet {
-    /// Enclosures, at the interval scalar, of one chart point on a chart
-    /// with no singular set: met by [`Real::meet_readings`], a disjoint
-    /// pair the lift's defect, loud.
-    Loud,
+    /// Enclosures, at the interval scalar, on a chart with no singular
+    /// set: met where they overlap, nothing recorded. They need not
+    /// overlap: at a corner of a held line and a moving row the lift's
+    /// joint is the meet of the held values and reads neither end
+    /// (`Lift::joint_point`), and the moving row's end is its image at
+    /// its edge's stored parameter, which lies within the body's
+    /// tolerance of the vertex, not on it. A disjoint pair is not met,
+    /// so the moving row keeps its own end.
+    Enclosed,
     /// Ends that may be two chart points of one vertex (a chart with a
     /// singular set) or are not enclosures (a body at `f64`, whose ends
-    /// are rounded values): met where they overlap, each corner that
+    /// are rounded values): met as [`Meet::Enclosed`], each corner that
     /// narrows recorded by its vertex ([`ChartHull::corners`]).
     Recorded,
     /// A spline net's chart, whose joints state a chart-space gap: two
@@ -4610,15 +4615,17 @@ struct ChartHull {
 ///
 /// **A corner is read once.** Where the chain passes from a row holding
 /// an axis to one moving monotonically on it, the moving row's end on
-/// that axis is the overlap of the two rows' enclosures of the joint.
-/// That rests on the lift's convention (`Lift::joint_point`): its chain
-/// meets at every joint, its rows' ends enclosing one chart point there,
-/// but for the closing joint of a loop that winds
-/// (not met, [`Row::meets`]) and a joint on the chart's singular set,
-/// where the two ends are two chart points of one vertex, and but for a
-/// spline net's joints, which state a gap. How each is met is `meet`'s
-/// ([`Meet`]); a recorded corner is kept by the reader only where its
-/// vertex is off the singular set ([`Boundary::corners`]).
+/// that axis is the overlap of the two rows' enclosures of the joint
+/// where they overlap; where they do not it keeps its own end.
+/// The overlap lies inside the held line's enclosure, which the holding
+/// row puts in the hull at both its ends, so the met hull still reaches
+/// the line: what a meet drops is the moving row's reach past the line
+/// at the corner, which the lift reads as the line itself
+/// (`Lift::joint_point`). Not met: the closing joint of a loop that
+/// winds ([`Row::meets`]), and a spline net's joints, which state a gap.
+/// On a chart's singular set the two ends are two chart points of one
+/// vertex, so a corner met there is recorded ([`Meet`]) and kept by the
+/// reader only where its vertex is off that set ([`Boundary::corners`]).
 ///
 /// A joint where both rows hold the axis is a line continuing or two
 /// meridians at a pole, and is not met.
@@ -4654,13 +4661,13 @@ fn extent_of(
             } else {
                 continue;
             };
-            let (x, y) = (a.ends[1][k], b.ends[0][k]);
-            if meet == Meet::Loud {
-                rows[mover].ends[end][k] = Real::meet_readings(x, || y);
-            } else if let Some(m) = overlap(x, y) {
-                let was = rows[mover].ends[end][k];
-                if (m.lo(), m.hi()) != (was.lo(), was.hi()) {
-                    rows[mover].ends[end][k] = m;
+            let Some(m) = overlap(a.ends[1][k], b.ends[0][k]) else {
+                continue;
+            };
+            let was = rows[mover].ends[end][k];
+            if (m.lo(), m.hi()) != (was.lo(), was.hi()) {
+                rows[mover].ends[end][k] = m;
+                if meet == Meet::Recorded {
                     corners.push(b.joint);
                 }
             }
@@ -5973,7 +5980,7 @@ mod extent_rows {
         periodic: [bool; 2],
         rows: impl Iterator<Item = Option<Row>>,
     ) -> Option<[(f64, f64); 2]> {
-        extent_of(periodic, super::Meet::Loud, rows).map(|h| h.met)
+        extent_of(periodic, super::Meet::Enclosed, rows).map(|h| h.met)
     }
 
     /// A cylinder's chart: its azimuth periodic, its height not.
@@ -6522,17 +6529,45 @@ mod extent_rows {
         assert!(h.corners.is_empty(), "nothing met, nothing recorded");
     }
 
-    /// **On a chart with no singular set two disjoint enclosures of one
-    /// joint are the lift's defect, loud** (`Real::meet_readings`). Red if
-    /// the meet takes either end silently.
+    /// **On a chart with no singular set a disjoint pair at a joint is
+    /// not met**: the arc keeps its own entry, a turn away, and nothing
+    /// is recorded. Red if the meet takes either end (or panics, as a
+    /// loud meet of the two did).
     #[test]
-    #[should_panic(expected = "disjoint")]
-    fn a_disjoint_joint_on_a_chart_with_no_singular_set_is_loud() {
-        let _ = extent_of(
+    fn a_disjoint_joint_on_a_chart_with_no_singular_set_keeps_its_own_end() {
+        let h = extent_of(
             [false, false],
-            super::Meet::Loud,
+            super::Meet::Enclosed,
             corner_chain((-TAU - 1e-14, -TAU + 1e-14), (0.0, 0.0)).into_iter(),
-        );
+        )
+        .expect("an extent");
+        assert_eq!(h.met[0].0, -TAU - 1e-14, "the arc's own entry");
+        assert_eq!(h.met, h.unmet, "nothing met");
+        assert!(h.corners.is_empty(), "nothing recorded");
+    }
+
+    /// **The coaxial seam's joint at `Interval`**: on the torus of
+    /// `B − A`, the row holding `v` at the vertex `(1 + √3/10, 0.1, 0)`
+    /// encloses `v = −π/6`, and the column `u = 0` leaving it is read at
+    /// its edge's stored parameter, `1.8e-14` past `π/6`, an enclosure of
+    /// its own image there that misses the row's by `1.5e-14`. The two
+    /// are not met and the extent is read, the column's end its own. Red
+    /// if the disjoint pair is met or the extent is lost.
+    #[test]
+    fn the_coaxial_seams_disjoint_joint_reads_the_unmet_ends() {
+        let held = (-0.523_598_775_598_302_8, -0.523_598_775_598_293);
+        let entry = (-0.523_598_775_598_318_7, -0.523_598_775_598_314_6);
+        let (q, p) = (core::f64::consts::FRAC_PI_4, (-PI, -PI));
+        let chain = [
+            stated([[(q, q), held], [(0.0, 0.0), held]], Some(Axis::V), None),
+            stated([[(0.0, 0.0), entry], [(0.0, 0.0), p]], Some(Axis::U), None),
+            stated([[(0.0, 0.0), p], [(q, q), p]], Some(Axis::V), None),
+            stated([[(q, q), p], [(q, q), held]], Some(Axis::U), None),
+        ];
+        let h =
+            extent_of([true, true], super::Meet::Enclosed, chain.into_iter()).expect("an extent");
+        assert_eq!(h.met, h.unmet, "the disjoint joint is not met");
+        assert_eq!(h.met[1], (-PI, held.1), "v from −π to the held line");
     }
 
     /// **On a chart with a singular set a pair that does not overlap is
@@ -6620,7 +6655,7 @@ mod extent_rows {
                 ],
                 "only the closing joint of a winding lift is not met"
             );
-            extent_of([false, false], super::Meet::Loud, rows.into_iter())
+            extent_of([false, false], super::Meet::Enclosed, rows.into_iter())
                 .expect("an extent")
                 .met[0]
                 .0
