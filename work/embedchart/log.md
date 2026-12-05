@@ -672,3 +672,16 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
 - 2026-12-05 12:22Z — clip-end design: B now agrees on K first, with the exact `angle_rate` slope landed with K or after it, never before. Under K, the two red rows from the slope alone are green. B's live caveat: K's end sits exactly at `few_ulps(0)`, so read the meet on the stored branch, moved once, and pin the tie. A's answer on the combined run is pending.
 
 - 2026-12-05 12:28Z — clip-end design converged on K, with the P3 coordinate-line unification. Implementer dispatched on `embedchart/clip-end-k` (dual review; `briefs/fix-clip-end-k.md`). The exact `angle_rate` slope is filed as its own P2 unit, to land after K. Designers archived.
+
+- 2026-12-05 13:23Z — grid-on-line PR 8309 reported (head 168f23db944, gate green). K cuts a cell at a reflex chart corner strictly inside, at its line's face-side bound; convex corners are dropped (measured). W gives a whole-turn window no slack, anchored mid-widest-gap.
+  - Measured: bar f64 10/20 → 2/20; box edge 24/78 → 8/78; vertex-on-face 2/20 → 0/20; seam 0.7/0.9 4/4 → 0/4; vertex Interval 10/20 → 2/20; tour identical on 85 bodies.
+  - Census 288/99.
+  - Two Opus reviewers dispatched (`briefs/review-grid-on-line.md`). The brief asks them to run the wedge-through-collar pin.
+
+- 2026-12-05 13:35Z — torus-wedge: fix pass done (head 4f60cbfb9, gate green).
+  - The copy guard is pinned on a torus: a row red under MUT_APART2 and a copy-0-only row.
+  - The bar counts are 265/185/80. Review A's 264 was a grep artefact.
+  - The 12 torus×torus refusals are traced to `Unplaced::NoSheet`, so all 80 have named exits.
+  - The SHOULD list is done; the suite is renamed `a_torus_wall_corner_against_its_cutting_plane.rs`; census 288.
+  - PR 8302 merged at `9cbe854b1`; the row is closed by the PR.
+  - Grid-on-line (8309) also pins 288 and must re-count to 292 on merging main.
