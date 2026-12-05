@@ -415,3 +415,11 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Heads unchanged (8033 24cb41990c5; 7615 0c8419b36df; pole e0a82d63f4d; 8244 ef56ce70a01, 0 comments). incoming 0; disk 6.2G.
 - Near-pole lane alive (09:50Z, Opus 5.5): "schedule built in tighten; sphere poses pass, timing spline nets". 8033 lane alive (09:49Z): "section-trim rows launched at ε 1e-12; ~50 min left".
 - Re-armed +25 (10:25Z).
+
+## 10:25Z 2026-12-05 check-in
+- Heads unchanged; incoming 0; disk 6.2G; 8244 0 comments. Lanes seen alive at 09:49–09:58Z. Re-armed +25 (10:51Z): at that one, get_session on all three lanes (8033 said ~50 min left at 09:49Z).
+
+## 10:36Z 2026-12-05 near-pole second interim, ruled
+- 10:35Z second interim (saved pole-second-interim.md), head 07c67b2a88: mesh/src/schedule.rs, Schedule::of; exact dyadic search; MAX_PIECE_ASKS 2^12 counted; ChordBudget variant + MAX_SPHERE_EDGE_CHORDS retired; counts 22,639→292, 2,265,386→480, 6,282,511→378; times down to ms. OPEN: rod gap 1e-6 δ 2e-2 drew and now FOLDS (regression); nets far from pole +0.1–0.2 s slower; uniform kept as "fallback" (stability reason — against memories/output-stability-as-justification.md unless it is the zero-cut member of the family).
+- RULED: go on; briefs/near-pole-second-interim-ruled.md @ 4bf5cbf22f8 (7 notes), pointer priority now. Lane may test main's fold point on a throwaway scratch merge.
+- For the review brief later: claims = pose spread of the count, never finer than uniform, plateau, work bound exhaustion, crease joints bitwise, the uniform/graded switch, the fold regression, net timings, the retired variant's readers, README sentence before/after.
