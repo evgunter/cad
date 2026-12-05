@@ -106,7 +106,7 @@ fn the_dimpled_ring_measures_its_closed_form_at_a_quarter_turn() {
 /// there the two meridians leave along one ray and curve alike to
 /// within the tolerance, two arcs that coincide, which no census lane
 /// reads, so the tie is not jet-determinate (`TiedVertexUnread`,
-/// `HigherOrder`). The props door's own answer is the typed refusal,
+/// `CurveAlike`). The props door's own answer is the typed refusal,
 /// which is the half `point_in_solid`'s at-infinity arm asks for.
 ///
 /// Stated against the run's own ε rather than a literal: the row
@@ -166,7 +166,7 @@ fn a_hairline_revolve_of_a_dimpled_ring_refuses_typed_at_the_props_door() {
             .is_err_and(|errors| errors.iter().any(|e| matches!(
                 e,
                 topo::ValidationError::TiedVertexUnread {
-                    cause: topo::TieRefused::HigherOrder,
+                    cause: topo::TieRefused::CurveAlike,
                     ..
                 }
             ))),
