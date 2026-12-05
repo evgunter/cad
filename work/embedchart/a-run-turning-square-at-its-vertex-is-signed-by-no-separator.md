@@ -70,3 +70,10 @@ spiric's tangent there: two spirics of two square planes meet about
 square on the torus, the shape above with a wall image in the
 parallel's place.
 
+
+## 2026-12-05: design pair dispatched (EMBEDCHART)
+
+Two Opus designers (`briefs/design-square-run.md` on `embedchart/briefs`)
+are weighing a separator for a run that turns square at V. The options:
+(G), a graph over a direction both edges advance along (the bisector);
+(J), two graphs joined at V; or another reading.

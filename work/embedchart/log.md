@@ -685,3 +685,5 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   - The SHOULD list is done; the suite is renamed `a_torus_wall_corner_against_its_cutting_plane.rs`; census 288.
   - PR 8302 merged at `9cbe854b1`; the row is closed by the PR.
   - Grid-on-line (8309) also pins 288 and must re-count to 292 on merging main.
+
+- 2026-12-05 13:56Z — square-run row (P1, the exit of 24 of the bar's 80): design pair dispatched (`briefs/design-square-run.md`).
