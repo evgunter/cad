@@ -23448,6 +23448,44 @@ mod presentation_rows {
         );
     }
 
+    /// REVIEW-A PROBE: the lying-back arc of
+    /// `an_arc_of_one_circle_that_does_not_continue_the_shared_arc_is_not_read`,
+    /// its parameter at the vertex a refused crossing of the same value.
+    #[test]
+    fn review_a_lying_back_arc_with_a_refused_end() {
+        let s = floor();
+        let local = both_arcs();
+        let (z, x) = (
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+        );
+        let quarter = core::f64::consts::FRAC_PI_2;
+        let mut back = halves(
+            true,
+            11,
+            Some((
+                Curve3::circle(origin(), z, geom_core::Size::fixture(iv0(1.0)), x),
+                quarter,
+            )),
+        );
+        let certified = read(on_halves(&s, &back, &local));
+        let rd = |b: &Boundary| {
+            [OnShared::Read, OnShared::Both].map(|on| {
+                let c = Corner { vertex: vertex(1), read: 0, other: 1, on };
+                reading_in(&s, b, false, c, band()).is_some()
+            })
+        };
+        let before = rd(&back);
+        {
+            let (_, span) = back.edges[1].arc.as_mut().expect("an arc");
+            span.0 = crate::test_support_fixtures::trv(span.0.lo());
+        }
+        let after = rd(&back);
+        let refused = read(on_halves(&s, &back, &local));
+        eprintln!("REVIEW-A certified={certified:?} refused={refused:?} reading before={before:?} after={after:?}");
+        assert_eq!(refused, Read::Structural, "refused end: {refused:?}");
+    }
+
     /// **A curve run on past the shared cell reads only where admitted**
     /// ([`sign_on`], [`past_read`]): against a presentation whose zero set
     /// is on the shared cell, under a separator that lists the shared
