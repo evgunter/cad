@@ -1033,7 +1033,7 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// where four or more sheets meet along one carrier, reversing each
 /// face's side always mis-pairs them. A curved pair whose one-curve
 /// reading escalates in band is not read as one here, so it is reverted;
-/// tier 3 refuses it where the two tie at a vertex (`HigherOrder`), and
+/// tier 3 refuses it where the two tie at a vertex (`CurveAlike`), and
 /// nothing else does.
 ///
 /// # Errors
