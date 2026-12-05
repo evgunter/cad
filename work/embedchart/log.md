@@ -601,3 +601,28 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   a torus's wall images; if that is a fork with EMBEDCORNER, report it.
 - Held for the grid-on-line design pair (it touches the touch): the
   clip-end rounding row and the two reflex-adjacent rounding rows.
+
+## 2026-12-05 07:40Z — grid-on-line design converged; unit dispatched
+
+- Two Opus designers, two rounds. Both rejected (b), a two-sided touch
+  concession, and (c), a window moved to a line (luck, not a mechanism).
+  The bar's −3.49e-16 is the periodic window's slack on a whole-turn
+  hull, so the cell is D's L shape.
+- Converged design, no new concession:
+  - **K:** the walk cuts a cell holding a chart corner strictly inside,
+    on one axis, at the corner's stored line (its face-side bound).
+  - **W:** a whole-turn window gets no slack and is anchored in the
+    widest gap between stored lines.
+  - `on_cell_side` is unchanged. The outward-bound reading goes to the
+    Interval row.
+- Rejected, measured: the presentation-requested cut (never fires), a
+  cut on every line or both axes (opposite quadrant), anchoring at the
+  hull's low end, a snapped bisection.
+- B measured (f64): bar 10/20 → 2/20, box edge 24/78 → 8/78 (census
+  door), vertex-on-face 2/20 → 0/20, seam 0.7/0.9 4/4 → 0/4, π/4
+  unchanged.
+- D's row is rewritten and dispatched (`embedchart/grid-on-line`, dual
+  review, brief `fix-grid-on-line.md`); it closes the grid-rounding row
+  on landing. The opposite-quadrant row is raised to P1 (load-bearing
+  for K).
+- No ratified text is touched, so no `[ev]` PR. Designers archived.
