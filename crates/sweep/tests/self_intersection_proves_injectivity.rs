@@ -5039,7 +5039,7 @@ fn a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold() {
 /// built, turned about a generic axis, a hundred units off and mirrored
 /// across a generic plane.
 ///
-/// `∩` holds at both scalars and `∪` at `f64`: at a node, two faces of
+/// `∩` and `∪` hold at both scalars: at a node, two faces of
 /// one wall meet at the node alone, each the quadrant of its two arcs
 /// there, parted by a plane through it; two of different walls meet
 /// along one arc, each read by that arc through the node with the other
@@ -5054,10 +5054,10 @@ fn a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold() {
 /// ellipse arc beside it is read clear piece by piece
 /// (`splitting::containment::arc_distance_floor`). Red there if a wall's
 /// extent reaches past its seam line by its rows' looser end enclosures
-/// (`clearance::extent_of`). [`UNION_REFUSES_AT_INTERVAL`]'s leg is
-/// pinned refusing away from the nodes
-/// (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`):
-/// red when that is read, and then the pin goes.
+/// (`clearance::extent_of`). Off the grid, mirrored, a rod's cap and its
+/// own wall meet across the rim where two uses read one joint, and hold
+/// once the joint is read as one enclosure
+/// (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`).
 ///
 /// Red if either corner is read by no presentation.
 #[test]
@@ -5066,7 +5066,6 @@ fn a_nodes_corners_hold() {
         ("on the grid", 1.0, core::f64::consts::FRAC_PI_2),
         ("off the grid", 0.7, 1.1),
     ];
-    let mut union_at_interval = Vec::new();
     for (grid, r, theta) in builds {
         let floats = node_operations::<f64>(r, theta);
         let twins = node_operations::<Interval>(r, theta);
@@ -5090,48 +5089,11 @@ fn a_nodes_corners_hold() {
                 mirrored_generically(&twin.clone().into_body()),
             ));
             for (what, float, twin) in poses {
-                match op {
-                    "∪" => {
-                        assert_holds(&what, &injective(&float, None, BUDGET), &float);
-                        let at_interval = injective(&twin, None, BUDGET);
-                        union_at_interval.push((what, at_interval, twin));
-                    }
-                    _ => {
-                        holds_at_both(&what, float, twin);
-                    }
-                }
+                holds_at_both(&what, float, twin);
             }
         }
     }
-    let refusing: Vec<String> = union_at_interval
-        .iter()
-        .filter(|(what, ..)| UNION_REFUSES_AT_INTERVAL.contains(&what.as_str()))
-        .filter(|(_, at, _)| {
-            !matches!(
-                at.verdict,
-                BoundVerdict::Refused(
-                    EngineRefusal::Budget { .. }
-                        | EngineRefusal::Uncertified {
-                            arm: CertificateArm::Departure,
-                            ..
-                        }
-                )
-            )
-        })
-        .map(|(what, at, _)| format!("{what} at Interval: {:?}", at.verdict))
-        .collect();
-    assert!(refusing.is_empty(), "pinned refusing: {refusing:#?}");
-    for (what, at, twin) in &union_at_interval {
-        if !UNION_REFUSES_AT_INTERVAL.contains(&what.as_str()) {
-            assert_holds(&format!("{what} at Interval"), at, twin);
-        }
-    }
 }
-
-/// The legs of [`a_nodes_corners_hold`] whose `∪` at `Interval` is
-/// pinned refusing away from the nodes, uncertified across a cap's rim
-/// (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`).
-const UNION_REFUSES_AT_INTERVAL: [&str; 1] = ["off the grid, ∪, mirrored across a generic plane"];
 
 /// **A node's lens is parted by its pencil**, at both scalars, in every
 /// build and pose of [`a_nodes_corners_hold`]. `∖` is two solids touching
@@ -5681,9 +5643,10 @@ fn a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_it
 /// mitre's ellipse at a straight angle, read as one run through the
 /// vertex where the two are not one conic as one value, which an
 /// `Interval` body's and an edge copy's never are
-/// (`injective::alone_run`). Every body builds and is embedded, but for
-/// two at `Interval`, mirrored, which refuse across the mitre's ellipse,
-/// an edge their mitre and `A`'s wall share, and are pinned there. Red if either corner is read by nothing, as both were
+/// (`injective::alone_run`). Every body builds and is embedded, the two
+/// at `Interval`, mirrored, across the mitre's ellipse included, where
+/// the wall's clip's edge ends at a joint two uses read as one
+/// enclosure. Red if either corner is read by nothing, as both were
 /// (sixteen of the forty refused at the vertex), or if the narrow
 /// quadrant's lean is dropped, which no separator through the ellipse's
 /// tangent parts from the wall.
@@ -5747,30 +5710,12 @@ fn the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone() {
         }
         out
     }
-    // At `Interval`, mirrored, the bodies holding the mitre's whole
-    // ellipse refuse across it, the mitre against `A`'s
-    // wall, the wall `Local` at its chart's clips at every depth: not a
-    // vertex alone
-    // (`work/embedchart/a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it.md`).
-    let across = [("A ∪ B", "mirrored"), ("A ∖ B", "mirrored")];
     let mut rows = verdicts::<f64>("f64");
     rows.extend(verdicts::<Interval>("Interval"));
     assert_eq!(rows.len(), 40, "four ops in five poses at both scalars");
     let bad: Vec<String> = rows
         .iter()
-        .filter(|(op, pose, scalar, report)| {
-            let pinned = *scalar == "Interval" && across.contains(&(*op, *pose));
-            let at_the_edge = matches!(
-                report.verdict,
-                topo::clearance::Embedding::Refused(topo::clearance::EngineRefusal::Uncertified {
-                    shared: topo::clearance::SharedCell::Edge(_),
-                    arm: topo::clearance::CertificateArm::Departure,
-                    ..
-                })
-            );
-            let embedded = matches!(report.verdict, topo::clearance::Embedding::Embedded);
-            if pinned { !at_the_edge } else { !embedded }
-        })
+        .filter(|(.., report)| !matches!(report.verdict, topo::clearance::Embedding::Embedded))
         .map(|(op, pose, scalar, report)| format!("{op} {pose} at {scalar}: {:?}", report.verdict))
         .collect();
     assert!(bad.is_empty(), "{}", bad.join("\n"));

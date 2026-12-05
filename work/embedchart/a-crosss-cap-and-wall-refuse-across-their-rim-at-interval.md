@@ -106,3 +106,20 @@ One leg is left, and `a_nodes_corners_hold` pins it
 | off the grid, mirrored across a generic plane | `Uncertified { Departure }`, cap `1v1 × 5v5` across the rim `6v1` |
 
 Not read on past that first exit, and not traced.
+
+## 2026-12-05: the last `∪` leg holds (EMBEDSMOOTH, `embedsmooth/lift-corners`)
+
+With the certificate's door reading each use's chart ends as the
+joint's one enclosure (`clearance::boundary_of` through
+`Lift::joint_reading`: the joint's point, the meet where a row meets a
+column, hulled with both images' own values there, as
+`crates/topo/README.md`'s lift row states for an enclosure reader),
+`a_nodes_corners_hold`'s last pinned leg, off the grid mirrored across
+a generic plane, holds at `Interval`. The pin
+(`UNION_REFUSES_AT_INTERVAL`) is gone and `∪` is asked at both scalars
+like `∩`. Not traced to the cell; the leg's exit was the cap across the
+rim `6v1`, a joint of the rim with the wall's seam.
+
+Left for this row: `∖` at `Interval`, which
+`a_nodes_lens_is_parted_by_its_pencil` still allows to refuse across a
+cap's rim, not re-measured here.

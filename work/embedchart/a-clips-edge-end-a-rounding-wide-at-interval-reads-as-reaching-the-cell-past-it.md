@@ -181,3 +181,21 @@ stands wherever a cell's side lies there. `embedchart/clip-end-k` also
 re-pins this pose; whichever lands second reconciles it. The witness that remains is the crossing rods
 (`the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone`,
 unchanged on that branch).
+
+## 2026-12-05: the crossing rods hold under the joint's enclosure (EMBEDSMOOTH, `embedsmooth/lift-corners`)
+
+The remaining witness,
+`the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone`'s
+`A ∪ B` and `A ∖ B` mirrored at `Interval`, reads `Embedded` with the
+certificate's door taking each use's chart ends as the joint's one
+enclosure (`clearance::boundary_of` through `Lift::joint_reading`:
+the lift's joint point, hulled with both images' own values there, as
+`crates/topo/README.md`'s lift row states for an enclosure reader).
+The pin is gone on that branch. This overlaps PR 8328 (K) on
+`boundary_of`'s ends: K reads the corner only where the image's own
+end is within `few_ulps` of it (`corner_or_map`), which leaves the
+shelled vase's 2.5e-14 gap
+(`work/embedsmooth/a-trimmed-spline-walls-seam-side-misses-its-edge-by-the-rim-rows-rounding-at-their-corner.md`)
+unread; the enclosure holds both. Whichever lands second reconciles
+the two. Not traced to the cell: whether the arc's end past `2π` is
+now met by a joint enclosure or by the meet is not told apart here.
