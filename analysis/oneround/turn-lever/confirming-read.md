@@ -58,3 +58,26 @@ Raw results, scripts: `analysis/oneround/turn-lever/review-r1/confirm/`. No help
   not one (`contact_verify.rs:328`, `:600`), and a test (`ops.rs:10545`);
   both read the sign of a sagitta, which the lever's length cannot turn.
 Not run: topo's whole `ci` set on any mutant, and nothing of V3, V5, V6.
+
+## The merged head, `crates/topo/src/cover.rs` at `59aa1595ad`: nothing moved
+- **The charged hold is kept exactly** (DEMONSTRATED, `sure`). The block from
+  the reach's ruled cover through `holds_points` is byte-identical to
+  `fc69f8b802`'s (`diff` of the two ranges, empty); `running.rs` is untouched;
+  `holds_points` has the same two callers. Re-run on the merge
+  (`seven.txt`): my 240 far readings at ε 1e-9 and 1e-12 are clean, and the
+  unit's far-brick row with topo's cone rows pass (175 of 175, both ε).
+- **The resolution is main's arms with the unit's `lifts` guard** (read,
+  `sure`): against `3125ddf637` it differs in `face_cover_in` only by `lifts`
+  on the cone's apex read, the sphere's window and the torus's window. An
+  unlifted read keeps the apex in the hull, the wider side.
+- **Main's cone arm meets the hold nowhere new** (BY-INSPECTION, `likely`).
+  The hold reads `face_cover` through `wedge_reach::held` as before. A plane
+  face's cover is still its boundary's convex hull (`Surface::face_region`),
+  so the panic's premise is the one I tested. The cone's cover changes in one
+  case: two loops each winding once now leave the apex out of the hull. That
+  cover still holds every stored vertex (they are in the boundary's hull) and
+  is no plane's, so it can shorten a bound from above but cannot reach the
+  panic or drop a hold. I ran no cone face far from the origin.
+- `98512dd6d3` touches nothing I confirmed: it renames two test modules
+  (`reach_rows`, `wedge_reach_rows`) and shrinks a shared surface key once in
+  one row; no rows constant, consumer, hold or bound changes.
