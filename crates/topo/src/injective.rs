@@ -2299,6 +2299,7 @@ impl Along {
     fn ending(&self, piece: (f64, f64), end: Option<&RunEnd>) -> Option<(f64, f64)> {
         let (a, b) = self.params?.nearest(piece)?;
         let near_v = |end: &RunEnd| {
+            std::env::var_os("TMP_SQ_BROAD").is_some() ||
             std::env::var_os("TMP_SQ_CLAMP").is_some()
                 && (end.end.pick((a, b)) - end.at).abs() <= 8.0 * f64::EPSILON * end.at.abs().max(1.0)
         };
