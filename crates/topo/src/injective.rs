@@ -1934,7 +1934,7 @@ fn turns_toward(x: Interval, near: f64) -> f64 {
 }
 
 /// `x` moved by whole turns to sit nearest `near`.
-fn wrap(x: Interval, near: f64) -> Interval {
+pub(crate) fn wrap(x: Interval, near: f64) -> Interval {
     let k = turns_toward(x, near);
     if k == 0.0 { x } else { x + turns(k) }
 }

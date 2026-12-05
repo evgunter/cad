@@ -4455,6 +4455,103 @@ fn boundary_of<T: Decide + CertifiedBounds>(
     .flatten()
 }
 
+/// Probe (joint-probes lane): at each row-meets-column joint of every
+/// face's outer lift, the placed line against the meeting image's own
+/// end after `run_on`'s wrap. One line per joint end; prints nothing.
+#[cfg(any(test, feature = "test-support"))]
+pub fn probe_placed_against_joint<T: Decide + CertifiedBounds>(body: &Body<T>) -> Vec<String> {
+    use core::f64::consts::TAU;
+    let mut out = Vec::new();
+    for (fk, f) in body.faces() {
+        let Ok(surface) = body.face_surface(fk) else {
+            continue;
+        };
+        let periodic = [Axis::U, Axis::V].map(|a| injective::periodic(surface, a));
+        let kind = format!("{surface:?}")
+            .chars()
+            .take_while(|c| c.is_alphanumeric())
+            .collect::<String>();
+        let Ok(rows) = crate::pcurves::Lift::read(body, f.outer) else {
+            out.push(format!("{fk:?} {kind}: no lift"));
+            continue;
+        };
+        let n = rows.rows().len();
+        let closes = rows.closes_in_chart();
+        let lines: Option<Vec<String>> = certified_lift(|lift: Lift<'_, T>| {
+            let mut lines = Vec::new();
+            for i in 0..n {
+                let j = (i + 1) % n;
+                if j == 0 && !closes {
+                    continue;
+                }
+                let (ri, rj) = (&rows.rows()[i], &rows.rows()[j]);
+                let (Some(ii), Some(ij)) = (iso_of(&ri.pcurve, lift), iso_of(&rj.pcurve, lift))
+                else {
+                    continue;
+                };
+                if ii.0 == ij.0 {
+                    continue;
+                }
+                let pt = |r: &crate::pcurves::LiftedRow<T>, exit: bool| {
+                    let (a, b) = r.entry_exit();
+                    let q = r.pcurve.eval(if exit { b } else { a });
+                    [lift.of(q.x), lift.of(q.y)]
+                };
+                // Row i's exit along the axis row j holds, against row j's line;
+                // row j's entry along the axis row i holds, against row i's line.
+                for (line, own, axis, who) in [
+                    (ij.1, pt(ri, true)[ij.0.index()], ij.0, "exit"),
+                    (ii.1, pt(rj, false)[ii.0.index()], ii.0, "entry"),
+                ] {
+                    let per = periodic[axis.index()];
+                    let mut gap = f64::NEG_INFINITY;
+                    let mut j_holds_p = true;
+                    let mut mismatch = 0usize;
+                    let mut overlap_all = true;
+                    let mut widest = 0.0f64;
+                    let ks: &[f64] = if per { &[-1.0, 0.0, 1.0] } else { &[0.0] };
+                    let ds: &[f64] = if per { &[-0.45, 0.0, 0.45] } else { &[0.0] };
+                    for &k in ks {
+                        for &d in ds {
+                            let c = geom::mid_param(line.lo(), line.hi()) + (k + d) * TAU;
+                            let p = if per { injective::wrap(line, c) } else { line };
+                            let mp = geom::mid_param(p.lo(), p.hi());
+                            let e = if per { injective::wrap(own, mp) } else { own };
+                            let hull = Interval::from_bounds(
+                                line.lo().min(own.lo()),
+                                line.hi().max(own.hi()),
+                            );
+                            let jw = if per { injective::wrap(hull, mp) } else { hull };
+                            let g = (e.lo() - p.hi()).max(p.lo() - e.hi());
+                            gap = gap.max(g);
+                            overlap_all &= g <= 0.0;
+                            j_holds_p &= jw.lo() <= p.lo() && p.hi() <= jw.hi();
+                            if !(jw.lo() <= p.lo() && p.hi() <= jw.hi()) {
+                                lines.push(format!("    J-miss k {k} d {d} P [{:e}, {:e}] Jw [{:e}, {:e}] hull [{:e}, {:e}]", p.lo(), p.hi(), jw.lo(), jw.hi(), hull.lo(), hull.hi()));
+                            }
+                            widest = widest.max(p.hi() - p.lo());
+                            let moved_p = mp - geom::mid_param(line.lo(), line.hi());
+                            let moved_e = geom::mid_param(e.lo(), e.hi())
+                                - geom::mid_param(own.lo(), own.hi());
+                            if (moved_p - moved_e).abs() > 1.0 {
+                                mismatch += 1;
+                            }
+                        }
+                    }
+                    lines.push(format!(
+                        "{fk:?} {kind} joint {i}->{j} {who} axis {axis:?} periodic {per} line [{:e}, {:e}] own [{:e}, {:e}] own-line {:e} max_gap {gap:e} overlap_all {overlap_all} J_holds_P {j_holds_p} turn_mismatch {mismatch} widest_P {widest:e}",
+                        line.lo(), line.hi(), own.lo(), own.hi(),
+                        geom::mid_param(own.lo(), own.hi()) - geom::mid_param(line.lo(), line.hi()),
+                    ));
+                }
+            }
+            lines
+        });
+        out.extend(lines.unwrap_or_else(|| vec![format!("{fk:?} {kind}: uncertified")]));
+    }
+    out
+}
+
 /// **One use of an edge, read off a chart image held at the interval
 /// scalar**: [`boundary_of`]'s reading of a row, for an image no body
 /// stores (a pose of a sphere's chart, `injective::present_posed`). Its

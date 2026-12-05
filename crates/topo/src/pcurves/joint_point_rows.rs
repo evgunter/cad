@@ -342,3 +342,51 @@ fn a_stored_corner_is_the_neighbours_stored_value_moved_between_the_decks() {
     at!(f64, "f64");
     at!(Interval, "Interval");
 }
+
+/// Probe (joint-probes lane): a lune stated as iso rows, two meridians
+/// meeting at the pole `v = -π/2` and a parallel, read by `Lift::runs`.
+#[test]
+#[ignore = "probe"]
+fn probe_runs_joins_two_meridians_at_a_pole() {
+    use core::f64::consts::{FRAC_PI_2, PI};
+    let s = span::<f64>();
+    let lift = Lift::stated_for_tests(
+        vec![
+            column(PI, (1.0, -FRAC_PI_2), s),
+            column(1.5 * PI, (-FRAC_PI_2, 1.0), s),
+            row(1.0, (1.5 * PI, PI), s),
+        ],
+        closed(),
+    );
+    let runs = lift.runs().unwrap();
+    for r in &runs {
+        println!(
+            "run axis {:?} members {:?}",
+            r.axis,
+            r.members
+                .iter()
+                .map(|(i, h)| (*i, h.line.value, h.rate))
+                .collect::<Vec<_>>()
+        );
+    }
+    // And two rows on one line running opposite ways.
+    let back = Lift::stated_for_tests(
+        vec![
+            row(0.0, (0.0, 1.0), s),
+            row(0.0, (1.0, 0.5), s),
+            column(0.5, (0.0, 1.0), s),
+        ],
+        None,
+    );
+    for r in back.runs().unwrap() {
+        println!(
+            "reversing: run axis {:?} members {:?}",
+            r.axis,
+            r.members
+                .iter()
+                .map(|(i, h)| (*i, h.line.value, h.rate))
+                .collect::<Vec<_>>()
+        );
+    }
+    println!("joint 1 of the lune: {:?}", lift.joint_point(1));
+}
