@@ -3407,7 +3407,22 @@ fn turned<T: Decide>(
     reach: geom_brep::LeverBounds<T>,
     half: bool,
 ) -> Vec<(Dir<T>, Dir<T>)> {
-    let a = a.get();
+    octagon(outward, a.get(), half, |t| {
+        Dir::at(UnitVec3::squared(t), reach)
+    })
+}
+
+/// **A face's half or whole plane as eight turns of an eighth**, from the
+/// in-plane unit `a` counterclockwise about `outward` (the first five for
+/// a `half`), each turn made a ray by `ray`: a rim point of the picture
+/// of points ([`fan`]), a direction at the face's reach ([`turned`]).
+/// Each wedge's half-angle is `π/8`.
+fn octagon<T: Real, R: Copy>(
+    outward: Vec3<T>,
+    a: Vec3<T>,
+    half: bool,
+    ray: impl Fn(Vec3<T>) -> R,
+) -> Vec<(R, R)> {
     let b = outward.cross(a);
     let s = T::from_f64(core::f64::consts::FRAC_1_SQRT_2);
     let back = T::from_f64(-1.0);
@@ -3421,16 +3436,16 @@ fn turned<T: Decide>(
         b * back,
         (a - b) * s,
     ];
-    let rays: Vec<Dir<T>> = turns
+    let rays: Vec<R> = turns
         .iter()
         .take(if half {
             turns.len() / 2 + 1
         } else {
             turns.len()
         })
-        .map(|&t| Dir::at(UnitVec3::squared(t), reach))
+        .map(|&t| ray(t))
         .collect();
-    let mut wedges: Vec<(Dir<T>, Dir<T>)> = rays.windows(2).map(|w| (w[0], w[1])).collect();
+    let mut wedges: Vec<(R, R)> = rays.windows(2).map(|w| (w[0], w[1])).collect();
     if !half {
         wedges.push((rays[rays.len() - 1], rays[0]));
     }
@@ -3665,36 +3680,10 @@ fn fan<T: Real>(
     reach: T,
     half: bool,
 ) -> Vec<Segment<T>> {
-    let b = outward.cross(a);
-    let s = T::from_f64(core::f64::consts::FRAC_1_SQRT_2);
-    let back = T::from_f64(-1.0);
-    // Eight turns, so each wedge's half-angle is π/8: the array's type
-    // and the rim's factor change together.
-    let turns: [Vec3<T>; 8] = [
-        a,
-        (a + b) * s,
-        b,
-        (b - a) * s,
-        a * back,
-        (a + b) * (s * back),
-        b * back,
-        (a - b) * s,
-    ];
+    // Each wedge's half-angle is π/8 ([`octagon`]): the rim's factor
+    // changes with its turns.
     let radius = reach * T::from_f64(1.01) / T::from_f64(core::f64::consts::FRAC_PI_8).cos();
-    let rim: Vec<Point3<T>> = turns
-        .iter()
-        .take(if half {
-            turns.len() / 2 + 1
-        } else {
-            turns.len()
-        })
-        .map(|&t| p + t * radius)
-        .collect();
-    let mut wedges: Vec<Segment<T>> = rim.windows(2).map(|w| (w[0], w[1])).collect();
-    if !half {
-        wedges.push((rim[rim.len() - 1], rim[0]));
-    }
-    wedges
+    octagon(outward, a, half, |t| p + t * radius)
 }
 
 /// **How far `p` stands from the edge of half-edge `he`, at least**, in
@@ -4922,7 +4911,7 @@ pub(crate) mod rest {
     /// on the carrier ([`Round`]), each within the band. Such a ray is the ruling itself,
     /// which the face holds as its tangent plane does. A sphere has no
     /// ruling, and no other carrier is read.
-    fn on_carrier<T: Decide>(
+    pub(super) fn on_carrier<T: Decide>(
         face: &super::LinkFace<T>,
         (p, m): (Point3<T>, super::Vec3<T>),
         r: Dir<T>,
@@ -8150,6 +8139,56 @@ mod depth_rows {
         assert!(
             cross(0.5).is_err(),
             "at the depth l·cos α the meet is within the zero of the wall's bound: unplaced"
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod on_carrier_rows {
+    use super::{Dir, LinkFace, Reading, rest};
+    use geom_brep::LeverBounds;
+    use geom_core::test_support::fixture_lever;
+    use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
+
+    /// **A ray along a cylinder's ruling is read on the carrier by a real
+    /// point, which only a line edge's departure has.** A cylinder of
+    /// radius 1 about `z` through `(−1, 0, 0)`, so its ruling through the
+    /// origin runs along `z`, its tangent plane there `x = 0` (outward
+    /// `+x`). A line edge along the ruling, its far vertex `(0, 0, 2)` on
+    /// the carrier, lies on it; a curved bound leaving along the same
+    /// ruling (its departure has no far vertex) is not read as one, and
+    /// falls to the reading one order down: the picture of directions
+    /// holds no point on a curve's tangent to read against the carrier.
+    #[test]
+    fn a_line_bound_along_a_ruling_lies_on_the_carrier_and_a_curved_one_is_not_read_there() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let rd = Reading::plain(band);
+        let face = LinkFace {
+            surface: geom::Surface::Cylinder {
+                frame: geom::Frame::new(
+                    Point3::new(-1.0, 0.0, 0.0),
+                    Vec3::unit_z(),
+                    Vec3::unit_x(),
+                ),
+                radius: geom::Radius::fixture(1.0, tol),
+            },
+            sense: true,
+            clear: None,
+            tangent: None,
+        };
+        let (p, m) = (Point3::origin(), Vec3::unit_x());
+        let up = UnitVec3::squared(Vec3::unit_z());
+        let line = Dir::row_line(p, Vec3::new(0.0, 0.0, 2.0));
+        assert!(
+            rest::on_carrier(&face, (p, m), line, rd),
+            "a line edge along the ruling"
+        );
+        let curved = Dir::at(up, LeverBounds::Exact(fixture_lever(2.0)));
+        assert!(
+            !rest::on_carrier(&face, (p, m), curved, rd),
+            "a curved bound tangent to the ruling"
         );
     }
 }
