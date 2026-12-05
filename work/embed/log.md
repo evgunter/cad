@@ -954,3 +954,15 @@ Three MINORs, all about what the pins can catch:
 **Class**, for whoever writes the next bound from below: a row that pins such a bound from above only is no pin. Each needs a side that goes red when the bound degrades. The conic-run lane sweeps its own new rows for the shape.
 
 Filed by the follow-up: two homes for "a piece's nearest from a point" (`Near::from` and `Node::distance_range` in geom's `cover.rs`), kept in step by three test rows.
+
+## 2026-12-05 19:57Z: the shallow-wedge trace is in, and the distance-only-clears unit is cut (EMBED orchestrator)
+
+The measurement lane traced the 20ε wedge on main `00b58e1e4` (`origin/embed/wedge-trace`, `7ee97de006`; the numbers are on the unit's row, `the-verifier-reads-a-separation-inside-the-band-as-a-coincidence-where-the-tiers-clause-says-ambiguous`).
+
+- **The defect is larger than the row said.** A wedge whose far end is 19.9ε apart is valid by the clause and refuses in every pose, at both scalars; the pose dependence filed is what happens at exactly 20ε, a margin equal to the band. The walk's first cut leaves a half off the shared edge whose gap starts at K·ε, the distance reading can never clear it, and the walk ends at depth 40.
+- **The fix Ev approved on PR 7994 needs both of its parts**, as the designers said: the routing alone moves the refusal to the angle's reading; with the certificate asked on the piece's rectangle grown to the shared edge, the wedge is `Embedded` in every pose that builds. The tour's 85 bodies keep every verdict.
+- **Five rows change what they are told**, from `Crosses` to `Uncertified { Departure }`, none to `Embedded`: two where the crossing faces share an edge, three where they share one vertex. This is the consequence PR 7994's body named ("a real crossing between faces that share an edge: it is refused, never pointed at with a witness"), now with its population counted. Whether something other than distance can point at such a crossing is filed with the unit as a design row.
+
+**Unit cut**, branch `embed/wedge-trace` (the measurement lane builds it, on the branch that holds its probes; the probes come out in the unit's commits). **Letter H. Tier: dual**, under `docs/SECOND-REVIEWER-PROTOCOL.md`: the strip is a new way for the certificate to certify, and the routing changes what five crossing bodies are told. Implementer on Opus 5.5.
+
+**Decided here, with the alternative:** faces that share only a vertex are routed by the same rule only if a body's verdict comes to rest on it (the taper of `a-pair-past-the-band-beside-a-shallow-wedge-refuses-on-its-budget`, not yet measured under the strip). Routing them without that would take the witness from three flap rows and certify nothing new. The alternative, routing every pair of faces that meet at once because the clause says "what meets", is the same rule stated whole; it waits on that one measurement, not on a ruling.
