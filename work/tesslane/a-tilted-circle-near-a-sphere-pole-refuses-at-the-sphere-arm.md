@@ -102,6 +102,35 @@ ringed ops (both unions, ball ∖ tube) refuse `FoldedTriangle` at
 at every δ. Pinned by
 `reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause`.
 
+## At a face target of δ
+
+Measured by stage 1 of
+`a-refused-certificate-adds-a-point-and-no-face-sizes-below-delta`
+(2026-11-23), behind switches that do not ship, with the sphere arm
+sized at δ where it sizes at δ/2 today. Five meshings that mesh today
+refuse `FoldedTriangle`, all of them this shape, the same at ε `10⁻⁹`,
+`10⁻⁶` and `10⁻¹²`:
+
+- `sweep`'s `tilted_sphere_pair::a_circle_near_the_pole_meshes_at_a_coarse_delta`,
+  its second body at `δ = 4·10⁻²`, all four sphere faces. Five fold
+  rounds drop lattice nodes and the pass after them still folds. Today
+  each meshes in one pass and one shared-side round, 6,143 triangles.
+- `mesh`'s `reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause`,
+  the near-pole tube on the ball, its ringed sphere face at
+  `δ = 5·10⁻³`: a fold with no lattice corner, on the first pass. Today
+  that face folds at `δ = 2·10⁻²` and meshes at `5·10⁻³`.
+
+**The fold is not monotone in the target.** The tilted pair's faces at
+`δ = 4·10⁻²`, by the share of δ the arm sizes at: 1.0 folds, 0.9 and 0.8
+mesh, 0.7 folds, 0.6 and 0.5 mesh.
+
+**More fold rounds do not clear it.** With 20 and with 60 rounds where
+`trimmed::MAX_GRID_RETRIES` allows 6, the same four faces still fold.
+
+**A refused certificate's correction does not reach it.** No triangle
+of these faces reads over δ: their worst certificates are 0.934 δ and
+0.956 δ.
+
 ## 2026-11-23 — the fold gets a point (branch `tesslane/join-split`)
 
 The winding census now splits every folded triangle by a point inside it, on its own budget (`trimmed::MAX_FOLD_ROUNDS`), where it dropped lattice corners and refused a fold with none. The near-pole tube on the ball (`mesh`'s `reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause`) meshes at δ 2e-2 as at 5e-3 and 1e-3, every op, at all three ε; `sweep`'s `tilted_sphere_pair::a_circle_near_the_pole_meshes_at_a_coarse_delta` meshes at 4e-2 with the shared-side insert it leaned on retired, at the trimmed lane's headroom and at δ itself (one fold round, 188 points on each of the four sphere faces). The `ChordBudget` refusals above are a chord count and are untouched.
@@ -117,6 +146,8 @@ PR 7602 turned this row from latent into a regression of drawn geometry. On main
 ## 2026-12-02 — a spline section near the pole pays the same uniform schedule (TESSLANE, `a-sphere-or-torus-face-a-spline-section-bounds-meshes`)
 
 A fitted section's projected image is chorded on the same rule, uniform in the carrier's parameter and as fine everywhere as at the image's nearest approach to the pole axis. Measured at δ 5e-3: a ball r 0.3 across a cylinder's wall, the loop 0.09 m from the axis, asks 58 chords of a half loop where the latitude alone asks 18; a thin rod whose wall passes 1e-6 m from the pole (the section 7.7e-4 m from the axis) asks 3,592 of one arc, and the union's sphere face then carries 8,256 triangles and takes 28 s at δ 2e-4. A bound on the image's chart LENGTH is available from the same per-span readings (Σ bound × Δt: 3.18 against sup × span = 10.5 on the wall pose's azimuth), and using it needs a schedule that is not uniform in the parameter.
+
+- 2026-12-05 — (TESSLANE, `tesslane/certificate-decides` integrated with `tesslane/join-split` at 0ac014e78ff) **The cells that fold at a face target of δ mesh with the fold split by a point inside it.** On the integrated tree, dev, ε `10⁻⁹`: `mesh`'s `reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause` (the near-pole tube on the ball, A ∪ B, δ 5·10⁻³), `sweep`'s `tilted_sphere_pair::a_circle_near_the_pole_meshes_at_a_coarse_delta` (the second body at δ 4·10⁻²) and `sweep`'s `spheres_crossing_off_every_edge::a_trimmed_face_cut_beside_its_pole_builds` (δ 10⁻³) all pass, where each refused `FoldedTriangle` at δ sizing with the fold cured by dropping lattice corners. The tilted pair's mesh at δ 4·10⁻² digests the same at ε `10⁻⁹`, `10⁻⁶` and `10⁻¹²`; the ringed row's 54 meshings the same at `10⁻⁹` and `10⁻¹²`, and its 27 at `10⁻⁶` each the same as that cell at `10⁻⁹`; the third row meshes only at the default ε.
 
 ## Evidence: what the density costs where it meshes (2026-12-05, TESSLANE, PR 7573)
 

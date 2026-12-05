@@ -136,10 +136,12 @@ fn section_chords<T: Decide>(
         .map(|&Cut { sector: c, above }| {
             let (a, b) = (c, (c + 1) % n);
             let (u, w) = (&star.bounds[a], &star.bounds[b]);
-            let arm = geom_brep::sector_shape::metering_arm(u.ray().norm().min(w.ray().norm()));
+            // The germ order reads the corner's lever through the star's
+            // seam until it takes the corner's arm.
+            let arm = star.sectors[c].seam;
             match (in_plane[a], in_plane[b]) {
-                (true, false) => return Ok((Leaned::upright(u.dir), arm, Some(a))),
-                (false, true) => return Ok((Leaned::upright(w.dir), arm, Some(b))),
+                (true, false) => return Ok((Leaned::upright(u.dir.get()), arm, Some(a))),
+                (false, true) => return Ok((Leaned::upright(w.dir.get()), arm, Some(b))),
                 (true, true) => return Err(unordered(SectionGermFault::NoLine)),
                 (false, false) => {}
             }
@@ -286,7 +288,7 @@ fn apex_germ<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<Option<Vec3<T>>, SplitReduceError> {
     let Neighborhood { vertex, star, .. } = *hood;
-    let (u, w) = (star.bounds[c].ray(), star.start(c).ray());
+    let (u, w) = (star.bounds[c].dir.get(), star.start(c).dir.get());
     let StarFace::Apex(apex) = star.sectors[c].at else {
         return Ok(None);
     };
@@ -301,7 +303,7 @@ fn apex_germ<T: geom_brep::ScalarLanes>(
         face,
         reading,
     };
-    let arm = geom_brep::sector_shape::metering_arm(u.norm().min(w.norm()));
+    let arm = star.sectors[c].seam;
     crate::chord_join::apex_section_ruling(
         body,
         band,
@@ -367,8 +369,8 @@ pub(super) fn insert_null_edges<T: geom_brep::ScalarLanes>(
             continue;
         }
         apex_germs[c] = match (hood.in_plane[c], hood.in_plane[(c + 1) % n]) {
-            (true, false) => Some(hood.star.bounds[c].dir),
-            (false, true) => Some(hood.star.start(c).dir),
+            (true, false) => Some(hood.star.bounds[c].dir.get()),
+            (false, true) => Some(hood.star.start(c).dir.get()),
             (true, true) => None,
             (false, false) => apex_germ(body, plane, hood, c, band)?,
         };

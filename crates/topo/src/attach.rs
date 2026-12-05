@@ -152,16 +152,10 @@ impl<T: Decide> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        let kept = token.kept;
-        let agree = |k: SurfaceKey| {
-            token
-                .others
-                .iter()
-                .find(|&&(o, _)| o == k && o != kept)
-                .map(|&(_, a)| a)
-        };
-        let mut wearers = token
-            .moved
+        let kept = token.kept();
+        let agree = |k: SurfaceKey| token.charts_agree(k);
+        let moved = token.moved();
+        let mut wearers = moved
             .iter()
             .filter_map(|&f| self.get_face(f).map(|face| (f, face)))
             .filter_map(|(f, face)| agree(face.surface).map(|a| (f, face.sense == a)));
@@ -238,15 +232,7 @@ impl<T: Decide> Body<T> {
             // one instead, intrinsic forms kept intrinsic; one naming
             // neither rests where its sides' keys say.
             let renamed = (!collapsed)
-                .then(|| {
-                    rekeyed(&held, |k| {
-                        if token.others.iter().any(|&(o, _)| o == k) {
-                            kept
-                        } else {
-                            k
-                        }
-                    })
-                })
+                .then(|| rekeyed(&held, |k| if token.retires(k) { kept } else { k }))
                 .flatten()
                 .filter(|d| names(d, sp) && names(d, sm));
             let at_rest = match renamed {

@@ -253,7 +253,7 @@ failure-output = "immediate-final"
 # ten two-hole cells (a local run, 4 vCPUs, debug):
 #    7.85 s  mesh::all rowless_cylinders::a_cut_wall_is_its_boundary_points_alone
 #    2.88 s  mesh::all rowless_cylinders::a_notched_wall_with_split_rulings_is_its_boundary_points_alone
-#    4.52 s  mesh::all rowless_cylinders::two_holes_across_a_column_and_a_half_mesh_by_the_correction
+#    4.52 s  mesh::all rowless_cylinders::two_holes_some_columns_apart_mesh_and_the_wider_gaps_by_the_correction
 # The lift measurements: the reach pins' bodies again, each loop's lift
 # sampled; the first is two booleans across a B-spline section (a local
 # run, 4 vCPUs):
@@ -269,6 +269,9 @@ failure-output = "immediate-final"
 # The chart lane's cone and torus arms: six bodies built, hollowed or
 # split, and chorded at three δ (a local debug run):
 #    0.69 s  mesh trimmed::tests::the_cone_and_torus_arms_boundary_chords_step_within_their_lattice
+# The pair of balls whose circle passes a pole, unioned once and meshed
+# four times under forced budgets (PR 7615's hosted run, scaled):
+#    4.74 s  mesh trimmed::tests::a_face_takes_both_cures_fold_first_on_two_counts
 # The cups a hair across the trimline, both sides and both verbs (PR
 # 6934's hosted run, where an edit made it a new test at the 0.5 s bar):
 #    0.54 s  sweep::all band_strip_mouth_cups::a_cups_mouth_a_hair_across_the_trimline_crosses_and_one_inside_goes
@@ -763,6 +766,10 @@ failure-output = "immediate-final"
 # bar for a test its diff edits (PR 7609's kernel job 145334377596; alone,
 # on a runner at the median):
 #    0.28 s  sweep::all a_ring_on_a_cone_face::the_overlap_is_its_grid_integral
+# A source walk whose literals name files a branch edits, so it reads as
+# edited on a diff that does not touch its file, past the 0.25 s bar for
+# such a test (PR 7634's kernel job, run 47491696706, step 11):
+#    0.257 s  topo face_normal::tests::no_caller_hands_the_pierce_door_a_reader
 # The cone certificate's adversarial triangles, at the bar for a test in a
 # file its diff edits (PR 8258's app job, run 47496026938: 0.250 s scaled,
 # 0.274 s alone); that diff respells `cert.rs`'s trig and does not slow it
@@ -771,6 +778,7 @@ failure-output = "immediate-final"
 #    0.27 s  mesh cert::tests::cert_cone_bounds_the_true_deviation_on_triangles_built_to_break_it
 default-filter = """
 not (
+  (binary_id(topo) & test(=face_normal::tests::no_caller_hands_the_pierce_door_a_reader)) |
   (binary_id(mesh) & test(=cert::tests::cert_cone_bounds_the_true_deviation_on_triangles_built_to_break_it)) |
   (binary_id(sweep::all) & (test(=review_3701_probes::a_joined_run_blends_as_one_edge_at_every_radius_it_does_unjoined) | test(=review_3701_probes::joined_bands_build_across_link_counts_and_by_corners) | test(=blend_junction_verdict::a_band_crossing_a_period_cut_carries_on_as_one_face) | test(=blend_junction_verdict::a_rim_on_one_support_pair_across_its_period_cuts_carves_whole) | test(=blend_recourse_followability::the_assembly_recourse_names_four_doors_that_all_carve) | test(=review_3701_probes::a_joint_anywhere_in_a_corners_reach_is_construction_state_and_builds_joined) | test(=band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face) | test(=band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval) | test(=band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face) | test(=band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face_at_interval))) |
   (binary_id(sweep) & test(=blend::reach::tests::the_sections_are_the_junctions_on_two_support_pairs)) |
@@ -866,7 +874,8 @@ not (
   (binary_id(geom-brep) & (test(=pcurve_cache::speed_rows::a_spiric_wall_images_bound_dominates_it) | test(=pcurve_cache::speed_rows::a_spiric_cap_images_bound_dominates_it))) |
   (binary_id(mesh) & test(=chords::tests::each_arm_of_the_rule_answers_its_lanes_lattice)) |
   (binary_id(mesh) & test(=trimmed::tests::the_cone_and_torus_arms_boundary_chords_step_within_their_lattice)) |
-  (binary_id(mesh::all) & (test(=rowless_cylinders::a_cut_wall_is_its_boundary_points_alone) | test(=rowless_cylinders::a_notched_wall_with_split_rulings_is_its_boundary_points_alone) | test(=rowless_cylinders::two_holes_across_a_column_and_a_half_mesh_by_the_correction))) |
+  (binary_id(mesh) & test(=trimmed::tests::a_face_takes_both_cures_fold_first_on_two_counts)) |
+  (binary_id(mesh::all) & (test(=rowless_cylinders::a_cut_wall_is_its_boundary_points_alone) | test(=rowless_cylinders::a_notched_wall_with_split_rulings_is_its_boundary_points_alone) | test(=rowless_cylinders::two_holes_some_columns_apart_mesh_and_the_wider_gaps_by_the_correction))) |
   (binary_id(mesh::all) & (test(=split_rulings::a_split_side_adds_one_triangle_per_point) | test(=split_rulings::a_notched_wall_with_a_split_ruling_answers_as_the_unsplit_wall) | test(=split_rulings::every_close_split_of_a_draft_cones_rulings_meshes) | test(=split_rulings::no_walked_triangle_has_an_edge_a_neighbour_makes) | test(=split_rulings::a_one_chord_face_through_the_apex_with_both_sides_split_meshes) | test(=split_rulings::a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge))) |
   (binary_id(sweep::all) & (test(=shell7_r1_diff::shell7_r1_diff_corpus) | test(=shell_general_door::tangent_charts_shell_onto_their_closed_forms) | test(=revolve_axis_gaps::the_start_vertex_and_the_authored_winding_change_nothing))) |
   (binary_id(editor-core::all) & (test(=band_closed_mixed_chain_names::a_rounded_pockets_mouth_filleted_by_name_removes_pappuss_volume) | test(=band_closed_mixed_chain_names::every_edge_of_a_rounded_pocket_fillets_at_its_closed_form) | test(=m10_bulge_interval::m10_bulge_the_bosss_split_at_the_nominal) | test(=m10_10_pins_interval::m10_10_the_walked_rows_envelope_is_a_theorem_over_the_box) | test(=trim_3_windows_interval::a_revolved_quarter_band_is_windowed_and_holds) | test(=m10_5_clearance_interval::a_driver_certified_leaf_carries_the_certificate) | test(=m10_5_clearance_interval::early_exit_accounts_for_what_it_did_not_examine) | test(=m10_5_clearance_interval::a_degraded_tangent_forfeits_the_pruning_and_nothing_else) | test(=m10_5_clearance_interval::every_run_lands_in_exactly_one_arm_with_a_holding_receipt) | test(=m10_5_r1_probes_interval::a_partial_revolve_band_holds_on_its_quarter_turn) | test(=m10_5_r1_probes_interval::an_l_shaped_face_holds_where_it_has_no_material) | test(=m10_5_r1_probes_interval::degenerate_queries_land_in_an_arm_with_a_holding_receipt) | test(=m10_5_r1_probes_interval::e2e_channel_slider_over_an_epsilon_box) | test(=m10_5_r2_probes_interval::a_lying_oracle_is_indistinguishable_at_the_seam) | test(=m10_5_r2_probes_interval::no_tangents_forfeits_the_pruning_and_nothing_else_on_the_comb) | test(=m10_5_r2_probes_interval::the_accelerator_changes_no_verdict_on_the_comb) | test(=m10_5_r2_probes_interval::the_strict_question_is_total_over_budgets_too) | test(=trim_3_windows_interval::a_negative_band_is_not_intersected_with_the_canonical_turn) | test(=trim_3_windows_interval::a_quarter_ball_beside_its_missing_quarters_holds_against_a_dense_distance) | test(=msolve14_run_scalar::a5_certified_clearance_runs_over_a_seated_mate))) |
@@ -954,8 +963,8 @@ not (
   (binary_id(geom-brep) & (test(=pair_section::wiring::a_count_the_march_disagrees_with_refuses) | test(=pair_section::wiring::a_doubled_ring_is_caught) | test(=pair_section::wiring::a_doubled_loop_among_witnessless_components_is_a_desync) | test(=pair_section::wiring::the_witnessless_matching_is_not_first_fit) | test(=pair_section::wiring::a_marched_loops_pad_holds_its_tube_and_its_limb_two_bound) | test(=pair_section::wiring::close_rings_carry_counted))) |
   (binary_id(sweep::all) & (test(=germ_sphere_torus_placements::a_ball_against_a_donut_carries_onto_the_torus_and_builds) | test(=germ_sphere_torus_placements::the_spline_edge_placement_under_every_op))) |
   (binary_id(sweep::all) & test(=cylinder_sphere_frame::a_rod_through_a_ball_pairs_both_loops_alike)) |
-  (binary_id(sweep::all) & (test(=a_reflex_corner_on_a_cells_side::the_coaxial_seam_is_embedded_at_f64) | test(=a_reflex_corner_on_a_cells_side::the_coaxial_seam_refuses_at_interval) | test(=a_reflex_corner_on_a_cells_side::the_bar_on_the_meridian_plane_at_f64) | test(=a_reflex_corner_on_a_cells_side::the_bar_on_the_meridian_plane_at_interval) | test(=a_reflex_corner_on_a_cells_side::the_vertex_on_the_box_face_is_embedded_at_f64) | test(=a_reflex_corner_on_a_cells_side::the_vertex_on_the_box_face_at_interval) | test(=a_reflex_corner_on_a_cells_side::the_coaxial_seam_off_the_grid_refuses_at_its_reflex_vertex))) |
-  (binary_id(sweep::all) & (test(=a_torus_wall_corner_waits_on_the_planes_side::the_pierced_ring_waits_on_its_caps_plane) | test(=a_torus_wall_corner_waits_on_the_planes_side::the_lens_waits_on_its_caps_plane))) |
+  (binary_id(sweep::all) & (test(=a_reflex_corner_on_a_cells_side::the_coaxial_seam_is_embedded_at_f64) | test(=a_reflex_corner_on_a_cells_side::the_coaxial_seam_refuses_at_interval) | test(=a_reflex_corner_on_a_cells_side::the_bar_on_the_meridian_plane_at_f64) | test(=a_reflex_corner_on_a_cells_side::the_bar_on_the_meridian_plane_at_interval) | test(=a_reflex_corner_on_a_cells_side::the_vertex_on_the_box_face_is_embedded_at_f64) | test(=a_reflex_corner_on_a_cells_side::the_vertex_on_the_box_face_at_interval) | test(=a_reflex_corner_on_a_cells_side::the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex))) |
+  (binary_id(sweep::all) & (test(=a_torus_wall_corner_against_its_cutting_plane::the_pierced_ring_waits_on_its_caps_plane) | test(=a_torus_wall_corner_against_its_cutting_plane::the_lens_holds_in_every_pose))) |
   (binary_id(sweep::all) & test(=germ_sphere_no_crossings::a_ball_scraping_the_tube_builds_through_a_cut_in)) |
   (binary_id(sweep::all) & test(=cylinder_sphere_frame::a_brick_into_the_chorded_cap_combines_with_a_result_holding_it)) |
   (binary_id(sweep::all) & (test(=a_plane_through_a_pole_cuts_a_cap::a_plane_through_the_pole_cuts_each_hemisphere_at_its_cap) | test(=a_plane_through_a_pole_cuts_a_cap::a_cap_cut_again_through_its_pole_halves))) |

@@ -61,3 +61,18 @@ shared edge.
 
 **Reproducer:** the census door on `embedchart/reflex-present-measure`,
 `TMP_GATE=1 TMP_TR2=1`, the box edge row (1.3 min, dev opt-level 1).
+
+## Re-measured after `embedchart/grid-on-line` (2026-12-05)
+
+The box edge's census door goes 24/78 → 8/78; the 8 are this row, on
+the same two pairs (torus `7v3` against plane `10v1` across `17v1`, and
+`10v7` against `11v3` across `25v1`). The window is now `u ∈ [π, 3π]`,
+so the meridian `π/2` is read on its turn-shifted copy, enclosed
+`[7.853981633974482, 7.853981633974484]`, and the walk cuts at its
+face-side bound `7.853981633974484`. The deepest pair: the torus cell
+`u ∈ (7.847845710822941, 7.853981633974484)`,
+`v ∈ (4.250678993310055, 4.26295083961314)`, on the meridian's non-face
+side, presented with zero `None`; the plane `Curve(YLo)`; the meridian's
+plane reads `None`/`None`, the graph `None`/`Negative`: this row's
+shape, its side now at the line's face-side bound rather than two ulps
+short of it.
