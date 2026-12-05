@@ -5896,7 +5896,21 @@ impl ValidationError {
             Self::RingNestingUndecided { source, .. } => classify_contain(source).2,
             Self::CensusUnsupported { cause, .. } => classify_census_cause(cause).2,
             Self::ChartSingularityUndecided { reading, .. } => reading.end().standing(rest),
-            Self::JoinUndecidedAtRest { undecided } => undecided.refusal(),
+            // A chart image's own refusal ends at rest as the join's did
+            // at a build, in the image's words; the join's ladder reads
+            // past it as a control.
+            Self::JoinUndecidedAtRest { undecided } => match &undecided.reading {
+                crate::boolean::JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(e)) => {
+                    e.standing(Reading::Build)
+                }
+                crate::boolean::JoinReading::Regularity(_)
+                | crate::boolean::JoinReading::Crease(_)
+                | crate::boolean::JoinReading::Carrier(_)
+                | crate::boolean::JoinReading::CarrierUnwalked(_)
+                | crate::boolean::JoinReading::ChartClass(
+                    geom_brep::IsoFamilyRefusal::Undecided(_),
+                ) => undecided.refusal(),
+            },
             Self::TiedVertexUnread { cause, .. } => cause.refusal(),
             Self::FaceThroughEdgeWedgeUndecided { why, .. }
             | Self::BoundaryCrossesItselfUndecided { why, .. } => why.at_rest().1,
@@ -5936,7 +5950,9 @@ impl ValidationError {
             }
             Self::CensusEscalated { cause } => census_escalated_end(cause).standing(rest),
             Self::MergeUndecidedAtRest { refusal, .. } => match &**refusal {
-                Merge::Escalated { diag, .. } => Ok(Refusal::Margin(*diag)),
+                Merge::Escalated { diag, .. } | Merge::KeptBoundaryOffFace { diag, .. } => {
+                    Ok(Refusal::Margin(*diag))
+                }
                 // The merge's other refusals end in their own words, which
                 // mix classes; none is split yet
                 // (`work/embedcorner/findings-that-abort-though-not-definite.md`).
@@ -5956,7 +5972,6 @@ impl ValidationError {
                 | Merge::Join { .. }
                 | Merge::KeptBoundaryUndescribed { .. }
                 | Merge::KeptBoundaryMixed { .. }
-                | Merge::KeptBoundaryOffFace { .. }
                 | Merge::KeptBoundaryUndecided { .. } => Err(Aborts),
             },
             Self::MixedDihedral { stations, .. } => {

@@ -2041,11 +2041,24 @@ pub(crate) mod standing_tests {
             "ShortLoop",
             "a collapsed loop beside a periodic wrap not built",
         ),
+        (
+            "MergeUndecidedAtRest/Pcurve",
+            "the merge's row completion, worded as the merge's, over a mint refusal of any class",
+        ),
+        (
+            "MergeUndecidedAtRest/KeptBoundaryMixed",
+            "stations mixed past first order, or none read",
+        ),
     ];
 
-    /// Whether `pattern` names the sample `name`: one of its `/` segments.
+    /// Whether `pattern` names the sample `name`: one of its `/`
+    /// segments, or, where it holds a `/` itself, the name's start.
     fn names(name: &str, pattern: &str) -> bool {
-        name.split('/').any(|segment| segment == pattern)
+        if pattern.contains('/') {
+            name.starts_with(pattern)
+        } else {
+            name.split('/').any(|segment| segment == pattern)
+        }
     }
 
     /// **A finding's standing agrees with its ending, both ways**: one
