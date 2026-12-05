@@ -282,7 +282,7 @@ impl Quotient {
     /// For a finite nonzero `canonical`.
     fn of(canonical: f64, unit: UnitDef) -> Self {
         let real = unit.exact.over(canonical);
-        let estimate = (canonical.abs().log10() - unit.factor.log10()).floor() as i64;
+        let estimate = (libm::log10(canonical.abs()) - libm::log10(unit.factor)).floor() as i64;
         let (decade, is_power) = real.decade(estimate);
         Self {
             real,

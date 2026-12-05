@@ -7062,83 +7062,78 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
             if sa == sb {
                 continue;
             }
-            let (relation, margin) = match crate::boolean::carrier_pair_decided(
-                body, fa.key, body, fb.key, band,
-            )
-            .map(|reading| {
-                reading.map(|verdict| verdict.one().map(|(one, margin)| (one.relation(), margin)))
-            }) {
-                Ok(Ok(Some(one))) => one,
-                Ok(Err(err)) => {
-                    let unread = |reason| UnreadPair {
+            let verdict =
+                match crate::boolean::carrier_pair_decided(body, fa.key, body, fb.key, band)
+                    .map(|reading| reading.map(|verdict| verdict.one()))
+                {
+                    Ok(Ok(Some(one))) => one,
+                    Ok(Err(err)) => {
+                        let unread = |reason| UnreadPair {
+                            a: fa.key,
+                            b: fb.key,
+                            reason,
+                        };
+                        match in_band_reading(
+                            body,
+                            geo,
+                            |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
+                                lane.declared_overlap(body, x.key, body, y.key, premise, band)
+                            },
+                            (fa, fb),
+                            err,
+                            band,
+                        ) {
+                            InBand::Overlap(margin) => found.same_side.push(FoundPair {
+                                a: fa.key,
+                                b: fb.key,
+                                margin,
+                            }),
+                            InBand::Unread(reason) => found.unread.push(unread(reason)),
+                        }
+                        continue;
+                    }
+                    _ => continue,
+                };
+            let margin = verdict.margin();
+            if !verdict.aligned() {
+                let area = |x, y| {
+                    matches!(
+                        lane.declared_overlap(
+                            body,
+                            x,
+                            body,
+                            y,
+                            crate::chart_region::CarrierPremise::Decided,
+                            band
+                        ),
+                        Ok(crate::chart_region::ChartOverlap::PositiveArea)
+                    )
+                };
+                if area(fa.key, fb.key) || area(fb.key, fa.key) {
+                    found.opposed.push(FoundPair {
                         a: fa.key,
                         b: fb.key,
-                        reason,
-                    };
-                    match in_band_reading(
-                        body,
-                        geo,
-                        |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
-                            lane.declared_overlap(body, x.key, body, y.key, premise, band)
-                        },
-                        (fa, fb),
-                        err,
-                        band,
-                    ) {
-                        InBand::Overlap(margin) => found.same_side.push(FoundPair {
-                            a: fa.key,
-                            b: fb.key,
-                            margin,
-                        }),
-                        InBand::Unread(reason) => found.unread.push(unread(reason)),
-                    }
-                    continue;
+                        margin,
+                    });
                 }
-                _ => continue,
-            };
-            match relation {
-                geom_brep::CarrierRelation::SameOpposite => {
-                    let area = |x, y| {
-                        matches!(
-                            lane.declared_overlap(
-                                body,
-                                x,
-                                body,
-                                y,
-                                crate::chart_region::CarrierPremise::Decided,
-                                band
-                            ),
-                            Ok(crate::chart_region::ChartOverlap::PositiveArea)
-                        )
-                    };
-                    if area(fa.key, fb.key) || area(fb.key, fa.key) {
-                        found.opposed.push(FoundPair {
-                            a: fa.key,
-                            b: fb.key,
-                            margin,
-                        });
-                    }
+            } else {
+                if let Ok(true) = same_side_overlap(
+                    body,
+                    geo,
+                    |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
+                        lane.declared_overlap(body, x.key, body, y.key, premise, band)
+                    },
+                    fa,
+                    fb,
+                    crate::chart_region::CarrierPremise::Decided,
+                    band,
+                ) {
+                    found.same_side.push(FoundPair {
+                        a: fa.key,
+                        b: fb.key,
+                        margin,
+                    });
                 }
-                geom_brep::CarrierRelation::SameOriented => {
-                    if let Ok(true) = same_side_overlap(
-                        body,
-                        geo,
-                        |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
-                            lane.declared_overlap(body, x.key, body, y.key, premise, band)
-                        },
-                        fa,
-                        fb,
-                        crate::chart_region::CarrierPremise::Decided,
-                        band,
-                    ) {
-                        found.same_side.push(FoundPair {
-                            a: fa.key,
-                            b: fb.key,
-                            margin,
-                        });
-                    }
-                }
-                _ => {}
             }
         }
     }
@@ -7238,14 +7233,16 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
                 Some(Ok(_)) => true,
                 Some(Err(_)) => continue,
             };
-            let Ok(Ok(Some((geom_brep::CarrierRelation::SameOriented, margin)))) =
-                crate::boolean::carrier_pair_decided(body, fa, body, fb, band).map(|reading| {
-                    reading
-                        .map(|verdict| verdict.one().map(|(one, margin)| (one.relation(), margin)))
-                })
+            let Ok(Ok(Some(verdict))) =
+                crate::boolean::carrier_pair_decided(body, fa, body, fb, band)
+                    .map(|reading| reading.map(|verdict| verdict.one()))
             else {
                 continue;
             };
+            if !verdict.aligned() {
+                continue;
+            }
+            let margin = verdict.margin();
             if apart {
                 out.apart.extend([(fa, fb), (fb, fa)]);
                 continue;
@@ -8506,11 +8503,10 @@ mod normal_fault_rows {
 /// ([`crate::face_normal::NormalAtError::standing`]). On that path either
 /// row is the kernel's. The point read off the face's surface is a
 /// kernel fault (row 4) by its own row. A torus outside the ring
-/// convention is an invalid input (row 1(a)), and tier 3 refuses one
-/// before the census runs at rest (`ValidationError::DegenerateTorus`, in
-/// `tier3_local_checks`, which `census_verdict` follows only clean), so
-/// one reaching a reader here passed the kernel's own gate. That premise
-/// holds at a certifying scalar only: a dual's finished body is a
+/// convention is an invalid input (row 1(a)), and no face holds one: its
+/// ring is a [`geom::RingTorus`], decided where the surface was minted,
+/// so one reaching a reader here passed the kernel's own mint. That
+/// premise holds at a certifying scalar only: a dual's finished body is a
 /// [`crate::Replay`], tier 2 alone, and holds for it because the census
 /// does not run at a dual at all (`AtRestPolicy for Dual`: its
 /// `census_at_rest` and `flush_at_rest` are empty). The premise covers
@@ -12690,13 +12686,10 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
             if ga == gb {
                 continue;
             }
-            let margin = match crate::boolean::carrier_pair_decided(body, fa, body, fb, band).map(
-                |reading| {
-                    reading
-                        .map(|verdict| verdict.one().map(|(one, margin)| (one.relation(), margin)))
-                },
-            ) {
-                Ok(Ok(Some((geom_brep::CarrierRelation::SameOriented, margin)))) => margin,
+            let margin = match crate::boolean::carrier_pair_decided(body, fa, body, fb, band)
+                .map(|reading| reading.map(|verdict| verdict.one()))
+            {
+                Ok(Ok(Some(verdict))) if verdict.aligned() => verdict.margin(),
                 _ => continue,
             };
             let planar = planar_face(geo, fa).zip(planar_face(geo, fb));

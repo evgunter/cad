@@ -2,10 +2,11 @@
 id: two-both-bounds-doors-and-two-edge-reaches-are-in-flight-on-two-units
 kind: issue
 title: Two both-bounds doors and two EdgeReach types are in flight on two units: decide_at_reach over ReachBounds (the turn lever) beside decide_at_lever over LeverBounds (sector-departure, from validate)
-status: open
+status: parked
 opened: 2026-12-01
 priority: P1
 cost: M
+blocked_on: [a-definite-sign-over-a-face-is-levered-past-its-displacement-arm]
 ---
 
 

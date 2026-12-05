@@ -352,7 +352,7 @@ fn an_open_three_link_chain_turns_at_both_junctions() {
         &BlendRequest {
             body: &body,
             edges,
-            size: RHO,
+            size: geom_core::Size::fixture(RHO),
         },
         band(),
     ) {

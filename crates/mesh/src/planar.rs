@@ -251,6 +251,7 @@ pub(crate) fn tessellate_planar(
     Ok(Patch {
         interior: Vec::new(),
         triangles,
+        splits: crate::join::Splits::default(),
     })
 }
 

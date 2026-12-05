@@ -2,11 +2,13 @@
 id: library-f64-calls-reach-the-system-libm
 kind: issue
 title: Kernel library code calls the system libm on concrete f64 (hypot, powf, cbrt, exp, ln, and std trig that bypasses Real), against D9
-status: dispatched
+status: closed
 opened: 2026-12-01
 priority: P1
 cost: H
 branch: oneround/system-libm
+pr: 8258
+closed: 2026-12-05
 ---
 
 
@@ -92,3 +94,57 @@ executed, which the lane's session did not permit; the hosted run of
 the fixing PR is the evidence instead.
 
 **Spec, 2026-12-04 19:56Z (before dispatch).** Letter M: about a hundred one-line respellings onto one home, hard only in what moves (pins, a knife-edge verdict, timings) and in a guard that cannot pass vacuously. **Tier: single FULL review, on Fable 5.2**: the respelling can be read and believed, but "nothing wrong moved" and "the guard sees every site" take more than reading. Brief: `~/.local/share/cad-work/oneround-forks/libm/impl-brief.md`. Branch `oneround/system-libm` off main.
+
+## Re-taken on `6cd202bdd` (2026-12-04), by the compiler
+
+**The site table above is mostly test code.** clippy's
+`disallowed-methods`, keyed by type (`f64::hypot`, `f64::sin`, ...),
+reports a call in a library or binary target twice (as itself and as
+its test harness) and one under `#[cfg(test)]` once, so it is the
+per-site list the syntactic sort could not be. Production sites on the
+merge base, by crate (test-support fixture modules apart):
+
+| crate | sites | functions |
+|---|---|---|
+| `geom-core` | 0 (the two belly sites were already `libm`) | |
+| `geom` | 1 | `atan2` |
+| `geom-brep` | 23 | `hypot` 11, `sin` 3, `cos` 2, `atan`, `atan2`, `cbrt`, `log2`, `powf`, `sin_cos` |
+| `topo` | 2 | `atan2`, `sin_cos` |
+| `sweep` | 0 | |
+| `step-import` | 5 | `hypot` 2, `atan`, `sin`, `sin_cos` |
+| `editor-core` | 16 | `atan2` 6, `sin` 3, `cos` 3, `log2` 2, `exp2`, `hypot` |
+| `mesh` | 20 | `sin` 7, `cos` 6, `ln` 2, `log2` 2, `acos`, `powf`, `sin_cos` |
+| `profile`, `quantity`, `test-utils` | 1, 2, 4 | `atan2`; `log10`; `powf`, `log10` |
+| `viewer` (`app`) | 18 | `tan` 5, `sin_cos` 3, `sin` 2, `atan`, `cos`, `exp`, `log10`, `hypot`, `acos`, `f32::powf` 2 |
+
+The `exp`/`ln` sites the sort found in topo's section-cert searches,
+and most of geom-brep's `hypot`/`powf`, are `#[cfg(test)]`. Fixture
+modules compiled into a library under `test-support`: 72 sites in
+`sweep/src/test_support{,/keyed,/lens}.rs` and
+`topo/src/test_support_{fixtures,meeting}.rs` (GREEN's row has them),
+and one in `editor-core/src/test_support.rs`.
+
+**The symbol table, re-taken** (`nm -u` on the non-test, no-feature
+dev rlibs): `geom` `atan2`; `geom_brep` `atan2 cbrt cos hypot log2 pow
+sin sincos`; `topo` `sincos`; `step_import` `atan hypot sin sincos`;
+`editor_core` `atan2 cos exp2 hypot log2 sin`; `mesh` `acos cos log
+log2 pow sin sincos`; `profile` `atan2`; `quantity` `log10`; `viewer`
+`acos atan exp hypot powf sin sincos tan` (exact `ceil floor round
+trunc fma fmod` left out). The row's `topo` `asin`/`atan2`/`cos`/`sin`/
+`hypot` came from the test-support build. Dependencies: `num_integer`
+imports `cbrt exp log` for integer-root estimates that Newton then
+corrects to the exact integer; `num_bigint` imports `log2` for a
+capacity estimate in `to_radix_le` (`Vec::with_capacity` before a
+decimal conversion: no value reads it) and `cbrt exp log` through
+`num_integer`'s roots; `spade` imports `asin` in `AngleLimit`'s `Debug`
+alone.
+
+
+## Closed
+
+Built by `oneround/system-libm` (PR 8258; M, single full review; implementer and fix passes on Opus 5.5, review on Fable 5.2; dispatched 2026-12-04, so no experiment row). Every library `f64` transcendental reads the pinned `libm`; a clippy census over two library-only passes holds the system libm at zero in the lint job's crates, with `real.rs` and seven certification sites as its listed exceptions; the test-support fixtures are converted too.
+
+- **Review:** one MAJOR at the first report (the census passed production calls), closed by the reviewer's own plants at the confirming read of `8c46b3392b` (APPROVE-WITH-FIXES, no MAJOR), then one text-only pass (`e3a4ae79f4`).
+- **Hosted run 47498182891 on `8c46b3392b`:** every job green but `test (kernel)`, whose two failing tests are the base's: the flush union at 1e-12 (`work/green/main-red-a-flush-union-at-the-session-boxs-wall-escalates-its-endpoint-end-check-at-1e-12.md`) and the raw-door census (`work/green/main-red-the-raw-door-census-names-sixteen-lines-of-sweeps-test-support.md`, red on the merge base `ddcc86f33b` by the reviewer's run).
+- **Left open, each on a row:** what the two gates do not hold (`the-system-libm-gates-do-not-hold-a-scope-by-what-it-covers`: three spellings of a scope and the interior of `interval-transcendentals`' two pinned modules pass in the lanes the census does not read; the certification table's count excuses a swap); the 4,334 calls in test-only code (`work/green/platform-dependent-test-pins-from-std-transcendentals-in-fixtures.md`); the conic census's repeat-count rule (`work/green/conic-census-reads-a-test-macros-double-expansion-as-production.md`).
+- **Not executed by anyone:** the other ten seed rows' replays were the lane's alone; the viewer was not built by the reviewer.

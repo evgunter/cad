@@ -748,7 +748,7 @@ fn the_cap_lever_is_the_links_extent() {
                 &BlendRequest {
                     body: below,
                     edges: vec![e],
-                    size: ROD_FILLET,
+                    size: geom_core::Size::fixture(ROD_FILLET),
                 },
                 band,
             );
