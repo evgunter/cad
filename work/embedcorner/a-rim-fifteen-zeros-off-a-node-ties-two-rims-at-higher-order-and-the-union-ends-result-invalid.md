@@ -2,10 +2,11 @@
 id: a-rim-fifteen-zeros-off-a-node-ties-two-rims-at-higher-order-and-the-union-ends-result-invalid
 kind: issue
 title: A cap fifteen zeros off a node ties a rim arc and a line at a lune's corner, and the union ends ResultInvalid as a kernel fault (bisector_nodes slow row red on main)
-status: open
+status: dispatched
+pr: 8269
+branch: embedcorner/gate-standing
 opened: 2026-12-04
 priority: P1
-design: true
 cost: M
 ---
 
