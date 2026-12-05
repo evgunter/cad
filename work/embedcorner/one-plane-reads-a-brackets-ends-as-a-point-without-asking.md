@@ -32,7 +32,11 @@ Either argue at the site that a stored conic frame's components are never refuse
 PR 8295 (`embedchart/endpoint-census`) makes `one_value` ask
 `is_certified()` of both brackets before it reads their ends, so a
 refused point is no one value and the two conics are not one plane on
-it: the refusing direction. `one_plane`, `one_line` and `one_conic`'s
+it. That is the refusing direction for `one_plane`'s readers (a plane
+lists fewer cells it vanishes on) and for `continues` (no conic
+reading), but not for `lies_back`, whose callers admit on its `false`:
+there `one_conic`'s refusal reads as undecided, so as lying back
+(`conic_reads_certify`, fixed in the same PR after review). `one_plane`, `one_line` and `one_conic`'s
 radius and semi-axis reads all go through it. Its six reads now count
 as asking in the census. The row
 `presentation_rows::a_refused_point_is_no_one_value` goes red with the
