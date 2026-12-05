@@ -114,3 +114,16 @@ The three sweep witnesses this row names
 `the_short_and_close_witnesses_build_at_their_closed_forms_at_interval`,
 `a_turned_l_plates_run_builds_at_interval`) already build on main and
 still do.
+
+## 2026-12-05: review fix pass
+
+How a corner is met now depends on what the joint's two ends are
+(`clearance::Meet`). At `Interval` on a chart with no singular set they
+are met by `Real::meet_readings`, and a disjoint pair is loud. At `f64`
+(rounded values, not enclosures) or on a chart with a singular set they
+are met where they overlap, and each corner that narrows is recorded by
+its vertex. On a spline net (whose joints state a gap) no corner is
+met. `face_extent` keeps the met hull only where every recorded vertex
+is decided off every singular point by `vertex_at_singular_point` at
+the question's band (`Boundary::chart_extent`); otherwise it keeps the
+unmet hull. The band-free distance test (`off_every`) is gone.
