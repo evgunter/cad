@@ -13,9 +13,9 @@ Both dispatched concurrently as subagents of the orchestrator's session, on one 
 - A: Fable 5.2 (the Agent tool's `fable` model)
 - B: Opus 5.5 (the Agent tool's `opus` model)
 
-Agent ids (this session's subagents): A `a9a7f89dbfcc4d90d` (writes `first-1.md`), B `aa7b892905962966e` (writes `first-2.md`). Dispatched together at 07:3xZ on 2026-12-05 (the minute is the commit's own time).
+Agent ids (this session's subagents): A `a9a7f89dbfcc4d90d` (writes `first-1.md`), B `aa7b892905962966e` (writes `first-2.md`). Dispatched together at 07:34Z on 2026-12-05 (the time of the commit that recorded them).
 
-## First reports (delivered 07:4xZ, both within about a minute; neither saw the other's)
+## First reports (both files written at 07:40Z by their mtimes; neither saw the other's)
 
 - A (`A-first.md`, 91 lines; 209,238 tokens, 44 tool uses, 379 s as the harness reports): build no typed bound; nothing at `f64` holds a rounding bound; close the row unbuilt, fold its sites into the re-posing row, retire `rounded-bound-reads.sh` and the `door` reason, two sentences added to "Float rounding"; a fallback under it (a chain shown to need rounding is evaluated at `Interval` from its `f64` inputs). likely. Framing rejected: y. Ratified text challenged: y (two sentences added; the agent-written half of the gate sentence).
 - B (`B-first.md`, 76 lines; 170,770 tokens, 40 tool uses, 374 s): retire `Rounded` as a production type outside `geom-core`, no bound algebra; each site re-posed, decided as a pose first, or left to `Interval`; the same gate and reason deleted; one sentence added to "Float rounding". likely. Framing rejected: y. Ratified text challenged: y (one clarifying sentence).
