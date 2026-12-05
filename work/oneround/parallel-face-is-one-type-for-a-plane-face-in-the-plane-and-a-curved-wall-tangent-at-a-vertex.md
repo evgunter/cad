@@ -2,10 +2,11 @@
 id: parallel-face-is-one-type-for-a-plane-face-in-the-plane-and-a-curved-wall-tangent-at-a-vertex
 kind: issue
 title: ParallelFace is one type for a plane face in the plane and a curved wall tangent at one vertex; its doc says 'over the whole face'
-status: open
+status: parked
 opened: 2026-12-04
 priority: P1
 cost: M
+blocked_on: [a-definite-sign-over-a-face-is-levered-past-its-displacement-arm]
 ---
 
 

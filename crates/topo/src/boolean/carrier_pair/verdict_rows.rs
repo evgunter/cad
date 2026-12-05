@@ -102,7 +102,7 @@ fn a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear() {
         None,
         "no use with its seats swapped"
     );
-    let plane = lower.face_surface(top).unwrap().clone();
+    let plane = lower.face(top).unwrap().surface().unwrap().clone();
     let sense = lower.get_face(top).unwrap().sense;
     lower
         .set_face_surface_unvouched_for_tests(
