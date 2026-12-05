@@ -52,10 +52,6 @@ pub(super) enum Got {
     Kink(CurveKind),
     /// `UnsupportedCurve` from `trimmed::trim_polygon`'s crease check.
     Crease,
-    /// `UnsupportedCurve` from `chords::chart_image`: a trimmed analytic
-    /// face's edge of this carrier stores a projected image, which the
-    /// chord pass bounds for a conic's image only.
-    ConicImageOnly(CurveKind),
     /// `DomainUnread` on a face of this chart, from
     /// `trimmed::tessellate_trimmed`'s read of `topo::Body::face_lift`,
     /// with the door's cause by its name (`RingPlacementError::name`).
@@ -152,11 +148,6 @@ pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> 
             if note.contains("crosses a C⁰ crease of the face between two chord points") =>
         {
             Got::Crease
-        }
-        Err(E::UnsupportedCurve { edge, note })
-            if note.contains("bounds the UV speed of a conic's image only") =>
-        {
-            Got::ConicImageOnly(carrier_of(body, edge))
         }
         Err(E::DomainUnread { face, cause }) => Got::Unread(kind_of(body, face), cause.name()),
         Err(E::Triangulation { face }) => Got::Triangulation(kind_of(body, face)),
@@ -427,6 +418,18 @@ pub(super) fn posed(what: &str, raw: Body<f64>, pose: Affine3<f64>) -> AtRestBod
         tol(),
     )
 }
+
+/// The ball of radius `r` about the origin, poled along `y`.
+pub(super) fn ball(r: f64) -> Body<f64> {
+    revolved_about_y(
+        vec![(Point2::new(0.0, -r), 1.0), (Point2::new(0.0, r), 0.0)],
+        Revolution::Full,
+        tol(),
+    )
+}
+
+/// The δ of a row whose bodies a spline section's projected image bounds.
+pub(super) const SECTION_DELTAS: [f64; 4] = [2e-2, 5e-3, 1e-3, 2e-4];
 
 /// A disc of radius `r` about `(0, 0, z0)` extruded `depth` along `z`.
 pub(super) fn rod(r: f64, z0: f64, depth: f64) -> Body<f64> {
@@ -941,30 +944,21 @@ fn the_unit_funnel_cut_near_its_apex_meshes_at_every_delta() {
     }
 }
 
-/// **A ball across a cylinder's wall refuses in the chord pass.** The
-/// first pose of `sweep`'s `cylinder_sphere_frame` rows: the section is
-/// one closed fitted loop, a periodic cubic, on a cylinder face and a
-/// sphere face that store its edges' `Pcurve::Projected` images (the
-/// union's one-band ball face holds it as a ring). The
-/// sphere face is the trimmed lane's sphere row's, and the first section
-/// edge the chord pass reaches refuses there: the chord pass bounds a
-/// projected image's speed for a conic's image only
-/// (`chords::chart_image`). No section edge reads an interior knot past
-/// multiplicity one, so `chords::nurbs_chord_count` takes every carrier
-/// (`quadric_pair_sections` holds the pairs that then mesh). The bound
-/// the conic-only rule keeps unread is eleven orders loose on this image
-/// (`work/tesslane/a-projected-spline-images-speed-bound-on-a-sphere-is-eleven-orders-loose.md`).
+/// **A ball across a cylinder's wall meshes.** The first pose of
+/// `sweep`'s `cylinder_sphere_frame` rows: the section is one closed
+/// fitted loop, a periodic cubic, on a cylinder face and a sphere face
+/// that store its edges' `Pcurve::Projected` images (the union's one-band
+/// ball face holds it as a ring). The sphere face is the trimmed lane's
+/// sphere row's, and the chord pass sizes the section edge from its
+/// image's speed bound (`chords::chart_image` admits a spline's projected
+/// image). No section edge reads an interior knot past multiplicity one,
+/// so `chords::nurbs_chord_count` takes every carrier.
 #[test]
-fn a_sphere_face_bounded_by_a_spline_section_refuses_in_the_chord_pass() {
+fn a_sphere_face_bounded_by_a_spline_section_meshes() {
     let cylinder = finished("the cylinder", rod(0.5, -1.0, 2.0), tol());
-    let r = 0.3;
     let ball = posed(
         "the ball",
-        revolved_about_y(
-            vec![(Point2::new(0.0, -r), 1.0), (Point2::new(0.0, r), 0.0)],
-            Revolution::Full,
-            tol(),
-        ),
+        ball(0.3),
         Affine3::translation(Vec3::new(0.5, 0.0, 0.0)),
     );
     for (op, run) in [
@@ -1006,13 +1000,68 @@ fn a_sphere_face_bounded_by_a_spline_section_refuses_in_the_chord_pass() {
                 );
             }
         }
-        assert_at_every(
-            op,
-            body,
-            &[2e-2, 5e-3, 1e-3],
-            &Got::ConicImageOnly(CurveKind::Nurbs),
-        );
+        let bounded = section_images_are_bounded_near_their_speed(op, body);
+        assert!(bounded > 0, "{op}: a sphere face's section image was read");
+        assert_at_every(op, body, &SECTION_DELTAS, &Got::Meshed);
     }
+}
+
+/// How far above its sampled speed a section image's bound may read on
+/// a sphere face, per axis. The ball's loop winds round its pole axis
+/// 0.09 from it; part by part the azimuth bound reads 1.00004 of the
+/// sampled speed and the latitude's 1.003, where the whole net's control
+/// box reaches the axis and read `2.5·10¹³` or nothing.
+const SECTION_SPEED_SLACK: f64 = 1.1;
+
+/// Every spline section half-edge on a sphere face of `body` has a speed
+/// bound at or above its image's sampled speed and within
+/// [`SECTION_SPEED_SLACK`] of it on both axes. Answers how many it read.
+///
+/// *Breaks if* the bound reads the whole net's control box (it refuses,
+/// or reads orders above the image), or one span's for the whole edge.
+fn section_images_are_bounded_near_their_speed(what: &str, body: &Body<f64>) -> usize {
+    let mut read = 0;
+    for (fk, _) in body.faces() {
+        if kind_of(body, fk) != SurfaceKind::Sphere {
+            continue;
+        }
+        for (lk, _, _) in body.face(fk).expect("a live face").loops() {
+            let topo::LoopBoundary::Cycle { first } = body.get_loop(lk).expect("a loop").boundary
+            else {
+                continue;
+            };
+            for hek in body.loop_cycle(first).expect("a loop cycle") {
+                let he = body.get_half_edge(hek).expect("a half-edge");
+                let curve = body
+                    .get_curve_geom(body.get_edge(he.edge).expect("an edge").curve)
+                    .and_then(|g| g.certified())
+                    .expect("a certified edge");
+                if curve.carrier().kind() != CurveKind::Nurbs {
+                    continue;
+                }
+                let image = body.pcurve(hek).expect("a stored image").pcurve();
+                let (t0, t1) = curve.params();
+                let bound = image
+                    .speed_bound(t0, t1)
+                    .unwrap_or_else(|e| panic!("{what}: a section image's bound, got {e:?}"));
+                let at = |t: f64| {
+                    let p = image.eval(t);
+                    (p.x, p.y)
+                };
+                // A sphere's azimuth is an angle; its latitude is not.
+                let turn = Some(core::f64::consts::TAU);
+                let moved = test_utils::rates::sampled(at, (t0, t1), 20_000, (turn, None));
+                for (axis, m, b) in [("u", moved.0, bound.0), ("v", moved.1, bound.1)] {
+                    assert!(
+                        m <= b * (1.0 + 1e-9) && b <= SECTION_SPEED_SLACK * m,
+                        "{what}: along {axis} the image moves at {m} and its bound reads {b}"
+                    );
+                }
+                read += 1;
+            }
+        }
+    }
+    read
 }
 
 // ---------------------------------------------------------------- rings

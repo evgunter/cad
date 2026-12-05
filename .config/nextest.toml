@@ -167,7 +167,7 @@ failure-output = "immediate-final"
 # 817 s of test time on 4 vCPU, was taken when it held 145.
 # The tessellation reach pins: bodies built by a shell, a split, booleans
 # and lofts, each meshed at three or more δ (a local run, 4 vCPUs):
-#   16.25 s  mesh::all reach_probes::a_sphere_face_bounded_by_a_spline_section_refuses_in_the_chord_pass
+#   16.25 s  mesh::all reach_probes::a_sphere_face_bounded_by_a_spline_section_meshes
 #   15.82 s  mesh::all reach_probes::a_line_rim_on_a_loft_wall_cut_at_its_joints_meshes_at_every_delta
 #    5.10 s  mesh::all reach_probes::a_notched_or_holed_pipe_wall_meshes
 #    5.57 s  mesh::all reach_probes::a_notched_sphere_face_meshes_on_the_sphere_row
@@ -348,6 +348,33 @@ failure-output = "immediate-final"
 #  150 s     mesh::all quadric_pair_sections::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops
 #   40 s     mesh::all quadric_pair_sections::a_loop_with_no_site_takes_one_from_a_cut_in
 #  254 s     mesh::all quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders
+# A projected net's speed bound against the chart map's derivative, 120
+# drawn nets on six charts (a local release run):
+#   44 s     geom-brep pcurve_cache::speed_net_search::a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span
+# and conic arcs minted at 24 turns of the chart frame, or 24 places
+# round a torus's tube:
+#    6 s     geom-brep pcurve_cache::speed_net_search::a_drawn_arcs_bound_holds_at_every_turn_of_the_chart_frame
+#    9 s     geom-brep pcurve_cache::speed_net_search::a_drawn_meridian_arcs_bound_holds_wherever_it_sits_round_the_tube
+# A sphere, torus or cone face bounded by a spline section's projected
+# image: every op of one quadric pair, built once and meshed at four δ.
+# At ε 1e-12 the turned ball, the ball outside the wall and the cone
+# against a ball run; the other four stand down there, saying so, and
+# their 1e-12 figures below are what each took when it last passed
+# (`work/tesslane/four-section-trim-rows-are-not-run-at-eps-1e-12.md`).
+# Seconds at ε 1e-9 / 1e-6 / 1e-12 (local release runs, 4
+# vCPUs and 16 GB; three rows at once, two at 1e-12). At 1e-12 a row's
+# time is a quarter the booleans' and three quarters the row's own checks
+# (winding, the enclosed volume, sampled distance), `tessellate` under
+# 20 s; its memory peaks inside the booleans (3.4 to 6.5 GB, the turned
+# ball 0.5 GB), which is why the `section-trims` group below runs two at
+# once:
+#   74 / 7 / 849 s   mesh::all spline_section_trims::a_ball_centred_inside_a_cylinder_wall_meshes
+#   77 / 7 / 461 s   mesh::all spline_section_trims::a_ball_centred_outside_a_cylinder_wall_meshes
+#  229 / 10 / 171 s   mesh::all spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis
+#   93 / 10 / 1482 s   mesh::all spline_section_trims::a_thin_rod_by_a_balls_pole_meshes
+#   67 / 8 / 607 s   mesh::all spline_section_trims::a_thin_rod_round_a_balls_pole_meshes
+#  102 / 13 / 1543 s   mesh::all spline_section_trims::a_cone_against_a_tilted_rod_meshes
+#   90 / 13 / 548 s   mesh::all spline_section_trims::a_cone_against_a_ball_on_its_flank_meshes
 # A ball scraping a torus's tube, every op in both orders through a
 # cut-in (unmeshed):
 #   93 s     sweep::all germ_sphere_no_crossings::a_ball_scraping_the_tube_builds_through_a_cut_in
@@ -770,6 +797,9 @@ not (
   (binary_id(sweep::all) & test(=bodies_that_touch_nowhere_hold_no_record::no_record_between_bodies_that_touch_nowhere_is_held)) |
   (binary_id(sweep::all) & (test(=verbs_cylsph_opening::a_ball_scraping_the_wall_refuses_at_the_section_pass) | test(=tangent_cover_on_cylinder_pairs::the_arc_joint_stacks_build_every_op) | test(=tangent_cover_on_cylinder_pairs::the_covered_stack_meets_its_point_probes) | test(=reach_continuation::a_rod_continuing_a_fillet_is_covered_by_the_glued_line_touch) | test(=shell7_seam_corner::a_sphere_from_an_arc_run_hollows_to_its_closed_form) | test(=run_walls_built::partially_revolved_arc_runs_build_one_wall_each) | test(=germ_cone_apex_closure::a_quarter_cone_agrees_with_the_closed_form) | test(=germ_cone_apex_closure::a_4_5_rad_cone_agrees_with_the_closed_form) | test(=germ_cone_apex_closure::a_three_quarter_cone_agrees_with_the_closed_form) | test(=review_m6_surgery_probes::p5_seam_azimuth_rotation_certifies_identically) | test(=volume_premises_over_a_box::a_boxed_curved_wall_reads_a_volume_that_holds_every_members) | test(=volume_premises_over_a_box::the_walks_sums_are_the_closed_form_run_again_where_both_read) | test(=verbs_shell::the_record_is_a_function_of_the_construction) | test(=split_section_rings::a_bore_cut_out_through_both_caps_pairs_its_crossings_along_its_ellipse) | test(=pi_seam_and_kiss_through_the_boolean::the_sphere_capped_tube_turned_within_a_hair_of_aligned) | test(=pi_seam_and_kiss_through_the_boolean::a_rod_in_a_bore_answers_by_the_turn_of_its_touching_ruling) | test(=pi_seam_and_kiss_through_the_boolean::the_sphere_capped_tube_builds_as_a_seam) | test(=pi_seam_and_kiss_through_the_boolean::a_ball_seated_in_a_hemispherical_cup_answers_every_op) | test(=a_body_on_a_rods_cap_glues_as_its_rim_reads::every_junction_on_the_rim_parts_under_subtract_and_intersect) | test(=a_body_on_a_rods_cap_glues_as_its_rim_reads::no_body_on_the_rods_cap_unions_to_a_wrong_solid) | test(=tilted_sphere_pair::a_plane_tilted_against_the_balls_chart_builds_under_every_boolean))) |
   (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::projected_searches::the_envelope_dominates_pushed_nets_and_corners)) |
+  (binary_id(geom-brep) & test(=pcurve_cache::speed_net_search::a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span)) |
+  (binary_id(geom-brep) & test(=pcurve_cache::speed_net_search::a_drawn_arcs_bound_holds_at_every_turn_of_the_chart_frame)) |
+  (binary_id(geom-brep) & test(=pcurve_cache::speed_net_search::a_drawn_meridian_arcs_bound_holds_wherever_it_sits_round_the_tube)) |
   (binary_id(mesh::all) & test(=route_rows::a_body_that_meshes_records_mains_k_stream)) |
   (binary_id(sweep::all) & (test(=snowman::a_coaxial_torus_across_the_ball_builds_under_every_boolean) | test(=snowman::a_coaxial_rod_through_the_ball_builds_under_every_boolean) | test(=tilted_sphere_pair::a_section_through_a_pole_joins_under_every_op))) |
   (binary_id(topo::all) & (test(=review_m3_pr55::e_eight_collinear_sites) | test(=union_flush_onto_edge_contact::every_order_folds_a_flush_partner_onto_the_edge_contact) | test(=union_flush_onto_edge_contact::two_dangling_null_edges_meeting_on_the_pinch_line_build_in_every_op) | test(=union_flush_onto_edge_contact::a_dangling_null_edge_holding_another_pairs_cut_builds_in_every_op) | test(=union_flush_onto_edge_contact::three_crossings_at_one_corner_build_in_every_op) | test(=union_flush_onto_edge_contact::three_pieces_two_of_whose_cuts_tie_build_in_every_op))) |
@@ -1130,13 +1160,13 @@ not (
   (binary_id(sweep::all) & test(=a_knife_edge_fillet_builds_where_its_ball_is_defined::the_lune_fillets_place_every_lattice_point)) |
   (binary_id(topo::all) & (test(=a_vertex_through_a_declared_seat::a_cut_or_meet_through_a_seat_builds_on_the_whole_body) | test(=a_vertex_through_a_declared_seat::a_union_bridging_a_seat_touches_itself_and_one_on_a_piece_builds) | test(=a_vertex_through_a_declared_seat::a_cut_by_its_tools_seat_reads_the_tool_as_material) | test(=a_vertex_through_a_declared_seat::a_cut_by_the_seat_is_the_cut_by_each_piece_in_turn) | test(=a_vertex_through_a_declared_seat::a_block_inside_the_seats_material_is_cut_away) | test(=a_vertex_through_a_declared_seat::a_tool_of_three_stacked_solids_is_one_material) | test(=a_vertex_through_a_declared_seat::a_piece_touching_the_seats_plate_at_a_line_or_point_rides_its_record) | test(=a_vertex_through_a_declared_seat::a_seat_whose_outlines_cross_builds) | test(=a_vertex_through_a_declared_seat::a_seat_divided_along_a_ring_or_met_with_a_seat_refuses_at_the_carry))) |
   (binary_id(geom-brep) & (test(=pcurve_cache::closed_image_rows::a_curve_in_uv_on_its_carrier_certifies_on_a_curved_chart) | test(=pcurve_cache::closed_image_rows::no_closed_form_is_certified_past_its_miss) | test(=pcurve_cache::closed_image_rows::a_spiric_copy_moved_in_band_is_certified_only_within_it) | test(=pcurve_cache::closed_image_rows::an_enclosing_patch_holds_its_chart) | test(=pcurve_cache::closed_image_rows::a_closed_form_on_its_carrier_certifies_in_every_spelling))) |
-  (binary_id(mesh::all) & (test(=reach_probes::a_turned_ball_meshes_its_whole_volume_at_every_radius) | test(=reach_probes::crossing_rods_mesh_manifold) | test(=reach_probes::a_cone_face_met_on_its_axis_meshes_at_every_delta) | test(=winding_rows::the_whole_frustum_refuses_in_its_window_and_meshes_outside_it) | test(=winding_rows::the_cut_frustum_meshes_with_thin_triangles_resolved) | test(=winding_rows::a_node_within_rounding_of_a_loop_vertex_is_not_laid) | test(=winding_rows::a_band_narrower_than_its_clearance_meshes_within_its_certificate) | test(=reach_probes::a_one_column_band_with_raised_rows_adds_no_lattice_point) | test(=reach_probes::a_notched_or_holed_pipe_wall_meshes) | test(=reach_probes::a_notched_sphere_face_meshes_on_the_sphere_row) | test(=reach_probes::a_one_column_wall_meshes_on_its_boundary_chords_alone) | test(=reach_probes::a_sphere_face_bounded_by_a_spline_section_refuses_in_the_chord_pass) | test(=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row) | test(=reach_probes::a_ball_face_holding_a_tilted_ring_meshes_on_the_sphere_row) | test(=reach_probes::a_cone_wall_holding_a_ring_meshes_on_the_cone_row) | test(=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it) | test(=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause) | test(=reach_probes::a_cone_face_bounded_by_a_section_ellipse_meshes_on_the_cone_row) | test(=reach_probes::a_spiric_bounded_torus_wall_meshes_on_the_torus_row) | test(=reach_probes::a_cone_face_through_its_apex_meshes_at_every_scale_and_pose) | test(=reach_probes::the_unit_funnel_cut_near_its_apex_meshes_at_every_delta) | test(=reach_probes::a_cone_sliver_between_two_plane_faces_meshes_manifold) | test(=reach_probes::a_needle_funnel_cut_at_its_apex_meshes_at_every_delta) | test(=reach_probes::a_line_rim_on_a_loft_wall_cut_at_its_joints_meshes_at_every_delta))) |
+  (binary_id(mesh::all) & (test(=reach_probes::a_turned_ball_meshes_its_whole_volume_at_every_radius) | test(=reach_probes::crossing_rods_mesh_manifold) | test(=reach_probes::a_cone_face_met_on_its_axis_meshes_at_every_delta) | test(=winding_rows::the_whole_frustum_refuses_in_its_window_and_meshes_outside_it) | test(=winding_rows::the_cut_frustum_meshes_with_thin_triangles_resolved) | test(=winding_rows::a_node_within_rounding_of_a_loop_vertex_is_not_laid) | test(=winding_rows::a_band_narrower_than_its_clearance_meshes_within_its_certificate) | test(=reach_probes::a_one_column_band_with_raised_rows_adds_no_lattice_point) | test(=reach_probes::a_notched_or_holed_pipe_wall_meshes) | test(=reach_probes::a_notched_sphere_face_meshes_on_the_sphere_row) | test(=reach_probes::a_one_column_wall_meshes_on_its_boundary_chords_alone) | test(=reach_probes::a_sphere_face_bounded_by_a_spline_section_meshes) | test(=reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row) | test(=reach_probes::a_ball_face_holding_a_tilted_ring_meshes_on_the_sphere_row) | test(=reach_probes::a_cone_wall_holding_a_ring_meshes_on_the_cone_row) | test(=reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it) | test(=reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause) | test(=reach_probes::a_cone_face_bounded_by_a_section_ellipse_meshes_on_the_cone_row) | test(=reach_probes::a_spiric_bounded_torus_wall_meshes_on_the_torus_row) | test(=reach_probes::a_cone_face_through_its_apex_meshes_at_every_scale_and_pose) | test(=reach_probes::the_unit_funnel_cut_near_its_apex_meshes_at_every_delta) | test(=reach_probes::a_cone_sliver_between_two_plane_faces_meshes_manifold) | test(=reach_probes::a_needle_funnel_cut_at_its_apex_meshes_at_every_delta) | test(=reach_probes::a_line_rim_on_a_loft_wall_cut_at_its_joints_meshes_at_every_delta))) |
   (binary_id(sweep::all) & (test(=near_circular_sections::a_near_square_plane_cuts_a_cylinder_in_its_exact_ellipse) | test(=near_circular_sections::a_near_square_plane_cuts_a_frustum_in_its_exact_ellipse))) |
   (binary_id(mesh::all) & (test(=lift_probes::the_spline_section_bodies_read_lifts_that_close) | test(=lift_probes::every_loop_of_a_door_built_curved_face_has_a_lift_that_closes) | test(=lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube))) |
   (binary_id(sweep::all) & test(=verbs_germarms_interval::the_ring_lane_builds_at_the_certified_scalar)) |
   (binary_id(step-export::all) & test(=periodic_loop_edge::a_lens_between_a_cylinder_and_a_ball_writes_its_loop_as_one_clamped_spline)) |
   (binary_id(sweep::all) & test(=parallel_cylinder_join::rods_across_the_wall_join_along_their_rulings)) |
-  (binary_id(mesh::all) & (test(=quadric_pair_sections::two_rods_crossing_build_and_mesh) | test(=quadric_pair_sections::a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin) | test(=quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale) | test(=quadric_pair_sections::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops) | test(=quadric_pair_sections::a_loop_with_no_site_takes_one_from_a_cut_in) | test(=quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders))) |
+  (binary_id(mesh::all) & (test(=quadric_pair_sections::two_rods_crossing_build_and_mesh) | test(=quadric_pair_sections::a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin) | test(=quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale) | test(=quadric_pair_sections::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops) | test(=quadric_pair_sections::a_loop_with_no_site_takes_one_from_a_cut_in) | test(=quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders) | test(=spline_section_trims::a_ball_centred_inside_a_cylinder_wall_meshes) | test(=spline_section_trims::a_ball_centred_outside_a_cylinder_wall_meshes) | test(=spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis) | test(=spline_section_trims::a_thin_rod_by_a_balls_pole_meshes) | test(=spline_section_trims::a_thin_rod_round_a_balls_pole_meshes) | test(=spline_section_trims::a_cone_against_a_tilted_rod_meshes) | test(=spline_section_trims::a_cone_against_a_ball_on_its_flank_meshes))) |
   (binary_id(sweep::all) & test(=ring_carry_through_by_piece::a_three_arc_ring_is_metered_arc_by_arc_in_every_subtraction_order)) |
   (binary_id(sweep::all) & test(=a_cylinder_resting_on_a_box_top_grazes_along_a_line::a_box_face_ending_inside_the_wall_builds_every_op_at_its_closed_form)) |
   (binary_id(topo) & (test(=side_reader::boxed_brick_rows::no_aim_of_a_boxed_brick_reads_the_side_no_member_has) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_tilted_boxed_cap_reads_only_its_members_side) | test(=side_reader::boxed_brick_rows::no_ray_about_a_boxed_brick_reads_the_side_no_member_has) | test(=side_reader::boxed_brick_rows::no_own_aim_of_a_random_boxed_brick_reads_the_side_no_member_has) | test(=side_reader::boxed_brick_rows::a_ray_beside_a_moving_silhouette_edge_is_set_aside_at_it))) |
@@ -1180,6 +1210,17 @@ not (
   (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses)))
 )
 """
+
+# The seven `spline_section_trims` rows each hold up to 6.5 GB at ε
+# 1e-12 (peaks 0.5, 3.4, 3.6, 4.1, 5.3, 6.3 and 6.5 GB, measured on a
+# 16 GB machine): two at once fit in 16 GB and three do not. Under
+# 7 GB a row, so two and not one.
+[test-groups]
+section-trims = { max-threads = 2 }
+
+[[profile.ci.overrides]]
+filter = '(binary_id(mesh::all) & (test(=spline_section_trims::a_ball_centred_inside_a_cylinder_wall_meshes) | test(=spline_section_trims::a_ball_centred_outside_a_cylinder_wall_meshes) | test(=spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis) | test(=spline_section_trims::a_thin_rod_by_a_balls_pole_meshes) | test(=spline_section_trims::a_thin_rod_round_a_balls_pole_meshes) | test(=spline_section_trims::a_cone_against_a_tilted_rod_meshes) | test(=spline_section_trims::a_cone_against_a_ball_on_its_flank_meshes)))'
+test-group = 'section-trims'
 
 [profile.ci.junit]
 path = "junit.xml"

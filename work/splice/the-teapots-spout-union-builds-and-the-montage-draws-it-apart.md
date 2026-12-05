@@ -55,3 +55,7 @@ for the drawing at 1e-6 and 1e-9 through `walls::join_wall`, pinned by
 entry names the tesslane row. This row is parked on it: when the
 sphere arm meshes a projected spline image, the probe fails and the fix
 above is the work.
+
+## 2026-12-04 — the joined pot meshes (TESSLANE, `tesslane/projected-spline-trims`)
+
+With the projected-spline unit merged onto main at `080fefddfe`, the spout's joined pot meshes closed and wound at δ 2e-4 at ε 1e-9, both member orders (`teapot::wall3_probe` asserts it). The mesh stop that `walls::CURVED_JOIN_STOPS` named for wall 3 at 1e-6 and 1e-9 is retired with it. What this row asks is unchanged and is now unblocked by the mesh at those ε: the montage, the STL/STEP exports and the gallery document still carry the spout as its own body.
