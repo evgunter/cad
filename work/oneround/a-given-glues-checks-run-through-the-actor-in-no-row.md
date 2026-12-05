@@ -15,7 +15,7 @@ Found by the confirming read of PR 8242's second fix pass (ONEROUND, `oneround/v
 ## What
 
 - **The second operand's moved faces, through the actor.** `boolean::ops`' `of_result` making the moved-face check only where the first operand moves. The unit's row reaches the actor's own call in one direction; the second operand moving onto the first-written record, the direction a Boolean takes by default, is checked in a row on the helper and in none through the actor.
-- **A given glue, on every moved face.** `used_on_every_moved_face` returning at once for a given glue (one whose orientation was handed over, not read).
+- **A given glue, on every moved face.** `used_on_every_moved_face` returning at once for a given glue (one whose orientation was handed over, not read). Settled: stage 1 of the one-record unit (PR 8330) deleted `used_on_every_moved_face` with the code that called it, so there is nothing to row.
 - **A given glue's failed check, never a skip.** `boolean::mod`'s `glued_use` answering `None` where a given glue's check fails. The never-a-skip rows re-key a face under a read glue only.
 - **A dead turn.** `fan::meeting` never turning a B-first pair: its one production caller and every row pass A first.
 

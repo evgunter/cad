@@ -1503,6 +1503,7 @@ pub fn revolve_error_tag(err: &RevolveError) -> &'static str {
         RevolveError::Op { .. } => "op",
         RevolveError::NotFinished { .. } => "not_finished",
         RevolveError::MergeUndecided { .. } => "merge_undecided",
+        RevolveError::RunUnheld { .. } => "run_unheld",
     }
 }
 

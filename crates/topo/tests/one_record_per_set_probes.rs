@@ -9,7 +9,7 @@
 
 #![allow(clippy::expect_used, clippy::panic)]
 
-use geom_core::{Point3, Tol};
+use geom_core::{Point3, RigidMotion, Tol, Turns, UnitVec3};
 use topo::test_support::{brick, finished, mapped_cube};
 use topo::{AtRestBody, BooleanResult, MemberInputs, NaryEnd, NaryMember, NaryOp};
 
@@ -232,7 +232,9 @@ fn a_run_of_three_walls_keeps_the_record_that_holds_every_wall() {
                 })
                 .collect()
         };
-        assert_eq!(walls(&pr.body).len(), 3, "a = {a}: three walls before");
+        let before = walls(&pr.body);
+        assert_eq!(before.len(), 3, "a = {a}: three walls before");
+        let original = pr.body.clone();
         pr.body
             .merge_coplanar_faces(tol())
             .unwrap_or_else(|e| panic!("a = {a}: the run merges: {e:?}"));
@@ -245,6 +247,25 @@ fn a_run_of_three_walls_keeps_the_record_that_holds_every_wall() {
                 after[0].2
             );
         }
+        // The rule, read wall by wall in face order: the first record every
+        // other wall reads Zero against over itself is the one kept, at
+        // either lean (a reversed candidate order keeps another).
+        let holds = |on: usize| {
+            (0..before.len()).filter(|&w| w != on).all(|w| {
+                topo::test_support::rule_reading(
+                    (&original, before[w].0),
+                    (&original, before[on].0),
+                    geom_core::Band::linear(tol()).expect("the witness band"),
+                ) == "Zero"
+            })
+        };
+        let first = (0..before.len())
+            .find(|&on| holds(on))
+            .unwrap_or_else(|| panic!("a = {a}: a record holds the run"));
+        assert_eq!(
+            after[0].1, before[first].1,
+            "a = {a}: the first record in face order that holds every wall is kept"
+        );
     }
 }
 
@@ -406,11 +427,16 @@ fn a_set_no_record_holds_refuses_the_operation() {
     let b = block("B", (0.5, 1.7), (0.0, 1.0), (0.0, 1.0));
     for (order, p, q) in [("A ∪ B", &a, &b), ("B ∪ A", &b, &a)] {
         match topo::union(p, q, tol()) {
-            Err(topo::BooleanError::NoRecordHolds { faces, .. }) => {
+            Err(topo::BooleanError::NoRecordHolds { faces, undecided }) => {
                 assert_eq!(
                     faces.iter().map(Vec::len).sum::<usize>(),
                     3,
                     "{order}: the set is the two tops and the bottom: {faces:?}"
+                );
+                assert!(
+                    undecided,
+                    "{order}: B's level record is passed over in band (each top's far end \
+                     stands 10 ε off it), not ruled out definitely"
                 );
             }
             other => panic!(
@@ -450,5 +476,143 @@ fn a_run_no_record_holds_refuses_the_merge() {
             "the merge refuses the run: {:?}",
             other.map(|o| o.groups.len())
         ),
+    }
+}
+
+/// The walled body of PR 8351: a slab `x ∈ [−len, 1]` whose top leans
+/// `0.3 ε` per unit, a wall `[1, 2] × [0, 1] × [−1, 1]`, and a level
+/// slab `x ∈ [2, 3 + len]`, united; its two long tops are two records
+/// in one plane within the band, kept apart by the wall.
+fn walled(len: f64) -> AtRestBody<f64> {
+    let eps = tol().eps();
+    let lean = finished(
+        "the leaning slab",
+        mapped_cube::<f64>(
+            move |x, y, z| {
+                let gx = -len + x * (1.0 + len);
+                Point3::new(gx, y, -1.0 + z * (0.3 * eps * gx + 1.0))
+            },
+            tol(),
+        ),
+        tol(),
+    );
+    let wall = block("the wall", (1.0, 2.0), (0.0, 1.0), (-1.0, 1.0));
+    let level = block("the level slab", (2.0, 3.0 + len), (0.0, 1.0), (-1.0, 0.0));
+    let a = united(&lean, &wall).unwrap_or_else(|e| panic!("the slab and the wall unite: {e}"));
+    united(&a, &level).unwrap_or_else(|e| panic!("the walled body unites: {e}"))
+}
+
+/// **A cut between two long tops that lean apart refuses with no record
+/// holding** (PR 8351's body; `work/oneround/a-cut-between-two-long-tops-that-lean-apart-refuses-with-no-record-holding.md`).
+/// The tool is the wall's top half, `[1, 2] × [0, 1] × [0, 1]`: its
+/// bottom touches each long top along an edge only (`x = 1`, `x = 2`),
+/// reads Zero against each top's record over itself, and so chains the
+/// two tops into one set; at length 50 the tops part by `15 ε`, past the
+/// band, and no record holds both. Every op, in both orders, refuses at
+/// the door. The base built all six (`A ∪ B` 104, `A ∖ B` 103, `A ∩ B`
+/// 1). At length 1 the tops part by `0.3 ε` and every op builds. Red
+/// where the door stops chaining edge contacts, which is PR 8351's
+/// question.
+#[test]
+fn a_cut_between_two_long_tops_that_lean_apart_refuses_with_no_record_holding() {
+    let tool = block("the tool", (1.0, 2.0), (0.0, 1.0), (0.0, 1.0));
+    type Op = fn(
+        &AtRestBody<f64>,
+        &AtRestBody<f64>,
+        Tol,
+    ) -> Result<BooleanResult<f64>, topo::BooleanError>;
+    let ops: [(&str, Op); 3] = [
+        ("∪", |a, b, t| topo::union(a, b, t)),
+        ("∖", |a, b, t| topo::subtract(a, b, t)),
+        ("∩", |a, b, t| topo::intersect(a, b, t)),
+    ];
+    let long = walled(50.0);
+    let short = walled(1.0);
+    for (name, op) in ops {
+        for (order, p, q) in [("A·B", &long, &tool), ("B·A", &tool, &long)] {
+            match op(p, q, tol()) {
+                Err(topo::BooleanError::NoRecordHolds { faces, undecided }) => {
+                    assert_eq!(
+                        faces.iter().map(Vec::len).sum::<usize>(),
+                        3,
+                        "{order} {name}: the set is the two tops and the tool's bottom: {faces:?}"
+                    );
+                    assert!(undecided, "{order} {name}: a record passed over in band");
+                }
+                other => panic!(
+                    "{order} {name}: refuses with no record holding: {:?}",
+                    other.map(|_| ())
+                ),
+            }
+        }
+        for (order, p, q) in [("A·B", &short, &tool), ("B·A", &tool, &short)] {
+            assert!(
+                op(p, q, tol()).is_ok(),
+                "{order} {name}: at length 1 the op builds"
+            );
+        }
+    }
+}
+
+/// **The door holds a pair whose faces never meet where the frame makes
+/// their boxes overlap** (`work/oneround/the-glue-doors-pairs-come-from-box-overlap-so-what-is-held-depends-on-the-frame.md`,
+/// parked on PR 8351). The walled body at length 50 united with
+/// `[1.2, 2] × [0, 1] × [0, 1]`, whose bottom is `0.2` short of the
+/// leaning top: axis-aligned the door never pairs the two and the union
+/// builds; both turned 45° about `z`, their boxes overlap, the door
+/// holds the pair on its Zero reading, chains it with the level top's,
+/// and refuses. Pins the body as it stands; red when the door tests a
+/// touch.
+#[test]
+fn a_turned_cut_holds_a_pair_whose_faces_never_meet() {
+    let a = walled(50.0);
+    let b = block("the short tool", (1.2, 2.0), (0.0, 1.0), (0.0, 1.0));
+    assert!(united(&a, &b).is_ok(), "axis-aligned, the union builds");
+    let turn = RigidMotion::turned(
+        Point3::new(0.0, 0.0, 0.0),
+        UnitVec3::exact_z(),
+        Turns::new(1, 8).expect("an eighth of a turn"),
+    );
+    let turned = |body: &AtRestBody<f64>| {
+        finished(
+            "turned",
+            topo::transform_rigid(body, &turn).expect("the turn moves the body"),
+            tol(),
+        )
+    };
+    match topo::union(&turned(&a), &turned(&b), tol()) {
+        Err(topo::BooleanError::NoRecordHolds { faces, .. }) => assert_eq!(
+            faces.iter().map(Vec::len).sum::<usize>(),
+            3,
+            "the set is the two tops and the tool's bottom: {faces:?}"
+        ),
+        other => panic!(
+            "turned 45°, the door chains a pair 0.2 apart and refuses: {:?}",
+            other.map(|_| ())
+        ),
+    }
+}
+
+/// **A cut's set on a plane is restated across the reverted operand**:
+/// under `∖` the second operand is reverted, and a plane's reverted
+/// record is its frame run back, so the result's act moves the tool's
+/// faces on the copy of the kept record onto it with each sense restated
+/// (`boolean::ops::OneRecordTokens::of_result`). The walled body at
+/// length 1 less the wall's top half: the pit's floor is the tool's
+/// bottom, glued to the level top, and the cut builds, tier 3 green, at
+/// `6 − 1 = 5`. Red where the result's act takes the
+/// copy's chart as facing the kept one's under `∖`.
+#[test]
+fn a_cut_restates_its_floor_across_the_reverted_tool() {
+    let a = walled(1.0);
+    let tool = block("the tool", (1.0, 2.0), (0.0, 1.0), (0.0, 1.0));
+    match topo::subtract(&a, &tool, tol()) {
+        Ok(BooleanResult::Body(bb)) => {
+            topo::validate_geometric(&bb.body, tol())
+                .unwrap_or_else(|e| panic!("the cut holds tier 3: {e:?}"));
+            let v = topo::test_support::volume_at("the cut", &bb.body, tol(), 1e-7).volume;
+            assert!((v - 5.0).abs() < 1e-6, "the cut's volume: {v}");
+        }
+        other => panic!("the cut builds: {:?}", other.map(|_| ())),
     }
 }

@@ -63,8 +63,12 @@ fn a_wedge_tilted_over_a_block_top_rests_on_it_or_refuses_every_op_on_its_bounds
             face_facing(&tool, facing),
             band,
         );
-        // The door reads the pair in band and glues nothing; the corner
-        // refuses on its own reading, never on the door's.
+        // The pair door's carrier reading, over the two faces, is in band
+        // at every tilt here: where the tilt is inside the zero band at the
+        // arm the glue door's rule still holds the pair (each face read
+        // against the other's record over itself) and the op builds;
+        // past it the corner refuses on its own reading, never on the
+        // door's.
         assert!(
             matches!(
                 glue,
@@ -85,15 +89,33 @@ fn a_wedge_tilted_over_a_block_top_rests_on_it_or_refuses_every_op_on_its_bounds
             ("B ∖ A", topo::subtract(&tool, &block, tol)),
         ];
         if k.abs() < 1.0 {
-            for (op, out) in ops {
-                match out {
+            // Certified volumes, per op, against the closed forms: the
+            // block is 18, the standing wedge sin φ on the block's top, the
+            // sunk one half in the block.
+            let s = phi.sin();
+            let (union, inter, a_less, b_less) = if pose == "standing" {
+                (18.0 + s, 0.0, 18.0, s)
+            } else {
+                (18.0, 0.5 * s, 18.0 - 0.5 * s, 0.0)
+            };
+            let want = [union, union, inter, inter, a_less, b_less];
+            for ((op, out), want) in ops.into_iter().zip(want) {
+                let got = match out {
                     Ok(topo::BooleanResult::Body(bb)) => {
                         topo::validate_geometric(&bb.body, tol)
                             .unwrap_or_else(|e| panic!("{label}, {op}: tier 3: {e:?}"));
+                        if pose == "sunk" && op.contains('∪') {
+                            top_on_the_blocks_record(&label, op, &bb.body, &block);
+                        }
+                        topo::test_support::volume_at(op, &bb.body, tol, 1e-7).volume
                     }
-                    Ok(_) => {}
+                    Ok(_) => 0.0,
                     Err(e) => panic!("{label}, {op}: the wedge rests on the block: {e:?}"),
-                }
+                };
+                assert!(
+                    (got - want).abs() <= 1e-6 * (18.0 + s),
+                    "{label}, {op}: volume {got}, the closed form {want}"
+                );
             }
             continue;
         }
@@ -131,4 +153,48 @@ fn a_wedge_tilted_over_a_block_top_rests_on_it_or_refuses_every_op_on_its_bounds
             );
         }
     }
+}
+
+/// **A sunk wedge's union leaves the block's top on the block's record,
+/// in either order**: the wedge's face flush with the block's top faces
+/// the same way, and the glue door holds the pair. Where the wedge is
+/// written first its record is the first candidate, but the block's top,
+/// 4.5 deep, reads the wedge's tilt in band over itself, so that
+/// candidate is passed over; the block's record holds, the wedge's face
+/// reading Zero against it. Read by value: the result's arena numbers
+/// records its own way, so its faces on the top plane carry the block's
+/// level description.
+fn top_on_the_blocks_record(
+    label: &str,
+    op: &str,
+    out: &topo::Body<f64>,
+    block: &topo::AtRestBody<f64>,
+) {
+    let first = block;
+    let up = |body: &topo::Body<f64>| -> Vec<[f64; 3]> {
+        let mut out: Vec<[f64; 3]> = Vec::new();
+        for (f, face) in body.faces() {
+            let Ok(geom::Surface::Plane { frame, .. }) = body.face_surface(f) else {
+                continue;
+            };
+            let n = frame.axis();
+            let outward = if face.sense { n.z } else { -n.z };
+            let n = [n.x, n.y, n.z];
+            if outward > 0.9 && (frame.origin().z - 1.0).abs() < 0.25 && !out.contains(&n) {
+                out.push(n);
+            }
+        }
+        out
+    };
+    let kept = up(first);
+    assert_eq!(
+        kept.len(),
+        1,
+        "{label}, {op}: the block has one top record: {kept:?}"
+    );
+    assert_eq!(
+        up(out),
+        kept,
+        "{label}, {op}: the result's top carries the block's top description"
+    );
 }

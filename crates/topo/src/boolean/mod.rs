@@ -1608,10 +1608,6 @@ pub(crate) struct Glue<T: geom_brep::ScalarLanes> {
     /// Each set the glue door acted on, its one record as each operand's
     /// arena holds it ([`glue::Seed`]): what the result makes one record.
     pub(in crate::boolean) seeds: Vec<glue::Seed>,
-    /// Where the caller asks for them, the operands as the glue door's
-    /// act left them, A's then B's, put there only where the door moved
-    /// a face: the bodies the result's faces are read back to.
-    pub(in crate::boolean) acted: Option<CloneSlot<T>>,
 }
 
 /// Where an operation puts its operand clones for its caller
@@ -1655,7 +1651,6 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
             verdicts: Verdicts::Decided,
             clones: None,
             seeds: Vec::new(),
-            acted: None,
         }
     }
 
@@ -1677,18 +1672,6 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
             verdicts,
             clones: None,
             seeds: Vec::new(),
-            acted: None,
-        }
-    }
-
-    /// Puts the operands the glue door's act left where the caller asked
-    /// for them, if it did ([`Self::acted`]).
-    pub(in crate::boolean) fn keep_acted(&self, a: &Body<T>, b: &Body<T>) {
-        if let Some(slot) = &self.acted {
-            let mut held = slot
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            *held = [Some(a.clone()), Some(b.clone())];
         }
     }
 
@@ -2555,9 +2538,10 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     /// # Panics
     ///
     /// Where a verified pair's verdict is no use on its own two faces:
-    /// the glue reads a pair's verdict over its two faces on the
-    /// operands it is handed, and nothing moves a record before the
-    /// result's act, so a miss is a kernel defect.
+    /// the glue door reads a pair's verdict on the operands as its act
+    /// left them (each face on the record the act moved it to), and every
+    /// reader is handed those operands or their carved clones, so a miss
+    /// is a kernel defect.
     pub(crate) fn settled<'s>(
         &'s self,
         a: &'s Body<T>,
@@ -7044,7 +7028,7 @@ pub(crate) fn through_the_join(
             &ops::Pass::First,
             tol,
         )? {
-            ops::Joined::Answered(_) => None,
+            ops::Joined::Answered(..) => None,
             ops::Joined::Connected {
                 red,
                 interior_loops,

@@ -1032,3 +1032,74 @@ fn the_act_leaves_every_moved_face_with_its_rows() {
         }
     }
 }
+
+/// **Two sets that share a face of their closures are one set**
+/// (`[topo.one-record.boolean]`: each face that would move moves with
+/// the faces that move with it). B is a prism whose front wall is two
+/// faces on one record, `W1` (`x ∈ [0, 1]`) and `W2` (`x ∈ [1, 2]`). A
+/// is a U: two posts joined below, whose fronts `F1` (`x ∈ [0, 0.9]`)
+/// and `F2` (`x ∈ [1.1, 2]`) lie in the wall's plane on two records,
+/// each against one wall face. The pairs `(F1, W1)` and `(F2, W2)` share
+/// no face, but moving `W1` carries `W2` and the other way, so the door
+/// chains them into one set and keeps one record for all four faces (the
+/// first written, `F1`'s). Red where sets chain only on a shared face:
+/// the two sets' acts each move both wall faces, onto two records.
+#[test]
+fn two_sets_sharing_a_closure_face_are_one_set() {
+    let (_, _, wall, [w1, w2]) = brick_against_a_wall_on_one_record();
+    let post = |x: (f64, f64)| {
+        finished(
+            "post",
+            brick::<f64>(x, (-2.0, 0.0), (0.0, 1.0), tol()),
+            tol(),
+        )
+    };
+    let base = finished(
+        "base",
+        brick::<f64>((0.0, 2.0), (-3.0, -1.5), (0.0, 1.0), tol()),
+        tol(),
+    );
+    let union = |p: &AtRestBody<f64>, q: &AtRestBody<f64>| match super::union(p, q, tol()) {
+        Ok(super::BooleanResult::Body(bb)) => finished("u", bb.body.clone(), tol()),
+        other => panic!("the U unites: {:?}", other.map(|_| ())),
+    };
+    let u = union(&union(&post((0.0, 0.9)), &base), &post((1.1, 2.0)));
+    let fronts: Vec<crate::entity::FaceKey> = u
+        .faces()
+        .map(|(f, _)| f)
+        .filter(|&f| {
+            matches!(face_carrier_desc(&u, f),
+                Some(CarrierDesc::Plane(geom_brep::PlaneDesc { normal, .. })) if normal.y > 0.99)
+                && crate::record_reading::face_witnesses(&u, f)
+                    .is_some_and(|ps| ps.iter().all(|p| p.y.abs() < 1e-12))
+        })
+        .collect();
+    assert_eq!(fronts.len(), 2, "the U's two fronts at y = 0: {fronts:?}");
+    let record = |body: &Body<f64>, f: crate::entity::FaceKey| body.get_face(f).unwrap().surface;
+    assert_ne!(
+        record(&u, fronts[0]),
+        record(&u, fronts[1]),
+        "the fronts are two records"
+    );
+    let none = Glue::none();
+    let door = glue::decided_glue(&u, &wall, &none, band(), tol())
+        .unwrap_or_else(|e| panic!("the door decides: {e:?}"));
+    let (decls, [a, b]) = door.into_parts();
+    let front = record(&a, fronts[0]);
+    assert_eq!(
+        decls.seeds.iter().filter(|s| s.a == front).count(),
+        1,
+        "the fronts' set is one: {:?}",
+        decls.seeds
+    );
+    assert_eq!(
+        record(&a, fronts[0]),
+        record(&a, fronts[1]),
+        "A's fronts wear one record"
+    );
+    assert_eq!(
+        record(&b, w1),
+        record(&b, w2),
+        "B's wall faces wear one record"
+    );
+}

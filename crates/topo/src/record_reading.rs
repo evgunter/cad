@@ -2,8 +2,9 @@
 //! reading every act takes of a face that would move onto a record
 //! (this crate's README `[topo.one-record.kept]`), and the face reads it
 //! and the face-pair door share: a face's ball ([`face_ball`]), its
-//! boundary points ([`face_witnesses`]), and the torus witness
-//! ([`torus_pair_witnessed`]).
+//! boundary points ([`face_witnesses`]), and the torus witness, which
+//! the rule takes over the moving face alone ([`zero_against`]) and the
+//! face-pair door over both faces ([`torus_pair_witnessed`]).
 
 use geom_brep::{CarrierDesc, CarrierEqError, CarrierRelation, CarrierVerdict, ExtentBall};
 use geom_core::{Band, Decide, MarginDiag, Point3};
@@ -60,12 +61,7 @@ pub(crate) fn zero_against<T: geom_brep::ScalarLanes>(
     let verdict = match geom_brep::carrier_eq::pair_door_reading(&cm, &ck, &consumed, band) {
         Ok(geom_brep::carrier_eq::PairDoorReading::RingApart {
             relation, upper, ..
-        }) => torus_pair_witnessed(
-            (Seat::own(m), fm, &cm),
-            (Seat::own(k), fk, &ck),
-            (relation, upper),
-            band,
-        ),
+        }) => torus_face_witnessed((Seat::own(m), fm), &ck, (relation, upper), band),
         Ok(geom_brep::carrier_eq::PairDoorReading::Verdict(verdict)) => Ok(verdict),
         Err(refusal) => Err(refusal),
     };
@@ -167,8 +163,6 @@ pub(crate) fn torus_pair_witnessed<T: Decide>(
     (relation, upper): (CarrierRelation, geom_core::Decided),
     band: Band,
 ) -> Result<CarrierVerdict, CarrierEqError> {
-    use geom_brep::CoincidenceMeasure;
-    use geom_core::{Margin, Sign};
     let on = |seat: Seat<'_, T>, f: FaceKey| {
         face_witnesses(seat.body(), f)
             .unwrap_or_else(|| unreachable!("{f:?}'s carrier read, so its boundary does"))
@@ -181,6 +175,43 @@ pub(crate) fn torus_pair_witnessed<T: Decide>(
         .into_iter()
         .map(|p| torus_distance(cb, p))
         .chain(on(b, fb).into_iter().map(|p| torus_distance(ca, p)));
+    torus_witnessed(distances, (relation, upper), band)
+}
+
+/// **One torus face read against a torus record, over that face alone**
+/// (`[topo.one-record.kept]`): [`torus_pair_witnessed`]'s witness, taken
+/// over `face`'s points only, each against the record's torus `on`. The
+/// record's own face is not read: a point of it the moving face never
+/// reaches rules nothing out.
+///
+/// # Panics
+///
+/// Where `on` is not a torus, or the face's boundary does not read: the
+/// reading reads its carrier first.
+fn torus_face_witnessed<T: Decide>(
+    (seat, face): (Seat<'_, T>, FaceKey),
+    on: &CarrierDesc<T>,
+    (relation, upper): (CarrierRelation, geom_core::Decided),
+    band: Band,
+) -> Result<CarrierVerdict, CarrierEqError> {
+    let points = face_witnesses(seat.body(), face)
+        .unwrap_or_else(|| unreachable!("{face:?}'s carrier read, so its boundary does"))
+        .into_iter()
+        .chain(edge_midpoints(seat.body(), face))
+        .map(|p| torus_distance(on, seat.point(p)));
+    torus_witnessed(points, (relation, upper), band)
+}
+
+/// **The torus witness decided**: the farthest of `distances` past the
+/// band witnesses two carriers; one decided `Zero` straddles the band
+/// with the ring's `upper`; one in band is undecided.
+fn torus_witnessed<T: Decide>(
+    distances: impl Iterator<Item = T>,
+    (relation, upper): (CarrierRelation, geom_core::Decided),
+    band: Band,
+) -> Result<CarrierVerdict, CarrierEqError> {
+    use geom_brep::CoincidenceMeasure;
+    use geom_core::{Margin, Sign};
     let farthest = distances.fold(T::zero(), |m, d| m.max(d));
     let coincidence = match CoincidenceMeasure::decide(TORUS_WITNESS, Margin::of(farthest), band) {
         Ok(witness) if witness.sign == Sign::Positive => return Ok(CarrierVerdict::Apart(witness)),

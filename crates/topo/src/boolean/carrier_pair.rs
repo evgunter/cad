@@ -15,7 +15,6 @@ use crate::face_normal::{face_plane, seated_carrier_desc};
 use crate::record_reading::seated_ball;
 
 mod verdict;
-use verdict::Over;
 pub(in crate::boolean) use verdict::{CarrierUse, OneCarrierGlue};
 pub use verdict::{PairVerdict, SameCarrier};
 
@@ -195,7 +194,7 @@ pub fn seated_pair_decided<T: geom_brep::ScalarLanes>(
     (b, fb): (Seat<'_, T>, FaceKey),
     band: Band,
 ) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
-    verdict::read((a, fa), (b, fb), &Over::Pair, band)
+    verdict::read((a, fa), (b, fb), band)
 }
 
 /// **Whether `moving` reads Zero against the record `on` wears, over

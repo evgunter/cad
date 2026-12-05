@@ -872,6 +872,16 @@ pub enum RevolveError {
         /// The merge's refusal.
         refusal: Box<topo::MergeCoplanarError>,
     },
+    /// **A run of the turn's faces no one record holds**: the merge a
+    /// partial turn ends with read the run's faces one carrier pair by
+    /// pair, and no record of the run holds every face that would move
+    /// onto it, each read against it over that face (topo's README
+    /// `[topo.one-record.kept]`; the merge's
+    /// [`topo::MergeCoplanarError::RunUnheld`]).
+    RunUnheld {
+        /// The merge's refusal.
+        refusal: Box<topo::MergeCoplanarError>,
+    },
     /// An Euler operator or attachment gate refused — including every
     /// D4 ¶2 certification failure
     /// ([`EulerOpError::DescriptionUncertified`]).
@@ -1205,7 +1215,7 @@ impl RevolveError {
             ),
             // The merge's own sentence names the undecided pair or vertex
             // and its recourse.
-            Self::MergeUndecided { refusal } => {
+            Self::MergeUndecided { refusal } | Self::RunUnheld { refusal } => {
                 write!(f, "{}", geom_brep::recourse::read_at(&**refusal, at))
             }
             Self::Op { source } => {

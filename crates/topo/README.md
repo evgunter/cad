@@ -2122,8 +2122,7 @@ already and reads no extent.
   (`Body::dihedral_across`) decides two planes' join smooth and what the
   edge stores, and hands back the verdict (`SmoothAcross`), which only
   that reading constructs; the act consumes it, keeps by
-  `[topo.one-record.kept]`, the end cap read against the start cap's
-  record over the end cap, and records the row
+  `[topo.one-record.kept]` in the first cap's order, and records the row
   (`Body::one_record_across`). No door on a body re-points faces between
   records from an edge and a face alone.
   The split's flush section and the chord join keep two records of one

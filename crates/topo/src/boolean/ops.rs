@@ -50,12 +50,15 @@
 //!
 //! The seam zip manufactures coplanar same-surface-key face pairs by
 //! construction (a cut face's fragments), so each op runs the merge
-//! (`Body::merge_coplanar_faces_unjoined`, through [`finish_output`]) as
-//! a documented final stage — part of the
+//! (through [`finish_output`]) as a documented final stage — part of the
 //! op's contract, not hidden healing (the recipe records ONE boolean
-//! node). The mergeable pairs are structural/declared by construction;
-//! cross-operand *numeric* coplanarity is honestly left unmerged (the
-//! coincidence ladder has no numeric rung).
+//! node). The glue door left every set of one-carrier faces on one
+//! record, so the merge joins runs on one record
+//! (`Body::merge_coplanar_faces_one_key`) and refuses a run its
+//! continuation readings form across more than one
+//! (`MergeCoplanarError::OutputRunOnRecords`); a fold step of the n-ary
+//! door, whose given pairs no door of its own read, keeps by the rule
+//! on the runs it reads (`Body::merge_coplanar_faces_unjoined`).
 //!
 //! After the merge and its re-description, every output stage (the
 //! seamed path, the graft and single-operand fallbacks, all through
@@ -938,27 +941,25 @@ pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
 ) -> Result<BooleanResult<T>, BooleanError> {
     #[cfg(feature = "door-tier3-meter")]
     let door_from = std::time::Instant::now();
-    let acted: super::CloneSlot<T> = std::sync::Arc::default();
     let glue = Glue {
         clones,
-        acted: Some(acted.clone()),
         ..Glue::of(inputs, given)
     };
-    let mut result = boolean_door(op, a, b, &glue, strategy, tol);
+    let door = boolean_door(op, a, b, &glue, strategy, tol);
+    let (mut result, acted) = match door {
+        Ok((result, acted)) => (Ok(result), acted),
+        Err(e) => (Err(e), [None, None]),
+    };
     // The one place a result leaves the door: its naming is final here,
     // past every rewrite (a sphere cut-in's, after its re-entry), so its
     // holdings are read here and nowhere else, against the operands as
     // the glue door's act left them.
     if let Ok(BooleanResult::Body(out)) = &mut result {
         let band = Band::linear(tol)?;
-        let acted = acted
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
-        let operands = match &acted {
-            [Some(a), Some(b)] => [a, b],
-            _ => [&**a, &**b],
-        };
+        let operands = [
+            acted[0].as_ref().unwrap_or(&**a),
+            acted[1].as_ref().unwrap_or(&**b),
+        ];
         out.holdings = Holdings::of_records(op, &out.naming, &out.body, operands, band);
         holdings_name_input_faces(&out.holdings, [a, b]);
     }
@@ -1030,9 +1031,26 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
     decls: &Glue<T>,
     strategy: SweepStrategy,
     tol: Tol,
-) -> Result<BooleanResult<T>, BooleanError> {
+) -> Result<(BooleanResult<T>, Acted<T>), BooleanError> {
     let (a, b) = (one_solid(a)?, one_solid(b)?);
     boolean_pipeline(op, &a, &b, decls, strategy, Pass::First, tol)
+}
+
+/// **The operands as the glue door's act left them**, A's then B's:
+/// each the door's working copy where a set moved one of its faces, and
+/// none where the door moved nothing on it (the caller's operand
+/// stands). The bodies a result's faces are read back to.
+pub(super) type Acted<T> = [Option<Body<T>>; 2];
+
+/// The working copies the door moved, out of its operands
+/// ([`Acted`]).
+fn acted_of<T: crate::props::AtRestPolicy>(
+    operands: [std::borrow::Cow<'_, Body<T>>; 2],
+) -> Acted<T> {
+    operands.map(|operand| match operand {
+        std::borrow::Cow::Owned(body) => Some(body),
+        std::borrow::Cow::Borrowed(_) => None,
+    })
 }
 
 /// **∖'s check on an operand part it reverts and nothing joins
@@ -1267,11 +1285,12 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     strategy: SweepStrategy,
     pass: Pass<'_>,
     tol: Tol,
-) -> Result<BooleanResult<T>, BooleanError> {
+) -> Result<(BooleanResult<T>, Acted<T>), BooleanError> {
     let band = Band::linear(tol)?;
+    let first = matches!(pass, Pass::First);
     let (red, connected, interior_loops, glued, operands) =
         match through_the_join(op, a, b, decls, strategy, &pass, tol)? {
-            Joined::Answered(result) => return Ok(*result),
+            Joined::Answered(result, acted) => return Ok((*result, *acted)),
             Joined::Connected {
                 red,
                 connected,
@@ -1439,14 +1458,22 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     };
     decls.keep_clone(Operand::A, || fin.clone_a);
     decls.keep_clone(Operand::B, || fin.clone_b);
-    Ok(BooleanResult::Body(BooleanBody {
+    let result = BooleanResult::Body(BooleanBody {
         holdings: Holdings::unread(),
         body,
         kind: BooleanResultKind::Seamed,
         naming,
         verdicts: GlueVerdict::of_rows(&coincidences, &tangent_loci, &point_touches),
         coincidences,
-    }))
+    });
+    // A cut-in's re-entry reads its result back to the first pass's
+    // operands, which that pass returns.
+    let acted = if first {
+        acted_of(*operands)
+    } else {
+        [None, None]
+    };
+    Ok((result, acted))
 }
 
 /// **The naming rows of the partings [`super::slit::part_riders`]
@@ -1545,8 +1572,9 @@ impl Pass<'_> {
 /// What the pipeline reaches through its join ([`through_the_join`]).
 pub(super) enum Joined<'o, T: crate::props::AtRestPolicy> {
     /// The pipeline's answer, reached without a join to finish: the
-    /// no-crossings path (the cut-in or the containment fallback).
-    Answered(Box<BooleanResult<T>>),
+    /// no-crossings path (the cut-in or the containment fallback), with
+    /// the operands as the first pass's glue door left them.
+    Answered(Box<BooleanResult<T>>, Box<Acted<T>>),
     /// The join, done: the reduction with both operands as it leaves
     /// them, every null edge killed, what it completed (never empty),
     /// and the interior-loop verdict, which the pipeline raises on the
@@ -1591,9 +1619,6 @@ pub(super) fn through_the_join<'o, T: Decide + Bounds + crate::props::AtRestPoli
 ) -> Result<Joined<'o, T>, BooleanError> {
     let band = Band::linear(tol)?;
     let door = super::glue::decided_glue(a, b, decls, band, tol)?;
-    if matches!(pass, Pass::First) && !door.glue.seeds.is_empty() {
-        decls.keep_acted(door.a(), door.b());
-    }
     let (glued, operands) = door.into_cows();
     let (a, b) = (&*operands[0], &*operands[1]);
     let mut red = super::boolean_reduce_declared_strategy(op, a, b, &glued, strategy, tol)?;
@@ -1639,8 +1664,11 @@ pub(super) fn through_the_join<'o, T: Decide + Bounds + crate::props::AtRestPoli
         //   typed refusal — the S12 silence never re-opens.
         let (cut_ins, otherwise) = match no_crossings_pass(a, b, &red, band)? {
             NoCrossings::Certified(deferred) => {
-                return fallback(op, &mut red, a, b, &glued, deferred, band, tol)
-                    .map(|result| Joined::Answered(Box::new(result)));
+                let result = fallback(op, &mut red, a, b, &glued, deferred, band, tol)?;
+                return Ok(Joined::Answered(
+                    Box::new(result),
+                    Box::new(acted_of(operands)),
+                ));
             }
             NoCrossings::CutIn { cut_ins, otherwise } => (cut_ins, otherwise),
         };
@@ -1657,7 +1685,10 @@ pub(super) fn through_the_join<'o, T: Decide + Bounds + crate::props::AtRestPoli
             (Err(_), Some(refusal)) => return Err(refusal),
         };
         let result = reenter_cut_in(op, (&a2, &b2), decls, strategy, &cuts, tol)?;
-        return Ok(Joined::Answered(Box::new(result)));
+        return Ok(Joined::Answered(
+            Box::new(result),
+            Box::new(acted_of(operands)),
+        ));
     }
 
     let pairs = crossings_section_pairs(a, b, &red, &glued, band);
@@ -1693,7 +1724,11 @@ pub(super) fn through_the_join<'o, T: Decide + Bounds + crate::props::AtRestPoli
                 match reenter_cut_in(op, (&a2, &b2), decls, strategy, &cuts, tol) {
                     Err(BooleanError::CutOutlineUndecided { .. }) => {}
                     reentered => {
-                        return reentered.map(|result| Joined::Answered(Box::new(result)));
+                        let result = reentered?;
+                        return Ok(Joined::Answered(
+                            Box::new(result),
+                            Box::new(acted_of(operands)),
+                        ));
                     }
                 }
             }
@@ -1789,7 +1824,7 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
     }
     #[cfg(any(test, feature = "test-support"))]
     crate::note_cut_ins(cuts.each_ref().map(|m| m.edges.len()));
-    let mut result = boolean_pipeline(op, a2, b2, decls, strategy, Pass::CutIn(cuts), tol)?;
+    let (mut result, _) = boolean_pipeline(op, a2, b2, decls, strategy, Pass::CutIn(cuts), tol)?;
     if let BooleanResult::Body(out) = &mut result {
         // A row names the cells of the op's inputs, not of the
         // cut operands ([`crate::coincidence`]), through the one
@@ -6560,38 +6595,43 @@ impl OneRecordTokens {
             Operand::B => graft.surfaces.get(k).copied(),
         };
         for seed in &decls.seeds {
-            let &super::glue::Seed {
+            let super::glue::Seed {
                 a,
                 b,
                 kept: at,
                 held,
             } = seed;
-            let Some(b) = in_result(Operand::B, b) else {
-                continue;
-            };
+            // The set's faces in the result wear its two keys, A's
+            // directly and B's through the graft. Where the result holds
+            // one of them on no face, every face of the set it kept wears
+            // the other and nothing moves: the graft carries every record
+            // of B's arena when it runs, so a B key it does not map is one
+            // B grafted nothing onto; a kept key the result's arena does
+            // not hold was reaped with the last face that wore it; and a
+            // copy no face wears moves nothing.
+            let b = in_result(Operand::B, *b);
             let (kept, other) = match at {
-                Operand::A => (a, b),
-                Operand::B => (b, a),
+                Operand::A => (Some(*a), b),
+                Operand::B => (b, Some(*a)),
             };
-            let Ok(description) = result.get_surface(kept) else {
+            let (Some(kept), Some(other)) = (kept, other) else {
                 continue;
             };
-            if result.get_surface(other).is_err() {
-                continue;
-            }
-            let charts_agree = !(subtracts && crate::revert::turns_chart(description));
             let moved: BTreeSet<FaceKey> = result
                 .faces()
                 .filter(|(_, face)| face.surface == other)
                 .map(|(f, _)| f)
                 .collect();
+            let Ok(description) = result.get_surface(kept) else {
+                continue;
+            };
             if moved.is_empty() {
                 continue;
             }
+            let charts_agree = !(subtracts && crate::revert::turns_chart(description));
             tokens.push(crate::one_record::OneRecord::retiring(
-                kept,
                 vec![crate::one_record::Retired::new(other, charts_agree, moved)],
-                held,
+                &held.copied_into(kept),
             ));
         }
         let decided = decls.one_carrier_faces();
@@ -6671,6 +6711,10 @@ impl OneRecordTokens {
         tol: Tol,
     ) -> Result<(), BooleanError> {
         for token in &self.tokens {
+            // The closing between the mint and this act sweeps the arena
+            // (the strut closing in [`finish_output`]): a kept record no face wore is
+            // gone, every face the token would move already wears the one
+            // record left, and the token moves nothing.
             if body.get_surface(token.kept()).is_err() {
                 continue;
             }

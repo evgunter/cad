@@ -124,9 +124,9 @@ pub(in crate::boolean) fn lump_keeps_one(op: BooleanOp, verdict: CarrierUse) -> 
 /// Which operand's copy of a coincident sector pair's region the Eq.
 /// 15.3 lump keeps, when it keeps exactly one ([`lump_keeps_one`]): the
 /// first-written side's ([`super::glue::FIRST_WRITTEN`]). The face it
-/// keeps ends on the record the glue's census keeps
-/// ([`super::glue::GlueCensus`]), moved there by the one-record act
-/// where that is the other side's.
+/// keeps wears its set's one record already: the glue door's act left
+/// every face of the set on the record the rule kept
+/// (`[topo.one-record.kept]`), whichever side's that was.
 ///
 /// It keeps one of two faces, so it takes a use of the verdict that they
 /// are one carrier, and reads its orientation alone: which faces it

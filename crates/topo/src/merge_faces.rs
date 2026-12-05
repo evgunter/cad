@@ -27,9 +27,10 @@
 //! ([`Body::one_record`]), so the one-key rung reads it. A run whose
 //! faces glue on their margins across distinct keys is the act that
 //! leaves them one record followed by the surgery
-//! ([`Body::one_record_of_run`]): the record kept is the one alone also
-//! worn by faces outside the run, else its arena-first member's, fixed
-//! rules that read no values; a curved run whose surgery the inventory
+//! ([`Body::one_record_of_run`]): the record kept is the rule's
+//! (`[topo.one-record.kept]`), the first of the run's records in its face
+//! order that every face of the run off it reads Zero against, over that
+//! face, and a run no record holds refuses; a curved run whose surgery the inventory
 //! stops is left on that record unmerged. Which face survives the surgery does not enter: a plug in
 //! another member's hole is read like any other member
 //! ([`MergedGroup::kept`]). A face whose surface slot is pending
@@ -2075,10 +2076,12 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     }
 
     /// [`Body::merge_coplanar_faces_unjoined`] over a Boolean's result
-    /// whose glue door left each set on one record: it joins only runs on
-    /// one record ([`MergeCoplanarError::OutputRunOnRecords`]), deciding
-    /// no carrier pair from values on the pieces of faces the door
-    /// declined whole.
+    /// whose glue door left each set on one record: it forms runs as that
+    /// merge does, by each adjacent pair's continuation reading
+    /// ([`Body::faces_continue`], on values), and joins only the runs on
+    /// one record, refusing a run on more than one
+    /// ([`MergeCoplanarError::OutputRunOnRecords`]): it moves no face
+    /// onto another record.
     pub(crate) fn merge_coplanar_faces_one_key(
         &mut self,
         tol: Tol,

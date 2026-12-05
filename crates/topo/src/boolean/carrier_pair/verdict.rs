@@ -179,21 +179,34 @@ impl<T: ScalarLanes> SameCarrier<T> {
     /// record, or its copy in the other operand's arena) and the pair's
     /// face `faces` names; the region enclosing every reading in `read`
     /// (each of the pair's faces that moved, read against the kept record
-    /// over itself), and their worst margin. None where nothing was read
+    /// over itself), and their worst margin.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::BooleanError::ClassificationInvariant`] where nothing
+    /// was read (a held pair moves a face, so one of its faces was read)
     /// or the regions do not enclose readably.
     pub(in crate::boolean) fn held(
         aligned: bool,
         records: [SurfaceKey; 2],
         faces: [FaceKey; 2],
         read: &[&Self],
-    ) -> Option<Self> {
-        let (first, rest) = read.split_first()?;
+    ) -> Result<Self, crate::BooleanError> {
+        let Some((first, rest)) = read.split_first() else {
+            return Err(crate::BooleanError::ClassificationInvariant {
+                what: "the glue door: a held pair moved no face it read",
+            });
+        };
         let regions: Vec<ExtentBall<T>> = read.iter().map(|v| v.region).collect();
-        let region = ExtentBall::enclosing(&regions).and_then(ExtentBall::readable)?;
+        let region = ExtentBall::enclosing(&regions)
+            .and_then(ExtentBall::readable)
+            .ok_or(crate::BooleanError::ClassificationInvariant {
+                what: "the glue door: a held pair's readings enclose no readable region",
+            })?;
         let margin = rest
             .iter()
             .fold(first.margin, |worst, v| worst.worst(v.margin));
-        Some(Self {
+        Ok(Self {
             aligned,
             sides: [
                 ReadSide {
@@ -429,12 +442,6 @@ impl<T: ScalarLanes> PairVerdict<T> {
     }
 }
 
-/// The region a pair's verdict is read over.
-pub(super) enum Over {
-    /// One ball enclosing both faces ([`seated_extent`]).
-    Pair,
-}
-
 /// **The face-pair reading**: the carrier ladder on the two faces'
 /// descriptions, each read from its seat, over one ball enclosing both
 /// faces, built from their covers
@@ -449,7 +456,6 @@ pub(super) enum Over {
 pub(super) fn read<T: ScalarLanes>(
     (a, fa): (Seat<'_, T>, FaceKey),
     (b, fb): (Seat<'_, T>, FaceKey),
-    over: &Over,
     band: Band,
 ) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
     let (ca, cb) = seated_carriers((a, fa), (b, fb))?;
@@ -465,10 +471,8 @@ pub(super) fn read<T: ScalarLanes>(
             faces: [fb].into(),
         },
     ];
-    let extent: PairExtent<T> = match *over {
-        Over::Pair => seated_extent((a, fa), (b, fb), band),
-    }
-    .map_err(PairUnread::Extent)?;
+    let extent: PairExtent<T> =
+        seated_extent((a, fa), (b, fb), band).map_err(PairUnread::Extent)?;
     let ladder = match geom_brep::carrier_eq::pair_door_reading(&ca, &cb, &extent.consumed(), band)
     {
         Ok(PairDoorReading::RingApart {

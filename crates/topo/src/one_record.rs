@@ -23,8 +23,8 @@ use crate::euler::EulerOpError;
 
 /// **Value-decided coincidence verdicts, ready to be acted on**: one
 /// kept record, and each record retired onto it ([`Retired`]) with the
-/// faces it moves there. Minted by the act's own census
-/// ([`Self::retiring`]).
+/// faces it moves there. Minted from the rule's holding
+/// ([`Self::retiring`], which takes a [`Held`]).
 #[derive(Clone, Debug)]
 pub(crate) struct OneRecord {
     /// The record the moved faces are left on.
@@ -51,7 +51,12 @@ pub(crate) struct Retired {
 
 impl Retired {
     /// `record`'s faces `moved` onto the kept record, their chart facing
-    /// as the kept one's where `charts_agree`.
+    /// as the kept one's where `charts_agree`. Its callers: the one
+    /// grouping ([`retirements`]); the Boolean's result, retiring the
+    /// copy's key the graft carries (`boolean::ops::OneRecordTokens::of_result`,
+    /// one record, read by key); a fold step's given census (interim 1,
+    /// which stage 2 of `one-record-per-set-of-faces-is-built` deletes);
+    /// and a merge row's stated token (`merge_faces`, tests only).
     pub(crate) fn new(record: SurfaceKey, charts_agree: bool, moved: BTreeSet<FaceKey>) -> Self {
         Self {
             record,
@@ -61,17 +66,137 @@ impl Retired {
     }
 }
 
-/// **That the rule held a record** (`[topo.one-record.kept]`): what a
-/// token's mint takes, so a token is minted from the rule's readings and
-/// from nothing else. Only [`first_held`] makes one.
+/// **That the rule held a record** (`[topo.one-record.kept]`), and
+/// which: what a token's mint takes its kept record from, so a token is
+/// minted from the rule's readings and from nothing else. Only
+/// [`first_held`] makes one, for the candidate it held;
+/// [`Held::copied_into`] carries it into another arena.
+#[derive(Clone, Debug)]
+pub(crate) struct Held {
+    /// The record the rule held.
+    kept: SurfaceKey,
+}
+
+impl Held {
+    /// **The holding carried to `key`, the same record in another
+    /// arena**: the kept description cloned bit for bit into it (the
+    /// glue door's act, `boolean::glue::KeptSet::act`), or a body that
+    /// carries the record under that key (the Boolean's result, through
+    /// the graft, `boolean::ops::OneRecordTokens::of_result`). Those two
+    /// are its callers; the key is theirs to vouch for.
+    pub(crate) fn copied_into(&self, key: SurfaceKey) -> Self {
+        Self { kept: key }
+    }
+}
+
+/// **One candidate record** of a set the rule reads
+/// (`[topo.one-record.kept]`): the record, the face that wears it
+/// first in written order (the face every reading is taken against),
+/// and the side that face is on (an operand, or `()` on one body).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Candidate<S> {
+    /// The side `witness` is on.
+    pub(crate) side: S,
+    /// The record.
+    pub(crate) record: SurfaceKey,
+    /// The face that wears it first.
+    pub(crate) witness: FaceKey,
+}
+
+/// **The candidates of a set, in written order**: each `(side, record,
+/// face)` of `faces`, in their order, whose record that side has not
+/// yet named, with that face its witness. Keys only.
+pub(crate) fn candidates<S: Copy + PartialEq>(
+    faces: impl IntoIterator<Item = (S, SurfaceKey, FaceKey)>,
+) -> Vec<Candidate<S>> {
+    let mut out: Vec<Candidate<S>> = Vec::new();
+    for (side, record, witness) in faces {
+        if !out.iter().any(|c| c.side == side && c.record == record) {
+            out.push(Candidate {
+                side,
+                record,
+                witness,
+            });
+        }
+    }
+    out
+}
+
+/// **One candidate's readings** (`[topo.one-record.kept]`): each face of
+/// `closure`, the faces that would move onto it, `read` against it over
+/// that face. A definite reading rules the candidate out at once; an
+/// undecided one rules it out once every face is read, unless a
+/// definite one follows. The one loop every act's rule runs.
+///
+/// # Errors
+///
+/// The candidate's ruling.
+pub(crate) fn read_closure<F: Copy, V>(
+    closure: impl IntoIterator<Item = F>,
+    mut read: impl FnMut(F) -> Result<V, RuledOut>,
+) -> Result<Vec<(F, V)>, RuledOut> {
+    let mut ruling: Option<RuledOut> = None;
+    let mut out = Vec::new();
+    for f in closure {
+        match read(f) {
+            Ok(v) => out.push((f, v)),
+            Err(RuledOut::Definite) => return Err(RuledOut::Definite),
+            Err(RuledOut::Undecided) => ruling = Some(RuledOut::Undecided),
+        }
+    }
+    ruling.map_or(Ok(out), Err)
+}
+
+/// **The records a holding retires, with the faces each moves**: `moved`
+/// grouped by the record each face wears, in record order, each with
+/// whether its chart faces as the kept record's does, from its first
+/// face's reading (`aligned`) and that face's sense against
+/// `sense_kept`, the kept witness's ([`charts_agree`]). The one grouping
+/// every act's token takes.
+pub(crate) fn retirements(
+    moved: impl IntoIterator<Item = Moved>,
+    sense_kept: bool,
+) -> Vec<Retired> {
+    let mut out: std::collections::BTreeMap<SurfaceKey, (bool, BTreeSet<FaceKey>)> =
+        std::collections::BTreeMap::new();
+    for m in moved {
+        out.entry(m.record)
+            .or_insert_with(|| {
+                (
+                    charts_agree(m.aligned, [m.sense, sense_kept]),
+                    BTreeSet::new(),
+                )
+            })
+            .1
+            .insert(m.face);
+    }
+    out.into_iter()
+        .map(|(record, (agree, moved))| Retired::new(record, agree, moved))
+        .collect()
+}
+
+/// **One face a holding moves**, as [`retirements`] groups it.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Held(());
+pub(crate) struct Moved {
+    /// The face.
+    pub(crate) face: FaceKey,
+    /// The record it wears.
+    pub(crate) record: SurfaceKey,
+    /// Its sense.
+    pub(crate) sense: bool,
+    /// Whether its reading against the kept record found the two
+    /// faces' material sides agreeing.
+    pub(crate) aligned: bool,
+}
 
 impl OneRecord {
-    /// The token retiring each of `retired` onto `kept`, the record the
-    /// rule `held`.
-    pub(crate) fn retiring(kept: SurfaceKey, retired: Vec<Retired>, _: Held) -> Self {
-        Self { kept, retired }
+    /// The token retiring each of `retired` onto the record the rule
+    /// `held`.
+    pub(crate) fn retiring(retired: Vec<Retired>, held: &Held) -> Self {
+        Self {
+            kept: held.kept,
+            retired,
+        }
     }
 
     /// **The token a fold step's given pair mints**, on the census of
@@ -136,19 +261,6 @@ pub(crate) enum RuledOut {
     Undecided,
 }
 
-impl RuledOut {
-    /// The two rulings of one candidate's faces, as one: a definite
-    /// reading rules it out whatever else is undecided.
-    #[must_use]
-    pub(crate) fn and(self, other: Self) -> Self {
-        if self == Self::Definite || other == Self::Definite {
-            Self::Definite
-        } else {
-            Self::Undecided
-        }
-    }
-}
-
 /// **The kept record**: the first of `candidates`, in the act's written
 /// order, that `holds` (every face that would move onto it reads Zero
 /// against it, over that face), with what holding it read. Where none
@@ -160,14 +272,19 @@ impl RuledOut {
 /// # Errors
 ///
 /// That ruling.
-pub(crate) fn first_held<C, R>(
-    candidates: impl IntoIterator<Item = C>,
-    mut holds: impl FnMut(&C) -> Result<R, RuledOut>,
-) -> Result<(C, R, Held), RuledOut> {
+pub(crate) fn first_held<S, R>(
+    candidates: impl IntoIterator<Item = Candidate<S>>,
+    mut holds: impl FnMut(&Candidate<S>) -> Result<R, RuledOut>,
+) -> Result<(Candidate<S>, R, Held), RuledOut> {
     let mut ruling = RuledOut::Definite;
     for candidate in candidates {
         match holds(&candidate) {
-            Ok(read) => return Ok((candidate, read, Held(()))),
+            Ok(read) => {
+                let held = Held {
+                    kept: candidate.record,
+                };
+                return Ok((candidate, read, held));
+            }
             Err(RuledOut::Undecided) => ruling = RuledOut::Undecided,
             Err(RuledOut::Definite) => {}
         }
@@ -523,44 +640,21 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
             [a, b] if b == first => a,
             _ => return Err(stale("first", first).into()),
         };
-        let record = |body: &Self, f: FaceKey| {
-            let face = body.proven_face(f).record();
-            (face.surface, face.sense)
-        };
-        if record(self, first).0 == record(self, second).0 {
+        // The two faces as a run in the order the sweep wrote them: the
+        // rule keeps by `[topo.one-record.kept]` in the first cap's order.
+        // No in-box body reaches a ruling-out here (measured 2026-12-05):
+        // the end cap's plane is the start cap's turned by π, about
+        // 1.2e-16 rad off, far below ε over a box-sized extent, so a
+        // mutant that skips the reading survives every real input. The
+        // reading stays because it is the rule's, and it mints the token.
+        let Some(token) =
+            self.held_run(&[first, second], band)
+                .map_err(|ruling| AcrossRefusal::Unheld {
+                    undecided: ruling == RuledOut::Undecided,
+                })?
+        else {
             return Ok(None);
-        }
-        let ((kept, moving), read, held) =
-            first_held([(first, second), (second, first)], |&(kept, moving)| {
-                let closure = moved_closure(self, &[moving]);
-                let mut ruling: Option<RuledOut> = None;
-                let mut aligned = Vec::new();
-                for &f in &closure {
-                    match crate::record_reading::zero_against((self, f), (self, kept), band) {
-                        Ok(read) => aligned.push((f, read.aligned)),
-                        Err(RuledOut::Definite) => return Err(RuledOut::Definite),
-                        Err(r) => ruling = Some(ruling.map_or(r, |q| q.and(r))),
-                    }
-                }
-                ruling.map_or(Ok(aligned), Err)
-            })
-            .map_err(|ruling| AcrossRefusal::Unheld {
-                undecided: ruling == RuledOut::Undecided,
-            })?;
-        let (kept_record, other) = (record(self, kept), record(self, moving));
-        let agree = read
-            .iter()
-            .find(|&&(f, _)| f == moving)
-            .is_none_or(|&(_, aligned)| charts_agree(aligned, [other.1, kept_record.1]));
-        let token = OneRecord::retiring(
-            kept_record.0,
-            vec![Retired::new(
-                other.0,
-                agree,
-                read.into_iter().map(|(f, _)| f).collect(),
-            )],
-            held,
-        );
+        };
         self.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)?;
         Ok(Some(crate::Coincidence {
             cells: [first, second].map(crate::census::result_face),
@@ -605,66 +699,70 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     where
         T: geom_brep::ScalarLanes,
     {
-        let record = |body: &Self, f: FaceKey| body.proven_face(f).record().surface;
-        let mut candidates: Vec<(SurfaceKey, FaceKey)> = Vec::new();
-        for &f in run {
-            let r = record(self, f);
-            if !candidates.iter().any(|&(k, _)| k == r) {
-                candidates.push((r, f));
-            }
-        }
-        if candidates.len() < 2 {
+        let Some(token) =
+            self.held_run(run, band)
+                .map_err(|ruling| crate::MergeCoplanarError::RunUnheld {
+                    faces: run.to_vec(),
+                    undecided: ruling == RuledOut::Undecided,
+                })?
+        else {
             return Ok(());
+        };
+        self.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)
+            .map_err(|error| crate::MergeCoplanarError::OneRecordUncertified { error })
+    }
+
+    /// **The rule on a run of one body's faces** (`[topo.one-record.kept]`):
+    /// the run's records in its order are the candidates, and the kept
+    /// one is the first that every face of the run off it, with that
+    /// face's closure under same-record adjacency ([`moved_closure`]),
+    /// reads Zero against, each over itself. The token it mints; `None`
+    /// where the run wears one record.
+    ///
+    /// # Errors
+    ///
+    /// The ruling where no record holds the run.
+    ///
+    /// # Panics
+    ///
+    /// Where a face of `run` does not resolve.
+    fn held_run(
+        &self,
+        run: &[FaceKey],
+        band: geom_core::Band,
+    ) -> Result<Option<OneRecord>, RuledOut>
+    where
+        T: geom_brep::ScalarLanes,
+    {
+        let record = |f: FaceKey| self.proven_face(f).record().surface;
+        let candidates = candidates(run.iter().map(|&f| ((), record(f), f)));
+        if candidates.len() < 2 {
+            return Ok(None);
         }
-        let held = first_held(candidates, |&(kept, witness)| {
+        let (kept, read, held) = first_held(candidates, |c| {
             let moving: Vec<FaceKey> = run
                 .iter()
                 .copied()
-                .filter(|&f| record(self, f) != kept)
+                .filter(|&f| record(f) != c.record)
                 .collect();
-            let closure = moved_closure(self, &moving);
-            let mut ruling: Option<RuledOut> = None;
-            let mut aligned = Vec::new();
-            for &f in &closure {
-                match crate::record_reading::zero_against((self, f), (self, witness), band) {
-                    Ok(read) => aligned.push((f, read.aligned)),
-                    Err(RuledOut::Definite) => return Err(RuledOut::Definite),
-                    Err(r) => ruling = Some(ruling.map_or(r, |q| q.and(r))),
-                }
+            read_closure(moved_closure(self, &moving), |f| {
+                crate::record_reading::zero_against((self, f), (self, c.witness), band)
+            })
+        })?;
+        let sense_kept = self.proven_face(kept.witness).record().sense;
+        let moved = read.into_iter().map(|(face, read)| {
+            let f = self.proven_face(face).record();
+            Moved {
+                face,
+                record: f.surface,
+                sense: f.sense,
+                aligned: read.aligned,
             }
-            ruling.map_or(Ok(aligned), Err)
         });
-        let ((kept, witness), aligned, held) =
-            held.map_err(|ruling| crate::MergeCoplanarError::RunUnheld {
-                faces: run.to_vec(),
-                undecided: ruling == RuledOut::Undecided,
-            })?;
-        let sense_kept = self.proven_face(witness).record().sense;
-        let mut retired: std::collections::BTreeMap<SurfaceKey, (bool, BTreeSet<FaceKey>)> =
-            std::collections::BTreeMap::new();
-        for (f, aligned) in aligned {
-            let face = self.proven_face(f).record();
-            retired
-                .entry(face.surface)
-                .or_insert_with(|| {
-                    (
-                        charts_agree(aligned, [face.sense, sense_kept]),
-                        BTreeSet::new(),
-                    )
-                })
-                .1
-                .insert(f);
-        }
-        let token = OneRecord::retiring(
-            kept,
-            retired
-                .into_iter()
-                .map(|(record, (agree, moved))| Retired::new(record, agree, moved))
-                .collect(),
-            held,
-        );
-        self.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)
-            .map_err(|error| crate::MergeCoplanarError::OneRecordUncertified { error })
+        Ok(Some(OneRecord::retiring(
+            retirements(moved, sense_kept),
+            &held,
+        )))
     }
 
     /// Whether every face of `run` wears one record.

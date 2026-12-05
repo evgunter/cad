@@ -1,5 +1,5 @@
-//! **A face a hundred deep is not one carrier with a face its mid-side
-//! corner reads flat against.**
+//! **A tool on a face a hundred deep glues, where the pair reading over
+//! both faces reads it apart.**
 //!
 //! A slab's top face (`z = 1`) is 2 wide and 100 deep, with a vertex in
 //! the middle of its side, the two edges of that side each 1 long (the
@@ -8,22 +8,25 @@
 //! cornered on that vertex, its bottom face in the plane along the side
 //! through it, tilted `0.5ε` per unit of depth, either way.
 //!
-//! At the corner the two faces' tilt reads `0.5ε` over the corner's arm,
-//! a Zero: nothing parts near the vertex. Over the two faces, the slab's
-//! far side stands `50ε` off the tool's plane, and the face-pair door
-//! reads them apart: that verdict is what this row is about.
+//! Two readings of "these faces are one carrier" stand side by side
+//! here (`work/oneround/two-readings-of-one-carrier-stand-side-by-side.md`):
 //!
-//! Red where the face-pair door reads the pair over the corner's arm:
-//! the pair then reads one carrier, glues as a rest, and the ops lump the
-//! slab's top with the tool's bottom.
+//! - **The pair reading** (`boolean::carrier_pair_decided`, over one ball
+//!   round both faces): the slab's far side stands `50ε` off the tool's
+//!   plane, and it reads the pair apart.
+//! - **The glue door's rule** (`[topo.one-record.kept]`, each face read
+//!   against the other's record over that face alone): the tool's bottom
+//!   lies within `0.25ε` of the slab's top over its whole footprint and
+//!   reads Zero against the slab's record, while the slab's top reads
+//!   `50ε` apart from the tool's. So the slab's record holds the pair in
+//!   every order: the door glues it as a rest, and the tool rests on the
+//!   slab.
 //!
-//! **What the ops return.** The tool's bottom lies within `0.25ε` of
-//! the slab's top over its whole footprint, so the pose has an answer:
-//! the tool rests on the slab. The glue door reads each face against the
-//! other's record over that face alone (`[topo.one-record.kept]`): the
-//! tool's bottom reads Zero against the slab's record, and the slab's top
-//! reads `50ε` apart from the tool's, so the slab's record holds the pair
-//! in every order and every op builds on it.
+//! Every op builds, at its closed form: the slab is `199.99` (`200`
+//! less the bend's notch), the tool `0.5`; `∪ = 200.49`, `∩` empty,
+//! `slab ∖ tool = 199.99`, `tool ∖ slab = 0.5`, and no face at the top
+//! wears the tool's tilted record. Red where the door stops gluing the
+//! pair, or glues it on the tool's record.
 
 #![allow(clippy::expect_used, clippy::panic)]
 
@@ -35,7 +38,7 @@ use topo::test_support::{face_facing, finished, mapped_cube, prism};
 /// How far the slab's side is bent in at its middle vertex. The same
 /// bent slab stands in three files, each a row on a different door:
 /// `splitting/parallel_face_rows.rs` (the split's mint),
-/// `tests/a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat.rs`
+/// `tests/a_tool_on_a_face_a_hundred_deep_glues_where_the_pair_reading_reads_it_apart.rs`
 /// (the face-pair door) and
 /// `tests/a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs`
 /// (the split through its door).
@@ -67,7 +70,7 @@ fn slab_and_tool(theta: f64, tol: Tol) -> [AtRestBody<f64>; 2] {
 }
 
 #[test]
-fn a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat() {
+fn a_tool_on_a_face_a_hundred_deep_glues_where_the_pair_reading_reads_it_apart() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("the witness band");
     for k in [0.5, -0.5] {
@@ -82,15 +85,17 @@ fn a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat()
         );
         assert!(
             matches!(door, Ok(Ok(PairVerdict::Apart(_)))),
-            "{label}: over the two faces the door reads them apart: {door:?}"
+            "{label}: the pair reading over the two faces reads them apart: {door:?}"
         );
-        // The tool rests on the slab, on the slab's record (module docs).
-        for (op, out) in [
-            ("slab ∪ tool", topo::union(&slab, &tool, tol)),
-            ("tool ∪ slab", topo::union(&tool, &slab, tol)),
-            ("slab ∩ tool", topo::intersect(&slab, &tool, tol)),
-            ("slab ∖ tool", topo::subtract(&slab, &tool, tol)),
-            ("tool ∖ slab", topo::subtract(&tool, &slab, tol)),
+        // The tool rests on the slab, on the slab's record, every op at its
+        // closed form (module docs).
+        for (op, out, want) in [
+            ("slab ∪ tool", topo::union(&slab, &tool, tol), 200.49),
+            ("tool ∪ slab", topo::union(&tool, &slab, tol), 200.49),
+            ("slab ∩ tool", topo::intersect(&slab, &tool, tol), 0.0),
+            ("tool ∩ slab", topo::intersect(&tool, &slab, tol), 0.0),
+            ("slab ∖ tool", topo::subtract(&slab, &tool, tol), 199.99),
+            ("tool ∖ slab", topo::subtract(&tool, &slab, tol), 0.5),
         ] {
             match &out {
                 Ok(topo::BooleanResult::Body(bb)) => {
@@ -107,8 +112,13 @@ fn a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat()
                             );
                         }
                     }
+                    let got = topo::test_support::volume_at(op, &bb.body, tol, 1e-7).volume;
+                    assert!(
+                        (got - want).abs() <= 1e-6 * 200.49,
+                        "{label}, {op}: volume {got}, the closed form {want}"
+                    );
                 }
-                Ok(_) => {}
+                Ok(_) => assert!(want == 0.0, "{label}, {op}: empty where {want} is owed"),
                 Err(e) => panic!("{label}, {op}: the tool rests on the slab: {e:?}"),
             }
         }

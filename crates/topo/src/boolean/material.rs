@@ -481,7 +481,7 @@ impl Through {
                 _ => None,
             })
             .collect();
-        let first_held = |f: FaceKey| {
+        let first_holder = |f: FaceKey| {
             held_by
                 .get(&f)
                 .and_then(|h: &BTreeSet<FaceKey>| h.first().copied())
@@ -491,7 +491,7 @@ impl Through {
             .filter(|e| !seam_edges.contains_key(e))
             .filter_map(|&e| {
                 let [x, y] = crate::wedge_reach::edge_faces(fused, e);
-                Some((e, [first_held(x)?, first_held(y)?]))
+                Some((e, [first_holder(x)?, first_holder(y)?]))
             })
             .collect();
         let on_tool = |e: EdgeKey| tool_edge(e).or_else(|| seam_edges.get(&e).copied());

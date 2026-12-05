@@ -24,7 +24,7 @@ A use of a one-carrier glue (`boolean::carrier_pair::verdict`, `CarrierUse`) is 
 - the same verdict used on a third brick built by the same calls elsewhere;
 - a verdict read through `seated_pair_decided` with one brick seated against the other, used on the two at rest, where the door reads them apart.
 
-What the check does refuse is a record moved after it: the face's live record key is compared at use with the record the check holds (built with `one-record-per-set-of-faces-is-built`, which holds each set's kept record key per arena in `GluedPairs`).
+What the check does catch is a record moved after it: the face's live record key is compared at use with the record the check holds, the use is none, and its callers (`GluedPairs::settled`, `GluedPairs::glued_use`) panic, a kernel defect, not a refusal (built with `one-record-per-set-of-faces-is-built`, which holds each set's kept record key per arena in `GluedPairs`).
 
 ## What would close it
 

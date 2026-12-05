@@ -85,8 +85,6 @@ mod a_definite_sign_over_a_face_is_levered_past_its_displacement_arm;
 mod a_doubled_line_does_not_revert;
 #[path = "a_dual_runs_no_row_certification_at_rest.rs"]
 mod a_dual_runs_no_row_certification_at_rest;
-#[path = "a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat.rs"]
-mod a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat;
 #[path = "a_face_inside_an_edges_wedge_refuses_at_tier_3_prime.rs"]
 mod a_face_inside_an_edges_wedge_refuses_at_tier_3_prime;
 #[path = "a_figure_eight_hole_cut_through_its_pinch.rs"]
@@ -99,6 +97,8 @@ mod a_keel_wrapped_at_both_ends_splits_as_a_ring;
 mod a_slit_tip_at_a_cone_apex_reads_its_full_turn;
 #[path = "a_spline_faces_stated_image_ends_by_its_carriers_incidence.rs"]
 mod a_spline_faces_stated_image_ends_by_its_carriers_incidence;
+#[path = "a_tool_on_a_face_a_hundred_deep_glues_where_the_pair_reading_reads_it_apart.rs"]
+mod a_tool_on_a_face_a_hundred_deep_glues_where_the_pair_reading_reads_it_apart;
 #[path = "a_trace_reads_a_piece_against_its_carrier.rs"]
 mod a_trace_reads_a_piece_against_its_carrier;
 #[path = "a_verdict_moves_only_the_faces_it_read.rs"]
