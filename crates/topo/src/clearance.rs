@@ -4375,6 +4375,19 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     out.corners = hull.map(|h| h.corners).unwrap_or_default();
                 }
                 let ends = image_ends(&rows, lift);
+                if std::env::var_os("PROBE_ENDS").is_some() {
+                    for (i, e) in ends.iter().enumerate() {
+                        let row = &rows.rows()[i];
+                        let (t0, t1) = row.params();
+                        let m = [row.pcurve.eval(t0), row.pcurve.eval(t1)].map(|q| Point2::new(lift.of(q.x), lift.of(q.y)));
+                        let b = |p: &Point2<Interval>| [p.x.lo(), p.x.hi(), p.y.lo(), p.y.hi()];
+                        for k in 0..2 {
+                            if b(&e[k]) != b(&m[k]) {
+                                eprintln!("PROBE end face {face:?} he {:?} end {k} map={:?} corner={:?} pc={:?}", row.half_edge, b(&m[k]), b(&e[k]), row.pcurve);
+                            }
+                        }
+                    }
+                }
                 for (row, ends) in rows.into_iter().zip(ends) {
                     let (t0, t1) = row.params();
                     images.insert(
