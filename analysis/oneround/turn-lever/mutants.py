@@ -146,6 +146,8 @@ M = [
     ("r1_minted_cover_first_arc_only", [
         (C, ".reduce(|a, b| Some(a?.hull(b?)))\n            .flatten()?;\n        let held",
          ".reduce(|a, _| a)\n            .flatten()?;\n        let held")], [TW]),
+    ("v2_hold_uncharged", [(C, "let near = geom_core::running::distance_toward_zero(near, scale);",
+                            "let (near, _) = (near, scale);")], [TW]),
     ("r1_cone_cover_without_apex", [(C, "Surface::Cone { frame, .. } => ruled(Some(frame.origin())),",
                                      "Surface::Cone { .. } => ruled(None),")], [TW]),
 ]
