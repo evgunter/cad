@@ -840,6 +840,15 @@ pub enum RevolveError {
         /// The two neighbouring stations that disagree.
         mixed: geom_brep::MixedStations,
     },
+    /// **The two caps a smooth axis edge joins are held by no one
+    /// record**: the wedge across the edge read the join smooth, and
+    /// neither cap's record holds the other cap, read against it over
+    /// that cap (topo's README `[topo.one-record.kept]`).
+    CapsUnheld {
+        /// Whether a record was passed over on an undecided reading
+        /// alone.
+        undecided: bool,
+    },
     /// A station INSIDE a run of walls (two segments one carrier
     /// holds) sits pinned on the axis (defense-in-depth, a typed error
     /// for a state no validated profile reaches: a wall through an
@@ -862,6 +871,19 @@ pub enum RevolveError {
     MergeUndecided {
         /// The merge's refusal.
         refusal: Box<topo::MergeCoplanarError>,
+    },
+    /// **A run of the turn's faces no one record holds**: the merge a
+    /// partial turn ends with read the run's faces one carrier pair by
+    /// pair, and no record of the run holds every face that would move
+    /// onto it, each read against it over that face (topo's README
+    /// `[topo.one-record.kept]`; the merge's
+    /// [`topo::MergeCoplanarError::RunUnheld`]).
+    RunUnheld {
+        /// The run's faces, in the body's face order.
+        faces: Vec<topo::FaceKey>,
+        /// Whether a record was passed over on undecided readings alone
+        /// (else each was ruled out by a face read apart from it).
+        undecided: bool,
     },
     /// An Euler operator or attachment gate refused — including every
     /// D4 ¶2 certification failure
@@ -1175,6 +1197,17 @@ impl RevolveError {
                 "along the join {edge:?}, {mixed}. {}",
                 geom_core::MOVE_RECOURSE
             ),
+            Self::CapsUnheld { undecided } => write!(
+                f,
+                "the two caps the axis joins smooth are not one surface by either cap's \
+                 description{}. {}",
+                if *undecided {
+                    ", one being within the band of the other"
+                } else {
+                    ""
+                },
+                geom_core::MOVE_RECOURSE
+            ),
             Self::PinnedRunStation {
                 loop_index,
                 vertex_index,
@@ -1187,6 +1220,20 @@ impl RevolveError {
             // and its recourse.
             Self::MergeUndecided { refusal } => {
                 write!(f, "{}", geom_brep::recourse::read_at(&**refusal, at))
+            }
+            Self::RunUnheld { faces, undecided } => {
+                write!(
+                    f,
+                    "{} faces of the turn are one surface pair by pair, and no one of \
+                     their descriptions holds them all{}. {}",
+                    faces.len(),
+                    if *undecided {
+                        ", one being within the band of a face"
+                    } else {
+                        ""
+                    },
+                    geom_core::MOVE_RECOURSE
+                )
             }
             Self::Op { source } => {
                 write!(

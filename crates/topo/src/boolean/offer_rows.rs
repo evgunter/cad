@@ -64,6 +64,16 @@ const D: f64 = 5.5e-9;
 /// A margin in the zero band at [`DESIGN_EPS`].
 const Z: f64 = 5e-10;
 
+/// A wedge's tilt past the zero band at [`DESIGN_EPS`] and in band over
+/// its faces, where the corner's bound decides
+/// (`wedge_flush_on_a_block_top.rs`, `k = ±1.2`).
+const P: f64 = 1.2e-9;
+
+/// [`P`] at a 60° opening, where the wedge's far vertex stands
+/// `P · sin 60°` off the block's top: kept inside the zero band there, so
+/// the vertex reads Zero and the corner's bound is the first raise.
+const P60: f64 = 1.1e-9;
+
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
@@ -250,28 +260,31 @@ cases! {
     // the one a smaller tolerance clears.
     thin_wedge_in_band_over_its_faces: "Coincidence(CornerBound)", 2e-9 * sin_deg(5.0), Public,
         Valued => wedge_on_a_block(super::super::BooleanOp::Union, 5.0, 2e-9);
-    // Tilted inside the zero band at its bound, and in band over the two
-    // faces at the glue door, which glues nothing: at every opening the
-    // steeper bound's tie is the one a smaller tolerance clears, not the
-    // glue door's reading.
-    flat_wedge_at_2_degrees: "Coincidence(CornerBound)", Z * sin_deg(2.0), Public, Valued =>
-        wedge_on_a_block(super::super::BooleanOp::Union, 2.0, Z);
-    flat_wedge_at_5_degrees: "Coincidence(CornerBound)", Z * sin_deg(5.0), Public, Valued =>
-        wedge_on_a_block(super::super::BooleanOp::Union, 5.0, Z);
-    flat_wedge_at_20_degrees: "Coincidence(CornerBound)", Z * sin_deg(20.0), Public, Valued =>
-        wedge_on_a_block(super::super::BooleanOp::Union, 20.0, Z);
-    flat_wedge_at_60_degrees: "Coincidence(CornerBound)", Z * sin_deg(60.0), Public, Valued =>
-        wedge_on_a_block(super::super::BooleanOp::Union, 60.0, Z);
-    flat_wedge_at_90_degrees: "Coincidence(CornerBound)", Z * sin_deg(90.0), Public, Valued =>
-        wedge_on_a_block(super::super::BooleanOp::Union, 90.0, Z);
-    flat_wedge_cut_from_a_block: "Coincidence(CornerBound)", Z * sin_deg(5.0), Public, Valued =>
-        wedge_on_a_block(super::super::BooleanOp::Subtract, 5.0, Z);
-    flat_wedge_meeting_a_block: "Coincidence(CornerBound)", Z * sin_deg(5.0), Public, Valued =>
-        wedge_on_a_block(super::super::BooleanOp::Intersect, 5.0, Z);
-    // Tilted down off the block's top: the bound's tie is negative, and
-    // either definite side passes the corner.
-    flat_wedge_tilted_down_at_5_degrees: "Coincidence(CornerBound)", -Z * sin_deg(5.0), Public,
-        Valued => wedge_on_a_block(super::super::BooleanOp::Union, 5.0, -Z);
+    // Tilted just past the zero band, where the glue door's rule holds
+    // nothing: at every opening, under each op, tilted down and sunk, the
+    // steeper bound's tie is the one a smaller tolerance clears.
+    flat_wedge_at_2_degrees: "Coincidence(CornerBound)", P * sin_deg(2.0), Public, Valued =>
+        wedge_on_a_block(super::super::BooleanOp::Union, 2.0, P);
+    flat_wedge_at_5_degrees: "Coincidence(CornerBound)", P * sin_deg(5.0), Public, Valued =>
+        wedge_on_a_block(super::super::BooleanOp::Union, 5.0, P);
+    flat_wedge_at_20_degrees: "Coincidence(CornerBound)", P * sin_deg(20.0), Public, Valued =>
+        wedge_on_a_block(super::super::BooleanOp::Union, 20.0, P);
+    flat_wedge_at_60_degrees: "Coincidence(CornerBound)", P60 * sin_deg(60.0), Public, Valued =>
+        wedge_on_a_block(super::super::BooleanOp::Union, 60.0, P60);
+    // No 90° row: there the far vertex stands the whole tilt off the
+    // block's top, so a tilt past the zero band reads that vertex in band
+    // first (`Coincidence(VertexOnFace)`), and one inside it is held by
+    // the glue door's rule and builds.
+    flat_wedge_cut_from_a_block: "Coincidence(CornerBound)", P * sin_deg(5.0), Public, Valued =>
+        wedge_on_a_block(super::super::BooleanOp::Subtract, 5.0, P);
+    flat_wedge_meeting_a_block: "Coincidence(CornerBound)", P * sin_deg(5.0), Public, Valued =>
+        wedge_on_a_block(super::super::BooleanOp::Intersect, 5.0, P);
+    flat_wedge_tilted_down_at_5_degrees: "Coincidence(CornerBound)", -P * sin_deg(5.0), Public,
+        Valued => wedge_on_a_block(super::super::BooleanOp::Union, 5.0, -P);
+    flat_wedge_sunk_at_5_degrees: "Coincidence(CornerBound)", P * sin_deg(5.0), Public, Valued =>
+        sunk_wedge_in_a_block(5.0, P);
+    flat_wedge_sunk_at_20_degrees: "Coincidence(CornerBound)", P * sin_deg(20.0), Public, Valued =>
+        sunk_wedge_in_a_block(20.0, P);
     // A tool cornered on a block's corner, its top tilted off the block's
     // so that the two faces read parallel at the tool's 1 mm arm and its
     // 10 m edge stands far off: a pair the glue door did not glue refuses
@@ -284,11 +297,6 @@ cases! {
         "the tool on a block's corner tilted in band at its arm meets a point within the band of \
          the block's boundary first, generic or hinged (Containment)",
     ), Valued => corner_tilted_at_its_arm(D);
-    // Sunk into the block, its re-run meets the crossing insertion.
-    flat_wedge_sunk_at_5_degrees: "Coincidence(CornerBound)", Z * sin_deg(5.0), Public, Valued =>
-        sunk_wedge_in_a_block(5.0, Z);
-    flat_wedge_sunk_at_20_degrees: "Coincidence(CornerBound)", Z * sin_deg(20.0), Public, Valued =>
-        sunk_wedge_in_a_block(20.0, Z);
     // The coincfr4 review's wedges (W1–W4), on its own poses: turned,
     // scaled, hanging from the bottom face, and tilted into the block,
     // each through the three public ops.
@@ -2137,6 +2145,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::VertexReadTwice
         | BooleanErrorKind::PartnerAlongFace
         | BooleanErrorKind::TouchesItself
+        | BooleanErrorKind::NoRecordHolds
         | BooleanErrorKind::ToolSeatUnread
         | BooleanErrorKind::ToolFuseRefused
         | BooleanErrorKind::ClassificationInvariant

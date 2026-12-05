@@ -347,7 +347,8 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
 /// # Errors
 ///
 /// [`RevolveError::MergeUndecided`]: the merge reads a pair of the
-/// turn's faces, or the join a vertex, inside the band.
+/// turn's faces, or the join a vertex, inside the band;
+/// [`RevolveError::RunUnheld`]: no record holds a run the merge reads.
 ///
 /// # Panics
 ///
@@ -392,6 +393,9 @@ fn closing_merge<T: Decide + topo::AtRestPolicy>(
                 | topo::MergeCoplanarError::Join { .. } => RevolveError::MergeUndecided {
                     refusal: Box::new(refusal),
                 },
+                topo::MergeCoplanarError::RunUnheld { faces, undecided } => {
+                    RevolveError::RunUnheld { faces, undecided }
+                }
                 refusal => unreachable!(
                     "a partial turn's closing merge refuses a tier-2-valid turn whose runs are \
                      simple regions of one record each: {refusal:?}"
@@ -613,7 +617,12 @@ fn finish_partial<T: Decide + topo::AtRestPolicy>(
     }
     let mut coplanar = None;
     for (k, (verdict, [start_cap, _])) in smooth_joins.into_iter().enumerate() {
-        let row = body.one_record_across(verdict, start_cap, tol)?;
+        let row = body
+            .one_record_across(verdict, start_cap, band, tol)
+            .map_err(|refusal| match refusal {
+                topo::AcrossRefusal::Unheld { undecided } => RevolveError::CapsUnheld { undecided },
+                topo::AcrossRefusal::Op(error) => error.into(),
+            })?;
         match (k, row) {
             (0, row) => coplanar = row,
             (_, None) => {}

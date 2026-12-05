@@ -233,7 +233,8 @@ pub mod offset_nappe;
 pub(crate) mod offset_restate;
 pub mod offset_together;
 pub(crate) mod one_record;
-pub use one_record::{DihedralAcross, SmoothAcross};
+mod record_reading;
+pub use one_record::{AcrossRefusal, DihedralAcross, SmoothAcross};
 pub(crate) mod one_region;
 pub mod pcurves;
 pub mod pieces;
@@ -373,6 +374,23 @@ pub mod test_support {
 
     #[cfg(any(test, feature = "test-support"))]
     pub use crate::validate::unconfirmed;
+
+    /// **The one-record rule's reading of `moving` against the record
+    /// `on` wears, over `moving` alone** (`[topo.one-record.kept]`):
+    /// `"Zero"`, or how the record is ruled out, `"Definite"` or
+    /// `"Undecided"`. The rows' window onto the reading every act takes.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn rule_reading<T: geom_brep::ScalarLanes>(
+        moving: (&Body<T>, crate::FaceKey),
+        on: (&Body<T>, crate::FaceKey),
+        band: geom_core::Band,
+    ) -> &'static str {
+        match crate::record_reading::zero_against(moving, on, band) {
+            Ok(_) => "Zero",
+            Err(crate::one_record::RuledOut::Definite) => "Definite",
+            Err(crate::one_record::RuledOut::Undecided) => "Undecided",
+        }
+    }
 
     /// **Whether each pose of a sphere face holds `point` in the extent
     /// it grants**: one entry per pose about an off-axis circle of the

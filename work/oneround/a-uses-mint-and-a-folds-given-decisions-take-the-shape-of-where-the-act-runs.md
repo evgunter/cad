@@ -30,6 +30,8 @@ Tier and letter are set when it is specified, after Ev's answer; it may fold int
 
 Under the door-act the mint is "the two faces wear one record by lineage", which ties the faces to a body's records by its lineage; these are the cases it must refuse.
 
+**Struck from this unit (2026-12-05):** "which body" is not refused by the mint. The reduction's carve hands every use actor a clone with the same keys, so a use cannot be tied by borrow to the body the glue read; the limit, its three constructions and what would close it are `a-carrier-use-does-not-tie-which-body-it-is-taken-on`. This unit keeps "a record's move after the check", refused at use against the set's kept record key.
+
 **Acts on glued faces that take neither a verdict nor a use** (unchanged from the base by PR 8242; under the door-act each becomes a key fact of the set's one record or a reading of the rule):
 
 - `GluedPairs::verified_one_carrier`, a `contains_key` on the glue's verdicts, read by `reduce::on_declared_shared_carrier` ("an edge bounding a face on that carrier lies on it"), `reduce::gate_operand_pairs` and `sectors.rs`'s `one` closure; the one-sided cover's `CoverSide::On` rows, built from the same keys (`GluedPairs::index`); and `rest_contacts`, which filters on them.

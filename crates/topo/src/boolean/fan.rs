@@ -240,15 +240,9 @@ pub(super) fn meeting<T: geom_brep::ScalarLanes>(
 ) -> Result<Meeting<T>, BooleanError> {
     use crate::bound_side::FaceShape;
     use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
-    // The use is the one minted on this pair's two faces, A's then B's.
-    let glued = glued.map(|verdict| {
-        let (fa, fb) = if a_op == Operand::A {
-            (a.face, b.face)
-        } else {
-            (b.face, a.face)
-        };
-        verdict.on(fa, fb)
-    });
+    // The use is the one minted on this pair's two faces, A's then B's,
+    // the order its one caller passes them in.
+    let glued = glued.map(|verdict| verdict.on(a.face, b.face));
     if let Some(fan) = Fan::of(a, b) {
         return Ok(
             match fan_meeting((a_op, a_site, a), (b_op, b_site, b), fan, band)? {

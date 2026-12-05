@@ -1986,11 +1986,27 @@ pub fn seamless_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
     height: f64,
     tol: Tol,
 ) -> Body<T> {
+    seamless_drum_between(radius, 0.0, height, tol)
+}
+
+/// [`seamless_drum`] between `z = z0` and `z = z1`, its wall's frame at
+/// the origin whatever `z0` is: two such drums' walls are one cylinder
+/// by value on two records.
+///
+/// # Panics
+///
+/// Where the fixture's own construction refuses (a kernel bug).
+pub fn seamless_drum_between<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    radius: f64,
+    z0: f64,
+    z1: f64,
+    tol: Tol,
+) -> Body<T> {
     let c = T::from_f64;
     let at = |x: f64, z: f64| Point3::new(c(x), c(0.0), c(z));
     let (x, z) = (Vec3::unit_x().map(c), Vec3::unit_z().map(c));
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(at(radius, 0.0), true).unwrap();
+    let seed = body.mvfs(at(radius, z0), true).unwrap();
     let cap = |body: &mut Body<T>, h: f64| {
         body.add_surface(Surface::Plane {
             frame: geom::Frame::new(at(0.0, h), z, x),
@@ -2007,7 +2023,7 @@ pub fn seamless_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
     };
     let on = |key, sense| FaceSurface::Shared { key, sense };
     // Each surface is added just before the op that gives it a face.
-    let bottom = cap(&mut body, 0.0);
+    let bottom = cap(&mut body, z0);
     body.set_face_surface(seed.face, on(bottom, false)).unwrap();
     let wall = body.add_surface(Surface::Cylinder {
         frame: geom::Frame::new(at(0.0, 0.0), z, x),
@@ -2018,7 +2034,7 @@ pub fn seamless_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
             MefSite::Lone {
                 r#loop: seed.r#loop,
             },
-            circle(wall, bottom, 0.0),
+            circle(wall, bottom, z0),
             on(wall, true),
             tol,
         )
@@ -2029,15 +2045,15 @@ pub fn seamless_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
                 he1: rim.he_minus,
                 he2: rim.he_minus,
             },
-            at(radius, height),
+            at(radius, z1),
             tol,
         )
         .unwrap();
     let kill = body.kemr(strut.he_plus, strut.he_minus).unwrap();
-    let top = cap(&mut body, height);
+    let top = cap(&mut body, z1);
     body.mef(
         MefSite::Lone { r#loop: kill.ring },
-        circle(wall, top, height),
+        circle(wall, top, z1),
         on(top, true),
         tol,
     )

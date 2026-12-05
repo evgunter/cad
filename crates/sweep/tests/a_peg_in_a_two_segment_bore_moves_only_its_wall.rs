@@ -10,12 +10,13 @@
 //! carrier with `F2` over the two of them, and in band with the bore's
 //! wall over the whole bore (both asserted: the witness has teeth).
 //!
-//! The bore's record is also worn by `X`, which no verdict decided, so it
-//! is kept in both operand orders: the peg's wall alone moves, the glue's
-//! verdict is read over the peg and `F2` only, and the union builds. A
-//! first-written rule would keep the peg's record where the peg comes
-//! first, move `F2` and `X` with it, and read the verdict over the whole
-//! bore, in band.
+//! The bore's record is kept in both operand orders, by the rule
+//! (`[topo.one-record.kept]`): where the peg comes first its record is
+//! the first candidate, but `F2` would move onto it with its closure on
+//! the bore's record, `X`, and `X` reads the peg's record in band over
+//! itself, so that candidate is passed over undecided; the bore's record
+//! holds, the peg's wall reading Zero against it over the peg. So the
+//! peg's wall alone moves and the union builds.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

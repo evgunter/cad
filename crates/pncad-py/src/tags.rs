@@ -1498,10 +1498,12 @@ pub fn revolve_error_tag(err: &RevolveError) -> &'static str {
         RevolveError::SliverJoin { .. } => "sliver_join",
         RevolveError::SliverRim { .. } => "sliver_rim",
         RevolveError::SmoothJoinRefuted { .. } => "smooth_join_refuted",
+        RevolveError::CapsUnheld { .. } => "caps_unheld",
         RevolveError::PinnedRunStation { .. } => "pinned_run_station",
         RevolveError::Op { .. } => "op",
         RevolveError::NotFinished { .. } => "not_finished",
         RevolveError::MergeUndecided { .. } => "merge_undecided",
+        RevolveError::RunUnheld { .. } => "run_unheld",
     }
 }
 
@@ -1671,6 +1673,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::VertexReadTwice => "vertex_read_twice",
         BooleanErrorKind::PartnerAlongFace => "partner_along_face",
         BooleanErrorKind::TouchesItself => "touches_itself",
+        BooleanErrorKind::NoRecordHolds => "no_record_holds",
         BooleanErrorKind::ToolSeatUnread => "tool_seat_unread",
         BooleanErrorKind::ToolFuseRefused => "tool_fuse_refused",
         BooleanErrorKind::NonManifoldResult => "non_manifold_result",

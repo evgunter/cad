@@ -5,9 +5,10 @@
 //! A verdict that two faces lie on one carrier is used over the faces:
 //! one of the two is kept and the other dropped, or a sector of one is
 //! lumped with the other's material. So it is decided over a ball
-//! enclosing every face it is read over (the two decided faces, and on a
-//! glue's moving side the faces the glue moves), built here from their
-//! covers, never over the arm of a corner where they meet.
+//! enclosing every face it is read over (the two decided faces, or, where
+//! a face is read against the record another wears, that face alone),
+//! built here from their covers, never over the arm of a corner where
+//! they meet.
 //!
 //! The ball is read from above. The one-carrier verdict is a Zero, sound
 //! over the faces read at that lever. The same reading's `Apart` is a
@@ -28,7 +29,7 @@ use geom_brep::carrier_eq::PairDoorReading;
 use geom_brep::{CarrierEqError, CarrierRelation, CarrierVerdict, ExtentBall, ScalarLanes};
 use geom_core::{Band, Decided, MarginDiag};
 
-use super::{PairExtent, PairUnread, glue_extent, seated_carriers, seated_extent};
+use super::{PairExtent, PairUnread, seated_carriers, seated_extent};
 use crate::Seat;
 use crate::SurfaceKey;
 use crate::body::Body;
@@ -39,13 +40,23 @@ use crate::entity::FaceKey;
 /// every face it was read over, with the orientation their senses make,
 /// and what it is a verdict about.
 ///
-/// It holds, for each of the two seats read (in the order read), the
-/// surface record the seat's decided face wore and the faces read over
-/// on that seat: the decided face, and on a glue's moving side every
-/// face the glue moves. It holds the region read, as read, and the
-/// margin that decided it. This is the two-seat reading the face-pair
-/// door takes today; a reading of one moved face against a kept record
-/// with no face of its own read is not one this type is minted for.
+/// It holds, for each of the two seats (in the order read), a surface
+/// record and a face, the region read and the margin that decided it,
+/// in one of three uses:
+///
+/// - **Two faces read over the ball of both**
+///   ([`carrier_pair_decided`](super::carrier_pair_decided)): each seat's
+///   face and the record it wore.
+/// - **One face read against the record another wears, over the first
+///   face alone** ([`super::zero_against`]): the first seat holds
+///   the face read and its record; the second the face that names the
+///   record, which is not read over, and that record.
+/// - **A pair the glue door holds, as its act left it**
+///   ([`Self::held`]): each seat holds the pair's face on it and the
+///   record that face wears after the act (the set's kept record, or its
+///   copy in the other operand's arena); the region encloses the
+///   readings of the pair's faces that moved, and the margin is the worst
+///   of them.
 ///
 /// At each scalar the door reads at ([`ScalarLanes`]): at `f64` the
 /// region is the ball as rounded and the margin the value read; at
@@ -54,11 +65,12 @@ use crate::entity::FaceKey;
 /// the verdict is of the primal value; at the metering `Probe` it is the
 /// `f64` verdict, its readings metered.
 ///
-/// Only the face-pair door makes one
+/// Only the face-pair readings make one, and the glue door from them
 /// ([`carrier_pair_decided`](super::carrier_pair_decided),
-/// [`seated_pair_decided`](super::seated_pair_decided)), from the faces,
-/// so no reading of a corner's neighbourhood is one and no constructor
-/// takes a relation:
+/// [`seated_pair_decided`](super::seated_pair_decided),
+/// [`super::zero_against`], [`Self::held`]), so no reading of a
+/// corner's neighbourhood is one and no public constructor takes a
+/// relation:
 ///
 /// ```compile_fail,E0451
 /// let _ = topo::boolean::SameCarrier::<f64> {
@@ -138,6 +150,77 @@ impl<T: ScalarLanes> SameCarrier<T> {
     #[must_use]
     pub fn read_over(&self) -> [&BTreeSet<FaceKey>; 2] {
         [&self.sides[0].faces, &self.sides[1].faces]
+    }
+
+    /// **One face read Zero against the record another wears, over the
+    /// first face alone** ([`super::zero_against`]): `sides` the face read
+    /// and its record, then the face that names the record and that
+    /// record; the ball read and the margin that decided it.
+    pub(in crate::boolean) fn read_onto(
+        aligned: bool,
+        sides: [(SurfaceKey, FaceKey); 2],
+        region: ExtentBall<T>,
+        margin: MarginDiag,
+    ) -> Self {
+        Self {
+            aligned,
+            sides: sides.map(|(record, face)| ReadSide {
+                record,
+                faces: [face].into(),
+            }),
+            region,
+            margin,
+        }
+    }
+
+    /// **A pair the glue door holds, as its act left it**
+    /// (`[topo.one-record.boolean]`): `aligned` its orientation; on each
+    /// seat, A's then B's, the record `records` names (the set's kept
+    /// record, or its copy in the other operand's arena) and the pair's
+    /// face `faces` names; the region enclosing every reading in `read`
+    /// (each of the pair's faces that moved, read against the kept record
+    /// over itself), and their worst margin.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::BooleanError::ClassificationInvariant`] where nothing
+    /// was read (a held pair moves a face, so one of its faces was read)
+    /// or the regions do not enclose readably.
+    pub(in crate::boolean) fn held(
+        aligned: bool,
+        records: [SurfaceKey; 2],
+        faces: [FaceKey; 2],
+        read: &[&Self],
+    ) -> Result<Self, crate::BooleanError> {
+        let Some((first, rest)) = read.split_first() else {
+            return Err(crate::BooleanError::ClassificationInvariant {
+                what: "the glue door: a held pair moved no face it read",
+            });
+        };
+        let regions: Vec<ExtentBall<T>> = read.iter().map(|v| v.region).collect();
+        let region = ExtentBall::enclosing(&regions)
+            .and_then(ExtentBall::readable)
+            .ok_or(crate::BooleanError::ClassificationInvariant {
+                what: "the glue door: a held pair's readings enclose no readable region",
+            })?;
+        let margin = rest
+            .iter()
+            .fold(first.margin, |worst, v| worst.worst(v.margin));
+        Ok(Self {
+            aligned,
+            sides: [
+                ReadSide {
+                    record: records[0],
+                    faces: [faces[0]].into(),
+                },
+                ReadSide {
+                    record: records[1],
+                    faces: [faces[1]].into(),
+                },
+            ],
+            region,
+            margin,
+        })
     }
 
     /// **This verdict, for an act on `fa` of `a` and `fb` of `b`** (the
@@ -359,24 +442,12 @@ impl<T: ScalarLanes> PairVerdict<T> {
     }
 }
 
-/// The region a pair's verdict is read over, beside the two faces.
-pub(super) enum Over<'a> {
-    /// The two faces alone ([`seated_extent`]).
-    Pair,
-    /// The two faces and every face the verdict moves, on the moving
-    /// side ([`glue_extent`]).
-    Moved(
-        crate::boolean::Operand,
-        &'a std::collections::BTreeSet<FaceKey>,
-    ),
-}
-
 /// **The face-pair reading**: the carrier ladder on the two faces'
 /// descriptions, each read from its seat, over one ball enclosing both
-/// faces (and the faces `over` names), built from their covers
+/// faces, built from their covers
 /// ([`geom_brep::carrier_eq::pair_door_reading`]); two torus faces the
 /// ring reads apart are apart only where a point of one witnesses it
-/// ([`super::torus_pair_witnessed`]).
+/// ([`crate::record_reading::torus_pair_witnessed`]).
 ///
 /// # Errors
 ///
@@ -385,13 +456,12 @@ pub(super) enum Over<'a> {
 pub(super) fn read<T: ScalarLanes>(
     (a, fa): (Seat<'_, T>, FaceKey),
     (b, fb): (Seat<'_, T>, FaceKey),
-    over: &Over<'_>,
     band: Band,
 ) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
     let (ca, cb) = seated_carriers((a, fa), (b, fb))?;
     // The carriers read, so both faces resolve.
     let record = |seat: Seat<'_, T>, face| seat.body().proven_face(face).record().surface;
-    let mut sides = [
+    let sides = [
         ReadSide {
             record: record(a, fa),
             faces: [fa].into(),
@@ -401,19 +471,18 @@ pub(super) fn read<T: ScalarLanes>(
             faces: [fb].into(),
         },
     ];
-    if let Over::Moved(side, moved) = *over {
-        sides[side.index()].faces.extend(moved.iter().copied());
-    }
-    let extent: PairExtent<T> = match *over {
-        Over::Pair => seated_extent((a, fa), (b, fb), band),
-        Over::Moved(side, moved) => glue_extent(a.body(), fa, b.body(), fb, (side, moved), band),
-    }
-    .map_err(PairUnread::Extent)?;
+    let extent: PairExtent<T> =
+        seated_extent((a, fa), (b, fb), band).map_err(PairUnread::Extent)?;
     let ladder = match geom_brep::carrier_eq::pair_door_reading(&ca, &cb, &extent.consumed(), band)
     {
         Ok(PairDoorReading::RingApart {
             relation, upper, ..
-        }) => super::torus_pair_witnessed((a, fa, &ca), (b, fb, &cb), (relation, upper), band),
+        }) => crate::record_reading::torus_pair_witnessed(
+            (a, fa, &ca),
+            (b, fb, &cb),
+            (relation, upper),
+            band,
+        ),
         Ok(PairDoorReading::Verdict(verdict)) => Ok(verdict),
         Err(refusal) => Err(refusal),
     };

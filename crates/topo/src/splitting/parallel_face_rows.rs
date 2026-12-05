@@ -16,7 +16,7 @@ use crate::star::{Star, StarFace};
 /// How far the slab's side is bent in at its middle vertex. The same
 /// bent slab stands in three files, each a row on a different door:
 /// `splitting/parallel_face_rows.rs` (the split's mint),
-/// `tests/a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat.rs`
+/// `tests/a_tool_on_a_face_a_hundred_deep_glues_where_the_pair_reading_reads_it_apart.rs`
 /// (the face-pair door) and
 /// `tests/a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs`
 /// (the split through its door).

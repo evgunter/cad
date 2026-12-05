@@ -190,6 +190,13 @@ impl<T: Real> Reversal<T> {
     }
 }
 
+/// **Whether reverting a body turns `surface`'s chart** ([`Body::revert`]):
+/// a plane's reverted record is its frame run back, every other kind's
+/// is the surface itself, its faces' senses turned instead.
+pub(crate) fn turns_chart<T: Real>(surface: &Surface<T>) -> bool {
+    Reversal::of(surface).turns_chart()
+}
+
 /// **The sense a face of sense `sense` on `surface` has once its body
 /// is reverted** ([`Body::revert`]), on the record the reverted body
 /// holds for it: unchanged where the surface carries the reversal,

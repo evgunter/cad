@@ -8,6 +8,7 @@ priority: P1
 cost: H
 refs: [8220, the-one-record-rule-leaves-its-mechanics-at-seven-sites-unsaid]
 branch: oneround/one-record-rule
+pr: 8330
 ---
 
 
@@ -60,6 +61,14 @@ The verdict/use unit landed in `oneround/ev-sector-bound` on 2026-12-05 (PR 8242
 - The README sentences the settled mechanics re-word (`the-one-record-rule-leaves-its-mechanics-at-seven-sites-unsaid`: the half-revolve sentence of `[topo.one-record.merge]`, the stale `kept_of` sentence, C4's census) land with the code that makes them true.
 
 **Stage 2, branch `oneround/one-record-nary`, stacked on stage 1:** the n-ary door's sets (`nary::run_members`, between the judgement loop and the fold) and the tool-material fold's; candidates in member order then face order, read on member bodies at rest; `SameCarrier::carried` and a one-carrier pair's `GivenDecision::{Rest, Continuation}` go; the record lineage with the reader that needs it, built as this row's lineage section says.
+
+**What stage 1 (PR 8330) leaves for stage 2, each with its functions** (so a successor finds them without the PR body):
+
+- **Interim 1, a fold step's given pairs acted on at the result on a census of keys:** `boolean::glue::GlueCensus::of`, `one_record::kept_of`, `one_record::worn_outside`, `OneRecord::of_given_census`, and the given-pair arm of `boolean::ops::OneRecordTokens::of_result`. Stage 2 deletes them with the n-ary door's sets.
+- **Interim 2, a fold step's output merge keeping by the rule on the value runs it reads:** `Body::merge_coplanar_faces_unjoined` chosen in `boolean::ops::finish_output` by `OneRecordTokens::given`. Stage 2 removes it; the fold step's output merge then is the Boolean's, whatever PR 8351 decides that is.
+- **The merge's one-key surgery after the door's act,** for a member left with two adjacent faces of one set: its own row, `the-door-act-leaves-a-member-with-two-adjacent-faces-of-one-set-unmerged` (P1), unless PR 8351's answer on sets makes it part of the door.
+- **The result's identification of a set's two keys is consumed by an act, not by seeding the graft** (`boolean::glue::Seed`, read in `OneRecordTokens::of_result`): a deviation from PR 8220's "key-only identification with no act". Under ∖ the reverted B copy of a plane is its frame run back, and the graft re-certifies edge descriptions against surface keys, so a seeded graft would put B's edge charts into A's chart unrestated. The record lineage stage 2 builds is where a key-only identification would live; stage 2 says whether it replaces the act.
+- **`boolean::glue::decided_glue` is about 270 lines holding five jobs** (the circle guard, the per-pair candidates, the sets, the act, the held pairs' verdicts). Stage 2 rewrites the door, its sets chaining by PR 8351's answer and the n-ary door sharing them, so it splits the door there: the guard, the sets and the act each a function of their own, the sets' definition one function behind the one reader in `one_record`.
 
 **Rides with this unit:** `a-given-glues-checks-run-through-the-actor-in-no-row`. Each of its four unpinned checks either goes with the code a stage deletes, named in that stage's PR, or gets its row in the stage that keeps it.
 

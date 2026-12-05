@@ -122,7 +122,7 @@ crates/topo/src/test_support_fixtures.rs	1	fixture	cyl_wall_sheet_tilted	frame.r
 crates/topo/src/test_support_fixtures.rs	1	fixture	cyl_wall_sheet_tilted	t0	a fixture curve's domain
 crates/topo/src/test_support_fixtures.rs	1	fixture	cyl_wall_sheet_tilted	t1	a fixture curve's domain
 crates/topo/src/test_support_fixtures.rs	1	fixture	identity_map	<fn>	a fixture's f64 frame lifted into T
-crates/topo/src/test_support_fixtures.rs	1	fixture	seamless_drum	<fn>	a fixture's f64 frame lifted into T
+crates/topo/src/test_support_fixtures.rs	1	fixture	seamless_drum_between	<fn>	a fixture's f64 frame lifted into T
 crates/topo/src/test_support_fixtures.rs	3	fixture	surface	<fn>	a fixture's f64 frame lifted into T
 crates/topo/src/test_support_fixtures.rs	5	fixture	cyl_wall_sheet_tilted	<fn>	a fixture's f64 frame lifted into T
 crates/topo/src/test_support_fixtures.rs	1	fixture	cone_cap_in	<fn>	a fixture's f64 frame lifted into T

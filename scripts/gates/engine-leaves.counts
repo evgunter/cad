@@ -43,7 +43,7 @@ boolean-names-splitting     2  boolean/reduce.rs
 boolean-names-splitting     9  boolean/refusal_routes.rs
 boolean-names-splitting    18  boolean/sectors.rs
 
-crate-visible               5  boolean/carrier_pair.rs
+crate-visible               4  boolean/carrier_pair.rs
 crate-visible               9  boolean/combine.rs
 crate-visible               1  boolean/contact_verify.rs
 crate-visible               5  boolean/edge_join.rs
