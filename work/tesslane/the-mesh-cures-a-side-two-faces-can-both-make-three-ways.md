@@ -2,11 +2,13 @@
 id: the-mesh-cures-a-side-two-faces-can-both-make-three-ways
 kind: unit
 title: A side two faces both make is split where the patches join, once, in every patch that has it inside, at a point of that face's own surface; the three present rules retire
-status: dispatched
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: H
 branch: tesslane/join-split
+closed: 2026-12-05
+pr: 7573
 ---
 
 Filed at the closing of unit 4c (PR 7096) as a design question, weighed by three designers over four rounds (2026-11-22 and 23), and decided by Ev on PR 7485 (2026-11-23: "allowing zero volume sounds annoying; this plan sounds good"). This file is the unit that answer specifies.
@@ -104,3 +106,15 @@ The split at the midpoint in each face's own chart, each half held to that lane'
 Stage 1 measures what the list above names, on the lanes' own certificates and with the chart midpoint, over the `mesh` suite at the three ε, and stops if any half refuses on a body that meshes today. Stage 2 builds it.
 
 Neighbouring rows: `a-strip-against-a-neighbour-holding-both-rims-makes-an-edge-of-four-triangles` (main's unsplit bore: closed by the chord floor here); `a-walked-sides-reach-exclusion-is-read-only-by-the-walk` (moot once the walk's rule retires); `work/tesslie/the-shared-side-rule-on-the-spline-arm-has-no-witness.md` (the lens above is a candidate witness); `work/ciw/the-admesh-gate-cannot-see-an-edge-of-four-triangles.md`; unit 6 (`rectangle-faces-move-to-the-chart-lane`).
+
+## Closed (2026-12-05, PR 7573)
+
+Built as decided on PR 7485, with what the reviews and PR 7592 added:
+
+- **The split.** A side two faces both make is split where the patches join (`join::census`, `join::split`), once, in every patch that has it inside, at the foot of the side's straight midpoint on that face's own surface. The trimmed arms' insert and `UnclearedSharedSide`, the walk's `may_make` and the rectangle lane's reliance on the join's refusal are gone.
+- **The pair trigger.** The census also acts where two faces each have a triangle built only from points they share, which is what keeps a cap thinner than δ against its plane open. It promises no volume (`crates/mesh/README.md`, PR 7592).
+- **The memo key** holds a lone-vertex ring's slot, so a ringed face and its twin are separate entries.
+- **A side used more than twice** by one face refuses typed in the census.
+
+What it costs, what moved against main and what was measured are in the PR description. Left open, each on its own row: the three-face family (`a-thin-cap-clipped-by-a-third-face-meshes-nearly-flat`, P2); a split's piece that would fold (`a-side-the-join-could-split-has-a-piece-that-would-fold-or-fall-under-winding-resolution`); the memo and the pick index (`a-patch-the-join-splits-is-never-a-memo-hit-for-the-pick-index`); the near-pole density the trigger's cost on `sweep` lands on (`a-tilted-circle-near-a-sphere-pole-refuses-at-the-sphere-arm`, P1, evidence added).
+
