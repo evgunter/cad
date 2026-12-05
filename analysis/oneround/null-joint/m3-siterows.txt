@@ -1,0 +1,22 @@
+## topo-1e-12
+## sweep-1e-12
+     2  (no MINT after: Chord sugar or test)     clear-walk-failed
+   880  blend/surgery.rs:trim-chord-mef          clear-walk-failed
+    12  fuse.rs:chord-mef                        clear-walk-failed
+   109  fuse.rs:loops-mekr                       clear-walk-failed
+     4  fuse.rs:loops-mekr                       mint-1-images-1-on-placeholder-halves
+          curved_coincident_fates::a_slanted_rod_and_a_coaxial_rod_are_cut_alike_in_either_order
+     6  fuse.rs:loops-mekr                       mint-2-images-2-on-placeholder-halves
+          a_knife_edge_fillet_builds_where_its_ball_is_defined::the_valley_through_the_boolean_fills_in_either_order
+          reach_aligned_half_rods::a_half_rod_stack_takes_a_third_rod
+          reach_aligned_half_rods::a_half_rod_stack_unions_at_every_seam_turn
+## mesh-d
+     2  fuse.rs:loops-mekr                       clear-walk-failed
+## editor-core-d
+    64  blend/surgery.rs:trim-chord-mef          clear-walk-failed
+     6  fuse.rs:loops-mekr                       clear-walk-failed
+## verbs-d
+     2  blend/surgery.rs:trim-chord-mef          clear-walk-failed
+## step-import-d
+     2  blend/surgery.rs:trim-chord-mef          clear-walk-failed
+## pncad-d

@@ -1,0 +1,147 @@
+## topo-d
+fuse.rs:loops-mekr: mints=1158 two=1158 nonbitwise=1 (no-bit-scalar 0) max_dist=0.4eps
+    0.4eps  boolean::glued_pair_rows::a_fold_step_glues_a_pair_its_door_reads_in_band_today
+fuse.rs:chord-mef: mints=4539 two=4539 nonbitwise=3 (no-bit-scalar 0) max_dist=0.4eps
+    1.24e-07eps  a_doubled_line_does_not_revert::a_pinch_of_unequal_bricks_refuses_its_revert_through_subtract
+    0.4eps  boolean::glued_pair_rows::a_fold_step_glues_a_pair_its_door_reads_in_band_today
+euler.rs:mef_chord: mints=492 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+euler_ring.rs:mekr_chord: mints=34 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+splitting/reassembly.rs:zip: mints=58 two=58 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+## sweep-d
+fuse.rs:loops-mekr: mints=2530 two=2530 nonbitwise=13 (no-bit-scalar 2) max_dist=8.88e-07eps
+    1.53e-08eps  a_closed_conic_in_the_partners_face::a_puck_and_its_rounding_ring_unite
+    6.66e-07eps  mate7a_torus_rest::the_g1_tube_chain_is_one_bent_tube
+    1.11e-07eps  pi_seam_and_kiss_through_the_boolean::a_d_bar_on_the_slab_builds_as_a_line_seam
+    1.53e-08eps  pi_seam_and_kiss_through_the_boolean::a_puck_and_its_rounding_ring_build_as_a_seam
+    8.88e-07eps  r1_probes_m9_3::probe_peg_offset_one_ulp_characterized
+    2.45e-07eps  reach_aligned_half_rods::a_half_rod_stack_takes_a_third_rod
+    2.45e-07eps  reach_aligned_half_rods::a_half_rod_stack_unions_at_every_seam_turn
+fuse.rs:chord-mef: mints=6549 two=6549 nonbitwise=31 (no-bit-scalar 6) max_dist=0.3eps
+    0.3eps  a_cone_apex_on_an_edge::an_edge_ending_just_off_the_apex_refuses_box_first_and_builds_cone_first
+    6.66e-07eps  a_keel_on_a_bores_ruling::the_keel_as_one_edge_through_the_bore_refuses_at_tier_3_prime
+    6.66e-07eps  a_keel_on_a_bores_ruling::the_slit_form_holds_its_closed_form
+    2.22e-07eps  a_slit_tip_on_a_curved_face_reads_its_full_turn::a_box_whose_face_holds_the_slit_cuts_it
+    2.22e-07eps  a_slit_tip_on_a_curved_face_reads_its_full_turn::the_block_carries_the_keel_as_a_slit_of_the_bore
+    2.22e-07eps  a_slit_tip_on_a_curved_face_reads_its_full_turn::the_keel_at_the_tip_keeps_no_tie_and_refuses_nothing_there
+    2.22e-07eps  a_slit_tip_on_a_curved_face_reads_its_full_turn::the_slit_block_meshes
+    9.16e-07eps  mate7a_torus_rest::the_g1_tube_chain_is_one_bent_tube
+    1.11e-07eps  pi_seam_and_kiss_through_the_boolean::a_d_bar_on_the_slab_builds_as_a_line_seam
+    3.51e-07eps  pi_seam_and_kiss_through_the_boolean::a_line_seam_is_read_where_the_faces_leave_the_line
+    8.88e-07eps  r1_probes_m9_3::probe_peg_offset_one_ulp_characterized
+    2.45e-07eps  reach_aligned_half_rods::a_half_rod_stack_takes_a_third_rod
+revolve/full.rs:lamina-mekr: mints=716 two=716 nonbitwise=0 (no-bit-scalar 11) max_dist=0eps
+revolve/full.rs:zip_seam-mef: mints=3330 two=3330 nonbitwise=0 (no-bit-scalar 44) max_dist=0eps
+blend/surgery.rs:trim-chord-mef: mints=470 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+blend/surgery.rs:annulus-lone-trim-mef: mints=312 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+revolve/full.rs:turn_lamina-mekr: mints=11 two=11 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+## topo-1e-6
+fuse.rs:loops-mekr: mints=1147 two=1147 nonbitwise=1 (no-bit-scalar 0) max_dist=0.4eps
+    0.4eps  boolean::glued_pair_rows::a_fold_step_glues_a_pair_its_door_reads_in_band_today
+fuse.rs:chord-mef: mints=4504 two=4504 nonbitwise=3 (no-bit-scalar 0) max_dist=0.4eps
+    1.24e-10eps  a_doubled_line_does_not_revert::a_pinch_of_unequal_bricks_refuses_its_revert_through_subtract
+    0.4eps  boolean::glued_pair_rows::a_fold_step_glues_a_pair_its_door_reads_in_band_today
+euler.rs:mef_chord: mints=501 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+euler_ring.rs:mekr_chord: mints=39 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+splitting/reassembly.rs:zip: mints=58 two=58 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+## sweep-1e-6
+fuse.rs:loops-mekr: mints=2498 two=2498 nonbitwise=13 (no-bit-scalar 2) max_dist=8.88e-10eps
+    1.53e-11eps  a_closed_conic_in_the_partners_face::a_puck_and_its_rounding_ring_unite
+    6.66e-10eps  mate7a_torus_rest::the_g1_tube_chain_is_one_bent_tube
+    1.11e-10eps  pi_seam_and_kiss_through_the_boolean::a_d_bar_on_the_slab_builds_as_a_line_seam
+    1.53e-11eps  pi_seam_and_kiss_through_the_boolean::a_puck_and_its_rounding_ring_build_as_a_seam
+    8.88e-10eps  r1_probes_m9_3::probe_peg_offset_one_ulp_characterized
+    2.45e-10eps  reach_aligned_half_rods::a_half_rod_stack_takes_a_third_rod
+    2.45e-10eps  reach_aligned_half_rods::a_half_rod_stack_unions_at_every_seam_turn
+fuse.rs:chord-mef: mints=6534 two=6534 nonbitwise=29 (no-bit-scalar 6) max_dist=0.3eps
+    0.3eps  a_cone_apex_on_an_edge::an_edge_ending_just_off_the_apex_refuses_box_first_and_builds_cone_first
+    6.66e-10eps  a_keel_on_a_bores_ruling::the_keel_as_one_edge_through_the_bore_refuses_at_tier_3_prime
+    6.66e-10eps  a_keel_on_a_bores_ruling::the_slit_form_holds_its_closed_form
+    2.22e-10eps  a_slit_tip_on_a_curved_face_reads_its_full_turn::a_box_whose_face_holds_the_slit_cuts_it
+    2.22e-10eps  a_slit_tip_on_a_curved_face_reads_its_full_turn::the_block_carries_the_keel_as_a_slit_of_the_bore
+    2.22e-10eps  a_slit_tip_on_a_curved_face_reads_its_full_turn::the_keel_at_the_tip_keeps_no_tie_and_refuses_nothing_there
+    2.22e-10eps  a_slit_tip_on_a_curved_face_reads_its_full_turn::the_slit_block_meshes
+    9.16e-10eps  mate7a_torus_rest::the_g1_tube_chain_is_one_bent_tube
+    1.11e-10eps  pi_seam_and_kiss_through_the_boolean::a_d_bar_on_the_slab_builds_as_a_line_seam
+    3.51e-10eps  pi_seam_and_kiss_through_the_boolean::a_line_seam_is_read_where_the_faces_leave_the_line
+    8.88e-10eps  r1_probes_m9_3::probe_peg_offset_one_ulp_characterized
+    2.45e-10eps  reach_aligned_half_rods::a_half_rod_stack_takes_a_third_rod
+revolve/full.rs:zip_seam-mef: mints=3343 two=3343 nonbitwise=0 (no-bit-scalar 44) max_dist=0eps
+revolve/full.rs:lamina-mekr: mints=725 two=725 nonbitwise=0 (no-bit-scalar 11) max_dist=0eps
+blend/surgery.rs:trim-chord-mef: mints=470 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+blend/surgery.rs:annulus-lone-trim-mef: mints=312 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+revolve/full.rs:turn_lamina-mekr: mints=11 two=11 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+## topo-1e-12
+fuse.rs:loops-mekr: mints=1109 two=1109 nonbitwise=1 (no-bit-scalar 0) max_dist=0.4eps
+    0.4eps  boolean::glued_pair_rows::a_fold_step_glues_a_pair_its_door_reads_in_band_today
+fuse.rs:chord-mef: mints=4381 two=4381 nonbitwise=3 (no-bit-scalar 0) max_dist=0.4eps
+    0.000124eps  a_doubled_line_does_not_revert::a_pinch_of_unequal_bricks_refuses_its_revert_through_subtract
+    0.4eps  boolean::glued_pair_rows::a_fold_step_glues_a_pair_its_door_reads_in_band_today
+euler.rs:mef_chord: mints=480 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+euler_ring.rs:mekr_chord: mints=38 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+splitting/reassembly.rs:zip: mints=58 two=58 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+## sweep-1e-12
+fuse.rs:loops-mekr: mints=2512 two=2512 nonbitwise=13 (no-bit-scalar 2) max_dist=0.000888eps
+    1.53e-05eps  a_closed_conic_in_the_partners_face::a_puck_and_its_rounding_ring_unite
+    0.000666eps  mate7a_torus_rest::the_g1_tube_chain_is_one_bent_tube
+    0.000111eps  pi_seam_and_kiss_through_the_boolean::a_d_bar_on_the_slab_builds_as_a_line_seam
+    1.53e-05eps  pi_seam_and_kiss_through_the_boolean::a_puck_and_its_rounding_ring_build_as_a_seam
+    0.000888eps  r1_probes_m9_3::probe_peg_offset_one_ulp_characterized
+    0.000245eps  reach_aligned_half_rods::a_half_rod_stack_takes_a_third_rod
+    0.000245eps  reach_aligned_half_rods::a_half_rod_stack_unions_at_every_seam_turn
+fuse.rs:chord-mef: mints=6545 two=6545 nonbitwise=31 (no-bit-scalar 6) max_dist=0.3eps
+    0.3eps  a_cone_apex_on_an_edge::an_edge_ending_just_off_the_apex_refuses_box_first_and_builds_cone_first
+    0.000666eps  a_keel_on_a_bores_ruling::the_keel_as_one_edge_through_the_bore_refuses_at_tier_3_prime
+    0.000666eps  a_keel_on_a_bores_ruling::the_slit_form_holds_its_closed_form
+    0.000222eps  a_slit_tip_on_a_curved_face_reads_its_full_turn::a_box_whose_face_holds_the_slit_cuts_it
+    0.000222eps  a_slit_tip_on_a_curved_face_reads_its_full_turn::the_block_carries_the_keel_as_a_slit_of_the_bore
+    0.000222eps  a_slit_tip_on_a_curved_face_reads_its_full_turn::the_keel_at_the_tip_keeps_no_tie_and_refuses_nothing_there
+    0.000222eps  a_slit_tip_on_a_curved_face_reads_its_full_turn::the_slit_block_meshes
+    0.000916eps  mate7a_torus_rest::the_g1_tube_chain_is_one_bent_tube
+    0.000111eps  pi_seam_and_kiss_through_the_boolean::a_d_bar_on_the_slab_builds_as_a_line_seam
+    0.000351eps  pi_seam_and_kiss_through_the_boolean::a_line_seam_is_read_where_the_faces_leave_the_line
+    0.000888eps  r1_probes_m9_3::probe_peg_offset_one_ulp_characterized
+    0.000245eps  reach_aligned_half_rods::a_half_rod_stack_takes_a_third_rod
+revolve/full.rs:lamina-mekr: mints=707 two=707 nonbitwise=0 (no-bit-scalar 11) max_dist=0eps
+revolve/full.rs:zip_seam-mef: mints=3315 two=3315 nonbitwise=0 (no-bit-scalar 44) max_dist=0eps
+blend/surgery.rs:annulus-lone-trim-mef: mints=312 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+blend/surgery.rs:trim-chord-mef: mints=470 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+revolve/full.rs:turn_lamina-mekr: mints=11 two=11 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+## mesh-d
+fuse.rs:loops-mekr: mints=106 two=106 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+fuse.rs:chord-mef: mints=336 two=336 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+revolve/full.rs:lamina-mekr: mints=137 two=137 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+revolve/full.rs:zip_seam-mef: mints=323 two=323 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+## editor-core-d
+revolve/full.rs:zip_seam-mef: mints=371 two=371 nonbitwise=0 (no-bit-scalar 3) max_dist=0eps
+euler.rs:mef_chord: mints=7 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+fuse.rs:loops-mekr: mints=1805 two=1805 nonbitwise=12 (no-bit-scalar 2) max_dist=1eps
+    1eps  g_family_review_rows::a_far_near_tangent_row_builds_one_body_or_three
+fuse.rs:chord-mef: mints=6879 two=6879 nonbitwise=38 (no-bit-scalar 8) max_dist=1eps
+    1eps  g_family_review_rows::a_far_near_tangent_row_builds_one_body_or_three
+    2.22e-07eps  names::emit_topo::a_pairs_flush_line::a_crossing_of_two_flush_edges_running_opposite_ways_reads_each
+    5.55e-08eps  union_pinch_member_order::a_slab_holding_the_contact_refuses_to_be_cut
+revolve/full.rs:lamina-mekr: mints=123 two=123 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+blend/surgery.rs:annulus-lone-trim-mef: mints=20 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+blend/surgery.rs:trim-chord-mef: mints=32 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+revolve/full.rs:turn_lamina-mekr: mints=1 two=1 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+## verbs-d
+fuse.rs:loops-mekr: mints=13 two=13 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+fuse.rs:chord-mef: mints=45 two=45 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+revolve/full.rs:lamina-mekr: mints=4 two=4 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+revolve/full.rs:zip_seam-mef: mints=6 two=6 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+blend/surgery.rs:annulus-lone-trim-mef: mints=1 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+blend/surgery.rs:trim-chord-mef: mints=1 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+## step-import-d
+euler.rs:mef_chord: mints=414 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+euler_ring.rs:mekr_chord: mints=23 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+revolve/full.rs:zip_seam-mef: mints=43 two=43 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+revolve/full.rs:lamina-mekr: mints=9 two=9 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+blend/surgery.rs:annulus-lone-trim-mef: mints=1 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+blend/surgery.rs:trim-chord-mef: mints=1 two=0 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+fuse.rs:loops-mekr: mints=4 two=4 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+fuse.rs:chord-mef: mints=16 two=16 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+## pncad-d
+fuse.rs:loops-mekr: mints=4 two=4 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+fuse.rs:chord-mef: mints=18 two=18 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+revolve/full.rs:lamina-mekr: mints=2 two=2 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
+revolve/full.rs:zip_seam-mef: mints=4 two=4 nonbitwise=0 (no-bit-scalar 0) max_dist=0eps
