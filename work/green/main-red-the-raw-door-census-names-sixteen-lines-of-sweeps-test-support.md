@@ -1,0 +1,30 @@
+---
+id: main-red-the-raw-door-census-names-sixteen-lines-of-sweeps-test-support
+kind: issue
+title: Main red: profile's raw_door_census names sixteen lines of sweep's test_support fixtures (a vertex table written by hand)
+status: open
+opened: 2026-12-05
+priority: P2
+---
+
+
+Filed by ONEROUND's system-libm lane on 2026-12-05.
+
+`profile::all raw_door_census::no_production_source_writes_a_vertex_table`
+(`crates/profile/tests/raw_door_census.rs`, a slow-set source census)
+fails on the merge base `6cd202bdd` (local, default ε) and on PR 8258's
+hosted kernel job (run 47446607335, its "slow-set tests this diff adds
+or edits" step) with the same sixteen lines: seven in
+`crates/sweep/src/test_support/keyed.rs` (46, 132, 151, 304, 308, 338,
+339) and nine in `crates/sweep/src/test_support.rs` (128, 1002, 1122,
+1160, 1236, 1288, 1398, 2123, 2185). It reads source text, so it cannot depend on the box.
+
+Those files are sweep's test-support fixtures, compiled into the
+library under `test-support` and so read as production by a census that
+does not know the feature. Either the census learns that a
+`cfg(any(test, feature = "test-support"))` module is fixture code (the
+same question `work/ciw/the-raw-door-census-reads-nothing-after-a-files-first-gated-module.md`
+asks of its region rule), or the fixtures author through the `path`
+lattice. The earlier main red of this census
+(`main-red-the-profile-raw-door-census-names-two-lines-of-mesh-trimmed-rs`)
+was a different file and is closed.

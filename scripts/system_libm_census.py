@@ -28,10 +28,12 @@ the two lists cannot drift; std's functions are held there as anywhere.
 WHICH CALLS ARE PRODUCTION: as `scripts/conic_centre_census.py` reads
 them, a span reported at least twice by a `lib` or `bin` target (the
 target as itself and as its test harness), so `#[cfg(test)]` code and
-`tests/`, `benches/`, `examples/` are not held. A `macro_rules!` that
-test code expands twice at one span reads as production too: a false
-red, never a hidden call (one such, in a `#[test]` of
-`crates/topo/src/clearance.rs`, is spelled `Real::atan2` for it).
+`tests/`, `benches/`, `examples/` are not held. A span the compiler
+reports twice from test code alone (a test-only `macro_rules!` expanded
+twice) reads as production too: a false red, never a hidden call. A
+local run read one such, in a `#[test]` of
+`crates/topo/src/clearance.rs`, which is spelled `Real::atan2` for it
+(`work/green/conic-census-reads-a-test-macros-double-expansion-as-production.md`).
 
 FIXTURE CODE: a test-support module compiled into a library under its
 `test-support` feature is reported twice like production code. It is
