@@ -1,21 +1,10 @@
-//! The pick door's early-out and its certified tie, pinned THROUGH
+//! The pick door's band order and its box cull, pinned THROUGH
 //! [`editor_core::pick_face`] — over real targets, real tables and the
 //! real traversal, never a restatement of it.
 //!
-//! A row that restates the walk pins the restatement: the traversal's
-//! bound is the door's own, and a mutant in `pick.rs` has to be able
-//! to red these. Each row here therefore builds a mesh, indexes it and
-//! asks the public door.
-//!
-//! The two early-out fixtures were authored by the EDIT-PICK3 review
-//! lanes `pick3-r1` and `pick3-r2`, where they were red: the break
-//! fired on `t_hi(best) < t_enter(cand)` while membership of the
-//! certified tie is `t_lo(cand) ≤ t_hi(best)`, so a candidate whose
-//! interval reached back below its own box entry was pruned — and, in
-//! `pick3-r2`'s fixture, the answer then depended on the order the
-//! targets were offered in. The fix pass derived the margin
-//! (`early_out_margin`) that closes the gap; the fixtures stay as the
-//! rows that hold it closed.
+//! A row that restates the walk pins the restatement: a mutant in
+//! `pick.rs` has to be able to red these. Each row here therefore builds
+//! a mesh, indexes it and asks the public door.
 
 #![allow(
     clippy::unwrap_used,
@@ -33,16 +22,15 @@ test_utils::gated_to![
 
 use crate::fixture;
 
-use bvh::test_support::ray;
-use bvh::{Aabb, Ray};
-use editor_core::resolve::{TSpan, crossing, ray_triangle};
-use editor_core::test_support::{down_from, near_tangent};
+use bvh::Ray;
+use editor_core::resolve::{Mark, mark_in_front, ray_triangle};
+use editor_core::test_support::down_from;
 use editor_core::{
     CancelToken, EvalOptions, Evaluation, HitTestError, MeshPick, Node, PickHit, PickTarget,
     ProfileDoc, RecipeNodeId, ValuePayload, pick_face,
 };
 use fixture::{insert, len, on_frame};
-use geom_core::{Point3, Tol, Vec3};
+use geom_core::{Affine3, Point3, Tol, Tolerance, Vec3};
 use mesh::Mesh;
 use topo::Body;
 
@@ -149,7 +137,7 @@ impl Door {
     ) -> Vec<PickHit> {
         match self.raw(groups, first_patch, ray) {
             Err(HitTestError::Ambiguous { hits }) => hits,
-            other => panic!("the certified tie between faces refuses: {other:?}"),
+            other => panic!("a tie between faces refuses: {other:?}"),
         }
     }
 
@@ -158,6 +146,17 @@ impl Door {
         &self,
         groups: &[&[[Point3<f64>; 3]]],
         first_patch: &[usize],
+        ray: &Ray,
+    ) -> Result<Option<PickHit>, HitTestError> {
+        self.drawn(groups, first_patch, &vec![None; groups.len()], ray)
+    }
+
+    /// [`Door::raw`] with each target drawn under its own map.
+    fn drawn(
+        &self,
+        groups: &[&[[Point3<f64>; 3]]],
+        first_patch: &[usize],
+        maps: &[Option<Affine3<f64>>],
         ray: &Ray,
     ) -> Result<Option<PickHit>, HitTestError> {
         let meshes: Vec<Mesh> = groups
@@ -171,9 +170,35 @@ impl Door {
             .collect();
         let targets: Vec<PickTarget<'_>> = picks
             .iter()
-            .map(|p| PickTarget::new(&self.ev, self.node, 0, p))
+            .zip(maps)
+            .map(|(p, &map)| PickTarget::new(&self.ev, self.node, 0, p).drawn(map))
             .collect();
         pick_face(&self.ev, &targets, ray)
+    }
+
+    /// Whether `point`, in the ray's coordinates, is in front along
+    /// `ray` beside one target per group (`mark_in_front`).
+    fn shows(
+        &self,
+        groups: &[&[[Point3<f64>; 3]]],
+        first_patch: &[usize],
+        ray: &Ray,
+        point: Point3<f64>,
+    ) -> bool {
+        let meshes: Vec<Mesh> = groups
+            .iter()
+            .zip(first_patch)
+            .map(|(g, &p)| mesh_over(&self.base, g, p))
+            .collect();
+        let picks: Vec<MeshPick> = meshes
+            .iter()
+            .map(|m| MeshPick::build(m).expect("the triangles index"))
+            .collect();
+        let targets: Vec<PickTarget<'_>> = picks
+            .iter()
+            .map(|p| PickTarget::new(&self.ev, self.node, 0, p))
+            .collect();
+        mark_in_front(&self.ev, &targets, ray, &Mark { on: None, point }).expect("no error")
     }
 }
 
@@ -182,313 +207,117 @@ fn named(hits: &[PickHit]) -> Vec<String> {
     hits.iter().map(|h| h.name.to_string()).collect()
 }
 
-fn entry(ray: &Ray, tri: &[Point3<f64>; 3]) -> f64 {
-    ray.slab_enter(&Aabb::from_points(*tri).expect("three points box"))
-        .expect("the ray enters the box")
+fn band() -> Tolerance {
+    Tol::witness().get()
 }
 
-fn span_of(ray: &Ray, tri: &[Point3<f64>; 3], what: &str) -> TSpan {
-    ray_triangle(ray, tri).unwrap_or_else(|| panic!("{what} is admitted: {:?}", crossing(ray, tri)))
+/// `K·ε`, beyond which the band orders two points.
+fn apart() -> f64 {
+    band().k * band().eps
 }
 
-// ---------------------------------------------------------------
-// `pick3-r1`'s fixture: a candidate whose whole interval reaches back
-// before its own box.
-// ---------------------------------------------------------------
+fn met(ray: &Ray, tri: &[Point3<f64>; 3], what: &str) -> f64 {
+    ray_triangle(ray, tri).unwrap_or_else(|| panic!("{what} is crossed"))
+}
 
-/// The family both early-out rows use: a triangle whose plane the ray
-/// all but contains, entered EXACTLY at the corner the ray crosses, so
-/// the box entry and the hit coincide and the whole of the candidate's
-/// interval reaches back before its own box.
-///
-/// `zeta = 2^-20`, `xi = k*zeta*EPSILON`; `a = corner`,
-/// `e1 = scale*(1, 0, zeta + xi)`, `e2 = scale*(0, 1, 0)`,
-/// `d = (1, 1, zeta)`. Then `u = v = 0` exactly and the hit is the
-/// corner itself. Authored by review lane `pick3-r1`.
-fn corner_tangent(k: f64, scale: f64, at: f64) -> [Point3<f64>; 3] {
-    let zeta = 2f64.powi(-20);
-    let xi = k * zeta * f64::EPSILON;
-    let corner = Point3::new(at, at, at * zeta);
+/// A right triangle in the plane `z = z`, legs along `x` and `y` from
+/// `(x, y)`.
+fn flat(x: f64, y: f64, z: f64, leg: f64) -> [Point3<f64>; 3] {
     [
-        corner,
-        corner + Vec3::new(scale, 0.0, scale * (zeta + xi)),
-        corner + Vec3::new(0.0, scale, 0.0),
+        Point3::new(x, y, z),
+        Point3::new(x + leg, y, z),
+        Point3::new(x, y + leg, z),
     ]
 }
 
-/// **The early-out keeps a candidate of the certified tie whose
-/// interval reaches below its own box entry.**
-///
-/// A wide candidate at `t = 4` and a narrower one whose box the ray
-/// does not enter until `t = 4.5` — past the wide one's upper end, so
-/// the un-margined break fires — but not past the narrow one's own
-/// lower end, so the narrow one is IN the tie by the door's own rule.
-/// The two are different faces, so the door refuses with both, and
-/// the kept candidate is what the refusal's second entry IS:
-/// `Pruned == Every` over the LIST. A door that pruned it would
-/// answer the wide face alone, and answering is not refusing.
-///
-/// Authored by review lane `pick3-r1`, where it was red; re-expressed
-/// through `pick_face` rather than through a hand-run traversal, so a
-/// margin that goes missing from the door reds it.
+/// **Two faces are ordered beyond `K·ε` and tied within it**, whatever
+/// order the targets are offered in: two parallel triangles of two
+/// faces of the cube, crossed square on at a gap of half the band, none,
+/// and twice the band.
 #[test]
-fn the_early_out_keeps_a_candidate_whose_interval_reaches_below_its_box() {
-    let zeta = 2f64.powi(-20);
-    let skew = ray([0.0, 0.0, 0.0], [1.0, 1.0, zeta]);
-    let tris = [
-        corner_tangent(154.0, 1.0, 4.0),
-        corner_tangent(238.0, 1.0, 4.5),
+fn the_band_orders_two_faces_beyond_k_eps_and_ties_them_within() {
+    let door = Door::new("pick_band_two_faces");
+    let ray = down_from(0.25, 0.25, 2.0);
+    let near = flat(0.0, 0.0, 1.0, 1.0);
+    let names = [
+        door.ask_from(&[&[near]], &[0], &ray).name.to_string(),
+        door.ask_from(&[&[near]], &[1], &ray).name.to_string(),
     ];
-    let wide = span_of(&skew, &tris[0], "the wide candidate");
-    let narrow = span_of(&skew, &tris[1], "the narrow candidate");
-    let entry_narrow = entry(&skew, &tris[1]);
-    // The premises, so the row cannot pass on a fixture that drifted.
-    assert!(
-        wide.t_hi < entry_narrow,
-        "the un-margined break fires: {} < {entry_narrow}",
-        wide.t_hi
-    );
-    assert!(
-        narrow.t_lo <= wide.t_hi,
-        "and yet the narrow candidate is IN the certified tie ({} <= {})",
-        narrow.t_lo,
-        wide.t_hi
-    );
-    assert_eq!(
-        TSpan::survivors(&[wide, narrow]),
-        vec![0, 1],
-        "the certified order over both candidates keeps both"
-    );
-
-    let door = Door::new("pick3_early_out_r1");
-    let hits = door.tied(&[&tris], &[0], &skew);
-    assert_eq!(
-        hits.iter().map(|h| h.t).collect::<Vec<_>>(),
-        vec![wide.t, narrow.t],
-        "and so does the door, with both triangles in one target: the refusal carries both, \
-         the kept candidate included"
-    );
-    assert_eq!(
-        named(&hits).len(),
-        2,
-        "two faces, not two triangles of one: {:?}",
-        named(&hits)
-    );
-}
-
-// ---------------------------------------------------------------
-// `pick3-r2`'s fixture: the same gap, and the order of the targets.
-// ---------------------------------------------------------------
-
-/// [`near_tangent`]'s shape at `k`, scaled by `lambda` and placed so `ray` meets
-/// it at `u = v = 0.5` at parameter `t_a`.
-fn near_tangent_copy(k: f64, lambda: f64, t_a: f64, ray: &Ray) -> [Point3<f64>; 3] {
-    let zeta = 2f64.powi(-20);
-    let xi = k * zeta * f64::EPSILON;
-    let e1 = Vec3::new(lambda, 0.0, lambda * (zeta + xi));
-    let e2 = Vec3::new(0.0, lambda, 0.0);
-    let p = ray.origin + ray.dir * t_a;
-    let a = p - (e1 + e2) * 0.5;
-    [a, a + e1, a + e2]
-}
-
-/// **The certified tie is decided by the candidates, not by the order
-/// the targets were offered in.**
-///
-/// Two `near_tangent` triangles on one ray: B, whose interval reaches
-/// below its own box entry, and A, a scaled copy nearer the origin
-/// whose `t_hi` lands in `[t_lo(B), t_enter(B))`. Neither precedes the
-/// other, so they are one certified tie; carried under two different
-/// faces, they are the refusal. The rule says the SAME two faces in
-/// all three arrangements — both in one target, B's target first, A's
-/// target first — and an early-out that prunes B answers A alone in
-/// two of the three, which is the order-dependence the determinism
-/// contract forbids.
-///
-/// The search over `(k_a, k_b, λ, t_a)` is deterministic and prints
-/// what it found. Authored by review lane `pick3-r2`, where it was
-/// red.
-#[test]
-fn the_certified_tie_is_decided_by_the_candidates_and_not_the_targets_order() {
-    let mut found = None;
-    'search: for k_b in 37..=60u32 {
-        let (ray, b) = near_tangent(f64::from(k_b));
-        let Some(span_b) = ray_triangle(&ray, &b) else {
-            continue;
-        };
-        let enter_b = entry(&ray, &b);
-        if span_b.t_lo >= enter_b {
-            continue;
-        }
-        for k_a in 37..=60u32 {
-            for lambda in [1.5, 2.0, 3.0, 4.0] {
-                for j in 1..64u32 {
-                    let t_a = f64::from(j) / 64.0;
-                    let a = near_tangent_copy(f64::from(k_a), lambda, t_a, &ray);
-                    let Some(span_a) = ray_triangle(&ray, &a) else {
-                        continue;
-                    };
-                    let enter_a = entry(&ray, &a);
-                    if enter_a < enter_b
-                        && span_a.t_hi < enter_b
-                        && span_b.t_lo <= span_a.t_hi
-                        && span_b.width() < span_a.width()
-                    {
-                        found = Some((ray, a, b, span_a, span_b, enter_b));
-                        break 'search;
-                    }
+    for (gap, tied) in [(0.5, true), (0.0, true), (2.0, false)] {
+        let far = flat(0.0, 0.0, 1.0 - gap * apart(), 1.0);
+        for (groups, patches) in [([near, far], [0, 1]), ([far, near], [1, 0])] {
+            let answer = door.raw(&[&[groups[0]], &[groups[1]]], &patches, &ray);
+            match answer {
+                Err(HitTestError::Ambiguous { hits }) if tied => {
+                    let mut got = named(&hits);
+                    got.sort();
+                    let mut want = names.to_vec();
+                    want.sort();
+                    assert_eq!(got, want, "both faces at a gap of {gap} K·ε");
                 }
+                Ok(Some(hit)) if !tied => {
+                    assert_eq!(
+                        hit.name.to_string(),
+                        names[0],
+                        "the nearer face at a gap of {gap} K·ε"
+                    );
+                    assert_eq!(hit.t, 1.0, "at its own crossing");
+                }
+                other => panic!("a gap of {gap} K·ε answered {other:?}"),
             }
         }
     }
-    let (ray, a, b, span_a, span_b, enter_b) = found
-        .expect("the search finds a wide A whose t_hi lands between B's t_lo and B's box entry");
-    println!(
-        "# A span {span_a:?} width {}\n# B span {span_b:?} width {} entry {enter_b}",
-        span_a.width(),
-        span_b.width()
-    );
-    assert!(
-        span_a.t_hi < enter_b,
-        "A's upper end is below B's box entry: the un-margined break fires"
-    );
-    assert!(
-        span_b.t_lo <= span_a.t_hi && !span_a.precedes(&span_b) && !span_b.precedes(&span_a),
-        "neither precedes the other: they are one certified tie"
-    );
-    assert!(
-        span_b.width() < span_a.width(),
-        "and B is the narrower claim, which decides nothing"
-    );
-
-    let door = Door::new("pick3_early_out_r2");
-    let both = [a, b];
-    // A under the cube's first face, B under its second, in all three
-    // arrangements: the same two faces are tied every time.
-    let one_target = door.tied(&[&both], &[0], &ray);
-    let b_then_a = door.tied(&[&[b], &[a]], &[1, 0], &ray);
-    let a_then_b = door.tied(&[&[a], &[b]], &[0, 1], &ray);
-    let set = |hits: &[PickHit]| {
-        let mut names = named(hits);
-        names.sort();
-        names
-    };
-    println!(
-        "# one target {:?} ; [B, A] {:?} ; [A, B] {:?}",
-        named(&one_target),
-        named(&b_then_a),
-        named(&a_then_b)
-    );
-    assert_eq!(
-        named(&b_then_a),
-        named(&one_target).into_iter().rev().collect::<Vec<_>>(),
-        "with B's target first the LIST is B then A — target order, and nothing else"
-    );
-    assert_eq!(
-        set(&a_then_b),
-        set(&b_then_a),
-        "and the refusal's SET does not depend on which target was offered first"
-    );
-    assert_eq!(
-        set(&one_target),
-        set(&a_then_b),
-        "nor on whether the two triangles share a target: the early-out prunes only \
-         candidates the set rule already drops"
-    );
-    assert_eq!(
-        [a_then_b[0].t, a_then_b[1].t],
-        [span_a.t, span_b.t],
-        "and each tied face carries its own true parameter"
-    );
 }
 
-// ---------------------------------------------------------------
-// The bound the early-out compares.
-// ---------------------------------------------------------------
-
-/// **The early-out's bound is the interval's UPPER end.** Two
-/// triangles on one ray: [`near_tangent`] at `k = 64`, admitted with
-/// `u = v = 0.5` exactly and an interval half a unit wide around
-/// `t = 1.5`; and a small transversal triangle crossing the same ray
-/// at `t = 1.7`, whose box the ray does not enter until after the
-/// first candidate's ROUNDED answer but before its upper end.
-///
-/// The door reaches the second candidate — the geometry has not yet
-/// said which is in front — so the two are one certified tie on two
-/// faces and the door refuses with both. A door whose bound were the
-/// rounded `t` would stop first and ANSWER the near-tangent face at
-/// `1.5`.
+/// **The box cull keeps a crossing the band ties with the least one,
+/// far along the ray.** A wide face crossed at a slope of a
+/// thousandth, and a small steep face past the crossing where the ray is
+/// still within half a band of the wide face's plane — further along
+/// than ten of the small face's own diameters. The band does not order
+/// the two, so the door refuses with both; a cull that read only the
+/// small triangle's own extent would skip it and answer the wide face.
 #[test]
-fn the_early_outs_bound_is_the_intervals_upper_end() {
-    let (ray, wide) = near_tangent(64.0);
-    // Perpendicular to the ray's `x` advance, around the point the ray
-    // reaches at t = 1.7, and comfortably inside the triangle.
-    let narrow = [
-        Point3::new(0.7, 0.5, -0.2),
-        Point3::new(0.7, 0.9, -0.2),
-        Point3::new(0.7, 0.7, 0.3),
+fn the_cull_keeps_a_crossing_the_band_ties_far_along_the_ray() {
+    let door = Door::new("pick_band_far_tie");
+    let wide = flat(-10.0, -10.0, 0.0, 20.0);
+    let slope = 1e-3;
+    let along = 0.5 * apart() / slope;
+    let side = 0.05 * along;
+    let ray = Ray {
+        origin: Point3::new(1.0, 0.0, slope),
+        dir: Vec3::new(-1.0, 0.0, -slope),
+    };
+    // Centred where the ray passes, half a band under the wide face.
+    let low = -slope * along;
+    let small = [
+        Point3::new(-along, -side, low - side),
+        Point3::new(-along, side, low - side),
+        Point3::new(-along, 0.0, low + side),
     ];
-    let tris = [wide, narrow];
-    let spans = [
-        span_of(&ray, &tris[0], "the near-tangent candidate"),
-        span_of(&ray, &tris[1], "the transversal candidate"),
-    ];
-    assert_eq!(spans[0].t, 1.5, "the near-tangent candidate answers 1.5");
+    let t_wide = met(&ray, &wide, "the wide face");
+    let t_small = met(&ray, &small, "the small face");
     assert!(
-        (spans[1].t - 1.7).abs() < 1e-12,
-        "the transversal candidate answers 1.7: {:?}",
-        spans[1]
+        t_small - t_wide > 8.0 * side,
+        "the premise: the small face is further along than its own size ({t_wide}, {t_small})"
     );
-    assert!(
-        spans[1].width() < 1e-12 && spans[0].width() > 0.5,
-        "one claim is certified to the bit and the other to half a unit: {spans:?}"
-    );
-    let entry_narrow = entry(&ray, &tris[1]);
-    assert!(
-        spans[0].t < entry_narrow && entry_narrow <= spans[0].t_hi,
-        "the row's premise: the second box is entered after the first candidate's rounded t \
-         ({}) and before its upper end ({}) — entry {entry_narrow}",
-        spans[0].t,
-        spans[0].t_hi
-    );
-    let door = Door::new("pick3_early_out_upper_end");
-    let one_target = door.tied(&[&tris], &[0], &ray);
-    assert_eq!(
-        one_target.iter().map(|h| h.t).collect::<Vec<_>>(),
-        vec![spans[0].t, spans[1].t],
-        "the door reaches the transversal candidate, and both faces are in the tie"
-    );
-    let reversed = door.tied(&[&[tris[1]], &[tris[0]]], &[1, 0], &ray);
-    assert_eq!(
-        reversed.iter().map(|h| h.t).collect::<Vec<_>>(),
-        vec![spans[1].t, spans[0].t],
-        "and again with the candidates offered the other way round: the same two, listed in \
-         the new target order"
-    );
+    let hits = door.tied(&[&[wide], &[small]], &[0, 1], &ray);
+    assert_eq!(hits.len(), 2, "both faces: {:?}", named(&hits));
 }
 
-/// **At equal width, the door refuses** — there is no last key.
-///
-/// The SAME triangle at the same magnitudes, offered as two targets
-/// under two DIFFERENT faces of the cube. Every number either
-/// candidate computes is the same number, so neither precedes the
-/// other and the widths are equal to the bit: nothing is left to
-/// choose with, and choosing anyway would be choosing which face to
-/// NAME on a rule the user never asked for. The door names both, at
+/// **The same triangle under two faces refuses with both** — nothing is
+/// left to choose with, and choosing anyway would be choosing which face
+/// to NAME on a rule the user never asked for. The door names both, at
 /// the one point they agree on, and swapping the targets swaps the
 /// LIST's order and nothing else.
-///
-/// A door that kept the position key answers one face here and reds
-/// this row.
 #[test]
-fn equal_widths_refuse_with_both_faces() {
+fn the_same_triangle_under_two_faces_refuses_with_both() {
     let tri = [
         Point3::new(1.0, 1.0, 1.0),
         Point3::new(5.0, 1.0, 1.0),
         Point3::new(1.0, 5.0, 1.0),
     ];
     let ray = down_from(2.0, 2.0, 3.0);
-    let span = span_of(&ray, &tri, "the interior hit");
+    let t = met(&ray, &tri, "the interior hit");
     let door = Door::new("pick3_equal_widths");
     let one = door.ask_from(&[&[tri]], &[0], &ray);
     let two = door.ask_from(&[&[tri]], &[1], &ray);
@@ -508,47 +337,24 @@ fn equal_widths_refuse_with_both_faces() {
         vec![two.name.to_string(), one.name.to_string()],
         "and swapping the targets swaps the LIST and nothing else"
     );
-    assert_eq!(
-        first.iter().map(|h| h.t).collect::<Vec<_>>(),
-        vec![span.t, span.t],
-        "both entries are the same hit"
-    );
     for hit in first.iter().chain(&second) {
+        assert_eq!(hit.t, t, "every entry is the one crossing");
         assert_eq!(
             hit.point.to_array(),
-            [first[0].point.x, first[0].point.y, first[0].point.z],
-            "at the same point: the refusal names faces, not places"
-        );
-        assert_eq!(
-            hit.t_hi - hit.t_lo,
-            span.t_hi - span.t_lo,
-            "on intervals of equal width, which is why nothing could have decided"
+            [2.0, 2.0, 1.0],
+            "at the one point: the refusal names faces, not places"
         );
     }
 }
-
-// ---------------------------------------------------------------
-// The certified tie between faces, through the door.
-// ---------------------------------------------------------------
 
 /// **A ray down a shared edge refuses with BOTH faces.**
 ///
 /// Two triangles mirrored across the segment from `(0, 0, 0)` to
 /// `(1, 0, 0)`, carried under two different faces of the cube, and a
-/// `−z` ray through the segment's midpoint. Both triangles compute
-/// `u = 0.5`, `v = 0`, `t = 2` without a rounding, so neither
-/// precedes the other and both hits are TRUE: each places the hit at
-/// the midpoint, to the bit. The geometry names no face, so the door
-/// names none either — it refuses with both, each carrying its own
-/// hit, listed in the caller's target order.
-///
-/// **The refusal is a function of the set.** Offering the targets the
-/// other way round reverses the list and changes nothing else: the
-/// same two faces, the same two parameters, the same point.
-///
-/// The arithmetic underneath is `pick.rs`'s
-/// `a_ray_down_a_shared_edge_ties_two_narrow_intervals_and_nothing_breaks_it`;
-/// this row is what the door does with it.
+/// `−z` ray through the segment's midpoint: both are crossed at the
+/// midpoint. The geometry names no face, so the door names none either,
+/// and offering the targets the other way round reverses the list and
+/// changes nothing else.
 #[test]
 fn a_ray_down_a_shared_edge_refuses_with_both_faces() {
     let shared = [Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)];
@@ -556,19 +362,8 @@ fn a_ray_down_a_shared_edge_refuses_with_both_faces() {
     let below = [shared[0], shared[1], Point3::new(0.5, -1.0, 0.0)];
     let midpoint = Point3::new(0.5, 0.0, 0.0);
     let ray = down_from(midpoint.x, midpoint.y, 2.0);
-    let spans = [
-        span_of(&ray, &above, "the triangle above the edge"),
-        span_of(&ray, &below, "the triangle below it"),
-    ];
-    assert!(
-        !spans[0].precedes(&spans[1]) && !spans[1].precedes(&spans[0]),
-        "the row's premise: neither interval lies below the other, so they are one \
-         certified tie ({spans:?})"
-    );
 
     let door = Door::new("pick3_shared_edge_refuses");
-    // Each triangle under its own face of the cube: the tie is
-    // BETWEEN faces, which is what refuses.
     let hits = door.tied(&[&[above], &[below]], &[0, 1], &ray);
     assert_eq!(hits.len(), 2, "one hit per tied face: {:?}", named(&hits));
     for (i, hit) in hits.iter().enumerate() {
@@ -589,43 +384,20 @@ fn a_ray_down_a_shared_edge_refuses_with_both_faces() {
         named(&hits).into_iter().rev().collect::<Vec<_>>(),
         "offering the targets the other way round reverses the LIST"
     );
-    let mut one = named(&hits);
-    let mut other = named(&swapped);
-    one.sort();
-    other.sort();
-    assert_eq!(one, other, "and refuses with the same SET of faces");
 }
 
-/// **Several triangles of ONE face are one answer, not a tie.**
+/// **Several triangles of ONE face are one answer, not a tie**, at the
+/// least `t` among them.
 ///
 /// A face split along a diagonal, both halves carried under the SAME
-/// face of the cube, and a ray down that diagonal: both triangles are
-/// hit, neither precedes the other, and the survivors name one face —
-/// so the door answers that face, with the HULL of the two intervals
-/// and the smaller of the two rounded `t`s.
-///
-/// This is the case a refusal must not reach: it is every ray across
-/// a triangle diagonal or an in-face shared edge, which is most
-/// picks. A door that refused on the number of surviving TRIANGLES
-/// rather than on the number of faces reds here.
-///
-/// **The two halves do not meet the ray at the same depth, on
-/// purpose.** A face's triangles are chorded one by one, so two of
-/// them meet along a seam only to within a rounding — and the second
-/// half here sits a few ulps along the ray, far enough that the two
-/// members answer DIFFERENT rounded parameters and far inside either
-/// interval, so neither is certified in front of the other. Both
-/// halves in one exact plane, struck at a dyadic midpoint, answer one
-/// `t` between them and a door reporting the LARGER member, or the
-/// hull's midpoint, passes the row. The far half is offered FIRST, so
-/// a door answering its first member rather than its smallest reds
-/// too. All of it is asserted rather than assumed.
+/// face of the cube, the second half chorded a few ulps further along
+/// the ray — the seam a tessellation actually leaves — and a ray down
+/// that diagonal: both halves are crossed, the band does not order them,
+/// and they name one face, so the door answers it. The far half is
+/// offered FIRST, so a door answering its first member rather than its
+/// least reds.
 #[test]
 fn several_triangles_of_one_face_answer_that_face() {
-    // The unit square in z = 0, split along the diagonal from
-    // (0, 0) to (1, 1); the ray runs down that diagonal's midpoint.
-    // The second half is chorded a few ulps further along the ray,
-    // which is the seam a tessellation actually leaves.
     let sag = 2e-15;
     let corners = [
         Point3::new(0.0, 0.0, 0.0),
@@ -634,8 +406,6 @@ fn several_triangles_of_one_face_answer_that_face() {
         Point3::new(0.0, 1.0, 0.0),
     ];
     let dropped = |p: Point3<f64>| Point3::new(p.x, p.y, p.z - sag);
-    // The FIRST half offered is the far one, so "the smallest rounded
-    // `t`" and "the first member" are different answers here.
     let halves = [
         [
             dropped(corners[0]),
@@ -644,96 +414,226 @@ fn several_triangles_of_one_face_answer_that_face() {
         ],
         [corners[0], corners[2], corners[3]],
     ];
-    let midpoint = Point3::new(0.5, 0.5, 0.0);
-    let ray = down_from(midpoint.x, midpoint.y, 3.0);
-    let spans = [
-        span_of(&ray, &halves[0], "the first half"),
-        span_of(&ray, &halves[1], "the second half"),
+    let ray = down_from(0.5, 0.5, 3.0);
+    let ts = [
+        met(&ray, &halves[0], "the first half"),
+        met(&ray, &halves[1], "the second half"),
     ];
     assert!(
-        !spans[0].precedes(&spans[1]) && !spans[1].precedes(&spans[0]),
-        "the row's premise: the diagonal is a hit for both halves and neither is in \
-         front ({spans:?})"
-    );
-    assert_ne!(
-        spans[0].t, spans[1].t,
-        "the row's premise: the two members answer DIFFERENT rounded parameters, so \
-         the smallest-`t` rule has something to decide ({spans:?})"
+        ts[1] < ts[0],
+        "the premise: the halves answer different parameters, the second the least ({ts:?})"
     );
 
     let door = Door::new("pick3_one_face_diagonal");
-    // ONE face: both halves are offered as two targets carrying the
-    // cube's first patch, so the two candidates share a face key.
     let hit = door.ask_from(&[&[halves[0]], &[halves[1]]], &[0, 0], &ray);
     let one = door.ask_from(&[&[halves[0]]], &[0], &ray);
     assert_eq!(
         hit.name, one.name,
         "the door answers that face rather than refusing"
     );
-    assert_eq!(
-        hit.t,
-        spans[0].t.min(spans[1].t),
-        "with the smaller of the members' rounded parameters"
+    assert_eq!(hit.t, ts[1], "at the least of the members' parameters");
+}
+
+/// **A target drawn back onto its twin ties with it.** One target is
+/// drawn under a turned pose some six hundred lengths out and then
+/// under that pose's inverse — so it is drawn on the other's own points
+/// to within the composition's rounding — and the ray, carried into it
+/// through the composed map, is the other's only to within that
+/// rounding. The band does not order the two crossings, so the door
+/// refuses with both faces.
+#[test]
+fn a_target_drawn_back_onto_its_twin_ties_with_it() {
+    let door = Door::new("pick_band_drawn_twin");
+    let tri = flat(0.0, 0.0, 0.5, 1.0);
+    let ray = Ray {
+        origin: Point3::new(0.1937163044692767, 0.2994268491213239, 2.6082205868004436),
+        dir: Vec3::new(0.0109177547684072, 0.0136332019389465, -0.6497715990543889),
+    };
+    let away = Vec3::new(-423.0, 395.375, 177.0);
+    let axis = Vec3::new(0.3, -0.5, 0.8);
+    let turn = |angle: f64| Affine3::rotation_about_axis(Point3::origin(), axis, angle);
+    let pose = Affine3::translation(away) * turn(0.7);
+    let back = turn(-0.7) * Affine3::translation(Vec3::new(-away.x, -away.y, -away.z));
+    let composed = back * pose;
+    assert_ne!(
+        composed.components().map(f64::to_bits),
+        Affine3::<f64>::identity().components().map(f64::to_bits),
+        "the premise: the composed map is the identity only to within its rounding"
     );
-    assert_eq!(
-        (hit.t_lo, hit.t_hi),
-        (
-            spans[0].t_lo.min(spans[1].t_lo),
-            spans[0].t_hi.max(spans[1].t_hi)
-        ),
-        "and the HULL of their intervals, which encloses every crossing the tie holds"
+    let groups: [&[[Point3<f64>; 3]]; 2] = [&[tri], &[tri]];
+    let answer = door.drawn(&groups, &[0, 1], &[None, Some(composed)], &ray);
+    match answer {
+        Err(HitTestError::Ambiguous { hits }) => {
+            assert_eq!(hits.len(), 2, "both faces: {:?}", named(&hits));
+        }
+        other => panic!("the twins are one place: {other:?}"),
+    }
+}
+
+/// **The cull keeps a crossing half a band behind a tiny one.** Two
+/// triangles a hundredth of a band across, of two faces, square on to
+/// the ray half a band apart: the band does not order them, so the door
+/// refuses with both. A cull that read their diameters without the band
+/// would set the second aside and answer the first.
+#[test]
+fn the_cull_keeps_a_crossing_half_a_band_behind_a_tiny_one() {
+    let door = Door::new("pick_band_tiny_pair");
+    let leg = 0.01 * apart();
+    let near = flat(0.25 - leg / 3.0, 0.25 - leg / 3.0, 1.0, leg);
+    let far = flat(0.25 - leg / 3.0, 0.25 - leg / 3.0, 1.0 - 0.5 * apart(), leg);
+    let ray = down_from(0.25, 0.25, 2.0);
+    let hits = door.tied(&[&[near], &[far]], &[0, 1], &ray);
+    assert_eq!(hits.len(), 2, "both faces: {:?}", named(&hits));
+}
+
+/// **A point on a face, off the ray, is not hidden by that face**, and a
+/// point a millimetre behind it is. The face is tilted, so the ray
+/// crosses it before it reaches the point's own parameter; what keeps
+/// the point in front is that it lies on the face's triangle.
+#[test]
+fn a_point_on_a_face_off_the_ray_is_not_hidden_by_it() {
+    let door = Door::new("pick_band_mark_on_face");
+    // The plane z = 1 + x/2, over the origin.
+    let tilted = [
+        Point3::new(-1.0, -1.0, 0.5),
+        Point3::new(1.0, -1.0, 1.5),
+        Point3::new(0.0, 1.0, 1.0),
+    ];
+    let ray = down_from(0.0, 0.0, 2.0);
+    let on = Point3::new(-0.001, 0.0, 1.0 - 0.0005);
+    assert!(
+        door.shows(&[&[tilted]], &[0], &ray, on),
+        "the point lies on the face"
+    );
+    let behind = Point3::new(-0.001, 0.0, 1.0 - 0.0005 - 0.001);
+    assert!(
+        !door.shows(&[&[tilted]], &[0], &ray, behind),
+        "a point behind the face is hidden"
     );
 }
 
-/// **One face's members answer the SMALLEST rounded `t`**, at any
-/// separation.
-///
-/// `several_triangles_of_one_face_answer_that_face` puts its two
-/// members a rounding apart, which is where the rule is REACHED — a
-/// diagonal, an in-face shared edge. This row puts two members of one
-/// face at `t = 1.5` and `t = 1.7` (the `the_early_outs_bound_…`
-/// pair, carried under one face instead of two): their intervals
-/// overlap, so both survive, and the parameters they answer are far
-/// enough apart that no rounding could confuse the two.
-///
-/// Reds a door that answers the larger member, or the hull's midpoint.
+/// **A far eye reads a turned twin as its twin.** One target holds a
+/// triangle as it stands; the other holds that triangle turned back by
+/// a rotation and is drawn under the rotation, so the two are drawn on
+/// one another to a rounding. The eye is 1e15 m back along the ray: the
+/// ray is posed where it enters the session box before it is carried,
+/// so the carry through the rotation rounds as an in-box one does and
+/// the twins are met at one point. Carried from the eye, the rotation's
+/// rounding of the eye's coordinates — a tenth of a metre — moves one
+/// twin's ray off the other's by that much.
 #[test]
-fn one_faces_members_answer_the_smallest_rounded_t() {
-    let (ray, wide) = near_tangent(64.0);
-    let narrow = [
-        Point3::new(0.7, 0.5, -0.2),
-        Point3::new(0.7, 0.9, -0.2),
-        Point3::new(0.7, 0.7, 0.3),
+fn a_far_eye_reads_a_drawn_twin_as_its_twin() {
+    let door = Door::new("pick_band_far_eye_twin");
+    let tri = flat(0.0, 0.0, 0.5, 1.0);
+    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.3, -0.5, 0.8), 0.7);
+    let back = turn.inverse();
+    let turned = tri.map(|p| back.transform_point(p));
+    let dir = Vec3::new(0.0109177547684072, 0.0136332019389465, -0.6497715990543889);
+    let on = Point3::new(0.1937163044692767, 0.2994268491213239, 0.5);
+    let ray = Ray {
+        origin: on - dir * 1.0e15,
+        dir,
+    };
+    let groups: [&[[Point3<f64>; 3]]; 2] = [&[tri], &[turned]];
+    match door.drawn(&groups, &[0, 1], &[None, Some(turn)], &ray) {
+        Err(HitTestError::Ambiguous { hits }) => {
+            assert_eq!(hits.len(), 2, "both faces: {:?}", named(&hits));
+            // One place: the two rays the twins are read on are the one
+            // ray carried, so they cross the drawn triangle at one point.
+            let apart = (hits[0].point - hits[1].point).norm();
+            assert!(
+                apart < 1e-9,
+                "the twins are met {apart:e} m apart: {hits:?}"
+            );
+        }
+        other => panic!("the twins are one place: {other:?}"),
+    }
+}
+
+/// **A face seen at six degrees is picked, at every ε** — the run's
+/// admission floor included, where a slope bound read off the rounding
+/// reach would have called it a graze.
+#[test]
+fn a_face_seen_at_six_degrees_is_picked() {
+    let door = Door::new("pick_band_six_degrees");
+    let face = flat(-1.0, -1.0, 0.5, 4.0);
+    let sine = 6.0_f64.to_radians().sin();
+    let on = Point3::new(0.25, 0.25, 0.5);
+    let dir = Vec3::new((1.0 - sine * sine).sqrt(), 0.0, -sine);
+    let ray = Ray {
+        origin: on - dir * 2.0,
+        dir,
+    };
+    let hit = door.ask_from(&[&[face]], &[0], &ray);
+    assert!((hit.t - 2.0).abs() < 1e-9, "met at its reach: {}", hit.t);
+}
+
+/// **Twins tie at every slope.** One target drawn under a turned pose
+/// and its inverse, composed, the other as it stands, both the same
+/// face-wide triangle, and rays down to a slope of 1e-11: the carry's
+/// rounding slides the two crossings apart along the ray by that
+/// rounding over the slope, inside their one plane, so each still lies
+/// on the other's triangle and the door refuses with both.
+#[test]
+fn twins_tie_at_every_slope() {
+    let door = Door::new("pick_band_shallow_twins");
+    let tri = flat(-2.0, -2.0, 0.5, 6.0);
+    let away = Vec3::new(-423.0, 395.375, 177.0);
+    let axis = Vec3::new(0.3, -0.5, 0.8);
+    let turn = |angle: f64| Affine3::rotation_about_axis(Point3::origin(), axis, angle);
+    let composed = turn(-0.7)
+        * Affine3::translation(Vec3::new(-away.x, -away.y, -away.z))
+        * Affine3::translation(away)
+        * turn(0.7);
+    let groups: [&[[Point3<f64>; 3]]; 2] = [&[tri], &[tri]];
+    let on = Point3::new(0.3, 0.2, 0.5);
+    for exponent in [-1, -3, -5, -7, -9, -11] {
+        let sine = 10f64.powi(exponent);
+        let dir = Vec3::new(
+            0.6 * (1.0 - sine * sine).sqrt(),
+            0.8 * (1.0 - sine * sine).sqrt(),
+            -sine,
+        );
+        let ray = Ray {
+            origin: on - dir * 0.5,
+            dir,
+        };
+        match door.drawn(&groups, &[0, 1], &[None, Some(composed)], &ray) {
+            Err(HitTestError::Ambiguous { hits }) => {
+                assert_eq!(
+                    hits.len(),
+                    2,
+                    "both faces at sine {sine:e}: {:?}",
+                    named(&hits)
+                );
+            }
+            other => panic!("the twins are one place at sine {sine:e}: {other:?}"),
+        }
+    }
+}
+
+/// **The door's front is closed under unordered pairs, whatever order
+/// the crossings arrive in.** Faces A and B are flat, half a band apart
+/// down the ray; face C, tilted 30°, crosses the ray a further 0.7 band
+/// down, so it is unordered with B and not with A. C's box is entered
+/// first, A then becomes the least, and B arrives last: C joins the
+/// front only through B, after the fact. A and B are one face and C
+/// another, so the door refuses with both.
+#[test]
+fn the_door_front_joins_a_crossing_met_before_its_link() {
+    let door = Door::new("pick_band_late_link");
+    let step = 0.7 * apart();
+    let a = flat(-0.5, -0.5, 1.0, 1.5);
+    let b = flat(-0.5, -0.5, 1.0 - step, 1.5);
+    let slope = 30.0_f64.to_radians().tan();
+    let z = |x: f64, y: f64| (x, y, 1.0 - 2.0 * step + slope * (y - 0.25));
+    let corner = |(x, y, z): (f64, f64, f64)| Point3::new(x, y, z);
+    let c = [
+        corner(z(-0.5, -0.5)),
+        corner(z(1.0, -0.5)),
+        corner(z(0.25, 1.0)),
     ];
-    let spans = [
-        span_of(&ray, &wide, "the near-tangent member"),
-        span_of(&ray, &narrow, "the transversal member"),
-    ];
-    assert!(
-        !spans[0].precedes(&spans[1]) && !spans[1].precedes(&spans[0]),
-        "the row's premise: both members survive ({spans:?})"
-    );
-    assert!(
-        spans[0].t < spans[1].t,
-        "and they answer DIFFERENT parameters: {spans:?}"
-    );
-    let door = Door::new("pick3_one_face_two_parameters");
-    // Both members under the cube's FIRST face: one face, one answer.
-    let hit = door.ask_from(&[&[wide], &[narrow]], &[0, 0], &ray);
-    assert_eq!(
-        hit.t, spans[0].t,
-        "the smallest rounded t of the face's members, not the largest"
-    );
-    assert_eq!(
-        (hit.t_lo, hit.t_hi),
-        (
-            spans[0].t_lo.min(spans[1].t_lo),
-            spans[0].t_hi.max(spans[1].t_hi)
-        ),
-        "on the hull of both members' intervals"
-    );
-    assert_ne!(
-        hit.t, spans[1].t,
-        "a door answering the LARGEST member's parameter reds here"
-    );
+    let ray = down_from(0.25, 0.25, 2.0);
+    let hits = door.tied(&[&[a], &[b], &[c]], &[0, 0, 1], &ray);
+    assert_eq!(hits.len(), 2, "both faces: {:?}", named(&hits));
 }

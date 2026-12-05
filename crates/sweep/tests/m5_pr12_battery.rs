@@ -16,10 +16,11 @@ use geom_core::Tol;
 use geom_core::{Point2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
+use sweep::blend::ChainClosure;
 use sweep::blend::arms::BlendArm;
-use sweep::blend::battery::{BlendRequest, ChainClosure, Convexity, blend_sense, run_battery};
+use sweep::blend::battery::{BlendRequest, Convexity, blend_sense, run_battery};
 use sweep::blend::{BlendError, UnbuiltEnd};
-use sweep::test_support::{ball_poled_y, block, circle_arcs_at_z, disc_of_arcs, realized};
+use sweep::test_support::{Cap, ball_poled_y, block, keyed, realized};
 use sweep::{Extrusion, extrude};
 use topo::boolean::BooleanOp;
 use topo::query::{self, SurfaceKindSet};
@@ -103,7 +104,7 @@ fn the_battery_passes_on_a_box_at_a_fitting_radius() {
     let req = BlendRequest {
         body: &body,
         edges: query::all_edges(&body),
-        size: 0.2,
+        size: geom_core::Size::fixture(0.2),
     };
     let verdict = run_battery(&req, band()).expect("the box at r = 0.2 is a valid fillet request");
     assert_eq!(verdict.chains.len(), 12, "twelve one-link chains");
@@ -121,7 +122,11 @@ fn the_battery_passes_on_a_box_at_a_fitting_radius() {
             blend_sense(link.convexity),
             "a convex blend mints sense = true"
         );
-        assert_eq!(link.blend.spine_curvature, 0.0, "a straight spine");
+        assert_eq!(
+            link.blend.record.band.spine().curvature(),
+            0.0,
+            "a straight spine"
+        );
         // The 90° box edge's setback is exactly the radius.
         assert!((link.blend.trim_a.1 - 0.2).abs() < 1e-12);
         assert!((link.blend.trim_b.1 - 0.2).abs() < 1e-12);
@@ -139,7 +144,7 @@ fn the_battery_passes_on_a_pip_rim_as_a_closed_chain() {
     let req = BlendRequest {
         body: &body,
         edges,
-        size: 0.05,
+        size: geom_core::Size::fixture(0.05),
     };
     let verdict = run_battery(&req, band()).expect("the pip rim at r = 0.05 is valid");
     assert_eq!(verdict.chains.len(), 1, "one rim, one chain");
@@ -149,7 +154,7 @@ fn the_battery_passes_on_a_pip_rim_as_a_closed_chain() {
         assert_eq!(link.arm, BlendArm::PlaneSphereTorus);
         assert_eq!(link.convexity, Convexity::Convex);
         assert!(
-            link.blend.spine_curvature > 0.0,
+            link.blend.record.band.spine().curvature() > 0.0,
             "a circular spine has real curvature"
         );
         // The blend eats into the FLAT face (s > a): the plane-side
@@ -174,11 +179,11 @@ fn the_battery_passes_on_a_pip_rim_as_a_closed_chain() {
 /// `|d| − R < 0` once `r ≥ R`, so `fillet3_ball_room` answers first.)
 #[test]
 fn p1_radius_headroom_refuses_on_a_ball_tighter_than_the_blend() {
-    let body = disc_of_arcs(2, 0.5, 1.0, Tol::witness());
+    let body = keyed::disc_of_arcs(2, 0.5, 1.0, Tol::witness());
     let req = BlendRequest {
         body: &body,
-        edges: circle_arcs_at_z(&body, 0.0),
-        size: 0.9,
+        edges: body.cap_rim(0, Cap::Bottom),
+        size: geom_core::Size::fixture(0.9),
     };
     match run_battery(&req, band()) {
         Err(BlendError::RadiusHeadroom {
@@ -217,7 +222,7 @@ fn p1_a_ball_outside_a_pips_sphere_has_no_headroom_limit() {
     let req = BlendRequest {
         body: &body,
         edges: rim_edges(&body),
-        size: 0.9,
+        size: geom_core::Size::fixture(0.9),
     };
     match run_battery(&req, band()) {
         Err(BlendError::SpineIrregular { radius, .. }) => assert!((radius - 0.9).abs() < 1e-12),
@@ -239,7 +244,7 @@ fn p2_face_clearance_refuses_when_two_blends_meet_across_a_face() {
     let req = BlendRequest {
         body: &body,
         edges: query::all_edges(&body),
-        size: 0.6,
+        size: geom_core::Size::fixture(0.6),
     };
     match run_battery(&req, band()) {
         Err(e @ BlendError::FaceClearanceUncertified { margin, gap, .. }) => {
@@ -277,7 +282,7 @@ fn p2_face_clearance_passes_just_under_the_half_side() {
     let req = BlendRequest {
         body: &body,
         edges: query::all_edges(&body),
-        size: 0.45,
+        size: geom_core::Size::fixture(0.45),
     };
     run_battery(&req, band()).expect("0.45 still leaves 0.1 m of face");
 }
@@ -298,7 +303,7 @@ fn p3_spine_regularity_refuses_before_the_torus_is_minted() {
     let req = BlendRequest {
         body: &body,
         edges,
-        size: 0.2,
+        size: geom_core::Size::fixture(0.2),
     };
     match run_battery(&req, band()) {
         Err(BlendError::SpineIrregular { margin, radius }) => {
@@ -318,6 +323,285 @@ fn p3_spine_regularity_refuses_before_the_torus_is_minted() {
         // spine one specifically, so a different arm is a failure.
         other => panic!("expected a spine-regularity refusal, got {other:?}"),
     }
+}
+
+/// **The pip rim's ring is predicate 3's decision, and nothing else's.**
+/// The ball rolls outside the pip's sphere (radius `R`, centre `h₀ =
+/// R − depth` over the face) and under the face, so its centre is `R + r`
+/// from the sphere's and `h₀ + r` below it: the spine is
+/// `s = √((R + r)² − (h₀ + r)²)`, and `s = r` at
+/// `r = (R − h₀) + √(2R(R − h₀))` ≈ 0.1614 on this pip. Below it the
+/// battery passes and the torus holds exactly that spine over the tube;
+/// above it predicate 3 refuses and no torus is minted. Either way the
+/// decision trail holds predicate 3's row and neither of the ring
+/// convention's tube row: the ring is minted from predicate 3's token,
+/// whose mint decides the ring half `s − r` under
+/// `ring_torus_convention` once predicate 3 passes, and never before
+/// (`geom::SpineRegular::regular_as`).
+///
+/// Mutant: the post-battery mint taking its ring from `RingTorus::of` on
+/// the run's band records `torus_tube_positive` and reds the trail.
+#[test]
+fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
+    let body = pipped(0.5, 0.02);
+    let edges = rim_edges(&body);
+    let (big, h0) = (0.5_f64, 0.48_f64);
+    let spine = |r: f64| ((big + r).powi(2) - (h0 + r).powi(2)).sqrt();
+    let fold = (big - h0) + (2.0 * big * (big - h0)).sqrt();
+    for (r, regular) in [(0.15, true), (0.17, false)] {
+        assert_eq!(
+            spine(r) > r,
+            regular,
+            "the premise: r = {r} is on its side of {fold}"
+        );
+        let req = BlendRequest {
+            body: &body,
+            edges: edges.clone(),
+            size: geom_core::Size::fixture(r),
+        };
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = run_battery(&req, band());
+        let trail = bracket.finish();
+        let decided = |name: &str| {
+            trail
+                .verdicts
+                .iter()
+                .filter(|v| v.predicate == name)
+                .count()
+                + trail
+                    .escalations
+                    .iter()
+                    .filter(|e| e.predicate() == name)
+                    .count()
+        };
+        assert!(
+            decided("fillet3_spine_regularity") >= 1,
+            "r = {r}: predicate 3 decided the spine"
+        );
+        assert_eq!(
+            decided("torus_tube_positive"),
+            0,
+            "r = {r}: the tube is not decided again"
+        );
+        assert_eq!(
+            decided("ring_torus_convention") > 0,
+            regular,
+            "r = {r}: the ring half is decided at the token, after predicate 3 passes"
+        );
+        match (regular, got) {
+            (true, Ok(verdict)) => {
+                let mut tori = 0;
+                for link in verdict.chains.iter().flat_map(|c| c.links()) {
+                    let geom::Surface::Torus {
+                        ring: torus_ring, ..
+                    } = link.blend.surface
+                    else {
+                        panic!("r = {r}: a pip rim's band is a torus");
+                    };
+                    let major_radius = torus_ring.major_radius();
+                    let minor_radius = torus_ring.minor_radius();
+                    tori += 1;
+                    assert!(
+                        (major_radius - spine(r)).abs() < 1e-9,
+                        "r = {r}: the ring's major radius {major_radius} is the spine {}",
+                        spine(r)
+                    );
+                    assert_eq!(minor_radius, r, "r = {r}: the tube is the ball");
+                }
+                assert!(tori > 0, "r = {r}: the rim's links are minted");
+            }
+            (false, Err(BlendError::SpineIrregular { radius, .. })) => assert_eq!(radius, r),
+            (_, other) => panic!("r = {r}: expected regular = {regular}, got {other:?}"),
+        }
+    }
+}
+
+/// **A spine whose margin clears the band and whose ring half does not
+/// escalates at the link, under the ring's row.** Predicate 3's margin
+/// is `(s − r)·r/s`, a hair under `s − r`, so it can never decide a
+/// spine the ring half refuses; but at `f64` its rounding can read the
+/// margin `Positive` where the rounded `s − r` lands in the band. A rod
+/// of radius `ρ = 3.6775062238221783` filleted at `r =
+/// 1.8387531069110892` on its top rim has the spine `s = ρ − r`, with
+/// `s − r ≈ 9.99999994e-9`, inside the default band's escalation
+/// (`1e-8`), while P3's margin reads past it. The token's mint decides
+/// the ring half too, so the fillet escalates at its chain, naming
+/// `ring_torus_convention`, and no torus off its ring is built (before,
+/// the body was built and tier 3 refused it at rest). A rim clear of the
+/// band builds.
+///
+/// Mutant: the token's mint without its ring decision builds the body.
+#[test]
+fn a_spine_whose_ring_half_is_in_band_escalates_at_its_link() {
+    use sweep::blend::BlendDecision;
+    let t = Tol::witness();
+    let band = geom_core::Band::linear(t).expect("the run's band");
+    if band.escalate() != 1e-8 {
+        test_utils::vacuity::stood_down(
+            "a run's band other than the default",
+            "the rod's ring half sits in the default band's escalation (`1e-8`) alone; \
+             the token's own row (`geom` `the_spine_token_decides_its_ring_half`) states \
+             that band at every ε",
+        );
+        return;
+    }
+    let rod = |rho: f64| -> <f64 as topo::AtRestPolicy>::Finished {
+        let lp = bulge_loop(vec![
+            (Point2::new(rho, 0.0), 1.0),
+            (Point2::new(-rho, 0.0), 1.0),
+        ]);
+        let profile = Profile::new(SketchPlane::xy(), vec![lp])
+            .validate(t)
+            .expect("a disc");
+        let body = extrude(
+            &profile,
+            Extrusion::Distance {
+                depth: 4.0,
+                side: ExtrudeSide::Along,
+            },
+            t,
+        )
+        .expect("the rod extrudes")
+        .body
+        .into_body();
+        sweep::test_support::finished("the rod", body, t)
+    };
+    let top = |body: &Body<f64>| -> Vec<EdgeKey> {
+        let at = |v| topo::readback::vertex_point(body, v).expect("a live vertex");
+        body.edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                let (u, v) = body.edge_vertices(e).expect("live");
+                (at(u).z - 4.0).abs() < 1e-9 && (at(v).z - 4.0).abs() < 1e-9
+            })
+            .collect()
+    };
+    let r = 1.8387531069110892;
+    let tight = rod(3.6775062238221783);
+    let refusal = sweep::blend::build::fillet_edges(&tight, &top(&tight), r, t)
+        .expect_err("no torus off its ring is built");
+    assert!(
+        matches!(
+            &refusal.error,
+            BlendError::Escalated {
+                decision: BlendDecision::SpineRegularity,
+                source,
+                ..
+            } if source.predicate == Some("ring_torus_convention")
+        ),
+        "the link escalates on the ring half: {:?}",
+        refusal.error
+    );
+    let clear = rod(3.7);
+    sweep::blend::build::fillet_edges(&clear, &top(&clear), r, t)
+        .expect("a rim whose ring half clears the band builds");
+}
+
+// ---------------------------------------------------------------------
+// The order of resolution: each link whole, in request order, before
+// predicate 1.
+// ---------------------------------------------------------------------
+
+/// A barrel with a torus wall under a rod of radius `0.5`:
+/// `(0,0) (1,0)[wall] (1,1) (0.5,1) (0.5,1.5) (0,1.5)` revolved fully,
+/// with its base rim (torus × plane, a pair no arm of either verb
+/// covers) and the rod's top rim (cylinder × plane, radius `0.5`).
+fn rodded_barrel() -> (
+    <f64 as topo::AtRestPolicy>::Finished,
+    Vec<EdgeKey>,
+    Vec<EdgeKey>,
+) {
+    const BASE: usize = 1;
+    const ROD_TOP: usize = 4;
+    let t = Tol::witness();
+    // The wall's arc, centred off the axis at `(0.8, 0.5)`, the short
+    // way round from `(1, 0)` to `(1, 1)`.
+    let wall = (2.0 * (0.5f64 / 0.2).atan() / 4.0).tan();
+    let made = keyed::revolved_about_y(
+        vec![
+            (Point2::new(0.0, 0.0), 0.0),
+            (Point2::new(1.0, 0.0), wall),
+            (Point2::new(1.0, 1.0), 0.0),
+            (Point2::new(0.5, 1.0), 0.0),
+            (Point2::new(0.5, 1.5), 0.0),
+            (Point2::new(0.0, 1.5), 0.0),
+        ],
+        sweep::Revolution::Full,
+        t,
+    );
+    let body = sweep::test_support::finished("the rodded barrel", made.body.clone(), t);
+    assert!(
+        body.faces()
+            .any(|(f, _)| matches!(body.face_surface(f), Ok(geom::Surface::Torus { .. }))),
+        "the barrel's wall is a torus"
+    );
+    let (base, rod) = (made.rim_in(&body, 0, BASE), made.rim_in(&body, 0, ROD_TOP));
+    (body, base, rod)
+}
+
+/// **Every requested edge is classified before predicate 1 reads any of
+/// them.** On the rodded barrel at `r = 0.5` the rod's rim is
+/// headroom-short (its cylinder curves at `1/r`) and the base rim has no
+/// arm. Asked together, the rod's rim first, the base rim's
+/// `SpineUnsupported` answers; each alone answers for itself.
+///
+/// Mutant: predicate 1 run on each link as it resolves refuses
+/// `RadiusHeadroom` on the rod's rim before the base rim is classified.
+#[test]
+fn an_uncovered_pair_refuses_before_an_earlier_links_headroom() {
+    let (body, base, rod) = rodded_barrel();
+    let refusal = |edges: &[EdgeKey]| {
+        sweep::blend::build::fillet_edges(&body, edges, 0.5, Tol::witness())
+            .map(|_| ())
+            .expect_err("no request here builds")
+            .error
+    };
+    let alone = refusal(&rod);
+    assert!(
+        matches!(alone, BlendError::RadiusHeadroom { .. }),
+        "the rod's rim alone is headroom-short: {alone:?}"
+    );
+    let alone = refusal(&base);
+    assert!(
+        matches!(alone, BlendError::SpineUnsupported { edge, .. } if base.contains(&edge)),
+        "the base rim alone has no arm: {alone:?}"
+    );
+    let both = refusal(&[rod.as_slice(), base.as_slice()].concat());
+    assert!(
+        matches!(both, BlendError::SpineUnsupported { edge, .. } if base.contains(&edge)),
+        "the base rim's classification answers before the rod's headroom: {both:?}"
+    );
+}
+
+/// **A link resolves whole before the next is read, in request order.**
+/// Chamfered at `0.5`, the rod's rim refuses in its own resolution: its
+/// frustum's plane trim reaches the axis, and the screen cannot certify
+/// it (`FaceClearanceUncertified`). The base rim has no chamfer arm
+/// (`ChamferArmUnsupported`). Asked together, whichever is named first
+/// answers.
+///
+/// Mutants: the edges resolved in reverse, or every link classified
+/// before any link's own refusal is returned, answer
+/// `ChamferArmUnsupported` to the rod-first request.
+#[test]
+fn an_earlier_links_resolution_refuses_before_a_later_links_uncovered_pair() {
+    let (body, base, rod) = rodded_barrel();
+    let refusal = |edges: &[EdgeKey]| {
+        sweep::chamfer::chamfer_edges(&body, edges, 0.5, Tol::witness())
+            .map(|_| ())
+            .expect_err("no request here builds")
+            .error
+    };
+    let rod_first = refusal(&[rod.as_slice(), base.as_slice()].concat());
+    assert!(
+        matches!(rod_first, BlendError::FaceClearanceUncertified { .. }),
+        "rod first: the rod's own resolution answers: {rod_first:?}"
+    );
+    let base_first = refusal(&[base.as_slice(), rod.as_slice()].concat());
+    assert!(
+        matches!(base_first, BlendError::ChamferArmUnsupported { edge, .. } if base.contains(&edge)),
+        "base first: the base rim's table answers: {base_first:?}"
+    );
 }
 
 // ---------------------------------------------------------------------
@@ -357,7 +641,7 @@ fn p4_chain_g1_refuses_at_a_cornered_junction() {
     let req = BlendRequest {
         body: &body,
         edges: two,
-        size: 0.1,
+        size: geom_core::Size::fixture(0.1),
     };
     match run_battery(&req, band()) {
         Ok(verdict) => {
@@ -391,7 +675,7 @@ fn p4_chain_g1_refuses_at_a_cornered_junction() {
     let req = BlendRequest {
         body: &round,
         edges: vec![front, arc],
-        size: 0.1,
+        size: geom_core::Size::fixture(0.1),
     };
     match run_battery(&req, band()) {
         Err(BlendError::ChainNotG1 { margin, arm, .. }) => {
@@ -450,7 +734,7 @@ fn p5_convexity_sign_flip_refuses_across_the_notch() {
         let req = BlendRequest {
             body: &body,
             edges: vec![*e],
-            size: 0.1,
+            size: geom_core::Size::fixture(0.1),
         };
         match run_battery(&req, band()) {
             Ok(v) => match v.chains[0].first().convexity {
@@ -504,7 +788,7 @@ fn p6_mixed_convexity_corner_refuses_the_odd_edge_with_another() {
     let req = BlendRequest {
         body: &body,
         edges: vec![reflex, rim],
-        size: 0.1,
+        size: geom_core::Size::fixture(0.1),
     };
     match run_battery(&req, band()) {
         Err(BlendError::UnbuiltEnd(UnbuiltEnd::RunOut {

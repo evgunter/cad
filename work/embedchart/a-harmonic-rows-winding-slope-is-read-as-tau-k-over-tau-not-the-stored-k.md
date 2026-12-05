@@ -1,0 +1,33 @@
+---
+id: a-harmonic-rows-winding-slope-is-read-as-tau-k-over-tau-not-the-stored-k
+kind: issue
+title: geom_brep::angle_rate(k) computes a harmonic row's winding slope as τ·k/τ, an interval a few ulps around k at Interval, where ratified C4 says the winding is structure the row stores
+status: open
+opened: 2026-12-05
+priority: P2
+cost: E
+---
+
+
+## Finding
+
+From the clip-end design pair (designer B, measured on main `6b41c429`;
+probes on `embedchart/design-clip-end-B`, gate `CLIPEND_RATE_EXACT`). A
+`Harmonic` row's `u = phase + β·t` reads β = `angle_rate(k)` = τ·k/τ,
+which at `Interval` is a few ulps around the integer `k` the row stores.
+Times a 1-ulp-wide `t1 = [TAU]`, that makes a ~9e-15 end. The
+geom-brep README's C4 says a harmonic image's winding is structure the
+row stores, so the code disagrees with ratified text, and that text
+needs no change.
+
+## Fix
+
+`angle_rate(k)` returns `T::count(k)`, which is exact at both scalars.
+`f64` is unchanged, since `fl(τ/τ) = 1`. Every enclosure still holds the
+true image; it only gets narrower.
+
+**Land after `embedchart/clip-end-k` (K), never before.** Alone, it
+reddens `a_nodes_corners_hold` (on the grid, ∪, mirrored at Interval)
+and `a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement`
+(split at 0, mirrored, `Uncertified{Departure}` across 6v1). Both
+designers measured both green under K plus the exact slope.

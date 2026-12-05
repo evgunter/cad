@@ -43,7 +43,7 @@ fn steep(ratio: f64) -> Steep {
             Vec3::new(alpha.sin(), 0.0, alpha.cos()),
             Vec3::new(0.0, 1.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     });
     let ellipse = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(
@@ -51,8 +51,8 @@ fn steep(ratio: f64) -> Steep {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        1.0 / alpha.cos(),
-        1.0,
+        geom_core::Size::fixture(1.0 / alpha.cos()),
+        geom_core::Size::fixture(1.0),
     ));
     Steep {
         surfaces,
@@ -83,7 +83,7 @@ impl Steep {
                     .cloned()
                     .ok_or(geom_brep::SurfaceMiss::Stale)
             },
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band,
             geom_brep::NurbsLane::certified(),
         )
@@ -207,7 +207,7 @@ fn certification_agrees_with_the_old_winding_check() {
     let circle = Curve3::circle(
         Point3::origin(),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let certify_circle = |(t0, t1): (f64, f64)| {
@@ -218,7 +218,7 @@ fn certification_agrees_with_the_old_winding_check() {
             start,
             end,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band,
             geom_brep::NurbsLane::certified(),
         )
@@ -302,7 +302,7 @@ fn the_stored_turn_is_the_edges_own_interval() {
     let circle = Curve3::circle(
         Point3::origin(),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let whole = EdgeCurveSpec::arc_of_circle(circle.clone(), 0.3, 0.3 + TAU).unwrap();
@@ -313,7 +313,7 @@ fn the_stored_turn_is_the_edges_own_interval() {
             circle.eval(0.3),
             circle.eval(0.3 + TAU),
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band,
             geom_brep::NurbsLane::certified(),
         )
@@ -383,7 +383,7 @@ fn the_certified_readers_agree_with_the_reads_they_retired() {
     let circle = Curve3::circle(
         Point3::origin(),
         Vec3::new(0.0, 0.0, 1.0),
-        radius,
+        geom_core::Size::fixture(radius),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let certify = |(t0, t1): (f64, f64)| {
@@ -394,7 +394,7 @@ fn the_certified_readers_agree_with_the_reads_they_retired() {
             start,
             end,
             |_| Err(geom_brep::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band,
             geom_brep::NurbsLane::certified(),
         )

@@ -321,7 +321,7 @@ pub fn cert_cone(half_angle: f64, uv: [[f64; 2]; 3], pole: [bool; 3]) -> f64 {
     if (0..3).any(|i| off(i) && uv[i][1] > 0.0) && (0..3).any(|i| off(i) && uv[i][1] < 0.0) {
         return f64::INFINITY;
     }
-    let k = half_angle.sin() * half_angle.cos();
+    let k = geom_core::Real::sin(half_angle) * geom_core::Real::cos(half_angle);
     // Slants off the apex; an apex corner's is zero.
     let v = [0, 1, 2].map(|i| if off(i) { uv[i][1].abs() } else { 0.0 });
     let mut bound: f64 = 0.0;
@@ -380,7 +380,7 @@ fn sin_between(a: f64, b: f64) -> f64 {
 /// tends to `k·2·v_small·sin²(du/2)`. Zero at the apex, and NaN for an
 /// input that is not finite or a product past `f64`'s range.
 pub(crate) fn cone_chord_sag(k: f64, va: f64, vb: f64, du: f64) -> f64 {
-    let (sin, cos) = (0.5 * du).sin_cos();
+    let (sin, cos) = geom_core::Real::sin_cos(0.5 * du);
     let span = va + vb + 2.0 * (va * vb).sqrt() * cos.abs();
     if span == 0.0 {
         0.0
@@ -475,9 +475,9 @@ pub(crate) fn torus_chord_bound(a: f64, b: f64, c: f64, du: f64, dv: f64) -> f64
 /// left out only where the interval certainly misses it.
 fn abs_radial_max(major: f64, minor: f64, v0: f64, v1: f64) -> f64 {
     use core::f64::consts::{PI, TAU};
-    let mut m = (major + minor * v0.cos())
+    let mut m = (major + minor * geom_core::Real::cos(v0))
         .abs()
-        .max((major + minor * v1.cos()).abs());
+        .max((major + minor * geom_core::Real::cos(v1)).abs());
     if geom::periodic_window_may_hold((0.0, 0.0), (v0, v1), TAU) {
         m = m.max(major + minor);
     }
@@ -494,7 +494,9 @@ fn abs_sin_max(v0: f64, v1: f64) -> f64 {
     if geom::periodic_window_may_hold((FRAC_PI_2, FRAC_PI_2), (v0, v1), PI) {
         1.0
     } else {
-        v0.sin().abs().max(v1.sin().abs())
+        geom_core::Real::sin(v0)
+            .abs()
+            .max(geom_core::Real::sin(v1).abs())
     }
 }
 
@@ -710,7 +712,10 @@ pub(crate) fn uv_scale(bound: f64, uv: [[f64; 2]; 3]) -> f64 {
 /// never a pass.
 pub(crate) fn cone_scale(half_angle: f64, uv: [[f64; 2]; 3]) -> f64 {
     let v_max = uv.iter().fold(0.0_f64, |m, p| m.max(p[1].abs()));
-    half_angle.cos() * half_angle.sin() * v_max * (1.0 + core::f64::consts::PI)
+    geom_core::Real::cos(half_angle)
+        * geom_core::Real::sin(half_angle)
+        * v_max
+        * (1.0 + core::f64::consts::PI)
 }
 
 #[cfg(test)]

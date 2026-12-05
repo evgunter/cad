@@ -311,7 +311,8 @@ drive(doc, box) -> ParamBoxVerdict {
   certified: [ Leaf { box, verdict_vector_key, results } ],
   refused:   [ Leaf { box, reason: SliverTerminal { predicate }
                | FlipCrossing { flipped predicates, never none }  // no-flips v1
-               | Parted { node, step }  // the vectors differ, no decision turned
+               | Parted { node, step }  // the vectors differ, no decision turned:
+                 // a kernel defect whose known cause is still open
                | Bifurcation(WitnessBifurcation) | Infeasible  // E8
                | Budget { depth/work bound hit }
                | ReadsNoVariable { node, undecided | failed } } ],
@@ -330,13 +331,23 @@ box (parameters = intervals; witness data verbatim per E8).
   Measure enclosures are containment-true over the whole leaf. The
   witness and a zero-width replay of it record alike: a kernel rule,
   held by a test over the driven witnesses.
+- A leaf is **decided** when every question its build asked was
+  answered by a reading definite over the leaf. A reader that tries
+  sufficient readings in turn owns its attempts: an attempt, abandoned
+  or answering, leaves no step and no escalation on the node, and the
+  reader records its answer once. An escalation on a node's log means
+  a question ended unanswered, and the leaf bisects; an assertion's
+  undecided bound is the assertion's report (E10).
 - **No-flips v1 (adopted round 3; Ev's proposal)**: a leaf
   definite on a *different* verdict vector is **refused mass**.
   Where a decision is answered with the other definite sign it is
   `FlipCrossing`, that decision named, a node that fails on a decided
   answer where the witness builds included. Where the vectors differ
-  and no decision turned it is `Parted`, naming the node and step:
-  not proven either way, never a flip, not bisected. No branch
+  and no decision turned, the kernel has a defect, found by a
+  load-bearing check: `unreachable!`, naming the node and step (DESIGN
+  [failure.taxonomy]). While a known cause of a parting is open the
+  leaf is refused at once as `Parted`, naming them: never a flip, not
+  bisected. No branch
   enumeration, no analysis of the far side. Topology change under
   tolerance is usually the reported defect itself; near a flip,
   subdivision only localizes the boundary to shrink refused mass.
@@ -416,7 +427,8 @@ non-touching pair has images at strictly positive distance. (2) is
 the interval distance test. (1) is a local certificate:
 - a strongly monotone projection within one face;
 - departure to opposite sides across a shared edge or vertex;
-- second order at a declared wedge-0/2π edge.
+- second order where two faces, or a face's two edges, leave a shared
+  edge or vertex along one tangent ray.
 
 A face on an analytic carrier is injective by its kind; a torus needs
 R > r decided first. A pair that is neither certified nor separated
@@ -716,10 +728,12 @@ number.
 
   **TAKEN (M10-9, 2026-09-06)**, on the family M10-7's census and
   M10-8's measurement showed: `geom_core::sym::Sym::register_equal`,
-  a session-level record that two DAG NODES denote one function of the
+  a record that two DAG NODES denote one function of the
   parameters — equal at every parameter value, not only where a
   decision of the registrant came out as it did — made by the site
-  that guarantees it. A fact that holds only past a decision is not
+  that guarantees it, and read by the decisions of the document node
+  that made it and of the nodes it feeds, to which it travels with
+  the node's value. A fact that holds only past a decision is not
   registered: the construction spells that decision as a literal sign
   (`4·atan(σ·b)`, a radius `σ·ρ`), and the fact is then an identity of
   the expressions it built. A zero through it
@@ -773,7 +787,7 @@ number.
   may assert on it and the swept and revolve registrants do.
 
   The "same-OBJECT" limit in this bullet is exactly what M10-9
-  measured, and it BINDS: the swept arc's rim and span identities
+  measured, and it BINDS: the swept arc's endpoint and span identities
   discharge because the registrant builds the very nodes the consumer
   asks about; the `Fillet` step's declared tangency does not, because
   the CENTRE the joint classifier asks about is re-derived inside the
@@ -796,16 +810,17 @@ number.
   dial (amendment A1), `atan2` of the zero form over a form
   non-negative BY SYNTAX is the zero form, and `sin`/`cos` at an exact
   half-multiple of π is its constant. All four of the plate's identity
-  residuals go: two as theorems, the scaffold residual through the door
-  at every sample (the rim identity the registrant states is what
-  closes it), and the chart's own phase — from the cylinder chart
-  derivation, whose `u_ref` on the extrude's wall is the start's own
-  radial: a rim's `atan2(0, r²/sqrt(r²))`, and the seam's ruling's
-  `atan2(0, r²/(sqrt(r²)·|r|))`, its radial offset over the stored
-  radius, which the quotient rule reduces to `atan2(0, 1)` — folds as a
-  fact about `atan2` on a syntactic
-  class (positive wherever the arc exists; the degenerate box is
-  clause 1's), with the rim identity closing the rest through the door.
+  residuals go: two as theorems, the scaffold residual at every sample,
+  and the chart's own phase — from the cylinder chart derivation, whose
+  `u_ref` on the extrude's wall is the start's own radial as the circle
+  verb recorded it: the radial offset over the stored radius,
+  `atan2(0, r/r)`, which the quotient rule reduces to `atan2(0, 1)` —
+  folds as a fact about `atan2` on a syntactic
+  class (a positive constant, the quotient being the arc's wherever it
+  exists; the degenerate box is clause 1's). A point's distance from
+  the wall is read as the gap `(‖w‖ − r)·(‖w‖ + r)/(‖w‖ + r)`, whose
+  numerator is the difference of squares, the zero form at a point
+  built at `c + r·x`, so no rim identity is registered.
   No sign was read. The plate's whole-certifying box is 0.2368, 0.2631
   and 0.2631 of its REAL study at ε = 1e-6, 1e-9, 1e-12 — the staged
   walk's own end, and the ceiling stopped scaling with ε. What bounds

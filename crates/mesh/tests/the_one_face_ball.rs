@@ -221,7 +221,7 @@ fn a_slit_between_the_tips_is_not_the_strip() {
     // The new arc runs Q to P, so `mef` mints the slit face as the new
     // face and the ball face keeps its arena slot ahead of it.
     let normal = qv.cross(pv) * (1.0 / qv.cross(pv).norm());
-    let meridian = Curve3::circle(Point3::origin(), normal, 1.0, qv);
+    let meridian = Curve3::circle(Point3::origin(), normal, geom_core::Size::fixture(1.0), qv);
     let pq = body.get_edge(p.new_edge).unwrap();
     let from_p = [pq.he_plus, pq.he_minus]
         .into_iter()
@@ -283,6 +283,14 @@ fn cone() -> Body<f64> {
         Revolution::Full,
         tol(),
     )
+}
+
+/// The valid seamed cap: the hemisphere's curved face, its pole reached
+/// from its rim by one wrap edge ([`a_wrap_tip_cap_meshes_off_its_rim`]
+/// holds it tier-3 valid). `loops_the_meridian_guard_admits` meshes it
+/// beside the scaffolding strut that only looks like it.
+pub(crate) fn wrap_tip_hemisphere() -> Body<f64> {
+    one_wrap_edge(hemisphere(), NORTH)
 }
 
 /// FNV-1a over [`common::dump`]: every position's bits, every patch's

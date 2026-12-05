@@ -20,7 +20,7 @@ which the corner predicate and the surgery judge. But the skip is by
 chain, not by neighbourhood.
 
 Where it lives in production: the battery breaks a chain at every turn
-(`battery.rs` `broken_at_turns`) before the reach reads
+(`battery.rs` `split_at_decided_turns`) before the reach reads
 `verdict.chains`, so a multi-link chain spans valence-2 joints only,
 and two links that turn into each other are two chains that `meet`.
 Chains that do not meet are metered against each other: a box's

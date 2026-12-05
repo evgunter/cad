@@ -377,7 +377,10 @@ fn diagonal_chord_split_refuses_typed_not_silent() {
         "tier 3 names the planted chord for having no at-rest description; got {errs:?}"
     );
     let pieces = [wall, split.face];
-    let rowless: Vec<&topo::PcurveMintError> = errs[1..]
+    // The chord splits one cylinder record facing one way: the merge
+    // would glue the pieces back across it (check 12).
+    let beside = topo::test_support::but_mergeable_at(Err(errs[1..].to_vec()), &[split.edge]);
+    let rowless: Vec<&topo::PcurveMintError> = beside
         .iter()
         .map(|e| match e {
             ValidationError::Pcurve { finding } => finding,

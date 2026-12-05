@@ -14,14 +14,14 @@
 //! output stage closes the cut ([`super::super::slit`], closing a cut).
 //!
 //! Against a plane or a sphere the loop is the carriers' one circle.
-//! Against a torus or a cylinder it is the march's one loop, and the cut
-//! runs along the meridian through the sum of its carrier's net's points
-//! about the sphere's centre, where the cut-in reads the loop off its
-//! tube ([`super::CutSection::Loop`]). A ball's pair with a cone takes
-//! no cut-in, and its pair's refusal stands. A pair with no
-//! sphere face (two tori, a torus and a cylinder) takes no cut: a torus,
-//! cylinder or cone face is not simply connected, so a cut of it need not
-//! glue back, and the refusal stands.
+//! Against a torus, a cylinder or a cone it is the march's one loop, and
+//! the cut runs along the meridian through the sum of its carrier's net's
+//! points about the sphere's centre, where the cut-in reads the loop off
+//! its tube ([`super::CutSection::Loop`]). A pair with no
+//! sphere face (two tori, a torus and a cylinder) takes no cut: a torus or
+//! cylinder face is not simply connected, so a cut of it need not glue
+//! back, and the cut-in reads only a sphere's meridians, so it cuts no
+//! cone face either; the refusal stands.
 //!
 //! A refusing pair of any other kind, or of any other refusal, keeps its
 //! refusal for the whole op, and so does a cut-in that cannot be made:
@@ -105,16 +105,23 @@ fn cut_in<T: Decide + AtRestPolicy>(
     let center = frame.origin();
     Ok(match y {
         &geom::Surface::Plane { frame: plane } => {
-            super::plane_cut_of_sphere((operand, face), center, radius, plane, band)?
+            super::plane_cut_of_sphere((operand, face), center, radius.size(), plane, band)?
         }
         geom::Surface::Sphere { .. } => Some(super::sphere_pair_cut((operand, face), x, y, band)?),
-        geom::Surface::Torus { .. } | geom::Surface::Cylinder { .. } => {
-            loop_cut_in((operand, face), (center, radius), x, y, sections, band)?
-        }
-        // A cone's pair with a ball reaches here, and no cut-in is built
-        // for it: the pair's refusal stands
-        // (work/lathe/a-cone-and-a-one-band-ball-meet-in-a-loop-inside-both-faces-and-refuse-its-cut-in.md,
-        // `a_cone_with_a_ball_or_a_cone_in_every_order`).
+        // The sphere face is the one cut, and the partner's face is not, so
+        // its topology does not matter: a cone partner takes the cut-in as a
+        // torus or a cylinder does, its loop read off its march
+        // (`a_cone_with_a_ball_or_a_cone_in_every_order`).
+        geom::Surface::Torus { .. }
+        | geom::Surface::Cylinder { .. }
+        | geom::Surface::Cone { .. } => loop_cut_in(
+            (operand, face),
+            (center, radius.size()),
+            x,
+            y,
+            sections,
+            band,
+        )?,
         _ => None,
     })
 }
@@ -133,7 +140,7 @@ fn cut_in<T: Decide + AtRestPolicy>(
 /// lane or with no region, and a march that desyncs, are kernel faults.
 fn loop_cut_in<T: Decide + AtRestPolicy>(
     (operand, face): (Operand, FaceKey),
-    (center, radius): (geom_core::Point3<T>, T),
+    (center, radius): (geom_core::Point3<T>, geom_core::Size<T>),
     x: &geom::Surface<T>,
     y: &geom::Surface<T>,
     sections: &SectionTable<T>,
@@ -151,10 +158,7 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
         band,
     ) {
         Ok(geom_brep::SectionRead::Built(section)) => section,
-        Err(
-            geom_brep::SectionError::Escalated(diag)
-            | geom_brep::SectionError::RadiusEscalated { diag, .. },
-        ) => return Err(esc(diag)),
+        Err(geom_brep::SectionError::Escalated(diag)) => return Err(esc(diag)),
         // The cut-in asks the pair it was handed, over the operation's
         // region: a lane or region it was not handed is its own defect.
         Err(geom_brep::SectionError::WrongLane { .. }) => {
@@ -333,7 +337,7 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
                     // The radical plane, square to the centre line.
                     let line = partner_frame.origin() - center;
                     let d2 = line.dot(line);
-                    let t = (d2 + radius.powi(2) - partner_radius.powi(2)) / (d2 + d2);
+                    let t = (d2 + radius.get().powi(2) - partner_radius.get().powi(2)) / (d2 + d2);
                     (center + line * t, line)
                 }
                 _ => return Ok(None),

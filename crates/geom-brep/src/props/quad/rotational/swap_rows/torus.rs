@@ -64,8 +64,7 @@ impl Donut {
     fn surface(self) -> Surface<f64> {
         Surface::Torus {
             frame: geom::Frame::new(self.c, self.axis, self.u_ref),
-            major_radius: self.big,
-            minor_radius: self.r,
+            ring: geom::RingTorus::fixture(self.big, self.r, geom_core::Tol::witness()),
         }
     }
 
@@ -350,7 +349,7 @@ fn torus_run(
     let run = rotational_cut_face_rounds::<f64>(
         &torus_face(d, outward, loops, about)?,
         band,
-        RoundWindow::SCHEDULE,
+        RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
         &mut to_target(1e-9),
     );
     if floor {
@@ -698,8 +697,12 @@ fn the_toruss_arm_refuses_what_it_cannot_read() {
         minor: pt(0.45),
         outward: true,
     };
-    let spindle =
-        rotational_cut_face_rounds::<f64>(&face, band, RoundWindow::SCHEDULE, &mut to_target(1e-9));
+    let spindle = rotational_cut_face_rounds::<f64>(
+        &face,
+        band,
+        RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        &mut to_target(1e-9),
+    );
     assert!(
         matches!(spindle, Err(PropsError::QuadratureUnsupported { .. })),
         "a spindle torus: {spindle:?}"
@@ -726,7 +729,7 @@ fn the_toruss_arm_refuses_what_it_cannot_read() {
     let unread = rotational_cut_face_rounds::<f64>(
         &harmonic,
         band,
-        RoundWindow::SCHEDULE,
+        RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
         &mut to_target(1e-9),
     );
     assert!(
@@ -747,7 +750,7 @@ fn the_toruss_arm_refuses_what_it_cannot_read() {
     let slanted = rotational_cut_face_rounds::<f64>(
         &slanted,
         band,
-        RoundWindow::SCHEDULE,
+        RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
         &mut to_target(1e-9),
     );
     assert!(
@@ -823,7 +826,7 @@ fn an_image_whose_end_is_named_a_turn_up_holds_its_closed_form() {
     let got = met(rotational_cut_face_rounds::<f64>(
         &face,
         Band::linear(Tol::witness()).unwrap(),
-        RoundWindow::SCHEDULE,
+        RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
         &mut to_target(1e-9),
     ))
     .unwrap_or_else(|e| panic!("the lane refused: {e:?}"));
@@ -945,7 +948,7 @@ fn a_spiric_loop_measures_the_region_it_bounds() {
         let got = met(rotational_cut_face_rounds::<f64>(
             &spiric_face(big, r, outward, loops),
             Band::linear(Tol::witness()).unwrap(),
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut to_target(1e-9),
         ))
         .unwrap_or_else(|e| panic!("σ {sigma}: {e:?}"));
@@ -1019,21 +1022,21 @@ fn the_spiric_arms_junctions_close_as_the_lanes_do() {
         let at_f64 = rotational_cut_face_rounds::<f64>(
             &near,
             band,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut to_target(eps),
         );
         assert!(at_f64.is_ok(), "r = {r}, f64: {at_f64:?}");
         let at_iv = rotational_cut_face_rounds::<Interval>(
             &near,
             band,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut to_target(eps),
         );
         assert!(at_iv.is_ok(), "r = {r}, interval: {at_iv:?}");
         let far = rotational_cut_face_rounds::<f64>(
             &face(20.0 * eps, 0.0),
             band,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut to_target(eps),
         );
         assert!(
@@ -1043,7 +1046,7 @@ fn the_spiric_arms_junctions_close_as_the_lanes_do() {
         let wide = rotational_cut_face_rounds::<f64>(
             &face(0.0, 10.0 * eps / rho),
             band,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut to_target(eps),
         );
         assert!(
@@ -1056,7 +1059,7 @@ fn the_spiric_arms_junctions_close_as_the_lanes_do() {
     let winds = rotational_cut_face_rounds::<f64>(
         &spiric_face(1.2, 0.275, true, vec![alone]),
         band,
-        RoundWindow::SCHEDULE,
+        RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
         &mut to_target(eps),
     );
     assert!(
@@ -1095,7 +1098,7 @@ fn spiric_rings_are_read_against_their_face() {
         met(rotational_cut_face_rounds::<f64>(
             &spiric_face(1.2, 0.275, true, loops),
             band,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut to_target(1e-9),
         ))
     };
@@ -1149,7 +1152,7 @@ fn the_spiric_arms_residual_pad_pays_the_area_the_envelope_moves() {
             )]],
         );
         let chart = face.chart;
-        let entry = edge_entry(&face.loops[0][0], chart).unwrap();
+        let entry = edge_entry(&face.loops[0][0], chart, None).unwrap();
         let (t, _) = torus_edge_terms(&face.loops[0][0], &entry, face.chart, 2);
         (t[0].width(), t[1].width())
     };
@@ -1193,7 +1196,7 @@ fn a_pinched_oval_read_a_round_at_a_time_reads_wide_not_undecided() {
     let whole = met(rotational_cut_face_rounds::<f64>(
         &face,
         band,
-        RoundWindow::SCHEDULE,
+        RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
         &mut to_target(1e-9),
     ))
     .unwrap_or_else(|e| panic!("the schedule: {e:?}"));
@@ -1377,7 +1380,7 @@ fn a_band_whose_images_stand_off_in_the_level_holds_its_closed_form() {
                 let got = rotational_cut_face_rounds::<f64>(
                     &face,
                     band,
-                    RoundWindow::SCHEDULE,
+                    RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
                     &mut to_target(1e-15),
                 )
                 .unwrap_or_else(|e| panic!("{label}: {e:?}"))
@@ -1416,7 +1419,7 @@ fn a_connector_after_a_branch_turn_reads_the_lift_at_its_edges_end() {
     let got = rotational_cut_face_rounds::<f64>(
         &face,
         Band::linear(Tol::witness()).unwrap(),
-        RoundWindow::SCHEDULE,
+        RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
         &mut to_target(1e-9),
     )
     .unwrap_or_else(|e| panic!("the lane refused: {e:?}"))
@@ -1466,7 +1469,7 @@ fn a_hole_stored_before_its_band_is_read_against_it() {
         let got = rotational_cut_face_rounds::<f64>(
             &torus_face(d, true, &loops, about).unwrap(),
             Band::linear(Tol::witness()).unwrap(),
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut to_target(1e-9),
         );
         assert!(
@@ -1540,7 +1543,7 @@ fn a_spiric_loop_whose_images_stop_short_holds_its_region() {
     let got = rotational_cut_face_rounds::<f64>(
         &spiric_face(big, r, true, loops),
         Band::linear(Tol::witness()).unwrap(),
-        RoundWindow::SCHEDULE,
+        RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
         &mut to_target(1e-9),
     )
     .unwrap_or_else(|e| panic!("the lane refused: {e:?}"))

@@ -185,10 +185,7 @@ fn every_reachable_chamfer_refusal_speaks_as_the_chamfer() {
     // Invalid input, checked at the door: a nonpositive setback.
     let nonpositive = chamfer_edges(&sweep::test_support::at_rest(&body, t), &edges[..1], 0.0, t)
         .expect_err("a zero setback has no band to build");
-    assert!(matches!(
-        nonpositive.error,
-        BlendError::NonpositiveSize { .. }
-    ));
+    assert!(matches!(nonpositive.error, BlendError::Size { .. }));
     assert_speaks_as_the_chamfer(&nonpositive, "nonpositive-size");
 
     // Invalid input: a repeated edge.
@@ -376,8 +373,8 @@ fn a_chamfer_escalation_speaks_as_the_chamfer() {
 /// these fixtures.
 #[test]
 fn a_chamfer_on_a_plane_sphere_rim_refuses_at_the_arm_table() {
-    let body = sweep::test_support::lantern(Tol::witness());
-    let rim = sweep::test_support::rim_arcs_at(&body, 1.0, 0.0);
+    let body = sweep::test_support::keyed::lantern(Tol::witness());
+    let rim = body.rim(0, sweep::test_support::lantern_rims::NECK);
     assert_eq!(rim.len(), 1, "the neck rim is one closed edge");
     let err = chamfer_edges(
         &sweep::test_support::at_rest(&body, Tol::witness()),
@@ -463,18 +460,15 @@ fn l_bracket() -> Body<f64> {
 #[test]
 fn a_plane_cylinder_rims_refusals_speak_as_the_chamfer() {
     let t = Tol::witness();
-    let post = sweep::test_support::cylinder_of_arcs_at(2, 0.5, Point2::new(0.0, 0.0), 0.0, 1.0, t);
-    let top = sweep::test_support::circle_arcs_at_z(&post, 1.0);
+    let post =
+        sweep::test_support::keyed::cylinder_of_arcs_at(2, 0.5, Point2::new(0.0, 0.0), 0.0, 1.0, t);
+    let top = post.cap_rim(0, sweep::test_support::Cap::Top);
     let err = chamfer_edges(&sweep::test_support::at_rest(&post, t), &top[..1], D, t)
         .expect_err("half a rim stops at a smooth vertex");
     assert_speaks_as_the_chamfer(&err, "partial rim");
 
-    let boss = sweep::test_support::boss_of_arcs(2, 2.0, 0.4, 1.0, 2.0, t);
-    let rims = [
-        sweep::test_support::z_rim(&boss, 0.4, 2.0, true),
-        sweep::test_support::z_rim(&boss, 0.4, 3.0, true),
-    ]
-    .concat();
+    let boss = sweep::test_support::keyed::boss_of_arcs(2, 2.0, 0.4, 1.0, 2.0, t);
+    let rims = [boss.foot(), boss.top()].concat();
     let err = chamfer_edges(&sweep::test_support::at_rest(&boss, t), &rims, D, t)
         .expect_err("a boss's foot and top share its wall");
     assert_speaks_as_the_chamfer(&err, "foot and top in one call");

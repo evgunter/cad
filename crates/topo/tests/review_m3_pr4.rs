@@ -329,7 +329,7 @@ fn assert_sound(op: BooleanOp, a: &AtRestBody<f64>, b: &AtRestBody<f64>, volume:
     };
     assert_eq!(topo::validate_closed(&bb.body), Ok(()), "op {op:?}: tier 2");
     assert_eq!(
-        topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol),
+        topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol),
         Ok(()),
         "op {op:?}: tier 3′"
     );
@@ -659,7 +659,7 @@ fn brick_with_cone_face_at(x: (f64, f64)) -> (topo::Body<f64>, topo::FaceKey) {
         topo::construction::FaceSurface::New {
             surface: geom::Surface::Cone {
                 frame: geom::Frame::new(apex, Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0)),
-                half_angle: 0.25,
+                half_angle: geom::HalfAngle::fixture(0.25),
             },
             sense: true,
         },
@@ -715,7 +715,7 @@ fn assert_cone_face_refuses_at_rest(b: Body<f64>, face: topo::FaceKey) {
     );
     let (edges, hes) = face_boundary(&b, face);
     assert_eq!(edges.len(), 4);
-    let errors = topo::finish(b, Tol::witness())
+    let errors = topo::finish(topo::Built::of(b), Tol::witness())
         .expect_err("a cone face over a brick's lines does not finish");
     assert_eq!(errors.len(), 5, "four edges and one pcurve: {errors:?}");
     assert_eq!(not_adjacent_edges(&errors), edges, "{errors:?}");
@@ -767,9 +767,12 @@ fn a_cone_relabelled_brick_clear_of_the_other_operand_is_refused_at_rest() {
 
 /// Shape (iii) READINESS at the operand: a brick with one face moved
 /// onto a pending slot does not finish. The at-rest gate refuses it on
-/// that face and nothing else: one `UncertifiableSurface` naming the
-/// face, and one `DescriptionNotAdjacent` for each of its four boundary
-/// edges, whose lines lie on no surface the face wears.
+/// that face and nothing else: the session box, which bounds no face
+/// with no surface, names the face, alone, before tier 3's checks run,
+/// and says it has no surface described yet. What the checks then say
+/// of it (an `UncertifiableSurface`, and a `DescriptionNotAdjacent` for
+/// each of its four edges) is
+/// `tier3_tests::a_pending_wall_draws_its_surface_and_its_four_edges`.
 #[test]
 fn a_pending_wall_is_refused_at_rest() {
     let mut b = brick::<f64>((0.5, 1.5), (0.0, 1.0), (0.0, 1.0), Tol::witness());
@@ -780,16 +783,17 @@ fn a_pending_wall_is_refused_at_rest() {
         topo::construction::FaceSurface::Pending { sense: true },
     )
     .unwrap();
-    let (edges, _) = face_boundary(&b, face);
-    assert_eq!(edges.len(), 4);
-    let errors = topo::finish(b, Tol::witness()).expect_err("a pending wall does not finish");
-    assert_eq!(errors.len(), 5, "one surface and four edges: {errors:?}");
-    assert_eq!(
-        errors[0],
-        topo::ValidationError::UncertifiableSurface { face },
-        "the pending face is named: {errors:?}"
+    let errors = topo::finish(topo::Built::of(b), Tol::witness())
+        .expect_err("a pending wall does not finish");
+    let [topo::ValidationError::SessionBoxUncovered { face: named, .. }] = &errors[..] else {
+        panic!("the box names the wall, alone: {errors:?}");
+    };
+    assert_eq!(*named, face, "the pending face is named");
+    assert!(
+        errors[0].to_string().contains("no surface described yet"),
+        "{}",
+        errors[0]
     );
-    assert_eq!(not_adjacent_edges(&errors), edges, "{errors:?}");
 }
 
 /// The two DERIVATION-CORRECTED ∖-column cells, executed geometrically

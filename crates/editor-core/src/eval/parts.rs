@@ -142,6 +142,10 @@ pub(crate) struct PartValue<T: topo::AtRestPolicy + Decide> {
     /// a dual descent binds the same part's run to, read off the
     /// record's row (DUAL-DESIGN DL3, [`Refusals`]).
     pub refused: Arc<Refusals>,
+    /// What the part's run left in the symbolic session
+    /// ([`geom_core::sym::NodeRecord`]): an instance node that reads
+    /// this row receives its identities.
+    pub sym: Arc<geom_core::sym::NodeRecord>,
 }
 
 /// **A part's evaluation, as a build of record**: the nodes it refused
@@ -220,6 +224,7 @@ impl<T: topo::AtRestPolicy + Decide> PartValue<T> {
 impl<T: topo::AtRestPolicy + Decide> Clone for PartValue<T> {
     fn clone(&self) -> Self {
         Self {
+            sym: Arc::clone(&self.sym),
             body: self.body.clone(),
             names: Arc::clone(&self.names),
             carry: self.carry.clone(),
@@ -427,12 +432,16 @@ impl PartFault {
                 Recourse(PASS_A_RESOLVER)
             ),
             // The resolver knows what went wrong in its store, so its
-            // message states the recourse of a pin or a lookup. The ε
-            // seam's is the same whatever the store.
+            // message states the recourse of a lookup. A version not
+            // held and the ε seam have one recourse whatever the store,
+            // said here after the resolver's diagnosis.
             Self::Unresolved { fault, message } => match fault {
-                ResolveFault::PinMismatch => {
-                    say!(f, "the reference's pin does not hold: ", message)
-                }
+                ResolveFault::NotHeld => say!(
+                    f,
+                    "the referenced version is not held: ",
+                    message,
+                    format_args!(". {}", Recourse(crate::part::NOT_HELD_RECOURSE))
+                ),
                 ResolveFault::EpsilonSeam => say!(
                     f,
                     "the referenced document's recorded tolerance disagrees with this process's: ",
@@ -580,7 +589,11 @@ fn product_recourse(kind: crate::product::ProductErrorKind) -> ProductRecourse {
         | K::StrandedProduct
         | K::ProductOutsideWorld
         | K::Graft
-        | K::ProductInvalid => ProductRecourse::Carried,
+        | K::ProductInvalid
+        // The part's product reads a yielded half one of whose members'
+        // halves is empty, or a family that is no one value: the part
+        // document's own to repair.
+        | K::ReadRefused => ProductRecourse::Carried,
         K::ContactLineage
         | K::Frame
         | K::EvaluationOfAnotherDocument
@@ -599,6 +612,9 @@ type Rows<T> = BTreeMap<(DocRef, u64), Result<PartValue<T>, PartFault>>;
 /// its admission admitted ([`Self::enter`]). A running evaluation reads the [`Reached`]
 /// table the pass hands over, never this.
 pub(crate) struct PartStore<'a, T: topo::AtRestPolicy + Decide> {
+    /// The symbolic record of each part run this store made, in the
+    /// order run: the replay's receipt counts each once.
+    pub(crate) built: Vec<Arc<geom_core::sym::NodeRecord>>,
     resolver: Option<&'a Arc<dyn PartResolver>>,
     /// The ambient ε these rows were produced at, by bits — half the
     /// key, hoisted because it is constant within one store.
@@ -644,6 +660,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> PartStore<'a, T> {
     ) -> Self {
         Self {
             resolver,
+            built: Vec::new(),
             eps_bits: tol.eps().to_bits(),
             boolean_sweep,
             symbols: false,
@@ -693,6 +710,8 @@ pub(crate) struct Entry<T: topo::AtRestPolicy + Decide> {
     /// How many referenced documents the pass evaluated, at every
     /// depth.
     pub evaluations: usize,
+    /// The symbolic record of each part run made, in the order run.
+    pub built: Vec<Arc<geom_core::sym::NodeRecord>>,
 }
 
 impl<T: super::EvalScalar> PartStore<'_, T> {
@@ -905,6 +924,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
                 costs: self.costs,
             },
             evaluations: self.evaluations,
+            built: self.built,
         }
     }
 
@@ -980,14 +1000,27 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
                 continue;
             }
             let reached = core::mem::take(&mut current.reached);
-            let value = self.evaluate_entered(
-                &current.doc,
-                current.doc_ref,
-                reached,
-                cancel,
-                tol,
-                current_record.as_deref(),
-            );
+            // A part's run is a scope of its own in the symbolic
+            // session, opened over no identity: what its nodes and its
+            // product decide and register is the part's, rides its
+            // row, and is counted once in the replay however many
+            // instance nodes read the row.
+            let (value, record) = geom_core::sym::apart(|| {
+                self.evaluate_entered(
+                    &current.doc,
+                    current.doc_ref,
+                    reached,
+                    cancel,
+                    tol,
+                    current_record.as_deref(),
+                )
+            });
+            let record = Arc::new(record);
+            self.built.push(Arc::clone(&record));
+            let value = value.map(|mut value| {
+                value.sym = record;
+                value
+            });
             path.pop();
             let Some((parent, parent_record)) = waiting.pop() else {
                 return value;
@@ -1173,6 +1206,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             carried_at_rest,
         } = crate::checks::at_rest::whole_reading(doc, &product, tol);
         Ok(PartValue {
+            sym: Arc::default(),
             interference: Arc::new(
                 seam.interference
                     .into_iter()
@@ -1229,7 +1263,6 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             body: super::Framed::in_frame(Arc::new(product.body), product.frame),
             names: Arc::new(product.names),
             carry: super::Carry {
-                contacts: Arc::new(product.contacts),
                 parts,
                 pieces,
                 censused: true,
@@ -1300,6 +1333,29 @@ impl<T: topo::AtRestPolicy + Decide> Carried<T> {
     /// The carried rows' keys, in order.
     pub(crate) fn keys(&self) -> impl Iterator<Item = (DocRef, u64)> + '_ {
         self.rows.keys().copied()
+    }
+
+    /// The document a carried row's build read for `doc_ref`: a carried
+    /// row's own, or one its build entered at any depth below it
+    /// ([`Refusals::parts`]).
+    pub(crate) fn held(&self, doc_ref: &DocRef) -> Option<&Arc<ProfileDoc>> {
+        let mut seen = BTreeSet::new();
+        let mut stack: Vec<((DocRef, u64), &Refusals)> = self
+            .rows
+            .iter()
+            .map(|(&key, value)| (key, value.refused.as_ref()))
+            .collect();
+        while let Some((key, refused)) = stack.pop() {
+            if key.0 == *doc_ref {
+                return Some(&refused.doc);
+            }
+            if seen.insert(key) {
+                stack.extend(refused.parts.iter().filter_map(|(&key, row)| {
+                    row.as_ref().ok().map(|refused| (key, refused.as_ref()))
+                }));
+            }
+        }
+        None
     }
 
     /// `node` of the part `key` names, refused in this row's build of

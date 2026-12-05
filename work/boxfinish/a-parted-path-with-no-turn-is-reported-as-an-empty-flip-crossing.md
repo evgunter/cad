@@ -117,3 +117,68 @@ a row that plants a parting at zero width and pins what the drive
 spends on it. `drive::contained` then reads only named flips
 (`containment-reads-a-flip-crossing-that-names-nothing-as-proof`).
 (BOXFINISH orchestrator)
+
+## Rounds 8 to 13: what "decided" means, what a record holds, and what `Parted` is (2026-11-25 to 12-05)
+
+Ev asked on PR 7700 where a parting happens (11-25) and whether, being
+a kernel defect, it should be a panic (11-29). Measured answers, then
+the designers' final position; every round and note is on
+`boxfinish/briefs` under `probe/briefs/fork-parted-path/`.
+
+**Where a parting happened (M19, M20).** The tilted Boolean cut: 41
+leaves over six half-widths. In each, the side reader (which side of a
+body is material) set its first aimed ray aside on a winding undecided
+over the box and answered by a later ray, whose own steps were logged
+where the witness logged the first ray's. The build is the same (774
+member rebuilds equal); the record held the reader's ROUTE.
+
+**The repair, measured (the "answer only" switch).** With the side
+reader's casts leaving no step on the node's record and the answer
+recorded once: the cut certifies whole at half-widths 0.025 and 0.05,
+certified volume 1.7148 → 5.9570 of 6, parted leaves 41 → 0, 300 of
+300 members equal. The tour (1,026 leaves) and the corpus (32,914
+leaves, 312 drives): not one leaf changes class; the only record
+differences left are 630 lines, each one predicate at one step with
+its sign turned (the named flips). No decided leaf parts with no
+decision turned in any population measured.
+
+**Agreed by all three designers (round 13):**
+
+- A leaf is decided when every question its build asked was answered
+  by a reading definite over the leaf. A reader that tries sufficient
+  readings in turn owns its attempts; it records its answer once and
+  no step or escalation of any attempt reaches the node. An escalation
+  on a node's log therefore means a question ended unanswered, and the
+  driver's rule (the first escalation is the leaf's reason) stands.
+- No door forwards an unlogged outcome to the node (rounds 8 and 9
+  proposed it; measured, it ends nearly every tour certificate or
+  bisects the clearance drives without end).
+- The rule is held by construction: one door in `k_stats` through
+  which code may catch an undecided outcome and carry on, and a census
+  pinned at zero of catches outside it. `Foot::on_carrier` (a gap's
+  escalation left behind where the clearance answers) and the
+  Boolean's pair walk (pairs examined and found apart) are readers of
+  this kind not yet through it.
+- **`Parted` is a kernel defect, and the comparison that finds it is
+  load-bearing** in DESIGN `[failure.taxonomy]`'s sense (remove it and
+  a leaf certifies on another record): `unreachable!`, in release too,
+  naming the node and step. That clause and "rows 4 and 5 split on
+  re-derivation, not on cost" were ratified in PR 5411, on Ev's own
+  question why typed refusals of kernel bugs should not be panics.
+  Two designers first held a debug assertion beside a standing typed
+  refusal (a panic loses a whole drive for one leaf); both withdrew it
+  as the cost argument PR 5411 ruled out.
+- **While a known cause is open the leaf is refused as a typed
+  `Parted`** ("no input should lead to a known panic"). The conversion
+  to `unreachable!` is its own row, blocked on gates that run: the
+  lane-parity row over driven witnesses, with every kind of node a
+  document can hold among them; the census of catches outside the door
+  at zero, the pair walk converted; the tilted cut, the plates and a
+  sliding-body document as rows with no parting; a planted parting
+  that pins the refusal now and the panic's message after.
+
+**The units:** (1) the gate as round 7 has it, with the typed
+`Parted`; (2) the reader door, the side reader through it, the census;
+(3) the remaining readers through it (`Foot::on_carrier`, the
+point-in-solid rays, the pair walk); (4) the conversion row.
+(BOXFINISH orchestrator)

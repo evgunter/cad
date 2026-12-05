@@ -353,7 +353,7 @@ pub fn against_in(
 }
 
 /// **`mate` added to `placement`'s bundle and `values` written over
-/// it**, as the mate tool's op writes them ([`DocEdit::AddConstraint`],
+/// it**, as the placement editor's op writes them ([`DocEdit::AddConstraint`],
 /// which drops the values whose freedoms the mate fixes and writes `0`
 /// on each it leaves unset, then [`valued`]), the
 /// placement re-targeted into the space the mate's `to` reads first.
@@ -670,7 +670,8 @@ pub fn evaluated_volume(eval: &Evaluation<f64>, node: RecipeNodeId, tol: Tol) ->
         .flatten()
         .unwrap_or_else(|| panic!("expected a body, got {:?}", value.payload));
     pncad::topo::mass_properties(
-        &pncad::topo::finish(body.body().clone(), tol).expect("the measured body passes tier 3"),
+        &pncad::topo::finish(pncad::topo::Built::of(body.body().clone()), tol)
+            .expect("the measured body passes tier 3"),
         tol,
         pncad::topo::test_support::pinned_resolution(tol),
     )

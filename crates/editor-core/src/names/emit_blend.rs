@@ -150,18 +150,6 @@ pub(super) fn name_blend<T: geom_core::Real>(
         let e = up_e(*e)?;
         put(EntityKey::Face(*f), RoleSeg::BlendFace(e.name), e.tied)?;
     }
-    // An open band spanning several links joined on one support pair
-    // takes the chain's source edges as a set, as a closed rim's band
-    // does: the face is one entity of several edges, and the set is
-    // its birth data whichever link the walk met first.
-    for (f, edges) in &rec.joined_blends {
-        let (names, tied) = band_set(edges)?;
-        put(
-            EntityKey::Face(*f),
-            canonical::minted_segment(RoleSeg::BandFace(names)),
-            tied,
-        )?;
-    }
     for (f, v) in &rec.corners {
         let v = up_v(*v)?;
         put(EntityKey::Face(*f), RoleSeg::CornerFace(v.name), v.tied)?;

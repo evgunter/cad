@@ -81,3 +81,22 @@ finding. Inside one solid, along a line it is a missing edge (the op's
 defect), and at a point touch it is legal (C4).
 
 Moved from `work/contacthold/` to `work/tang/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+## 2026-12-01 — the op refuses typed, by the finish (PR 7936)
+
+Main's finish now reads the result's records, so the op refuses a
+material crescent's face–face record at its result gate:
+`ResultInvalid { ContactContradicted }`, on the tangent table's `Overlap`
+row. That holds for plate ∖ an internally tangent rod (`face_face_touch`)
+and for every material-crescent difference the vertex-free line reading
+of `tang/glued-locus-touch` now reaches, pinned there:
+`a_material_crescent_the_reading_reaches_refuses_typed` (a disc
+`r = 0.8` inside a disc `r = 2` over part of its height, and the coplanar
+nested discs, at rest and turned) and `face_face_touch`'s nested row. A
+crescent across a divided wall still refuses `CarryRefused { Unread }`
+first.
+
+Still owed:
+- the refusal's name: the defect is the missing cusp edges, not a
+  contradicted contact (this row's *What*);
+- the carry's own refusal where it lands such a record.

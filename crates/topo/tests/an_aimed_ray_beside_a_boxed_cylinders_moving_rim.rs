@@ -39,14 +39,19 @@ fn cylinder<T: Decide + AtRestPolicy>(radius: T, top: T, tol: Tol) -> (Body<T>, 
         FaceSurface::New {
             surface: Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), z, x),
-                radius,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             },
             sense: true,
         },
     )
     .unwrap();
     let rim = |at: T, axis: Vec3<T>| {
-        let circle = Curve3::circle(Point3::new(zero, zero, at), axis, radius, x);
+        let circle = Curve3::circle(
+            Point3::new(zero, zero, at),
+            axis,
+            geom_core::Size::fixture(radius),
+            x,
+        );
         EdgeCurveSpec::arc_of_circle(circle, T::zero(), T::tau()).unwrap()
     };
     let cap = |at: T, normal: Vec3<T>| FaceSurface::New {

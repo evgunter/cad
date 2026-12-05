@@ -405,6 +405,7 @@ fn slot_rows(docs: &[corpus::CorpusDoc], evals: &[Evaluation<f64>]) -> Vec<(&'st
             reference: at,
         },
         escalations: Default::default(),
+        sym: std::sync::Arc::default(),
     }
     .spoken(doc, ev);
     assert!(
@@ -448,8 +449,6 @@ fn refusals(
         node: name.node,
         body: 0,
         t: 1.0,
-        t_lo: 1.0,
-        t_hi: 1.0,
         point: geom_core::Point3::new(0.0, 0.0, 0.0),
     };
     let instance = RecipeNodeId::new(0, test_utils::refusal::tagged(1));
@@ -513,6 +512,7 @@ fn refusals(
                     name: Box::new(b.clone()),
                 },
                 escalations: Default::default(),
+                sym: std::sync::Arc::default(),
             }
             .spoken(doc, tables)
             .to_string(),
@@ -1001,8 +1001,6 @@ fn two_copies_of_one_body_read_apart_where_a_sentence_names_both() {
         node,
         body: 0,
         t: 1.0,
-        t_lo: 1.0,
-        t_hi: 1.0,
         point: geom_core::Point3::new(0.0, 0.0, 0.0),
     };
     let tie = HitTestError::Ambiguous {
@@ -1068,6 +1066,7 @@ fn a_failed_row_said_within_the_largest_table_is_cheap_again() {
                 name: Box::new(b.clone()),
             },
             escalations: Default::default(),
+            sym: std::sync::Arc::default(),
         }
         .spoken(doc, &ev)
     };
