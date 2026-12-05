@@ -677,3 +677,11 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   - Measured: bar f64 10/20 → 2/20; box edge 24/78 → 8/78; vertex-on-face 2/20 → 0/20; seam 0.7/0.9 4/4 → 0/4; vertex Interval 10/20 → 2/20; tour identical on 85 bodies.
   - Census 288/99.
   - Two Opus reviewers dispatched (`briefs/review-grid-on-line.md`). The brief asks them to run the wedge-through-collar pin.
+
+- 2026-12-05 13:35Z — torus-wedge: fix pass done (head 4f60cbfb9, gate green).
+  - The copy guard is pinned on a torus: a row red under MUT_APART2 and a copy-0-only row.
+  - The bar counts are 265/185/80. Review A's 264 was a grep artefact.
+  - The 12 torus×torus refusals are traced to `Unplaced::NoSheet`, so all 80 have named exits.
+  - The SHOULD list is done; the suite is renamed `a_torus_wall_corner_against_its_cutting_plane.rs`; census 288.
+  - PR 8302 merged at `9cbe854b1`; the row is closed by the PR.
+  - Grid-on-line (8309) also pins 288 and must re-count to 292 on merging main.
