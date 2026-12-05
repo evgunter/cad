@@ -5648,6 +5648,19 @@ fn rect_corners(
             .find(|&(at, out, _)| within_touch(line, at, out, (0.0, few_ulps(at))))
             .map(|(_, _, low)| (Side::of(iso.held, low), line))
     };
+    if std::env::var_os("TMP_OQC").is_some() {
+        for v in near_vertices {
+            if let Some([(_, _, p), (_, _, q)]) = corners.get(v) {
+                eprintln!(
+                    "TMPOQC v={v:?} rect={rect:?} p=({:?},{:?})->{:?} q=({:?},{:?})->{:?}",
+                    p.held, placed(surface, *p, sheet, p.held.of(rect)), side_at(*p),
+                    q.held, placed(surface, *q, sheet, q.held.of(rect)), side_at(*q)
+                );
+            } else {
+                eprintln!("TMPOQC v={v:?} rect={rect:?} no chart corner");
+            }
+        }
+    }
     near_vertices
         .iter()
         .filter_map(|&vertex| {
