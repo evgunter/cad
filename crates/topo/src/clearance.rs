@@ -132,11 +132,12 @@ use std::ops::ControlFlow;
 use bvh::{Aabb, Bvh};
 use geom::cover::Cover;
 use geom::{NurbsSurface, Surface};
-use geom_brep::{Channel, Pcurve};
+use geom_brep::{Channel, ChartAxis, Pcurve};
 use geom_core::interval::Interval;
 use geom_core::k_stats::{self, decide};
 use geom_core::{
-    Band, Bounds, CertifiedBounds, Decide, Margin, Point2, Point3, Real, RigidMotion, Sign, Vec3,
+    Band, Bounds, CertifiedBounds, Decide, Margin, Point2, Point3, Real, RigidMotion, Sign,
+    SpanLocate, Vec3,
 };
 
 use crate::Body;
@@ -4371,16 +4372,28 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     out.unmet = hull.as_ref().map(|h| h.unmet);
                     out.corners = hull.map(|h| h.corners).unwrap_or_default();
                 }
-                for row in rows {
+                // Each image's ends are the lift's joint points: at a
+                // corner, where its line meets a line on the other axis,
+                // the corner itself ([`crate::pcurves::Lift::joint_point`]),
+                // so a reader of the image's end there reads the other
+                // line's own value.
+                let ends: Vec<[Point2<Interval>; 2]> = (0..rows.rows().len())
+                    .map(|i| {
+                        let at = |p: Point2<T>| Point2::new(lift.of(p.x), lift.of(p.y));
+                        let (entry, exit) = (at(rows.joint_point(i)), at(rows.exit_point(i)));
+                        if rows.rows()[i].plus {
+                            [entry, exit]
+                        } else {
+                            [exit, entry]
+                        }
+                    })
+                    .collect();
+                for (row, ends) in rows.into_iter().zip(ends) {
                     let (t0, t1) = row.params();
-                    let end = |t: T| {
-                        let q = row.pcurve.eval(t);
-                        Point2::new(lift.of(q.x), lift.of(q.y))
-                    };
                     images.insert(
                         row.half_edge,
                         (
-                            [end(t0), end(t1)],
+                            ends,
                             iso_of(&row.pcurve, lift),
                             row_at_interval(&row.pcurve, (lift.of(t0), lift.of(t1)), lift),
                         ),
@@ -4511,14 +4524,14 @@ struct Row {
 /// whole span, the row crossed by `lift` and read at the interval scalar,
 /// so the box holds the row for every member of its numbers and of `t0`,
 /// `t1`. `None` where that box does not certify.
-fn row_of<T: CertifiedBounds>(
+fn row_of<T: CertifiedBounds + SpanLocate>(
     pcurve: &Pcurve<T>,
     (t0, t1): (Interval, Interval),
     ends: [[Interval; 2]; 2],
     lift: Lift<'_, T>,
     (joint, meets): (Option<Point3<Interval>>, bool),
 ) -> Option<Row> {
-    let monotone = monotone_axes(pcurve, lift);
+    let monotone = monotone_axes(pcurve);
     let axes = if monotone == [true, true] {
         [AxisRead::Ends; 2]
     } else {
@@ -4549,7 +4562,7 @@ fn row_of<T: CertifiedBounds>(
 /// chart point at a parameter, crossed by `lift`), and the vertex it is
 /// entered at (`start`, by half-edge). The closing joint of a loop that
 /// winds is no meeting of two ends on one sheet, so it is not met.
-fn lifted_rows<T: CertifiedBounds>(
+fn lifted_rows<T: CertifiedBounds + SpanLocate>(
     rows: &crate::pcurves::Lift<T>,
     lift: Lift<'_, T>,
     start: impl Fn(HalfEdgeKey) -> Option<Point3<Interval>>,
@@ -4716,14 +4729,14 @@ fn overlap(a: Interval, b: Interval) -> Option<Interval> {
 /// a free channel with no harmonic term (`c + l·t`). A free channel with
 /// one (`c + a·cos t + b·sin t + l·t`) can turn back, and so can every
 /// other image.
-fn monotone_axes<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> [bool; 2] {
+fn monotone_axes<T: CertifiedBounds>(p: &Pcurve<T>) -> [bool; 2] {
     let zero = |x: T| injective::exactly(Interval::from_certified(x), 0.0);
     let moves_monotone = |ch: &Channel<T>| match *ch {
         Channel::Angle { .. } => true,
         Channel::Free { a, b, .. } => zero(a) && zero(b),
     };
     match p {
-        Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => [iso_of(p, lift).is_some(); 2],
+        Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => [true; 2],
         Pcurve::Harmonic { u, v } => [moves_monotone(u), moves_monotone(v)],
         _ => [false; 2],
     }
@@ -4758,34 +4771,22 @@ fn row_at_interval<T: CertifiedBounds>(
     }
 }
 
-/// **A chart image that is a coordinate line, by variant**: which
-/// coordinate it holds, the value, and whether its moving coordinate is
-/// an angle. An iso image states its line ([`Pcurve::held_line`]: the
-/// coordinate is its variant's, nothing is read off a number). A
-/// harmonic image holds a coordinate where that channel's coefficients
-/// are the point zero, which is exact structure too, so no zero is
-/// decided here. The value is crossed by `lift`.
-fn iso_of<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> Option<IsoImage> {
-    let zero = |x: T| injective::exactly(Interval::from_certified(x), 0.0);
-    match p {
-        Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => p
-            .held_line()
-            .map(|held| (held.line.axis.into(), lift.of(held.line.value), false)),
-        Pcurve::Harmonic { u, v } => {
-            let constant = |ch: &Channel<T>| match *ch {
-                Channel::Angle { phase, winding: 0 } => Some(lift.of(phase)),
-                Channel::Free { c, a, b, l } if zero(a) && zero(b) && zero(l) => Some(lift.of(c)),
-                _ => None,
-            };
-            let angle = |ch: &Channel<T>| matches!(ch, Channel::Angle { .. });
-            if let Some(at) = constant(u) {
-                Some((Axis::U, at, angle(v)))
-            } else {
-                constant(v).map(|at| (Axis::V, at, angle(u)))
-            }
-        }
-        _ => None,
-    }
+/// **A chart image that is a coordinate line**
+/// ([`Pcurve::coordinate_line`], the one definition, which the lift's
+/// corners read too): which coordinate it holds, the value crossed by
+/// `lift`, and whether its moving coordinate is an angle (a harmonic's
+/// angle channel; an iso image's moves along a spline chart's knot
+/// domain).
+fn iso_of<T: CertifiedBounds + SpanLocate>(p: &Pcurve<T>, lift: Lift<'_, T>) -> Option<IsoImage> {
+    let held = p.coordinate_line()?.line;
+    let angle = match *p {
+        Pcurve::Harmonic { u, v } => matches!(
+            if held.axis == ChartAxis::U { v } else { u },
+            Channel::Angle { .. }
+        ),
+        _ => false,
+    };
+    Some((held.axis.into(), lift.of(held.value), angle))
 }
 
 // --------------------------------------------------- the subdivision
