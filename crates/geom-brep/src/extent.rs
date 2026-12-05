@@ -1360,9 +1360,11 @@ pub fn decide_at_lever_off<T: geom_core::Decide>(
 /// is exact, else at each bound, and the two are agreed: a definite sign
 /// served at the bound from below, a Zero at the bound from above, and
 /// two that differ refused as their straddle under `straddle_name`
-/// (`geom_core::k_stats::straddle`). The one implementation of "both and
-/// agree": every both-bounds reading comes through it, whatever rule
-/// decides it at one length.
+/// (`geom_core::k_stats::straddle`). The door of one lever read at both
+/// bounds under a caller's rule ([`decide_at_lever_off`] with the gap
+/// rule, `topo::link::metric` with the link's slack rule); it, the two
+/// levers read together ([`decide_at_levers`]) and a reading off its
+/// point by a gap (`read_off`) agree through one private `agreed`.
 ///
 /// # Errors
 ///
