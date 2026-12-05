@@ -2,10 +2,11 @@
 id: a-parted-path-with-no-turn-is-reported-as-an-empty-flip-crossing
 kind: issue
 title: A leaf whose path parts from its witness with no sign turned is reported as a flip crossing that names no predicate
-status: spec
+status: dispatched
 opened: 2026-11-24
 priority: P1
 cost: M
+branch: boxfinish/parted-gate
 ---
 
 
