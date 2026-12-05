@@ -308,12 +308,17 @@ pub(crate) fn read_tie<T: Decide>(
     }
     let (direction, size) = square.direction_and_length();
     let (arm, reach) = (x.extent.min(y.extent), x.reach.min(y.reach));
-    match crate::validate::decide_agreed(
+    match geom_brep::decide_at_lever(
         ("tied_vertex_parting", "tied_vertex_parting_straddle"),
-        Margin::sagitta(size, arm),
-        Margin::sagitta(size, reach),
+        geom_brep::LeverBounds::Between {
+            below: arm,
+            above: reach,
+        },
+        |lever| Margin::sagitta(size, lever),
         band,
-    ) {
+    )
+    .map(|decided| decided.sign)
+    {
         Ok(Sign::Positive) => {}
         Ok(Sign::Zero) => return Err(zero_cause(x, y, size, band)),
         // A size is no less than zero, so a definite Negative is a

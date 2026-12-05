@@ -1550,14 +1550,6 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             face,
             scalar: "interval",
         },
-        ValidationError::DegenerateTorus {
-            face,
-            verdict: zero_verdict(5e-10),
-        },
-        ValidationError::DegenerateTorus {
-            face,
-            verdict: negative_verdict(-1e-3),
-        },
         ValidationError::SheetApexReached {
             face,
             point: geom_brep::chart_singularity::Singularity::SheetApexUp,
@@ -1737,44 +1729,13 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         ));
     }
 
-    // A surface datum, poisoned or outside its range: every datum, at
-    // each end of the range.
+    // A surface datum, poisoned: every datum.
     for datum in geom::SurfaceDatum::iter() {
         let kind = geom::SurfaceKind::Torus;
         s.push((
             label("PoisonedSurfaceDatum", &datum),
             ValidationError::PoisonedSurfaceDatum { face, kind, datum },
         ));
-        // Every end: the renderings differ by end, so each is
-        // budget-checked.
-        for end in geom::ConventionEnd::iter() {
-            s.push((
-                label("UnrepresentableSurfaceDatum", &datum),
-                ValidationError::UnrepresentableSurfaceDatum {
-                    face,
-                    kind,
-                    datum,
-                    end,
-                },
-            ));
-        }
-        // Undecided: read over a box, and at a point.
-        for verdict in [diags()[1], diags()[0]] {
-            s.push((
-                format!(
-                    "{}/{:?}",
-                    label("SurfaceDatumUndecided", &datum),
-                    verdict.margin.kind()
-                ),
-                ValidationError::SurfaceDatumUndecided {
-                    face,
-                    kind,
-                    datum,
-                    end: geom::ConventionEnd::Lower,
-                    verdict,
-                },
-            ));
-        }
     }
 
     // A carrier datum, poisoned: every datum.
@@ -1835,10 +1796,6 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     for cause in diags() {
         let m = label("", &cause.margin);
         for (arm, e) in [
-            (
-                "DegenerateTorusEscalated",
-                ValidationError::DegenerateTorusEscalated { face, cause },
-            ),
             (
                 "PlanarFaceEscalated",
                 ValidationError::PlanarFaceEscalated {

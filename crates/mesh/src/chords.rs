@@ -6,10 +6,7 @@
 //!
 //! **The carrier's own count**: a chord's worst point lands at the
 //! edge's target from its carrier (the edge-chord theorem at
-//! `sizing::sagitta_step`). The target is the least of the two faces'
-//! ([`edge_target`], `trimmed::face_target`): δ, or the headroom's share
-//! of it beside an arm that sizes its lattice there, so that arm's trim
-//! polygon is the one its lattice was sized beside.
+//! `sizing::sagitta_step`). The target is δ, on every lane.
 //!
 //! - Line carriers: 1 chord (a segment of the exact locus).
 //! - Circle carriers (radius ρ, forward span Δt): per-chord step
@@ -37,6 +34,17 @@
 //! for its `k` traversals, through the rule above, so every loop draws a
 //! polygon of at least three points and no lane reads a coarse
 //! schedule as a loop with no region.
+//!
+//! **The coincident-end floor** ([`coincident_end_floors`]): two edges
+//! joining one pair of vertices are never both chorded to the one segment
+//! between them. Where two or more of them are one chord each, every one
+//! that is not a line takes two, through the rule above: one segment
+//! carried by two edges is a side of four triangles, two per edge, which
+//! the census where the patches join counts as two chords' and
+//! [`crate::validate::check_mesh`] refuses as an edge that is not
+//! manifold. Two line edges between one vertex pair are one segment
+//! whatever their counts; that body's mesh is the open question of
+//! `work/tesslie/two-coincident-edges-between-one-vertex-pair-mesh-non-manifold.md`.
 //!
 //! **Crease joints**: an arc rim of `m ≥ 2` sub-arcs meets its face's C⁰
 //! creases at the sub-arc joints, and the trimmed lane cuts its triangles
@@ -83,35 +91,17 @@ pub(crate) struct ChordPass {
     pub params: HashMap<EdgeKey, Vec<f64>>,
     /// **The faces holding each edge's chord points**: the face its
     /// `he_plus` bounds, then the face its `he_minus` bounds (one face
-    /// twice on an edge one face's loops use twice, a seam). Read once
-    /// per body, here, and through [`ChordPass::across`] only: the
-    /// trimmed lane's shared-side rule reads it
-    /// (`trimmed::faces_across`), and so the memo key folds it
-    /// (`memo::EdgeInputs::across`), off this one copy.
+    /// twice on an edge one face's loops use twice, a seam). Read once per
+    /// body, here, for the census where the patches join: a face holding a
+    /// chord that carries a side keeps it (`crate::join::census`).
     holders: HashMap<EdgeKey, [FaceKey; 2]>,
 }
 
 impl ChordPass {
-    /// **The face across edge `ek` from face `fk`**, off
-    /// [`ChordPass::holders`]: the holder that is not `fk`, or `None`
-    /// where `fk` holds both halves (a seam, whose sides between its
-    /// points are `fk`'s own).
-    ///
-    /// # Errors
-    ///
-    /// `MissingEntity` where the pass holds no such edge.
-    pub(crate) fn across(
-        &self,
-        ek: EdgeKey,
-        fk: FaceKey,
-    ) -> Result<Option<FaceKey>, TessellateError> {
-        let holders = self
-            .holders
-            .get(&ek)
-            .ok_or(TessellateError::MissingEntity {
-                what: "the faces holding an edge",
-            })?;
-        Ok(holders.iter().copied().find(|&f| f != fk))
+    /// The two faces holding edge `ek`'s chord points ([`Self::holders`]'s
+    /// entry), `None` for an edge the pass did not chord.
+    pub(crate) fn holders(&self, ek: EdgeKey) -> Option<[FaceKey; 2]> {
+        self.holders.get(&ek).copied()
     }
 }
 
@@ -139,25 +129,21 @@ pub(crate) fn compute_chords(
         let curve = crate::walk::edge_curve(body, ek)?;
         let (t0, t1) = curve.params();
         let span = t1 - t0;
-        let target = edge_target(body, routes, ek, delta)?;
         let n = match *curve.carrier() {
             Curve3::Line(_) => 1,
             Curve3::Circle(..) => {
-                ceil_count(span, sagitta_step(target, circle_radius(curve.carrier())))?
+                ceil_count(span, sagitta_step(delta, circle_radius(curve.carrier())))?
             }
             // Ellipse arcs (curved-cut boundaries, M5 PR 5): the
             // certified-conservative curvature-bound step.
-            Curve3::Ellipse(ref e) => ceil_count(span, ellipse_step(target, e))?,
+            Curve3::Ellipse(ref e) => ceil_count(span, ellipse_step(delta, e))?,
             // Spiric arcs (the hollowed partial revolve's torus rim):
             // the curvature-bound step from the closed-form `sup|C″|`
             // (`spiric_step`).
             Curve3::Spiric { ring, offset, .. } => {
                 let major_radius = ring.major_radius();
                 let minor_radius = ring.minor_radius();
-                ceil_count(
-                    span,
-                    spiric_step(target, major_radius, minor_radius, offset),
-                )?
+                ceil_count(span, spiric_step(delta, major_radius, minor_radius, offset))?
             }
             // B-spline carriers (rung-3 edges at rest, M5 PR 9):
             // the hull-bounded sagitta generalization (C9/PR 11) —
@@ -170,7 +156,7 @@ pub(crate) fn compute_chords(
             // for a RATIONAL one (M8-5; a
             // rational-walled body's seam edges read back rational,
             // so this gate is what makes the face bound reachable).
-            Curve3::Nurbs(ref n) => nurbs_chord_count(n, span, target, ek)?,
+            Curve3::Nurbs(ref n) => nurbs_chord_count(n, span, delta, ek)?,
             // An edge on a periodic cubic is read on its clamped view
             // over the edge's span (`EdgeCurve::carrier`), the arm
             // above; the loop itself is no edge's reading.
@@ -193,6 +179,13 @@ pub(crate) fn compute_chords(
     for (ek, floor) in short_loop_floors(body, &counts) {
         let curve = crate::walk::edge_curve(body, ek)?;
         let n = tighten(body, routes, curve, ek, delta, bounds, &mut lattices, floor)?;
+        counts.insert(ek, n);
+    }
+    // The coincident-end floor (module docs), after the short-loop floor,
+    // whose raised counts it reads.
+    for ek in coincident_end_floors(body, &counts)? {
+        let curve = crate::walk::edge_curve(body, ek)?;
+        let n = tighten(body, routes, curve, ek, delta, bounds, &mut lattices, 2)?;
         counts.insert(ek, n);
     }
     for (ek, _) in body.edges() {
@@ -517,8 +510,7 @@ impl FaceLattice {
     /// `work/tesslane/the-trimmed-cylinder-arm-chords-its-boundary-to-no-lattice.md`).
     /// Its steps are the face's chart row's ([`ChartRow::steps`]):
     ///
-    /// Every lattice is sized at the face's target
-    /// ([`crate::trimmed::face_target`]).
+    /// Every lattice is sized at δ.
     ///
     /// - **Curved lane**, beside a circle (its rims and meridians, the iso
     ///   sides its lattice is sized against: a ruling moves along a ruled
@@ -542,7 +534,6 @@ impl FaceLattice {
         bounds: &mut FaceBounds,
     ) -> Result<Option<Self>, TessellateError> {
         use crate::tessellate::Lane;
-        let target = crate::trimmed::face_target(surface, lane, delta);
         Ok(match lane {
             Lane::Planar => None,
             Lane::Curved => {
@@ -550,7 +541,12 @@ impl FaceLattice {
                     what: "a curved-lane face the doors gave no rectangle (router defect)",
                 })?;
                 Some(Self {
-                    steps: AnalyticRow::of(body, fk, surface)?.steps(target),
+                    // The lane's own first guess
+                    // (`correction::first_guess_target`, δ outside a row's
+                    // seam), so the rims are tightened to the lattice the
+                    // lane lays.
+                    steps: AnalyticRow::of(body, fk, surface)?
+                        .steps(crate::correction::first_guess_target(delta)),
                     reads: Reads::Iso(rectangle.clone()),
                 })
             }
@@ -562,11 +558,11 @@ impl FaceLattice {
                 }
                 match ChartRow::of(body, fk, surface, bounds)? {
                     row @ ChartRow::Spline { .. } => Some(Self {
-                        steps: row.steps(target),
+                        steps: row.steps(delta),
                         reads: Reads::SplineRows,
                     }),
                     ChartRow::Analytic(row) if row.chorded_to_lattice() => Some(Self {
-                        steps: crate::trimmed::arm_steps(&row, target),
+                        steps: crate::trimmed::arm_steps(&row, delta),
                         reads: Reads::ChartRows {
                             singular: !row.singular_points().is_empty(),
                             budget: row.chord_budget(),
@@ -791,29 +787,6 @@ fn lcm(a: usize, b: usize) -> usize {
     a / x * b
 }
 
-/// The deviation target an edge's own carrier is chorded at: the least
-/// of its faces' targets ([`crate::trimmed::face_target`]), so the trim
-/// polygon of an arm that sizes at its headroom is the one its lattice
-/// was sized beside.
-fn edge_target(
-    body: &Body<f64>,
-    routes: &crate::tessellate::Routes,
-    ek: EdgeKey,
-    delta: f64,
-) -> Result<f64, TessellateError> {
-    adjacent_faces(body, ek)?
-        .into_iter()
-        .try_fold(delta, |least, fk| {
-            let lane = match routes.lane(fk)? {
-                crate::tessellate::Routed::To(lane) => lane,
-                // As in `tighten`: reported at its own turn.
-                crate::tessellate::Routed::Refused => return Ok(least),
-            };
-            let surface = crate::tessellate::face_surface(body, fk)?;
-            Ok(least.min(crate::trimmed::face_target(surface, lane, delta)))
-        })
-}
-
 /// The radius of a circle carrier (caller guarantees the variant).
 fn circle_radius(carrier: &Curve3<f64>) -> f64 {
     match *carrier {
@@ -855,6 +828,45 @@ fn short_loop_floors(body: &Body<f64>, counts: &HashMap<EdgeKey, usize>) -> Vec<
         .collect()
 }
 
+/// **The coincident-end floor**: the edges raised to two chords because
+/// another edge between the same two vertices is one chord too and both
+/// would chord to one segment. Every such edge that is not a line, in
+/// edge-arena order.
+///
+/// # Errors
+///
+/// An edge with no ends or no certified curve, named as the tessellator
+/// names it.
+fn coincident_end_floors(
+    body: &Body<f64>,
+    counts: &HashMap<EdgeKey, usize>,
+) -> Result<Vec<EdgeKey>, TessellateError> {
+    let ends =
+        |ek: EdgeKey| -> Result<Option<(topo::VertexKey, topo::VertexKey)>, TessellateError> {
+            let (a, b) = edge_ends(body, ek)?;
+            Ok((a != b && counts[&ek] == 1).then(|| if a < b { (a, b) } else { (b, a) }))
+        };
+    let mut one_chord: HashMap<(topo::VertexKey, topo::VertexKey), usize> = HashMap::new();
+    for (ek, _) in body.edges() {
+        if let Some(pair) = ends(ek)? {
+            *one_chord.entry(pair).or_default() += 1;
+        }
+    }
+    let mut raised = Vec::new();
+    for (ek, _) in body.edges() {
+        if let Some(pair) = ends(ek)?
+            && one_chord[&pair] >= 2
+            && !matches!(
+                *crate::walk::edge_curve(body, ek)?.carrier(),
+                Curve3::Line(_)
+            )
+        {
+            raised.push(ek);
+        }
+    }
+    Ok(raised)
+}
+
 /// The two end vertices of `ek` ([`Body::edge_vertices`]), the edge's
 /// miss named as the tessellator names it.
 pub(crate) fn edge_ends(
@@ -870,16 +882,6 @@ pub(crate) fn edge_ends(
 fn sides_of(body: &Body<f64>, ek: EdgeKey) -> Result<topo::EdgeSides, TessellateError> {
     topo::readback::edge_sides(body, ek)
         .map_err(|_| TessellateError::MissingEntity { what: "edge" })
-}
-
-/// The (≤ 2 distinct) faces adjacent to an edge.
-fn adjacent_faces(body: &Body<f64>, ek: EdgeKey) -> Result<Vec<topo::FaceKey>, TessellateError> {
-    let (plus, minus) = sides_of(body, ek)?.faces();
-    Ok(if plus == minus {
-        vec![plus]
-    } else {
-        vec![plus, minus]
-    })
 }
 
 #[cfg(test)]
@@ -1050,31 +1052,30 @@ pub(crate) mod tests {
                 else {
                     continue;
                 };
-                let target = crate::trimmed::face_target(surface, lane, delta);
                 let want = match (&lattice.reads, surface) {
                     (
                         Reads::Iso(_) | Reads::ChartRows { .. },
                         geom::Surface::Sphere { radius, .. },
                     ) => {
                         let widest = sphere_face_widest_cos(body, s.face, surface).unwrap();
-                        sphere_grid_steps(target, radius.get(), widest)
+                        sphere_grid_steps(delta, radius.get(), widest)
                     }
                     (
                         Reads::Iso(_) | Reads::ChartRows { .. },
                         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. },
                     ) => {
                         let (major_radius, minor_radius) = surface.revolved_radii();
-                        torus_grid_steps(target, major_radius, minor_radius)
+                        torus_grid_steps(delta, major_radius, minor_radius)
                     }
                     (Reads::Iso(_), geom::Surface::Cylinder { radius, .. }) => {
-                        (sagitta_step(target, radius.get()), f64::INFINITY)
+                        (sagitta_step(delta, radius.get()), f64::INFINITY)
                     }
                     (
                         Reads::Iso(_) | Reads::ChartRows { .. },
                         geom::Surface::Cone { half_angle, .. },
                     ) => (
                         cone_grid_step(
-                            target,
+                            delta,
                             half_angle.get(),
                             cone_face_rho_max(body, s.face, half_angle.get()).unwrap(),
                         ),
@@ -1087,7 +1088,7 @@ pub(crate) mod tests {
                         let payload = surface.spline_chart().unwrap();
                         face_bound(&mut bounds, payload, s.face)
                             .unwrap()
-                            .grid_steps(crate::nurbs_cert::lattice_budget(target))
+                            .grid_steps(crate::nurbs_cert::lattice_budget(delta))
                     }
                 };
                 seen[match lattice.reads {
@@ -1108,13 +1109,7 @@ pub(crate) mod tests {
                 Curve3::Line(_) => Some(1),
                 Curve3::Circle(circle) => {
                     let radius = circle.radius();
-                    Some(
-                        ceil_count(
-                            span,
-                            sagitta_step(edge_target(body, &routes, ek, delta).unwrap(), radius),
-                        )
-                        .unwrap(),
-                    )
+                    Some(ceil_count(span, sagitta_step(delta, radius)).unwrap())
                 }
                 _ => None,
             };

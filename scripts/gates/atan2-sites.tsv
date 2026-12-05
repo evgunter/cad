@@ -3,7 +3,9 @@
 # says what raising a row means). One row per (file, function).
 # path	function	count	class
 crates/editor-core/src/eval/measure.rs	angle	1	turn
+crates/editor-core/src/eval/mod.rs	solve_atan2	1	user
 crates/editor-core/src/expr.rs	eval_inner	1	user
+crates/editor-core/src/mate/solve.rs	solve_atan2	2	user
 crates/editor-core/src/mate/value.rs	chain_turns	4	user
 crates/geom/src/surfaces.rs	sheet_apex	1	upper-half
 crates/geom-brep/src/intersect.rs	azimuth	1	harmonic
@@ -21,6 +23,7 @@ crates/geom-brep/src/props/curved.rs	sphere_loop	1	turn
 crates/geom-brep/src/props/curved.rs	pole_turning	2	turn
 crates/geom-brep/src/props/curved.rs	torus_chart_loop	2	turn
 crates/geom-brep/src/pcurve_cache/speed.rs	harmonic_extremes	1	harmonic
+crates/mesh/src/join.rs	point_at	6	chart
 crates/profile/src/lift.rs	carrier_form	1	user
 crates/profile/src/path.rs	chord_director	1	user
 crates/profile/src/path/arc_fillet.rs	about	1	user

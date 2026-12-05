@@ -1585,3 +1585,29 @@ Designers A (session_013QoYWUknXPgY2WoDnVRHuB) and B (session_013QoYWXw3zsnabAJX
   - `geom_brep::span_height`, over spans (line, circle, ellipse) and carriers (line, circle). Any other pair gives `None`, which falls back to today's per-vertex read; that gap gets a row.
   - Tier 3 decides a both-ends-shared pair's width first, which only adds refusals.
   - `HigherOrder` → `CurveAlike` (curvatures agree at the vertex, or both edges straight). Otherwise `Narrow(Gap::{Zero, InBand})`, with the pose as recourse. The lane tells gate-standing the names and their taxonomy rows.
+
+## 2026-12-05 03:03Z — lune-width (PR 8281) to review; gate-standing measuring
+
+- **PR 8281** (`embedcorner/lune-width`, draft):
+  - `span_height` reads a span's height off a carrier.
+  - Tier 3 reads a lune at its width before the ray test, so it only adds refusals.
+  - `HigherOrder` becomes `CurveAlike` or `Narrow(Zero|InBand)`.
+  - The band edge lands at `√(2Kε)` = 1.4142e-4 as the arithmetic says. ∩ and A ∖ B build throughout.
+  - Moves: two `bisector_nodes` rows go built → refused, both holding an in-band or Zero lune. One 1e-12 cell goes refused → refused (`MapResidual` → `Narrow(Zero)`), re-pinned and sent to review.
+  - `same_way` is unpinned (M8, M9), because no door found makes an edge past a half turn against a chord.
+  - Filed (P3): `a-lune-whose-carriers-have-no-closed-form-distance-is-read-at-its-vertex`.
+- **Review:** single FULL on Opus 5.5 (session_013QoYWYbZm72B3qDkH9PGby), brief `briefs/review-lune-width.md` at `5d4c5701ff`, frozen head `6a9e7a0faa`. I dispatched it before the lane's tour walk finished, to save the wait. Any later code commit goes to the reviewer as a delta.
+- **PR 8269** (`embedcorner/gate-standing`, draft): still measuring at 02:23Z (sweep slow rows at 135 of 170).
+- **Friction:** sweep's slow set on the dev profile takes 1.5 h or more per lane. The topo suite's debug slow tail runs past 5–20 min a test, and lune-width stopped it at 7095 of 8289.
+
+## 2026-12-05 03:31Z — lune-width frozen at 8a8d3ba3d3
+
+The lane reported. The frozen head `8a8d3ba3d3` is `6a9e7a0faa` plus a merge of main, so the reviewer reviews it as is and was told the delta.
+- Hosted CI: 4 kernel reds, all red on main per the lane. The reviewer verifies them at step level.
+- Tour walk identical (82 of 85).
+- The lane's three open items go to review: the curve-alike lever `1/κ_max`, the unpinned `same_way`, and the loose circle–circle upper bound.
+- The lane stays up for the fix pass.
+
+## 2026-12-05 — From TESSLANE (PR 7615's state-sync)
+
+`bisector_nodes::an_edge_near_a_node_crosses_through_the_bisector_planes` (δ 3e-7, (A, B) ∪, `TiedVertexUnread` `HigherOrder`) is red on main and no open row named it; added as evidence to `a-rim-fifteen-zeros-off-a-node-ties-two-rims-at-higher-order-and-the-union-ends-result-invalid`. If it is another tie, it wants its own row.

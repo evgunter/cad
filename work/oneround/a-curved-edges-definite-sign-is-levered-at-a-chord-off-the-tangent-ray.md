@@ -29,8 +29,21 @@ edge the product is exact. The departure record's bend enters only one
 order down (the parting, where a first-order sign reads Zero along a
 bound), not the first-order sign.
 
-PR 7942 is no worse than main here: the lever it replaces bounded the
-edge's diameter from below, up to about 10% longer on the suites' ellipses.
+PR 7942 is no worse than main here on an arc under a half turn or an
+ellipse, where the lever it replaces bounded the edge's diameter from below,
+up to about 10% longer on the suites' ellipses. Past a half turn it is the
+other way: the reach from below is LONGER than main's lever (main's over
+the reach's bound from below measured 0.8 on the suites' arcs), so there
+the head reads more definite signs than main, by a far point the tangents'
+turn does not move.
+
+Rows at today's outcomes, each false: `geom_brep::sector_shape` row
+`a_lens_thinner_than_the_band_reads_definitely_convex` (two arcs whose
+every point lies within the band of the other read a definitely convex
+corner, on the merge base alike) and `topo::validate` row
+`pinched_curves::a_tilt_between_two_curved_sides_reads_crossed` (a circle
+leaving a pinch `1e-6` above another's tangent and bending below it read
+crossed, on the merge base alike).
 
 ## What it waits on
 
@@ -117,3 +130,7 @@ shortened to the base's number is no point's stand-off either.
   sides of it.
 - The unit pins the horn body as a row at today's outcome, named false and
   pointing here; this row's unit turns it.
+
+## The same strain in the link (2026-12-05)
+
+Both designers weighing what the link's readers decide at raised it unprompted, and neither answer to that question settles it: a tilt `δ` between the tangents of two curved edges out of one vertex, levered at the edges' reach `l`, displaces the edges by `δ·l` only to first order; the bends add `Δκ·l²/2`, which can outweigh it at that arm. The link's second-order reading charges its first-order residue; its first-order reading charges no bend. So a definite first-order sign is the germ's and need not be the sign of the geometry at the scale it was decided at. It is the sector predicates' question as much as the link's. A probe one of them proposed, not run: two arcs leaving one vertex with tangents `1e-5` apart and relative curvature near `1/m`, reach near `1 m`, at ε `1e-9`; compare the decided sign with the edges' separation at the arm. The link's implementer (`oneround/link-departure`) was asked to send the body if it can show it, and not to fix it there.

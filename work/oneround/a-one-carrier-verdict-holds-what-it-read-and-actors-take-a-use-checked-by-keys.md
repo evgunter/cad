@@ -2,13 +2,14 @@
 id: a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys
 kind: unit
 title: A one-carrier verdict holds its records, the faces and the region it was read over, and what acts on faces takes a use of it checked by keys
-status: review
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: H
 parent: unsourced-levers-await-a-source
 branch: oneround/verdict-use
 pr: 8242
+closed: 2026-12-05
 ---
 
 
@@ -44,3 +45,14 @@ Stacked on `a-whole-face-verdict-is-minted-only-from-the-face` (PR 7931), which 
 **Cut by where the act runs (2026-12-04).** Whether a Boolean acts at its door or in its fold is with Ev (PR 8220), and both designers who weighed it say which of this unit stands under either answer:
 - **This unit, built now:** items 0, 1, 4 and 6; the actor side of item 2 (actors take a use and never the verdict); the token's shape in item 3 (several retired records, each with its reading; `one_record_of_run`'s struct literal gone); the review leftovers. Item 4's lineage decides by key, never by value: two identical copies of a record read an exact zero at f64 but an enclosure at the box scalars (the note in `edge_wedge::one_surface_seam`), and under the door-act the lineage is what makes two operands' copies one record at the graft.
 - **Waits on PR 8220**, as `a-uses-mint-and-a-folds-given-decisions-take-the-shape-of-where-the-act-runs`: the use's one private mint (item 2), "minted only from a use" (item 3), and item 5. Under the door-act a step has no given one-carrier decision at all and in-operation set pairs are key facts; under the fold form the given decisions carry the verdict value.
+
+## Closed (2026-12-05)
+
+Landed in `oneround/ev-sector-bound` (PR 7634's branch) by PR 8242, after a concurrent pair's review, two fix passes, the pair's delta read and a confirming read of the last head (`docs/second-reviewer-log/rows/PR-8242.md`). No decision moved, by the per-test tallies at 1e-9 and 1e-12 on sweep, editor-core, step-import and topo.
+
+What it left, each with its own file:
+
+- the token's reading and the record lineage, taken out of this unit: `one-record-per-set-of-faces-is-built`;
+- a use's mint, a shell acting on one pair's use, and a fold's given decisions: `a-uses-mint-and-a-folds-given-decisions-take-the-shape-of-where-the-act-runs`;
+- four checks no row pins: `a-given-glues-checks-run-through-the-actor-in-no-row`;
+- `wall_graze`'s escalation reached by no row: `a-grazed-walls-unreadable-sense-is-reached-by-no-row-at-one-band`.
