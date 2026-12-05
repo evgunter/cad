@@ -3723,6 +3723,11 @@ fn vacuous(
             Side::XHi | Side::YHi => x >= lo - few_ulps(lo),
         };
         let (held, axis) = (side.axis(), side.axis().other());
+        if std::env::var_os("PROBE_VAC").is_some() {
+            let same = same_side(side, outside.iter().map(|&(s, _, e)| (s, e)));
+            let r = line_ranges(b, lines, &same, held, Some(ei));
+            eprintln!("PROBE vac cell={cell:?} side={side:?} line={line:?} ei={ei} touches={touches} ranges={r:?} covered={:?}", r.as_ref().map(|r| covered(axis.of(cell), r, lines.periodic[axis.index()])));
+        }
         touches
             && line_ranges(
                 b,
@@ -4347,6 +4352,9 @@ fn present_chart_in<'a>(
     }
     // The face's part of the cell is the rectangle: what lies outside
     // the sheet's copy of the extent holds none of the face.
+    if std::env::var_os("PROBE_VAC").is_some() {
+        eprintln!("PROBE pc cell={cell:?} rect={:?} inside={inside} outside={outside:?} clips={}", (x, y), clips.len());
+    }
     if !inside && !outside.is_empty() {
         return if vacuous(b, piece.surface, (x, y), &outside, posed) {
             Ok(Presentation::Vacuous)
