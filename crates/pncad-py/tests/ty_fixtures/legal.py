@@ -12,7 +12,6 @@ from pncad import (
     Each,
     Var,
     IndexedRead,
-    PickRead,
     MeasurePrimitive,
     Measured,
     Measurement,
@@ -909,9 +908,13 @@ table: dict[VarName, FreeVar] = doc.params
 # outputs.
 reach: MeasurePrimitive = MeasurePrimitive.distance((upright, cap_name), (upright, cap_name))
 which_verb: str = reach.verb
-which_refs: tuple[
-    tuple[NodeId | IndexedRead, str] | PoseDef | Var | NodeId | PickRead, ...
-] = reach.refs
+which_refs: (
+    tuple[
+        tuple[NodeId | IndexedRead, str] | PoseDef | Var,
+        tuple[NodeId | IndexedRead, str] | PoseDef | Var,
+    ]
+    | tuple[NodeId | Var | IndexedRead]
+) = reach.refs
 exists: MeasurePrimitive = MeasurePrimitive.solids(upright)
 measured_kind: str = reach.dimension
 recorded: Measured = doc.measure([reach])

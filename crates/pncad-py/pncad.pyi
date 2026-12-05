@@ -2172,14 +2172,14 @@ class MeasurePrimitive:
         two vertices the outer's reads the inner."""
 
     @staticmethod
-    def solids(of: _Operand) -> MeasurePrimitive:
+    def solids(of: NodeId | Var | IndexedRead) -> MeasurePrimitive:
         """The number of solids in a body — a count: `0` for the empty
         value, the body of no solids, which every body seat reads by its
         algebra. An assertion over it states that a body exists
-        (`solids(x) >= 1`) or is one piece (`solids(x) = 1`); inside a
-        binder, read plainly, it counts the member at the binder's
-        index. A reference that is no body refuses `slot_var_kind` at
-        insert."""
+        (`solids(x) >= 1`) or is one piece (`solids(x) = 1`). The body
+        is a node, a variable, or one member of a family, `xs[k]`, so
+        inside a binder `solids(xs[k])` counts each member in turn. A
+        reference that is no body refuses `slot_var_kind` at insert."""
 
     @property
     def verb(self) -> str:
@@ -2191,7 +2191,9 @@ class MeasurePrimitive:
         """`length`, `angle` or `count`. Fixed per verb."""
 
     @property
-    def refs(self) -> tuple[_MeasureRef | _Operand, ...]:
+    def refs(
+        self,
+    ) -> tuple[_MeasureRef, _MeasureRef] | tuple[NodeId | Var | IndexedRead]:
         """The references, in ARGUMENT order and as they were passed
         — a gap's pair reads `(outer, inner)` and is not re-sorted, and
         a `solids` its one body."""

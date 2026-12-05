@@ -71,7 +71,7 @@ pub(crate) struct MeasurePrimitive {
 #[derive(Clone)]
 enum Refs {
     Two([MeasureRef; 2]),
-    Body(super::doc::OperandArg),
+    Body(super::doc::SelectAt),
 }
 
 /// **Where a cell is read**: a node, or one member of a family read by
@@ -201,14 +201,17 @@ impl MeasurePrimitive {
     /// **The number of solids in a body** — a `Count`: `0` for the empty
     /// value, the body of no solids, which every body seat reads by its
     /// algebra. An assertion over it states that a body exists
-    /// (`solids(x) >= 1`) or is one piece (`solids(x) = 1`); inside a
-    /// binder, read plainly, it counts the member at the binder's index.
+    /// (`solids(x) >= 1`) or is one piece (`solids(x) = 1`). The body
+    /// is a node, a variable, or one member of a family, `xs[k]`, so
+    /// inside a binder `solids(xs[k])` counts each member in turn.
     #[staticmethod]
-    fn solids(of: super::doc::OperandArg) -> Self {
+    fn solids(of: super::doc::SelectAt) -> Self {
+        let read = match &of {
+            super::doc::MemberOr::Member(member) => d::Operand::source(member.body()),
+            super::doc::MemberOr::Plain(at) => at.read(),
+        };
         Self {
-            inner: d::MeasurePrimitive::Solids {
-                of: of.clone().read(),
-            },
+            inner: d::MeasurePrimitive::Solids { of: read },
             refs: Refs::Body(of),
         }
     }
@@ -260,12 +263,14 @@ impl MeasurePrimitive {
         let refs = match &self.refs {
             Refs::Two(refs) => refs.as_slice(),
             Refs::Body(of) => {
+                use super::doc::{AtArg, MemberOr};
                 match of {
-                    super::doc::OperandArg::Node(node) => (0u8, node.0).hash(&mut hasher),
-                    super::doc::OperandArg::Var(var) => (2u8, var.0).hash(&mut hasher),
-                    super::doc::OperandArg::Pose(_) | super::doc::OperandArg::Pick(_) => {
-                        1u8.hash(&mut hasher);
-                    }
+                    MemberOr::Plain(AtArg::Node(node)) => (0u8, node.0).hash(&mut hasher),
+                    MemberOr::Plain(AtArg::Var(var)) => (2u8, var.0).hash(&mut hasher),
+                    MemberOr::Member(read) => match read.family() {
+                        AtArg::Node(node) => (3u8, 0u8, node.0).hash(&mut hasher),
+                        AtArg::Var(var) => (3u8, 1u8, var.0).hash(&mut hasher),
+                    },
                 }
                 &[]
             }
@@ -290,13 +295,12 @@ impl MeasurePrimitive {
 }
 
 /// The one body a count reads, as it was passed.
-fn body_object(py: Python<'_>, of: &super::doc::OperandArg) -> PyResult<Py<PyAny>> {
-    use super::doc::OperandArg as A;
+fn body_object(py: Python<'_>, of: &super::doc::SelectAt) -> PyResult<Py<PyAny>> {
+    use super::doc::{AtArg, MemberOr};
     Ok(match of {
-        A::Node(node) => Py::new(py, *node)?.into_any(),
-        A::Var(var) => Py::new(py, *var)?.into_any(),
-        A::Pose(pose) => Py::new(py, pose.clone())?.into_any(),
-        A::Pick(pick) => Py::new(py, pick.clone())?.into_any(),
+        MemberOr::Plain(AtArg::Node(node)) => Py::new(py, *node)?.into_any(),
+        MemberOr::Plain(AtArg::Var(var)) => Py::new(py, *var)?.into_any(),
+        MemberOr::Member(read) => Py::new(py, read.clone())?.into_any(),
     })
 }
 
