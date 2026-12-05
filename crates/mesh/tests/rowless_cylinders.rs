@@ -23,13 +23,10 @@
 //! `n`. No body of these rows has one.
 //!
 //! What the counts come to against the plain wall of the same pipe on
-//! the rectangle lane at the lane's target (half of δ) is measured, not
-//! held: a notched wall 0.88–1.06 times, a wall with a hole 1.24–1.38, a
-//! bar of half-width 0.6 or 0.9 of the radius through it 1.48–1.63 and
-//! 1.76–1.88, a comb of six notches 1.30 at δ 10⁻², and a wall cut on a
-//! tilt `φ` about `(1 + cos^{−3/2} φ)/2` (1.00 to 5.35 for `φ` 0.05 to
-//! 1.35): the count follows the boundary's points, and those follow the
-//! boundary's length round the axis.
+//! the rectangle lane is not held by these rows: the count follows the
+//! boundary's points, and those follow the boundary's length round the
+//! axis (a wall cut on a tilt `φ` about `(1 + cos^{−3/2} φ)/2` of the
+//! plain wall's).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -84,17 +81,79 @@ fn holds(what: &str, delta: f64, counts: &[Count], inserted: impl Fn(usize) -> b
     }
 }
 
-/// **A notched, holed or tilted wall is its boundary points and nothing
-/// else.** The walls of `common::rowless::walls` (notches across and
-/// beside the seam, narrow, wide, two, a comb of six; bars through of
-/// half-width 0.3, 0.6 and 0.9 of the radius) and the wall cut on a tilt
-/// of 0.05, 0.3, 0.8, 1.25 and 1.35, at δ 10⁻¹, 10⁻² and 10⁻³: every
-/// cylinder face holds `n − 2 + 2h` triangles, no point inserted.
+/// The walls of `common::rowless::walls` whose cylinder faces hold a
+/// point beside their boundary's, by wall and δ, with the points over
+/// those faces and what put them there
+/// (`a_cut_wall_is_its_boundary_points_alone`). The row counts the
+/// points; which mechanism each cell's are is read from a per-face
+/// attempt log (the lane's rounds and the join's split list), not by the
+/// row, and is written here as measured.
+///
+/// **What the counts hold.** These and the two-hole row's are the present
+/// arithmetic of the mechanism named: for a correction, which side of a
+/// refused triangle takes the point decides how many points a face ends
+/// with, so a different rule (a centroid, the longest side's middle)
+/// moves them, and so would any change to the rule that still meshed
+/// every wall. They pin an outcome on these walls and not a property.
+/// The rows that hold a property of the rule are `mesh`'s
+/// `correction::tests::the_point_is_a_free_sides_middle_and_three_constraints_take_the_inside_point`
+/// for the choice among sides, and `sweep`'s
+/// `snowman::two_cut_ins_on_one_face_build_in_either_order` and
+/// `bisector_nodes::slanted_bores_build_every_operation_one_difference_pinched_to_itself`.
+const BEYOND_THE_BOUNDARY: [(&str, f64, usize, &str); 4] = [
+    (
+        "a bar through, half-width 0.6",
+        1e-1,
+        10,
+        "the correction: one round on each of two faces",
+    ),
+    (
+        "a bar through, half-width 0.9",
+        1e-1,
+        6,
+        "the join's split: three sides on each of two faces, no round",
+    ),
+    (
+        "a notch beside the seam",
+        1e-3,
+        1,
+        "the correction: one round on one face",
+    ),
+    (
+        "two notches",
+        1e-3,
+        1,
+        "the correction: one round on one face",
+    ),
+];
+
+/// **A notched, holed or tilted wall is its boundary points, and a few
+/// more on four cells.** The walls of
+/// `common::rowless::walls` (notches across and beside the seam, narrow,
+/// wide, two, a comb of six; bars through of half-width 0.3, 0.6 and 0.9
+/// of the radius) and the wall cut on a tilt of 0.05, 0.3, 0.8, 1.25 and
+/// 1.35, at δ 10⁻¹, 10⁻² and 10⁻³: every cylinder face holds
+/// `n − 2 + 2h + 2p` triangles, and `p` is nothing on every wall but the
+/// four cells of [`BEYOND_THE_BOUNDARY`]: three where a first
+/// triangulation joins two boundary points more than a column apart at δ
+/// and the correction adds points, and one where the join splits sides
+/// two faces can both make. A face that laid rows would hold a point a
+/// lattice node, on every wall.
 #[test]
 fn a_cut_wall_is_its_boundary_points_alone() {
     for delta in [1e-1, 1e-2, 1e-3] {
         for (what, body) in walls() {
-            holds(what, delta, &counts(what, &body, delta), |p| p == 0);
+            let counts = counts(what, &body, delta);
+            holds(what, delta, &counts, |_| true);
+            let want = BEYOND_THE_BOUNDARY
+                .iter()
+                .find(|&&(w, d, _, _)| w == what && d == delta)
+                .map_or(0, |&(_, _, p, _)| p);
+            assert_eq!(
+                counts.iter().map(|c| c.p).sum::<usize>(),
+                want,
+                "{what}, δ = {delta:e}: the points the lane inserted over its cylinder faces"
+            );
         }
         for tilt in [0.05, 0.3, 0.8, 1.25, 1.35] {
             let what = format!("a wall cut on a tilt {tilt}");
@@ -124,32 +183,40 @@ fn a_notched_wall_with_split_rulings_is_its_boundary_points_alone() {
     }
 }
 
-/// **Two small holes a column and a half apart mesh by the correction,
-/// at two triangles a point.** `common::rowless::two_holes`: with no
-/// point between the holes, the triangulation of the boundary points
-/// joins their facing corners across the gap, a side wider than the
-/// target's columns, and its certificate refuses; the lane puts a point
-/// inside each refused triangle and triangulates again. The cells are
+/// **Two small holes some columns apart mesh, the wider gaps by the
+/// correction, at two triangles a point.** `common::rowless::two_holes`:
+/// with no point between the holes, the triangulation of the boundary
+/// points joins their facing corners across the gap. Where that side is
+/// wider than the target's columns its certificate refuses; the lane
+/// puts a point on a free side of each refused triangle and triangulates
+/// again. The cells are
 /// those that refuse with the correction off, at three scales, and the
 /// two of the first probe that refuse on the lane's former rows (`r =
-/// 10`, δ 0.1), which mesh here at the first attempt. Main refuses cells
+/// 10`, δ 0.1). Main refuses cells
 /// of the class at `r = 10`: those 2 of the first probe, and 10 of 108 of
 /// a second that PR 7526's review ran (gap 1.5 to 1.6, two and three
-/// holes). Measured: one round, four points, on every
-/// refusing cell, after which the worst certificate reads 0.48·δ to
-/// 0.49·δ. Every cell builds and meshes at every ε the suite runs.
+/// holes).
+///
+/// **Which cells take it follows the target.** With the face sized at δ
+/// the cells a column and a half apart at `r = 1` and `10⁻³` mesh at the
+/// first attempt, and it is the cells two columns and a half apart, and
+/// the first `r = 10` cell, that refuse with the correction off. The
+/// points are four to six under the lane's rule
+/// (the middle of the refused triangle's free side whose chord sags
+/// most) and eight under a centroid, which the count would show. Every
+/// cell builds and meshes at every ε the suite runs.
 #[test]
-fn two_holes_across_a_column_and_a_half_mesh_by_the_correction() {
+fn two_holes_some_columns_apart_mesh_and_the_wider_gaps_by_the_correction() {
     for (r, delta, h, gap, inserted) in [
-        (1.0, 1e-2, 1.0, 1.5, 4),
-        (1.0, 1e-2, 1.0, 1.6, 4),
-        (1.0, 1e-2, 1.9, 1.5, 4),
-        (1.0, 1e-3, 1.33, 1.5, 4),
-        (1.0, 1e-3, 1.33, 1.6, 4),
-        (1e-3, 1e-5, 1e-3, 1.5, 4),
-        (1e-3, 1e-5, 1e-3, 1.6, 4),
-        (1e-3, 1e-5, 1.9e-3, 1.5, 4),
-        (10.0, 0.1, 10.0, 1.5, 0),
+        (1.0, 1e-2, 1.0, 2.5, 4),
+        (1.0, 1e-3, 1.33, 2.5, 6),
+        (1e-3, 1e-5, 1e-3, 2.5, 5),
+        (10.0, 0.1, 10.0, 1.5, 4),
+        (10.0, 0.1, 10.0, 2.5, 4),
+        (1.0, 1e-2, 1.0, 1.5, 0),
+        (1.0, 1e-2, 1.9, 1.5, 0),
+        (1.0, 1e-3, 1.33, 1.6, 0),
+        (1e-3, 1e-5, 1e-3, 1.5, 0),
         (10.0, 0.1, 13.3, 1.5, 0),
     ] {
         let what = format!("two holes, r {r}, h {h}, gap {gap}");

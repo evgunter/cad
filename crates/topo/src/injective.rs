@@ -1890,6 +1890,13 @@ pub(crate) const TURN_CEILING: f64 = {
     f64::from_bits(TURN.to_bits() + 1)
 };
 
+/// **The turn from `lo`**: `TURN_CEILING` past it, rounded up and one ulp
+/// more, so at least one true turn and an ulp wide whatever the sum
+/// rounds to, and every angle has a value in it.
+pub(crate) fn turn_from(lo: f64) -> (f64, f64) {
+    (lo, (lo + TURN_CEILING).next_up())
+}
+
 /// The canonical full turn, one ulp wider at each end so the rounding
 /// of `TAU` itself can never shave a sliver of azimuth off a periodic
 /// window. An ulp guard is not a tolerance — the same idiom
@@ -2137,8 +2144,10 @@ struct Along {
     /// ([`present_chart`]), or it is a plane segment's checked span.
     on_edges: bool,
     /// The ends of the side's one edge at which a line of the other axis
-    /// whose own edge ends there clips the rectangle ([`corners`]): the
-    /// side ends at that vertex, by key ([`Along::ending`]).
+    /// whose own edge ends there clips the rectangle ([`corners`]), or
+    /// the vertex a curve read alone through a corner is read to
+    /// ([`Graph::stops`]): the zero ends at that vertex, by key
+    /// ([`Along::ending`]).
     stops: Vec<VertexKey>,
     /// The side is open ([`Clip::open`]): past its edges it runs into the
     /// face's interior, so its points there are not on the shared cell.
@@ -2268,7 +2277,12 @@ impl Along {
     /// where the side ends there by key.** A side clipped by a line whose
     /// edge ends at the vertex `end.vertex` ([`Along::stops`]) ends at
     /// that vertex: its edge does, and the clip is the line through it.
-    /// Its parameters past `end.at` are cut at `end.at`.
+    /// Its parameters past `end.at` are cut at `end.at`. A curve read
+    /// alone through a corner whose columns end at the vertex's own
+    /// chart reading ends there the same way: its parameters past the
+    /// vertex's are those whose points that reading holds, the chart's
+    /// rounding of the vertex's point ([`graph_read`] records the stop
+    /// only there, comparing the column ends with that reading exactly).
     ///
     /// **What is bridged, and what bounds it.** The stretch cut off is
     /// the strip between the edge's stored end and the other line's
@@ -2283,8 +2297,10 @@ impl Along {
     /// (every side its edges' own run on to the other line's far bound
     /// and no farther, every corner convex), so the side's reach past
     /// the vertex is that line's enclosure and the corner is the face's.
-    /// A side built with a stop it was not recorded with has no such
-    /// bound.
+    /// [`graph_read`] records a curve's only where the columns end at
+    /// the vertex's reading, so the curve's reach past the vertex is that
+    /// reading's enclosure. A zero built with a stop it was not recorded
+    /// with has no such bound.
     ///
     /// This is one more private spelling of a vertex's reading on an
     /// edge (the row
@@ -2315,7 +2331,7 @@ impl Along {
     /// side or curve**: the one rule both are read by. The graph vanishes
     /// on its edge's carrier over the piece and nowhere else
     /// ([`graph_of`]), so a whole zero is zero where its parameters lie
-    /// in the piece, a side that ends at the graph's run's vertex by key
+    /// in the piece, one that ends at the graph's run's vertex by key
     /// read to that vertex ([`Along::ending`]). A zero whose chart line
     /// is not its edge's own line or circle has none read: it is zero
     /// where it lies on its edge, its points the edge's in the
@@ -2841,6 +2857,96 @@ fn left_turn<T: core::ops::Neg<Output = T>>([x, y]: [T; 2]) -> [T; 2] {
 /// on the side its loop's `orientation` puts the face.
 fn toward_face(tau: [Interval; 2], orientation: PolygonOrientation) -> [Interval; 2] {
     left_turn(tau).map(|x| orientation.to_interior(x))
+}
+
+/// A half-edge's coordinate line at one of its ends ([`corner_cut`]):
+/// the axis it holds, its value, the side of it the face is on, and the
+/// way the edge runs from that end along it (each a sign, `None` where
+/// not decided).
+type LineAt = (Axis, Interval, Option<f64>, Option<f64>);
+
+/// **Where the walk cuts a cell of this face that holds one of its
+/// reflex chart corners strictly inside**, on `axis` (the walk's split,
+/// `clearance`'s `cut_at`): the line on `axis` of such a corner, the
+/// one nearest the cell's middle on it, at the line's bound on the
+/// face's side. `None` where the cell holds no such corner.
+///
+/// A **chart corner** is a vertex at which exactly two of the face's
+/// half-edges meet, coordinate lines held on different axes, a seam's
+/// two halves not counted: they are the chart's identification, and
+/// the face goes on across them. It is **reflex** where the face lies
+/// on three of its quadrants: an edge runs from the vertex away from
+/// the side of the other's line the face is on (decided). It lies
+/// **strictly inside** where each of its lines, moved by whole turns to
+/// the cell on a periodic axis, lies inside the cell past the touch
+/// ([`few_ulps`]) on its axis.
+///
+/// Only a reflex corner: a convex one strictly inside a cell is its
+/// quadrant, which a rectangle presents, and one at the end of the
+/// face's extent is where its window's slack lies, so a cut there
+/// leaves a strip of slack beside the face's edge.
+///
+/// The bound on the face's side: the half of the cell on that side
+/// has the whole enclosure of the line at or outside its side, so the
+/// line is that side ([`on_cell_side`]), and at `f64` the bound is the
+/// stored value. The other half holds the enclosure, so it reaches past
+/// the true line onto the face's side by up to the enclosure's width.
+///
+/// A line on a periodic axis is moved to the copy nearest the cell's
+/// middle, which need not be the copy the presentation places
+/// ([`placed`]); a cut there only costs the cell its halving.
+pub(crate) fn corner_cut(
+    b: &Boundary,
+    surface: &Surface<Interval>,
+    axis: Axis,
+    cell: ChartRect,
+) -> Option<f64> {
+    let mut meet: BTreeMap<VertexKey, Vec<Option<LineAt>>> = BTreeMap::new();
+    for r in b.edges.iter().filter(|r| r.uses.len() == 1) {
+        for u in &r.uses {
+            for v in r.ends {
+                let line = u.iso.filter(|iso| iso.at.is_certified()).map(|iso| {
+                    let away = forward(u, iso)
+                        .zip(End::of(r, v))
+                        .map(|(f, end)| f * end.away());
+                    (iso.held, iso.at, face_side(u, iso, b.orientation()), away)
+                });
+                meet.entry(v).or_default().push(line);
+            }
+        }
+    }
+    let inside = |held: Axis, at: Interval| {
+        let (lo, hi) = held.of(cell);
+        let at = if periodic(surface, held) {
+            wrap(at, geom::mid_param(lo, hi))
+        } else {
+            at
+        };
+        (lo + few_ulps(lo) < at.lo() && at.hi() < hi - few_ulps(hi)).then_some(at)
+    };
+    let (lo, hi) = axis.of(cell);
+    let middle = geom::mid_param(lo, hi);
+    meet.values()
+        .filter_map(|uses| {
+            let [Some(p), Some(q)] = uses[..] else {
+                return None;
+            };
+            if p.0 == q.0 {
+                return None;
+            }
+            // Reflex: the one edge runs away from the face's side of the
+            // other's line (on a closed loop the other agrees).
+            let ((_, _, _, away), (_, _, face, _)) = (p, q);
+            if !away.zip(face).is_some_and(|(away, face)| away == -face) {
+                return None;
+            }
+            inside(p.0, p.1)?;
+            inside(q.0, q.1)?;
+            let (held, at, side, _) = if p.0 == axis { p } else { q };
+            let at = inside(held, at)?;
+            Some(if side? > 0.0 { at.hi() } else { at.lo() })
+        })
+        .min_by(|x, y| (x - middle).abs().total_cmp(&(y - middle).abs()))
 }
 
 /// The moving coordinate's range along a use, outer hull of its ends;
@@ -3815,8 +3921,10 @@ fn edge_ranges(b: &Boundary, edges: &[usize], held: Axis) -> Option<Vec<Interval
 /// [`convex`].
 ///
 /// **A cell a reflex corner's vertex lies strictly inside is refused
-/// here at every depth**: a line through the vertex cuts the cell, and
-/// its edges, ending at the vertex, do not cover its side. The face's
+/// here at every depth**; where both its edges are coordinate lines the
+/// walk cuts such a cell at the corner's line before it asks
+/// ([`corner_cut`]). A line through the vertex cuts the cell, and its
+/// edges, ending at the vertex, do not cover its side. The face's
 /// part of the cell is the cell less a quadrant, and no one presentation
 /// of that part is signed by a first-order separator holding the shared
 /// edge's carrier: it vanishes on that edge's chart line past the
@@ -6916,6 +7024,7 @@ fn present_curved<'a>(
             above,
             t,
             run,
+            stops,
         } = match graph(piece, ei, u.plus, &pieces, through.as_ref(), band) {
             Ok(g) => g,
             // No graph over this axis, here (`Local`) or at any depth
@@ -6994,7 +7103,12 @@ fn present_curved<'a>(
                         whole: matches!(carrier, Curve3::Circle(_) | Curve3::Ellipse(_)),
                         params: Some(Params { t, periodic: true }),
                         on_edges: false,
-                        stops: Vec::new(),
+                        stops: through
+                            .as_ref()
+                            .filter(|_| stops)
+                            .map(|th| th.corner.vertex)
+                            .into_iter()
+                            .collect(),
                         open: false,
                     }),
                     past,
@@ -11017,6 +11131,11 @@ struct Graph {
     /// Whether the graph runs on along the corner's other edge past the
     /// vertex ([`RunOn`]); `t` then stops at the vertex.
     run: GraphRun,
+    /// The curve read alone through a corner, its columns ending on the
+    /// vertex's side at the vertex's own chart reading: `t` reaches past
+    /// the vertex's parameter only within that reading, and the zero
+    /// ends at the vertex by key ([`Along::stops`]).
+    stops: bool,
 }
 
 /// **Whether a graph runs on past the vertex** ([`Graph::run`]), and
@@ -11137,6 +11256,9 @@ fn graph_read(
     };
     let (a0, a1) = column.of(cell);
     let (b0, b1) = other.of(cell);
+    // Where the cell, widened to the vertex, reaches no farther: each
+    // column end that is the vertex's own reading.
+    let at_vertex = vertex.map(|(vc, _)| (a0 == vc.lo(), a1 == vc.hi()));
     // Step 1: the run nearest the cell, monotone across the columns,
     // narrowed to them.
     let mut all = runs(p, surface, (a0, a1))?;
@@ -11281,6 +11403,7 @@ fn graph_read(
                     above,
                     t,
                     run,
+                    stops: false,
                 }))
             };
             let run = if let Some((_, ends)) = straight(surface, o, th.corner.vertex) {
@@ -11414,12 +11537,26 @@ fn graph_read(
     if through.is_some_and(|th| th.stops) {
         return None;
     }
+    // The curve continued past the vertex, where it leaves the columns at
+    // the vertex's reading, holds there no parameter whose point is past
+    // that reading: the parameters past the vertex's are the chart's
+    // rounding of the vertex's point. Not a conic's: there the arc past
+    // the vertex is the next edge's, read on.
+    let stops = through.zip(at_vertex).is_some_and(|(th, (lo, hi))| {
+        !th.conic
+            && if rising == (th.end == End::Finish) {
+                hi
+            } else {
+                lo
+            }
+    });
     Some(Ok(Graph {
         x,
         y,
         above,
         t: (ta, tb),
         run: GraphRun::Alone,
+        stops,
     }))
 }
 
@@ -14788,10 +14925,10 @@ fn graph_of<'a>(
 ///   `e` comes to it ([`graph_slope`]): it is a graph over `s` too,
 ///   running on from the vertex.
 /// - `piece` stops at the vertex's parameter: past it `γ` is the other
-///   edge's graph, not the carrier's. A side that ends at that vertex by
-///   key is read to it ([`Along::ending`]) and does not widen the piece;
-///   a piece any other side has widened past the vertex answers
-///   nothing, by however little.
+///   edge's graph, not the carrier's. A side or curve that ends at that
+///   vertex by key is read to it ([`Along::ending`]) and does not widen
+///   the piece; a piece any other zero has widened past the vertex
+///   answers nothing, by however little.
 fn graph_run(
     piece: (f64, f64),
     b: &Boundary,
@@ -22248,6 +22385,85 @@ mod presentation_rows {
                 Read::Of(..)
             ),
             "the arc alone, at 45°"
+        );
+    }
+
+    /// **A curve read alone through a corner ends at the vertex by key
+    /// where its columns end at the vertex's own reading** ([`Graph::stops`],
+    /// [`Along::ending`]). The quarter disc's arc, read through `(1, 0)`
+    /// continued below it, is graphed over `v`. In a cell from `v = 0`
+    /// up, the columns end at the vertex's reading, the parameters the
+    /// columns hold reach past the arc's start, by its rounding alone,
+    /// and a run ending at the vertex reads the zero from `t = 0`: the
+    /// graph's piece then stops at the vertex. In a cell reaching below
+    /// the vertex the columns run past its reading, the curve continued
+    /// is in them, and no stop is recorded. Red if the stop is not
+    /// recorded (the run reads the zero past the vertex and the graph
+    /// refuses it), or if it is recorded whatever the cell reaches.
+    #[test]
+    fn a_curve_read_alone_through_a_corner_ends_at_the_vertex_by_key_within_its_reading() {
+        let b = quarter(segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)), Vec::new());
+        let s = floor();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let curve = |v: (f64, f64)| {
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: (0.98, 1.02),
+                v,
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            match present_plane(&piece, &[0], &[], band()) {
+                Ok(Presentation::Of(p)) => match p.zero {
+                    Zero::Curve(_, c) => *c,
+                    z => panic!("v {v:?}: the arc is the zero: {z:?}"),
+                },
+                p => panic!("v {v:?}: the corner is presented: {:?}", read(p)),
+            }
+        };
+        let end = RunEnd {
+            edge: edge(20),
+            vertex: vertex(1),
+            at: 0.0,
+            end: End::Start,
+        };
+        let within = curve((0.0, 0.02));
+        let t = within.along.params.expect("the arc's parameters").t;
+        assert!(
+            t.0 < 0.0 && t.0 > -1e-12,
+            "the columns hold the arc's start by its rounding: {t:?}"
+        );
+        assert_eq!(
+            (within.past, within.along.stops.as_slice()),
+            (None, &[vertex(1)][..]),
+            "the arc ends at the vertex, by key"
+        );
+        let piece = (0.0, 0.1);
+        assert_eq!(
+            within.along.ending(piece, Some(&end)).map(|(a, _)| a),
+            Some(0.0),
+            "read from the vertex"
+        );
+        assert!(
+            within.along.under_graph(piece, Some(&end)),
+            "zero under a graph that stops at the vertex"
+        );
+        let past = curve((-0.02, 0.02));
+        let t = past.along.params.expect("the arc's parameters").t;
+        assert!(t.0 < -1e-3, "the columns hold the arc continued: {t:?}");
+        assert!(
+            past.along.stops.is_empty(),
+            "no stop where the columns run past the vertex's reading"
+        );
+        assert!(
+            !past.along.under_graph(piece, Some(&end)),
+            "the arc continued is not zero under a graph that stops at the vertex"
         );
     }
 
@@ -36641,6 +36857,97 @@ mod presentation_rows {
             }
         }
         assert!(bad.is_empty(), "false certificates: {bad:#?}");
+    }
+
+    /// A face bounded by the polygon `pts`, counter-clockwise, each side
+    /// a coordinate line, on the free-form sheet ([`sheet`]).
+    fn staircase(pts: &[(f64, f64)]) -> Boundary {
+        let n = pts.len();
+        let edges = (0..n)
+            .map(|i| {
+                let (a, b) = (pts[i], pts[(i + 1) % n]);
+                let (held, at) = if a.0 == b.0 {
+                    (Axis::U, a.0)
+                } else {
+                    (Axis::V, a.1)
+                };
+                let k = i as u64 + 1;
+                rim(k, [k, (i as u64 + 1) % n as u64 + 1], held, at, a, b)
+            })
+            .collect();
+        Boundary {
+            unmet: None,
+            corners: Vec::new(),
+            sense: true,
+            edges,
+            vertices: BTreeMap::new(),
+            extent: None,
+            outer: None,
+            facts: None,
+        }
+    }
+
+    /// **The walk cuts a cell at a reflex corner strictly inside it, and
+    /// nowhere else** ([`corner_cut`]): the L's reflex corner `(1, 1)`
+    /// on its face-side bound, on either axis; no cut where the cell
+    /// holds only a convex corner, or the reflex corner within the touch
+    /// of its side. Red if the reflex test is dropped (the convex corner
+    /// `(2, 1)` cuts) or the touch is (the corner a rounding inside the
+    /// cell cuts it into a sliver).
+    #[test]
+    fn a_cell_is_cut_at_a_reflex_corner_strictly_inside_it() {
+        let l = staircase(&[
+            (0.0, 0.0),
+            (2.0, 0.0),
+            (2.0, 1.0),
+            (1.0, 1.0),
+            (1.0, 2.0),
+            (0.0, 2.0),
+        ]);
+        let s = sheet();
+        let whole = ((0.0, 2.0), (0.0, 2.0));
+        assert_eq!(
+            corner_cut(&l, &s, Axis::U, whole),
+            Some(1.0),
+            "the reflex corner's u"
+        );
+        assert_eq!(
+            corner_cut(&l, &s, Axis::V, whole),
+            Some(1.0),
+            "the reflex corner's v"
+        );
+        let convex = ((1.5, 2.5), (0.5, 1.5));
+        assert_eq!(
+            corner_cut(&l, &s, Axis::U, convex),
+            None,
+            "a convex corner is no cut"
+        );
+        let touch = ((1.0f64.next_down(), 2.0), (0.0, 2.0));
+        assert_eq!(
+            corner_cut(&l, &s, Axis::U, touch),
+            None,
+            "a corner within the touch of the cell's side is on it"
+        );
+    }
+
+    /// **Of two reflex corners in a cell, the cut is at the one nearest
+    /// its middle**: the staircase's corners at `u = 1` and `u = 2`, the
+    /// cell `u ∈ [0, 3.2]`, its middle `1.6`. Red if the choice is the
+    /// farthest (the cut at `1` leaves the halves `1` and `2.2` wide).
+    #[test]
+    fn of_two_reflex_corners_the_cut_is_nearest_the_middle() {
+        let stairs = staircase(&[
+            (0.0, 0.0),
+            (3.0, 0.0),
+            (3.0, 1.0),
+            (2.0, 1.0),
+            (2.0, 2.0),
+            (1.0, 2.0),
+            (1.0, 3.0),
+            (0.0, 3.0),
+        ]);
+        let cell = ((0.0, 3.2), (0.0, 3.0));
+        assert_eq!(corner_cut(&stairs, &sheet(), Axis::U, cell), Some(2.0));
     }
 }
 

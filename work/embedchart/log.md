@@ -685,3 +685,27 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   - The SHOULD list is done; the suite is renamed `a_torus_wall_corner_against_its_cutting_plane.rs`; census 288.
   - PR 8302 merged at `9cbe854b1`; the row is closed by the PR.
   - Grid-on-line (8309) also pins 288 and must re-count to 292 on merging main.
+
+- 2026-12-05 13:56Z — square-run row (P1, the exit of 24 of the bar's 80): design pair dispatched (`briefs/design-square-run.md`).
+
+- 2026-12-05 14:05Z — grid-on-line PR 8309 reviews. A: not mergeable as-is. B: APPROVE-WITH-FIXES. Neither found a soundness break: K, W and the reflex test hold, and W checks out in exact rationals.
+  - Must-fix, both reviews: the wedge-through-collar turned Interval pose is red at the head (Embedded, which is true). W moves it, not K, and hosted CI did not select it. Re-pin with the argument. W masks the clip-end row's only witness.
+  - Also: merge main and re-count the census (292); correct `corner_cut`'s doc.
+  - Should: witness rows for nearest-middle, split_self, and the both-decided and past-the-touch clauses; one helper for "a turn from lo"; route the window's `lines` through `iso_of` or file the further-spellings row.
+  - Fix list sent; reviewers archived. The clip-end-k lane is told to show K is load-bearing on the merged tree and to find an unmasked witness.
+
+- 2026-12-05 15:24Z — grid-on-line fix pass done (head 5c127b114).
+  - The collar pin is re-pinned Embedded with its argument; W masks the clip-end witness.
+  - Census 292/99; `corner_cut`'s doc fixed.
+  - New rows pin nearest-middle and the reflex/touch clauses; K dropped from `split_self`; one `turn_from` helper.
+  - Further spellings filed as `the-windows-lines-and-corner-cuts-corner-and-reflex-test-are-further-spellings` (P3).
+  - The gate's only red is GREEN's filed main-red `a_flush_union_at_the_session_boxs_wall_holds` at 1e-12 (the boolean build's `carrier_endpoint_end`), selected because the fix pass edits that test file.
+  - PR 8309 merged at `2fa6bcd4e`; the PR closed the unit row and the grid-rounding row.
+- 2026-12-05 15:24Z — opposite-quadrant row (P1) dispatched: implementer on `embedchart/opposite-quadrant`, dual review, `briefs/fix-opposite-quadrant.md`. It stops at a design fork. Clip-end-k told to merge main (8309).
+
+- 2026-12-05 17:16Z — square-run design.
+  - Both designers find the same independent blocker U: a curve zero on the shared edge ends an ulp past V (`Params::nearest` widens by a turn; `Along::ending` clips only at `stops`). Filed `a-curve-zero-on-its-own-edge-runs-an-ulp-past-the-vertex-so-the-graph-refuses-it` (P1) and dispatched it on `embedchart/curve-ulp-past-v` (single review).
+  - After U they differ:
+    - A: a candidate list of the graph's direction `t`; measured bar 185 → 191 with U.
+    - B: G1/G2/G3 move none of the 24 even with U. B wants the slope read by abscissa first (tie bar 1/3), and leans toward presenting the sharp notch as two convex pieces (unprobed).
+  - A second reconciliation round is sent. Both agree a frame choice is not a soundness question.
