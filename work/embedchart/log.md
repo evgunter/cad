@@ -532,3 +532,17 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
   pin, stale docs and three rows citing `Row::Bulging`. Reviewers
   archived.
 - Lens-pencil (8236) and reflex-present (8275) still in fix passes.
+
+## 2026-12-05 04:40Z — reflex-present: one-sided touch
+
+- PR 8275's fix pass made `on_cell_side` one-sided, as both reviewers
+  asked. Re-measured, the bar goes back to main's 9/20 and the box edge
+  6/60 → 18/60. Traced cause: the window's grid starts at u = −3.49e-16,
+  so the stored meridian at u = 0 lies a rounding *inside* every cell
+  along that side, never on it. The coaxial seam survives because its
+  grid lands exactly on π/4.
+- Decided: one-sided (sound, no new concession). The lane re-pins the bar
+  and vertex-on-face f64 rows to refusing and files a P1 row with two
+  unweighed candidates: a stated two-sided-touch concession (an eighth),
+  or a grid snapped to stored lines. Weigh with designers before
+  dispatch.
