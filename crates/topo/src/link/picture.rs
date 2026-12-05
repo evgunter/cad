@@ -9,7 +9,7 @@
 //! over these primitives; each picture supplies them.
 
 use super::{
-    ArcReach, Decide, Distance, LINK_AHEAD, LINK_PLANE, LINK_WEDGE, Point3, Reading, Sign,
+    ArcReach, Decide, Dir, Distance, LINK_AHEAD, LINK_PLANE, LINK_WEDGE, Point3, Reading, Sign,
     Unsettled, Vec3, ahead_distance, ahead_settle, metric, on_plane, wedge_distance, wedge_settle,
     within,
 };
@@ -74,6 +74,17 @@ pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
     /// of unit normal `m` ([`super::Link::pieces`]): a point of its far
     /// side, or the direction itself, drawn between the wedge's rays.
     fn cut(self, p: Point3<T>, m: Vec3<T>, wedge: (Self, Self)) -> Self;
+
+    /// **`self`'s distance off a plane outside its sector, as the
+    /// widened stretch of a parity arc reads it** ([`super::Cone::against`]):
+    /// `|offset|` with the slack added, in the picture's own measure.
+    fn off_reach(self, p: Point3<T>, n: Vec3<T>, slack: T) -> T;
+
+    /// **A length in metres, in the picture's own measure along the arc
+    /// from `self` to `w`** ([`super::Cone::crossing`]'s widened
+    /// stretch): itself for points; over the arc's arm from below for
+    /// directions, which widens the stretch the most.
+    fn zero_over(self, w: Self, metres: T) -> T;
 
     /// The probe a fraction `t` of the way from `self` to `w`.
     fn between(self, w: Self, t: T) -> Self;
@@ -190,6 +201,14 @@ impl<T: Decide> Picture<T> for Point3<T> {
         super::ray_meets(p, m, self, wedge)
     }
 
+    fn off_reach(self, p: Point3<T>, n: Vec3<T>, slack: T) -> T {
+        self.offset(p, n).abs() + slack
+    }
+
+    fn zero_over(self, _: Self, metres: T) -> T {
+        metres
+    }
+
     fn between(self, w: Self, t: T) -> Self {
         self + (w - self) * t
     }
@@ -223,5 +242,148 @@ impl<T: Decide> Picture<T> for Point3<T> {
         rd: Reading<T>,
     ) -> Result<(), Unsettled<T>> {
         arc.clears_as(p, self, w, rd)
+    }
+}
+
+impl<T: geom_core::Real> Pictured<T> for Dir<T> {
+    type Ball = ();
+}
+
+/// The K rows a cone of directions' two bounds straddle under.
+const LINK_PLANE_STRADDLE: &str = "link_plane_straddle";
+const LINK_WEDGE_STRADDLE: &str = "link_wedge_straddle";
+const LINK_AHEAD_STRADDLE: &str = "link_ahead_straddle";
+const LINK_ARC_STRADDLE: &str = "link_arc_straddle";
+
+/// **A cone of directions**: every reading an arm times a quantity of
+/// unit vectors at the lesser of its operands' arms, decided at both
+/// bounds of it ([`metric::settle_at_arm`]); a probe drawn between two
+/// is their unit sum's direction at the lesser arm ([`Dir::drawn`]);
+/// nothing is a direction times a lever. Its readings are about the
+/// cone's point `p`: a sector standing on its own apex off `p` is read
+/// over the reading's slack, as every link's is.
+impl<T: Decide> Picture<T> for Dir<T> {
+    fn ball_of(
+        _: Point3<T>,
+        _: impl Iterator<Item = (Self, Self)> + Clone,
+        _: impl Iterator<Item = T>,
+    ) {
+    }
+
+    fn point_ball(_: Point3<T>) {}
+
+    fn near((): (), _: Point3<T>, _: Self) -> Option<Self> {
+        None
+    }
+
+    fn side(self, _: Point3<T>, n: Vec3<T>, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
+        Dir::side(self, (LINK_PLANE, LINK_PLANE_STRADDLE), n, rd).map_err(Into::into)
+    }
+
+    fn turn(self, _: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
+        Dir::turn(self, (LINK_WEDGE, LINK_WEDGE_STRADDLE), m, x, rd).map_err(Into::into)
+    }
+
+    fn turn_zero(self, _: Point3<T>, m: Vec3<T>, x: Self, _: Reading<T>) -> Unsettled<T> {
+        let arm = self.arm().min(x.arm()).above();
+        let left = m.cross(self.unit().get());
+        Unsettled::Zero(
+            LINK_WEDGE,
+            Distance::departure(metric::Departure::Rise(x.unit().get()), left, arm),
+        )
+    }
+
+    fn ahead(self, _: Point3<T>, x: Self, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
+        Dir::ahead(self, (LINK_AHEAD, LINK_AHEAD_STRADDLE), x, rd).map_err(Into::into)
+    }
+
+    fn ahead_zero(self, _: Point3<T>, x: Self, _: Reading<T>) -> Unsettled<T> {
+        let arm = self.arm().min(x.arm()).above();
+        Unsettled::Zero(
+            LINK_AHEAD,
+            Distance::departure(
+                metric::Departure::Rise(x.unit().get()),
+                self.unit().get(),
+                arm,
+            ),
+        )
+    }
+
+    fn side_along(self, _: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Option<Sign> {
+        metric::settle_at_arm(
+            (LINK_PLANE, LINK_PLANE_STRADDLE),
+            self.arm().min(x.arm()),
+            |l| Distance::departure(metric::Departure::Rise(x.unit().get()), m, l),
+            rd,
+        )
+        .ok()
+        .map(|d| d.sign)
+    }
+
+    fn offset(self, _: Point3<T>, n: Vec3<T>) -> T {
+        n.dot(self.unit().get())
+    }
+
+    fn cut(self, _: Point3<T>, _: Vec3<T>, (a, b): (Self, Self)) -> Self {
+        Dir::drawn(self.unit(), Dir::drawn(self.unit(), a, b), self)
+    }
+
+    fn off_reach(self, p: Point3<T>, n: Vec3<T>, slack: T) -> T {
+        self.offset(p, n).abs() + slack / self.arm().below().length()
+    }
+
+    fn zero_over(self, w: Self, metres: T) -> T {
+        metres / self.arm().min(w.arm()).below().length()
+    }
+
+    fn between(self, w: Self, t: T) -> Self {
+        let (q, x) = (self.unit().get(), w.unit().get());
+        Dir::drawn(geom_core::UnitVec3::squared(q + (x - q) * t), self, w)
+    }
+
+    fn mid(self, w: Self) -> Self {
+        Dir::drawn(
+            geom_core::UnitVec3::squared(self.unit().get() + w.unit().get()),
+            self,
+            w,
+        )
+    }
+
+    fn meet(self, w: Self, ox: T, oy: T) -> Self {
+        self.between(w, ox / (ox - oy))
+    }
+
+    fn references(self, b: Self, _: Point3<T>, _: Self, _: ArcReach) -> [Self; 2] {
+        // A wedge's centroid and its rays' bisector are one direction
+        // here: the unit sum of its two rays.
+        let c = self.mid(b);
+        [c, c]
+    }
+
+    fn carried(self, _: Point3<T>, _: Self, _: ArcReach) -> Self {
+        self
+    }
+
+    fn clears(
+        self,
+        _: Point3<T>,
+        w: Self,
+        arc: ArcReach,
+        rd: Reading<T>,
+    ) -> Result<(), Unsettled<T>> {
+        let name = arc.name();
+        let d = metric::settle_at_arm(
+            (name, LINK_ARC_STRADDLE),
+            self.arm().min(w.arm()),
+            |l| Distance::chord_clearance(self.unit(), w.unit(), l),
+            rd,
+        )?;
+        match d.sign {
+            Sign::Positive => Ok(()),
+            _ => Err(Unsettled::Zero(
+                name,
+                Distance::chord_clearance(self.unit(), w.unit(), self.arm().min(w.arm()).above()),
+            )),
+        }
     }
 }

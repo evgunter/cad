@@ -262,6 +262,20 @@ pub(crate) mod metric {
             })
         }
 
+        /// **A parity arc's clearance of the cone's point in a cone of
+        /// directions**: the chord between the unit directions `u` and
+        /// `w`, its distance from the point they leave, at the arm `arm`
+        /// (the lesser of theirs). Zero only where the two are opposite:
+        /// then no minor arc runs between them.
+        pub(crate) fn chord_clearance(
+            u: UnitVec3<T>,
+            w: UnitVec3<T>,
+            arm: geom_core::Lever<T>,
+        ) -> Self {
+            let o = Point3::origin();
+            Self(super::to_segment(o, (o + u.get(), o + w.get())) * arm.length())
+        }
+
         /// **Two coplanar sectors' facing**, one link's against the
         /// other's at the touch point: the point `reach` along one
         /// sector's outward unit normal `along` off the point, its signed
@@ -1806,6 +1820,14 @@ pub(crate) enum ArcReach {
 }
 
 impl ArcReach {
+    /// The K row the arc's clearance is read under.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Near => LINK_ARC,
+            Self::Out => LINK_ARC_REACH,
+        }
+    }
+
     /// The reference along `c` from `p`, its own reach `ray`.
     fn reference<T: Real>(self, p: Point3<T>, q: Point3<T>, c: Vec3<T>, ray: T) -> Point3<T> {
         let at = match self {
@@ -1846,10 +1868,7 @@ impl ArcReach {
         w: Point3<T>,
         rd: Reading<T>,
     ) -> Result<(), Unsettled<T>> {
-        let name = match self {
-            Self::Near => LINK_ARC,
-            Self::Out => LINK_ARC_REACH,
-        };
+        let name = self.name();
         let d = Distance::clearance(p, (q, w));
         match metric::settle_as(name, d, rd)? {
             Sign::Positive => Ok(()),
@@ -2301,9 +2320,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             ),
             Ok(sign) => Ok(Against::Side(sign)),
             Err(why) => match s.place(p, q, rd) {
-                Ok(Place::Outside) => Ok(Against::Off(Some(
-                    q.offset(p, s.outward).abs() + rd.slack(),
-                ))),
+                Ok(Place::Outside) => Ok(Against::Off(Some(q.off_reach(p, s.outward, rd.slack())))),
                 _ => Err(Unread::Side { sector: k, why }),
             },
         }
@@ -2597,7 +2614,8 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             Some(Sign::Negative) => -oq.abs(),
             _ => oq,
         };
-        let zero = reach.unwrap_or(rd.band.zero_width().at::<T>() + rd.slack());
+        let zero =
+            reach.unwrap_or_else(|| q.zero_over(w, rd.band.zero_width().at::<T>() + rd.slack()));
         let at = |t: T| q.between(w, t);
         let missed = |hit: bool| if hit { Ok(0) } else { Err(Unsettled::Unplaced) };
         match (sq, at_w) {
@@ -7241,13 +7259,16 @@ mod tests {
         let clearance = body("\n        pub(crate) fn clearance(");
         let apart = body("\n        pub(crate) fn apart(");
         let departure = body("\n        pub(crate) fn departure(");
+        let chord = body("\n        pub(crate) fn chord_clearance(");
         let facing = body("\n        pub(crate) fn facing(");
         let off = body("\n        pub(crate) fn off(");
         let at = body("\n        pub(crate) fn at(");
         assert!(
-            [&of, &clearance, &apart, &departure, &facing, &off, &at]
-                .iter()
-                .all(|r| metric.contains(&r.start)),
+            [
+                &of, &clearance, &apart, &departure, &chord, &facing, &off, &at
+            ]
+            .iter()
+            .all(|r| metric.contains(&r.start)),
             "`Distance::of`, `Distance::clearance`, `Distance::apart`, `Distance::departure`, \
              `Distance::facing`, `Distance::off` and `Distance::at` are in `mod metric`"
         );
@@ -7258,17 +7279,19 @@ mod tests {
             .filter(|i| metric.contains(i))
             .collect();
         assert!(
-            builds.len() == 7
+            builds.len() == 8
                 && of.contains(&builds[0])
                 && apart.contains(&builds[1])
                 && clearance.contains(&builds[2])
                 && departure.contains(&builds[3])
-                && facing.contains(&builds[4])
-                && off.contains(&builds[5])
-                && at.contains(&builds[6]),
-            "`Distance` is built seven times, inside `Distance::of` from a plane, inside \
+                && chord.contains(&builds[4])
+                && facing.contains(&builds[5])
+                && off.contains(&builds[6])
+                && at.contains(&builds[7]),
+            "`Distance` is built eight times, inside `Distance::of` from a plane, inside \
              `Distance::apart` from two points, inside `Distance::clearance` from a segment, \
              inside `Distance::departure` from a bound's departure off a plane, inside \
+             `Distance::chord_clearance` from two unit directions at an arm, inside \
              `Distance::facing` from two coplanar sectors, and inside \
              `Distance::off` and `Distance::at` from a round carrier: {} builds",
             builds.len()
@@ -7335,8 +7358,8 @@ mod tests {
                 - door
                     .matches("impl Fn(geom_core::Lever<T>) -> Distance")
                     .count(),
-            7,
-            "`Distance::of`, `Distance::clearance`, `Distance::apart`, `Distance::departure`, \
+            8,
+            "`Distance::of`, `Distance::clearance`, `Distance::apart`, `Distance::departure`, `Distance::chord_clearance`, \
              `Distance::facing`, `Distance::off` and `Distance::at` are `mod metric`'s only \
              functions returning a `Distance`"
         );
