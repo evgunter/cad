@@ -50,6 +50,7 @@ const KERNEL_KEYED: &[&str] = &[
     "Split/Reduce/NullEdgeAtVertex",
     "Split/Reduce/UnrecordedSide",
     "Split/Reduce/UncoveredFace",
+    "Split/Reduce/FaceReachUnread",
     "Split/Reduce/CrossingInsertion",
     "Split/Reduce/LineageRow",
     "Split/Join/LineageRow",
@@ -890,8 +891,8 @@ mod kernel {
             Band, ChainNotConnected, RadiusHeadroom, FaceClearanceUncertified,
             FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
-            ChamferArmUnsupported, WedgeUnsettled, Escalated, RepeatedEdge, NonpositiveSize,
-        SizeBeyondRange, ComputedSize, UnsupportedChain,
+            ChamferArmUnsupported, WedgeUnsettled, Escalated, RepeatedEdge, Size,
+        ComputedSize, UnsupportedChain,
         UnsupportedGeometry,
         BodyNotIntact, NotFinished, Carry, SurgeryInvariant,
             RingClearance, WhollyInside, Op, Join,
@@ -973,7 +974,8 @@ mod kernel {
             SectionGermsUnordered, ApexSection, VertexNearConeAxis, ApexUndecided, NonFiniteSectorChord,
             UnderflowedSectorChord,
             ConsecutiveOnSectors, StaleVertex, LoneVertex, NullEdgeAtVertex,
-            UnrecordedSide, UncoveredFace, PendingFace, CrossingInsertion, Euler, LineageRow,
+            UnrecordedSide, FaceReachUnread, UncoveredFace, PendingFace, CrossingInsertion, Euler,
+            LineageRow,
         ];
     }
 
@@ -2564,6 +2566,13 @@ fn split() -> Vec<(String, NodeErrorKind)> {
         ),
         ("UnrecordedSide", R::UnrecordedSide { vertex }),
         (
+            "FaceReachUnread",
+            R::FaceReachUnread {
+                face,
+                why: topo::cover::BoundaryReachUnread::LoneVertex,
+            },
+        ),
+        (
             "UncoveredFace",
             R::UncoveredFace {
                 face,
@@ -4130,11 +4139,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         ("RepeatedEdge", E::RepeatedEdge { edge }),
-        ("NonpositiveSize", E::NonpositiveSize { size: 0.0 }),
         (
-            "SizeBeyondRange",
-            E::SizeBeyondRange {
-                size: f64::INFINITY,
+            "Size",
+            E::Size {
+                refusal: geom_core::Size::given(0.0).expect_err("zero is no size"),
             },
         ),
         (
@@ -6092,7 +6100,15 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                     error: band_error(),
                 },
             ),
-            ("Thickness", S::Thickness { thickness: -0.1 }),
+            (
+                "Thickness",
+                S::Thickness {
+                    thickness: -0.1,
+                    refusal: topo::ThicknessRefusal::Size(
+                        geom_core::Size::given(-0.1).expect_err("a negative wall is no size"),
+                    ),
+                },
+            ),
             ("NoSolid", S::NoSolid),
             (
                 "Roles",

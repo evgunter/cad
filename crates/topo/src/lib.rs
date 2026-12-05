@@ -315,6 +315,8 @@ mod test_support_impl;
 // gated on the test arms alone and its file-level `#![allow]` stays
 // exactly as wide as the code that earns it. Its own docs state what
 // separates it from `fixtures`.
+#[cfg(test)]
+mod node_lens;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 #[allow(
@@ -385,6 +387,20 @@ pub mod test_support {
         band: geom_core::Band,
     ) -> Option<Vec<Option<bool>>> {
         crate::clearance::posed_extents_holding(body, face, point, band)
+    }
+
+    /// **An edge's reach from below, for a test that reads the length**:
+    /// [`crate::edge_wedge_reach`]'s bound from below. A production reader
+    /// hands the reach to `geom_brep::decide_at_reach` or a gate instead
+    /// ([`crate::wedge_reach::EdgeReach::bounds`]); the bare length leaves
+    /// the crate only here, behind the test arms.
+    #[must_use]
+    pub fn reach_below(
+        body: &Body<f64>,
+        edge: crate::EdgeKey,
+        band: geom_core::Band,
+    ) -> Option<geom_core::Lever<f64>> {
+        crate::edge_wedge_reach(body, edge, band).map(|reach| reach.below())
     }
 
     /// The at-rest window's reasons for an incidence refusal, one per
@@ -771,7 +787,7 @@ pub mod test_support {
     /// than one solid.
     #[must_use]
     #[allow(clippy::panic)]
-    pub fn grafted_reverted_unrefused<T: geom_core::Decide>(
+    pub fn grafted_reverted_unrefused<T: geom_brep::ScalarLanes>(
         host: &Body<T>,
         solid: crate::SolidKey,
         cavity: &Body<T>,
@@ -1705,12 +1721,12 @@ pub use boolean::{
     PierceRingRecord, Placed, PlacedBooleanError, ReductionContacts, RefusedRow, SectionUnbuilt,
     SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling, SharedStarts,
     ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
-    SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal, TorusConvention, UncutFace,
-    UnreadPartner, VfContact, VoidContainment, VoidEvidence, VoidInsertError, VoidInserted,
-    VvContact, WallRung, boolean_op_with, boolean_placed, boolean_reduce, decision_words,
-    flush_pair_relation, insert_void, insert_voids, intersect, is_conventional_vertex, join_covers,
-    joinable_vertices, joined_cell, joined_edge, nary_boolean, nary_boolean_apart, nary_placed,
-    overlap, subtract, tangent_pair_relation, union,
+    SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal, UncutFace, UnreadPartner,
+    VfContact, VoidContainment, VoidEvidence, VoidInsertError, VoidInserted, VvContact, WallRung,
+    boolean_op_with, boolean_placed, boolean_reduce, decision_words, flush_pair_relation,
+    insert_void, insert_voids, intersect, is_conventional_vertex, join_covers, joinable_vertices,
+    joined_cell, joined_edge, nary_boolean, nary_boolean_apart, nary_placed, overlap, subtract,
+    tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,
@@ -1878,7 +1894,8 @@ pub use replace_face::{
 pub use revert::RevertError;
 pub use separation::{Separation, SolidOwners, SolidSeparation, SolidsMeet};
 pub use shell::{
-    HoleRim, RimNaming, RimShell, ShellError, ShellNaming, ShellRetired, Shelled, shell, shell_open,
+    HoleRim, RimNaming, RimShell, ShellError, ShellNaming, ShellRetired, Shelled, ThicknessRefusal,
+    ThicknessVerdict, shell, shell_open,
 };
 pub use splitting::{
     BoundClass, Escalation, FinishDesync, KnifeEdge, KnifeEdgeSite, LoopContainment, LoopDecision,

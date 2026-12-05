@@ -73,3 +73,14 @@ The row next fails at "one cap, 30000 zeros off" with
 question above has two refusals to answer: a tie that parts past second
 order, at 15 zeros, and one whose parting is in band at its arm, at
 30000.
+
+## A second row red on the same tie (2026-12-05, from TESSLANE, PR 7615's hosted run)
+
+`bisector_nodes::an_edge_near_a_node_crosses_through_the_bisector_planes`
+is red on main beside this row's: at `δ = 3e-7`, `(A, B)` ∪, it ends
+`TiedVertexUnread` with cause `HigherOrder`. Seen on main `98189aee34`
+in nightly run 47483587819 and, with the same message, on PR 7615's
+hosted run (a mesh unit that reaches no Boolean code). No open row named
+it before this section; whether it is this row's tie or a neighbour of
+it is this row's owner's to say.
+

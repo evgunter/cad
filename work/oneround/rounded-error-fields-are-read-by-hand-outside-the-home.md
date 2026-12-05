@@ -2,12 +2,13 @@
 id: rounded-error-fields-are-read-by-hand-outside-the-home
 kind: issue
 title: A Rounded's error field is read into hand arithmetic outside geom_core::running
-status: review
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: M
 branch: oneround/rounded-fields
 pr: 8247
+closed: 2026-12-05
 ---
 
 Found by the review of `oneround/spline-control-rounding` (PR 7652), whose
@@ -53,3 +54,7 @@ bounds as one), or a quantity that is not a rounding and should not be a
 `Rounded` at all. P1 by `work/README.md` Priority (one logic, the
 propagation of a rounding bound, written in several places); cost M, by
 the count and by each site needing its own reading.
+
+## Closed
+
+Landed with PR 8247 (`oneround/rounded-fields`; M, a single full review and a confirming read of the fix pass, both by one reviewer: APPROVE-WITH-FIXES with no MAJOR, then APPROVE). A `Rounded`'s bound leaves `geom_core::running` through seven named doors and `Tracked::net_drift`; the gate counts `.error` reads and calls of those doors by a closed set of kinds. What a bound does after it leaves through a door is not followed by any gate: that is the row `a-rounding-bound-leaves-its-home-as-a-bare-scalar`, which also holds the confirming read's notes. Reports: `analysis/oneround/rounded-fields/` on `oneround/rounded-fields-review` at `a66cf20a7b`.

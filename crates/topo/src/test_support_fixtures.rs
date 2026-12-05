@@ -184,8 +184,8 @@ pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), unit_z, unit_x),
         half_angle: geom::HalfAngle::fixture(f(alpha)),
     };
-    let r = z * alpha.tan();
-    let on = |u: f64| p(r * u.cos(), r * u.sin(), z);
+    let r = z * geom_core::Real::tan(alpha);
+    let on = |u: f64| p(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
     let mut body = Body::<T>::new();
     let seed = body.mvfs(on(0.0), true).unwrap();
     let plane = body.add_surface(Surface::Plane {
@@ -324,7 +324,7 @@ pub fn seamless_cone_band_on(
                         geom_core::UnitVec3::held(Vec3::unit_z()),
                         Vec3::unit_x(),
                     )),
-                    half_angle: geom::HalfAngle::fixture(k.atan()),
+                    half_angle: geom::HalfAngle::fixture(geom_core::Real::atan(k)),
                 },
                 sense: true,
             },
@@ -387,7 +387,7 @@ pub fn sphere_cap(z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_brep::CurveSelector;
     let r = (1.0 - z.powi(2)).sqrt();
-    let on = |u: f64| Point3::new(r * u.cos(), r * u.sin(), z);
+    let on = |u: f64| Point3::new(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
     let mut body = Body::<f64>::new();
     let seed = body.mvfs(on(0.0), true).unwrap();
     let plane = body.add_surface(Surface::Plane {
@@ -1069,7 +1069,15 @@ pub fn describe_as_intersections<T: geom_core::Decide + crate::props::AtRestPoli
             body.get_surface(s2).unwrap().clone(),
         );
         let chord = geom_brep::ExtentBall::point(p0).lever_from(p1);
-        match geom_brep::classify_dihedral(&surf1, &surf2, witness, chord, band).unwrap() {
+        match geom_brep::classify_dihedral(
+            &surf1,
+            &surf2,
+            witness,
+            geom_brep::ReachBounds::exact(chord),
+            band,
+        )
+        .unwrap()
+        {
             geom_brep::Dihedral::Tangent(_) => continue,
             geom_brep::Dihedral::Corner(_) => {}
         }
@@ -1142,7 +1150,11 @@ pub fn wedge_on_a_block_top(
     let phi = opening_deg.to_radians();
     let (ea, eb) = (
         Vec3::new(1.0, 0.0, 0.0),
-        Vec3::new(phi.cos(), phi.sin(), tilt * phi.sin()),
+        Vec3::new(
+            geom_core::Real::cos(phi),
+            geom_core::Real::sin(phi),
+            tilt * geom_core::Real::sin(phi),
+        ),
     );
     let p = Point3::new(0.5, 0.2, 1.0);
     (
@@ -1164,7 +1176,13 @@ pub fn wedge_on_a_block_top(
 /// [`HINGED_ALONG_B`] puts the two faces' crossing line along `b`.
 /// Returns `(block, tool)`.
 pub fn tool_on_a_block_corner(theta: f64, psi: f64, tol: Tol) -> (Body<f64>, Body<f64>) {
-    let rise = |x: f64, y: f64| Vec3::new(x, y, theta * (x * psi.cos() + y * psi.sin()));
+    let rise = |x: f64, y: f64| {
+        Vec3::new(
+            x,
+            y,
+            theta * (x * geom_core::Real::cos(psi) + y * geom_core::Real::sin(psi)),
+        )
+    };
     let (a, b, c) = (
         rise(10.0, 1.0),
         rise(-1e-3, -2e-4),
@@ -1605,9 +1623,17 @@ impl CylFrame {
     pub fn tilted(radius: f64, theta: f64) -> Self {
         Self {
             origin: Point3::origin(),
-            axis: Vec3::new(theta.sin(), 0.0, theta.cos()),
+            axis: Vec3::new(
+                geom_core::Real::sin(theta),
+                0.0,
+                geom_core::Real::cos(theta),
+            ),
             radius,
-            u_ref: Vec3::new(theta.cos(), 0.0, -theta.sin()),
+            u_ref: Vec3::new(
+                geom_core::Real::cos(theta),
+                0.0,
+                -geom_core::Real::sin(theta),
+            ),
         }
     }
 
@@ -1628,7 +1654,7 @@ impl CylFrame {
             origin: Point3::new(0.0, 0.0, 0.25),
             axis: -Vec3::unit_z(),
             radius: 1.0,
-            u_ref: Vec3::new(seam.cos(), seam.sin(), 0.0),
+            u_ref: Vec3::new(geom_core::Real::cos(seam), geom_core::Real::sin(seam), 0.0),
         }
     }
 
@@ -1793,8 +1819,8 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         rim(body, v0, true)
     } else {
         let (half, mid) = (0.5 * (u1 - u0), 0.5 * (u0 + u1));
-        let (m, c) = (frame.radial(mid), half.cos());
-        let reach = tilt.hypot(1.0);
+        let (m, c) = (frame.radial(mid), geom_core::Real::cos(half));
+        let reach = libm::hypot(tilt, 1.0);
         let normal = (frame.axis - m * tilt) / reach;
         let u_ref = -(m + frame.axis * tilt) / reach;
         let origin = frame.centre(v0) - frame.axis * (tilt * frame.radius * c);

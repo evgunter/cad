@@ -1544,3 +1544,70 @@ Both reports were in by 23:10Z, recorded on `analysis/design-fork/rim-near-a-nod
 - **Filed, P2:** `tier-3s-tie-reads-a-lunes-width-four-times-too-wide-so-a-union-keeps-an-in-band-lune`. Both designers found it: at `d` = 1e-4 a union keeps a 5e-9 lune and passes the gate. It is P2 rather than P0 because the body built is the true union. What is wrong is that the contract says to refuse it.
 
 **Class, logged:** a brief that restates a row's description inherits its errors. "Two circles" came from the row's own text, and neither I nor the lane that filed it checked which edges tie. Both designers caught it, because `designer.md` §1 tells them to check the framing first.
+
+## 2026-12-04 23:32Z — rim-near-a-node: agreed, built without going to Ev
+
+The record is on `analysis/design-fork/rim-near-a-node` at `5fe8517032`. In round 2 both designers converged on reading the run at construction (R), and narrowing `[tolerance]`'s gate clause for door results. Both had taken that clause as agent text in passing.
+
+It is not. `git log -S` finds b732274743: `[ev]` PR 5113's decision 3, the principle Ev asked for ("it seems like we need a general principle"). That principle puts an in-band refusal at the reading or at the result's gate, and calls a definite gate finding the defect.
+
+Given that, both finals agree (likely): keep 5113 and make the code obey it.
+- Each gate finding states its standing:
+  - in band → the operands' ill-conditioning, typed;
+  - Zero with no act built → `Unbuilt`;
+  - definite → fault.
+- One span-height reading, with which tier 3 reads a lune or lens (the 4× fix).
+- `HigherOrder` splits.
+- The `bisector_nodes` row is re-pinned per operation: ∪ (both orders) and B ∖ A refuse; ∩ and A ∖ B build.
+- R stays the alternative, which both lean against. It can be layered on later.
+
+No ratified text changes, and the answer follows a principle Ev ratified. So it is built as a faithful elaboration, with no `[ev]` PR and no fork-log row (protocol rule 1). Ev is told, with R.
+
+**Dispatched, two lanes in parallel, coupled.** Whichever lands second adds the new cause's standing arm and the re-pin's 1·√escalate cells.
+- `embedcorner/lune-width` (session_013QoYWVzgyPnENixZAGukpu), brief `briefs/lune-width.md` at `213aa8324a`:
+  - the span-height reading, the lune/lens width at tier 3 and the `HigherOrder` split;
+  - its row, `tier-3s-tie-reads-a-lunes-width-…`, is re-banded P2 → P1: it stands between the P1 row and its re-pin, so it inherits that band;
+  - review tier: single FULL on Opus. It changes what tier 3 certifies.
+- `embedcorner/gate-standing` (session_013QoYWUEA39ZmNUitK8V4Ns), brief `briefs/gate-standing.md` at `213aa8324a`:
+  - standing per finding, the boolean's error class, and the per-operation re-pin;
+  - a sweep of the ~30 test files matching `ResultInvalid`, which other programs own too;
+  - carries `a-rim-fifteen-zeros-off-a-node-…`;
+  - review tier: dual, on Opus (Ev's all-Opus instruction). It changes the standing of every boolean gate refusal. As with the other dual-Opus units this sitting, it enters no second-reviewer row: the protocol's first reviewer is Fable.
+
+**Class, logged:** a ratified clause misread as agent text. Both designers ran `git log -S` with a citation that did not touch `DESIGN.md`, or took a merge as the origin. Checking the commit and its PR moved both finals. When a designer's argument rests on a provenance claim, the orchestrator checks it before reconciling.
+
+Designers A (session_013QoYWUknXPgY2WoDnVRHuB) and B (session_013QoYWXw3zsnabAJXX11HZ5) are archived.
+
+## 2026-12-04 23:45Z — lune-width: a brief error, and the design as built
+
+- **Brief error, mine.** `briefs/lune-width.md` put 30000 zeros in band. But the lune's true width there is d²/2 = 4.5e-10, under the zero. It is the tie's 2d² = 1.8e-9 that reads in band. The in-band range runs from about 44700 zeros to √(2Kε) ≈ 1.41e-4. The lane pins 45000 zeros and 1e-4 as in band, and 15, 3000 and 30000 as Zero.
+- **Design as built** (flagged in the PR as a reviewable choice):
+  - `geom_brep::span_height`, over spans (line, circle, ellipse) and carriers (line, circle). Any other pair gives `None`, which falls back to today's per-vertex read; that gap gets a row.
+  - Tier 3 decides a both-ends-shared pair's width first, which only adds refusals.
+  - `HigherOrder` → `CurveAlike` (curvatures agree at the vertex, or both edges straight). Otherwise `Narrow(Gap::{Zero, InBand})`, with the pose as recourse. The lane tells gate-standing the names and their taxonomy rows.
+
+## 2026-12-05 03:03Z — lune-width (PR 8281) to review; gate-standing measuring
+
+- **PR 8281** (`embedcorner/lune-width`, draft):
+  - `span_height` reads a span's height off a carrier.
+  - Tier 3 reads a lune at its width before the ray test, so it only adds refusals.
+  - `HigherOrder` becomes `CurveAlike` or `Narrow(Zero|InBand)`.
+  - The band edge lands at `√(2Kε)` = 1.4142e-4 as the arithmetic says. ∩ and A ∖ B build throughout.
+  - Moves: two `bisector_nodes` rows go built → refused, both holding an in-band or Zero lune. One 1e-12 cell goes refused → refused (`MapResidual` → `Narrow(Zero)`), re-pinned and sent to review.
+  - `same_way` is unpinned (M8, M9), because no door found makes an edge past a half turn against a chord.
+  - Filed (P3): `a-lune-whose-carriers-have-no-closed-form-distance-is-read-at-its-vertex`.
+- **Review:** single FULL on Opus 5.5 (session_013QoYWYbZm72B3qDkH9PGby), brief `briefs/review-lune-width.md` at `5d4c5701ff`, frozen head `6a9e7a0faa`. I dispatched it before the lane's tour walk finished, to save the wait. Any later code commit goes to the reviewer as a delta.
+- **PR 8269** (`embedcorner/gate-standing`, draft): still measuring at 02:23Z (sweep slow rows at 135 of 170).
+- **Friction:** sweep's slow set on the dev profile takes 1.5 h or more per lane. The topo suite's debug slow tail runs past 5–20 min a test, and lune-width stopped it at 7095 of 8289.
+
+## 2026-12-05 03:31Z — lune-width frozen at 8a8d3ba3d3
+
+The lane reported. The frozen head `8a8d3ba3d3` is `6a9e7a0faa` plus a merge of main, so the reviewer reviews it as is and was told the delta.
+- Hosted CI: 4 kernel reds, all red on main per the lane. The reviewer verifies them at step level.
+- Tour walk identical (82 of 85).
+- The lane's three open items go to review: the curve-alike lever `1/κ_max`, the unpinned `same_way`, and the loose circle–circle upper bound.
+- The lane stays up for the fix pass.
+
+## 2026-12-05 — From TESSLANE (PR 7615's state-sync)
+
+`bisector_nodes::an_edge_near_a_node_crosses_through_the_bisector_planes` (δ 3e-7, (A, B) ∪, `TiedVertexUnread` `HigherOrder`) is red on main and no open row named it; added as evidence to `a-rim-fifteen-zeros-off-a-node-ties-two-rims-at-higher-order-and-the-union-ends-result-invalid`. If it is another tie, it wants its own row.

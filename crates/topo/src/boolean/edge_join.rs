@@ -603,7 +603,7 @@ fn kept_edge(first: Crease, second: Crease) -> Option<Kept> {
 ///
 /// [`JoinUndecided`] where a regularity reading at `w` lands in the
 /// margin band.
-fn joinable<T: Decide>(
+fn joinable<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     w: VertexKey,
     pass: &Pass<'_>,
@@ -795,12 +795,15 @@ fn joinable<T: Decide>(
     // every reader of their wedge is (`crate::wedge_reach`), read from
     // both edges so the lever does not depend on which edge the arena
     // lists first.
-    let reach = [e1, e2]
-        .into_iter()
-        .filter_map(|e| crate::edge_wedge_reach(body, e))
-        .reduce(geom_core::Lever::max);
-    let Some(reach) = reach else {
-        return Ok(None);
+    let reads = [e1, e2].map(|e| crate::edge_wedge_reach(body, e, band));
+    let farther;
+    let reach = match &reads {
+        [Some(a), Some(b)] => {
+            farther = crate::wedge_reach::Farther(a, b);
+            farther.bounds()
+        }
+        [Some(read), None] | [None, Some(read)] => read.bounds(),
+        [None, None] => return Ok(None),
     };
     let class = geom_brep::classify_dihedral(surf_f, surf_g, p, reach, band)
         .map_err(|e| regularity(e.diag()))?
@@ -1024,7 +1027,7 @@ fn tangent_at<T: Decide>(
 ///
 /// [`JoinUndecided`] for the first vertex, in arena order, whose
 /// reading lands in `band`.
-pub fn joinable_vertices<T: Decide>(
+pub fn joinable_vertices<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
 ) -> Result<Vec<VertexKey>, JoinUndecided> {
@@ -1045,7 +1048,7 @@ pub fn joinable_vertices<T: Decide>(
 /// (`Err`). A finished body holds neither: every finisher ends with the
 /// join, and a reading in the band is a size the run's tolerance cannot
 /// tell from a regular point, which a tighter tolerance can.
-pub(crate) fn joinable_at_rest<T: Decide>(
+pub(crate) fn joinable_at_rest<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
 ) -> Vec<Result<VertexKey, JoinUndecided>> {
@@ -1444,7 +1447,7 @@ fn carried_far<T: Decide>(
 /// `gone` lies on `kept`'s very carrier ([`carried_far`]), or, where the
 /// join does not close, the last foot of `gone` walked onto the carrier
 /// ([`Piece::walk`]).
-fn joined_spec<T: Decide>(
+fn joined_spec<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     w: VertexKey,
     join: &Join<T>,

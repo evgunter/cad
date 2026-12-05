@@ -1,50 +1,52 @@
 //! **The faces' extent an edge's wedge is levered at** — the one home
-//! of the `reach` of the dihedral between an edge's two faces. Tier 3's
-//! check 4, certification of an `Intersection` or `TangentIntersection`,
-//! and the must-carry rule wherever a door decides what a join stores
-//! pass it to [`geom_brep::folded_lever_arm`]. The embedding question
-//! does not lever at it: it reads each face's run from what a pair
-//! shares, measured across it ([`WedgeReach::run_from_edge`],
-//! [`WedgeReach::run_from_vertex`]), which tier 3 keeps beside its
-//! verdict ([`crate::Tier3Facts`]).
+//! of the `reach` of the dihedral between an edge's two faces, which
+//! every reading levered at it is decided against through one door
+//! ([`geom_brep::decide_at_reach`]).
+//! The embedding question does not lever at it: it reads each face's
+//! run from what a pair shares, measured across it
+//! ([`WedgeReach::run_from_edge`], [`WedgeReach::run_from_vertex`]),
+//! which tier 3 keeps beside its verdict ([`crate::Tier3Facts`]).
 //!
 //! A dihedral is how far the two faces separate as they leave the edge,
 //! so it is levered at how far they run (D4 ¶1's face extent) and how
-//! they curve (the fold's curvature arms), never at how long the edge
-//! is: an edge's own extent reads a short arc between large faces at
-//! dihedral δ as a wedge of δ², where the faces open one of δ. The reach
-//! is the farther face's: how far either face's boundary runs from the
-//! edge's middle, so two small faces at a small angle read a small
-//! wedge, and one large face beside a small one reads the gap the large
-//! one opens.
+//! they curve (the fold's curvature arms, [`geom_brep::folded_lever_arm`]),
+//! not at how long the edge is: an edge's own extent reads a short arc
+//! between large faces at dihedral δ as a wedge of δ², where the faces
+//! open one of δ. The reach is the farther face's.
 //!
-//! **The measure never over-states the faces' boundaries**, the unsafe
-//! direction for a lever, which would read a corner more definitely
-//! than the faces support. One over-statement remains: the reach is
-//! measured from the edge's middle, so a face's run ALONG the edge
-//! counts as lever, though two faces separate only with distance from
-//! the edge (`work/honeone/the-wedge-reach-counts-a-faces-run-along-its-edge.md`;
-//! the edge's own extent read it the same way). A face is read at its
-//! boundary's vertices, so a short
-//! arc of a large circle reads the arc's ends and not the circle, and a
-//! lune of a large sphere its own extent, not the sphere's diameter.
-//! That falls short of the boundary by at most a curved edge's bulge
-//! past its ends, and of a curved face that stands farther inside its
-//! boundary than on it, both the safe direction; for the readers that
-//! fold, the curvature arm ([`geom_brep::folded_lever_arm`]) caps the
-//! lever at the face's radius in any case. The embedding question does
-//! not fold, so nothing caps its lever there. The edge's own ends are read too, for a door
-//! minting it into a face it does not bound yet. A face's vertices do
-//! not depend on the edge being read, so [`WedgeReach`] collects them
-//! once per face and a pass over many edges (tier 3) reads each face's
-//! boundary once; and they are points, not the trigonometric forms a
-//! curved edge's interior point would be, which the symbolic tier pays
-//! for at every margin the lever enters.
+//! **The reach is known from both sides** ([`geom_brep::ReachBounds`]),
+//! each read from the carrier's point at the middle of the span. From
+//! below: the faces' stored boundary vertices and the edge's own ends
+//! ([`reach_over`], the reach's one recipe), points of the region, so a
+//! short arc of a large circle reads the arc's ends and not the circle.
+//! From above: the faces' covers ([`crate::cover::face_cover`]), which
+//! hold what bulges past the vertices (a curved edge's bulge, a sphere's
+//! far side), and the edge's own cover over its span. The two are read
+//! apart, and the bound from above only where a Zero at the bound from
+//! below asks for it ([`EdgeReach`]), each face's cover once per reader
+//! ([`WedgeReach`]). Nothing bounds the reach from above where a face has
+//! no cover (a pending slot has none), where a face's cover does not hold
+//! its stored vertices (a vertex off its face's surface; a plane face's
+//! cover holds them by construction, to a rounding the hold is charged,
+//! and a miss past it panics), or where
+//! the door's faces are not yet on their own surface or boundary
+//! ([`WedgeReach::unfinished`]); there a definite sign stands and a Zero
+//! is refused, unless a fold's arm bounds the reach.
+//!
+//! The reach is measured from the edge's middle, so a face's run ALONG
+//! the edge counts as lever, though two faces separate only with
+//! distance from the edge
+//! (`work/honeone/the-wedge-reach-counts-a-faces-run-along-its-edge.md`).
+//! On a curved edge the middle is off the tangent line at the stations
+//! the normals are read at
+//! (`work/oneround/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
-use geom::Curve3;
+use geom::cover::Cover;
+use geom::{Curve3, Surface};
+use geom_brep::{ExtentBall, ReachBounds, ReadAbove};
 use geom_core::{Band, Decide, Lever, Margin, Point3, Sign, Vec3};
 use slotmap::SecondaryMap;
 
@@ -54,26 +56,58 @@ use crate::live::BoundaryMember;
 use crate::validate::decide;
 
 /// The reach of the wedge between `faces` along the edge on `carrier`
-/// over `(t0, t1)`: the farthest either face's boundary vertices (module
-/// docs) and the edge's own ends stand from the carrier's middle. At
-/// rest the edge bounds both faces already; a door minting the edge
-/// names the faces it reads (both one face, where the edge is a strut
-/// in it or a chord dividing it). [`WedgeReach`] is the same reading
-/// with each face's points collected once, for a caller reading many
-/// edges of one body.
+/// over `(t0, t1)`, from the carrier's middle (module docs): from below
+/// the farthest of the faces' boundary vertices and the edge's own ends
+/// ([`reach_over`]), from above the farthest of the faces' covers
+/// ([`crate::cover::face_cover`]) and the edge's own cover over the
+/// span, read on first ask ([`EdgeReach::bounds`]). At rest the edge
+/// bounds both faces already; a door minting the edge names the faces
+/// it reads (both one face, where the edge is a strut in it or a chord
+/// dividing it). [`WedgeReach`] is the same reading with each face's
+/// points and cover read once, for a caller reading many edges of one
+/// body.
 ///
 /// # Panics
 ///
 /// Where a face, or a record its boundary walk reaches, does not
 /// resolve: every caller read `faces` out of `body`.
 #[must_use]
-pub fn wedge_reach<T: Decide>(
-    body: &Body<T>,
+pub fn wedge_reach<'a, 'c, T: Decide>(
+    body: &'a Body<T>,
     faces: [FaceKey; 2],
-    carrier: &Curve3<T>,
+    carrier: &'c Curve3<T>,
     interval: (T, T),
-) -> geom_core::Lever<T> {
-    WedgeReach::new(body).reach(faces, carrier, interval)
+    band: Band,
+) -> EdgeReach<'a, 'a, 'c, T> {
+    EdgeReach::over(
+        Reader::Owned(WedgeReach::new(body, band)),
+        faces,
+        carrier,
+        interval,
+    )
+}
+
+/// [`wedge_reach`] at a door whose faces are not yet on their own
+/// surface or boundary ([`WedgeReach::unfinished`]): nothing bounds the
+/// reach from above, and no cover is read.
+///
+/// # Panics
+///
+/// As [`wedge_reach`].
+#[must_use]
+pub(crate) fn wedge_reach_unfinished<'a, 'c, T: Decide>(
+    body: &'a Body<T>,
+    faces: [FaceKey; 2],
+    carrier: &'c Curve3<T>,
+    interval: (T, T),
+    band: Band,
+) -> EdgeReach<'a, 'a, 'c, T> {
+    EdgeReach::over(
+        Reader::Owned(WedgeReach::unfinished(body, band)),
+        faces,
+        carrier,
+        interval,
+    )
 }
 
 /// **The reach's one recipe**: the farthest of `faces`, the two faces'
@@ -109,10 +143,8 @@ pub(crate) fn reach_over<T: geom_core::spline::SpanLocate>(
 /// zero arm. A margin levered at a zero or undecided arm is not
 /// definite, so the reader refuses; no default stands in.
 ///
-/// It hands its caller's points to the points' door, as
-/// [`WedgeReach::reach`] always has: the reach is not yet read off the
-/// faces' covers
-/// (`work/oneround/lever-doors-pinned-sites-await-a-geometry-read.md`).
+/// It is the bound from below: [`WedgeReach::reach`] reads the bound
+/// from above off the faces' covers.
 pub(crate) fn reach_from_vertex<T: geom_core::Real>(
     vertex: Point3<T>,
     faces: impl IntoIterator<Item = Point3<T>>,
@@ -129,16 +161,33 @@ pub(crate) fn reach_from_vertex<T: geom_core::Real>(
 /// Where `edge` or a record on the walk from it does not resolve: every
 /// caller read `edge` out of `body`.
 #[must_use]
-pub fn edge_wedge_reach<T: Decide>(body: &Body<T>, edge: EdgeKey) -> Option<geom_core::Lever<T>> {
-    WedgeReach::new(body).edge(edge)
+pub fn edge_wedge_reach<T: Decide>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    band: Band,
+) -> Option<EdgeReach<'_, '_, '_, T>> {
+    let curve = body.proven_edge(edge).certified()?;
+    Some(EdgeReach::over(
+        Reader::Owned(WedgeReach::new(body, band)),
+        edge_faces(body, edge),
+        curve.carrier(),
+        curve.params(),
+    ))
 }
 
-/// **[`wedge_reach`] over one body, each face's boundary points
-/// collected once** and kept for every later edge the face bounds. The
-/// body is borrowed, so it cannot change under the cache.
+/// **[`wedge_reach`] over one body, each face's boundary points read
+/// once and its cover on first ask**, kept for every later edge the face
+/// bounds. The body is borrowed, so it cannot change under the cache.
 pub struct WedgeReach<'a, T: Decide> {
     body: &'a Body<T>,
-    points: RefCell<SecondaryMap<FaceKey, Rc<[Point3<T>]>>>,
+    band: Band,
+    /// Whether a face's cover reads its lift ([`crate::cover::face_cover`])
+    /// or not ([`crate::cover::face_cover_unlifted`]).
+    lifts: bool,
+    /// Whether the faces are known not to be on their own surface or
+    /// boundary yet: then nothing bounds a reach from above.
+    unfinished: bool,
+    faces: RefCell<SecondaryMap<FaceKey, Rc<FaceRead<T>>>>,
     stations: RefCell<SecondaryMap<FaceKey, Rc<Stations<T>>>>,
 }
 
@@ -151,14 +200,61 @@ struct Stations<T: Decide> {
     of: geom_brep::BoundaryStations<T>,
 }
 
+/// What a face contributes to every wedge it bounds: its boundary's
+/// vertices, points of the face, and its cover, which holds it, read on
+/// first ask.
+struct FaceRead<T: geom_core::Real> {
+    points: Vec<Point3<T>>,
+    cover: OnceCell<Option<Cover<T>>>,
+}
+
 impl<'a, T: Decide> WedgeReach<'a, T> {
-    /// A reader of `body`'s wedges, nothing collected yet.
+    /// A reader of `body`'s faces' runs alone ([`Self::run_from_edge`],
+    /// [`Self::run_from_vertex`]): its stations read no cover, so it is
+    /// handed no band, and the band it holds (the enclosure's) decides
+    /// nothing. A reach read through it would read its covers at that
+    /// band, so a reader of reaches takes [`Self::new`].
     #[must_use]
-    pub fn new(body: &'a Body<T>) -> Self {
+    pub fn for_runs(body: &'a Body<T>) -> Self {
+        Self::new(body, Band::enclosure_sign())
+    }
+
+    /// A reader of `body`'s wedges, its faces' covers read under
+    /// `band`; nothing read yet.
+    #[must_use]
+    pub fn new(body: &'a Body<T>, band: Band) -> Self {
         Self {
             body,
-            points: RefCell::new(SecondaryMap::new()),
+            band,
+            lifts: true,
+            unfinished: false,
+            faces: RefCell::new(SecondaryMap::new()),
             stations: RefCell::new(SecondaryMap::new()),
+        }
+    }
+
+    /// [`Self::new`] for a door whose faces are not yet on their own
+    /// surface or boundary (a rebased run before its move lands, an
+    /// edge certified onto a face still carrying its seed's surface, a
+    /// surface set before its boundary moves, a graft's working face):
+    /// every reach it reads is bounded from below alone
+    /// ([`ReachBounds::below_only`]), and no cover is read.
+    #[must_use]
+    pub fn unfinished(body: &'a Body<T>, band: Band) -> Self {
+        Self {
+            unfinished: true,
+            ..Self::new(body, band)
+        }
+    }
+
+    /// [`Self::new`] for the turns a lift decides: each face's cover read
+    /// without its lift ([`crate::cover::face_cover_unlifted`]), since
+    /// a face's cover can ask that lift.
+    #[must_use]
+    pub(crate) fn unlifted(body: &'a Body<T>, band: Band) -> Self {
+        Self {
+            lifts: false,
+            ..Self::new(body, band)
         }
     }
 
@@ -271,28 +367,20 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
         stations
     }
 
-    /// [`wedge_reach`] of the edge on `carrier` over `(t0, t1)` between
+    /// [`wedge_reach`] of the edge on `carrier` over `interval` between
     /// `faces`.
     ///
     /// # Panics
     ///
     /// As [`wedge_reach`].
     #[must_use]
-    pub fn reach(
-        &self,
+    pub fn reach<'w, 'c>(
+        &'w self,
         faces: [FaceKey; 2],
-        carrier: &Curve3<T>,
-        (t0, t1): (T, T),
-    ) -> geom_core::Lever<T> {
-        let [a, b] = faces;
-        let (pa, pb) = (self.face_points(a), (b != a).then(|| self.face_points(b)));
-        reach_over(
-            carrier,
-            (t0, t1),
-            pa.iter()
-                .copied()
-                .chain(pb.iter().flat_map(|p| p.iter().copied())),
-        )
+        carrier: &'c Curve3<T>,
+        interval: (T, T),
+    ) -> EdgeReach<'w, 'a, 'c, T> {
+        EdgeReach::over(Reader::Borrowed(self), faces, carrier, interval)
     }
 
     /// [`edge_wedge_reach`], reading faces through this cache.
@@ -301,16 +389,16 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
     ///
     /// As [`edge_wedge_reach`].
     #[must_use]
-    pub fn edge(&self, edge: EdgeKey) -> Option<geom_core::Lever<T>> {
+    pub fn edge(&self, edge: EdgeKey) -> Option<EdgeReach<'_, 'a, 'a, T>> {
         let curve = self.body.proven_edge(edge).certified()?;
         Some(self.reach(edge_faces(self.body, edge), curve.carrier(), curve.params()))
     }
 
-    /// `face`'s boundary points (module docs): every loop's vertices, a
-    /// lone vertex included. Collected on first ask.
-    fn face_points(&self, face: FaceKey) -> Rc<[Point3<T>]> {
-        if let Some(points) = self.points.borrow().get(face) {
-            return Rc::clone(points);
+    /// `face`'s read (module docs): every loop's vertices, a lone vertex
+    /// included, its cover not yet read.
+    fn face(&self, face: FaceKey) -> Rc<FaceRead<T>> {
+        if let Some(read) = self.faces.borrow().get(face) {
+            return Rc::clone(read);
         }
         let body = self.body;
         let view = body.proven_face(face);
@@ -329,9 +417,221 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
                 }
             }
         }
-        let points: Rc<[Point3<T>]> = points.into();
-        self.points.borrow_mut().insert(face, Rc::clone(&points));
-        points
+        let read = Rc::new(FaceRead {
+            points,
+            cover: OnceCell::new(),
+        });
+        self.faces.borrow_mut().insert(face, Rc::clone(&read));
+        read
+    }
+}
+
+impl<T: geom_brep::ScalarLanes> WedgeReach<'_, T> {
+    /// `face`'s cover, read on first ask, once per reader, with the
+    /// question whether it holds the face's stored points asked once
+    /// beside it. A plane face's cover is the convex hull of its
+    /// boundary's edge covers, each hulled with its stored ends
+    /// ([`crate::cover::face_cover`]: a plane bounds no region whole), so
+    /// it holds every stored vertex by its construction, to rounding. The
+    /// hold is decided on the nearest distance charged that rounding
+    /// ([`crate::cover::holds_points`]), so a vertex it definitely does
+    /// not hold is missed by the exact distance: the cover's own bug, a
+    /// panic, naming the face. Every other kind is met with its surface's cover (a
+    /// cylinder's wall, a cone's frustum, a sphere's, a torus's or a
+    /// net's), which a stored vertex off its face's surface is outside:
+    /// input a body can carry, which tier 3's check 2 refuses, typed.
+    /// There nothing bounds the reach from above
+    /// ([`crate::cover::holds_points`]). `None` where the face has no cover.
+    fn cover<'r>(&self, read: &'r FaceRead<T>, face: FaceKey) -> Option<&'r Cover<T>> {
+        read.cover
+            .get_or_init(|| {
+                let covered = if self.lifts {
+                    crate::cover::face_cover(self.body, face, self.band)
+                } else {
+                    crate::cover::face_cover_unlifted(self.body, face, self.band)
+                };
+                let surface = self.body.proven_face(face).surface().ok();
+                held(face, surface, covered.ok()?, &read.points, self.band)
+            })
+            .as_ref()
+    }
+}
+
+/// **`cover` where it holds `points`**, the stored vertices of `face`
+/// on `surface` ([`WedgeReach`]'s cover read): `None` where it does not,
+/// and a panic where the cover is a plane face's, which holds them by
+/// its construction, to the rounding the hold is charged.
+fn held<T: geom_brep::ScalarLanes>(
+    face: FaceKey,
+    surface: Option<&Surface<T>>,
+    cover: Cover<T>,
+    points: &[Point3<T>],
+    band: Band,
+) -> Option<Cover<T>> {
+    if crate::cover::holds_points(&cover, points, band) {
+        return Some(cover);
+    }
+    assert!(
+        !matches!(surface, Some(Surface::Plane { .. })),
+        "{}: its plane face's cover, the convex hull of its boundary's edge covers each \
+         hulled with its stored ends, does not hold a stored vertex of the face, past the \
+         rounding its distance is charged",
+        EntityId::Face(face)
+    );
+    None
+}
+
+/// The reader an [`EdgeReach`] reads its faces through: a caller's
+/// cache, or one of its own.
+enum Reader<'w, 'a, T: Decide> {
+    Borrowed(&'w WedgeReach<'a, T>),
+    Owned(WedgeReach<'a, T>),
+}
+
+impl<'a, T: Decide> core::ops::Deref for Reader<'_, 'a, T> {
+    type Target = WedgeReach<'a, T>;
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Borrowed(reader) => reader,
+            Self::Owned(reader) => reader,
+        }
+    }
+}
+
+/// **One edge's reach** ([`wedge_reach`]): its bound from below read,
+/// its bound from above read on first ask ([`ReadAbove`]) through the
+/// reader's cache of the faces' covers.
+pub struct EdgeReach<'w, 'a, 'c, T: Decide> {
+    reader: Reader<'w, 'a, T>,
+    faces: [FaceKey; 2],
+    carrier: &'c Curve3<T>,
+    interval: (T, T),
+    below: geom_core::Lever<T>,
+    above: OnceCell<Option<geom_core::Lever<T>>>,
+}
+
+impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
+    fn over(
+        reader: Reader<'w, 'a, T>,
+        faces: [FaceKey; 2],
+        carrier: &'c Curve3<T>,
+        interval: (T, T),
+    ) -> Self {
+        let [a, b] = faces;
+        let reads = [Some(reader.face(a)), (b != a).then(|| reader.face(b))];
+        let below = reach_over(
+            carrier,
+            interval,
+            reads
+                .iter()
+                .flatten()
+                .flat_map(|read| read.points.iter().copied()),
+        );
+        Self {
+            reader,
+            faces,
+            carrier,
+            interval,
+            below,
+            above: OnceCell::new(),
+        }
+    }
+
+    /// The bound from below ([`reach_over`]): the farthest of the stored
+    /// points the reach is read off.
+    #[must_use]
+    pub(crate) fn below(&self) -> geom_core::Lever<T> {
+        self.below
+    }
+
+    /// Whether nothing bounds the reach from above: the reader's faces
+    /// are unfinished.
+    fn unbounded(&self) -> bool {
+        self.reader.unfinished
+    }
+}
+
+impl<T: geom_brep::ScalarLanes> EdgeReach<'_, '_, '_, T> {
+    /// The reach, bounded from below and, unless the reader's faces are
+    /// unfinished, from above on first ask: what every reading levered
+    /// at it is decided through ([`geom_brep::decide_at_reach`]).
+    #[must_use]
+    pub fn bounds(&self) -> ReachBounds<'_, T> {
+        if self.unbounded() {
+            ReachBounds::below_only(self.below)
+        } else {
+            ReachBounds::lazy(self.below, self)
+        }
+    }
+
+    /// The bound from above, read now under the reader's band
+    /// ([`ReachBounds::above`]).
+    pub(crate) fn above_now(&self) -> Option<geom_core::Lever<T>> {
+        self.bounds().above(self.reader.band)
+    }
+}
+
+impl<T: geom_brep::ScalarLanes> ReadAbove<T> for EdgeReach<'_, '_, '_, T> {
+    /// The farthest of the faces' covers and the edge's own cover over
+    /// its span, from the carrier's middle; nothing folded in. Each holds
+    /// the points the bound from below is read off (the edge's ends, its
+    /// own cover by construction; each face's vertices, asked once per
+    /// face per reader, [`WedgeReach`]'s cover read), so it is not short
+    /// of the bound from below. A face with no cover, or one that does
+    /// not hold its stored vertices, reads none: nothing bounds the reach
+    /// from above.
+    fn above(&self) -> Option<geom_core::Lever<T>> {
+        *self.above.get_or_init(|| {
+            let (carrier, (t0, t1)) = (self.carrier, self.interval);
+            let at: Point3<T> = carrier.mid_point(t0, t1);
+            let far = |cover: &Cover<T>| ExtentBall::of_cover_from(Some(cover), at).lever();
+            let ends = (carrier.eval(t0), carrier.eval(t1));
+            let own = crate::cover::edge_cover_over(carrier, (t0, t1), ends).ok()?;
+            let [a, b] = self.faces;
+            let mut above = far(&own);
+            for face in if a == b { vec![a] } else { vec![a, b] } {
+                let read = self.reader.face(face);
+                let cover = self.reader.cover(&read, face)?;
+                above = above.max(far(cover));
+            }
+            Some(above)
+        })
+    }
+}
+
+/// **The farther of two edges' reaches**, each read in its own body (two
+/// operands' faces along one rim): bounded from below by the farther of
+/// the two bounds from below, and from above by the farther of the two
+/// bounds from above, read on first ask; unbounded from above where
+/// either is.
+pub(crate) struct Farther<'e, 'w, 'a, 'c, 'x, 'b, 'd, T: Decide>(
+    pub(crate) &'e EdgeReach<'w, 'a, 'c, T>,
+    pub(crate) &'e EdgeReach<'x, 'b, 'd, T>,
+);
+
+impl<T: geom_brep::ScalarLanes> Farther<'_, '_, '_, '_, '_, '_, '_, T> {
+    /// The farther reach ([`EdgeReach::bounds`]).
+    #[must_use]
+    pub(crate) fn bounds(&self) -> ReachBounds<'_, T> {
+        let below = self.below();
+        if self.0.unbounded() || self.1.unbounded() {
+            ReachBounds::below_only(below)
+        } else {
+            ReachBounds::lazy(below, self)
+        }
+    }
+}
+
+impl<T: Decide> Farther<'_, '_, '_, '_, '_, '_, '_, T> {
+    /// The farther bound from below.
+    pub(crate) fn below(&self) -> geom_core::Lever<T> {
+        self.0.below.max(self.1.below)
+    }
+}
+
+impl<T: geom_brep::ScalarLanes> ReadAbove<T> for Farther<'_, '_, '_, '_, '_, '_, '_, T> {
+    fn above(&self) -> Option<geom_core::Lever<T>> {
+        Some(self.0.above()?.max(self.1.above()?))
     }
 }
 
@@ -527,4 +827,471 @@ pub(crate) fn spanned<T: Decide>(rim: &RimPieces<'_, T>, carrier: &Curve3<T>) ->
         return None;
     }
     geom_brep::oval_clearance(carrier, line)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod wedge_reach_rows {
+    use geom::cover::Cover;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use crate::body::Body;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// **A face whose surface slot is pending bounds no reach from
+    /// above**: the reach of every edge of an all-pending prism is its
+    /// points' alone, the slot's cover refused.
+    #[test]
+    fn a_pending_face_bounds_no_reach_from_above() {
+        let body = crate::fixtures::raw_prism(4, Tol::witness()).body;
+        let mut read = 0;
+        for (edge, _) in body.edges() {
+            let Some(reach) = super::edge_wedge_reach(&body, edge, band()) else {
+                continue;
+            };
+            read += 1;
+            assert!(
+                reach.bounds().above(band()).is_none(),
+                "{edge:?}: a pending face's edge reads a bound from above"
+            );
+        }
+        assert!(read > 0, "the fixture has certified edges");
+    }
+
+    /// The certified edge of `face`, `body`'s other face along it
+    /// described as `surface` so that both sides have a cover.
+    fn described_edge(
+        body: &mut Body<f64>,
+        face: crate::entity::FaceKey,
+        surface: crate::geometry::SurfaceKey,
+    ) -> crate::entity::EdgeKey {
+        let edge = body
+            .proven_face(face)
+            .half_edges()
+            .into_iter()
+            .map(|he| body.half_edges[he].edge)
+            .find(|&e| super::edge_wedge_reach(body, e, band()).is_some())
+            .expect("the sheet has a certified edge");
+        let other = crate::edge_faces(body, edge)
+            .into_iter()
+            .find(|&f| f != face)
+            .expect("an edge between two faces");
+        let described = body
+            .resolve_surface(surface)
+            .expect("the face is described");
+        let slot = body.faces[other].surface;
+        assert!(
+            body.describe_slot_for_tests(slot, described),
+            "the other side's slot is live"
+        );
+        edge
+    }
+
+    /// **A stored vertex off its face's surface bounds no reach from
+    /// above, and is no kernel bug**: a cylinder wall and a sphere cap
+    /// each restated at a thousandth of their radius under their
+    /// unchanged boundaries, their vertices off the surface by most of a
+    /// radius. A curved face's cover is met with its surface's, which a
+    /// vertex off it is outside, input a body can carry: the reach has no
+    /// bound from above, and nothing panics.
+    #[test]
+    fn a_vertex_off_its_faces_curved_surface_bounds_no_reach_from_above() {
+        let tol = Tol::witness();
+        let mut body = Body::<f64>::new();
+        let (face, cyl) = crate::test_support_fixtures::unit_cyl_sheet(
+            &mut body,
+            None,
+            (0.0, 1.5),
+            (0.0, 1.0),
+            true,
+            tol,
+        );
+        let edge = described_edge(&mut body, face, cyl);
+        let reach = super::edge_wedge_reach(&body, edge, band()).unwrap();
+        assert!(
+            reach.bounds().above(band()).is_some(),
+            "the wall's cover holds its vertices"
+        );
+        let slot = body.faces[crate::edge_faces(&body, edge)[1]].surface;
+        // The two sides may share one surface key: each key is shrunk once.
+        let keys = if slot == cyl {
+            vec![cyl]
+        } else {
+            vec![cyl, slot]
+        };
+        for key in keys {
+            if let Some(geom::Surface::Cylinder { radius, .. }) = body.surface_mut(key) {
+                *radius = geom::Radius::fixture(radius.get() * 1e-3, tol);
+            }
+        }
+        let reach = super::edge_wedge_reach(&body, edge, band()).unwrap();
+        assert!(
+            reach.bounds().above(band()).is_none(),
+            "a wall its vertices are off bounds nothing from above"
+        );
+        let (mut cap, face) = crate::test_support_fixtures::sphere_cap(-0.5, tol);
+        let sphere = cap.faces[face].surface;
+        if let Some(geom::Surface::Sphere { radius, .. }) = cap.surface_mut(sphere) {
+            *radius = geom::Radius::fixture(radius.get() * 1e-3, tol);
+        }
+        let read = super::WedgeReach::new(&cap, band());
+        let points = read.face(face);
+        assert!(
+            read.cover(&points, face).is_none(),
+            "a sphere its vertices are off holds none of them"
+        );
+    }
+
+    /// **The farther of two reaches is the farther at both bounds**: two
+    /// edges of a cylinder sheet, its straight side and its arc, read
+    /// from their own middles.
+    #[test]
+    fn the_farther_reach_is_the_farther_at_both_bounds() {
+        let tol = Tol::witness();
+        let mut body = Body::<f64>::new();
+        let (face, _) = crate::test_support_fixtures::unit_cyl_sheet(
+            &mut body,
+            None,
+            (0.0, 1.5),
+            (0.0, 1.0),
+            true,
+            tol,
+        );
+        let reads: Vec<_> = body
+            .proven_face(face)
+            .half_edges()
+            .into_iter()
+            .filter_map(|he| super::edge_wedge_reach(&body, body.half_edges[he].edge, band()))
+            .collect();
+        let (near, far) = reads
+            .iter()
+            .flat_map(|a| reads.iter().map(move |b| (a, b)))
+            .find(|(a, b)| a.below().length() < b.below().length())
+            .expect("two edges of the sheet reach unlike lengths");
+        let farther = super::Farther(near, far);
+        assert_eq!(farther.below().length(), far.below().length());
+        let (a, b) = (near.above_now(), far.above_now());
+        assert_eq!(
+            geom_brep::ReadAbove::above(&farther).map(geom_core::Lever::length),
+            a.zip(b).map(|(a, b)| a.length().max(b.length()))
+        );
+    }
+
+    /// **A wedge in band at its vertices' reach and past it at its faces'
+    /// is refused as a straddle** (`geom_brep::DIHEDRAL_WEDGE_ROWS`),
+    /// through the public door (`crate::edge_wedge`). A cylinder sheet
+    /// 0.01 high spans the whole turn but 0.01, so its vertices stand
+    /// within about 0.011 of its ruling at `u = 0`, while its arcs bulge a
+    /// diameter away, its curvature arm 1. Its other side is described as
+    /// the plane through that ruling turned `θ` off the cylinder's
+    /// tangent plane, `θ = 30ε`. `sin θ` levered at the vertices' reach is
+    /// in the zero band, and at the cylinder's arm past the band: the two bounds
+    /// straddle it, and the wedge is refused. A single reading at the
+    /// vertices' reach would serve it as smooth. The body is not valid:
+    /// the plane side is bounded by the cylinder's arcs. It is the reach's
+    /// two bounds that it holds to the door, as no body of the suites does.
+    /// It is built on the Euler fixtures because no public door was found
+    /// to build the pose: the sketch door refuses it as a touch, the
+    /// boolean's D-flat reads the flat tangent, and a conical cap is capped
+    /// by its curvature arm.
+    #[test]
+    fn a_wedge_in_band_at_its_vertices_and_past_it_at_its_faces_straddles() {
+        let tol = Tol::witness();
+        let mut body = Body::<f64>::new();
+        let (face, _) = crate::test_support_fixtures::unit_cyl_sheet(
+            &mut body,
+            None,
+            (0.0, core::f64::consts::TAU - 0.01),
+            (0.0, 0.01),
+            true,
+            tol,
+        );
+        let ruling = body
+            .proven_face(face)
+            .half_edges()
+            .into_iter()
+            .map(|he| body.half_edges[he].edge)
+            .find(|&e| {
+                body.proven_edge(e).certified().is_some_and(|c| {
+                    let p = c.carrier().eval(c.params().0);
+                    matches!(c.carrier(), geom::Curve3::Line(_))
+                        && (p.x - 1.0).abs() < 1e-9
+                        && p.y.abs() < 1e-9
+                })
+            })
+            .expect("the sheet's ruling at u = 0");
+        // 30ε: a third of the zero band at the vertices' reach, at every ε.
+        let theta = 30.0 * band().zero();
+        let other = crate::edge_faces(&body, ruling)
+            .into_iter()
+            .find(|&f| f != face)
+            .expect("an edge between two faces");
+        let slot = body.faces[other].surface;
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(1.0, 0.0, 0.0),
+                Vec3::new(theta.cos(), theta.sin(), 0.0),
+                Vec3::unit_z(),
+            ),
+        };
+        assert!(
+            body.describe_slot_for_tests(slot, plane),
+            "the other side's slot is live"
+        );
+        let reach = super::edge_wedge_reach(&body, ruling, band()).unwrap();
+        let (below, above) = (
+            reach.below().length(),
+            reach.bounds().above(band()).unwrap().length(),
+        );
+        assert!(
+            theta * below < band().zero() && theta * above > band().escalate(),
+            "the fixture: {theta} at {below} is in band and at {above} past it"
+        );
+        match crate::edge_wedge(&body, ruling, band()) {
+            Some(geom_brep::WedgeVerdict::InBand(refusal)) => assert_eq!(
+                refusal.diag().predicate,
+                Some(geom_brep::DIHEDRAL_WEDGE_ROWS.straddle),
+                "refused on the wedge's straddle row"
+            ),
+            other => panic!("a straddle of the band, got {other:?}"),
+        }
+    }
+
+    /// **A far brick's plane covers hold its vertices, at every ε**
+    /// (reviewer r1's `a_far_bricks_plane_covers_hold_their_vertices_r1`,
+    /// as a suite row): a brick 0.3 × 0.7 × 1.1 at an odd offset from the
+    /// origin, 1 to 1e8, every edge's bound from above read through the
+    /// public doors at ε 1e-6, 1e-9 and 1e-12. The hold is decided on
+    /// the nearest distance charged its rounding ([`crate::cover::holds_points`]),
+    /// which grows with the offset: uncharged, the plane's cover reads
+    /// as missing a vertex by rounding at 1e6 and ε 1e-12, and the reader
+    /// panicked. No vertex reads definitely off its cover, and every edge
+    /// has a bound from above.
+    #[test]
+    fn a_far_bricks_plane_covers_hold_their_vertices() {
+        let tol = Tol::witness();
+        for eps in [1e-6, 1e-9, 1e-12] {
+            let band = Band::linear_at(tol, eps).unwrap();
+            for exp in 0..=8 {
+                let s = 10f64.powi(exp);
+                let (x, y, z) = (s * 1.234_567, s * 0.987_654_3, s * 1.111_111_1);
+                let body = crate::test_support_fixtures::brick::<f64>(
+                    (x, x + 0.3),
+                    (y, y + 0.7),
+                    (z, z + 1.1),
+                    tol,
+                );
+                let (bounded, log) = geom_core::k_stats::detached(|| {
+                    body.edges()
+                        .filter(|&(e, _)| {
+                            crate::edge_wedge_reach(&body, e, band)
+                                .unwrap()
+                                .bounds()
+                                .above(band)
+                                .is_some()
+                        })
+                        .count()
+                });
+                let held = |sign| {
+                    log.recorded()
+                        .verdicts
+                        .iter()
+                        .filter(|v| {
+                            v.predicate == crate::cover::COVER_HOLDS_POINT && v.sign == sign
+                        })
+                        .count()
+                };
+                let at = format!("ε {eps:e}, offset 1e{exp}");
+                assert_eq!(bounded, 12, "{at}: every edge is bounded above");
+                assert_eq!(
+                    held(geom_core::Sign::Positive),
+                    0,
+                    "{at}: no vertex stands definitely off its cover"
+                );
+                assert_eq!(
+                    held(geom_core::Sign::Zero),
+                    96,
+                    "{at}: every vertex of the two faces of every edge reads held, decided"
+                );
+            }
+        }
+    }
+
+    /// **A plane face's cover that misses one of its stored vertices is
+    /// the kernel's bug, and panics**: the cover is the convex hull of
+    /// the face's boundary's edge covers, each hulled with its stored
+    /// ends, so a miss can be only the cover's. A cover standing a metre
+    /// off the face's one vertex stands in for one.
+    #[test]
+    #[should_panic(expected = "does not hold a stored vertex of the face")]
+    fn a_plane_faces_cover_that_misses_a_vertex_panics() {
+        let mut body = Body::<f64>::new();
+        let face = body.mvfs(Point3::origin(), true).unwrap().face;
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let wrong = Cover::points(vec![Point3::new(1.0, 0.0, 0.0)]).unwrap();
+        let _ = super::held(face, Some(&plane), wrong, &[Point3::origin()], band());
+    }
+
+    /// **A cover that holds a curved face's vertices is the bound from
+    /// above, and one that misses them is no bound**: the second kind's
+    /// row beside the plane's panic.
+    #[test]
+    fn a_curved_faces_cover_that_misses_a_vertex_is_no_bound() {
+        let mut body = Body::<f64>::new();
+        let face = body.mvfs(Point3::origin(), true).unwrap().face;
+        let sphere = geom::Surface::Sphere {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        let cover = sphere.cover().unwrap();
+        let on = [Point3::new(1.0, 0.0, 0.0)];
+        let off = [Point3::new(3.0, 0.0, 0.0)];
+        assert!(super::held(face, Some(&sphere), cover.clone(), &on, band()).is_some());
+        assert!(super::held(face, Some(&sphere), cover, &off, band()).is_none());
+    }
+
+    /// `src` with its comments and its string and char literals blanked,
+    /// so a needle is found only in code.
+    fn code_of(src: &str) -> String {
+        let b = src.as_bytes();
+        let mut out = String::with_capacity(src.len());
+        let mut i = 0;
+        while i < b.len() {
+            if b[i..].starts_with(b"//") {
+                while i < b.len() && b[i] != b'\n' {
+                    i += 1;
+                }
+            } else if b[i..].starts_with(b"/*") {
+                let end = src[i + 2..].find("*/").map_or(b.len(), |k| i + 2 + k + 2);
+                i = end;
+            } else if b[i] == b'"' {
+                i += 1;
+                while i < b.len() && b[i] != b'"' {
+                    i += if b[i] == b'\\' { 2 } else { 1 };
+                }
+                i += 1;
+                out.push_str("\"\"");
+            } else {
+                out.push(char::from(b[i]));
+                i += 1;
+            }
+        }
+        out
+    }
+
+    /// The body of `function` in `code`, from its opening brace to the
+    /// brace that closes it.
+    fn body_of<'c>(code: &'c str, function: &str) -> &'c str {
+        let start = code
+            .find(function)
+            .unwrap_or_else(|| panic!("{function} is gone"));
+        let open = start + code[start..].find('{').expect("a body");
+        let mut depth = 0usize;
+        for (k, c) in code[open..].char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return &code[open..=open + k];
+                    }
+                }
+                _ => {}
+            }
+        }
+        panic!("{function}'s body does not close")
+    }
+
+    /// **The doors whose faces are not on their own surface or boundary
+    /// read their reaches unfinished** (module docs): a rebased run, a
+    /// surface set before its boundary moves, and the graft's working
+    /// face. No test meets a Zero at the bound from below at these doors
+    /// (where the type would change a reading), so the wiring is read off
+    /// the code: each door's own body, comments and literals blanked,
+    /// calls the unfinished reader and not the finished one.
+    #[test]
+    fn the_unfinished_doors_read_their_reaches_unfinished() {
+        for (file, src, function, unfinished, finished) in [
+            (
+                "euler.rs",
+                include_str!("euler.rs"),
+                "fn certify_rebased_run",
+                "wedge_reach_unfinished(",
+                "crate::wedge_reach(",
+            ),
+            (
+                "attach.rs",
+                include_str!("attach.rs"),
+                "fn set_face_surfaces_certifying",
+                "WedgeReach::unfinished(",
+                "WedgeReach::new(",
+            ),
+            (
+                "boolean/combine.rs",
+                include_str!("boolean/combine.rs"),
+                "fn graft_solids_impl",
+                "wedge_reach_unfinished(",
+                "crate::wedge_reach(",
+            ),
+        ] {
+            let code = code_of(src);
+            let body = body_of(&code, function);
+            assert!(
+                body.contains(unfinished) && !body.contains(finished),
+                "{file}: {function} reads its reach as a finished face's"
+            );
+        }
+    }
+
+    /// **An unfinished reader reads no cover, and refuses the Zero a
+    /// finished one serves**: a cylinder sheet's edge, its other side
+    /// described as the wall, reads a Zero at both bounds through a
+    /// finished reader, with the faces' covers asked whether they hold
+    /// their vertices; through an unfinished one no cover is read and the
+    /// Zero is refused on the reading's own row.
+    #[test]
+    fn an_unfinished_reader_reads_no_cover_and_refuses_a_zero() {
+        let tol = Tol::witness();
+        let mut body = Body::<f64>::new();
+        let (face, cyl) = crate::test_support_fixtures::unit_cyl_sheet(
+            &mut body,
+            None,
+            (0.0, 1.5),
+            (0.0, 1.0),
+            true,
+            tol,
+        );
+        let edge = described_edge(&mut body, face, cyl);
+        let curve = body.proven_edge(edge).certified().unwrap().clone();
+        let faces = crate::edge_faces(&body, edge);
+        let small = geom_brep::Levered::first(tol.eps() / 10.0);
+        let rows = geom_brep::DIHEDRAL_WEDGE_ROWS;
+        let read = |reader: super::WedgeReach<'_, f64>| {
+            let reach = reader.reach(faces, curve.carrier(), curve.params());
+            geom_core::k_stats::detached(|| {
+                geom_brep::decide_at_reach(rows, small, reach.bounds(), band())
+            })
+        };
+        let covers_read = |log: &geom_core::k_stats::Detached| {
+            log.recorded()
+                .verdicts
+                .iter()
+                .filter(|v| v.predicate == crate::cover::COVER_HOLDS_POINT)
+                .count()
+        };
+        let (finished, log) = read(super::WedgeReach::new(&body, band()));
+        assert_eq!(finished.map(|d| d.sign), Ok(geom_core::Sign::Zero));
+        assert!(
+            covers_read(&log) > 0,
+            "the finished reader reads the covers"
+        );
+        let (unfinished, log) = read(super::WedgeReach::unfinished(&body, band()));
+        assert_eq!(unfinished.unwrap_err().predicate, Some(rows.name));
+        assert_eq!(covers_read(&log), 0, "the unfinished reader reads no cover");
+    }
 }

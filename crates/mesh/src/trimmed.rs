@@ -17,11 +17,11 @@
 //! side (`walk::splits_a_straight_side`), whose loop is the walk's
 //! ([`walkable`]), is **walked** (`tessellate::Lane::Walked`,
 //! `crate::ruled_walk`): no lattice and no CDT, its triangles written along
-//! its two rows in order of angle, a side shared with a neighbour that may
-//! make it cut at its midpoint ([`may_make`]), and each triangle read by
-//! the row's certificate. Its target is δ ([`face_target`]), by the
-//! theorems at `sizing::sagitta_step` and `sizing::cone_grid_step`; every
-//! other analytic face here sizes at [`UNPROVED_HEADROOM`] of δ.
+//! its two rows in order of angle, each triangle read by the row's
+//! certificate. Every face here sizes at δ: a walked face by
+//! the theorems at `sizing::sagitta_step` and `sizing::cone_grid_step`,
+//! every other from its chart's cell bound as a first guess the
+//! certificate corrects (below, "The correction").
 //!
 //! # Watertightness is inherited, not re-derived
 //!
@@ -84,16 +84,11 @@
 //! `chords::tighten`) refuses typed
 //! ([`TessellateError::SphereTrimShape`]). On every analytic arm a trim polygon wound
 //! against the face refuses typed
-//! ([`TessellateError::TrimLoopOrientation`]), a triangle folded over
-//! the chord beside it is dropped and rebuilt or refuses
-//! ([`TessellateError::FoldedTriangle`]). On every arm, the spline's
-//! included, a triangle with a side a neighbouring face may make too (a
-//! side joining two polygon points that are not neighbours on their loop
-//! and that one neighbour holds both of) is split by a point inside it
-//! and rebuilt, or refuses ([`TessellateError::UnclearedSharedSide`]). On
-//! the spline arm that is unwitnessed: no door yet trims a spline face
-//! thin against such a neighbour
-//! (`work/tesslie/the-shared-side-rule-on-the-spline-arm-has-no-witness.md`).
+//! ([`TessellateError::TrimLoopOrientation`]), and a triangle folded
+//! over the chord beside it gets a point inside it and the face is
+//! rebuilt, or refuses ([`TessellateError::FoldedTriangle`]). A side
+//! this face and a face across both make is split where the patches join
+//! (`crate::join`); the lane reads nothing about the faces across.
 //! A **fitted** (rung-3) chart image still refuses typed on every chart:
 //! the chord pass has no certified UV chord-step bound for a fitted image (the
 //! boundary-tightening contract in `crate::chords`), and its first
@@ -109,7 +104,7 @@
 //! wall: `s_u/s_v ≈ 0.03`; a cone's, square in 3-D at its widest
 //! radius `ρ`, `≈ 1/ρ` in (θ, v)); there, any point off the lattice — a trim
 //! chord point between two rows, a band interface's foreign column, a
-//! refinement centroid — has an empty circle many columns wide and a
+//! correction's point — has an empty circle many columns wide and a
 //! sliver across them. So points enter the CDT at `(u/k, v)`, with `k`
 //! the lattice metric (`crate::nurbs_cert::lattice_metric`, a power of
 //! two near the mean realized aspect: of the NURBS schedule's bands, or
@@ -212,9 +207,8 @@
 //!   certificate reads the flat triangle in space through its chart
 //!   corners, which is neither the chart's box nor the development. The
 //!   fold census reads the triangle's 3-D normal against the surface's.
-//!   The shared-side test reads the polygon's order, and the polygon's
-//!   orientation and the creases the chart. A point the shared-side cure
-//!   inserts is the developed centroid read back to the chart
+//!   The polygon's orientation and the creases read the chart. A point
+//!   the fold census inserts is the developed centroid read back to the chart
 //!   ([`TrimmedFace::inside_point`]), strictly inside its triangle where
 //!   the CDT runs.
 //! - **Replay.** `sin` and `cos` are [`geom_core::Real`]'s, the pure-Rust
@@ -274,9 +268,16 @@
 //!   every one; its triangles then stand on its boundary points, and the
 //!   per-triangle certificate bounds each as it does any other.
 //!
-//! A point the lane places later (a shared side's or a refinement's,
-//! below) is inside a kept triangle ([`TrimmedFace::inside_point`] says how far
-//! down f64 holds that) and is not held to the clearance. A
+//! A point the lane places later is not held to the clearance. A fold's
+//! is inside a kept triangle ([`TrimmedFace::inside_point`] says
+//! how far down f64 holds that). A correction's is the middle of a kept
+//! triangle's side that is no constraint, so it is on no side of the
+//! polygon and on no crease link; it can stand nearer the boundary than
+//! a clearance, and the triangles it makes there are held by their
+//! certificates like any other. How far down f64 a side's middle stays
+//! off the triangle's other sides is
+//! `correction::tests::a_sides_middle_is_off_the_other_two_sides_down_to_eight_epsilons`'s
+//! to say. A
 //! point of the mesher's that still enters at an existing vertex, or
 //! that a side or a crease link is realised through, refuses typed
 //! ([`TessellateError::Triangulation`]): it is not dropped and the face
@@ -284,41 +285,72 @@
 //!
 //! # The retry loop
 //!
-//! The lane rebuilds a face, at most [`MAX_GRID_RETRIES`] times, for
-//! three causes: a triangle folded over the chord beside it drops its
-//! lattice corners, a triangle with a side a neighbour may make too is
-//! split by a point inside it, and (below) a triangle certified above δ
-//! is refined. Lattice nodes are a fixed, (v, u)-sorted list computed
-//! once, before the loop; a fold drops a node by its index, and the
-//! shared-side and refinement arms append, so indices only grow. A
-//! cylinder face lays no lattice node, so a fold there drops only a point
-//! one of those arms inserted, and a fold with none of its corners such a
-//! point refuses typed ([`TessellateError::FoldedTriangle`]).
+//! The lane rebuilds a face for two causes, each on its own budget: a
+//! triangle folded over the chord beside it is split by a point inside
+//! it, at most [`MAX_FOLD_ROUNDS`] times, and (below) a triangle read
+//! over δ adds a point, at most
+//! [`crate::correction::MAX_CORRECTION_ROUNDS`] times.
+//! Lattice nodes are a fixed, (v, u)-sorted list computed once, before
+//! the loop, and every arm appends, so indices only grow.
+//! An attempt's interior positions belong to that attempt: the patch
+//! this lane returns is the ACCEPTED attempt's, and a retried attempt's
+//! points are dropped with it.
 //!
-//! The same loop carries TESS-SPAN's second arm, **certificate-driven
-//! refinement**: after the emit pass, any NURBS or cylinder triangle
-//! whose certificate exceeds δ — one that would otherwise refuse —
-//! queues its UV centroid as a new candidate and the attempt rebuilds.
-//! The cylinder lays no lattice
-//! (`chart_table::AnalyticRow::lattice_rows`), so a triangle on its
-//! boundary points can span more columns than the target allows; it is
-//! that face's only way to a triangle the certificate refuses, and one
-//! round has cleared every such face measured. This
-//! is deliberately a LAST-RESORT backstop, not the sliver cure: in a
-//! lattice that is anisotropic in the CDT's own coordinates, a
-//! centroid is one more off-lattice point and re-admits the empty
-//! circumcircle beside itself (measured on the #316 leaf, and on a
-//! lofted circle's wall, where the ladder walked the sliver inward a
-//! step per round: `work/tesslane/lofted-rational-walls-refuse-at-some-deltas`).
-//! The cure is the lattice metric and the row raise (above), which
-//! make the lattice near square where the CDT runs
-//! ([`crate::nurbs_cert::NurbsCellGrid::band_schedule`]); an attempt
-//! that still certifies above δ after the shared round budget refuses
-//! typed ([`TessellateError::CertificateExceeded`]) — the
-//! certificate, as everywhere, is the guarantee. An attempt's interior
-//! positions belong to that attempt: the patch this lane returns is
-//! the ACCEPTED attempt's, and a retried attempt's points are dropped
-//! with it.
+//! ## The order of the two cures
+//!
+//! An attempt asks for one rebuild, and it reads its causes in the order
+//! fold, correction. The correction is second because the fold decides
+//! whether the triangulation is one this lane could return at all (a
+//! triangle wound against its face), and its cure changes the triangles
+//! it acts on: a fold is split by a point inside it, so the triangles a
+//! certificate read over δ there are gone at the next attempt, and a
+//! point added for one of them would stay in the face for good, since
+//! nothing removes a point. So a triangle's reading over δ is acted on
+//! only in a triangulation with no fold. (A side two faces can both make
+//! is no cure of this loop: it is cut where `tessellate` joins the
+//! patches, `crate::join`, from the corners each face's `Book` offers.)
+//!
+//! What follows from the order, each as built. No face of the suites
+//! with its own first guess takes both cures, so the order is held on a
+//! forced one
+//! (`tests::a_face_takes_both_cures_fold_first_on_two_counts`):
+//!
+//! - **A fold at the fold budget's end refuses without a correction
+//!   tried**, whatever the certificates read
+//!   ([`TessellateError::FoldedTriangle`]): the fold arm returns before
+//!   the correction is consulted.
+//! - **A fold's point and a correction's point are both kept.** Neither
+//!   cure removes a point, so a face's candidates only grow, and a
+//!   correction's point outlives every later fold round.
+//! - **The two budgets are two counts**: a correction's rebuild does not
+//!   spend or reset the fold's, nor the other way round, and the fold
+//!   count runs across every correction round.
+//! - **Across attempts the two interleave.** The order is within one
+//!   attempt. A correction's point makes new triangles, one of which
+//!   may fold, so a face's rebuilds can run fold, correction, fold: the
+//!   order says which cause an attempt acts on, not that every fold
+//!   round comes before every correction round.
+//!
+//! # The correction
+//!
+//! A face's lattice and rim chords are sized at δ from its chart's cell
+//! bound, the coarsest step the bound allows (`crates/mesh/README.md`
+//! `[mesh.sizing]`). That is a first guess, and the certificate decides:
+//! each triangle read over δ adds one point and the face is triangulated
+//! again, under its own round budget. The rule, the budget, the verdict
+//! that fires it and what becomes of a point that cannot be inserted are
+//! [`crate::correction`]'s, which this lane and the rectangle lane both
+//! read. This lane's part is where a side's middle is taken
+//! ([`TrimmedFace::correction_point`]: in the chart, or in the cone's
+//! development) and where the round stands in the retry loop (above,
+//! "The order of the two cures").
+//!
+//! On a spline row the sliver's cure is the lattice metric and the row
+//! raise (above), which make the lattice near square where the CDT runs
+//! ([`crate::nurbs_cert::NurbsCellGrid::band_schedule`]); an added point
+//! in a lattice still anisotropic there re-admits the empty circumcircle
+//! beside itself (measured on the #316 leaf and a lofted circle's wall:
+//! `work/tesslane/lofted-rational-walls-refuse-at-some-deltas`).
 //!
 //! A BOUNDARY point as intermediate is a
 //! self-touching trim loop, refused typed
@@ -344,71 +376,54 @@ use topo::pcurves::{FaceLift, Lift};
 use topo::{Body, EdgeKey, FaceKey};
 
 use crate::cert;
-use crate::chart_table::{
-    Analytic, AnalyticRow, ChartRow, RowEnd, SingularPoint, at_a_singular_point,
-};
+use crate::chart_table::{AnalyticRow, ChartRow, RowEnd, SingularPoint, at_a_singular_point};
 use crate::chords::ChordPass;
 use crate::nurbs_cert::{FaceBounds, NurbsCellGrid};
 use crate::planar::{Pinches, Walk, shoelace2};
 use crate::region::{Crossings, classify_faces, edge_key};
 use crate::sizing::{SizingTols, ceil_count};
-use crate::tessellate::{Lane, Patch, PatchVertex};
+use crate::tessellate::{Patch, PatchVertex};
 use crate::types::{SphereTrimCause, TessellateError};
 
-/// Retry budget for the rebuild loop (module docs). **Termination.**
+/// The winding census's rebuilds of one face: each splits every folded
+/// triangle by a point inside it, and a fold left after this many
+/// refuses [`TessellateError::FoldedTriangle`]. **Termination.** A
+/// typed-refusal backstop rather than a tuning knob, and its own: a fold
+/// never spends a correction's round
+/// ([`crate::correction::MAX_CORRECTION_ROUNDS`]). Measured, and not
+/// guarded: over the `mesh` suite at
+/// ε 10⁻⁹, 10⁻⁶ and 10⁻¹² and `sweep`'s meshing modules, a face that
+/// meshes took at most three (the table is in
+/// `work/tesslane/the-mesh-cures-a-side-two-faces-can-both-make-three-ways.md`);
+/// the faces that reach this budget refuse as they did before the cure
+/// split folds (`sweep`'s `spheres_crossing_off_every_edge` beside its
+/// pole). Read through [`budget`].
 ///
-/// One round budget covers all three retry kinds — the
-/// certificate-driven refinement, the fold drops and the shared-side
-/// splits — and it is a typed-refusal backstop rather than a tuning
-/// knob: exhausting it raises [`TessellateError`], it never coarsens or
-/// accepts a mesh. The loop reads it through [`last_attempt`].
-const MAX_GRID_RETRIES: usize = 6;
+/// **The ceiling on one face's triangulations is the two budgets' sum
+/// and one**: each rebuild raises one count, a count is raised only
+/// below its budget, so a face is triangulated at most
+/// `MAX_FOLD_ROUNDS + MAX_CORRECTION_ROUNDS + 1` times before it
+/// is accepted or refuses.
+const MAX_FOLD_ROUNDS: usize = 6;
 
-/// The retry loop's last attempt: [`MAX_GRID_RETRIES`], or under
-/// `cfg(test)` an override a row sets to reach an exhaustion refusal
-/// through the real call path (`tests::LAST_ATTEMPT`).
-fn last_attempt() -> usize {
+/// The fold budget: `rounds`, or under `cfg(test)` an override a row
+/// sets to reach an exhaustion through the real call path
+/// (`tests::LAST_ATTEMPT`). The correction's budget has its own seam
+/// (`correction::budget`).
+fn budget(rounds: usize) -> usize {
     #[cfg(test)]
     if let Some(k) = tests::LAST_ATTEMPT.with(std::cell::Cell::get) {
         return k;
     }
-    MAX_GRID_RETRIES
+    rounds
 }
 
-/// **The trimmed lane's unproved headroom**: the chord pass chords a
-/// cylinder face's edges (`chords::edge_target`) at this share of δ
-/// rather than at δ ([`face_target`]).
-///
-/// The lane has no worst-triangle theorem (`crates/mesh/README.md`
-/// `[mesh.sizing]`). It lays no lattice on the cylinder
-/// (`chart_table::AnalyticRow::lattice_rows`), so the face is triangulated
-/// on its boundary points. What bounds a triangle's span round the axis
-/// there is only where those points lie: a rim chord spans one column at
-/// this target, but a triangle joining two boundary features across free
-/// wall spans as many columns as lie between them, and nothing bounds
-/// that. The certificate reads every triangle; one that it refuses gets a
-/// point inside it and the face is triangulated again
-/// ([`TrimmedFace::attempt`], under [`MAX_GRID_RETRIES`]). This factor
-/// keeps those refusals rare, and it is a debt
-/// (`work/tesslane/the-trimmed-cylinder-lane-has-no-worst-triangle-theorem.md`):
-/// the fix is the theorem, not a retuned factor.
-///
-/// The sphere arm reads it the same way and for the same reason, at its
-/// lattice steps ([`arm_steps`]) and its edges' chords: its
-/// cells are the curved lane's sphere cells, whose theorem
-/// (`sizing::sphere_grid_steps`) does not cover a CDT triangle beside a
-/// trim chord the lattice did not place
-/// (`work/tesslane/the-trimmed-sphere-arm-has-no-worst-triangle-theorem.md`).
-/// The cone, torus and spindle arms read it for the same reason: each
-/// chart's cell bound is proved (`crate::chart_table`'s steps), and what
-/// is missing on every chart alike is the lemma that bounds a triangle
-/// beside a boundary run crossing lattice lines
-/// (`work/tesslane/one-containment-lemma-for-an-oblique-boundary.md`).
-///
-/// A face the lane walks (`tessellate::Lane::Walked`) does not read it: its triangles
-/// are no CDT's, and the step functions' theorems hold them at δ
-/// (`crate::ruled_walk`).
-pub(crate) const UNPROVED_HEADROOM: f64 = 0.5;
+/// The rebuilds one face has spent, by cause.
+#[derive(Default)]
+struct Rounds {
+    folds: usize,
+    corrections: usize,
+}
 
 /// **The sphere arm's per-edge chord budget**, `2^16`. **Work**: it
 /// bounds what one face's CDT is asked to hold, as `sizing::MAX_COUNT`
@@ -438,21 +453,6 @@ pub(crate) const MAX_SPHERE_EDGE_CHORDS: usize = 1 << 16;
 /// Read by `tessellate`, which hands it to [`tessellate_trimmed`]; the
 /// lane takes its clearance as a value ([`TrimmedFace::clearance`]).
 pub(crate) const BOUNDARY_CLEARANCE: f64 = 1.0 / 16.0;
-
-/// **A face's deviation target**: [`UNPROVED_HEADROOM`]·δ for a face
-/// this lane meshes on an analytic chart (one whose surface has no spline
-/// chart), δ for every other face, a face it walks among them
-/// (`tessellate::Lane::Walked`). The one statement those arms size
-/// their lattices at and the chord pass chords the face's boundary at
-/// (`chords::edge_target`), each reading the face's lane from the run's
-/// route (`tessellate::Routes`).
-pub(crate) fn face_target(surface: &Surface<f64>, lane: Lane, delta: f64) -> f64 {
-    if lane == Lane::Trimmed && surface.spline_chart().is_none() {
-        delta * UNPROVED_HEADROOM
-    } else {
-        delta
-    }
-}
 
 /// **Whether the walk takes a face the route sends to this lane for a
 /// split straight side** (`tessellate::route_of`'s fourth fact, which
@@ -519,17 +519,12 @@ fn edge_carrier(body: &Body<f64>, ek: EdgeKey) -> Result<&geom::Curve3<f64>, Tes
 }
 
 /// **The trimmed lane's steps on an analytic chart** `(h_u, h_v)`: the
-/// row's steps ([`AnalyticRow::steps`]) at the face's target
-/// ([`face_target`]). The chord pass reads the same steps to bound each
+/// row's steps ([`AnalyticRow::steps`]) at `target`, which the lane and
+/// the chord pass hand it as δ. The chord pass reads the same steps to bound each
 /// boundary chord's UV step (`chords::tighten`), so the lattice and the
 /// trim polygon are sized from one value.
 pub(crate) fn arm_steps(row: &AnalyticRow<'_>, target: f64) -> (f64, f64) {
-    #[cfg(test)]
-    let scale = tests::STEP_SCALE.with(std::cell::Cell::get);
-    #[cfg(not(test))]
-    let scale = 1.0;
-    let (hu, hv) = row.steps(target);
-    (hu * scale, hv * scale)
+    row.steps(crate::correction::first_guess_target(target))
 }
 
 /// **A trimmed face's domain**: its outer loop's lift and each ring's,
@@ -618,7 +613,7 @@ pub(crate) fn tessellate_trimmed(
                  means the route and the row read two surfaces"
             );
         };
-        return walk_face(body, fk, a, &polygon, &singular, chords, shared, tol);
+        return walk_face(body, fk, a, &polygon, &singular, shared, tol);
     }
     // A CHART WITH SINGULAR POINTS keeps its polygon to the shapes
     // `singular_row_shape` admits: no point past a row that ends the
@@ -650,8 +645,7 @@ pub(crate) fn tessellate_trimmed(
             // The row's steps at the face's target, the steps the chord
             // pass bounded this face's boundary UV steps by (`arm_steps`),
             // and the lattice the row lays from them.
-            let (hu, hv) =
-                a.lattice_steps(arm_steps(a, face_target(surface, Lane::Trimmed, tol.delta)));
+            let (hu, hv) = a.lattice_steps(arm_steps(a, tol.delta));
             let nu = repeat_columns(&polygon, (u0, u1), ceil_count(u1 - u0, hu)?)?;
             let rows = a.lattice_rows((v0, v1), (hu, hv))?;
             let rows = match a.development() {
@@ -687,11 +681,6 @@ pub(crate) fn tessellate_trimmed(
             (cand, Some(stats), stats.metric)
         }
     };
-    // The lattice nodes a fold has dropped, by index into the candidates
-    // (module docs, "The retry loop"): mesh ids mint row-major on the
-    // FINAL kept set.
-    let across = faces_across(body, fk, chords)?;
-    let mut dropped: HashSet<usize> = HashSet::new();
     // THE FALSIFICATION ACCUMULATOR, deliberately OUTSIDE the retry
     // loop and reset by nothing.
     //
@@ -719,8 +708,8 @@ pub(crate) fn tessellate_trimmed(
     // here, so the measurement hand-off below is on all of them —
     // including the two typed REFUSALS, which is the case the
     // falsification accumulator above exists for. It is never `None`
-    // after the loop: an attempt asks for a rebuild only below
-    // `MAX_GRID_RETRIES`, so the last attempt accepts or refuses.
+    // after the loop: an attempt asks for a rebuild only within its
+    // cause's budget (`Rounds`), so the loop ends accepting or refusing.
     let mut outcome: Option<Result<Patch, TessellateError>> = None;
     let plane = CdtPlane::of(&row, metric, &polygon, &singular);
     let straight = |i: usize| carried_by_a_line(body, polygon.edges[i]);
@@ -743,16 +732,16 @@ pub(crate) fn tessellate_trimmed(
         creases: creases.as_ref(),
         shared,
         tol,
-        across: &across,
         runs: &runs,
         clearance,
     };
     // The lattice the face lays: every node clear of the boundary
     // (`TrimmedFace::lay`), decided once, here. The retry loop appends
-    // shared-side and refinement points, each strictly inside a kept
-    // triangle.
+    // fold points, each strictly inside a kept triangle, and correction
+    // points, each on a kept triangle's free side.
     let mut candidates = trimmed.lay(&lattice);
-    for attempt in 0..=last_attempt() {
+    let mut rounds = Rounds::default();
+    for _ in 0..=budget(MAX_FOLD_ROUNDS) + crate::correction::budget() {
         // THIS ATTEMPT's columns, cleared at its FIRST line: a
         // discarded attempt's triangles must not contribute to numbers
         // that describe the mesh the face exits on, and every path out
@@ -761,9 +750,8 @@ pub(crate) fn tessellate_trimmed(
         // deliberately not among them; see above.)
         measure = AttemptMeasure::fresh();
         match trimmed.attempt(
-            attempt,
+            &mut rounds,
             &mut candidates,
-            &mut dropped,
             &mut measure,
             &mut falsification,
         ) {
@@ -778,6 +766,7 @@ pub(crate) fn tessellate_trimmed(
             }
         }
     }
+    crate::correction::note_rounds(rounds.corrections);
 
     // BUDGET METER (dead in normal runs): this face's measurements,
     // handed over ONCE, however the face ENDED — everything derivable
@@ -838,7 +827,8 @@ pub(crate) fn tessellate_trimmed(
     outcome.unwrap_or_else(|| {
         unreachable!(
             "the last attempt accepts or refuses: `TrimmedFace::attempt` asks for a \
-             rebuild only below MAX_GRID_RETRIES"
+             rebuild only within its cause's budget, and the loop runs both budgets' \
+             rounds and one more"
         )
     })
 }
@@ -880,8 +870,7 @@ impl AttemptMeasure {
 
 /// What an attempt that did not refuse asks of the retry loop.
 enum Next {
-    /// Rebuild: a fold's lattice corners dropped, or a shared side's or a
-    /// refinement's points appended.
+    /// Rebuild: a fold's or a correction's points appended.
     Rebuild,
     /// The attempt's patch, accepted.
     Accept(Patch),
@@ -917,10 +906,6 @@ struct TrimmedFace<'a> {
     creases: Option<&'a Creases>,
     shared: &'a [Point3<f64>],
     tol: &'a SizingTols,
-    /// The faces across the loops' edges at each boundary mesh id
-    /// ([`faces_across`]), which the shared-side rule reads
-    /// ([`Self::attempt`]).
-    across: &'a HashMap<u32, Vec<FaceKey>>,
     /// The runs of the polygon the development holds as one CDT vertex
     /// each ([`developed_runs`]); none in the chart.
     runs: &'a [Run],
@@ -944,19 +929,19 @@ struct Cdt {
     pinches: Pinches,
 }
 
-/// What the emit pass hands back: the attempt's patch, unless
-/// refinement takes another round.
+/// What the emit pass hands back: the attempt's patch, unless a cure
+/// takes another round.
 struct Emitted {
     interior: Vec<Point3<f64>>,
     triangles: Vec<[PatchVertex; 3]>,
-    refine: Vec<(f64, f64)>,
-    /// The grid candidates of triangles wound against the face
-    /// ([`TrimmedFace::outward`]), to drop and rebuild; and whether a
-    /// folded triangle had no grid corner to drop.
-    folded: (Vec<usize>, bool),
-    /// A point inside each kept triangle with a side a neighbouring face
-    /// may make too ([`TrimmedFace::attempt`]), to insert and rebuild.
-    shared_sides: Vec<(f64, f64)>,
+    /// The points of the triangles read over δ ([`crate::correction`]).
+    refine: crate::correction::Pass,
+    /// A point inside each kept triangle wound against the face
+    /// ([`TrimmedFace::outward`]), to insert and rebuild.
+    folds: Vec<(f64, f64)>,
+    /// Each kept triangle's chart corners, for the face's offers
+    /// (`crate::join`).
+    book: crate::join::Book,
 }
 
 impl TrimmedFace<'_> {
@@ -974,8 +959,9 @@ impl TrimmedFace<'_> {
         cdt_point(self.plane(), u, v, false)
     }
 
-    /// **The point a kept triangle's refinement or shared-side cure
-    /// inserts**, inside the triangle where the CDT runs, in exact arithmetic: in
+    /// **The point a kept triangle's fold split inserts, and the
+    /// correction's for a triangle of three constraint sides**, inside
+    /// the triangle where the CDT runs, in exact arithmetic: in
     /// the chart, the centroid of its corners. In the development, the centroid of its
     /// developed corners (`at`), read back to the chart: its angle by
     /// [`geom::Azimuth::near`] about the developed angle of a corner off
@@ -985,7 +971,8 @@ impl TrimmedFace<'_> {
     /// an apex corner the chart holds the apex at one copy's `u`, which
     /// is any azimuth.
     ///
-    /// **In f64 it is strictly inside down to a stated thinness**, held
+    /// **In f64 it is strictly inside down to a stated thinness** (the
+    /// chart's is [`crate::correction::chart_centroid`]'s premise), held
     /// by `a_point_placed_inside_a_kept_triangle_is_strictly_inside_it`
     /// to spade's exact location: in the chart, a triangle at least four
     /// epsilons of its largest coordinate high; in the development, one
@@ -1000,7 +987,7 @@ impl TrimmedFace<'_> {
         apex: [bool; 3],
     ) -> (f64, f64) {
         match plane {
-            CdtPlane::Lattice { .. } => uv_centroid(uv),
+            CdtPlane::Lattice { .. } => crate::correction::chart_centroid(uv),
             CdtPlane::Development { sin_alpha, nappe } => {
                 let g = SpadePoint::new(
                     (at[0].x + at[1].x + at[2].x) / 3.0,
@@ -1017,6 +1004,43 @@ impl TrimmedFace<'_> {
                 (theta / turn, nappe * direction.length())
             }
         }
+    }
+
+    /// **The point a triangle read over δ adds**: [`crate::correction::point`]'s
+    /// rule, with a side's middle taken where this lane's CDT runs. In
+    /// the lattice plane that is the chart middle (the metric scales each
+    /// axis and keeps middles). In the development it is the middle of
+    /// the side's developed ends, read back to the chart as
+    /// [`Self::inside_point`] reads a developed point back: of the
+    /// triangle that is the middle three times, at the azimuth of the
+    /// side's end that is no apex. Three constraint sides take
+    /// [`Self::inside_point`].
+    fn correction_point(
+        plane: CdtPlane,
+        surface: &Surface<f64>,
+        uv: &[[f64; 2]; 3],
+        at: [SpadePoint<f64>; 3],
+        apex: [bool; 3],
+        p: [Point3<f64>; 3],
+        free: [bool; 3],
+    ) -> (f64, f64) {
+        let middle = |k: usize| {
+            let j = (k + 1) % 3;
+            match plane {
+                CdtPlane::Lattice { .. } => crate::correction::chart_middle(uv, k),
+                CdtPlane::Development { .. } => {
+                    let m = SpadePoint::new(
+                        geom::mid_param(at[k].x, at[j].x),
+                        geom::mid_param(at[k].y, at[j].y),
+                    );
+                    let near = if apex[k] { uv[j] } else { uv[k] };
+                    Self::inside_point(plane, &[near; 3], [m; 3], [false; 3])
+                }
+            }
+        };
+        crate::correction::point(surface, p, free, middle, || {
+            Self::inside_point(plane, uv, at, apex)
+        })
     }
 
     /// The lattice the face lays ([`lay`]) at its clearance.
@@ -1046,18 +1070,19 @@ impl TrimmedFace<'_> {
     }
 
     /// One attempt of the retry loop (module docs): the points, the
-    /// boundary constraints, the crease chain, the emit pass, then
-    /// refinement or the verdict.
+    /// boundary constraints, the crease chain, the emit pass, then a
+    /// cure's rebuild or the verdict. `rounds` is the fold rebuilds and
+    /// the correction's rounds run so far, each read against its own
+    /// budget.
     fn attempt(
         &self,
-        attempt: usize,
+        rounds: &mut Rounds,
         candidates: &mut Vec<(f64, f64)>,
-        dropped: &mut HashSet<usize>,
         measure: &mut AttemptMeasure,
         falsification: &mut Falsification,
     ) -> Result<Next, TessellateError> {
         let fk = self.fk;
-        let mut at = self.insert_points(candidates, dropped)?;
+        let mut at = self.insert_points(candidates)?;
         let crossings = self.constrain_boundary(&mut at)?;
         crate::region::require_a_region(fk, &crossings)?;
         let Some(orientation) = self.orientation else {
@@ -1068,8 +1093,8 @@ impl TrimmedFace<'_> {
             interior,
             triangles,
             refine,
-            folded,
-            shared_sides,
+            folds,
+            book,
         } = self.emit(
             &at,
             &crossings,
@@ -1078,59 +1103,27 @@ impl TrimmedFace<'_> {
             measure,
             falsification,
         )?;
-        // THE SHARED-SIDE CURE (every arm). A triangle side joining two points
-        // of the trim polygon is the same two mesh vertices whichever face makes
-        // it. Where one neighbouring face holds both points and they are not
-        // neighbours on the polygon, that face's triangulation may join them too
-        // (a plane cap, whose triangulation has no interior point, joins its
-        // boundary points freely): the side is then an interior edge of both
-        // patches, an edge of four triangles. No patch sees that alone, since
-        // each uses it twice, as any interior edge. So a face keeps no triangle
-        // with such a side: a point strictly inside it where the CDT runs, and
-        // so inside the polygon (`TrimmedFace::inside_point`), is inserted and
-        // the face rebuilt. An ear of a chain (three consecutive points) is its
-        // nearest case: its third side joins two points of one neighbour's
-        // chain. A triangle the retry budget does not clear refuses typed. Where
-        // a lane's side reaches four triangles anyway, the census where
-        // `tessellate` joins the patches refuses it (`tessellate::joined`).
-        if !shared_sides.is_empty() {
-            if attempt == last_attempt() {
-                return Err(TessellateError::UnclearedSharedSide { face: fk });
-            }
-            candidates.extend(shared_sides);
-            return Ok(Next::Rebuild);
-        }
         // THE WINDING CENSUS (every analytic arm): a triangle whose
         // normal points into the surface is folded over the chord beside
         // it — a lattice point inside the UV polygon but past the 3-D
-        // chord, within the boundary arc's sagitta. Its grid corners are
-        // dropped and the face rebuilt, which takes the fold's apex off
-        // that side of the chord; a fold with no grid corner, or one
-        // the retry budget does not clear, refuses typed.
-        match folded {
-            (_, true) => return Err(TessellateError::FoldedTriangle { face: fk }),
-            (grid, false) if !grid.is_empty() => {
-                if attempt == last_attempt() {
-                    return Err(TessellateError::FoldedTriangle { face: fk });
-                }
-                dropped.extend(grid);
-                return Ok(Next::Rebuild);
+        // chord, within the boundary arc's sagitta, or a triangle of
+        // boundary points across such an arc. A point strictly inside it
+        // where the CDT runs (`TrimmedFace::inside_point`) is inserted and
+        // the face rebuilt, which takes the fold apart; one the retry
+        // budget does not clear refuses typed.
+        if !folds.is_empty() {
+            if rounds.folds == budget(MAX_FOLD_ROUNDS) {
+                return Err(TessellateError::FoldedTriangle { face: fk });
             }
-            _ => {}
+            rounds.folds += 1;
+            candidates.extend(folds);
+            return Ok(Next::Rebuild);
         }
-        // Refinement retry (module docs): a centroid is strictly
-        // interior to its kept triangle, hence inside the trim polygon;
-        // splitting an offending triangle shrinks the empty region its
-        // circumcircle spanned. Fires only for a triangle that would
-        // otherwise REFUSE (bound > δ) — a RARE backstop: the lattice
-        // metric (module docs) is the sliver cure, because an
-        // insertion cannot converge against a strip
-        // still anisotropic where the CDT runs (measured — anchors and
-        // centroids each re-admit the empty circle beside themselves).
-        // Appending keeps every existing candidate index (the `dropped`
-        // set stays valid).
-        if !refine.is_empty() && !measure.verdict.worst().is_nan() && attempt < last_attempt() {
-            candidates.extend(refine);
+        // THE CORRECTION (module docs): every triangle read over δ has
+        // queued a point, and the face is triangulated again with them.
+        if let Some(points) = refine.round(&measure.verdict, rounds.corrections) {
+            rounds.corrections += 1;
+            candidates.extend(points);
             return Ok(Next::Rebuild);
         }
         measure.verdict.refusal(fk, self.tol.delta)?;
@@ -1148,9 +1141,12 @@ impl TrimmedFace<'_> {
         // ([`SidePoints`]), and the cone's apex, which its development holds as one CDT vertex, so
         // its fan's edges are used twice at most — so on every other face
         // the set is empty and the census returns on one branch.
+        // The spline arm reads no fold (`Self::outward`).
+        let splits = book.splits(&triangles);
         let patch = Patch {
             interior,
             triangles,
+            splits,
         };
         #[cfg(debug_assertions)]
         {
@@ -1180,11 +1176,7 @@ impl TrimmedFace<'_> {
 
     /// The trim polygon's points, then the kept grid candidates, into a
     /// fresh triangulation, noting every point on a crease.
-    fn insert_points(
-        &self,
-        candidates: &[(f64, f64)],
-        dropped: &HashSet<usize>,
-    ) -> Result<Cdt, TessellateError> {
+    fn insert_points(&self, candidates: &[(f64, f64)]) -> Result<Cdt, TessellateError> {
         let fk = self.fk;
         // BULK-LOADED, not inserted one by one. Incremental insertion
         // along a dense boundary chain is quadratic in the flips it
@@ -1219,13 +1211,7 @@ impl TrimmedFace<'_> {
             .points
             .iter()
             .map(|&(u, v, id)| (u, v, self.singular.contains(&id)))
-            .chain(
-                candidates
-                    .iter()
-                    .enumerate()
-                    .filter(|(k, _)| !dropped.contains(k))
-                    .map(|(_, &(u, v))| (u, v, false)),
-            )
+            .chain(candidates.iter().map(|&(u, v)| (u, v, false)))
             .collect();
         let mut unique: Vec<SpadePoint<f64>> = Vec::with_capacity(inputs.len());
         let mut index_of: HashMap<(u64, u64), usize> = HashMap::with_capacity(inputs.len());
@@ -1268,14 +1254,15 @@ impl TrimmedFace<'_> {
             }
         }
         let pinches = Pinches::of(&walk, fk);
-        let kept = candidates
+        for ((k, &(u, v)), &h) in candidates
             .iter()
             .enumerate()
-            .filter(|(k, _)| !dropped.contains(k));
-        for ((k, &(u, v)), &h) in kept.zip(&handle_of[self.polygon.points.len()..]) {
+            .zip(&handle_of[self.polygon.points.len()..])
+        {
             // A point of the mesher's at an existing vertex. Nothing is
-            // merged: the lattice keeps clear of the polygon (`lay`), and
-            // a shared side's or a refinement's point is inside its triangle.
+            // merged: the lattice keeps clear of the polygon (`lay`), a
+            // fold's point is inside its triangle, and a
+            // correction's is on a side no vertex stands inside.
             if h.index() != meta.len() {
                 return Err(TessellateError::Triangulation { face: fk });
             }
@@ -1324,8 +1311,9 @@ impl TrimmedFace<'_> {
                 // point there is the trim loop touching itself on this
                 // segment. A point of the mesher's there is refused, not
                 // moved: the lattice keeps clear of every side (`lay`),
-                // and a shared side's or a refinement's point is inside its
-                // triangle.
+                // a fold's point is inside its triangle, and a
+                // correction's is the middle of a side that is no
+                // constraint (`crate::correction`).
                 for e in &realised {
                     let e = cdt.directed_edge(*e);
                     for vh in [e.from(), e.to()] {
@@ -1372,7 +1360,7 @@ impl TrimmedFace<'_> {
 
     /// The emit pass: even-odd interior flags, the kept grid points
     /// numbered, and every kept triangle certified, measured and
-    /// queued for refinement when it certifies above δ.
+    /// queued for the correction when it reads over δ.
     fn emit(
         &self,
         at: &Cdt,
@@ -1394,7 +1382,7 @@ impl TrimmedFace<'_> {
         let flip = orientation == PolygonOrientation::Clockwise;
         // Pass 1: which grid candidates the kept triangles use; number
         // them in (v, u) row-major order over the FINAL kept set —
-        // sorted by coordinates, not by candidate index, so refinement
+        // sorted by coordinates, not by candidate index, so the
         // candidates appended by a later round (`attempt`) keep the same
         // determinism contract. The indices are this attempt's own: a
         // retry starts a fresh `interior` and only the accepted
@@ -1444,23 +1432,11 @@ impl TrimmedFace<'_> {
             None
         };
         let mut triangles = Vec::new();
-        // CERT-DRIVEN REFINEMENT (TESS-SPAN; module docs): a NURBS or a
-        // cylinder triangle certifying above δ gets its centroid queued as
-        // a new candidate for the next round.
-        let mut refine: Vec<(f64, f64)> = Vec::new();
-        let refine_lane = match self.row {
-            ChartRow::Spline { .. } => true,
-            ChartRow::Analytic(a) => matches!(a.kind(), Analytic::Cylinder { .. }),
-        };
-        let (mut folded_grid, mut folded_boundary) = (Vec::new(), false);
-        // Each boundary handle's places in the trim polygon (a pinch
-        // handle holds several), for the shared-side test below.
-        let n_poly = at.handles.len();
-        let mut places: HashMap<usize, Vec<usize>> = HashMap::new();
-        for (i, h) in at.handles.iter().enumerate() {
-            places.entry(h.index()).or_default().push(i);
-        }
-        let mut shared_sides = Vec::new();
+        // The correction's points, one per triangle read over δ
+        // (`correction::Pass`).
+        let mut refine = crate::correction::Pass::new();
+        let mut folds = Vec::new();
+        let mut book = crate::join::Book::default();
         // Each run's CDT vertex ([`Run`]).
         let run_at: HashMap<usize, &Run> = self
             .runs
@@ -1475,8 +1451,6 @@ impl TrimmedFace<'_> {
             let mut corners = [Corner {
                 id: PatchVertex::Shared(0),
                 uv: [0.0; 2],
-                grid: None,
-                places: None,
             }; 3];
             for (k, vtx) in vs.iter().enumerate() {
                 let (u, v, slot) = meta[vtx.fix().index()];
@@ -1486,11 +1460,6 @@ impl TrimmedFace<'_> {
                         Slot::Grid(c) => grid_ids[&c],
                     },
                     uv: [u, v],
-                    grid: match slot {
-                        Slot::Grid(c) => Some(c),
-                        Slot::Boundary(_) => None,
-                    },
-                    places: places.get(&vtx.fix().index()).map(Vec::as_slice),
                 };
                 match pinches.id_in(f, vtx.fix(), flip) {
                     Ok(Some(id)) => corners[k].id = PatchVertex::Shared(id),
@@ -1513,22 +1482,34 @@ impl TrimmedFace<'_> {
                 )?
             };
             let developed = vs.map(|vtx| vtx.position());
-            // The point the shared-side cure inserts for this CDT
-            // triangle, whichever of the triangles cut from it asks: a
-            // triangle between two points of a run has no inside where
-            // the CDT runs, and the one it is cut from has. It is queued
-            // once however many of them ask, since a location queued twice
-            // enters the next attempt at an existing vertex, which
-            // `insert_points` refuses `Triangulation`. No row has two of
-            // one CDT triangle's asking: it takes a run whose anchored
-            // triangle has, for its third corner, a polygon point that a
-            // face across two of the run's points holds too.
+            // The point the winding census inserts for this CDT triangle,
+            // whichever of the triangles cut from it folds: a triangle
+            // between two points of a run has no inside where the CDT runs,
+            // and the one it is cut from has. It is queued once however many
+            // of them fold, since a location queued twice enters the next
+            // attempt at an existing vertex, which `insert_points` refuses
+            // `Triangulation`.
             let inside_point = {
                 let uv = corners.map(|c| c.uv);
                 let apex = corners.map(|c| c.is_singular(self.singular));
                 move || Self::inside_point(plane, &uv, developed, apex)
             };
-            let mut a_shared_side = false;
+            // The correction's point for this CDT triangle. Nothing of it
+            // is computed unless a triangle reads over δ: this loop runs
+            // once a kept triangle, and few faces ask.
+            let correction_point = {
+                let interior = &interior;
+                move || {
+                    let uv = corners.map(|c| c.uv);
+                    let apex = corners.map(|c| c.is_singular(self.singular));
+                    let free: [bool; 3] = core::array::from_fn(|k| {
+                        !cdt.exists_constraint(vs[k].fix(), vs[(k + 1) % 3].fix())
+                    });
+                    let p = corners.map(|c| c.id.position(shared, interior));
+                    Self::correction_point(plane, surface, &uv, developed, apex, p, free)
+                }
+            };
+            let mut a_fold = false;
             for corners in core::iter::once(corners).chain(between) {
                 let ids = corners.map(|c| c.id);
                 let uv = corners.map(|c| c.uv);
@@ -1578,36 +1559,11 @@ impl TrimmedFace<'_> {
                 ];
                 // Wound as emitted below: reversed under `flip`.
                 let wound = if flip { [tri[0], tri[2], tri[1]] } else { tri };
-                let centroid = Point3::new(
-                    (tri[0].x + tri[1].x + tri[2].x) / 3.0,
-                    (tri[0].y + tri[1].y + tri[2].y) / 3.0,
-                    (tri[0].z + tri[1].z + tri[2].z) / 3.0,
-                );
-                // A triangle a neighbouring face may make a side of too (the
-                // cure is `attempt`'s): a side joining two polygon points
-                // that are not neighbours on their loop and that one other
-                // face holds both of.
-                if n_poly >= 3 {
-                    let on = corners.map(|c| c.places);
-                    a_shared_side |= [(0, 1), (1, 2), (2, 0)].into_iter().any(|(a, b)| {
-                        let (Some(pa), Some(pb)) = (on[a], on[b]) else {
-                            return false;
-                        };
-                        let (PatchVertex::Shared(ia), PatchVertex::Shared(ib)) = (ids[a], ids[b])
-                        else {
-                            return false;
-                        };
-                        !self
-                            .polygon
-                            .faces_holding_side(self.across, (pa, ia), (pb, ib))
-                            .is_empty()
-                    });
-                }
                 // A triangle f64 cannot wind refuses the face at once
                 // (`validate::resolved_normal`, `[mesh.winding]`): its normal
                 // is noise, so it is neither outward nor a fold, and no retry
                 // of this lane is built to resolve it (a fold's drop and a
-                // shared side's split answer other causes). The join reads the same
+                // split answers another cause). The join reads the same
                 // definition for every lane; reading it here is what keeps
                 // the sign below a resolved normal's.
                 let normal = crate::validate::resolved_normal(wound).map_err(|unresolved| {
@@ -1618,13 +1574,11 @@ impl TrimmedFace<'_> {
                 })?;
                 // Folded unless wound outward: a zero dot, or NaN where
                 // `outward` is poison, is a fold.
-                if self.outward(centroid).is_some_and(|n| {
-                    let wound_outward = normal.dot(n.vec()) > 0.0;
-                    !wound_outward
-                }) {
-                    let grid: Vec<usize> = corners.iter().filter_map(|c| c.grid).collect();
-                    folded_boundary |= grid.is_empty();
-                    folded_grid.extend(grid);
+                if self
+                    .outward(crate::validate::centroid(tri))
+                    .is_some_and(|n| crate::validate::wound_against(normal, n.vec()))
+                {
+                    a_fold = true;
                 }
                 let (bound, scale) = self.row.cert(tri, uv, singular);
                 // The attempt's verdict takes the triangle in, its worst bound
@@ -1699,13 +1653,19 @@ impl TrimmedFace<'_> {
                         }
                     }
                 }
-                if refine_lane && verdict == cert::Verdict::Exceeded {
-                    refine.push(inside_point());
+                if crate::correction::fires(verdict) {
+                    refine.push(correction_point());
                 }
-                triangles.push(if flip { [ids[0], ids[2], ids[1]] } else { ids });
+                let wound = crate::tessellate::Wound(flip);
+                book.push(
+                    &mut triangles,
+                    wound.of(ids),
+                    wound.of(uv),
+                    wound.of(singular),
+                );
             }
-            if a_shared_side {
-                shared_sides.push(inside_point());
+            if a_fold {
+                folds.push(inside_point());
             }
         }
 
@@ -1713,8 +1673,8 @@ impl TrimmedFace<'_> {
             interior,
             triangles,
             refine,
-            folded: (folded_grid, folded_boundary),
-            shared_sides,
+            folds,
+            book,
         })
     }
 }
@@ -1756,8 +1716,8 @@ fn cut_along_runs<'c>(
     handles: &[FixedVertexHandle],
     run_at: &HashMap<usize, &'c Run>,
     hs: [usize; 3],
-    corners: &mut [Corner<'c>; 3],
-) -> Result<Vec<[Corner<'c>; 3]>, usize> {
+    corners: &mut [Corner; 3],
+) -> Result<Vec<[Corner; 3]>, usize> {
     // The run at each corner, and the corner anchoring it when this is
     // the triangle on its anchored side.
     let runs: [Option<(&'c Run, Option<usize>)>; 3] = core::array::from_fn(|k| {
@@ -1803,71 +1763,17 @@ fn cut_along_runs<'c>(
 
 /// One corner of a triangle the emit pass makes.
 #[derive(Clone, Copy)]
-struct Corner<'a> {
+struct Corner {
     id: PatchVertex,
     /// Its chart point.
     uv: [f64; 2],
-    /// The grid candidate it is, if one.
-    grid: Option<usize>,
-    /// Its places in the trim polygon, if a boundary point: a pinch
-    /// handle's several, a run's point's own.
-    places: Option<&'a [usize]>,
 }
 
-impl Corner<'_> {
+impl Corner {
     /// Whether the corner is a copy of the chart's singular vertex.
     fn is_singular(&self, singular: &HashSet<u32>) -> bool {
         matches!(self.id, PatchVertex::Shared(id) if singular.contains(&id))
     }
-}
-
-/// **The faces across the edges of face `fk`'s loops (its outer loop and
-/// its rings) at each boundary mesh id**: for every edge of a loop, the
-/// face across it ([`ChordPass::across`], a view over the chord pass's
-/// [`ChordPass::holders`]), at each of the edge's chord ids
-/// (`crate::chords`), ends included, so a vertex's id holds the faces
-/// across both edges meeting there. Two polygon points that one face here
-/// holds both of are two points that face's own triangulation may join.
-/// A face meeting `fk` at a corner alone is not here; a side it and `fk`
-/// both make is the census's (`tessellate::overused_side`).
-///
-/// An edge a loop uses twice (a seam) has `fk` across it, and `fk` is
-/// left out: a side between two of its points is this face's own, made
-/// once by this one triangulation. A one-face full-turn cone wall
-/// reaches that arm: its development holds the seam's two copies on the
-/// sector's two rays ([`singular_row_shape`]).
-///
-/// This is an input of the face, and the memo key folds it: each edge's
-/// face across, renumbered by first appearance along the walk
-/// (`memo::EdgeInputs::across`), read off the same holders.
-fn faces_across(
-    body: &Body<f64>,
-    fk: FaceKey,
-    chords: &ChordPass,
-) -> Result<HashMap<u32, Vec<FaceKey>>, TessellateError> {
-    let mut out: HashMap<u32, Vec<FaceKey>> = HashMap::new();
-    let face = body
-        .face(fk)
-        .ok_or(TessellateError::MissingEntity { what: "face" })?;
-    let mut sides = Vec::new();
-    for (lk, _, _) in face.loops() {
-        sides.extend(crate::walk::loop_half_edges(body, lk, fk)?);
-    }
-    for (_, ek, _) in sides {
-        let Some(other) = chords.across(ek, fk)? else {
-            continue;
-        };
-        let ids = chords.ids.get(&ek).ok_or(TessellateError::MissingEntity {
-            what: "edge chords",
-        })?;
-        for &id in ids {
-            let at = out.entry(id).or_default();
-            if !at.contains(&other) {
-                at.push(other);
-            }
-        }
-    }
-    Ok(out)
 }
 
 /// `(u, v)` as the CDT sees it on `plane`, `singular` where the point
@@ -2256,13 +2162,11 @@ impl Run {
     }
 
     /// The run's point `m`, as a triangle's corner.
-    fn point(&self, polygon: &TrimPolygon, m: usize) -> Corner<'_> {
+    fn point(&self, polygon: &TrimPolygon, m: usize) -> Corner {
         let (u, v, id) = polygon.points[self.members[m]];
         Corner {
             id: PatchVertex::Shared(id),
             uv: [u, v],
-            grid: None,
-            places: Some(&self.members[m..=m]),
         }
     }
 
@@ -2449,9 +2353,9 @@ fn reach_graded(
     let mut below = if at_apex { 0.0 } else { near };
     for (k, &above) in stops.iter().chain(core::iter::once(&far)).enumerate() {
         if below > 0.0 && above > below * bound {
-            let pieces = ceil_count((above / below).ln(), bound.ln())?;
+            let pieces = ceil_count(libm::log(above / below), libm::log(bound))?;
             #[allow(clippy::cast_precision_loss)]
-            let piece = (above / below).powf(1.0 / pieces as f64);
+            let piece = libm::pow(above / below, 1.0 / pieces as f64);
             let mut at = below;
             for _ in 1..pieces {
                 at *= piece;
@@ -2504,16 +2408,6 @@ fn developed(sin_alpha: f64, nappe: f64, u: f64, v: f64) -> (f64, f64) {
 /// 53 a normal `f64` holds).
 fn significant(x: f64, bits: u32) -> f64 {
     f64::from_bits(x.to_bits() & !((1u64 << (53 - bits)) - 1))
-}
-
-/// A triangle's centroid in UV: the point both the shared-side cure and the
-/// certificate refinement insert in the chart, strictly inside the
-/// triangle and so inside the trim polygon.
-fn uv_centroid(uv: &[[f64; 2]; 3]) -> (f64, f64) {
-    (
-        (uv[0][0] + uv[1][0] + uv[2][0]) / 3.0,
-        (uv[0][1] + uv[1][1] + uv[2][1]) / 3.0,
-    )
 }
 
 /// **A vertex the walk meets again on one chart branch is one UV
@@ -2620,12 +2514,9 @@ fn face_polygon(of: &PolygonOf<'_>) -> Result<(HashSet<u32>, TrimPolygon), Tesse
         ChartRow::Analytic(_) | ChartRow::Spline { .. } => HashSet::new(),
     };
     let walk = match row {
-        ChartRow::Spline { .. } if !singular.is_empty() => sides.points(
-            shared,
-            &singular,
-            row.steps(face_target(surface, Lane::Trimmed, delta)),
-            band,
-        ),
+        ChartRow::Spline { .. } if !singular.is_empty() => {
+            sides.points(shared, &singular, row.steps(delta), band)
+        }
         ChartRow::Analytic(_) | ChartRow::Spline { .. } => SidePoints::default(),
     };
     let spline = matches!(row, ChartRow::Spline { .. });
@@ -3616,35 +3507,6 @@ impl TrimPolygon {
         if i + 1 == self.ends[k] { start } else { i + 1 }
     }
 
-    /// **The one test of a shared side**: the faces across this
-    /// polygon's loops ([`faces_across`]) that hold both ends of a side
-    /// joining boundary ids `a` and `b`, which sit at polygon places `at_a`
-    /// and `at_b` (a pinch or a singular point's copies sit at several).
-    /// None where the two are neighbours on their loop (the side is a
-    /// boundary chord) or no one face holds both. A face listed may make
-    /// the side in its own triangulation, so a triangle of this face that
-    /// has it can be an edge of four: the CDT arms cure it by inserting a
-    /// point (`TrimmedFace::emit`), the walk by cutting the side
-    /// ([`walk_face`]), which first asks whether the face can reach it
-    /// ([`may_make`]).
-    fn faces_holding_side(
-        &self,
-        across: &HashMap<u32, Vec<FaceKey>>,
-        (at_a, a): (&[usize], u32),
-        (at_b, b): (&[usize], u32),
-    ) -> Vec<FaceKey> {
-        let neighbours = at_a
-            .iter()
-            .any(|&i| at_b.iter().any(|&j| self.next(i) == j || self.next(j) == i));
-        if neighbours {
-            return Vec::new();
-        }
-        match (across.get(&a), across.get(&b)) {
-            (Some(fa), Some(fb)) => fa.iter().filter(|f| fb.contains(f)).copied().collect(),
-            _ => Vec::new(),
-        }
-    }
-
     /// Point `i`'s predecessor along its own loop.
     fn prev(&self, i: usize) -> usize {
         let k = self.ends.partition_point(|&e| e <= i);
@@ -3877,74 +3739,10 @@ impl Creases {
     }
 }
 
-/// **Whether a neighbouring face on `neighbour` may make the side `a–b`**
-/// in a mesh at `delta`, read where it provably cannot, as a function of
-/// the body and δ alone: no ε is read (DESIGN `[tolerance.chordal]`, an ε
-/// flip never moves emitted coordinates with δ held fixed; `[mesh.winding]`).
-///
-/// A triangle the neighbour emits passes its certificate
-/// (`cert::verdict`): its computed bound is within δ, or past δ by no more
-/// than the certificate's own rounding allowance
-/// (`cert::rounding_allowance`, 8 ulps of the coordinates' magnitude) while
-/// that allowance is small beside δ (`ALLOWANCE_SHARE`). The true bound is
-/// within that allowance of the computed one, so a passed triangle lies
-/// within `δ·(1 + ALLOWANCE_SHARE)` plus one allowance of its surface. This
-/// test computes the side's midpoint's distance from the neighbour's
-/// surface (`geom::Surface::foot`, in closed form on every analytic kind)
-/// and keeps the side uncut only where that distance exceeds
-/// `δ·(1 + ALLOWANCE_SHARE)` by more than TWO allowances at the magnitude
-/// of the points it reads: one for the neighbour's bound, one for this
-/// distance's own rounding (a midpoint, a closed-form foot, a difference
-/// and a norm: a chain of the certificate's kind, which its 8 ulps bound
-/// with room, `cert::ROUNDING_ULPS`). Past that, no triangle the neighbour
-/// passes holds the side. Everything else cuts: a distance within it, a
-/// surface with no foot, a point where the foot is not one point.
-///
-/// **A planar neighbour** has no certificate: its triangles lie in its
-/// plane, so it holds a side only where the side's midpoint is in the
-/// plane, and there the distance is within rounding of zero, never past
-/// the reach; the walk cuts such a side.
-///
-/// **The magnitude read.** The allowance is taken at the side's two ends
-/// and the midpoint's foot. The neighbour's verdict reads its own
-/// triangle's third corner and its chart's anchor too
-/// (`cert::position_scale`); where those stand farther from the origin,
-/// its allowance is larger than the one read here (by at most
-/// `δ·ALLOWANCE_SHARE`, past which the verdict does not pass the
-/// triangle). A side excluded on that difference, which no body built here
-/// reaches, is the census's (`tessellate::overused_side`) to refuse.
-///
-/// Every face of one run is meshed at its one δ (the run's `SizingTols`),
-/// and a face sized finer than δ is still within it.
-fn may_make(neighbour: &Surface<f64>, a: Point3<f64>, b: Point3<f64>, delta: f64) -> bool {
-    let mid = Point3::new(0.5 * (a.x + b.x), 0.5 * (a.y + b.y), 0.5 * (a.z + b.z));
-    let Some(foot) = neighbour.foot(mid) else {
-        return true;
-    };
-    let allowance = cert::rounding_allowance(cert::coordinate_scale([a, b, foot]));
-    (mid - foot).norm() <= delta * (1.0 + cert::ALLOWANCE_SHARE) + 2.0 * allowance
-}
-
 /// **A walked face's patch** (`crate::ruled_walk`): the walk of its two
-/// rows, each side a neighbouring face may also make cut at a point of the
-/// surface between its ends, then each triangle read as every triangle of
-/// this lane is: its winding resolved and outward, its certificate within
-/// δ.
-///
-/// **The shared side**, the polygon's one test
-/// ([`TrimPolygon::faces_holding_side`], which the CDT arms read too): a
-/// side joining two polygon points that are not neighbours on their loop
-/// and that one face across the loop's edges holds both of is a side that
-/// face's own triangulation may make, an edge of four triangles. A
-/// neighbour holding both of this face's rims (a sphere or a torus face
-/// round a bore, at a δ past the shell's thickness) makes rim-to-rim sides
-/// exactly as the walk does. The walk has no triangulation to rebuild
-/// round an inserted point, as the CDT arms do: it cuts the side, where
-/// the face across may reach it ([`may_make`]), at the surface point at
-/// its chart midpoint (the apex's `u` left out), and each triangle on it
-/// becomes two. That point lies between the same two rulings, so the two
-/// keep the walk's bound, and each cut adds two triangles to the face's
-/// count.
+/// rows, each triangle read as every triangle of this lane is: its winding
+/// resolved and outward, its certificate within δ. A side this face and a
+/// face across both make is split where the patches join (`crate::join`).
 ///
 /// # Errors
 ///
@@ -3959,7 +3757,6 @@ fn walk_face(
     row: &AnalyticRow<'_>,
     polygon: &TrimPolygon,
     singular: &HashSet<u32>,
-    chords: &ChordPass,
     shared: &[Point3<f64>],
     tol: &SizingTols,
 ) -> Result<Patch, TessellateError> {
@@ -4004,29 +3801,9 @@ fn walk_face(
             points.len()
         );
     };
-    let across = faces_across(body, fk, chords)?;
-    // Each boundary id's places on the polygon: the apex's copies are one
-    // point, and so are a full turn's seam ends.
-    let mut places: HashMap<u32, Vec<usize>> = HashMap::new();
-    for (i, point) in points.iter().enumerate() {
-        places.entry(point.2).or_default().push(i);
-    }
-    // A side one face across holds both ends of (the polygon's one test,
-    // `TrimPolygon::faces_holding_side`), which that face may also make
-    // ([`may_make`]).
-    let shares = |p: u32, q: u32| {
-        let at = |id: u32| places.get(&id).map_or(&[][..], Vec::as_slice);
-        for f in polygon.faces_holding_side(&across, (at(p), p), (at(q), q)) {
-            let neighbour = crate::tessellate::face_surface(body, f)?;
-            if may_make(neighbour, shared[p as usize], shared[q as usize], tol.delta) {
-                return Ok(true);
-            }
-        }
-        Ok::<bool, TessellateError>(false)
-    };
     // Each corner: its mesh vertex, its chart point, and whether it is the
     // apex.
-    let mut corners: Vec<[(PatchVertex, [f64; 2], bool); 3]> = rows
+    let corners: Vec<[(PatchVertex, [f64; 2], bool); 3]> = rows
         .walk(points)
         .into_iter()
         .map(|t| {
@@ -4036,54 +3813,10 @@ fn walk_face(
             })
         })
         .collect();
-    // The shared sides, in the order the walk meets them.
-    let mut split: Vec<(u32, u32)> = Vec::new();
-    for c in &corners {
-        for q in 0..3 {
-            if let (PatchVertex::Shared(p), PatchVertex::Shared(r)) = (c[q].0, c[(q + 1) % 3].0)
-                && !split.contains(&(p.min(r), p.max(r)))
-                && shares(p, r)?
-            {
-                split.push((p.min(r), p.max(r)));
-            }
-        }
-    }
-    // Each shared side is cut at the surface point at its chart midpoint
-    // (the apex's `u` left out), and each triangle on it made two.
-    let mut interior: Vec<Point3<f64>> = Vec::new();
-    for (p, r) in split {
-        let mut cut = None;
-        let mut next = Vec::with_capacity(corners.len() + 2);
-        for c in corners {
-            let at = (0..3).find(|&q| {
-                let (x, y) = (c[q].0, c[(q + 1) % 3].0);
-                (x, y) == (PatchVertex::Shared(p), PatchVertex::Shared(r))
-                    || (x, y) == (PatchVertex::Shared(r), PatchVertex::Shared(p))
-            });
-            let Some(q) = at else {
-                next.push(c);
-                continue;
-            };
-            let (x, y, z) = (c[q], c[(q + 1) % 3], c[(q + 2) % 3]);
-            let mid = *cut.get_or_insert_with(|| {
-                let u = match (x.2, y.2) {
-                    (true, _) => y.1[0],
-                    (_, true) => x.1[0],
-                    _ => 0.5 * (x.1[0] + y.1[0]),
-                };
-                let v = 0.5 * (x.1[1] + y.1[1]);
-                interior.push(row.surface().eval(u, v));
-                #[allow(clippy::cast_possible_truncation)]
-                let id = PatchVertex::Local(interior.len() as u32 - 1);
-                (id, [u, v], false)
-            });
-            next.push([x, mid, z]);
-            next.push([mid, y, z]);
-        }
-        corners = next;
-    }
+    let interior: Vec<Point3<f64>> = Vec::new();
     let mut triangles = Vec::with_capacity(corners.len());
     let mut verdict = cert::FaceVerdict::new();
+    let mut book = crate::join::Book::default();
     for c in corners {
         let ids = c.map(|c| c.0);
         let tri = ids.map(|id| id.position(shared, &interior));
@@ -4093,17 +3826,11 @@ fn walk_face(
                 unresolved: Box::new(unresolved),
             }
         })?;
-        let centroid = Point3::new(
-            (tri[0].x + tri[1].x + tri[2].x) / 3.0,
-            (tri[0].y + tri[1].y + tri[2].y) / 3.0,
-            (tri[0].z + tri[1].z + tri[2].z) / 3.0,
-        );
         // Folded unless wound outward: a zero dot is a fold.
-        if normal
-            .dot(row.outward(sense, centroid).vec())
-            .partial_cmp(&0.0)
-            != Some(core::cmp::Ordering::Greater)
-        {
+        if crate::validate::wound_against(
+            normal,
+            row.outward(sense, crate::validate::centroid(tri)).vec(),
+        ) {
             return Err(TessellateError::FoldedTriangle { face: fk });
         }
         // Which corners are the apex: an apex corner's chart `u` is a copy's
@@ -4114,12 +3841,14 @@ fn walk_face(
         // point is never the apex.
         let (bound, scale) = row.cert(tri, c.map(|c| c.1), c.map(|c| c.2));
         verdict.read(bound, tol.delta, scale, tol.eps);
-        triangles.push(ids);
+        book.push(&mut triangles, ids, c.map(|c| c.1), c.map(|c| c.2));
     }
     verdict.refusal(fk, tol.delta)?;
+    let splits = book.splits(&triangles);
     Ok(Patch {
         interior,
         triangles,
+        splits,
     })
 }
 
@@ -4160,15 +3889,11 @@ pub(super) mod tests {
     }
 
     thread_local! {
-        /// A factor on the trimmed lane's analytic steps
-        /// (`super::arm_steps`), 1 in every shipped build: the end-to-end
-        /// refusal row coarsens the sphere arm with it to reach
-        /// `CertificateExceeded` through the real call path. `cfg(test)`
-        /// only.
-        pub(crate) static STEP_SCALE: std::cell::Cell<f64> =
-            const { std::cell::Cell::new(1.0) };
-        /// The retry loop's last attempt, when a row sets it
-        /// (`super::last_attempt`). `cfg(test)` only.
+        /// The fold budget, when a row sets it (`super::budget`).
+        /// `cfg(test)` only. A row cannot do without it: the exhaustion
+        /// refusal and "the correction has its own budget" are read
+        /// through the real call path at a budget no body reaches by
+        /// itself. The correction's seams are `correction::tests`'.
         pub(crate) static LAST_ATTEMPT: std::cell::Cell<Option<usize>> =
             const { std::cell::Cell::new(None) };
     }
@@ -4849,10 +4574,7 @@ pub(super) mod tests {
             }
             faces += 1;
             let row = crate::chart_table::AnalyticRow::of(&body, fk, surface).unwrap();
-            let (hu, hv) = super::arm_steps(
-                &row,
-                super::face_target(surface, crate::tessellate::Lane::Trimmed, delta),
-            );
+            let (hu, hv) = super::arm_steps(&row, delta);
             for (hek, ek, _) in crate::walk::loop_half_edges(&body, face.outer, fk).unwrap() {
                 let image = body.pcurve(hek).unwrap().pcurve();
                 let uv: Vec<_> = chords.params[&ek].iter().map(|&t| image.eval(t)).collect();
@@ -5090,10 +4812,7 @@ pub(super) mod tests {
                     }
                     faces += 1;
                     let row = crate::chart_table::AnalyticRow::of(&body, fk, surface).unwrap();
-                    let (hu, hv) = super::arm_steps(
-                        &row,
-                        super::face_target(surface, crate::tessellate::Lane::Trimmed, delta),
-                    );
+                    let (hu, hv) = super::arm_steps(&row, delta);
                     for (hek, ek, _) in crate::walk::loop_half_edges(&body, face.outer, fk).unwrap()
                     {
                         let image = body.pcurve(hek).unwrap().pcurve();
@@ -5126,18 +4845,7 @@ pub(super) mod tests {
                             .certified()
                             .unwrap()
                             .carrier();
-                        let target =
-                            super::face_target(surface, crate::tessellate::Lane::Trimmed, delta);
-                        // The new arms size at the lane's headroom, as the
-                        // cylinder and sphere arms do: it stands in for
-                        // the containment lemma no arm has yet.
-                        assert_eq!(
-                            target.to_bits(),
-                            (delta * super::UNPROVED_HEADROOM).to_bits(),
-                            "{name}, δ {delta:e}, face {fk:?}: a trimmed {:?} face sizes at the \
-                             lane's headroom",
-                            surface.kind()
-                        );
+                        let target = delta;
                         let own = match *carrier {
                             geom::Curve3::Spiric { ring, offset, .. } => {
                                 let major_radius = ring.major_radius();
@@ -5207,47 +4915,225 @@ pub(super) mod tests {
         }
     }
 
-    /// **An over-δ triangle on the sphere arm refuses typed through
-    /// `crate::tessellate`.** The arm's lattice and boundary steps are
-    /// scaled four-fold (`STEP_SCALE`, test-only), so its cells
-    /// deviate by about sixteen times the share of δ they were sized at,
-    /// and the per-triangle certificate refuses the face
-    /// `CertificateExceeded`; at scale one the same body meshes. The face
-    /// map runs on rayon, so the switch is set inside a one-thread pool,
-    /// on the worker that runs the face.
+    /// **The step is a first guess and the certificate decides**
+    /// (`crates/mesh/README.md` `[mesh.sizing]`), through
+    /// `crate::tessellate` on the tilted pair of balls at `δ = 10⁻²`. The
+    /// face map runs on rayon, so the switches are set inside a one-thread
+    /// pool, on the worker that runs the faces.
+    ///
+    /// - **A first guess that is too coarse is corrected.** With the
+    ///   sphere arm's lattice and boundary steps doubled
+    ///   (`correction::tests::forced`, test-only) its cells deviate by
+    ///   about four times δ. The lane
+    ///   adds a point at each triangle read over δ and the body meshes,
+    ///   checks and encloses its volume, in at least one round and no
+    ///   more than [`crate::correction::MAX_CORRECTION_ROUNDS`].
+    /// - **With no correction round the same face refuses typed** (the
+    ///   budget at zero): `CertificateExceeded`, so no triangle over δ is
+    ///   returned on either path.
+    /// - **The correction has its own budget.** With the fold and
+    ///   shared-side budget at nothing (`LAST_ATTEMPT` at zero) the
+    ///   correction still runs and the body meshes.
+    /// - **At its own steps the first guess stands, and it is sized at
+    ///   δ**: no round is run, and some sphere triangle, sampled 45
+    ///   times, stands farther than `δ/2` from its sphere and none past
+    ///   δ. The reading is the mesh's own distance and not a ratio of two
+    ///   of this lane's meshes: an arm sized at `δ/2` leaves no triangle
+    ///   past `δ/2` and reds here.
     #[test]
-    fn an_over_delta_sphere_arm_triangle_refuses_typed() {
+    fn an_over_delta_first_guess_is_corrected_and_refuses_typed_without_the_correction() {
         use geom_core::Tol;
         let body = tilted_sphere_pair();
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(1)
             .build()
             .expect("a one-thread pool");
-        let (coarse, sized) = pool.install(|| {
-            STEP_SCALE.with(|s| s.set(4.0));
-            let coarse = crate::tessellate(&body, 1e-2, Tol::witness());
-            STEP_SCALE.with(|s| s.set(1.0));
-            (coarse, crate::tessellate(&body, 1e-2, Tol::witness()))
-        });
+        let run = |scale: f64, budget: Option<usize>, last: Option<usize>, delta: f64| {
+            pool.install(|| {
+                LAST_ATTEMPT.with(|a| a.set(last));
+                let answer = crate::correction::tests::forced(scale, budget, || {
+                    crate::tessellate(&body, delta, Tol::witness())
+                });
+                LAST_ATTEMPT.with(|a| a.set(None));
+                answer
+            })
+        };
+        let farthest =
+            |mesh: &crate::Mesh| crate::correction::tests::farthest_from_its_sphere(&body, mesh);
+        // Two unit balls 1.4 apart: twice the ball less their lens,
+        // `π(4r + d)(2r − d)²/12`; two spheres less the cap each loses,
+        // `2πrh` at `h = 1 − 0.7`.
+        let pi = core::f64::consts::PI;
+        let volume = 2.0 * 4.0 / 3.0 * pi - pi * 5.4 * 0.6f64.powi(2) / 12.0;
+        let area = 8.0 * pi - 2.0 * 2.0 * pi * 0.3;
+        let sound = |mesh: &crate::Mesh, what: &str| {
+            crate::validate::check_mesh(mesh).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            crate::validate::check_volume(mesh, volume, area, 1e-2)
+                .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        };
+
+        let (uncorrected, _) = run(2.0, Some(0), None, 1e-2);
         assert!(
             matches!(
-                coarse,
+                uncorrected,
                 Err(TessellateError::CertificateExceeded { bound, requested, .. })
                     if bound > requested
             ),
-            "steps scaled four-fold: the face refuses typed, got {:?}",
-            coarse.map(|m| m.patches.len())
+            "steps doubled, no correction round: the face refuses typed, got {:?}",
+            uncorrected.map(|m| m.patches.len())
         );
-        let mesh = sized.expect("at the arm's own steps the body meshes");
+        let (corrected, rounds) = run(2.0, None, None, 1e-2);
+        sound(
+            &corrected.expect("steps doubled: the correction brings every triangle within δ"),
+            "steps doubled, corrected",
+        );
+        assert!(
+            (1..=crate::correction::MAX_CORRECTION_ROUNDS).contains(&rounds),
+            "steps doubled: the correction ran {rounds} rounds, of a budget of {}",
+            crate::correction::MAX_CORRECTION_ROUNDS
+        );
+        let (own_budget, _) = run(2.0, None, Some(0), 1e-2);
+        sound(
+            &own_budget.expect("the correction counts against its own budget alone"),
+            "steps doubled, no fold or shared-side rebuild allowed",
+        );
+
+        let (sized, rounds) = run(1.0, None, None, 1e-2);
+        let sized = sized.expect("at the arm's own steps the body meshes");
+        sound(&sized, "at the arm's own steps");
+        assert_eq!(rounds, 0, "at the arm's own steps no face is corrected");
+        let far = farthest(&sized);
+        assert!(
+            far > 0.5 * 1e-2 && far <= 1e-2,
+            "at the arm's own steps a sphere triangle stands {far:e} from its sphere: \
+             past δ/2, which no arm sized at δ/2 leaves, and within δ"
+        );
+    }
+
+    /// **A face that takes both cures takes the fold first, on two
+    /// counts.** The pair of unit balls whose section circle passes
+    /// `10⁻³` from a pole (`sweep`'s
+    /// `tilted_sphere_pair::a_circle_near_the_pole_meshes_at_a_coarse_delta`)
+    /// at `δ = 4·10⁻²` with the first guess twice coarse
+    /// (`correction::tests::forced`): its sphere faces fold beside the
+    /// pole and read over δ, so one face's rebuilds run fold, fold,
+    /// correction, fold, then corrections. No face of the suites with its
+    /// own first guess takes both cures, which is why the cell is forced.
+    /// Read through the two budgets' seams and the rounds a face ran:
+    ///
+    /// - a fold budget of three and the shipped correction budget: the
+    ///   body meshes and checks, some face having run three correction
+    ///   rounds;
+    /// - a fold budget of two: `FoldedTriangle`, one correction round
+    ///   run. The third fold comes after a correction, so the cures
+    ///   interleave, and at the fold budget's end the face refuses with
+    ///   correction rounds left. A correction that also spends the fold
+    ///   count, a correction tried first at the fold budget's end, and
+    ///   the correction read ahead of the fold each mesh this cell;
+    /// - a fold budget of nothing: `FoldedTriangle` with no correction
+    ///   round run, though the certificate reads over δ: the fold is read
+    ///   first;
+    /// - a fold budget of three and a correction budget of two:
+    ///   `CertificateExceeded` at two rounds. The budgets are two counts.
+    #[test]
+    fn a_face_takes_both_cures_fold_first_on_two_counts() {
+        use geom_core::{Tol, Vec3};
+        let tol = Tol::witness();
+        let ball = |c: Vec3<f64>| {
+            sweep::test_support::finished(
+                "the ball",
+                sweep::test_support::ball_poled_y(1.0, c, tol),
+                tol,
+            )
+        };
+        let c = Vec3::new(2.0, 2.0, 0.5);
+        let s = 0.7f64 + 1e-3;
+        let lean = Vec3::new(1.4 * (1.0 - s * s).sqrt(), 1.4 * s, 0.0);
+        let body = topo::boolean::union(&ball(c), &ball(c + lean), tol)
+            .expect("the pair unions")
+            .body()
+            .expect("a body")
+            .body
+            .clone()
+            .into_body();
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .build()
+            .expect("a one-thread pool");
+        let run = |folds: usize, corrections: Option<usize>| {
+            pool.install(|| {
+                LAST_ATTEMPT.with(|a| a.set(Some(folds)));
+                let answer = crate::correction::tests::forced(2.0, corrections, || {
+                    crate::tessellate(&body, 4e-2, tol)
+                });
+                LAST_ATTEMPT.with(|a| a.set(None));
+                answer
+            })
+        };
+        let (mesh, rounds) = run(3, None);
+        let mesh = mesh.unwrap_or_else(|e| panic!("three fold rounds: meshes, got {e:?}"));
         crate::validate::check_mesh(&mesh).expect("and the mesh checks");
-        // Two unit balls 1.4 apart: twice the ball less their lens,
-        // `π(4r + d)(2r − d)²/12`.
-        let pi = core::f64::consts::PI;
-        let volume = 2.0 * 4.0 / 3.0 * pi - pi * 5.4 * 0.6f64.powi(2) / 12.0;
-        // Its area: two spheres less the cap each loses, `2πrh` at
-        // `h = 1 − 0.7`.
-        let area = 8.0 * pi - 2.0 * 2.0 * pi * 0.3;
-        crate::validate::check_volume(&mesh, volume, area, 1e-2).expect("and it encloses the body");
+        assert_eq!(rounds, 3, "three fold rounds: the correction's rounds");
+        let folded = |answer: Result<crate::Mesh, TessellateError>| {
+            matches!(answer, Err(TessellateError::FoldedTriangle { .. }))
+        };
+        let (answer, rounds) = run(2, None);
+        assert!(
+            folded(answer) && rounds == 1,
+            "two fold rounds: FoldedTriangle after one correction round, got {rounds} rounds"
+        );
+        let (answer, rounds) = run(0, None);
+        assert!(
+            folded(answer) && rounds == 0,
+            "no fold round: FoldedTriangle with no correction tried, got {rounds} rounds"
+        );
+        let (answer, rounds) = run(3, Some(2));
+        assert!(
+            matches!(answer, Err(TessellateError::CertificateExceeded { .. })) && rounds == 2,
+            "a correction budget of two: CertificateExceeded at two rounds, got {rounds}"
+        );
+    }
+
+    /// **At one cell the rule meshes a body its two alternatives refuse.**
+    /// The tilted pair of balls at `δ = 10⁻²` with the sphere arm's first
+    /// guess four times coarse (`correction::tests::forced`): under the
+    /// rule (the middle of the free side whose chord sags most) the body
+    /// meshes within the budget and checks. With the point at the
+    /// triangle's centroid, or at the middle of its longest free side,
+    /// the same body is still over δ when the budget ends and refuses
+    /// `CertificateExceeded`; either mutant reds here.
+    ///
+    /// **It is one cell of a grid.** It holds that the choice among sides
+    /// reaches a body's answer, and that a change of rule is seen. Over
+    /// the grid about it (this body at three δ and seven forced guesses,
+    /// through the same seam) the rule meshes every cell either
+    /// alternative meshes and cells neither does; at this δ the guesses
+    /// four times coarse and coarser take the same rounds, so they are
+    /// not independent cells. No natural face reads the difference
+    /// (`work/tesslane/the-corrections-point-rule-is-not-shown-better-than-a-centroid.md`
+    /// has the grid). The row holds the relation at its cell and no
+    /// round count.
+    #[test]
+    fn a_first_guess_four_times_coarse_meshes_under_the_rule() {
+        let body = tilted_sphere_pair();
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .build()
+            .expect("a one-thread pool");
+        let (mesh, rounds) = pool.install(|| {
+            crate::correction::tests::forced(4.0, None, || {
+                crate::tessellate(&body, 1e-2, geom_core::Tol::witness())
+            })
+        });
+        let mesh = mesh.unwrap_or_else(|e| {
+            panic!("four times coarse at δ 1e-2: the rule meshes it, got {e:?}")
+        });
+        crate::validate::check_mesh(&mesh).expect("and the mesh checks");
+        assert!(
+            (1..=crate::correction::MAX_CORRECTION_ROUNDS).contains(&rounds),
+            "the correction ran {rounds} rounds, of a budget of {}",
+            crate::correction::MAX_CORRECTION_ROUNDS
+        );
     }
 
     /// **A singular vertex is a side of the polygon** (`crate::chart_table`,
@@ -5770,64 +5656,22 @@ pub(super) mod tests {
         }
     }
 
-    /// A sliver of a rod: the unit disc extruded 2 along `z`, met by a
-    /// slab turned 0.05 about `y` whose edge sits `0.01` inside the wall
-    /// at mid-height. The intersection's cylinder face is about two
-    /// lattice cells across, between two section-ellipse arcs whose plane
-    /// faces have no interior point, so each joins the points of its arc
-    /// freely.
-    fn a_rod_sliver() -> topo::Body<f64> {
-        use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
-        let tol = Tol::witness();
-        let disc = profile::Profile::new(
-            profile::SketchPlane::xy(),
-            vec![
-                profile::circle(Point2::new(0.0, 0.0), 1.0, tol)
-                    .unwrap()
-                    .into(),
-            ],
-        )
-        .validate(tol)
-        .unwrap();
-        let depth = sweep::Extrusion::Distance {
-            depth: 2.0,
-            side: sweep::ExtrudeSide::Along,
-        };
-        let rod = sweep::test_support::finished(
-            "the rod",
-            sweep::extrude(&disc, depth, tol).unwrap().body.into_body(),
-            tol,
-        );
-        let pose = Affine3::translation(Vec3::new(0.99, 0.0, 1.0))
-            * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), 0.05);
-        let slab = sweep::test_support::finished(
-            "the slab",
-            topo::transform_rigid(
-                &sweep::test_support::brick((0.0, 6.0), (-3.0, 3.0), (-0.4, 0.4), tol),
-                &geom_core::test_support::rigid(&pose, tol),
-            )
-            .unwrap(),
-            tol,
-        );
-        let met = topo::intersect(&rod, &slab, tol).unwrap();
-        topo::Body::clone(&met.body().expect("a sliver").body)
+    /// The rod sliver (`sweep::test_support::rod_sliver`, its one home).
+    pub(crate) fn a_rod_sliver() -> topo::Body<f64> {
+        sweep::test_support::rod_sliver(geom_core::Tol::witness())
     }
 
-    /// **A side the retry budget leaves refuses `UnclearedSharedSide`.** The rod
-    /// sliver's cylinder face keeps, on its first attempt, a side between
-    /// two points of one ellipse arc that are not neighbours on it, which
-    /// the plane face across that arc joins too; the shared-side cure
-    /// splits it on the next attempt. With the loop's last attempt set to
-    /// the first (`LAST_ATTEMPT`, test-only) there is no next attempt, so
-    /// the face refuses typed; with the budget as shipped it meshes. At
-    /// δ `5·10⁻²` and `2·10⁻²`: finer, at `5·10⁻³`, the face's first
-    /// attempt on its boundary points keeps no such side. Set on a
-    /// one-thread pool's worker, which runs the faces. A lane that asked
-    /// for a rebuild on its last attempt instead of refusing would not
-    /// fail this row's assertion but `tessellate_trimmed`'s `unreachable!`
-    /// ("the last attempt accepts or refuses"), a panic on the same cells.
+    /// **A side two faces both make is split where the patches join, with
+    /// no attempt of the lane's.** The rod sliver's cylinder face makes, on
+    /// its first attempt, sides between two points of one ellipse arc that
+    /// are not neighbours on it, which the plane face across that arc makes
+    /// too. With both retry budgets set to none (`LAST_ATTEMPT`,
+    /// test-only) the lane has no second attempt, and the body meshes, a
+    /// closed manifold by `check_mesh`, at every δ: the join split each such
+    /// side in both patches (`crate::join`). Set on a one-thread pool's
+    /// worker, which runs the faces.
     #[test]
-    fn a_shared_side_the_budget_leaves_refuses_typed() {
+    fn a_side_two_faces_make_is_split_with_no_retry() {
         use geom_core::Tol;
         let body = a_rod_sliver();
         let pool = rayon::ThreadPoolBuilder::new()
@@ -5839,14 +5683,9 @@ pub(super) mod tests {
                 LAST_ATTEMPT.with(|a| a.set(Some(0)));
                 let first = crate::tessellate(&body, delta, Tol::witness());
                 LAST_ATTEMPT.with(|a| a.set(None));
-                assert!(
-                    matches!(first, Err(TessellateError::UnclearedSharedSide { .. })),
-                    "δ {delta:e}: the first attempt keeps the side, got {first:?}"
-                );
-                let m = crate::tessellate(&body, delta, Tol::witness())
-                    .unwrap_or_else(|e| panic!("δ {delta:e}: at the shipped budget, {e:?}"));
+                let m = first.unwrap_or_else(|e| panic!("δ {delta:e}: on one attempt, {e:?}"));
                 crate::validate::check_mesh(&m)
-                    .unwrap_or_else(|e| panic!("δ {delta:e}: and it checks, got {e:?}"));
+                    .unwrap_or_else(|e| panic!("δ {delta:e}: a closed manifold, got {e:?}"));
             }
         });
     }
@@ -6426,7 +6265,7 @@ pub(super) mod tests {
 
     /// **The clearance is what keeps a node off the boundary, and the
     /// lane refuses a triangle f64 cannot wind as soon as it holds one.**
-    /// The ball under a box face at `δ = 0.037`: at the shipped clearance
+    /// The ball under a box face at `δ = 0.0185`: at the shipped clearance
     /// the lane meshes its sphere face. Handed a clearance of zero, a
     /// node is kept off a side only where it lies on it exactly, the node
     /// within rounding of the loop's vertex is laid, and the triangle
@@ -6445,7 +6284,7 @@ pub(super) mod tests {
     /// chord schedule can lose it; then re-run that scan.
     #[test]
     fn a_lattice_laid_without_clearance_cuts_a_triangle_the_lane_refuses() {
-        const DELTA: f64 = 0.037;
+        const DELTA: f64 = 0.0185;
         let body = ball_under_a_box_face();
         let shipped = lane_answers(&body, DELTA, super::BOUNDARY_CLEARANCE);
         assert!(
@@ -6577,7 +6416,6 @@ pub(super) mod tests {
                 creases: None,
                 shared: &[],
                 tol: &tol,
-                across: &std::collections::HashMap::new(),
                 runs: &[],
                 clearance: super::BOUNDARY_CLEARANCE,
             };
@@ -6689,7 +6527,6 @@ pub(super) mod tests {
                 band: Band::linear(Tol::witness()).unwrap(),
             };
             let singular: HashSet<u32> = [1].into_iter().collect();
-            let across = std::collections::HashMap::new();
             let face = |polygon| TrimmedFace {
                 fk: FaceKey::default(),
                 sense: true,
@@ -6702,7 +6539,6 @@ pub(super) mod tests {
                 creases: None,
                 shared: &[],
                 tol: &tol,
-                across: &across,
                 runs: &[],
                 clearance: super::super::BOUNDARY_CLEARANCE,
             };
@@ -6748,7 +6584,7 @@ pub(super) mod tests {
                 "a node on the apex row is not laid: its sector holds the apex"
             );
             let at = wedge
-                .insert_points(&[(0.5, 0.5)], &HashSet::new())
+                .insert_points(&[(0.5, 0.5)])
                 .expect("the wedge's points enter the CDT");
             assert_eq!(
                 at.meta.len(),
@@ -6757,7 +6593,7 @@ pub(super) mod tests {
             );
             assert!(
                 matches!(
-                    wedge.insert_points(&[(0.5, 0.0), (0.5, 0.5)], &HashSet::new()),
+                    wedge.insert_points(&[(0.5, 0.0), (0.5, 0.5)]),
                     Err(TessellateError::Triangulation { .. })
                 ),
                 "a point of the mesher's at the apex's CDT point refuses: it is not merged"
@@ -7036,10 +6872,8 @@ pub(super) mod tests {
                     #[allow(clippy::cast_possible_truncation)]
                     id: PatchVertex::Shared(100 + h as u32),
                     uv: [0.0; 2],
-                    grid: None,
-                    places: None,
                 });
-                let ids = |t: [Corner<'_>; 3]| t.map(|c| c.id);
+                let ids = |t: [Corner; 3]| t.map(|c| c.id);
                 cut_along_runs(&polygon, &handles, &run_at, hs, &mut corners).map(|between| {
                     (
                         ids(corners),
