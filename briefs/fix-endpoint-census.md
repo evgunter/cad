@@ -42,5 +42,4 @@ The census is a slow-set test in `geom-core`: run it with
 
 The common brief's "What must hold" and "Report". The census is green
 with no pin, every read is dispositioned or filed, and the counts before
-and after are given. Note in `work/embedchart/log.md`: no, the
-
+and after are given.
