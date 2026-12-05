@@ -316,7 +316,7 @@ pub(in crate::boolean) fn bend_changes_sign<T: Decide>(
     let extent = geom_brep::edge_extent_sup(carrier, t0, t1);
     signs_both_ways((0..CERT_SAMPLES).map(|i| {
         let (p, tau) = carrier.ders1(schedule_param(t0, t1, i, CERT_SAMPLES));
-        let arm = geom_brep::folded_lever_arm(s1, s2, p, extent);
+        let arm = geom_brep::folded_lever(s1, s2, p, extent);
         let bend = Margin::sagitta(tangent_jet(s1, s2, p, tau).kappa_rel, arm);
         crate::validate::decide("contact_tangent_bend_sign", bend, band)
     }))
@@ -588,7 +588,7 @@ fn tangent_pass<T: Decide>(
         // positive are definite normal INDEPENDENCE, C4's first trigger;
         // whether the faces' materials agree or oppose is read against
         // the claim once the sample reads tangent (3).
-        let arm = geom_brep::folded_lever_arm(s1, s2, p, extent);
+        let arm = geom_brep::folded_lever(s1, s2, p, extent);
         let reading = geom_brep::gradient_alignment(
             "contact_tangent_opposed",
             s1,

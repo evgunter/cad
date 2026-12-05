@@ -1494,7 +1494,7 @@ pub(crate) fn trim_window_short<T: Decide>(
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
-pub(crate) fn sphere_chart_trim<T: Decide>(
+pub(crate) fn sphere_chart_trim<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     (sphere, center, radius, axis): (&geom::Surface<T>, Point3<T>, T, UnitVec3<T>),

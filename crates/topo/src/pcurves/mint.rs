@@ -488,7 +488,7 @@ pub(crate) enum SeamUnread {
 pub(crate) fn seam_reading<T: Decide + AtRestPolicy>(
     faces: [SeamSide<'_, T>; 2],
     witness: geom_core::Point3<T>,
-    reach: geom_core::Lever<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<geom_brep::DihedralClass, SeamUnread> {
     geom_brep::classify_seam(faces.map(|f| f.0), witness, reach, T::nurbs_lane(), band).map_err(

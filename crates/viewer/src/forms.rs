@@ -19,7 +19,7 @@
 //! no compiler holds is a DELIBERATELY PARTIAL list, which claims no
 //! completeness and so cannot be held to it (`partial_mirror!`,
 //! `crates/viewer/src/vocab.rs`, holds such a list to the weaker thing
-//! that IS true of it; `crate::matetool::MATE_KINDS` is held that way,
+//! that IS true of it; `crate::placement::MATE_KINDS` is held that way,
 //! beside the tool that reads it). (Code spans rather than links:
 //! everything on this page is `pub(crate)`, so an intra-doc link from a
 //! public module page does not resolve.)

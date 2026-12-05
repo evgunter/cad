@@ -2,9 +2,13 @@
 id: two-placement-editor-doors-drop-its-refusal-silently
 kind: issue
 title: Two doors that open the placement editor drop MateTool::edit's refusal without a word
-status: open
+status: closed
 opened: 2026-12-04
 priority: P3
+closed: 2026-12-04
+branch: doors/place-tool
+parent: the-transform-tool-and-the-placement-editor-are-one-editor-under-two-names
+pr: 8219
 ---
 
 
@@ -44,3 +48,7 @@ Route both through `Tools::open_mate_or_news` and push its news
 where the caller already pushes notices; or, for the `AddDatum`
 follow-up, fail loud (the datum was just made a placement, so the
 editor refusing it is a broken invariant).
+
+## Closed
+
+Claimed by DOORS (moved from `work/chrome/`) on `doors/place-tool`, which rebuilt both doors. `Tools::hold_target` goes through `Tools::open_placement_or_news` and answers its news; `Drafts::take_heard` returns it and both callers (`app.rs`, `pane/profile.rs`) push it onto their notices. `Tools::datum_made` fails loud: a datum just made refusing the editor is a broken invariant.
