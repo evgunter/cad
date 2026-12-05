@@ -1180,7 +1180,14 @@ fn at_degrees(degrees: f64, len: f64) -> Vec3<f64> {
 fn corner(own: Vec3<f64>, next: Vec3<f64>, full_circle: bool) -> Result<(), BooleanError> {
     use geom_brep::sector_shape::{SectorFault, sector_shape};
     let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
-    sector_shape(own, next, n, full_circle, band())
+    let o = geom_core::Point3::origin();
+    let reach = |v| geom_brep::EdgeReach::of_chord(o, o + v);
+    let arm = geom_brep::sector_shape::CornerArm::of(reach(own), reach(next));
+    let dirs = (
+        geom_core::UnitVec3::chord(own).0,
+        geom_core::UnitVec3::chord(next).0,
+    );
+    sector_shape(dirs, arm, n, full_circle, band())
         .map(|_| ())
         .map_err(|fault| match fault {
             SectorFault::Rung { rung, diag } => BooleanError::Escalated {

@@ -953,6 +953,44 @@ fn a_badge_and_a_line_message_answer_the_subject_question_separately() {
     );
 }
 
+/// **The failed-nodes badge names each row the tree draws FAILED, and
+/// only those**, each as a link to its row: loud, about the document,
+/// saying where and never what. The poisoned copy downstream of the
+/// failed extrude is not named — its row points at the named one.
+#[test]
+fn the_failed_badge_names_exactly_the_rows_the_tree_draws_failed() {
+    let tol = Tol::witness();
+    let (doc, extrude, moved) = common::broken_document(tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let rows = session.tree_rows();
+    assert!(
+        matches!(
+            common::status_of(&rows, moved),
+            viewer::tree::RowStatus::Poisoned { .. }
+        ),
+        "the premise: the copy is drawn downstream"
+    );
+    let badge = frame::failed_badge(session.landed_pair()).expect("a failed run badges");
+    assert_eq!(badge.subject(), frame::Subject::Document, "its subject");
+    assert_eq!(badge.tone(), frame::Tone::Actionable, "its tone");
+    assert_eq!(
+        badge
+            .said()
+            .mentions()
+            .filter_map(|mention| mention.node().map(|node| node.id()))
+            .collect::<Vec<_>>(),
+        [extrude],
+        "it names the failed extrude, as a mention, and not its poisoned copy"
+    );
+    let (landed, _) = session.landed_pair().expect("landed");
+    assert_eq!(
+        badge.label(),
+        format!("failed: {}", viewer::tree::spelled(&landed.spoken(extrude))),
+        "where, never what"
+    );
+}
+
 /// **A copy with no value takes away its own picture and no other's,
 /// and its tree row is the notice.**
 ///
@@ -1381,9 +1419,9 @@ fn the_readme_counts_its_two_populations_correctly() {
         + bare_badge
         + frame.matches("-> Vec<Badge>").count()
         + frame.matches("-> [Badge").count();
-    assert_eq!(badge_doors, 10, "the badge family");
+    assert_eq!(badge_doors, 11, "the badge family");
     assert!(
-        readme.contains("`frame` function returning `Option<Badge>`** — ten"),
+        readme.contains("`frame` function returning `Option<Badge>`** — eleven"),
         "the README states the badge population as a word and it must be the counted one"
     );
 
@@ -1408,6 +1446,7 @@ fn the_readme_counts_its_two_populations_correctly() {
 #[test]
 fn a_badge_that_has_nothing_to_say_says_nothing() {
     assert_eq!(frame::at_rest_badge(None), None, "no verdict, no badge");
+    assert_eq!(frame::failed_badge(None), None, "nothing landed");
     assert_eq!(
         frame::checks_badge(None),
         None,
@@ -3735,7 +3774,7 @@ fn a_survival_drop_rides_beside_a_refusal_and_a_declined_pick_does_not() {
         None,
     );
     let panel =
-        frame::tool_news(&ToolKind::Mate.refuses(&"no landed evaluation to derive frames from"));
+        frame::tool_news(&ToolKind::Place.refuses(&"no landed evaluation to derive frames from"));
     let notices = [declined, dropped, panel];
     let acted = [SessionOp::Select(Selection::None)];
 
@@ -3747,7 +3786,7 @@ fn a_survival_drop_rides_beside_a_refusal_and_a_declined_pick_does_not() {
         all.text(),
         "blend tool: the held edges are on node 000000000003, so the edge of node 000000000005 \
          was not taken; cancel to start on another body \u{2022} split tool: the split target \
-         pick (node 000000000004) is no longer in the document; the tool dropped it \u{2022} mate tool: \
+         pick (node 000000000004) is no longer in the document; the tool dropped it \u{2022} Place: \
          no landed evaluation to derive frames from"
     );
 
@@ -3918,7 +3957,7 @@ fn every_tool_event_says_whether_anything_will_say_it_again() {
     use editor_core::{Resolution, ResolveIndeterminate};
     use pncad::document::MateSide;
     use viewer::blend::BlendEvent;
-    use viewer::matetool::MateToolEvent;
+    use viewer::placement::PlacementEvent;
     use viewer::seats::{Seat, SeatEvent};
     use viewer::session::FaceSelection;
     use viewer::tools::{ToolKind, ToolNotice};
@@ -3933,13 +3972,13 @@ fn every_tool_event_says_whether_anything_will_say_it_again() {
     let cases = [
         (
             "mate: a held pick lost",
-            ToolNotice::Mate(MateToolEvent::PickLost {
+            ToolNotice::Place(PlacementEvent::PickLost {
                 row: 0,
                 side: MateSide::To,
-                seat: viewer::matetool::MateSeat::One,
+                seat: viewer::placement::MateSeat::One,
                 pick: viewer::tree::HeldPick::new(
                     &pncad::document::Doc::empty_derived("cases", Tol::witness()),
-                    viewer::matetool::MatePick::Face(FaceSelection {
+                    viewer::placement::MatePick::Face(FaceSelection {
                         name: face.clone(),
                         node: RecipeNodeId::new(0, tagged(3)),
                         body: 0,

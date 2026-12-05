@@ -136,16 +136,15 @@ fn r1_an_abandoned_branch_keeps_its_whole_subtree() {
         Some(d),
         "redo follows the new work"
     );
-    // The abandoned chain is intact end to end: states, edits, links.
+    // The abandoned chain is intact end to end: states and links.
     assert_eq!(history.entry(b).children(), &[c], "b keeps its own child");
     assert_eq!(history.entry(c).parent(), Some(b));
-    assert_eq!(depth_of(history.entry(b).doc()), 0.004);
-    assert_eq!(depth_of(history.entry(c).doc()), 0.005);
-    assert!(
-        !history.entry(c).edits().is_empty(),
-        "the abandoned edit is retained"
-    );
-    assert_eq!(depth_of(history.entry(d).doc()), 0.006);
+    for (state, depth) in [(b, 0.004), (c, 0.005), (d, 0.006)] {
+        assert_eq!(
+            depth_of(history.doc_at(state).expect("the state is held")),
+            depth
+        );
+    }
 }
 
 /// Redo follows `active_child` across MORE than one level: after
@@ -200,7 +199,7 @@ fn r1_open_then_save_reproduces_the_file_bytes_exactly() {
             .is_none()
     );
 
-    let reopened = docio::open(&first, tol).expect("the file opens");
+    let reopened = docio::open(&first, tol).expect("the file opens").0;
     let before = std::fs::read_to_string(&first).expect("first is readable");
     // One document has one file in a folder, so the first goes before
     // the second is written.

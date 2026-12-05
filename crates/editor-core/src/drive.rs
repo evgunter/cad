@@ -1306,7 +1306,7 @@ pub(crate) fn first_unusable(
     doc: &Doc<ProfileProgram>,
     built: &Evaluation<f64>,
 ) -> Option<(SpokenNode, crate::Sentence)> {
-    let standing = built.order.iter().find_map(|&id| built.usable(id).err())?;
+    let standing = built.order.iter().find_map(|&id| built.built(id).err())?;
     let node = standing.node();
     let cause = built
         .node_error(node)
@@ -2347,7 +2347,7 @@ mod tests {
             p0,
             p1,
             |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(lift(1.0)),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(lift(1.0))),
             band(),
             geom_brep::NurbsLane::certified(),
         )

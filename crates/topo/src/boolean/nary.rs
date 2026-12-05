@@ -1113,7 +1113,7 @@ fn sides<T: Real>(v: &PairVerdict<T>, member: usize) -> Option<(MemberFace, Face
 /// under two relations; [`NaryRefusal::Step`] with
 /// [`BooleanError::TangencyUnsupported`] where a rim junction would be
 /// given through a face the accumulation holds turned.
-fn given_pairs<T: Real>(
+fn given_pairs<T: geom_brep::ScalarLanes>(
     op: NaryOp,
     verdicts: &[PairVerdict<T>],
     member: usize,
@@ -1169,7 +1169,7 @@ fn given_pairs<T: Real>(
 /// Where a restated row's pair holds no verdict the step was handed. In
 /// debug builds, where a face-pair row restates no given pair: a step
 /// decides no carrier pair of its own.
-fn restated_rows<T: Real>(
+fn restated_rows<T: geom_brep::ScalarLanes>(
     rows: &[crate::Coincidence],
     given: &[GluedPair<T>],
     verdicts: &[PairVerdict<T>],

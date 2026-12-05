@@ -77,7 +77,7 @@
 
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_brep::Pcurve;
-use geom_core::running::{Tracked, dehomogenized};
+use geom_core::running::{Tracked, box_drift, dehomogenized};
 use geom_core::spline::Knots;
 use geom_core::{
     Allowance, Band, Decide, Indeterminate, InfSpeed, Margin, Point3, Rounded, Sign, Vec3,
@@ -238,20 +238,9 @@ impl<T: Decide<Value = T>> Patch<T> {
         if !tracks::<T>() || mutant("spline-trim-charge-dropped") {
             return Floor::Uncharged(Margin::of(gap));
         }
-        // The worst per channel, folded so a NaN bound stays NaN.
-        let mut worst = [0.0f64; 3];
-        for control in &self.net {
-            let Some(point) = Tracked::dehomogenized(*control, SPLINE_TRIM_WEIGHT) else {
-                return poison;
-            };
-            for c in 0..3 {
-                let e = point[c].rounding();
-                if e.is_nan() || e > worst[c] {
-                    worst[c] = e;
-                }
-            }
-        }
-        let cut = worst.iter().map(|e| e.powi(2)).sum::<f64>().sqrt();
+        let Some(cut) = Tracked::net_drift(self.net.iter().copied(), SPLINE_TRIM_WEIGHT) else {
+            return poison;
+        };
         if !cut.is_finite() {
             return poison;
         }
@@ -655,7 +644,7 @@ impl Piece {
         let mut r = Rect::point(f64::INFINITY, f64::INFINITY);
         r.u.1 = f64::NEG_INFINITY;
         r.v.1 = f64::NEG_INFINITY;
-        let mut worst = [0.0f64; 2];
+        let mut points = Vec::with_capacity(self.net.len());
         for control in &self.net {
             let [x, y] = Self::point(*control);
             if !x.is_finite() || !y.is_finite() {
@@ -667,13 +656,13 @@ impl Piece {
             if control[2].value.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
                 return None;
             }
-            let point = dehomogenized(*control, SPLINE_TRIM_WEIGHT)?;
-            let e = [point[0].error, point[1].error];
-            if !e.iter().all(|x| x.is_finite()) {
-                return None;
-            }
-            worst = [worst[0].max(e[0]), worst[1].max(e[1])];
+            points.push(dehomogenized(*control, SPLINE_TRIM_WEIGHT)?);
         }
+        let [du, dv, _] = box_drift(points);
+        if !(du.is_finite() && dv.is_finite()) {
+            return None;
+        }
+        let mut worst = [du, dv];
         if mutant("spline-trim-trim-uncharged") {
             return Some(r);
         }

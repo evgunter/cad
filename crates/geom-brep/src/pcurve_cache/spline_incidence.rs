@@ -738,16 +738,7 @@ fn cut_rounding<T: SpanLocate>(cell: &Cell<T>) -> f64 {
     if super::mutants::spline_cut_uncharged() {
         return 0.0;
     }
-    let mut worst = [0.0f64; 3];
-    for control in &cell.net {
-        let Some(point) = Tracked::dehomogenized(*control, WEIGHT) else {
-            return f64::INFINITY;
-        };
-        for c in 0..3 {
-            worst[c] = worst[c].max(point[c].rounding());
-        }
-    }
-    worst.iter().map(|x| x.powi(2)).sum::<f64>().sqrt()
+    Tracked::net_drift(cell.net.iter().copied(), WEIGHT).unwrap_or(f64::INFINITY)
 }
 
 /// Where [`Cell::split_at`] cuts a cell's range: a literal fraction.
@@ -1234,7 +1225,7 @@ fn slab_gap<T: Real>(points: &[Point3<T>], pu: usize, pv: usize, q: Point3<T>) -
 /// bound on the work alone: a poisoned point caps nothing.
 fn depth_cap(lo: [f64; 3], hi: [f64; 3], band: Band) -> usize {
     let diagonal = (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt();
-    let levels = (2.0 * diagonal / band.zero()).log2() + DEPTH_HEADROOM;
+    let levels = libm::log2(2.0 * diagonal / band.zero()) + DEPTH_HEADROOM;
     if levels.is_finite() && levels >= 0.0 {
         (2 * levels.ceil() as usize).min(CELL_DEPTH)
     } else {

@@ -2644,7 +2644,7 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
                     interval: (s1, s2),
                     // The section face is not minted yet, so the wedge
                     // reads the face the ruling divides.
-                    reach: crate::wedge_reach(body, [face; 2], &carrier, (s1, s2)),
+                    reach: crate::wedge_reach(body, [face; 2], &carrier, (s1, s2), band).bounds(),
                     witness,
                 },
                 band,
@@ -3899,7 +3899,7 @@ fn ring_island_unread<T: Real>(face: FaceKey, surface: &geom::Surface<T>) -> Joi
 /// ([`path_island_winding`]), and so does a cylinder or a spline face a
 /// carried chord closes; any other curved kind refuses typed
 /// ([`ring_island_unread`]).
-pub(crate) fn chart_island_winding<T: Decide>(
+pub(crate) fn chart_island_winding<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     (h1, h2): (HalfEdgeKey, HalfEdgeKey),
@@ -8287,7 +8287,7 @@ mod cone_window_rows {
     /// (`boxes::tests::cone_wall`), read from a corner: the window is
     /// `[z0, z1]` to rounding at every span, past three quarters of a turn
     /// too, since the patch's loop closes in the chart and so leaves the
-    /// apex out (`cover::cone_may_hold_apex`). A window that
+    /// apex out (`cover::cone_hull_may_miss_apex`). A window that
     /// misses any of the face lets the arm serve a line pair over points
     /// nearer the apex than it reads.
     #[test]

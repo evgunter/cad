@@ -29,7 +29,6 @@ use super::{CensusSubject, CensusUnsupportedCause, ValidationError};
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId};
 use crate::geometry::PointKey;
-use crate::validate::Departure;
 
 /// An edge's certified curve as these lanes read it.
 struct Read<T: Real> {
@@ -193,28 +192,35 @@ fn on_interior_reading<T: Decide>(
 }
 
 /// **`e`'s tangent where `q` lies on its interior**, along its plus
-/// half and scaled to the edge's reach from `q`, its edge cover's far
-/// distance from above (`boolean::crate::cover::edge_reach_bounds`): the corner it bounds is read by
-/// the wedge, which acts on every sign, so its lever is the region's own
-/// measure from where it is read, and where that is known only from both
-/// sides (an ellipse, spiric or spline edge, whose bound from above can
-/// pass it many times over) the tangent carries both and the wedge acts
-/// only on a sign both read. The direction is [`edge_tangent_at`]'s.
-/// `Some(None)` where `q` is not on a curved edge's interior; `None`
-/// where a decision escalated or the edge is not read (pushed). Its
-/// caller reads a straight edge's departure off the snapshot's chord
-/// first, so a straight edge never reaches it; if one did, it would
-/// answer the line's direction at any `q`, as [`edge_tangent_at`] does.
+/// half, with the edge's two halves from there ([`super::edge_halves`]):
+/// each one's reach read from `q`'s foot on the edge, the point the
+/// tangent leaves, and placed at `q` with the gap between the two carried
+/// into every sign against it ([`geom_brep::EdgeReach::placed_at`]). The
+/// corner they bound is read by the wedge, which acts on every sign, so
+/// each half's lever is its own region's measure from where it is read,
+/// and where that is known only from both sides (an ellipse, spiric or
+/// spline edge, whose bound from above can pass it many times over) the
+/// half carries both and the wedge acts only on a sign both read. The
+/// direction is [`edge_tangent_at`]'s. `Some(None)` where `q` is not on a
+/// curved edge's interior; `None` where a decision escalated or the edge
+/// is not read (pushed). Its caller reads a straight edge's departure off
+/// the snapshot's chord first, so a straight edge never reaches it.
 pub(super) fn tangent_on_interior<T: Decide>(
     body: &Body<T>,
     e: EdgeKey,
     q: Point3<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
-) -> Option<Option<Departure<T>>> {
-    let tangent = edge_tangent_at(body, e, q, band, errors)?;
-    let lever = crate::cover::edge_reach_bounds(body, body.proven_edge(e), q)?;
-    Some(tangent.map(|tangent| Departure::along(tangent.dir(), lever)))
+) -> Option<Option<super::EdgeHalves<T>>> {
+    let Some(tangent) = edge_tangent_at(body, e, q, band, errors)? else {
+        return Some(None);
+    };
+    let EdgeTangent::Curved { dir, t, .. } = tangent else {
+        return Some(None);
+    };
+    Some(
+        super::edge_halves(body, e, t, q).map(|halves| (geom_core::UnitVec3::squared(dir), halves)),
+    )
 }
 
 /// An edge's unit tangent at a point, along its plus half
@@ -231,6 +237,9 @@ pub(super) enum EdgeTangent<T: Real> {
         dir: geom_core::Vec3<T>,
         /// The curvature vector ([`geom_brep::curvature_vector`]).
         bend: geom_core::Vec3<T>,
+        /// That parameter: `q`'s foot on the edge, the point the tangent
+        /// leaves.
+        t: T,
     },
 }
 
@@ -278,6 +287,7 @@ pub(super) fn edge_tangent_at<T: Decide>(
         EdgeTangent::Curved {
             dir: deriv.normalize(),
             bend: geom_brep::curvature_vector(deriv, r.curve.deriv2(t)),
+            t,
         }
     }))
 }
@@ -345,21 +355,6 @@ fn meeting_unread(
         MeetKind::Unread(why) => Ok(why),
         MeetKind::Fault { .. } => super::meet_fault(on, fault),
     }
-}
-
-/// Whether `a`'s and `b`'s interiors meet, one of them curved (module
-/// docs). `None` where a decision escalated or an edge is not read
-/// (pushed).
-pub(super) fn curved_interiors_meet<T: Decide>(
-    body: &Body<T>,
-    a: EdgeKey,
-    b: EdgeKey,
-    band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Option<bool> {
-    let ra = read(body, a, band, errors)?;
-    let rb = read(body, b, band, errors)?;
-    reads_meet(body, &ra, &rb, band, errors)
 }
 
 /// **An edge's span as these lanes read it**: its certified curve over
@@ -521,19 +516,6 @@ fn on_conventional_vertex<T: Decide>(body: &Body<T>, r: &Read<T>) -> bool {
         .is_some_and(|h| crate::boolean::is_conventional_vertex(body, h.start))
 }
 
-/// [`curved_interiors_meet`] on two edges already read: whether
-/// [`geom_brep::curve_pair::meet`] places a meeting on both interiors
-/// (module docs). A meeting at an end of either is not one.
-fn reads_meet<T: Decide>(
-    body: &Body<T>,
-    ra: &Read<T>,
-    rb: &Read<T>,
-    band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Option<bool> {
-    interior_meeting(body, ra, rb, band, errors).map(|m| m.is_some())
-}
-
 /// A meeting on two edges' interiors, as pass 5′ reports it.
 pub(crate) struct Interior<T: Real> {
     /// The meeting's point.
@@ -676,7 +658,7 @@ mod tests {
     use geom::Curve3;
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    use super::{Read, ValidationError, curved_interiors_meet, interior_meeting, reads_meet};
+    use super::{Read, ValidationError, interior_meeting, interiors_meeting};
     use crate::EdgeCurveSpec;
 
     /// **A touch read on a curved edge ends with its reason's recourse**:
@@ -959,7 +941,7 @@ mod tests {
             let (body, [a, b]) = arcs(spans);
             let mut errors = Vec::new();
             assert_eq!(
-                curved_interiors_meet(&body, a, b, band, &mut errors),
+                interiors_meeting(&body, a, b, band, &mut errors).map(|m| m.is_some()),
                 Some(meet),
                 "{spans:?}: {errors:?}"
             );
@@ -1162,7 +1144,7 @@ mod tests {
     /// vertex of theirs is conventional.
     fn meet(a: &Read<f64>, b: &Read<f64>) -> (Option<bool>, Vec<crate::ValidationError>) {
         let mut errors = Vec::new();
-        let met = reads_meet(&Body::new(), a, b, band(), &mut errors);
+        let met = interior_meeting(&Body::new(), a, b, band(), &mut errors).map(|m| m.is_some());
         (met, errors)
     }
 
@@ -1503,7 +1485,7 @@ mod tests {
             let b = arc(Point3::new(cx, 0.0, 0.0), r, (t - 30.0, t + 30.0));
             let mut errors = Vec::new();
             assert_eq!(
-                curved_interiors_meet(&body, a, b, band, &mut errors),
+                interiors_meeting(&body, a, b, band, &mut errors).map(|m| m.is_some()),
                 meet,
                 "{what}: {errors:?}"
             );

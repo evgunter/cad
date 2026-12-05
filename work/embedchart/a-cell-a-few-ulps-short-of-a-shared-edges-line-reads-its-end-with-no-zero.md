@@ -1,0 +1,63 @@
+---
+id: a-cell-a-few-ulps-short-of-a-shared-edges-line-reads-its-end-with-no-zero
+kind: issue
+title: A cell a few ulps short of the line a shared edge lies on, cut by a clip through the edge's end, is presented with no zero: the end lies at the rectangle's corner and no zero names it
+status: open
+opened: 2026-12-05
+priority: P1
+cost: M
+---
+
+
+## Finding
+
+From the trace of `embedchart/reflex-present` (2026-12-05), its
+measurement branch `embedchart/reflex-present-measure` (`TMP_GATE`,
+`TMP_TR`, `TMP_TR2`). Once a cell whose side holds a reflex corner's
+vertex is presented (that unit), the box edge
+(`sweep::all germ_plane_torus_chord::a_box_edge_piercing_a_one_face_torus_builds_its_true_body`)
+still refuses 6 of 60 asks through the census door (27 before), two
+pairs: torus `7v3` against plane `10v1` across `17v1`, and torus `10v7`
+against plane `11v3` across `25v1` (the same body under another op),
+`Uncertified`, `Departure`, at the depth floor.
+
+**The deepest cell, traced.** The torus's shared edge `17v1` is the
+meridian circle `u = π/2` (stored `1.5707963267948966`), over
+`v ∈ [π, 4.261362168588427]`, the face on its `u > π/2` side, ending at
+vertex `13v1` = `(π/2, 4.26136…)`. The parallel `19v1`, `v = 4.26136…`
+over `u ∈ [0, π/2]`, the face above it, ends there too: `13v1` is a
+reflex corner (the face lacks the quadrant `u < π/2, v < 4.26136`).
+The dyadic grid never puts a cell side on `π/2`: the refusing cell is
+`u ∈ (1.567728365219125, 1.5707963267948963)`, two ulps short,
+`v ∈ (4.258330667170542, 4.2706025134736265)`.
+
+- `present_chart_in` reads the meridian as a line the cell lies outside
+  of (the touch: the cell reaches no more than `few_ulps` past it onto
+  its face side) and clips only the parallel: the rectangle is
+  `u ∈ (1.5677…, 1.5707963267948963)`, `v ∈ (4.261362168588427, 4.2706…)`,
+  a sound presentation of the face's part (the cell above the
+  parallel).
+- Its zero is `None`: no clip holds a shared edge, and `13v1`, the
+  shared edge's end, is not in `near_vertices` (the shared cell is the
+  edge), so `zero_of`'s loose-vertex rule never sees it. Yet `13v1` lies
+  at the rectangle's `(XHi, YLo)` corner, two ulps off.
+- The plane partner is presented `Curve(YLo)`. The separators: the
+  meridian's plane reads both faces `None` (on the torus, its value over
+  a rectangle holding `13v1` within two ulps is not one sign, and no zero
+  is named for a derivative to read); the graph reads the torus `None`,
+  the plane `Negative`.
+
+At every depth the cell keeps its side two ulps short of `π/2`, so the
+pair is split to the floor.
+
+**The shape.** A shared edge's end on a rectangle's corner made by a
+clip and the cell's own side, the shared edge leaving the corner away
+from the rectangle, its line lying outside the cell by the touch. It is
+not the open side of `embedchart/reflex-present` (the meridian is no
+clip of this cell: the cell is on its non-face side), so a zero for it
+is a reading of its own: a corner point at the shared edge's end on a
+side the touch put at the line, read where the partner's zero is the
+shared edge.
+
+**Reproducer:** the census door on `embedchart/reflex-present-measure`,
+`TMP_GATE=1 TMP_TR2=1`, the box edge row (1.3 min, dev opt-level 1).

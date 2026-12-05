@@ -267,7 +267,7 @@ fn the_three_way_reading_replays_at_interval() {
             &BlendRequest {
                 body: &f,
                 edges: vec![the_edge(&f)],
-                size: R,
+                size: geom_core::Size::fixture(R),
             },
             band(),
         );
@@ -275,7 +275,7 @@ fn the_three_way_reading_replays_at_interval() {
             &BlendRequest {
                 body: &i,
                 edges: vec![the_edge(&i)],
-                size: iv(R),
+                size: geom_core::Size::fixture(iv(R)),
             },
             band(),
         );

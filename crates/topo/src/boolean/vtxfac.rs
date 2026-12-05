@@ -1116,7 +1116,10 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             tangent[k] = true;
             continue;
         }
-        let rel = match declared.glued_relation(piercing, s.face, pierced_op, contact.face) {
+        let rel = match declared.glued_use(
+            (piercing, piercing_body, s.face),
+            (pierced_op, pierced_body, contact.face),
+        ) {
             Some(rel) => rel,
             None => {
                 return Err(unglued_flat_sector(
@@ -2601,11 +2604,11 @@ fn read_site<T: Decide + crate::props::AtRestPolicy>(
     };
     let mut reals = Vec::new();
     for (bound, sector) in star.bounds.iter().zip(&star.sectors) {
-        if !bound.real {
+        if !bound.real() {
             continue;
         }
-        let alpha = side(bound.dir.cross(l1).dot(node.normal))?;
-        let beta = side(l0.cross(bound.dir).dot(node.normal))?;
+        let alpha = side(bound.dir.get().cross(l1).dot(node.normal))?;
+        let beta = side(l0.cross(bound.dir.get()).dot(node.normal))?;
         let q = match (alpha, beta) {
             (true, true) => 0,
             (false, true) => 1,
