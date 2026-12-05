@@ -1999,6 +1999,21 @@ fn rests<T: topo::AtRestPolicy + geom_core::Decide>(
             Some(NodeResult::Failed(e)) => (e.keys, &e.sym),
             Some(NodeResult::Poisoned { .. }) | None => continue,
         };
+        // REVIEW PROBE (not for merge): what each record was built over.
+        if let Some(log) = std::env::var_os("CAD_PROBE_READ") {
+            use std::io::Write as _;
+            let (len, ids, read, distinct) = record.review_over_stats();
+            if read > 0
+                && let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(&log)
+            {
+                let _ = writeln!(
+                    f,
+                    "{:?} node={:?} over={len} ids={ids} read={read} distinct={distinct}",
+                    std::thread::current().name(),
+                    id
+                );
+            }
+        }
         match keys {
             Some((content, naming)) => out
                 .keyed

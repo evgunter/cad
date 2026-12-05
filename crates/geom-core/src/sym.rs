@@ -2807,6 +2807,21 @@ impl NodeRecord {
         )
     }
 
+    /// REVIEW PROBE (not for merge): `over`'s length, its distinct ids,
+    /// the registrations summed over it, and the distinct identities
+    /// among them.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn review_over_stats(&self) -> (usize, usize, usize, usize) {
+        let ids: std::collections::HashSet<u128> = self.over.iter().map(|r| r.id).collect();
+        let distinct: std::collections::HashSet<(u128, u128)> = self
+            .over
+            .iter()
+            .flat_map(|r| r.identities.iter().map(|(a, b)| (a.bits(), b.bits())))
+            .collect();
+        (self.over.len(), ids.len(), self.read(), distinct.len())
+    }
+
     /// How many identities the node registered.
     #[must_use]
     pub fn registrations(&self) -> usize {
