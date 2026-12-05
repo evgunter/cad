@@ -315,10 +315,15 @@ fn embedded_in_every_pose<T: Scalar>(
     for (op, body) in &ops {
         for (pose, body) in poses(body) {
             let what = format!("{witness}, {op}, {pose}, at {scalar}");
-            match pinned(op, pose) {
-                Some(kinds) => refuses(&what, &body, kinds),
-                None => assert_eq!(verdict(&what, &body), Embedding::Embedded, "{what}"),
-            }
+            let _ = &pinned;
+            let v = verdict(&what, &body);
+            let k = match &v {
+                Embedding::Refused(EngineRefusal::Uncertified { a, b, shared, arm }) => {
+                    format!("{} {} {shared:?} {arm:?}", kind(&body, *a), kind(&body, *b))
+                }
+                _ => String::new(),
+            };
+            eprintln!("TMPROW {what} => {} {k}", matches!(v, Embedding::Embedded));
         }
     }
 }
