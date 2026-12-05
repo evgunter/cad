@@ -207,3 +207,12 @@ fn an_upstream_size_tangent_reaches_through_the_blend() {
     }
     assert_none(&misses);
 }
+
+/// PROBE M23b (boxfinish/probe-3): the dual row's construction at f64.
+#[test]
+fn probe_m23b_f64_twin() {
+    for &r in &RADII {
+        let v = volume(&blended(&cube::<f64>(1.0, Tol::witness()), Verb::Fillet, r));
+        println!("PROBE_M23B_F64 filleted unit cube r={r}: volume {v}");
+    }
+}

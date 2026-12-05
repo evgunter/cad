@@ -1509,3 +1509,28 @@ fn a_spline_caps_row_beside_a_tilted_side_is_their_section() {
     }
     assert_eq!(sections, 1, "one cap edge lies on the tilted side");
 }
+
+/// PROBE M23b (boxfinish/probe-3): the dual row's construction at f64.
+#[test]
+fn probe_m23b_f64_twin() {
+    let v = |x: f64, y: f64| (geom_core::Point2::new(x, y), 0.0);
+    let square = || {
+        vec![profile::test_support::bulge_loop(vec![
+            v(0.0, 0.0),
+            v(2.0, 0.0),
+            v(2.0, 2.0),
+            v(0.0, 2.0),
+        ])]
+    };
+    let places = [0.0, 1.0]
+        .iter()
+        .map(|z| profile::SketchPlane::xy_at(geom_core::Point3::new(0.0, 0.0, *z)))
+        .collect::<Vec<_>>();
+    let r = sweep::loft_body::<f64>(
+        &sweep::test_support::lift_sections::<f64>(&[square(), square()]),
+        &sweep::test_support::lift_places::<f64>(&places, geom_core::Tol::witness()),
+        1,
+        Tol::witness(),
+    );
+    println!("PROBE_M23B_F64 square prism: {:?}", r.as_ref().map(|_| ()));
+}

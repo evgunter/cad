@@ -10014,6 +10014,19 @@ mod at_rest_policy_tests {
     /// entry carries the certified half's bound — but the `_structural`
     /// twin can, and still refuses.
     #[test]
+    fn probe_m23b_f64_twin() {
+        let tol = Tol::witness();
+        let mut overlap = crate::test_support_fixtures::mapped_cube(identity_map::<f64>, tol);
+        crate::test_support_fixtures::cube_into(
+            &mut overlap,
+            |x, y, z| identity_map::<f64>(x + 0.5, y + 0.5, z + 0.5),
+            tol,
+        );
+        let r = <f64 as AtRestPolicy>::finish(crate::Built::of(overlap), tol).map(|_| ());
+        println!("PROBE_M23B_F64 overlapping cube pair: {r:?}");
+    }
+
+    #[test]
     fn dual_finish_is_a_replay_not_a_verdict() {
         type D = geom_core::Dual64;
         let tol = Tol::witness();

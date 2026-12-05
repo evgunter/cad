@@ -1,0 +1,14 @@
+PROBE_M23B_F64 loft b=0.2: Ok(())
+PROBE_M23B_F64 bulged prism: Ok(())
+PROBE_M23B_F64 filleted unit cube r=0.1: volume 0.9755870138909417
+PROBE_M23B_F64 filleted unit cube r=0.15: volume 0.9465774198232717
+PROBE_M23B_F64 filleted unit cube r=0.3: volume 0.8043893421169304
+PROBE_M23B_F64 square prism: Ok(())
+PROBE_M23B_F64 oblique trihedron fillet: Ok(())
+PROBE_M23B_F64 cylinder split: Ok(())
+PROBE_M23B_F64 dome: Ok(())
+PROBE_M23B_F64 dome rim fillet: Ok(())
+PROBE_M23B_F64 slit 0: Err(NotFinished { findings: [ScaffoldingStrutVertex { vertex: VertexKey(1v1) }] })
+PROBE_M23B_F64 overlapping cube pair: Ok(())
+PROBE_M23B_F64 two boxes: Ok(())
+PROBE_M23B_F64 outward wedge: Ok(())

@@ -4289,3 +4289,19 @@ fn a_refused_recite_leaves_a_finished_body_its_records() {
     assert_eq!(refused, Err("no"));
     assert_eq!(kiss.records(), &held, "the refusal changed nothing");
 }
+
+/// PROBE M23b (boxfinish/probe-3): the dual row's construction at f64.
+#[test]
+fn probe_m23b_f64_twin() {
+    let tol = Tol::witness();
+    let mut body = Body::<f64>::new();
+    for (ox, s) in [(0.0, 1.0), (5.0, 0.5)] {
+        crate::test_support_fixtures::cube_into(
+            &mut body,
+            move |x, y, z| Point3::new(ox + x * s, y * s, z * s),
+            tol,
+        );
+    }
+    let r = <f64 as crate::AtRestPolicy>::finish(crate::Built::of(body), tol).map(|_| ());
+    println!("PROBE_M23B_F64 two boxes: {r:?}");
+}

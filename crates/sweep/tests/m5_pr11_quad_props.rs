@@ -328,3 +328,33 @@ fn dual_lane_keeps_the_closed_form_refusal() {
         other => panic!("the dual lane keeps the typed closed-form refusal, got {other:?}"),
     }
 }
+
+/// PROBE M23b (boxfinish/probe-3): the dual row's construction at f64.
+#[test]
+fn probe_m23b_f64_twin() {
+    let lp = bulge_loop(vec![
+        (Point2::new(-R, 0.0), 1.0),
+        (Point2::new(R, 0.0), 1.0),
+    ]);
+    let profile = Profile::new(SketchPlane::xy(), vec![lp])
+        .validate(Tol::witness())
+        .unwrap();
+    let cylinder = extrude(
+        &profile,
+        Extrusion::Distance {
+            depth: H,
+            side: ExtrudeSide::Along,
+        },
+        Tol::witness(),
+    )
+    .unwrap()
+    .body;
+    let cylinder = sweep::test_support::finished("the cylinder", cylinder, Tol::witness());
+    let plane = topo::test_support::split_plane(
+        Point3::new(0.0, 0.0, H / 2.0),
+        Vec3::new(PHI.sin(), 0.0, PHI.cos()),
+        geom_core::Tol::witness(),
+    );
+    let r = split(&cylinder, &plane, Tol::witness());
+    println!("PROBE_M23B_F64 cylinder split: {:?}", r.as_ref().map(|_| ()));
+}

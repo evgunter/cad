@@ -124,3 +124,76 @@ fn the_oblique_trihedron_fillets_at_the_dual_scalar() {
     // of a stored row runs at a dual.
     assert!(findings.is_empty(), "AT-REST at a dual: {findings:?}");
 }
+
+/// PROBE M23b (boxfinish/probe-3): the dual row's construction at f64.
+fn probe_oblique_clip_f64() -> Body<f64> {
+    let lift = |x: f64| x;
+    let prism = |pts: &[(f64, f64)], h: f64| -> Body<f64> {
+        let lp = bulge_loop(
+            pts.iter()
+                .map(|(x, y)| (Point2::new(*x, *y), 0.0))
+                .collect(),
+        );
+        let profile = Profile::new(SketchPlane::<f64>::xy(), vec![lp.map_scalar(lift)])
+            .validate(Tol::witness())
+            .unwrap();
+        extrude(
+            &profile,
+            Extrusion::Distance {
+                depth: lift(h),
+                side: ExtrudeSide::Along,
+            },
+            Tol::witness(),
+        )
+        .unwrap()
+        .body
+        .into_body()
+    };
+    let v = |x: f64, y: f64, z: f64| Vec3::new(lift(x), lift(y), lift(z));
+    let c1 = prism(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], 1.0);
+    let c2 = prism(&[(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)], 3.0);
+    let c2 = topo::transform_rigid(
+        &c2,
+        &geom_core::RigidMotion::translation(v(-1.55, -1.55, -2.45)).unwrap(),
+    )
+    .unwrap();
+    let c2 = topo::transform_rigid(
+        &c2,
+        &geom_core::test_support::rigid(
+            &Affine3::rotation_about_axis(
+                Point3::new(lift(1.0), lift(1.0), lift(1.0)),
+                v(1.0, -1.0, 0.0).normalize(),
+                lift(0.4),
+            ),
+            Tol::witness(),
+        ),
+    )
+    .unwrap();
+    boolean_op_with(
+        BooleanOp::Intersect,
+        &finished("the unit cube", c1, Tol::witness()),
+        &finished("the tilted cube", c2, Tol::witness()),
+        &topo::BooleanInputs::default(),
+        SweepStrategy::Realized,
+        Tol::witness(),
+    )
+    .expect("the oblique clip")
+    .body()
+    .expect("a body")
+    .body
+    .clone()
+    .into_body()
+}
+
+#[test]
+fn probe_m23b_f64_twin() {
+    let clipped = probe_oblique_clip_f64();
+    let edges = query::all_edges(&clipped);
+    let f = fillet_edges(
+        &sweep::test_support::at_rest(&clipped, Tol::witness()),
+        &edges,
+        0.08,
+        Tol::witness(),
+    );
+    println!("PROBE_M23B_F64 oblique trihedron fillet: {:?}", f.as_ref().map(|_| ()));
+}

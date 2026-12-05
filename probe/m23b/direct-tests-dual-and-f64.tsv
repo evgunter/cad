@@ -1,0 +1,312 @@
+M23B	sweep::all	a_wall_seam_takes_the_column_it_lies_on::at_a_dual_a_split_seam_takes_its_stated_column	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f7/e15/v10	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: QuadratureUnsupported { what: "a closed-form face whose carrier has no datum to carry to its shell's reference" } } }]
+M23B	sweep::all	a_loft_computes_its_walls_in_t::a_lofted_arc_walls_weight_carries_the_bulges_derivative	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f6/e12/v8	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: QuadratureUnsupported { what: "a closed-form face whose carrier has no datum to carry to its shell's reference" } } }]
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+F64	sweep::all	a_loft_computes_its_walls_in_t::a_placement_in_t_stays_a_function_of_its_parameter	f64	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	a_loft_computes_its_walls_in_t::a_placement_in_t_stays_a_function_of_its_parameter	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f6/e12/v8	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: QuadratureUnsupported { what: "a closed-form face whose carrier has no datum to carry to its shell's reference" } } }]
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	a_loft_computes_its_walls_in_t::a_placement_in_t_stays_a_function_of_its_parameter	f64	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	a_loft_computes_its_walls_in_t::a_placement_in_t_stays_a_function_of_its_parameter	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::the_filleted_cube_tangent_matches_the_closed_form	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::the_filleted_cube_tangent_matches_the_closed_form	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::the_filleted_cube_tangent_matches_the_closed_form	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::the_filleted_cube_tangent_matches_the_closed_form	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::the_filleted_cube_tangent_matches_the_closed_form	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::the_filleted_cube_tangent_matches_the_closed_form	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::the_filleted_cube_tangent_matches_the_closed_form	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::the_filleted_cube_tangent_matches_the_closed_form	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::the_filleted_cube_tangent_matches_the_closed_form	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_operand_gate::the_counterclockwise_wedge_blends_outward_at_both_doors	f64	finish	OK	f5/e9/v6	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_operand_gate::the_counterclockwise_wedge_blends_outward_at_both_doors	f64	finish	OK	f20/e36/v18	OK
+F64	sweep::all	blend_dual_tangent::an_upstream_size_tangent_reaches_through_the_blend	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_operand_gate::the_counterclockwise_wedge_blends_outward_at_both_doors	f64	finish	OK	f20/e36/v18	OK
+M23B	sweep::all	blend_operand_gate::the_counterclockwise_wedge_blends_outward_at_both_doors	geom_core::dual::Dual<f64>	finish	OK	f5/e9/v6	OK
+F64	sweep::all	cert_m2r1_head::m2r1_dual_structural_value_channel_is_f64s	f64	finish	OK	f8/e18/v12	OK
+F64	sweep::all	cert_m2r1_head::m2r1_dual_structural_value_channel_is_f64s	f64	finish	OK	f4/e6/v4	OK
+F64	sweep::all	cert_m2r1_head::m2r1_dual_structural_value_channel_is_f64s	f64	finish	OK	f4/e6/v4	OK
+F64	sweep::all	cert_m2r1_head::m2r1_dual_structural_value_channel_is_f64s	f64	finish	OK	f4/e6/v4	OK
+M23B	sweep::all	blend_operand_gate::the_counterclockwise_wedge_blends_outward_at_both_doors	geom_core::dual::Dual<f64>	finish	OK	f20/e36/v18	OK
+F64	sweep::all	cert_m2r1_head::m2r1_dual_structural_value_channel_is_f64s	f64	finish	OK	f4/e6/v4	OK
+F64	sweep::all	cert_m2r1_head::m2r1_dual_structural_value_channel_is_f64s	f64	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_operand_gate::the_counterclockwise_wedge_blends_outward_at_both_doors	geom_core::dual::Dual<f64>	finish	OK	f20/e36/v18	OK
+F64	sweep::all	cert_m2r1_head::m2r1_dual_structural_value_channel_is_f64s	f64	finish	OK	f6/e10/v6	OK
+M23B	sweep::all	cert_m2r1_head::m2r1_dual_structural_value_channel_is_f64s	geom_core::dual::Dual<f64>	finish	OK	f8/e18/v12	OK
+M23B	sweep::all	cert_m2r1_head::m2r1_dual_structural_value_channel_is_f64s	geom_core::dual::Dual<f64>	finish	OK	f4/e6/v4	OK
+M23B	sweep::all	cert_m2r1_head::m2r1_dual_structural_value_channel_is_f64s	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f4/e6/v4	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: NotIsoRectangle { what: "cylinder boundary carries an ellipse arc (curved cut) — route through topo::mass_properties, whose quadrature lane consumes the stored pcurves this key-free pass cannot see" } } }]
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	cert_m2r1_head::m2r1_dual_structural_value_channel_is_f64s	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f4/e6/v4	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(4v1), source: NotIsoRectangle { what: "cylinder boundary carries an ellipse arc (curved cut) — route through topo::mass_properties, whose quadrature lane consumes the stored pcurves this key-free pass cannot see" } } }]
+M23B	sweep::all	cert_m2r1_head::m2r1_dual_structural_value_channel_is_f64s	geom_core::dual::Dual<f64>	finish	OK	f4/e6/v4	OK
+M23B	sweep::all	cert_m2r1_head::m2r1_dual_structural_value_channel_is_f64s	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	cert_m2r1_head::m2r1_dual_structural_value_channel_is_f64s	geom_core::dual::Dual<f64>	finish	OK	f6/e10/v6	OK
+F64	sweep::all	cert_m2r1_head::m2r1_structural_dual_matches_f64_structural_and_shows_what_the_dual_loses	f64	finish	OK	f8/e18/v12	OK
+F64	sweep::all	cert_m2r1_head::m2r1_structural_dual_matches_f64_structural_and_shows_what_the_dual_loses	f64	finish	OK	f4/e6/v4	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	OK	f8/e18/v12	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	OK	f4/e6/v4	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	cert_m2r1_head::m2r1_structural_dual_matches_f64_structural_and_shows_what_the_dual_loses	f64	finish	OK	f4/e6/v4	OK
+F64	sweep::all	cert_m2r1_head::m2r1_structural_dual_matches_f64_structural_and_shows_what_the_dual_loses	f64	finish	OK	f4/e6/v4	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f4/e6/v4	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: NotIsoRectangle { what: "cylinder boundary carries an ellipse arc (curved cut) — route through topo::mass_properties, whose quadrature lane consumes the stored pcurves this key-free pass cannot see" } } }]
+F64	sweep::all	cert_m2r1_head::m2r1_structural_dual_matches_f64_structural_and_shows_what_the_dual_loses	f64	finish	OK	f4/e6/v4	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f4/e6/v4	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(4v1), source: NotIsoRectangle { what: "cylinder boundary carries an ellipse arc (curved cut) — route through topo::mass_properties, whose quadrature lane consumes the stored pcurves this key-free pass cannot see" } } }]
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	OK	f4/e6/v4	OK
+F64	sweep::all	cert_m2r1_head::m2r1_structural_dual_matches_f64_structural_and_shows_what_the_dual_loses	f64	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	OK	f6/e10/v6	OK
+F64	sweep::all	cert_m2r1_head::m2r1_structural_dual_matches_f64_structural_and_shows_what_the_dual_loses	f64	finish	OK	f6/e10/v6	OK
+M23B	sweep::all	cert_m2r1_head::m2r1_structural_dual_matches_f64_structural_and_shows_what_the_dual_loses	geom_core::dual::Dual<f64>	finish	OK	f8/e18/v12	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	OK	f8/e18/v12	OK
+M23B	sweep::all	cert_m2r1_head::m2r1_structural_dual_matches_f64_structural_and_shows_what_the_dual_loses	geom_core::dual::Dual<f64>	finish	OK	f4/e6/v4	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	OK	f4/e6/v4	OK
+M23B	sweep::all	cert_m2r1_head::m2r1_structural_dual_matches_f64_structural_and_shows_what_the_dual_loses	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f4/e6/v4	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: NotIsoRectangle { what: "cylinder boundary carries an ellipse arc (curved cut) — route through topo::mass_properties, whose quadrature lane consumes the stored pcurves this key-free pass cannot see" } } }]
+M23B	sweep::all	cert_m2r1_head::m2r1_structural_dual_matches_f64_structural_and_shows_what_the_dual_loses	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f4/e6/v4	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(4v1), source: NotIsoRectangle { what: "cylinder boundary carries an ellipse arc (curved cut) — route through topo::mass_properties, whose quadrature lane consumes the stored pcurves this key-free pass cannot see" } } }]
+M23B	sweep::all	cert_m2r1_head::m2r1_structural_dual_matches_f64_structural_and_shows_what_the_dual_loses	geom_core::dual::Dual<f64>	finish	OK	f4/e6/v4	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f4/e6/v4	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: NotIsoRectangle { what: "cylinder boundary carries an ellipse arc (curved cut) — route through topo::mass_properties, whose quadrature lane consumes the stored pcurves this key-free pass cannot see" } } }]
+M23B	sweep::all	cert_m2r1_head::m2r1_structural_dual_matches_f64_structural_and_shows_what_the_dual_loses	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	cert_m2r1_head::m2r1_structural_dual_matches_f64_structural_and_shows_what_the_dual_loses	geom_core::dual::Dual<f64>	finish	OK	f6/e10/v6	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f4/e6/v4	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(4v1), source: NotIsoRectangle { what: "cylinder boundary carries an ellipse arc (curved cut) — route through topo::mass_properties, whose quadrature lane consumes the stored pcurves this key-free pass cannot see" } } }]
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	OK	f4/e6/v4	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	OK	f6/e10/v6	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	NegativeVolume	f8/e18/v12	[NegativeVolume { solid: SolidKey(1v1) }]
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	NegativeVolume	f4/e6/v4	[NegativeVolume { solid: SolidKey(1v1) }]
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	NegativeVolume,VolumeUncomputable	f4/e6/v4	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: NotIsoRectangle { what: "cylinder boundary carries an ellipse arc (curved cut) — route through topo::mass_properties, whose quadrature lane consumes the stored pcurves this key-free pass cannot see" } } }, NegativeVolume { solid: SolidKey(1v1) }]
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	NegativeVolume,VolumeUncomputable	f4/e6/v4	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(4v1), source: NotIsoRectangle { what: "cylinder boundary carries an ellipse arc (curved cut) — route through topo::mass_properties, whose quadrature lane consumes the stored pcurves this key-free pass cannot see" } } }, NegativeVolume { solid: SolidKey(1v1) }]
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	NegativeVolume	f4/e6/v4	[NegativeVolume { solid: SolidKey(1v1) }]
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	NegativeVolume	f6/e12/v8	[NegativeVolume { solid: SolidKey(1v1) }]
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_passes_dual64	geom_core::dual::Dual<f64>	finish	NegativeVolume	f6/e10/v6	[NegativeVolume { solid: SolidKey(1v1) }]
+M23B	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	OK	f8/e18/v12	OK
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	OK	f4/e6/v4	OK
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	OK	f4/e6/v4	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	OK	f4/e6/v4	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	OK	f4/e6/v4	OK
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	cert_m2r1_head::m2r1_structural_dual_matches_f64_structural_and_shows_what_the_dual_loses	f64	finish	OK	f3/e3/v2	OK
+F64	sweep::all	cert_m2r1_head::m2r1_structural_dual_matches_f64_structural_and_shows_what_the_dual_loses	f64	finish	OK	f3/e3/v2	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	OK	f6/e10/v6	OK
+F64	sweep::all	cert_m2r1_head::m2r1_structural_dual_matches_f64_structural_and_shows_what_the_dual_loses	f64	finish	OK	f6/e6/v4	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	geom_core::dual::Dual<f64>	finish	OK	f8/e18/v12	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	cert_m2r1_head::m2r1_structural_dual_matches_f64_structural_and_shows_what_the_dual_loses	f64	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	geom_core::dual::Dual<f64>	finish	OK	f4/e6/v4	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f4/e6/v4	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: NotIsoRectangle { what: "cylinder boundary carries an ellipse arc (curved cut) — route through topo::mass_properties, whose quadrature lane consumes the stored pcurves this key-free pass cannot see" } } }]
+M23B	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f4/e6/v4	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(4v1), source: NotIsoRectangle { what: "cylinder boundary carries an ellipse arc (curved cut) — route through topo::mass_properties, whose quadrature lane consumes the stored pcurves this key-free pass cannot see" } } }]
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	geom_core::dual::Dual<f64>	finish	OK	f4/e6/v4	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	geom_core::dual::Dual<f64>	finish	OK	f6/e10/v6	OK
+M23B	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	OK	f8/e18/v12	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	geom_core::dual::Dual<f64>	finish	OK	f8/e18/v12	OK
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	OK	f4/e6/v4	OK
+M23B	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	geom_core::dual::Dual<f64>	finish	OK	f4/e6/v4	OK
+M23B	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	curved_trims_build_at_their_volumes::a_dual_builds_the_tilted_boss_on_the_f64_bits	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	OK	f4/e6/v4	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	curved_trims_build_at_their_volumes::a_dual_builds_the_tilted_boss_on_the_f64_bits	geom_core::dual::Dual<f64>	finish	OK	f5/e9/v6	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f4/e6/v4	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: NotIsoRectangle { what: "cylinder boundary carries an ellipse arc (curved cut) — route through topo::mass_properties, whose quadrature lane consumes the stored pcurves this key-free pass cannot see" } } }]
+M23B	sweep::all	curved_trims_build_at_their_volumes::a_dual_builds_the_tilted_boss_on_the_f64_bits	geom_core::dual::Dual<f64>	finish	OK	f5/e9/v6	OK
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	OK	f4/e6/v4	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f4/e6/v4	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(4v1), source: NotIsoRectangle { what: "cylinder boundary carries an ellipse arc (curved cut) — route through topo::mass_properties, whose quadrature lane consumes the stored pcurves this key-free pass cannot see" } } }]
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	OK	f4/e6/v4	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	geom_core::dual::Dual<f64>	finish	OK	f4/e6/v4	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	curved_trims_build_at_their_volumes::a_dual_builds_the_tilted_boss_on_the_f64_bits	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f11/e23/v15	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(10v1), source: NotIsoRectangle { what: "cylinder boundary carries an ellipse arc (curved cut) — route through topo::mass_properties, whose quadrature lane consumes the stored pcurves this key-free pass cannot see" } } }]
+M23B	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	curved_trims_build_at_their_volumes::a_dual_builds_the_tilted_boss_on_the_f64_bits	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	OK	f6/e10/v6	OK
+F64	sweep::all	curved_trims_build_at_their_volumes::a_dual_builds_the_tilted_boss_on_the_f64_bits	f64	finish	OK	f5/e9/v6	OK
+M23B	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	geom_core::dual::Dual<f64>	finish	OK	f6/e10/v6	OK
+F64	sweep::all	curved_trims_build_at_their_volumes::a_dual_builds_the_tilted_boss_on_the_f64_bits	f64	finish	OK	f5/e9/v6	OK
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	NegativeVolume	f8/e18/v12	NotFinished { findings: [NegativeVolume { solid: SolidKey(1v1) }] }
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	NegativeVolume	f4/e6/v4	NotFinished { findings: [NegativeVolume { solid: SolidKey(1v1) }] }
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	NegativeVolume	f4/e6/v4	NotFinished { findings: [NegativeVolume { solid: SolidKey(1v1) }] }
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	NegativeVolume	f4/e6/v4	NotFinished { findings: [NegativeVolume { solid: SolidKey(1v1) }] }
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	NegativeVolume	f4/e6/v4	NotFinished { findings: [NegativeVolume { solid: SolidKey(1v1) }] }
+F64	sweep::all	curved_trims_build_at_their_volumes::a_dual_builds_the_tilted_boss_on_the_f64_bits	f64	finish	OK	f11/e23/v15	OK
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	NegativeVolume	f6/e12/v8	NotFinished { findings: [NegativeVolume { solid: SolidKey(1v1) }] }
+F64	sweep::all	cert_m2r1_passes::m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_would_enclose	f64	finish	NegativeVolume	f6/e10/v6	NotFinished { findings: [NegativeVolume { solid: SolidKey(1v1) }] }
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	encl_curved_loft_shell::a_dual_scalar_refuses_the_spline_seam_re_anchor_by_name	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f6/e12/v8	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: QuadratureUnsupported { what: "a closed-form face whose carrier has no datum to carry to its shell's reference" } } }]
+F64	sweep::all	extrude_acceptance::dual_lane_value_channel_matches_f64_bitwise	f64	finish	OK	f8/e18/v12	OK
+M23B	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	extrude_acceptance::dual_lane_value_channel_matches_f64_bitwise	geom_core::dual::Dual<f64>	finish	OK	f8/e18/v12	OK
+M23B	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	general_circle_octant_dual::the_oblique_trihedron_fillets_at_the_dual_scalar	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	general_circle_octant_dual::the_oblique_trihedron_fillets_at_the_dual_scalar	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	general_circle_octant_dual::the_oblique_trihedron_fillets_at_the_dual_scalar	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	general_circle_octant_dual::the_oblique_trihedron_fillets_at_the_dual_scalar	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	general_circle_octant_dual::the_oblique_trihedron_fillets_at_the_dual_scalar	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	general_circle_octant_dual::the_oblique_trihedron_fillets_at_the_dual_scalar	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	loft_profiles_door::at_dual_a_seeded_section_value_rides_into_the_walls	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f6/e12/v8	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: QuadratureUnsupported { what: "a closed-form face whose carrier has no datum to carry to its shell's reference" } } }]
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	loft_profiles_door::at_dual_a_seeded_section_value_rides_into_the_walls	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f6/e12/v8	OK
+M23B	sweep::all	general_circle_octant_dual::the_oblique_trihedron_fillets_at_the_dual_scalar	geom_core::dual::Dual<f64>	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+F64	sweep::all	blend_dual_tangent::the_blend_size_tangent_matches_central_differences	f64	finish	OK	f26/e48/v24	OK
+M23B	sweep::all	m5_pr11_quad_props::dual_lane_keeps_the_closed_form_refusal	geom_core::dual::Dual<f64>	finish	OK	f4/e6/v4	OK
+M23B	sweep::all	m5_pr11_quad_props::dual_lane_keeps_the_closed_form_refusal	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f4/e6/v4	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: NotIsoRectangle { what: "cylinder boundary carries an ellipse arc (curved cut) — route through topo::mass_properties, whose quadrature lane consumes the stored pcurves this key-free pass cannot see" } } }]
+M23B	sweep::all	pole_slit_window::a_slit_body_does_not_finish_at_a_dual	geom_core::dual::Dual<f64>	finish	OK	f2/e2/v2	OK
+M23B	sweep::all	pole_slit_window::a_slit_body_does_not_finish_at_a_dual	geom_core::dual::Dual<f64>	finish	OK	f2/e2/v2	OK
+M23B	sweep::all	m5_pr11_quad_props::dual_lane_keeps_the_closed_form_refusal	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f4/e6/v4	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(4v1), source: NotIsoRectangle { what: "cylinder boundary carries an ellipse arc (curved cut) — route through topo::mass_properties, whose quadrature lane consumes the stored pcurves this key-free pass cannot see" } } }]
+M23B	sweep::all	pole_slit_window::a_slit_body_does_not_finish_at_a_dual	geom_core::dual::Dual<f64>	finish	OK	f3/e4/v3	OK
+M23B	sweep::all	pole_slit_window::a_slit_body_does_not_finish_at_a_dual	geom_core::dual::Dual<f64>	finish	OK	f2/e2/v2	OK
+F64	sweep::all	revolve_determinism::dual_value_channel_matches_f64_bitwise	f64	finish	OK	f1/e1/v2	OK
+M23B	sweep::all	revolve_determinism::dual_value_channel_matches_f64_bitwise	geom_core::dual::Dual<f64>	finish	OK	f1/e1/v2	OK
+F64	sweep::all	revolve_determinism::dual_value_channel_matches_f64_bitwise	f64	finish	OK	f1/e1/v2	OK
+M23B	topo	props::at_rest_policy_tests::dual_finish_is_a_replay_not_a_verdict	geom_core::dual::Dual<f64>	finish	OK	f12/e24/v16	OK
+F64	sweep::all	revolve_determinism::dual_value_channel_matches_f64_bitwise	f64	finish	OK	f2/e2/v2	OK
+M23B	sweep::all	revolve_determinism::dual_value_channel_matches_f64_bitwise	geom_core::dual::Dual<f64>	finish	OK	f2/e2/v2	OK
+F64	sweep::all	revolve_determinism::dual_value_channel_matches_f64_bitwise	f64	finish	OK	f2/e2/v2	OK
+F64	sweep::all	revolve_determinism::dual_value_channel_matches_f64_bitwise	f64	finish	OK	f4/e6/v4	OK
+M23B	sweep::all	revolve_determinism::dual_value_channel_matches_f64_bitwise	geom_core::dual::Dual<f64>	finish	OK	f4/e6/v4	OK
+F64	sweep::all	r1_p2_probes::r1_dual_scalar_wall_seam_arm_names_the_missing_lane	f64	finish	OK	f6/e12/v8	OK
+F64	sweep::all	revolve_determinism::dual_value_channel_matches_f64_bitwise	f64	finish	OK	f4/e6/v4	OK
+F64	sweep::all	revolve_determinism::dual_value_channel_matches_f64_bitwise	f64	finish	OK	f5/e9/v6	OK
+M23B	sweep::all	revolve_determinism::dual_value_channel_matches_f64_bitwise	geom_core::dual::Dual<f64>	finish	OK	f5/e9/v6	OK
+F64	sweep::all	revolve_determinism::dual_value_channel_matches_f64_bitwise	f64	finish	OK	f5/e9/v6	OK
+M23B	sweep::all	r1_p2_probes::r1_dual_scalar_wall_seam_arm_names_the_missing_lane	geom_core::dual::Dual<f64>	finish	VolumeUncomputable	f6/e12/v8	[VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: QuadratureUnsupported { what: "a closed-form face whose carrier has no datum to carry to its shell's reference" } } }]
+M23B	topo	tier3_tests::a_structural_certificate_continues_at_a_dual_to_the_closed_form	geom_core::dual::Dual<f64>	finish	OK	f12/e24/v16	OK
+F64	topo::all	hollow_island::a_cube_inside_a_cube_under_one_solid_refuses_as_overlapping	f64	finish	OK	f6/e12/v8	OK
+F64	topo::all	hollow_island::every_verb_refuses_a_body_whose_pieces_cannot_be_read	f64	finish	SolidOuterShells	f18/e36/v24	NotFinished { findings: [SolidOuterShells { solid: SolidKey(1v1), outer: 2 }] }
+F64	topo::all	geometric_cube::the_structural_certificate_continues_to_the_closed_form	f64	finish	OK	f6/e12/v8	OK
+F64	topo::all	hollow_island::a_cube_inside_a_cube_under_one_solid_refuses_as_overlapping	f64	finish	OK	f6/e12/v8	OK
+F64	topo::all	hollow_island::a_cube_inside_a_cube_under_one_solid_refuses_as_overlapping	f64	finish	SolidOuterShells	f12/e24/v16	NotFinished { findings: [SolidOuterShells { solid: SolidKey(1v1), outer: 2 }] }
+M23B	topo::all	hollow_island::a_cube_inside_a_cube_under_one_solid_refuses_as_overlapping	geom_core::dual::Dual<f64>	finish	SolidOuterShells	f12/e24/v16	[SolidOuterShells { solid: SolidKey(1v1), outer: 2 }]
+M23B	topo::all	hollow_island::every_verb_refuses_a_body_whose_pieces_cannot_be_read	geom_core::dual::Dual<f64>	finish	SolidOuterShells	f18/e36/v24	[SolidOuterShells { solid: SolidKey(1v1), outer: 2 }]
+M23B	topo::all	geometric_cube::the_structural_certificate_continues_to_the_closed_form	geom_core::dual::Dual<f64>	finish	OK	f6/e12/v8	OK
+M23B	topo::all	split_operand_gate::a_reduced_body_does_not_finish_at_a_dual_on_its_null_edges	geom_core::dual::Dual<f64>	finish	OK	f5/e9/v6	OK
+M23B	topo::all	split_operand_gate::the_neighbourhood_read_names_a_null_edge_at_its_vertex	geom_core::dual::Dual<f64>	finish	OK	f5/e9/v6	OK
+F64	topo::all	split_operand_gate::the_outward_wedge_splits_into_two_positive_halves	f64	finish	OK	f5/e9/v6	OK
+F64	topo::all	split_operand_gate::the_outward_wedge_splits_into_two_positive_halves	f64	finish	OK	f5/e9/v6	OK
+F64	topo::all	split_operand_gate::the_outward_wedge_splits_into_two_positive_halves	f64	finish	OK	f5/e9/v6	OK
+M23B	topo::all	split_operand_gate::the_outward_wedge_splits_into_two_positive_halves	geom_core::dual::Dual<f64>	finish	OK	f5/e9/v6	OK
+M23B	topo::all	split_operand_gate::the_outward_wedge_splits_into_two_positive_halves	geom_core::dual::Dual<f64>	finish	OK	f5/e9/v6	OK
+M23B	topo::all	split_operand_gate::the_outward_wedge_splits_into_two_positive_halves	geom_core::dual::Dual<f64>	finish	OK	f5/e9/v6	OK

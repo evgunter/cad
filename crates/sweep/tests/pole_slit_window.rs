@@ -392,3 +392,21 @@ fn a_slit_body_does_not_finish_at_a_dual() {
         );
     }
 }
+
+/// PROBE M23b (boxfinish/probe-3): the dual row's construction at f64.
+#[test]
+fn probe_m23b_f64_twin() {
+    let tol = Tol::witness();
+    let whole = dome::<f64>();
+    let rim = whole.rim(0, DOME_BASE);
+    let whole = topo::finish(topo::Built::of(whole.into_body()), tol);
+    println!("PROBE_M23B_F64 dome: {:?}", whole.as_ref().map(|_| ()));
+    if let Ok(whole) = whole {
+        let filleted = sweep::blend::fillet_edges(&whole, &rim, 0.05, tol).map(|_| ());
+        println!("PROBE_M23B_F64 dome rim fillet: {filleted:?}");
+    }
+    for (i, slit) in slits::<f64>().iter().enumerate() {
+        let r = topo::finish(topo::Built::of(slit.clone()), tol).map(|_| ());
+        println!("PROBE_M23B_F64 slit {i}: {r:?}");
+    }
+}

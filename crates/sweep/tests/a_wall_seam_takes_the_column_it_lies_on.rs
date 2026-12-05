@@ -461,3 +461,24 @@ fn an_in_band_stated_column_with_nothing_shown_takes_the_general_image() {
         );
     }
 }
+
+/// PROBE M23b (boxfinish/probe-3): the dual row's construction at f64.
+#[test]
+fn probe_m23b_f64_twin() {
+    let v = |x: f64, y: f64, bulge: f64| (Point2::new(x, y), bulge);
+    let profile = || {
+        vec![bulge_loop(vec![
+            v(0.0, 0.0, 0.0),
+            v(2.0, 0.0, 1.0),
+            v(2.0, 2.0, 0.0),
+            v(0.0, 2.0, 0.0),
+        ])]
+    };
+    let r = sweep::loft_body::<f64>(
+        &sweep::test_support::lift_sections::<f64>(&[profile(), profile()]),
+        &sweep::test_support::lift_places::<f64>(&stacked_at(&[0.0, 1.0]), geom_core::Tol::witness()),
+        1,
+        tol(),
+    );
+    println!("PROBE_M23B_F64 bulged prism: {:?}", r.as_ref().map(|_| ()));
+}

@@ -1377,3 +1377,18 @@ fn a_dual_lofts_point_containment_is_its_base_builds() {
         );
     }
 }
+
+/// PROBE M23b (boxfinish/probe-3): the dual row's construction at f64.
+#[test]
+fn probe_m23b_f64_twin() {
+    let r = loft_body::<f64>(
+        &[section(0.2), section(0.2)],
+        &[
+            SketchPlane::xy(),
+            SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
+        ],
+        1,
+        Tol::witness(),
+    );
+    println!("PROBE_M23B_F64 loft b=0.2: {:?}", r.as_ref().map(|_| ()));
+}

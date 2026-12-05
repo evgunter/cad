@@ -278,3 +278,10 @@ fn the_outward_wedge_splits_into_two_positive_halves() {
         );
     }
 }
+
+/// PROBE M23b (boxfinish/probe-3): the dual rows' construction at f64.
+#[test]
+fn probe_m23b_f64_twin() {
+    let r = topo::finish(topo::Built::of(wedge::<f64>(true)), Tol::witness()).map(|_| ());
+    println!("PROBE_M23B_F64 outward wedge: {r:?}");
+}
