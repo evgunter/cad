@@ -620,11 +620,13 @@ pub(crate) fn boundary_reach_below<T: Decide>(
     reach_below(body, face, pivot, false, false)
 }
 
-/// **How far `face` reaches from `pivot`, from below, over its boundary's
-/// edges**: [`boundary_reach_below`] with a lone vertex passed over rather
-/// than refused, the fold over the edges a point of the face each and so
-/// from below still. The lesser bound of a tangent half or whole plane's
-/// arm (`census::tangent_sectors`).
+/// **How far `face` reaches from `pivot`, from below, over every point
+/// of its boundary**: [`boundary_reach_below`] with a lone vertex read as
+/// the point of the face it is, its distance from `pivot`, rather than
+/// refused. A lone vertex can be the face's far point (a cone face's apex
+/// held as a lone loop), and passing it over would leave the bound below
+/// the truth by as much. The lesser bound of a tangent half or whole
+/// plane's arm (`census::tangent_sectors`).
 ///
 /// # Errors
 ///
@@ -662,11 +664,13 @@ fn reach_below<T: Decide>(
     face: FaceKey,
     pivot: Point3<T>,
     past_scaffolding: bool,
-    pass_lone: bool,
+    lone_is_a_point: bool,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
     let view = body.face(face).ok_or(BoundaryReachUnread::StaleFace)?;
     let mut reaches = view.boundary().filter_map(|member| match member {
-        BoundaryMember::Isolated { .. } if pass_lone => None,
+        BoundaryMember::Isolated { point, .. } if lone_is_a_point => {
+            Some(Ok(geom_brep::ExtentBall::point(point).lever_from(pivot)))
+        }
         BoundaryMember::Isolated { .. } => Some(Err(BoundaryReachUnread::LoneVertex)),
         BoundaryMember::Edge { edge, .. } => match edge_reach_bounds(body, edge, pivot) {
             Some(reach) => Some(Ok(reach.below())),
@@ -2099,5 +2103,43 @@ mod chart_window_slack_rows {
             v: Some(10.0),
         };
         assert!(window(0.25 + 1e-9).finish(sheet).is_some());
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod face_reach_below_rows {
+    use crate::euler::MevSite;
+    use geom_core::{Point3, Tol};
+
+    /// **A lone vertex is a point of its face, read as one.** A cone of
+    /// height 1 and base radius 0.1 (half-angle `atan 0.1`), its cap
+    /// bounded by the base circle ([`crate::test_support_fixtures::cone_cap`]),
+    /// its apex held as a lone vertex (a ruling from the circle to the
+    /// apex, killed into a ring). Read from a point of the base circle, the
+    /// face's far point is the apex, `√1.01 ≈ 1.005` off; the circle's far
+    /// point is `0.2` off. The reach from below is the apex's distance. Red
+    /// under the mutant that passes a lone vertex over, which returns `0.2`
+    /// (sound, five times low, and an arm that straddles where the face's
+    /// reach decides).
+    #[test]
+    fn a_cone_caps_apex_held_lone_is_its_far_point() {
+        let tol = Tol::witness();
+        let (mut body, face) = crate::test_support_fixtures::cone_cap(0.1_f64.atan(), 1.0, tol);
+        let he = body.proven_face(face).half_edges()[0];
+        let strut = body
+            .mev_line(MevSite::Fan { he1: he, he2: he }, Point3::origin(), tol)
+            .expect("a ruling from the circle to the apex");
+        body.kemr(strut.he_plus, strut.he_minus)
+            .expect("the ruling killed into a ring at the apex");
+        let pivot = Point3::new(0.1, 0.0, 1.0);
+        let below = super::face_reach_below(&body, face, pivot)
+            .expect("a reach from below")
+            .length();
+        let apex = 1.01_f64.sqrt();
+        assert!(
+            (below - apex).abs() < 1e-9,
+            "the reach from below is the apex's distance {apex}, not the circle's 0.2: {below}"
+        );
     }
 }

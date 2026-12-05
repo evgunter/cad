@@ -15,6 +15,8 @@ Reach::Face 1 crates/topo/src/boolean/join.rs
 Reach::of_face 1 crates/topo/src/boolean/join.rs
 lever_from_point_and_plane 1 crates/topo/src/boolean/section_cert.rs
 ExtentBall::point 1 crates/topo/src/bound_side.rs
+# cover.rs: a lone vertex's distance from the pivot in `face_reach_below`, a point of the face read as one; raised by the link's departure unit (oneround PR 8333) where passing it over left a cone apex's reach low.
+ExtentBall::point 1 crates/topo/src/cover.rs
 curvature_radius 1 crates/topo/src/bound_side.rs
 Reach::of_face 1 crates/topo/src/chord_join.rs
 Reach::of_face 1 crates/topo/src/cover.rs

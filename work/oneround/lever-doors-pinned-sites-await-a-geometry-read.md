@@ -132,3 +132,7 @@ Left as they were:
 
 - `pair_section::CylinderSpherePose::sweep_ball` (`of_cover_within`): the widening is the ruling sweep's clearance, the sphere's own scale floored at 64 escalation widths, and no extent of anything consumed. A door that takes no number would own the sweep's constant or take the band and hide the multiple. Whether that ball is an extent at all is the question to settle first.
 - `sweep::blend::battery::extent_of` (`points_diameter`): its honest door, `edge_extent_inf`, reads a circular arc past a half turn shorter than the site's own nine samples do, and a sweep row pins the difference (`edge-extent-inf-reads-a-circular-arc-past-a-half-turn-short-of-its-diameter`).
+
+## 2026-12-05: `cover::face_reach_below`'s lone vertex (raised by one)
+
+The link's departure unit (PR 8333) reads a face's reach from the touch point, from below, as the lesser bound of a tangent half or whole plane's arm. A lone vertex on the face's boundary is a point of the face, and it can be the face's far point (a cone cap's apex held as a lone loop, `cover::face_reach_below_rows::a_cone_caps_apex_held_lone_is_its_far_point`: `√1.01` where the circle alone gives `0.2`). Its distance from the pivot is read through `ExtentBall::point(point).lever_from(pivot)`, one new site in `crates/topo/src/cover.rs`. The geometry read it awaits: a vertex's reach from a point as a typed read of the vertex (no such door in the tree on 2026-12-05).

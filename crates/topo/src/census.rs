@@ -10059,7 +10059,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
         }
     }
     // The face's reach from the point: from below, its boundary's
-    // edges' farthest point (a lone vertex passed over); from above, its cover's far distance. A face whose
+    // farthest point (a lone vertex one of them); from above, its cover's far distance. A face whose
     // boundary reads no reach from below refuses: a bound from above
     // alone is no arm.
     let reach = || -> Result<geom_brep::LeverBounds<T>, TouchUnread> {
