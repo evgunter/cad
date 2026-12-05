@@ -2,11 +2,13 @@
 id: a-cell-in-the-quadrant-opposite-a-reflex-chart-corner-names-no-zero
 kind: issue
 title: A curved face's cell in the quadrant opposite a reflex corner of its chart holds the vertex at its rectangle's corner on no clip, names no zero, and is split to the depth floor
-status: dispatched
+status: closed
 opened: 2026-12-02
 priority: P1
 cost: M
 branch: embedchart/opposite-quadrant
+closed: 2026-12-05
+pr: 8336
 ---
 
 
@@ -81,3 +83,24 @@ on stored lines can still produce: a halving that lands exactly on V's
 other line puts V at a cell corner. Cutting at every stored line turned
 the π/4 coaxial seam from 0/10 to 10/10 refused here. It is load-bearing
 for the corner-cut unit's robustness.
+
+## Closed by `embedchart/opposite-quadrant` (PR 8336, 2026-12-05)
+
+`present_chart_in` names the corner: a shared vertex that is a chart
+corner (`chart_corners`, `corner_cut`'s reading lifted out), whose two
+lines touch the rectangle's sides one-sidedly (`rect_corners`, at the
+side or outside it by no more than `few_ulps`), and that no clip holds,
+is `zero_of`'s point. The rectangle's two sides move out to the lines'
+outward bounds, so the vertex is at the corner within its lines'
+enclosures, as at the corner of two clips: no new concession.
+
+- The chart's notch here is the quadrant diagonal to the cell the
+  walk reaches (the edges at `14v1` run along `u = π/2` and `v = 0`
+  away from it); main's K brings the walk to it again, and the census
+  door's two refused asks of four are certified by the plane through
+  the vertex.
+- The π/4 coaxial seam with every stored line cut goes 10/10 → 0/10.
+- New body row: the notched half donut in five poses at both scalars,
+  embedded at `f64` in four; the mirrored pose is filed as
+  `a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner`,
+  and `Interval` refuses at the clip-end row's shape.
