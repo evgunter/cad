@@ -4421,7 +4421,7 @@ fn present_chart_in<'a>(
         }
     }
     if !inside && !outside.is_empty() {
-        let read = if std::env::var_os("PROBE_LOOPS").is_some() {
+        let read = if std::env::var_os("PROBE_RECT").is_some() {
             (x, y)
         } else {
             cell
