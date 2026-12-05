@@ -226,7 +226,7 @@ impl<T: Decide> UnitVec2<T> {
     /// **The deciding maker**, for a vector a user typed: its length a
     /// finite number, not underflowed out of the format, and decided
     /// positive under `band` at the funnel `site`
-    /// ([`decide_unit_direction`](super::decide_unit_direction)'s three
+    /// ([`decide_unit_direction`]'s three
     /// questions in its order), then `v` over that length.
     ///
     /// # Errors
