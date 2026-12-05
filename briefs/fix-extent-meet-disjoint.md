@@ -34,7 +34,7 @@ enclosures.
 1. **Trace** the joint: which face, which two rows (kinds: iso
    line/arc, harmonic), which vertex, and why the two end enclosures
    are disjoint. Is it the pcurve's end enclosure being narrower than
-   its certified distance from the vertex? A turn-shifted copy? An
+   its certified distance from the vertex? A turn-shifted copy? An `f64`
     stored end wrapped as a point interval? Say which.
 2. **Fix, fail-closed, without a panic.** A disjoint pair at `Interval`
    must neither panic nor narrow anything. Either:
