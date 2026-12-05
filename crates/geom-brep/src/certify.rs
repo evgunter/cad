@@ -7362,7 +7362,7 @@ mod tests {
                 p,
                 p,
                 |_| Err(crate::SurfaceMiss::Stale),
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified(),
             )
@@ -7417,7 +7417,7 @@ mod tests {
                 a,
                 b,
                 |_| Err(crate::SurfaceMiss::Stale),
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified(),
             )
@@ -7463,7 +7463,7 @@ mod tests {
                 p,
                 p,
                 |_| Err(crate::SurfaceMiss::Stale),
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified(),
             )
@@ -7504,7 +7504,7 @@ mod tests {
             nan,
             x,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )

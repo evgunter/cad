@@ -441,7 +441,7 @@ mod tests {
         (a, b): (Point3<f64>, Point3<f64>),
     ) -> [Result<(), crate::CertifyError>; 5] {
         use crate::{EdgeCurve, NurbsLane};
-        let lever = || geom_core::test_support::fixture_lever(1.0);
+        let lever = || crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0));
         let lane = NurbsLane::certified;
         [
             EdgeCurve::certify(
@@ -519,7 +519,7 @@ mod tests {
             Point3::origin(),
             Point3::new(1.0, 0.0, 0.0),
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             crate::NurbsLane::certified(),
         )
@@ -710,7 +710,7 @@ mod tests {
             o,
             Point3::new(1.0, 0.0, 0.0),
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             crate::NurbsLane::certified(),
         )
