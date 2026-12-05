@@ -15,6 +15,7 @@
 test_utils::gated_to!["crates/geom-brep/src/pcurve_cache/spline_incidence.rs"];
 
 use geom::{Curve3, NurbsSurface, Surface};
+use geom_core::running::Tracked;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Bounds, Interval, Point3, Tol, Vec3};
 use std::sync::Arc;
@@ -429,8 +430,8 @@ fn big_family(rng: &mut test_utils::fuzz::Rng, band: Band) -> Tally {
 /// Bézier patches of degree one to five, weights up to eight decades
 /// apart, placed up to `1e5` of their size away, each point of a cell
 /// quartered at `f64` along a random descent up to thirty levels deep
-/// lies within its tracked bound ([`super::point_rounding`]) of the same
-/// descent in double-double arithmetic (a reference exact to about
+/// lies within its tracked bound ([`Tracked::dehomogenized`]) of the
+/// same descent in double-double arithmetic (a reference exact to about
 /// `1e-30` of the coordinates).
 #[test]
 fn the_cut_rounding_bound_holds_the_cut_drift() {
@@ -441,9 +442,7 @@ fn the_cut_rounding_bound_holds_the_cut_drift() {
 /// **The cut's bound is within a factor of four of a drift it bounds**,
 /// on [`the_cut_rounding_bound_holds_the_cut_drift`]'s samples at one
 /// seed: some point drifts past a quarter of its bound, so a bound cut
-/// to a quarter is passed, and built with
-/// `PCERT_RADIAL_PAIR_MUTANT=spline-bound-undercut` (every point's bound
-/// cut to a quarter) both rows are red. The seed is a fixture
+/// to a quarter at its home ([`Tracked::dehomogenized`]) is passed. The seed is a fixture
 /// identifier (discipline §8, shape 3): over its four hundred patches the
 /// worst ratio is about `0.55`, as it is at every seed sampled.
 #[test]
@@ -513,8 +512,8 @@ fn cut_drift(rng: &mut test_utils::fuzz::Rng) -> f64 {
             reference = dd_descend(&reference, pu, pv, left, right);
         }
         for (got, exact) in cell.net.iter().zip(&reference) {
-            let bound = super::point_rounding(got);
-            let at = super::point(got.0);
+            let bound = point_bound(got);
+            let at = super::point(got.map(|c| c.value()));
             for (k, x) in [at.x, at.y, at.z].into_iter().enumerate() {
                 let drift = Dd::of(x).sub(exact[k].div(exact[3])).abs_hi();
                 points += 1;
@@ -530,6 +529,208 @@ fn cut_drift(rng: &mut test_utils::fuzz::Rng) -> f64 {
     }
     let _ = points;
     worst
+}
+
+/// **A cell whose weight's rounding reaches the weight has no bound on
+/// its cut** ([`super::cut_rounding`]): a bilinear cell whose corner's
+/// weight is `0.25` carrying `1` (a product that rounds by `1`, less
+/// values it cancels against exactly) may hold a zero weight, so its
+/// cut's bound is infinite and its floor cannot clear (a room read
+/// unclamped, `0.25 − 1`, would charge a negative bound, and the cut
+/// none); the same corner's weight `1` carrying `0.5` is charged a
+/// finite bound, the weight's share at least.
+#[test]
+fn a_cells_cut_has_no_bound_where_a_weights_rounding_reaches_it() {
+    use geom_core::UNIT_ROUNDOFF;
+    let one_carrying = |e: f64| {
+        let a = Tracked::exact(e / UNIT_ROUNDOFF);
+        a * Tracked::exact(1.0) - Tracked::exact(e / UNIT_ROUNDOFF - 1.0)
+    };
+    let cell = |w: Tracked<f64>| {
+        let corner = |x: f64, y: f64| [x, y, 0.0, 1.0].map(Tracked::exact);
+        let mut net = vec![
+            corner(0.0, 0.0),
+            corner(0.0, 1.0),
+            corner(1.0, 0.0),
+            corner(1.0, 1.0),
+        ];
+        net[3][3] = w;
+        super::Cell {
+            rect: [0.0, 1.0, 0.0, 1.0],
+            net,
+            depth: 0,
+            scalar: core::marker::PhantomData,
+        }
+    };
+    let w = one_carrying(1.0) - Tracked::exact(0.75);
+    assert!(
+        w.value() == 0.25 && w.rounding() >= 1.0,
+        "the fixture's weight is 0.25 carrying 1: {w:?}"
+    );
+    let cut = super::cut_rounding(&cell(w));
+    assert!(
+        cut.is_infinite(),
+        "a weight within its rounding of zero: cut {cut:e}"
+    );
+    let cut = super::cut_rounding(&cell(one_carrying(0.5)));
+    assert!(
+        cut.is_finite() && cut >= 0.5,
+        "a weight clear of its rounding: cut {cut:e}, at least the weight's share"
+    );
+}
+
+/// The bilinear chart of the restriction rows: `u ∈ [r0, r1]`, two rows
+/// of points along `x` at weights a few percent apart, and the place
+/// `w0` whose ratio `(w0 − r0)/(r1 − r0)` rounds to exactly `0.5` while
+/// the true ratio is about `0.99u` off it.
+fn restriction_chart() -> (NurbsSurface<f64>, [f64; 3], [f64; 4]) {
+    let (r0, w0, r1) = (
+        -0.028_895_572_897_523_092,
+        1.990_979_372_367_584,
+        4.010_854_317_632_69,
+    );
+    let (xa, xb) = (-0.723_449_517_348_052, -0.638_406_370_805_139_3);
+    let (wa, wb) = (0.012_119_248_256_316_217, 0.011_717_390_114_376_844);
+    let ku = KnotVector::clamped(vec![r0, r0, r1, r1], 1).unwrap();
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = vec![
+        Point3::new(xa, 0.0, 0.0),
+        Point3::new(xa, 1.0, 0.0),
+        Point3::new(xb, 0.0, 0.0),
+        Point3::new(xb, 1.0, 0.0),
+    ];
+    let chart = NurbsSurface::new(ku, kv, control, vec![wa, wa, wb, wb]).unwrap();
+    (chart, [r0, w0, r1], [xa, xb, wa, wb])
+}
+
+/// **A value-only cut is the tracked cut's values, bit for bit**
+/// ([`super::Carry`]): the line × patch arm and the composite walk cut
+/// with `C = T`, carrying no rounding, and every value they read is the
+/// one the incidence walk's `Tracked` cut computes, at `f64` and at
+/// `Interval` (whose step is tighter than the plain expression), through
+/// the insertions of four knotted charts, a split at `⅜`, a split at a ratio,
+/// and a restriction.
+#[test]
+fn a_value_only_cut_is_the_tracked_cuts_values_bit_for_bit() {
+    use super::{Carry, Cell, Cut, Fraction};
+    use geom_core::{Decide, Rounded};
+    fn agree<T: Decide>(chart: &NurbsSurface<T>, label: &str) {
+        let centre = Vec3::new(T::from_f64(0.25), T::from_f64(-0.5), T::from_f64(0.125));
+        let (Some(tracked), Some(plain)) =
+            (Cut::<T>::of(chart, centre), Cut::<T, T>::of(chart, centre))
+        else {
+            panic!("{label}: a knotted chart cuts");
+        };
+        let bits = |x: T| {
+            x.structure_bracket()
+                .map(|(lo, hi)| (lo.to_bits(), hi.to_bits()))
+        };
+        let same = |a: &Cell<T>, b: &Cell<T, T>, what: &str| {
+            assert_eq!(a.rect, b.rect, "{label}, {what}: the rectangle");
+            for (x, y) in a.net.iter().zip(&b.net) {
+                for c in 0..4 {
+                    assert_eq!(
+                        bits(Carry::value(x[c])),
+                        bits(y[c]),
+                        "{label}, {what}: a channel's value"
+                    );
+                }
+            }
+        };
+        let (pu, pv) = (tracked.pu, tracked.pv);
+        for (a, b) in tracked.cells.iter().zip(&plain.cells) {
+            same(a, b, "the cut");
+            let at = Fraction::At(Rounded::ratio((0.7 - 0.1) / (1.3 - 0.1)));
+            for fraction in [Fraction::ThreeEighths, at] {
+                let ((al, ar), (bl, br)) = (
+                    a.split_at(pu, pv, true, fraction),
+                    b.split_at(pu, pv, true, fraction),
+                );
+                same(&al, &bl, "a split's left");
+                same(&ar, &br, "a split's right");
+            }
+            let [u0, u1, v0, v1] = a.rect;
+            let part = [u0 + 0.3 * (u1 - u0), u1, v0, v0 + 0.6 * (v1 - v0)];
+            same(
+                &a.restricted(pu, pv, part),
+                &b.restricted(pu, pv, part),
+                "a restriction",
+            );
+        }
+    }
+    let mut rng = test_utils::fuzz::pinned("spline-value-only-cut", 0x5eed_0c47);
+    for _ in 0..4 {
+        let (chart, _) = knotted(&mut rng);
+        agree(&chart, "f64");
+        agree(
+            &chart.map_scalar(<Interval as geom_core::Real>::from_f64),
+            "Interval",
+        );
+    }
+}
+
+/// **A restriction whose ratio rounds to the half holds its drift**
+/// ([`super::Cell::restricted`]): `(w0 − r0)/(r1 − r0)` rounds to exactly
+/// `0.5` while the true ratio is about `0.99u` off it, so a split that
+/// took the half as exact would drop the ratio's own rounding. The cut
+/// point, judged in exact arithmetic against the restriction at the true
+/// ratio, lies within the worst bound its channel carries over the cell.
+#[test]
+fn a_restriction_at_a_ratio_rounded_to_the_half_holds_its_drift() {
+    use super::{Cell, Cut};
+    use geom_core::exact::Expansion;
+    let times = |a: &Expansion, b: &Expansion| {
+        let mut out = Expansion::default();
+        for &c in a.components() {
+            out.add_expansion(&b.scaled(c));
+        }
+        out
+    };
+    let diff = |a: f64, b: f64| {
+        let mut e = Expansion::product(a, 1.0);
+        e.add(-b);
+        e
+    };
+    let sum = |e: &Expansion| e.components().iter().sum::<f64>();
+    let (chart, [r0, w0, r1], [xa, xb, wa, wb]) = restriction_chart();
+    assert_eq!((w0 - r0) / (r1 - r0), 0.5, "the ratio rounds to the half");
+    let c = geom_core::bracket_mid((xa, xb));
+    let cut = Cut::<f64>::of(&chart, Vec3::new(c, 0.5, 0.0)).expect("a bilinear cut");
+    let cell: &Cell<f64> = &cut.cells[0];
+    let part = cell.restricted(cut.pu, cut.pv, [w0, r1, 0.0, 1.0]);
+    let worst = part
+        .net
+        .iter()
+        .map(|h| point_bound(h)[0])
+        .fold(0.0f64, f64::max);
+    // The exact cut point at the true ratio, times `r1 − r0`.
+    let (d1, d2) = (diff(r1, r0), diff(w0, r0));
+    let ha = diff(xa, c).scaled(wa);
+    let hb = diff(xb, c).scaled(wb);
+    let mut hd = hb.clone();
+    hd.add_expansion(&ha.negated());
+    let mut h = times(&ha, &d1);
+    h.add_expansion(&times(&hd, &d2));
+    let mut w = d1.scaled(wa);
+    w.add_expansion(&d2.scaled(wb));
+    w.add_expansion(&d2.scaled(-wa));
+    let got = part.net[0].map(|t| t.value());
+    let p = got[0] / got[3];
+    let mut gap = w.scaled(p);
+    gap.add_expansion(&h.negated());
+    let drift = sum(&gap).abs() / sum(&w).abs();
+    assert!(
+        drift <= worst,
+        "the cut point drifts {drift:e}, {} times the channel's worst bound {worst:e}",
+        drift / worst
+    );
+}
+
+/// A control point's bound out of homogeneous form, per coordinate:
+/// infinite where its weight's bound reaches the weight.
+fn point_bound(control: &super::Control<Tracked<f64>>) -> [f64; 3] {
+    Tracked::dehomogenized(*control, super::WEIGHT)
+        .map_or([f64::INFINITY; 3], |p| [0, 1, 2].map(|k| p[k].rounding()))
 }
 
 /// A double-double: an unevaluated sum `hi + lo`, `|lo| ≤ ulp(hi)/2`.
@@ -619,15 +820,13 @@ fn dd_descend(net: &[[Dd; 4]], pu: usize, pv: usize, left: bool, right: bool) ->
 /// `1e5` of their size away, each point of each Bézier cell the
 /// insertions cut, and of a cell then halved along a random descent up
 /// to twelve levels, lies within its tracked bound
-/// ([`super::point_rounding`]) of the same cut by Boehm's insertion in
+/// ([`Tracked::dehomogenized`]) of the same cut by Boehm's insertion in
 /// double-double ([`dd_refine`]). So the insertion branch of
 /// [`super::blend`], its ratio's rounding and its product's, meets a
-/// reference. Built with `PCERT_RADIAL_PAIR_MUTANT=spline-product-uncharged`
-/// (the product by the ratio uncharged) the row stays green: that drops
-/// one unit of the five a ratio's blend charges on `|y − x|·t`, and a
-/// drift reaches past the rest only where all five roundings meet at
-/// their worst. Under it the worst drift found is `0.81` of the bound,
-/// at twenty times this row's effort.
+/// reference. A drift reaches past a bound that leaves out one of a
+/// ratio's roundings only where they all meet at their worst, which a
+/// search here rarely draws: each is pinned at a fixture where it
+/// decides, in `geom_core::running`.
 #[test]
 fn the_cut_rounding_bound_holds_a_knotted_cuts_drift() {
     let worst = knotted_drift(&mut test_utils::fuzz::start("spline-knotted-drift"));
@@ -719,8 +918,8 @@ fn knotted_drift(rng: &mut test_utils::fuzz::Rng) -> f64 {
                 reference = dd_descend(&reference, pu, pv, left, right);
             }
             for (got, exact) in cell.net.iter().zip(&reference) {
-                let bound = super::point_rounding(got);
-                let at = super::point(got.0);
+                let bound = point_bound(got);
+                let at = super::point(got.map(|c| c.value()));
                 for (k, x) in [at.x, at.y, at.z].into_iter().enumerate() {
                     let drift = Dd::of(x).sub(exact[k].div(exact[3])).abs_hi();
                     worst = worst.max(drift / bound[k]);
@@ -758,7 +957,11 @@ fn a_floor_is_below_the_exact_cells_hull() {
             if !cut.is_finite() || cut == 0.0 {
                 continue;
             }
-            let points: Vec<Point3<f64>> = cell.net.iter().map(|&(h, _)| super::point(h)).collect();
+            let points: Vec<Point3<f64>> = cell
+                .net
+                .iter()
+                .map(|h| super::point(h.map(|c| c.value())))
+                .collect();
             let axis = rng.below(3);
             let high = rng.below(2) == 0;
             let coordinate = |p: &Point3<f64>| [p.x, p.y, p.z][axis];
@@ -933,7 +1136,7 @@ fn read<T: geom_core::Decide>(r: f64) -> Result<(), PcurveCertifyError> {
     let circle = Curve3::circle(
         Point3::new(c(0.0), c(0.0), c(0.5)),
         Vec3::new(c(0.0), c(0.0), c(1.0)),
-        c(r),
+        geom_core::Size::fixture(c(r)),
         Vec3::new(c(1.0), c(0.0), c(0.0)),
     );
     crate::read_edge_incidence(&circle, c(0.1), c(1.1), &ring::<T>(), band)
@@ -1039,4 +1242,212 @@ fn at_a_dual_a_point_reads_what_it_reads_at_f64_across_the_band() {
         on > 0 && off > 0 && refused > 0,
         "the fixtures read on {on}, off {off}, refused {refused}"
     );
+}
+
+/// One homogeneous row of `n` controls, lifted to `T`: polynomial (unit
+/// weights) or rational, with weights over a decade.
+fn refine_row<T: geom_core::Decide>(
+    rng: &mut test_utils::fuzz::Rng,
+    n: usize,
+    rational: bool,
+    lift: &impl Fn(f64) -> T,
+) -> Vec<[T; 4]> {
+    (0..n)
+        .map(|_| {
+            let w = if rational { rng.range(0.3, 3.0) } else { 1.0 };
+            [
+                lift(w * rng.range(-2.0, 2.0)),
+                lift(w * rng.range(-2.0, 2.0)),
+                lift(w * rng.range(-2.0, 2.0)),
+                lift(w),
+            ]
+        })
+        .collect()
+}
+
+/// Whether [`super::refined`] and [`super::refined_by_scan`] answer one
+/// row alike at both carries, every channel's bracket and every tracked
+/// bound bit for bit; `true` where the answer is a row.
+fn refine_agrees<T: geom_core::Decide>(
+    knots: &geom_core::spline::Knots<T>,
+    row: &[[T; 4]],
+    label: &str,
+) -> bool {
+    use super::{Carry, refined, refined_by_scan};
+    let bits = |x: T| {
+        x.structure_bracket()
+            .map(|(lo, hi)| (lo.to_bits(), hi.to_bits()))
+    };
+    let plain = (
+        refined::<T, T>(knots, row.to_vec()),
+        refined_by_scan::<T, T>(knots, row.to_vec()),
+    );
+    assert_eq!(
+        plain
+            .0
+            .as_ref()
+            .map(|r| r.iter().map(|c| c.map(bits)).collect::<Vec<_>>()),
+        plain
+            .1
+            .as_ref()
+            .map(|r| r.iter().map(|c| c.map(bits)).collect::<Vec<_>>()),
+        "{label}: the value-only row"
+    );
+    let tracked = |row: &[[T; 4]]| -> Vec<[Tracked<T>; 4]> {
+        row.iter().map(|c| c.map(Tracked::exact)).collect()
+    };
+    let read = |r: Option<Vec<[Tracked<T>; 4]>>| {
+        r.map(|r| {
+            r.iter()
+                .map(|c| c.map(|x| (bits(Carry::value(x)), x.rounding().to_bits())))
+                .collect::<Vec<_>>()
+        })
+    };
+    let pair = (
+        read(refined(knots, tracked(row))),
+        read(refined_by_scan(knots, tracked(row))),
+    );
+    assert_eq!(pair.0, pair.1, "{label}: the tracked row");
+    assert_eq!(plain.0.is_some(), pair.0.is_some(), "{label}: one refusal");
+    plain.0.is_some()
+}
+
+/// **A refined row is the scanned row's, bit for bit**
+/// ([`super::refined`] against [`super::refined_by_scan`]), value-only
+/// and tracked, at `f64` and at `Interval`. The table is the knots a
+/// lookup can misread: simple and repeated interior knots, one of full
+/// multiplicity, breakpoints a rounding apart, a zero breakpoint entered
+/// with either sign, a clamp and an interior knot wider than a point, a
+/// poisoned weight, a rational row. The search draws nets of degree one
+/// to four with up to twenty-four interior breakpoints.
+///
+/// *Breaks if* a knot's held value is read from another run than the
+/// first whose value channel equals it, or a value carried from one plan
+/// to the next is not the lookup's. Built with
+/// `PCERT_RADIAL_PAIR_MUTANT=spline-refine-neighbour-run` (the run after
+/// a knot's own) it is red; the carry has no mutant site of its own.
+#[test]
+fn a_refined_row_is_the_scanned_rows_bit_for_bit() {
+    use core::num::NonZeroUsize;
+    use geom_core::spline::Knots;
+    let m = |n: usize| NonZeroUsize::new(n).unwrap();
+    let point = <Interval as geom_core::Real>::from_f64;
+    let mut rng = test_utils::fuzz::start("spline-refine-lookup");
+    let replay = test_utils::fuzz::replay();
+
+    // The table. Each entry: degree and interior runs; every one refines.
+    let next = |x: f64| f64::from_bits(x.to_bits() + 1);
+    let table = [
+        (
+            "simple interior knots",
+            3,
+            vec![(0.25, 1), (0.5, 1), (0.75, 1)],
+        ),
+        (
+            "repeated interior knots",
+            3,
+            vec![(0.2, 2), (0.6, 1), (0.8, 2)],
+        ),
+        ("a knot of full multiplicity", 2, vec![(0.3, 2), (0.7, 1)]),
+        (
+            "breakpoints a rounding apart",
+            3,
+            vec![(0.5, 1), (next(0.5), 1), (next(next(0.5)), 2)],
+        ),
+        ("a zero breakpoint", 2, vec![(-0.5, 1), (0.0, 1), (0.5, 1)]),
+        (
+            "a negative-zero breakpoint",
+            2,
+            vec![(-0.5, 1), (-0.0, 1), (0.5, 1)],
+        ),
+    ];
+    for (label, p, interior) in &table {
+        let runs = |lo: f64| -> Vec<(f64, NonZeroUsize)> {
+            core::iter::once((lo, m(p + 1)))
+                .chain(interior.iter().map(|&(v, k)| (v, m(k))))
+                .chain(core::iter::once((1.0, m(p + 1))))
+                .collect()
+        };
+        let runs = runs(-1.0);
+        let n = runs.iter().map(|r| r.1.get()).sum::<usize>() - p - 1;
+        for rational in [false, true] {
+            let at_f64 = Knots::new(runs.clone(), *p).unwrap();
+            let row = refine_row(&mut rng, n, rational, &|x| x);
+            assert!(
+                refine_agrees(&at_f64, &row, &format!("{label}, f64, {replay}")),
+                "{label}, f64: the row refines"
+            );
+            let lifted: Vec<_> = runs.iter().map(|&(v, k)| (point(v), k)).collect();
+            let at_interval = Knots::new(lifted, *p).unwrap();
+            let row = refine_row(&mut rng, n, rational, &point);
+            assert!(
+                refine_agrees(&at_interval, &row, &format!("{label}, Interval, {replay}")),
+                "{label}, Interval: the row refines"
+            );
+        }
+    }
+
+    // Knots wider than a point, and a poisoned weight: the refusals.
+    let wide = Interval::from_bounds;
+    let clamp_wide = Knots::new(
+        vec![
+            (wide(0.0, 1e-9), m(4)),
+            (point(0.4), m(1)),
+            (point(0.6), m(2)),
+            (point(1.0), m(4)),
+        ],
+        3,
+    )
+    .unwrap();
+    let interior_wide = Knots::new(
+        vec![
+            (point(0.0), m(4)),
+            (point(0.4), m(1)),
+            (wide(0.6, 0.6 + 1e-9), m(1)),
+            (point(1.0), m(4)),
+        ],
+        3,
+    )
+    .unwrap();
+    let row = refine_row(&mut rng, 7, true, &point);
+    refine_agrees(&clamp_wide, &row, &format!("a wide clamp, {replay}"));
+    let row = refine_row(&mut rng, 6, true, &point);
+    assert!(
+        !refine_agrees(
+            &interior_wide,
+            &row,
+            &format!("a wide interior knot, {replay}")
+        ),
+        "a wide interior knot refuses"
+    );
+    let simple = Knots::new(vec![(0.0, m(4)), (0.3, m(1)), (0.7, m(1)), (1.0, m(4))], 3).unwrap();
+    let mut row = refine_row(&mut rng, 6, true, &|x| x);
+    row[2][3] = f64::NAN;
+    assert!(
+        !refine_agrees(&simple, &row, &format!("a poisoned weight, {replay}")),
+        "a poisoned weight refuses"
+    );
+
+    // The search.
+    for case in 0..test_utils::fuzz::scaled(24) {
+        let p = 1 + rng.below(4);
+        let mut breaks: Vec<f64> = (0..rng.below(25)).map(|_| rng.range(0.01, 0.99)).collect();
+        breaks.sort_by(f64::total_cmp);
+        breaks.dedup();
+        let runs: Vec<(f64, NonZeroUsize)> = core::iter::once((0.0, m(p + 1)))
+            .chain(breaks.iter().map(|&v| (v, m(1 + rng.below(p)))))
+            .chain(core::iter::once((1.0, m(p + 1))))
+            .collect();
+        let n = runs.iter().map(|r| r.1.get()).sum::<usize>() - p - 1;
+        let rational = case % 2 == 1;
+        let label = format!(
+            "case {case}, degree {p}, {} breakpoints, {replay}",
+            breaks.len()
+        );
+        let row = refine_row(&mut rng, n, rational, &|x| x);
+        refine_agrees(&Knots::new(runs.clone(), p).unwrap(), &row, &label);
+        let lifted: Vec<_> = runs.iter().map(|&(v, k)| (point(v), k)).collect();
+        let row = refine_row(&mut rng, n, rational, &point);
+        refine_agrees(&Knots::new(lifted, p).unwrap(), &row, &label);
+    }
 }

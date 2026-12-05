@@ -1602,7 +1602,7 @@ fn a_union_records_a_vertex_touch_once() {
         let ValuePayload::Boolean(editor_core::BooleanValue::Body { .. }) = &value.payload else {
             panic!("{what}: a boolean body")
         };
-        let contacts = &value.carry.contacts;
+        let contacts = &value.contacts();
         assert_eq!(contacts.len(), 1, "{what}: one record: {contacts:?}");
         all.push(got.len());
     }
@@ -1844,7 +1844,7 @@ fn census_the_door_per_row_over_the_corpus() {
         for (node, result) in &ev.nodes {
             if let editor_core::NodeResult::Failed(e) = result {
                 let kind = match &e.kind {
-                    editor_core::NodeErrorKind::Boolean(b) => {
+                    editor_core::NodeErrorKind::Boolean { error: b, .. } => {
                         format!(
                             "Boolean/{}",
                             crate::fixture::variant_name(&format!("{b:?}"))
@@ -2705,7 +2705,7 @@ fn certifies_at_interval(cd: &crate::corpus::CorpusDoc) {
             if Tol::witness().eps() != geom_core::tolerance::DEFAULT_EPS =>
         {
             assert!(
-                matches!(&e.kind, editor_core::NodeErrorKind::Boolean(b) if format!("{b:?}").contains("Escalated")),
+                matches!(&e.kind, editor_core::NodeErrorKind::Boolean { error: b, .. } if format!("{b:?}").contains("Escalated")),
                 "{}'s union certifies at Interval, or escalates off the default ε: {:?}",
                 cd.name,
                 e.kind
@@ -3132,7 +3132,7 @@ fn the_curved_stage6_scenes_refuse_at_their_unions() {
         let ev = run(&cd.doc);
         let union = cd.result.expect("a scene's head is its union");
         match failure(&ev, union) {
-            Some(Boolean(e)) => assert!(kind(e), "{}: {e:?}", cd.name),
+            Some(Boolean { error: e, .. }) => assert!(kind(e), "{}: {e:?}", cd.name),
             other => panic!("{}'s union refuses as a boolean: {other:?}", cd.name),
         }
     };
@@ -3313,12 +3313,20 @@ fn the_balls_interval_union_encloses_its_closed_form_under_a_bounded_pad() {
 /// flush, and its abutting walls opposed, are flush through the cubes'
 /// heights and the slides' values, no mate's statement: the door reads
 /// each residual whole, a function of the variables it does not show
-/// zero, and names one construction as the recourse. The world's `⊔`
+/// zero, and names one construction as the recourse; three of the
+/// four pairs' residuals pass the term budget, and the door names the
+/// budget. With the union's members named in the other order the same
+/// rows are proven. The two literal lists pin what the union records
+/// today, the abutting pair's reason included, which is not the same in
+/// the two orders; why is held by
+/// `work/boxfinish/an-unproven-plane-pairs-recourse-follows-operand-order-under-the-term-budget.md`.
+/// The world's `⊔`
 /// records the union's base, which the union mints from the two, on the
 /// floor's top at rest, and the carrier verdict proves it: the base and
 /// the floor's top are one plane by their stored carriers.
 ///
-/// Red if the scene's rows change in kind, site or proof.
+/// Red if either scene's rows change in kind, site or proof, or a row
+/// is proven in one order of the union's members and not in the other.
 #[test]
 fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
     let cd = crate::corpus::blocks_on_one_floor::document();
@@ -3330,9 +3338,9 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
         [
             flush,
             "SameOriented PlaneLadder SameConstruction",
-            flush,
-            "SameOpposite PlaneLadder unproven/Numeric/OneConstruction",
-            flush,
+            "SameOriented PlaneLadder unproven/Numeric/Budget",
+            "SameOpposite PlaneLadder unproven/Numeric/Budget",
+            "SameOriented PlaneLadder unproven/Numeric/Budget",
             on,
             on,
             on,
@@ -3340,6 +3348,36 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
         ]
     );
     let ev = run(&cd.doc);
+    // The union's members named in the other order.
+    let (_, exchanged) = door_lines(&crate::corpus::blocks_on_one_floor::members_exchanged());
+    let proven = |lines: &[String]| -> Vec<String> {
+        let mut kinds: Vec<String> = lines
+            .iter()
+            .map(|line| line.split('/').next().expect("a line").to_owned())
+            .collect();
+        kinds.sort();
+        kinds
+    };
+    assert_eq!(
+        proven(&exchanged),
+        proven(&lines),
+        "the same rows are proven with the members exchanged"
+    );
+    assert_eq!(
+        exchanged,
+        [
+            flush,
+            "SameOriented PlaneLadder SameConstruction",
+            "SameOriented PlaneLadder unproven/Numeric/Budget",
+            "SameOriented PlaneLadder unproven/Numeric/Budget",
+            "SameOpposite PlaneLadder unproven/Numeric/OneConstruction",
+            on,
+            on,
+            on,
+            on,
+        ],
+        "the members exchanged: the abutting pair's recorded residual fits the budget"
+    );
     let at_rest: Vec<String> = at_rest_rows(&cd.doc, &ev)
         .iter()
         .map(|(node, row)| {

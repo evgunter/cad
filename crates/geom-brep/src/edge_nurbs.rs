@@ -2096,15 +2096,15 @@ pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
 /// rest"), stated here for every analytic operand whatever faces store
 /// pcurve rows:
 ///
-/// - **limb 2, per operand**: the carrier's distance from the operand,
-///   certified over the edge's interval `params`
-///   ([`crate::pcurve_cache::limb2_offset_sup`]: the operand's
+/// - **limbs 1 and 2, per operand**: the within-band reader over the
+///   edge's interval `params` ([`crate::within_band`]): its closed
+///   forms, its measured miss at fixed points (limb 1), and its
+///   enclosure ([`crate::pcurve_cache::limb2_offset_sup`]: the operand's
 ///   canonical implicit form composed along the carrier, converted to
-///   metres per part, the parts halved under limb 2's budget) and
-///   decided zero against the band, or, where the halving stops on a
-///   break whose certified distance lies past the band, that measured
-///   miss decided first ([`Rung3Limb::HullValue`]). Limb 1, the same
-///   distance at the schedule's samples, is implied by it;
+///   metres per part, the parts halved under limb 2's budget, decided
+///   zero against the band, or, where the halving stops on a break whose
+///   certified distance lies past the band, that measured miss decided
+///   first, [`Rung3Limb::HullValue`]);
 /// - **limb 3**, owed unless the pair's section states, for the pose,
 ///   the crossing angle's floor over the carrier's stretch and the
 ///   clearance of the tube that floor buys from the rest of the two
@@ -2112,9 +2112,8 @@ pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
 ///   chain of boxes around the carrier the enclosure of
 ///   `(∇f₁ × ∇f₂)·e` excludes zero, so the solution set in the chain is
 ///   one arc and it spans the carrier over `params`. An operand outside
-///   the tube's enclosure roster (`ssi::enclose::tube_encloses`: a kind
-///   without an arm, or a torus not shown inside its ring convention)
-///   refuses here, by name, before any box is probed.
+///   the tube's enclosure roster (`ssi::enclose::has_implicit_enclosure`:
+///   a kind without an arm) refuses here, by name, before any box is probed.
 ///
 /// Both read the carrier cut to `params` (its bracket's outer ends, so
 /// the piece covers the interval at every scalar): the net past the
@@ -2143,19 +2142,15 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     let piece = edge_piece(carrier, lo, hi)?;
     let curve = Curve3::Nurbs(std::sync::Arc::new(carrier.clone()));
     for operand in [s1, s2] {
-        limb2(
-            &curve,
-            params,
-            operand,
-            crate::pcurve_cache::limb2_offset_sup(
+        crate::within_band::as_limb(
+            operand.kind(),
+            crate::within_band::read(
                 &curve,
                 params,
                 operand,
                 crate::pcurve_cache::Limb2Locus::Face,
                 band,
             ),
-            None,
-            band,
         )?;
     }
     // The tube is owed unless the pair's section states, for this pose,
@@ -2165,7 +2160,7 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     }
     if let Some(operand) = [s1, s2]
         .into_iter()
-        .find(|s| !crate::ssi::enclose::tube_encloses(s, band))
+        .find(|s| !crate::ssi::enclose::has_implicit_enclosure(s.kind()))
     {
         return Err(AnalyticRung3Refusal::NoTubeEnclosure {
             operand: operand.kind(),
@@ -2199,12 +2194,10 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
 /// each operand for every carrier, and the uniqueness tube for a spline
 /// one ([`analytic_rung3`], which is this door for a `Curve3::Nurbs`).
 ///
-/// A line, circle, ellipse or spiric is read through its certified
-/// enclosing net ([`crate::pcurve_cache::limb2_offset_sup`]): the
-/// operand's canonical implicit form composed along it, converted to
-/// metres per part as for a spline, its parts halved under limb 2's
-/// budget, and decided as [`analytic_rung3`] decides its limb 2. Limb 1,
-/// the same distance at the schedule's samples, is implied by it.
+/// Each operand is read by the within-band reader
+/// ([`crate::within_band`]), as [`analytic_rung3`] reads it; a line,
+/// circle, ellipse or spiric's enclosure is of its certified enclosing
+/// net ([`crate::pcurve_cache::limb2_offset_sup`]).
 ///
 /// # Errors
 ///
@@ -2229,22 +2222,79 @@ pub fn analytic_edge_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         });
     }
     for operand in [s1, s2] {
-        limb2(
-            carrier,
-            params,
-            operand,
-            crate::pcurve_cache::limb2_offset_sup(
+        crate::within_band::as_limb(
+            operand.kind(),
+            crate::within_band::read(
                 carrier,
                 params,
                 operand,
                 crate::pcurve_cache::Limb2Locus::Face,
                 band,
             ),
-            line_plane_ends(carrier, params, operand),
-            band,
         )?;
     }
     Ok(())
+}
+
+/// **C2's limb 2 of a `TangentIntersection` carrier against one
+/// operand** (C7: the witness within ε of each surface between
+/// samples), read by the within-band reader ([`crate::within_band`]) as
+/// [`analytic_edge_limbs`] reads it. It answers the claim alone: where
+/// limb 2's rounds stopped is no reading of the carrier's distance (they
+/// stop at the first round that clears), so no bound is handed on.
+///
+/// # Errors
+///
+/// The reader's, in [`analytic_edge_limbs`]' vocabulary, or a spline
+/// operand.
+pub(crate) fn tangent_witness_limb<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+    operand: &Surface<T>,
+    band: Band,
+) -> Result<(), AnalyticRung3Refusal> {
+    if !is_analytic(operand) {
+        return Err(AnalyticRung3Refusal::Unsupported {
+            what: "the tangent witness's limb 2 reads an analytic operand",
+        });
+    }
+    crate::within_band::as_limb(
+        operand.kind(),
+        crate::within_band::read(
+            carrier,
+            params,
+            operand,
+            crate::pcurve_cache::Limb2Locus::Face,
+            band,
+        ),
+    )
+}
+
+/// **The touch of a `TangentIntersection` carrier between samples**
+/// (C7): a certified enclosure over `params` of the pair's signed
+/// separation `s = c₁·d₁ + c₂·d₂`, `dᵢ` the carrier's signed distance from
+/// operand `i` and `cᵢ` its side (`true` for `+1`), read on one partition
+/// both operands share ([`crate::pcurve_cache::touch_enclosure`]). Its
+/// caller decides it at ε.
+///
+/// # Errors
+///
+/// [`AnalyticRung3Refusal::NoOffsetBound`] (or an escalation, or the
+/// carrier's enclosure) naming the operand whose signed distance has no
+/// certified enclosure; a spline operand.
+pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+    operands: [(&Surface<T>, bool); 2],
+    band: Band,
+) -> Result<geom_core::Interval, AnalyticRung3Refusal> {
+    if !operands.iter().all(|(s, _)| is_analytic(s)) {
+        return Err(AnalyticRung3Refusal::Unsupported {
+            what: "the tangent touch reads two analytic operands",
+        });
+    }
+    crate::pcurve_cache::touch_enclosure(carrier, params, operands, band)
+        .map_err(|(at, e)| AnalyticRung3Refusal::of_offset(operands[at].0.kind(), e))
 }
 
 /// Limb 2 against `operand`, decided on what the composite read of the
@@ -2509,7 +2559,7 @@ fn measured_ends(
 /// (`Interval::from_certified`), and so is each end's parameter, so each
 /// pair encloses the end's true distance whatever the scalar; `None` for
 /// any other pair of kinds.
-fn line_plane_ends<T: geom_core::CertifiedBounds>(
+pub(crate) fn line_plane_ends<T: geom_core::CertifiedBounds>(
     carrier: &Curve3<T>,
     params: (T, T),
     operand: &Surface<T>,
@@ -4467,7 +4517,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         }
-        .map_scalar(lift);
+        .map_scalar(geom_core::lift::Stated(&lift));
         let wall = Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
@@ -4475,13 +4525,13 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         }
-        .map_scalar(lift);
+        .map_scalar(geom_core::lift::Stated(&lift));
         let edge = |d: f64| {
             let line = Curve3::line(
                 Point3::new(0.0, 0.0, 0.0),
                 geom::stated_direction(Vec3::new(1.0, d, 0.0)),
             )
-            .map_scalar(lift);
+            .map_scalar(geom_core::lift::Stated(lift));
             analytic_edge_limbs(&line, (lift(0.0), lift(1.0)), &floor, &wall, band)
         };
         assert_eq!(edge(0.0), Ok(()));
@@ -4530,12 +4580,12 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         }
-        .map_scalar(lift);
+        .map_scalar(geom_core::lift::Stated(&lift));
         // Off the wall by 1e-6 at its start and by 3e-6 at its end: the
         // chord between them, its span in metres.
         let (chord, len) =
             geom::Line::chord(Point3::new(0.0, 1e-6, 0.0), Point3::new(1.0, 3e-6, 0.0));
-        let line = Curve3::Line(chord).map_scalar(lift);
+        let line = Curve3::Line(chord).map_scalar(geom_core::lift::Stated(lift));
         let ends = line_plane_ends(&line, (lift(0.0), lift(len)), &wall).unwrap();
         let reach = |got: Option<Result<(), AnalyticRung3Refusal>>| match got {
             Some(Err(AnalyticRung3Refusal::Limb { margin, .. })) => margin.readable().to_string(),
@@ -4617,10 +4667,10 @@ mod tests {
         assert!(at_f64.is_err(), "f64: {at_f64:?}");
         let lift = geom_core::Interval::from_f64;
         let at_iv = analytic_edge_limbs(
-            &line.map_scalar(lift),
+            &line.map_scalar(geom_core::lift::Stated(lift)),
             (lift(0.0), lift(10.0)),
-            &tilted.map_scalar(lift),
-            &floor.map_scalar(lift),
+            &tilted.map_scalar(geom_core::lift::Stated(&lift)),
+            &floor.map_scalar(geom_core::lift::Stated(&lift)),
             band,
         );
         assert!(at_iv.is_err(), "Interval: {at_iv:?}");
@@ -4678,10 +4728,10 @@ mod tests {
         assert!(escalates(&at_f64), "f64: {at_f64:?}");
         let lift = geom_core::Interval::from_f64;
         let at_iv = analytic_edge_limbs(
-            &line.map_scalar(lift),
+            &line.map_scalar(geom_core::lift::Stated(lift)),
             (lift(0.0), lift(1.0)),
-            &wall.map_scalar(lift),
-            &floor.map_scalar(lift),
+            &wall.map_scalar(geom_core::lift::Stated(&lift)),
+            &floor.map_scalar(geom_core::lift::Stated(&lift)),
             band,
         );
         assert!(escalates(&at_iv), "Interval: {at_iv:?}");
@@ -4709,7 +4759,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         }
-        .map_scalar(lift);
+        .map_scalar(geom_core::lift::Stated(&lift));
         let floor = Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
@@ -4717,7 +4767,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         }
-        .map_scalar(lift);
+        .map_scalar(geom_core::lift::Stated(&lift));
         let line = Curve3::line(
             Point3::new(lift(0.0), Interval::from_bounds(-2e-9, 2e-9), lift(0.0)),
             geom_core::UnitVec3::exact_x(),
@@ -4852,7 +4902,7 @@ mod tests {
                     direction(0.0, 0.0, 1.0),
                     direction(1.0, 0.0, 0.0),
                 ),
-                radius: a,
+                radius: geom::Radius::fixture(a, geom_core::Tol::witness()),
             };
             let floor = geom::Surface::Plane {
                 frame: geom::Frame::new(
@@ -4864,7 +4914,7 @@ mod tests {
             let rim = geom::Curve3::circle(
                 point(0.0, 0.0, lit(0.0)),
                 direction(0.0, 0.0, 1.0),
-                a,
+                geom_core::Size::fixture(a),
                 direction(1.0, 0.0, 0.0),
             );
             analytic_edge_limbs(&rim, (lit(0.0), lit(1.0)), &wall, &floor, band)
@@ -4939,7 +4989,7 @@ mod tests {
             let rim = geom::Curve3::circle(
                 point(0.0, 0.0, a),
                 direction(0.0, 0.0, 1.0),
-                lit(1.0),
+                geom_core::Size::fixture(lit(1.0)),
                 direction(1.0, 0.0, 0.0),
             );
             analytic_edge_limbs(&rim, (lit(0.0), lit(1.0)), &floor, &wall(), band)
@@ -4980,7 +5030,7 @@ mod in_band_rim_rows {
         Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            r,
+            geom_core::Size::fixture(r),
             Vec3::new(1.0, 0.0, 0.0),
         )
     }

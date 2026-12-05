@@ -79,9 +79,12 @@ fn a_construction_nothing_places_is_drawn_tinted_and_goes_once_placed() {
     let session = landed(doc.clone(), tol);
     let own = doc.node_space(body).expect("a construction has a space");
     assert_ne!(own, VarId::WORLD);
-    assert_eq!(world::drawn_nodes(&doc), vec![body]);
     assert_eq!(
-        world::shown_spaces(&doc),
+        world::drawn_nodes(&doc, &session.run_standing()),
+        vec![body]
+    );
+    assert_eq!(
+        world::shown_spaces(&doc, &session.run_standing()),
         BTreeSet::from([VarId::WORLD, own]),
         "the construction's own space is shown"
     );
@@ -107,13 +110,13 @@ fn a_construction_nothing_places_is_drawn_tinted_and_goes_once_placed() {
     let (doc, copy) = common::placed(&doc, body, tol);
     let session = landed(doc.clone(), tol);
     assert_eq!(
-        world::drawn_nodes(&doc),
+        world::drawn_nodes(&doc, &session.run_standing()),
         vec![sibling, copy],
         "the copy's source leaves the picture; the sibling stays"
     );
     let sibling_space = doc.node_space(sibling).expect("its own space");
     assert_eq!(
-        world::shown_spaces(&doc),
+        world::shown_spaces(&doc, &session.run_standing()),
         BTreeSet::from([VarId::WORLD, sibling_space]),
         "the placed body's own space is no longer shown"
     );
@@ -148,7 +151,10 @@ fn a_fillet_of_a_construction_draws_the_fillet_alone() {
     );
     session.pump();
     let doc = session.committed_doc().clone();
-    assert_eq!(world::drawn_nodes(&doc), vec![fillet]);
+    assert_eq!(
+        world::drawn_nodes(&doc, &session.run_standing()),
+        vec![fillet]
+    );
     let index = common::plate_index(&session);
     assert!(index.ids_of_node(body).is_empty(), "the input is not drawn");
     assert!(!index.ids_of_node(fillet).is_empty(), "the fillet is");
@@ -173,7 +179,9 @@ pub(crate) fn family_in_an_instances_space(
     let (doc, space) = crate::fixture::into_new_space(doc, instance);
     let (doc, _, family) = crate::fixture::linear(doc, instance, [0.05, 0.0, 0.0], 1.0, 3);
     let mut ws = Workspace::open(&bench.dir).expect("the store opens");
-    let path = ws.create(&doc, tol).expect("the assembly stores");
+    let path = ws
+        .create(&doc, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the assembly stores");
     (bench, path, instance, space, family)
 }
 
@@ -203,10 +211,13 @@ fn a_family_in_an_instances_space_draws_its_members_and_a_member_read_takes_one(
     let doc = session.committed_doc().clone();
     assert_eq!(doc.node_space(family), Some(space), "placed into the space");
     assert!(
-        world::shown_spaces(&doc).contains(&space),
+        world::shown_spaces(&doc, &session.run_standing()).contains(&space),
         "the instance's space is shown"
     );
-    assert_eq!(world::drawn_nodes(&doc), vec![family]);
+    assert_eq!(
+        world::drawn_nodes(&doc, &session.run_standing()),
+        vec![family]
+    );
     let index = asm::index_of(&session);
     assert!(
         index.ids_of_node(instance).is_empty(),
@@ -222,7 +233,14 @@ fn a_family_in_an_instances_space_draws_its_members_and_a_member_read_takes_one(
     // Member 1, read alone, placed into the same space.
     let (doc, read) = common::member_read(&doc, family, 1, tol);
     let mut ws = Workspace::open(&bench.dir).expect("the store opens");
-    ws.resave(&doc, tol).expect("the assembly stores");
+    ws.resave(
+        &doc,
+        pncad::workspace::Replaces::Overwrite,
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("the assembly stores");
     let session = opened(path, tol);
     let index = asm::index_of(&session);
     assert!(index.ids_in(family, 1).is_empty(), "member 1 is taken");
@@ -253,7 +271,7 @@ fn a_disjoint_union_is_drawn_as_its_pieces() {
         .expect("the product reads the world's copies");
     assert!(matches!(doc.node(assemble), Some(Node::Assemble { .. })));
     let mut session = landed(doc.clone(), tol);
-    let drawn = world::drawn_bodies(&doc);
+    let drawn = world::drawn_bodies(&doc, &session.run_standing());
     assert_eq!(
         drawn
             .iter()
@@ -573,7 +591,7 @@ fn the_products_body_is_drawn_whatever_reads_it() {
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
     assert_eq!(
-        world::drawn_nodes(session.committed_doc())
+        world::drawn_nodes(session.committed_doc(), &session.run_standing())
             .into_iter()
             .collect::<BTreeSet<_>>(),
         BTreeSet::from([a_copy, union]),

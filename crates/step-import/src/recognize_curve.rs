@@ -211,8 +211,8 @@ use geom_core::spline::compose::{self, CurveCertData, ImplicitSurface};
 use geom_core::{Bounds, Interval, Point3, Vec2, Vec3};
 
 use crate::interpret::{
-    FileBand, Read, STEP_RECOGNIZED_CLOSURE, STEP_RECOGNIZED_CONDITIONING,
-    STEP_RECOGNIZED_RESIDUAL, STEP_STRAIGHT_MAP,
+    FileBand, Read, STEP_RECOGNIZED_CIRCLE_FRAME, STEP_RECOGNIZED_CLOSURE,
+    STEP_RECOGNIZED_CONDITIONING, STEP_RECOGNIZED_RESIDUAL, STEP_STRAIGHT_MAP,
 };
 use crate::signed_zero::{plus_zero, plus_zero_point};
 
@@ -642,12 +642,29 @@ pub(crate) fn try_circle(
     if file.read(STEP_RECOGNIZED_RESIDUAL, residual) != Read::Zero {
         return Ok(None);
     }
-    let circle = Curve3::circle(
+    // The sagitta read apart from zero (`STEP_RECOGNIZED_CONDITIONING`)
+    // is what makes the samples' plane, and so `axis`, a direction, and
+    // the radius read apart from zero is what makes `u_ref` one. Both are
+    // an estimator's choices, which the certificate above decides, so the
+    // frame they state is minted decided at the least band, as a promoted
+    // carrier's is: a seam with no part square to the axis declines the
+    // candidate where the undecided square would have poisoned the frame.
+    let Ok(motion) = geom_core::RigidMotion::from_axis_and_reference(
         plus_zero_point(center),
         plus_zero(axis),
-        radius,
         plus_zero(u_ref),
-    );
+        STEP_RECOGNIZED_CIRCLE_FRAME,
+        geom_core::Band::least(),
+    ) else {
+        return Ok(None);
+    };
+    // The radius is the checked norm read apart from zero above: a size
+    // wherever the format holds it, and a candidate whose radius is none
+    // declines as one with no frame does.
+    let Ok(radius) = geom_core::Size::new(radius) else {
+        return Ok(None);
+    };
+    let circle = Curve3::Circle(geom::Circle::new(geom::Frame::of_motion(&motion), radius));
     Ok(Some((circle, residual, (!closed).then_some(total))))
 }
 
@@ -845,6 +862,10 @@ const TURN_MARGIN: f64 = core::f64::consts::FRAC_PI_6;
 // silently accept it. Same convention, same reason, as
 // `geom_core::spline::compose`'s weight checks.
 #[allow(clippy::neg_cmp_op_on_partial_ord)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a certification file may not name Real (certification-doors): libm's trig, the same function"
+)]
 fn turning(
     curve: &NurbsCurve3<f64>,
     center: Point3<f64>,
@@ -888,7 +909,7 @@ fn turning(
         // cone is the same test with `δ` of clearance, and it is still
         // a convex set containing no direction and its opposite, so
         // every step below reads the same.
-        let clearance = (TURN_MARGIN / 2.0).sin();
+        let clearance = libm::sin(TURN_MARGIN / 2.0);
         let (mut sx, mut sy) = (0.0f64, 0.0f64);
         for p in &control[j - degree..=j] {
             let (x, y) = plane(*p);
@@ -899,7 +920,7 @@ fn turning(
         let (dx, dy) = (d.x, d.y);
         for p in &control[j - degree..=j] {
             let (x, y) = plane(*p);
-            let radial = x.hypot(y);
+            let radial = libm::hypot(x, y);
             // A control point AT the centre has no azimuth and would
             // put the centre in the hull; `!(… > 0.0)` also refuses a
             // NaN, here and below.

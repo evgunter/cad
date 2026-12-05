@@ -12,9 +12,9 @@
 //!
 //! # A file is the document's state (GQ3)
 //!
-//! A save writes the current document, and
-//! [`open`] answers a history whose root is the loaded document: undo
-//! is session state and ends at an open.
+//! A save writes the current document, and [`open`] answers the
+//! history the folder's store holds of it, attached at the node the
+//! file is (`crate::history`): undo reaches back past the open.
 //!
 //! # The layout beside a file is not these doors'
 //!
@@ -38,9 +38,11 @@ use pncad::document::{
     load,
 };
 use pncad::geom_core::Tol;
-use pncad::workspace::{Scan, Workspace, WorkspaceError};
+use pncad::workspace::{
+    HistoryArea, Missing, Replaces, Scan, VersionSource, Workspace, WorkspaceError,
+};
 
-use crate::history::History;
+use crate::history::{History, HistoryNotice};
 
 /// The viewer's document seam: part references resolve against **the
 /// opened file's own directory**, and nothing else.
@@ -146,6 +148,8 @@ pub enum DocIoError {
     /// The document layer refused the bytes. Boxed so the refusal
     /// stays a small `Err`.
     Persist(Box<PersistError>),
+    /// The folder's store refused the document's history.
+    History(Box<WorkspaceError>),
 }
 
 impl core::fmt::Display for DocIoError {
@@ -155,25 +159,30 @@ impl core::fmt::Display for DocIoError {
         match self {
             Self::Read { message } => write!(f, "cannot read the file: {message}"),
             Self::Persist(error) => write!(f, "{error}"),
+            Self::History(error) => write!(f, "{error}"),
         }
     }
 }
 
 impl core::error::Error for DocIoError {}
 
-/// Open a document file as a history holding one state: the document
-/// the file carries.
+/// Open a document file as the history its folder's store holds of
+/// it, on the state the file carries ([`History::open`]), and what of
+/// that history was not read. The folder's heads are not read, and its
+/// history refuses nothing: the file alone decides whether it opens.
 ///
 /// # Errors
 ///
 /// [`DocIoError::Read`] for the filesystem, [`DocIoError::Persist`]
-/// for a file the document layer refuses.
-pub fn open(path: &Path, tol: Tol) -> Result<History, DocIoError> {
+/// for a file the document layer refuses, [`DocIoError::History`] for
+/// a head the shared validator refuses.
+pub fn open(path: &Path, tol: Tol) -> Result<(History, Option<HistoryNotice>), DocIoError> {
     let text = std::fs::read_to_string(path).map_err(|e| DocIoError::Read {
         message: e.to_string(),
     })?;
     let doc = load(&text, tol).map_err(|e| DocIoError::Persist(Box::new(e)))?;
-    Ok(History::new(doc))
+    History::open(HistoryArea::open(file_dir(path)), doc, tol)
+        .map_err(|e| DocIoError::History(Box::new(e)))
 }
 
 /// Write `doc` at `path` through the store of the folder the file
@@ -187,27 +196,47 @@ pub fn open(path: &Path, tol: Tol) -> Result<History, DocIoError> {
 /// `save_at`'s: `SaveWouldDuplicateId` for an id the folder holds
 /// under another file name, `SaveTargetNotInStore` for a target that
 /// is not a `*.pncad` file, `SaveWouldReplaceDocument` for a target
-/// that holds another document, `Save` and `Io`.
-pub fn save(path: &Path, doc: &ProfileDoc, tol: Tol) -> Result<PathBuf, WorkspaceError> {
-    Workspace::open(file_dir(path))?.save_at(doc, path, tol)
+/// that holds another document, `HeadMoved` for a head `replaces`
+/// does not name, `NotHeld` for a pinned version neither the folder
+/// nor `from` holds under `Missing::Refuse`, `Save` and `Io`.
+pub fn save(
+    path: &Path,
+    doc: &ProfileDoc,
+    replaces: Replaces,
+    from: &[&dyn VersionSource],
+    missing: Missing,
+    tol: Tol,
+) -> Result<PathBuf, WorkspaceError> {
+    Workspace::open(file_dir(path))?.save_at(doc, path, replaces, from, missing, tol)
 }
 
 /// Fork `doc` at `path` through that folder's store: the same content
-/// under a fresh random id, the session's original file untouched
-/// (`pncad::workspace::Workspace::save_as_new_document`). Answers the
-/// new id.
+/// under `id`, a fresh id the caller minted
+/// (`pncad::workspace::random_document_id`), the session's original
+/// file untouched. It is
+/// `pncad::workspace::Workspace::save_as_new_document` with the id
+/// minted first, so the session writes the fork's history before its
+/// head.
 ///
 /// # Errors
 ///
-/// The scan's own refusal, `RandomnessUnavailable`, then [`save`]'s.
+/// The scan's own refusal, then [`save`]'s.
 pub fn save_as_new_document(
     path: &Path,
     doc: &ProfileDoc,
+    id: DocumentId,
+    from: &[&dyn VersionSource],
+    missing: Missing,
     tol: Tol,
-) -> Result<DocumentId, WorkspaceError> {
-    Workspace::open(file_dir(path))?
-        .save_as_new_document(doc, path, tol)
-        .map(|(id, _)| id)
+) -> Result<PathBuf, WorkspaceError> {
+    save(
+        path,
+        &doc.clone().under_identity(id),
+        Replaces::Overwrite,
+        from,
+        missing,
+        tol,
+    )
 }
 
 /// The folder a document at `path` lives in — its parent, with a bare
@@ -217,5 +246,15 @@ pub fn file_dir(path: &Path) -> PathBuf {
     match path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
         _ => PathBuf::from("."),
+    }
+}
+
+/// Whether `a` and `b` name one file: the same path once each is made
+/// absolute with its links followed, or, where either is not there to
+/// follow, the same spelling.
+pub fn same_file(a: &Path, b: &Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
     }
 }

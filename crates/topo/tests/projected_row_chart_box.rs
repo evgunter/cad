@@ -40,7 +40,7 @@ fn base_plane() -> Surface<Interval> {
 /// the row states the frame it samples on.
 fn chart_at_mid(s: &Surface<Interval>) -> Surface<f64> {
     let mid = |x: Interval| 0.5 * (x.lo() + x.hi());
-    s.map_scalar_on(mid, |f| {
+    s.map_scalar_on(geom_core::lift::Stated(&mid), |f| {
         geom::Frame::new(f.origin().map(mid), f.axis().map(mid), f.u_ref().map(mid))
     })
 }

@@ -2,11 +2,13 @@
 id: a-section-loop-inside-two-one-band-curved-faces-refuses-at-the-section-certificate
 kind: issue
 title: A section loop inside two one-band curved faces (ball and donut) refuses at the no-crossings path's section certificate (R-loop), where a π meridian used to cross it
-status: open
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: H
 refs: [a-full-revolves-curved-wall-carries-two-seam-meridians-nobody-wrote]
+closed: 2026-11-28
+pr: 7840
 ---
 
 
@@ -62,3 +64,4 @@ four. The row is pinned red at its stop (`pinned_red::row`,
 
 - 2026-11-26 — PR 7575 (in the one-band stack, landed with PR 7414) builds the item's own poses through the no-crossings cut-in. The row stays open: `sweep germ_sphere_torus_placements::a_ball_against_a_donut_carries_onto_the_torus_and_builds` is pinned red at every ε on it (`RingHomingAmbiguous`, a spline edge in a torus ring's run, once the cut-in is built). That is this row's residue.
 - 2026-11-27 — Not part of `close-cuts-is-not-total-on-crossings-path-cut-ins` (LATHE, `lathe/close-cuts-total`). The residue gets past the cut-in and the re-entry, and stops in the join at `RingHomingAmbiguous` (a spline edge in a torus ring's run). The closing, which runs in the output stage after the join, is never reached. The priority stands.
+- 2026-11-28 — `lathe/strut-ring-homing` (PR 7840) reads a strut ring no path places by its pierce point in the new face, through the point-in-face door `boolean::fate::rehome` trusts (`chord_join::strut_in_run`). Rings 6v1 and 7v1 are read strictly inside the new face there, and the donut-first ∪, ∩ and ∖ build at 1e-9 and 1e-6, held to tier 3′ and to one `V(O ∩ B)` with the ball-first three (which built on main already). `a_ball_against_a_donut_carries_onto_the_torus_and_builds` builds at every ε. At 1e-12 the donut-first ∪ and ∖ build in 943 s and 774 s and the ∩ runs past 1200 s: `the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12` (P2). The door's other refusals keep their class, and a pierce point it reads off the carrier is a `SectionInvariant`. Closed; what the door cannot read is `a-strut-rings-side-is-read-from-its-own-germ` (P3).

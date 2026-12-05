@@ -179,27 +179,47 @@ back is sorted by what the `f64` is:
 | a bound to decide against: a floor, a rounding pad, a lever arm, a hull bound | decides at `f64`, or carries it as an `f64` allowance term of the margin. It never becomes a `T` |
 | a place the code chose to evaluate at: a sample, a station, a cell corner, the point a cell is subdivided at | hands it to the evaluator as an `f64` argument, and gets the point back on the value channel (`T::Value`: the scalar with its tangent removed, `f64` at `Dual<f64>`, `Interval` at `Dual<Interval>`, the scalar itself elsewhere). A place is never a `T`, so it has no tangent; what is evaluated there can be decided on, and is not a `T` a body can hold. A place may also be read off a value held at `T`: by the place's own constructor, bounded on the bracket read alone and reached as a door its scalar supplies, and only where what is decided at the place is the same at every place it could have been |
 | data the model determines, built whole at `f64`: a wall skinned through its sections, a profile's arcs | builds it at `T`. The construction is the data's definition, so there is nothing to check a lifted copy against |
-| a constant of the model | enters by where it comes from: a literal through a door that accepts only a compile-time constant, a count as an integer, a band as the tolerance type, an authored value through the document's parameter door |
+| a constant: a number no valuation of the document's unknowns moves, the structure the run selected held fixed (`[scalars]`' continuous choice) | enters through the door that shows why it is one: a literal through a door that takes only a compile-time constant; an integer (a count, an index, a degree, a rational's part) as an integer; a share that `f64` structure holds bit for bit (a knot, a break) as the pair of integers it is the quotient of, through a door that takes that pair and never an `f64`; a setting of the run (its tolerance, an evaluation option) as the setting's own type, whose door builds the claim at `T`; an authored value through the document's parameter door; a test's number or setting (a fixture's coordinate, a second computing frame) through the test's door, which only test builds compile. A number another formula must agree with exactly (a joint's angle, an authored rational) is computed at `T` from its integers and literals, never entered as their rounded quotient. A count of the structure the run selected is a constant however that structure was selected (a refinement, a banded decision); an integer that encodes a value is that value. A door shows the source at the call and cannot check it: the source is what review reads |
+
+The table sorts an `f64` that re-enters. A station along a span
+whose ends are held at `T` is formed at `T` by the span's own method
+from those ends and two integers (`i` of `n` along it): it re-enters
+nothing and is no place, and the method can make nothing but a point of
+its span. No door enters a quotient as a bare number. A place is an
+`f64` chosen from values. The table governs generic `T`: code at a concrete scalar
+answers for that scalar's contract alone, and at the concrete
+`Interval` an embed claims only that the `f64` is exact.
 
 A proposed value the result is built on is admitted by its check. A
-value is proposed when the model does not determine it: an `f64`
-routine picks one of many that would serve, and there is a description
-to check it against other than itself. A root, a foot or a crossing
-with no closed form is one number proposed; a curve fitted through
-measured feet (an edge's image in a spline wall's chart) is a net of
-them. A proposal is `f64` by type until one door admits it: the
+value is proposed only where nothing else will do: it has no closed
+form to hold in `T`, so an `f64` routine picks the number that is
+stored, and there is a description to check it against other than
+itself. A root, a foot or a crossing with no closed form is one number
+proposed for a value the model does determine, its root: what the
+search chooses is which number stands for the root, not where the root
+is. A curve fitted through measured feet (an edge's image in a spline
+wall's chart) is a net of numbers, one of many that would serve. A proposal is `f64` by type until one door admits it: the
 candidate and its check go in, the door enters the candidate in `T` and
-runs the check there (for a number, that its point reads on within the
-band; for a fitted image, the certificate that the wall composed with
+runs the check there (for a number, that it lies within the enclosure of
+the model's root its search proved, and that its point reads on within
+the band; for a fitted image, the certificate that the wall composed with
 it stays within the band of the carrier), and the admitted `T` with
 what the check produced, or the refusal, comes out. A caller cannot
 have the `T` without its check, so what the value claims is what was
-checked: this number reads on, this curve serves, never that it is the
-true root or the true image. Where the value has a closed form it is
+checked: this number lies within that enclosure of the true root and
+reads on, this curve serves, never that it is the true root or the true
+image. Where the value has a closed form it is
 not proposed: it stays in `T`. At `Sym` an admitted value is an opaque
 unknown and claims nothing. The admitting doors are bounded `Certifies`
 (DL5.3), so a dual cannot reach them, and with the evaluators' private
 step for a place they are the only callers of `Real::from_computed`.
+A stored crossing parameter's door has a dual side beside the admit
+door: at a dual it keeps the base value's bits and adds the tangent of
+the equation the root solves (`dt/dp = −(∂F/∂p)/F′(t)`, or
+`−J⁻¹·∂R/∂p` against a chart), and runs no check, since the base build
+made the finding (DL5.3). A dual reaches that side, never the admit
+door; where the lift is not built, that side refuses as not
+implemented.
 
 Nothing is decided from an admitted proposal beyond what its check
 bounded. Another candidate the same check would admit could have been
@@ -211,8 +231,9 @@ carries the check's bound as an allowance, and where it can do neither
 it refuses as unresolved at the band. The door therefore returns the
 admitted value with that bound: how far another admissible candidate
 could lie from it, in each direction a reader decides on (for a fitted
-image, the certificate's envelope; for a crossing parameter, the reach
-along the edge as well as the distance across the face). A check that
+image, the certificate's envelope; for a crossing parameter, the
+enclosure's length along the edge as well as the distance across the
+face). A check that
 bounds less than its readers decide on is widened, or the reader
 re-posed. The check is the one decision a proposal may change, and its
 refusal says which it is: no candidate passes, which a person can act
@@ -225,13 +246,13 @@ search), is a place, and takes the table's row. At an enclosure scalar
 the admitted value is one number, or one net, for the whole family: a
 parameter or an image the construction states, the same for every
 member, with every member's point there, or every member's wall
-composed with it, checked within the band. It is not an enclosure of each
-member's own root, which lies elsewhere by up to the band over the
-sine of the crossing angle; and where the root moves farther than that
-across the box, no one number passes and the site refuses. A parameter
-solved in closed form is an enclosure of each member's own, so a
-stored parameter reads one way on an analytic carrier and the other
-on a spline.
+composed with it, checked within the band. The number is not an enclosure of each
+member's own root; its bound is: the enclosure its search proved holds
+every member's root, so a reader answers for every member or refuses.
+Where no one number reads on for the whole family, the site refuses. A
+parameter solved in closed form is an enclosure of each member's own
+root held in `T`, and a searched one is a number with that enclosure
+beside it: both are read as every member's root.
 
 **DL5.3 — where a dual is admitted.** A dual belongs where the build
 and its measurements run. Whether it reaches a read is said by what the
@@ -248,15 +269,38 @@ read's verdict ends in:
   constant in the inputs, so it has no tangent to get wrong. Code a
   dual reaches through its value view returns a selection and nothing
   else, by its return type: no `T` comes back, since a number solved on
-  the value and re-entered as a `T` would claim a zero tangent.
+  the value and re-entered as a `T` would claim a zero tangent. A
+  selection reached through the value view may rest on certifying
+  arithmetic at the value scalar: it holds no certificate, and its
+  refusal is the base build's.
 
 A certificate's verdict never selects a construction: its refusal is a
 finding, or the gap of its lane. A door that both builds and certifies
 is two functions (derive, generic over every deciding scalar; certify,
 over `Certifies`), so a dual derives what the model determines and
-holds no certificate. A proposal (DL5.2) has no derivative the model
-determines, so the variants that hold one have no values at a dual, and
-nothing at run time says so. A solved value the model does determine (a
+holds no certificate.
+
+Construction that runs at every scalar reaches a certify half only
+through the scalar. `Real::certified` takes the half as a value whose
+one method is bounded `Certifies + CertifiedBounds`, runs it where the
+scalar certifies, and holds its record as the scalar holds one
+(`Real::Carries`); at a dual it runs nothing and holds `Uncertified`.
+The dual's side is that one impl and is written for no door. A record
+is opened only by code bounded on a certifying trait. The refusal of a
+certify half is a finding: construction propagates it and never
+branches on it. What a certificate measured is read only by
+certification: a construction or a decision that needs an allowance
+from a check takes the bound the check decides against (the band),
+never the number it measured. A door whose dual side builds something
+(a stored crossing's tangent) is not a certify half: it is a per-scalar
+trait with a body on each side.
+
+A proposal (DL5.2) has no derivative the model determines, so the
+variants that hold one hold it in a type that is the value where the
+scalar certifies and has no values at a dual (`Real::Admits`). Only the
+door that admits a proposal makes one; its readers are written for
+every scalar, a dual's arm being unreachable because there is nothing
+to reach it with; and nothing at run time says so. A solved value the model does determine (a
 crossing parameter a body stores) is owed to a dual with the tangent of
 the equation it solves; where that construction is not built, the dual
 build refuses there as not implemented.
@@ -270,7 +314,10 @@ Code that certifies is closed to a dual by these:
 - Every lane type is declared over `T: Certifies`, so every function
   that names a lane carries the bound.
 - A scalar's lanes are an associated type with no values at a dual,
-  never an `Option` a dual answers `None` to.
+  never an `Option` a dual answers `None` to. This is said of a lane
+  absent because the scalar does not certify. A lane absent because
+  its derivation is written at some scalars only (the offset fit, at
+  `f64`) is a different fact, and refuses as not built.
 - In a file listed as certification code, a generic item without
   `Certifies` fails the gate.
 - A bound says which scalars the code has a meaning for. It is not
@@ -534,7 +581,7 @@ This section is where that rule's parts live.
   where `R` is at least the box). `R` is read through one `Tolerance`
   door, never a site's own constant. A read made before the extent it is
 consumed over exists (a trace read through a face chart's turn before
-the profile's loops resolve) is a selection: its pose is decided over the
+the profile's loops resolve, a datum's turn before its readers) is a selection: its pose is decided over the
 session box, and its conditioning by the carriage that consumes it. A formula that loses digits where its
   result is decided (a squared residual over a small `2r`) is re-posed
   (as a distance). A stored form that loses digits is re-minted in a
@@ -570,7 +617,9 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   what is held against the tolerance. It is built only from its
   sources: a read of the
   consumed extent, a curvature arm `1/κ_rel`, or the session box where
-  no geometry is in hand. Rates are not levers: they go through
+  no geometry is in hand. The read runs one way: a length that places
+  or sizes geometry is a read of that geometry, not of a lever. Rates
+  are not levers: they go through
   `levered_inv` and the metric doors. A length that is the reading
   itself (a residual, an offset, a stand-off) is the margin, and a
   tolerance is the band's: neither is an arm. A dimensionless factor
@@ -592,10 +641,20 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   form (an apex, a centre) is read there, and a datum free along an
   axis is read at the middle of the extent's window along it. Its
   lever is the extent's far distance from that point; the least over
-  all points is not owed. That point is the origin of a tilt bound,
+  all points is not owed. A verdict on the turn between two directions
+  out of one point, each with its own extent, when used over the part
+  where both run, is levered at the lesser of the two extents' far
+  distances from that point, each read from below and from above. A
+  verdict used over more or less reads the extent it is used over. A
+  direction drawn between them has no extent of its own, and a verdict
+  on it reads the extent it is used over: that same part, or the face
+  the direction lies in. That point is the origin of a tilt bound,
   not a claim about the entity: any point is sound provided the datum
-  and its lever are read at the same one, so a record that verdicts
-  read from different points holds its region, not a lever.
+  and its lever are read at the same one, so a record whose verdicts
+  all read from one point over one extent may hold that extent's lever,
+  read from below and from above, and a record whose verdicts read from
+  different points, or are used over different extents, holds its
+  region, not a lever.
 - **The session box** is one predicate over the region a piece of
   geometry occupies, never a carrier's stored terms. The region is read
   from outside as its cover, and from inside off points known to lie on

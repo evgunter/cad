@@ -7,6 +7,7 @@ arm 2 crates/editor-core/src/eval/measure.rs
 arm 1 crates/geom-brep/src/certify.rs
 ball 1 crates/geom-brep/src/chart_singularity.rs
 arm 2 crates/geom-brep/src/conic_bend.rs
+arm 9 crates/geom-brep/src/curve_face/carrier_distance.rs # from crates/topo/src/boolean/carrier_touch.rs
 arm 1 crates/geom-brep/src/curve_face/circle_torus.rs
 ball 1 crates/geom-brep/src/curve_face/circle_torus.rs
 ball 1 crates/geom-brep/src/curve_face/conic_quadric.rs
@@ -18,7 +19,6 @@ arm 1 crates/geom-brep/src/curve_pair/span.rs
 arm 1 crates/geom-brep/src/edge_nurbs.rs
 arm 14 crates/geom-brep/src/extent.rs
 ball 2 crates/geom-brep/src/extent.rs
-arm 1 crates/geom-brep/src/curvature_arm.rs
 arm 2 crates/geom-brep/src/implicit.rs
 ball 7 crates/geom-brep/src/implicit.rs
 arm 5 crates/geom-brep/src/intersect.rs
@@ -47,7 +47,7 @@ ball 1 crates/geom-brep/src/pcurve_cache/projected.rs
 arm 10 crates/geom-brep/src/props/curved.rs
 whole 10 crates/geom-brep/src/props/curved.rs
 ball 3 crates/geom-brep/src/props/quad/rotational.rs
-arm 2 crates/geom-brep/src/row_contact.rs
+arm 1 crates/geom-brep/src/row_contact.rs
 arm 1 crates/geom-brep/src/ssi.rs
 whole 2 crates/geom-brep/src/ssi.rs
 arm 1 crates/geom-brep/src/ssi/certify.rs
@@ -57,7 +57,7 @@ arm 1 crates/geom/src/curves.rs
 ball 2 crates/geom/src/curves.rs
 arm 9 crates/geom/src/curves/boxes.rs
 arm 5 crates/geom/src/curves/on_carrier.rs
-ball 1 crates/geom/src/surfaces.rs
+ball 1 crates/geom/src/surfaces/sheet.rs # from crates/geom/src/surfaces.rs
 ball 1 crates/mesh/src/cert.rs
 arm 3 crates/mesh/src/sizing.rs
 ball 1 crates/mesh/src/sizing.rs
@@ -72,9 +72,7 @@ arm 5 crates/sweep/src/blend/open/end_face.rs
 arm 17 crates/sweep/src/blend/reach.rs
 arm 6 crates/sweep/src/blend/surgery.rs
 ball 1 crates/sweep/src/revolve/tube.rs
-arm 1 crates/sweep/src/test_support.rs
 arm 1 crates/topo/src/boolean/arcs.rs
-arm 9 crates/topo/src/boolean/face_reading.rs # from crates/topo/src/boolean/carrier_touch.rs
 arm 10 crates/topo/src/boolean/join.rs
 whole 1 crates/topo/src/boolean/join.rs
 arm 6 crates/topo/src/boolean/ops.rs
@@ -83,7 +81,7 @@ arm 1 crates/topo/src/rim_wedge.rs
 arm 6 crates/topo/src/boolean/section_cert.rs
 arm 2 crates/topo/src/boolean/sectors.rs
 arm 2 crates/topo/src/boolean/slit.rs
-arm 6 crates/topo/src/solid_contain.rs
+arm 4 crates/topo/src/solid_contain.rs
 whole 2 crates/topo/src/solid_contain.rs
 arm 1 crates/topo/src/sphere_region.rs
 arm 1 crates/topo/src/boolean/trace.rs
@@ -96,7 +94,7 @@ arm 1 crates/topo/src/chart_region.rs
 arm 4 crates/topo/src/chord_join.rs
 whole 1 crates/topo/src/chord_join.rs
 arm 7 crates/topo/src/face_normal.rs
-arm 6 crates/topo/src/injective.rs
+arm 5 crates/topo/src/injective.rs
 arm 2 crates/topo/src/link.rs
 arm 9 crates/topo/src/offset_axial.rs
 arm 11 crates/topo/src/offset_derive.rs
@@ -104,13 +102,12 @@ arm 1 crates/topo/src/offset_together.rs
 arm 4 crates/topo/src/pcurves/decision.rs
 arm 1 crates/topo/src/props.rs
 arm 3 crates/topo/src/props/quad_lane.rs
-arm 6 crates/topo/src/replace_face.rs
+arm 5 crates/topo/src/replace_face.rs
 arm 1 crates/topo/src/sector_face.rs
 whole 1 crates/topo/src/separating.rs
 arm 3 crates/topo/src/shell.rs
 arm 4 crates/topo/src/splitting/containment.rs
-arm 2 crates/topo/src/star/walk.rs
 arm 1 crates/topo/src/test_support_fixtures.rs
-arm 3 crates/topo/src/validate.rs
+arm 2 crates/topo/src/validate.rs
 arm 1 crates/topo/src/vertex_section.rs
 ball 1 crates/viewer/src/pane/viewport.rs

@@ -135,7 +135,7 @@ pub(crate) struct ConeApex<T: geom_core::Real> {
     /// its axis the cone's ([`Self::apex`], [`Self::axis`]).
     pub frame: geom::Frame<T>,
     /// The half-angle between a ruling and the axis.
-    pub half_angle: T,
+    pub half_angle: geom::HalfAngle<T>,
     /// The face's `sense` bit.
     pub sense: bool,
 }
@@ -165,7 +165,7 @@ impl<T: geom_core::Real> ConeApex<T> {
     ) -> Self {
         Self {
             frame: geom::Frame::new(apex, axis.get(), u_ref),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
             sense,
         }
     }
@@ -249,7 +249,7 @@ impl<T: Decide> ConeApex<T> {
     /// `from`'s nappe.
     pub(crate) fn ruling_from(&self, from: Vec3<T>, azimuth: T) -> Vec3<T> {
         let (e1, e2) = self.sweep_frame(from);
-        // A cone's half-angle lies inside `(0, π/2)`, decided at rest, so
+        // A cone's half-angle lies inside `(0, π/2)`, held by its type, so
         // `cos α > 0` and scaling the nappe axis by it keeps the nappe.
         let along = self.nappe_axis(from).get() * self.half_angle.cos();
         along + (e1 * azimuth.cos() + e2 * azimuth.sin()) * self.half_angle.sin()
@@ -503,6 +503,7 @@ fn spline_normal<T: Decide>(
     band: Band,
 ) -> Result<OutwardNormal<T>, SectorFaceError> {
     let unplaced = SectorFaceError::Unplaced { face, kind };
+    let vertex = body.proven_half_edge_end(into);
     // The sector's two bounding edges in this face's loop: `into`,
     // ending at the vertex, and the half-edge after it, leaving it. Each
     // as the vertex's chart parameters off its own pcurve, and its
@@ -522,15 +523,15 @@ fn spline_normal<T: Decide>(
             (t1, (geom::mid_param(t0, t1), t1))
         };
         let uv = pcurve.eval(t);
-        // The chord the edge leaves the vertex along, scaled to its
-        // extent, as the sector predicates take it: a line's chord, a
-        // curved edge's departure.
-        let other = curve.carrier().eval(if at_first { t1 } else { t0 });
-        let chord = match curve.carrier() {
-            geom::Curve3::Line(_) => other - at,
-            _ => geom_brep::ConicDeparture::of(curve, at_first).dir,
+        // How the edge leaves the vertex, as the sector predicates take
+        // it: the half-edge leaving, or `half`'s mate where `half` arrives.
+        let leaving = if leaves {
+            half
+        } else {
+            body.mate(half).ok_or(unplaced)?
         };
-        Ok(((uv.x, uv.y), pcurve.chart_box(near.0, near.1), chord))
+        let departure = crate::star::Departure::of(body, vertex, leaving).map_err(|_| unplaced)?;
+        Ok(((uv.x, uv.y), pcurve.chart_box(near.0, near.1), departure))
     };
     let out = crate::live::proven(&body.half_edges, into, EntityId::HalfEdge).next;
     let (uv, arriving, own) = bound(into, false)?;
@@ -544,7 +545,10 @@ fn spline_normal<T: Decide>(
         sense,
         uv,
         [&arriving, &leaving],
-        (own, next),
+        (
+            (own.dir(), next.dir()),
+            geom_brep::sector_shape::CornerArm::of(own.reach(), next.reach()),
+        ),
         reach,
         band,
     )
@@ -582,7 +586,7 @@ pub(crate) mod tests {
                         geom_core::Vec3::new(0.0, 0.0, 1.0),
                         geom_core::Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 2.0,
+                    radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -701,7 +705,7 @@ pub(crate) mod tests {
                             Vec3::new(0.0, 0.0, 1.0),
                             Vec3::new(1.0, 0.0, 0.0),
                         ),
-                        half_angle: alpha,
+                        half_angle: geom::HalfAngle::fixture(alpha),
                     },
                     sense: true,
                 },
@@ -753,8 +757,7 @@ pub(crate) mod tests {
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Torus {
                     frame: geom::Frame::new(center, z, x),
-                    major_radius: big_r,
-                    minor_radius: r,
+                    ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
                 },
                 sense: true,
             },

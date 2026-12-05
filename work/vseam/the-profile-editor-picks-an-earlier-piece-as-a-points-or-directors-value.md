@@ -2,7 +2,7 @@
 id: the-profile-editor-picks-an-earlier-piece-as-a-points-or-directors-value
 kind: unit
 title: In the profile editor a point or director field takes its value from a picked earlier piece, and a written point can be named to share it
-status: open
+status: parked
 opened: 2026-11-02
 priority: P1
 cost: M

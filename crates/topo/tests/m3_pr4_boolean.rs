@@ -349,7 +349,7 @@ fn null_edge_operand_refuses() {
             topo::construction::NewVertexSide::Above,
         )
         .unwrap();
-    let errors = topo::finish(b, Tol::witness()).unwrap_err();
+    let errors = topo::finish(topo::Built::of(b), Tol::witness()).unwrap_err();
     assert_eq!(
         errors,
         [
@@ -362,22 +362,17 @@ fn null_edge_operand_refuses() {
     );
 }
 
-/// F7 gate: a non-maximal operand (adjacent faces on one plane, one
-/// surface key) refuses typed, through the public union and the public
-/// reduction, in both operand orders, naming the seam. Built by
-/// splitting a brick's top with a real edge between two faces that
-/// inherit its surface; the seam rests in that surface's chart, which
-/// holds it exactly, so the body is finished (left the split's
-/// scaffold, the at-rest gate refuses it there instead). The delta
-/// review's `d_split_top_sharing_one_surface_key_against_the_finished_gate`.
+/// F7: a non-maximal body (adjacent faces on one plane, one surface
+/// key) is refused at rest by tier 3's check 12, naming the seam, and
+/// the boolean's operand gate, which reads the same test, refuses it as
+/// either operand. Built by splitting a brick's top with a real edge
+/// between two faces that inherit its surface; the seam rests in that
+/// surface's chart, which holds it exactly (left the split's scaffold,
+/// the at-rest gate refuses that too). The delta review's
+/// `d_split_top_sharing_one_surface_key_against_the_finished_gate`.
 #[test]
 fn non_maximal_operand_refuses() {
     let tol = Tol::witness();
-    let a = finished(
-        "the brick",
-        brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol),
-        tol,
-    );
     let p = prism_z::<f64>(
         &[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)],
         0.0,
@@ -413,11 +408,18 @@ fn non_maximal_operand_refuses() {
     let [seam] = seams[..] else {
         panic!("one seam edge splits the top face: {seams:?}");
     };
-    let scaffold = topo::finish(b.clone(), tol).unwrap_err();
+    let scaffold = topo::finish(topo::Built::of(b.clone()), tol).unwrap_err();
+    let one_plane = ValidationError::MergeableFacesAtRest {
+        edge: seam,
+        faces: topo::edge_faces(&b, seam),
+    };
     assert_eq!(
         scaffold,
-        [ValidationError::ScaffoldAtRest { edge: seam }],
-        "left the split's scaffold, the seam is the at-rest gate's one finding"
+        [
+            ValidationError::ScaffoldAtRest { edge: seam },
+            one_plane.clone()
+        ],
+        "left the split's scaffold, the seam is the at-rest gate's finding twice"
     );
     let chart = b.get_face(top).unwrap().surface;
     b.set_edge_curve(
@@ -426,26 +428,20 @@ fn non_maximal_operand_refuses() {
         tol,
     )
     .expect("the seam rests in the top's chart");
-    let b = finished("the split top", b, tol);
-    for (x, y, want) in [(&a, &b, topo::Operand::B), (&b, &a, topo::Operand::A)] {
-        for (door, err) in [
-            ("union", topo::union(x, y, tol).map(|_| ()).unwrap_err()),
-            (
-                "boolean_reduce",
-                boolean_reduce(BooleanOp::Union, x, y, tol)
-                    .map(|_| ())
-                    .unwrap_err(),
+    assert_eq!(
+        topo::finish(topo::Built::of(b.clone()), tol).unwrap_err(),
+        [one_plane],
+        "the split top is one face the merge would make"
+    );
+    for operand in [topo::Operand::A, topo::Operand::B] {
+        let err = topo::test_support::maximal_faces_gate(&b, operand, tol).unwrap_err();
+        assert!(
+            matches!(
+                err,
+                BooleanError::NonMaximalFaces { operand: o, edge } if o == operand && edge == seam
             ),
-        ] {
-            assert!(
-                matches!(
-                    err,
-                    BooleanError::NonMaximalFaces { operand, edge }
-                        if operand == want && edge == seam
-                ),
-                "{door}, the split top as {want:?}: {err:?}"
-            );
-        }
+            "the split top as {operand:?}: {err:?}"
+        );
     }
 }
 

@@ -515,7 +515,7 @@ fn reads_as(row: &str, r: Result<BooleanResult<f64>, BooleanError>, want: f64, r
             let r = r.unwrap_or_else(|e| panic!("{row}: {e:?}"));
             let b = r.body().unwrap_or_else(|| panic!("{row}: empty"));
             assert_eq!(census(&b.body)[0], 2, "{row}: shells");
-            let t3p = topo::validate_pseudomanifold(&b.body, &b.contacts, tol());
+            let t3p = topo::validate_pseudomanifold(&b.body, b.contacts(), tol());
             let rim = |e: &ValidationError| {
                 matches!(
                     e,
@@ -988,7 +988,7 @@ fn a_crescents_bodies_read_right_and_pinch_at_one_vertex_pair() {
                                 .map(|(k, _)| k)
                                 .collect();
                             let pinch = res
-                                .contacts
+                                .contacts()
                                 .kinds()
                                 .filter(|k| {
                                     matches!(k, ContactKind::VertexVertex(a, b)
@@ -1130,7 +1130,7 @@ fn sound_or_unread_self_touch(row: &str, r: Result<BooleanResult<f64>, BooleanEr
         panic!("{row}: a body, got {:?}", r.as_ref().map(|_| ()));
     };
     assert_eq!(b.body.shells().count(), 1, "{row}: shells");
-    let findings = topo::validate_pseudomanifold(&b.body, &b.contacts, tol()).err();
+    let findings = topo::validate_pseudomanifold(&b.body, b.contacts(), tol()).err();
     let t2 = topo::validate_closed(&b.body);
     let cert = topo::validate_geometric_certificate(&b.body, tol()).map(|_| ());
     let far = fin(
@@ -1580,7 +1580,7 @@ fn a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent() {
                 let r = r.unwrap_or_else(|e| panic!("{row}: {e:?}"));
                 let b = r.body().unwrap_or_else(|| panic!("{row}: empty"));
                 assert_eq!(census(&b.body)[0], 1, "{row}: shells");
-                let t3p = topo::validate_pseudomanifold(&b.body, &b.contacts, tol());
+                let t3p = topo::validate_pseudomanifold(&b.body, b.contacts(), tol());
                 assert!(
                     t3p.as_ref().is_err_and(|es| !es.is_empty()
                         && es.iter().all(|e| matches!(
@@ -1625,7 +1625,7 @@ fn a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent() {
 
 /// A rim of radius `r` about `(cx, 0)` with vertices at the azimuths
 /// `az`, ascending within one turn, its arcs running between them.
-fn arcs_at(cx: f64, r: f64, az: &[f64]) -> ProfileLoop<f64> {
+fn arc_loop(cx: f64, r: f64, az: &[f64]) -> ProfileLoop<f64> {
     rim_about((cx, 0.0), r, az)
 }
 
@@ -1833,8 +1833,8 @@ fn short_arcs_at_a_crescents_tip() {
         let [want_ab, want_ba] = by_eps[row_at];
         let cut = |az: [f64; 4]| az.into_iter().filter(|a| !a.is_nan()).collect::<Vec<_>>();
         let (boss_rim, hole_rim) = (
-            arcs_at(0.0, 0.3, &cut(boss_az)),
-            arcs_at(0.2, 0.1, &cut(hole_az)),
+            arc_loop(0.0, 0.3, &cut(boss_az)),
+            arc_loop(0.2, 0.1, &cut(hole_az)),
         );
         let profiles = [vec![boss_rim.clone()], vec![square(), hole_rim.clone()]];
         if profiles.into_iter().any(|loops| {
@@ -2595,8 +2595,8 @@ fn review3_a_meeting_off_the_carrier_says_so() {
     if tol().eps() != 1e-9 {
         return;
     }
-    let boss_rim = arcs_at(0.0, 0.3, &[-1e-5, 0.0, 1e-5, PI]);
-    let hole_rim = arcs_at(0.2, 0.1, &[0.0, PI]);
+    let boss_rim = arc_loop(0.0, 0.3, &[-1e-5, 0.0, 1e-5, PI]);
+    let hole_rim = arc_loop(0.2, 0.1, &[0.0, PI]);
     let boss = fin("the boss", extruded(vec![boss_rim], 0.0, 1.0));
     let holed = fin(
         "the holed plate",

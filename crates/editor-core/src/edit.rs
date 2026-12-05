@@ -666,7 +666,7 @@ pub enum DocEdit<P: crate::ProfilePayload> {
     /// not reach across the document seam — it has no resolver and no
     /// store — so a pin naming content that does not exist is accepted
     /// here and refused at EVALUATION, through the seam vocabulary
-    /// that already names both pins ([`crate::ResolveFault::PinMismatch`]
+    /// that already names both pins ([`crate::ResolveFault::NotHeld`]
     /// / [`crate::ResolveFault::Unresolved`]). Checking at the edit
     /// door would make the edit's meaning depend on which store was
     /// mounted when it was recorded, which is exactly what a recorded,

@@ -243,8 +243,9 @@
 //!   lane's endpoint treatment: its endpoints are recorded or
 //!   certified `Out`, and its interior is evidenced through the
 //!   neighbour faces as a coplanar line's is.
-//! - **The ring torus**, `R > r > 0` (`geom::require_ring_torus`): the
-//!   component counts of the torus arms need genus 1.
+//! - **The ring torus**, `R > r > 0`, which a torus holds
+//!   ([`geom::RingTorus`]): the component counts of the torus arms need
+//!   genus 1.
 //! - **Event vertices lie on `Σ` within the band**, the posture every
 //!   contact record takes.
 //! - **Witness points are within rounding of `Σ`** on `f64` — of their
@@ -890,17 +891,14 @@ pub(super) fn of_listed<
 fn torus_pair<T: Decide>(t: &geom::Surface<T>, p: &geom::Surface<T>, band: Band) -> Section<T> {
     let &geom::Surface::Torus {
         frame: carrier_frame,
-        major_radius: big_r,
-        minor_radius: r,
+        ring,
         ..
     } = t
     else {
         return Section::Intractable;
     };
+    let (big_r, r) = (ring.major_radius(), ring.minor_radius());
     let (c, axis) = (carrier_frame.origin(), carrier_frame.axis());
-    if geom::require_ring_torus(big_r, r, band).is_err() {
-        return Section::Intractable;
-    }
     let a = UnitVec3::squared(axis);
     match *p {
         geom::Surface::Plane { frame, .. } => {
@@ -1082,7 +1080,7 @@ fn ruled_second<T: Decide>(f: &geom::Surface<T>, g: &geom::Surface<T>) -> bool {
     let key = |a: T, apex: Point3<T>| {
         [a, apex.x, apex.y, apex.z].map(geom_core::spline::SpanLocate::point_value)
     };
-    key(alpha_two, two.origin()) < key(alpha_one, one.origin())
+    key(alpha_two.get(), two.origin()) < key(alpha_one.get(), one.origin())
 }
 
 /// **The cone arms the section value does not build**: `k` is a cone,
@@ -1104,12 +1102,8 @@ fn cone_pair<T: Decide>(
     else {
         return Section::Intractable;
     };
-    let (apex, axis, u_ref) = (
-        carrier_frame.origin(),
-        carrier_frame.axis(),
-        carrier_frame.u_ref(),
-    );
-    let cone = Cone::new(apex, axis, half_angle, u_ref);
+    let apex = carrier_frame.origin();
+    let cone = Cone::new(&carrier_frame, half_angle.get());
     match *p {
         geom::Surface::Plane { frame, .. } => {
             let (origin, normal) = (frame.origin(), frame.axis());
@@ -1117,13 +1111,13 @@ fn cone_pair<T: Decide>(
         }
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            cone_sphere(&cone, center, radius, band)
+            cone_sphere(&cone, center, radius.get(), band)
         }
         geom::Surface::Cone {
             frame,
             half_angle: half_angle2,
         } => {
-            let (apex2, d, u_ref2) = (frame.origin(), frame.axis(), frame.u_ref());
+            let (apex2, d) = (frame.origin(), frame.axis());
             match axis_pose(
                 geom::Line {
                     origin: apex,
@@ -1165,13 +1159,13 @@ fn cone_pair<T: Decide>(
                     Err(tan) => tan.into(),
                 },
                 AxisPose::Parallel { .. } => {
-                    let other = Cone::new(apex2, d, half_angle2, u_ref2);
+                    let other = Cone::new(&frame, half_angle2.get());
                     cone_cone(&cone, &other, true, reach, band)
                 }
                 // The value read the pose elsewhere: only the common apex
                 // or one aperture is claimed here (`cone_cone`).
                 AxisPose::Undecided(_) | AxisPose::Other => {
-                    let other = Cone::new(apex2, d, half_angle2, u_ref2);
+                    let other = Cone::new(&frame, half_angle2.get());
                     cone_cone(&cone, &other, false, reach, band)
                 }
             }
@@ -1191,8 +1185,10 @@ struct Cone<T: Real> {
 }
 
 impl<T: geom_core::spline::SpanLocate> Cone<T> {
-    fn new(apex: Point3<T>, axis: Vec3<T>, alpha: T, u_ref: Vec3<T>) -> Self {
-        let frame = geom::Frame::new(apex, axis, u_ref).square();
+    /// The cone on `frame` at half-angle `alpha`: its basis squared
+    /// ([`geom::Frame::square`]) off the cone's own frame.
+    fn new(frame: &geom::Frame<T>, alpha: T) -> Self {
+        let (apex, frame) = (frame.origin(), frame.square());
         Self {
             apex,
             // The square frame's axis, `a/|a|` (`Frame::square`): a
@@ -1521,8 +1517,7 @@ fn cone_sphere<T: Decide>(cone: &Cone<T>, cs: Point3<T>, rho: T, band: Band) -> 
 /// otherwise; a pose question undecided, a closed-form count that
 /// pinches, and two tori decided one, R-tan, named by the decision; a
 /// crossing the closed form cannot order R-order; a radius not definitely
-/// positive, decided or not, and a torus off its ring convention,
-/// R-reach: an operand's size is no tangency, and the pair has no arm
+/// positive, decided or not, R-reach: an operand's size is no tangency, and the pair has no arm
 /// for it. A section a closed form counts is its components, each with
 /// whether it winds about each carrier and its witness, certified single
 /// when there is one, and the face whose chart boundary it reaches in a
@@ -1573,18 +1568,16 @@ pub(super) fn of_pair_section<T: Decide>(
             return Section::Tangent("pair_section_coincident");
         }
         // A kind pair the value serves refuses these on no arm of its
-        // own: an operand's size (decided or not), a torus off its ring,
-        // and the refusals of the arms it does not build.
+        // own: an operand's size (decided or not), and the refusals of
+        // the arms it does not build.
         Err(
-            SectionError::RadiusEscalated { .. }
-            | SectionError::DegenerateOperand { .. }
-            | SectionError::RadiusNotPositive { .. }
-            | SectionError::DegenerateTorus(_)
+            SectionError::DegenerateOperand { .. }
             | SectionError::WrongLane { .. }
             | SectionError::RoutesToGeneralRung { .. }
             | SectionError::NoRegion { .. }
             | SectionError::BeyondOperandExtent { .. }
             | SectionError::Carrier(_)
+            | SectionError::Size { .. }
             | SectionError::Spiric(_)
             | SectionError::Unaccounted { .. },
         ) => return Section::Intractable,
@@ -1631,10 +1624,8 @@ pub(super) fn of_pair_section<T: Decide>(
         section.pose(),
         geom_brep::PairPose::CylinderCylinder(pose) if pose.pinched()
     );
-    let crossed = !section.nodes().is_empty()
-        && components
-            .iter()
-            .all(|c| !matches!(c.carrier, ClassCarrier::Unminted(_)));
+    let crossed =
+        !section.nodes().is_empty() && components.iter().all(|c| c.carrier.unminted().is_none());
     let unbounded = section.nodes().is_empty()
         && !pinched
         && !components.is_empty()
@@ -1701,6 +1692,60 @@ pub(super) fn of_pair_section<T: Decide>(
         single: parts.len() == 1,
         parts: parts.into_iter().map(|(_, c)| c).collect(),
     }
+}
+
+/// **Whether the value reads the pair's carriers tangent along one
+/// parallel and meeting nowhere else**: the held section's own pose
+/// decided the two carriers coaxial and tangent along one parallel
+/// ([`geom_brep::PairPose::tangent_parallel`]). The section's count is
+/// no claim on its own: a tangent pose lists its tangency as one stand-in
+/// component whatever the rest of the section is (two tori whose rings
+/// touch off a common axis also cross along two curves through the shared
+/// meridian's poles).
+///
+/// Coaxial surfaces of revolution meet in parallels, one for each point
+/// where their meridians meet in a half-plane bounded by the axis. On
+/// the poses the claim reads, each meridian there is a line or a circle:
+/// the cylinder's wall line, the sphere's circle about a point of the
+/// axis, and a ring torus's tube circle, which lies wholly in the
+/// half-plane. Two of them meet in at most two points counted with
+/// multiplicity, and a tangency counts two, so the tangent parallel is
+/// the whole section.
+///
+/// It covers a cylinder and a sphere of one radius, and a sphere or a
+/// cylinder coaxial with a ring torus and tangent to its tube. It does
+/// not cover two tori (coaxial or not), a cone and a torus, a plane and a
+/// torus (the section table holds no axis-normal plane × torus pose), a
+/// spindle torus (whose tube crosses the axis), or a touch at a point;
+/// each of these reads no claim here and stays R-tan.
+///
+/// On each arm that answers, the section lists exactly that parallel:
+/// the tangency decided `Zero`, no node, one loop. That is asserted in
+/// debug builds, not read.
+///
+/// [`of_pair_section`] refuses such a section R-tan, since its count is
+/// not certified across the poses the margin admits. A rim junction
+/// glued on the parallel answers it by its own arm
+/// (`ops::Exempt::NoCrossings`).
+pub(in crate::boolean) fn lone_tangent_parallel<T: Decide>(
+    read: &Result<geom_brep::PairSection<T>, geom_brep::SectionError>,
+) -> bool {
+    let Ok(section) = read else {
+        return false;
+    };
+    let tangent = matches!(section.pose().tangent_parallel(), Ok(Some(_)));
+    debug_assert!(
+        !tangent
+            || (section.tangency().is_some()
+                && section.nodes().is_empty()
+                && matches!(
+                    section.components(),
+                    geom_brep::Components::Counted(c)
+                        if matches!(c.as_slice(), [one] if one.shape == geom_brep::ComponentShape::Loop)
+                )),
+        "a pose tangent along one parallel lists that parallel alone"
+    );
+    tangent
 }
 
 /// **Whether each side of `surface`'s chart `reach` names bounds a face

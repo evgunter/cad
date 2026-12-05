@@ -48,7 +48,7 @@ use sweep::Revolution;
 use sweep::blend::BlendArm;
 use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
-use sweep::test_support::{revolved_about_y, rim_arcs_at};
+use sweep::test_support::{RevolvedBody, keyed, lentil_rims};
 use topo::{Body, EdgeKey, SurfaceKey, VertexKey, validate_geometric};
 
 fn tol() -> Tol {
@@ -66,26 +66,12 @@ const HALF_SEP: f64 = 0.6;
 /// The equator rim's radius, `√(R² − c²)` — exact in binary (3-4-5).
 const RIM_R: f64 = 0.8;
 
-/// **The lentil**: the solid between two unit spheres centred at
-/// `(0, ∓0.6)`, bored on-axis at `0.6` so the profile stays ANNULAR and
-/// every latitude rim is one closed edge.
-///
-/// Its equator at radius `0.8` is the sphere×sphere rim — CONVEX, so its
-/// band removes material (a concave sphere×sphere rim, a snowman's
-/// waist, carves through the same door and adds it —
-/// `review_arms2_r1_probes`). Every crossing is
-/// exact in binary: both `(0.6, ±0.2)` and `(0.8, 0)` are 3-4-5 points
-/// of their own sphere.
-fn lentil() -> Body<f64> {
-    // A profile arc's bulge is the tangent of a QUARTER of its sweep,
-    // and the sweep here is the angle between two exact unit vectors —
-    // `(0.6, −0.8)` and `(0.8, −0.6)`, whose cosine is exactly `0.96`.
-    let bulge = (0.96f64.acos() / 4.0).tan();
-    revolved_about_y(
-        vec![v(0.6, -0.2, bulge), v(RIM_R, 0.0, bulge), v(0.6, 0.2, 0.0)],
-        Revolution::Full,
-        tol(),
-    )
+/// **The lentil** (`test_support::lentil`): its equator at radius `0.8`
+/// is the sphere×sphere rim — CONVEX, so its band removes material (a
+/// concave sphere×sphere rim, a snowman's waist, carves through the
+/// same door and adds it — `review_arms2_r1_probes`).
+fn lentil() -> RevolvedBody<f64> {
+    keyed::lentil(tol())
 }
 
 /// **The pole-touching lantern**: the same shapes on a POLE-TOUCHING
@@ -93,9 +79,9 @@ fn lentil() -> Body<f64> {
 /// revolve sweeps each wall as one band, so each latitude rim is one
 /// closed edge, met by the wall's one seam meridian at its conventional
 /// vertex.
-fn lantern() -> Body<f64> {
+fn lantern() -> RevolvedBody<f64> {
     let bulge = (0.6f64.asin() / 4.0).tan();
-    revolved_about_y(
+    keyed::revolved_about_y(
         vec![
             v(0.0, 0.0, 0.0),
             v(1.0, 0.0, bulge),
@@ -127,12 +113,9 @@ fn supports(body: &Body<f64>, edge: EdgeKey) -> (SurfaceKey, SurfaceKey) {
 fn band_torus(body: &Body<f64>, face: topo::FaceKey) -> (Point3<f64>, f64, f64) {
     let s = body.face_surface(face).unwrap();
     match s {
-        &Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        &Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let center = frame.origin();
             (center, major_radius, minor_radius)
         }
@@ -155,10 +138,10 @@ fn band_torus(body: &Body<f64>, face: topo::FaceKey) -> (Point3<f64>, f64, f64) 
 fn the_sphere_sphere_equator_fillets_to_its_closed_form() {
     let r = 0.05;
     let source = lentil();
-    let arcs = rim_arcs_at(&source, RIM_R, 0.0);
+    let arcs = source.rim(0, lentil_rims::EQUATOR);
     assert_eq!(arcs.len(), 1, "the equator is ONE closed rim edge");
     let out = fillet_edges(
-        &sweep::test_support::at_rest(&source, tol()),
+        &sweep::test_support::at_rest(&source.body, tol()),
         &arcs,
         r,
         tol(),
@@ -193,11 +176,11 @@ fn the_sphere_sphere_equator_fillets_to_its_closed_form() {
 #[test]
 fn the_equator_takes_the_sphere_sphere_arm_at_zero_departure() {
     let source = lentil();
-    let arcs = rim_arcs_at(&source, RIM_R, 0.0);
+    let arcs = source.rim(0, lentil_rims::EQUATOR);
     let req = BlendRequest {
         body: &source,
         edges: arcs.clone(),
-        size: 0.05,
+        size: geom_core::Size::fixture(0.05),
     };
     let verdict = run_battery(&req, band()).unwrap_or_else(|e| panic!("the battery passes: {e:?}"));
     let arms: Vec<BlendArm> = verdict
@@ -227,13 +210,15 @@ fn the_equator_takes_the_sphere_sphere_arm_at_zero_departure() {
 fn the_sphere_sphere_arm_folds_both_sense_bits() {
     use sweep::blend::arms::{Branch, Meridian, SupportTrace, sheet_center};
     let r = 0.05;
-    let sheet = Meridian {
-        axis: geom::Line {
+    let sheet = Meridian::new(
+        geom::Line {
             origin: Point3::new(0.0, 0.0, 0.0),
             dir: geom_core::UnitVec3::exact_y(),
         },
-        rim: Point3::new(RIM_R, 0.0, 0.0),
-    };
+        Point3::new(RIM_R, 0.0, 0.0),
+        geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
+    )
+    .expect("the sheet's frame mints");
     let trace = |y: f64, side: SurfaceSide| SupportTrace::Round {
         center: Point3::new(0.0, y, 0.0),
         radius: SPHERE_R,
@@ -247,7 +232,7 @@ fn the_sphere_sphere_arm_folds_both_sense_bits() {
     ] {
         let (sa, sb) = (sigma(side_a), sigma(side_b));
         let center = sheet_center(
-            sheet.rim,
+            sheet.rim(),
             sheet.sheet_normal(),
             trace(-HALF_SEP, side_a),
             trace(HALF_SEP, side_b),
@@ -282,10 +267,12 @@ fn the_sphere_sphere_arm_folds_both_sense_bits() {
 // The seam vertex.
 // ------------------------------------------------------------------
 
-/// The lantern's mouth rim (sphere meets cone at radius `0.8`), one
-/// closed edge, and its vertex, where the walls' seams meet it.
-fn mouth(body: &Body<f64>) -> (Vec<EdgeKey>, VertexKey) {
-    let arcs = rim_arcs_at(body, 0.8, 0.6);
+/// The lantern's mouth rim in `body` (the lantern or a body derived
+/// from it): profile vertex `(0.8, 0.6)`, where the sphere meets the
+/// cone; one closed edge, and its vertex, where the walls' seams meet
+/// it.
+fn mouth(lantern: &RevolvedBody<f64>, body: &Body<f64>) -> (Vec<EdgeKey>, VertexKey) {
+    let arcs = lantern.rim_in(body, 0, 2);
     assert_eq!(arcs.len(), 1, "the mouth rim is one closed edge");
     let e = body.get_edge(arcs[0]).unwrap();
     (arcs.clone(), body.get_half_edge(e.he_plus).unwrap().start)
@@ -299,8 +286,9 @@ fn mouth(body: &Body<f64>) -> (Vec<EdgeKey>, VertexKey) {
 /// seam at margin exactly zero that the blend leaves as it is.
 #[test]
 fn the_seam_vertex_is_two_co_surface_seams_crossing_one_smooth_rim() {
-    let body = sweep::test_support::finished("body", lantern(), tol());
-    let (arcs, vertex) = mouth(&body);
+    let lantern = lantern();
+    let body = sweep::test_support::finished("body", lantern.body.clone(), tol());
+    let (arcs, vertex) = mouth(&lantern, &body);
     let mut edges = body.edges_of_vertex(vertex).unwrap();
     edges.sort_unstable();
     assert_eq!(edges.len(), 3, "the rim and two seams");
@@ -332,9 +320,9 @@ fn the_seam_vertex_is_two_co_surface_seams_crossing_one_smooth_rim() {
 #[test]
 fn requesting_the_rim_whole_gets_past_the_seam() {
     let body = lantern();
-    let (arcs, vertex) = mouth(&body);
+    let (arcs, vertex) = mouth(&body, &body);
     let out = fillet_edges(
-        &sweep::test_support::at_rest(&body, tol()),
+        &sweep::test_support::at_rest(&body.body, tol()),
         &arcs,
         0.02,
         tol(),
@@ -367,11 +355,16 @@ fn requesting_the_rim_whole_gets_past_the_seam() {
 /// chains, and closed chains reach no corner classifier at all.
 #[test]
 fn a_one_edge_rim_never_reaches_the_seam_tag() {
-    let source = sweep::test_support::finished("source", lentil(), tol());
-    for (r, y) in [(RIM_R, 0.0), (0.6, 0.2), (0.6, -0.2)] {
-        let arcs = rim_arcs_at(&source, r, y);
+    let lentil = lentil();
+    let source = sweep::test_support::finished("source", lentil.body.clone(), tol());
+    for v in [
+        lentil_rims::EQUATOR,
+        lentil_rims::BORE_HI,
+        lentil_rims::BORE_LO,
+    ] {
+        let arcs = lentil.rim_in(&source, 0, v);
         assert_eq!(arcs.len(), 1, "an annular revolve's rim is ONE edge");
         fillet_edges(&source, &arcs, 0.05, tol())
-            .unwrap_or_else(|e| panic!("the r={r} rim at y={y} fillets, got {e:?}"));
+            .unwrap_or_else(|e| panic!("the rim at vertex {v} fillets, got {e:?}"));
     }
 }
