@@ -144,7 +144,6 @@ pub mod sector_shape;
 pub(crate) mod shape_operator;
 pub mod ssi;
 pub mod tangent;
-pub mod torus_convention;
 pub mod variety;
 pub mod within_band;
 
@@ -217,10 +216,6 @@ pub use extent::{
     span_pieced, span_pieces, span_reach_bounds, surface_anchored_at,
 };
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
-/// The ring-torus convention's one home is `geom` (below this crate, so
-/// the spiric carrier's constructor reads it too); re-exported so the
-/// doors above read it by the name they already use.
-pub use geom::ring_torus;
 pub use implicit::{
     ARC_RESIDUAL_SAMPLES, CircleSphereHarmonic, ConicHarmonics, ConicTorusHarmonics, SurfaceSide,
     circle_arc_residual_range, circle_residual_curvature_bound, circle_residual_extremes,
@@ -332,5 +327,4 @@ pub use tangent::{
     TANGENT_DRIFT_COAXIAL, TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet,
     tangent_span_bounds,
 };
-pub use torus_convention::{TorusConvention, TorusRefusal};
 pub use within_band::{BandReading, BandRefusal, ScalarLanes};

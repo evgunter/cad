@@ -66,8 +66,9 @@ The build replaces each with the mint's refusal and deletes it:
   arms' radius guards that `[sizes]`' surface bullet retires with the
   surface witness.
 - `sweep::blend::build::nonpositive_size_gate`'s finite upper end
-  (`BlendError::SizeBeyondRange`): the user's size enters as a `Size`
-  at the door, whose mint is that refusal.
+  (`BlendError::SizeBeyondRange`): retired in S7; the user's size enters
+  as a `Size` at the door (`request_size`), whose mint is that refusal
+  (`BlendError::Size`).
 - `shell`'s `is_finite_length(thickness)`, the posture the blend gate
   copied.
 
@@ -119,3 +120,12 @@ does not find them:
   `topo::solid_contain`'s cylinder and sphere and on
   `sweep::blend::arms`' sheet, which copy a surface's radius out as a
   bare number.
+
+## What S7 did with S3a's list
+
+- `ssi::exhaust`'s refused enclosure and `ImplicitForm::of`'s tube read:
+  S3b had already re-pointed the first and dropped the second (the
+  form reads the ring, `ssi/residual.rs`); nothing was left for S7.
+- The "positive by convention" field docs (`topo::solid_contain`'s
+  sphere and sphere patch, `sweep::blend::arms`' round trace) now say
+  whose witness the copied radius is.
