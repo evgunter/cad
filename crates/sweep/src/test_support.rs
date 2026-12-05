@@ -325,15 +325,21 @@ pub fn read_as_tangent(
         return true;
     }
     let band = Band::linear(tol).expect("the run's band");
-    edges.iter().any(
-        |&edge| match resolve_link(body, edge, size, band, BlendKind::Fillet) {
+    edges.iter().any(|&edge| {
+        match resolve_link(
+            body,
+            edge,
+            geom_core::Size::fixture(size),
+            band,
+            BlendKind::Fillet,
+        ) {
             Ok(Resolved::Smooth(..)) => true,
             Ok(Resolved::Link(link)) => {
                 link.convexity_margin.predicate == BlendDecision::KnifeEnd.predicate()
             }
             Err(e) => tangent(&e),
-        },
-    )
+        }
+    })
 }
 
 /// What a blend result is, entity for entity: its face, edge and vertex
@@ -445,7 +451,7 @@ pub fn smooth_reading(
     let req = BlendRequest {
         body,
         edges: vec![edge],
-        size,
+        size: geom_core::Size::fixture(size),
     };
     let verdict =
         run_battery(&req, band).unwrap_or_else(|e| panic!("a smooth seam is no refusal, got {e}"));
@@ -493,7 +499,7 @@ pub fn all_links(body: &Body<f64>, tol: Tol) -> Vec<Link<f64>> {
         &BlendRequest {
             body,
             edges,
-            size: R,
+            size: geom_core::Size::fixture(R),
         },
         Band::linear(tol).unwrap(),
     )
@@ -2805,15 +2811,21 @@ pub fn resolved_links(
 ) -> Vec<Link<f64, ArmRecord<f64>>> {
     edges
         .iter()
-        .map(
-            |&e| match resolve_link(body, e, size, band, BlendKind::Fillet) {
+        .map(|&e| {
+            match resolve_link(
+                body,
+                e,
+                geom_core::Size::fixture(size),
+                band,
+                BlendKind::Fillet,
+            ) {
                 Ok(Resolved::Link(link)) => link,
                 Ok(Resolved::Smooth(e, _)) => {
                     panic!("every requested edge resolves to a link, {e:?} is smooth")
                 }
                 Err(e) => panic!("every requested edge resolves to a link, got {e}"),
-            },
-        )
+            }
+        })
         .collect()
 }
 
@@ -2849,7 +2861,7 @@ pub fn turn_readings(
     turn_readings_of(
         body,
         edges,
-        edges.map(|e| resolve_link(body, e, size, band, kind)),
+        edges.map(|e| resolve_link(body, e, geom_core::Size::fixture(size), band, kind)),
     )
 }
 
@@ -2870,7 +2882,7 @@ pub fn turn_readings_interval(
     turn_readings_of(
         body,
         edges,
-        edges.map(|e| resolve_link(body, e, size, band, kind)),
+        edges.map(|e| resolve_link(body, e, geom_core::Size::fixture(size), band, kind)),
     )
 }
 
