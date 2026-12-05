@@ -2123,9 +2123,10 @@ class MeasurePrimitive:
     """Which closed-form measurement a measure computes, and of which
     two references.
 
-    Three verbs: `distance` and `angle` are the geometric readings, and
-    `gap` is CONTACT-DESIGN C5's signed mating gap. A clearance is not
-    a measure but a requirement, `Node.clearance`.
+    Four verbs: `distance` and `angle` are the geometric readings,
+    `gap` is CONTACT-DESIGN C5's signed mating gap, and `solids` counts
+    a body's solids. A clearance is not a measure but a requirement,
+    `Node.clearance`.
 
     Each reference is a `(node, name)` pair: the entity's stable name
     and the node its carrier is READ AT; or `(xs[i], name)`, one member
@@ -2170,19 +2171,32 @@ class MeasurePrimitive:
         material reads the other in either seat; between two edges or
         two vertices the outer's reads the inner."""
 
+    @staticmethod
+    def solids(of: NodeId | Var | IndexedRead) -> MeasurePrimitive:
+        """The number of solids in a body — a count: `0` for the empty
+        value, the body of no solids, which every body seat reads by its
+        algebra. An assertion over it states that a body exists
+        (`solids(x) >= 1`) or is one piece (`solids(x) = 1`). The body
+        is a node, a variable, or one member of a family, `xs[k]`, so
+        inside a binder `solids(xs[k])` counts each member in turn. A
+        reference that is no body refuses `slot_var_kind` at insert."""
+
     @property
     def verb(self) -> str:
-        """`distance`, `angle` or `gap` — the same word this
+        """`distance`, `angle`, `gap` or `solids` — the same word this
         primitive's refusals name themselves with."""
 
     @property
     def dimension(self) -> str:
-        """`length` or `angle`. Fixed per verb."""
+        """`length`, `angle` or `count`. Fixed per verb."""
 
     @property
-    def refs(self) -> tuple[_MeasureRef, _MeasureRef]:
-        """The two references, in ARGUMENT order and as they were passed
-        — a gap's pair reads `(outer, inner)` and is not re-sorted."""
+    def refs(
+        self,
+    ) -> tuple[_MeasureRef, _MeasureRef] | tuple[NodeId | Var | IndexedRead]:
+        """The references, in ARGUMENT order and as they were passed
+        — a gap's pair reads `(outer, inner)` and is not re-sorted, and
+        a `solids` its one body."""
 
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
@@ -2363,8 +2377,8 @@ class Node:
         through its role, `RoleRead(frame, "xy")`). The value is a split — read it with
         `Value.split()`, not `Value.body()`. Its two outputs are its
         halves, read by port (`doc.output(split, 0)` is the half above
-        the plane's normal); a read of a half the cut left with no
-        material refuses at `evaluate` (`empty_half`)."""
+        the plane's normal); a half the cut left with no material is
+        the empty value, which every body seat reads by its algebra."""
 
     @staticmethod
     def drawn_profile(

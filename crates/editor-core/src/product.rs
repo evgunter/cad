@@ -1180,6 +1180,8 @@ fn census_of<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
             unreachable!("a member's table keyed by its read stays a table: {e:?}")
         }));
         for (i, body) in piece.bodies.iter().enumerate() {
+            // A place that is ∅ brings no body.
+            let Some(body) = body else { continue };
             // Each member of a family brings its own carry; its records
             // are its body's.
             let carry = piece.carry.member(i);
@@ -1390,6 +1392,7 @@ fn gather_pick<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
         .bodies
         .iter()
         .enumerate()
+        .filter_map(|(i, body)| Some((i, body.as_ref()?)))
         .map(|(i, body)| {
             let ix = crate::names::narrow(i, crate::names::Numbered::OutputBody)
                 .unwrap_or_else(|e| unreachable!("piece body {i} outlived its place refusal: {e}"));
@@ -1818,10 +1821,7 @@ mod tests {
             ProductError::Read(NodeStanding::Members { node }),
             ProductError::ReadRefused {
                 node,
-                kind: Box::new(crate::eval::NodeErrorKind::EmptyHalf {
-                    input: node,
-                    half: crate::SplitHalf::Above,
-                }),
+                kind: Box::new(crate::eval::NodeErrorKind::EmptyOperand { input: node }),
             },
             ProductError::EmptyProduct,
             ProductError::StrandedProduct {

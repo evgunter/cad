@@ -235,29 +235,27 @@ fn a_yielded_half_with_an_empty_member_is_the_product_of_the_others() {
     );
 }
 
-/// **A union of a yielded half one member of which is empty refuses,
-/// naming that member**: a row stacked along z above the plane a quarter
-/// up leaves the lower half of members 1 and 2 empty, and the union over
-/// the lower halves refuses at the first, `k = 1`, its place empty
-/// (`EmptyMember`).
+/// **A union of a yielded half one member of which is empty is the union
+/// of the others' halves** (∅ is the identity of `∪`, `docs/DESIGN.md`
+/// `[topology.conventions]`): a row stacked along z above the plane a
+/// quarter up leaves the lower half of members 1 and 2 empty, so the
+/// union over the lower halves is member 0's, a quarter of the box, as
+/// the product of the same halves is.
 ///
-/// *Breaks if* a reader of a yielded half skips an empty member's half,
-/// or refuses without naming the member.
+/// *Breaks if* a reader of a yielded half refuses an empty member's half,
+/// or reads another member into its place.
 #[test]
-fn a_union_of_a_yielded_half_with_an_empty_member_refuses_naming_it() {
-    let (doc, [_, below], k) = split_each_along(TargetAxis::Z);
+fn a_union_of_a_yielded_half_with_an_empty_member_is_the_union_of_the_others() {
+    let (doc, [_, below], _) = split_each_along(TargetAxis::Z);
     let (doc, union) = union_of(doc, below);
     let ev = fixture::run(&doc, &Default::default());
-    let kind = match ev.result(union) {
-        Some(NodeResult::Failed(error)) => &error.kind,
-        other => panic!("the union refuses: {other:?}"),
+    let body = match ev.value(union).map(|v| v.payload.one_body()) {
+        Some(Some(Some(body))) => body.body().clone(),
+        _ => panic!("the union is a body: {:?}", ev.result(union)),
     };
-    match kind {
-        editor_core::NodeErrorKind::EmptyMember { at, .. } => {
-            assert_eq!(at, &vec![(k, 1)], "the first member with no lower half");
-        }
-        other => panic!("the member's half, named: {other:?}"),
-    }
+    assert_eq!(body.solids().count(), 1, "member 0's lower half alone");
+    let got = volume(&body);
+    assert!((got - 0.25).abs() < 1e-9, "a quarter of the box, got {got}");
 }
 
 /// **One member's half answers its own table from outside the binder**:

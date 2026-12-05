@@ -1375,16 +1375,21 @@ pub(crate) fn name_copy<T: geom_core::Real>(
     Ok(Arc::new(t))
 }
 
+/// **One member of a `⊔`, as [`name_assemble`] names it**: its read,
+/// its table, and the graft bridge of each of its bodies, `None` at a
+/// place that is ∅.
+pub(crate) type AssembledMember = (crate::VarId, Arc<NameTable>, Vec<Option<topo::GraftKeys>>);
+
 /// **A `⊔`'s one body, named** (D10 `[operations.operators]`): every
 /// name of each member, keyed by the member's read
 /// ([`super::role::RoleSeg::From`], as a union keys its members),
 /// re-keyed onto the grafted body through that member's graft bridges
-/// (`members[m].2[i]` is the bridge of the member's body `i`). The
-/// body row is the node's own; a member's body rows have nothing left
-/// to point at.
+/// (`members[m].2[i]` is the bridge of the member's body `i`, `None`
+/// where that place is ∅ and its table names nothing). The body row is
+/// the node's own; a member's body rows have nothing left to point at.
 pub(crate) fn name_assemble<T: geom_core::Real>(
     node: RecipeNodeId,
-    members: &[(crate::VarId, Arc<NameTable>, Vec<topo::GraftKeys>)],
+    members: &[AssembledMember],
     fused: &Body<T>,
 ) -> Result<Arc<NameTable>, NamingError> {
     let mut t = NameTable::new();
@@ -1404,10 +1409,14 @@ pub(crate) fn name_assemble<T: geom_core::Real>(
                 super::table::Entry::Tied(es) => es,
             };
             let moved = rows.iter().map(|e| {
-                let Some(keys) = usize::try_from(e.body).ok().and_then(|b| bridges.get(b)) else {
+                let Some(keys) = usize::try_from(e.body)
+                    .ok()
+                    .and_then(|b| bridges.get(b))
+                    .and_then(Option::as_ref)
+                else {
                     unreachable!(
-                        "assemble {node:?}: read {read:?} names body {}, past its {} (or past a \
-                         usize); {OWN_BODIES}",
+                        "assemble {node:?}: read {read:?} names body {}, past its {} or at an \
+                         empty place (or past a usize); {OWN_BODIES}",
                         e.body,
                         bridges.len()
                     )

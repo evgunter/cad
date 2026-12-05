@@ -478,10 +478,8 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::RecordMispaired { .. }
         | K::WrongOperand { .. }
         | K::EmptyOperand { .. }
-        | K::EmptyMember { .. }
         | K::NotFinished { .. }
         | K::UnfinishedLeaf { .. }
-        | K::EmptyHalf { .. }
         | K::MemberOutOfRange { .. }
         | K::MemberRefused { .. }
         | K::TwoBinders { .. }

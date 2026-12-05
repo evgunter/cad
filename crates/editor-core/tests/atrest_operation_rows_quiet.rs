@@ -1553,7 +1553,7 @@ fn the_mint_takes_the_rows_own_order_first() {
             .unwrap_or_else(|| panic!("a {site:?} row"));
         let claim = quieting(doc, ev, &row, Tol::witness())
             .unwrap_or_else(|| panic!("{site:?}: the row carries a claim"));
-        assert_eq!(claim.measure(), editor_core::MeasureVerb::Gap, "{site:?}");
+        assert_eq!(claim.measure(), editor_core::PairMeasure::Gap, "{site:?}");
         let reads = editor_core::QuietingRef::read;
         let input = |c: &NamedCell| match c {
             NamedCell::Entity { input, .. } | NamedCell::Tool { input, .. } => *input,

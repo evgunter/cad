@@ -114,7 +114,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 74;
+const OP_COUNT: usize = 75;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -443,10 +443,17 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             a: viewer::session::AssertedSeat::Body(node.into()),
             b: viewer::session::AssertedSeat::Body(node.into()),
             claim: viewer::session::AssertedClaim::Value {
-                measure: pncad::document::MeasureVerb::Gap,
+                measure: pncad::document::PairMeasure::Gap,
                 relation: pncad::document::AssertionRelation::Equal,
                 bound: Formula::zero(Dimension::Length),
             },
+        },
+        // An existence claim: the solids measure over one body, and the
+        // assertion over its count.
+        SessionOp::AssertSolids {
+            of: viewer::session::AssertedSeat::Body(node.into()),
+            relation: pncad::document::AssertionRelation::AtLeast,
+            bound: Formula::count(1),
         },
     ]
 }
@@ -614,6 +621,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::AddAssertion { .. } => (45, false),
         // The same insert door, from a finding's value.
         SessionOp::AssertQuieting { .. } => (64, false),
+        // The same insert door, over one body's count.
+        SessionOp::AssertSolids { .. } => (74, false),
     }
 }
 
@@ -1147,6 +1156,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AddMirror { .. }
         | SessionOp::AddAssertion { .. }
         | SessionOp::AssertQuieting { .. }
+        | SessionOp::AssertSolids { .. }
         | SessionOp::AddPattern { .. }
         | SessionOp::AddFusedPattern { .. }
         | SessionOp::AddFillet { .. }

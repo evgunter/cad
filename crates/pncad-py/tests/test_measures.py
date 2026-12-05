@@ -1,7 +1,7 @@
 """Authoring a measurement, and reading the web back (LIB-B-MEASURES).
 
 The census family B-MEASURES chartered the AUTHORING half of
-ERROR-DESIGN E3/E10: `MeasurePrimitive`'s three verbs and `AssertionRelation`
+ERROR-DESIGN E3/E10: `MeasurePrimitive`'s four verbs and `AssertionRelation`
 onto `Node.measure` / `Doc.measure` / `Node.assertion`, and the clearance
 requirement `Node.clearance`. Arithmetic
 over measured values is an ordinary formula over the measures' outputs:
@@ -908,6 +908,99 @@ class TestTheDocumentCarriesIt(unittest.TestCase):
             pinned(pncad.product(doc, evaluate(doc))).volume, before
         )
 
+
+class TestSolidsStatesExistence(unittest.TestCase):
+    """`solids(x)`: the count of a body's solids, which an assertion
+    reads to state that a body exists. The empty value is a body every
+    seat reads by its algebra, so existence is said here, not by a
+    refusal."""
+
+    def document(self):
+        doc = Doc()
+        node = slab(doc, 0.0)
+        empty = doc.insert(Node.subtract(node, node))
+        claims = {}
+        for name, of in (("body", node), ("empty", empty)):
+            measure = doc.insert(Node.measure(MeasurePrimitive.solids(of)))
+            claims[name] = (
+                measure,
+                doc.insert(
+                    Node.assertion(
+                        doc.output(measure), AssertionRelation.AtLeast, Formula.count(1)
+                    )
+                ),
+            )
+        return doc, node, claims
+
+    def test_solids_holds_over_a_body_and_is_violated_over_the_empty_value(self):
+        doc, _, claims = self.document()
+        measure, assertion = claims["body"]
+        self.assertEqual(measured(doc, measure).value, 1.0)
+        self.assertEqual(verdict(doc, assertion).status, "Holds")
+        measure, assertion = claims["empty"]
+        self.assertEqual(measured(doc, measure).value, 0.0)
+        violated = verdict(doc, assertion)
+        self.assertEqual(violated.status, "Violated")
+        self.assertEqual((violated.measured, violated.bound), (0.0, 1.0))
+
+    def test_solids_says_its_words_and_survives_the_wire(self):
+        doc, node, claims = self.document()
+        primitive = MeasurePrimitive.solids(node)
+        self.assertEqual(primitive.verb, "solids")
+        self.assertEqual(primitive.dimension, "count")
+        self.assertEqual(primitive.refs, (node,))
+        self.assertEqual(primitive, MeasurePrimitive.solids(node))
+        back = load(doc.save())
+        measure, assertion = claims["empty"]
+        self.assertEqual(back.node_kind(measure), "measure")
+        self.assertEqual(verdict(back, assertion).status, "Violated")
+
+    def test_solids_of_a_member_counts_that_member(self):
+        """`solids(cut[i])` over a row whose member 1 is cut away counts
+        that member: 1, 0, 1, and `= 1` holds, is violated with both
+        numbers, and holds. Inside a binder over the row,
+        `{k in cut: assert(solids(cut[k]) = 1)}` inserts and evaluates
+        member by member."""
+        from test_binders import row
+        from test_part_select import box
+
+        doc = Doc()
+        family = doc.each(3, lambda k: row(doc, k, box(doc)))
+        cut = doc.each(family, lambda k: doc.insert(Node.subtract(family[k], family[1])))
+        claims = []
+        for i in range(3):
+            measure = doc.insert(Node.measure(MeasurePrimitive.solids(cut[i])))
+            claims.append(
+                (
+                    measure,
+                    doc.insert(
+                        Node.assertion(
+                            doc.output(measure), AssertionRelation.Equal, Formula.count(1)
+                        )
+                    ),
+                )
+            )
+
+        def counted(k):
+            measure = doc.insert(Node.measure(MeasurePrimitive.solids(cut[k])))
+            doc.insert(
+                Node.assertion(doc.output(measure), AssertionRelation.Equal, Formula.count(1))
+            )
+            return measure
+
+        each = doc.each(cut, counted)
+        ev = evaluate(doc)
+        self.assertEqual(
+            [ev.value(measure).measure().value for measure, _ in claims], [1.0, 0.0, 1.0]
+        )
+        verdicts = [ev.value(assertion).assertion() for _, assertion in claims]
+        self.assertEqual([v.status for v in verdicts], ["Holds", "Violated", "Holds"])
+        self.assertEqual((verdicts[1].measured, verdicts[1].bound), (0.0, 1.0))
+        self.assertTrue(ev.succeeded(each), "the count inside the binder evaluates")
+        primitive = MeasurePrimitive.solids(cut[0])
+        self.assertEqual(primitive, MeasurePrimitive.solids(cut[0]))
+        self.assertEqual(hash(primitive), hash(MeasurePrimitive.solids(cut[0])))
+        self.assertNotEqual(primitive, MeasurePrimitive.solids(cut[1]))
 
 if __name__ == "__main__":
     unittest.main()

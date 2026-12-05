@@ -415,7 +415,7 @@ fn reference<P: crate::ProfilePayload>(doc: &Doc<P>, var: VarId) -> Vec<Quieting
 /// row's two cells; whether each cell is read as the pose its carrier
 /// has, and whether the row decided two axes one.
 struct Saying {
-    verbs: &'static [crate::measure::MeasureVerb],
+    verbs: &'static [crate::measure::PairMeasure],
     cells: [RowCell; 2],
     poses: bool,
     coaxial: bool,
@@ -480,7 +480,7 @@ impl Saying {
             let RowCell::Entity(read, name) = cell else {
                 continue;
             };
-            let slot = crate::OperandSlot::Measured(self.verbs[0], u8::try_from(i).ok()?);
+            let slot = crate::OperandSlot::Measured(self.verbs[0].kind(), u8::try_from(i).ok()?);
             let at =
                 crate::eval::resolve_name(doc, &evaluation.nodes, slot, *read, name, |error| {
                     crate::eval::NodeErrorKind::SelectResolve {
@@ -506,7 +506,7 @@ impl Saying {
     /// each order**: the measure, and which cell each of its two
     /// references reads. What [`quiet_row`] matches a holding assertion
     /// against and [`quieting`] mints from.
-    fn orders(&self) -> impl Iterator<Item = (crate::measure::MeasureVerb, [usize; 2])> + '_ {
+    fn orders(&self) -> impl Iterator<Item = (crate::measure::PairMeasure, [usize; 2])> + '_ {
         self.verbs
             .iter()
             .flat_map(|&verb| [[0, 1], [1, 0]].map(|order| (verb, order)))
@@ -573,7 +573,7 @@ impl Saying {
         tol: Tol,
     ) -> Option<(
         [Option<crate::VarKind>; 2],
-        Vec<(crate::measure::MeasureVerb, [usize; 2])>,
+        Vec<(crate::measure::PairMeasure, [usize; 2])>,
     )>
     where
         P: crate::ProfilePayload,
@@ -655,7 +655,7 @@ impl Saying {
         &self,
         doc: &Doc<P>,
         evaluation: &Evaluation<T>,
-        verb: crate::measure::MeasureVerb,
+        verb: crate::measure::PairMeasure,
         order: [usize; 2],
         kinds: [Option<crate::VarKind>; 2],
         band: Band,
@@ -815,13 +815,13 @@ fn gap_sign_as<T: geom_brep::ScalarLanes>(
     site: &'static str,
     band: Band,
 ) -> Option<Sign> {
-    measure_sign_as(crate::measure::MeasureVerb::Gap, outer, inner, site, band)
+    measure_sign_as(crate::measure::PairMeasure::Gap, outer, inner, site, band)
 }
 
 /// [`gap_sign_as`] for a `Gap` or a `Distance`
 /// ([`crate::eval::measure::value_of`]).
 fn measure_sign_as<T: geom_brep::ScalarLanes>(
-    verb: crate::measure::MeasureVerb,
+    verb: crate::measure::PairMeasure,
     a: &crate::eval::measure::Carrier<'_, T>,
     b: &crate::eval::measure::Carrier<'_, T>,
     site: &'static str,
@@ -864,7 +864,7 @@ fn measure_sign_as<T: geom_brep::ScalarLanes>(
 /// through a role other than a frame's xy plane are no pair an
 /// assertion is written over.
 fn saying(row: &crate::coincide::NamedCoincidence) -> Option<Saying> {
-    use crate::measure::MeasureVerb as M;
+    use crate::measure::PairMeasure as M;
     use topo::{DecisionSite as Site, Relation as R};
     let (verbs, poses, coaxial): (&'static [M], _, _) = match (row.site, row.relation) {
         (Site::PlaneLadder | Site::CarrierLadder, R::SameOpposite | R::SameOriented)
@@ -920,7 +920,7 @@ fn saying(row: &crate::coincide::NamedCoincidence) -> Option<Saying> {
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn saying_of(
     row: &crate::coincide::NamedCoincidence,
-) -> Option<(&'static [crate::measure::MeasureVerb], bool)> {
+) -> Option<(&'static [crate::measure::PairMeasure], bool)> {
     saying(row).map(|said| (said.verbs, said.poses))
 }
 
@@ -935,7 +935,7 @@ struct HoldingMeasure<'a, T> {
     /// empty for any other.
     at: crate::names::MemberAt,
     relation: AssertionRelation,
-    verb: crate::measure::MeasureVerb,
+    verb: crate::measure::PairMeasure,
     /// A `Gap`'s outer, or a `Distance`'s first.
     a: VarId,
     /// A `Gap`'s inner, or a `Distance`'s second.
@@ -951,7 +951,7 @@ fn holding_measures<'a, P, T: Decide + topo::AtRestPolicy>(
     doc: &'a Doc<P>,
     evaluation: &'a Evaluation<T>,
 ) -> impl Iterator<Item = HoldingMeasure<'a, T>> + 'a {
-    use crate::measure::MeasureVerb as M;
+    use crate::measure::PairMeasure as M;
     doc.ids()
         .into_iter()
         .flat_map(move |id| {
@@ -1012,7 +1012,6 @@ pub(crate) fn asserted<P: crate::ProfilePayload>(
     doc: &Doc<P>,
     claim: &Quieting,
 ) -> Option<RecipeNodeId> {
-    use crate::measure::MeasureVerb as M;
     doc.ids().into_iter().find(|&id| {
         let Some(Node::Assertion(crate::measure::Claim::Value {
             value,
@@ -1025,17 +1024,15 @@ pub(crate) fn asserted<P: crate::ProfilePayload>(
         let Some((measure, 0)) = doc.var(*value).and_then(|v| v.def().output()) else {
             return false;
         };
-        let (verb, a, b) = match doc.node(measure) {
-            Some(Node::Measure {
-                primitive: MeasurePrimitive::Gap { outer, inner },
-            }) => (M::Gap, *outer, *inner),
-            Some(Node::Measure {
-                primitive: MeasurePrimitive::Distance { a, b },
-            }) => (M::Distance, *a, *b),
-            Some(Node::Measure {
-                primitive: MeasurePrimitive::Angle { a, b },
-            }) => (M::Angle, *a, *b),
-            _ => return false,
+        let Some(Node::Measure { primitive }) = doc.node(measure) else {
+            return false;
+        };
+        let crate::measure::MeasureReads::Pair {
+            measure: verb,
+            refs: [&a, &b],
+        } = primitive.reads()
+        else {
+            return false;
         };
         let [ra, rb] = claim.references();
         verb == claim.measure()
@@ -1247,7 +1244,7 @@ pub(crate) fn gap_assertions<P: crate::ProfilePayload, T: Decide + topo::AtRestP
     };
     let mut out = Vec::new();
     for gap in holding_measures(doc, evaluation) {
-        if gap.verb != crate::measure::MeasureVerb::Gap
+        if gap.verb != crate::measure::PairMeasure::Gap
             || !matches!(
                 gap.relation,
                 AssertionRelation::AtMost | AssertionRelation::Equal

@@ -58,10 +58,8 @@ all_classes! {
     RecordMispaired,
     WrongOperand,
     EmptyOperand,
-    EmptyMember,
     NotFinished,
     UnfinishedLeaf,
-    EmptyHalf,
     MemberOutOfRange,
     MemberRefused,
     TwoBinders,
@@ -283,10 +281,6 @@ fn witness(class: C, tol: Tol) -> K {
             found: "profile",
         },
         C::EmptyOperand => K::EmptyOperand { input: n(3) },
-        C::EmptyMember => K::EmptyMember {
-            input: n(3),
-            at: vec![(crate::VarId::new(2, 0), 1)],
-        },
         C::NotFinished => K::NotFinished {
             findings: topo::NotFinished::for_tests(vec![topo::ValidationError::ScaffoldAtRest {
                 edge: topo::EdgeKey::default(),
@@ -298,10 +292,6 @@ fn witness(class: C, tol: Tol) -> K {
             findings: topo::NotFinished::for_tests(vec![topo::ValidationError::ScaffoldAtRest {
                 edge: topo::EdgeKey::default(),
             }]),
-        },
-        C::EmptyHalf => K::EmptyHalf {
-            input: n(3),
-            half: crate::SplitHalf::Above,
         },
         C::MemberOutOfRange => K::MemberOutOfRange {
             input: n(3),

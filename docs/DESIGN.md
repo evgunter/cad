@@ -1076,7 +1076,18 @@ tiers".
   `topo::insert_void`. Recipe-layer sugar may wrap a producer; the door
   stays the one birthplace.
 - **∅, disjoint, and voids are typed results.** ∅ is a typed success
-  value (`BooleanResult::Empty`), not an error. **A solid is one piece
+  value (`BooleanResult::Empty`), not an error: the body of no solids.
+  **Every body seat reads ∅ by its algebra.** ∅ is the identity of `∪`
+  and of `⊔`, it absorbs `∩`, `a − ∅ = a` and `∅ − t = ∅`, a split of
+  ∅ is ∅ on both sides, and a placement or a mirror of ∅ is ∅. So a
+  family member, a split's half or a spelled operand that comes out ∅
+  adds no solid wherever it is read, and the product, a splice `…xs`,
+  a spelled union and the `⊔` distribution all give one answer. Only a
+  read of a cell or a point of ∅ refuses (a selection, a pose read off
+  a face, a blend's or a shell's faces, a measure or a clearance read
+  off a body), because ∅ has none. Nothing
+  marks a body as one that must exist: that is a claim, stated by an
+  assertion over `solids(x)` ([assertions]). **A solid is one piece
   of material**: the `Outer` shell around it and the `Void` shells of
   the cavities in its material, which together bound that material and
   nothing else. A cavity belongs to the piece whose material surrounds
@@ -2066,6 +2077,15 @@ relation, bound }` (`≤`, `≥`, `=`, the bound a variable) states a
 relation the author claims and the kernel checks. Its subject may be `clearance(a, b)` between two
 selections, decided by ERROR-DESIGN E7's sweep at the bound without
 computing the minimum.
+
+**Existence is a claim.** `solids(x)` is the count of the solids in
+the body `x`, `0` for ∅. `assert(solids(x) ≥ 1)` states that `x`
+exists and `assert(solids(x) = 1)` that it is one piece; inside a
+binder, `{k in bolts: assert(solids(bolts[k]) = 1)}` claims it of
+every member. Like
+every assertion it is checked and reported, and never refuses the
+build: ∅ is read by its algebra at every body seat
+([topology.conventions]).
 
 **The at-rest census.** The census is each `⊔`'s door: at rest it
 examines the meetings between that operator's operands pairwise, and
