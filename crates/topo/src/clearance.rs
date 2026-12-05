@@ -4356,7 +4356,16 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     let hull = extent_of(
                         periodic,
                         meet,
-                        lifted_rows(&rows, lift, |he| starts.get(&he).copied()).into_iter(),
+                        lifted_rows(
+                            &rows,
+                            lift,
+                            |he| starts.get(&he).copied(),
+                            |p, t| {
+                                let q = p.eval(t);
+                                [lift.of(q.x), lift.of(q.y)]
+                            },
+                        )
+                        .into_iter(),
                     );
                     out.extent = hull.as_ref().map(|h| h.met);
                     out.unmet = hull.as_ref().map(|h| h.unmet);
@@ -4536,23 +4545,22 @@ fn row_of<T: CertifiedBounds>(
 }
 
 /// **The outer loop's lifted rows as [`extent_of`] reads them**, in chain
-/// order: each row's ends at its entry and exit, and the vertex it is
+/// order: each row's ends at its entry and exit (`point`, its image's
+/// chart point at a parameter, crossed by `lift`), and the vertex it is
 /// entered at (`start`, by half-edge). The closing joint of a loop that
 /// winds is no meeting of two ends on one sheet, so it is not met.
-fn lifted_rows<T: Decide + CertifiedBounds>(
+fn lifted_rows<T: CertifiedBounds>(
     rows: &crate::pcurves::Lift<T>,
     lift: Lift<'_, T>,
     start: impl Fn(HalfEdgeKey) -> Option<Point3<Interval>>,
+    point: impl Fn(&Pcurve<T>, T) -> [Interval; 2],
 ) -> Vec<Option<Row>> {
     rows.iter()
         .enumerate()
         .map(|(i, row)| {
             let (t0, t1) = row.params();
             let (entry, exit) = row.entry_exit();
-            let end = |t: T| {
-                let q = row.pcurve.eval(t);
-                [lift.of(q.x), lift.of(q.y)]
-            };
+            let end = |t: T| point(&row.pcurve, t);
             row_of(
                 &row.pcurve,
                 (lift.of(t0), lift.of(t1)),
@@ -6590,8 +6598,18 @@ mod extent_rows {
         };
         let lo = |winding: Deck| {
             let chain = Chain::stated_for_tests(square(), Some(Winding { deck: winding }));
-            let rows = super::certified_lift(|lift| super::lifted_rows(&chain, lift, |_| None))
-                .expect("the rows certify");
+            let rows = super::certified_lift(|lift| {
+                super::lifted_rows(
+                    &chain,
+                    lift,
+                    |_| None,
+                    |p, t| {
+                        let q = p.eval(t);
+                        [lift.of(q.x), lift.of(q.y)]
+                    },
+                )
+            })
+            .expect("the rows certify");
             assert_eq!(
                 rows.iter().map(|r| r.map(|r| r.meets)).collect::<Vec<_>>(),
                 vec![
