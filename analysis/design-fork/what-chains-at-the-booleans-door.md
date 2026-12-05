@@ -32,3 +32,5 @@ Agreement on the final state: none on the chain (split / area-only / keep). On t
 - **Reconciliation ends here** (agreement is judged on the final state): three hold one state.
 - Tokens as the harness reports them, in total after round 2: A 185,995 (round 2: 7 tool uses, 92 s); B 265,867 (5 tool uses, 175 s); C 182,614 (5 tool uses, 76 s).
 - Five measurements the designers name were asked of the unit's lane at 19:2xZ (the 33 by pose; the wider tool's union on the base; the base's A∖B edge and reading; the frame probe; crossing bars).
+- 19:33Z: the lane's five measurements in (in `work/oneround/log.md`, the 19:33Z entry). They refute one claim in A's and B's round-2 sections (a wider tool sharing area with both tops that the base built: none of the 33 shares area, and the tool that does refused on the base too); the PR's lead says so and the sections go in verbatim.
+- 19:3xZ: `[ev]` PR 8351 opened against `oneround/ev-one-record-per-set`, body: the orchestrator's lead, then each designer's round-2 `For Ev` section verbatim as A, B, C, no model named (grep). The fork-log row's first half (labels only) is its second commit. Subscribed.
