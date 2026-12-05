@@ -11406,3 +11406,16 @@ const ROUNDED_CUT_PINNED: [(&str, &str); 2] = [
     ("turned about a generic axis", "Interval"),
     ("a hundred units off", "Interval"),
 ];
+
+/// PROBE (review A): the `∖` lens at narrower axis angles.
+#[test]
+fn probe_review_a_lens_at_narrow_angles() {
+    for theta in [1.1_f64, 0.7, 0.5, 0.35] {
+        let [_, _, (_, float)] = node_operations::<f64>(1.0, theta);
+        for (solid, _) in float.solids() {
+            let faces = float.faces_of_solid(solid).unwrap();
+            let report = injective(&float, Some(faces), BUDGET);
+            eprintln!("PROBE theta={theta} solid={solid:?} verdict={:?}", report.verdict);
+        }
+    }
+}

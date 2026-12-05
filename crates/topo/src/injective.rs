@@ -13452,6 +13452,12 @@ fn pencil<'p>(
         // `ρ + r ≤ 3r` there: the curvature read over `3r` is no more
         // than the carrier's.
         let kappa = at(2.0 * mu.abs()) * sine_e * sine_f / (r * at(3.0));
+        if std::env::var("PROBE_PENCIL").is_ok() {
+            let fe = qe.leaving(match &qe.zero { Zero::Curve(s, _) => *s, _ => unreachable!() });
+            let ff = qf.leaving(match &qf.zero { Zero::Curve(s, _) => *s, _ => unreachable!() });
+            eprintln!("PROBE pencil v={v:?} lambda={lambda} mu={mu} sine_e={sine_e:?} sine_f={sine_f:?} kappa={kappa:?} r={r:?} extent={extent:?} R={:?} fe={:?} ff={:?} ne={:?} nf={:?} c={c:?}",
+                residual.over(qe.whole()), (mid(fe.x),mid(fe.y),mid(fe.z)), (mid(ff.x),mid(ff.y),mid(ff.z)), plane_of(re).1, plane_of(rf).1);
+        }
         if definite_as(
             SELF_INTERSECTION_PENCIL,
             Margin::sagitta(kappa, extent),
