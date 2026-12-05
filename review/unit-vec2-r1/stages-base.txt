@@ -1,0 +1,60 @@
+circle | narrow | constructed | symbolic 529 numeric 635 frozen 2 retried 0 refused 0 | finished
+circle | narrow | table | symbolic 541 numeric 647 frozen 2 retried 0 refused 0 | finished
+circle | wide | constructed | symbolic 476 numeric 593 frozen 2 retried 0 refused 0 | finish: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: Escalated { cause: Indeterminate { margin: MarginDi
+circle | wide | table | symbolic 488 numeric 605 frozen 2 retried 0 refused 0 | finish: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: Escalated { cause: Indeterminate { margin: MarginDi
+split circle | narrow | constructed | symbolic 747 numeric 997 frozen 3 retried 0 refused 0 | finished
+split circle | narrow | table | symbolic 765 numeric 1015 frozen 3 retried 0 refused 0 | finished
+split circle | wide | constructed | symbolic 28 numeric 35 frozen 0 retried 0 refused 0 | door: Op { source: DescriptionUncertified { edge: Minted, error: Escalated { check: MappedSource, sample: 5, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0
+split circle | wide | table | symbolic 46 numeric 53 frozen 0 retried 0 refused 0 | door: Op { source: DescriptionUncertified { edge: Minted, error: Escalated { check: MappedSource, sample: 5, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0
+bulge | narrow | constructed | symbolic 889 numeric 1167 frozen 5 retried 0 refused 0 | finished
+bulge | narrow | table | symbolic 898 numeric 1173 frozen 5 retried 0 refused 0 | finished
+bulge | wide | constructed | symbolic 8 numeric 29 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index: 1 }), gate: ArcSpan, source: Indeterm
+bulge | wide | table | symbolic 15 numeric 32 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index: 1 }), gate: ArcSpan, source: Indeterm
+bulge cw | narrow | constructed | symbolic 36 numeric 70 frozen 0 retried 0 refused 0 | door: Op { source: DescriptionUncertified { edge: Minted, error: Escalated { check: MappedSource, sample: 7, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0
+bulge cw | narrow | table | symbolic 45 numeric 76 frozen 0 retried 0 refused 0 | door: Op { source: DescriptionUncertified { edge: Minted, error: Escalated { check: MappedSource, sample: 7, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0
+bulge cw | wide | constructed | symbolic 8 numeric 29 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index: 1 }), gate: ArcSpan, source: Indeterm
+bulge cw | wide | table | symbolic 15 numeric 32 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index: 1 }), gate: ArcSpan, source: Indeterm
+via | narrow | constructed | symbolic 885 numeric 1170 frozen 5 retried 0 refused 0 | finished
+via | narrow | table | symbolic 894 numeric 1176 frozen 5 retried 0 refused 0 | finished
+via | wide | constructed | symbolic 8 numeric 30 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index: 1 }), gate: ArcSpan, source: Indeterm
+via | wide | table | symbolic 15 numeric 33 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index: 1 }), gate: ArcSpan, source: Indeterm
+via cw | narrow | constructed | symbolic 889 numeric 1130 frozen 5 retried 0 refused 0 | finished
+via cw | narrow | table | symbolic 898 numeric 1136 frozen 5 retried 0 refused 0 | finished
+via cw | wide | constructed | symbolic 8 numeric 30 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index: 1 }), gate: ArcSpan, source: Indeterm
+via cw | wide | table | symbolic 15 numeric 33 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index: 1 }), gate: ArcSpan, source: Indeterm
+tangent | narrow | constructed | symbolic 942 numeric 1190 frozen 1 retried 0 refused 0 | finished
+tangent | narrow | table | symbolic 951 numeric 1196 frozen 1 retried 0 refused 0 | finished
+tangent | wide | constructed | symbolic 10 numeric 33 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 1 }, SegmentRef { loop_index: 0, segment_index: 2 }), gate: LineSpan, source: Indeter
+tangent | wide | table | symbolic 17 numeric 36 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 1 }, SegmentRef { loop_index: 0, segment_index: 2 }), gate: LineSpan, source: Indeter
+tangent cw | narrow | constructed | symbolic 938 numeric 1194 frozen 3 retried 0 refused 0 | finished
+tangent cw | narrow | table | symbolic 947 numeric 1200 frozen 3 retried 0 refused 0 | finished
+tangent cw | wide | constructed | symbolic 10 numeric 33 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 1 }, SegmentRef { loop_index: 0, segment_index: 2 }), gate: LineSpan, source: Indeter
+tangent cw | wide | table | symbolic 17 numeric 36 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 1 }, SegmentRef { loop_index: 0, segment_index: 2 }), gate: LineSpan, source: Indeter
+onto | narrow | constructed | symbolic 753 numeric 1033 frozen 16 retried 0 refused 0 | finished
+onto | narrow | table | symbolic 765 numeric 1046 frozen 16 retried 0 refused 0 | finished
+onto | wide | constructed | symbolic 4 numeric 28 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index: 1 }), gate: LineSpan, source: Indeter
+onto | wide | table | symbolic 1 numeric 13 frozen 0 retried 0 refused 0 | validation: Escalated { site: Segment(SegmentRef { loop_index: 0, segment_index: 0 }), gate: SegmentDirection, source: Indeterminate { margin: MarginDiag(Enclosure { lo: 
+sweep | narrow | constructed | symbolic 668 numeric 923 frozen 1 retried 0 refused 0 | finished
+sweep | narrow | table | symbolic 674 numeric 929 frozen 1 retried 0 refused 0 | finished
+sweep | wide | constructed | symbolic 5 numeric 24 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index: 1 }), gate: LineSpan, source: Indeter
+sweep | wide | table | symbolic 9 numeric 27 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index: 1 }), gate: LineSpan, source: Indeter
+sweep cw | narrow | constructed | symbolic 640 numeric 951 frozen 1 retried 0 refused 0 | finished
+sweep cw | narrow | table | symbolic 646 numeric 957 frozen 1 retried 0 refused 0 | finished
+sweep cw | wide | constructed | symbolic 5 numeric 24 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index: 1 }), gate: LineSpan, source: Indeter
+sweep cw | wide | table | symbolic 9 numeric 27 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index: 1 }), gate: LineSpan, source: Indeter
+fillet | narrow | constructed | symbolic 35 numeric 140 frozen 26 retried 0 refused 0 | validation: Escalated { site: Loop { loop_index: 0 }, gate: CanonicalOrderX, source: Indeterminate { margin: MarginDiag(Enclosure { lo: -3.1256219834574495e-11, hi: 3.125
+fillet | narrow | table | symbolic 43 numeric 152 frozen 30 retried 0 refused 0 | validation: Escalated { site: Loop { loop_index: 0 }, gate: CanonicalOrderX, source: Indeterminate { margin: MarginDiag(Enclosure { lo: -3.1256219834574495e-11, hi: 3.125
+fillet | wide | constructed | symbolic 23 numeric 66 frozen 1 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index: 1 }), gate: CarrierLineCircle, source
+fillet | wide | table | symbolic 31 numeric 78 frozen 5 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index: 1 }), gate: CarrierLineCircle, source
+arc len | narrow | constructed | symbolic 668 numeric 923 frozen 1 retried 0 refused 0 | finished
+arc len | narrow | table | symbolic 674 numeric 929 frozen 1 retried 0 refused 0 | finished
+arc len | wide | constructed | symbolic 5 numeric 24 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index: 1 }), gate: LineSpan, source: Indeter
+arc len | wide | table | symbolic 9 numeric 27 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index: 1 }), gate: LineSpan, source: Indeter
+arc len cw | narrow | constructed | symbolic 640 numeric 951 frozen 1 retried 0 refused 0 | finished
+arc len cw | narrow | table | symbolic 646 numeric 957 frozen 1 retried 0 refused 0 | finished
+arc len cw | wide | constructed | symbolic 5 numeric 24 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index: 1 }), gate: LineSpan, source: Indeter
+arc len cw | wide | table | symbolic 9 numeric 27 frozen 0 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index: 1 }), gate: LineSpan, source: Indeter
+radius | narrow | constructed | symbolic 11 numeric 62 frozen 18 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 1 }, SegmentRef { loop_index: 0, segment_index: 2 }), gate: ArcSpan, source: Indeterm
+radius | narrow | table | symbolic 16 numeric 70 frozen 20 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 1 }, SegmentRef { loop_index: 0, segment_index: 2 }), gate: ArcSpan, source: Indeterm
+radius | wide | constructed | symbolic 11 numeric 57 frozen 10 retried 0 refused 0 | validation: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 1 }, SegmentRef { loop_index: 0, segment_index: 2 }), gate: CarrierCirclesInternal, s
+radius | wide | table | symbolic 8 numeric 48 frozen 0 retried 0 refused 0 | validation: Escalated { site: Segment(SegmentRef { loop_index: 0, segment_index: 2 }), gate: ArcStartOnCarrier, source: Indeterminate { margin: MarginDiag(Enclosure { lo:
