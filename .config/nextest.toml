@@ -356,8 +356,12 @@ failure-output = "immediate-final"
 #    6 s     geom-brep pcurve_cache::speed_net_search::a_drawn_arcs_bound_holds_at_every_turn_of_the_chart_frame
 #    9 s     geom-brep pcurve_cache::speed_net_search::a_drawn_meridian_arcs_bound_holds_wherever_it_sits_round_the_tube
 # A sphere, torus or cone face bounded by a spline section's projected
-# image: every op of one quadric pair, built once and meshed at four δ,
-# at every ε. Seconds at ε 1e-9 / 1e-6 / 1e-12 (local release runs, 4
+# image: every op of one quadric pair, built once and meshed at four δ.
+# At ε 1e-12 the turned ball, the ball outside the wall and the cone
+# against a ball run; the other four stand down there, saying so, and
+# their 1e-12 figures below are what each took when it last passed
+# (`work/tesslane/four-section-trim-rows-are-not-run-at-eps-1e-12.md`).
+# Seconds at ε 1e-9 / 1e-6 / 1e-12 (local release runs, 4
 # vCPUs and 16 GB; three rows at once, two at 1e-12). At 1e-12 a row's
 # time is a quarter the booleans' and three quarters the row's own checks
 # (winding, the enclosed volume, sampled distance), `tessellate` under

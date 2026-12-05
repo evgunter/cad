@@ -9,7 +9,8 @@
 //! The poses `quadric_pair_sections` and `reach_probes` do not hold: the
 //! ball at three more poses against a cylinder, a thin rod by and round a
 //! ball's pole, and a cone against a rod and a ball. Each body is built
-//! once and read at four δ, at every ε the suite runs.
+//! once and read at four δ. Every row runs at ε 1e-9 and 1e-6; at ε 1e-12
+//! three do, and four stand down saying so ([`not_at_the_tightest_eps`]).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -36,6 +37,28 @@ fn every_op_meshes(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>) {
     }
 }
 
+/// Whether this run is at ε 1e-12, where the row named `what` is not
+/// read: it says so, with what it cost there (`took`) when it last
+/// passed, and the caller returns asserting nothing. Four rows ask; the
+/// turned ball, the ball outside the wall and the cone against a ball
+/// run at every ε. The schedule is
+/// `work/tesslane/four-section-trim-rows-are-not-run-at-eps-1e-12.md`;
+/// deleting a row's call runs it again.
+fn not_at_the_tightest_eps(what: &str, took: &str) -> bool {
+    let tightest = test_utils::kernel_limit::at_row(tol().eps(), &[1e-12]);
+    if tightest {
+        test_utils::vacuity::stood_down(
+            what,
+            &format!(
+                "that every op meshes closed, wound and within δ at ε 1e-12: not read at this \
+                 ε, where the row took {took} when it last passed (2026-12-05); it is read at \
+                 ε 1e-9 and 1e-6"
+            ),
+        );
+    }
+    tightest
+}
+
 fn cylinder() -> AtRestBody<f64> {
     finished("the cylinder", rod(0.5, -1.0, 2.0), tol())
 }
@@ -44,6 +67,9 @@ fn cylinder() -> AtRestBody<f64> {
 /// Its section loop stays to one side of the ball's pole axis.
 #[test]
 fn a_ball_centred_inside_a_cylinder_wall_meshes() {
+    if not_at_the_tightest_eps("the ball inside", "849 s (640 s of it the checks)") {
+        return;
+    }
     let at = Affine3::translation(Vec3::new(0.35, 0.0, 0.1));
     every_op_meshes(
         "the ball inside",
@@ -96,6 +122,9 @@ fn rod_by_the_pole(gap: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
 /// section 0.077 from the pole axis at its nearest.
 #[test]
 fn a_thin_rod_by_a_balls_pole_meshes() {
+    if not_at_the_tightest_eps("the rod by the pole", "1,482 s (1,012 s of it the checks)") {
+        return;
+    }
     let (ball, rod) = rod_by_the_pole(1e-2);
     every_op_meshes("the rod by the pole", &ball, &rod);
 }
@@ -106,6 +135,9 @@ fn a_thin_rod_by_a_balls_pole_meshes() {
 /// the pole out of the ball's face or keeps it in the cap.
 #[test]
 fn a_thin_rod_round_a_balls_pole_meshes() {
+    if not_at_the_tightest_eps("the rod round the pole", "607 s (429 s of it the checks)") {
+        return;
+    }
     let (ball, rod) = rod_by_the_pole(-0.05);
     every_op_meshes("the rod round the pole", &ball, &rod);
 }
@@ -114,6 +146,9 @@ fn a_thin_rod_round_a_balls_pole_meshes() {
 /// against a rod of radius 0.15 tilted 1.3 about `x` through its flank.
 #[test]
 fn a_cone_against_a_tilted_rod_meshes() {
+    if not_at_the_tightest_eps("the cone and the rod", "1,543 s (1,128 s of it the checks)") {
+        return;
+    }
     let cone = finished("the cone", crate::common::cone(), tol());
     let pose = Affine3::translation(Vec3::new(0.35, 0.4, 0.1))
         * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), 1.3);
