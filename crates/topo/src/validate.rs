@@ -3322,9 +3322,9 @@ pub(crate) const TOLERANCE: &str = geom_brep::recourse::BAND_TOLERANCE_RECOURSE;
 /// The recourse of the session box's refusals where the body or its
 /// cover reaches past the box ([`ValidationError::OutsideSessionBox`],
 /// [`ValidationError::SessionBoxUnshown`]): the box bounds the model,
-/// not the tolerance, so the geometry moves.
-pub(crate) const SESSION_BOX: &str =
-    "Recourse: place the geometry nearer the origin, or model it at a smaller size";
+/// not the tolerance, so the geometry moves. The one recourse is
+/// geom-brep's, which certification's box refusals end in too.
+pub(crate) const SESSION_BOX: &str = geom_brep::session_box::SESSION_BOX_RECOURSE;
 
 /// **Why a face has no cover, read off the body**
 /// ([`ValidationError::SessionBoxUncovered`]): the cover's own refusal
@@ -3682,6 +3682,13 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>) {
             }))
             .0
         }
+        CertifyError::OutsideSessionBox { .. } => "it reaches past the session box",
+        CertifyError::SessionBoxUnshown { .. } => {
+            "the kernel cannot bound it inside the session box"
+        }
+        CertifyError::SessionBoxUncovered { .. } => {
+            "it has no cover, so the kernel cannot show it inside the session box"
+        }
         CertifyError::StatedImageMissed { .. } => {
             "the chart image it states does not follow its carrier"
         }
@@ -3883,7 +3890,10 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>) {
             | CertifyError::TangentCertificateUnsupported
             | CertifyError::TangentDriftUnargued { .. } => NOT_YET_ENDING,
             CertifyError::Band(_) => TOLERANCE,
-            CertifyError::ChartImageUnavailable { .. }
+            CertifyError::OutsideSessionBox { .. }
+            | CertifyError::SessionBoxUnshown { .. }
+            | CertifyError::SessionBoxUncovered { .. }
+            | CertifyError::ChartImageUnavailable { .. }
             | CertifyError::StatedImageMissed { .. }
             | CertifyError::StatedImageUnsettled
             | CertifyError::NoGeneralLane { .. }

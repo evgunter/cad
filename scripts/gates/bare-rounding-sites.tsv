@@ -218,7 +218,7 @@ crates/topo/src/boolean/section_cert/cone_search.rs	test	1	oracle
 crates/topo/src/boolean/section_cert/square_search.rs	test	2	oracle
 crates/topo/src/boolean/section_cert_rows.rs	test	2	oracle
 crates/topo/src/boolean/vtxfac.rs	test	1	oracle
-crates/topo/src/boxes.rs	test	9	oracle
+crates/topo/src/boxes.rs	test	10	oracle
 crates/topo/src/census.rs	prod	10	re-pose
 crates/topo/src/census/pierce_fuzz.rs	test	2	oracle
 crates/topo/src/census/segment_fuzz.rs	test	2	oracle

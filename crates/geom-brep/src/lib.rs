@@ -141,6 +141,7 @@ pub mod roots;
 pub mod row_contact;
 pub mod rows;
 pub mod sector_shape;
+pub mod session_box;
 pub(crate) mod shape_operator;
 pub mod ssi;
 pub mod tangent;
@@ -212,9 +213,9 @@ pub use enters::{
 };
 pub use extent::{
     BoundaryStations, EdgeLocus, ExtentBall, Forgets, LeverBounds, Reach, SpanPiece, anchored_at,
-    centre_line, cover_diameter, edge_coordinate_reach_below, edge_extent_inf, edge_extent_sup,
-    edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter, points_lever_from,
-    span_pieced, span_pieces, span_reach_bounds, surface_anchored_at,
+    box_reach, centre_line, cover_diameter, edge_coordinate_reach_below, edge_extent_inf,
+    edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter,
+    points_lever_from, span_pieced, span_pieces, span_reach_bounds, surface_anchored_at,
 };
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
 /// The ring-torus convention's one home is `geom` (below this crate, so

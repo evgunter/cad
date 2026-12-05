@@ -48,8 +48,9 @@
 //! `work/oneround/the-session-boxs-undecided-margins-admit.md`'s.
 
 use geom::Surface;
-use geom::cover::{BoxAxes, Cover};
-use geom_core::{Band, Decide, Margin, Point3, Sign};
+use geom::cover::Cover;
+use geom_brep::session_box::{BoxRefusal, cover_reach};
+use geom_core::{Band, Decide, Point3};
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
@@ -163,20 +164,14 @@ fn edge_cover_where<T: Decide>(
     crate::cover::edge_cover_over(curve.carrier(), curve.params(), ends)
 }
 
-/// The largest `|coordinate|` of a cover: of its box along the world
-/// axes.
-fn cover_reach<T: Decide>(cover: &Cover<T>) -> T {
-    let origin = Point3::origin();
-    let (lo, hi) = cover.box_in(&BoxAxes::World);
-    (lo - origin).norm_inf().max((hi - origin).norm_inf())
-}
-
 /// **The one reach fold**, over the body's data as `place`, `curve_of`
 /// and `surface_of` carry it into the space it is read in: each vertex's
 /// placed point; each certified edge's cover `cover_of_edge` of the edge
 /// with its two placed ends ([`edge_cover_where`] in every caller but a
-/// row's), and its largest `|coordinate|` over its span read from below
-/// off it (`geom_brep::edge_coordinate_reach_below`); and each face's
+/// row's), and its largest `|coordinate|` read from below off its ends
+/// and its points over its span (`geom_brep::session_box::edge_points_reach`,
+/// the edge's one inside read, which certification's ask reads too);
+/// and each face's
 /// region bounded by its placed carrier and its boundary, the hull of
 /// those edges' covers and its placed points
 /// (`cover::face_cover_unproven`). `curve_of` and `surface_of` give the
@@ -206,10 +201,11 @@ fn reach_of<T: geom_brep::ScalarLanes, E>(
         let end = |he, which| place(crate::cover::edge_end_point(body, e, he, which));
         let ends = (end(data.he_plus, "he_plus"), end(data.he_minus, "he_minus"));
         let cover = cover_of_edge(curve, ends);
-        points = points.max(geom_brep::edge_coordinate_reach_below(
+        points = points.max(geom_brep::session_box::edge_points_reach(
             curve.carrier(),
             curve.params(),
-            cover.as_ref().ok().map(|c| c.box_in(&BoxAxes::World)),
+            ends,
+            cover.as_ref().ok(),
         ));
         covers.insert(e, cover);
     }
@@ -267,14 +263,7 @@ fn points_only<T: Decide>(body: &Body<T>, place: impl Fn(Point3<T>) -> Point3<T>
         .fold(T::zero(), T::max)
 }
 
-/// The session box's decision on a region's cover: its margin the box's
-/// extent less the cover's largest `|coordinate|`.
-pub(crate) const SESSION_BOX_REACH: &str = "session_box_reach";
-
-/// The session box's decision on points known to lie on a body, asked
-/// where its cover reaches past the box: its margin the box's extent
-/// less their largest `|coordinate|`.
-pub(crate) const SESSION_BOX_POINT: &str = "session_box_point";
+pub(crate) use geom_brep::session_box::{SESSION_BOX_POINT, SESSION_BOX_REACH};
 
 /// **`session_box_reach`**: whether `body` lies in the session box
 /// ([`reach_of`] unmoved, then [`past_its_carriers`]). Only a definitely
@@ -328,48 +317,22 @@ fn within<T: Decide>(
     band: Band,
 ) -> bool {
     cover.as_ref().is_ok_and(|&reach| {
-        past(crate::validate::decide_reported(
-            SESSION_BOX_REACH,
-            box_margin(reach),
-            band,
-        ))
-        .is_none()
+        geom_brep::session_box::past_the_box_as(SESSION_BOX_REACH, reach, band).is_none()
     })
 }
 
 /// **`session_box_reach` of a reach the caller measured**, bounded from
 /// above: the one decision [`in_session_box`] makes, over geometry that
-/// is no body ([`crate::points_in_session_box`]).
+/// is no body ([`crate::points_in_session_box`]), read through the
+/// session box's one decision ([`geom_brep::session_box::past_the_box_as`]).
 ///
 /// # Errors
 ///
 /// [`ValidationError::OutsideSessionBox`], with the margin.
 pub(crate) fn reach_in_session_box(reach: f64, band: Band) -> Result<(), ValidationError> {
-    match past(crate::validate::decide_reported(
-        SESSION_BOX_REACH,
-        box_margin(reach),
-        band,
-    )) {
+    match geom_brep::session_box::past_the_box_as(SESSION_BOX_REACH, reach, band) {
         None => Ok(()),
         Some(margin) => Err(ValidationError::OutsideSessionBox { margin }),
-    }
-}
-
-/// The box's margin on a reach: its extent less the reach.
-fn box_margin<T: Decide>(reach: T) -> Margin<T> {
-    Margin::of(T::from_f64(geom_core::tolerance::SESSION_BOX_EXTENT) - reach)
-}
-
-/// The margin of a box decision that is definitely past the box.
-fn past(
-    decided: Result<geom_core::Decided, geom_core::Indeterminate>,
-) -> Option<geom_core::MarginDiag> {
-    match decided {
-        Ok(geom_core::Decided {
-            sign: Sign::Negative,
-            margin,
-        }) => Some(margin),
-        _ => None,
     }
 }
 
@@ -388,16 +351,17 @@ fn past_its_carriers<T: geom_brep::ScalarLanes>(
         Ok(crate::cover::face_cover(body, f.key(), band))
     })
     .unwrap_or_else(|never| match never {});
-    let unshown = match cover {
-        Ok(reach) => match past(crate::validate::decide_reported(
-            SESSION_BOX_REACH,
-            box_margin(reach),
-            band,
-        )) {
-            None => return Ok(()),
-            Some(margin) => vec![ValidationError::SessionBoxUnshown { margin }],
-        },
-        Err(faces) => faces
+    let inside = || {
+        let origin = Point3::origin();
+        body.faces()
+            .flat_map(|(face, _)| crate::cover::face_extreme_points(body, face, band))
+            .map(|q| (q - origin).norm_inf())
+            .fold(points, T::max)
+    };
+    geom_brep::session_box::region_in_box(cover, inside, band).map_err(|refusal| match refusal {
+        BoxRefusal::Point { margin } => vec![ValidationError::OutsideSessionBox { margin }],
+        BoxRefusal::Unshown { margin } => vec![ValidationError::SessionBoxUnshown { margin }],
+        BoxRefusal::Uncovered(faces) => faces
             .into_iter()
             .map(|(face, why)| ValidationError::SessionBoxUncovered {
                 face,
@@ -405,27 +369,7 @@ fn past_its_carriers<T: geom_brep::ScalarLanes>(
                 why,
             })
             .collect(),
-    };
-    let origin = Point3::origin();
-    let inside = body
-        .faces()
-        .flat_map(|(face, _)| crate::cover::face_extreme_points(body, face, band))
-        .map(|q| (q - origin).norm_inf())
-        .fold(points, T::max);
-    // A point that is no finite number is no point past the box: moving
-    // the geometry is no way through it, so the faces it leaves with no
-    // cover say why instead.
-    if !inside.is_bounded() {
-        return Err(unshown);
-    }
-    match past(crate::validate::decide_reported(
-        SESSION_BOX_POINT,
-        box_margin(inside),
-        band,
-    )) {
-        Some(margin) => Err(vec![ValidationError::OutsideSessionBox { margin }]),
-        None => Err(unshown),
-    }
+    })
 }
 
 #[cfg(test)]
@@ -458,6 +402,17 @@ mod tests {
     use crate::test_support_fixtures::brick;
     use geom_core::Tol;
 
+    /// A brick over `x`, `y`, `z` that reaches past the session box,
+    /// which certification refuses at its first edge: the brick built at
+    /// the origin and its image translated there by
+    /// `transform::map_isometry`, which asks nothing, so the box's later
+    /// asks meet it.
+    fn beyond(x: (f64, f64), y: (f64, f64), z: (f64, f64), tol: Tol) -> Body<f64> {
+        let home = brick::<f64>((0.0, x.1 - x.0), (0.0, y.1 - y.0), (0.0, z.1 - z.0), tol);
+        let to = geom_core::RigidMotion::translation(geom_core::Vec3::new(x.0, y.0, z.0)).unwrap();
+        crate::transform::map_isometry(&home, &crate::Isometry::Proper(to)).unwrap()
+    }
+
     fn refusal(body: &Body<f64>) -> Option<ValidationError> {
         crate::validate::validate_geometric(body, Tol::witness())
             .err()
@@ -476,7 +431,7 @@ mod tests {
     #[test]
     fn a_body_past_the_session_box_is_refused_at_the_finished_body_gate() {
         let tol = Tol::witness();
-        let far = brick::<f64>((2e3, 2e3 + 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let far = beyond((2e3, 2e3 + 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         let errors = crate::validate::validate_geometric(&far, tol).unwrap_err();
         let [ValidationError::OutsideSessionBox { margin }] = &errors[..] else {
             panic!("the box refusal, alone: {errors:?}");
@@ -510,7 +465,7 @@ mod tests {
         let tol = Tol::witness();
         // No contact record: the door's own signature names the type.
         let records = Default::default();
-        let far = brick::<f64>((2e3, 2e3 + 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let far = beyond((2e3, 2e3 + 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         let errors = crate::validate::validate_pseudomanifold(&far, &records, tol).unwrap_err();
         assert!(
             matches!(&errors[..], [ValidationError::OutsideSessionBox { .. }]),
@@ -533,7 +488,7 @@ mod tests {
             "every coordinate is within 1 km"
         );
         assert_eq!(body_reach(&corner), 999.0);
-        let past = brick::<f64>((900.0, 1001.0), (900.0, 999.0), (900.0, 999.0), tol);
+        let past = beyond((900.0, 1001.0), (900.0, 999.0), (900.0, 999.0), tol);
         assert!(refusal(&past).is_some(), "x reaches 1001 m");
     }
 
@@ -545,7 +500,7 @@ mod tests {
     #[test]
     fn an_uncovered_edge_leaves_the_rest_of_the_reach() {
         let tol = Tol::witness();
-        let far = brick::<f64>((1.1e3, 1.1e3 + 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let far = beyond((1.1e3, 1.1e3 + 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         let reach = unmoved_reads(&far, |_, _| Err(EdgeUncovered::Ends)).points;
         assert!(reach >= 1.1e3 + 1.0, "{reach}");
     }
@@ -712,7 +667,7 @@ mod tests {
                     c.params(),
                     edge_cover_where(c, ends)
                         .ok()
-                        .map(|c| c.box_in(&BoxAxes::World)),
+                        .map(|c| c.box_in(&geom::cover::BoxAxes::World)),
                 )
             };
             let placed = reach(&placed_edge(&iso, &curve).unwrap());
@@ -731,12 +686,27 @@ mod tests {
     }
 
     /// **The reach is never short of a vertex's coordinate**: a long thin
-    /// brick whose eight corners lie at 1.2 km is past the box.
+    /// bar along x whose eight corners lie at 1.2 km is past the box.
     #[test]
     fn the_reach_holds_every_vertex() {
         let tol = Tol::witness();
-        let long = brick::<f64>((-1.2e3, 1.2e3), (0.0, 1.0), (0.0, 1.0), tol);
-        assert!(body_reach(&long) >= 1.2e3, "{}", body_reach(&long));
+        // No 2.4 km bar along an axis stands in the box, so it is built
+        // along the xy diagonal, its ends 849 m out, and its image turned
+        // onto x by `transform::map_isometry`, which asks nothing.
+        let band = geom_core::Band::linear(tol).unwrap();
+        let z = geom_core::UnitVec3::new(geom_core::Vec3::unit_z(), "z", band).unwrap();
+        let turn = |a: f64| geom_core::RigidMotion::rotation(z, a).unwrap();
+        let diagonal = turn(core::f64::consts::FRAC_PI_4);
+        let bar = crate::test_support_fixtures::mapped_cube::<f64>(
+            |x, y, z| diagonal.transform_point(Point3::new(2.4e3 * x - 1.2e3, y, z)),
+            tol,
+        );
+        let long = crate::transform::map_isometry(
+            &bar,
+            &crate::Isometry::Proper(turn(-core::f64::consts::FRAC_PI_4)),
+        )
+        .unwrap();
+        assert!(body_reach(&long) > 1.2e3 - 1e-9, "{}", body_reach(&long));
         assert!(
             refusal(&long).is_some(),
             "corners at 1.2 km are past the box"
