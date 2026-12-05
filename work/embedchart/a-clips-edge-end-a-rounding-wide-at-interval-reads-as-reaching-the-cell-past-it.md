@@ -115,3 +115,10 @@ meets the joint into a monotone row with the held line's end in
 `extent_of` only; the same joint meet on the images likely closes this
 row (an end read a rounding past its line by the moving row's looser
 enclosure). Not folded into that unit.
+
+The same unit moves three of the five crossing rods' legs this row's
+pin cites: `A ∪ B`, `A ∖ B` and `B ∖ A` off the grid at `Interval` are
+`Embedded`
+(`the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone`,
+re-pinned there). `A ∪ B` and `A ∖ B` mirrored still refuse across the
+mitre's ellipse and stay pinned to this row.

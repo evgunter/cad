@@ -90,3 +90,27 @@ stated, so it is a choice, not taken here:
    it by the touch says the cell holds none of the face where every
    line the cell is inside meets it at a convex corner (`convex`), with
    the cover (`sides_are_the_faces`) holding.
+
+## 2026-12-05: the fix (`embedchart/extent-sliver`)
+
+Reading (1), in `clearance::extent_of`: a face's extent is read at its
+corners. Where the chain passes from a row holding an axis to one
+moving monotonically on it, the moving row's end there is the overlap
+of the two rows' end enclosures; an axis a row is monotone on is read at
+its ends, any other by the row's chart box.
+
+Before (main) → after, at `Interval` (sweep `all`, dev profile,
+opt-level 1):
+
+| witness | main | branch |
+|---|---|---|
+| torus/cylinder cut, turned and a hundred units off | pinned `Uncertified` across `7v1` | `Embedded` |
+| rounded pocket on the grid, as built / turned / a hundred units off | pinned at an edge, refused at vertex `27v3` (red on main) | `Embedded` |
+| `a_nodes_corners_hold` `∪`, six legs | pinned refusing | `Holds` (off the grid mirrored still refuses) |
+| crossing rods off the grid, `A ∪ B`, `A ∖ B`, `B ∖ A` | pinned across the mitre's ellipse | `Embedded` |
+
+The three sweep witnesses this row names
+(`turned_and_moved_rounded_rectangles_chamfer_whole`,
+`the_short_and_close_witnesses_build_at_their_closed_forms_at_interval`,
+`a_turned_l_plates_run_builds_at_interval`) already build on main and
+still do.

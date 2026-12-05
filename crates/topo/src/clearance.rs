@@ -4349,14 +4349,8 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                             .iter()
                             .map(|(_, p)| point(p))
                             .collect();
-                    let off_singular = |he: &HalfEdgeKey| {
-                        starts.get(he).is_some_and(|q| {
-                            singular.iter().all(|p| {
-                                let d = [q.x - p.x, q.y - p.y, q.z - p.z];
-                                (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).lo() > 0.0
-                            })
-                        })
-                    };
+                    let off_singular =
+                        |he: &HalfEdgeKey| starts.get(he).is_some_and(|q| off_every(*q, &singular));
                     out.extent = extent_of(
                         periodic,
                         rows.iter().enumerate().map(|(i, row)| {
@@ -4608,6 +4602,16 @@ fn extent_of(
         return None;
     }
     hull.iter().all(|h| h.0 <= h.1).then_some(hull)
+}
+
+/// Whether `q` is certified apart from every point of `points`: its
+/// squared distance from each bounded away from zero. A vertex whose
+/// enclosure reaches a singular point is not decided off it.
+fn off_every(q: Point3<Interval>, points: &[Point3<Interval>]) -> bool {
+    points.iter().all(|p| {
+        let d = [q.x - p.x, q.y - p.y, q.z - p.z];
+        (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).lo() > 0.0
+    })
 }
 
 /// The overlap of two enclosures of one value; `None` where they do not
@@ -6291,6 +6295,109 @@ mod extent_rows {
         assert!(
             top > p.eval(1.0).x && u.hi() >= top,
             "the enclosure holds the bulge {top}: {u:?}"
+        );
+    }
+
+    /// A row stated by its chain-order ends `[u, v]`, monotone on both
+    /// axes, holding `held` where it is a coordinate line.
+    fn stated(ends: [[(f64, f64); 2]; 2], held: Option<usize>, meets: bool) -> Option<Row> {
+        Some(Row {
+            ends: ends.map(|p| p.map(|(lo, hi)| Interval::from_bounds(lo, hi))),
+            monotone: [true, true],
+            held,
+            chart_box: None,
+            meets,
+        })
+    }
+
+    /// The chain the extent row read: the line `u = 0` up to `v = 1`, an
+    /// arc moving on `u` out to `π/2` whose entry is read a rounding
+    /// wider than the line, the line `u = π/2` down, and back along `v = 0`.
+    fn corner_chain(entry: (f64, f64), meets: bool) -> Vec<Option<Row>> {
+        let h = core::f64::consts::FRAC_PI_2;
+        vec![
+            stated(
+                [[(0.0, 0.0), (0.0, 0.0)], [(0.0, 0.0), (1.0, 1.0)]],
+                Some(0),
+                true,
+            ),
+            stated([[entry, (1.0, 1.0)], [(h, h), (1.0, 1.0)]], Some(1), meets),
+            stated([[(h, h), (1.0, 1.0)], [(h, h), (0.0, 0.0)]], Some(0), true),
+            stated(
+                [[(h, h), (0.0, 0.0)], [(0.0, 0.0), (0.0, 0.0)]],
+                Some(1),
+                true,
+            ),
+        ]
+    }
+
+    /// **A corner is read once: a row moving into a held line ends there
+    /// on the line's own enclosure.** The arc's entry is read
+    /// `±4.3e-14` about `u = 0` and the line holds `u = 0` exactly, so
+    /// the extent's `u` starts at `0`, not past the line. Red if the
+    /// joint is not met.
+    #[test]
+    fn a_monotone_row_entering_from_a_held_line_ends_on_the_line() {
+        let [(u_lo, _), _] = extent_of(
+            CYLINDER,
+            corner_chain((-4.3e-14, 4.3e-14), true).into_iter(),
+        )
+        .expect("an extent");
+        assert_eq!(u_lo, 0.0, "the extent starts on the line u = 0");
+    }
+
+    /// **Two enclosures that do not overlap are not one chart point**:
+    /// the arc's entry a turn from the line (a winding loop's closing
+    /// joint, read as a joint) is kept as it is, so the extent holds it.
+    /// Red if the moving row's end is taken from the held line wherever
+    /// they meet a joint.
+    #[test]
+    fn a_joint_its_two_enclosures_do_not_overlap_at_is_read_as_it_is() {
+        let [(u_lo, _), _] = extent_of(
+            [false, false],
+            corner_chain((-TAU - 1e-14, -TAU + 1e-14), true).into_iter(),
+        )
+        .expect("an extent");
+        assert!(u_lo <= -TAU, "the extent holds the arc's own entry: {u_lo}");
+    }
+
+    /// **A joint a row says is not one chart point is not met**
+    /// ([`Row::meets`]: on the chart's singular set the two rows' ends are
+    /// different chart points of one vertex), even where the two
+    /// enclosures overlap. Red if `meets` is not read.
+    #[test]
+    fn a_joint_off_one_chart_point_is_not_met() {
+        let [(u_lo, _), _] =
+            extent_of(CYLINDER, corner_chain((-0.3, 0.2), false).into_iter()).expect("an extent");
+        assert!(u_lo <= -0.3, "the extent holds the arc's own entry: {u_lo}");
+    }
+
+    /// **A vertex is decided off a singular point only where its
+    /// enclosure misses it**: at the point, or with an enclosure that
+    /// reaches it, it is not. Red if the decision reads a point the
+    /// enclosure reaches as off it.
+    #[test]
+    fn a_vertex_is_off_a_singular_point_only_where_its_enclosure_misses_it() {
+        let at = |x: (f64, f64), z: f64| {
+            geom_core::Point3::new(
+                Interval::from_bounds(x.0, x.1),
+                Interval::from_f64(0.0),
+                Interval::from_f64(z),
+            )
+        };
+        let pole = [at((0.0, 0.0), 1.0)];
+        assert!(!super::off_every(at((0.0, 0.0), 1.0), &pole), "on the pole");
+        assert!(
+            !super::off_every(at((-1e-300, 1e-14), 1.0), &pole),
+            "an enclosure reaching the pole"
+        );
+        assert!(
+            super::off_every(at((1e-14, 2e-14), 1.0), &pole),
+            "apart from it"
+        );
+        assert!(
+            super::off_every(at((0.0, 0.0), 1.0), &[]),
+            "a chart with no singular set"
         );
     }
 }
