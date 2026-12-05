@@ -49,3 +49,13 @@ with the vouchers through a named constructor. It binds every caller of
 `running` and the `Margin` doors, so it is weighed as a design fork
 before it is built.
 
+
+## From the confirming read of PR 8247's fix pass (2026-12-05)
+
+Notes, none above NOTE, by the reviewer (`analysis/oneround/rounded-fields/delta-report.md` on `oneround/rounded-fields-review` at `a66cf20a7b`):
+
+- The gate's `BOUND_DOORS` is a list kept by hand: each name is checked to exist in `running`, and nothing checks the list is complete, so the next door returning a bare scalar goes uncounted. The bare-rounding gate reads its doors from `running` itself.
+- Exits the gate does not count beyond its header's own list: a door called with a turbofish, through a `use … as` alias, or through a fn pointer; a door or size entry relabelled `other` needs no note; a note is checked for presence only.
+- The register's notes restate production expressions by hand and nothing reads them.
+- `bare-rounding-sites.tsv` gained the reason `door` on five files; `implicit.rs` holds a `summed_bound` site and still reads `re-pose,far-centre`.
+- `roots::rounded_readings` (one caller) and `spread_readings` are two four-line functions differing in one expression each; `net_drift` builds a `Rounded` with a zero value from its running drift to feed `box_drift` again.

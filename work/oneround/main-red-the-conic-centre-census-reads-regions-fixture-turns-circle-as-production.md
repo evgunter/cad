@@ -4,8 +4,8 @@ kind: issue
 title: main red: conic_centre_census reads topo region.rs's fixture_turns circle as a production frame mint
 status: open
 opened: 2026-12-05
-priority: P0
-cost: C
+priority: P3
+cost: E
 ---
 
 Found while verifying `oneround/rounded-fields` (PR 8247) on a tree
@@ -29,3 +29,11 @@ of a macro's body is not production, or the fixture builds its circle
 through a door the census does not count (the frame decided, as the
 census message asks), or the pin is raised with that reason.
 
+
+## Not a red main: the census answers differently on two builds (orchestrator, 2026-12-05)
+
+Hosted lint passes it. On PR 8247's head the lint job ran the census over 16 crates with `topo` among them and printed `conic_centre_census OK: … 52 frame-mint uses at theirs` (run 47475887982, job 145535416509); its clippy pass reports `region.rs`'s `fixture_turns!` circle once. Two lanes (this one and `oneround/sector-departure`) got the red locally under `-p topo` alone.
+
+The cause of the difference is not measured. What is read: `census()` counts a site as production when its diagnostic arrives twice (`times >= 2`: once from the library and once from its test build) and as test-only when it arrives once. `fixture_turns!` expands twice inside the test build, so its one line can arrive twice from the test build alone, and whether it does depends on what the build de-duplicates.
+
+So the row is re-banded from P0 to P3 (a gate that prevents a silent defect, answering by a count that is not the property) and re-priced E. The repair is the shape `oneround/system-libm`'s review asked of its own census (PR 8258, S1, where the same rule erred the other way and passed a production call): production is what a production build compiles, not how many times a diagnostic is seen.
