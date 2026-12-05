@@ -1297,3 +1297,19 @@ no wrong side in any arm (2,000 f64 members an arm).
   comment each); neither question to Ev changes. Probe 2 re-runs arm 4
   on its own harness when probe 1 names the switches, as an
   independent check.
+
+**2026-12-05 20:57 UTC, main's unrowed editor-core reds scoped, filed and
+sent to a bisect lane.** The retry-rows lane ran them at PR 7686's
+merge and at its parent: only its own two rows turn there. Two groups
+remain, filed on GREEN (which has no orchestrator) as
+`main-red-ten-revalue-rows-and-the-lifted-fixed-box-are-red-at-the-default-eps-since-before-7686`
+(red already at `39e0a47f54`; ten `revalue_corpus` rows, not eleven:
+`revalue_loft_prism` is green; and `m10_p_lift`) and
+`main-red-the-seat-digests-the-memo-race-row-and-a-witness-premise-turned-after-7686`
+(green at `4dd7fb8f45`, red on main). Decision (mine): BOXFINISH
+bisects both, since nobody else will see them and one of the rows is
+our file; a lane on Opus 5.5, measuring only (brief
+`probe/briefs/main-red-bisect.md` on `boxfinish/briefs` at
+`7f658a5ddf5`), one table of commit × row at every build. Each cause
+goes to the program whose merge it is; a moved digest is re-pinned only
+by whoever can say the new body is right.
