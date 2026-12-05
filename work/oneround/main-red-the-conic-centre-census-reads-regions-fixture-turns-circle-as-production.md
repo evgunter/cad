@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-05
 priority: P3
 cost: E
+refs: [conic-census-reads-a-test-macros-double-expansion-as-production]
 ---
 
 Found while verifying `oneround/rounded-fields` (PR 8247) on a tree
