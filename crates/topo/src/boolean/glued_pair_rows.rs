@@ -827,7 +827,7 @@ fn rest_and_a_rekeyed_copy() -> RestAndARekeyedCopy {
         .map(|p| (p.a, p.b))
         .expect("the door glues the top and the bottom Rest");
     let mut rekeyed = upper.clone();
-    let plane = rekeyed.face_surface(pair.1).unwrap().clone();
+    let plane = rekeyed.face(pair.1).unwrap().surface().unwrap().clone();
     let sense = rekeyed.get_face(pair.1).unwrap().sense;
     rekeyed
         .set_face_surface_unvouched_for_tests(

@@ -2,7 +2,7 @@
 id: a-given-glues-checks-run-through-the-actor-in-no-row
 kind: issue
 title: Four checks on a glued pair's path are pinned by no row: the second operand's moved faces through the actor, a given glue's two checks, and a dead turn in fan::meeting
-status: open
+status: dispatched
 opened: 2026-12-05
 priority: P3
 cost: E
