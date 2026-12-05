@@ -905,7 +905,7 @@ fn a_mirror_whose_plane_is_on_b_offers_nothing_for_bracket() {
             .into_iter()
             .map(|offer| offer.op)
             .collect::<Vec<_>>(),
-        [SessionOp::Select(viewer::session::Selection::Node(
+        [SessionOp::Follow(viewer::session::Selection::Node(
             original
         ))],
         "one row: on the post's copy, its button the post's original"
@@ -1261,7 +1261,7 @@ fn a_mirror_whose_plane_is_on_a_copy_is_not_on_that_copy() {
             .into_iter()
             .map(|offer| offer.op)
             .collect::<Vec<_>>(),
-        [SessionOp::Select(viewer::session::Selection::Node(other))],
+        [SessionOp::Follow(viewer::session::Selection::Node(other))],
         "one row, its button X"
     );
 }

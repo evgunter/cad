@@ -167,8 +167,9 @@ pub(super) type Side<'a, T> = (Operand, Option<(&'a Body<T>, VertexKey)>, &'a Bo
 /// asking again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Coincident {
-    /// The glue door glued the pair one carrier: its verdict, recorded.
-    Glued(super::SameCarrier),
+    /// The glue door glued the pair one carrier: a use of its verdict on
+    /// the pair's two faces.
+    Glued(super::CarrierUse),
     /// A curved face, or two fans of one cone, the door did not glue one
     /// carrier: C8's frontier, named by the operand whose face it is.
     Frontier(Operand),
@@ -234,11 +235,20 @@ impl<'s, T: geom_core::Real> Fan<'s, T> {
 pub(super) fn meeting<T: geom_brep::ScalarLanes>(
     (a_op, a_site, a): Side<'_, T>,
     (b_op, b_site, b): Side<'_, T>,
-    glued: Option<super::SameCarrier>,
+    glued: Option<super::CarrierUse>,
     band: Band,
 ) -> Result<Meeting<T>, BooleanError> {
     use crate::bound_side::FaceShape;
     use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
+    // The use is the one minted on this pair's two faces, A's then B's.
+    let glued = glued.map(|verdict| {
+        let (fa, fb) = if a_op == Operand::A {
+            (a.face, b.face)
+        } else {
+            (b.face, a.face)
+        };
+        verdict.on(fa, fb)
+    });
     if let Some(fan) = Fan::of(a, b) {
         return Ok(
             match fan_meeting((a_op, a_site, a), (b_op, b_site, b), fan, band)? {
@@ -768,7 +778,9 @@ mod rows {
         let tilted = |rise: f64| Vec3::new(rise / arm, 0.0, 1.0).normalize();
         let plane = crate::bound_side::FaceBend::Plane;
         let fitted = crate::bound_side::FaceBend::Fitted;
-        let stated = super::super::SameCarrier::fixture(CarrierRelation::SameOpposite);
+        let faces = [1, 2].map(|n| super::super::sectors::flat_corner(up, arm, n, plane).face);
+        let stated =
+            super::super::CarrierUse::fixture_between(CarrierRelation::SameOpposite, faces);
         let rest = Some(stated);
         let meet = |rise: f64, bend, glued| {
             meeting(
@@ -958,5 +970,33 @@ mod rows {
         assert!(built >= 19, "{built} apart pairs built");
         assert!(refused > 0, "no grid point reaches the gate's refusal");
         assert!(escalated > 0, "no grid point reaches the gate's escalation");
+    }
+
+    /// **The meeting acts on a use only on the pair it names.** Two flat
+    /// corners on one plane, glued: a use minted on another pair of faces
+    /// is a kernel defect where the meeting is handed it, and panics. Red
+    /// where `meeting` takes a use without checking it names its two
+    /// sectors' faces.
+    #[test]
+    #[should_panic(expected = "a one-carrier use checked on")]
+    fn the_meeting_takes_no_use_minted_on_another_pair() {
+        use geom_brep::CarrierRelation;
+        let plane = crate::bound_side::FaceBend::Plane;
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        let (sa, sb) = (
+            super::super::sectors::flat_corner(up, 1e-3, 1, plane),
+            super::super::sectors::flat_corner(up, 1e-3, 2, plane),
+        );
+        let elsewhere = super::super::sectors::flat_corner(up, 1e-3, 3, plane).face;
+        let other = super::super::CarrierUse::fixture_between(
+            CarrierRelation::SameOpposite,
+            [sa.face, elsewhere],
+        );
+        let _ = meeting(
+            (Operand::A, None, &sa),
+            (Operand::B, None, &sb),
+            Some(other),
+            band(),
+        );
     }
 }

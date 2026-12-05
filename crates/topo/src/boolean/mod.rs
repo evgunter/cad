@@ -180,7 +180,7 @@ pub(crate) mod reduce;
 pub(crate) mod refusal_routes;
 pub use refusal_routes::{
     BooleanDecision, Coincide, CrossingDecision, DeclarationRead, LeverArm, SectorRung, SelfCheck,
-    Settling, SphereQuestion, TorusConvention, WallRung,
+    Settling, SphereQuestion, WallRung,
 };
 pub(crate) mod sectors;
 mod shell_witness;
@@ -280,6 +280,7 @@ pub use crate::solid_contain::{
     PointInSolidError, SolidContainment, SolidFaces, point_in_solid, point_in_solid_faces,
     point_in_solid_of,
 };
+pub(in crate::boolean) use carrier_pair::{CarrierUse, OneCarrierGlue};
 pub use carrier_pair::{
     PairUnread, PairVerdict, SameCarrier, carrier_pair_arm, carrier_pair_decided,
     carrier_pair_relation, cylinder_pair_data, flush_pair_relation, seated_pair_decided,
@@ -340,6 +341,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         reduce::PLANE_END_TANGENCY => Coincide::EdgeOnPlane.subject(),
         crate::vertex_section::VERTEX_SECTION_SIDE => Coincide::VertexOnSection.subject(),
         crate::session_box::SESSION_BOX_REACH => "whether a body lies inside the session box",
+        crate::session_box::SESSION_BOX_POINT => {
+            "whether a point of a body lies past the session box"
+        }
         "bool_held_carrier_datum" => {
             "whether a face lies on the carrier of a face its pierce point's vertex bounds"
         }
@@ -368,6 +372,11 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "bool_touch_sheets_part"
         | "bool_sector_runs_into_bend"
         | "bool_fate_corner"
+        | "bool_fate_corner_after_leaving"
+        | "bool_fate_corner_before_arriving"
+        | "bool_fate_corner_turn"
+        | "bool_fate_corner_straight"
+        | "bool_fate_corner_side_straddle"
         | "bool_fate_corner_straddle"
         | "bool_fate_corner_bend"
         | "bool_fate_corner_bend_straddle"
@@ -425,10 +434,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             "whether a point stands clear of the locus where a face's carrier has no one \
              nearest point: a cylinder's axis, a sphere's centre, or a cone's apex plane"
         }
-        // `geom`'s torus convention, which the pierce point's normal
-        // reads before it differentiates the torus.
-        "torus_tube_positive" => TorusConvention::Tube.subject(),
-        "ring_torus_convention" => TorusConvention::Ring.subject(),
         "curve_face_cross_order" | "curve_face_cross_apart" | "spline_face_roots_apart" => {
             CrossingDecision::Order.subject()
         }
@@ -1581,7 +1586,7 @@ impl<T: Real> GivenDecision<T> {
 /// pairs it was given (a fold step of [`nary`]), in arena keys, each
 /// pair under the class its relation makes it.
 #[derive(Clone, Debug)]
-pub(crate) struct Glue<T: Real> {
+pub(crate) struct Glue<T: geom_brep::ScalarLanes> {
     /// Cross-operand glued face pairs, each with its class:
     /// classification treats a `Rest` or continuation pair's carriers as
     /// the same carrier ([`mod@geom_brep::carrier_eq`] rung 2), and the result's
@@ -1622,7 +1627,7 @@ pub(crate) enum Verdicts {
     Given,
 }
 
-impl<T: Real> Glue<T> {
+impl<T: geom_brep::ScalarLanes> Glue<T> {
     /// Each operand's faces in a one-carrier pair of this glue, A's then
     /// B's ([`glue::GlueCensus`]).
     fn one_carrier_faces(&self) -> glue::Decided {
@@ -1681,13 +1686,12 @@ impl<T: Real> Glue<T> {
 /// the declaration door records ([`verify_glued_contacts`]): a pair is
 /// decided once.
 #[derive(Clone, Debug)]
-enum Glued<T: Real> {
+enum Glued<T: geom_brep::ScalarLanes> {
     /// One carrier: the face-pair door's verdict
-    /// ([`carrier_pair::carrier_pair_decided`]) and the margin that
-    /// decided it.
+    /// ([`carrier_pair::carrier_pair_decided`]), which holds the margin
+    /// that decided it.
     OneCarrier {
-        verdict: SameCarrier,
-        margin: MarginDiag,
+        verdict: SameCarrier<T>,
         /// The side whose record its moved faces are left on, which
         /// the census the verdict was read under took
         /// ([`glue::GlueCensus`]).
@@ -1703,7 +1707,7 @@ enum Glued<T: Real> {
 /// Where a glued pair's decision comes from: the glue door, or the fold
 /// step's given verdict. The class is the decision's.
 #[derive(Clone, Debug)]
-enum Origin<T: Real> {
+enum Origin<T: geom_brep::ScalarLanes> {
     /// The glue door decided it.
     Decided(Glued<T>),
     /// A fold step was given it.
@@ -1719,7 +1723,7 @@ enum Origin<T: Real> {
 /// ([`GlueVerdict::decision`]). Its class is its decision's
 /// ([`Self::class`]).
 #[derive(Clone, Debug)]
-pub(crate) struct GluedPair<T: Real = f64> {
+pub(crate) struct GluedPair<T: geom_brep::ScalarLanes = f64> {
     /// The A-operand face.
     pub(crate) a: FaceKey,
     /// The B-operand face.
@@ -1728,7 +1732,7 @@ pub(crate) struct GluedPair<T: Real = f64> {
     origin: Origin<T>,
 }
 
-impl<T: Real> GluedPair<T> {
+impl<T: geom_brep::ScalarLanes> GluedPair<T> {
     /// A glued pair under `class` with no decision: an index row of a
     /// test the declaration door never reads.
     #[cfg(test)]
@@ -1743,12 +1747,8 @@ impl<T: Real> GluedPair<T> {
     /// The coincidence the pair glues as.
     pub(crate) fn class(&self) -> GlueClass {
         match self.origin {
-            Origin::Decided(Glued::OneCarrier { verdict, .. }) => {
-                if verdict.aligned() {
-                    GlueClass::Continuation
-                } else {
-                    GlueClass::Rest
-                }
+            Origin::Decided(Glued::OneCarrier { ref verdict, .. }) => {
+                GlueClass::one_carrier(verdict.aligned())
             }
             Origin::Decided(Glued::Tangent(_)) => GlueClass::Tangent,
             Origin::Decided(Glued::Junction(_)) => GlueClass::Junction,
@@ -1758,19 +1758,20 @@ impl<T: Real> GluedPair<T> {
         }
     }
 
-    /// **The verdict the pair is one carrier on**: the face-pair door's,
-    /// for a pair the glue door decided; for a pair a fold step was given
-    /// under a one-carrier class, the deciding operation's, restated
-    /// under the orientation the decision carries
-    /// ([`SameCarrier::carried`]). None for a tangency or a junction.
-    pub(in crate::boolean) fn verdict(&self) -> Option<SameCarrier> {
+    /// **What the pair is one carrier on**: the face-pair door's
+    /// verdict, for a pair the glue door decided; for a pair a fold step
+    /// was given under a one-carrier class (and a test row's bare pair),
+    /// the orientation the decision carries, with no reading in this
+    /// operation. None for a tangency or a junction.
+    pub(in crate::boolean) fn one_carrier_glue(&self) -> Option<OneCarrierGlue<T>> {
         match &self.origin {
-            Origin::Decided(Glued::OneCarrier { verdict, .. }) => Some(*verdict),
-            Origin::Given(GivenDecision::Rest) => Some(SameCarrier::carried(false)),
-            Origin::Given(GivenDecision::Continuation) => Some(SameCarrier::carried(true)),
-            Origin::Decided(Glued::Tangent(_) | Glued::Junction(_)) | Origin::Given(_) => None,
+            Origin::Decided(Glued::OneCarrier { verdict, .. }) => {
+                Some(OneCarrierGlue::read(verdict.clone()))
+            }
+            Origin::Decided(Glued::Tangent(_) | Glued::Junction(_)) => None,
+            Origin::Given(_) => self.class().aligned().map(OneCarrierGlue::given),
             #[cfg(test)]
-            Origin::Bare(class) => class.carrier_relation().map(SameCarrier::fixture),
+            Origin::Bare(class) => class.aligned().map(OneCarrierGlue::given),
         }
     }
 
@@ -1850,33 +1851,29 @@ impl<T: Real> GluedPair<T> {
         }
         let read = carrier_pair::carrier_pair_decided(a, fa, b, fb, band);
         match read {
-            Ok(Ok(PairVerdict::One { verdict, margin }))
+            Ok(Ok(PairVerdict::One(verdict)))
                 if Some(verdict.relation()) == class.carrier_relation() =>
             {
                 let decided = [[fa].into(), [fb].into()];
                 let census = glue::GlueCensus::of((a, fa), (b, fb), &decided, None);
-                Self::one_carrier(fa, fb, (verdict, margin), census.kept)
+                Self::one_carrier(fa, fb, verdict, census.kept)
             }
             _ => panic!("the glue door glues no {class:?} pair on {read:?}"),
         }
     }
 
     /// A one-carrier pair the glue door decided: the face-pair door's
-    /// verdict on the two faces, and the margin that decided it.
+    /// verdict on the two faces.
     pub(crate) fn one_carrier(
         a: FaceKey,
         b: FaceKey,
-        (verdict, margin): (SameCarrier, MarginDiag),
+        verdict: SameCarrier<T>,
         kept: Operand,
     ) -> Self {
         Self {
             a,
             b,
-            origin: Origin::Decided(Glued::OneCarrier {
-                verdict,
-                margin,
-                kept,
-            }),
+            origin: Origin::Decided(Glued::OneCarrier { verdict, kept }),
         }
     }
 
@@ -2189,10 +2186,12 @@ fn read_cover_side<T: Decide>(
 /// What [`verify_glued_contacts`] certified, per declared pair
 /// `(A face, B face)`: the certificates, not the claims.
 #[derive(Debug)]
-pub(crate) struct VerifiedGlue<T: Real> {
+pub(crate) struct VerifiedGlue<T: geom_brep::ScalarLanes> {
     /// `Rest` and continuation pairs the face-pair door decided ONE
-    /// carrier, each with that verdict.
-    pub(crate) one_carrier: std::collections::BTreeMap<(FaceKey, FaceKey), SameCarrier>,
+    /// carrier, each with that verdict, and the pairs a fold step was
+    /// given one carrier.
+    pub(in crate::boolean) one_carrier:
+        std::collections::BTreeMap<(FaceKey, FaceKey), OneCarrierGlue<T>>,
     /// Tangencies the witness lane verified, with what the cover reads
     /// of each.
     pub(crate) tangent: std::collections::BTreeMap<(FaceKey, FaceKey), TangentCert>,
@@ -2220,7 +2219,7 @@ pub(crate) struct VerifiedGlue<T: Real> {
     pub(crate) coincidences: Vec<crate::Coincidence>,
 }
 
-impl<T: Real> Default for VerifiedGlue<T> {
+impl<T: geom_brep::ScalarLanes> Default for VerifiedGlue<T> {
     fn default() -> Self {
         Self {
             one_carrier: std::collections::BTreeMap::new(),
@@ -2309,7 +2308,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
                 .pairs
                 .iter()
                 .find(|d| (d.a, d.b) == pair)
-                .and_then(GluedPair::verdict)
+                .and_then(GluedPair::one_carrier_glue)
                 .unwrap_or_else(|| panic!("{pair:?} is declared under no one-carrier class"))
         };
         Self::index(
@@ -2545,29 +2544,74 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     }
 
     /// The pairs the declaration door verified one carrier, each with
-    /// the relation its class demands: a `Rest` contact opposed, a
-    /// continuation aligned (rung 2 of the coincidence ladder).
-    pub(crate) fn settled(&self) -> impl Iterator<Item = SettledPair> + '_ {
+    /// a use of its verdict on its two faces of `a` and `b`, the
+    /// operands as read: a `Rest` contact opposed, a continuation
+    /// aligned (rung 2 of the coincidence ladder).
+    ///
+    /// # Panics
+    ///
+    /// Where a verified pair's verdict is no use on its own two faces:
+    /// the glue reads a pair's verdict over its two faces on the
+    /// operands it is handed, and nothing moves a record before the
+    /// result's act, so a miss is a kernel defect.
+    pub(crate) fn settled<'s>(
+        &'s self,
+        a: &'s Body<T>,
+        b: &'s Body<T>,
+    ) -> impl Iterator<Item = SettledPair> + 's {
         self.verified
             .one_carrier
             .iter()
-            .map(|(&(a, b), &verdict)| SettledPair { a, b, verdict })
+            .map(move |(&(fa, fb), glue)| {
+                let used = match glue.verdict() {
+                    Some(verdict) => verdict.used_on((a, fa), (b, fb)),
+                    None => glue.unread_use_on((a, fa), (b, fb)),
+                };
+                let verdict = used.unwrap_or_else(|| {
+                    unreachable!(
+                        "the one-carrier glue of {fa:?} and {fb:?} is no use on those faces"
+                    )
+                });
+                SettledPair {
+                    a: fa,
+                    b: fb,
+                    verdict,
+                }
+            })
     }
 
-    /// **The relation the (operand-tagged) pair was glued under**, as
-    /// the carrier ladder spells it: the glue door's decision, read
-    /// from its record and measured nowhere again
-    /// (`[coincidence.booleans]`). `None` for a pair not glued one
-    /// carrier. A pair is glued one carrier where the door verified it
-    /// so, the set [`Self::settled`] reads too, so the two never part.
-    pub(crate) fn glued_relation(
+    /// **A use of the verdict the (operand-tagged) pair was glued one
+    /// carrier on**, `f1` a face of `b1` and `f2` of `b2`: the glue
+    /// door's decision, read from its record, checked by keys against
+    /// the two faces and the records they wear now, and measured nowhere
+    /// again (`[coincidence.booleans]`). Its faces are in A's then B's
+    /// order. `None` for a pair not glued one carrier. A pair is glued
+    /// one carrier where the door verified it so, the set
+    /// [`Self::settled`] reads too, so the two never part.
+    ///
+    /// # Panics
+    ///
+    /// Where the pair's verdict is no use on its two faces: as
+    /// [`Self::settled`].
+    pub(in crate::boolean) fn glued_use(
         &self,
-        o1: Operand,
-        f1: FaceKey,
-        o2: Operand,
-        f2: FaceKey,
-    ) -> Option<SameCarrier> {
-        Self::key(o1, f1, o2, f2).and_then(|k| self.verified.one_carrier.get(&k).copied())
+        (o1, b1, f1): (Operand, &Body<T>, FaceKey),
+        (o2, b2, f2): (Operand, &Body<T>, FaceKey),
+    ) -> Option<CarrierUse> {
+        let key = Self::key(o1, f1, o2, f2)?;
+        let glue = self.verified.one_carrier.get(&key)?;
+        let (a, b) = if o1 == Operand::A {
+            ((b1, f1), (b2, f2))
+        } else {
+            ((b2, f2), (b1, f1))
+        };
+        let used = match glue.verdict() {
+            Some(verdict) => verdict.used_on(a, b),
+            None => glue.unread_use_on(a, b),
+        };
+        Some(used.unwrap_or_else(|| {
+            unreachable!("the one-carrier glue of {key:?} is no use on those faces as they stand")
+        }))
     }
 
     /// The rim a pair glued `Junction` was certified over; none for any
@@ -2890,8 +2934,8 @@ pub(crate) struct SettledPair {
     pub(crate) a: FaceKey,
     /// The B face, in B's keys.
     pub(crate) b: FaceKey,
-    /// The one-carrier verdict the pair was glued on.
-    pub(crate) verdict: SameCarrier,
+    /// A use of the one-carrier verdict the pair was glued on.
+    pub(in crate::boolean) verdict: CarrierUse,
 }
 
 impl<T: crate::props::AtRestPolicy> BooleanReduction<T> {
@@ -7131,7 +7175,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         band,
         reduce::boolean_arm_exists,
     )?;
-    let mut coincident: Vec<SettledPair> = declared.settled().collect();
+    let mut coincident: Vec<SettledPair> = declared.settled(a_operand, b_operand).collect();
     coincident.sort_by_key(|p| (p.a, p.b));
     coincident.dedup();
 
@@ -7558,7 +7602,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             ([&a, &b], [c.a, c.b]),
             [&a_sectors, &b_sectors],
             &contacts,
-            |fa, fb| declared.glued_relation(Operand::A, fa, Operand::B, fb),
+            |fa, fb| declared.glued_use((Operand::A, &a, fa), (Operand::B, &b, fb)),
             band,
         )?;
         // A partner along the touched face, its side unread, refuses
@@ -8170,10 +8214,11 @@ fn verify_glued_contacts<T: geom_brep::ScalarLanes>(
                     },
                 );
             }
-            Some(Glued::OneCarrier {
-                verdict, margin, ..
-            }) => {
-                verified.one_carrier.insert((fa, fb), verdict);
+            Some(Glued::OneCarrier { verdict, .. }) => {
+                let margin = verdict.margin();
+                verified
+                    .one_carrier
+                    .insert((fa, fb), OneCarrierGlue::read(verdict));
                 verified
                     .coincidences
                     .push(one_carrier_row(a, fa, b, fb, pair.class(), margin));
@@ -8188,7 +8233,7 @@ fn verify_glued_contacts<T: geom_brep::ScalarLanes>(
     Ok(verified)
 }
 
-impl<T: Real> VerifiedGlue<T> {
+impl<T: geom_brep::ScalarLanes> VerifiedGlue<T> {
     /// A point touch as the declaration door records it: its row, on
     /// the margin that decided it, the pair the certificates answer
     /// without its section, and the face–face touch that cites the row
@@ -8324,10 +8369,10 @@ fn given_verdicts<T: geom_brep::ScalarLanes>(
                 );
             }
             GivenDecision::Rest | GivenDecision::Continuation => {
-                let verdict = pair
-                    .verdict()
+                let glue = pair
+                    .one_carrier_glue()
                     .ok_or(invariant("a given one-carrier pair carries no verdict"))?;
-                verified.one_carrier.insert((fa, fb), verdict);
+                verified.one_carrier.insert((fa, fb), glue);
             }
         }
     }
@@ -9241,7 +9286,7 @@ type RimRead = Result<crate::rim_wedge::RimRouting, Indeterminate>;
 /// of the two faces' extents, each read in its own operand
 /// ([`fn@crate::wedge_reach`]) over the rim's whole turn.
 #[allow(clippy::too_many_arguments)]
-fn rim_routing<T: Decide>(
+fn rim_routing<T: geom_brep::ScalarLanes>(
     (a, fa, sa, sense_a): (&Body<T>, FaceKey, &geom::Surface<T>, bool),
     (b, fb, sb, sense_b): (&Body<T>, FaceKey, &geom::Surface<T>, bool),
     rim: crate::rim_wedge::Rim<T>,
@@ -9249,9 +9294,12 @@ fn rim_routing<T: Decide>(
 ) -> RimRead {
     let circle = rim.circle();
     let whole = (T::zero(), geom::conic_period::<T>().length());
-    let reach = crate::wedge_reach(a, [fa; 2], &circle, whole)
-        .max(crate::wedge_reach(b, [fb; 2], &circle, whole));
-    crate::rim_wedge::classify_shared_rim(sa, sense_a, sb, sense_b, rim, reach, band)
+    let (ra, rb) = (
+        crate::wedge_reach(a, [fa; 2], &circle, whole, band),
+        crate::wedge_reach(b, [fb; 2], &circle, whole, band),
+    );
+    let reach = crate::wedge_reach::Farther(&ra, &rb);
+    crate::rim_wedge::classify_shared_rim(sa, sense_a, sb, sense_b, rim, reach.bounds(), band)
 }
 
 /// **What a rim's departures left unread, as the glue door refuses it**:
@@ -9736,7 +9784,7 @@ fn boundary_cuts<T: Decide>(
     }
 }
 
-fn validate_declarations<T: Decide>(
+fn validate_declarations<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     b: &Body<T>,
     decls: &Glue<T>,

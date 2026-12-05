@@ -1229,16 +1229,30 @@ fn stands_on<T: crate::props::AtRestPolicy>(
         let Some(n) = plane(x, face) else {
             continue;
         };
-        let arm = crate::wedge_reach(x, [face, face], curve.carrier(), curve.params());
+        let reach = crate::wedge_reach(x, [face, face], curve.carrier(), curve.params(), band);
         let cosine = if flips { -n.dot(n_f) } else { n.dot(n_f) };
-        return Ok(
-            decide("bool_rim_face_opposed", Margin::levered(cosine, arm), band).map_err(
-                |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag),
-            )? == Sign::Negative,
-        );
+        let opposed = geom_brep::decide_at_reach(
+            RIM_FACE_OPPOSED,
+            geom_brep::Levered::first(cosine),
+            reach.bounds(),
+            band,
+        )
+        .map_err(|diag| {
+            BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
+        })?;
+        return Ok(opposed);
     }
     Ok(false)
 }
+
+/// A rim face's opposition at its reach ([`geom_brep::decide_at_reach`]):
+/// only a Negative cosine is opposed, so a Zero is acted on as a
+/// Positive is, and a Zero over a Positive is no straddle.
+const RIM_FACE_OPPOSED: geom_brep::ReachRows<geom_brep::ZeroAsPositive> = geom_brep::ReachRows {
+    name: "bool_rim_face_opposed",
+    straddle: "bool_rim_face_opposed_straddle",
+    acts: geom_brep::ZeroAsPositive,
+};
 
 /// What a null half's site is in its germ's cell on one operand
 /// ([`site_cell`]).
@@ -8409,5 +8423,47 @@ mod frame_route_rows {
             )),
             FrameError::Desync(_)
         ));
+    }
+}
+
+/// **A rim face's opposition acts on a Zero as on a Positive**: [`RIM_FACE_OPPOSED`] at a reach whose bound from below reads its
+/// reading in band and whose bound from above reads it Positive serves
+/// the Zero, the action a Positive takes too. A Zero over a Negative,
+/// two actions, is a straddle.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod rim_face_opposed_rows {
+    use geom_core::test_support::fixture_lever;
+    use geom_core::{Band, Lever, Tol};
+
+    struct Far;
+
+    impl geom_brep::ReadAbove<f64> for Far {
+        fn above(&self) -> Option<Lever<f64>> {
+            Some(fixture_lever(1e3))
+        }
+    }
+
+    #[test]
+    fn a_rim_faces_zero_over_a_positive_is_not_opposed_and_is_served() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let small = Tol::witness().eps() / 10.0;
+        let read = |x: f64| {
+            geom_brep::decide_at_reach(
+                super::RIM_FACE_OPPOSED,
+                geom_brep::Levered::first(x),
+                geom_brep::ReachBounds::lazy(fixture_lever(1.0), &Far),
+                band,
+            )
+        };
+        assert!(
+            !read(small).unwrap(),
+            "a Zero over a Positive is served, not opposed"
+        );
+        assert_eq!(
+            read(-small).unwrap_err().predicate,
+            Some(super::RIM_FACE_OPPOSED.straddle),
+            "a Zero over a Negative straddles"
+        );
     }
 }

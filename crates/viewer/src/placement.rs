@@ -6,46 +6,61 @@
 //!
 //! # Place, then edit
 //!
-//! The editor edits a placement ([`PlaceDoor`]), opened from its tree
-//! row, its constraint rows, or a pick on its copy. A pick on a body
-//! picked as itself — one nothing places, or one the View pane shows
-//! again beside its copies — is **Place** ([`MateTool::take_place`]):
-//! [`SessionOp::Place`] inserts a placement of the body where it stands,
-//! no mate and every slide and spin at zero, and the editor opens on it
-//! ([`MateTool::placed`]). Every mate is then added in the editor.
+//! The editor is the **Place tool** ([`crate::tools::ToolKind::Place`]).
+//! It edits a placement ([`PlaceDoor`]), opened from its tree row, its
+//! constraint rows, a held target change, a new datum, or a pick on its
+//! copy in the picture or in the tree, each by one rule ([`door_on`]): a
+//! pattern's member opens the pattern's placement, and a split picked
+//! whole asks which half is the body ([`PlacementEditor::awaiting_half`]).
+//! A pick on a body picked as itself — one nothing places, or one the
+//! View pane shows again beside its copies — is **Place**
+//! ([`PlacementEditor::take_place`]): [`SessionOp::Place`] inserts a
+//! placement of the body where it stands, no mate and every slide and
+//! spin at zero, and the editor opens on it ([`PlacementEditor::placed`]).
+//! Every mate is then added in the editor.
+//!
+//! **The opening pick only chooses the placement**: it seats nothing,
+//! and no row is focused when the editor opens. With no row focused, a
+//! pick starts a new mate row; a loaded mate is re-seated by focusing
+//! its row first ([`PlacementEditor::focus`]).
 //!
 //! # The target
 //!
 //! The draft's first row is the placement's target, `into: <space>`
-//! ([`MateTool::target`]). A placement's target is its own property and
-//! no mate changes it: re-seating the row ([`MateTool::set_target`], a
-//! body picked after [`MateTool::pick_target`], the world, a new space,
+//! ([`PlacementEditor::target`]). A placement's target is its own property and
+//! no mate changes it: re-seating the row ([`PlacementEditor::set_target`], a
+//! body picked after [`PlacementEditor::pick_target`], the world, a new space,
 //! or back where it is) is the one edit that changes it, a live change
 //! like any other. A target change keeps every value's number, now on the
 //! new target's axes, and every mate as written: a live row whose `to`
-//! reads another space than the target ([`MateTool::off_target`]) holds
+//! reads another space than the target ([`PlacementEditor::off_target`]) holds
 //! the draft at the door, said on its row, until it is re-picked, struck
-//! ([`MateTool::strike_reading`]), or the target is set to its space.
+//! ([`PlacementEditor::strike_reading`]), or the target is set to its space.
 //!
 //! # Live commits
 //!
 //! Each change to the draft — a pick seated, a kind or a sense chosen, a
 //! row added or struck, an offset set or cleared, a value typed — is offered to the document's
-//! door once it is made ([`MateTool::offer`]), and taken, it is one
+//! door once it is made ([`PlacementEditor::offer`]), and taken, it is one
 //! [`SessionOp::SetBundle`] keeping the id of every row loaded from the
 //! bundle: one undo step. A draft the door refuses, or one that writes
-//! no bundle yet (a seat still empty), is **held** over the document
-//! with its reason ([`MateTool::pending`]) until a later change makes
-//! the whole of it pass, or [`MateTool::discard`] drops it. A draft over
+//! no bundle yet (a loaded mate's seat emptied), is **held** over the document
+//! with its reason ([`PlacementEditor::pending`]) until a later change makes
+//! the whole of it pass, or [`PlacementEditor::discard`] drops it. A draft over
 //! a bundle the document has since changed (an undo, a redo, an edit
-//! from elsewhere) reloads, said ([`MateToolEvent::Reloaded`]), as the
+//! from elsewhere) reloads, said ([`PlacementEvent::Reloaded`]), as the
 //! profile editor's does.
 //!
 //! # The draft
 //!
 //! A **mate row** ([`MateRow`]) holds a kind (any of [`MATE_KINDS`]), a
-//! sense ([`senses`]) and its seats, and may be struck out. A plane's or
-//! a frame's row also holds an **offset** ([`MateTool::set_offset`]): a
+//! sense ([`senses`]) and its seats, and may be struck out. A new row
+//! with a seat still empty is **incomplete** ([`PlacementEditor::incomplete`]):
+//! no part of the placement yet, it is left out of the bundle, so the
+//! rest of the draft — a typed value — commits without it. A loaded
+//! mate whose pick was lost is never left out: its empty seat holds the
+//! draft ([`PlacementError::SeatEmpty`]). A plane's or
+//! a frame's row also holds an **offset** ([`PlacementEditor::set_offset`]): a
 //! length, a number or a formula, its `to` slid by along the outward
 //! normal of the face it is read off, a frame's `z` ([`offset_side`]) — the standoff DESIGN `[placement.mates]` makes a
 //! construction on the target, never a value, so the copy follows the
@@ -66,17 +81,17 @@
 //! sign and the exact quarter turns between their zeros, so `pa` on the
 //! spin about a rest's normal is read as `-pa` on the chain's turn about
 //! `z`. Every other value the person wrote whose freedom goes is said
-//! dropped in the draft ([`MateProposal::dropped`]), with its formula,
+//! dropped in the draft ([`PlacementProposal::dropped`]), with its formula,
 //! as it lands, and the constants the new mates fix are said once
-//! ([`MateProposal::retired`]) — none is dropped silently, and none is
+//! ([`PlacementProposal::retired`]) — none is dropped silently, and none is
 //! written over with a measured number.
 //!
-//! "A mate in place of a slide or a spin" is [`MateTool::add_mate`]:
+//! "A mate in place of a slide or a spin" is [`PlacementEditor::add_mate`]:
 //! the value rows shrink to what the admitted mates leave.
 //!
 //! # Seats, routed by body
 //!
-//! A pick on the draft's copy fills an `on` seat of the active row; a
+//! A pick on the draft's copy fills an `on` seat of the focused row; a
 //! pick anywhere else fills a `to` seat. Order carries nothing. Each
 //! kind names its seats ([`MateSeat`]): one for a plane, an axis, a point
 //! or a direction, read off one entity ([`MateReading::of`]); two for a
@@ -90,9 +105,9 @@
 //! # Survival
 //!
 //! Tool state survives a picked reference vanishing (GQ7's recorded
-//! constraint): [`MateTool::reconcile`] re-reads each held pick against
+//! constraint): [`PlacementEditor::reconcile`] re-reads each held pick against
 //! the landed pair and **empties the seat of each lost pick**, typed
-//! ([`MateToolEvent::PickLost`]) — the seated tools' rule
+//! ([`PlacementEvent::PickLost`]) — the seated tools' rule
 //! ([`crate::seats`]). No pick moves between seats.
 //!
 //! **`reconcile` is the consumer's obligation**: the application calls
@@ -101,7 +116,7 @@
 //!
 //! # The door
 //!
-//! The editor derives its bundle ([`MateTool::proposal`]), and the
+//! The editor derives its bundle ([`PlacementEditor::proposal`]), and the
 //! session judges it as `SetBundle` would land it
 //! ([`crate::session::DocSession::bundle_door`]): mates repeating an
 //! equation, a freedom left unpinned, two spaces, a side off the copy, a
@@ -179,7 +194,7 @@ partial_mirror! {
 /// (none reads one), and a narrow shelf or a small
 /// hole's wall stays pickable however near its own boundary the cursor
 /// is. A pick already held that the kind chosen since does not read is
-/// named by the verdict ([`MateToolError::KindDoesNotRead`]).
+/// named by the verdict ([`PlacementError::KindDoesNotRead`]).
 #[must_use]
 pub fn pick_kinds(kind: VarKind) -> PickKinds {
     // A datum picked whole serves every kind its frame has a role of.
@@ -866,6 +881,18 @@ impl MateSideDraft {
         matches!(self, Self::Written { .. })
     }
 
+    /// **Whether a seat of the side, read as `kind`, holds nothing**: a
+    /// side as written and a datum picked whole fill every seat.
+    fn has_empty_seat(&self, kind: VarKind) -> bool {
+        match self {
+            Self::Empty => true,
+            Self::Picked { .. } => MateSeat::of(kind)
+                .iter()
+                .any(|&seat| self.pick(seat).is_none()),
+            Self::Written { .. } | Self::Datum(..) => false,
+        }
+    }
+
     /// The side as the bundle wrote it, and it unslid, where it is.
     fn written(&self) -> Option<(&RoleRead<Operand>, Option<&Unslid>)> {
         match self {
@@ -1003,7 +1030,7 @@ impl MateRow {
         Self {
             // A kind that does not resolve is said, never guessed: the
             // row keeps its sides as written and its bundle refuses
-            // (`MateToolError::KindUnread`) until it is struck out.
+            // (`PlacementError::KindUnread`) until it is struck out.
             kind: read.unwrap_or(VarKind::Plane),
             unread: read.is_none(),
             flip,
@@ -1060,6 +1087,18 @@ impl MateRow {
     #[must_use]
     pub fn loaded(&self) -> Option<ConstraintId> {
         self.loaded.map(|loaded| loaded.id)
+    }
+
+    /// **Whether the row is new and a seat of it is still empty**
+    /// (`datum` whether its `on` is a datum's own frame): no part of the
+    /// placement yet, so the bundle leaves it out and the rest of the
+    /// draft commits without it. A loaded row whose pick was lost is
+    /// never incomplete: it is a mate of the bundle, and leaving it out
+    /// would delete it, so its empty seat holds the draft
+    /// ([`PlacementError::SeatEmpty`]).
+    fn incomplete(&self, datum: bool) -> bool {
+        self.loaded.is_none()
+            && ((!datum && self.on.has_empty_seat(self.kind)) || self.to.has_empty_seat(self.kind))
     }
 
     /// **The space the row's `to` reads**: its side as written, or the
@@ -1126,9 +1165,9 @@ pub enum ValueFrom {
 }
 
 /// **The person's choice for the active row** — its kind, its sense —
-/// and the numbers they type, as one value ([`MateTool::chosen`]).
+/// and the numbers they type, as one value ([`PlacementEditor::chosen`]).
 #[derive(Debug, Clone, PartialEq)]
-pub struct MateChoice {
+pub struct PlacementChoice {
     /// The active row's kind ([`MATE_KINDS`]).
     pub kind: VarKind,
     /// Whether the active row's `to` is read in its opposite sense
@@ -1149,18 +1188,24 @@ struct PlaceDraft {
     /// The rows as the bundle loaded them: what the draft differs from.
     loaded_rows: Vec<MateRow>,
     typed: Vec<(Coord, Formula)>,
-    active: usize,
+    /// The row picks go to: none when the editor opens, so a pick starts
+    /// a new row; a row the person clicks, or the new row a pick or
+    /// `add a mate` started.
+    active: Option<usize>,
+    /// Whether `active` was clicked while a change landed: the landing
+    /// keeps that focus where its row survives ([`PlacementEditor::landed`]).
+    focused_while_landing: bool,
     /// The space the copy is placed into: the loaded target until the
     /// first row is re-seated.
     target: PlaceTarget,
     /// The target the placement held when the draft was loaded.
     loaded_target: PlaceTarget,
     /// The loaded values struck out for reading another space than the
-    /// target ([`MateTool::strike_reading`]): their freedoms are measured
+    /// target ([`PlacementEditor::strike_reading`]): their freedoms are measured
     /// afresh.
     struck_values: Vec<ConstraintId>,
     /// What a target change of its own set aside
-    /// ([`MateTool::retarget_into`]), made again once it lands and put
+    /// ([`PlacementEditor::retarget_into`]), made again once it lands and put
     /// back at once on every other answer of the offer.
     held_back: Option<SetAside>,
     offer: Offer,
@@ -1171,14 +1216,18 @@ struct PlaceDraft {
 }
 
 impl PlaceDraft {
-    /// **The row a pick fills**: the active one, or a fresh row of
-    /// `kind` where the draft holds none yet.
+    /// **The row a pick fills**: the focused one, or, with none
+    /// focused, a new row of `kind`, focused.
     fn active_row(&mut self, kind: VarKind) -> &mut MateRow {
-        if self.rows.is_empty() {
-            self.rows.push(MateRow::fresh(kind, self.datum));
-            self.active = 0;
-        }
-        &mut self.rows[self.active]
+        let at = match self.active.filter(|&at| at < self.rows.len()) {
+            Some(at) => at,
+            None => {
+                self.rows.push(MateRow::fresh(kind, self.datum));
+                self.rows.len() - 1
+            }
+        };
+        self.active = Some(at);
+        &mut self.rows[at]
     }
 }
 
@@ -1198,7 +1247,7 @@ struct SetAside {
     rows: Vec<MateRow>,
     typed: Vec<(Coord, Formula)>,
     struck_values: Vec<ConstraintId>,
-    active: usize,
+    active: Option<usize>,
     then: Vec<Change>,
 }
 
@@ -1213,7 +1262,7 @@ pub enum Reading {
 }
 
 /// **Where the placement editor's draft stands with the document**
-/// ([`MateTool::draft_standing`]): what the panel says of it, and what
+/// ([`PlacementEditor::draft_standing`]): what the panel says of it, and what
 /// the picture draws of the draft. Where the draft draws nothing, the
 /// picture draws the document, which may be a committed change still
 /// landing (`DocSession::bundle_landing`).
@@ -1271,15 +1320,60 @@ enum Change {
     PutBack(Box<SetAside>),
 }
 
+impl Change {
+    /// The change made at the row `at` says a row it named moved to;
+    /// `gone` hears each row it named that a landing dropped, and the
+    /// change is `None` when nothing of it is left to make.
+    fn moved(self, at: impl Fn(usize) -> Option<usize>, gone: &mut Vec<usize>) -> Option<Self> {
+        let mut to = |row: usize| {
+            let now = at(row);
+            if now.is_none() {
+                gone.push(row);
+            }
+            now
+        };
+        Some(match self {
+            Self::ChooseKind(row, kind) => Self::ChooseKind(to(row)?, kind),
+            Self::Sense(row, flip) => Self::Sense(to(row)?, flip),
+            Self::Offset(row, by) => Self::Offset(to(row)?, by),
+            Self::Strike(row, struck) => Self::Strike(to(row)?, struck),
+            Self::StrikeReading(reading) => {
+                let reading: Vec<Reading> = reading
+                    .into_iter()
+                    .filter_map(|reading| match reading {
+                        Reading::Mate(row) => to(row).map(Reading::Mate),
+                        value @ Reading::Value(_) => Some(value),
+                    })
+                    .collect();
+                if reading.is_empty() {
+                    return None;
+                }
+                Self::StrikeReading(reading)
+            }
+            other => other,
+        })
+    }
+}
+
+/// **What a landing did to one row** ([`PlacementEditor::landed`]).
+enum Landed {
+    /// The bundle wrote it: it is the next loaded mate.
+    Written,
+    /// Incomplete, left out of the bundle: kept as it stood.
+    Kept(Box<MateRow>),
+    /// Struck: the bundle dropped it.
+    Gone,
+}
+
 /// **Where the draft stands with the document** — the live editors' one
 /// state machine ([`crate::offer::Offer`]). A landed change reloads the
-/// draft at once ([`MateTool::landed`]), so `Landed` is not held here.
+/// draft at once ([`PlacementEditor::landed`]), so `Landed` is not held here.
 type Offer = crate::offer::Offer<Held, Change, ()>;
 
 /// **The placement editor.** A value: the chrome holds one while the
 /// tool is open, a test constructs one and drives the same methods.
 #[derive(Debug, Clone, PartialEq)]
-pub struct MateTool {
+pub struct PlacementEditor {
     draft: Option<PlaceDraft>,
     /// The body a pick asked to place and the space it stands in, until
     /// the Place is taken ([`Self::take_place`]).
@@ -1291,9 +1385,13 @@ pub struct MateTool {
     /// Whether the next pick names the target's space rather than
     /// seating a mate ([`Self::pick_target`]).
     picking_target: bool,
+    /// A split picked whole with nothing open, waiting for the half
+    /// that is the body ([`Self::choose_half`]).
+    /// Boxed: the editor is the widest open tool.
+    awaiting_half: Option<Box<SpokenNode>>,
 }
 
-impl Default for MateTool {
+impl Default for PlacementEditor {
     fn default() -> Self {
         Self::new()
     }
@@ -1328,7 +1426,7 @@ pub enum PlaceAsk {
 
 /// A typed editor refusal (closed enum, D4 ¶3).
 #[derive(Debug, Clone)]
-pub enum MateToolError {
+pub enum PlacementError {
     /// No pick has opened a door yet.
     NoDoor,
     /// A seat of a live mate row holds no pick.
@@ -1354,7 +1452,7 @@ pub enum MateToolError {
         entity: EntityKind,
     },
     /// A pick is on a node the document no longer holds: the survival
-    /// step ([`MateTool::reconcile`]) has not emptied its seat yet.
+    /// step ([`PlacementEditor::reconcile`]) has not emptied its seat yet.
     PickGone {
         /// Which side.
         side: MateSide,
@@ -1386,6 +1484,10 @@ pub enum MateToolError {
         /// The kind asked for.
         kind: VarKind,
     },
+    /// The choice turns a mate round, and no row is focused: the
+    /// next row starts unturned, so the turn is refused rather than
+    /// dropped.
+    NoRowToTurn,
     /// The choice turns round a mate whose kind has no sense
     /// ([`senses`]): a point.
     NoSense {
@@ -1412,16 +1514,14 @@ pub enum MateToolError {
     },
 }
 
-impl core::fmt::Display for MateToolError {
+impl core::fmt::Display for PlacementError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::NoDoor => write!(f, "pick the body or the copy to place first"),
-            Self::SeatEmpty { row, side, seat } => write!(
+            Self::NoDoor => crate::seats::unpicked_yet(f, "body or copy", ""),
+            Self::SeatEmpty { row, side, seat } => crate::seats::unpicked_yet(
                 f,
-                "mate {}'s {}{} seat is empty",
-                row + 1,
-                side.name(),
-                seat.name().map_or(String::new(), |word| format!(" {word}"))
+                format_args!("mate {} {}", row + 1, seat_role(*side, *seat)),
+                "",
             ),
             Self::KindDoesNotRead {
                 row,
@@ -1477,6 +1577,7 @@ impl core::fmt::Display for MateToolError {
                     .join(", ")
             ),
             Self::NoSense { kind } => write!(f, "a {kind} has no sense to turn round"),
+            Self::NoRowToTurn => write!(f, "no mate is focused to turn round"),
             Self::Unwritable { coord, by } => {
                 write!(
                     f,
@@ -1499,9 +1600,9 @@ impl core::fmt::Display for MateToolError {
     }
 }
 
-impl core::error::Error for MateToolError {}
+impl core::error::Error for PlacementError {}
 
-impl MateToolError {
+impl PlacementError {
     /// This refusal with its nodes spoken from `doc`, a later version of
     /// the document the tool read ([`crate::session::Refusal::respoken`]).
     #[must_use]
@@ -1524,12 +1625,26 @@ impl MateToolError {
             | Self::NotAMate { .. }
             | Self::KindNotOffered { .. }
             | Self::NoSense { .. }
+            | Self::NoRowToTurn
             | Self::Unwritable { .. }
             | Self::KindUnread { .. }
             | Self::DatumKind { .. }) => unspoken,
         }
     }
 }
+
+/// **A seat as the panel line names it** ([`PlacementEditor::line`]):
+/// its side, and the seat's word where the kind has two (`to axis`).
+fn seat_role(side: MateSide, seat: MateSeat) -> String {
+    match seat.name() {
+        Some(word) => format!("{} {word}", side.name()),
+        None => side.name().to_owned(),
+    }
+}
+
+/// **What the Place tool's panel says with nothing open**: what a pick
+/// does there.
+pub const NOTHING_OPEN: &str = "pick a body to place it, or a copy to edit its placement";
 
 /// **The sentence a dropped pick is said in**: its role, and the pick
 /// as its panel line said it ([`HeldPick`]) — the editor's drop and the
@@ -1551,7 +1666,7 @@ pub(crate) fn pick_lost<P: PickedEntity>(
 /// A typed tool event the chrome renders — every state change that was
 /// not the direct echo of an op.
 #[derive(Debug)]
-pub enum MateToolEvent {
+pub enum PlacementEvent {
     /// A held pick's reference no longer resolves against the landed
     /// evaluation; its seat is empty.
     PickLost {
@@ -1562,7 +1677,7 @@ pub enum MateToolEvent {
         /// Which seat.
         seat: MateSeat,
         /// The pick that was held, with the last labels the tool kept
-        /// for its nodes ([`MateTool::respeak`]).
+        /// for its nodes ([`PlacementEditor::respeak`]).
         pick: HeldPick<MatePick>,
         /// The resolution machinery's own verdict
         /// ([`crate::tree::resolution_as_drawn`]); boxed for width.
@@ -1586,20 +1701,23 @@ pub enum MateToolEvent {
         /// The node the pick's body belongs to.
         node: SpokenNode,
     },
-    /// The pick is on a split, picked whole: which half is the body.
-    HalfUnchosen {
-        /// The split.
-        split: SpokenNode,
+    /// A change made to a mate row while an earlier change landed was
+    /// not made: the landing dropped the row (it was struck, or the
+    /// bundle no longer holds it).
+    ChangeDropped {
+        /// The row, 0-based, as it was numbered when the change was
+        /// made.
+        row: usize,
     },
-    /// The Transform tool's pick is on a pattern's family, whose values
-    /// are its rule: a member moves by the rule, edited on the pattern.
-    PatternFamily {
-        /// The family's placement.
-        family: SpokenNode,
+    /// A tree pick while a placement is open is on no datum: the tree
+    /// seats only a datum, as a mate's far side.
+    NotADatum {
+        /// The node picked.
+        node: SpokenNode,
     },
 }
 
-impl Say for MateToolEvent {
+impl Say for PlacementEvent {
     fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::PickLost {
@@ -1608,13 +1726,12 @@ impl Say for MateToolEvent {
                 seat,
                 pick,
                 ..
-            } => {
-                let role = match seat.name() {
-                    Some(word) => format!("mate {} {} {word}", row + 1, side.name()),
-                    None => format!("mate {} {}", row + 1, side.name()),
-                };
-                pick_lost(f, role, pick, by)
-            }
+            } => pick_lost(
+                f,
+                format_args!("mate {} {}", row + 1, seat_role(*side, *seat)),
+                pick,
+                by,
+            ),
             Self::Reloaded { placement } => say!(
                 f,
                 by.mention(placement),
@@ -1633,23 +1750,25 @@ impl Say for MateToolEvent {
                 by.mention(node),
                 ", which is no copy and no body to place"
             ),
-            Self::HalfUnchosen { split } => {
-                say!(
-                    f,
-                    by.mention(split),
-                    " is two bodies; choose the half to move"
-                )
-            }
-            Self::PatternFamily { family } => say!(
+            Self::ChangeDropped { row } => say!(
                 f,
-                by.mention(family),
-                " is a pattern's members, which its rule moves; edit the pattern"
+                format_args!(
+                    "a change to mate {} made while the last one landed was not made: \
+                     the landing dropped that mate",
+                    row + 1
+                )
+            ),
+            Self::NotADatum { node } => say!(
+                f,
+                by.mention(node),
+                " is no datum: with a placement open, a tree pick seats only a datum; \
+                 pick its faces or edges in the picture"
             ),
         }
     }
 }
 
-impl core::fmt::Display for MateToolEvent {
+impl core::fmt::Display for PlacementEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::PickLost { pick, .. } => {
@@ -1658,8 +1777,8 @@ impl core::fmt::Display for MateToolEvent {
             Self::Reloaded { .. }
             | Self::PlacementGone { .. }
             | Self::NotPlaceable { .. }
-            | Self::HalfUnchosen { .. }
-            | Self::PatternFamily { .. } => pncad::document::display_said(self, Speaker::TAG, f),
+            | Self::ChangeDropped { .. }
+            | Self::NotADatum { .. } => pncad::document::display_said(self, Speaker::TAG, f),
         }
     }
 }
@@ -1681,7 +1800,7 @@ pub struct ProposedMate {
 /// **The editor's bundle, derived**: the door, the live mates, and the
 /// bundle with its value rows.
 #[derive(Debug, Clone, PartialEq)]
-pub struct MateProposal {
+pub struct PlacementProposal {
     /// The door: the placement the bundle is written into, and the
     /// bundle the draft was loaded from.
     pub door: PlaceDoor,
@@ -1704,7 +1823,7 @@ pub struct MateProposal {
     pub bundle: Vec<Constraint<Formula>>,
 }
 
-impl MateProposal {
+impl PlacementProposal {
     /// **The one committed action**: the target and the bundle written
     /// whole ([`SessionOp::SetBundle`]). A mate whose `to` reads outside
     /// the target is refused there, naming both spaces.
@@ -1720,8 +1839,8 @@ impl MateProposal {
 }
 
 /// **A draft's bundle derived once and shared** by every reader of one
-/// draft state ([`crate::session::DocSession::mate_proposal`]).
-pub type Proposed = Arc<Result<MateProposal, MateToolError>>;
+/// draft state ([`crate::session::DocSession::placement_proposal`]).
+pub type Proposed = Arc<Result<PlacementProposal, PlacementError>>;
 
 /// **A proposal with the landed document it was derived against**: one
 /// value, so an offer cannot judge it against another document.
@@ -1733,9 +1852,9 @@ pub struct LandedProposal<'d> {
     pub proposed: Proposed,
 }
 
-/// **What [`MateTool::proposal`] reads of the tool**, and all it reads:
+/// **What [`PlacementEditor::proposal`] reads of the tool**, and all it reads:
 /// the proposal is derived from this value alone, so a memo keyed by it
-/// (`DocSession::mate_proposal`) cannot miss an input.
+/// (`DocSession::placement_proposal`) cannot miss an input.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProposalInputs(Option<DraftInputs>);
 
@@ -1774,7 +1893,7 @@ pub(crate) fn plane_of(face: Operand) -> Operand {
 }
 
 /// **What a pick opens the placement editor on**: a placement's
-/// editor, or Place on a body.
+/// editor, Place on a body, or the wait for a split's half.
 #[derive(Debug, Clone, PartialEq)]
 enum Opening {
     /// The placement whose bundle the editor writes.
@@ -1782,16 +1901,16 @@ enum Opening {
     /// The body a Place inserts a placement of, and the space it stands
     /// in.
     Place(Operand, VarId),
+    /// A split picked whole: two bodies, so the editor asks which half
+    /// is the one placed ([`PlacementEditor::awaiting_half`]).
+    Half(SpokenNode),
 }
 
 /// Who asks which door a pick opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Purpose {
-    /// The Transform tool: it types values, so a pattern's family, whose
-    /// values are its rule, is refused rather than opened.
-    Moving,
-    /// The editor's own first pick.
-    Mating,
+    /// A pick with nothing open, from any door.
+    Opening,
     /// Which side a pick fills once the editor is open: the same route,
     /// ungated, since a pick that could open nothing is still read as on
     /// the copy or off it.
@@ -1799,50 +1918,40 @@ enum Purpose {
 }
 
 /// **The one rule for what a pick on `node` opens** (`body` the output a
-/// viewport pick hit, `name` the entity it named), shared by the
-/// editor's first pick, its `on`/`to` routing and the Transform tool:
+/// viewport pick hit, `name` the entity it named), shared by every door
+/// that opens the editor by a pick — the viewport and the tree — and by
+/// its `on`/`to` routing:
 ///
 /// - a placement or an instance, or a member A11's walk reaches through
 ///   `name` ([`member_of`]): its editor — a pick that lands on a copy
-///   edits that copy's placement;
+///   edits that copy's placement, and one on a pattern's member edits
+///   the pattern's placement, which the panel names as the pattern
+///   ([`PlacementEditor::prompt`]);
 /// - a body picked as itself: Place, whether nothing places it yet or
 ///   the View pane shows it again beside its copies, so a second
 ///   placement is made the way the first one is;
-/// - a split picked whole: [`MateToolEvent::HalfUnchosen`]; anything else
-///   that is no body: [`MateToolEvent::NotPlaceable`].
-///
-/// Moving, a family a pattern writes refuses
-/// [`MateToolEvent::PatternFamily`]: its values are the pattern's rule.
+/// - a split picked whole: the wait for its half ([`Opening::Half`]);
+///   anything else that is no body: [`PlacementEvent::NotPlaceable`].
 fn door_on(
     doc: &Doc<ProfileProgram>,
     node: RecipeNodeId,
     body: Option<u32>,
     name: Option<&StableName>,
     purpose: Purpose,
-) -> Result<Opening, Box<MateToolEvent>> {
+) -> Result<Opening, Box<PlacementEvent>> {
     let refused = |event| Err(Box::new(event));
-    let edit = |placement: RecipeNodeId| {
-        if purpose == Purpose::Moving && crate::world::repeats(doc, placement) {
-            return refused(MateToolEvent::PatternFamily {
-                family: doc.spoken(placement),
-            });
-        }
-        Ok(Opening::Edit(placement))
-    };
     let gated = purpose != Purpose::Siding;
     match doc.node(node) {
         None if gated => {
-            return refused(MateToolEvent::NotPlaceable {
+            return refused(PlacementEvent::NotPlaceable {
                 node: doc.spoken(node),
             });
         }
         Some(placement) if placement.bundle().is_some() => {
-            return edit(node);
+            return Ok(Opening::Edit(node));
         }
         Some(Node::Split { .. }) if gated && body.is_none() => {
-            return refused(MateToolEvent::HalfUnchosen {
-                split: doc.spoken(node),
-            });
+            return Ok(Opening::Half(doc.spoken(node)));
         }
         _ => {}
     }
@@ -1852,7 +1961,7 @@ fn door_on(
         .map(|member| member.instance)
         .filter(|&at| doc.node(at).is_some_and(Node::makes_a_copy))
     {
-        return edit(instance);
+        return Ok(Opening::Edit(instance));
     }
     let read = seated_read(doc, node, body);
     let space = doc.operand_space(&read);
@@ -1867,7 +1976,7 @@ fn door_on(
         {
             Ok(Opening::Place(read, space))
         }
-        _ => refused(MateToolEvent::NotPlaceable {
+        _ => refused(PlacementEvent::NotPlaceable {
             node: doc.spoken(node),
         }),
     }
@@ -1886,7 +1995,7 @@ fn door_picked(
     doc: &Doc<ProfileProgram>,
     pick: &MatePick,
     purpose: Purpose,
-) -> Result<Opening, Box<MateToolEvent>> {
+) -> Result<Opening, Box<PlacementEvent>> {
     door_on(
         doc,
         pick.node(),
@@ -2010,7 +2119,7 @@ pub(crate) fn number(by: f64, dim: Dimension) -> Option<Formula> {
 ///
 /// # Errors
 ///
-/// [`MateToolError::Unwritable`] where the quarter turns write no value.
+/// [`PlacementError::Unwritable`] where the quarter turns write no value.
 #[allow(clippy::too_many_arguments)]
 fn carried_turn(
     doc: &Doc<ProfileProgram>,
@@ -2024,7 +2133,7 @@ fn carried_turn(
     placement: RecipeNodeId,
     base_chart: Option<ConstraintId>,
     orient: Option<Orientation>,
-) -> Option<Result<(ConstraintId, Formula), MateToolError>> {
+) -> Option<Result<(ConstraintId, Formula), PlacementError>> {
     let free = |id: &ConstraintId, v: &Value<Formula>| {
         !landed.contains(id) && !coords.contains(&v.coord) && !written_constant(doc, placement, *id)
     };
@@ -2085,10 +2194,14 @@ fn carried_turn(
         None => Some(signed),
         Some(offset) => Formula::add(signed, offset.ok()?).ok(),
     });
-    Some(carried.map(|by| (id, by)).ok_or(MateToolError::Unwritable {
-        coord,
-        by: quarter_angle(q),
-    }))
+    Some(
+        carried
+            .map(|by| (id, by))
+            .ok_or(PlacementError::Unwritable {
+                coord,
+                by: quarter_angle(q),
+            }),
+    )
 }
 
 use pncad::document::TargetAxis::{X as TargetAxisX, Y as TargetAxisY};
@@ -2161,7 +2274,7 @@ pub fn typed_value(
 }
 
 /// **What a person typed in a mate row's offset field, as its offset**
-/// ([`MateTool::set_offset`]): `None` for a field left empty, which
+/// ([`PlacementEditor::set_offset`]): `None` for a field left empty, which
 /// takes the offset off; otherwise the text read as [`typed_value`]
 /// reads it, a `Length`.
 ///
@@ -2246,7 +2359,7 @@ fn fixes_one_direction(kind: VarKind) -> bool {
         .is_some_and(pncad::document::SubgroupFamily::fixes_one_direction)
 }
 
-impl MateTool {
+impl PlacementEditor {
     /// An editor holding nothing: the first pick opens it.
     #[must_use]
     pub fn new() -> Self {
@@ -2256,6 +2369,7 @@ impl MateTool {
             asking: None,
             kind: VarKind::Plane,
             picking_target: false,
+            awaiting_half: None,
         }
     }
 
@@ -2264,10 +2378,13 @@ impl MateTool {
     ///
     /// # Errors
     ///
-    /// [`MateToolError::NotAPlacement`] for a node that is none.
-    pub fn edit(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> Result<Self, MateToolError> {
+    /// [`PlacementError::NotAPlacement`] for a node that is none.
+    pub fn edit(
+        doc: &Doc<ProfileProgram>,
+        placement: RecipeNodeId,
+    ) -> Result<Self, PlacementError> {
         let Some(_) = doc.node(placement).and_then(Node::bundle) else {
-            return Err(MateToolError::NotAPlacement {
+            return Err(PlacementError::NotAPlacement {
                 node: doc.spoken(placement),
             });
         };
@@ -2296,7 +2413,8 @@ impl MateTool {
                 loaded_rows: rows.clone(),
                 rows,
                 typed: Vec::new(),
-                active: 0,
+                active: None,
+                focused_while_landing: false,
                 struck_values: Vec::new(),
                 held_back: None,
                 offer: Offer::Quiet,
@@ -2306,49 +2424,85 @@ impl MateTool {
         }
     }
 
-    /// What `opening` names: the editor on a placement, or a Place
-    /// waiting to be taken.
-    fn opened(doc: &Doc<ProfileProgram>, opening: Opening) -> Self {
+    /// **What `opening` names, open**: the editor on a placement, a
+    /// Place waiting to be taken, or the wait for a split's half. The
+    /// opening seats nothing: it only chooses the placement.
+    fn open(&mut self, doc: &Doc<ProfileProgram>, opening: Opening) {
+        self.awaiting_half = None;
         match opening {
-            Opening::Edit(placement) => Self::loaded(doc, placement),
-            Opening::Place(body, space) => Self {
-                placing: Some((body, space)),
-                ..Self::new()
-            },
+            Opening::Edit(placement) => {
+                self.reload(doc, placement);
+            }
+            Opening::Place(body, space) => self.placing = Some((body, space)),
+            Opening::Half(split) => {
+                self.draft = None;
+                self.awaiting_half = Some(Box::new(split));
+            }
         }
     }
 
-    /// **The Transform tool's door on `node`**, a body or a copy picked
-    /// in the tree (`body` the output a viewport pick hit), opened with no
-    /// mate row: the editor on a copy, and Place on a body picked as
-    /// itself ([`door_on`]'s rule).
-    ///
-    /// # Errors
-    ///
-    /// The event saying why nothing opens: [`MateToolEvent::NotPlaceable`]
-    /// for a node that is no body, [`MateToolEvent::HalfUnchosen`] for a
-    /// split picked whole, [`MateToolEvent::PatternFamily`] for a
-    /// pattern's family.
-    pub fn moving(
+    /// **A node picked whole**, in the tree. With nothing open it opens
+    /// the editor by [`door_on`]'s rule, as a pick in the picture does:
+    /// a copy's placement, a pattern's for a member of it, Place on a
+    /// body, the wait for a half on a split. With the editor open, a
+    /// datum picked whole is a far side ([`Self::pick_datum`]) and any
+    /// other node is no pick of it.
+    pub fn pick_node(
+        &mut self,
         doc: &Doc<ProfileProgram>,
         node: RecipeNodeId,
-        body: Option<u32>,
-    ) -> Result<Self, Box<MateToolEvent>> {
-        door_on(doc, node, body, None, Purpose::Moving).map(|opening| Self::opened(doc, opening))
+    ) -> Option<PlacementEvent> {
+        if self.draft.is_some() {
+            if !doc.node(node).is_some_and(Node::is_datum) {
+                return Some(PlacementEvent::NotADatum {
+                    node: doc.spoken(node),
+                });
+            }
+            self.pick_datum(doc, node);
+            return None;
+        }
+        self.opened(doc, door_on(doc, node, None, None, Purpose::Opening))
     }
 
-    /// [`Self::moving`] of a viewport pick, which names the entity it hit,
-    /// so a member of an instance reached through a union's name opens
-    /// that instance's editor.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::moving`]'s.
-    pub fn moving_picked(
+    /// The editor opened by what [`door_on`] found, or what it said
+    /// instead.
+    fn opened(
+        &mut self,
         doc: &Doc<ProfileProgram>,
-        pick: impl Into<MatePick>,
-    ) -> Result<Self, Box<MateToolEvent>> {
-        door_picked(doc, &pick.into(), Purpose::Moving).map(|opening| Self::opened(doc, opening))
+        found: Result<Opening, Box<PlacementEvent>>,
+    ) -> Option<PlacementEvent> {
+        match found {
+            Ok(opening) => {
+                self.open(doc, opening);
+                None
+            }
+            Err(event) => Some(*event),
+        }
+    }
+
+    /// **The split picked whole that waits for its half**, if one does.
+    #[must_use]
+    pub fn awaiting_half(&self) -> Option<&SpokenNode> {
+        self.awaiting_half.as_deref()
+    }
+
+    /// **The half the waiting split is placed as**: the editor opens on
+    /// it by [`door_on`]'s rule, a Place of a half nothing places yet.
+    /// Answers what it says instead where the half opens nothing.
+    pub fn choose_half(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        half: pncad::select::SplitHalf,
+    ) -> Option<PlacementEvent> {
+        let split = self.awaiting_half.as_ref()?.id();
+        let found = door_on(
+            doc,
+            split,
+            Some(u32::from(half.port())),
+            None,
+            Purpose::Opening,
+        );
+        self.opened(doc, found)
     }
 
     /// **The Place a pick asked for**, taken: one placement of the body
@@ -2433,7 +2587,8 @@ impl MateTool {
     }
 
     /// **The editor on `placement` loaded afresh from `doc`**, keeping
-    /// the kind a fresh row opens with — every reload's one spelling.
+    /// the kind a fresh row opens with — every reload's one spelling. No
+    /// row is focused.
     /// Answers whether `placement` is one; the editor holds nothing when
     /// it is not.
     fn reload(&mut self, doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> bool {
@@ -2456,9 +2611,9 @@ impl MateTool {
     ///
     /// # Errors
     ///
-    /// As [`Self::edit`]'s, and [`MateToolError::NotAMate`] for a
+    /// As [`Self::edit`]'s, and [`PlacementError::NotAMate`] for a
     /// constraint that is no mate of the bundle.
-    pub fn edit_striking(doc: &Doc<ProfileProgram>, mate: MateRef) -> Result<Self, MateToolError> {
+    pub fn edit_striking(doc: &Doc<ProfileProgram>, mate: MateRef) -> Result<Self, PlacementError> {
         let mut tool = Self::edit(doc, mate.placement)?;
         let Some(draft) = tool.draft.as_mut() else {
             unreachable!("the editor holds a draft")
@@ -2468,10 +2623,9 @@ impl MateTool {
             .iter()
             .position(|row| row.loaded() == Some(mate.id))
         else {
-            return Err(MateToolError::NotAMate { mate });
+            return Err(PlacementError::NotAMate { mate });
         };
         draft.rows[at].struck = true;
-        draft.active = at;
         draft.offer.changed();
         Ok(tool)
     }
@@ -2495,18 +2649,32 @@ impl MateTool {
         self.draft.as_ref().map_or(&[], |draft| &draft.rows)
     }
 
-    /// The row picks go to.
+    /// The row picks go to, `None` while none is focused: the next pick
+    /// starts a new row.
     #[must_use]
-    pub fn active(&self) -> usize {
-        self.draft.as_ref().map_or(0, |draft| draft.active)
+    pub fn active(&self) -> Option<usize> {
+        self.draft.as_ref().and_then(|draft| draft.active)
+    }
+
+    /// **Whether row `row` is new and a seat of it still empty**: marked
+    /// incomplete, and no part of the placement yet
+    /// ([`MateRow`]'s rule).
+    #[must_use]
+    pub fn incomplete(&self, row: usize) -> bool {
+        self.draft.as_ref().is_some_and(|draft| {
+            draft
+                .rows
+                .get(row)
+                .is_some_and(|mate| mate.incomplete(draft.datum))
+        })
     }
 
     /// The kind the active row reads, or the one a fresh row opens with
     /// — what narrows the cursor ([`pick_kinds`]).
     #[must_use]
     pub fn active_kind(&self) -> VarKind {
-        self.rows()
-            .get(self.active())
+        self.active()
+            .and_then(|at| self.rows().get(at))
             .map_or(self.kind, MateRow::kind)
     }
 
@@ -2514,7 +2682,7 @@ impl MateTool {
     /// viewport marks as held: a frame's axis seats.
     #[must_use]
     pub fn active_picks(&self) -> [Option<&HeldPick<MatePick>>; 2] {
-        match self.rows().get(self.active()) {
+        match self.active().and_then(|at| self.rows().get(at)) {
             Some(row) => {
                 [MateSide::On, MateSide::To].map(|side| row.side(side).pick(MateSeat::One))
             }
@@ -2624,7 +2792,7 @@ impl MateTool {
             .rows
             .iter()
             .enumerate()
-            .filter(|(_, row)| !row.struck)
+            .filter(|(_, row)| !row.struck && !row.incomplete(draft.datum))
             .filter_map(|(at, row)| Some((Reading::Mate(at), row.to_space(doc, ev)?)));
         let values = draft
             .door
@@ -2674,24 +2842,25 @@ impl MateTool {
     }
 
     /// **Feed one pick**, consumed into tool state. With nothing open,
-    /// a pick on a copy opens the editor on its placement and fills the
-    /// `on` seat of a fresh row, and a pick on a body picked as itself
-    /// asks for Place ([`Self::take_place`]). With the editor open, a
-    /// pick on the draft's copy fills an `on` seat of the active row and
-    /// any other pick a `to` seat ([`MateSeat::filled_by`]), replacing
-    /// what the seat held. A pick that opens nothing is said
-    /// ([`MateToolEvent::NotPlaceable`]).
+    /// a pick on a copy opens the editor on its placement (a pattern's
+    /// for a member of it) and seats nothing: the opening pick only
+    /// chooses the placement. A pick on a body picked as itself asks for
+    /// Place ([`Self::take_place`]). With the editor open, a pick on the
+    /// draft's copy fills an `on` seat of the focused row and any other
+    /// pick a `to` seat ([`MateSeat::filled_by`]), replacing what the
+    /// seat held; with no row focused it starts a new row. A pick that
+    /// opens nothing is said ([`PlacementEvent::NotPlaceable`]).
     pub fn pick(
         &mut self,
         doc: &Doc<ProfileProgram>,
         pick: impl Into<MatePick>,
-    ) -> Option<MateToolEvent> {
+    ) -> Option<PlacementEvent> {
         let pick = pick.into();
         if self.picking_target && self.draft.is_some() {
             let read = seated_read(doc, pick.node(), Some(pick.on().body()));
             let Some(space) = doc.operand_space(&read) else {
                 self.picking_target = false;
-                return Some(MateToolEvent::NotPlaceable {
+                return Some(PlacementEvent::NotPlaceable {
                     node: doc.spoken(pick.node()),
                 });
             };
@@ -2699,17 +2868,8 @@ impl MateTool {
             return None;
         }
         if self.draft.is_none() {
-            match door_picked(doc, &pick, Purpose::Mating) {
-                Ok(Opening::Place(body, space)) => {
-                    self.placing = Some((body, space));
-                    return None;
-                }
-                Ok(Opening::Edit(placement)) => {
-                    self.reload(doc, placement);
-                    self.add_mate(self.kind);
-                }
-                Err(event) => return Some(*event),
-            }
+            let found = door_picked(doc, &pick, Purpose::Opening);
+            return self.opened(doc, found);
         }
         self.make(Some(doc), Change::Pick(pick));
         None
@@ -2720,8 +2880,8 @@ impl MateTool {
     /// side, through the role of the row's kind — its xy plane for a
     /// plane mate, its z axis for an axis, its origin for a point, its
     /// frame for a frame. With no draft open it opens nothing: a datum
-    /// is placed by its own editor. The datum being edited is no far
-    /// side of its own.
+    /// is opened by a tree pick ([`Self::pick_node`]). The datum being
+    /// edited is no far side of its own.
     pub fn pick_datum(&mut self, doc: &Doc<ProfileProgram>, datum: RecipeNodeId) {
         if self.draft.is_none() || !doc.node(datum).is_some_and(Node::is_datum) {
             return;
@@ -2752,12 +2912,14 @@ impl MateTool {
         self.make(None, Change::AddMate(kind));
     }
 
-    /// Make row `row` the one picks go to.
+    /// Make row `row` the one picks go to: re-seating a loaded mate
+    /// starts here.
     pub fn focus(&mut self, row: usize) {
         if let Some(draft) = self.draft.as_mut()
             && row < draft.rows.len()
         {
-            draft.active = row;
+            draft.active = Some(row);
+            draft.focused_while_landing = draft.offer.landing().is_some();
         }
     }
 
@@ -2846,14 +3008,14 @@ impl MateTool {
             }
             Change::AddMate(kind) => {
                 draft.rows.push(MateRow::fresh(kind, draft.datum));
-                draft.active = draft.rows.len() - 1;
+                draft.active = Some(draft.rows.len() - 1);
             }
             Change::AddWritten(mate) => {
                 let Some(doc) = doc else {
                     return false;
                 };
                 draft.rows.push(MateRow::written(doc, None, &mate));
-                draft.active = draft.rows.len() - 1;
+                draft.active = Some(draft.rows.len() - 1);
             }
             Change::ChooseKind(at, kind) => {
                 let Some(row) = draft.rows.get_mut(at) else {
@@ -2937,7 +3099,7 @@ impl MateTool {
                 draft.rows = rows;
                 draft.typed = typed;
                 draft.struck_values = struck_values;
-                draft.active = active.min(draft.rows.len().saturating_sub(1));
+                draft.active = active.filter(|&at| at < draft.rows.len());
             }
         }
         true
@@ -2970,22 +3132,33 @@ impl MateTool {
         self
     }
 
-    /// **The active row chosen as `choice` says**, and its numbers typed
-    /// — the panel's state as one value.
+    /// **The focused row chosen as `choice` says**, and its numbers typed
+    /// — the panel's state as one value. With no row focused, its kind is
+    /// the one a new row opens with, and only its numbers are typed.
     ///
     /// # Errors
     ///
-    /// [`MateToolError::KindNotOffered`] and [`MateToolError::NoSense`].
-    pub fn chosen(mut self, choice: MateChoice) -> Result<Self, MateToolError> {
+    /// [`PlacementError::KindNotOffered`] and [`PlacementError::NoSense`];
+    /// a turn with no row focused is [`PlacementError::NoRowToTurn`].
+    pub fn chosen(mut self, choice: PlacementChoice) -> Result<Self, PlacementError> {
         if !MATE_KINDS.iter().any(|(kind, _)| *kind == choice.kind) {
-            return Err(MateToolError::KindNotOffered { kind: choice.kind });
+            return Err(PlacementError::KindNotOffered { kind: choice.kind });
         }
         if choice.flip && senses(choice.kind).is_none() {
-            return Err(MateToolError::NoSense { kind: choice.kind });
+            return Err(PlacementError::NoSense { kind: choice.kind });
         }
-        let active = self.active();
-        self.choose_kind(active, choice.kind);
-        self.set_sense(active, choice.flip);
+        match self.active() {
+            Some(active) => {
+                self.choose_kind(active, choice.kind);
+                self.set_sense(active, choice.flip);
+            }
+            // With nothing open there is no row to turn either: the
+            // proposal says `NoDoor`.
+            None if choice.flip && self.draft.is_some() => {
+                return Err(PlacementError::NoRowToTurn);
+            }
+            None => self.kind = choice.kind,
+        }
         for (coord, by) in choice.values {
             self.type_value(coord, by);
         }
@@ -3045,7 +3218,7 @@ impl MateTool {
 
     /// [`Self::offer`], with the draft's bundle and the landed document
     /// it was derived against answered by `propose` (the session's memo,
-    /// `DocSession::mate_proposal`); a draft `propose` cannot answer is
+    /// `DocSession::placement_proposal`); a draft `propose` cannot answer is
     /// not offered yet.
     pub fn offer_proposed<'d>(
         &mut self,
@@ -3138,7 +3311,7 @@ impl MateTool {
     /// derived against the landed pair as the panel's rows are, is
     /// judged by `judge` (`DocSession::bundle_judgement`, which keeps
     /// the judgement the offer then reads). `propose` derives the bundle
-    /// against the landed pair (`DocSession::mate_proposal`).
+    /// against the landed pair (`DocSession::placement_proposal`).
     pub fn draft_standing(
         &self,
         busy: bool,
@@ -3157,7 +3330,7 @@ impl MateTool {
             return HeldDraft::Quiet;
         }
         let Some(op) =
-            propose(self).and_then(|proposed| (*proposed).as_ref().ok().map(MateProposal::op))
+            propose(self).and_then(|proposed| (*proposed).as_ref().ok().map(PlacementProposal::op))
         else {
             return HeldDraft::WaitsUnwritten;
         };
@@ -3183,25 +3356,88 @@ impl MateTool {
     }
 
     /// **The draft's change landed**: the editor loads the bundle `doc`
-    /// now holds, the row picks went to kept, and every change made while
-    /// it landed is made over it.
-    pub fn landed(&mut self, doc: &Doc<ProfileProgram>) {
+    /// now holds, each incomplete row the bundle left out kept in its
+    /// place among the loaded mates and each struck row gone (the rows
+    /// after it move up one), and every change made while it landed is
+    /// made over it at the row it named. A change on a row the landing
+    /// dropped is not made, and is said: the answer.
+    ///
+    /// A row the landing wrote is a loaded mate now and is not focused,
+    /// so the next pick starts a row; a focused incomplete row stays
+    /// focused, as do a row focused while the change landed and a
+    /// datum's row, every pick of which fills its far side.
+    #[must_use = "a change the landing could not make is said by its event"]
+    pub fn landed(&mut self, doc: &Doc<ProfileProgram>) -> Vec<PlacementEvent> {
         let Some(draft) = self.draft.as_mut() else {
-            return;
+            return Vec::new();
         };
         let deferred = match core::mem::replace(&mut draft.offer, Offer::Quiet) {
             Offer::Landing { deferred, .. } => deferred,
             _ => Vec::new(),
         };
-        let (placement, active) = (draft.door.placement, draft.active);
+        let datum = draft.datum;
+        // The bundle wrote every live complete row, in row order: each
+        // row is the next loaded mate, kept as it stood (incomplete), or
+        // gone (struck).
+        let slots: Vec<Landed> = draft
+            .rows
+            .iter()
+            .map(|row| {
+                if row.incomplete(datum) {
+                    Landed::Kept(Box::new(row.clone()))
+                } else if row.struck {
+                    Landed::Gone
+                } else {
+                    Landed::Written
+                }
+            })
+            .collect();
+        let focused = draft.active;
+        let kept_focus = datum || draft.focused_while_landing;
+        let placement = draft.door.placement;
         if !self.reload(doc, placement) {
-            return;
+            return Vec::new();
         }
-        if let Some(draft) = self.draft.as_mut() {
-            draft.active = active.min(draft.rows.len().saturating_sub(1));
-            draft.offer = Offer::Deferred(deferred);
+        let Some(draft) = self.draft.as_mut() else {
+            return Vec::new();
+        };
+        let mut loaded = core::mem::take(&mut draft.rows).into_iter();
+        let mut moved = Vec::with_capacity(slots.len());
+        for slot in slots {
+            let row = match slot {
+                Landed::Written => loaded.next(),
+                Landed::Kept(row) => Some(*row),
+                Landed::Gone => None,
+            };
+            moved.push(row.map(|row| {
+                draft.rows.push(row);
+                draft.rows.len() - 1
+            }));
         }
+        // A bundle that holds more mates than the draft wrote (it moved
+        // under the landing) keeps them after.
+        draft.rows.extend(loaded);
+        // A row a deferred change adds comes after the landed ones.
+        let (was, now) = (moved.len(), draft.rows.len());
+        let at = |old: usize| match moved.get(old) {
+            Some(&row) => row,
+            None => Some(now + (old - was)),
+        };
+        draft.active = focused
+            .and_then(at)
+            .filter(|&now| kept_focus || draft.rows[now].incomplete(datum));
+        let mut gone = Vec::new();
+        let deferred = deferred
+            .into_iter()
+            .filter_map(|change| change.moved(at, &mut gone))
+            .collect();
+        draft.offer = Offer::Deferred(deferred);
         self.make_deferred(doc);
+        gone.sort_unstable();
+        gone.dedup();
+        gone.into_iter()
+            .map(|row| PlacementEvent::ChangeDropped { row })
+            .collect()
     }
 
     /// **The draft's change was refused where it landed** (the document
@@ -3258,8 +3494,13 @@ impl MateTool {
     }
 
     /// **The held picks' nodes, spoken again from `doc`**
-    /// ([`SpokenNode::respoken`]'s rule).
+    /// ([`SpokenNode::respoken`]'s rule), and the split waiting for its
+    /// half.
     pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
+        self.awaiting_half = self
+            .awaiting_half
+            .take()
+            .map(|split| Box::new(split.respoken(doc)));
         for row in self.draft.iter_mut().flat_map(|d| d.rows.iter_mut()) {
             for side in [&mut row.on, &mut row.to] {
                 for held in side.picks_mut() {
@@ -3279,6 +3520,59 @@ impl MateTool {
             .flat_map(MateSideDraft::picks_mut)
             .map(|pick| crate::session::select::Held::One(pick))
             .collect()
+    }
+
+    /// **What the panel says the editor is doing**, its nodes said from
+    /// `doc`: what a pick does with nothing open, the split waiting for
+    /// its half, or the placement it edits — a pattern's named as the
+    /// pattern, with its members and the indices its values read, from
+    /// whichever door opened it — and where the next pick goes: with no
+    /// row focused it starts a mate, and a focused row's seats are
+    /// re-seated.
+    #[must_use]
+    pub fn prompt(&self, doc: &Doc<ProfileProgram>) -> String {
+        if let Some(split) = &self.awaiting_half {
+            return format!(
+                "{} is two bodies: choose the half to place",
+                crate::tree::spelled(split)
+            );
+        }
+        let Some(door) = self.door() else {
+            return NOTHING_OPEN.to_owned();
+        };
+        let placement = door.placement;
+        let said = crate::tree::spelled(&doc.spoken(placement));
+        let entities = said_entities(&reads(self.active_kind()));
+        let datum = doc.node(placement).is_some_and(Node::is_datum);
+        let editing = if datum {
+            format!("editing the datum {said}")
+        } else if crate::world::repeats(doc, placement) {
+            let members = crate::world::members_of(doc, placement)
+                .map_or_else(String::new, |members| {
+                    format!(": {} members", members.len())
+                });
+            let indices: Vec<String> = crate::props::indices_read(doc, placement)
+                .into_iter()
+                .map(|index| crate::tree::spelled_var(&doc.spoken_var(index)))
+                .collect();
+            let read = if indices.is_empty() {
+                String::new()
+            } else {
+                format!(", its values read {}", indices.join(", "))
+            };
+            format!("editing the pattern {said}{members}{read}")
+        } else {
+            format!("editing the placement {said}")
+        };
+        let far = if datum {
+            format!("what it meets, each {entities}, or a datum")
+        } else {
+            format!("on the copy, then on what it meets, each {entities}")
+        };
+        match self.active() {
+            None => format!("{editing}. Pick {far} to add a mate; click a mate to re-seat it"),
+            Some(at) => format!("{editing}. Picks fill mate {}: {far}", at + 1),
+        }
     }
 
     /// **The line the panel shows for row `row`'s seats**: the seated
@@ -3301,10 +3595,7 @@ impl MateTool {
                 continue;
             }
             for &seat in MateSeat::of(mate.kind) {
-                let role = match seat.name() {
-                    Some(word) => format!("{} {word}", side.name()),
-                    None => side.name().to_owned(),
-                };
+                let role = seat_role(side, seat);
                 let said = drafted
                     .pick(seat)
                     .map(|pick| Said(pick, by).sentence().to_string())
@@ -3340,7 +3631,15 @@ impl MateTool {
         &mut self,
         committed: &Doc<ProfileProgram>,
         (doc, eval): (&Doc<ProfileProgram>, &Evaluation<f64>),
-    ) -> Vec<MateToolEvent> {
+    ) -> Vec<PlacementEvent> {
+        // A split `committed` no longer holds stops waiting for its half.
+        if self
+            .awaiting_half
+            .as_ref()
+            .is_some_and(|split| committed.node(split.id()).is_none())
+        {
+            self.awaiting_half = None;
+        }
         let mut events = Vec::new();
         let rows = self.draft.iter_mut().flat_map(|d| d.rows.iter_mut());
         for (at, row) in rows.enumerate() {
@@ -3374,7 +3673,7 @@ impl MateTool {
                         on.body(),
                         pick.pick().name(),
                     );
-                    events.push(MateToolEvent::PickLost {
+                    events.push(PlacementEvent::PickLost {
                         row: at,
                         side,
                         seat,
@@ -3406,14 +3705,14 @@ impl MateTool {
                         .map(|pick| pick.said().spoken(placement))
                         .find(|kept| kept.kind().is_some());
                     self.draft = None;
-                    events.push(MateToolEvent::PlacementGone {
+                    events.push(PlacementEvent::PlacementGone {
                         placement: kept.unwrap_or_else(|| doc.spoken(placement)),
                     });
                     return events;
                 }
                 Some(held) if held != *base => {
                     self.reload(doc, placement);
-                    events.push(MateToolEvent::Reloaded {
+                    events.push(PlacementEvent::Reloaded {
                         placement: doc.spoken(placement),
                     });
                 }
@@ -3431,8 +3730,8 @@ impl MateTool {
         (at, row): (usize, &MateRow),
         placement: RecipeNodeId,
         datum: bool,
-    ) -> Result<ProposedMate, MateToolError> {
-        let sided = |side: MateSide| -> Result<(RoleRead<Operand>, Vec<SitedRef>), MateToolError> {
+    ) -> Result<ProposedMate, PlacementError> {
+        let sided = |side: MateSide| -> Result<(RoleRead<Operand>, Vec<SitedRef>), PlacementError> {
             let drafted = row.side(side);
             if let Some((written, unslid)) = drafted.written() {
                 // A `to` whose offset changed is written over: its side
@@ -3456,7 +3755,7 @@ impl MateTool {
             if let Some(datum) = drafted.datum() {
                 if doc.node(datum).is_none() {
                     let gone = drafted.held_nodes();
-                    return Err(MateToolError::PickGone {
+                    return Err(PlacementError::PickGone {
                         side,
                         node: gone
                             .into_iter()
@@ -3465,7 +3764,7 @@ impl MateTool {
                     });
                 }
                 let read =
-                    datum_side(datum, row.kind).ok_or(MateToolError::DatumKind { row: at })?;
+                    datum_side(datum, row.kind).ok_or(PlacementError::DatumKind { row: at })?;
                 // The offset first, along the datum's own normal axis,
                 // then the sense: the offset runs out of the datum
                 // whatever sense the row reads it in.
@@ -3483,14 +3782,14 @@ impl MateTool {
             if side == MateSide::On && datum {
                 return datum_side(placement, row.kind)
                     .map(|own| (own, Vec::new()))
-                    .ok_or(MateToolError::DatumKind { row: at });
+                    .ok_or(PlacementError::DatumKind { row: at });
             }
             let flip = side == MateSide::To && row.flip;
             let mut reads = Vec::new();
             let mut sites = Vec::new();
             for &seat in MateSeat::of(row.kind) {
                 let Some(held) = drafted.pick(seat) else {
-                    return Err(MateToolError::SeatEmpty {
+                    return Err(PlacementError::SeatEmpty {
                         row: at,
                         side,
                         seat,
@@ -3498,7 +3797,7 @@ impl MateTool {
                 };
                 let pick = held.pick();
                 if doc.node(pick.node()).is_none() {
-                    return Err(MateToolError::PickGone {
+                    return Err(PlacementError::PickGone {
                         side,
                         node: Self::spoken(doc, held, pick.node()),
                     });
@@ -3508,12 +3807,12 @@ impl MateTool {
                     MateSide::On => on_read(doc, Some(ev), pick),
                     MateSide::To => to_read(doc, Some(ev), pick),
                 }
-                .ok_or_else(|| MateToolError::MemberUnread {
+                .ok_or_else(|| PlacementError::MemberUnread {
                     side,
                     node: Self::spoken(doc, held, pick.node()),
                 })?;
                 let reading = MateReading::at_site(row.kind, seat, entity, ev, &site).ok_or(
-                    MateToolError::KindDoesNotRead {
+                    PlacementError::KindDoesNotRead {
                         row: at,
                         side,
                         kind: row.kind,
@@ -3567,6 +3866,7 @@ impl MateTool {
                 loaded_rows: _,
                 typed,
                 active: _,
+                focused_while_landing: _,
                 target,
                 loaded_target: _,
                 struck_values,
@@ -3592,24 +3892,26 @@ impl MateTool {
     ///
     /// # Errors
     ///
-    /// Every arm of [`MateToolError`] a draft can carry — see each.
+    /// Every arm of [`PlacementError`] a draft can carry — see each.
     pub fn proposal(
         &self,
         doc: &Doc<ProfileProgram>,
         ev: &Evaluation<f64>,
         tol: Tol,
-    ) -> Result<MateProposal, MateToolError> {
+    ) -> Result<PlacementProposal, PlacementError> {
         let ProposalInputs(Some(draft)) = self.proposal_inputs() else {
-            return Err(MateToolError::NoDoor);
+            return Err(PlacementError::NoDoor);
         };
+        // A new row with a seat still empty is no part of the placement
+        // yet: the bundle leaves it out.
         let live: Vec<(usize, &MateRow)> = draft
             .rows
             .iter()
             .enumerate()
-            .filter(|(_, row)| !row.struck)
+            .filter(|(_, row)| !row.struck && !row.incomplete(draft.datum))
             .collect();
         if let Some(&(row, _)) = live.iter().find(|(_, row)| row.unread) {
-            return Err(MateToolError::KindUnread { row });
+            return Err(PlacementError::KindUnread { row });
         }
         let mut mates = live
             .iter()
@@ -3751,7 +4053,7 @@ impl MateTool {
             }
             values.push(ValueRow {
                 coord: coord.clone(),
-                by: number(by, coord.dimension()).ok_or_else(|| MateToolError::Unwritable {
+                by: number(by, coord.dimension()).ok_or_else(|| PlacementError::Unwritable {
                     coord: coord.clone(),
                     by,
                 })?,
@@ -3816,7 +4118,7 @@ impl MateTool {
                 },
             ));
         }
-        Ok(MateProposal {
+        Ok(PlacementProposal {
             door: draft.door.clone(),
             mates,
             values,

@@ -60,7 +60,7 @@ const LONGEST_CHAIN: usize = 12;
 /// operation one no tolerance gets past (F3): the smallest a run admits,
 /// geom-core's `tolerance::EPS_MIN` (sixteen unit roundoffs, 2⁻⁴⁹, of the
 /// 1 km session box over the default K's headroom factor 9, D4 ¶4),
-/// restated here because this crate depends on nothing; geom-core's
+/// restated here because this crate depends on no crate of the tree; geom-core's
 /// `the_floor_is_a_short_chains_rounding_at_the_session_boxs_edge` pins
 /// the two equal.
 pub const FLOOR_EPS: f64 = 1e3 / (1_u64 << 49) as f64 / 9.0;

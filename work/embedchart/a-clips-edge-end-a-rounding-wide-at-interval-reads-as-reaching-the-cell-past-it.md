@@ -2,10 +2,11 @@
 id: a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it
 kind: issue
 title: at Interval in a turned frame a clip's edge whose end's enclosure lies a rounding past the cover's few_ulps reads as reaching the cell beyond that end, so the wall cell there refuses Local at every depth
-status: open
+status: dispatched
 opened: 2026-12-02
 priority: P1
 cost: M
+branch: embedchart/clip-end-k
 ---
 
 
@@ -88,3 +89,70 @@ The pin: `a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose`'s
 turned `Interval` pose, re-pinned in PR 8046 to this pair: the bore's
 wall against the end cap at its seam, across their shared ruling on
 `u = 0` (`assert_refuses_at_the_wall_beside_the_seam`).
+
+## Further evidence: the crossing rods mirrored and off the grid (EMBEDCHART, lane `embedchart/vertex-curves`, 2026-12-03)
+
+`self_intersection_proves_injectivity::the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone`
+pins five bodies at `Interval`: `A ∪ B` and `A ∖ B` mirrored across a
+generic plane, and `A ∪ B`, `A ∖ B` and `B ∖ A` built with both seams
+turned `0.4`. Each refuses `Uncertified { Edge(_), Departure }` across
+the mitre's ellipse, the mitre plane against `A`'s wall. At the floor
+the mitre is presented (`Of(Curve(past))` or `Of(Curve(run))`) and the
+wall is `Local`, stamped at `present_chart_in`'s
+`sides_are_the_faces` guard. The other thirty-five bodies hold at both
+scalars. Three of the five refused there on main as well; the
+other two refused first at a vertex alone, which
+`embedchart/vertex-curves` reads. This matches this row's shape (a wall
+cell `Local` at every depth at `Interval` in a moved frame), but it is
+not confirmed at the clip's end read.
+
+## 2026-12-05: note from `embedchart/extent-sliver`
+
+`clearance::boundary_of`'s `images` read each half-edge's two ends by
+`pcurve.eval` at `(t0, t1)`, and those ends feed the cover and a clip's
+reach. The extent unit
+(`a-cell-just-past-a-curved-faces-line-keeps-a-sliver-of-its-extent-with-no-zero`)
+meets the joint into a monotone row with the held line's end in
+`extent_of` only; the same joint meet on the images likely closes this
+row (an end read a rounding past its line by the moving row's looser
+enclosure). Not folded into that unit.
+
+Of the five crossing rods' legs this row's pin cites, `A ∪ B` and
+`A ∖ B` off the grid at `Interval` are already `Embedded` on main
+(`139954ba57`; GREEN's
+`main-red-the-tilted-slab-corner-count-and-the-crossing-rods-interval-pin`,
+PR 8236), and this unit moves `B ∖ A` off the grid to `Embedded`
+(`the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone`,
+re-pinned there). `A ∪ B` and `A ∖ B` mirrored still refuse across the
+mitre's ellipse and stay pinned to this row.
+
+## 2026-12-05: design pair dispatched (EMBEDCHART)
+
+Two Opus designers (`briefs/design-clip-end.md` on `embedchart/briefs`)
+are weighing three candidates: (P) per-copy slack on the cover's touch,
+(K) the clip's reach read from the end vertex's held chart point, and
+(M) `extent_of`'s joint meet applied to `images`, now that PR 8306 does
+not meet a disjoint pair.
+
+## 2026-12-05: designed (K), dispatched (EMBEDCHART)
+
+The design pair converged on K: a coordinate-line image's end at a
+corner is the lift's meet, not `pcurve.eval` at its stored parameter.
+That needs one definition of a coordinate line, which closes EMBEDWALK's
+P3 `two-definitions-of-a-coordinate-line-lifts-corner-and-clearances-iso-of`.
+
+The frame turn is not the cause: the end is
+`[2π − 3e-15, 2π + 6.2e-15]` in every pose, and only the cell's `v` side
+moves. The crossing rods mirrored are this row, read through
+`curved_walls` → `beside_line`.
+
+Measured under designer A's probe: the wedge is Embedded in all 5
+poses, the rods mirrored are Embedded, and `a_nodes_corners_hold`'s
+off-grid ∪ mirrored holds, with no regressions in 213 sweep and 3746
+topo-lib tests.
+
+The tie at `few_ulps(0)` is the touch's own comparison, read once; a
+row pins it. P and M were rejected. The exact `angle_rate` slope lands
+after K as its own unit
+(`a-harmonic-rows-winding-slope-is-read-as-tau-k-over-tau-not-the-stored-k`):
+before K it reddens two green rows, under K none.

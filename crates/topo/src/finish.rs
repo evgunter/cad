@@ -922,7 +922,7 @@ pub(crate) fn moved_and_asked<T: AtRestPolicy>(
 /// # Errors
 ///
 /// [`NotFinished`] holding each such family's finding, or the band's.
-pub(crate) fn asked_after_isometry<T: geom_core::Decide>(
+pub(crate) fn asked_after_isometry<T: geom_brep::ScalarLanes>(
     image: &Body<T>,
     tol: Tol,
 ) -> Result<(), NotFinished> {
@@ -931,6 +931,7 @@ pub(crate) fn asked_after_isometry<T: geom_core::Decide>(
     let findings: Vec<ValidationError> = FindingFamily::ALL
         .into_iter()
         .filter_map(|family| geom_core::k_stats::checking(|| family.asked_again(image, band)).err())
+        .flatten()
         .collect();
     if findings.is_empty() {
         Ok(())
@@ -952,7 +953,7 @@ pub(crate) fn asked_after_isometry<T: geom_core::Decide>(
 /// [`MoveError::Map`] where the motion does not map a carrier;
 /// [`MoveError::NotFinished`] holding each such family's finding, or the
 /// band's.
-pub fn session_box_at<T: geom_core::Decide>(
+pub fn session_box_at<T: geom_brep::ScalarLanes>(
     own: &Body<T>,
     motion: &geom_core::RigidMotion<T>,
     tol: Tol,
@@ -1373,8 +1374,11 @@ impl std::error::Error for NotFinished {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(any(test, feature = "test-support"), derive(strum::EnumIter))]
 pub enum FindingFamily {
-    /// The body reaches past the session box (D4 ¶4), so nothing
-    /// geometric is read on it.
+    /// The body reaches past the session box (D4 ¶4), or the kernel
+    /// cannot show it inside, so nothing geometric is read on it. Each
+    /// member ends in its own recourse: the box's (move the geometry)
+    /// where the body or its cover reaches past it, its cause's where a
+    /// face has no cover.
     SessionBox,
     /// The run's tolerance forms no band, so nothing geometric is read.
     Tolerance,
@@ -1388,9 +1392,6 @@ pub enum FindingFamily {
     /// A stored description disagrees with the geometry it describes,
     /// or holds numbers that describe nothing.
     Description,
-    /// A surface's stored size breaks its kind's convention (a ring
-    /// torus, a datum in range): a size the user may intend.
-    Convention,
     /// A certificate re-derived at rest failed, or the lane that derives
     /// it does not run at this scalar.
     Certificate,
@@ -1443,7 +1444,6 @@ impl FindingFamily {
             | Self::Structure
             | Self::Scaffolding
             | Self::Description
-            | Self::Convention
             | Self::Certificate
             | Self::Planar
             | Self::Dihedral
@@ -1468,13 +1468,13 @@ impl FindingFamily {
     }
 
     /// **This family's question, asked of an isometry's image**
-    /// ([`Self::under_isometry`]): its finding where it finds one, and
+    /// ([`Self::under_isometry`]): its findings where it finds any, and
     /// nothing asked of a family up to isometry.
-    pub(crate) fn asked_again<T: geom_core::Decide>(
+    pub(crate) fn asked_again<T: geom_brep::ScalarLanes>(
         self,
         image: &Body<T>,
         band: geom_core::Band,
-    ) -> Result<(), ValidationError> {
+    ) -> Result<(), Vec<ValidationError>> {
         match self.under_isometry() {
             None => Ok(()),
             Some(AskedAgain::SessionBox) => crate::session_box::in_session_box(image, band),
@@ -1485,7 +1485,7 @@ impl FindingFamily {
     /// `motion`**, the body unmoved: what [`Self::asked_again`] asks of
     /// the image, read off the image's data as the placement holds it
     /// ([`crate::session_box::in_session_box_at`]).
-    pub(crate) fn asked_at<T: geom_core::Decide>(
+    pub(crate) fn asked_at<T: geom_brep::ScalarLanes>(
         self,
         own: &Body<T>,
         motion: &geom_core::RigidMotion<T>,
@@ -1500,13 +1500,12 @@ impl FindingFamily {
     }
 
     /// Every family, in declaration order.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 16] = [
         Self::SessionBox,
         Self::Tolerance,
         Self::Structure,
         Self::Scaffolding,
         Self::Description,
-        Self::Convention,
         Self::Certificate,
         Self::Planar,
         Self::Dihedral,
@@ -1524,12 +1523,11 @@ impl FindingFamily {
     #[must_use]
     pub const fn text(self) -> &'static str {
         match self {
-            Self::SessionBox => "the body reaches past the session box",
+            Self::SessionBox => "the body is past the session box, or not shown inside it",
             Self::Tolerance => "the tolerance forms no band",
             Self::Structure => "the topology is broken",
             Self::Scaffolding => "construction scaffolding is left at rest",
             Self::Description => "a stored description does not describe its geometry",
-            Self::Convention => "a surface breaks its kind's convention",
             Self::Certificate => "a certificate does not hold at rest",
             Self::Planar => "a flat face leaves its plane",
             Self::Dihedral => "faces meet badly at an edge",
@@ -1546,16 +1544,16 @@ impl FindingFamily {
 
     /// The family's one recourse, where it is one sentence whatever the
     /// finding; `None` where the family is one decision whose ending
-    /// reads the finding's verdict and margin.
+    /// reads the finding's verdict and margin, or (the session box) where
+    /// a member's recourse is its cause's.
     #[must_use]
     pub const fn recourse(self) -> Option<&'static str> {
         match self {
-            Self::SessionBox => Some(crate::validate::SESSION_BOX),
             Self::Tolerance => Some(crate::validate::TOLERANCE),
             Self::Structure | Self::Scaffolding | Self::Description => {
                 Some(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
             }
-            Self::Convention
+            Self::SessionBox
             | Self::Certificate
             | Self::Planar
             | Self::Dihedral
@@ -1578,7 +1576,9 @@ impl ValidationError {
     pub const fn family(&self) -> FindingFamily {
         use FindingFamily as F;
         match self {
-            Self::OutsideSessionBox { .. } => F::SessionBox,
+            Self::OutsideSessionBox { .. }
+            | Self::SessionBoxUnshown { .. }
+            | Self::SessionBoxUncovered { .. } => F::SessionBox,
             Self::Band { .. } => F::Tolerance,
             Self::DanglingTopology { .. }
             | Self::DanglingGeometry { .. }
@@ -1626,10 +1626,6 @@ impl ValidationError {
             | Self::DescriptionNotAdjacent { .. }
             | Self::TransverseNotIntrinsic { .. }
             | Self::TangentNotIntrinsic { .. } => F::Description,
-            Self::UnrepresentableSurfaceDatum { .. }
-            | Self::SurfaceDatumUndecided { .. }
-            | Self::DegenerateTorus { .. }
-            | Self::DegenerateTorusEscalated { .. } => F::Convention,
             Self::ApproxCertification { .. }
             | Self::ApproxLaneUnsupported { .. }
             | Self::EdgeCertification { .. }

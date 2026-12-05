@@ -1,7 +1,7 @@
 //! **An arc rim's row, compared**: the one comparison two suites make of
 //! a `Pcurve::IsoArc` image against the row it should be (`geom-brep`'s
 //! `onpair_plane_nurbs`, `sweep`'s `a_rim_covering_part_of_its_row_…`).
-//! This crate has no dependencies, so the image arrives as its parts.
+//! This crate depends on no crate of the tree, so the image arrives as its parts.
 
 /// An `IsoArc` image's parts, each as the variant holds it.
 #[derive(Clone, Debug)]
