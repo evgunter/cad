@@ -217,7 +217,7 @@ fn eps_in_rows_for(rel: &str) -> &'static [(&'static str, Option<f64>)] {
 ///   precondition read the two walls' angle at the 1.6e-6 m edge's own
 ///   length, where they read as one ("tangent planes coincide"); at the
 ///   walls' extent they cross clearly.
-const EPS_ROWS: [(&str, f64, &str, Disposition); 39] = [
+const EPS_ROWS: [(&str, f64, &str, Disposition); 42] = [
     // -- tests/fixtures/wild/stepcode/TAIL_TURBINE.stp -----------------
     // Its cylinder × sphere section, at its own ε_in: the edge across the
     // marched loop's start at the default and fine bands, its sibling's
@@ -367,6 +367,21 @@ const EPS_ROWS: [(&str, f64, &str, Disposition); 39] = [
     (POLEFRUSTUM, 1e-9, "file", Refused(POLE_TWIN_CIRCLE_UNREAD)),
     (POLEFRUSTUM, 1e-6, "file", Refused(POLE_TWIN_CIRCLE_UNREAD)),
     (POLEFRUSTUM, 1e-12, "file", Refused(POLE_TWIN_CIRCLE_UNREAD)),
+    // -- tests/fixtures/wrap-tip-review/hole_grazing_the_pole.step -----
+    // The AMBIENT sweep only, at the file's own ε_in. The hole passes
+    // 1e-6 m from the north pole, so the pole's wrap edge is 1e-6 m long:
+    // at 1e-6 that lies inside the band's escalation, and its pcurve's
+    // map residual escalates at the at-rest gate
+    // (`wrap_tip_review_witnesses.rs`'s `refuses_at_the_band`); at the
+    // default and fine bands it imports.
+    (HOLE_GRAZING_THE_POLE, 1e-9, "file", Pass(1, 1, 2, 4, 4)),
+    (
+        HOLE_GRAZING_THE_POLE,
+        1e-6,
+        "file",
+        Refused(HOLE_GRAZE_MAP_RESIDUAL),
+    ),
+    (HOLE_GRAZING_THE_POLE, 1e-12, "file", Pass(1, 1, 2, 4, 4)),
 ];
 
 const FTC11: &str = "tests/fixtures/band/ftc11_uref_off.stp";
@@ -393,6 +408,10 @@ const NEARPOLAR_NOSPLIT: &str = "tests/fixtures/cert1-r1/nearpolar_nosplit.step"
 const NEARPOLAR_RIM_IN_BAND: &str =
     "(step_edge_on_description) lies in the band the file is read at";
 const DM1: &str = "tests/fixtures/wild/stepcode/dm1-id-214.stp";
+const HOLE_GRAZING_THE_POLE: &str = "tests/fixtures/wrap-tip-review/hole_grazing_the_pole.step";
+/// The grazing hole's refusal at ambient 1e-6: the at-rest gate's
+/// verdict on the 1e-6 m wrap edge's pcurve.
+const HOLE_GRAZE_MAP_RESIDUAL: &str = "Escalated { check: MapResidual";
 const POLEBAND: &str = "tests/fixtures/poleguard/poleband.step";
 const POLEBAND12: &str = "tests/fixtures/poleguard/poleband_eps12.step";
 const POLEFRUSTUM: &str = "tests/fixtures/poleguard/polefrustum.step";
@@ -775,12 +794,13 @@ const CORPUS: &[(&str, Disposition)] = &[
     // A ball with the cap x > 8 cut away and its sphere split at the
     // equator into two faces of one surface, each holding a chart pole
     // inside it, which import makes the tip of one wrap edge
-    // (`poles_inside_a_seam_region.rs`). Its twin splits the lower face
-    // along the meridian through the south pole, which import splits
-    // there.
+    // (`poles_inside_a_seam_region.rs`); import's merge then glues the
+    // two halves into one face, the census `occ/side_cut.step` holds.
+    // Its twin splits the lower face along the meridian through the
+    // south pole, which import splits there.
     (
         "tests/fixtures/seam-region/side_cut_equator_split.step",
-        Pass(1, 1, 3, 7, 6),
+        Pass(1, 1, 2, 4, 4),
     ),
     (
         "tests/fixtures/seam-region/side_cut_meridian_split.step",
@@ -792,7 +812,8 @@ const CORPUS: &[(&str, Disposition)] = &[
     // (`work/importgate/a-nan-distance-reaches-a-band-read-on-a-tilted-axis-sphere.md`);
     // a cone walking two struts to its apex, refused `internal:`
     // (`work/importgate/a-two-strut-cone-apex-reports-an-internal-message-a-file-reaches.md`);
-    // and a hole a micrometre from a pole, each pole a wrap tip.
+    // and a hole a micrometre from a pole, each pole a wrap tip, which
+    // is ε-sensitive (its cells in [`EPS_ROWS`]).
     (
         "tests/fixtures/wrap-tip-review/hole_on_a_tilted_axis_sphere.step",
         Refused("the distance NaN m (step_built_sense)"),
@@ -801,10 +822,7 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/wrap-tip-review/cone_with_two_struts_to_its_apex.step",
         Refused("internal: a built vertex with no built fan anchor"),
     ),
-    (
-        "tests/fixtures/wrap-tip-review/hole_grazing_the_pole.step",
-        Pass(1, 1, 2, 4, 4),
-    ),
+    (HOLE_GRAZING_THE_POLE, EpsSensitive),
     // A ball stated as two lunes of one sphere, its poles each where
     // the two meridians meet (`records_follow_the_file.rs`'s pinch).
     (
