@@ -290,6 +290,10 @@ fn kind<T: Real>(body: &Body<T>, f: topo::FaceKey) -> &'static str {
 /// read to cross.
 fn refuses<T: Scalar>(what: &str, body: &Body<T>, kinds: Kinds) {
     let verdict = verdict(what, body);
+    if std::env::var_os("PROBE_PRINT").is_some() {
+        eprintln!("ROW {what} :: {verdict:?}");
+        return;
+    }
     let Embedding::Refused(EngineRefusal::Uncertified {
         a,
         b,
@@ -317,6 +321,9 @@ fn embedded_in_every_pose<T: Scalar>(
             let what = format!("{witness}, {op}, {pose}, at {scalar}");
             match pinned(op, pose) {
                 Some(kinds) => refuses(&what, &body, kinds),
+                None if std::env::var_os("PROBE_PRINT").is_some() => {
+                    eprintln!("ROW {what} :: {:?}", verdict(&what, &body));
+                }
                 None => assert_eq!(verdict(&what, &body), Embedding::Embedded, "{what}"),
             }
         }

@@ -3824,7 +3824,24 @@ fn within_touch(line: Interval, at: f64, out: f64, (into, beyond): (f64, f64)) -
 fn on_cell_side(c: &Clip, cell: ChartRect) -> bool {
     let (lo, hi) = c.side.axis().of(cell);
     let at = if c.side.into() > 0.0 { lo } else { hi };
+    if std::env::var_os("PROBE_OUTWARD").is_some() {
+        // The clip's outward bound, the end the rectangle's side is
+        // moved to.
+        let outward = if c.side.into() > 0.0 { c.at.lo() } else { c.at.hi() };
+        return within_touch(Interval::from_bounds(outward, outward), at, -c.side.into(), (0.0, few_ulps(at)));
+    }
     within_touch(c.at, at, -c.side.into(), (0.0, few_ulps(at)))
+}
+
+thread_local! {
+    static PROBE_CUTS: core::cell::RefCell<BTreeMap<(FaceKey, [u64; 4]), (bool, f64)>> =
+        const { core::cell::RefCell::new(BTreeMap::new()) };
+}
+
+/// PROBE: the cut a presentation asked for on `face`'s cell, taken.
+pub(crate) fn probe_take_cut(face: FaceKey, u: (f64, f64), v: (f64, f64)) -> Option<(bool, f64)> {
+    let key = (face, [u.0.to_bits(), u.1.to_bits(), v.0.to_bits(), v.1.to_bits()]);
+    PROBE_CUTS.with(|m| m.borrow_mut().remove(&key))
 }
 
 /// **The vertices two clips' edges share**: the corners they make, one
@@ -4295,6 +4312,30 @@ fn present_chart_in<'a>(
     // and every corner convex ([`sides_are_the_faces`]).
     if !piece.whole {
         let Some(open) = sides_are_the_faces(b, lines, &merged, (x, y), cell) else {
+            if std::env::var_os("PROBE_CUT").is_some() {
+                // The first uncovered clip strictly inside the cell: cut at
+                // its outward bound.
+                let cut = merged.iter().find_map(|c| {
+                    if c.collapsed.is_some() {
+                        return None;
+                    }
+                    let axis = c.side.axis().other();
+                    let covers = run_on(b, lines, c, &merged).is_some_and(|ranges| {
+                        covered(axis.of((x, y)), &ranges, lines.periodic[axis.index()])
+                    });
+                    if covers || on_cell_side(c, cell) {
+                        return None;
+                    }
+                    let (lo, hi) = c.side.axis().of(cell);
+                    let at = if c.side.into() > 0.0 { c.at.lo() } else { c.at.hi() };
+                    (lo + few_ulps(lo) < at && at < hi - few_ulps(hi))
+                        .then_some((c.side.axis() == Axis::V, at))
+                });
+                if let Some(cut) = cut {
+                    let key = (piece.face, [piece.u.0.to_bits(), piece.u.1.to_bits(), piece.v.0.to_bits(), piece.v.1.to_bits()]);
+                    PROBE_CUTS.with(|m| m.borrow_mut().insert(key, cut));
+                }
+            }
             if std::env::var_os("TMP_TR3").is_some() {
                 eprintln!(
                     "TMPRX3 face={:?} cell u{:?} v{:?} sheet={:?} rect={:?} clips={:?}",

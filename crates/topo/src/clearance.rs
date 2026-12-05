@@ -2522,7 +2522,8 @@ where
                             walk.split(task, || split_self(pair, x).map(|c| c.map(fresh)))
                         } else {
                             walk.split(task, || {
-                                split_by(pair, x, y, Axes::Metric, refine)
+                                probe_cut(pair, x, y)
+                                    .or_else(|| split_by(pair, x, y, Axes::Metric, refine))
                                     .map(|(p, q)| [fresh(p), fresh(q)])
                             })
                         };
@@ -3754,6 +3755,19 @@ fn lifted_ends<T: CertifiedBounds>((lo, hi): (T, T)) -> Option<(f64, f64)> {
     Some((lo.certified_bracket()?.0, hi.certified_bracket()?.1))
 }
 
+/// PROBE: a channel whose widened window reaches a turn is one turn
+/// starting at its hull's low end, where the hull is read.
+fn probe_turn<T: CertifiedBounds>(lo: T, hi: T, hull_lo: Option<f64>) -> (f64, f64) {
+    let w = within_turn(lo, hi);
+    let wide = lifted_ends((lo, hi)).is_none_or(|(a, b)| b - a >= crate::injective::TURN);
+    match hull_lo {
+        Some(h) if wide && std::env::var_os("PROBE_ANCHOR").is_some() && h.is_finite() => {
+            (h, (h + crate::injective::TURN_CEILING).next_up())
+        }
+        _ => w,
+    }
+}
+
 /// A periodic channel's window from its ends: their certified range, or
 /// the whole turn where that reaches a period or an end does not certify.
 fn within_turn<T: CertifiedBounds>(lo: T, hi: T) -> (f64, f64) {
@@ -3891,9 +3905,10 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
         }
         Surface::Cylinder { frame, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
+            let hu = crate::cover::probe_hull_lo(body, face).0;
             let u = chart()
                 .and_then(|w| w.u)
-                .map_or(full_turn(), |u| within_turn(u.lo, u.hi));
+                .map_or(full_turn(), |u| probe_turn(u.lo, u.hi, hu));
             superset(u, along(origin, axis))
         }
         Surface::Cone {
@@ -3921,8 +3936,9 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
         Surface::Sphere { .. } => superset(full_turn(), full_latitude()),
         Surface::Torus { .. } => {
             let rect = chart().and_then(|w| w.u.zip(w.v));
+            let (hu, hv) = crate::cover::probe_hull_lo(body, face);
             let (u, v) = rect.map_or((full_turn(), full_turn()), |(u, v)| {
-                (within_turn(u.lo, u.hi), within_turn(v.lo, v.hi))
+                (probe_turn(u.lo, u.hi, hu), probe_turn(v.lo, v.hi, hv))
             });
             superset(u, v)
         }
@@ -8667,4 +8683,43 @@ mod first_finding_rows {
         assert_eq!((r.refused, r.violated), (1, 0), "{r:?}");
         assert!(r.holds(), "{r:?}");
     }
+}
+
+/// PROBE: a cut the presentation asked for, at a stored line's value.
+fn probe_cut<T: Real>(
+    pair: CellPair,
+    x: &Window<'_, T>,
+    y: &Window<'_, T>,
+) -> Option<(CellPair, CellPair)> {
+    if std::env::var_os("PROBE_CUT").is_none() {
+        return None;
+    }
+    for split_b in [false, true] {
+        let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
+        let Some((axis_v, at)) = crate::injective::probe_take_cut(root.face, cell.u, cell.v) else {
+            continue;
+        };
+        let (lo, hi) = if axis_v { cell.v } else { cell.u };
+        if !(lo < at && at < hi) {
+            continue;
+        }
+        if std::env::var_os("TMP_TR3").is_some() {
+            eprintln!("PROBECUT face={:?} cell u{:?} v{:?} axis_v={axis_v} at={at:?}", root.face, cell.u, cell.v);
+        }
+        let on = |u, v| Cell::on(&root.surface, u, v);
+        let (first, second) = if axis_v {
+            (on(cell.u, (lo, at)), on(cell.u, (at, hi)))
+        } else {
+            (on((lo, at), cell.v), on((at, hi), cell.v))
+        };
+        let depth = pair.depth + 1;
+        let of = |c: Cell| CellPair {
+            a: if split_b { pair.a } else { c },
+            b: if split_b { c } else { pair.b },
+            depth,
+            fresh: false,
+        };
+        return Some((of(first), of(second)));
+    }
+    None
 }
