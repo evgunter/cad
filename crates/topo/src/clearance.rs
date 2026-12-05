@@ -4296,8 +4296,10 @@ pub(crate) fn posed_extents_holding(
 /// The lifted boundary carries each edge's carrier and span, its two
 /// end vertices, and each of the face's half-edges on it with that
 /// half-edge's chart image off the loop's lift
-/// ([`crate::pcurves::Lift::read`]): its two end points and, where the
-/// image is a coordinate line by variant, which coordinate it holds. A
+/// ([`crate::pcurves::Lift::read`]): its two end points, the lift's
+/// joint points (at a corner of two coordinate lines, the corner), and,
+/// where the image is a coordinate line ([`iso_of`]), which coordinate
+/// it holds. A
 /// loop with no lift carries no images, which leaves the face
 /// unpresented rather than misread.
 fn boundary_of<T: Decide + CertifiedBounds>(
@@ -4372,22 +4374,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     out.unmet = hull.as_ref().map(|h| h.unmet);
                     out.corners = hull.map(|h| h.corners).unwrap_or_default();
                 }
-                // Each image's ends are the lift's joint points: at a
-                // corner, where its line meets a line on the other axis,
-                // the corner itself ([`crate::pcurves::Lift::joint_point`]),
-                // so a reader of the image's end there reads the other
-                // line's own value.
-                let ends: Vec<[Point2<Interval>; 2]> = (0..rows.rows().len())
-                    .map(|i| {
-                        let at = |p: Point2<T>| Point2::new(lift.of(p.x), lift.of(p.y));
-                        let (entry, exit) = (at(rows.joint_point(i)), at(rows.exit_point(i)));
-                        if rows.rows()[i].plus {
-                            [entry, exit]
-                        } else {
-                            [exit, entry]
-                        }
-                    })
-                    .collect();
+                let ends = image_ends(&rows, lift);
                 for (row, ends) in rows.into_iter().zip(ends) {
                     let (t0, t1) = row.params();
                     images.insert(
@@ -4457,6 +4444,30 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         Some((region, out))
     })
     .flatten()
+}
+
+/// **Each row's two ends, in its edge's forward order**, crossed by
+/// `lift`: the lift's joint points ([`crate::pcurves::Lift::joint_point`],
+/// [`crate::pcurves::Lift::exit_point`]). At a corner, where the row's
+/// coordinate line meets one on the other axis, that is the corner
+/// itself, so the end there is the other line's own held value, the one
+/// its [`iso_of`] reads; everywhere else it is the image's map at the
+/// edge's parameter.
+fn image_ends<T: Decide + CertifiedBounds>(
+    rows: &crate::pcurves::Lift<T>,
+    lift: Lift<'_, T>,
+) -> Vec<[Point2<Interval>; 2]> {
+    let at = |p: Point2<T>| Point2::new(lift.of(p.x), lift.of(p.y));
+    (0..rows.rows().len())
+        .map(|i| {
+            let (entry, exit) = (at(rows.joint_point(i)), at(rows.exit_point(i)));
+            if rows.rows()[i].plus {
+                [entry, exit]
+            } else {
+                [exit, entry]
+            }
+        })
+        .collect()
 }
 
 /// **One use of an edge, read off a chart image held at the interval
@@ -5754,6 +5765,84 @@ fn stated_conic<T: Bounds>(carrier: &geom::Curve3<T>) -> Option<geom::Curve3<f64
             e.try_map_scalar(|at| at.map_scalar(lo), &sizes)?,
         )),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod image_end_rows {
+    use geom_brep::{Channel, Pcurve};
+    use geom_core::{Bounds, Interval, Real};
+
+    use crate::pcurves::{Lift as Chain, LiftedRow};
+
+    /// **An image's end at a corner is the other line's held value**
+    /// ([`super::image_ends`]), bit for bit what that line's
+    /// [`super::iso_of`] reads, where the image's own map there is only
+    /// an enclosure of it. The rows are a turned collar's at `Interval`:
+    /// the seam's ruling, a column whose phase the pose rounded three ulps
+    /// wide, running down to the floor, and the floor's arc (a harmonic
+    /// rim, `u` winding once from `π/2` to `τ`, `v = 0`) entered at its
+    /// `τ` end, the corner. The arc's other end has no neighbour on this
+    /// open run and stays its map's.
+    ///
+    /// Red if an image's end at a corner is read through its map (the
+    /// injectivity certificate's reach then reads the floor running into
+    /// the cell past the seam by its end's rounding, where the touch reads
+    /// the seam outside it).
+    #[test]
+    fn an_images_end_at_a_corner_is_the_other_lines_held_value() {
+        let f = Interval::from_f64;
+        let seam = Interval::from_bounds(6.283185307179585, 6.283185307179588);
+        let tau = Interval::tau();
+        let ruling = LiftedRow::stated_for_tests(
+            Pcurve::Harmonic {
+                u: Channel::fixed_angle(seam),
+                v: Channel::Free {
+                    c: f(0.5),
+                    a: f(0.0),
+                    b: f(0.0),
+                    l: f(-1.0),
+                },
+            },
+            (f(0.0), f(0.5)),
+            true,
+        );
+        let floor = Pcurve::Harmonic {
+            u: Channel::Angle {
+                phase: f(0.0),
+                winding: 1,
+            },
+            v: Channel::constant(f(0.0)),
+        };
+        let span = (tau / f(4.0), tau);
+        let chain = Chain::stated_for_tests(
+            vec![ruling, LiftedRow::stated_for_tests(floor.clone(), span, false)],
+            None,
+        );
+        let ends = super::certified_lift(|lift| super::image_ends(&chain, lift)).unwrap();
+        let line = super::certified_lift(|lift| super::iso_of(&chain.rows()[0].pcurve, lift))
+            .unwrap()
+            .expect("the ruling is a column");
+        let bits = |x: Interval| (x.lo().to_bits(), x.hi().to_bits());
+        let [start, corner] = ends[1];
+        assert_eq!(
+            bits(corner.x),
+            bits(line.1),
+            "the floor's end at the corner is the seam's held u"
+        );
+        assert_eq!(bits(corner.y), bits(f(0.0)), "and its own held v");
+        let mapped = floor.eval(span.1).x;
+        assert_ne!(
+            bits(mapped),
+            bits(line.1),
+            "the floor's map at its end is another enclosure, so the row reads something"
+        );
+        assert_eq!(
+            bits(start.x),
+            bits(floor.eval(span.0).x),
+            "an end at no corner is its map's"
+        );
     }
 }
 
