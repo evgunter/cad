@@ -1759,9 +1759,7 @@ impl ValidationError {
         use geom_brep::ladder::{Aborts, Refusal};
         let standing = match self {
             // In band: a margin the band could not decide.
-            Self::DegenerateTorusEscalated { cause, .. }
-            | Self::SurfaceDatumUndecided { verdict: cause, .. }
-            | Self::WrapTipUndecided { cause, .. }
+            Self::WrapTipUndecided { cause, .. }
             | Self::RingContactEscalated { source: cause, .. }
             | Self::CycleSideUndecided { source: cause, .. }
             | Self::RingPairContactEscalated { source: cause, .. }
@@ -1864,9 +1862,7 @@ impl ValidationError {
             | Self::UncertifiableSurface { .. }
             | Self::PoisonedSurfaceDescription { .. }
             | Self::ApproxCertification { .. }
-            | Self::DegenerateTorus { .. }
             | Self::PoisonedSurfaceDatum { .. }
-            | Self::UnrepresentableSurfaceDatum { .. }
             | Self::PoisonedCurveDatum { .. }
             | Self::DescriptionNotAdjacent { .. }
             | Self::TransverseNotIntrinsic { .. }
