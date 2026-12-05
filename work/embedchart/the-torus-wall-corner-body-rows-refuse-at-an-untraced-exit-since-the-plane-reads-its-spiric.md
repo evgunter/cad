@@ -65,6 +65,7 @@ wall images) over `u` as one run. Measured on
   wedge is reached (it has none). Which arm leaves the torus `Local`
   there is not traced.
 
-Still owed here: the pierced ring's torus exit, and the suite's name,
-which describes neither body now.
+The suite is renamed there too, to
+`crates/sweep/tests/a_torus_wall_corner_against_its_cutting_plane.rs`.
+Still owed here: the pierced ring's torus exit.
 

@@ -228,8 +228,8 @@ mod a_tangent_joint_on_near_concentric_carriers;
 mod a_thin_cap_keeps_its_digits;
 #[path = "a_tied_vertex_is_kept_as_a_fact.rs"]
 mod a_tied_vertex_is_kept_as_a_fact;
-#[path = "a_torus_wall_corner_waits_on_the_planes_side.rs"]
-mod a_torus_wall_corner_waits_on_the_planes_side;
+#[path = "a_torus_wall_corner_against_its_cutting_plane.rs"]
+mod a_torus_wall_corner_against_its_cutting_plane;
 #[path = "a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs"]
 mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
 #[path = "a_tube_ending_on_a_ball.rs"]

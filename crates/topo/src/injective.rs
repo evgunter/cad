@@ -6464,7 +6464,7 @@ fn curved_walls<'a>(
     let &first = walls.iter().find(|i| curved(i))?;
     Some(match walls {
         [e] => match b.edges.get(*e).and_then(|r| wall_image(piece.surface, r)) {
-            Some(w) => present_wall(piece, *e, w, None, near_edges, near_vertices, band),
+            Some((w, _)) => present_wall(piece, *e, w, None, near_edges, near_vertices, band),
             None => present_curved(piece, *e, None, near_edges, near_vertices, band),
         },
         _ => corner_of(b, walls, near_edges, near_vertices, &piece.local.vertices)
@@ -7572,10 +7572,14 @@ impl WallImage {
 }
 
 /// **The wall image of a torus face's one use of an edge**, where it
-/// has one.
-fn wall_image(surface: &Surface<Interval>, rim: &Rim) -> Option<ChartCurve> {
+/// has one, and its wall view.
+fn wall_image(surface: &Surface<Interval>, rim: &Rim) -> Option<(ChartCurve, Wall)> {
     match (surface, rim.uses.as_slice()) {
-        (Surface::Torus { .. }, [u]) => u.curve.clone().filter(|c| c.wall().is_some()),
+        (Surface::Torus { .. }, [u]) => {
+            let c = u.curve.clone()?;
+            let w = c.wall()?;
+            Some((c, w))
+        }
         _ => None,
     }
 }
@@ -7817,7 +7821,7 @@ fn present_wall<'a>(
 /// 1. Each wall image's `v = v0 + σ·t`, `σ = ±1`, is strictly monotone
 ///    in `t`, so each edge is a graph over `v`. `E` comes to `V` with `v`
 ///    moving the way `O` leaves it with, or the two lie on one side of
-///    `V`'s column, a [`wedge`], and are no graph over `v` at any depth
+///    `V`'s column, a wedge ([`along_v`]), and are no graph over `v` at any depth
 ///    (`Structural`; [`reading`] reads a wedge over `u` where it can,
 ///    [`Reading::Wedge`]). Read on
 ///    the copies of the two that meet at `V`'s chart point nearest the
@@ -7878,10 +7882,9 @@ fn present_walls<'a>(
     // Step 1: which way each edge moves `v` through `V`.
     let (e_start, o_start) = (e.ends[0] == c.vertex, o.ends[0] == c.vertex);
     let (te, to) = (if e_start { e0 } else { e1 }, if o_start { o0 } else { o1 });
-    if wedge((e, &we), (o, &wo), c.vertex) {
+    let Some(rising) = along_v((e, &we), (o, &wo), c.vertex) else {
         return Err(Unpresented::Structural(Stuck::at(c.vertex)));
-    }
-    let rising = if e_start { -we.sigma } else { we.sigma } > 0.0;
+    };
     // `V` on the copy nearest the cell, and `O`'s copy through it.
     let cell = (piece.u, piece.v);
     let m = |(l, h): (f64, f64)| geom::mid_param(l, h);
@@ -8004,64 +8007,80 @@ fn present_walls<'a>(
     })))
 }
 
-/// **Two wall images through a torus vertex `v` leave it on one side of
-/// its `v` column**, a wedge: `E` comes to `v` moving `v` one way and `O`
-/// leaves it moving `v` the other, each `v = v0 + σ·t`. Such a corner is
-/// no graph over `v` at any depth ([`present_walls`]); near `v` it is
-/// one over `u` where both arcs advance along `u` there
-/// ([`Reading::Wedge`]).
-fn wedge((e, we): (&Rim, &Wall), (o, wo): (&Rim, &Wall), v: VertexKey) -> bool {
+/// **Which way two wall images through a torus vertex `v` run along
+/// `v`**, each `v = v0 + σ·t`: `Some(rising)` where `E` comes to `v`
+/// moving `v` the way `O` leaves it, `rising` where that is up, one graph
+/// over `v` ([`present_walls`]). `None` where `O` leaves the way `E` came,
+/// both on one side of `v`'s column, a wedge: no graph over `v` at any
+/// depth, and near `v` one over `u` where both arcs advance along `u`
+/// there ([`Reading::Wedge`]).
+fn along_v((e, we): (&Rim, &Wall), (o, wo): (&Rim, &Wall), v: VertexKey) -> Option<bool> {
     let arrives = if e.ends[0] == v { -we.sigma } else { we.sigma };
     let leaves = if o.ends[0] == v { wo.sigma } else { -wo.sigma };
-    arrives != leaves
+    (arrives == leaves).then_some(arrives > 0.0)
 }
 
 /// **A curve and a curved other edge on a torus read as one run**
 /// ([`curve_onward`]): two wall images, the other spanning less than a
-/// turn. On either column axis the other edge's reach on the other axis
-/// is under a turn: its `v` moves with `t` at unit rate over a span under
-/// a turn, and its `u = u0 + κ·atan2(f, d)`, `f ≥ 0`, stays within half
-/// a turn. So [`apart`] holds each of its other runs off `R`, on the copy
-/// nearest the cell and the copies a turn either side; `R` spans less
-/// than a turn on that axis and holds the run's own reach, so the run's
-/// copy a turn away misses it; its copies by turns of the column axis
-/// are [`runs`]' own other runs. A chart with no periodic axis needs
-/// none of this ([`runs_through`]); a cylinder's harmonic row, whose
-/// `u` can wind past a turn, is not argued.
+/// turn, so each of its runs reaches less than a turn on either axis,
+/// which [`apart`]'s three copies rest on: its `v` moves with `t` at unit
+/// rate, and its `u` is an `atan2`. A cylinder's harmonic row, whose `u`
+/// can wind past a turn, is not argued.
 fn walls_run(s: &Surface<Interval>, e: &Rim, o: &Rim) -> bool {
-    wall_image(s, e).is_some()
-        && wall_image(s, o).is_some()
-        && o.arc
-            .as_ref()
-            .is_some_and(|(_, span)| span_width(*span) < TURN)
+    wall_image(s, e).is_some() && wall_image(s, o).is_some() && under_a_turn(o)
+}
+
+/// **An edge's span is less than a turn of its parameter**
+/// ([`span_width`]): what [`alone_run`] and [`walls_run`] ask of a run's
+/// other edge.
+fn under_a_turn(r: &Rim) -> bool {
+    r.arc
+        .as_ref()
+        .is_some_and(|(_, span)| span_width(*span) < TURN)
 }
 
 /// **Both arcs of a wedge advance along `u` on their pieces at the
-/// vertex** ([`Reading::Wedge`]): each edge's [`PIECES`] piece there, its
-/// advance decided ([`advance`]) at the lever of the cell, which is no
-/// more than the lever of any `R` the run is read in, which holds the
-/// cell ([`graph_read`], [`curve_onward`]). The pieces are the edge's
-/// own at every depth and a smaller cell's lever is no larger, so a piece
-/// not decided here is decided by no cell: an arc turning in `u` there,
-/// near its oval's azimuth extremes (`u = u0 + κ·atan2(f(t), d)` turns at
-/// `t = 0, π`), is read by no run over `u` either.
-fn wedge_advances(piece: &Piece<'_>, c: Corner, band: Band) -> bool {
-    let lever = speeds(rect_jet(piece.surface, piece.u, piece.v))[Axis::U.index()];
-    [c.read, c.other].into_iter().all(|i| {
-        let Some(r) = piece.boundary.edges.get(i) else {
-            return false;
-        };
+/// vertex** ([`Reading::Wedge`]): the pieces holding the vertex's
+/// parameter, of the shared edge read through the vertex ([`through_of`],
+/// as [`present_curved`] cuts it) and of the other over its own span (as
+/// [`curve_onward`] does), each advance decided ([`advance`]) at the
+/// chart's lever over a whole turn of both axes. A lever is an upper bound of the chart's speed
+/// ([`speeds`]) and a larger one decides more, so this one decides
+/// whatever the lever of any `R` the run is read in decides
+/// ([`graph_read`], [`curve_onward`]). The pieces are the edge's own at
+/// every depth, so `Some(false)`, a piece not decided here, is decided by
+/// no cell: an arc turning in `u` there, near its oval's azimuth extremes
+/// (`u = u0 + κ·atan2(f(t), d)` turns at `t = 0, π`), is read by no run
+/// over `u`. `None` where an edge has no one chart curve, span or end at
+/// the vertex: nothing is decided here, and [`present_curved`] reads the
+/// edges itself.
+fn wedge_advances(piece: &Piece<'_>, c: Corner, band: Band) -> Option<bool> {
+    let lever = speeds(rect_jet(piece.surface, (0.0, TURN), (0.0, TURN)))[Axis::U.index()];
+    let mut decided = true;
+    for i in [c.read, c.other] {
+        let r = piece.boundary.edges.get(i)?;
         let ([u], Some((_, span)), Some(end)) =
             (r.uses.as_slice(), r.arc.as_ref(), End::of(r, c.vertex))
         else {
-            return false;
+            return None;
         };
-        let Some(chart) = chart_curve(piece.surface, r, u, band) else {
-            return false;
+        let chart = chart_curve(piece.surface, r, u, band)?;
+        let own = (span.0.lo(), span.1.hi());
+        let (span, tv) = if i == c.read {
+            let th = through_of(piece.boundary, r, Some(c), own, !chart.extends_past_span())
+                .ok()
+                .flatten()?;
+            (th.span, th.t)
+        } else {
+            (own, end.pick(own))
         };
-        let p = Pieces::of(&chart, Axis::U, (span.0.lo(), span.1.hi()), false);
-        advance(&p, p.t[end.pick((0, PIECES - 1))], lever, band).is_some()
-    })
+        let p = Pieces::of(&chart, Axis::U, span, false);
+        decided &=
+            p.t.iter()
+                .filter(|t| t.lo() <= tv && tv <= t.hi())
+                .all(|&t| advance(&p, t, lever, band).is_some());
+    }
+    Some(decided)
 }
 
 // -------------------------------------------------- the curved corner
@@ -8407,7 +8426,7 @@ fn present_corner<'a>(
             present_walls(piece, c, (we, wo), near_edges, near_vertices, band)
         }
         Reading::Wedge => {
-            if !wedge_advances(piece, c, band) {
+            if wedge_advances(piece, c, band) == Some(false) {
                 return Some(Err(Unpresented::Structural(Stuck::at(c.vertex))));
             }
             present_curved(piece, c.read, Some(c), near_edges, near_vertices, band)
@@ -8465,8 +8484,9 @@ enum Reading {
     /// The shared edge is a curve [`present_curved`] reads, the other
     /// edge straight in the chart, or another such curve: read alone
     /// where it is decided onto the face's side ([`leaves_curve`]), else,
-    /// on a chart with no periodic axis, as one run ([`curve_onward`]),
-    /// as a torus's [`Reading::Wedge`] is.
+    /// on a chart with no periodic axis, as one run ([`curve_onward`]).
+    /// A torus's wedge of two wall images is read the same way
+    /// ([`Reading::Wedge`]).
     /// At a vertex the pair shares alone, two conic arcs at an angle no
     /// quadrant reads, as one run on any chart ([`alone_run`]).
     Curve,
@@ -8483,7 +8503,7 @@ enum Reading {
     /// ([`present_walls`]).
     Walls(ChartCurve, ChartCurve),
     /// Two wall images on a torus that leave the vertex on one side of
-    /// its `v` column ([`wedge`]), the other spanning less than a turn
+    /// its `v` column ([`along_v`]), the other spanning less than a turn
     /// ([`walls_run`]): read by the shared one as a curve
     /// ([`present_curved`]), over `u` as one run with the other
     /// ([`curve_onward`]), or alone where the other is decided onto its
@@ -8571,13 +8591,9 @@ fn reading_in(
     }
     if curved(e) {
         let straight = straight(s, o, c.vertex).is_some();
-        if let Some(w) = wall_image(s, e) {
-            if let Some(wo) = wall_image(s, o) {
-                let one_side = match (w.wall(), wo.wall()) {
-                    (Some(we), Some(ww)) => wedge((e, &we), (o, &ww), c.vertex),
-                    _ => false,
-                };
-                if one_side
+        if let Some((w, we)) = wall_image(s, e) {
+            if let Some((wo, ww)) = wall_image(s, o) {
+                if along_v((e, &we), (o, &ww), c.vertex).is_none()
                     && reads_curve(s, e, band)
                     && reads_curve(s, o, band)
                     && walls_run(s, e, o)
@@ -8701,10 +8717,6 @@ fn alone_run(
             )
     };
     let charted = matches!(s, Surface::Plane { .. } | Surface::Cylinder { .. });
-    let under_a_turn = o
-        .arc
-        .as_ref()
-        .is_some_and(|(_, span)| span_width(*span) < TURN);
     let chart = |r: &Rim| match r.uses.as_slice() {
         [u] => chart_curve(s, r, u, band),
         _ => None,
@@ -8717,7 +8729,7 @@ fn alone_run(
             .is_some_and(|lean| interval_sign_as(lean, SELF_INTERSECTION_CORNER, band).is_none())
     };
     let opposed = away_product(e, o, v).is_some_and(|p| p.hi() < 0.0);
-    charted && conic(e) && conic(o) && under_a_turn && opposed && undecided()
+    charted && conic(e) && conic(o) && under_a_turn(o) && opposed && undecided()
 }
 
 /// **An arc's span by its parameter**, `t₁ − t₀` over its enclosures'
@@ -8970,10 +8982,11 @@ fn periodic_axes(surface: &Surface<Interval>) -> [bool; 2] {
     [periodic(surface, Axis::U), periodic(surface, Axis::V)]
 }
 
-/// **Whether a chart reads a curve and its next edge as one run through
-/// their vertex** ([`curve_onward`]): one with no periodic axis. The one
-/// spelling of that scope, for [`reading_in`]'s corners and
-/// [`graph_read`]'s run.
+/// **Whether a chart reads any curve and its next edge as one run
+/// through their vertex** ([`curve_onward`]): one with no periodic axis.
+/// [`graph_read`]'s run reads it beside two scopes of its own, a vertex
+/// the pair shares alone ([`alone_run`]) and two wall images on a torus
+/// ([`walls_run`]).
 fn runs_through(surface: &Surface<Interval>) -> bool {
     periodic_axes(surface) == [false; 2]
 }
@@ -9432,28 +9445,33 @@ fn line_onward(
 /// into them is in reach of `R` there, and [`alone`] admits it by index.
 /// On a chart with a periodic axis ([`reading`] gives a corner this
 /// reading there only at a vertex the pair shares alone, [`alone_run`],
-/// and at a torus's [`wedge`] of two wall images, [`walls_run`]) the
+/// and at a torus's wedge of two wall images, [`walls_run`]) the
 /// edge's row is first moved by the whole turns that bring its end to
 /// the vertex's chart point. Its lifts across the column axis are
 /// [`runs`]' own, each held apart as above; across the other, `R` spans
 /// less than a turn and holds the run's reach, so a copy a turn away
 /// lies past it ([`apart`]).
 ///
-/// **What each step holds.** Three are load-bearing, each pinned by a row
-/// it alone turns red: the piece at the vertex advancing `onward` (an edge
-/// leaving against the run and coming round past the far end), the reach
-/// up to the far end (a column of `R` the run would not cross), and the
-/// other runs apart from `R`. Two are not where the edge is a conic, on
-/// a plane's chart, and
-/// stay as the step's definition and its defence: the later pieces'
-/// advance, and the far end passed. On an edge with no closed form in the
-/// chart (a spline's projected image) the later pieces' advance is what
-/// keeps the run from turning back inside the columns. A plane's affine
-/// image of a conic has a column coordinate `c + A·cos(t + φ)` over less than a turn of
-/// `t`: from the vertex, inside the columns and rising, it can turn back
-/// only after a maximum, and from there over the rest of the turn it
-/// never climbs back above its value at the vertex, so a run that passes
-/// the far end rises all the way. A run stopping inside the columns stops
+/// **What each step holds.** Three are load-bearing: the piece at the
+/// vertex advancing `onward` (an edge leaving against the run and coming
+/// round past the far end), the reach up to the far end (a column of `R`
+/// the run would not cross), and the other runs apart from `R` (an edge
+/// that comes back into `R`). Each is pinned on a plane's chart by a row
+/// it alone turns red, and the first and third on a torus's wedge too
+/// (`a_wedge_whose_other_arc_leaves_against_the_run_refuses_typed`,
+/// `a_wedge_whose_other_arc_comes_back_into_r_is_read_by_no_run`). Two are
+/// not where the edge is a conic on a plane's chart, or a wall image on a
+/// torus's, and stay as the step's definition and its defence: the later
+/// pieces' advance, and the far end passed. On an edge with no closed
+/// form in the chart (a spline's projected image) the later pieces'
+/// advance is what keeps the run from turning back inside the columns.
+/// A plane's affine image of a conic has a column coordinate
+/// `c + A·cos(t + φ)`, and a wall image a `u` monotone in `cos t`
+/// ([`monotone_run`]), over less than a turn of `t`: from the vertex,
+/// inside the columns and rising, it can turn back only after a maximum,
+/// and from there over the rest of the turn it never climbs back above
+/// its value at the vertex, so a run that passes the far end rises all
+/// the way. A run stopping inside the columns stops
 /// at the edge's far vertex, then in `R`, which [`alone`] refuses unless
 /// it is the curve's other end, which the curve's own run puts past a
 /// column end ([`monotone_run`]).
@@ -33006,6 +33024,83 @@ mod presentation_rows {
             Some(&Unpresented::Structural(Stuck::at(vertex(1)))),
             "{:?}",
             curve_run(&got)
+        );
+    }
+
+    /// **A wedge whose other arc comes back into `R` is read by no run**
+    /// ([`graph_read`]'s [`apart`] over [`curve_onward`]'s other runs): near
+    /// the torus's inner equator, [`wall`] leaves the vertex at
+    /// `t = π − 0.1` down `u` and a flipped spiric of the plane at `0.1`
+    /// leaves it up `u`, the right way for the run. The flipped arc passes
+    /// the columns' high end, turns at `π` and comes back across them a
+    /// little higher up `v`. In a cell `0.05` tall that return is above
+    /// `R`, and the corner is read as the run; in one `0.3` tall it is in
+    /// `R`, a second run of the arc there, and the corner is not read as
+    /// the run. Red if the other arc's other runs are not held apart from
+    /// `R`.
+    #[test]
+    fn a_wedge_whose_other_arc_comes_back_into_r_is_read_by_no_run() {
+        let s = ring(2.0);
+        let local = at_the_corner();
+        let pi = core::f64::consts::PI;
+        let tv = pi - 0.1;
+        let (other, far) = spiric_rim(
+            2,
+            [3, 1],
+            spiric_through(0.1, tv, true),
+            (-tv - 0.7, -tv),
+            true,
+        );
+        let mut b = walled(
+            vec![wall_rim(1, [1, 2], (tv, pi - 0.03), true), other],
+            &[
+                (1, on_ring(g(tv), tv)),
+                (2, on_ring(g(pi - 0.03), pi - 0.03)),
+                (3, far),
+            ],
+            true,
+        );
+        b.extent = Some([(g(tv) - 0.6, g(tv) + 0.6), (tv - 0.5, pi + 1.0)]);
+        let read = |top: f64| {
+            let cell = ((g(tv) - 2e-4, g(tv) + 3e-5), (tv - 0.01, tv + top));
+            curve_run(&on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell))
+        };
+        let run = Some(RunOn {
+            edge: edge(2),
+            end: End::Start,
+        });
+        assert!(
+            read(0.05).is_some_and(|(r, _)| r == run),
+            "the return above R: the run, {:?}",
+            read(0.05)
+        );
+        assert!(
+            read(0.3).is_none_or(|(r, _)| r.is_none()),
+            "the return in R: {:?}",
+            read(0.3)
+        );
+    }
+
+    /// **[`apart`] reads the copies a turn either side of the one nearest
+    /// the cell**: on a periodic axis, `rb = (0.2, 3.4)` and another run
+    /// reaching `(−2.95, −2.85)`, which is nearest a cell whose middle is
+    /// below `0.2`; its copy a turn on, `(3.33, 3.43)`, meets `rb`. So does
+    /// the mirror case a turn back. On an axis that is not periodic the run
+    /// is read where it is. Red if only the nearest copy is read.
+    #[test]
+    fn apart_reads_the_copies_a_turn_either_side() {
+        let g = |lo: f64, hi: f64| Interval::from_bounds(lo, hi);
+        assert!(
+            !apart((0.2, 3.4), &[g(-2.95, -2.85)], true),
+            "the copy a turn on meets rb"
+        );
+        assert!(
+            !apart((-3.4, -0.2), &[g(2.85, 2.95)], true),
+            "the copy a turn back meets rb"
+        );
+        assert!(
+            apart((0.2, 3.4), &[g(-2.95, -2.85)], false),
+            "no copies on an axis that is not periodic"
         );
     }
 
