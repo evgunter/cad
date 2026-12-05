@@ -49,8 +49,20 @@ enum Seat {
 /// the post's solid. Returns the body, the corner, and the ties that
 /// hold it at the seat.
 fn seat(c: Point3<f64>, at: Seat, edges: [[f64; 3]; 3]) -> (Body<f64>, VertexKey, Ties) {
+    seat_r(R, H, c, at, edges)
+}
+
+/// [`seat`] on a post of radius `rr` and height `hh`, the wall's seat
+/// [`UP`]`·hh` above the bottom.
+fn seat_r(
+    rr: f64,
+    hh: f64,
+    c: Point3<f64>,
+    at: Seat,
+    edges: [[f64; 3]; 3],
+) -> (Body<f64>, VertexKey, Ties) {
     let tol = Tol::witness();
-    let mut body = crate::tier3_tests::half_disc(R, H, (c.x, c.y, c.z), false, tol);
+    let mut body = crate::tier3_tests::half_disc(rr, hh, (c.x, c.y, c.z), false, tol);
     let theta = match at {
         Seat::Corner => 0.0,
         Seat::Arc | Seat::Wall => THETA,
@@ -58,10 +70,10 @@ fn seat(c: Point3<f64>, at: Seat, edges: [[f64; 3]; 3]) -> (Body<f64>, VertexKey
     let n = Vec3::new(theta.cos(), theta.sin(), 0.0);
     let z = Vec3::unit_z();
     let up = match at {
-        Seat::Wall => UP,
+        Seat::Wall => UP * hh,
         Seat::Corner | Seat::Arc => 0.0,
     };
-    let p = c + n * R + z * up;
+    let p = c + n * rr + z * up;
     let [mut a, mut b, e] = edges.map(|[x, y, w]| n * x + z.cross(n) * y + z * w);
     if a.cross(b).dot(e) < 0.0 {
         std::mem::swap(&mut a, &mut b);
@@ -1060,5 +1072,52 @@ fn a_corner_on_a_whole_ball_reads_as_the_base_read_it() {
         } else {
             assert_eq!(got, TouchVerdict::Crossing, "{what}");
         }
+    }
+}
+
+/// **A box edge lifted off a post's wall rests whatever the post's
+/// height** (the short-edge class): a parallelepiped's corner tied at
+/// the post's corner, one edge 0.3 long lifted `0.3·d` off the wall.
+/// `2417cd6b9a` rests it from a lift of 1.7e-8 at every height; a drawn
+/// direction levered at the wedge's shortest bound (the post's height)
+/// refused it below `3e-9 / h`. Read over the wedge's far side along it,
+/// the wall's 1.6 at every height, it rests from the base's lift.
+#[test]
+fn a_box_edge_off_a_wall_rests_whatever_the_posts_height() {
+    let c = Point3::new(0.3, 0.2, 0.0);
+    for h in [1.0, 1e-1, 1e-2, 1e-3, 1e-4] {
+        for d in [1e-6, 1e-7] {
+            let edges = [[d * 0.3, 0.3, 0.0], [0.3, -0.1, 0.1], [0.3, 0.05, -0.1]];
+            let (body, corner, ties) = seat_r(R, h, c, Seat::Corner, edges);
+            let (_, verdict) = read(&body, corner, &ties);
+            assert!(
+                matches!(verdict, TouchVerdict::Rest(_)),
+                "h = {h:e}, lift {:e}: {verdict:?}",
+                0.3 * d
+            );
+        }
+    }
+}
+
+/// **A corner with a short edge beside a long one, a lift off a
+/// neighbour, reads as `2417cd6b9a` read it** (the battery's corner 135,
+/// its short edge scaled 1, 3 and 10 times, its long edge lifted 3e-8):
+/// the base's verdicts, asserted.
+#[test]
+fn a_short_edge_beside_a_long_one_reads_as_the_base_read_it() {
+    let c = Point3::new(0.3, 0.2, 0.0);
+    for s in [1.0, 3.0, 10.0] {
+        let e2 = [0.02261115 * s, -0.028405169999999997 * s, -0.01598697 * s];
+        let edges = [
+            [-0.3, 3.0e-8, 0.0],
+            [-0.297972, -0.2743023, -0.23102699999999998],
+            e2,
+        ];
+        let (body, corner, ties) = seat(c, Seat::Corner, edges);
+        let (_, verdict) = read(&body, corner, &ties);
+        assert!(
+            matches!(verdict, TouchVerdict::Rest(_)),
+            "short x{s}: {verdict:?}"
+        );
     }
 }

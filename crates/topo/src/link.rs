@@ -211,6 +211,13 @@ pub(crate) mod metric {
         pub(crate) fn metres(self) -> T {
             self.0
         }
+
+        /// The distance itself, where a picture places a probe by it (a
+        /// direction's far point's offset, [`super::Picture::offset`]): a
+        /// construction, not a decision.
+        pub(crate) fn metres_of(self) -> T {
+            self.0
+        }
     }
 
     impl<T: Decide> Distance<T> {
@@ -280,18 +287,54 @@ pub(crate) mod metric {
             Self((u.get() - w.get()).norm() * arm.length())
         }
 
-        /// **A parity arc's clearance of the cone's point in a cone of
-        /// directions**: the chord between the unit directions `u` and
-        /// `w`, its distance from the point they leave, at the arm. Zero
-        /// only where the two are opposite: then no minor arc runs
-        /// between them.
-        pub(crate) fn chord_clearance(
-            u: UnitVec3<T>,
-            w: UnitVec3<T>,
-            arm: geom_core::Lever<T>,
+        /// **A direction's offset from the plane through the cone's point
+        /// of unit normal `n`, at its own extent** ([`super::Dir`]), its
+        /// reaches at `side`: `Σ wᵢ(ûᵢ·n) / Σ(wᵢ / lᵢ)`, the base's point on
+        /// its wedge's far side against the plane, with no division by
+        /// the sum's norm.
+        pub(crate) fn of_dir(d: super::Dir<T>, n: Vec3<T>, side: geom_brep::LeverSide) -> Self {
+            Self(d.sum().dot(n) / d.spread(side))
+        }
+
+        /// **`x`'s offset along the unit `across` of the line of `r`, at
+        /// the lesser of their two extents** ([`super::Dir`]), the reaches
+        /// at `side`: `(across·v_x)·min(|v_r| / (S_r·|v_x|), 1 / S_x)`, `v`
+        /// each one's weighted sum and `S` its `Σ(wᵢ / lᵢ)`. The second
+        /// term, `x`'s own extent, divides by no norm; the first divides by
+        /// `|v_x|` only where it is the lesser. `|v_x|·S_r` vanishes only
+        /// where `x`'s parts cancel, which is a structure decision
+        /// ([`geom_core::structure_nonzero`]) as in [`Distance::clearance`]:
+        /// such an `x` reads at its own extent, `across·v_x` then zero.
+        pub(crate) fn of_dirs(
+            r: super::Dir<T>,
+            across: Vec3<T>,
+            x: super::Dir<T>,
+            side: geom_brep::LeverSide,
+        ) -> Self {
+            let (vr, vx) = (r.sum(), x.sum());
+            let (sr, sx) = (r.spread(side), x.spread(side));
+            let own = T::one() / sx;
+            let lesser = vx.norm() * sr;
+            let at = if !geom_core::structure_nonzero(lesser) {
+                own
+            } else {
+                (vr.norm() / lesser).min(own)
+            };
+            Self(across.dot(vx) * at)
+        }
+
+        /// **A parity arc's clearance of the cone's point** ([`super::Dir`]):
+        /// the segment joining the two directions' far points (the base's
+        /// arc's chord), the reaches at `side`, its distance from the
+        /// point. Zero only where the two are opposite.
+        pub(crate) fn of_chord(
+            q: super::Dir<T>,
+            w: super::Dir<T>,
+            side: geom_brep::LeverSide,
         ) -> Self {
             let o = Point3::origin();
-            Self(super::to_segment(o, (o + u.get(), o + w.get())) * arm.length())
+            let far = |d: super::Dir<T>| o + d.sum() / d.spread(side);
+            Self(super::to_segment(o, (far(q), far(w))))
         }
 
         /// **Two unit directions' parting off a plane at an arm**: the
@@ -603,6 +646,29 @@ pub(crate) mod metric {
         r: Reading<T>,
     ) -> Result<Decided, Refusal> {
         settle_charged_at_arm(names, arm, r.band, |l| (d(l), r))
+    }
+
+    /// **A reading of a cone of directions set by several reaches at
+    /// once** ([`super::Dir`]), each rising its magnitude: `read` gives the
+    /// distance and the reading with every reach at one side, settled at
+    /// both sides together as [`settle_reported`] settles any distance and
+    /// agreed by the one agreement ([`geom_brep::settle_at_sides`]); once
+    /// where every reach is `exact`.
+    pub(crate) fn settle_at_sides<T: Decide>(
+        names: (&'static str, &'static str),
+        exact: bool,
+        read: impl Fn(geom_brep::LeverSide) -> (Distance<T>, Reading<T>),
+    ) -> Result<Decided, Refusal> {
+        let band = read(geom_brep::LeverSide::Below).1.band;
+        geom_brep::settle_at_sides(
+            names.1,
+            exact,
+            |side| {
+                let (d, r) = read(side);
+                settle_reported(names.0, d, r)
+            },
+            band,
+        )
     }
 
     /// [`settle_at_arm`] of a reading whose slack is charged at each
@@ -981,50 +1047,185 @@ pub(crate) struct Bound<T: Real> {
     pub(crate) bend: Vec3<T>,
 }
 
-/// **A direction of a cone of directions**: a unit vector out of the
-/// cone's point and the arm it is read at, known from below and from
-/// above. A bound's is its departure's (its direction and its edge's
-/// reach from the vertex, [`crate::star::Departure`]); a direction drawn
-/// between two takes the lesser of their arms ([`Dir::drawn`]). It holds
-/// no point: nothing in a cone of directions is a direction times a
-/// lever, and every reading of one is an arm times a quantity of unit
-/// vectors, decided at both bounds of the arm ([`metric::settle_at_arm`]).
+/// **A direction of a cone of directions**: a direction out of the
+/// cone's point and the extent it is read over, known from below and
+/// from above. A bound's is its departure's (its edge's direction and
+/// reach from the vertex, [`crate::star::Departure`]). A direction drawn
+/// in a wedge (a cut, a probe, a reference, a nappe's axis among its
+/// rulings) is a weighted sum of rays `v = Σ wᵢ·ûᵢ`, read over the wedge's
+/// far side along it, `|v| / Σ(wᵢ / lᵢ)` ([`geom_brep::LeverBounds::far_side`]):
+/// the base's point on the segment joining the rays' far points, as an
+/// extent, so no reader chooses an arm. A half or whole tangent plane's
+/// directions are read at the face's reach ([`Dir::on_face`]); a corner
+/// past half a turn reads its turned rays at the lesser of its bounds
+/// ([`Dir::lesser_of`], an open point on the unit's row). It holds no
+/// point but a line edge's far vertex, which one reader takes
+/// (`rest::on_carrier`); every reading of it is decided at both bounds of
+/// its parts' reaches together ([`metric::settle_at_sides`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Dir<T: Real> {
-    u: UnitVec3<T>,
-    arm: geom_brep::LeverBounds<T>,
-    /// A line edge's far vertex, where the direction is one: the real
-    /// point a reader that needs one takes (`rest::on_carrier`).
+    parts: [Option<Part<T>>; 8],
+    /// A line edge's far vertex, where the direction is one.
     far: Option<Point3<T>>,
 }
 
+/// One ray a [`Dir`] is drawn from: its unit, its reach, its weight.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Part<T: Real> {
+    u: UnitVec3<T>,
+    reach: geom_brep::LeverBounds<T>,
+    w: T,
+}
+
 impl<T: Real> Dir<T> {
+    fn one(u: UnitVec3<T>, reach: geom_brep::LeverBounds<T>) -> Self {
+        Self {
+            parts: [
+                Some(Part {
+                    u,
+                    reach,
+                    w: T::one(),
+                }),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            ],
+            far: None,
+        }
+    }
+
     /// A bound's direction: its departure's unit direction at its edge's
     /// reach from the vertex.
     pub(crate) fn of_departure(d: &crate::star::Departure<T>) -> Self {
         Self {
-            u: d.dir(),
-            arm: d.reach().outside_the_arm(),
             far: match d.behind() {
                 crate::star::Behind::LineEdge { far, .. } => Some(far),
                 crate::star::Behind::CurvedEdge { .. } => None,
             },
+            ..Self::one(d.dir(), d.reach().outside_the_arm())
         }
     }
 
-    /// A direction stated with its arm, for a row or a face's reach.
+    /// **A direction of a face's half or whole tangent plane**, read at
+    /// the face's reach from the point, its far side in every direction.
+    pub(crate) fn on_face(u: UnitVec3<T>, face_reach: geom_brep::LeverBounds<T>) -> Self {
+        Self::one(u, face_reach)
+    }
+
+    /// **A nappe's ruling at the lobes' least reach** (`rest::at_apex`):
+    /// what its circle of rulings is drawn among.
+    pub(crate) fn ruling(u: UnitVec3<T>, reach: geom_brep::LeverBounds<T>) -> Self {
+        Self::one(u, reach)
+    }
+
+    /// **The unit `u` read at the least extent of `of`**: a corner's turned
+    /// rays past half a turn (the lesser of its two bounds), a horn cycle's
+    /// ray (the least of its horns'), an axis carried to the ray it is read
+    /// against. Its open point is on the unit's row.
+    pub(crate) fn lesser_of(u: UnitVec3<T>, of: impl IntoIterator<Item = Self>) -> Self {
+        let extent = of
+            .into_iter()
+            .map(Self::arm)
+            .reduce(geom_brep::LeverBounds::min)
+            .expect("a direction carried to at least one extent");
+        Self::one(u, extent)
+    }
+
+    /// **The weighted sum `a·wa + b·wb` of two directions' rays**, read
+    /// over the far side of the wedge they span ([`Dir`]).
+    pub(crate) fn drawn(a: Self, wa: T, b: Self, wb: T) -> Self {
+        let mut parts: [Option<Part<T>>; 8] = [None; 8];
+        let mut n = 0;
+        for (d, k) in [(a, wa), (b, wb)] {
+            for p in d.parts.into_iter().flatten() {
+                let w = p.w * k;
+                if let Some(q) = parts[..n].iter_mut().flatten().find(|q| {
+                    let (a, b) = (q.u.get(), p.u.get());
+                    a.x.told_reading() == b.x.told_reading()
+                        && a.y.told_reading() == b.y.told_reading()
+                        && a.z.told_reading() == b.z.told_reading()
+                }) {
+                    q.w = q.w + w;
+                } else {
+                    assert!(n < 8, "a direction drawn from more than eight rays");
+                    parts[n] = Some(Part { w, ..p });
+                    n += 1;
+                }
+            }
+        }
+        Self { parts, far: None }
+    }
+
+    /// The parts' weighted sum `v = Σ wᵢ·ûᵢ`.
+    fn sum(self) -> Vec3<T> {
+        self.parts
+            .into_iter()
+            .flatten()
+            .fold(Vec3::zero(), |v, p| v + p.u.get() * p.w)
+    }
+
+    /// The parts with their weights, for the far-side extent.
+    fn weighted(self) -> impl Iterator<Item = (T, geom_brep::LeverBounds<T>)> {
+        self.parts.into_iter().flatten().map(|p| (p.w, p.reach))
+    }
+
+    /// **`Σ(wᵢ / lᵢ)` at one side**: the far side's denominator.
+    fn spread(self, side: geom_brep::LeverSide) -> T {
+        self.weighted()
+            .fold(T::zero(), |s, (w, l)| s + w / l.at(side).length())
+    }
+
+    /// `Σ(wᵢ / lᵢ)` at one side.
+    pub(crate) fn spread_at(self, side: geom_brep::LeverSide) -> T {
+        self.spread(side)
+    }
+
+    /// The norm of the parts' weighted sum: a drawn direction's weights
+    /// over its unit are its parts' over this.
+    pub(crate) fn sum_norm(self) -> T {
+        self.sum().norm()
+    }
+
+    /// Whether every reach it is drawn over is exact.
+    fn exact(self) -> bool {
+        self.weighted().all(|(_, l)| l.is_exact())
+    }
+
+    /// The unit direction.
+    pub(crate) fn unit(self) -> UnitVec3<T> {
+        UnitVec3::squared(self.sum())
+    }
+
+    /// **The extent it is read over**, from below and from above: a
+    /// bound's reach, or a drawn direction's far side ([`Dir`]).
+    pub(crate) fn arm(self) -> geom_brep::LeverBounds<T> {
+        let parts: Vec<_> = self.weighted().collect();
+        geom_brep::LeverBounds::far_side(self.sum().norm(), &parts)
+    }
+
+    /// A line edge's far vertex, where this is a line edge's departure.
+    pub(crate) fn far(self) -> Option<Point3<T>> {
+        self.far
+    }
+
+    /// A direction stated with its extent, for a row.
+    #[cfg(test)]
     pub(crate) fn at(u: UnitVec3<T>, arm: geom_brep::LeverBounds<T>) -> Self {
-        Self { u, arm, far: None }
+        Self::one(u, arm)
     }
 
     /// **A row's direction stated at its length**: the unit along `v`
-    /// at the arm `|v|`, exact, as a row hand-states a departure.
+    /// at the extent `|v|`, exact, as a row hand-states a departure.
     #[cfg(test)]
     pub(crate) fn row(v: Vec3<T>) -> Self
     where
         T: Decide,
     {
-        Self::at(
+        Self::one(
             UnitVec3::squared(v),
             geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(v.norm())),
         )
@@ -1043,54 +1244,43 @@ impl<T: Real> Dir<T> {
             ..Self::row(v)
         }
     }
-
-    /// A line edge's far vertex, where this is a line edge's departure.
-    pub(crate) fn far(self) -> Option<Point3<T>> {
-        self.far
-    }
-
-    /// **The unit direction `u` drawn between `a` and `b`** (a turned
-    /// ray, a bisector, a probe): it takes the lesser of their arms.
-    pub(crate) fn drawn(u: UnitVec3<T>, a: Self, b: Self) -> Self {
-        Self {
-            u,
-            arm: a.arm.min(b.arm),
-            far: None,
-        }
-    }
-
-    /// The unit direction.
-    pub(crate) fn unit(self) -> UnitVec3<T> {
-        self.u
-    }
-
-    /// The arm, from below and from above.
-    pub(crate) fn arm(self) -> geom_brep::LeverBounds<T> {
-        self.arm
-    }
 }
 
 impl<T: Decide> Dir<T> {
     /// **This direction's side of the plane through the cone's point of
-    /// unit normal `n`**, at its own arm: `(u·n)·arm`.
+    /// unit normal `n`**, at its own extent: `Σ wᵢ(ûᵢ·n) / Σ(wᵢ / lᵢ)`,
+    /// with no division by the sum's norm.
     pub(crate) fn side(
         self,
         names: (&'static str, &'static str),
         n: Vec3<T>,
         rd: Reading<T>,
     ) -> Result<Sign, metric::Refusal> {
-        metric::settle_at_arm(
-            names,
-            self.arm,
-            |l| Distance::departure(metric::Departure::Rise(self.u.get()), n, l),
-            rd,
-        )
+        metric::settle_at_sides(names, self.exact(), |side| {
+            (Distance::of_dir(self, n, side), rd)
+        })
+        .map(|d| d.sign)
+    }
+
+    /// **`x` against the line of `self`, in the direction of the unit
+    /// `across`** (`m × û` for a turn, `û` for a lead): `x`'s offset along
+    /// `across` at the lesser of the two extents, the stretch both run.
+    fn against(
+        self,
+        names: (&'static str, &'static str),
+        across: Vec3<T>,
+        x: Self,
+        rd: Reading<T>,
+    ) -> Result<Sign, metric::Refusal> {
+        metric::settle_at_sides(names, self.exact() && x.exact(), |side| {
+            (Distance::of_dirs(self, across, x, side), rd)
+        })
         .map(|d| d.sign)
     }
 
     /// **`x`'s side of the ray along `self`**, in the plane of unit
-    /// normal `m`: Positive to its left about `m`, `((m × u)·x̂)` at the
-    /// lesser of the two arms, the stretch both run.
+    /// normal `m`: Positive to its left about `m`, at the lesser of the
+    /// two extents.
     pub(crate) fn turn(
         self,
         names: (&'static str, &'static str),
@@ -1098,31 +1288,18 @@ impl<T: Decide> Dir<T> {
         x: Self,
         rd: Reading<T>,
     ) -> Result<Sign, metric::Refusal> {
-        let left = m.cross(self.u.get());
-        metric::settle_at_arm(
-            names,
-            self.arm.min(x.arm),
-            |l| Distance::departure(metric::Departure::Rise(x.u.get()), left, l),
-            rd,
-        )
-        .map(|d| d.sign)
+        self.against(names, m.cross(self.unit().get()), x, rd)
     }
 
-    /// **Whether `x` leads ahead along `self` or behind**: `(u·x̂)` at
-    /// the lesser of the two arms.
+    /// **Whether `x` leads ahead along `self` or behind**, at the lesser of
+    /// the two extents.
     pub(crate) fn ahead(
         self,
         names: (&'static str, &'static str),
         x: Self,
         rd: Reading<T>,
     ) -> Result<Sign, metric::Refusal> {
-        metric::settle_at_arm(
-            names,
-            self.arm.min(x.arm),
-            |l| Distance::departure(metric::Departure::Rise(x.u.get()), self.u.get(), l),
-            rd,
-        )
-        .map(|d| d.sign)
+        self.against(names, self.unit().get(), x, rd)
     }
 }
 
@@ -2345,7 +2522,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
 
     /// [`Cone::side`], keeping why it read nothing ([`metric::settle_as`]).
     fn settle_side(&self, s: &Sector<T, R>, q: R, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
-        q.side(self.p, s.outward, rd)
+        q.side(self.p, s, rd)
     }
 
     /// **Whether the cone closes**: every sector bound is the bound of an
@@ -2748,12 +2925,17 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 missed(s.misses(p, (at(oq / (oq + z)), w), rd))
             }
             (Some(at_q), at_w) if at_q == at_w => Ok(0),
-            (Some(at_q), _) => match s.place(p, q.meet(w, oq, ow), rd)? {
-                Place::Inside if at_q == Sign::Negative => Ok(1),
-                Place::Inside => Ok(-1),
-                Place::Outside => Ok(0),
-                Place::Bound => Err(Unsettled::Unplaced),
-            },
+            (Some(at_q), _) => {
+                let x = q
+                    .meet(w, (oq, at_q), (ow, at_w))
+                    .ok_or(Unsettled::Unplaced)?;
+                match s.place(p, x, rd)? {
+                    Place::Inside if at_q == Sign::Negative => Ok(1),
+                    Place::Inside => Ok(-1),
+                    Place::Outside => Ok(0),
+                    Place::Bound => Err(Unsettled::Unplaced),
+                }
+            }
         }
     }
 
@@ -3357,9 +3539,9 @@ fn corner_fan<T: Decide>(
         own: false,
     };
     let u = d0.unit();
-    let quarter = Dir::drawn(UnitVec3::squared(m.cross(u.get())), d0, d1);
-    let back = Dir::drawn(u.reversed(), d0, d1);
-    let three = Dir::drawn(quarter.unit().reversed(), d0, d1);
+    let quarter = Dir::lesser_of(UnitVec3::squared(m.cross(u.get())), [d0, d1]);
+    let back = Dir::lesser_of(u.reversed(), [d0, d1]);
+    let three = Dir::lesser_of(quarter.unit().reversed(), [d0, d1]);
     let mut rays = vec![d0];
     let fan = |rays: Vec<Dir<T>>| CornerTurn::Fan(rays.windows(2).map(|w| (w[0], w[1])).collect());
     if spur {
@@ -3408,7 +3590,7 @@ fn turned<T: Decide>(
     half: bool,
 ) -> Vec<(Dir<T>, Dir<T>)> {
     octagon(outward, a.get(), half, |t| {
-        Dir::at(UnitVec3::squared(t), reach)
+        Dir::on_face(UnitVec3::squared(t), reach)
     })
 }
 
@@ -4924,7 +5106,7 @@ pub(crate) mod rest {
         let Some(far) = r.far() else {
             return false;
         };
-        let along = Dir::at(frame.axis_unit(), r.arm());
+        let along = Dir::lesser_of(frame.axis_unit(), [r]);
         Picture::turn(along, p, m, r, rd).ok() == Some(Sign::Zero)
             && Round::of(&face.surface, face.sense)
                 .and_then(|round| Distance::off(&round, (far, far)))
@@ -5281,10 +5463,21 @@ pub(crate) mod rest {
     }
 
     impl<T: Decide> WholeNappe<T> {
-        /// The direction of the centre of the circle the nappe's rulings
-        /// meet at the arm `l`: its axis, read at that arm.
+        /// **The centre of the circle the nappe's rulings meet at the arm
+        /// `l`**, drawn among its rulings: a ruling and the one opposite it
+        /// across the axis, each at `l`, their sum along the axis read over
+        /// the far side between them, `l·cos α` deep.
         fn centre(&self, l: geom_brep::LeverBounds<T>) -> Dir<T> {
-            Dir::at(UnitVec3::squared(self.axis), l)
+            let r = UnitVec3::squared(self.ruling);
+            let opposite = UnitVec3::squared(
+                self.axis * (T::from_f64(2.0) * self.axis.dot(r.get())) - r.get(),
+            );
+            Dir::drawn(
+                Dir::ruling(r, l),
+                T::one(),
+                Dir::ruling(opposite, l),
+                T::one(),
+            )
         }
     }
 
@@ -5966,20 +6159,31 @@ pub(crate) mod rest {
         for &k in cut {
             let t = &other.sectors[k];
             let sides = (other.side(t, c0, rd), other.side(t, c1, rd));
-            let decided = match sides {
-                (Some(Positive), Some(Negative)) | (Some(Negative), Some(Positive)) => true,
+            let (s0, s1) = match sides {
+                (Some(s0 @ (Positive | Negative)), Some(s1 @ (Positive | Negative)))
+                    if s0 != s1 =>
+                {
+                    (s0, s1)
+                }
                 (Some(_), Some(_)) => continue,
-                _ => false,
+                _ => (Zero, Zero),
             };
-            let x = c0.meet(c1, c0.offset(p, t.outward), c1.offset(p, t.outward));
-            let place = t.place(p, x, rd).ok();
+            let decided = s0 != Zero;
+            let x = c0.meet(
+                c1,
+                (c0.offset(p, t.outward), s0),
+                (c1.offset(p, t.outward), s1),
+            );
+            let place = x.and_then(|x| t.place(p, x, rd).ok());
             if decided && place == Some(Place::Inside) {
                 // On a cut: a ray lying on the face, the point on it.
                 let mut on_cut = Some(false);
                 for &r in rays {
                     let on = match other.side(t, r, rd) {
-                        Some(Zero) => match r.turn(p, t.outward, x, rd).ok() {
-                            Some(Zero) => r.ahead(p, x, rd).ok().map(|a| a == Positive),
+                        Some(Zero) => match x.and_then(|x| r.turn(p, t.outward, x, rd).ok()) {
+                            Some(Zero) => x
+                                .and_then(|x| r.ahead(p, x, rd).ok())
+                                .map(|a| a == Positive),
                             Some(_) => Some(false),
                             None => None,
                         },
@@ -7262,6 +7466,7 @@ mod tests {
         let either = body("\nfn either<");
         let reach_from_axis = body("\n    fn reach_from_axis(");
         let clearance = body("\n        pub(crate) fn clearance(");
+        let of_dirs = body("\n        pub(crate) fn of_dirs(");
         let outside = |section: &str, needle: &str, allowed: &[&core::ops::Range<usize>]| {
             section
                 .match_indices(needle)
@@ -7351,6 +7556,10 @@ mod tests {
             (
                 &clearance,
                 "if geom_core::structure_nonzero((w - q).norm_squared()) {",
+            ),
+            (
+                &of_dirs,
+                "let at = if !geom_core::structure_nonzero(lesser) {",
             ),
         ]
         .into_iter()
@@ -7465,31 +7674,36 @@ mod tests {
         let apart = body("\n        pub(crate) fn apart(");
         let departure = body("\n        pub(crate) fn departure(");
         let apart_at = body("\n        pub(crate) fn apart_at(");
-        let chord = body("\n        pub(crate) fn chord_clearance(");
+        let of_dir = body("\n        pub(crate) fn of_dir(");
+        let of_dirs = body("\n        pub(crate) fn of_dirs(");
+        let chord = body("\n        pub(crate) fn of_chord(");
         let parting_at = body("\n        pub(crate) fn parting_at(");
         let circle = body("\n        pub(crate) fn circle_off(");
         let facing = body("\n        pub(crate) fn facing(");
         let off = body("\n        pub(crate) fn off(");
         let at = body("\n        pub(crate) fn at(");
+        let doors = [
+            &of,
+            &clearance,
+            &apart,
+            &departure,
+            &apart_at,
+            &of_dir,
+            &of_dirs,
+            &chord,
+            &parting_at,
+            &circle,
+            &facing,
+            &off,
+            &at,
+        ];
         assert!(
-            [
-                &of,
-                &clearance,
-                &apart,
-                &departure,
-                &apart_at,
-                &chord,
-                &parting_at,
-                &circle,
-                &facing,
-                &off,
-                &at
-            ]
-            .iter()
-            .all(|r| metric.contains(&r.start)),
-            "`Distance::of`, `Distance::clearance`, `Distance::apart`, `Distance::departure`, \
-             `Distance::facing`, `Distance::off` and `Distance::at` are in `mod metric`"
+            doors.iter().all(|r| metric.contains(&r.start)),
+            "every `Distance` constructor is in `mod metric`"
         );
+        // Every `Distance` the module builds is built inside one of its
+        // named constructors: a quantity none of them builds cannot be
+        // decided here.
         let builds: Vec<usize> = module
             .match_indices("Self(")
             .chain(module.match_indices("Distance("))
@@ -7497,28 +7711,24 @@ mod tests {
             .filter(|i| metric.contains(i))
             .collect();
         assert!(
-            builds.len() == 12
-                && of.contains(&builds[0])
-                && apart.contains(&builds[1])
-                && clearance.contains(&builds[2])
-                && departure.contains(&builds[3])
-                && apart_at.contains(&builds[4])
-                && chord.contains(&builds[5])
-                && parting_at.contains(&builds[6])
-                && circle.contains(&builds[7])
-                && circle.contains(&builds[8])
-                && facing.contains(&builds[9])
-                && off.contains(&builds[10])
-                && at.contains(&builds[11]),
-            "`Distance` is built twelve times, inside `Distance::apart_at`, \
-             `Distance::chord_clearance` and `Distance::parting_at` from unit directions at an \
-             arm, twice inside `Distance::circle_off` from a nappe's circle of rulings, inside `Distance::of` from a plane, inside \
-             `Distance::apart` from two points, inside `Distance::clearance` from a segment, \
-             inside `Distance::departure` from a bound's departure off a plane, inside \
-             `Distance::facing` from two coplanar sectors, and inside \
-             `Distance::off` and `Distance::at` from a round carrier: {} builds",
-            builds.len()
+            !builds.is_empty() && builds.iter().all(|i| doors.iter().any(|r| r.contains(i))),
+            "a `Distance` built outside its named constructors: {builds:?}"
         );
+        // No constructor of a cone of directions takes a free vector or a
+        // free weight beside its named object: the directions come as
+        // `UnitVec3` or as a `Dir`, a plane's normal as the one `Vec3`.
+        for (name, r) in [
+            ("apart_at", &apart_at),
+            ("chord", &chord),
+            ("parting_at", &parting_at),
+        ] {
+            let head = &module[r.start..module[r.start..].find('{').map_or(r.end, |e| r.start + e)];
+            assert!(
+                !head.contains("Vec3<T>")
+                    || head.matches("Vec3<T>").count() == head.matches("UnitVec3<T>").count(),
+                "`Distance::{name}` takes a free vector: {head}"
+            );
+        }
         assert!(
             door[departure.start - metric.start..departure.end - metric.start].contains(
                 "Departure::Rise(dir) => geom_brep::rise(dir, n, arm).value(),\n                \
@@ -7582,10 +7792,8 @@ mod tests {
                 - door
                     .matches("impl Fn(geom_core::Lever<T>) -> Distance")
                     .count(),
-            11,
-            "`Distance::of`, `Distance::clearance`, `Distance::apart`, `Distance::departure`, `Distance::apart_at`, `Distance::chord_clearance`, `Distance::parting_at`, `Distance::circle_off`, \
-             `Distance::facing`, `Distance::off` and `Distance::at` are `mod metric`'s only \
-             functions returning a `Distance`"
+            doors.len(),
+            "`mod metric`'s only functions returning a `Distance` are its named constructors"
         );
     }
 }
@@ -7989,12 +8197,85 @@ mod dir_rows {
         );
         assert_eq!(long.turn(NAMES, m, short, rd).ok(), Some(Sign::Zero));
         assert_eq!(short.turn(NAMES, m, long, rd).ok(), Some(Sign::Zero));
-        let drawn = Dir::drawn(unit(0.0, 1.0, 0.0), long, short);
+        // Drawn between them, the direction reads the wedge's far side
+        // along it, `|v| / (1/1e3 + 1/1)`: about 2, past the short arm,
+        // short of the long one.
+        let drawn = Dir::drawn(long, 1.0, short, 1.0);
+        let v = (unit(1.0, 0.0, 0.0).get() + unit(1.0, 5e-10, 0.0).get()).norm();
+        let far = v / (1.0 / 1e3 + 1.0);
         assert!(
-            matches!(drawn.arm(), LeverBounds::Exact(l) if l.length() == 1.0),
-            "a drawn direction takes the lesser arm: {:?}",
+            matches!(drawn.arm(), LeverBounds::Exact(l) if (l.length() - far).abs() < 1e-12),
+            "a drawn direction reads its wedge's far side, {far}: {:?}",
             drawn.arm()
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod hinge_rows {
+    use super::{Dir, Picture, Reading, Sector, Sign};
+    use geom_core::{Band, Point3, Vec3};
+
+    /// **A face hinged on a wedge's short ray, tilted `δ` off its plane,
+    /// reads a probe of the wedge as the base's point does.** The wedge's
+    /// rays run 1.6 along x and `h` along y; the face holds the short ray
+    /// and stands `1.6·δ` off the wedge at the long ray's far end. A probe
+    /// interpolated between the unit rays and read at the short arm would
+    /// see about `h·δ` and refuse; the base's probe is the point on the
+    /// chord between the two far points, `0.8·δ` off at the midpoint, and
+    /// the direction picture's probe is that point's direction at the
+    /// wedge's far side along it. Both pictures read every probe Negative,
+    /// at every `h` and `δ` here.
+    #[test]
+    fn a_face_hinged_on_a_short_ray_reads_a_probe_as_the_base_does() {
+        let rd = Reading::plain(Band::new(1e-9, 1.5e-9).unwrap());
+        let p = Point3::<f64>::origin();
+        for h in [1e-1, 1e-2, 1e-3, 1e-4] {
+            for delta in [1e-6, 1e-7] {
+                let n = Vec3::new(-delta, 0.0, 1.0).normalize();
+                let (la, lb) = (Vec3::new(1.6, 0.0, 0.0), Vec3::new(0.0, h, 0.0));
+                let (a, b) = (Dir::row(la), Dir::row(lb));
+                let (pa, pb) = (p + la, p + lb);
+                for t in [0.25, 0.5, 0.75] {
+                    let (dir, point) = if t == 0.5 {
+                        (a.mid(b), pa.mid(pb))
+                    } else {
+                        (a.between(b, t), pa.between(pb, t))
+                    };
+                    let sd = Picture::side(
+                        dir,
+                        p,
+                        &Sector {
+                            outward: n,
+                            apex: p,
+                            wedges: vec![(b, b)],
+                            closed: false,
+                        },
+                        rd,
+                    )
+                    .ok();
+                    let sp = Picture::side(
+                        point,
+                        p,
+                        &Sector {
+                            outward: n,
+                            apex: p,
+                            wedges: vec![(pb, pb)],
+                            closed: false,
+                        },
+                        rd,
+                    )
+                    .ok();
+                    assert_eq!(
+                        sp,
+                        Some(Sign::Negative),
+                        "h {h:e} δ {delta:e} t {t}: the base"
+                    );
+                    assert_eq!(sd, sp, "h {h:e} δ {delta:e} t {t}: as the base");
+                }
+            }
+        }
     }
 }
 
@@ -8087,13 +8368,16 @@ mod depth_rows {
     /// decided the circle's centre off each plane first, so only a parity
     /// arc's meet placement can differ). The wall is the plane `x = z`
     /// (outward `(1, 0, −1)/√2`) over the wedge from `r₀` a quarter turn
-    /// on, `r₀` standing `δ = 1.8e-9` past the direction `(1, 1, 1)/√3`,
+    /// on, `r₀` standing `δ = 2.5e-9` past the direction `(1, 1, 1)/√3`,
     /// its rays' arms 100. The arc from the query `+z` to the reference
-    /// `(1, 1, 0)/√2` crosses the wall's plane exactly at `(1, 1, 1)/√3`,
-    /// `δ` outside the wall. At the arm 1 the meet stands `1.8e-9` off the
-    /// bound, past the escalation: placed outside, the arc does not cross
-    /// the wall, which is the truth. At the arm `cos 60° = 0.5` it stands
-    /// `0.9e-9` off, within the zero: unplaced, and the reference refuses.
+    /// `(1, 1, 0)/√2`, carried to the query's arm `l` as the caller carries
+    /// it, crosses the wall's plane at `(1, 1, 1)/√3`, `δ` outside the
+    /// wall; the meet is drawn as the base drew it, the point of the chord
+    /// between the two far points, `0.717·l` out. At the arm 1 it stands
+    /// `1.8e-9` off the bound, past the escalation: placed outside, the arc
+    /// does not cross the wall, which is the truth. At the arm
+    /// `cos 60° = 0.5` it stands `0.9e-9` off, within the zero: unplaced,
+    /// and the reference refuses.
     /// So the depth moves this reading from in band to decided; a sign
     /// decided at the shallower arm is decided alike at the deeper (the
     /// reading is the arm times one unit quantity), so it never flips one.
@@ -8109,7 +8393,7 @@ mod depth_rows {
         );
         let at = |theta: f64| e2 * theta.cos() + e1 * theta.sin();
         let meet = 2_f64.sqrt().atan2(1.0);
-        let delta = 1.8e-9;
+        let delta = 2.5e-9;
         let wall = Sector {
             outward: Vec3::new(1.0, 0.0, -1.0) / 2_f64.sqrt(),
             apex: Point3::origin(),
@@ -8120,13 +8404,12 @@ mod depth_rows {
             closed: false,
         };
         let cone = Cone::of(Point3::origin(), vec![wall.clone()]).unwrap();
-        let w = dir(Vec3::new(1.0, 1.0, 0.0), 100.0);
         let cross = |arm: f64| {
             cone.crossing(
                 &wall,
                 Some(Sign::Negative),
                 dir(Vec3::new(0.0, 0.0, 1.0), arm),
-                w,
+                dir(Vec3::new(1.0, 1.0, 0.0), arm),
                 None,
                 rd,
             )

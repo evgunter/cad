@@ -242,7 +242,10 @@ pub(super) fn thorns<T: Decide>(
             Ok(Climb::Answered { answer, .. }) => answer?,
             Ok(Climb::Passed | Climb::Undecided(())) | Err(_) => return Err(unread),
         };
-        let ray = Dir::at(horns[start].ends[0].0.unit(), arm);
+        let ray = Dir::lesser_of(
+            horns[start].ends[0].0.unit(),
+            cycle.iter().flat_map(|&i| horns[i].ends.map(|(d, _)| d)),
+        );
         let around = link
             .cone
             .material_round(ray, rd)
@@ -261,7 +264,14 @@ pub(super) fn thorns<T: Decide>(
     for (k, (ray, cycle)) in rays.iter().enumerate() {
         for (other, _) in &rays[k + 1..] {
             let off = |f: &usize| {
-                Picture::side(*other, p, horns[*f].outward, Reading::plain(rd.band)).ok()
+                let horn = &horns[*f];
+                let plane = super::Sector {
+                    outward: horn.outward,
+                    apex: horn.apex,
+                    wedges: vec![(horn.ends[0].0, horn.ends[1].0)],
+                    closed: false,
+                };
+                Picture::side(*other, p, &plane, Reading::plain(rd.band)).ok()
             };
             let apart = Picture::ahead(*ray, p, *other, rd).ok();
             if apart == Some(Sign::Negative)

@@ -888,6 +888,44 @@ pub enum LeverBounds<T> {
 }
 
 impl<T: Real> LeverBounds<T> {
+    /// The bound at `side`.
+    pub fn at(self, side: LeverSide) -> Lever<T> {
+        match side {
+            LeverSide::Below => self.below(),
+            LeverSide::Above => self.above(),
+        }
+    }
+
+    /// Whether the length is known exactly.
+    pub fn is_exact(self) -> bool {
+        matches!(self, Self::Exact(_))
+    }
+
+    /// **The far side of a wedge along a direction drawn in it**: for a
+    /// direction `v = Σ wᵢ·ûᵢ` (`wᵢ ≥ 0`) over rays `ûᵢ` reaching `lᵢ`,
+    /// the distance along `v̂` to the segment joining the rays' far points,
+    /// `|v| / Σ(wᵢ / lᵢ)`, at each bound: it rises with every `lᵢ`, so
+    /// all the bounds from below together and all from above together
+    /// bound it. A region's far distance along a direction, not a factor
+    /// on a lever. Exact where every `lᵢ` is.
+    #[must_use]
+    pub fn far_side(norm: T, parts: &[(T, Self)]) -> Self {
+        let at = |side: LeverSide| {
+            let s = parts
+                .iter()
+                .fold(T::zero(), |s, &(w, l)| s + w / l.at(side).length());
+            Lever::of_consumed_extent(norm / s)
+        };
+        if parts.iter().all(|&(_, l)| l.is_exact()) {
+            Self::Exact(at(LeverSide::Below))
+        } else {
+            Self::Between {
+                below: at(LeverSide::Below),
+                above: at(LeverSide::Above),
+            }
+        }
+    }
+
     /// The bound from below (the length itself where exact).
     pub fn below(self) -> Lever<T> {
         match self {
@@ -1375,12 +1413,49 @@ pub fn settle_at_bounds<T: geom_core::Real, E: From<geom_core::Indeterminate>>(
     settle: impl Fn(Lever<T>) -> Result<geom_core::Decided, E>,
     band: geom_core::Band,
 ) -> Result<geom_core::Decided, E> {
-    match lever {
-        LeverBounds::Exact(arm) => settle(arm),
-        LeverBounds::Between { below, above } => {
-            Ok(agreed(straddle_name, settle(below)?, settle(above)?, band)?)
-        }
+    settle_at_sides(
+        straddle_name,
+        lever.is_exact(),
+        |side| settle(lever.at(side)),
+        band,
+    )
+}
+
+/// **Which bound of every length a reading is levered at** ([`settle_at_sides`]):
+/// all of them from below together, or all from above together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeverSide {
+    /// Every length at its bound from below.
+    Below,
+    /// Every length at its bound from above.
+    Above,
+}
+
+/// **[`settle_at_bounds`] of a reading set by several lengths at once**,
+/// each known exactly or from both sides, every one rising the reading's
+/// magnitude as it grows: read once where every length is `exact`, else
+/// with all of them from below and with all from above, agreed. A
+/// reading monotone in each length takes its extremes at those two, so
+/// an agreed verdict holds for every length between.
+///
+/// # Errors
+///
+/// Either side's refusal, or the straddle.
+pub fn settle_at_sides<E: From<geom_core::Indeterminate>>(
+    straddle_name: &'static str,
+    exact: bool,
+    settle: impl Fn(LeverSide) -> Result<geom_core::Decided, E>,
+    band: geom_core::Band,
+) -> Result<geom_core::Decided, E> {
+    if exact {
+        return settle(LeverSide::Below);
     }
+    Ok(agreed(
+        straddle_name,
+        settle(LeverSide::Below)?,
+        settle(LeverSide::Above)?,
+        band,
+    )?)
 }
 
 /// One reading `m` taken off the point it stands for by up to `gap`:
