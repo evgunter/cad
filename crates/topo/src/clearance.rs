@@ -4485,10 +4485,20 @@ fn image_ends<T: Decide>(rows: &crate::pcurves::Lift<T>) -> Vec<[Point2<T>; 2]> 
 /// `corner`, the lift's joint point ([`image_ends`]), where the image's
 /// map at its edge's end parameter meets it on both axes within
 /// [`injective::few_ulps`] (the rounding of a pcurve's end evaluated at a
-/// parameter); `map` otherwise. The corner is the image's end only where
-/// the image ends there: a chain whose consecutive images do not meet at
-/// their vertex keeps each image's own end, as every reader did before
-/// the corner was read. Where there is no corner the two are one.
+/// parameter); `map` otherwise. Where there is no corner the two are one.
+///
+/// The corner and the map are two readings of one vertex, and they need
+/// not agree: the corner is the meet of the two rows' held values, the map
+/// is this row's image at its edge's stored end parameter, and the two
+/// are bound to each other only by the body's certificates, as the joint
+/// concession states (each row's envelope within ε of its carrier, the
+/// edge certificate's end pins within ε of the vertex: `injective`'s "ε
+/// concessions", the joint). Reading the corner rests on that concession,
+/// not on structure. The check here keeps its use to ends the map reads
+/// at the corner up to its rounding, much tighter than the joint's `4ε`
+/// in metres: an end whose map lies farther off (a chain whose images do
+/// not meet at their vertex, or one rounded wider than that) keeps the
+/// map's end, as every reader did before the corner was read.
 fn corner_or_map(corner: Point2<Interval>, map: Point2<Interval>) -> Point2<Interval> {
     let near = |c: Interval, m: Interval| {
         let slack = injective::few_ulps(c.lo().abs().max(c.hi().abs()));

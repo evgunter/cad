@@ -63,3 +63,19 @@ One of, each argued and with a red row:
 - `vacuous` reading a side's cover run on past a corner onto the other
   line, which covers the strip only where that line bounds the face
   there.
+
+## Two readings of one vertex in one certificate (review A of PR 8328, m2)
+
+The root under the strip: since PR 8328 a face's `Boundary` reads a
+vertex two ways. `Use::image` holds an image's end at a corner as the
+corner (`clearance::image_ends`, `corner_or_map`), while `Use::curve`
+(the harmonic's closed form, read at the edge's span) and
+`clearance::extent_of` (the face's extent, its own overlap meet) hold
+the image's map at its end parameter. Here the extent and the window
+agree with the maps and the cover reads the corners, and the strip
+between them is read by neither. A fix should give the certificate one
+reading of a vertex, the corner under the joint concession or the map,
+for the images, the curve's span and the extent alike, or argue each
+reader's choice. PR 8328 tried the extent reading the same lift points
+and reverted it: on this face the extent wraps, so the sheet leaves `v`
+free whatever the extent reads.

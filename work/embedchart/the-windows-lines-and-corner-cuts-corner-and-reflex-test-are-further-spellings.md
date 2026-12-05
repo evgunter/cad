@@ -79,3 +79,13 @@ reads as zero though it moves with the parameter. Review B's probe
 showed this for `coordinate_line` (now fixed, with a row); `stretched`
 and `cover` predate it and are not fixed. The fold: one predicate, the
 plain constant's, read by all six.
+
+Review A of PR 8328 adds a seventh, decided rather than read:
+`geom_brep::description::harmonic_row` decides each channel `Held`,
+`Turns` or `Slides` against the band (its `zero` is a band margin), so a
+channel that is not zero by structure can still read as held there. It
+is the shared row's crossing reading, not the coordinate line's
+definition, but it answers the same question with another rule. And the
+"moves linearly" half of `coordinate_line` (an angle, or a free channel
+with no `cos` or `sin` term) is spelled again in `clearance::monotone_axes`,
+`chart_region::pcurve_entry`'s harmonic arm and `Pcurve::stretched`.

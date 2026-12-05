@@ -607,6 +607,13 @@ impl<T: Decide> Lift<T> {
     /// the other a column, with the neighbour's index. The one spelling
     /// of [`Lift::joint_point`]'s meet. `None` where there is no
     /// neighbour, or the two do not hold a row and a column.
+    ///
+    /// A row on the twin sheet (`lift.twin`) is read as any other: both
+    /// rows' images, and so their held values, are already the lift's
+    /// maps of the stored ones, twin map included, so the meet is read in
+    /// the lift's one frame. [`Lift::stored_corners`] refuses the twin
+    /// sheet because it moves a STORED value by whole periods, which the
+    /// twin map is not; nothing here moves a value.
     fn corner(&self, i: usize, end: End) -> Option<(Point2<T>, usize)> {
         let neighbour = match end {
             End::Entry => self.before(i)?,
