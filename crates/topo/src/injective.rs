@@ -13077,10 +13077,26 @@ fn first_order(
         planes_through(x, y, near, qx, qy)
             .into_iter()
             .any(|sep| apart(qx, qy, sep))
-            || graph_of(x, y, near, qx, qy).is_some_and(|sep| apart(qx, qy, sep))
+            || match graph_of(x, y, near, qx, qy) {
+                Some(sep) => {
+                    let ok = apart(qx, qy, sep);
+                    if !ok {
+                        tmp_stamp("graph_of:unsigned");
+                    }
+                    ok
+                }
+                None => {
+                    tmp_stamp("graph_of:none");
+                    false
+                }
+            }
             || tied_apart(x, y, near, qx, qy, band)
     };
-    if every_piece_pair(&qxs, &qys, parted) {
+    tmp_take();
+    let every = every_piece_pair(&qxs, &qys, parted);
+    let sep = tmp_take();
+    tmp_note(format!("{} sep={sep:?}", tmp_last_note()));
+    if every {
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
         };
@@ -14585,7 +14601,10 @@ fn graph_of<'a>(
     };
     let end = match (running(px), running(py)) {
         (None, None) => None,
-        (Some(a), Some(b)) if a != b => return None,
+        (Some(a), Some(b)) if a != b => {
+            tmp_stamp("graph_of:two-runs");
+            return None;
+        }
         (Some(r), _) | (None, Some(r)) => Some(RunEnd {
             edge: r.edge,
             vertex: r.end.pick((e.ends[0], e.ends[1])),
@@ -14622,7 +14641,10 @@ fn graph_of<'a>(
     let advance = t.dot(d);
     // `t` is the carrier's direction at the piece's middle, so the edge
     // advances along it as its parameter grows.
-    let slope = graph_slope(advance, m.dot(d))?;
+    let Some(slope) = graph_slope(advance, m.dot(d)) else {
+        tmp_stamp("graph_of:slope");
+        return None;
+    };
     let run_of = |p: &Presented<'_>, b: &'a Boundary| {
         running(p)
             .zip(end)
@@ -14633,7 +14655,11 @@ fn graph_of<'a>(
     let slope = [run_of(px, x.boundary), run_of(py, y.boundary)]
         .into_iter()
         .flatten()
-        .try_fold(slope, |slope, s| Some(hull(slope, s?)))?;
+        .try_fold(slope, |slope, s| Some(hull(slope, s?)));
+    let Some(slope) = slope else {
+        tmp_stamp("graph_of:graph_run");
+        return None;
+    };
     let run = end;
     Some((
         Psi::Graph { m, t, slope, piece },
