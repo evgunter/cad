@@ -75,10 +75,7 @@ fn corner<T: Decide>(
 /// A whole tangent plane at `p` of outward unit `m`.
 /// A tangent plane's reach stated exactly, for a row.
 fn ex<T: Decide>(l: f64) -> geom_brep::LeverBounds<T> {
-    let o = Point3::origin();
-    geom_brep::LeverBounds::Exact(
-        geom_brep::ExtentBall::point(o + v::<T>(l, 0.0, 0.0)).lever_from(o),
-    )
+    geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::from_f64(l)))
 }
 
 fn whole<T: Decide>(p: Point3<T>, m: Vec3<T>) -> TangentPiece<T, Dir<T>> {

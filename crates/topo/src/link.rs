@@ -1024,10 +1024,9 @@ impl<T: Real> Dir<T> {
     where
         T: Decide,
     {
-        let o = Point3::origin();
         Self::at(
             UnitVec3::squared(v),
-            geom_brep::LeverBounds::Exact(geom_brep::ExtentBall::point(o + v).lever_from(o)),
+            geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(v.norm())),
         )
     }
 

@@ -617,7 +617,7 @@ pub(crate) fn boundary_reach_below<T: Decide>(
     face: FaceKey,
     pivot: Point3<T>,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
-    reach_below(body, face, pivot, false, false)
+    reach_below(body, face, pivot, Boundary::Edges)
 }
 
 /// **How far `face` reaches from `pivot`, from below, over every point
@@ -636,7 +636,7 @@ pub(crate) fn face_reach_below<T: Decide>(
     face: FaceKey,
     pivot: Point3<T>,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
-    reach_below(body, face, pivot, false, true)
+    reach_below(body, face, pivot, Boundary::EdgesAndLoneVertices)
 }
 
 /// [`boundary_reach_below`] of a face read mid-operation, whose boundary
@@ -654,27 +654,37 @@ pub(crate) fn boundary_reach_below_past_scaffolding<T: Decide>(
     face: FaceKey,
     pivot: Point3<T>,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
-    reach_below(body, face, pivot, true, false)
+    reach_below(body, face, pivot, Boundary::EdgesPastScaffolding)
 }
 
 /// The fold both boundary reaches make, null scaffolding passed over
 /// where `past_scaffolding`.
+/// Which points of a face's boundary [`reach_below`] folds over.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Boundary {
+    /// Its edges; a lone vertex or a null edge refuses.
+    Edges,
+    /// Its edges, a null edge passed over (it holds no point of the face).
+    EdgesPastScaffolding,
+    /// Its edges and its lone vertices, each a point of the face.
+    EdgesAndLoneVertices,
+}
+
 fn reach_below<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     pivot: Point3<T>,
-    past_scaffolding: bool,
-    lone_is_a_point: bool,
+    over: Boundary,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
     let view = body.face(face).ok_or(BoundaryReachUnread::StaleFace)?;
     let mut reaches = view.boundary().filter_map(|member| match member {
-        BoundaryMember::Isolated { point, .. } if lone_is_a_point => {
+        BoundaryMember::Isolated { point, .. } if over == Boundary::EdgesAndLoneVertices => {
             Some(Ok(geom_brep::ExtentBall::point(point).lever_from(pivot)))
         }
         BoundaryMember::Isolated { .. } => Some(Err(BoundaryReachUnread::LoneVertex)),
         BoundaryMember::Edge { edge, .. } => match edge_reach_bounds(body, edge, pivot) {
             Some(reach) => Some(Ok(reach.below())),
-            None if past_scaffolding => None,
+            None if over == Boundary::EdgesPastScaffolding => None,
             None => Some(Err(BoundaryReachUnread::Uncertified)),
         },
     });

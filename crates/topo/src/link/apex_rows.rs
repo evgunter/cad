@@ -14,11 +14,7 @@ use super::*;
 
 /// A tangent plane's reach stated exactly, for a row.
 fn ex<T: Decide>(l: f64) -> geom_brep::LeverBounds<T> {
-    let o = Point3::origin();
-    geom_brep::LeverBounds::Exact(
-        geom_brep::ExtentBall::point(o + Vec3::new(T::from_f64(l), T::zero(), T::zero()))
-            .lever_from(o),
-    )
+    geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::from_f64(l)))
 }
 
 fn band() -> Band {
