@@ -393,6 +393,8 @@ pub(crate) fn tessellate_curved(
         wrap_strip,
     )?;
 
+    crate::measure::note("nu", nu as f64);
+    crate::measure::note("nv", nv as f64);
     // `meta`, the grid and every certificate read UV.
     let metric = cdt_metric(&row, (u0, u1), (v0, v1), (nu, nv));
     // THE CORRECTION (`crate::correction`, the one home both lanes read):

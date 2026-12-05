@@ -654,6 +654,37 @@ pub(crate) fn tessellate_trimmed(
                 }
                 None => rows,
             };
+            crate::measure::note("nu", nu as f64);
+            crate::measure::note("rows", rows.len() as f64);
+            crate::measure::note("hu", hu);
+            crate::measure::note("hv", hv);
+            crate::measure::note("bpts", polygon.points.len() as f64);
+            {
+                // Boundary points on a side of the box that sit off the
+                // lattice line crossing that side.
+                let su = (u1 - u0) / nu as f64;
+                let near = |a: f64, b: f64, scale: f64| (a - b).abs() <= 1e-9 * scale.max(1.0);
+                let on_col = |u: f64| {
+                    let k = ((u - u0) / su).round();
+                    near(u, u0 + k * su, u1 - u0)
+                };
+                let on_row = |v: f64| near(v, v0, v1 - v0) || near(v, v1, v1 - v0) || rows.iter().any(|&r| near(v, r, v1 - v0));
+                let (mut off_rim, mut off_side, mut inside) = (0usize, 0usize, 0usize);
+                for &(u, v, _) in &polygon.points {
+                    let rim = near(v, v0, v1 - v0) || near(v, v1, v1 - v0);
+                    let side = near(u, u0, u1 - u0) || near(u, u1, u1 - u0);
+                    if rim && !side && !on_col(u) {
+                        off_rim += 1;
+                    } else if side && !rim && !on_row(v) {
+                        off_side += 1;
+                    } else if !rim && !side {
+                        inside += 1;
+                    }
+                }
+                crate::measure::note("off_rim", off_rim as f64);
+                crate::measure::note("off_side", off_side as f64);
+                crate::measure::note("off_box", inside as f64);
+            }
             (
                 lattice_candidates((u0, u1), (v0, v1), nu, &rows),
                 None,
@@ -740,6 +771,8 @@ pub(crate) fn tessellate_trimmed(
     // fold points, each strictly inside a kept triangle, and correction
     // points, each on a kept triangle's free side.
     let mut candidates = trimmed.lay(&lattice);
+    crate::measure::note("cand", lattice.len() as f64);
+    crate::measure::note("laid", candidates.len() as f64);
     let mut rounds = Rounds::default();
     for _ in 0..=budget(MAX_FOLD_ROUNDS) + crate::correction::budget() {
         // THIS ATTEMPT's columns, cleared at its FIRST line: a

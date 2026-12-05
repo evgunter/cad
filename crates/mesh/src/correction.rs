@@ -264,8 +264,11 @@ impl Pass {
     /// to its refusal), and fewer than [`budget`] rounds have `run`.
     /// `None` sends the face to its verdict.
     pub(crate) fn round(self, verdict: &cert::FaceVerdict, run: usize) -> Option<Vec<(f64, f64)>> {
-        (!self.points.is_empty() && !verdict.worst().is_nan() && run < budget())
-            .then_some(self.points)
+        let more = !self.points.is_empty() && !verdict.worst().is_nan() && run < budget();
+        if more {
+            crate::measure::note("corr_added", self.points.len() as f64);
+        }
+        more.then_some(self.points)
     }
 }
 
@@ -273,6 +276,7 @@ impl Pass {
 /// (`tests::USED`). Nothing in a shipped build.
 #[allow(unused_variables, clippy::missing_const_for_fn)]
 pub(crate) fn note_rounds(rounds: usize) {
+    crate::measure::note("corr_rounds", rounds as f64);
     #[cfg(test)]
     tests::USED.with(|used| used.set(used.get().max(rounds)));
 }

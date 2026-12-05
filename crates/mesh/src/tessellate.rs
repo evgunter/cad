@@ -368,6 +368,9 @@ pub(crate) fn route_of(
                         } else {
                             (Route::Trimmed(Trim::Structural), None)
                         }
+                    } else if crate::measure::rectangle_to_chart_lane(fk) {
+                        // The measurement seam: a rectangle on the chart lane.
+                        (Route::Trimmed(Trim::Structural), None)
                     } else {
                         (Route::Curved(rectangle), None)
                     }
@@ -670,7 +673,7 @@ struct FaceWork<'m> {
 
 /// The one implementation behind both doors: `memo` is `None` for
 /// [`tessellate`] and the path is then exactly the memo-free one.
-fn tessellate_impl(
+pub(crate) fn tessellate_impl(
     body: &Body<f64>,
     chordal: f64,
     tol: Tol,
@@ -679,6 +682,8 @@ fn tessellate_impl(
     if !(chordal.is_finite() && chordal > 0.0) {
         return Err(TessellateError::InvalidChordalTolerance { value: chordal });
     }
+    crate::measure::shadow(body, chordal, tol);
+    let measure_session = crate::measure::session();
     let ambient = tol;
     let eps = Eps::at(tol);
     // Props' decision band, built once at operation entry as
@@ -829,7 +834,13 @@ fn tessellate_impl(
                     // passed: imported axes carry translator noise that
                     // projects valid boundaries below spade's
                     // coordinate domain.
-                    let run = || match &route {
+                    let lane_name = match lane {
+                        Lane::Planar => "planar",
+                        Lane::Curved => "curved",
+                        Lane::Trimmed => "chart",
+                        Lane::Walked => "walked",
+                    };
+                    let run = || crate::measure::timed(measure_session, fk, lane_name, || match &route {
                         Ready::Trimmed(lift) | Ready::Walked(lift) => {
                             crate::trimmed::tessellate_trimmed(
                                 body,
@@ -854,7 +865,7 @@ fn tessellate_impl(
                             shared,
                             &tol,
                         ),
-                    };
+                    });
                     let Some(memo) = reader else {
                         return (None, run().map(Placement::Lane));
                     };
