@@ -1040,3 +1040,4 @@
 - The unit row is closed with where each residue is held; the cost row's `blocked_on` drops it and keeps the store row.
 - One correction for the gap-after-clear lane, from this lane: 312 `curve_carrier_gap` asks is also this PR's own count with the switch as on main; 3,496 was the box-arm-off probe's count, so the "fall" may be between configurations, not across bases.
 - No second-reviewer row (dispatched under the concluded model comparison).
+- Hosted run 47560031132 on `eaf12d9403`: lint, `test (app)` and the mesh budget job green, so the new assertion fires nowhere in editor-core; `test (kernel)` red in one step on one row, geom-core `flagged_census::every_shipped_site_cites_a_ledger_row_that_exists`, which names `topo` `cone_pair_search.rs` (not in this diff) and is held by the open `work/green/main-red-the-flagged-census-reads-cone-pair-searchs-classify-as-a-ledger-site-citing-an-expression.md`; the sym instrument job was still running. Merged on that.
