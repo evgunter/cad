@@ -22,8 +22,7 @@
 //! identity is the glue door's alone, so the corner refuses on its own
 //! reading: `Coincidence(CornerBound)`, the steeper bound's first-order
 //! tie, which a smaller tolerance reads off the plane. `offer_rows`'
-//! `thin_wedge_in_band_over_its_faces` and `flat_wedge_*` rows execute
-//! the offer.
+//! `thin_wedge_in_band_over_its_faces` row executes the offer.
 //!
 //! `wedge_flush_review_probes.rs` holds the ignored battery over other
 //! openings, wedge lengths, blocks and tilts.

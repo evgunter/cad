@@ -82,7 +82,7 @@ pub(crate) fn zero_against<T: geom_brep::ScalarLanes>(
 
 /// **A face's consumed extent**: a ball enclosing every point of it,
 /// the region over which a verdict about its carrier is consumed
-/// ([`pair_extent`]): its cover's ball ([`crate::cover::face_cover`]),
+/// (`boolean::carrier_pair::pair_extent`): its cover's ball ([`crate::cover::face_cover`]),
 /// the carrier's met with what its trim proves. `None` where `face`, the
 /// caller's key, does not resolve, where the face has no cover, or where
 /// the ball does not read. The face's surface is a link, and its miss

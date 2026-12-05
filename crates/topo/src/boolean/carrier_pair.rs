@@ -74,7 +74,7 @@ pub enum PairUnread {
 }
 
 /// **A face pair's consumed extent**, as the carrier doors read it:
-/// one ball enclosing both faces ([`face_ball`]), since the verdict is
+/// one ball enclosing both faces ([`crate::record_reading::face_ball`]), since the verdict is
 /// consumed on each ([`geom_brep::ConsumedExtent`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PairExtent<T: geom_core::Real> {
@@ -155,7 +155,7 @@ pub fn carrier_pair_relation<T: geom_brep::ScalarLanes>(
 }
 
 /// [`carrier_pair_relation`] with the reading that decided it
-/// ([`CarrierVerdict`]): a coincidence's margin is the one the glue door
+/// ([`geom_brep::CarrierVerdict`]): a coincidence's margin is the one the glue door
 /// records, and the reading the coincidence door runs on two cells'
 /// carriers in a replay at `Sym`, where the margin says whether the
 /// symbolic tier proved every Zero the verdict stands on
