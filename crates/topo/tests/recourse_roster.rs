@@ -264,9 +264,11 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
 /// The carriers that hand a name to a funnel from somewhere other than
 /// the call.
 const CARRIERS: &[NameCarrier] = &[
-    // `geom_core::running::dehomogenized` and `Tracked::dehomogenized`
-    // hand their caller's name to `Rounded::divisor` in geom-core.
+    // `geom_core::running::dehomogenized`, `Tracked::dehomogenized` and
+    // `Tracked::net_drift` hand their caller's name to `Rounded::divisor`
+    // in geom-core.
     NameCarrier::Call("dehomogenized"),
+    NameCarrier::Call("net_drift"),
     NameCarrier::Const("SPLINE_TRIM_WEIGHT"),
     NameCarrier::Const("NEAR"),
     NameCarrier::Const("FAR"),

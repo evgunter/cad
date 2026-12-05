@@ -6921,7 +6921,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
                 Point3::new(0.3, -0.2, -0.05),
                 0.09,
-                0.02,
+                geom_core::Size::fixture(0.02),
                 false,
                 Convexity::Convex,
                 geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
@@ -7629,7 +7629,7 @@ mod tests {
             let req = BlendRequest {
                 body: b,
                 edges: edges.to_vec(),
-                size,
+                size: geom_core::Size::fixture(size),
             };
             run_battery_for(&req, band, kind).expect("the battery passes the request")
         };

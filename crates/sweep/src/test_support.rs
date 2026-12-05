@@ -215,6 +215,57 @@ pub fn brick<T: Decide + topo::AtRestPolicy>(
     topo::test_support::brick(x, y, z, tol)
 }
 
+/// **A sliver of a rod**: the unit disc extruded 2 along `z`, met by a
+/// slab turned 0.05 about `y` whose edge sits 0.01 inside the wall at
+/// mid-height. The intersection's cylinder face is about two lattice
+/// cells across, between two section-ellipse arcs whose plane faces have
+/// no interior point, so each joins the points of its arc freely and
+/// the tessellation splits sides of them where the patches join. One home
+/// for `mesh`'s trimmed-lane and join rows and `editor_core`'s pick-memo
+/// row.
+///
+/// # Panics
+///
+/// If a construction door refuses: a statement about the fixture.
+#[must_use]
+pub fn rod_sliver(tol: Tol) -> Body<f64> {
+    let disc = Profile::new(
+        SketchPlane::xy(),
+        vec![
+            profile::circle(Point2::new(0.0, 0.0), 1.0, tol)
+                .expect("a unit circle")
+                .into(),
+        ],
+    )
+    .validate(tol)
+    .expect("a disc");
+    let depth = Extrusion::Distance {
+        depth: 2.0,
+        side: crate::ExtrudeSide::Along,
+    };
+    let rod = finished(
+        "the rod",
+        extrude(&disc, depth, tol)
+            .expect("the rod")
+            .body
+            .into_body(),
+        tol,
+    );
+    let pose = Affine3::translation(Vec3::new(0.99, 0.0, 1.0))
+        * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), 0.05);
+    let slab = finished(
+        "the slab",
+        topo::transform_rigid(
+            &brick((0.0, 6.0), (-3.0, 3.0), (-0.4, 0.4), tol),
+            &geom_core::test_support::rigid(&pose, tol),
+        )
+        .expect("the slab placed"),
+        tol,
+    );
+    let met = topo::intersect(&rod, &slab, tol).expect("the sliver");
+    Body::clone(&met.body().expect("a sliver").body)
+}
+
 /// **Every boolean output is a legal boolean operand** (DESIGN,
 /// "Maximal faces"): asserts that `body` is a finished body and passes
 /// the next boolean's operand gates, by uniting it with a unit brick at
@@ -325,15 +376,21 @@ pub fn read_as_tangent(
         return true;
     }
     let band = Band::linear(tol).expect("the run's band");
-    edges.iter().any(
-        |&edge| match resolve_link(body, edge, size, band, BlendKind::Fillet) {
+    edges.iter().any(|&edge| {
+        match resolve_link(
+            body,
+            edge,
+            geom_core::Size::fixture(size),
+            band,
+            BlendKind::Fillet,
+        ) {
             Ok(Resolved::Smooth(..)) => true,
             Ok(Resolved::Link(link)) => {
                 link.convexity_margin.predicate == BlendDecision::KnifeEnd.predicate()
             }
             Err(e) => tangent(&e),
-        },
-    )
+        }
+    })
 }
 
 /// What a blend result is, entity for entity: its face, edge and vertex
@@ -445,7 +502,7 @@ pub fn smooth_reading(
     let req = BlendRequest {
         body,
         edges: vec![edge],
-        size,
+        size: geom_core::Size::fixture(size),
     };
     let verdict =
         run_battery(&req, band).unwrap_or_else(|e| panic!("a smooth seam is no refusal, got {e}"));
@@ -493,7 +550,7 @@ pub fn all_links(body: &Body<f64>, tol: Tol) -> Vec<Link<f64>> {
         &BlendRequest {
             body,
             edges,
-            size: R,
+            size: geom_core::Size::fixture(R),
         },
         Band::linear(tol).unwrap(),
     )
@@ -2805,15 +2862,21 @@ pub fn resolved_links(
 ) -> Vec<Link<f64, ArmRecord<f64>>> {
     edges
         .iter()
-        .map(
-            |&e| match resolve_link(body, e, size, band, BlendKind::Fillet) {
+        .map(|&e| {
+            match resolve_link(
+                body,
+                e,
+                geom_core::Size::fixture(size),
+                band,
+                BlendKind::Fillet,
+            ) {
                 Ok(Resolved::Link(link)) => link,
                 Ok(Resolved::Smooth(e, _)) => {
                     panic!("every requested edge resolves to a link, {e:?} is smooth")
                 }
                 Err(e) => panic!("every requested edge resolves to a link, got {e}"),
-            },
-        )
+            }
+        })
         .collect()
 }
 
@@ -2849,7 +2912,7 @@ pub fn turn_readings(
     turn_readings_of(
         body,
         edges,
-        edges.map(|e| resolve_link(body, e, size, band, kind)),
+        edges.map(|e| resolve_link(body, e, geom_core::Size::fixture(size), band, kind)),
     )
 }
 
@@ -2870,7 +2933,7 @@ pub fn turn_readings_interval(
     turn_readings_of(
         body,
         edges,
-        edges.map(|e| resolve_link(body, e, size, band, kind)),
+        edges.map(|e| resolve_link(body, e, geom_core::Size::fixture(size), band, kind)),
     )
 }
 
