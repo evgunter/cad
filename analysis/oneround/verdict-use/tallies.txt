@@ -1,41 +1,41 @@
-Per-decision tallies, base d64513bad (origin/oneround/whole-face-verdicts) against head d70544485 (this branch's last code commit),
-ci profile, CAD_FUZZ_SEED=20261204. Run 1: the first meter, all four crates (a rayon worker's tally reaches the file only if the worker ends).
-Run 2: the meter as committed (apply-meter.py), PROPTEST_RNG_SEED=20261204, topo and editor-core.
+Per-decision tallies on the merged pair: base 10905a9713 (origin/oneround/ev-sector-bound, main 5a102224a9) against head 997bfacac5
+(this branch at its merge of that base; the last commits after it touch docs and analysis only).
+The committed meter (apply-meter.py), ci profile, CAD_FUZZ_SEED=20261204, PROPTEST_RNG_SEED=20261204,
+compared per test (tally.py): each test's tally of (predicate, scalar, outcome) against the same test's.
 
-## Run 2 (topo, editor-core)
-== 1e-12-editor-core.tsv: 67588965 decisions at base, 67588965 at head, 2909 (predicate, scalar, outcome) cells, 0 differ
+== 1e-12-editor-core.tsv: 2471 tests both sides run, 66381251 decisions at base, 66381251 at head, 2920 (predicate, scalar, outcome) cells, 0 tests differ
+== 1e-12-step-import.tsv: 489 tests both sides run, 4937031 decisions at base, 4937031 at head, 1197 (predicate, scalar, outcome) cells, 0 tests differ
+== 1e-12-sweep.tsv: 4939 tests both sides run, 108487130 decisions at base, 108487130 at head, 4498 (predicate, scalar, outcome) cells, 0 tests differ
    1e-12-topo.tsv: head alone runs boolean::carrier_pair::verdict::rows::a_use_minted_on_one_pair_is_no_use_on_another (1588 decisions)
    1e-12-topo.tsv: head alone runs boolean::carrier_pair::verdict::rows::a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear (1588 decisions)
-   1e-12-topo.tsv: head alone runs boolean::glued_pair_rows::a_glued_verdict_is_a_use_on_every_face_its_glue_moves (1776 decisions)
-   1e-12-topo.tsv: head alone runs boolean::nary::tests::a_records_lineage_is_its_members_records_by_key (71748 decisions)
-   1e-12-topo.tsv: head alone runs one_record::rows::a_run_retires_each_record_onto_the_kept_one_with_its_own_reading (1338 decisions)
-== 1e-12-topo.tsv: 53593502 decisions at base, 53593802 at head, 3750 (predicate, scalar, outcome) cells, 4 differ
-   sector_arm                                       f64        Positive      base      30924 head      31070
-   sector_reflex                                    f64        Positive      base      17035 head      17173
-   sector_reflex                                    f64        Zero          base      13063 head      13071
-   sector_straight                                  f64        Negative      base      13046 head      13054
-== 1e-9-editor-core.tsv: 67782877 decisions at base, 67782877 at head, 2927 (predicate, scalar, outcome) cells, 0 differ
+   1e-12-topo.tsv: head alone runs boolean::carrier_pair::verdict::rows::a_verdict_is_no_use_on_an_unread_face_that_wears_the_record_read (1742 decisions)
+   1e-12-topo.tsv: head alone runs boolean::glued_pair_rows::a_glued_pairs_record_is_no_use_on_a_face_that_wears_another_record (3614 decisions)
+   1e-12-topo.tsv: head alone runs boolean::glued_pair_rows::a_glued_verdict_is_read_over_every_face_its_glue_moves (1776 decisions)
+   1e-12-topo.tsv: head alone runs boolean::glued_pair_rows::the_act_takes_no_verdict_read_over_fewer_faces_than_it_moves (1736 decisions)
+   1e-12-topo.tsv: head alone runs boolean::glued_pair_rows::the_settled_pairs_are_no_use_on_a_face_that_wears_another_record (3614 decisions)
+   1e-12-topo.tsv: head alone runs one_record::rows::a_run_retires_each_record_onto_the_kept_one (1338 decisions)
+== 1e-12-topo.tsv: 4023 tests both sides run, 52779650 decisions at base, 52779804 at head, 3768 (predicate, scalar, outcome) cells, 3 tests differ
+   splitting::parallel_face_rows::a_face_holding_a_lone_vertex_has_no_reach_from_below: sector_arm f64 Positive 0->3, sector_reflex f64 Positive 0->3
+   splitting::rules::tests::a_grazed_walls_reading_refuses_by_how_it_stands: enters_material f64 Zero 16->0, enters_material_arm f64 Positive 52->36, fixture_split_normal f64 Positive 26->18, sector_arm f64 Positive 0->90, sector_reflex f64 Positive 0->90, split_sector_coplanar f64 Zero 34->18
+   splitting::rules::tests::an_unresolved_divider_goes_by_its_wall: sector_arm f64 Positive 2->10, sector_reflex f64 Zero 2->10, sector_straight f64 Negative 2->10
+== 1e-9-editor-core.tsv: 2476 tests both sides run, 66576074 decisions at base, 66576074 at head, 2939 (predicate, scalar, outcome) cells, 0 tests differ
+== 1e-9-step-import.tsv: 491 tests both sides run, 4980545 decisions at base, 4980545 at head, 1192 (predicate, scalar, outcome) cells, 0 tests differ
+== 1e-9-sweep.tsv: 4946 tests both sides run, 106023386 decisions at base, 106023386 at head, 4488 (predicate, scalar, outcome) cells, 0 tests differ
    1e-9-topo.tsv: head alone runs boolean::carrier_pair::verdict::rows::a_use_minted_on_one_pair_is_no_use_on_another (1588 decisions)
    1e-9-topo.tsv: head alone runs boolean::carrier_pair::verdict::rows::a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear (1588 decisions)
-   1e-9-topo.tsv: head alone runs boolean::glued_pair_rows::a_glued_verdict_is_a_use_on_every_face_its_glue_moves (1776 decisions)
-   1e-9-topo.tsv: head alone runs boolean::nary::tests::a_records_lineage_is_its_members_records_by_key (71748 decisions)
-   1e-9-topo.tsv: head alone runs one_record::rows::a_run_retires_each_record_onto_the_kept_one_with_its_own_reading (1338 decisions)
-== 1e-9-topo.tsv: 45624453 decisions at base, 45624753 at head, 3751 (predicate, scalar, outcome) cells, 4 differ
-   sector_arm                                       f64        Positive      base      31960 head      32106
-   sector_reflex                                    f64        Positive      base      17592 head      17730
-   sector_reflex                                    f64        Zero          base      13529 head      13537
-   sector_straight                                  f64        Negative      base      13512 head      13520
-cells that differ: 8
+   1e-9-topo.tsv: head alone runs boolean::carrier_pair::verdict::rows::a_verdict_is_no_use_on_an_unread_face_that_wears_the_record_read (1742 decisions)
+   1e-9-topo.tsv: head alone runs boolean::glued_pair_rows::a_glued_pairs_record_is_no_use_on_a_face_that_wears_another_record (3614 decisions)
+   1e-9-topo.tsv: head alone runs boolean::glued_pair_rows::a_glued_verdict_is_read_over_every_face_its_glue_moves (1776 decisions)
+   1e-9-topo.tsv: head alone runs boolean::glued_pair_rows::the_act_takes_no_verdict_read_over_fewer_faces_than_it_moves (1736 decisions)
+   1e-9-topo.tsv: head alone runs boolean::glued_pair_rows::the_settled_pairs_are_no_use_on_a_face_that_wears_another_record (3614 decisions)
+   1e-9-topo.tsv: head alone runs one_record::rows::a_run_retires_each_record_onto_the_kept_one (1338 decisions)
+== 1e-9-topo.tsv: 4036 tests both sides run, 44810564 decisions at base, 44810718 at head, 3768 (predicate, scalar, outcome) cells, 3 tests differ
+   splitting::parallel_face_rows::a_face_holding_a_lone_vertex_has_no_reach_from_below: sector_arm f64 Positive 0->3, sector_reflex f64 Positive 0->3
+   splitting::rules::tests::a_grazed_walls_reading_refuses_by_how_it_stands: enters_material f64 Zero 16->0, enters_material_arm f64 Positive 52->36, fixture_split_normal f64 Positive 26->18, sector_arm f64 Positive 0->90, sector_reflex f64 Positive 0->90, split_sector_coplanar f64 Zero 34->18
+   splitting::rules::tests::an_unresolved_divider_goes_by_its_wall: sector_arm f64 Positive 2->10, sector_reflex f64 Zero 2->10, sector_straight f64 Negative 2->10
+tests that differ: 6
 
-Per test, the two rows of run 2's topo cells that differ, both edited by this branch (their helper walks a star to hand its sector to the mint):
-  1e-9-topo.tsv splitting::rules::tests::a_grazed_walls_reading_refuses_by_how_it_stands: sector_arm Positive 0->138, sector_reflex Positive 0->138
-  1e-9-topo.tsv splitting::rules::tests::an_unresolved_divider_goes_by_its_wall: sector_arm Positive 2->10, sector_reflex Zero 2->10, sector_straight Negative 2->10
-  1e-12-topo.tsv splitting::rules::tests::a_grazed_walls_reading_refuses_by_how_it_stands: sector_arm Positive 0->138, sector_reflex Positive 0->138
-  1e-12-topo.tsv splitting::rules::tests::an_unresolved_divider_goes_by_its_wall: sector_arm Positive 2->10, sector_reflex Zero 2->10, sector_straight Negative 2->10
-
-## Run 1 (sweep, step-import; topo and editor-core superseded by run 2)
-== 1e-12-step-import.tsv: 4867527 decisions at base, 4867527 at head, 1189 (predicate, scalar, outcome) cells, 0 differ
-== 1e-12-sweep.tsv: 106827978 decisions at base, 106827978 at head, 4473 (predicate, scalar, outcome) cells, 0 differ
-== 1e-9-step-import.tsv: 4907574 decisions at base, 4907574 at head, 1185 (predicate, scalar, outcome) cells, 0 differ
-== 1e-9-sweep.tsv: 104325528 decisions at base, 104325528 at head, 4467 (predicate, scalar, outcome) cells, 0 differ
-cells that differ: 0
+The three topo tests that differ are rows this branch edits: the split helper walks a star to hand the mint its sector
+(the added sector_* readings), and one case of a_grazed_walls_reading_refuses_by_how_it_stands that cannot be built at one band is cut
+(the readings it took are gone). Both sides fail sweep's self_intersection_proves_injectivity::a_flush_union_at_the_session_boxs_wall_holds
+at 1e-12 alike (work/green/main-red-a-flush-union-at-the-session-boxs-wall-escalates-its-endpoint-end-check-at-1e-12.md).

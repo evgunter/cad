@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Sums the meter's per-thread lines into one tally per (predicate,
-scalar, outcome) for each (ε, crate), over the threads (tests) both runs
-name, and compares the two runs; the threads one run names alone are
-listed. Usage: tally.py <base-dir> <head-dir>"""
+"""Compares two runs of the meter (apply-meter.py) per (ε, crate): each
+test's tally of (predicate, scalar, outcome) against the same test's on
+the other side, so a difference in one test that another cancels is
+seen. The threads one run names alone are listed, not compared.
+Usage: tally.py <base-dir> <head-dir>"""
 import collections
 import glob
 import os
@@ -21,27 +22,29 @@ def tallies(d):
     return out
 
 
-def summed(per_thread, threads):
-    t = collections.Counter()
-    for who in threads:
-        t.update(per_thread[who])
-    return t
-
-
 base_runs, head_runs = tallies(sys.argv[1]), tallies(sys.argv[2])
-moved = 0
+differing_tests = 0
 for name in sorted(set(base_runs) | set(head_runs)):
-    bt = base_runs.get(name, collections.defaultdict(collections.Counter))
-    ht = head_runs.get(name, collections.defaultdict(collections.Counter))
-    both = set(bt) & set(ht)
+    bt = base_runs.get(name, {})
+    ht = head_runs.get(name, {})
+    both = sorted(set(bt) & set(ht))
     for who in sorted(set(bt) ^ set(ht)):
         side = "base" if who in bt else "head"
-        print(f"   {name}: {side} alone runs {who} ({sum(bt.get(who, ht.get(who)).values())} decisions)")
-    b, h = summed(bt, both), summed(ht, both)
-    diff = {k: (b[k], h[k]) for k in set(b) | set(h) if b[k] != h[k]}
-    print(f"== {name}: {sum(b.values())} decisions at base, {sum(h.values())} at head, "
-          f"{len(set(b) | set(h))} (predicate, scalar, outcome) cells, {len(diff)} differ")
-    for k, (x, y) in sorted(diff.items()):
-        print(f"   {k[0]:48} {k[1].split('::')[-1]:10} {k[2]:13} base {x:>10} head {y:>10}")
-    moved += len(diff)
-print(f"cells that differ: {moved}")
+        print(f"   {name}: {side} alone runs {who} ({sum((bt.get(who) or ht.get(who)).values())} decisions)")
+    decisions = [sum(sum(t[w].values()) for w in both) for t in (bt, ht)]
+    cells = set()
+    differ = []
+    for who in both:
+        b, h = bt[who], ht[who]
+        cells |= set(b) | set(h)
+        d = {k: (b[k], h[k]) for k in set(b) | set(h) if b[k] != h[k]}
+        if d:
+            differ.append((who, d))
+    print(f"== {name}: {len(both)} tests both sides run, {decisions[0]} decisions at base, "
+          f"{decisions[1]} at head, {len(cells)} (predicate, scalar, outcome) cells, "
+          f"{len(differ)} tests differ")
+    for who, d in differ:
+        print(f"   {who}: " + ", ".join(
+            f"{k[0]} {k[1].split('::')[-1]} {k[2]} {x}->{y}" for k, (x, y) in sorted(d.items())))
+    differing_tests += len(differ)
+print(f"tests that differ: {differing_tests}")

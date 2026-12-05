@@ -68,6 +68,17 @@ use crate::entity::FaceKey;
 ///     margin: unimplemented!(),
 /// };
 /// ```
+///
+/// What acts on faces takes a use of it (`CarrierUse`), which no code
+/// outside the Boolean engine names, nor the tables that take one:
+///
+/// ```compile_fail,E0603
+/// let _: Option<topo::boolean::CarrierUse> = None;
+/// ```
+///
+/// ```compile_fail,E0603
+/// let _ = topo::boolean::tables::surviving_copy;
+/// ```
 #[derive(Clone, Debug)]
 pub struct SameCarrier<T: ScalarLanes> {
     aligned: bool,

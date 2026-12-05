@@ -36,7 +36,7 @@ use super::{BooleanOp, CarrierUse, Operand, SideCode};
 /// there**: their outward normals agree or oppose. It is a reading of
 /// the site alone, which [`posture_lump`] takes; that two faces are one
 /// carrier over the whole of both is a [`super::SameCarrier`], whose use
-/// on them ([`CarrierUse`]) says its posture ([`LumpPosture::of`]) and
+/// on them (`CarrierUse`) says its posture (`LumpPosture::of`) and
 /// which a posture does not make.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LumpPosture {
