@@ -1,0 +1,21 @@
+M20 report (probe lane): `probe/M20-REPORT.md` (84 lines) on `boxfinish/probe-side-reading` at 1d812e6cd2; switches and tabulators in `probe/m20/`; probe code on `boxfinish/probe-switch-off` at 24cc962cb8. No job is running. Items 1, 2, (a), the "why" column and the fallback trace are as already sent (with the count correction); this is the switch part. Measured unless marked.
+
+CORRECTION TO THE BRIEF FIRST: forwarding as specified (the door hands its escalations to its caller's frame) does NOTHING for F23 or F31. The caller's frame there is the cast ladder's own `detached` run under `ladder::climb_evidence` (inferred from the backtrace), and a set-aside aim drops it. So I measured three switches: PLAIN (as specified), NOTE (item 4), and DEEP (a door's undecided outcome makes its NODE undecided to `classify_replay`, wherever the caller sits), plus deep with F31 exempt and with F31 and F41 exempt.
+
+Certified volume in root boxes / leaves certified / leaf time. Tour = its first drive (under deep the tour stops after it); corpus = 310 drives, without two clearance drives that never end under plain and deep.
+- Tour OFF: today 0.9526 / 211 / 387 s. Plain: the same, 391 s (1,026 of 1,026 leaves the same). Note: the same, 372 s. Deep: 0.5000 / 1 / 339 s. Deep, F31 exempt: 0.5000 / 1 / 368 s. Deep, F31 and F41 exempt: 0.5000 / 1 / 344 s.
+- Tour ON: today 0.9526 / 211 / 621 s. Note: the same. Deep: 0.5000 / 1 / 756 s.
+- Corpus OFF: today 232.7125 / 691 / 521 s. Plain 230.2730 / 666 / 531 s. Note: the same, 518 s. Deep 229.0152 / 665 / 564 s. Deep, F31 exempt: identical to deep. Deep, F31 and F41 exempt: 230.6246 / 673 / 592 s.
+- Corpus ON: today 232.7125 / 601 / 798 s. Note: the same. Deep 229.0074 / 571 / 881 s.
+- Cut OFF: 2.8281 / 101 under every switch. Cut ON: today 0.7148 / 47 with 38 flips; note and deep both 3.8594 / 110, no flip.
+
+WHAT EACH DOES
+- Plain bites on F41 and F43 only: four clearance drives lose 0.625, 0.984, 1 and 1 of their certified volume, and the F43 test's drive fails.
+- F41 IS THE ROW NO BOX DECIDES: under plain and deep, `equal_over_a_clearance_is_violated_off_either_bound` and `the_at_least_arm_reads_violated_off_the_faces_upper_end` bisect without end on `cell_region_vertex_gap` (8,240 leaves each, widths 4e-15, still splitting when I stopped them; today each certifies its root). With F41 exempt all four clearance drives are as today and nothing runs away.
+- Note (item 4): changes nothing with the reading OFF, in any population (no record parts). ON it changes the tilted cut alone and REPRODUCES M19a item 3: all 38 parted leaves carry an F23 note at or before the first differing node and bisect; the parted interval certifies in leaves of width 0.0125 at every half-width; no flip remains.
+- Deep, (b): on the tour ALL 210 certified leaves that hold a dropped outcome END AT `Budget`; 1,020 of the first drive's 1,023 leaves bisect on a door note (F23 on every one). On the corpus, today's certified leaves by row held: F23 alone (55) → 22 certify again at narrower widths, 1 partly, 32 end at `Budget` (volume 4.2207 → 4.0078); F23 with F31 (35) → all at `Budget` (1.875 → 0); F41 (10) → 8 at `Budget`, 2 in the drives that never end; holding none (594) → the same leaf.
+- Exempting F31 changes nothing anywhere: every certified leaf that holds F31 also holds F23. Exempting F41 returns its ten leaves; F23's losses stay.
+- (d) Members of every certified leaf under each switch, corners and interior: all equal (deep: corpus 3,622 of 3,622 with 360 on 72 newly certified boxes, ON 3,152 of 3,152, tour 11 of 11; note on the cut ON 550 of 550, 380 new). No unequal member under any switch, and none today: no false certificate found.
+- (c): no `choose` tie occurs on a driven node, so nothing was forced.
+
+NOT MEASURED: tour drives 2 to 4 under deep (the tour stops after the first); plain with the reading ON (that chain was cut short once plain was seen to be absorbed); the member replays' own door outcomes; callers of the corpus's F31 doors. The corpus has its usual 30 failing tests in every run; plain has 35 and deep 33 (tests of the drives named above), deep with F41 exempt the 30. The container's disk filled once mid-run; affected passes were rerun and some raw outputs deleted after tabulation (the call log is kept gzipped). Standing by.
