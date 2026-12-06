@@ -82,28 +82,6 @@ fn a_cut_of_pieces_lists_its_census_rows_after_the_pieces() {
         },
     );
     let ev = run(&doc);
-    let (cited, rows, census) = cited_rows(&ev, cut);
-    assert!(
-        rows > census && census > 0,
-        "the premise: A's piece decided rows, and the census one or more: {rows} rows, {census} \
-         the census's"
-    );
-    let value = ev.value(cut).unwrap();
-    let first_census = value
-        .coincidences
-        .iter()
-        .position(|row| row.site == topo::DecisionSite::CensusAtRest)
-        .unwrap();
-    assert!(
-        value.coincidences[first_census..]
-            .iter()
-            .all(|row| row.site == topo::DecisionSite::CensusAtRest),
-        "the census's rows follow every piece's"
-    );
-    assert!(
-        cited.iter().any(|&k| k as usize >= first_census),
-        "the census's record cites a census row: {cited:?}, census from {first_census}"
-    );
     let var = doc.output(cut, 0).unwrap();
     let gathers = editor_core::assemble_gathers(&doc, &ev, Tol::witness(), None);
     let product = gathers
@@ -126,4 +104,26 @@ fn a_cut_of_pieces_lists_its_census_rows_after_the_pieces() {
             "the product's record cites row {k}, though its census recorded {recorded}"
         );
     }
+    let (cited, rows, census) = cited_rows(&ev, cut);
+    assert!(
+        rows > census && census > 0,
+        "the premise: A's piece decided rows, and the census one or more: {rows} rows, {census} \
+         the census's"
+    );
+    let value = ev.value(cut).unwrap();
+    let first_census = value
+        .coincidences
+        .iter()
+        .position(|row| row.site == topo::DecisionSite::CensusAtRest)
+        .unwrap();
+    assert!(
+        value.coincidences[first_census..]
+            .iter()
+            .all(|row| row.site == topo::DecisionSite::CensusAtRest),
+        "the census's rows follow every piece's"
+    );
+    assert!(
+        cited.iter().any(|&k| k as usize >= first_census),
+        "the census's record cites a census row: {cited:?}, census from {first_census}"
+    );
 }
