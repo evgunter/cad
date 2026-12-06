@@ -287,6 +287,7 @@ fn poses<T: Scalar>(body: &AtRestBody<T>) -> Vec<(&'static str, Body<T>)> {
 /// The door's verdict on every face of `body`, at the document door's
 /// budgets.
 fn verdict<T: Scalar>(what: &str, body: &Body<T>) -> Embedding {
+    eprintln!("TMPWHAT {what}");
     let of = topo::geometric(body, tol())
         .unwrap_or_else(|findings| panic!("{what}: tier 3 passes it: {findings:?}"));
     topo::clearance::embedded(

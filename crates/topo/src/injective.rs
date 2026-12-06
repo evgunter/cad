@@ -4736,6 +4736,33 @@ fn present_chart_in<'a>(
             None => return Err(e),
         },
     };
+    let zero = match zero {
+        Zero::None if std::env::var_os("PROBE_A").is_some() && !piece.whole => {
+            let corners = chart_corners(b);
+            let rect = (x, y);
+            let side_at = |iso: Iso| -> Option<Side> {
+                let line = placed(piece.surface, iso, sheet, iso.held.of(rect))?;
+                [Side::of(iso.held, false), Side::of(iso.held, true)]
+                    .into_iter()
+                    .find(|&side| {
+                        let (lo, hi) = side.axis().of(rect);
+                        let at = if side.into() > 0.0 { lo } else { hi };
+                        within_touch(line, at, -side.into(), (few_ulps(at), few_ulps(at)))
+                    })
+            };
+            near_edges
+                .iter()
+                .filter_map(|&i| b.edges.get(i))
+                .flat_map(|e| e.ends)
+                .find_map(|v| {
+                    let [(_, _, p), (_, _, q)] = corners.get(&v)?;
+                    let (s, t) = Side::by_axis(side_at(*p)?, side_at(*q)?);
+                    Some(Zero::Point(s, t, v))
+                })
+                .unwrap_or(Zero::None)
+        }
+        z => z,
+    };
     // A corner at a vertex on no clip: its sides moved to the vertex's
     // lines' outward bounds. `rect_corners` lists its sides `u`'s first,
     // as `zero_of` names them, so the corner is found by both.
@@ -13984,6 +14011,15 @@ fn first_order(
     }
     if let Some(h) = &tmp_head {
         eprintln!("TMPSPLIT {h}");
+        eprintln!("  TMPCARR two={two} creased={creased} classes={classes:?}");
+        for (sep, other, nm) in [(x, &qys, "x-carrier/y"), (y, &qxs, "y-carrier/x")] {
+            if let Some(imp) = implicit_of(sep, band) {
+                let psi = Psi::Carrier(imp);
+                for p in other.iter() {
+                    eprintln!("  TMPCARR {nm} {:?}", sign_on(&psi, None, p, None, band));
+                }
+            }
+        }
         for qx in &qxs {
             for qy in &qys {
                 for (psi, on) in planes_through(x, y, near, qx, qy) {
