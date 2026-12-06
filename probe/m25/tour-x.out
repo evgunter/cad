@@ -1,0 +1,94 @@
+
+-- the two-hole plate (M10/E10: a tolerance study, certified and advisory) --
+   the real study: web nominal 0.6000 mm, asserted >= 0.5000 mm, over ±0.05 mm of spacing and σ = 0.01 mm on each radius
+     drive over 3 axis/axes: 211 certified, 301 refused (511 splits; receipt holds)
+       301 leaf/leaves refused budget
+       997425 of 2072598 decisions were proven zero by the symbolic tier (48.1%); 8 form(s) frozen
+     priced: every varying parameter carries a stated distribution, so these masses are integrals of a stated measure
+       certified   94.9069%
+       refused (budget) 4.5539%
+       tail        0.5393%
+       UNRESOLVED  5.0931% (conservative: the witness chamber may reach past the analyzed box)
+     stackup of the value Assertion d12af0af878c reads
+       CERTIFIED WORST CASE (the only gating number): [0.0004400004601459312, 0.0007599995398540685] over 211 certified leaf/leaves
+       nominal (f64 build): 0.0005999999999999998  [the nominal sits in a certified chamber]
+       ADVISORY, never gating:
+         rss σ ≈ 5.94418483337567e-5 (linearized, first-order)
+         ∂m/∂half_spacing: 2 (chamber-certified)   contribution 0.0001
+         ∂m/∂hole_a_r: -1 (chamber-certified)   contribution 2.999976992703383e-5
+         ∂m/∂hole_b_r: -1 (chamber-certified)   contribution 2.999976992703383e-5
+     priced: every varying parameter carries a stated distribution, so these masses are integrals of a stated measure
+       certified   94.9069%
+       refused (budget) 4.5539%
+       tail        0.5393%
+       UNRESOLVED  5.0931% (conservative: the witness chamber may reach past the analyzed box)
+   the assertion node d12af0af878c is the recorded requirement, and THIS is the study's answer: MIXED across the certified leaves — read them individually — over the certified leaves the floor HOLDS on 0.9387 of the study's mass, is VIOLATED on 0.0104 (the web is under 0.5000 mm there, certified), and is undecided on 0.0000; 0.0509 of the mass is in leaves the budget left unresolved
+   the certified hull [4.4000e-4, 7.6000e-4] m against the TRUE range over the certified leaves [4.4000e-4, 7.6000e-4] m (the web is affine in the parameters, so that range is exact): padding 9.76e-19 m below and 8.67e-19 m above — the interval lane's dependency widening, at rounding on these leaves (work/encl/certified-hull-padding-is-the-leaf-width-not-the-lane)
+     WHY it certifies now: the symbolic identity tier (E12) discharges every one of this plate's certification identities, so a leaf's width is bounded by the numeric channel's enclosure of the study's own margins and nothing else. MEASURED: the widest whole-certifying box is 0.2368 / 0.2631 / 0.2631 of THIS study at ε = 1e-6 / 1e-9 / 1e-12 — a fraction of the study, not a multiple of ε (1.25e3·ε before M10-10's amendment A1; 7.81e2·ε under M10-7's, M10-8's and M10-9's tiers alike). What refuses just past it is assert_bound, the web assertion's enclosure straddling zero — and that straddle is DEPENDENCY WIDENING, not a flip: the margin web − floor = 1e-4 + 2·Δhs − Δr_a − Δr_b is affine, its true range at the ceiling is [5.8e-5, 1.4e-4] m > 0 everywhere while the enclosure is [−2.1e-9, 2.0e-4], and the real flip first enters the box at 0.625 of the study (work/tier/real-margin-dependency-widening). The LEAVES certify up to that flip: every refusal above is the leaf budget, sitting along the surface where the web crosses the floor, and refining a refused leaf leaves assert_bound alone over the band. What moved it: M10-9's door registers the rim ‖q − c‖ = r and the span carrier.eval(|Δθ|) = q_to; M10-10's rule D writes sin/cos of q·atan(bulge) in closed form and rules A/B per node close the ring (carrier_matches_mapped_source 72, carrier_on_surface_1/_2 72, witness_on_surface_1/_2 8 decisions); A1 folds the chart's phase atan2(0, r²/sqrt(r²)) to the zero form and cos π to −1 (pcurve_map_residual 36). No value was read by any of them. The reach: the unit bulge (this plate's circles) folds whole; at any other bulge, a parameter's included, the carrier's span meets the pushforward's through the arc's decided turn, and what stands is the coefficient ring (a bulge like fl(0.4)), the term budget and the sign of the apothem (work/decide/rule-d-reaches-the-unit-bulge-only); what still bounds R2's bracket and link is the term budget freezing their carrier frames' squared components (work/tier/symbolic-tier-census).
+     ADVISORY — Monte-Carlo estimate over 512 samples, seed 0x4d435f4531315f31. Never gates, never persisted as an assertion, never in the accounting.
+       Measure 87f049571768: mean 0.0030972450421913465 σ 0.000057427161608842523 min 0.00300008955414544 max 0.0031999803880777564   [ADVISORY — Monte-Carlo estimate over 512 samples, seed 0x4d435f4531315f31]
+       the value Assertion d12af0af878c reads: mean 0.00059682397610585 σ 0.000057804924318173885 min 0.0004837971531553684 max 0.000731536438352606   [ADVISORY — Monte-Carlo estimate over 512 samples, seed 0x4d435f4531315f31]
+       Assertion d12af0af878c: empirical violation fraction 2.5391% (13 of 512 decided)   [ADVISORY — Monte-Carlo estimate over 512 samples, seed 0x4d435f4531315f31]
+       0.7812% of samples fell outside the analyzed box — the empirical twin of the accounting's tail   [ADVISORY — Monte-Carlo estimate over 512 samples, seed 0x4d435f4531315f31]
+   the same plate at the certifiable box: the tolerances scaled to ε/64 = 1.5625e-11 m
+     the linear worst case swings 2.0312500000000004e-11 m; the RSS's 3σ figure swings 1.3531646934131857e-11 m — a factor of 1.50. The bound is placed between them.
+     drive over 3 axis/axes: 1 certified, 0 refused (0 splits; receipt holds)
+       975 of 2042 decisions were proven zero by the symbolic tier (47.7%); 8 form(s) frozen
+     priced: every varying parameter carries a stated distribution, so these masses are integrals of a stated measure
+       certified   99.4607%
+       tail        0.5393%
+       UNRESOLVED  0.5393% (conservative: the witness chamber may reach past the analyzed box)
+     stackup of the value Assertion 7db0cf6faad9 reads
+       CERTIFIED WORST CASE (the only gating number): [0.0005999999796876417, 0.000600000020312358] over 1 certified leaf/leaves
+       nominal (f64 build): 0.0005999999999999998  [the nominal sits in a certified chamber]
+       ADVISORY, never gating:
+         rss σ ≈ 4.510548978043952e-12 (linearized, first-order)
+         ∂m/∂half_spacing: 2 (chamber-certified)   contribution 1.5625000000000003e-12
+         ∂m/∂hole_a_r: -1 (chamber-certified)   contribution 9.374928102198073e-12
+         ∂m/∂hole_b_r: -1 (chamber-certified)   contribution 9.374928102198073e-12
+     priced: every varying parameter carries a stated distribution, so these masses are integrals of a stated measure
+       certified   99.4607%
+       tail        0.5393%
+       UNRESOLVED  0.5393% (conservative: the witness chamber may reach past the analyzed box)
+     CERTIFIED worst case: [5.999999796876417e-4, 6.00000020312358e-4] against the bound 5.999999830779264e-4. The recorded requirement over these leaves: HOLDS over every certified leaf
+     the enclosure reaches 3.390284689271106e-12 m under the bound — but |margin| = 3.390284689271106e-12 is inside the run's coincidence threshold ε = 1e-9, so that reach is not a decidable failure. A raw `lo < bound` here would read FAILS off a difference the kernel refuses to call a difference.
+     the certified half-width is 2.031235813229615e-11 m against the linearized 1.0156250000000002e-11 m — a factor of 2.00, and NOT curvature (the measure is affine in every parameter): it is interval widening through the geometry chain, the conservative direction and the price of a certificate.
+     ADVISORY rss: σ ≈ 4.510548978043952e-12, so a 3σ reading says the web reaches 5.999999864683529e-4 — ABOVE the bound.
+     the certified answer and the RSS's disagree over a window 6.780711192186373e-12 m wide (the certified worst case reaches that much further under). THE WINDOW IS INSIDE THE BAND: the escalation threshold is 1e-8 m, 1475× wider, so every bound that separates the two answers is one the funnel classifies as coincident. The divergence is real and it is sub-band at this ε — which is a finding about what a certificate can GATE here, not a defect in either number, and it is the reason this stop reports a verdict rather than a failure.
+     ADVISORY leaf-mass histogram of the value Assertion 7db0cf6faad9 reads — leaf mass against the measure's certified enclosure over that leaf. Not a density: a true output density is v2 (E11.6), and nothing here claims one.
+     priced: every varying parameter carries a stated distribution, so these masses are integrals of a stated measure
+       99.4607% of mass in [0.0005999999796876417, 0.000600000020312358]   1:e2382e0f27e19466=[bd6b7cdfd9d7bdbc,3d6b7cdfd9d7bdbc] 2:89dbd35508e1848a=[bda49d9d86d2440d,3da49d9d86d2440d] 3:177e9277194fc0b7=[bda49d9d86d2440d,3da49d9d86d2440d]
+        0.5393% NOT covered by any row (the drive's unresolved budget)
+   the assertion node 7db0cf6faad9 is the recorded requirement, and THIS is what the CI row gates on: HOLDS over every certified leaf
+     ADVISORY — Monte-Carlo estimate over 512 samples, seed 0x4d435f4531315f31. Never gates, never persisted as an assertion, never in the accounting.
+       Measure 87f049571768: mean 0.003099999999956948 σ 0.0000000000008972993987506652 min 0.0030999999984388992 max 0.0031000000015621934   [ADVISORY — Monte-Carlo estimate over 512 samples, seed 0x4d435f4531315f31]
+       the value Assertion 7db0cf6faad9 reads: mean 0.0005999999998253705 σ 0.000000000004541608227712983 min 0.0005999999868789518 max 0.0006000000142474269   [ADVISORY — Monte-Carlo estimate over 512 samples, seed 0x4d435f4531315f31]
+       Assertion 7db0cf6faad9: empirical violation fraction 0.0000% (0 of 512 decided)   [ADVISORY — Monte-Carlo estimate over 512 samples, seed 0x4d435f4531315f31]
+       0.7812% of samples fell outside the analyzed box — the empirical twin of the accounting's tail   [ADVISORY — Monte-Carlo estimate over 512 samples, seed 0x4d435f4531315f31]
+     NOTE: the advisory lane's violation fraction is 0.0000% over 512 samples, while the CERTIFIED worst case reaches 3.390284689271106e-12 below the bound. The two answer different questions — the sampled one asks where 512 draws landed, the certified one asks what the whole box admits — which is why E11 makes the certified one the only gate.
+     and a bound the run CAN decide: at ≥ 6.001000203123579e-4 m (a decade past the escalation threshold above the whole enclosure) the same assertion reads a definite VIOLATED — the gate gates. It is not the interesting bound, and the line above says why.
+   wall 1 — the holes cut from the blank, the web read off the cut part's bore walls, over 1e-9 of the study: REFUSED TYPED, Ok(Receipt { certified: 0, refused: 1, splits: 0 })
+
+-- the chain on the certified lane (E6/E12: one leaf per link count, measured) --
+   the study: 4 links, each joint an independent normal at σ = 0.01 rad, tip asserted within 1.00 mm of the target — the SAME document the density sheet replays, at the analyzed box instead of at 512 draws
+   ONE leaf over the WHOLE box per row (no splitting), in the driver's own lane (the driver's symbolic budget and rules):
+       1 link   Interval        CERTIFIES      0.01 s     0 refused  —
+       1 link   Sym<Interval>   CERTIFIES      0.13 s     0 refused  —
+          SymCounts { symbolic: 1242, registrations_refused: 0, numeric: 1358, retried: 0, frozen: 4 }
+       2 links  Interval        CERTIFIES      0.01 s     0 refused  —
+       2 links  Sym<Interval>   CERTIFIES      0.18 s     0 refused  —
+          SymCounts { symbolic: 1242, registrations_refused: 0, numeric: 1362, retried: 0, frozen: 4 }
+       3 links  Interval        CERTIFIES      0.02 s     0 refused  —
+       3 links  Sym<Interval>   CERTIFIES      0.19 s     0 refused  —
+          SymCounts { symbolic: 1242, registrations_refused: 0, numeric: 1366, retried: 0, frozen: 4 }
+       4 links  Interval        CERTIFIES      0.02 s     0 refused  —
+       4 links  Sym<Interval>   CERTIFIES      0.18 s     0 refused  —
+          SymCounts { symbolic: 1242, registrations_refused: 0, numeric: 1370, retried: 0, frozen: 4 }
+   the drive at 1 link over the whole study, leaf budget 64 (0.3 s): 1 certified leaf/leaves (the WHOLE box, unsplit), 0 left to the budget — the tip assertion HOLDS on 1, is VIOLATED on 0, and is undecided on 0
+   the drives at 2-4 links over the whole study run in the nightly          (tests/chaintol.rs); their split is the module header's table
+   the certified enclosure of each joint pin's centre over the WHOLE study, about the nominal (half-width along the chain × across it):
+     pin 1: 0.00000 mm × 0.00000 mm
+     pin 2: 0.00540 mm × 0.35994 mm
+     pin 3: 0.02699 mm × 1.07951 mm
+     pin 4: 0.07556 mm × 2.15804 mm
+     pin 5: 0.16185 mm × 3.59458 mm
