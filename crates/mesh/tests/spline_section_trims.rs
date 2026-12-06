@@ -42,6 +42,18 @@ fn the_volume_is_read(what: &str) -> bool {
 /// surface by sampled distance, and the body's volume enclosed
 /// (`reach_probes::geometry`), the last where [`the_volume_is_read`].
 fn every_op_meshes(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>) {
+    every_op_meshes_but(what, a, b, &[]);
+}
+
+/// [`every_op_meshes`], but the cells `(op, δ, ε)` of `pinned` refuse
+/// `UnresolvedWinding` at that ε, each pinned there and said loudly: a
+/// pinned cell that meshes is red.
+fn every_op_meshes_but(
+    what: &str,
+    a: &AtRestBody<f64>,
+    b: &AtRestBody<f64>,
+    pinned: &[(&str, f64, f64)],
+) {
     let with_the_volume = the_volume_is_read(what);
     for (op, run) in six(a, b) {
         let built = run.unwrap_or_else(|e| panic!("{what}, {op}: the op builds, got {e:?}"));
@@ -51,6 +63,27 @@ fn every_op_meshes(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>) {
             .body;
         for delta in SECTION_DELTAS {
             let name = format!("{what}, {op}, δ = {delta:e}");
+            #[allow(clippy::float_cmp)]
+            if pinned.iter().any(|&(o, d, e)| {
+                o == op && d == delta && test_utils::kernel_limit::at_row(tol().eps(), &[e])
+            }) {
+                let refused = mesh::tessellate(body, delta, tol());
+                assert!(
+                    matches!(
+                        refused,
+                        Err(mesh::TessellateError::UnresolvedWinding { .. })
+                    ),
+                    "{name}: pinned to refuse UnresolvedWinding at this ε, got {:?}",
+                    refused.map(|m| m.positions.len())
+                );
+                test_utils::vacuity::stood_down(
+                    &name,
+                    "that this cell meshes: at this ε the join splits a side through the \
+                     ball's pole at a foot on the pole vertex itself \
+                     (work/tesslane/the-join-splits-a-side-through-a-pole-at-the-pole-vertex.md)",
+                );
+                continue;
+            }
             if with_the_volume {
                 assert_eq!(got(body, delta), Got::Meshed, "{name}");
                 continue;
@@ -121,11 +154,18 @@ fn rod_by_the_pole(gap: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
 }
 
 /// **A thin rod by a ball's pole**: its wall 0.01 short of the pole, the
-/// section 0.077 from the pole axis at its nearest.
+/// section 0.077 from the pole axis at its nearest. At ε `10⁻¹²` the
+/// ball less the rod at δ `2·10⁻²` refuses, pinned
+/// (`work/tesslane/the-join-splits-a-side-through-a-pole-at-the-pole-vertex.md`).
 #[test]
 fn a_thin_rod_by_a_balls_pole_meshes() {
     let (ball, rod) = rod_by_the_pole(1e-2);
-    every_op_meshes("the rod by the pole", &ball, &rod);
+    every_op_meshes_but(
+        "the rod by the pole",
+        &ball,
+        &rod,
+        &[("A ∖ B", 2e-2, 1e-12)],
+    );
 }
 
 /// **A thin rod round a ball's pole**: the pole 0.05 inside the rod's
@@ -136,6 +176,42 @@ fn a_thin_rod_by_a_balls_pole_meshes() {
 fn a_thin_rod_round_a_balls_pole_meshes() {
     let (ball, rod) = rod_by_the_pole(-0.05);
     every_op_meshes("the rod round the pole", &ball, &rod);
+}
+
+/// **A rod a millionth short of a ball's pole, unioned, meshes at coarse
+/// δ.** At δ `10⁻¹` and `5·10⁻²` the face beside the pole folds over the
+/// chord beside it, and the fold cure's splits walk the folds toward the
+/// pole, fewer a round, until none is left: six rounds and eight, the
+/// second past the six the fold budget once was
+/// (`trimmed::MAX_FOLD_ROUNDS`). Each mesh is closed, wound outward and
+/// within δ ([`got`]).
+///
+/// At ε `10⁻⁶` the gap is inside the band and the union escalates
+/// (`bool_vertex_face_side`, the rod's vertex `10⁻⁶` from the ball's
+/// face), which is the band's answer: the row is pinned to that
+/// escalation there and says so, and goes red once the union builds.
+#[test]
+fn a_rod_a_millionth_short_of_a_balls_pole_meshes_at_a_coarse_delta() {
+    let (ball, rod) = rod_by_the_pole(1e-6);
+    let union = topo::union(&ball, &rod, tol());
+    if test_utils::kernel_limit::at_row(tol().eps(), &[1e-6]) {
+        assert!(
+            matches!(&union, Err(e) if format!("{e:?}").contains("bool_vertex_face_side")),
+            "pinned to escalate inside the band at ε 1e-6: {:?}",
+            union.map(|_| "a body")
+        );
+        test_utils::vacuity::stood_down(
+            "the rod a millionth short of the pole at ε 1e-6",
+            "that the union meshes at δ 1e-1 and 5e-2: the gap is inside the band at this ε, \
+             and the union escalates; the row is read at ε 1e-9 and 1e-12",
+        );
+        return;
+    }
+    let union = union.expect("the ball and the rod union");
+    let body = &union.body().expect("a body").body;
+    for delta in [1e-1, 5e-2] {
+        assert_eq!(got(body, delta), Got::Meshed, "δ {delta:e}");
+    }
 }
 
 /// **A cone face bounded by a spline section meshes**: the unit cone

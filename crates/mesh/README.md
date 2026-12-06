@@ -96,9 +96,13 @@ more than the work of running it.
   grid did not place creates triangles the cell bound does not
   cover. So a lane chords its rims at its own grid step, and its
   first guess is then rarely corrected there. The chord pass states this once
-  (`chords::tighten`): on each chart axis, a boundary's chord count is
-  at least its image's speed along that axis times the parameter span,
-  over the face's lattice step on that axis. The image is the one the
+  (`chords::tighten`): each boundary chord's image, on each face of the
+  edge that reads a lattice, spans at most one lattice step on each
+  chart axis, certified per piece of the edge from the image's speed
+  bound over that piece. The pieces are a dyadic partition of the
+  edge, each at its own count and never more chords in all than the
+  whole edge at one count (`schedule.rs`), so a boundary is chorded
+  finely only where its image is fast. The image is the one the
   face's lane reads: on the curved lane an iso circle, which moves at
   unit speed along its own axis; on the trimmed lane's cone, sphere,
   torus and spindle arms and the NURBS lane the stored row, whose speed
@@ -135,8 +139,11 @@ defined:
   where this constant goes. At 1/2 the worst triangle beside the
   boundary is larger and more certificates add a point; what that
   costs is not measured, and the constant moves when it is.
-- **termination:** `trimmed::MAX_FOLD_ROUNDS` decides when the fold's
-  cure stops and the face refuses, and never changes a mesh's shape.
+- **termination:** `trimmed::MAX_FOLD_ROUNDS` (32) decides when the
+  fold's cure stops and the face refuses, and never changes a mesh's
+  shape. It is the most rounds a face that meshes was measured to take
+  (12, beside a sphere's pole) twice over, rounded up to a power of
+  two.
 - **termination:** `correction::MAX_CORRECTION_ROUNDS` (6) is the rounds a
   face's triangles read over δ may add points before it refuses typed,
   on the trimmed and the curved lane. It is a budget, not a proof:
@@ -144,10 +151,11 @@ defined:
   row: no natural face of the suites came near it (the table is in
   PR 7615's body; `correction::MAX_CORRECTION_ROUNDS` says what a
   forced first guess takes).
-- **work:** `trimmed::MAX_SPHERE_EDGE_CHORDS` (2¹⁶) is the chords the
-  trimmed sphere's tightening may ask of one edge before it refuses
-  typed. It keeps one face's CDT at about a second in release, and its
-  measurement is stated where it is defined.
+- **work:** `schedule::MAX_PIECE_ASKS` (2¹²) bounds the pieces one
+  edge's chord schedule search asks. The search cuts the piece of
+  greatest count first, so past the bound every piece not yet cut keeps
+  its own count, none asking more than the last piece cut, and the
+  schedule still keeps the rim-chord rule.
 - **certificate resolution:** `geom_brep::patch_bound::RATIONAL_CERT_SPLITS`
   sets how tight the rational bound is.
 

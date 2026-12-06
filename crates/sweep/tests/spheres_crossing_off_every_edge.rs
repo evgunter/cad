@@ -9,7 +9,7 @@
 //! The circle then lies tilted against the face's chart, and such a face
 //! meshes through the trimmed lane's sphere arm, except where the circle
 //! passes close to the chart's own pole
-//! ([`a_circle_beside_a_pole_builds_though_the_mesher_refuses_it`]).
+//! ([`a_circle_beside_a_pole_builds_and_draws_but_folds_nearest_the_pole`]).
 //!
 //! Every ball here is the `y`-poled full revolve, its two seam
 //! meridians in the plane `z = c_z`, so a centre line along `z` keeps
@@ -28,7 +28,7 @@ use topo::{AtRestBody, BooleanError, BooleanResult};
 use crate::common::differential::outcome;
 use crate::common::oracles::{ball_lens as lens, ball_volume, cap_volume};
 
-use Want::{Budget, Draws, Folds};
+use Want::{Draws, Folds};
 
 /// A `y`-poled ball of radius `r` turned by `turn`, then moved to `c`.
 fn placed(r: f64, turn: Affine3<f64>, c: Vec3<f64>) -> AtRestBody<f64> {
@@ -90,11 +90,6 @@ enum Want {
     /// beside it near a chart pole
     /// (`work/tesslane/a-tilted-circle-near-a-sphere-pole-refuses-at-the-sphere-arm.md`).
     Folds,
-    /// `SOUND`, and the mesher refuses at once: the tilted circle passes
-    /// so near a chart pole that its uniform chord schedule asks one edge
-    /// for more chords than the sphere arm's budget
-    /// (`SphereTrimShape { ChordBudget }`).
-    Budget,
 }
 
 /// One op's `out` against `want`, its volume against `volume` to
@@ -123,20 +118,6 @@ fn check(
             assert!(
                 matches!(&drawn, Err(mesh::TessellateError::FoldedTriangle { .. })),
                 "{label}: the folded-triangle refusal, got {:?}",
-                drawn.map(|m| m.positions.len())
-            );
-        }
-        Budget => {
-            let drawn = mesh::tessellate(&bb.body, 5e-3, tol);
-            assert!(
-                matches!(
-                    &drawn,
-                    Err(mesh::TessellateError::SphereTrimShape {
-                        cause: mesh::types::SphereTrimCause::ChordBudget,
-                        ..
-                    })
-                ),
-                "{label}: the chord-budget refusal, got {:?}",
                 drawn.map(|m| m.positions.len())
             );
         }
@@ -400,9 +381,9 @@ fn tilted_and_spun_charts_build() {
 /// `10⁻³` ball centred on the unit sphere (its circle passes about
 /// `5·10⁻⁷` from its own poles): each builds every op at its closed form.
 /// The cut keeps each ball's own chart, so the circle stays beside the
-/// unit ball's pole, and the mesher's sphere arm refuses a face holding
-/// it: folded beside the `10⁻⁵` circle in each union and `a ∖ b`
-/// ([`Want::Folds`]), and over its chord budget for every face at `10⁻⁷`
+/// unit ball's pole. The chord schedule is fine only where the circle
+/// passes the pole, and every op draws at `10⁻⁵`; at `10⁻⁷` a triangle
+/// folds beside the pole in each union and `a ∖ b` ([`Want::Folds`])
 /// (`work/tesslane/a-tilted-circle-near-a-sphere-pole-refuses-at-the-sphere-arm.md`).
 /// A face that keeps such a circle as a ring beside its chart pole (the
 /// small balls', whose circles pass beside their own poles, outside the
@@ -413,7 +394,7 @@ fn tilted_and_spun_charts_build() {
 /// `work/germ/f64-cannot-place-a-shallow-crossing-within-the-finest-band.md`),
 /// so the other ε rows stand down.
 #[test]
-fn a_circle_beside_a_pole_builds_though_the_mesher_refuses_it() {
+fn a_circle_beside_a_pole_builds_and_draws_but_folds_nearest_the_pole() {
     if Tol::witness().get().eps != 1e-9 {
         test_utils::vacuity::stood_down(
             "non-default eps",
@@ -424,8 +405,8 @@ fn a_circle_beside_a_pole_builds_though_the_mesher_refuses_it() {
     let r = 0.01f64;
     let theta = (1.0 - r * r / 2.0).acos();
     for (delta, wants) in [
-        (1e-5, [Folds, Folds, Folds, Draws, Draws, Draws]),
-        (1e-7, [Budget; 6]),
+        (1e-5, [Draws; 6]),
+        (1e-7, [Folds, Folds, Folds, Draws, Draws, Draws]),
     ] {
         let a = theta + delta;
         let small = toward(r, 1.0, Vec3::new(0.0, a.cos(), a.sin()), 0.0);
@@ -433,6 +414,65 @@ fn a_circle_beside_a_pole_builds_though_the_mesher_refuses_it() {
     }
     let tiny = toward(1e-3, 1.0, Vec3::new(0.0, 0.0, 1.0), 0.0);
     against_the_unit_ball("r 1e-3 on the sphere", &tiny, 1e-3, 1.0, [Draws; 6]);
+}
+
+/// **The circle beside the pole meshes across the δ sweep, as far as the
+/// fold cure converges.** The unit ball against the radius-`0.01` ball
+/// whose circle passes `10⁻³`, `10⁻⁵` and `10⁻⁷` rad from the unit
+/// ball's pole, each union and `a ∖ b`, at δ from `2·10⁻¹` to `2·10⁻⁴`.
+/// At `10⁻³` and `10⁻⁵` every cell meshes, closed, wound outward and
+/// enclosing the body's volume within its chordal deficit: a fold beside
+/// the pole is split, and the splits converge on one limit point, the
+/// longest cells taking 12 rounds (`10⁻³`, δ `5·10⁻²`) and 11 (`10⁻⁵`,
+/// δ `2·10⁻²`), inside the fold budget of 32
+/// (`mesh::trimmed::MAX_FOLD_ROUNDS`; a cell the loop stops converging
+/// on refuses, and the row goes red). At `10⁻⁷` the cells at δ `2·10⁻¹`,
+/// `10⁻¹`, `7·10⁻²`, `10⁻³` and `2·10⁻⁴` mesh; at `5·10⁻²`, `2·10⁻²` and
+/// `5·10⁻³` the splits multiply the folds instead, and the face refuses
+/// as the fold
+/// (`work/tesslane/the-sphere-arm-triangulates-in-one-affine-image-of-its-chart.md`).
+/// Measured at the default band only, as the rows beside it are.
+#[test]
+fn a_circle_beside_a_pole_meshes_across_the_delta_sweep_where_the_fold_cure_converges() {
+    if Tol::witness().get().eps != 1e-9 {
+        test_utils::vacuity::stood_down(
+            "non-default eps",
+            "the circles beside a pole are measured at the default band only",
+        );
+        return;
+    }
+    let tol = Tol::witness();
+    let deltas = [2e-1, 1e-1, 7e-2, 5e-2, 2e-2, 5e-3, 1e-3, 2e-4];
+    let r = 0.01f64;
+    let theta = (1.0 - r * r / 2.0).acos();
+    for off in [1e-3, 1e-5, 1e-7] {
+        let a = theta + off;
+        let small = toward(r, 1.0, Vec3::new(0.0, a.cos(), a.sin()), 0.0);
+        for (op, out) in [
+            ("a ∪ b", topo::union(&unit(), &small, tol)),
+            ("b ∪ a", topo::union(&small, &unit(), tol)),
+            ("a ∖ b", topo::subtract(&unit(), &small, tol)),
+        ] {
+            let built = body(out);
+            for delta in deltas {
+                let label = format!("{off:e} from the pole, {op}, δ {delta:e}");
+                let meshes = off > 1e-6 || ![5e-2, 2e-2, 5e-3].contains(&delta);
+                let drawn = mesh::tessellate(&built, delta, tol);
+                if meshes {
+                    let m = drawn.unwrap_or_else(|e| panic!("{label}: the mesh: {e:?}"));
+                    mesh::validate::check_mesh(&m)
+                        .unwrap_or_else(|e| panic!("{label}: the mesh: {e:?}"));
+                    crate::common::differential::assert_meshed_geometry(&label, &built, &m, delta);
+                } else {
+                    assert!(
+                        matches!(&drawn, Err(mesh::TessellateError::FoldedTriangle { .. })),
+                        "{label}: the folded-triangle refusal, got {:?}",
+                        drawn.map(|m| m.positions.len())
+                    );
+                }
+            }
+        }
+    }
 }
 
 /// Both spheres trimmed, each by a box across its own seam and clear of
@@ -473,12 +513,9 @@ fn two_trimmed_spheres_build() {
 /// projected image (C4), whose sector pieces refine toward the pole and
 /// certify while the arc stays clear of it, and every op's volume holds.
 /// At `10⁻³` the mesher draws every op, the ring reader placing the
-/// circle where a face keeps it as a ring. At `10⁻⁵` the uniform chord
-/// schedule the circle asks near the pole folds a triangle over the
-/// chord beside the pole in each union and `a ∖ b`, which refuses typed
-/// ([`Want::Folds`]); the others draw. At
-/// `10⁻⁷` the schedule asks one edge for more chords than the sphere
-/// arm's budget, and the mesher refuses at once ([`Want::Budget`]).
+/// circle where a face keeps it as a ring, and at `10⁻⁵` too. At `10⁻⁷`
+/// a triangle folds over the chord beside the pole in each union and
+/// `a ∖ b`, which refuses typed ([`Want::Folds`]); the others draw.
 /// The distances are band-relative (at `ε = 10⁻⁶` the `10⁻⁵` circle's
 /// crossings read the meridian's half in the escalation gap), so the
 /// other ε rows stand down.
@@ -511,12 +548,10 @@ fn a_trimmed_face_cut_beside_its_pole_builds() {
                 ball_volume(r),
                 lens(1.0, r, 1.0),
             ),
-            if delta > 1e-4 {
+            if delta > 1e-6 {
                 [Draws; 6]
-            } else if delta > 1e-6 {
-                [Folds, Folds, Folds, Draws, Draws, Draws]
             } else {
-                [Budget; 6]
+                [Folds, Folds, Folds, Draws, Draws, Draws]
             },
         );
     }

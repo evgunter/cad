@@ -18,15 +18,21 @@
 //!
 //! **The one rule** ([`tighten`]): a face whose lattice the rule reads
 //! ([`FaceLattice::of`]: the curved lane's and every trimmed arm's but the
-//! cylinder's, which lays none) certifies triangles about that lattice's cells, so a
-//! boundary chord beside it spans at most one lattice step on each chart
-//! axis: `n ≥ ⌈s_u·Δt/h_u⌉` and `⌈s_v·Δt/h_v⌉`, with `(h_u, h_v)` the
+//! cylinder's, which lays none) certifies triangles about that lattice's cells, so
+//! each boundary chord's image on it spans at most one lattice step on
+//! each chart axis, certified per piece of the edge from the image's speed
+//! bound over that piece: a piece of span `Δt` chorded uniformly at `k`
+//! chords has `k ≥ ⌈s_u·Δt/h_u⌉` and `⌈s_v·Δt/h_v⌉`, with `(h_u, h_v)` the
 //! face's lattice steps (its chart row's at its target, the spline arm's
-//! at its lattice share of it) and `(s_u, s_v)` the per-axis speed of the
-//! image the face's lane reads ([`FaceLattice::speeds`]): the iso image
-//! on the curved lane, the stored row's [`Pcurve::speed_bound`] on the
-//! trimmed lane's arms. This is `crates/mesh/README.md` `[mesh.sizing]`'s
-//! *rim chords use the face's grid step*, stated once.
+//! at its lattice share of it) and `(s_u, s_v)` the per-axis speed over
+//! the piece of the image the face's lane reads ([`FaceLattice::speeds`]):
+//! the iso image on the curved lane, the stored row's
+//! [`Pcurve::speed_bound`] on the trimmed lane's arms. The pieces are
+//! `crate::schedule`'s dyadic partition of the span ([`Schedule`]), so an
+//! image fast near one point of the edge (an arc passing near a sphere's
+//! pole or a cone's apex) is chorded finely there only. This is
+//! `crates/mesh/README.md` `[mesh.sizing]`'s *rim chords use the face's
+//! grid step*, stated once.
 //!
 //! **The short-loop floor** ([`short_loop_floors`]): a loop whose
 //! traversals' counts sum to fewer than three (a lens of two short
@@ -48,19 +54,21 @@
 //!
 //! **Crease joints**: an arc rim of `m ≥ 2` sub-arcs meets its face's C⁰
 //! creases at the sub-arc joints, and the trimmed lane cuts its triangles
-//! along those creases, so the count is rounded up to a multiple of `m`:
-//! point `q·k` of `q·m` then sits at the joint's own parameter,
-//! `t₀ + Δt·geom_brep::sub_arc_joint(k, m)`, the expression
-//! `sweep::skin::segment_curve` places the joint knot with.
+//! along those creases, so every joint is a chord point at the joint's own
+//! parameter, `t₀ + Δt·geom_brep::sub_arc_joint(k, m)`, the expression
+//! `sweep::skin::segment_curve` places the joint knot with: a cut of the
+//! schedule's pieces.
 //!
 //! So chord points are a pure function of (carrier + interval, endpoint
 //! points, each adjacent face's lattice and the half-edge's image on it,
-//! δ).
+//! δ), and of the sides as a set: the same whichever face asks first.
 //!
 //! Polyline endpoints are the topology vertices' points **bitwise**
 //! (never `carrier(t₀)`, which is only within ε of them) so every
 //! polyline meeting at a vertex shares its mesh vertex id; interior
-//! points are `carrier(t₀ + (t₁−t₀)·i/n)` in `he_plus`-forward order.
+//! points are `carrier(t)` at the schedule's parameters ([`Schedule`]),
+//! `a + (b − a)·i/k` within a piece `[a, b]` of `k` chords, in
+//! `he_plus`-forward order.
 
 use std::collections::HashMap;
 
@@ -124,6 +132,7 @@ pub(crate) fn compute_chords(
     // Each face's lattice, read once for the whole pass.
     let mut lattices = HashMap::new();
     let mut counts: HashMap<EdgeKey, usize> = HashMap::new();
+    let mut schedules: HashMap<EdgeKey, Schedule> = HashMap::new();
     let mut holders = HashMap::new();
     for (ek, _) in body.edges() {
         let curve = crate::walk::edge_curve(body, ek)?;
@@ -171,28 +180,30 @@ pub(crate) fn compute_chords(
         // The one rule (module docs), on every carrier kind: a straight
         // wall edge is one 3-D chord but many UV steps of its wall's
         // lattice.
-        let n = tighten(body, routes, curve, ek, delta, bounds, &mut lattices, n)?;
-        counts.insert(ek, n);
+        let schedule = tighten(body, routes, curve, ek, delta, bounds, &mut lattices, n)?;
+        counts.insert(ek, schedule.count());
+        schedules.insert(ek, schedule);
     }
     // The short-loop floor (module docs): raised through `tighten`, so a
     // raised count still lands on every crease joint.
     for (ek, floor) in short_loop_floors(body, &counts) {
         let curve = crate::walk::edge_curve(body, ek)?;
-        let n = tighten(body, routes, curve, ek, delta, bounds, &mut lattices, floor)?;
-        counts.insert(ek, n);
+        let schedule = tighten(body, routes, curve, ek, delta, bounds, &mut lattices, floor)?;
+        counts.insert(ek, schedule.count());
+        schedules.insert(ek, schedule);
     }
     // The coincident-end floor (module docs), after the short-loop floor,
     // whose raised counts it reads.
     for ek in coincident_end_floors(body, &counts)? {
         let curve = crate::walk::edge_curve(body, ek)?;
-        let n = tighten(body, routes, curve, ek, delta, bounds, &mut lattices, 2)?;
-        counts.insert(ek, n);
+        let schedule = tighten(body, routes, curve, ek, delta, bounds, &mut lattices, 2)?;
+        counts.insert(ek, schedule.count());
+        schedules.insert(ek, schedule);
     }
     for (ek, _) in body.edges() {
         let curve = crate::walk::edge_curve(body, ek)?;
         let (t0, t1) = curve.params();
-        let span = t1 - t0;
-        let n = counts[&ek];
+        let interior = schedules[&ek].interior();
         let (vs, ve) = edge_ends(body, ek)?;
         let start_id = *vids.get(&vs).ok_or(TessellateError::MissingEntity {
             what: "start vertex",
@@ -200,12 +211,11 @@ pub(crate) fn compute_chords(
         let end_id = *vids
             .get(&ve)
             .ok_or(TessellateError::MissingEntity { what: "end vertex" })?;
-        let mut ids = Vec::with_capacity(n + 1);
-        let mut ts = Vec::with_capacity(n + 1);
+        let mut ids = Vec::with_capacity(interior.len() + 2);
+        let mut ts = Vec::with_capacity(interior.len() + 2);
         ids.push(start_id);
         ts.push(t0);
-        for i in 1..n {
-            let t = t0 + span * geom_brep::sub_arc_joint(i, n);
+        for t in interior {
             #[allow(clippy::cast_possible_truncation)]
             let id = positions.len() as u32;
             positions.push(curve.carrier().eval(t));
@@ -366,14 +376,17 @@ fn rational_carrier_m_bound(
     }
 }
 
-/// **The one chord rule.** For each side of the edge whose face's lattice
-/// the rule reads ([`FaceLattice::of`]), with steps `(h_u, h_v)`, the
-/// count rises to `⌈s_u·Δt/h_u⌉` and `⌈s_v·Δt/h_v⌉`, with `(s_u, s_v)` the
-/// per-axis speed of the image that face's lane reads
-/// ([`FaceLattice::speeds`]). A chord's chart step is at most its speed
-/// bound times its parameter step, so no boundary chord spans more than
-/// one of those lattice steps on either axis. The count is then settled
-/// on every side's crease joints ([`settle`]).
+/// **The one chord rule.** Each chord's image, on each side of the edge
+/// whose face's lattice the rule reads ([`FaceLattice::of`]), spans at
+/// most one of that lattice's steps `(h_u, h_v)` on each chart axis. A
+/// piece `[a, b]` of the span chorded uniformly at `k` chords has
+/// `k ≥ ⌈s_u·(b−a)/h_u⌉` and `⌈s_v·(b−a)/h_v⌉`, with `(s_u, s_v)` the
+/// per-axis speed bound of the image that side's lane reads over that
+/// piece alone ([`FaceLattice::speeds`], [`Side::over`]), and at least the
+/// carrier's own share of `n`, `⌈(b−a)·n/Δt⌉`. A chord's chart step is at
+/// most its speed bound times its parameter step, so no boundary chord
+/// spans more than one of those lattice steps on either axis. The pieces
+/// are [`Schedule::of`]'s.
 #[allow(clippy::too_many_arguments)]
 fn tighten(
     body: &Body<f64>,
@@ -384,12 +397,27 @@ fn tighten(
     bounds: &mut FaceBounds,
     lattices: &mut HashMap<topo::FaceKey, Option<FaceLattice>>,
     n: usize,
-) -> Result<usize, TessellateError> {
+) -> Result<Schedule, TessellateError> {
+    let (sides, joints) = rule_sides(body, routes, curve, ek, delta, bounds, lattices)?;
+    Schedule::of(curve.params(), n, joints, &sides)
+}
+
+/// The sides of edge `ek` whose face's lattice the rule reads, `he_plus`'s
+/// first, and the least common multiple of their sub-arc counts.
+fn rule_sides<'a>(
+    body: &'a Body<f64>,
+    routes: &crate::tessellate::Routes,
+    curve: &geom_brep::EdgeCurve<f64>,
+    ek: EdgeKey,
+    delta: f64,
+    bounds: &mut FaceBounds,
+    lattices: &mut HashMap<topo::FaceKey, Option<FaceLattice>>,
+) -> Result<(Vec<Side<'a>>, usize), TessellateError> {
     let (t0, t1) = curve.params();
-    let span = t1 - t0;
-    let mut asks = Vec::with_capacity(2);
-    let sides = sides_of(body, ek)?;
-    for s in [sides.plus, sides.minus] {
+    let mut sides = Vec::with_capacity(2);
+    let mut joints = 1;
+    let edge_sides = sides_of(body, ek)?;
+    for s in [edge_sides.plus, edge_sides.minus] {
         let lane = match routes.lane(s.face)? {
             crate::tessellate::Routed::To(lane) => lane,
             // A face whose route refused is reported at its own turn in
@@ -416,56 +444,221 @@ fn tighten(
         let Some(lattice) = lattice.as_ref() else {
             continue;
         };
-        let Ask {
-            speeds: (su, sv),
-            joints,
-        } = lattice.speeds(body, s.half_edge, s.face, curve, ek)?;
-        let (hu, hv) = lattice.steps;
-        if let Reads::ChartRows {
-            budget: Some(budget),
-            ..
-        } = lattice.reads
-        {
-            // An arc passing near a pole asks about `ρ_c·Δt/(r·d·h_u)`
-            // chords at polar distance `d` (the schedule is uniform, so as
-            // fine everywhere as at the closest approach). Past the arm's
-            // per-edge work budget (`trimmed::MAX_SPHERE_EDGE_CHORDS`, whose
-            // doc states it) it refuses typed, read on the raw ratios so
-            // that an arc through or near the pole refuses by its own cause
-            // before `ceil_count`'s `MAX_COUNT` would.
-            #[allow(clippy::cast_precision_loss)]
-            let budget = budget as f64;
-            if !(su * span / hu <= budget && sv * span / hv <= budget) {
-                return Err(TessellateError::SphereTrimShape {
-                    face: s.face,
-                    edge: ek,
-                    cause: crate::types::SphereTrimCause::ChordBudget,
-                });
-            }
-        }
-        let count = ceil_count(su * span, hu)?.max(ceil_count(sv * span, hv)?);
-        asks.push((count, joints));
+        let ask = lattice.speeds(body, s.half_edge, s.face, curve, ek)?;
+        joints = lcm(joints, ask.joints);
+        sides.push(Side {
+            steps: lattice.steps,
+            span: (t0, t1),
+            speeds: ask.speeds,
+            image: ask.image,
+        });
     }
-    Ok(settle(n, &asks))
+    Ok((sides, joints))
 }
 
-/// The count every side's ask settles on: the largest of `n` and the
-/// sides' counts, rounded up to a multiple of every side's sub-arc
-/// count. The rounding comes after every raise, so no raise moves a
-/// crease chord point off its joint (module docs, crease joints).
-fn settle(n: usize, asks: &[(usize, usize)]) -> usize {
-    let (count, joints) = asks.iter().fold((n, 1), |(count, joints), &(c, j)| {
-        (count.max(c), lcm(joints, j))
-    });
-    count.div_ceil(joints) * joints
+/// What a side asks of a piece ([`Side::asked`]): its chords and its
+/// floor, or the refusal of a step or a speed that is not a length.
+type SideAsk = Result<(f64, f64), TessellateError>;
+
+/// One side of an edge as the rule reads it: its face's lattice steps,
+/// the edge's span and its image's per-axis speed over all of it, and the
+/// image with its speed reader where the bound reads a piece of it
+/// ([`reads_the_span`]; `None` for an image whose bound is the same over
+/// every piece).
+struct Side<'a> {
+    steps: (f64, f64),
+    span: (f64, f64),
+    speeds: (f64, f64),
+    image: Option<(&'a Pcurve<f64>, geom_brep::SpeedReader<'a>)>,
+}
+
+impl Side<'_> {
+    /// What this side asks of the whole span, at the speeds read over all
+    /// of it.
+    fn whole(&self) -> SideAsk {
+        let (t0, t1) = self.span;
+        self.asked(self.speeds, t0, t1)
+    }
+
+    /// What this side asks of a piece `[a, b]` of the span, from its
+    /// image's speed bound over that piece: `(∞, 0)` where the bound does
+    /// not read it.
+    fn over(&self, a: f64, b: f64) -> SideAsk {
+        let speeds = match &self.image {
+            Some((_, reader)) => match reader.bound(a, b) {
+                Ok(speeds) => speeds,
+                Err(_) => return Ok((f64::INFINITY, 0.0)),
+            },
+            None => self.speeds,
+        };
+        self.asked(speeds, a, b)
+    }
+
+    /// The chords `[a, b]` asks at per-axis speeds `(s_u, s_v)` at this
+    /// side's steps, and a floor no partition of the piece asks below
+    /// ([`crate::schedule::PieceAsk::floor`]).
+    fn asked(&self, (su, sv): (f64, f64), a: f64, b: f64) -> SideAsk {
+        let (hu, hv) = self.steps;
+        let ask = axis_count(su * (b - a), hu)?.max(axis_count(sv * (b - a), hv)?);
+        // An image whose bound is the same over every piece asks at least
+        // its own `s·Δ/h` of any partition; one whose bound reads the
+        // piece is floored by its chart displacement across it, which no
+        // chord sequence covers in fewer steps.
+        let floor = match &self.image {
+            None => (su * (b - a) / hu).max(sv * (b - a) / hv),
+            Some((image, _)) => {
+                let (p, q) = (image.eval(a), image.eval(b));
+                ((q.x - p.x).abs() / hu).max((q.y - p.y).abs() / hv)
+            }
+        };
+        Ok((ask, floor))
+    }
+}
+
+/// The chords one chart axis asks of a piece its image crosses `extent`
+/// of (speed times the piece's span), at lattice step `step`:
+/// `⌈extent/step⌉`, `∞` for an infinite extent (a bound that does not
+/// read the piece's speed), `0` along a ruling (`step` `+∞`).
+///
+/// # Errors
+///
+/// [`TessellateError::StepNotPositive`] for a step with its sign bit set
+/// or NaN, as [`crate::sizing::ceil_count`] refuses it;
+/// [`TessellateError::ResolutionOverflow`] for a NaN count (a NaN speed).
+fn axis_count(extent: f64, step: f64) -> Result<f64, TessellateError> {
+    if step.is_nan() || step.is_sign_negative() {
+        return Err(TessellateError::StepNotPositive { span: extent, step });
+    }
+    let count = (extent / step).ceil();
+    if count.is_nan() {
+        return Err(TessellateError::ResolutionOverflow { count });
+    }
+    Ok(count)
+}
+
+/// Whether an image's speed bound reads the span it is asked over
+/// ([`Pcurve::speed_bound`]): a projected, spiric or general image's
+/// does; a harmonic, iso, arc-rim or focal-section image's is one bound
+/// for its whole period.
+fn reads_the_span(image: &Pcurve<f64>) -> bool {
+    matches!(
+        image,
+        Pcurve::Projected(_) | Pcurve::Spiric { .. } | Pcurve::General(_)
+    )
+}
+
+/// **An edge's chord schedule**: the pieces of its span and each piece's
+/// count, chorded uniformly in the parameter within a piece.
+///
+/// The pieces are [`crate::schedule`]'s dyadic partition of the span's
+/// sub-arcs, searched as one, the sub-arcs cut at the crease joints
+/// `t₀ + Δt·geom_brep::sub_arc_joint(k, m)` for the least common multiple
+/// `m` of the sides' sub-arc counts. An edge with no joint is one root,
+/// the whole span, which asks the carrier's `n` itself and each side's
+/// ask at its speed over the whole span; where no cut asks fewer it is one
+/// piece, `t₀ + Δt·i/n`. The schedule is a function of the sides as a
+/// set: the same whichever face asks first.
+pub(crate) struct Schedule {
+    /// Pieces `(a, b, k)`, in order, `k` chords uniform over each.
+    pieces: Vec<(f64, f64, usize)>,
+}
+
+impl Schedule {
+    fn of(
+        span: (f64, f64),
+        n: usize,
+        joints: usize,
+        sides: &[Side<'_>],
+    ) -> Result<Self, TessellateError> {
+        Self::searched(span, n, joints, sides, crate::schedule::MAX_PIECE_ASKS).map(|(s, _)| s)
+    }
+
+    /// [`Schedule::of`], the search held to `budget` asks, and the asks
+    /// it made.
+    fn searched(
+        (t0, t1): (f64, f64),
+        n: usize,
+        joints: usize,
+        sides: &[Side<'_>],
+        budget: usize,
+    ) -> Result<(Self, usize), TessellateError> {
+        use crate::schedule::PieceAsk;
+        let span = t1 - t0;
+        #[allow(clippy::cast_precision_loss)]
+        let own = n as f64;
+        // A piece's ask: the carrier's share `share` of `n`, and what every
+        // side asks (`of`).
+        let asked =
+            |share: f64, of: &dyn Fn(&Side<'_>) -> SideAsk| -> Result<PieceAsk, TessellateError> {
+                let mut piece = PieceAsk {
+                    count: share.ceil().max(1.0),
+                    floor: share,
+                };
+                for side in sides {
+                    let (count, floor) = of(side)?;
+                    piece.count = piece.count.max(count);
+                    piece.floor = piece.floor.max(floor);
+                }
+                Ok(piece)
+            };
+        let mut piece = |a: f64, b: f64| asked((b - a) * own / span, &|s| s.over(a, b));
+        // The roots: the whole span, whose share is `n` itself (`Δt·n/Δt`
+        // may round above it) and whose sides read their speeds over all
+        // of it, or each sub-arc between the crease joints.
+        let roots = if joints <= 1 {
+            vec![(t0, t1, asked(own, &|s| s.whole())?)]
+        } else {
+            let at = |k: usize| match k {
+                0 => t0,
+                k if k == joints => t1,
+                k => t0 + span * geom_brep::sub_arc_joint(k, joints),
+            };
+            (0..joints)
+                .map(|k| {
+                    let (a, b) = (at(k), at(k + 1));
+                    Ok((a, b, piece(a, b)?))
+                })
+                .collect::<Result<Vec<_>, TessellateError>>()?
+        };
+        let found = crate::schedule::partition(&roots, budget, &mut piece)?;
+        crate::sizing::capped_count(found.total)?;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let pieces = found
+            .pieces
+            .into_iter()
+            .map(|(a, b, k)| (a, b, k as usize))
+            .collect();
+        Ok((Self { pieces }, found.asks))
+    }
+
+    /// The schedule's chord count.
+    pub(crate) fn count(&self) -> usize {
+        self.pieces.iter().map(|p| p.2).sum()
+    }
+
+    /// The interior chord parameters over `[t0, t1]`, in order: the cuts,
+    /// and `a + (b − a)·i/k` within a piece `[a, b]` of `k` chords.
+    fn interior(&self) -> Vec<f64> {
+        let mut ts = Vec::with_capacity(self.count());
+        for (j, &(a, b, k)) in self.pieces.iter().enumerate() {
+            if j > 0 {
+                ts.push(a);
+            }
+            ts.extend((1..k).map(|i| a + (b - a) * geom_brep::sub_arc_joint(i, k)));
+        }
+        ts
+    }
 }
 
 /// What one side asks of an edge: its image's per-axis speed, and the
-/// sub-arc count its count must be a multiple of (`1` but on an arc rim of
-/// several sub-arcs).
-struct Ask {
+/// sub-arc count whose joints the schedule cuts at (`1` but on an arc rim
+/// of several sub-arcs).
+struct Ask<'a> {
     speeds: (f64, f64),
     joints: usize,
+    /// The stored image and its speed reader, where the image's bound
+    /// reads the span it is asked over ([`reads_the_span`]).
+    image: Option<(&'a Pcurve<f64>, geom_brep::SpeedReader<'a>)>,
 }
 
 /// A face's lattice as the chord rule reads it: its steps per chart axis
@@ -493,13 +686,8 @@ enum Reads {
     /// spline section's projected one, a section conic's focal-section one,
     /// a spiric's. On a chart
     /// with singular rows an image through one has no speed bound
-    /// (`SphereTrimShape { ThroughPole }`), and on the sphere each edge
-    /// is held to the arm's per-edge budget
-    /// (`trimmed::MAX_SPHERE_EDGE_CHORDS`).
-    ChartRows {
-        singular: bool,
-        budget: Option<usize>,
-    },
+    /// (`SphereTrimShape { ThroughPole }`).
+    ChartRows { singular: bool },
     /// The trimmed lane's spline arm reads the stored row.
     SplineRows,
 }
@@ -566,7 +754,6 @@ impl FaceLattice {
                         steps: crate::trimmed::arm_steps(&row, delta),
                         reads: Reads::ChartRows {
                             singular: !row.singular_points().is_empty(),
-                            budget: row.chord_budget(),
                         },
                     }),
                     ChartRow::Analytic(_) => None,
@@ -578,14 +765,14 @@ impl FaceLattice {
     /// What this face asks of the half-edge `hek`'s edge: the per-axis
     /// speed `(s_u, s_v)` of the image of `hek` its lane reads, and an arc
     /// rim's sub-arc count.
-    fn speeds(
+    fn speeds<'a>(
         &self,
-        body: &Body<f64>,
+        body: &'a Body<f64>,
         hek: topo::HalfEdgeKey,
         fk: topo::FaceKey,
         curve: &geom_brep::EdgeCurve<f64>,
         ek: EdgeKey,
-    ) -> Result<Ask, TessellateError> {
+    ) -> Result<Ask<'a>, TessellateError> {
         let (t0, t1) = curve.params();
         let refuse = |note| TessellateError::UnsupportedCurve { edge: ek, note };
         let (cache, joints) = match self.reads {
@@ -606,7 +793,11 @@ impl FaceLattice {
                         });
                     }
                 };
-                return Ok(Ask { speeds, joints: 1 });
+                return Ok(Ask {
+                    speeds,
+                    joints: 1,
+                    image: None,
+                });
             }
             Reads::ChartRows { .. } => {
                 let cache = body.pcurve(hek).ok_or_else(|| {
@@ -630,20 +821,31 @@ impl FaceLattice {
                 (cache, joints)
             }
         };
-        let speeds = cache
-            .pcurve()
-            .speed_bound(t0, t1)
-            .map_err(|e| match (e, &self.reads) {
-                (NoSpeedBound::ThroughSingularSet, Reads::ChartRows { singular: true, .. }) => {
-                    TessellateError::SphereTrimShape {
-                        face: fk,
-                        edge: ek,
-                        cause: crate::types::SphereTrimCause::ThroughPole,
-                    }
+        let unbounded = |e| match (e, &self.reads) {
+            (NoSpeedBound::ThroughSingularSet, Reads::ChartRows { singular: true, .. }) => {
+                TessellateError::SphereTrimShape {
+                    face: fk,
+                    edge: ek,
+                    cause: crate::types::SphereTrimCause::ThroughPole,
                 }
-                (e, _) => refuse(no_speed_note(e)),
-            })?;
-        Ok(Ask { speeds, joints })
+            }
+            (e, _) => refuse(no_speed_note(e)),
+        };
+        let image = cache.pcurve();
+        let (speeds, image) = if reads_the_span(image) {
+            let reader = image.speed_reader().map_err(unbounded)?;
+            (
+                reader.bound(t0, t1).map_err(unbounded)?,
+                Some((image, reader)),
+            )
+        } else {
+            (image.speed_bound(t0, t1).map_err(unbounded)?, None)
+        };
+        Ok(Ask {
+            speeds,
+            joints,
+            image,
+        })
     }
 }
 
@@ -675,16 +877,15 @@ fn chart_image(image: &Pcurve<f64>, ek: EdgeKey) -> Result<(), TessellateError> 
 
 /// What a spline chart's row must be beyond a bounded speed: a form a
 /// spline chart mints, and an arc rim whose sub-arc joints the schedule
-/// can land on. Answers the sub-arc count the edge's count must be a
-/// multiple of: an arc rim's, `1` for every other row.
+/// can land on. Answers the sub-arc count whose joints the schedule cuts
+/// at: an arc rim's, `1` for every other row.
 ///
 /// THE CREASE CHORD POINT. Two sub-arcs of an arc rim meet at a knot of
 /// multiplicity two, a C⁰ crease of the chart in `u`, and the trimmed lane
-/// needs a boundary point exactly there to cut its triangles at it. A
-/// schedule of `q·spans` points puts point `q·k` at
-/// `t0 + span·sub_arc_joint(k, spans)`, the joint's own parameter, so the
-/// count is rounded up to a multiple of `spans` ([`tighten`]). That needs
-/// the rim's turn to be this edge's interval, bit for bit.
+/// needs a boundary point exactly there to cut its triangles at it. The
+/// schedule cuts the span at `t0 + span·sub_arc_joint(k, spans)`, the
+/// joint's own parameter ([`Schedule`]). That needs the rim's turn to be
+/// this edge's interval, bit for bit.
 fn spline_image(
     image: &Pcurve<f64>,
     (t0, t1): (f64, f64),
@@ -926,20 +1127,100 @@ pub(crate) mod tests {
         }
     }
 
-    /// **The crease joints are settled after every raise.** A side whose
-    /// arc rim has two sub-arcs asks 5, and the other side raises to 7: the
-    /// count is 8, a multiple of the joints, not the 7 a raise after the
-    /// rounding would leave (which puts no chord point on the joint).
+    /// A side of the edge `[0, 1]` whose image moves at `speeds` over
+    /// every piece, on a unit lattice.
+    fn flat(speeds: (f64, f64)) -> Side<'static> {
+        Side {
+            steps: (1.0, 1.0),
+            span: (0.0, 1.0),
+            speeds,
+            image: None,
+        }
+    }
+
+    /// **Each sub-arc between the crease joints is chorded at its own
+    /// count, and every joint is a chord point.** A side moving at 5 on
+    /// one axis and one at 7 on the other, an edge of two sub-arcs: each
+    /// half asks the larger, `⌈7/2⌉ = 4`, so 8 in all, in either side
+    /// order; of six sub-arcs over a carrier asking 9, each sixth asks
+    /// `⌈9/6⌉ = 2`, so 12. A carrier asking 20 over two sub-arcs asks 10 of
+    /// each, above a side's 3. Sides moving at one speed over every piece
+    /// leave each sub-arc uncut.
     #[test]
-    fn the_joints_are_settled_after_every_sides_raise() {
-        assert_eq!(settle(3, &[(5, 2), (7, 1)]), 8);
-        assert_eq!(settle(3, &[(7, 1), (5, 2)]), 8, "in either side order");
+    fn each_sub_arc_between_the_crease_joints_is_chorded_at_its_own_count() {
+        let count = |n, joints, sides: &[Side<'_>]| {
+            let schedule = Schedule::of((0.0, 1.0), n, joints, sides).unwrap();
+            assert_eq!(
+                schedule.pieces.len(),
+                joints,
+                "flat sides: the sub-arcs uncut"
+            );
+            schedule.count()
+        };
+        let (five, seven) = (flat((5.0, 0.0)), flat((0.0, 7.0)));
+        assert_eq!(count(3, 2, &[five, seven]), 8);
+        let (five, seven) = (flat((5.0, 0.0)), flat((0.0, 7.0)));
+        assert_eq!(count(3, 2, &[seven, five]), 8, "in either side order");
+        let (five, seven) = (flat((5.0, 0.0)), flat((0.0, 7.0)));
+        assert_eq!(count(9, 6, &[five, seven]), 12, "six sub-arcs");
+        assert_eq!(count(4, 1, &[]), 4, "no side asks: the carrier's own count");
         assert_eq!(
-            settle(9, &[(5, 2), (7, 3)]),
-            12,
-            "every side's joints at once"
+            count(20, 2, &[flat((5.0, 0.0))]),
+            20,
+            "the carrier's share holds each sub-arc where it asks more than any side"
         );
-        assert_eq!(settle(4, &[]), 4, "no side asks: the carrier's own count");
+        let joint = Schedule::of((0.0, 1.0), 3, 2, &[flat((5.0, 0.0))]).unwrap();
+        assert!(
+            joint.interior().contains(&geom_brep::sub_arc_joint(1, 2)),
+            "a chord point on the joint"
+        );
+    }
+
+    /// **A side's step that is not a length refuses typed, and a NaN
+    /// speed does too.** A side whose step on either axis is NaN, `−0.0`
+    /// or negative refuses `StepNotPositive` where the schedule reads it
+    /// (the root's ask), and a side whose speed is NaN refuses
+    /// `ResolutionOverflow`; none sizes the edge at the carrier's count.
+    /// `+∞`, a ruling's step, asks nothing on its axis.
+    ///
+    /// *Breaks if* the side's count is taken through `f64::max`, which
+    /// drops a NaN, so the edge meshes at whatever the other axis asks.
+    #[test]
+    fn a_side_whose_step_is_not_a_length_refuses() {
+        let stepped = |steps: (f64, f64), speeds: (f64, f64)| Side {
+            steps,
+            span: (0.0, 1.0),
+            speeds,
+            image: None,
+        };
+        for step in [f64::NAN, -0.0, -1.0, f64::NEG_INFINITY] {
+            for steps in [(step, 1.0), (1.0, step)] {
+                let side = stepped(steps, (3.0, 3.0));
+                assert!(
+                    matches!(
+                        Schedule::of((0.0, 1.0), 2, 1, &[side]),
+                        Err(TessellateError::StepNotPositive { .. })
+                    ),
+                    "steps {steps:?}"
+                );
+            }
+        }
+        for speeds in [(f64::NAN, 3.0), (3.0, f64::NAN)] {
+            assert!(
+                matches!(
+                    Schedule::of((0.0, 1.0), 2, 1, &[stepped((1.0, 1.0), speeds)]),
+                    Err(TessellateError::ResolutionOverflow { .. })
+                ),
+                "speeds {speeds:?}"
+            );
+        }
+        let ruled = Schedule::of(
+            (0.0, 1.0),
+            2,
+            1,
+            &[stepped((1.0, f64::INFINITY), (3.0, 1e9))],
+        );
+        assert_eq!(ruled.unwrap().count(), 3, "a ruling's axis asks nothing");
     }
 
     /// **An analytic arm admits a spline's projected row.** The one-span
@@ -1064,9 +1345,10 @@ pub(crate) mod tests {
     /// For every side of every edge of `body` whose lattice the rule reads:
     /// the steps against the lane's own step function at the face's
     /// target, computed here from the surface rather than read off the
-    /// lattice; and the edge's count against what the rule asks. On a line
-    /// or a circle, whose own count is the sagitta's, the count is exactly
-    /// the larger of that and every side's ask, settled on its joints.
+    /// lattice; every chord's image, sampled densely ([`dense_extent`]),
+    /// within one step on each axis; and on a line or a circle, whose own
+    /// count is the sagitta's, the count at most its sub-arcs' uncut, each
+    /// at its own count.
     /// Answers how many sides each arm answered (the curved lane's, the
     /// sphere arm's, the spline arm's) and how many edges the rule raised
     /// above their carrier's own count.
@@ -1085,7 +1367,7 @@ pub(crate) mod tests {
             let (t0, t1) = curve.params();
             let span = t1 - t0;
             let n = pass.ids[&ek].len() - 1;
-            let mut asks = Vec::new();
+            let mut joints = 1;
             let sides = sides_of(body, ek).unwrap();
             for s in [sides.plus, sides.minus] {
                 let surface = crate::tessellate::face_surface(body, s.face).unwrap();
@@ -1146,10 +1428,25 @@ pub(crate) mod tests {
                 let ask = lattice
                     .speeds(body, s.half_edge, s.face, curve, ek)
                     .unwrap();
-                let rule = ceil_count(ask.speeds.0 * span, want.0)
-                    .unwrap()
-                    .max(ceil_count(ask.speeds.1 * span, want.1).unwrap());
-                asks.push((rule, ask.joints));
+                joints = lcm(joints, ask.joints);
+                // Every chord keeps the rule: its image's chart extent on
+                // each axis, sampled densely, is within one lattice step.
+                for w in pass.params[&ek].windows(2) {
+                    let (du, dv) = match lattice.reads {
+                        Reads::Iso(_) => {
+                            (ask.speeds.0 * (w[1] - w[0]), ask.speeds.1 * (w[1] - w[0]))
+                        }
+                        Reads::ChartRows { .. } | Reads::SplineRows => {
+                            dense_extent(body.pcurve(s.half_edge).unwrap().pcurve(), w[0], w[1])
+                        }
+                    };
+                    assert!(
+                        du <= want.0 * (1.0 + 1e-9) && dv <= want.1 * (1.0 + 1e-9),
+                        "{ek:?}: a chord over [{}, {}] steps ({du}, {dv}) against {want:?}",
+                        w[0],
+                        w[1]
+                    );
+                }
             }
             let own = match *curve.carrier() {
                 Curve3::Line(_) => Some(1),
@@ -1159,22 +1456,532 @@ pub(crate) mod tests {
                 }
                 _ => None,
             };
+            // Never finer than its sub-arcs uncut, each at its own count,
+            // and every crease joint a chord point.
             if let Some(own) = own {
-                let expected = settle(own, &asks);
-                assert_eq!(n, expected, "{ek:?}: own {own}, asks {asks:?}");
-                if expected > own {
+                let (sides, _) = rule_sides(
+                    body,
+                    &routes,
+                    curve,
+                    ek,
+                    delta,
+                    &mut bounds,
+                    &mut HashMap::new(),
+                )
+                .unwrap();
+                let (uncut, _) = Schedule::searched((t0, t1), own, joints, &sides, 0).unwrap();
+                assert!(
+                    n <= uncut.count(),
+                    "{ek:?}: {n} chords against {}",
+                    uncut.count()
+                );
+                if n > own {
                     seen[3] += 1;
                 }
-            } else {
-                for &(rule, joints) in &asks {
-                    assert!(
-                        n >= rule && n.is_multiple_of(joints),
-                        "{ek:?}: {n} chords against a side's ask of {rule} (joints {joints})"
-                    );
-                }
+            }
+            for k in 1..joints {
+                let joint = t0 + span * geom_brep::sub_arc_joint(k, joints);
+                assert!(
+                    pass.params[&ek].contains(&joint),
+                    "{ek:?}: joint {k} of {joints}"
+                );
             }
         }
         seen
+    }
+
+    /// The chart extent on each axis of `image` over `[a, b]`: the span of
+    /// its endpoints and 23 points between, evenly in the parameter.
+    fn dense_extent(image: &Pcurve<f64>, a: f64, b: f64) -> (f64, f64) {
+        let points: Vec<_> = (0..=24)
+            .map(|i| image.eval(a + (b - a) * f64::from(i) / 24.0))
+            .collect();
+        let extent = |of: fn(&geom_core::Point2<f64>) -> f64| {
+            let (lo, hi) = points
+                .iter()
+                .map(of)
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+                    (lo.min(x), hi.max(x))
+                });
+            hi - lo
+        };
+        (extent(|p| p.x), extent(|p| p.y))
+    }
+
+    /// **The rule's premise, on every chord of `body` at `delta`**: each
+    /// chord's image on each side that reads its stored row spans, sampled
+    /// densely ([`dense_extent`]), at most one lattice step on each axis.
+    /// Answers the chords it read.
+    fn premise_holds(body: &Body<f64>, delta: f64) -> usize {
+        let pass = chords_of(body, delta);
+        let routes = crate::tessellate::Routes::witness(body);
+        let mut bounds = FaceBounds::new();
+        let mut read = 0;
+        for (ek, _) in body.edges() {
+            let sides = sides_of(body, ek).unwrap();
+            for s in [sides.plus, sides.minus] {
+                let surface = crate::tessellate::face_surface(body, s.face).unwrap();
+                let crate::tessellate::Routed::To(lane) = routes.lane(s.face).unwrap() else {
+                    continue;
+                };
+                let Some(lattice) =
+                    FaceLattice::of(body, &routes, s.face, surface, lane, delta, &mut bounds)
+                        .unwrap()
+                else {
+                    continue;
+                };
+                if matches!(lattice.reads, Reads::Iso(_)) {
+                    continue;
+                }
+                let image = body.pcurve(s.half_edge).unwrap().pcurve();
+                let (hu, hv) = lattice.steps;
+                for w in pass.params[&ek].windows(2) {
+                    let (du, dv) = dense_extent(image, w[0], w[1]);
+                    assert!(
+                        du <= hu * (1.0 + 1e-9) && dv <= hv * (1.0 + 1e-9),
+                        "{ek:?}: a chord over [{}, {}] spans ({du}, {dv}) against ({hu}, {hv})",
+                        w[0],
+                        w[1]
+                    );
+                    read += 1;
+                }
+            }
+        }
+        read
+    }
+
+    /// The tilted pair of unit balls poled on `y` (`sweep`'s
+    /// `tilted_sphere_pair`): the second leans `s = 0.7 + d` toward `y`,
+    /// so their circle passes about `1.4·d` from the first ball's pole.
+    /// `None` where the union does not answer at the run's ε
+    /// ([`spun_pair`]).
+    fn tilted_pair(d: f64) -> Option<Body<f64>> {
+        spun_pair(d, 0.0)
+    }
+
+    /// [`tilted_pair`] with the second ball spun `spin` about the line
+    /// between the centres before it is placed: the same circle, its
+    /// carrier's parameter starting elsewhere on it.
+    ///
+    /// The union is the kernel's at the run's ε, and two poses do not
+    /// answer at an ε row, each pinned to refuse there with its own
+    /// escalation and said loudly, `None` for the row to pass over: at
+    /// ε `10⁻⁶` a circle `d = 10⁻⁶` from the pole puts the second ball's
+    /// vertex `1.4·10⁻⁶` from the first's face, inside the band
+    /// (`bool_vertex_face_side`); at ε `10⁻¹²`, `d = 10⁻⁴` unspun reads an
+    /// edge's azimuth period `1.25·10⁻¹²` from a full turn, inside the
+    /// band (`pcurve_azimuth_period`,
+    /// `work/pcert/azimuth-period-gate-escalates-between-two-pass-readings.md`).
+    fn spun_pair(d: f64, spin: f64) -> Option<Body<f64>> {
+        use test_utils::kernel_limit::at_row;
+        let tol = geom_core::Tol::witness();
+        let s = 0.7 + d;
+        let lean = geom_core::Vec3::new(1.4 * (1.0 - s * s).sqrt(), 1.4 * s, 0.0);
+        let one = |c: geom_core::Vec3<f64>, spin: f64| {
+            let ball = sweep::test_support::ball_poled_y(1.0, geom_core::Vec3::zero(), tol);
+            let turn = geom_core::Affine3::rotation_about_axis(
+                geom_core::Point3::origin(),
+                lean / lean.norm(),
+                spin,
+            );
+            let ball =
+                topo::transform_rigid(&ball, &geom_core::test_support::rigid(&turn, tol)).unwrap();
+            let ball =
+                topo::transform_rigid(&ball, &geom_core::RigidMotion::translation(c).unwrap())
+                    .unwrap();
+            sweep::test_support::finished("the ball", ball, tol)
+        };
+        let eps = tol.get().eps;
+        #[allow(clippy::float_cmp)]
+        let refused = if d <= 1e-6 && at_row(eps, &[1e-6]) {
+            Some("bool_vertex_face_side")
+        } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-12]) {
+            Some("pcurve_azimuth_period")
+        } else {
+            None
+        };
+        let union = topo::boolean::union(&one(geom_core::Vec3::zero(), 0.0), &one(lean, spin), tol);
+        match (union, refused) {
+            (Ok(out), None) => Some(out.body().expect("a body").body.clone().into_body()),
+            (Err(e), Some(predicate)) => {
+                assert!(
+                    format!("{e:?}").contains(predicate),
+                    "d {d:e}, spin {spin}: pinned to escalate at {predicate}, got {e:?}"
+                );
+                test_utils::vacuity::stood_down(
+                    &format!("the tilted pair at d {d:e}, spin {spin}, ε {eps:e}"),
+                    &format!(
+                        "this pose's chord schedule: the union escalates at {predicate} at this \
+                         ε, and the pose is read at the other ε rows"
+                    ),
+                );
+                None
+            }
+            (Ok(_), Some(predicate)) => {
+                panic!(
+                    "d {d:e}, spin {spin}: pinned to escalate at {predicate} at ε {eps:e}, and it built"
+                )
+            }
+            (Err(e), None) => panic!("d {d:e}, spin {spin}: the pair unions, got {e:?}"),
+        }
+    }
+
+    /// The edge of `body` whose schedule asks the most chords at `delta`,
+    /// with its sides and sub-arc count, and the schedule.
+    fn busiest(body: &Body<f64>, delta: f64) -> (EdgeKey, Schedule, usize) {
+        let routes = crate::tessellate::Routes::witness(body);
+        let (mut bounds, mut lattices) = (FaceBounds::new(), HashMap::new());
+        body.edges()
+            .map(|(ek, _)| {
+                let curve = crate::walk::edge_curve(body, ek).unwrap();
+                let (sides, joints) =
+                    rule_sides(body, &routes, curve, ek, delta, &mut bounds, &mut lattices)
+                        .unwrap();
+                let schedule = Schedule::of(curve.params(), 1, joints, &sides).unwrap();
+                (ek, schedule, sides.len())
+            })
+            .max_by_key(|(_, schedule, _)| schedule.count())
+            .unwrap()
+    }
+
+    /// **An edge's schedule is the same whichever side asks first.** The
+    /// tilted pair's near-pole circle at `d = 10⁻⁵`, each of whose two faces
+    /// reads the approach (each side asks over 10⁴ chords of the whole
+    /// span): its two sides in either order give one schedule, bit for bit,
+    /// so the order the search cuts in reads the sides as a set.
+    ///
+    /// *Breaks if* a side's ask is read against the other's, or the
+    /// search keeps state from the side it read first.
+    #[test]
+    fn the_schedule_is_the_same_whichever_side_asks_first() {
+        let body = tilted_pair(1e-5).expect("the pair at d 1e-5 builds at every ε row");
+        let (ek, _, n_sides) = busiest(&body, 1e-2);
+        assert_eq!(n_sides, 2, "both faces of the circle read a lattice");
+        let routes = crate::tessellate::Routes::witness(&body);
+        let (mut bounds, mut lattices) = (FaceBounds::new(), HashMap::new());
+        let curve = crate::walk::edge_curve(&body, ek).unwrap();
+        let (sides, joints) =
+            rule_sides(&body, &routes, curve, ek, 1e-2, &mut bounds, &mut lattices).unwrap();
+        for side in &sides {
+            let whole = side.whole().unwrap().0;
+            assert!(whole > 1e4, "each face reads the approach: {whole}");
+        }
+        let forward = Schedule::of(curve.params(), 1, joints, &sides).unwrap();
+        let backward: Vec<Side<'_>> = sides.into_iter().rev().collect();
+        let backward = Schedule::of(curve.params(), 1, joints, &backward).unwrap();
+        assert!(forward.pieces.len() > 1, "the circle is graded");
+        assert_eq!(forward.pieces, backward.pieces);
+    }
+
+    /// **Every chord of a circle whose approach to the pole is off its
+    /// edge's middle spans at most one step, sampled densely.** The tilted
+    /// pair at `d = 10⁻⁵`, δ `10⁻²`, its second ball spun three
+    /// sixteenths of a turn, so the circle's edges meet the pole's approach
+    /// away from their middles and no piece's mirror image across its edge
+    /// is as near the approach as it is: every chord's image on both
+    /// spheres, sampled at 25 points, is within one lattice step on each
+    /// axis ([`premise_holds`]).
+    ///
+    /// *Breaks if* a piece's bound is read over any piece but its own
+    /// (its mirror, a neighbour, the whole span's on a cut piece): a piece
+    /// beside the approach then reads a slower bound and is chorded
+    /// coarser than its image moves.
+    #[test]
+    fn every_chord_of_a_circle_off_its_edges_middle_keeps_the_premise_sampled_densely() {
+        let body = spun_pair(1e-5, core::f64::consts::TAU * 3.0 / 16.0)
+            .expect("the pair at d 1e-5 builds at every ε row");
+        assert!(premise_holds(&body, 1e-2) > 100, "the chords are read");
+    }
+
+    /// **Near a pole the count grows as `log(1/d)`, not `1/d`.** The tilted
+    /// pair at `d` from `10⁻²` to `10⁻⁶`, δ `10⁻²` (a pose the run's ε does
+    /// not build is passed over, [`spun_pair`], and the bound reads the
+    /// decades between the poses either side of it). The argument, from the
+    /// halving: the circle's azimuth speed bound over a piece is at most
+    /// `|C′|/ρ`, its speed over its least distance `ρ` from the pole axis,
+    /// and a circle passing the pole moves across the axis at its full
+    /// speed, so a piece at parameter distance `x` from the closest
+    /// approach has `ρ ≥ |C′|·x·2/π`. A piece at least its own length `ℓ`
+    /// from the approach asks at most `⌈π/(2·h_u)⌉` chords. The least
+    /// partition is at most the one that halves toward the approach from
+    /// both sides, keeping at each level at most two such pieces a side,
+    /// so each halving level adds at most `4·⌈π/(2·h_u)⌉` chords, and a
+    /// decade of `d` adds at most `log₂10` levels.
+    ///
+    /// Each pose's chords keep the rule's premise, sampled densely
+    /// ([`premise_holds`]), so a schedule that is coarse by reading a
+    /// bound unsoundly cannot pass the count.
+    ///
+    /// *Breaks if* the schedule is uniform along the circle (a decade then
+    /// multiplies the count by ten), or a piece's bound is read over a
+    /// wider piece than itself.
+    #[test]
+    fn near_a_pole_the_count_grows_as_the_log_of_the_distance() {
+        let mut counts = Vec::new();
+        for d in [1e-2, 1e-3, 1e-4, 1e-5, 1e-6] {
+            let Some(body) = tilted_pair(d) else {
+                continue;
+            };
+            let routes = crate::tessellate::Routes::witness(&body);
+            let (ek, schedule, _) = busiest(&body, 1e-2);
+            let face = sides_of(&body, ek).unwrap().plus.face;
+            let surface = crate::tessellate::face_surface(&body, face).unwrap();
+            let lattice = FaceLattice::of(
+                &body,
+                &routes,
+                face,
+                surface,
+                crate::tessellate::Lane::Trimmed,
+                1e-2,
+                &mut FaceBounds::new(),
+            )
+            .unwrap()
+            .unwrap();
+            let per_level = 4.0 * (core::f64::consts::FRAC_PI_2 / lattice.steps.0).ceil();
+            premise_holds(&body, 1e-2);
+            counts.push((d, schedule.count(), per_level));
+        }
+        assert!(
+            counts.len() >= 4,
+            "the poses the run's ε builds: {counts:?}"
+        );
+        for w in counts.windows(2) {
+            let ((d, near, per_level), (nearer_d, nearer, _)) = (w[0], w[1]);
+            #[allow(clippy::cast_precision_loss)]
+            let added = nearer as f64 - near as f64;
+            assert!(
+                added <= per_level * (d / nearer_d).log2(),
+                "d {d:e} → {nearer_d:e} adds {added} chords, past {per_level} a level: {counts:?}"
+            );
+        }
+    }
+
+    /// **Where the circle's parameter starts moves its count by little,
+    /// and a vertex on its closest approach halves it.** The tilted pair
+    /// at `d = 10⁻⁵`, the second ball spun about the line of centres
+    /// through sixteen steps of a turn: the circle is the same, and where
+    /// its closest approach to the pole falls against the schedule's
+    /// dyadic cuts moves with the spin, as does where that ball's seam
+    /// cuts the circle into edges. Two mechanisms, each pinned:
+    /// - **The phase.** Across the fifteen spins whose seam vertices stand
+    ///   off the approach, the circle's chords over all its edges move by
+    ///   under a tenth: the approach is closed in from both sides by a
+    ///   chain of pieces each at least its own length from it, and the
+    ///   phase only moves which level a piece of a chain falls on.
+    /// - **A vertex on the approach.** At a half turn a seam vertex lies on
+    ///   the closest approach (within `2·d` of the pole), so each of the two
+    ///   edges meets the approach at its end and closes in on it from one
+    ///   side, one chain where an edge through it needs two: the count is
+    ///   under six tenths of the least other spin's.
+    #[test]
+    fn the_circles_phase_against_the_cuts_moves_its_count_and_a_vertex_on_the_approach_halves_it() {
+        let circle_chords = |k: u32| {
+            let body = spun_pair(1e-5, core::f64::consts::TAU * f64::from(k) / 16.0)
+                .expect("the pair at d 1e-5 builds at every ε row");
+            let pass = chords_of(&body, 1e-2);
+            let pole = geom_core::Point3::new(0.0, 1.0, 0.0);
+            let on_the_approach = body.vertex_points().any(|(_, p)| (p - pole).norm() < 2e-5);
+            let count = body
+                .edges()
+                .filter(|&(ek, _)| {
+                    let curve = crate::walk::edge_curve(&body, ek).unwrap();
+                    (circle_radius(curve.carrier()) - 0.51f64.sqrt()).abs() < 1e-6
+                })
+                .map(|(ek, _)| pass.ids[&ek].len() - 1)
+                .sum::<usize>();
+            (count, on_the_approach)
+        };
+        let spins: Vec<(usize, bool)> = (0..16).map(circle_chords).collect();
+        let off: Vec<usize> = spins.iter().filter(|s| !s.1).map(|s| s.0).collect();
+        let on: Vec<usize> = spins.iter().filter(|s| s.1).map(|s| s.0).collect();
+        assert_eq!(
+            (off.len(), on.len()),
+            (15, 1),
+            "one spin puts a vertex on the approach"
+        );
+        let (least, most) = (*off.iter().min().unwrap(), *off.iter().max().unwrap());
+        assert!(10 * most < 11 * least, "off the approach: {spins:?}");
+        assert!(
+            10 * on[0] < 6 * least,
+            "a vertex on the approach: {spins:?}"
+        );
+    }
+
+    /// **Near a cone's apex the count does not grow as `1/d` either.** A
+    /// cone of base radius 1.2 and half angle 30° about `y`, and a ball of
+    /// radius 0.05 whose circle on the cone passes about `d` from the apex
+    /// (its centre `0.05 + d` down a meridian turned 0.7 off the seam),
+    /// unioned at `d` of `10⁻²` and `10⁻⁵`, δ `10⁻²` (at `10⁻⁶` the
+    /// boolean's march trips its coverage check,
+    /// `work/ssiarith/a-ball-beside-a-cone-apex-misses-a-march-component.md`). The cone's azimuth
+    /// speed grows as `1/ρ` toward its apex as a sphere's does toward its
+    /// pole, and the same halving closes in on it: the busiest edge's count
+    /// at `10⁻⁵` is under twice its count at `10⁻²`, where a schedule
+    /// uniform along the circle multiplies it by about `10³`. Both poses'
+    /// chords keep the rule's premise, sampled densely ([`premise_holds`]).
+    ///
+    /// At ε `10⁻⁶` the row stands down, saying so: the union refuses
+    /// `GermSectionUnbuilt` (the march's tube straddles the section) at
+    /// `d` of `10⁻²`, `10⁻³` and `10⁻⁴` and `VertexNearConeAxis` at `10⁻⁵`
+    /// (`work/ssiarith/a-ball-beside-a-cone-apex-misses-a-march-component.md`),
+    /// and the far pose is pinned to refuse there, so the stand-down
+    /// goes red once it builds.
+    #[test]
+    fn near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks() {
+        use geom_core::Point2;
+        use profile::RawLoop;
+        let tol = geom_core::Tol::witness();
+        let height = 1.2 / core::f64::consts::FRAC_PI_6.tan();
+        let cone = sweep::test_support::finished(
+            "the cone",
+            revolved(profile::ProfileLoop::polygon([
+                Point2::new(0.0, 0.0),
+                Point2::new(1.2, 0.0),
+                Point2::new(0.0, height),
+            ])),
+            tol,
+        );
+        let down = geom_core::Vec3::new(1.2, -height, 0.0);
+        let down = down / down.norm();
+        let (c, s) = (0.7f64.cos(), 0.7f64.sin());
+        let down = geom_core::Vec3::new(down.x * c, down.y, -down.x * s);
+        let count = |d: f64| {
+            let centre = geom_core::Vec3::new(0.0, height, 0.0) + down * (0.05 + d);
+            let ball = sweep::test_support::finished(
+                "the ball",
+                sweep::test_support::ball_poled_y(0.05, centre, tol),
+                tol,
+            );
+            let body = topo::boolean::union(&cone, &ball, tol)
+                .expect("the cone and the ball union")
+                .body()
+                .expect("a body")
+                .body
+                .clone()
+                .into_body();
+            crate::tessellate(&body, 1e-2, tol)
+                .unwrap_or_else(|e| panic!("d {d:e}: the union meshes, got {e:?}"));
+            premise_holds(&body, 1e-2);
+            busiest(&body, 1e-2).1.count()
+        };
+        if test_utils::kernel_limit::at_row(tol.get().eps, &[1e-6]) {
+            let centre = geom_core::Vec3::new(0.0, height, 0.0) + down * (0.05 + 1e-2);
+            let ball = sweep::test_support::finished(
+                "the ball",
+                sweep::test_support::ball_poled_y(0.05, centre, tol),
+                tol,
+            );
+            let refused = topo::boolean::union(&cone, &ball, tol);
+            assert!(
+                matches!(&refused, Err(e) if format!("{e:?}").contains("TubeStraddles")),
+                "pinned to refuse at ε 1e-6: {:?}",
+                refused.map(|_| "a body")
+            );
+            test_utils::vacuity::stood_down(
+                "the cone's apex at ε 1e-6",
+                "that the count near a cone's apex does not grow as the distance shrinks: \
+                 the cone and ball do not union at this ε at d 1e-2, 1e-3, 1e-4 or 1e-5; the \
+                 row is read at ε 1e-9 and 1e-12",
+            );
+            return;
+        }
+        let (far, near) = (count(1e-2), count(1e-5));
+        assert!(near < 2 * far, "d 1e-2 asks {far}, d 1e-5 asks {near}");
+    }
+
+    /// **At a fine δ the search finishes inside its budget, or leaves
+    /// what a finished search leaves.** The tilted pair at `d = 10⁻⁵` and
+    /// `10⁻⁶`, δ `10⁻⁴` (a pose the run's ε does not build passed over,
+    /// [`spun_pair`]): at `10⁻⁵` the near-pole edge's search stops by
+    /// itself inside [`crate::schedule::MAX_PIECE_ASKS`] (at 3,471 asks
+    /// when measured); at `10⁻⁶` it reaches the budget, where a search
+    /// with 2²⁰ asks finishes at 4,141; at both, its schedule is the
+    /// finished search's, piece for piece.
+    /// Its count stays in the thousands where the whole span asks some
+    /// 10⁷ to 10⁸.
+    ///
+    /// *Breaks if* the search spends its budget cutting the small pieces
+    /// before the large ones (depth first, one side of the edge first), so
+    /// the budget runs out with the rest of the edge at its uniform count.
+    #[test]
+    fn at_a_fine_delta_the_search_finishes_inside_its_budget_or_leaves_what_a_finished_one_does() {
+        for (d, under) in [(1e-5, 4_000), (1e-6, 5_000)] {
+            let Some(body) = tilted_pair(d) else {
+                continue;
+            };
+            let (ek, _, _) = busiest(&body, 1e-4);
+            let routes = crate::tessellate::Routes::witness(&body);
+            let (mut bounds, mut lattices) = (FaceBounds::new(), HashMap::new());
+            let curve = crate::walk::edge_curve(&body, ek).unwrap();
+            let (sides, joints) =
+                rule_sides(&body, &routes, curve, ek, 1e-4, &mut bounds, &mut lattices).unwrap();
+            let (capped, asks) = Schedule::searched(
+                curve.params(),
+                1,
+                joints,
+                &sides,
+                crate::schedule::MAX_PIECE_ASKS,
+            )
+            .unwrap();
+            let (finished, _) =
+                Schedule::searched(curve.params(), 1, joints, &sides, 1 << 20).unwrap();
+            #[allow(clippy::float_cmp)]
+            if d == 1e-5 {
+                assert!(
+                    asks + 2 <= crate::schedule::MAX_PIECE_ASKS,
+                    "d {d:e}: the search stops by itself, at {asks} asks"
+                );
+            }
+            assert_eq!(capped.pieces, finished.pieces, "d {d:e}: the budget bites");
+            assert!(capped.count() < under, "d {d:e}: {} chords", capped.count());
+            let whole = sides
+                .iter()
+                .map(|s| s.whole().unwrap().0)
+                .fold(0.0, f64::max);
+            assert!(whole > 1e7, "d {d:e}: the whole span asks {whole}");
+        }
+    }
+
+    /// **The carrier's share is its own count.** A whole circle `[0, 2π]`
+    /// with no side asks exactly the `n` its carrier asks, for every `n` to
+    /// 2,000 (`2π·n/2π` rounds above `n` for some, a chord too many where
+    /// the share was read through the span). And a span cut into `k` equal
+    /// pieces: their shares sum to between `n` and `n + k`, each rounded
+    /// up.
+    #[test]
+    fn the_carriers_share_is_its_own_count() {
+        let tau = core::f64::consts::TAU;
+        for n in 1..=2000 {
+            let schedule = Schedule::of((0.0, tau), n, 1, &[]).unwrap();
+            assert_eq!(schedule.count(), n, "n {n}");
+        }
+        for (n, k) in [(13usize, 4usize), (26, 8), (99, 16), (1000, 32)] {
+            #[allow(clippy::cast_precision_loss)]
+            let shares: f64 = (0..k)
+                .map(|i| {
+                    let (a, b) = (tau * i as f64 / k as f64, tau * (i + 1) as f64 / k as f64);
+                    ((b - a) * n as f64 / tau).ceil()
+                })
+                .sum();
+            #[allow(clippy::cast_precision_loss)]
+            let (lo, hi) = (n as f64, (n + k) as f64);
+            assert!(lo <= shares && shares <= hi, "n {n}, k {k}: {shares}");
+        }
+    }
+
+    /// **An edge's total is what `MAX_COUNT` caps.** A side asking
+    /// `2²⁴ − 1` chords of an edge is chorded at that count; one asking
+    /// `2²⁴` refuses `ResolutionOverflow`, read on the edge's total once the
+    /// search settles, whatever its pieces ask.
+    #[test]
+    fn an_edges_total_is_what_max_count_caps() {
+        let side = |speed: f64| flat((speed, 0.0));
+        let under = Schedule::of((0.0, 1.0), 1, 1, &[side(16_777_215.0)]).unwrap();
+        assert_eq!(under.count(), 16_777_215);
+        assert!(matches!(
+            Schedule::of((0.0, 1.0), 1, 1, &[side(16_777_216.0)]),
+            Err(TessellateError::ResolutionOverflow { .. })
+        ));
     }
 
     /// A revolved profile loop, about `y`.
@@ -1198,9 +2005,11 @@ pub(crate) mod tests {
     /// lane's sphere), a donut (its torus, whose rims the rule raises above
     /// their own sagitta count: the binding case), a washer (its cylinders),
     /// the pair of tilted balls (the trimmed sphere arm), a lofted cylinder
-    /// (the spline arm, whose arc rims carry crease joints). An arm that
-    /// stops answering leaves its body's tally at zero; a count off the
-    /// rule's ask on a line or circle reds in `arms_on`.
+    /// (the spline arm; its rims are one sub-arc each, so the crease joints are
+    /// `the_joints_are_settled_after_every_sides_raise`'s). An arm that
+    /// stops answering leaves its body's tally at zero; a chord past a
+    /// lattice step, or an edge finer than its whole span's own ask, reds
+    /// in `arms_on`.
     #[test]
     fn each_arm_of_the_rule_answers_its_lanes_lattice() {
         use geom_core::Point2;
@@ -1259,21 +2068,21 @@ pub(crate) mod tests {
         );
     }
 
-    /// **The count formula, from a hand-built sup.** The arm's answer
-    /// feeds `n ≥ ⌈s·Δt/h⌉` and nothing else rows that step, so a
-    /// `ceil` quietly become a `floor` (or an off-by-one in the step
-    /// division) would be caught only by another suite's goldens.
-    ///
-    /// The numbers are chosen so `ceil` and `floor` DISAGREE: `s·Δt/h`
-    /// is `2.5` and `3.0` respectively, never an integer by accident.
+    /// **A side's count is the ceiling of its speed times the span over
+    /// its step.** A side of the edge `[0, 1]` on a unit lattice: speed
+    /// 2.5 asks 3 chords, where a `floor` would ask 2; speed 3 asks 3, not
+    /// 4; a speed far under one step asks the carrier's one chord, never
+    /// zero.
     #[test]
-    fn the_chord_count_is_the_ceiling_of_the_speed_times_the_span_over_the_step() {
-        // s = 5, Δt = 0.5, h = 1 → 2.5 → 3 chords.
-        assert_eq!(ceil_count(5.0 * 0.5, 1.0), Ok(3));
-        // exactly on the boundary: 3.0 → 3, not 4.
-        assert_eq!(ceil_count(6.0 * 0.5, 1.0), Ok(3));
-        // a sup below one step still buys one chord, never zero.
-        assert_eq!(ceil_count(1e-9 * 0.5, 1.0), Ok(1));
+    fn a_sides_count_is_the_ceiling_of_its_speed_times_the_span_over_the_step() {
+        let count = |speed: f64| {
+            Schedule::of((0.0, 1.0), 1, 1, &[flat((speed, 0.0))])
+                .unwrap()
+                .count()
+        };
+        assert_eq!(count(2.5), 3);
+        assert_eq!(count(3.0), 3);
+        assert_eq!(count(1e-9), 1);
     }
 
     fn wiggle() -> NurbsCurve3<f64> {

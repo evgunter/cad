@@ -78,11 +78,7 @@
 //! runs along the row through the face's turn there, so each run of the
 //! loop between two such points already sits where the face is. A face
 //! holding a row's point inside it winds about it, and the door refuses
-//! it ([`TessellateError::DomainUnread`]); a tilted circle passing so
-//! near a sphere's pole that its chord schedule asks one edge
-//! for more than the sphere arm's budget ([`MAX_SPHERE_EDGE_CHORDS`],
-//! `chords::tighten`) refuses typed
-//! ([`TessellateError::SphereTrimShape`]). On every analytic arm a trim polygon wound
+//! it ([`TessellateError::DomainUnread`]). On every analytic arm a trim polygon wound
 //! against the face refuses typed
 //! ([`TessellateError::TrimLoopOrientation`]), and a triangle folded
 //! over the chord beside it gets a point inside it and the face is
@@ -390,21 +386,28 @@ use crate::types::{SphereTrimCause, TessellateError};
 /// refuses [`TessellateError::FoldedTriangle`]. **Termination.** A
 /// typed-refusal backstop rather than a tuning knob, and its own: a fold
 /// never spends a correction's round
-/// ([`crate::correction::MAX_CORRECTION_ROUNDS`]). Measured, and not
-/// guarded: over the `mesh` suite at
-/// ε 10⁻⁹, 10⁻⁶ and 10⁻¹² and `sweep`'s meshing modules, a face that
-/// meshes took at most three (the table is in
-/// `work/tesslane/the-mesh-cures-a-side-two-faces-can-both-make-three-ways.md`);
-/// the faces that reach this budget refuse as they did before the cure
-/// split folds (`sweep`'s `spheres_crossing_off_every_edge` beside its
-/// pole). Read through [`budget`].
+/// ([`crate::correction::MAX_CORRECTION_ROUNDS`]). What it rests on,
+/// measured: near a sphere's pole a fold's split can stand edge-on again
+/// beside itself, and the loop converges on one limit point, the
+/// centroid landing either side of it with the swing halving about every
+/// two rounds until no triangle stands edge-on. Over the `mesh` suite and
+/// `sweep`'s meshing modules, a face that meshes took at most three
+/// rounds but beside a sphere's pole, where `sweep`'s
+/// `spheres_crossing_off_every_edge` took 12 and `mesh`'s
+/// `spline_section_trims` rod 8; the budget is that twice over, rounded
+/// up to a power of two. A face whose splits multiply its
+/// folds instead (that family at 10⁻⁷) does not converge at any budget,
+/// and refuses as the fold ([`Rounds::curing_a_fold`]). The cure is the
+/// sphere arm's plane
+/// (`work/tesslane/the-sphere-arm-triangulates-in-one-affine-image-of-its-chart.md`).
+/// Read through [`budget`].
 ///
 /// **The ceiling on one face's triangulations is the two budgets' sum
 /// and one**: each rebuild raises one count, a count is raised only
 /// below its budget, so a face is triangulated at most
 /// `MAX_FOLD_ROUNDS + MAX_CORRECTION_ROUNDS + 1` times before it
 /// is accepted or refuses.
-const MAX_FOLD_ROUNDS: usize = 6;
+const MAX_FOLD_ROUNDS: usize = 32;
 
 /// The fold budget: `rounds`, or under `cfg(test)` an override a row
 /// sets to reach an exhaustion through the real call path
@@ -423,22 +426,11 @@ fn budget(rounds: usize) -> usize {
 struct Rounds {
     folds: usize,
     corrections: usize,
+    /// Whether the last rebuild was asked by a fold and the census has
+    /// not yet read the attempt that follows: a refusal before it is the
+    /// fold's, not its own cause's.
+    curing_a_fold: bool,
 }
-
-/// **The sphere arm's per-edge chord budget**, `2^16`. **Work**: it
-/// bounds what one face's CDT is asked to hold, as `sizing::MAX_COUNT`
-/// bounds an allocation. A tilted circle passing a chart pole at polar
-/// distance `d` asks about `ρ_c·Δt/(r·d·h_u)` chords of its edge
-/// (`chords::tighten`), and every one enters the face's CDT.
-/// Measured in release on the tilted pair of unit balls (PR 5920's
-/// second fix pass): 3.7·10⁴ boundary points mesh in 0.2–0.3 s, and
-/// 5.7·10⁵ take 18–62 s per attempt, ending folded either way. The
-/// budget keeps one face's boundary under about 10⁵ points, about a
-/// second; an edge asking more refuses `SphereTrimShape { ChordBudget }`
-/// at once. It is a count, not a share of the lattice, so a coarser δ
-/// (which asks fewer chords) never refuses where a finer one meshes. A
-/// circle far from the poles reaches it only at a δ about `10⁻⁹·r`.
-pub(crate) const MAX_SPHERE_EDGE_CHORDS: usize = 1 << 16;
 
 /// **How far a lattice node keeps from the face's boundary**, in its own
 /// steps: a node is laid only where the box this share of its step each
@@ -760,8 +752,17 @@ pub(crate) fn tessellate_trimmed(
                 outcome = Some(Ok(patch));
                 break;
             }
+            // An attempt that refuses while a fold's split is being
+            // tried refuses as the fold: its own cause is the cure's
+            // debris (the splits multiplied the folds until one triangle
+            // stood inside the rounding), and the fold is what asked for
+            // the rebuild.
             Err(e) => {
-                outcome = Some(Err(e));
+                outcome = Some(Err(if rounds.curing_a_fold {
+                    TessellateError::FoldedTriangle { face: fk }
+                } else {
+                    e
+                }));
                 break;
             }
         }
@@ -1116,9 +1117,13 @@ impl TrimmedFace<'_> {
                 return Err(TessellateError::FoldedTriangle { face: fk });
             }
             rounds.folds += 1;
+            rounds.curing_a_fold = true;
             candidates.extend(folds);
             return Ok(Next::Rebuild);
         }
+        // No fold is left: the cure is done, and what follows refuses as
+        // itself.
+        rounds.curing_a_fold = false;
         // THE CORRECTION (module docs): every triangle read over δ has
         // queued a point, and the face is triangulated again with them.
         if let Some(points) = refine.round(&measure.verdict, rounds.corrections) {
