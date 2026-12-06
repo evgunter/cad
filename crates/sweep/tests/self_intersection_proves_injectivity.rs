@@ -236,8 +236,7 @@ fn injective<T: Scalar>(
 
 /// A hand-built sheet tier 3's local battery refuses, with a first
 /// finding whose text holds `finding`, on fixture facts
-/// ([`topo::Geometric::fixture`]: the runs tier 3 would keep, no class,
-/// no pole): construction state that is no body, which is all it can be
+/// ([`topo::Geometric::fixture`]: no class, no pole): construction state that is no body, which is all it can be
 /// asked on. Red the day tier 3 passes it or refuses it another way.
 fn sheet<'b, T: Scalar>(body: &'b Body<T>, finding: &str) -> topo::Geometric<'b, T> {
     match topo::geometric(body, tol()) {
@@ -3281,8 +3280,7 @@ fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
         (body, wall, flap)
     }
     // The sheet and its flap are construction state tier 3 refuses, so
-    // the pair is asked on fixture facts: the runs tier 3 would keep,
-    // and no class. Its seed face is still pending, and tier 3's first
+    // the pair is asked on fixture facts, with no class. Its seed face is still pending, and tier 3's first
     // word on a body with a pending face is the session box's: the face
     // has no surface described yet (`NotDescribed`).
     let (body, wall, flap) = pierced::<f64>();
@@ -3696,8 +3694,8 @@ fn flapped<T: Scalar>(
 /// scalars.
 fn a_flap_crosses(what: &str, v: [f64; 3], target: usize, strut: usize, far: [[f64; 3]; 2]) {
     // The flap on its struts is construction state tier 3 refuses
-    // (scaffold edges at rest), so the pair is asked on fixture facts:
-    // the runs tier 3 would keep, no class.
+    // (scaffold edges at rest), so the pair is asked on fixture facts,
+    // with no class.
     let (body, face, flap) = flapped::<f64>(v, target, strut, far);
     let report = injective_on(
         &sheet(&body, "ScaffoldAtRest"),
@@ -4534,8 +4532,8 @@ fn a_flap_through_a_wall_at_its_rulings_vertex_never_holds() {
         (body, wall, flap)
     }
     // The flap on its struts is construction state tier 3 refuses
-    // (scaffold edges at rest), so the pair is asked on fixture facts:
-    // the runs tier 3 would keep, no class.
+    // (scaffold edges at rest), so the pair is asked on fixture facts,
+    // with no class.
     let (body, wall, flap) = flapped::<f64>();
     let report = injective_on(
         &sheet(&body, "ScaffoldAtRest"),
@@ -10563,61 +10561,6 @@ fn a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_
         "one ellipse [through the wall alone, through a cap]; two arcs through the wall alone \
          [half, other]; two arcs through a cap [half, quarter, other]; the rest"
     );
-}
-
-/// **Tier 3's kept runs are the reading against each piece's whole
-/// cover, bit for bit, at every slot** of bodies whose edges lie on
-/// every pieced kind: an oblique cut's ellipses, a lens wall's splines
-/// and a torus cut off its axis's spiric ovals, at both scalars
-/// ([`topo::Geometric::edge_runs_beside_their_reference`]). A kept run
-/// past its reference levers a pair further than the covers support.
-#[test]
-fn tier_3s_kept_runs_are_the_runs_read_cover_by_cover() {
-    fn slots<T: Scalar + geom_core::PlaneUnitTarget>() -> BTreeSet<String> {
-        let bodies: [(&str, Body<T>); 3] = [
-            ("an oblique cut", oblique_cut::<T>().into_body()),
-            ("a lens-walled cap", lens_walled::<T>()),
-            (
-                "a torus cut off its axis",
-                torus_cut_off_its_axis::<T>().into_body(),
-            ),
-        ];
-        let mut kinds = BTreeSet::new();
-        for (what, body) in &bodies {
-            for (n, (kind, kept, reference)) in geometric(body)
-                .edge_runs_beside_their_reference()
-                .into_iter()
-                .enumerate()
-            {
-                // Each end's `f64` bits, and whether it certifies.
-                let bits = |x: T| {
-                    (
-                        x.lo().to_bits(),
-                        x.hi().to_bits(),
-                        geom_core::CertifiedEnclosure::certified_bracket(x).is_some(),
-                    )
-                };
-                assert_eq!(
-                    bits(kept.length()),
-                    bits(reference.length()),
-                    "{what}, slot {n} on a {kind:?}: kept [{}, {}] against [{}, {}]",
-                    kept.length().lo(),
-                    kept.length().hi(),
-                    reference.length().lo(),
-                    reference.length().hi(),
-                );
-                kinds.insert(format!("{kind:?}"));
-            }
-        }
-        kinds
-    }
-    let pieced = ["Ellipse", "Nurbs", "Spiric"];
-    for kinds in [slots::<f64>(), slots::<Interval>()] {
-        assert!(
-            pieced.iter().all(|kind| kinds.contains(*kind)),
-            "a slot on each pieced kind is read: {kinds:?}"
-        );
-    }
 }
 
 // --------------------- a cone's line corner: its section arc at a rim

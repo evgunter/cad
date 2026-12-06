@@ -73,8 +73,8 @@ fn embedding(of: &topo::Geometric<'_, f64>) -> EmbeddingReport {
     )
 }
 
-/// `body` on fixture facts ([`topo::Geometric::fixture`]: the runs tier 3
-/// would keep, no class), having asserted what tier 3 itself says of
+/// `body` on fixture facts ([`topo::Geometric::fixture`]: no class),
+/// having asserted what tier 3 itself says of
 /// it: refused with a first finding whose text holds `finding`, or
 /// passed where `finding` is `None`.
 fn on_fixture_facts<'b>(body: &'b Body<f64>, finding: Option<&str>) -> topo::Geometric<'b, f64> {

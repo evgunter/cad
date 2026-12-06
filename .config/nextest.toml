@@ -694,9 +694,6 @@ failure-output = "immediate-final"
 # The same, over random carriers periodic loops among them, at the
 # gate's test profile alone:
 #    0.34 s  geom-brep extent::locus_fuzz::a_pieced_locus_reads_random_stations_as_its_covers_do
-# Tier 3's kept runs held to the same reference at every slot of three
-# bodies, at both scalars (a local debug run):
-#    3.36 s  sweep::all self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover
 # The within-band reader's rows at ε 1e-12: a thin ring's Villarceau
 # circle refusing at the kernel's limit, and limb 2 alone on the lying
 # carriers its closed forms are kept for (a local debug run):
@@ -832,7 +829,6 @@ not (
   (binary_id(sweep::all) & (test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola) | test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola) | test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_depth_budget_by_an_outer_plane_and_the_cavitys_cone))) |
   (binary_id(geom-brep) & test(=extent::tests::a_pieced_locus_reads_each_stations_distance_as_its_covers_do)) |
   (binary_id(geom-brep) & test(=extent::locus_fuzz::a_pieced_locus_reads_random_stations_as_its_covers_do)) |
-  (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover)) |
   (binary_id(geom-brep::all) & test(=closed_form_limb2::a_thin_torus_circle_refuses_as_the_kernel_limit_of_its_composite)) |
   (binary_id(geom-brep) & (test(=within_band::rows::a_thin_rings_villarceau_circle_refuses_at_the_kernel_limit) | test(=within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses))) |
   (binary_id(sweep::all) & (test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_cylinder_through_a_hole_tangent_along_a_ruling_with_no_vertex_there_answers_every_op) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_hair_off_the_kiss_answers_one_kind_in_both_orders) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::two_discs_kissing_with_their_seams_off_the_kiss_touch_at_every_op) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_bore_rim_beside_the_glued_line_refuses_within_the_strip) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_disc_round_a_rod_tangent_inside_answers_every_op_but_its_crescent) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_flat_cap_tangent_to_a_wall_touches_at_every_op) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_material_crescent_the_reading_reaches_refuses_typed))) |

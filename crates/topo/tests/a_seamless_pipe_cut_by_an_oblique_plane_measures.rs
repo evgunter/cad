@@ -496,8 +496,7 @@ fn injectivity<T: geom_brep::ScalarLanes + Bounds + CertifiedBounds + topo::AtRe
 /// [`injectivity`] of a hand-built sheet tier 3's local battery refuses
 /// with a first finding whose text holds `finding`: construction state
 /// that is no body, asked on fixture facts
-/// ([`topo::Geometric::fixture`]: the runs tier 3 would keep, no class,
-/// no pole), which is all it can be asked on. Red the day tier 3 passes
+/// ([`topo::Geometric::fixture`]: no class, no pole), which is all it can be asked on. Red the day tier 3 passes
 /// it, or refuses it another way: the row then says so.
 fn injectivity_of_a_sheet<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
     body: &Body<T>,
