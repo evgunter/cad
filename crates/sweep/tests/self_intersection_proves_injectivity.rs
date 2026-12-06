@@ -8318,81 +8318,71 @@ fn wedge_through_a_collar<T: Scalar>(s: f64) -> topo::AtRestBody<T> {
     built(topo::union(&collar, &wedge, tol()))
 }
 
-/// **The refusal the wedge through the collar is pinned to, every length
-/// times `s`**: the departure arm across a ruling the bore's wall (the
-/// cylinder of radius `0.5·s`) shares with an end cap of the wedge (a
-/// plane holding the cylinder's axis), the ruling `0.5·s` long, at one of
-/// the two ends of the wedge's hole in the wall (`u = 0` or `u = π/2`).
-/// Red if the pose refuses anywhere else.
-fn assert_refuses_at_the_wall_beside_a_cap(
-    body: &Body<Interval>,
-    verdict: &topo::clearance::Embedding,
-    what: &str,
-    s: f64,
-) {
+/// **The wedge through the collar holds at other scales**, every length
+/// times 1.3, 0.7 and 3, as built and turned about a generic axis, at
+/// both scalars: each scale's cylinder windows overhang their rims by
+/// their own rounding, which no edge covers, and the wall's sheet clips
+/// the cell to its rims there. Red if the sheet on a wrapping face's
+/// axis with no period is left free, or `injective::vacuous`'s rectangle is the
+/// raw cell (a pose then refuses at the wall beside a cap, as every
+/// length times 1.1 did). Ported from review B of PR 8424.
+#[test]
+fn the_wedge_through_a_collar_holds_at_other_scales() {
     use topo::clearance::Embedding;
-    let Embedding::Refused(EngineRefusal::Uncertified {
-        a,
-        b,
-        shared: SharedCell::Edge(e),
-        arm: CertificateArm::Departure,
-    }) = verdict
-    else {
-        panic!(
-            "the wedge through the collar {what} at Interval refuses departure across an edge: {verdict:?}"
-        );
-    };
-    let surface = |f| body.face_surface(f).expect("a face of the body").clone();
-    let (wall, cap) = match (surface(*a), surface(*b)) {
-        (w @ Surface::Cylinder { .. }, c @ Surface::Plane { .. })
-        | (c @ Surface::Plane { .. }, w @ Surface::Cylinder { .. }) => (w, c),
-        other => panic!("{what}: the pair is the bore's wall and a plane: {other:?}"),
-    };
-    let (Surface::Cylinder { frame, radius }, Surface::Plane { frame: plane }) = (wall, cap) else {
-        unreachable!("matched above");
-    };
-    let v = |x: geom_core::Vec3<Interval>| [mid(x.x), mid(x.y), mid(x.z)];
-    let dot = |p: [f64; 3], q: [f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
-    let (axis, u_ref) = (v(frame.axis()), v(frame.u_ref()));
-    assert!(
-        (mid(radius.get()) - 0.5 * s).abs() < 1e-9,
-        "{what}: the cylinder is the bore's wall, radius 0.5·s"
-    );
-    assert!(
-        dot(v(plane.axis()), axis).abs() < 1e-9,
-        "{what}: the plane holds the wall's axis (the wedge's end cap)"
-    );
-    let mut faces = topo::edge_faces(body, *e).to_vec();
-    faces.sort();
-    let mut pair = vec![*a, *b];
-    pair.sort();
-    assert_eq!(
-        faces, pair,
-        "{what}: the edge is the one the two faces share"
-    );
-    let record = body.get_edge(*e).expect("the shared edge");
-    let [p, q] = [record.he_plus, record.he_minus].map(|he| {
-        let start = body.get_half_edge(he).expect("its half").start;
-        let p = *body
-            .get_point(body.get_vertex(start).expect("its vertex").point)
-            .expect("its point");
-        let o = frame.origin();
-        [mid(p.x - o.x), mid(p.y - o.y), mid(p.z - o.z)]
-    });
-    let d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
-    assert!(
-        (dot(d, axis).abs() - 0.5 * s).abs() < 1e-9 && (dot(d, d) - 0.25 * s * s).abs() < 1e-9,
-        "{what}: the edge is a ruling 0.5·s long"
-    );
-    let off = |p: [f64; 3]| {
-        let h = dot(p, axis);
-        [p[0] - h * axis[0], p[1] - h * axis[1], p[2] - h * axis[2]]
-    };
-    let along_ref = dot(off(p), u_ref);
-    assert!(
-        (along_ref - 0.5 * s).abs() < 1e-9 || along_ref.abs() < 1e-9,
-        "{what}: the ruling bounds the wedge's hole in the wall, at u = 0 or u = π/2"
-    );
+    for s in [1.3, 0.7, 3.0] {
+        for what in ["as built", "turned about a generic axis"] {
+            let posed = |b: topo::AtRestBody<f64>, c: topo::AtRestBody<Interval>| match what {
+                "as built" => (b, c),
+                _ => (moved(&b, &generic_turn()), moved(&c, &generic_turn())),
+            };
+            let (float, interval) = posed(wedge_through_a_collar(s), wedge_through_a_collar(s));
+            for (scalar, report) in [
+                ("f64", embedding(&float.into_body())),
+                ("Interval", embedding(&interval.into_body())),
+            ] {
+                assert_eq!(
+                    report.verdict,
+                    Embedding::Embedded,
+                    "the wedge through the collar times {s}, {what}, at {scalar}: {report:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **The bore's wall in the wedge through the collar, every length
+/// times 1.1, lies within its rims on `v`**: the hull of every loop of
+/// its face is `v` exactly `[0, 1.1]` at `Interval`, though its window
+/// reaches a rounding below the rim and its outer loop wraps `u`. Red
+/// if the hull is read past a rim (a corner's map rounding below it) or
+/// short of one. Its outer loop alone spans both rims here, so this
+/// does not pin that every loop is read: the drum's wall does
+/// (`clearance::loop_hull_rows`).
+#[test]
+fn the_collars_bore_wall_lies_within_its_rims() {
+    let body = wedge_through_a_collar::<Interval>(1.1).into_body();
+    let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
+    let windows = Side {
+        body: &body,
+        faces: faces.clone(),
+    }
+    .windows(Which::First)
+    .expect("every face has a window");
+    let bore: Vec<_> = windows
+        .loops()
+        .into_iter()
+        .filter(|&(k, _)| {
+            matches!(
+                body.face(k).unwrap().surface().unwrap(),
+                Surface::Cylinder { radius, .. } if (radius.get().lo() - 0.55).abs() < 1e-9
+            )
+        })
+        .collect();
+    assert!(!bore.is_empty(), "the bore's wall is a face");
+    for (k, loops) in bore {
+        let v = loops[1];
+        assert_eq!(v, Some((0.0, 1.1)), "the bore's wall {k:?}");
+    }
 }
 
 /// **A wedge through a full-turn collar holds where the bore's wall ends
@@ -8406,13 +8396,13 @@ fn assert_refuses_at_the_wall_beside_a_cap(
 /// depth). Every pose holds at `f64`, and all but one at `Interval`: the
 /// wall's whole-turn window starts in the widest gap between its lines,
 /// so its seam at `u = 0`, where the wall's arcs end beside the end cap's
-/// ruling, is a line inside the window and not its end. Pinned refusing: every length
-/// times 1.1 at `Interval`, beside the wedge's hole in the wall, where
-/// the window's `v` (the boundary's cover along the axis) reaches a
-/// rounding below the wall's rim and no edge covers that strip once the
-/// rulings end at their corners exactly
-/// ([`assert_refuses_at_the_wall_beside_a_cap`],
-/// `work/embedchart/a-cylinder-windows-strip-past-its-rim-is-covered-by-no-edge-once-its-rulings-end-at-their-corners.md`).
+/// ruling, is a line inside the window and not its end. Every length
+/// times 1.1 at `Interval`, the window's `v` (the boundary's cover along
+/// the axis) reaches a rounding below the wall's rim beside the wedge's
+/// hole, where no edge covers that strip: red if the wall's sheet is not
+/// clipped to its rims there, or the cell is read unclipped (the pose
+/// then refuses `Uncertified { Departure }` across the ruling the wall
+/// shares with an end cap).
 #[test]
 fn a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose() {
     use topo::clearance::Embedding;
@@ -8448,17 +8438,12 @@ fn a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose() {
             Embedding::Embedded,
             "the wedge through the collar {what} at f64: {float:?}"
         );
-        let body = interval;
-        let interval = embedding(&body);
-        if what == "every length times 1.1" {
-            assert_refuses_at_the_wall_beside_a_cap(&body, &interval.verdict, what, s);
-        } else {
-            assert_eq!(
-                interval.verdict,
-                Embedding::Embedded,
-                "the wedge through the collar {what} at Interval: {interval:?}"
-            );
-        }
+        let interval = embedding(&interval);
+        assert_eq!(
+            interval.verdict,
+            Embedding::Embedded,
+            "the wedge through the collar {what} at Interval: {interval:?}"
+        );
     }
 }
 

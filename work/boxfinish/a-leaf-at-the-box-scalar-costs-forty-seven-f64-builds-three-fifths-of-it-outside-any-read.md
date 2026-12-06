@@ -50,3 +50,10 @@ neither) are different final states.
 Beside it: `a-leaf-rebuilds-and-drops-its-early-forms-though-most-read-no-bracket`
 (the early memo's per-replay teardown) and the tier's ladder, which is
 the read door's ground (`a-margin-definite-at-every-member-of-a-box-…`).
+
+**A caution on the figures above (M28, 2026-12-06).** The prototype's
+value side table (`BOXFINISH_M16_VALUES`, a hash insert per minted
+operation) alone adds about half again to a leaf on M28's 16-hole
+plate (9.3 to 10.4 s without it, 14.3 to 14.7 s with). M26's report
+does not say whether its drive had the variable set. The split this
+row asks for first must be taken without it, and say so.
