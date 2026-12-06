@@ -43,7 +43,7 @@ pub(crate) use wire::projected_table;
 pub(crate) use wire::{DECISION_WORDS, EVAL_DIRECTION_NORM};
 
 pub(crate) use wire::unit as unit_direction;
-pub(crate) use wire::{reference_body, resolve_name};
+pub(crate) use wire::{View, reference_body_in, resolve_name};
 
 pub use anchor::{CanonicalSegment, LoopAnchor, ProfileNaming, ProfilePieces, ProfileValue};
 pub(crate) use anchor::{derive_naming, validated_naming};
@@ -1322,23 +1322,6 @@ impl<'v, T: topo::AtRestPolicy + Decide> Stand<'v, T> {
             Self::Family(f) => &f.sym,
         }
     }
-
-    /// **It read whole** ([`NodeValue::whole`]): in a member's view, the
-    /// family it stands for.
-    pub(crate) fn whole(self) -> Self {
-        match self {
-            Self::Value(v) => v.whole().map_or(self, |family| Self::Family(family)),
-            Self::Family(_) => self,
-        }
-    }
-
-    /// The members it holds, if it is a family.
-    pub(crate) fn members(self) -> Option<&'v Arc<members::Members<T>>> {
-        match self {
-            Self::Value(_) => None,
-            Self::Family(f) => Some(&f.members),
-        }
-    }
 }
 
 /// A successful node value (spec D2): the op-appropriate payload plus
@@ -1376,18 +1359,10 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// pose reads it ([`crate::pose::PoseDef::Carried`]).
     pub motion: Option<geom_core::RigidMotion<T>>,
     /// **The family a member stands for**, in one member's view of its
-    /// family ([`members`]): what a seat that reads the family whole
-    /// reads ([`Self::whole`]). `None` on every value an evaluation
-    /// keeps.
-    pub family: Option<Arc<FamilyResult<T>>>,
-    /// **The family a projected member was read out of**
-    /// (`wire::member_projected`, `xs[i]`): what a later read of the
-    /// same results finds the family by — a selection's own names among
-    /// them — where the projected value stands in for the family. Unlike
-    /// [`Self::family`] it is no view of the family: a key over the
-    /// value sees the member alone. `None` on every value an evaluation
-    /// keeps.
-    pub projected_from: Option<Arc<FamilyResult<T>>>,
+    /// family ([`members`]): what a read of the family whole sees, which
+    /// the node's list reads (`wire::seen_reads`) and nothing else.
+    /// `None` on every value an evaluation keeps.
+    pub(crate) family: Option<Arc<FamilyResult<T>>>,
     /// The node's verdict log (M4 PR 4, N5): every definite predicate
     /// decision made evaluating the node — those made before its
     /// content key (a profile's f64 precompute: the plane read, the
@@ -1464,15 +1439,6 @@ impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
             _ => topo::ContactRecords::default(),
         }
     }
-
-    /// **The family this value is a member of, read whole**: in a
-    /// member's view of its family, the family ([`members`]); `None` for
-    /// a value that is no member. A read of a family whole (a list entry
-    /// spliced in, `…xs`, or an indexed read `xs[i]`) and a selection of
-    /// one member read it so.
-    pub(crate) fn whole(&self) -> Option<&Arc<FamilyResult<T>>> {
-        self.family.as_ref()
-    }
 }
 
 impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
@@ -1486,7 +1452,6 @@ impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
             carry: out.carry,
             coincidences: out.coincidences,
             family: None,
-            projected_from: None,
             verdicts: Arc::new(Vec::new()),
             escalations: Arc::new(Vec::new()),
             marks: Arc::default(),
@@ -1522,7 +1487,6 @@ impl NodeValue<f64> {
             marks: Arc::default(),
             motion: None,
             family: None,
-            projected_from: None,
             witness: WitnessSlot::default(),
             content_key: ContentKey(0),
             naming_key: NamingKey(0),
@@ -4429,7 +4393,8 @@ pub fn bound_pose<T: EvalScalar>(
     read: impl Into<crate::pose::RoleRead<crate::VarId>>,
     tol: Tol,
 ) -> Result<PoseValue<T>, NodeErrorKind> {
-    wire::pose::eval_pose(doc, &ev.nodes, slot, read.into(), &probe_env(doc, ev), tol)
+    let view = wire::View::of_evaluation(ev);
+    wire::pose::eval_pose(doc, &view, slot, read.into(), &probe_env(doc, ev), tol)
 }
 
 /// **The faces `program` traces, read against an evaluation** as its
@@ -4480,10 +4445,15 @@ fn traced_faces_in<T: EvalScalar + crate::mate::SolveScalar>(
     tol: Tol,
 ) -> Result<Vec<crate::trace::TracedFace<T>>, NodeErrorKind> {
     let env = probe_env(doc, ev);
-    Ok(
-        wire::trace::drawn_in(doc, &ev.nodes, program, decided, &env, tol)?
-            .map_or_else(Vec::new, |d| d.faces),
-    )
+    Ok(wire::trace::drawn_in(
+        doc,
+        &|_| wire::View::of_evaluation(ev),
+        program,
+        decided,
+        &env,
+        tol,
+    )?
+    .map_or_else(Vec::new, |d| d.faces))
 }
 
 /// **`ev`'s environment, with what a probe lowered into `doc` reads
@@ -4613,7 +4583,7 @@ pub(crate) fn read_pose_in<T: EvalScalar>(
     read: crate::pose::RoleRead<crate::VarId>,
     tol: Tol,
 ) -> Result<PoseValue<T>, NodeErrorKind> {
-    wire::pose::read_pose(doc, &ev.nodes, read, &ev.env, tol)
+    wire::pose::read_pose(doc, &wire::View::of_evaluation(ev), read, &ev.env, tol)
 }
 
 /// **Why an evaluation is not a dual run's build of record**
@@ -5524,6 +5494,10 @@ where
     // (INTENT stage 3 C): every pose a mate reads is then a value of
     // this run, at its scalar over the lane environment (A11 (5)), so a
     // seed or a box that binds what a mate reads moves the copy with it.
+    // The nominal document's results, where this lane is not its
+    // evaluation: what a profile's first pass reads its traces off,
+    // ahead of its keys, and no op reads.
+    let beside = nominal_ev.as_ref().map(|ev| &ev.nodes);
     let op_env = wire::OpEnv {
         twist: opts.computing_twist,
         boolean_sweep: opts.boolean_sweep,
@@ -5531,7 +5505,6 @@ where
         lane: wire::LaneEnv {
             params: &env,
             nominal: &nominal_env,
-            nominal_results: nominal_ev.as_ref().map(|ev| &ev.nodes),
             witness: witness.as_ref(),
             pass_two,
         },
@@ -5587,7 +5560,17 @@ where
             let results = geom_core::k_stats::map_detached(level, |&id| {
                 match record.and_then(|r| r.refusal(id)) {
                     Some(refused) => Ok(refused),
-                    None => eval_any(doc, &env, id, &chains, &nodes, prior, cancel, &op_env, tol),
+                    None => eval_any(
+                        doc,
+                        &env,
+                        id,
+                        &chains,
+                        &nodes,
+                        prior,
+                        cancel,
+                        (&op_env, beside),
+                        tol,
+                    ),
                 }
             });
             for (&id, (step, recording)) in level.iter().zip(results) {
@@ -5617,7 +5600,17 @@ where
             }
             let step = match record.and_then(|r| r.refusal(id)) {
                 Some(refused) => Ok(refused),
-                None => eval_any(doc, &env, id, &chains, &nodes, prior, cancel, &op_env, tol),
+                None => eval_any(
+                    doc,
+                    &env,
+                    id,
+                    &chains,
+                    &nodes,
+                    prior,
+                    cancel,
+                    (&op_env, beside),
+                    tol,
+                ),
             };
             let Ok(step) = step else {
                 outcome = EvalOutcome::Canceled;
@@ -6083,7 +6076,10 @@ fn eval_any<T>(
     results: &BTreeMap<RecipeNodeId, NodeResult<T>>,
     prior: Prior<'_, T>,
     cancel: &CancelToken,
-    op_env: &wire::OpEnv<'_, T>,
+    (op_env, beside): (
+        &wire::OpEnv<'_, T>,
+        Option<&BTreeMap<RecipeNodeId, NodeResult<f64>>>,
+    ),
     tol: Tol,
 ) -> Result<NodeStep<T>, Canceled>
 where
@@ -6161,8 +6157,12 @@ where
                     family_prior,
                     cancel,
                     op_env,
+                    // The nominal document's results hold the family, not
+                    // this member: a member reading a trace off them
+                    // resolves at the nominal lane alone.
                     |env, results, prior, op_env, at| {
-                        let member = eval_node(doc, env, id, results, prior, op_env, at, tol);
+                        let member =
+                            eval_node(doc, env, id, results, prior, (op_env, None), at, tol);
                         #[cfg(debug_assertions)]
                         own_bodies(id, &member);
                         member
@@ -6180,7 +6180,7 @@ where
             }
             family
         }
-        _ => eval_node(doc, env, id, results, prior, op_env, &[], tol),
+        _ => eval_node(doc, env, id, results, prior, (op_env, beside), &[], tol),
     };
     #[cfg(debug_assertions)]
     own_bodies(id, &step);
@@ -6318,7 +6318,10 @@ fn eval_node<T>(
     id: RecipeNodeId,
     results: &BTreeMap<RecipeNodeId, NodeResult<T>>,
     prior: NodePrior<'_, T>,
-    op_env: &wire::OpEnv<'_, T>,
+    (op_env, beside): (
+        &wire::OpEnv<'_, T>,
+        Option<&BTreeMap<RecipeNodeId, NodeResult<f64>>>,
+    ),
     at: &[(crate::VarId, i64)],
     tol: Tol,
 ) -> NodeStep<T>
@@ -6337,7 +6340,17 @@ where
         .filter(|record| record.registrations() > 0);
     let mut claim = None;
     let (step, record) = node_mints(op_env.mints, id, at).node(part.as_deref(), || {
-        eval_node_in(doc, env, id, results, prior, op_env, at, &mut claim, tol)
+        eval_node_in(
+            doc,
+            env,
+            id,
+            results,
+            prior,
+            (op_env, beside),
+            at,
+            &mut claim,
+            tol,
+        )
     });
     let record = match &part {
         Some(part) => geom_core::sym::NodeRecord::gather([&**part, &record]),
@@ -6371,6 +6384,53 @@ fn recorded<T: topo::AtRestPolicy + Decide>(
     step
 }
 
+/// **What stands in `results` for `at`**, where it is usable: one
+/// value, or a family that is no one value.
+fn stand_in<T: topo::AtRestPolicy + Decide>(
+    results: &BTreeMap<RecipeNodeId, NodeResult<T>>,
+    at: RecipeNodeId,
+) -> Option<Stand<'_, T>> {
+    match results.get(&at)? {
+        NodeResult::Ok(v) => Some(Stand::Value(v)),
+        NodeResult::Members(family) => Some(Stand::Family(family)),
+        NodeResult::Failed(_) | NodeResult::Poisoned { .. } => None,
+    }
+}
+
+/// **A profile's reads of the nominal document's results**
+/// ([`wire::seen_reads`] over them, at the nominal): what its first
+/// pass reads its traces off, ahead of its keys, which hash the values
+/// that pass resolves to.
+///
+/// # Errors
+///
+/// [`NodeErrorKind::MissingInput`] for an operation the profile reads
+/// that holds no value at the nominal.
+fn nominal_reads<'v, T: topo::AtRestPolicy + Decide>(
+    (id, node): (RecipeNodeId, &crate::node::Node<ProfileProgram>),
+    doc: &Doc<ProfileProgram>,
+    nominal: &'v BTreeMap<RecipeNodeId, NodeResult<f64>>,
+    vals: &slots::SlotValues<f64>,
+    op_env: &wire::OpEnv<'_, T>,
+) -> Result<wire::Reads<'v, f64>, NodeErrorKind> {
+    let mut stands = BTreeMap::new();
+    for (_, var) in node.operand_rows() {
+        for (input, _) in doc.read_ports(var) {
+            let stand = stand_in(nominal, input).ok_or(NodeErrorKind::MissingInput { input })?;
+            stands.insert(input, stand);
+        }
+    }
+    let beneath = |at| stand_in(nominal, at);
+    Ok(wire::seen_reads(
+        id,
+        node,
+        doc,
+        (&stands, &beneath),
+        vals,
+        op_env.lane.nominal,
+    ))
+}
+
 /// One node against the results so far: poison propagation, slot
 /// evaluation with (node, slot) context, content key, memo lookup, and
 /// the op wiring.
@@ -6381,7 +6441,10 @@ fn eval_node_in<'a, T>(
     id: RecipeNodeId,
     results: &BTreeMap<RecipeNodeId, NodeResult<T>>,
     prior: NodePrior<'a, T>,
-    op_env: &wire::OpEnv<'_, T>,
+    (op_env, beside): (
+        &wire::OpEnv<'_, T>,
+        Option<&BTreeMap<RecipeNodeId, NodeResult<f64>>>,
+    ),
     at: &[(crate::VarId, i64)],
     claim: &mut Option<store::Pending<'a, T>>,
     tol: Tol,
@@ -6494,6 +6557,18 @@ where
         return fail(bracket, NodeErrorKind::SpaceMismatch { a, b });
     }
 
+    // What the keys read of upstream: one entry per READ, in field
+    // order, as the operation it reads and the port (D10; DR-59's
+    // class: two outputs of one operation are two inputs, and a key
+    // that saw only the operation would serve one half's body for the
+    // other), each with the value the read sees of it
+    // ([`wire::SeenRead`]), whose keys are the ones hashed. Every
+    // operation here has its result (above).
+    // The op reads through the same list and no results
+    // ([`wire::View`]), so it reads nothing its keys do not hash.
+    let beneath = |at| stand_in(results, at);
+    let reads = wire::seen_reads(id, node, doc, (&stands, &beneath), &slot_values, env);
+
     // What the op reads beyond its inputs and slots, by the node's
     // kind ([`wire::OpInput`]), built here because each part of it
     // feeds the content key or decides ahead of it.
@@ -6517,7 +6592,7 @@ where
             // the faces off the nominal document's evaluation. A step
             // lowering against the pen (`crate::trace`) reads the run's
             // tolerance and band whether the profile is drawn or not.
-            let drawn = match wire::trace::drawn(doc, results, program, env, tol) {
+            let drawn = match wire::trace::drawn(doc, &|seat| reads.view(seat), program, env, tol) {
                 Ok(drawn) => drawn,
                 Err(kind) => return fail(bracket, kind),
             };
@@ -6527,14 +6602,23 @@ where
             };
             // The first pass reads the nominal document's bodies: this
             // lane's own where it is that evaluation.
-            let nominal_drawn = match op_env.lane.nominal_results(results) {
-                Some(nominal) if program.reads_a_trace() => {
-                    match wire::trace::drawn(doc, nominal, program, op_env.lane.nominal, tol) {
+            let nominal = T::nominal_results(results, op_env.lane.params, op_env.lane.nominal)
+                .or(beside)
+                .filter(|_| program.reads_a_trace());
+            let nominal_drawn = match nominal {
+                Some(nominal) => {
+                    let reads =
+                        match nominal_reads((id, node), doc, nominal, &nominal_values, op_env) {
+                            Ok(reads) => reads,
+                            Err(kind) => return fail(bracket, kind),
+                        };
+                    let at = |seat| reads.view(seat);
+                    match wire::trace::drawn(doc, &at, program, op_env.lane.nominal, tol) {
                         Ok(drawn) => drawn,
                         Err(kind) => return fail(bracket, kind),
                     }
                 }
-                _ => None,
+                None => None,
             };
             let nominal_traces = crate::trace::Traces {
                 faces: nominal_drawn.as_ref().map(|d| d.faces.as_slice()),
@@ -6652,17 +6736,9 @@ where
         _ => wire::OpInput::Other(node),
     };
 
-    // What the keys read of upstream: one entry per READ, in field
-    // order, as the operation it reads and the port (D10; DR-59's
-    // class: two outputs of one operation are two inputs, and a key
-    // that saw only the operation would serve one half's body for the
-    // other), each with the value the read sees of it
-    // ([`wire::SeenRead`]), whose keys are the ones hashed. Every
-    // operation here has its result (above).
-    let reads = wire::seen_reads(id, node, doc, &stands, &slot_values, env);
     // The node's scope reads the records of what its reads see, before
     // anything below decides.
-    read_records(&reads, &stands);
+    read_records(reads.list(), &stands);
     let content_key = content_key(
         node,
         &crate::param_source::definitions_of(doc),
@@ -6674,12 +6750,12 @@ where
         pose_words.as_deref(),
         input.resolved_program(),
         input.lane_program(),
-        &reads,
+        reads.list(),
         doc.witness(id),
         tol,
     );
     let content_key = members::member_key(content_key, at);
-    let naming_key = naming_key(content_key, &reads);
+    let naming_key = naming_key(content_key, reads.list());
     // A clearance's verdict stands at the point of the `f64` rebuild its
     // verifier read wherever it cites a pair ([`wire::Witnessing`]), and
     // that point is the run's box's, which the lane's keys do not hash:
@@ -6776,7 +6852,7 @@ where
     // The op's decisions — kernel predicates and N2 discriminators
     // alike, definite or escalated — follow the pre-key ones in the
     // frame opened above, which closes once the op returns.
-    let op = wire::run_op(id, &input, doc, results, &slot_values, op_env, tol);
+    let op = wire::run_op(id, &input, doc, &reads, &slot_values, op_env, tol);
     let recorded = bracket.finish();
     let escalations = Arc::new(recorded.escalations);
     match op {
@@ -6788,7 +6864,6 @@ where
                 coincidences: out.coincidences,
                 motion: out.motion,
                 family: None,
-                projected_from: None,
                 verdicts: Arc::new(recorded.verdicts),
                 escalations,
                 marks: Arc::new(recorded.marks),

@@ -13,7 +13,7 @@ use std::sync::Arc;
 use geom::Surface;
 use geom_core::{Decide, RigidMotion, Tol};
 
-use super::{Results, read_body, select_one};
+use super::{View, read_body, select_one};
 use crate::eval::{Frame, NodeErrorKind};
 use crate::expr::VarEnv;
 use crate::names;
@@ -141,9 +141,9 @@ pub(crate) struct Drawn<T: geom_core::Real> {
 /// The frame's or a face's read refusing, as any pose or selection read
 /// refuses; a carrier the face's body cannot read back; the chart's
 /// pole refused over the session box.
-pub(crate) fn drawn<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+pub(crate) fn drawn<'r, T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
-    results: &Results<T>,
+    results: &dyn Fn(OperandSlot) -> View<'r, T>,
     program: &ProfileProgram,
     env: &VarEnv<T>,
     tol: Tol,
@@ -158,9 +158,9 @@ pub(crate) fn drawn<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 /// # Errors
 ///
 /// As [`drawn`].
-pub(crate) fn drawn_in<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+pub(crate) fn drawn_in<'r, T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
-    results: &Results<T>,
+    results: &dyn Fn(OperandSlot) -> View<'r, T>,
     program: &ProfileProgram,
     decided: Option<&DrawnFrame<T>>,
     env: &VarEnv<T>,
@@ -171,7 +171,7 @@ pub(crate) fn drawn_in<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     };
     let frame = match decided {
         Some(decided) => OnFrame::Drawn(decided.clone()),
-        None => super::pose::on_frame(doc, results, on.frame, env, tol)?,
+        None => super::pose::on_frame(doc, &results(OperandSlot::Frame), on.frame, env, tol)?,
     };
     let band = super::band(tol)?;
     if on.faces.is_empty() {
@@ -196,8 +196,9 @@ pub(crate) fn drawn_in<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         .enumerate()
         .map(|(at, &var)| {
             let slot = OperandSlot::Traced(at);
-            let projected = super::project_selection(doc, slot, var, results, env)?;
-            let results = projected.as_ref().unwrap_or(results);
+            let view = results(slot);
+            let projected = super::project_selection(doc, slot, var, &view, env)?;
+            let results = projected.as_ref().unwrap_or(&view);
             let (node, ent) = select_one(doc, results, slot, var, env)?;
             let framed = read_body(results, node)?;
             let Some(face) = names::EntityKey::face(ent.key) else {

@@ -367,10 +367,6 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             lane: super::wire::LaneEnv {
                 params: &member_env,
                 nominal: &nominal,
-                // The nominal document's results hold the family, not
-                // this member: a member reading a trace off them resolves
-                // at the nominal lane alone.
-                nominal_results: None,
                 witness: None,
                 pass_two: op_env.lane.pass_two,
             },
@@ -572,7 +568,6 @@ mod tests {
             lane: wire::LaneEnv {
                 params: &env,
                 nominal: &nominal,
-                nominal_results: None,
                 witness: None,
                 pass_two: crate::eval::PassTwo::SkippedAtF64,
             },
