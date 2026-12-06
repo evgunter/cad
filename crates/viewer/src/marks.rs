@@ -30,7 +30,7 @@
 //!   carries that read's body — a stand-in or a body drawn as itself,
 //!   through the drawn map (`Evaluation::body_read_of`) — in a lane of
 //!   its own (`SceneMesh::FLAG_SITE` for a face, [`EdgeOverlay::site`]
-//!   for an edge or a vertex). The failed row says every entry, and why
+//!   for an edge or a vertex). The failed node's status says every entry, and why
 //!   one lights nothing (`crate::tree::site_lines`, [`SiteMark::unlit`]);
 //!   [`site_said`] is what a hover on a lit entity says.
 //! - [`focus`] — **not a cursor question at all**: which drawn
@@ -112,7 +112,7 @@ pub fn stand_in_said(
 /// (`ViewerApp::sync_scene`) and handed to every reader: the scene takes
 /// [`Self::faces`], the edge lane [`Self::segments`] under the frame's
 /// own display (so a free-move or a placement draft moves the legs with
-/// the body), the hover [`site_said`] and the failed row [`Self::unlit`].
+/// the body), the hover [`site_said`] and the failed node's status [`Self::unlit`].
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SiteMark {
     /// The lit patches' ids.
@@ -144,7 +144,7 @@ pub enum Unlit {
 }
 
 impl Unlit {
-    /// The words the failed row says it in.
+    /// The words the failed node's status says it in.
     pub fn words(self) -> &'static str {
         match self {
             Unlit::WholeBody => "lit nowhere: it names the whole body",
@@ -287,10 +287,11 @@ pub fn site(
 }
 
 /// **Why each named site entry lights nothing, said in its failed
-/// row**: each `RowStatus::Failed` row's site entry that `mark` holds as
-/// unlit ([`SiteMark::unlit`]) takes its [`Unlit::words`]. The tree
-/// builds rows off the run alone and leaves these `None`; the features
-/// pane fills them from the frame's mark before it draws.
+/// node's status**: each `RowStatus::Failed` row's site entry that
+/// `mark` holds as unlit ([`SiteMark::unlit`]) takes its
+/// [`Unlit::words`]. The tree builds rows off the run alone and leaves
+/// these `None`; the status section (`crate::pane::status`) fills them
+/// from the frame's mark before it draws.
 pub fn say_unlit(rows: &mut [crate::tree::TreeRow], mark: &SiteMark) {
     for row in rows {
         if let crate::tree::RowStatus::Failed { site, .. } = &mut row.status {
@@ -301,13 +302,13 @@ pub fn say_unlit(rows: &mut [crate::tree::TreeRow], mark: &SiteMark) {
     }
 }
 
-/// **What hovering a lit site entity says**: where the failure that names
-/// it stands, the node as `doc` says it, and its error's words.
-/// `None` for no hover, and for a hover on anything [`SiteMark::lit`]
-/// does not hold.
+/// **What hovering a lit site entity says**: that a failure stands
+/// there, naming each failed node whose site it is as `doc` says it —
+/// where, never what. The failure's words are its node's status
+/// (`crate::pane::status`), the one place they are said. `None` for no
+/// hover, and for a hover on anything [`SiteMark::lit`] does not hold.
 pub fn site_said(
     mark: &SiteMark,
-    run: &pncad::document::Evaluation<f64>,
     doc: &Doc<ProfileProgram>,
     hover: Option<&Hovered>,
 ) -> Option<String> {
@@ -317,14 +318,7 @@ pub fn site_said(
         .lit
         .get(&key)?
         .iter()
-        .filter_map(|&failed| {
-            let error = run.node_error(failed)?;
-            Some(format!(
-                "where {} failed: {}",
-                crate::tree::spelled(&doc.spoken(failed)),
-                error.spoken(doc, run)
-            ))
-        })
+        .map(|&failed| format!("where {} failed", crate::tree::spelled(&doc.spoken(failed))))
         .collect();
     (!said.is_empty()).then(|| said.join("; "))
 }
