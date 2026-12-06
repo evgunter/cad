@@ -11986,7 +11986,12 @@ impl PastVertex {
                 self.leaves(step) && self.short_of(reading)
             };
         }
-        (self.within(reading) && self.leaves(face)) || (self.leaves(step) && self.short_of(reading))
+        let new = (self.within(reading) && self.leaves(face)) || (self.leaves(step) && self.short_of(reading));
+        let old = if step.lo() == 0.0 && step.hi() == 0.0 { self.within(reading) } else { self.leaves(step) && self.short_of(reading) };
+        if new != old && std::env::var_os("SRP_NEWSTOP").is_some() {
+            eprintln!("SRP-NEWSTOP high={} step=[{:e},{:e}] face=[{:e},{:e}] p=[{:e},{:e}] q=[{:e},{:e}] vc=[{:e},{:e}] new={new}", self.high, step.lo(), step.hi(), face.lo(), face.hi(), p.lo(), p.hi(), q.lo(), q.hi(), self.vc.lo(), self.vc.hi());
+        }
+        new
     }
 }
 
