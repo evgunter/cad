@@ -2,9 +2,11 @@
 id: the-elsewhere-pairs-are-spelled-three-times
 kind: issue
 title: The pairs the section value reads elsewhere are dispatched by three kind lists, one per reader
-status: open
+status: closed
 opened: 2026-12-06
 priority: P1
+closed: 2026-12-06
+pr: 8611
 ---
 
 
@@ -40,3 +42,12 @@ The cone×cylinder split is settled there too: either the value answers `Elsewhe
 ## The one remaining spelling
 
 PR 8611 moves every pair the value reads elsewhere onto one door (`geom_brep::ClosedDoor`, `ClosedDoor::read`). Cone × cylinder is the one pair still dispatched by kind: `route_pose`'s `(Cone, Cylinder)` arms and `offset_derive`'s `coaxial_cylinder` read the coaxial closed form ahead of the value. The value builds every pose of the pair with general carriers. Reading it would refuse the import and offset on every countersink edge, while answering `Elsewhere` would refuse the booleans. Both readers keep the bypass until the value decides the coaxial pose itself: `work/shell/the-section-value-decides-coaxial-cone-cylinder.md`.
+
+## Closed (2026-12-06, PR 8611)
+
+`SectionRead::Elsewhere` holds a `ClosedDoor`, and `ClosedDoor::read` is the one dispatch, with a method per arm. `route_pose`, the offset lane's `closed_candidates` and the import's `served_pair` all dispatch on the door, never on kinds. `HeldRead` is gone. "Nothing classifies this cone pose" has one spelling (`CONES_UNCLASSIFIED`), and the anchor-lever rule has one function (`closed_door::at_the_farther_anchor`).
+
+- One intended move: the gate reads coaxial cone×torus through `cone_torus_section`. It is non-monotone in tilt and errs on the safe side. It is recorded on SECTCONE's decided-twice item.
+- The cone×cylinder spelling that remained is `the-section-value-decides-coaxial-cone-cylinder` (PR 8639).
+- The offset lane's plane×cylinder second lever is P2 `the-offset-lane-reads-plane-cylinder-on-a-second-lever`.
+- join.rs `conic_section_frame_at` still re-decides the elsewhere poses. That is filed on SECTCONE's germ-frame item.

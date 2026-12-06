@@ -65,3 +65,6 @@ So the gate's answer is not monotone in the tilt. The direction is safe:
 the gate never serves what the closed form refuses. A row for whoever
 settles this: `near_coaxial(0.8·zero/6, 0)` at `Reach::fixture(.., 100)`
 is refused, while `1.05·zero/6` is served. One coaxial reading fixes it.
+That fix should also re-pin `the_gate_levers_a_coaxial_door_at_the_farther_anchor`
+(geom-brep, PR 8611), because it pins the farther-anchor lever that one coaxial
+reading changes.
