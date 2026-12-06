@@ -36,13 +36,16 @@ pub fn semi_axes<T: Real>(x: Vec3<T>, y: Vec3<T>) -> (T, T) {
 /// ellipse's point `c + (foot − c)/g` stands `|1 − g|·|foot − c|/g ≤
 /// σ_max·|1 − g|` from the foot.
 ///
-/// The gauge is read from a point of the ellipse, `x = c + A·cos θ +
-/// B·sin θ`, and not from its centre: `p − x` gives the foot's offsets
-/// `(δs, δt)` from `(cos θ, sin θ)`, and `1 − g` is
-/// `−(2·(cos θ·δs + sin θ·δt) + δs² + δt²)/(1 + g)`, which no term
-/// cancels. So a site beside `x` is read at the scale of its offset from
-/// `x`, however far the centre lies, and the ellipse the reading is
-/// about passes through `x` exactly.
+/// The gauge is read from a point `x = c + A·s₀ + B·t₀` of the plane,
+/// the centre (`(0, 0)`) or a point of the ellipse (`(cos θ, sin θ)`):
+/// `p − x` gives the foot's offsets `(δs, δt)` from `(s₀, t₀)`, and
+/// `1 − g` is `−(k + 2·(s₀·δs + t₀·δt) + δs² + δt²)/(1 + g)`, `k` the
+/// constant `s₀² + t₀² − 1`: `−1` from the centre, and `0` from a point of
+/// the ellipse, held exactly rather than read off a rounded `(cos θ,
+/// sin θ)`, whose rounding `σ` would scale. Each reading is at the scale
+/// of `p`'s offset from `x`: from a point of the ellipse no term cancels
+/// beside it, however far the centre lies, and the ellipse the reading
+/// is about passes through `x` exactly.
 ///
 /// At `f64` the reading is computed as if exact; at a box scalar every
 /// step is enclosed, so the low end is a bound from below for every
@@ -52,8 +55,10 @@ pub fn semi_axes<T: Real>(x: Vec3<T>, y: Vec3<T>) -> (T, T) {
 #[derive(Clone, Copy, Debug)]
 pub struct EllipseGauge<T: Real> {
     at: Point3<T>,
-    /// `(cos θ, sin θ)` of the point `at`.
+    /// `(s₀, t₀)`, the point `at` in the `[A B]` basis about the centre,
+    /// and `k = s₀² + t₀² − 1`.
     phase: (T, T),
+    k: T,
     a: Vec3<T>,
     b: Vec3<T>,
     /// `A × B`, and its squared length, the Gram determinant.
@@ -64,19 +69,24 @@ pub struct EllipseGauge<T: Real> {
 }
 
 impl<T: Real> EllipseGauge<T> {
-    /// The gauge of `c + A·cos t + B·sin t`, read from its point at `0`.
+    /// The gauge of `c + A·cos t + B·sin t`, read from its centre.
     pub fn new(centre: Point3<T>, a: Vec3<T>, b: Vec3<T>) -> Self {
-        Self::through(centre + a, (T::one(), T::zero()), a, b)
+        Self {
+            phase: (T::zero(), T::zero()),
+            k: -T::one(),
+            ..Self::through(centre, (T::one(), T::zero()), a, b)
+        }
     }
 
     /// The gauge of the ellipse `x + A·(cos t − cos θ) + B·(sin t − sin θ)`
-    /// through `x` at the parameter whose `(cos θ, sin θ)` is `phase`,
-    /// read from `x`.
+    /// through its point `x` at `θ`, `phase` its `(cos θ, sin θ)`, read
+    /// from `x`.
     pub fn through(x: Point3<T>, phase: (T, T), a: Vec3<T>, b: Vec3<T>) -> Self {
         let normal = a.cross(b);
         Self {
             at: x,
             phase,
+            k: T::zero(),
             a,
             b,
             normal,
@@ -122,9 +132,9 @@ impl<T: Real> EllipseGauge<T> {
         // reads a stand-in that keeps it a number.
         let det = self.det;
         let (ds, dt, h) = self.offsets(p, det.max(T::from_f64(f64::MIN_POSITIVE)));
-        let (c, s) = self.phase;
-        let g = ((c + ds).powi(2) + (s + dt).powi(2)).sqrt();
-        let lift = (c * ds + s * dt) * T::from_f64(2.0) + ds.powi(2) + dt.powi(2);
+        let (s0, t0) = self.phase;
+        let g = ((s0 + ds).powi(2) + (t0 + dt).powi(2)).sqrt();
+        let lift = self.k + (s0 * ds + t0 * dt) * T::from_f64(2.0) + ds.powi(2) + dt.powi(2);
         let across = self.sigma * lift.abs() / (g + T::one());
         det.select_le_zero(T::zero(), (h.powi(2) + across.powi(2)).sqrt())
     }

@@ -3384,8 +3384,8 @@ mod tests {
     /// - A half-ellipse of semi-axes 3 and 1 on its major axis, read
     ///   from its arc: its chord's middle is the centre, 1 from the
     ///   ellipse. The mean-circle bound reads zero there (the centre is
-    ///   within half the axes' difference of the mean circle); the gauge
-    ///   reads the minor semi-axis, the true run.
+    ///   within half the axes' difference of the mean circle); the
+    ///   cover's gauge reads the minor semi-axis, the true run.
     /// - The same shape at semi-axes 2 and 1.9: the run is at least
     ///   1.9 less 0.05.
     /// - A face whose far edge is a segment 5 above an ellipse's plane:
@@ -3662,9 +3662,9 @@ mod tests {
     /// **The joined reading keeps the pieces' where it is the greater**:
     /// twice out along the major axis of the ellipse of semi-axes 3 and
     /// 1, the point is 3 from the ellipse. The gauge reads 1 there and
-    /// the pieces nearly 3, and the run of a face with that one station
-    /// reads the pieces'. Red if the gauge's reading replaces the
-    /// pieces' rather than joining it.
+    /// the pieces' annulus nearly 3, and the run of a face with that one
+    /// station reads the annulus. Red if the cover's gauge replaces its
+    /// annulus reading rather than joining it.
     #[test]
     fn the_joined_reading_keeps_the_pieces_where_they_read_more() {
         let long = ellipse_at(
