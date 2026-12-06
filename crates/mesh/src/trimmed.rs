@@ -2536,7 +2536,8 @@ fn face_polygon(of: &PolygonOf<'_>) -> Result<(HashSet<u32>, TrimPolygon), Tesse
     let spline = matches!(row, ChartRow::Spline { .. });
     let mut polygon = trim_polygon(body, fk, lift, chords, spline, creases, (&singular, &walk))?;
     if let ChartRow::Analytic(a) = row {
-        on_their_rows(&mut polygon, &singular, a.singular_points());
+        let pv = surface.angle_periods().and_then(|(_, pv)| pv);
+        on_their_rows(&mut polygon, &singular, a.singular_points(), pv);
     }
     let polygon = one_location_per_branch(polygon, surface.angle_periods(), &singular);
     Ok((singular, polygon))
@@ -2548,17 +2549,27 @@ fn face_polygon(of: &PolygonOf<'_>) -> Result<(HashSet<u32>, TrimPolygon), Tesse
 /// stored image of an edge ending there ends where the vertex's own point
 /// reads, which a vertex within the band of the pole but off it puts a
 /// hair either side of the row. Each such point takes the `v` of the
-/// nearest row.
-fn on_their_rows(polygon: &mut TrimPolygon, singular: &HashSet<u32>, rows: &[SingularPoint]) {
+/// nearest row, on the point's own copy of a periodic `v`
+/// (`geom_core::Period::near`): a horn's cusp row at `π` is the same
+/// point as a vertex read at `−π`, and the vertex stays at `−π`.
+fn on_their_rows(
+    polygon: &mut TrimPolygon,
+    singular: &HashSet<u32>,
+    rows: &[SingularPoint],
+    period: Option<Period<f64>>,
+) {
     for p in &mut polygon.points {
         if !singular.contains(&p.2) {
             continue;
         }
-        if let Some(r) = rows
+        let copy = |v: f64| period.map_or(v, |pv| pv.near(v, p.1));
+        if let Some(v) = rows
             .iter()
-            .min_by(|a, b| (a.v - p.1).abs().total_cmp(&(b.v - p.1).abs()))
+            .map(|r| copy(r.v))
+            .filter(|v| v.is_finite())
+            .min_by(|a, b| (a - p.1).abs().total_cmp(&(b - p.1).abs()))
         {
-            p.1 = r.v;
+            p.1 = v;
         }
     }
 }
