@@ -1,0 +1,11 @@
+TMPGM mode="one" calls2=3120 calls01=13312 apart0=16368 parted0=3448 apart1=0 parted1=0 vain2nd=256 graphs_ms=2441 apart1_ms=0 apart0_ms=72
+    "the barrel at f64, turned about a generic axis, FaceKey(1v1) x FaceKey(18v1): Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(18v1), shared: Edge(EdgeKey(32v1)), arm: Departure })",
+    "the barrel at f64, turned about a generic axis, FaceKey(2v1) x FaceKey(12v1): Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(12v1), shared: Edge(EdgeKey(22v1)), arm: Departure })",
+    "the barrel at f64, mirrored, FaceKey(1v1) x FaceKey(16v1): Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(16v1), shared: Edge(EdgeKey(30v1)), arm: Departure })",
+    "the barrel at f64, mirrored, FaceKey(2v1) x FaceKey(14v1): Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(14v1), shared: Edge(EdgeKey(24v1)), arm: Departure })",
+    "the barrel at Interval, turned about a generic axis, FaceKey(1v1) x FaceKey(18v1): Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(18v1), shared: Edge(EdgeKey(32v1)), arm: Departure })",
+    "the barrel at Interval, turned about a generic axis, FaceKey(2v1) x FaceKey(12v1): Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(12v1), shared: Edge(EdgeKey(22v1)), arm: Departure })",
+    "the barrel at Interval, mirrored, FaceKey(1v1) x FaceKey(16v1): Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(16v1), shared: Edge(EdgeKey(30v1)), arm: Departure })",
+    "the barrel at Interval, mirrored, FaceKey(2v1) x FaceKey(14v1): Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(14v1), shared: Edge(EdgeKey(24v1)), arm: Departure })",
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4325 filtered out; finished in 27.34s
+WALL 27.363648988 EXIT 0

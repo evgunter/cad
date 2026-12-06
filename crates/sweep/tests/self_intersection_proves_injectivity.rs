@@ -7242,6 +7242,7 @@ fn a_four_arc_barrel_holds_at_both_scalars_in_every_pose() {
         embedded,
         true,
     );
+    eprintln!("{}", topo::tmp_probe::report());
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
@@ -7306,6 +7307,7 @@ fn a_barrels_cap_against_its_patch_reads_apart_under_the_arcs_direction_turned_a
     let mut wrong = Vec::new();
     ask::<f64>(&mut wrong, "the barrel at f64");
     ask::<Interval>(&mut wrong, "the barrel at Interval");
+    eprintln!("{}", topo::tmp_probe::report());
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 

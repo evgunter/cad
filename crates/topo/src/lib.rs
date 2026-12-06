@@ -182,6 +182,8 @@ pub(crate) mod fuse;
 pub mod geometry;
 pub(crate) mod glue;
 pub(crate) mod injective;
+/// PROBE ONLY.
+pub use injective::tmp_probe;
 pub(crate) mod region;
 mod rim_wedge;
 pub(crate) mod ruled_region;

@@ -14079,9 +14079,32 @@ fn first_order(
         planes_through(x, y, near, qx, qy)
             .into_iter()
             .any(|sep| apart(qx, qy, sep))
-            || graphs_of(x, y, near, qx, qy)
-                .into_iter()
-                .any(|sep| apart(qx, qy, sep))
+            || {
+                use std::sync::atomic::Ordering::Relaxed;
+                let t0 = std::time::Instant::now();
+                let gs = graphs_of(x, y, near, qx, qy);
+                tmp_probe::C[7].fetch_add(t0.elapsed().as_nanos() as u64, Relaxed);
+                let n = gs.len();
+                tmp_probe::C[if n == 2 { 0 } else { 1 }].fetch_add(1, Relaxed);
+                let take = if tmp_probe::mode() == "one" { 1 } else { 2 };
+                gs.into_iter().take(take).enumerate().any(|(i, sep)| {
+                    let t1 = std::time::Instant::now();
+                    let r = apart(qx, qy, sep);
+                    tmp_probe::C[2 + 2 * i].fetch_add(1, Relaxed);
+                    if r {
+                        tmp_probe::C[3 + 2 * i].fetch_add(1, Relaxed);
+                        if i == 0 && n == 2 {
+                            tmp_probe::C[6].fetch_add(1, Relaxed);
+                        }
+                    }
+                    if i == 1 {
+                        tmp_probe::C[8].fetch_add(t1.elapsed().as_nanos() as u64, Relaxed);
+                    } else {
+                        tmp_probe::C[9].fetch_add(t1.elapsed().as_nanos() as u64, Relaxed);
+                    }
+                    r
+                })
+            }
             || tied_apart(x, y, near, qx, qy, band)
     };
     if every_piece_pair(&qxs, &qys, parted) {
@@ -15725,6 +15748,7 @@ fn graph_pieces<'a>(
     // a pair that reads apart over that direction is read apart on it.
     let square = end
         .as_ref()
+        .filter(|_| tmp_probe::mode() != "carrier")
         .and_then(|end| square_to_both(px, py, unit(vmid(carrier.deriv(at(end.at))))?));
     let on = On {
         edges: vec![e.key],
@@ -47080,5 +47104,24 @@ mod tied_rows {
                 }
             }
         }
+    }
+}
+
+/// PROBE ONLY (review B): counters for the graphs' cost.
+pub mod tmp_probe {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    #[allow(clippy::declare_interior_mutable_const)]
+    const Z: AtomicU64 = AtomicU64::new(0);
+    pub static C: [AtomicU64; 10] = [Z; 10];
+    pub fn mode() -> &'static str {
+        static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        M.get_or_init(|| std::env::var("TMP_GM").unwrap_or_default())
+    }
+    pub fn report() -> String {
+        let c: Vec<u64> = C.iter().map(|a| a.load(Relaxed)).collect();
+        format!(
+            "TMPGM mode={:?} calls2={} calls01={} apart0={} parted0={} apart1={} parted1={} vain2nd={} graphs_ms={} apart1_ms={} apart0_ms={}",
+            mode(), c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7] / 1_000_000, c[8] / 1_000_000, c[9] / 1_000_000
+        )
     }
 }

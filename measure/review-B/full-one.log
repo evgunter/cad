@@ -1,0 +1,11 @@
+TMPGM mode="one" calls2=11710 calls01=95036 apart0=102840 parted0=15378 apart1=0 parted1=0 vain2nd=1266 graphs_ms=14295 apart1_ms=0 apart0_ms=483
+    "the barrel at f64, turned about a generic axis: Uncertified Departure plane x torus across an edge, not Embedded",
+    "the barrel at f64, mirrored: Uncertified Departure plane x torus across an edge, not Embedded",
+    "the barrel at Interval, turned about a generic axis: Uncertified Departure plane x torus across an edge, not Embedded",
+    "the barrel at Interval, turned about a generic axis: a cap against a patch across their arc: Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(18v1), shared: Edge(EdgeKey(32v1)), arm: Departure })",
+    "the barrel at Interval, turned about a generic axis: a cap against a patch across their arc: Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(12v1), shared: Edge(EdgeKey(22v1)), arm: Departure })",
+    "the barrel at Interval, mirrored: Uncertified Departure plane x torus across an edge, not Embedded",
+    "the barrel at Interval, mirrored: a cap against a patch across their arc: Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(16v1), shared: Edge(EdgeKey(30v1)), arm: Departure })",
+    "the barrel at Interval, mirrored: a cap against a patch across their arc: Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(14v1), shared: Edge(EdgeKey(24v1)), arm: Departure })",
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4325 filtered out; finished in 132.64s
+WALL 132.659277891 EXIT 0

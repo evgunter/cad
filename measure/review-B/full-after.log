@@ -1,0 +1,3 @@
+TMPGM mode="after" calls2=9350 calls01=94334 apart0=99778 parted0=14286 apart1=8474 parted1=678 vain2nd=876 graphs_ms=13491 apart1_ms=32 apart0_ms=458
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4325 filtered out; finished in 119.32s
+WALL 119.337255706 EXIT 0
