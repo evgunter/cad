@@ -8,7 +8,7 @@ use geom_core::{Band, Dual64, Interval, Point3, Real, Sign, Tol, Vec3};
 
 use super::{BandReading, read};
 use crate::AnalyticRung3Refusal;
-use crate::curve_face::{Pose, PoseRefusal, pose};
+use crate::curve_face::{Pose, pose};
 use crate::curve_pair::Span;
 use crate::pcurve_cache::Limb2Locus;
 
@@ -182,41 +182,28 @@ fn a_crossing_conic_is_ruled_out_at_the_measured_miss() {
     println!("the measured miss ruled the crossing circle out in {took:?}");
 }
 
-/// **A thin ring's Villarceau circle at `ε` 1e-12 refuses at the
-/// kernel's limit**, as its own arm and never in band: no closed form
-/// reads it, and limb 2's bound stops above the band (`f64`) or its
-/// enclosure stalls (`Interval`) on a ring of tube 0.06 about 5.
+/// **A thin ring's Villarceau circle at `ε` 1e-12 lies on it**, at
+/// both scalars: no closed form reads it, so limb 2's enclosure does,
+/// on a ring of tube 0.06 about 5 (`R/r` 83). Red under a torus
+/// composite whose rounding grows as `R²/r`, which stops above the band
+/// (`f64`) or stalls (`Interval`) there.
 #[test]
-fn a_thin_rings_villarceau_circle_refuses_at_the_kernel_limit() {
+fn a_thin_rings_villarceau_circle_lies_on_it_at_the_finest_band() {
     let band = Band::linear_at(Tol::witness(), 1e-12).unwrap();
     let (s, c) = (
         torus_at(Point3::origin(), 5.0, 0.06),
         villarceau(Point3::origin(), 5.0, 0.06),
     );
-    let at_f64 = pose(&Span::new(&c, (0.0, TAU)), &s, band).map_err(|u| u.why);
-    assert!(
-        matches!(
-            at_f64,
-            Err(PoseRefusal::KernelLimit(
-                AnalyticRung3Refusal::KernelLimit { .. }
-            ))
-        ),
-        "f64: {at_f64:?}"
-    );
+    assert_eq!(class(&c, (0.0, TAU), &s, band), "Lies", "f64");
     let iv = <Interval as Real>::from_f64;
     let (ci, si) = (
         c.map_scalar(geom_core::lift::Embed),
         s.map_scalar(geom_core::lift::Embed),
     );
-    let at_interval = pose(&Span::new(&ci, (iv(0.0), iv(TAU))), &si, band).map_err(|u| u.why);
-    assert!(
-        matches!(
-            at_interval,
-            Err(PoseRefusal::KernelLimit(
-                AnalyticRung3Refusal::Stalled { .. }
-            ))
-        ),
-        "Interval: {at_interval:?}"
+    assert_eq!(
+        class(&ci, (iv(0.0), iv(TAU)), &si, band),
+        "Lies",
+        "Interval"
     );
 }
 
@@ -304,64 +291,43 @@ fn needed(o: Vec3<f64>, k: f64, thin: f64) -> Vec<Lying> {
 }
 
 /// **The closed-form readings are needed where the enclosure alone
-/// refuses** (the retirement gate of the reader's first stage,
-/// `work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`):
-/// at `ε` 1e-12, on each of these lying carriers, the first stage reads
-/// the carrier on its surface while limb 2's enclosure alone refuses at
-/// the kernel's limit (`f64`) or stalls (`Interval`), and the reader
-/// answers *within*. A pair this row stops finding refused by the
+/// refuses** (the gate of the reader's first stage): at `ε` 1e-12, on
+/// each of these lying carriers, the first stage reads the carrier on
+/// its surface while limb 2's enclosure alone refuses at the kernel's
+/// limit (`f64`) or stalls (`Interval`), and the reader answers
+/// *within*. Each refusal is at the carrier's own enclosure width, not
+/// its surface's composite. A pair this row stops finding refused by the
 /// enclosure is one whose closed form no measured row keeps.
 #[test]
 fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
     let band = Band::linear_at(Tol::witness(), 1e-12).unwrap();
-    let thin = (Vec3::new(0.0, 0.0, 0.0), 5.0, 0.012);
     let big = (Vec3::new(0.0, 0.0, 0.0), 200.0, 0.3);
-    let edge = (Vec3::new(900.0, -900.0, 900.0), 90.0, 0.3);
     // Three kilometres out: at 500 m limb 2's enclosure alone came to
-    // certify the plane's circle at `Interval` with main at `ca6b6414cf`;
-    // here it still stalls, as do the spheres' and the torus's at both
-    // scalars, and the reader answers each within (measured).
+    // certify the plane's circle at `Interval`; here it still stalls, as
+    // do the spheres' at both scalars, and the reader answers each
+    // within (measured).
     let edgeb = (Vec3::new(3000.0, -3000.0, 3000.0), 450.0, 0.3);
     let edget = (Vec3::new(700.0, 700.0, -700.0), 200.0, 0.005);
     // (placement, the carriers needed at f64, those needed at Interval)
-    let rows: [Needed; 5] = [
-        (
-            thin,
-            &["torus × coaxial", "torus × meridian"],
-            &["torus × coaxial", "torus × meridian"],
-        ),
+    let rows: [Needed; 3] = [
         (
             big,
-            &[
-                "sphere × tilted great circle",
-                "torus × coaxial",
-                "torus × meridian",
-            ],
-            &[
-                "sphere × tilted great circle",
-                "torus × coaxial",
-                "torus × meridian",
-            ],
+            &["sphere × tilted great circle"],
+            &["sphere × tilted great circle"],
         ),
-        (edge, &["torus × coaxial"], &["torus × coaxial"]),
         (
             edgeb,
+            &["sphere × small circle", "sphere × tilted great circle"],
             &[
                 "sphere × small circle",
                 "sphere × tilted great circle",
-                "torus × coaxial",
-            ],
-            &[
-                "sphere × small circle",
-                "sphere × tilted great circle",
-                "torus × coaxial",
                 "plane × circle",
             ],
         ),
         (
             edget,
-            &["sphere × tilted great circle", "torus × coaxial"],
-            &["sphere × tilted great circle", "torus × coaxial"],
+            &["sphere × tilted great circle"],
+            &["sphere × tilted great circle"],
         ),
     ];
     let iv = <Interval as Real>::from_f64;
@@ -391,6 +357,46 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
                 let got = read(&ci, pi, &si, Limb2Locus::Carrier, band);
                 assert_eq!(got, Ok(BandReading::Within), "Interval {tag}: the reader");
             }
+        }
+    }
+}
+
+/// **A circle on a ring reads within by the enclosure alone**, at `ε`
+/// 1e-12 at both scalars: the coaxial circle and the meridian on rings of
+/// `R/r` 3.3 to 200, at the origin and placed up to 5 km out. Red under a
+/// torus composite whose rounding grows as `R²/r`, which refuses each
+/// at 5 to 370 times the carrier's own enclosure width.
+#[test]
+fn the_enclosure_alone_reads_a_circle_on_a_ring() {
+    let band = Band::linear_at(Tol::witness(), 1e-12).unwrap();
+    let both: &[&str] = &["torus × coaxial", "torus × meridian"];
+    let rows: [(Vec3<f64>, f64, f64, &[&str]); 5] = [
+        (Vec3::new(0.0, 0.0, 0.0), 5.0, 0.012, both),
+        (Vec3::new(0.0, 0.0, 0.0), 200.0, 0.3, both),
+        (Vec3::new(900.0, -900.0, 900.0), 90.0, 0.3, both),
+        (Vec3::new(700.0, 700.0, -700.0), 200.0, 0.005, both),
+        // The meridian here is at its carrier's own enclosure width.
+        (
+            Vec3::new(3000.0, -3000.0, 3000.0),
+            450.0,
+            0.3,
+            &["torus × coaxial"],
+        ),
+    ];
+    let iv = <Interval as Real>::from_f64;
+    for (o, k, thinness, labels) in rows {
+        for (label, c, s, p) in needed(o, k, thinness) {
+            if !labels.contains(&label) {
+                continue;
+            }
+            let tag = format!("{label} at {o:?}, radius {k}, tube {thinness}");
+            assert_eq!(enclosure(&c, p, &s, band), Ok(()), "f64 {tag}");
+            let (ci, si, pi) = (
+                c.map_scalar(geom_core::lift::Embed),
+                s.map_scalar(geom_core::lift::Embed),
+                (iv(p.0), iv(p.1)),
+            );
+            assert_eq!(enclosure(&ci, pi, &si, band), Ok(()), "Interval {tag}");
         }
     }
 }

@@ -227,15 +227,18 @@ pub(super) fn hull(
         Form::Plane => (gz, gw),
         Form::Cylinder { radius } => (radial.sub(&w2.scale(radius.sqr())), w2),
         Form::Sphere { radius } => (radial.add(&gz.mul(&gz)).sub(&w2.scale(radius.sqr())), w2),
+        // The meet of the form's two associations
+        // (`geom_core::spline::compose::CanonicalSurface::Torus`).
         Form::Torus { major, minor } => {
-            let shifted = radial
-                .add(&gz.mul(&gz))
-                .add(&w2.scale(major.sqr() - minor.sqr()));
+            let z2 = gz.mul(&gz);
+            let squares = radial.add(&z2);
             let four = Interval::point(4.0) * major.sqr();
-            (
-                shifted.mul(&shifted).sub(&radial.mul(&w2).scale(four)),
-                w2.mul(&w2),
-            )
+            let shifted = squares.add(&w2.scale(major.sqr() - minor.sqr()));
+            let about_centre = shifted.mul(&shifted).sub(&radial.mul(&w2).scale(four));
+            let a = squares.sub(&w2.scale(major.sqr() + minor.sqr()));
+            let tube = z2.sub(&w2.scale(minor.sqr()));
+            let about_tube = a.mul(&a).add(&w2.mul(&tube).scale(four));
+            (about_centre.meet(&about_tube), w2.mul(&w2))
         }
     };
     let (nu, nvc) = num.cell_counts();

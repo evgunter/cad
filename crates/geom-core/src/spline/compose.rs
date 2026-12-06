@@ -672,6 +672,26 @@ fn ch_sub(a: &BernsteinSpans, b: &BernsteinSpans) -> BernsteinSpans {
     }
 }
 
+/// Span-wise meet of two numerators of one polynomial, coefficient by
+/// coefficient ([`Certification::meet`]): each coefficient of either is a
+/// sound enclosure of the same exact coefficient, so their intersection
+/// is one (contract as [`ch_add`]).
+fn ch_meet(a: &BernsteinSpans, b: &BernsteinSpans) -> BernsteinSpans {
+    if a.degree != b.degree || a.spans.len() != b.spans.len() {
+        return refused_like(a, a.degree);
+    }
+    BernsteinSpans {
+        degree: a.degree,
+        breaks: a.breaks.clone(),
+        spans: a
+            .spans
+            .iter()
+            .zip(b.spans.iter())
+            .map(|(ra, rb)| ra.iter().zip(rb.iter()).map(|(x, y)| x.meet(*y)).collect())
+            .collect(),
+    }
+}
+
 /// Span-wise Bernstein product (degrees add; span counts must match).
 /// A channel times itself is [`ch_square`], the same bits.
 fn ch_mul(a: &BernsteinSpans, b: &BernsteinSpans) -> BernsteinSpans {
@@ -1034,13 +1054,23 @@ pub fn implicit_composite(
             let c4 = Interval::point(4.0) * rr.sqr(); // 4R²
             let s = sum_of_squares(&g);
             let t = dot_channel(&g, axis);
-            // A2·(S + (R²−r²)·W²)² − 4R²·(A2·S − T·T)·W², over A2·W⁴.
+            // A2·(S + (R²−r²)·W²)² − 4R²·(A2·S − T·T)·W², over A2·W⁴, met
+            // with A2·A² + 4R²·W²·(T·T − r²·A2·W²), A = S − (R² + r²)·W²
+            // (the two associations of `CanonicalSurface::Torus`).
             let s2 = ch_add(&s, &ch_scale_left(c1, &w2));
-            let term1 = ch_scale_left(a2, &ch_mul(&s2, &s2));
             let inner = ch_sub(&ch_scale_left(a2, &s), &ch_mul(&t, &t));
-            let term2 = ch_scale_left(c4, &ch_mul(&inner, &w2));
+            let about_centre = ch_sub(
+                &ch_scale_left(a2, &ch_mul(&s2, &s2)),
+                &ch_scale_left(c4, &ch_mul(&inner, &w2)),
+            );
+            let a = ch_sub(&s, &ch_scale_left(rr.sqr() + rm.sqr(), &w2));
+            let tube = ch_sub(&ch_mul(&t, &t), &ch_scale_left(rm.sqr() * a2, &w2));
+            let about_tube = ch_add(
+                &ch_scale_left(a2, &ch_mul(&a, &a)),
+                &ch_scale_left(c4, &ch_mul(&w2, &tube)),
+            );
             CompositeForm {
-                num: ch_sub(&term1, &term2),
+                num: ch_meet(&about_centre, &about_tube),
                 den: ch_scale_left(a2, &ch_mul(&w2, &w2)),
             }
         }
@@ -1136,6 +1166,17 @@ pub enum CanonicalSurface<S = Interval> {
     },
     /// `f = (x² + y² + z² + R² − r²)² − 4R²·(x² + y²)` (metres⁴), which
     /// factors as `((ρ − R)² + z² − r²)·((ρ + R)² + z² − r²)`.
+    ///
+    /// Its numerator is the coefficient-wise meet of two associations of
+    /// that polynomial, each a sound enclosure. About the centre,
+    /// `(|G|² + (R² − r²)W²)² − 4R²·(X² + Y²)·W²`, whose terms near a ring
+    /// torus are of size `4R⁴`, so it rounds at about `u·R⁴` against a
+    /// value of `8R²r` per metre (`u·R²/r` metres on a thin torus). About
+    /// the tube, `A² + 4R²·W²·(Z² − r²W²)` with `A = |G|² − (R² + r²)·W²`,
+    /// whose terms there are of size `(2Rr)²` (`A = 2R(ρ − R)` on the
+    /// surface), so it rounds at the carrier's own scale; near the axis,
+    /// where a spindle's apexes are, `A` is `−2R²` and the centre's
+    /// association is the narrow one.
     Torus {
         /// The major radius `R`.
         major: S,
@@ -1198,16 +1239,21 @@ pub fn canonical_composite(
         },
         CanonicalSurface::Torus { major, minor } => {
             let w2 = squared();
-            let shifted = ch_add(
-                &sum_of_squares(&g),
-                &ch_scale_left(major.sqr() - minor.sqr(), &w2),
-            );
+            let squares = sum_of_squares(&g);
             let four_r2 = Interval::point(4.0) * major.sqr();
+            let shifted = ch_add(&squares, &ch_scale_left(major.sqr() - minor.sqr(), &w2));
+            let about_centre = ch_sub(
+                &ch_mul(&shifted, &shifted),
+                &ch_scale_left(four_r2, &ch_mul(&radial(), &w2)),
+            );
+            let a = ch_sub(&squares, &ch_scale_left(major.sqr() + minor.sqr(), &w2));
+            let tube = ch_sub(&ch_mul(&g[2], &g[2]), &ch_scale_left(minor.sqr(), &w2));
+            let about_tube = ch_add(
+                &ch_mul(&a, &a),
+                &ch_scale_left(four_r2, &ch_mul(&w2, &tube)),
+            );
             CompositeForm {
-                num: ch_sub(
-                    &ch_mul(&shifted, &shifted),
-                    &ch_scale_left(four_r2, &ch_mul(&radial(), &w2)),
-                ),
+                num: ch_meet(&about_centre, &about_tube),
                 den: ch_mul(&w2, &w2),
             }
         }
@@ -1379,6 +1425,187 @@ mod tests {
                         b.lo(),
                         b.hi()
                     );
+                }
+            }
+        }
+    }
+
+    /// A full circle as four rational quadratic Bézier spans: centre
+    /// `o`, in-plane unit vectors `e1`, `e2`, radius `k` (every product
+    /// rounded to `f64`; the oracle reads the rounded controls).
+    fn circle_net(o: [f64; 3], e1: [f64; 3], e2: [f64; 3], k: f64) -> (Vec<f64>, Vec<[f64; 3]>) {
+        let s = core::f64::consts::FRAC_1_SQRT_2;
+        let dirs = [
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (0.0, 1.0),
+            (-1.0, 1.0),
+            (-1.0, 0.0),
+            (-1.0, -1.0),
+            (0.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 0.0),
+        ];
+        let pts = dirs
+            .iter()
+            .map(|(a, b)| core::array::from_fn(|d| o[d] + k * (a * e1[d] + b * e2[d])))
+            .collect();
+        let w = (0..9).map(|i| if i % 2 == 0 { 1.0 } else { s }).collect();
+        (w, pts)
+    }
+
+    /// The torus's form at the exact rational point of span `j`'s
+    /// Bézier piece (controls `2j..=2j+2`) at local parameter `s`:
+    /// `(|q|² + R² − r²)² − 4R²(|q|² − (q·a)²/|a|²)`, `q = p − c`, the
+    /// textbook association, with nothing rounded.
+    fn torus_exact(
+        w: &[f64],
+        pts: &[[f64; 3]],
+        j: usize,
+        s: &Q,
+        (c, a, big, small): ([f64; 3], [f64; 3], f64, f64),
+    ) -> Q {
+        let one = Q::from_f64(1.0);
+        let two = Q::from_f64(2.0);
+        let t1 = one.sub(s);
+        let basis = [t1.mul(&t1), two.mul(&t1).mul(s), s.mul(s)];
+        let mut den = Q::from_f64(0.0);
+        let mut num = [den.clone(), den.clone(), den.clone()];
+        for (i, b) in basis.iter().enumerate() {
+            let bw = b.mul(&Q::from_f64(w[2 * j + i]));
+            den = den.add(&bw);
+            for d in 0..3 {
+                num[d] = num[d].add(&bw.mul(&Q::from_f64(pts[2 * j + i][d])));
+            }
+        }
+        let q: Vec<Q> = (0..3)
+            .map(|d| num[d].div(&den).sub(&Q::from_f64(c[d])))
+            .collect();
+        let dot = |x: &[Q], y: &[Q]| {
+            x.iter()
+                .zip(y)
+                .fold(Q::from_f64(0.0), |acc, (u, v)| acc.add(&u.mul(v)))
+        };
+        let aq: Vec<Q> = a.iter().map(|x| Q::from_f64(*x)).collect();
+        let s2 = dot(&q, &q);
+        let h = dot(&q, &aq);
+        let h2 = h.mul(&h).div(&dot(&aq, &aq));
+        let (rr, rm) = (Q::from_f64(big), Q::from_f64(small));
+        let (rr2, rm2) = (rr.mul(&rr), rm.mul(&rm));
+        let p = s2.add(&rr2).sub(&rm2);
+        p.mul(&p).sub(&Q::from_f64(4.0).mul(&rr2).mul(&s2.sub(&h2)))
+    }
+
+    /// **A thin torus's composite encloses the exact form, at about its
+    /// carrier's own rounding**: on rings of `R/r` 83 and 1000 (the
+    /// lily's stem, a 1 m fillet on a 1 km rim), a coaxial circle and a
+    /// meridian circle through the tube, each a rational quadratic net,
+    /// composed with the canonical form (the curve in the chart frame)
+    /// and with the implicit one (about a placed centre and a tilted,
+    /// non-unit axis). Each span's enclosure holds the form's exact
+    /// rational value at 5 points of the span — red under any
+    /// association that drops a term or rounds inward — and its
+    /// magnitude, in metres at the tube (`|f|/(8R²r)`), is within
+    /// `256·u·(|c| + R + r)`, the scale the carrier's controls round at.
+    /// The association `(|G|² + (R² − r²)W²)² − 4R²(X² + Y²)W²`, which
+    /// subtracts two terms of size `4R⁴`, reads about `u·R²/r` there and
+    /// goes red on both rings.
+    #[test]
+    fn a_thin_torus_composite_encloses_the_exact_form_at_its_rounding() {
+        let kv = KnotVector::clamped(
+            vec![
+                0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+            ],
+            2,
+        )
+        .unwrap();
+        let unit = |v: [f64; 3]| {
+            let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+            [v[0] / n, v[1] / n, v[2] / n]
+        };
+        for (big, small) in [(5.0, 0.06), (1000.0, 1.0)] {
+            // (centre, axis, the frame's two axes normal to it): the
+            // canonical chart, then a placed and tilted torus.
+            let placed_axis = [0.6, 0.0, 0.8];
+            let frames = [
+                ([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+                (
+                    [300.0, -200.0, 100.0],
+                    [1.2, 0.0, 1.6],
+                    unit([0.8, 0.0, -0.6]),
+                    [0.0, 1.0, 0.0],
+                ),
+            ];
+            for (n, (c, a, e1, e2)) in frames.into_iter().enumerate() {
+                let ah = if n == 0 { a } else { unit(placed_axis) };
+                let at = |x: f64, y: f64, z: f64| -> [f64; 3] {
+                    core::array::from_fn(|d| c[d] + x * e1[d] + y * e2[d] + z * ah[d])
+                };
+                let v0 = 0.7_f64;
+                let phi = 0.3_f64;
+                let radial: [f64; 3] =
+                    core::array::from_fn(|d| phi.cos() * e1[d] + phi.sin() * e2[d]);
+                let carriers = [
+                    (
+                        "coaxial",
+                        circle_net(
+                            at(0.0, 0.0, small * v0.sin()),
+                            e1,
+                            e2,
+                            big + small * v0.cos(),
+                        ),
+                    ),
+                    (
+                        "meridian",
+                        circle_net(at(big * phi.cos(), big * phi.sin(), 0.0), radial, ah, small),
+                    ),
+                ];
+                for (label, (w, pts)) in carriers {
+                    let coords: Vec<Vec<Interval>> = (0..3)
+                        .map(|d| pts.iter().map(|p| Interval::point(p[d])).collect())
+                        .collect();
+                    let data = CurveCertData::new(&kv, &w, &coords).unwrap();
+                    let form = if n == 0 {
+                        canonical_composite(
+                            &data,
+                            &CanonicalSurface::Torus {
+                                major: Interval::point(big),
+                                minor: Interval::point(small),
+                            },
+                        )
+                    } else {
+                        implicit_composite(
+                            &data,
+                            &ImplicitSurface::Torus {
+                                center: c,
+                                axis: a,
+                                major_radius: big,
+                                minor_radius: small,
+                            },
+                        )
+                    }
+                    .unwrap();
+                    let reach = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt() + big + small;
+                    let ceiling = 256.0 * f64::EPSILON / 2.0 * reach;
+                    let tag = format!("R {big}, r {small}, frame {n}, {label}");
+                    for (j, b) in form.span_bounds().iter().enumerate() {
+                        for k in 0..=4 {
+                            let s = Q::from_f64(f64::from(k) / 4.0);
+                            let v = torus_exact(&w, &pts, j, &s, (c, a, big, small));
+                            assert!(
+                                v.cmp_f64(b.lo()).is_ge() && v.cmp_f64(b.hi()).is_le(),
+                                "{tag}, span {j}, s {k}/4: {} outside [{:e}, {:e}]",
+                                v.to_f64_report(),
+                                b.lo(),
+                                b.hi()
+                            );
+                        }
+                        let metres = b.mag() / (8.0 * big * big * small);
+                        assert!(
+                            metres <= ceiling,
+                            "{tag}, span {j}: {metres:e} m against {ceiling:e}"
+                        );
+                    }
                 }
             }
         }

@@ -35,3 +35,15 @@ trait both span types implement, or the curve composite as the
 one-parameter case of the patch one), with the ratio bound and the
 conditioned torus association on both. Moving the curve side moves the
 curve arms' certified numbers, so its pins need re-taking with it.
+
+- 2026-12-06 — SHELL's `the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding`
+  (branch `shell/torus-core-composite`) moved the curve twin's torus
+  onto the tube's association, as the meet of it with the centre's
+  (`CanonicalSurface::Torus`'s docs): the tube's alone reads wide near
+  the axis, where a spindle's apexes are (on the curve side the lemon's
+  and the horn's meridians, `geom-brep`'s `closed_form_limb2` rows,
+  refused limb 2 at 5e-8 m at the default band under the tube's
+  association alone). The patch twin keeps the tube's association alone
+  (`canonical_patch_composite`), so on a spindle patch near its apex it
+  is the wider of the two; `PatchSpans::meet` now exists for it. The
+  ratio bound is untouched.

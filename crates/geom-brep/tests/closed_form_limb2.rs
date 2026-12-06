@@ -493,16 +493,15 @@ fn a_twelve_kilometre_edge_refuses_as_the_kernel_limit_at_its_extent() {
     );
 }
 
-/// **A torus's composite is the limit**: on a torus with `R/r = 50`, at
-/// the gate's finest band, a Villarceau arc, which no closed form of the
-/// within-band reader reads, reads a bound far above the net's own
-/// rounding (the quartic composite's conditioning). It refuses as the
-/// kernel's approximation limit with the last-resort story, which claims
-/// no cause it cannot read off the bound and the width. The circle where
-/// a level plane cuts the same torus is coaxial with it, and the
-/// reader's closed form certifies it.
+/// **A thin torus's composite is not the limit**: on a torus with
+/// `R/r = 50`, at the gate's finest band, a Villarceau arc, which no
+/// closed form reads, certifies through limb 2's enclosure, as does the
+/// circle where a level plane cuts the same torus, coaxial with it. Red
+/// under a torus composite whose rounding grows as `R²/r`, which read the
+/// arc's bound far above its net's own rounding and refused it as the
+/// kernel's limit.
 #[test]
-fn a_thin_torus_circle_refuses_as_the_kernel_limit_of_its_composite() {
+fn a_thin_torus_circle_certifies_at_the_finest_band() {
     let (big, small) = (10.0_f64, 0.2_f64);
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -534,22 +533,39 @@ fn a_thin_torus_circle_refuses_as_the_kernel_limit_of_its_composite() {
         u,
     );
     let got = certify(&torus, &bitangent, &outer, (0.25, 1.75), fine_band());
-    let Some((operand, bound, width, extent)) = kernel_limit(&got) else {
-        panic!("the kernel's limit: {got:?}");
+    assert!(got.is_ok(), "the Villarceau arc: {got:?}");
+}
+
+/// **A metre tube on a kilometre ring certifies its Villarceau arc at
+/// the default band**: the torus `R` 999, `r` 1 about the origin, its
+/// extreme on the session box's face, and the arc where a bitangent plane
+/// cuts it, which no closed form reads. Red under a torus composite whose
+/// rounding grows as `R²/r`, which bounds the arc at about `2e-8` m and
+/// refuses it as the kernel's limit at `ε` 1e-9.
+#[test]
+fn a_metre_tube_on_a_kilometre_ring_certifies_its_villarceau_arc_at_the_default_band() {
+    let (big, small) = (999.0_f64, 1.0_f64);
+    let torus = Surface::Torus {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
     };
-    assert_eq!(operand, geom::SurfaceKind::Torus);
-    assert!(
-        bound > geom_brep::KERNEL_LIMIT_ROUNDING_FACTOR * width,
-        "the bound is far above the net's rounding: {bound:e} against {width:e}"
+    let tilt = (small / big).asin();
+    let (m, u) = (
+        Vec3::new(-tilt.sin(), 0.0, tilt.cos()),
+        Vec3::new(tilt.cos(), 0.0, tilt.sin()),
     );
-    assert!(extent > 1.0 && extent < 20.0, "the extent: {extent}");
-    let ending = got.unwrap_err().ending(geom_brep::recourse::Reading::Build);
-    assert!(
-        ending.as_deref().is_some_and(|e| e.contains("far above")
-            && !e.contains("conditioning")
-            && e.contains("last resort")),
-        "{ending:?}"
+    let bitangent = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), m, u),
+    };
+    let arc = Curve3::circle(
+        Point3::new(0.0, small, 0.0),
+        m,
+        geom_core::Size::fixture(big),
+        u,
     );
+    let band = Band::new(1e-9, 3e-9).unwrap();
+    let got = certify(&torus, &bitangent, &arc, (0.25, 1.75), band);
+    assert!(got.is_ok(), "the Villarceau arc: {got:?}");
 }
 
 /// The lemon sheet `R = −½, r = 1` about `z` through the origin, its

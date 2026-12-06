@@ -55,17 +55,26 @@ impl<S: Real> CanonicalSurface<S> {
                 sub(&scale(cos2, &radial()?), &scale(sin2, &mul(g[2], g[2])?)),
                 w2()?,
             ),
+            // The meet of the form's two associations
+            // ([`CanonicalSurface::Torus`]); a point scalar reads the first.
             Self::Torus { major, minor } => {
                 let w2 = w2()?;
-                let shifted = add(&squares()?, &scale(major.powi(2) - minor.powi(2), &w2));
+                let squares = squares()?;
                 let four_r2 = S::from_f64(4.0) * major.powi(2);
-                (
-                    sub(
-                        &mul(&shifted, &shifted)?,
-                        &scale(four_r2, &mul(&radial()?, &w2)?),
-                    ),
-                    mul(&w2, &w2)?,
-                )
+                let shifted = add(&squares, &scale(major.powi(2) - minor.powi(2), &w2));
+                let about_centre = sub(
+                    &mul(&shifted, &shifted)?,
+                    &scale(four_r2, &mul(&radial()?, &w2)?),
+                );
+                let a = sub(&squares, &scale(major.powi(2) + minor.powi(2), &w2));
+                let tube = sub(&mul(g[2], g[2])?, &scale(minor.powi(2), &w2));
+                let about_tube = add(&mul(&a, &a)?, &scale(four_r2, &mul(&w2, &tube)?));
+                let num = about_centre
+                    .iter()
+                    .zip(&about_tube)
+                    .map(|(x, y)| S::meet_readings(*x, || *y))
+                    .collect();
+                (num, mul(&w2, &w2)?)
             }
         })
     }

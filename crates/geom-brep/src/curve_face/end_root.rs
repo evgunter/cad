@@ -322,10 +322,27 @@ fn composite<T: Real>(surface: &Surface<T>, local: &Local<T>) -> Option<(Poly<T>
                 &add(&radial, &mul(y2, y2)),
                 &scale(rr - minor_radius.powi(2), &w2),
             );
-            let n = sub(
+            let about_centre = sub(
                 &mul(&shifted, &shifted),
                 &scale(T::from_f64(4.0) * rr, &mul(&radial, &w2)),
             );
+            // The meet with the tube's association
+            // (`geom_core::spline::compose::CanonicalSurface::Torus`); a
+            // point scalar reads the first.
+            let a_tube = sub(
+                &add(&radial, &mul(y2, y2)),
+                &scale(rr + minor_radius.powi(2), &w2),
+            );
+            let tube = sub(&mul(y2, y2), &scale(minor_radius.powi(2), &w2));
+            let about_tube = add(
+                &mul(&a_tube, &a_tube),
+                &scale(T::from_f64(4.0) * rr, &mul(&w2, &tube)),
+            );
+            let n = about_centre
+                .iter()
+                .zip(&about_tube)
+                .map(|(x, y)| T::meet_readings(*x, || *y))
+                .collect();
             let big_a = a.powi(2) + b.powi(2) + c.powi(2) + rr - minor_radius.powi(2);
             let four = T::from_f64(4.0);
             let eight = T::from_f64(8.0);

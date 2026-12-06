@@ -418,6 +418,34 @@ impl PatchSpans {
         self.combine(other, true)
     }
 
+    /// Cellwise meet of two channels of one polynomial at one bidegree,
+    /// coefficient by coefficient ([`Certification::meet`]):
+    /// each coefficient of either is a sound enclosure of the same exact
+    /// coefficient. Refused on a structure or bidegree mismatch.
+    pub fn meet(&self, other: &Self) -> Self {
+        if !self.aligned(other) || self.degree() != other.degree() {
+            return Self::refused(self.deg_u, self.deg_v);
+        }
+        let cells = self
+            .cells
+            .iter()
+            .zip(other.cells.iter())
+            .map(|(ra, rb)| {
+                ra.iter()
+                    .zip(rb.iter())
+                    .map(|(ba, bb)| ba.iter().zip(bb.iter()).map(|(x, y)| x.meet(*y)).collect())
+                    .collect()
+            })
+            .collect();
+        Self {
+            deg_u: self.deg_u,
+            deg_v: self.deg_v,
+            breaks_u: self.breaks_u.clone(),
+            breaks_v: self.breaks_v.clone(),
+            cells,
+        }
+    }
+
     fn combine(&self, other: &Self, subtract: bool) -> Self {
         if !self.aligned(other) {
             return Self::refused(self.deg_u.max(other.deg_u), self.deg_v.max(other.deg_v));
@@ -598,8 +626,7 @@ impl PatchComposite {
 /// homogeneous channels in that frame and `weight` its weight channel
 /// ([`super::tensor::SurfaceCertData::bernstein_channels`]). The forms are
 /// [`super::canonical_composite`]'s polynomials, one parameter up; the
-/// torus's is associated differently, for a narrower enclosure (its arm),
-/// and the curve twin has not followed
+/// torus's is one of the curve's two associations, not their meet
 /// (`work/nurbs/the-curve-and-patch-canonical-composites-are-two-hand-kept-copies.md`).
 pub fn canonical_patch_composite(
     points: &[PatchSpans; 3],
@@ -640,14 +667,9 @@ pub fn canonical_patch_composite(
             num: radial().scale(cos2).sub(&g[2].mul(&g[2]).scale(sin2)),
             den: squared(),
         },
+        // The tube's association alone of the two
+        // [`super::CanonicalSurface::Torus`] names.
         CanonicalSurface::Torus { major, minor } => {
-            // The quartic as `A² + 4R²·W²·(Z² − r²W²)` with
-            // `A = |G|² − (R² + r²)·W²` — the same polynomial as
-            // `(|G|² + (R² − r²)W²)² − 4R²·(X² + Y²)·W²`, since
-            // `|G|² − (X² + Y²) = Z²`, but near the torus each term is of the
-            // size `(2Rr)²` the form's value is measured against, where the
-            // other association subtracts two terms of size `(2R²)²`: the
-            // enclosure is narrower by about `(R/r)²`.
             let w2 = squared();
             let a = sum_of_squares().sub(&w2.scale(major.sqr() + minor.sqr()));
             let tube = g[2].mul(&g[2]).sub(&w2.scale(minor.sqr()));
