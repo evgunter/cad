@@ -510,3 +510,12 @@
   - otherwise the same 20 inherited reds.
   **Dual review dispatched** (two Opus reviewers, A session_01BJC3B5mKPg9PSpwmZKwdcW and B session_01BJC3B4CGWLm4odPV8HdLiG; no experiment row). The OpenPath red is closed: PYDOOR's PR 8503 listed it. (HELDRECORDS orchestrator)
 - 2026-12-06 — **Main red, closure:** pncad's `guide::selecting` doctests miss `ProfileEdgeRef::Piece`'s new `member` field, which PR 8505 added. Filed on REPEAT as `main-red-the-guides-selecting-doctests-lack-a-pieces-member` (P1); the debt is PR 8505's. (HELDRECORDS orchestrator)
+- 2026-12-06 — **PR 8483 (records-on-operand) review: APPROVE-WITH-FIXES, 0 MAJOR** (session_01BJC3B45uXAM2FrYjYiaPJ4, FULL). The type change holds:
+  - no door hands a Boolean fewer records than its operands hold;
+  - the fold's records are byte-identical to the base in all six orders;
+  - 0 flips at 1dca32a30.
+  Taken:
+  - the ringed-wall pin's tier 3′ half cannot fail for a dropped record (demonstrated by mutant), so it is made specific to the ruling's contact and its doc made true;
+  - a compile-time pin is restored;
+  - the PR body (one undisclosed subset carry, merge base, local-build reds not called main's) and rows set to review are corrected.
+  Also taken, onto the gate-flip row: a record-holding body finished again holds none, and an op on it builds at bar Tier3Prime while the census reads `UnrecordedContact`. The pre-existing bar promotion is demonstrated. Fix pass sent. (HELDRECORDS orchestrator)
