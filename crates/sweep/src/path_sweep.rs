@@ -136,17 +136,11 @@ pub struct PathSwept<T: topo::AtRestPolicy> {
 }
 
 impl<T: topo::AtRestPolicy> PathSwept<T> {
-    /// The slab authored leg `leg` was built into.
-    ///
-    /// # Panics
-    ///
-    /// Where `leg` is no leg of the sweep.
+    /// The slab authored leg `leg` was built into, or `None` where `leg`
+    /// is no leg of the sweep.
     #[must_use]
-    pub fn slab_of(&self, leg: usize) -> usize {
-        self.slabs
-            .iter()
-            .position(|slab| slab.legs.contains(&leg))
-            .unwrap_or_else(|| panic!("leg {leg} is no leg of this sweep"))
+    pub fn slab_of(&self, leg: usize) -> Option<usize> {
+        self.slabs.iter().position(|slab| slab.legs.contains(&leg))
     }
 }
 

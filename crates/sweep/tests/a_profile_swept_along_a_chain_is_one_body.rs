@@ -221,7 +221,10 @@ fn collinear_legs_and_one_axis_turns_are_one_slab() {
     assert_eq!(t.slabs.len(), 2);
     assert_eq!(t.slabs[0].legs, [0, 1]);
     assert_eq!(t.slabs[1].legs, [2, 3]);
-    assert_eq!((t.slab_of(1), t.slab_of(3)), (0, 1));
+    assert_eq!(
+        (t.slab_of(1), t.slab_of(3), t.slab_of(4)),
+        (Some(0), Some(1), None)
+    );
     assert_joints("collinear", &t);
     assert_volume("collinear", &t, 1.5 + 1.25 * 3.0);
 }
