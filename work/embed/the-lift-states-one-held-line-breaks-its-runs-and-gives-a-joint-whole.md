@@ -46,8 +46,10 @@ certificate's half is that row, parked on this one.
   edge's stored circle has its origin two ulps off in z and its radius
   one ulp off, and `Δz · axis_z / minor radius` matches the held value
   to 14 digits. The derivation is not at fault; the fillet minted three
-  circles ulps apart. So the run rule stands: one run, its line the
-  enclosure of its members' stated lines.
+  circles ulps apart. So the run rule stands: one run. (A run's line as
+  one enclosure of its members' stated lines was not built by this unit:
+  no reader of `Lift::runs` reads one; the certificate's half builds it
+  if it needs it.)
 - **The placed clip line and the joint agree after a whole-turn wrap to
   one ulp, not always exactly** (272 row/column joint ends on 15
   bodies, both scalars): the turn counts always agree; the hull of the
@@ -82,3 +84,45 @@ to `injective.rs` or `clearance.rs` beyond `iso_of` becoming a call.
 Letter H. Tier: dual (the lift is read by the volume certificate, the
 region reader, the spline trim and the boolean, so a change to what a
 coordinate line is reaches all of them and is hard to take back).
+
+## 2026-12-06: what landed (`embed/joint-lift`, PR 8362)
+
+Measured against main, CI's test profile (opt 1, line tables, LTO off,
+`CARGO_INCREMENTAL=0`).
+
+- **One held line** is EMBEDCHART's `geom_brep::Pcurve::coordinate_line`
+  (`clip-end-k`, PR 8328), landed while this unit was in flight, read
+  unchanged: the lift's corners and runs and `clearance::iso_of` read it.
+  Where a definition admitting a constant channel beside a non-linear one
+  would differ: 82 stored images (a probe at `PcurveCache::certify`,
+  which is not the only door that makes a stored row: `stretched`,
+  `mirrored_v`, `restated` and the fitted, general and projected
+  certifiers were not probed), every one a cylinder ruling at the
+  symbolic scalar, none in the tour (0 of 5827); filed on PCERT. The
+  certified zero this unit first added left it, filed whole on SCALAR
+  (`a-structural-zero-is-read-off-an-intervals-bounds-with-its-decoration-unasked`).
+- **Joints are decided once, with their incidence** (`Lift::joints`,
+  `LiftJoints`, `JointWhole`, `JointKind`): the kind of each joint
+  (`Unjoined`, `Singular`, `Unheld`, `Corner`, `InRun`, `Reverses`), its
+  point read off the kind (the meet at a `Corner`, the entering value
+  elsewhere), and both images' own values. Incidence is the walk's own
+  reading (`singular_at`) at the caller's band on the chart the lift was
+  lifted on; no reader states it. `Lift::runs` reads the kinds: a run goes
+  on only across `InRun` (one axis, both rates proved one sign, off the
+  singular set). No reader of the kinds lands here (the certificate's
+  half reads them); `trim_rectangle` groups its rows itself and asks no
+  incidence, since its band (the caller's measurement tol) need not be
+  the mint's. A joint's one enclosure was not built: it has no reader
+  here, and is named on the certificate's row.
+- **`chart_region`** reads the joint for every image on a coordinate
+  line. Two pinned verdicts turned, at 6 and at 10 periods: the
+  pole-slit row's face that refused `TouchingBoundary` on a seat corner
+  read ulps off `π` through the image's map now reads as its principal
+  twin.
+
+What else moved: nothing measured. Reader rows, the sweep injectivity
+suite at three ε, the volume certificate's every logged bound, the
+fast sets of topo, sweep, mesh and editor-core, and the tour walk, each
+against main. These counts are a measurement on the suites as they
+stood, with no guard: a later stored row changes them silently, which
+is why each is stated with its population.

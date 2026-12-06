@@ -1440,11 +1440,13 @@ impl TrimRectangle {
 }
 
 /// **The rectangle a NURBS face's trim states**, read off its loop's
-/// lift ([`crate::pcurves::Lift::runs`]): the loop is a whole loop that
-/// closes in its chart; it is images that lie on a row or a column of the
-/// chart and nothing else; grouped into runs on one held axis there are
-/// exactly four; every piece of a run holds one value, a single number,
-/// and runs the same way along it, a decided sign; and the four sides walk
+/// lift: the loop is a whole loop that closes in its chart; it is images
+/// that lie on a row or a column of the chart and nothing else
+/// ([`geom_brep::Pcurve::coordinate_line`]); grouped by axis and exact held
+/// value, in chain order, there are exactly four sides (the grouping is
+/// this reader's own and asks no incidence, so it does not read
+/// [`crate::pcurves::Lift::runs`]); every piece of a side runs the same
+/// way along it, a decided sign; and the four sides walk
 /// a rectangle ([`TrimRectangle::walked`]). The rectangle is the four held
 /// values, its corners the meets of consecutive sides
 /// ([`crate::pcurves::Lift::joint_point`]), read by comparisons alone, so
@@ -1481,12 +1483,26 @@ fn trim_rectangle<T: Decide + Bounds + CertifiedEnclosure>(
         }
         Some(_) => {}
     }
-    let runs = lift.runs().map_err(|_| {
-        refuse(
-            "a NURBS-face pcurve is not an iso image — a trimmed NURBS region's \
-             quadrature is the cut-loft unit's",
-        )
-    })?;
+    // Each row's coordinate line, in chain order from the first row of the
+    // side the closure joint runs through (so that side is read whole):
+    // the trim's sides are its rows grouped by axis and exact held value
+    // below, which is this reader's one grouping. It asks no incidence: a
+    // step between two lines of one axis is read off the values, as a
+    // collapsed side of the net.
+    let lines = lift
+        .iter()
+        .map(|row| row.coordinate_line())
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| {
+            refuse(
+                "a NURBS-face pcurve is not an iso image — a trimmed NURBS region's \
+                 quadrature is the cut-loft unit's",
+            )
+        })?;
+    let n = lines.len();
+    let axis = |i: usize| lines[i % n].line.axis;
+    let back = (1..n).take_while(|&k| axis(n - k) == axis(0)).count();
+    let start = if back + 1 >= n { 0 } else { n - back };
     // Each piece's held value and rate, crossed into certification
     // arithmetic, and whether the lift moved it by a period.
     let piece = |i: usize, line: &geom_brep::HeldLine<T>| Piece {
@@ -1500,20 +1516,21 @@ fn trim_rectangle<T: Decide + Bounds + CertifiedEnclosure>(
     // held at the domain's end the run before it reaches, and it runs
     // from that run's line to the next.
     let mut held: Vec<(geom_brep::ChartAxis, Vec<Piece>, usize)> = Vec::new();
-    for run in &runs {
-        for &(i, line) in &run.members {
+    for i in (start..n).chain(0..start) {
+        let line = lines[i];
+        {
             let p = piece(i, &line);
             let value = exact_value(p.value, p.moved)?;
             match held.last_mut() {
                 Some((axis, pieces, _))
-                    if *axis == run.axis
+                    if *axis == line.line.axis
                         && pieces
                             .last()
                             .is_some_and(|q| exact_value(q.value, q.moved).ok() == Some(value)) =>
                 {
                     pieces.push(p);
                 }
-                _ => held.push((run.axis, vec![p], i)),
+                _ => held.push((line.line.axis, vec![p], i)),
             }
         }
     }
