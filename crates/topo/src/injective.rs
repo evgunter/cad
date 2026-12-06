@@ -23727,6 +23727,33 @@ mod presentation_rows {
     /// into the strip. Above the line, the face's side, the same corner
     /// stops, the arc leaving up. Red on a mutant placing a line within
     /// the reading by its ends alone.
+    /// REVIEW-A PROBE (not for merge): a wide reading `[-1, 1]`, the
+    /// strip below `-1`. The other edge leaves the vertex `(1, 0)` to
+    /// `(0, -0.5)`, its step decided INTO the strip (`-0.5`), its ends
+    /// within the reading, its face above. The new (a) places it; the
+    /// old rule did not (no exact zero, no certified leave). Sound by
+    /// the path argument: below `-1` nothing bounds R. Face below: not.
+    #[test]
+    fn revA_wide_reading_places_a_line_stepping_into_the_strip() {
+        let s = floor();
+        let vc = Interval::from_bounds(-1.0, 1.0);
+        let up = [iv0(0.0), iv0(1.0)];
+        let into = quarter(segment(20, [3, 1], (0.0, -0.5), (1.0, 0.0)), Vec::new());
+        assert!(stops_below(&s, &into, 0.0, up, vc, -2.0), "face above, wide reading");
+        let wrong = quarter(segment(20, [1, 3], (1.0, 0.0), (0.0, -0.5)), Vec::new());
+        assert!(
+            !stops_below(&s, &wrong, 0.0, [iv0(1.0), iv0(0.25)], vc, -2.0),
+            "face below, on the strip's side"
+        );
+        // A reflex corner: face above O, the arc leaving down-right
+        // (off O's face side), still away from the strip in v? No: (b)
+        // needs v rising, so take it rising but on O's non-face side.
+        assert!(
+            !stops_below(&s, &into, 0.0, [iv0(1.0), iv0(0.1)], vc, -2.0),
+            "reflex: the arc on O's non-face side"
+        );
+    }
+
     #[test]
     fn a_line_within_the_reading_with_its_face_on_the_strips_side_takes_the_stop_away() {
         let s = floor();
@@ -39505,6 +39532,73 @@ mod rate_rows {
     /// `60°` to each other it holds `|m − t·γ′|` at every sampled slope
     /// and reads it no lower than `m`'s part square to `t`. Red where the
     /// norm is read per component, or a term of the square is dropped.
+    /// REVIEW-A PROBE (not for merge): the graph arm's enclosure against
+    /// sampled `|m - t g|` over random `m`, `t` (any scale, point or boxed)
+    /// and slopes; counts misses, and where the new enclosure is not
+    /// inside main's per-component one or certifies less.
+    #[test]
+    fn revA_gradient_norm_encloses_sampled_norms() {
+        let mut r = Lcg(0x5eed_1234);
+        let (mut misses, mut wider, mut less_cert, mut n) = (0, 0, 0, 0);
+        for k in 0..20000 {
+            let sm = [1e-3, 1.0, 1e3][k % 3];
+            let st = [1e-3, 1.0, 1e3, 1e-150][(k / 3) % 4];
+            let h = [0.0, 1e-12, 1e-3][(k / 12) % 3];
+            let (mc, tc) = (r.vec(sm), r.vec(st));
+            let (m, t) = (vbox(mc, h * sm), vbox(tc, h * st));
+            let g0 = r.next() * 5.0;
+            let gw = [0.0, 1e-9, 1.0, 10.0][(k / 36) % 4];
+            let slope = Interval::from_bounds(g0 - gw, g0 + gw);
+            let psi = Psi::Graph { m, t, slope, piece: (0.0, 1.0) };
+            let new = psi.gradient_norm();
+            let old = (m - t * slope).norm();
+            if old.is_certified() && !new.is_certified() {
+                less_cert += 1;
+            }
+            if new.is_certified() && old.is_certified() && (new.lo() < old.lo() || new.hi() > old.hi()) {
+                wider += 1;
+            }
+            if !new.is_certified() {
+                continue;
+            }
+            for j in 0..=8 {
+                let g = g0 - gw + 2.0 * gw * f64::from(j) / 8.0;
+                for _ in 0..4 {
+                    let mm = mc + Vec3::new(r.next(), r.next(), r.next()) * (h * sm);
+                    let tt = tc + Vec3::new(r.next(), r.next(), r.next()) * (h * st);
+                    let e = (mm - tt * g).norm();
+                    n += 1;
+                    let tol = 1e-12 * e.max(1e-300);
+                    if e < new.lo() - tol || e > new.hi() + tol {
+                        misses += 1;
+                        if misses < 10 {
+                            eprintln!("MISS k={k} e={e:e} new={new:?} old={old:?}");
+                        }
+                    }
+                }
+            }
+        }
+        eprintln!("REVA-GN samples={n} misses={misses} new-not-inside-old={wider} old-cert-new-not={less_cert}");
+        // Production regime: m, t unit f64 lifted, m generic (not only square to t).
+        let (mut pw, mut pl, mut worst_hi, mut worst_lo) = (0, 0, 0.0f64, 0.0f64);
+        for k in 0..20000 {
+            let unit = |v: Vec3<f64>| v / v.norm();
+            let tc = unit(r.vec(1.0));
+            let mc = if k % 2 == 0 { unit(r.vec(1.0)) } else { unit(tc.cross(r.vec(1.0))) };
+            let (m, t) = (mc.map(iv0), tc.map(iv0));
+            let g0 = r.next() * 5.0;
+            let gw = [0.0, 1e-9, 1.0, 10.0][k % 4];
+            let slope = Interval::from_bounds(g0 - gw, g0 + gw);
+            let new = Psi::Graph { m, t, slope, piece: (0.0, 1.0) }.gradient_norm();
+            let old = (m - t * slope).norm();
+            if new.hi() > old.hi() { pw += 1; worst_hi = worst_hi.max((new.hi() - old.hi()) / old.hi()); }
+            if new.lo() < old.lo() { pl += 1; worst_lo = worst_lo.max((old.lo() - new.lo()) / old.hi()); }
+        }
+        eprintln!("REVA-GN production: new.hi>old.hi {pw} (worst rel {worst_hi:e}), new.lo<old.lo {pl} (worst rel {worst_lo:e})");
+
+        assert_eq!(misses, 0);
+    }
+
     #[test]
     fn the_graphs_gradient_norm_names_its_slope_once() {
         let t = geom_core::UnitVec3::chord(Vec3::new(0.3, 0.5, -0.4).map(iv0))
