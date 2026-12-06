@@ -541,6 +541,11 @@ impl<T: CertifiedBounds> Windows<'_, T> {
 #[doc(hidden)]
 pub type WindowRect = (FaceKey, (f64, f64), (f64, f64));
 
+/// A face's hull of every loop, `(face, [u, v])` ([`Windows::loops`]).
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub type WindowLoops = (FaceKey, Option<[(f64, f64); 2]>);
+
 #[cfg(any(test, feature = "test-support"))]
 impl<T: Real> Windows<'_, T> {
     /// **How many posed boundaries each face built in this ask**
@@ -586,7 +591,7 @@ impl<T: Real> Windows<'_, T> {
     /// **Each window's hull of every loop of its face**, `[u, v]`
     /// ([`injective::Boundary::loops`]), by face.
     #[doc(hidden)]
-    pub fn loops(&self) -> Vec<(FaceKey, Option<[(f64, f64); 2]>)> {
+    pub fn loops(&self) -> Vec<WindowLoops> {
         self.of.iter().map(|w| (w.face, w.boundary.loops)).collect()
     }
 }
