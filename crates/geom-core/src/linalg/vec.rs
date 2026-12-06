@@ -12,7 +12,7 @@ use crate::real::{Real, is_finite_length, is_underflowed_length, is_zero_length,
 use crate::spline::SpanLocate;
 
 /// A vector of the 2-D linear (tangent) space.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, crate::MapScalar)]
 pub struct Vec2<T: Real> {
     /// The x component.
     pub x: T,
@@ -21,7 +21,7 @@ pub struct Vec2<T: Real> {
 }
 
 /// A vector of the 3-D linear (tangent) space.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, crate::MapScalar)]
 pub struct Vec3<T: Real> {
     /// The x component.
     pub x: T,

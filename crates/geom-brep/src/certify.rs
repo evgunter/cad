@@ -1949,7 +1949,7 @@ fn tube_separated<T: Decide>(
 /// carrier cache, and the carrier-parameter interval, exactly as the
 /// construction prepared them. Plain data — the certified product is
 /// [`EdgeCurve`].
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, geom_core::MapScalar)]
 pub struct EdgeCurveSpec<T: Real> {
     /// The intensional description (authoritative), as the
     /// construction states it — [`EdgeDescriptionSpec`].
@@ -4075,25 +4075,69 @@ impl<T: Real> EdgeCurve<T> {
     /// derives a wrap edge's against the moved one).
     #[must_use]
     pub fn restated_description(&self) -> EdgeDescriptionSpec<T> {
-        let declared = self.authority.declared();
-        match self.description {
-            EdgeDescription::Intersection { pair, ref selector } => {
-                EdgeDescriptionSpec::Intersection {
-                    pair,
-                    selector: selector.clone(),
-                }
-            }
-            EdgeDescription::TangentIntersection { pair, witness } => {
-                EdgeDescriptionSpec::TangentIntersection { pair, witness }
-            }
-            EdgeDescription::OnPair { pair } => EdgeDescriptionSpec::OnPair { pair, declared },
-            EdgeDescription::Chart(ref c) => EdgeDescriptionSpec::Chart {
-                surface: c.surface,
-                image: Some(c.pcurve.clone()),
-                wrap: c.wrap,
-                declared,
-            },
-            EdgeDescription::Scaffold(mc) => EdgeDescriptionSpec::Scaffold(mc),
+        restated_description(&self.description, self.authority)
+    }
+}
+
+/// [`EdgeCurve::restated_description`] of a description and its
+/// authority record.
+fn restated_description<T: Real>(
+    description: &EdgeDescription<T>,
+    authority: EdgeAuthority<T>,
+) -> EdgeDescriptionSpec<T> {
+    let declared = authority.declared();
+    match *description {
+        EdgeDescription::Intersection { pair, ref selector } => EdgeDescriptionSpec::Intersection {
+            pair,
+            selector: selector.clone(),
+        },
+        EdgeDescription::TangentIntersection { pair, witness } => {
+            EdgeDescriptionSpec::TangentIntersection { pair, witness }
+        }
+        EdgeDescription::OnPair { pair } => EdgeDescriptionSpec::OnPair { pair, declared },
+        EdgeDescription::Chart(ref c) => EdgeDescriptionSpec::Chart {
+            surface: c.surface,
+            image: Some(c.pcurve.clone()),
+            wrap: c.wrap,
+            declared,
+        },
+        EdgeDescription::Scaffold(mc) => EdgeDescriptionSpec::Scaffold(mc),
+    }
+}
+
+/// **An edge in a record map** ([`geom_core::scalar_map`]): its spec at
+/// the target, as a construction states one
+/// ([`EdgeCurve::restated_spec`]), which the target's own door mints and
+/// certifies. Nothing an edge carries from its certifying door crosses:
+/// the certificate, the turn and the reading check 2 made, and the locus
+/// check 6 made, each named here and dropped, are earned again at the
+/// target.
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeCurve<T> {
+    type At<U: Real> = EdgeCurveSpec<U>;
+    fn map_scalar<U: Real>(
+        &self,
+        by: &mut geom_core::scalar_map::Mapping<'_, T, U>,
+    ) -> EdgeCurveSpec<U> {
+        use geom_core::scalar_map::MapScalar as M;
+        let Self {
+            description,
+            authority,
+            stored,
+            reading: _,
+            param_start,
+            param_end,
+            turn: _,
+            certificate: _,
+            locus: _,
+        } = self;
+        EdgeCurveSpec {
+            description: restated_description(
+                &M::map_scalar(description, by),
+                M::map_scalar(authority, by),
+            ),
+            carrier: M::map_scalar(stored, by),
+            param_start: by.scalar(*param_start),
+            param_end: by.scalar(*param_end),
         }
     }
 }

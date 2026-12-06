@@ -505,3 +505,26 @@ impl<T: Real> Pcurve<T> {
         }
     }
 }
+
+/// **A row in a record map** ([`geom_core::scalar_map`]): its own door
+/// ([`Pcurve::map_scalar`]), a fitted or general net mapped once however
+/// many records hold it.
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for Pcurve<T> {
+    type At<U: Real> = Pcurve<U>;
+    fn map_scalar<U: Real>(&self, by: &mut geom_core::scalar_map::Mapping<'_, T, U>) -> Pcurve<U> {
+        let net = |n: &std::sync::Arc<geom::NurbsCurve2<T>>,
+                   by: &mut geom_core::scalar_map::Mapping<'_, T, U>| {
+            by.shared(n, |n, by| n.map_scalar(|x| by.scalar(x)))
+        };
+        match self {
+            Pcurve::Fitted(n) => Pcurve::Fitted(net(n, by)),
+            Pcurve::General(n) => Pcurve::General(net(n, by)),
+            Pcurve::Harmonic { .. }
+            | Pcurve::IsoLine { .. }
+            | Pcurve::IsoArc { .. }
+            | Pcurve::Spiric { .. }
+            | Pcurve::FocalSection(_)
+            | Pcurve::Projected(_) => Pcurve::map_scalar(self, &*by),
+        }
+    }
+}

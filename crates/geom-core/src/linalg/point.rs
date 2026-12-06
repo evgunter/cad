@@ -14,7 +14,7 @@ use crate::real::Real;
 
 /// A point of the 2-D affine space. There is no `From<Vec2<T>>` door;
 /// the ruling and its reason are written once, at [`Point3`].
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, crate::MapScalar)]
 pub struct Point2<T: Real> {
     /// The x coordinate (relative to [`Point2::origin`]).
     pub x: T,
@@ -29,7 +29,7 @@ pub struct Point2<T: Real> {
 /// be read as a position at every `.into()`, so the location a
 /// displacement `v` names from the chart's base point is spelled
 /// `Point3::origin() + v`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, crate::MapScalar)]
 pub struct Point3<T: Real> {
     /// The x coordinate (relative to [`Point3::origin`]).
     pub x: T,

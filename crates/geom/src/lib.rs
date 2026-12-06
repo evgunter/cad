@@ -157,6 +157,7 @@ pub mod pole_form;
 mod projection_policy;
 pub mod rows;
 mod scalar_lift;
+pub use scalar_lift::SurfaceImage;
 pub mod surfaces;
 // Test fixtures; see the module's docs. `doc(hidden)` because the
 // rustdoc gate runs `--all-features`.

@@ -93,6 +93,8 @@ sym-profile-testing = []
 sym-revalue-testing = []
 
 [dependencies]
+# `#[derive(MapScalar)]` (`scalar_map`).
+scalar-map-derive = { path = "../scalar-map-derive" }
 # Optional: `test-support` above.
 strum = { version = "0.28", features = ["derive"], optional = true }
 libm = { workspace = true }

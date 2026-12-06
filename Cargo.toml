@@ -31,6 +31,7 @@ members = [
     "crates/pncad-py",
     "crates/profile",
     "crates/quantity",
+    "crates/scalar-map-derive",
     "crates/source-scope",
     "crates/speed-reference",
     "crates/step-export",

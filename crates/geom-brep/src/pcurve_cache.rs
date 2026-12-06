@@ -5435,6 +5435,67 @@ pub struct PcurveCache<T: Real> {
     support: Option<Arc<RowSupport<T>>>,
 }
 
+/// **A chart row in a record map** ([`geom_core::scalar_map`]): its
+/// image and its span at the target, which the target certifies through
+/// the door the image's kind names ([`RowImage::earned`]). The row's
+/// certificate and the support its checks read are named and dropped:
+/// each is earned again at the target.
+#[derive(Clone, Debug)]
+pub struct RowImage<T: Real> {
+    pcurve: Pcurve<T>,
+    params: (T, T),
+}
+
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for PcurveCache<T> {
+    type At<U: Real> = RowImage<U>;
+    fn map_scalar<U: Real>(
+        &self,
+        by: &mut geom_core::scalar_map::Mapping<'_, T, U>,
+    ) -> RowImage<U> {
+        let Self {
+            pcurve,
+            param_start,
+            param_end,
+            certificate: _,
+            support: _,
+        } = self;
+        RowImage {
+            pcurve: geom_core::scalar_map::MapScalar::map_scalar(pcurve, by),
+            params: (by.scalar(*param_start), by.scalar(*param_end)),
+        }
+    }
+}
+
+impl<T: Decide> RowImage<T> {
+    /// The image.
+    #[must_use]
+    pub fn pcurve(&self) -> &Pcurve<T> {
+        &self.pcurve
+    }
+
+    /// The span.
+    #[must_use]
+    pub fn params(&self) -> (T, T) {
+        self.params
+    }
+
+    /// **The row certified at this scalar** for `carrier` on `surface`
+    /// at `band` ([`PcurveCache::certify_stated_image`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`PcurveCache::certify_stated_image`].
+    pub fn earned(
+        &self,
+        carrier: &Curve3<T>,
+        surface: &Surface<T>,
+        band: Band,
+        fitted: Option<impl crate::FittedLaneOf<T>>,
+    ) -> Result<PcurveCache<T>, PcurveCertifyError> {
+        PcurveCache::certify_stated_image(&self.pcurve, self.params, carrier, surface, band, fitted)
+    }
+}
+
 /// **What a row's checks read besides the row**: the edge's carrier,
 /// the chart's surface, the band, and whether check 4 read the image
 /// through the fitted door ([`RowSupport::fitted_read`]). With the row's

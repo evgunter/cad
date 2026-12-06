@@ -1,0 +1,20 @@
+[package]
+name = "scalar-map-derive"
+publish = false
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+# `#[derive(MapScalar)]`, the generated half of `geom_core::scalar_map`.
+# Each version is the one `Cargo.lock` already held through the
+# proc-macro graph (`source-scope` reads the same three).
+[lib]
+proc-macro = true
+
+[dependencies]
+syn = { version = "=2.0.119", features = ["full"] }
+proc-macro2 = "=1.0.106"
+quote = "=1.0.46"
