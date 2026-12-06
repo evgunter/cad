@@ -35,7 +35,7 @@ Two more things were recorded at that unit's review, for later:
   `python-authors-a-path-and-a-sweep`: `EditError.inner_variant` stays
   `not_a_path` and the new `EditError.path_fault` is the fault's own
   word (`tags::path_fault_tag`: `closes`, `lattice`, `loop_count`,
-  `complete_loop`, `drawn_on`).
+  `complete_loop`, `drawn_on`, `block`).
 - **The viewer has no path picture.** It draws a path node with the
   profile glyph (`graph::kind_glyph`) and draws no wire for it
   (`world::outline_kind` answers no outline).

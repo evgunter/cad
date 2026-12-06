@@ -5840,6 +5840,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     TagEntry {
         function: "path_fault_tag",
         values: &[
+            "block",
             "closes",
             "complete_loop",
             "drawn_on",

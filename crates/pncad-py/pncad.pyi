@@ -181,7 +181,7 @@ class EditError(PncadError):
     (`mate_kinds_differ`, `mate_overconstrained`, …). The other is a
     program that is no path's: `inner_variant` is `not_a_path`, and
     `path_fault` says why (`loop_count`, `complete_loop`, `closes`,
-    `lattice`, `drawn_on`).
+    `lattice`, `drawn_on`, `block`).
     """
 
     variant: str
