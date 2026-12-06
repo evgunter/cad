@@ -1892,6 +1892,7 @@ mod tests {
                 ProfileEdgeRef::Piece {
                     step: program.ids[0][named],
                     role: PieceRole::Leg,
+                    member: Vec::new(),
                 }
                 .into(),
             )],
@@ -2077,7 +2078,7 @@ mod tests {
         let Some(piece) = run.single() else {
             unreachable!("built as a one-piece wall")
         };
-        let ProfileEdgeRef::Piece { step, role } = piece else {
+        let ProfileEdgeRef::Piece { step, role, .. } = piece else {
             unreachable!("built as a piece")
         };
         assert_eq!(role, PieceRole::Leg);
@@ -2629,6 +2630,7 @@ mod tests {
                 ProfileEdgeRef::Piece {
                     step: program.ids[1][1],
                     role: PieceRole::Leg,
+                    member: Vec::new(),
                 }
                 .into(),
             )],

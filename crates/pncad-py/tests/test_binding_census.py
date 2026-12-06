@@ -1158,6 +1158,9 @@ BOUND_AS = {
     "SlideAxes": "MateFault.slides",
     # An orientation's axes are the words `Orientation` takes.
     "SignedAxis": "Orientation",
+    # A mate as a gesture takes it, its orientation unwritten where
+    # `Mate(on, to)` is given no `orient=`: `Mate` is it.
+    "Mating": "Mate",
     # A body's own frame at a corner it has, as a pose to read; a frame
     # it cannot read raises `EditError` under the pin refusal's own
     # word.
@@ -2666,6 +2669,10 @@ NOT_BOUND = {
     # `FreeVar.__repr__` prints.
     "UnitSym": SHAPE,
     "PartialPath": SHAPE,
+    # An ended path's result (`crate::profile`): Python reads a path's
+    # chain through the sweep and profile doors that consume it, never as
+    # a value of its own, as `PartialPath`.
+    "OpenPath": SHAPE,
     # The fillet refusal envelope's entry types. A Python caller reads
     # the same content off `PathError.corners` — one `(x, y, reason)`
     # row per refusing corner, the reason its stable tag — so the Rust
@@ -3843,6 +3850,7 @@ MEMBERS_BOUND_AS = {
     "Maintenance::YieldRemoved": "Maintenance.variant",
     "Maintenance::ValueDropped": "Maintenance.variant",
     "Maintenance::BoundDropped": "Maintenance.variant",
+    "Maintenance::ValueRemeasured": "Maintenance.variant",
     "DistributionFault::NonFinite": "DistributionFault.variant",
     "DistributionFault::SigmaNotPositive": "DistributionFault.variant",
     "DistributionFault::NominalOutsideSupport": "DistributionFault.variant",
@@ -3947,6 +3955,7 @@ MEMBERS_BOUND_AS = {
     "EditError::PinUnchanged": "EditError.variant",
     "EditError::LabelUnchanged": "EditError.variant",
     "EditError::BoundShape": "EditError.variant",
+    "EditError::SeatUnread": "EditError.variant",
     "EvalError::UnresolvedVar": "EvalError.variant",
     "EvalError::OutputRead": "EvalError.variant",
     "EvalError::VarKindMismatch": "EvalError.variant",

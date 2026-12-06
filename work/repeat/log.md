@@ -28,3 +28,13 @@ Python door), parked on the units here.
 ## 2026-12-05 — first sitting (the misc orchestrator: OFFER, META and REPEAT)
 
 Picked up; `active`. Units 1 (`profile-readers-read-kernel-steps-through-the-written-address-map`) and 2 (`a-profile-piece-name-carries-its-member`) dispatched concurrently, as the plan allows (they meet at `ProfilePieces::publish`; whichever lands second merges). Implementers on Opus 5.5. Review tiers as the rows set them: unit 1 single FULL, unit 2 single STYLE, both on Opus 5.5 because Fable is unavailable this sitting (Ev, in chat: "run everything on opus"); no second-reviewer experiment draw is made, by the same instruction. The box is a shared, weak laptop, so lanes verify on hosted CI and build locally only for a tight loop.
+- 2026-12-06 — **Unit 2 lands (PR 8505).** Implementer Opus 5.5. It merged unit 1 and writes the member from the map. Single STYLE review on Opus 5.5 at 0bd714bc found no MAJOR.
+  - Fix pass:
+    - `piece` reads its loop's one member, or refuses `MemberNotOne`;
+    - one `MemberAt` feed and one rewrite;
+    - tests for the non-empty branches;
+    - timing lines for four tests moved to the slow set;
+    - filed PYDOOR's `a-python-piece-cannot-carry-a-member`;
+    - evidence added to GREEN's `Debug`-digest class row.
+  - `gate ok` was green at 6b8098f8. The persist-ground notice went to `@ orchestrators` on the PR.
+  - Unit 3 (`a-profiles-loop-list-repeats-a-loop-with-each`) is now unblocked.

@@ -5057,6 +5057,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "rebind_no_references",
             "rebind_target_missing_node",
             "rebind_unknown_name",
+            "seat_unread",
             "section_ids_refused",
             "selection_name_kind",
             "selection_shape",
@@ -5401,6 +5402,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "stranded_selection",
             "stranded_space",
             "value_dropped",
+            "value_remeasured",
             "yield_removed",
         ],
         delegates: &[],
@@ -6365,6 +6367,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "step_handle_refusal_tag",
         values: &[
             "handle_off_program",
+            "member_not_one",
             "role_not_drawn",
             "step_ids",
             "unminted",

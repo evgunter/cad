@@ -2008,3 +2008,48 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
 **2026-12-05, a note from TESSLANE (PR 8033, the projected-spline trims).** The sphere and torus rows the teapot's joined pot stopped on at the mesh are closed: `tesslane/cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm` and `tesslane/a-torus-face-bounded-by-a-projected-spline-image-has-no-chord-bound`. `the-teapots-spout-union-builds-and-the-montage-draws-it-apart` was parked on the first and nothing else, so that PR opens it (lint refuses a parked row whose every trigger has fired). Walls 2 and 3 mesh at ε 1e-6 and 1e-9; their 1e-12 stops in the join stand.
 
 - 2026-12-05 (GREEN orchestrator): filed P0 `review-curved-refuses-the-germ-plane-invariant-since-7920`. Since PR 7920, `review_curved` stops six legs at default ε (twelve at 1e-6) on `sectors::germ_locus`'s germ-plane `ClassificationInvariant`. Bisected on main; GREEN pins exactly those legs (`green/sweep-pins`).
+
+- 2026-12-06 — **SPLICE picked up (`active`)** by a new sitting. Fable usage is exhausted until 06:00 Pacific, and Ev said in chat to run everything on Opus 5.5 meanwhile, dual reviews and designers included. So every review this sitting runs on Opus 5.5 by Ev's word. Under `docs/SECOND-REVIEWER-PROTOCOL.md` rule 12, a dual unit reviewed during the outage takes no draw and records no row.
+- 2026-12-06 — **Slate at pickup.** The dispatchable P0 and P1 rows, and what happens to each:
+  - **`a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach` (P0)** is carried by SCALAR's open PR 8161 (`scalar/the-conic-and-line-chart-doors-state-what-their-check-admits`), which edits the row. That PR is reviewed and fixed; SCALAR is `active`. Not dispatched here.
+  - **`review-curved-refuses-the-germ-plane-invariant-since-7920` (P0, M)** is unit A, `splice/germ-plane-since-7920`. **Tier: single FULL review on Opus 5.5.** The reason: it is a trace into the sector reading and the reduction's split, where a fix can hide a wrong reading, so the review carries claims as well as style.
+  - **`the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding` (P0, M) is claimed from SHELL** by `git mv`, id and body unchanged. SHELL is `ready` with nobody on it. The row is the trigger for this program's parked P0 `lily-wall-8-at-1e-12-…`, and it is the conditioning underneath both ring-composite P1 rows (`the-ring-composites-reach-is-metered-through-the-forms-divisor`, `the-ring-composites-sign-change-stands-zero-bands-from-the-metred-residuals-on-a-thin-torus`). Its fix shape is already worked out (the row's 2026-11-29 section: the composite posed about the span's own core point).
+  - **Unit B** takes all three: `splice/torus-composite-about-the-core`. The P0 re-pose comes first, then the two ring rows are re-measured on it and fixed where they stand. **Tier: dual, both reviewers on Opus 5.5.** The reason: a geom-core composite under every torus carrier, with certified-bound arithmetic, where a reach that comes out too short is a silent wrong answer.
+  - **`the-teapots-spout-union-…` and `the-teapots-handle-union-…` (P1, M each)** are one unit, C, `splice/teapot-joined-pot`: draw the joined pot in the montage, the exports and the gallery where it builds and meshes. **Tier: single STYLE review on Opus 5.5.** The reason: demo plumbing that can be believed by reading it; whether the body meshes is measured.
+- 2026-12-06 — **Load.** The track is over budget (36/30 before the claim). Splitting it would be a sitting's work, and latency comes first, so the split is left until the P0/P1 units are in flight.
+- 2026-12-06 05:55Z — **Three units dispatched**, each as its own cloud session with an Opus 5.5 implementer:
+  - A (germ plane) — `session_01BJC3B4wdifcW75dfHDeEG7`, `splice/germ-plane-since-7920`;
+  - B (torus composite and the ring rows) — `session_01BJC3B1BrdG96vYbr5VqoUm`, `splice/torus-composite-about-the-core`;
+  - C (teapot joined pot) — `session_01BJC3B2Fg5t7rWFH9mZgWWD`, `splice/teapot-joined-pot`.
+- 2026-12-06 12:35Z — **PR 8520 fix pass accepted** on the orchestrator's read (head `4e74d347`, CI 47647009462: `gate ok` green; probe 47643732307 at 1e-12, 460/461, its one move re-pinned tighter).
+  - **The closed forms are kept**, gated by an exact census per placement and scalar. P2 `the-torus-composite-on-a-long-span-is-anchored-far-from-its-points` is filed as their new retirement gate.
+  - **One home:** `geom_core::spline::compose::TorusPose::of`. The k anchor comes from the f64 net, and no `chosen_point` caller is added.
+  - **The choice is pinned:** `each_torus_piece_is_posed_the_narrower_way` goes red under either fixed pose.
+  - **R2's probe is now a row:** `a_crossings_reach_holds_every_point_that_reads_on` at f64 and Interval, red under a reach 1% short.
+  - **The sweep:** `curved.rs` is re-posed; the other sites are on their owners' rows.
+  - **Widened, disclosed:** one Interval thin-torus row now accepts an `Unsettled::Tangency` end window beside `Reach`. It is still a refusal near an end.
+- 2026-12-06 12:35Z — **State sync for PR 8520.** It closes:
+  - `the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding` (claimed from SHELL);
+  - `the-ring-composites-reach-is-metered-through-the-forms-divisor`;
+  - `the-ring-composites-sign-change-stands-zero-bands-from-the-metred-residuals-on-a-thin-torus`;
+  - `lily-wall-8-at-1e-12-spends-the-stem-sections-march-on-limb-2-against-the-thin-torus`.
+
+  Lily wall 8 at 1e-12 now stops at SECTARMS's P0 `a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`. There is no experiment row: the dual review ran in the Fable outage (`docs/SECOND-REVIEWER-PROTOCOL.md` rule 12).
+
+## 2026-12-06 · the endpoint census moved in PR 8520; re-pinned by PR 8539 (EMBEDCHART)
+
+PR 8520 (`splice/torus-composite-about-the-core`) moved
+`certified_endpoint_census` without moving its roster, which left main red
+in the slow set. EMBEDCHART's PR 8539 (`embedchart/endpoint-census-repin`)
+re-pinned the two lines. **Please check these dispositions:**
+
+- `crates/geom-core/src/spline/compose.rs` 1 → (3, 0): `mid`'s two
+  reads are the `f64` middles `TorusPose::of` is read from, a selection of
+  the expansion and its anchor (the same polynomial in every pose), which
+  decides nothing. The third read (`w.lo() > 0.0`) stays pinned red on
+  INSIDE's `the-endpoint-census-has-no-line-for-spline-compose`.
+- `crates/geom-brep/src/within_band.rs`, new to the population at (2, 2):
+  `measured_miss`'s pose anchors, `mid_param` of a sample's lifted
+  coordinates, also a selection. The function's ask is the chart crossing,
+  not these values, so they count as asking only through the census's
+  blind spot 2.
