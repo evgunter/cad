@@ -4,6 +4,7 @@ kind: issue
 title: The torus's canonical composite bounds a carrier on a thin torus (R/r 19 to 520) at 40 to 800 times the carrier's own rounding: a conditioning limit shared by spline carriers
 status: closed
 closed: 2026-12-06
+pr: 8520
 opened: 2026-10-26
 priority: P0
 cost: M
@@ -79,7 +80,7 @@ The pose's `Lies`, the edge certificate's limbs 1 and 2 and the tangent witness 
 
 SPLICE's P0 `lily-wall-8-at-1e-12-spends-the-stem-sections-march-on-limb-2-against-the-thin-torus` parks on this row: lily wall 8 at ε 1e-12 spends the torus × spline march on the fitted carrier's limb 2, in band against the stem's thin torus (R 5, r 0.06; margin 1.61e-12 in (1e-12, 1e-11)). That row in turn holds `curved-demo-joins-build` (P0). A blocker inherits the band of what waits on it (`work/README.md`), so this row is P0. The within-band reader's kept closed forms (PR 7923) also name this row as the gate for retiring them.
 
-## Closed (SPLICE, 2026-12-06)
+## Closed (SPLICE, PR 8520, 2026-12-06)
 
 The canonical torus form is composed about a point of the tube's core per span, as the 2026-11-29 section worked by hand. Both homes do this: `compose`'s curve composite (`torus_about_the_core`, in certification arithmetic) and the generic piece rows (`canonical_rows`, the ring walk's). With `q = k + p`, `k` a point of the core in the span's meridian plane (read in `f64` from the span's middle control ratio, any point serving), `f = (C + 2k·p + |p|²)² + 4R²(p_z² − r²)`, `C = |k|² − R² − r²`. That is the same polynomial, so the `R⁴` constant never enters and no term exceeds `R²r²`. `C` carries the anchor's rounding, about `u·R²`. So the metred bound rounds at about `u·R`, the size of the net's own coordinate rounding, rather than at `u·r`. Near the axis (a horn's or a spindle's apex, a fat ring's inner equator) `p` is of size `R` while `q` is small, and the form about the centre has the smaller terms. So each span is posed whichever way its terms at the span's middle point are smaller (`about_the_core_is_smaller`; in the generic rows a `select_le_zero` on chosen points). Posing about the core everywhere red the horn and sheet rows of `closed_form_limb2` and a fat ring's meridian in `circle_torus::meridian_rows`. The patch's association (`A² + 4R²(z² − r²)`, `A = |q|² − R² − r²`) measured the same on every row but one, where it was 5 times wider (the 200 m by 1 m ring's meridian: 3.2e-13 against 6.8e-14).
 
