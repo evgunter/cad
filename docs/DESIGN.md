@@ -736,7 +736,8 @@ compare the result against anything passes that comparison as its
 predicate instead, so a decision is never made on a bracket sized by a
 guess. The same holds of any bound a kernel decision stands on: it is
 refined against that decision, never to a resolution chosen ahead of
-it.
+it. A reading that only builds such a bound keeps or drops what it
+reads on certified error, and asks no band of its own.
 The model defines its measures only to ε of boundary displacement, so no
 finer resolution is offered. There is no default: every caller states
 its predicate, a resolution included, and its budget at the call, so the
@@ -974,25 +975,27 @@ tiers".
   band of each other whatever their angle ([topology.census]), and so
   are the edges that meet there, so there the question cannot ask for
   distance between what meets. It asks what it asks of pieces that do
-  not meet: each part of either face's boundary that does not meet
-  what they share (an edge with no vertex on it, a vertex off it) is
-  more than the band from the other face, and neither face lies
-  wholly within the band of the other. It reads both as distances to the
-  other face itself, never to the surface or the curve a cell lies on
-  continued past it ([topology.census]). Each such part is asked its
-  least distance to the other face as trimmed, read on the part's own
-  pieces: bounded from below over that face's surface less what is
-  decided outside its trim, and from above by points decided on the
-  face, so nothing asks where on the face the least is attained. More
-  than the band clears it, and a reading inside the band refuses, naming
-  the part, the face and the gap. This is a distance between pieces that
-  do not meet, and it may refuse; between cells of the two faces
-  themselves a distance only clears. A face with no such part is asked the distance to the
-  other face of its point farthest from what they share, which between
-  flat faces is its run, how far it reaches from what they share, times
-  the sine of the angle between them (across an edge, the wedge or what
-  is left of the turn, whichever is less; that it is an angle at all is
-  the edge's class, tier 3's), taken as one from a right angle on. Both
+  not meet: each part of either face's boundary that does not meet what
+  they share (an edge with no vertex on it, a vertex off it) is more
+  than the band from the other face, and so is the rest of each unshared
+  edge that does meet it, past where the edge, followed from each of its
+  ends on what they share, first leaves the band of that face (an edge
+  that never leaves it refuses); and neither face lies wholly within the
+  band of the other. It reads both as distances to the other face
+  itself, never to the surface or the curve a cell lies on continued
+  past it ([topology.census]). Each such part, and each such rest of an
+  edge, is asked its least distance to the other face as trimmed, read
+  on its own pieces: bounded from below over that face's surface less
+  what is decided outside its trim, and from above by points decided on
+  the face, so nothing asks where on the face the least is attained.
+  More than the band clears it, and a reading inside the band refuses,
+  naming the part, the face and the gap. This is a distance between
+  pieces that do not meet, and it may refuse; between cells of the two
+  faces themselves a distance only clears. A face is shown not to lie
+  wholly within the band of the other by one point of it decided more
+  than the band from the other face, and a part or a rest that cleared
+  is such a point; a face refuses as within the band only where every
+  point of it is decided so. Both
   are facts of the two faces, enclosed over the faces themselves
   whatever cells the reading refines, never read off a cell the walk
   holds, and refined until each resolves against the band
@@ -1002,9 +1005,10 @@ tiers".
   leave what they
   share along one tangent ray (an edge's end, a cusp or a knife slit; at a
   vertex, two faces' corners sharing a ray, or one face's two edges
-  leaving it along one), the angle is zero and the parting is read
-  one order up: half the run squared times their relative curvature
-  passes by more than the band, the two curvatures decided apart. A
+  leaving it along one), the angle between them is zero and the parting
+  is read one order up: half the square of a face's run, how far it
+  reaches from what they share, times their relative curvature passes
+  by more than the band, the two curvatures decided apart. A
   cell holding such a contact is read by that reading and never cut
   down to the walk's floor; where the curvatures are not decided
   apart it refuses at once as ambiguous, naming the contact, its
