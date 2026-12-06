@@ -823,6 +823,71 @@ fn a_plane_tangent_to_a_hole_answers_every_op() {
     }
 }
 
+/// **The plate and its tangent cutter's union is embedded off the
+/// dyadic grid and at both scalars**: the fixture of
+/// [`a_plane_tangent_to_a_hole_answers_every_op`] scaled by `0.7` and
+/// shifted by `(0.13, 1/3)`, and as built, at `f64` and at `Interval`,
+/// each asked in the program's poses. The cutter's wall meets the plate's
+/// top along two collinear shared lines through the hole's tangent
+/// vertex, read by its clips as one side; red if that vertex is typed
+/// stuck again.
+#[test]
+fn a_plane_tangent_to_a_holes_union_is_embedded_off_the_grid_at_both_scalars() {
+    fn row<T>(scalar: &str)
+    where
+        T: geom_core::Decide
+            + geom_core::Bounds
+            + geom_core::CertifiedBounds
+            + topo::CertifiedPolicy
+            + geom_core::Certifies,
+        T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+    {
+        for (grid, k, (sx, sy)) in [
+            ("on the grid", 1.0, (0.0, 0.0)),
+            ("off the grid", 0.7, (0.13, 1.0 / 3.0)),
+        ] {
+            let at = |x: f64, y: f64| Point2::new(T::from_f64(k * x + sx), T::from_f64(k * y + sy));
+            let flat = T::from_f64(0.0);
+            let round = T::from_f64(1.0);
+            let plate = sweep::test_support::extruded(
+                sketch_at(T::zero()),
+                vec![
+                    bulge_loop(vec![
+                        (at(-3.0, -3.0), flat),
+                        (at(3.0, -3.0), flat),
+                        (at(3.0, 3.0), flat),
+                        (at(-3.0, 3.0), flat),
+                    ]),
+                    bulge_loop(vec![(at(1.0, 0.0), round), (at(-1.0, 0.0), round)]),
+                ],
+                T::from_f64(k),
+                tol(),
+            );
+            let cutter = brick::<T>(
+                (k + sx, 4.0 * k + sx),
+                (-4.0 * k + sy, 4.0 * k + sy),
+                (-k, 2.0 * k),
+                tol(),
+            );
+            let what = format!("plate ∪ cutter, {grid}, at {scalar}");
+            let body = match topo::union(
+                &finished("the holed plate", plate, tol()),
+                &finished("the cutter", cutter, tol()),
+                tol(),
+            ) {
+                Ok(topo::BooleanResult::Body(b)) => b.body,
+                other => panic!("{what}: want a body, got {other:?}"),
+            };
+            crate::band_open_mixed_chain::embedded_in_every_pose(
+                &what,
+                finished(&what, body, tol()),
+            );
+        }
+    }
+    row::<f64>("f64");
+    row::<geom_core::Interval>("Interval");
+}
+
 /// **Two discs kissing externally touch at every op**: unit discs about
 /// `(0, 0)` and `(2, 0)`, extruded over `z ∈ [0, 1]`, meet along the
 /// ruling `x = 1, y = 0` only. No edge of the result has a wedge end:
