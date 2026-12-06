@@ -2018,6 +2018,37 @@ pub enum StoodBy {
     },
 }
 
+impl StoodBy {
+    /// **What brings the body in**: the recourse the refusal states, and
+    /// the words a client says where it offers no control for it, one
+    /// spelling for both.
+    #[must_use]
+    pub const fn recourse(self) -> &'static str {
+        match self {
+            Self::Placement { .. } => {
+                "edit the placement to stand the copy nearer the origin, or model it at a \
+                 smaller size"
+            }
+            Self::ProfileFrame { datum: Some(_) } => {
+                "edit the datum's placement to stand it nearer the origin, or model it at a \
+                 smaller size"
+            }
+            Self::ProfileFrame { datum: None } => {
+                "draw the profile on a frame nearer the origin, or model it at a smaller size"
+            }
+            Self::Lift => {
+                "lift it less far, or draw its profile on a frame nearer the origin, or model it \
+                 at a smaller size"
+            }
+            Self::Reflection => {
+                "move the mirror's plane, or its source, so the image stands nearer the origin, \
+                 or model it at a smaller size"
+            }
+            Self::ComputingFrame { .. } => "stand the copies nearer one another",
+        }
+    }
+}
+
 /// The closed set of node-evaluation failures. Kernel errors are
 /// carried UNALTERED (spec D2: no stringification).
 #[derive(Debug, Clone)]
@@ -2979,17 +3010,20 @@ impl crate::spoken::Say for NodeErrorKind {
             ),
             Self::PastSessionBox { stood, found } => {
                 use crate::sentence::Recourse;
-                let smaller = "or model it at a smaller size";
+                // The door stood the body past the box where a point of
+                // it is shown past; where only the kernel's bound on its
+                // faces is, the door may have.
+                let (stands, stand, are) = match found {
+                    topo::BoxFinding::Outside(_) => ("stands", "stands", "are"),
+                    topo::BoxFinding::Unshown(_) => ("may stand", "may stand", "may be"),
+                };
+                let recourse = Recourse(stood.recourse());
                 match stood {
                     StoodBy::Placement { placement } => say!(
                         f,
                         by.node_as(*placement, "placement"),
                         format_args!(
-                            " stands its copy past the session box: {found}. {}",
-                            Recourse(format_args!(
-                                "edit the placement to stand the copy nearer the origin, \
-                                 {smaller}"
-                            ))
+                            " {stands} its copy past the session box: {found}. {recourse}"
                         )
                     ),
                     StoodBy::ProfileFrame { datum: Some(datum) } => say!(
@@ -2997,41 +3031,26 @@ impl crate::spoken::Say for NodeErrorKind {
                         "the frame its profile is drawn on, ",
                         by.node_as(*datum, "datum"),
                         format_args!(
-                            ", stands the body past the session box: {found}. {}",
-                            Recourse(format_args!(
-                                "edit the datum's placement to stand it nearer the origin, \
-                                 {smaller}"
-                            ))
+                            ", {stands} the body past the session box: {found}. {recourse}"
                         )
                     ),
                     StoodBy::ProfileFrame { datum: None } => write!(
                         f,
-                        "the frame its profile is drawn on stands the body past the session \
-                         box: {found}. {}",
-                        Recourse(format_args!(
-                            "draw the profile on a frame nearer the origin, {smaller}"
-                        ))
+                        "the frame its profile is drawn on {stands} the body past the session \
+                         box: {found}. {recourse}"
                     ),
                     StoodBy::Lift => write!(
                         f,
-                        "the sweep's lift along its profile's z stands the body past the \
-                         session box: {found}. {}",
-                        Recourse(format_args!(
-                            "lift it less far, or draw its profile on a frame nearer the origin, \
-                             {smaller}"
-                        ))
+                        "the sweep's lift along its profile's z {stands} the body past the \
+                         session box: {found}. {recourse}"
                     ),
                     StoodBy::Reflection => write!(
                         f,
-                        "the mirror's reflection stands the image past the session box: \
-                         {found}. {}",
-                        Recourse(format_args!(
-                            "move the mirror's plane, or its source, so the image stands nearer \
-                             the origin, {smaller}"
-                        ))
+                        "the mirror's reflection {stands} the image past the session box: \
+                         {found}. {recourse}"
                     ),
                     StoodBy::ComputingFrame { operands } => {
-                        f.write_str("the copies are too far apart to combine: ")?;
+                        write!(f, "the copies {are} too far apart to combine: ")?;
                         match operands {
                             Some([input, into]) => say!(
                                 f,
@@ -3040,11 +3059,7 @@ impl crate::spoken::Say for NodeErrorKind {
                             )?,
                             None => f.write_str("a copy read into the first copy's frame ")?,
                         }
-                        write!(
-                            f,
-                            "stands past the session box there: {found}. {}",
-                            Recourse("stand the copies nearer one another")
-                        )
+                        write!(f, "{stand} past the session box there: {found}. {recourse}")
                     }
                 }
             }

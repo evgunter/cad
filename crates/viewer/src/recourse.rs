@@ -140,19 +140,12 @@ impl Unoffered {
                 "this viewer cannot change the tolerance: a session's tolerance is fixed when \
                  the document is opened"
             }
-            Self::ProfileFrame => {
-                "the frame the profile is drawn on stood it there: edit that frame on the \
-                 profile's node"
-            }
-            Self::Lift => "the sweep's lift stood it there: edit the lift on the sweep's node",
-            Self::Reflection => {
-                "the mirror's plane stood the image there: edit the plane, or the source, on \
-                 the mirror's node"
-            }
-            Self::FarApart => {
-                "the copies are too far apart to combine in one operation: stand them nearer \
-                 one another"
-            }
+            // The kernel's own recourse for each, one spelling for the
+            // refusal's sentence and these words.
+            Self::ProfileFrame => StoodBy::ProfileFrame { datum: None }.recourse(),
+            Self::Lift => StoodBy::Lift.recourse(),
+            Self::Reflection => StoodBy::Reflection.recourse(),
+            Self::FarApart => StoodBy::ComputingFrame { operands: None }.recourse(),
         }
     }
 }
@@ -1011,6 +1004,29 @@ mod tests {
                 }
                 C::PastSessionBoxLift => {
                     assert_eq!(made, [Offer::Unoffered(Unoffered::Lift)], "{class:?}");
+                    // A frame on no one datum (a face's chart, a frame
+                    // built from poses): its words, no control.
+                    let NodeErrorKind::PastSessionBox { found, .. } = &kind else {
+                        panic!("{class:?}: the witness is a box refusal: {kind:?}")
+                    };
+                    let on_a_face = NodeErrorKind::PastSessionBox {
+                        stood: StoodBy::ProfileFrame { datum: None },
+                        found: found.clone(),
+                    };
+                    assert_eq!(
+                        node_offers(&on_a_face),
+                        [Offer::Unoffered(Unoffered::ProfileFrame)],
+                        "a profile frame on a face"
+                    );
+                    assert_eq!(
+                        Unoffered::Lift.words(),
+                        StoodBy::Lift.recourse(),
+                        "the viewer's words are the kernel's recourse"
+                    );
+                    assert!(
+                        format!("{kind}").contains(StoodBy::Lift.recourse()),
+                        "the refusal states the same recourse: {kind}"
+                    );
                 }
                 C::PastSessionBoxReflection => {
                     assert_eq!(made, [Offer::Unoffered(Unoffered::Reflection)], "{class:?}");
@@ -1027,6 +1043,18 @@ mod tests {
                 }
                 _ => assert!(made.is_empty(), "{class:?} offers nothing: {made:?}"),
             }
+            // A pattern's member refused for this class offers what the
+            // class offers: a member's mate fault, say, leads to the
+            // pattern's placement, as a box refusal at the member does.
+            let member = NodeErrorKind::MemberRefused {
+                at: Vec::new(),
+                source: Box::new(kind.clone()),
+            };
+            assert_eq!(
+                node_offers(&member),
+                made,
+                "{class:?} at a pattern's member offers what its source does"
+            );
             assert_eq!(
                 node_words(&kind),
                 made.iter()

@@ -13,9 +13,9 @@
 //!   face's own cover (`cover::face_cover`, its proven constraints met
 //!   in). A face with no cover is a region the box cannot bound.
 //! - **From inside, by points known to lie on it**: each vertex, each
-//!   certified edge's own points over its span
-//!   (`geom_brep::edge_coordinate_reach_below`, exact on lines and circle
-//!   arcs), and each face's points where its extremes need not be on its
+//!   certified edge's own points over its span, toward each face of
+//!   the box (`geom_brep::edge_coordinate_along_below`, exact on lines
+//!   and circle arcs), and each face's points where its extremes need not be on its
 //!   boundary (`cover::face_extreme_points`, each placed on the face).
 //!
 //! A body is in the box only where its cover is (`session_box_reach`).
@@ -433,8 +433,8 @@ fn cover_reach<T: Decide>(cover: &Cover<T>) -> T {
 /// and `surface_of` carry it into the space it is read in: each vertex's
 /// placed point; each certified edge's cover `cover_of_edge` of the edge
 /// with its two placed ends ([`edge_cover_where`] in every caller but a
-/// row's), and its largest `|coordinate|` over its span read from below
-/// off it (`geom_brep::edge_coordinate_reach_below`); and each face's
+/// row's), and its farthest coordinate toward each face of the box over
+/// its span, read from below off it (`geom_brep::edge_coordinate_along_below`); and each face's
 /// region bounded by its placed carrier and its boundary, the hull of
 /// those edges' covers and its placed points
 /// (`cover::face_cover_unproven`). `curve_of` and `surface_of` give the
@@ -562,9 +562,10 @@ pub(crate) const SESSION_BOX_POINT: &str = "session_box_point";
 ///
 /// # Errors
 ///
-/// [`ValidationError::OutsideSessionBox`], with the points' margin, or a
-/// limit ([`ValidationError::SessionBoxUnshown`],
-/// [`ValidationError::SessionBoxUncovered`]).
+/// [`ValidationError::OutsideSessionBox`], naming each face of the box
+/// a point on the body is definitely past and its margin there, or a
+/// limit: [`ValidationError::SessionBoxUnshown`], naming each face the
+/// cover is definitely past, or [`ValidationError::SessionBoxUncovered`].
 pub(crate) fn in_session_box<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
@@ -1042,20 +1043,16 @@ mod tests {
                 panic!("span {k}: the image holds the edge's curve");
             };
             let reach = |c: &geom_brep::EdgeCurve<f64>| {
-                geom_brep::edge_coordinate_reach_below(
-                    c.carrier(),
-                    c.params(),
-                    edge_cover_where(c, ends)
-                        .ok()
-                        .map(|c| c.box_in(&BoxAxes::World)),
-                )
+                edge_walls(c, edge_cover_where(c, ends).ok().as_ref())
+                    .0
+                    .map(f64::to_bits)
             };
             let placed = reach(&placed_edge(&iso, &curve).unwrap());
             let imaged = reach(image);
-            assert_eq!(placed.to_bits(), imaged.to_bits(), "span {k}");
+            assert_eq!(placed, imaged, "span {k}");
             let viewed = crate::transform::map_carrier(&iso, curve.carrier()).unwrap();
             let viewed = curve.carried(viewed, 1.0, curve.description().clone(), curve.authority());
-            if reach(&viewed).to_bits() != imaged.to_bits() {
+            if reach(&viewed) != imaged {
                 view_differs += 1;
             }
         }
