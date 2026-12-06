@@ -558,37 +558,12 @@ pub(crate) fn face_extreme_points<T: geom_brep::ScalarLanes>(
         return Vec::new();
     };
     let candidates: Vec<Point3<T>> = match surface {
-        Surface::Sphere { frame, radius } => {
-            let center = frame.origin();
-            axes.into_iter()
-                .flat_map(|e| [center + e * radius.get(), center - e * radius.get()])
-                .collect()
-        }
-        Surface::Torus { frame, ring } => {
-            let (center, axis) = (frame.origin(), frame.axis());
-            let (big, small) = (ring.major_radius(), ring.minor_radius());
-            let mut at = Vec::new();
-            for e in axes {
-                // `e`'s part off the axis, `a × (e × a)`: each component a
-                // product, or a sum of squares where `e − a(a·e)` would
-                // cancel to `1 − (a·e)²`, so its direction is conditioned
-                // however near `e` the axis lies. Along the axis itself
-                // there is none, and the extremes are the top and bottom
-                // circles, which a finished face's edges read.
-                let off = axis.cross(e.cross(axis));
-                if crate::validate::is_direction(&off) {
-                    let reach = off * (big / off.norm()) + e * small;
-                    at.extend([center + reach, center - reach]);
-                }
-            }
-            at
-        }
+        // The apex is critical along every axis: placed once.
         Surface::Cone { frame, .. } => vec![frame.origin()],
-        Surface::Plane { .. }
-        | Surface::Cylinder { .. }
-        | Surface::Spindle { .. }
-        | Surface::Nurbs(_)
-        | Surface::Approx(_) => Vec::new(),
+        _ => axes
+            .into_iter()
+            .flat_map(|e| carrier_critical_points(&surface, e).unwrap_or_default())
+            .collect(),
     };
     candidates
         .into_iter()
@@ -605,6 +580,79 @@ pub(crate) fn face_extreme_points<T: geom_brep::ScalarLanes>(
             .is_some()
         })
         .collect()
+}
+
+/// **The points of `surface` where `x·e` restricted to it is critical**,
+/// `e` unit, where a face's extreme along `e` need not be on its
+/// boundary ([`face_extreme_points`] names each kind's). `Some(empty)`
+/// for a plane and a cylinder, whose extremes along any direction are on
+/// a face's boundary; `None` where the critical set has no closed form
+/// of isolated points: a torus along its own axis (its top and bottom
+/// circles), a spindle, a spline.
+fn carrier_critical_points<T: Decide>(surface: &Surface<T>, e: Vec3<T>) -> Option<Vec<Point3<T>>> {
+    match *surface {
+        Surface::Sphere { frame, radius } => {
+            let center = frame.origin();
+            Some(vec![center + e * radius.get(), center - e * radius.get()])
+        }
+        Surface::Torus { frame, ring } => {
+            let (center, axis) = (frame.origin(), frame.axis());
+            // `e`'s part off the axis, `a × (e × a)`: each component a
+            // product, or a sum of squares where `e − a(a·e)` would
+            // cancel to `1 − (a·e)²`, so its direction is conditioned
+            // however near `e` the axis lies.
+            let off = axis.cross(e.cross(axis));
+            crate::validate::is_direction(&off).then(|| {
+                let reach = off * (ring.major_radius() / off.norm()) + e * ring.minor_radius();
+                vec![center + reach, center - reach]
+            })
+        }
+        Surface::Cone { frame, .. } => Some(vec![frame.origin()]),
+        Surface::Plane { .. } | Surface::Cylinder { .. } => Some(Vec::new()),
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
+    }
+}
+
+/// **An upper bound on `x·e` over `face`, read from what bounds the face
+/// exactly**, `e` unit: the greatest of its boundary's support along `e`
+/// (each edge's carrier over its own span, hulled with its ends:
+/// [`boundary_cover`]) and of `x·e` at each critical point of its
+/// carrier along `e` ([`carrier_critical_points`]) not placed definitely
+/// `Out` of the face ([`crate::contain::curved_face_placement`]). A
+/// linear function's greatest value over a compact face is at a boundary
+/// point or at an interior critical point of the carrier, so the bound
+/// holds the face; on a line or a circle it is the extreme itself, to
+/// rounding. A critical point is dropped only where the placement
+/// proves it off the face, so no window the face's cover widens is read
+/// as the face's extent.
+///
+/// `None` where it is not read: a carrier with no closed-form critical
+/// set along `e`, a placeholder surface, or a boundary edge with no
+/// cover.
+pub(crate) fn face_support_along<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    e: Vec3<T>,
+    band: Band,
+) -> Option<T> {
+    let f = body.proven_face(face);
+    let surface = f.surface().ok()?;
+    let critical = carrier_critical_points(surface, e)?;
+    let boundary = boundary_cover(body, f).ok()?.support(e);
+    Some(
+        critical
+            .into_iter()
+            .filter(|&q| {
+                !matches!(
+                    crate::contain::curved_face_placement(body, face, q, band),
+                    Ok(crate::contain::CurvedPlacement::Trim(Some(
+                        crate::contain::FaceContainment::Out
+                    )))
+                )
+            })
+            .map(|q| (q - Point3::origin()).dot(e))
+            .fold(boundary, T::max),
+    )
 }
 
 /// **The farthest `face` stands from `at`**: its cover's far distance
@@ -2359,5 +2407,60 @@ mod chart_window_slack_rows {
             v: Some(10.0),
         };
         assert!(window().finish(sheet, past).is_some());
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod face_support_rows {
+    use super::{face_cover, face_support_along};
+    use crate::boxes::tests::torus_wall;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    /// **A torus face's support is read off its boundary and its
+    /// carrier's extremes on it, not its cover.** On the `R = 2`,
+    /// `r = 0.5` wall over `u ∈ [0.3, 1.9]`, `v ∈ [−0.7, 0.8]`:
+    ///
+    /// - along the outward normal of the meridian plane at `u = 1.9`,
+    ///   the face reaches exactly `0`, on that meridian; the carrier's far
+    ///   extreme along it stands at `u = 1.9 + π/2`, off the face, and the
+    ///   near one, at `u = 1.9 − π/2`, is on it at `−(R + r)`. The support
+    ///   reads `0` to rounding, where the cover's, its window widened by
+    ///   the band, reads past the band's zero.
+    /// - along the horizontal at azimuth `1.1`, inside the window, the
+    ///   extreme is the carrier's own, `R + r`, on the outer equator
+    ///   inside the face, past every boundary point.
+    #[test]
+    fn a_torus_faces_support_is_its_boundarys_or_its_carriers_extreme_on_it() {
+        let (major, minor) = (2.0, 0.5);
+        let (body, face) = torus_wall(
+            Point3::origin(),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+            major,
+            minor,
+            (0.3, 1.9),
+            (-0.7, 0.8),
+        );
+        let band = Band::linear(Tol::witness()).unwrap();
+        let at = |phi: f64| Vec3::new(phi.cos(), phi.sin(), 0.0);
+        let beside = at(1.9 + core::f64::consts::FRAC_PI_2);
+        let support = face_support_along(&body, face, beside, band).expect("read");
+        assert!(
+            support.abs() < 1e-12,
+            "beside the face the support is {support}, not the meridian's 0"
+        );
+        let cover = face_cover(&body, face, band).unwrap().support(beside);
+        assert!(
+            cover > band.zero(),
+            "the cover reaches {cover} beside the face, inside the band's zero: \
+             this row cannot tell the two readings apart"
+        );
+        let across = face_support_along(&body, face, at(1.1), band).expect("read");
+        assert!(
+            (across - (major + minor)).abs() < 1e-12,
+            "across the face the support is {across}, not the outer equator's {}",
+            major + minor
+        );
     }
 }

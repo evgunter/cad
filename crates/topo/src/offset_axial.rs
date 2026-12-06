@@ -1004,10 +1004,9 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
 /// are the extended surfaces the result is cut from.
 ///
 /// **A line a third plane cuts away is skipped**, where that is proven:
-/// the third plane parallel to the axis SUPPORTS the operand (the scope's
-/// cover reaches no further than it along its outward normal, decided),
-/// and the moved line stands definitely outside its moved material
-/// side. A plane that does not support the operand — a face of a notch
+/// the third plane parallel to the axis SUPPORTS the operand
+/// ([`supports_scope`]), and the moved line stands definitely outside
+/// its moved material side. A plane that does not support the operand — a face of a notch
 /// in a non-convex section — proves nothing, since material can stand
 /// past its plane beyond its face; such a line is read.
 ///
@@ -1015,7 +1014,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
 /// to the axis or with a curved wall in it, a cut that differs between
 /// the poses, and the station planes' slab (a crossing outside it still
 /// refuses).
-fn meeting_lines_hold<T: Decide>(
+fn meeting_lines_hold<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     scope: &crate::offset_together::Scope,
     charts: &[(FaceKey, MovedChart<T>)],
@@ -1063,18 +1062,7 @@ fn meeting_lines_hold<T: Decide>(
         } else {
             -T::one()
         };
-        let supports = match &frame.region.cover {
-            Some(cover) => matches!(
-                decide(
-                    "offset_axial_meeting_line_support",
-                    Margin::of(cover.support(m0 * out) - c0 * out),
-                    band,
-                )
-                .map_err(|source| ReplaceFaceError::Escalated { source })?,
-                Sign::Zero | Sign::Negative
-            ),
-            None => false,
-        };
+        let supports = supports_scope(body, scope, (m0 * out, c0 * out), band);
         caps.push((face, c, (m0, c0), (m, cn), moves, out, supports));
     }
     for (i, &(face_a, a, old_a, new_a, moves_a, ..)) in caps.iter().enumerate() {
@@ -1323,6 +1311,43 @@ pub(crate) fn is_axial_in<T: geom_brep::ScalarLanes>(
         }
     }
     Ok(true)
+}
+
+/// **Whether the plane `n·x = c` supports the scope**, `n` its unit
+/// outward normal: the scope reaches no further than the plane along
+/// `n`, decided `Zero` or `Negative` on the greatest of its faces'
+/// supports, each read from what bounds the face exactly
+/// ([`crate::cover::face_support_along`]: its boundary's edges over
+/// their own spans and its carrier's critical points not placed off it),
+/// never from a pruning cover, which reaches past the face by its
+/// windows' slack. Where the support is not read, or its margin reads
+/// in the band's indeterminate zone, the plane is not proven to support
+/// the scope and the answer is `false`: the line it would cut away is
+/// read, and refused where it crosses a wall.
+fn supports_scope<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    scope: &crate::offset_together::Scope,
+    (n, c): (Vec3<T>, T),
+    band: Band,
+) -> bool {
+    let reach = scope
+        .faces_in_scope()
+        .into_iter()
+        .map(|face| crate::cover::face_support_along(body, face, n, band))
+        .try_fold(None, |acc: Option<T>, s| {
+            s.map(|s| Some(acc.map_or(s, |a| a.max(s))))
+        })
+        .flatten();
+    reach.is_some_and(|reach| {
+        matches!(
+            decide(
+                "offset_axial_meeting_line_support",
+                Margin::of(reach - c),
+                band
+            ),
+            Ok(Sign::Zero | Sign::Negative)
+        )
+    })
 }
 
 /// The revolution axis of the solids `scope` names, read off the first
