@@ -1,0 +1,71 @@
+diff --git a/crates/geom-core/src/sym.rs b/crates/geom-core/src/sym.rs
+index af6388a8df..958f060c4c 100644
+--- a/crates/geom-core/src/sym.rs
++++ b/crates/geom-core/src/sym.rs
+@@ -6119,7 +6119,7 @@ impl<T: Decide> Sym<T> {
+         // **The read door**, for a margin the value and the identity test
+         // leave unsettled, or whose value is invalid, over a box
+         // ([`read`]). A value's in-band zero stands, as a definite sign does.
+-        if answered.is_none() && numeric.is_err() {
++        if answered.is_none() && numeric.is_err() && !p6_read_suppressed() {
+             if let Some(over) = self.value.over_a_box() {
+                 let climbed = !(domain_violation || refuted);
+                 if let Some(read) = read::read(self.node, over, band, climbed) {
+@@ -8428,3 +8428,20 @@ mod meet_rows {
+         );
+     }
+ }
++
++
++// PROBE (boxfinish/probe-6, M31; the read-door merge tree only): the read
++// door held shut on this thread while set, so a probe can evaluate with
++// it shut and open it for one later decision.
++thread_local! {
++    static P6_READ_SUPPRESSED: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
++}
++
++fn p6_read_suppressed() -> bool {
++    P6_READ_SUPPRESSED.with(core::cell::Cell::get)
++}
++
++/// PROBE: hold the read door shut (`true`) or let it open (`false`).
++pub fn p6_suppress_read(on: bool) {
++    P6_READ_SUPPRESSED.with(|c| c.set(on));
++}
+diff --git a/demos/tour/src/probe6.rs b/demos/tour/src/probe6.rs
+index 1c08d86c2c..347ac71cdb 100644
+--- a/demos/tour/src/probe6.rs
++++ b/demos/tour/src/probe6.rs
+@@ -79,7 +79,12 @@ fn sym_part(built: &crate::chain::Chain, joints: &[(VarId, String, f64, f64, f64
+         param_box: Some(Arc::new(ParamBox::of(&analyzed))),
+         ..EvalOptions::default()
+     };
+-    let dials = DriveConfig::default().symbolic;
++    let mut dials = DriveConfig::default().symbolic;
++    // PROBE (read-door merge tree only): the read door off.
++    if std::env::var_os("P6_READ_OFF").is_some() {
++        dials.rules.read = false;
++    }
++    println!("P6 SYM rules {:?}", dials.rules);
+     let budget = SymBudget {
+         max_terms: dials.max_terms,
+         max_degree: dials.max_degree,
+@@ -93,10 +98,18 @@ fn sym_part(built: &crate::chain::Chain, joints: &[(VarId, String, f64, f64, f64
+             for (var, name, ..) in joints {
+                 report::name_param(ParamSymbol::new(var.0.digest()), name);
+             }
++            let split = std::env::var_os("P6_READ_AT_EXPORT_ONLY").is_some();
++            if split {
++                pncad::geom_core::sym::p6_suppress_read(true);
++            }
+             let t = std::time::Instant::now();
+             let ev: Evaluation<S> =
+                 evaluate(&built.doc, None, &CancelToken::new(), &opts, Tol::witness());
+             println!("P6 SYM evaluate {:.2} s", t.elapsed().as_secs_f64());
++            if split {
++                pncad::geom_core::sym::p6_suppress_read(false);
++                println!("P6 SYM read door shut for the evaluation, open for the export moves");
++            }
+             for id in &ev.order {
+                 if let Some(NodeResult::Failed(e)) = ev.result(*id) {
+                     println!("P6 SYM node {id} FAILED {:?}", e.kind);

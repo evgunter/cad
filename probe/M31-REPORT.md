@@ -88,3 +88,25 @@ at every pin 0–4, take ok and move ok, **one decision** (`session_box_reach`, 
 asks only the session box; `certified_pin_boxes` reads the pin's cylinder origin off that body and takes nothing, so no
 tier 3 runs on the moved pin and nothing there asks `dihedral_sign`. A taker of that moved replay would finish its image
 from values (`Replay`'s `take` → `finish`), as the arm-off move does now.
+
+## 5. Is it a wide read
+**Yes** (measured). The margin's sign is definite at every member sampled (98 members, `f64`: 8.0e-4 everywhere, the
+pin radius) and its expression is the constant 8.0e-4 (early form, §2); its value channel over the box reads
+`[-5.2521e-5, 2.3550e-3]`, a width of 2.4e-3 (three times the value) for a number that does not vary. That is the class
+`a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice` holds: the two joints enter
+once each as `Param` nodes and some 170,000 times each as a tree, through the moved image's normals and walk direction.
+Pin 2–4's earlier refusal is the same class one step sooner: `dihedral_wedge`, whose early form is the same constant, reads
+**Invalid** on its value (a domain violation, the box wider: θ over ±0.09 to ±0.12).
+**With `origin/boxfinish/read-door` (`33c174a831`) merged in as well** (merge trivial, builds):
+- As shipped (the door on everywhere), the chain does not evaluate: `probe6` at 1, 2 and 4 links aborts on memory inside
+  the `Sym<Interval>` evaluation over the whole box (`memory allocation … failed`, peak 12.5 GB under a 13 GB cap, 51–64 s),
+  before any pin is read. With the door off (`SymRules::read = false`) the same tree evaluates in 43 s at 7.0 GB and reads
+  the pins exactly as without the merge. So the door, opened over this chain's evaluation, is what exhausts memory; where
+  inside it I did not trace.
+- With the door shut for the evaluation and opened for the export moves only (a thread-local switch on the merge tree's
+  local copy, not committed: `geom_core::sym::p6_suppress_read`): **pin 1's `dihedral_sign` decides**: all 28 decisions
+  Positive, the four that refused now decided on the door (value channel unchanged, `[-5.25e-5, 2.355e-3]`). Pin 1 then
+  refuses later in the same finish: `VolumeUncomputable` on face `3v1` (a cylinder half), `props_chart_junction_closed`
+  undecided over `[0, 5.08e-5]`; the move takes 38.3 s against 0.15 s (172,480 `curve_face_window` reads Invalid, 1,760
+  `curve_face_end_run_at`, 3,520 `period_near_mark` among them). Pins 2–4: `dihedral_wedge` now passes, and they refuse at
+  `dihedral_sign` reading **Invalid** on its value (4 per pin), which the door does not settle. Pin 0 as before.
