@@ -32,10 +32,12 @@ fn a_chart_foot_enters_as_computed() {
         let feet = derive_chart_foot(point, &chart, band)
             .unwrap()
             .expect("a spline chart at a certifying scalar measures a foot");
-        let [foot] = feet.as_slice() else {
-            panic!("a point of a flat chart has one foot: {feet:?}");
-        };
-        let foot = computed_foot::<S>(*foot);
+        assert_eq!(
+            feet.len(),
+            1,
+            "a point of a flat chart has one foot: {feet:?}"
+        );
+        let foot = computed_foot::<S>(feet[0]);
         vec![foot.x, foot.y]
     });
     assert_eq!(

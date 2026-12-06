@@ -1130,7 +1130,7 @@ BOUNDS_ALLOWLIST=(
   # it is public so the at-rest rows can run the limb directly.
   # C2 as ratified on PR 5652 adds `analytic_edge_limbs`, the analytic
   # pair's limbs for a carrier of every kind, at `analytic_rung3`'s bound.
-  'crates/geom-brep/src/carrier_image.rs 32 the image of every carrier on a spline chart (carrier_image) and the helpers its one body is split into, which the trace, the pcurve mint and the edge certificate read, at chart_image'"'"'s bound, PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review; necessity in geom-core real.rs'
+  'crates/geom-brep/src/carrier_image.rs 31 the image of every carrier on a spline chart (carrier_image) and the helpers its one body is split into, which the trace, the pcurve mint and the edge certificate read, at chart_image'"'"'s bound, PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review; necessity in geom-core real.rs'
   # The within-band reader (`[ev]` PR 7898, 2026-11-30): C2 limb 2's
   # reader under its own name, its measured miss, and its rows' limb 2
   # alone, at the analytic limbs' bound. 6 -> 8: `stages`, the reader's

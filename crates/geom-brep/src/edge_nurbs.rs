@@ -3155,17 +3155,19 @@ where
             // past the cap, a foot off the wall) stands behind what the
             // partner's limbs refuse of the carrier alone, by the one
             // rule.
-            (
-                ImageRefusal::Miss(missed) | ImageRefusal::OffWall { read: missed, .. },
-                Some(partner),
-            ) => refusal(crate::ssi::certify::partner_before_image_miss(
-                missed,
-                carrier,
-                params,
-                partner,
-                band,
-                &mut crate::ssi::certify::Refused::default(),
-            )),
+            (e @ (ImageRefusal::Miss(_) | ImageRefusal::OffWall { .. }), Some(partner)) => {
+                refusal(crate::ssi::certify::partner_before_image_miss(
+                    match e {
+                        ImageRefusal::OffWall { read, .. } => *read,
+                        other => other.into_lane(),
+                    },
+                    carrier,
+                    params,
+                    partner,
+                    band,
+                    &mut crate::ssi::certify::Refused::default(),
+                ))
+            }
             (e, _) => e.into_lane(),
         }
     })?;

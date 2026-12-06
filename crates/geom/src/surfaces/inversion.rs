@@ -138,8 +138,9 @@ fn blossom(points: &[Hom], knots: &[Interval], degree: usize, cut: Cut, count: u
             let (lo, hi) = (knots[i], knots[i + degree + 1 - r]);
             let alpha = (arg - lo) / (hi - lo);
             let beta = point(1.0) - alpha;
-            for c in 0..4 {
-                d[j][c] = beta * d[j - 1][c] + alpha * d[j][c];
+            let before = d[j - 1];
+            for (x, b) in d[j].iter_mut().zip(before) {
+                *x = beta * b + alpha * *x;
             }
         }
     }
@@ -296,17 +297,15 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             if diagonal <= radius || depth >= INVERT_DEPTH || !(cuts_u || cuts_v) {
                 let settled = self.project_from_seed(p, mu, mv);
                 leaves.push(([cu.a, cu.b, cv.a, cv.b], settled.is_ok()));
-                match settled {
-                    Ok(foot) => {
-                        let d = Bounds::lo(foot.distance);
-                        let known = out.feet.iter().any(|f| {
-                            (f.u - foot.u).abs() <= same.0 && (f.v - foot.v).abs() <= same.1
-                        });
-                        if d <= radius && !known {
-                            out.feet.push(foot);
-                        }
+                if let Ok(foot) = settled {
+                    let d = Bounds::lo(foot.distance);
+                    let known = out
+                        .feet
+                        .iter()
+                        .any(|f| (f.u - foot.u).abs() <= same.0 && (f.v - foot.v).abs() <= same.1);
+                    if d <= radius && !known {
+                        out.feet.push(foot);
                     }
-                    Err(_) => {}
                 }
                 continue;
             }
@@ -367,7 +366,7 @@ fn unanswered<T: Real>(
         .iter()
         .zip(&patch)
         .filter(|((_, settled), id)| !settled && !answered[**id])
-        .map(|((r, _), _)| (0.5 * (r[0] + r[1]), 0.5 * (r[2] + r[3])))
+        .map(|((r, _), _)| (crate::mid_param(r[0], r[1]), crate::mid_param(r[2], r[3])))
         .collect()
 }
 
@@ -403,7 +402,10 @@ mod tests {
             ([0.7, 0.8, 0.5, 0.6], true),
             ([0.7, 0.8, 0.6, 0.7], false),
         ];
-        let (first, second) = ((0.5 * (0.1 + 0.2), 0.05), (0.75, 0.5 * (0.6 + 0.7)));
+        let (first, second) = (
+            (crate::mid_param(0.1, 0.2), 0.05),
+            (0.75, crate::mid_param(0.6, 0.7)),
+        );
         assert_eq!(
             unanswered(&leaves, &[foot(0.05, 0.05)]),
             vec![second],

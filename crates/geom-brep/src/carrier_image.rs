@@ -158,7 +158,7 @@ pub(crate) enum ImageRefusal {
         /// The parameter nearest the entry where the path left the band.
         t: f64,
         /// The distance there, as limb 1 decides it.
-        read: crate::ssi::SsiError,
+        read: Box<crate::ssi::SsiError>,
         /// The largest distance the path read between the carrier and a
         /// foot past the band, in metres: at `t`, where the path stops
         /// as soon as it is past the band, or at a later node of `all`.
@@ -237,7 +237,7 @@ impl ImageRefusal {
                 node,
                 last_distance,
             } => E::foot(t, node, last_distance),
-            Self::OffWall { t, read, .. } => E::off_wall(t, read),
+            Self::OffWall { t, read, .. } => E::off_wall(t, *read),
             Self::AmbiguousBranch { t, apart } => E::ambiguous_branch(t, apart),
             Self::ClosedSide { t } => E::closed_side(t),
             Self::Fit => E::fit(),
@@ -755,7 +755,7 @@ where
             match crate::ssi::certify::off_wall::<T>(d, band) {
                 Some(read) => Err(ImageRefusal::OffWall {
                     t,
-                    read,
+                    read: Box::new(read),
                     distance: d,
                     all: vec![t],
                 }),
@@ -967,7 +967,7 @@ where
         Stop::Off(_, uv, _) if on_closed_side(wall, *uv, band) => ImageRefusal::ClosedSide { t },
         Stop::Off(read, _, distance) => ImageRefusal::OffWall {
             t,
-            read: read.clone(),
+            read: Box::new(read.clone()),
             distance: *distance,
             all: vec![t],
         },

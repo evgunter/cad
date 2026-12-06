@@ -2735,23 +2735,34 @@ pub(crate) fn located_image_refusal(
     }
     match refusal {
         I::OffWall {
-            read: SsiError::CertificateLimb { limb, margin },
+            t,
+            read,
             distance,
             all,
-            ..
-        } => Located {
-            error: SsiError::CertificateLimb { limb, margin },
-            at: Some(Box::new(Spans {
-                refusal: LimbRefusal {
-                    limb,
-                    margin,
-                    residual: RefusedResidual::Over(distance),
-                },
-                spans: all
-                    .into_iter()
-                    .map(|t| RefusedSpan { lo: t, hi: t })
-                    .collect(),
-            })),
+        } => match *read {
+            SsiError::CertificateLimb { limb, margin } => Located {
+                error: SsiError::CertificateLimb { limb, margin },
+                at: Some(Box::new(Spans {
+                    refusal: LimbRefusal {
+                        limb,
+                        margin,
+                        residual: RefusedResidual::Over(distance),
+                    },
+                    spans: all
+                        .into_iter()
+                        .map(|t| RefusedSpan { lo: t, hi: t })
+                        .collect(),
+                })),
+            },
+            read => Located::from(
+                I::OffWall {
+                    t,
+                    read: Box::new(read),
+                    distance,
+                    all,
+                }
+                .into_lane::<SsiError>(),
+            ),
         },
         other => Located::from(other.into_lane::<SsiError>()),
     }

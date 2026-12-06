@@ -1260,7 +1260,7 @@ fn two_sheets_within_the_band_are_an_ambiguous_branch() {
     let carrier = Curve3::Nurbs(Arc::new(NurbsCurve3::interpolate(&points, 3).unwrap()));
     let feet = wall
         .invert_within(carrier.eval(0.5), band().escalate())
-        .expect("the inversion answers")
+        .unwrap()
         .feet;
     let sheets = feet
         .iter()
