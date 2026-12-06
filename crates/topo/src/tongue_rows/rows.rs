@@ -7,15 +7,13 @@
 //! scalar this file is compiled under (`at_f64`, `at_interval`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::Body;
+use crate::EdgeKey;
+use crate::FaceKey;
 use crate::clearance::{Budgets, CertificateArm, Embedding, EngineRefusal, SharedCell};
-use crate::construction::{FaceSurface, MefSite, MevSite};
+use crate::polyhedron_by_euler_ops::P;
 use crate::test_support_fixtures::{describe_as_intersections, line, plane_every_face};
-use crate::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use geom_core::{Band, Point3, Real as _, Tol};
-use std::collections::{BTreeMap, BTreeSet};
-
-type P = [f64; 3];
+use std::collections::BTreeMap;
 
 use super::{SCALAR, Scalar as T};
 
@@ -27,149 +25,8 @@ fn pt(p: P) -> Point3<T> {
     Point3::new(T::from_f64(p[0]), T::from_f64(p[1]), T::from_f64(p[2]))
 }
 
-/// A polyhedron's topology with its faces by name.
-struct Built {
-    body: Body<T>,
-    faces: BTreeMap<&'static str, FaceKey>,
-}
-
-type Faces = [(&'static str, &'static [&'static str])];
-type Spec<'a> = dyn Fn(&str, &str) -> geom_brep::EdgeCurveSpec<T> + 'a;
-
-/// A polyhedron by Euler ops from named corners and faces (each a CCW
-/// cycle of corner names about its outward normal), every edge
-/// `spec(from, to)` and every face on the seed's placeholder; with each
-/// edge and its two corner names in the direction its spec was stated.
-/// Greedy: struts along face cycles, a face closed by `mef` once one
-/// edge of it is missing and its run is contiguous in the seed face's
-/// loop.
-fn topology(
-    corners: &[(&'static str, P)],
-    faces: &Faces,
-    spec: &Spec<'_>,
-) -> (Built, Vec<(EdgeKey, &'static str, &'static str)>) {
-    let pos: BTreeMap<&str, P> = corners.iter().copied().collect();
-    let t = tol();
-    let nxt = |body: &Body<T>, he: HalfEdgeKey| body.get_half_edge(he).unwrap().next;
-    let start = |body: &Body<T>, he: HalfEdgeKey| body.get_half_edge(he).unwrap().start;
-    let mut made: Vec<(EdgeKey, &'static str, &'static str)> = Vec::new();
-    let mut body = Body::new();
-    let f0 = faces[0].1;
-    let seed = body.mvfs(pt(pos[f0[0]]), true).unwrap();
-    let big = seed.face;
-    let mut verts: BTreeMap<&'static str, VertexKey> = BTreeMap::new();
-    verts.insert(f0[0], seed.vertex);
-    let m = body
-        .mev(
-            MevSite::Lone {
-                r#loop: seed.r#loop,
-            },
-            pt(pos[f0[1]]),
-            spec(f0[0], f0[1]),
-            t,
-        )
-        .unwrap();
-    made.push((m.edge, f0[0], f0[1]));
-    verts.insert(f0[1], m.vertex);
-    let mut edges: BTreeSet<(&str, &str)> = BTreeSet::new();
-    let ek = |a: &'static str, b: &'static str| if a < b { (a, b) } else { (b, a) };
-    edges.insert(ek(f0[0], f0[1]));
-    let mut closed: BTreeMap<&'static str, FaceKey> = BTreeMap::new();
-    let mut guard = 0;
-    while closed.len() < faces.len() - 1 {
-        guard += 1;
-        assert!(guard < 1000, "builder stuck: closed {:?}", closed.keys());
-        // A face with one edge missing and a contiguous run is closed.
-        let mut progressed = false;
-        for &(name, cyc) in faces {
-            if closed.contains_key(name) || !cyc.iter().all(|c| verts.contains_key(c)) {
-                continue;
-            }
-            let k = cyc.len();
-            let missing: Vec<usize> = (0..k)
-                .filter(|&i| !edges.contains(&ek(cyc[i], cyc[(i + 1) % k])))
-                .collect();
-            if missing.len() != 1 {
-                continue;
-            }
-            let r = (missing[0] + 1) % k;
-            let rot: Vec<&'static str> = (0..k).map(|i| cyc[(r + i) % k]).collect();
-            let Some(he1) = body.find_half_edge(big, verts[rot[0]], verts[rot[1]]) else {
-                continue;
-            };
-            let mut he = he1;
-            let mut ok = true;
-            for corner in &rot[..k - 1] {
-                if start(&body, he) != verts[corner] {
-                    ok = false;
-                    break;
-                }
-                he = nxt(&body, he);
-            }
-            if !ok || start(&body, he) != verts[rot[k - 1]] {
-                continue;
-            }
-            let face = body
-                .lifting_rechart_refusals_for_tests(|body| {
-                    body.mef(
-                        MefSite::Chords { he1, he2: he },
-                        spec(rot[0], rot[k - 1]),
-                        FaceSurface::Inherit,
-                        t,
-                    )
-                })
-                .unwrap();
-            made.push((face.edge, rot[0], rot[k - 1]));
-            edges.insert(ek(rot[0], rot[k - 1]));
-            closed.insert(name, face.face);
-            progressed = true;
-            break;
-        }
-        if progressed {
-            continue;
-        }
-        // Else a strut along some face: its last edge present, its next
-        // corner new.
-        'outer: for &(name, cyc) in faces {
-            if closed.contains_key(name) {
-                continue;
-            }
-            let k = cyc.len();
-            for i in 0..k {
-                let (a, b, c) = (cyc[(i + k - 1) % k], cyc[i], cyc[(i + 1) % k]);
-                if verts.contains_key(c) || !edges.contains(&ek(a, b)) {
-                    continue;
-                }
-                let Some(inb) = body.find_half_edge(big, verts[a], verts[b]) else {
-                    continue;
-                };
-                let h = nxt(&body, inb);
-                let s = body
-                    .mev(MevSite::Fan { he1: h, he2: h }, pt(pos[c]), spec(b, c), t)
-                    .unwrap();
-                made.push((s.edge, b, c));
-                verts.insert(c, s.vertex);
-                edges.insert(ek(b, c));
-                progressed = true;
-                break 'outer;
-            }
-        }
-        assert!(progressed, "no move: closed {:?}", closed.keys());
-    }
-    let last = faces
-        .iter()
-        .find(|(n, _)| !closed.contains_key(n))
-        .unwrap()
-        .0;
-    closed.insert(last, big);
-    (
-        Built {
-            body,
-            faces: closed,
-        },
-        made,
-    )
-}
+type Built = crate::polyhedron_by_euler_ops::Built<T>;
+use crate::polyhedron_by_euler_ops::{Faces, topology};
 
 /// **Where a plane-faced body is built**: a rigid motion its corners
 /// are moved by before it is built, so each pose is a body stated at its
@@ -203,18 +60,6 @@ const POSES: [(&str, Pose); 3] = [
         turned([3.0, -1.0, 2.0], -1.3, p)
     }),
 ];
-
-/// The poses a crossing row reads at this scalar and ε: all three, but
-/// as built alone for `Interval` at a fine ε (`1e-12`), where a turned
-/// face's corners are not decided on one plane (`newell_plane_residual`)
-/// and the fixture does not build.
-fn poses() -> &'static [(&'static str, Pose)] {
-    if SCALAR == "Interval" && tol().eps() < 1e-10 {
-        &POSES[..1]
-    } else {
-        &POSES
-    }
-}
 
 /// A plane-faced body in `pose`: straight edges, a Newell plane on
 /// every face, every edge described as its two faces' intersection.
@@ -349,9 +194,9 @@ fn the_control_tongue_is_never_told_it_crosses() {
 /// a sine of five bands over `y0` (`5e-6` to `5e-4` at the settings read).
 /// With `T` starting past `S`'s end (`xt > 1`) the
 /// pair is `Embedded` at `y0` of `1e-2`, `1e-3` and `1e-4`: the cells off
-/// `S` that distance does not clear go to the angle reading, which signs
-/// them on their own cells (the strip is not needed here). While
-/// distance read them it refused the last two at the depth floor. With
+/// `S` that distance does not clear go to the angle reading, on the
+/// strip or on their own cells. While distance read them it refused the
+/// last two at the depth floor. With
 /// `T` starting at `S`'s end (`xt = 1`) at `y0 = 1e-3` the pair is
 /// refused at their edge, not pinned here.
 #[test]
@@ -465,80 +310,146 @@ fn the_dipped_tongue(t: f64, y0: f64, d: f64, g: f64, pose: Pose) -> Built {
     )
 }
 
-/// What the verdict door tells the pair `A`, `B` of `built`.
+/// Why a setting's fixture does not build: the failures the crossing
+/// rows name. Any other failure fails the row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Unbuilt {
+    /// A wedge of the outline in the band (`dihedral_wedge`): a slope or
+    /// a dip under the band at a coarse ε.
+    DihedralWedge,
+    /// Tier 3 finds an edge left a scaffold: the fixture did not describe
+    /// it as its faces' intersection.
+    ScaffoldAtRest,
+    /// A turned face's corners not decided on one plane
+    /// (`newell_plane_residual`), at `Interval` at a fine ε.
+    NewellPlaneResidual,
+    /// An edge's description not certified on its surface
+    /// (`DescriptionUncertified { SurfaceResidual }`), the same.
+    SurfaceResidual,
+}
+
+/// How a crossing row's settings fared, over every pose: read, or not
+/// built by each named failure, in [`Unbuilt`]'s order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Census {
+    read: usize,
+    unbuilt: [usize; 4],
+}
+
+impl Census {
+    fn count(&mut self, read: &Result<crate::clearance::EmbeddingReport, Unbuilt>) {
+        match read {
+            Ok(_) => self.read += 1,
+            Err(why) => self.unbuilt[*why as usize] += 1,
+        }
+    }
+
+    /// Prints the census and holds it to the one measured for this
+    /// scalar and ε, where `measured` has one (`(scalar, ε, census)`).
+    fn pinned(self, row: &str, measured: &[(&str, f64, Census)]) {
+        let eps = tol().eps();
+        eprintln!("{row}, {SCALAR}, ε {eps:e}: {self:?}");
+        if let Some((_, _, want)) = measured
+            .iter()
+            .find(|(scalar, at, _)| *scalar == SCALAR && (at / eps - 1.0).abs() < 1e-9)
+        {
+            assert_eq!(
+                self, *want,
+                "{row}, {SCALAR}, ε {eps:e}: the settings read and not built"
+            );
+        }
+    }
+}
+
+/// A census of `read` settings and, in [`Unbuilt`]'s order, those not
+/// built.
+const fn census(read: usize, unbuilt: [usize; 4]) -> Census {
+    Census { read, unbuilt }
+}
+
+/// What the verdict door tells the pair `A`, `B` of the body `build`
+/// makes; the named failure where the body does not build.
+fn the_pair_read(
+    build: impl FnOnce() -> Built,
+) -> Result<crate::clearance::EmbeddingReport, Unbuilt> {
+    let built = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(build)) {
+        Ok(built) => built,
+        Err(panic) => {
+            let text = panic
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| panic.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+                .unwrap_or_default();
+            let named = [
+                ("dihedral_wedge", Unbuilt::DihedralWedge),
+                ("newell_plane_residual", Unbuilt::NewellPlaneResidual),
+                ("SurfaceResidual", Unbuilt::SurfaceResidual),
+            ];
+            match named.iter().find(|(name, _)| text.contains(name)) {
+                Some(&(_, why)) => return Err(why),
+                None => std::panic::resume_unwind(panic),
+            }
+        }
+    };
+    let geometric = match crate::geometric(&built.body, tol()) {
+        Ok(geometric) => geometric,
+        Err(errors)
+            if errors
+                .iter()
+                .all(|e| matches!(e, crate::ValidationError::ScaffoldAtRest { .. })) =>
+        {
+            return Err(Unbuilt::ScaffoldAtRest);
+        }
+        Err(errors) => panic!("tier 3 passes the body or finds a scaffold: {errors:?}"),
+    };
+    let pair = vec![built.faces["A"], built.faces["B"]];
+    Ok(crate::clearance::embedded(
+        &geometric,
+        pair,
+        Band::linear(tol()).unwrap(),
+        budgets(),
+    ))
+}
+
+/// What the verdict door tells the pair `A`, `B` of `built`, which builds.
 fn the_pair_asked(built: &Built) -> crate::clearance::EmbeddingReport {
     let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes the body");
     let pair = vec![built.faces["A"], built.faces["B"]];
     crate::clearance::embedded(&geometric, pair, Band::linear(tol()).unwrap(), budgets())
 }
 
-/// Whether a crossing row's setting of slope `t` (the opening at `S`) is
-/// read at this ε: at a coarse ε (`1e-6`) a slope under `0.1` puts the
-/// wedge at `S` in the band, and the fixture escalates (`dihedral_wedge`)
-/// before it builds.
-fn read_at_this_eps(t: f64) -> bool {
-    tol().eps() < 1e-7 || t >= 0.1
+/// The face-through row's settings: `(t, y0)`, then `xt`.
+const THROUGH: [(f64, f64); 3] = [(1e-3, 1e-2), (0.1, 0.1), (0.5, 0.2)];
+const THROUGH_XT: [f64; 3] = [1.05, 1.5, 2.5];
+
+/// The split-wall tongue with `T` crossing `y = 0` (`ye = −2·y0`,
+/// `yf = −0.6·y0`): `B` runs down through `A` along `y = z = 0` from
+/// about `x = xt` to `x = 4`.
+fn the_tongue_through(t: f64, y0: f64, xt: f64, pose: Pose) -> Built {
+    the_split_wall_tongue(t, y0, -2.0 * y0, 1.2 * y0, -0.6 * y0, xt, pose)
 }
 
 /// **A face passing through its neighbour along the line of their edge,
 /// past its end, is never `Embedded`** (the split-wall tongue with `T`
-/// crossing `y = 0`: `ye = −2·y0`, `yf = −0.6·y0`). `A` and `B` share
-/// `S`; `B` runs on down through `A` along `y = z = 0` from about `x = xt`
-/// to `x = 4`, metres from `S`'s end. Both faces are planes and `S` a
-/// line, so the strip is live on every routed pair. Red if a routed pair
-/// is certified without being asked, or if a grown rectangle drops the
-/// cell it was grown from: the crossing then reads `Embedded`.
+/// crossing `y = 0`). `A` and `B` share `S`; `B` runs on down through `A`
+/// along `y = z = 0` from about `x = xt` to `x = 4`, metres from `S`'s
+/// end. Both faces are planes and `S` a line, so the strip is live on
+/// every routed pair. Red if a routed pair is certified without being
+/// asked, or if a grown rectangle drops the cell it was grown from: the
+/// crossing then reads `Embedded`. Every setting that builds is read;
+/// the census of those that do not is pinned at each ε measured.
 #[test]
 fn a_face_through_its_neighbour_past_their_edge_is_never_embedded() {
-    for (t, y0) in [(1e-3, 1e-2), (0.1, 0.1), (0.5, 0.2)] {
-        if !read_at_this_eps(t) {
-            continue;
-        }
-        for xt in [1.05, 1.5, 2.5] {
-            for &(name, pose) in poses() {
-                let built = the_split_wall_tongue(t, y0, -2.0 * y0, 1.2 * y0, -0.6 * y0, xt, pose);
-                let got = the_pair_asked(&built);
-                assert!(
-                    matches!(got.verdict, Embedding::Refused(_)),
-                    "{SCALAR}: B through A at t = {t}, y0 = {y0}, xt = {xt}, {name}, is refused: {:?} {:?}",
-                    got.verdict,
-                    got.receipt
-                );
-            }
-        }
-    }
-}
-
-/// **A far corner back within the band of its neighbour is refused, and
-/// one past the band is `Embedded`** (the split-wall tongue with `B`'s far
-/// corner `Te` standing `gap` over `A`'s inside, three metres from `S`):
-/// a face that curls back toward the neighbour it shares an edge with,
-/// touching it within the band, or standing clear.
-/// At `gap` 0.5ε and 9ε the corner is within the band of `A`: not a
-/// valid body, refused. At 11ε and 50ε it is past it: valid, `Embedded`.
-/// Red when the reading degrades either way: a routed pair certified
-/// without being asked, or a grown rectangle that drops its cell, reads
-/// the near corner `Embedded`; a strip or a routing that certifies less
-/// refuses the far one.
-#[test]
-fn a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded() {
-    let eps = tol().eps();
-    for (t, y0) in [(1e-3, 1e-2), (0.1, 0.1), (1e-5, 0.2)] {
-        if !read_at_this_eps(t) {
-            continue;
-        }
-        for gap in [0.5, 9.0, 11.0, 50.0] {
-            for xt in [1.05, 1.5] {
-                for &(name, pose) in poses() {
-                    let ye = gap * eps / t;
-                    let ya = 1.2 * y0.max(ye);
-                    let built = the_split_wall_tongue(t, y0, ye, ya, 1.2 * ya, xt, pose);
-                    let got = the_pair_asked(&built);
-                    let embedded = matches!(got.verdict, Embedding::Embedded);
-                    assert_eq!(
-                        embedded,
-                        gap > 10.0,
-                        "{SCALAR}: the far corner {gap}ε over A at t = {t}, y0 = {y0}, xt = {xt}, {name}: {:?} {:?}",
+    let mut seen = Census::default();
+    for (t, y0) in THROUGH {
+        for xt in THROUGH_XT {
+            for &(name, pose) in &POSES {
+                let read = the_pair_read(|| the_tongue_through(t, y0, xt, pose));
+                seen.count(&read);
+                if let Ok(got) = read {
+                    assert!(
+                        matches!(got.verdict, Embedding::Refused(_)),
+                        "{SCALAR}: B through A at t = {t}, y0 = {y0}, xt = {xt}, {name}, is refused: {:?} {:?}",
                         got.verdict,
                         got.receipt
                     );
@@ -546,37 +457,144 @@ fn a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded() {
             }
         }
     }
+    seen.pinned(
+        "B through A",
+        &[
+            ("f64", 1e-6, census(18, [3, 6, 0, 0])),
+            ("Interval", 1e-6, census(18, [3, 6, 0, 0])),
+            ("f64", 1e-9, census(27, [0; 4])),
+            ("Interval", 1e-9, census(27, [0; 4])),
+            ("f64", 1e-12, census(27, [0; 4])),
+            ("Interval", 1e-12, census(21, [0, 0, 5, 1])),
+        ],
+    );
 }
 
-/// **The fast gate's guard on the routing and the strip**: one setting
-/// of the row above, as built (`t = 0.1`, `y0 = 0.1`, `xt = 1.5`): the
-/// far corner 9ε over `A` is refused and 11ε over it is `Embedded`.
-/// Red if a routed pair is certified without being asked, or if a grown
+/// The far-corner row's settings: `(t, y0)`, then the gap in ε, then
+/// `xt`.
+const CORNER: [(f64, f64); 3] = [(1e-3, 1e-2), (0.1, 0.1), (1e-5, 0.2)];
+const CORNER_GAP: [f64; 4] = [0.5, 9.0, 11.0, 50.0];
+const CORNER_XT: [f64; 2] = [1.05, 1.5];
+
+/// The split-wall tongue with `B`'s far corner `Te` standing `gap·ε`
+/// over `A`'s inside, three metres from `S`.
+fn the_far_corner(t: f64, y0: f64, gap: f64, xt: f64, pose: Pose) -> Built {
+    let ye = gap * tol().eps() / t;
+    let ya = 1.2 * y0.max(ye);
+    the_split_wall_tongue(t, y0, ye, ya, 1.2 * ya, xt, pose)
+}
+
+/// Whether a height over `A` is past the band; one within a rounding of
+/// the band is read as in it.
+fn past_the_band(height: f64) -> bool {
+    height > band() * (1.0 + 1e-9)
+}
+
+/// Whether the far-corner body is valid at this ε, so `A`, `B` is to
+/// read `Embedded`: both corners of `B` over `A`'s inside, `Tb` at
+/// `t·y0` and `Te` at `gap·ε`, stand past the band.
+fn the_far_corner_clears(t: f64, y0: f64, gap: f64) -> bool {
+    past_the_band(t * y0) && past_the_band(gap * tol().eps())
+}
+
+/// What the far-corner row asserts of one setting read.
+fn assert_the_far_corner(
+    t: f64,
+    y0: f64,
+    gap: f64,
+    xt: f64,
+    name: &str,
+    got: &crate::clearance::EmbeddingReport,
+) {
+    assert_eq!(
+        matches!(got.verdict, Embedding::Embedded),
+        the_far_corner_clears(t, y0, gap),
+        "{SCALAR}: the far corner {gap}ε over A at t = {t}, y0 = {y0}, xt = {xt}, {name}: {:?} {:?}",
+        got.verdict,
+        got.receipt
+    );
+}
+
+/// **A far corner back within the band of its neighbour is refused, and
+/// one past the band is `Embedded`** (the split-wall tongue with `B`'s
+/// far corner `Te` standing `gap` over `A`'s inside, three metres from
+/// `S`): a face that curls back toward the neighbour it shares an edge
+/// with, touching it within the band, or standing clear. The body is
+/// valid, and `Embedded` is asserted, where both of `B`'s corners over
+/// `A`'s inside stand past the band at the row's ε (`Te` at `gap·ε`, `Tb`
+/// at `t·y0`); else it is refused. Red when the reading degrades either
+/// way: a routed pair certified without being asked, or a grown
+/// rectangle that drops its cell, reads the near corner `Embedded`; a
+/// strip or a routing that certifies less refuses the far one. Every
+/// setting that builds is read; the census of those that do not is
+/// pinned at each ε measured.
+#[test]
+fn a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded() {
+    let mut seen = Census::default();
+    for (t, y0) in CORNER {
+        for gap in CORNER_GAP {
+            for xt in CORNER_XT {
+                for &(name, pose) in &POSES {
+                    let read = the_pair_read(|| the_far_corner(t, y0, gap, xt, pose));
+                    seen.count(&read);
+                    if let Ok(got) = read {
+                        assert_the_far_corner(t, y0, gap, xt, name, &got);
+                    }
+                }
+            }
+        }
+    }
+    seen.pinned(
+        "the far corner",
+        &[
+            ("f64", 1e-6, census(27, [36, 9, 0, 0])),
+            ("Interval", 1e-6, census(27, [36, 9, 0, 0])),
+            ("f64", 1e-9, census(72, [0; 4])),
+            ("Interval", 1e-9, census(72, [0; 4])),
+            ("f64", 1e-12, census(72, [0; 4])),
+            ("Interval", 1e-12, census(56, [0, 0, 12, 4])),
+        ],
+    );
+}
+
+/// **The fast gate's guard on the routing and the strip at a corner**:
+/// the far-corner row's setting `t = 0.1`, `y0 = 0.1`, `xt = 1.5`, as
+/// built, the far corner a band short (9ε) and a band past (11ε). Red if
+/// a routed pair is certified without being asked, or if a grown
 /// rectangle drops the cell it was grown from.
 #[test]
 fn the_far_corner_a_band_short_is_refused_and_a_band_past_is_embedded() {
-    let eps = tol().eps();
-    let (t, y0, xt) = (0.1, 0.1, 1.5);
-    for gap in [9.0, 11.0] {
-        let ye = gap * eps / t;
-        let ya = 1.2 * y0.max(ye);
-        let got = the_pair_asked(&the_split_wall_tongue(
-            t,
-            y0,
-            ye,
-            ya,
-            1.2 * ya,
-            xt,
-            AS_BUILT,
-        ));
-        assert_eq!(
-            matches!(got.verdict, Embedding::Embedded),
-            gap > 10.0,
-            "{SCALAR}: the far corner {gap}ε over A: {:?} {:?}",
-            got.verdict,
-            got.receipt
-        );
+    let ((t, y0), xt) = (CORNER[1], CORNER_XT[1]);
+    for gap in [CORNER_GAP[1], CORNER_GAP[2]] {
+        let got = the_pair_asked(&the_far_corner(t, y0, gap, xt, AS_BUILT));
+        assert_the_far_corner(t, y0, gap, xt, "as built", &got);
     }
+}
+
+/// The dip row's settings: `(t, y0, d, g)`.
+const DIPS: [(f64, f64, f64, f64); 8] = [
+    (5e-5, 1e-2, 5e-2, 5e-2),
+    (5e-5, 1e-2, 1e-3, 2e-2),
+    (1e-2, 1e-2, 5e-2, 5e-2),
+    (1e-2, 1e-2, 1e-3, 2e-2),
+    (1e-2, 1e-3, 1e-3, 2e-3),
+    (0.5, 1e-2, 5e-2, 5e-2),
+    (0.5, 1e-2, 1e-3, 2e-2),
+    (0.5, 1e-3, 1e-3, 2e-3),
+];
+
+/// What the dip rows assert of one setting read: refused.
+fn assert_the_dip_refused(
+    (t, y0, d, g): (f64, f64, f64, f64),
+    name: &str,
+    got: &crate::clearance::EmbeddingReport,
+) {
+    assert!(
+        matches!(got.verdict, Embedding::Refused(_)),
+        "{SCALAR}: the dip at t = {t}, y0 = {y0}, d = {d}, g = {g}, {name}, is refused: {:?} {:?}",
+        got.verdict,
+        got.receipt
+    );
 }
 
 /// **A dip through a neighbour past their edge is never `Embedded`**
@@ -584,32 +602,48 @@ fn the_far_corner_a_band_short_is_refused_and_a_band_past_is_embedded() {
 /// half a metre past the end of the edge `S` they share, and crosses it
 /// there. Both faces are planes and `S` a line, so the strip is live.
 /// Red if a routed pair is certified without being asked, or if a grown
-/// rectangle drops the cell it was grown from.
+/// rectangle drops the cell it was grown from. Every setting that builds
+/// is read; the census of those that do not is pinned at each ε
+/// measured.
 #[test]
 fn a_dip_through_a_neighbour_past_their_edge_is_never_embedded() {
-    for (t, y0, d, g) in [
-        (5e-5, 1e-2, 5e-2, 5e-2),
-        (5e-5, 1e-2, 1e-3, 2e-2),
-        (1e-2, 1e-2, 5e-2, 5e-2),
-        (1e-2, 1e-2, 1e-3, 2e-2),
-        (1e-2, 1e-3, 1e-3, 2e-3),
-        (0.5, 1e-2, 5e-2, 5e-2),
-        (0.5, 1e-2, 1e-3, 2e-2),
-        (0.5, 1e-3, 1e-3, 2e-3),
-    ] {
-        // At a coarse ε a dip of a millimetre leaves `B`'s outline a wedge
-        // in the band at `Tb2`, and the fixture escalates before it builds.
-        if !read_at_this_eps(t) || (tol().eps() >= 1e-7 && d < 1e-2) {
-            continue;
-        }
-        for &(name, pose) in poses() {
-            let got = the_pair_asked(&the_dipped_tongue(t, y0, d, g, pose));
-            assert!(
-                matches!(got.verdict, Embedding::Refused(_)),
-                "{SCALAR}: the dip at t = {t}, y0 = {y0}, d = {d}, g = {g}, {name}, is refused: {:?} {:?}",
-                got.verdict,
-                got.receipt
-            );
+    let mut seen = Census::default();
+    for (t, y0, d, g) in DIPS {
+        for &(name, pose) in &POSES {
+            let read = the_pair_read(|| the_dipped_tongue(t, y0, d, g, pose));
+            seen.count(&read);
+            if let Ok(got) = read {
+                assert_the_dip_refused((t, y0, d, g), name, &got);
+            }
         }
     }
+    seen.pinned(
+        "the dip",
+        &[
+            ("f64", 1e-6, census(6, [15, 3, 0, 0])),
+            ("Interval", 1e-6, census(6, [15, 3, 0, 0])),
+            ("f64", 1e-9, census(24, [0; 4])),
+            ("Interval", 1e-9, census(24, [0; 4])),
+            ("f64", 1e-12, census(24, [0; 4])),
+            ("Interval", 1e-12, census(18, [0, 0, 6, 0])),
+        ],
+    );
+}
+
+/// **The fast gate's guard on a crossing through a face's inside**: the
+/// face-through row's setting `t = 0.5`, `y0 = 0.2`, `xt = 2.5`, as
+/// built, where `B` runs down through `A`'s inside from about `x = 2.5`
+/// to `x = 4`. Red if a routed pair is certified without being asked
+/// where either cell holds no boundary of its face: the crossing then
+/// reads `Embedded`.
+#[test]
+fn a_face_through_its_neighbours_inside_is_refused() {
+    let ((t, y0), xt) = (THROUGH[2], THROUGH_XT[2]);
+    let got = the_pair_asked(&the_tongue_through(t, y0, xt, AS_BUILT));
+    assert!(
+        matches!(got.verdict, Embedding::Refused(_)),
+        "{SCALAR}: B through A at t = {t}, y0 = {y0}, xt = {xt}, as built, is refused: {:?} {:?}",
+        got.verdict,
+        got.receipt
+    );
 }

@@ -2503,19 +2503,10 @@ where
                         injective::certify_self(&px, &py, near, band, &x.poses)
                     } else if *routed {
                         // A routed pair is asked twice: on the strip, the
-                        // two pieces grown to a shared edge; where that
-                        // does not certify, on its own cells, near every
-                        // shared edge though its cells hold none in
-                        // common. That `near` names edges a piece may not
-                        // hold, and no arm reads one as a zero there: a
-                        // presentation's zeros are its clips, lines of
-                        // the piece's own `Local` edges, that the near
-                        // edges name. A piece with no zero is signed by
-                        // the separator's value over it, which reads no
-                        // membership; `stuck` and the lens read only
-                        // vertices a piece holds; `extent_of` levers at
-                        // the least run over the near edges, a smaller
-                        // margin, never a larger one.
+                        // two pieces grown to a shared edge, which holds
+                        // the edge their faces part along; where that does
+                        // not certify, on its own cells. Its `near` is the
+                        // faces' shared edges.
                         injective::strip(&px, &py, sh, band, faces).unwrap_or_else(|| {
                             injective::certify_pair_in(&px, &py, near, band, faces)
                         })

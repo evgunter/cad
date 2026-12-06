@@ -997,11 +997,9 @@ impl Shared {
         !self.edges.is_empty()
     }
 
-    /// The shared edges, as the [`Near`] of a pair whose cells may hold
-    /// none of them in common: the edges the pair may part along. The
-    /// shared vertices are left out; a near feature a piece does not hold
-    /// is read as no zero by any arm (the routed arm's argument in
-    /// `clearance`).
+    /// The shared edges, and no shared vertex, as the [`Near`] of a pair
+    /// whose cells may hold none of them in common: the edges the pair
+    /// may part along.
     pub(crate) fn as_near(&self) -> Near {
         Near {
             edges: self.edges.clone(),
