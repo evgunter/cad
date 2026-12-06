@@ -1702,3 +1702,413 @@ fn a_boolean_over_a_nested_seat_decides_it_as_over_the_seat() {
         }
     }
 }
+
+// ---- review probes (heldrecords/review-nested-cut) ----
+
+/// Which seat a record's vertex sits at, by its point.
+fn probe_where(p: [f64; 3]) -> &'static str {
+    let [x, y, _] = p;
+    if (4.0..=6.0).contains(&x) {
+        "seat2"
+    } else if (0.44..=0.76).contains(&x) && y.abs() <= 0.16 {
+        "nut"
+    } else if x.abs() <= 0.21 && y.abs() <= 0.21 {
+        "seat1"
+    } else {
+        "other"
+    }
+}
+
+/// Per census row (k past the value's coincidences), the classes of the
+/// records citing it; panics on any out-of-range citation.
+fn probe_rows(ev: &Evaluation<f64>, node: RecipeNodeId) -> (usize, Vec<(u32, Vec<&'static str>)>) {
+    let value = ev
+        .value(node)
+        .unwrap_or_else(|| panic!("{node:?} evaluates: {:?}", ev.result(node)));
+    let ValuePayload::Boolean(editor_core::BooleanValue::Body { body, .. }) = &value.payload else {
+        panic!("{node:?} makes a body: {:?}", value.payload);
+    };
+    let own = value.coincidences.len();
+    let span = value.carry.census.as_ref().map_or(0, |c| c.span());
+    let raw = body.body();
+    let points: std::collections::HashMap<_, _> = raw.vertex_points().collect();
+    let records = value.carry.contacts(body.holding().records()).into_owned();
+    let mut by: std::collections::BTreeMap<u32, Vec<&'static str>> = Default::default();
+    for (rec, kind) in records.rows().iter().zip(records.kinds()) {
+        let v = match kind {
+            topo::ContactKind::VertexVertex(a, _)
+            | topo::ContactKind::VertexEdge(a, _)
+            | topo::ContactKind::VertexFace(a, _) => Some(a),
+            _ => None,
+        };
+        let face_pts = |f: topo::FaceKey| -> Vec<[f64; 3]> {
+            points
+                .iter()
+                .filter(|(v, _)| raw.faces_of_vertex(**v).is_some_and(|fs| fs.contains(&f)))
+                .map(|(_, p)| p.to_array())
+                .collect()
+        };
+        let extent = |ps: &[[f64; 3]]| -> f64 {
+            (0..3)
+                .map(|k| {
+                    let lo = ps.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min);
+                    let hi = ps.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max);
+                    hi - lo
+                })
+                .sum()
+        };
+        let class = match (v, kind) {
+            (Some(v), _) => probe_where(points[&v].to_array()),
+            (None, topo::ContactKind::FaceFace(a, b)) => {
+                let (pa, pb) = (face_pts(a), face_pts(b));
+                let small = if extent(&pa) <= extent(&pb) { pa } else { pb };
+                let n = small.len() as f64;
+                let c = small.iter().fold([0.0; 3], |acc, p| {
+                    [acc[0] + p[0] / n, acc[1] + p[1] / n, acc[2] + p[2] / n]
+                });
+                probe_where(c)
+            }
+            _ => "edge",
+        };
+        for b in rec.cites.iter() {
+            if let topo::Backing::Decided(k) = b {
+                assert!(
+                    (k as usize) < own + span,
+                    "{node:?}: cites row {k} past own {own} + span {span}"
+                );
+                by.entry(k).or_default().push(class);
+            }
+        }
+    }
+    (own, by.into_iter().collect())
+}
+
+#[test]
+fn probe_nested_numbering_at_depth() {
+    let (doc, seat, _bolt, plate) = seat("probe-nested-depth");
+    let (doc, plate2) = beside(doc, plate, [5.0, 0.0, 0.0], 1.0, 0.2);
+    let (doc, bolt2) = beside(doc, plate, [5.0, 0.0, 0.2], 0.2, 1.0);
+    let (doc, seat2) = assembled(doc, &[bolt2, plate2]);
+    let (doc, c) = beside(doc, plate, [0.0, 0.0, 2.0], 0.05, 0.2);
+    let (doc, d) = beside(doc, plate, [-5.0, 0.0, 0.0], 0.2, 0.2);
+    let (doc, nut) = beside(doc, plate, [0.6, 0.0, 0.2], 0.15, 0.3);
+    let (doc, t) = beside(doc, plate, [0.7, 0.7, -0.5], 0.1, 2.0);
+    let (doc, big) = beside(doc, plate, [2.5, 0.0, -1.0], 4.0, 5.0);
+    let (doc, t2) = beside(doc, plate, [0.7, 0.7, 0.2], 0.1, 1.0);
+    let (doc, seat_c) = assembled(doc, &[seat, c]);
+    let (doc, seat_c_d) = assembled(doc, &[seat_c, d]);
+    let (doc, c_seat) = assembled(doc, &[c, seat]);
+    let (doc, d_c_seat) = assembled(doc, &[d, c_seat]);
+    let (doc, s12) = assembled(doc, &[seat, seat2]);
+    let (doc, s21) = assembled(doc, &[seat2, seat]);
+    let (doc, cd) = assembled(doc, &[c, d]);
+    let (doc, cd_seat) = assembled(doc, &[cd, seat]);
+    let (doc, seat_cd) = assembled(doc, &[seat, cd]);
+    let (doc, seat_nut) = assembled(doc, &[seat, nut]);
+    let (doc, nut_seat) = assembled(doc, &[nut, seat]);
+    let (doc, sn_s2) = assembled(doc, &[seat_nut, seat2]);
+    let (doc, s2_ns) = assembled(doc, &[seat2, nut_seat]);
+    let (doc, flat) = assembled(doc, &[bolt2, plate2, nut]);
+    let (doc, flat_seat) = assembled(doc, &[flat, seat]);
+    let froms = [
+        ("seat", seat),
+        ("((seat|c)|d)", seat_c_d),
+        ("(d|(c|seat))", d_c_seat),
+        ("(seat|seat2)", s12),
+        ("(seat2|seat)", s21),
+        ("((c|d)|seat)", cd_seat),
+        ("(seat|(c|d))", seat_cd),
+        ("(seat|nut)", seat_nut),
+        ("(nut|seat)", nut_seat),
+        ("((seat|nut)|seat2)", sn_s2),
+        ("(seat2|(nut|seat))", s2_ns),
+        ("((b2|p2|nut)|seat)", flat_seat),
+    ];
+    let mut doc = doc;
+    let mut nodes = Vec::new();
+    for (label, from) in froms {
+        let (next, cut) = put(
+            doc,
+            Node::Subtract {
+                from: from.into(),
+                tool: t.into(),
+            },
+        );
+        let (next, meet) = put(
+            next,
+            Node::Intersect {
+                members: spelled(&[from, big]),
+            },
+        );
+        let (next, meet_rev) = put(
+            next,
+            Node::Intersect {
+                members: spelled(&[big, from]),
+            },
+        );
+        let (next, cut2) = put(
+            next,
+            Node::Subtract {
+                from: from.into(),
+                tool: t2.into(),
+            },
+        );
+        doc = next;
+        nodes.push((format!("{label} - t2"), cut2));
+        nodes.push((format!("{label} - t"), cut));
+        nodes.push((format!("{label} & big"), meet));
+        nodes.push((format!("big & {label}"), meet_rev));
+    }
+    let ev = run(&doc, &EvalOptions::default());
+    let gathers = editor_core::assemble_gathers(&doc, &ev, Tol::witness(), None);
+    for (label, node) in &nodes {
+        let (own, rows) = probe_rows(&ev, *node);
+        let var = doc.output(*node, 0).unwrap();
+        let g: Vec<usize> = gathers
+            .iter()
+            .filter(|g| g.var == var)
+            .map(|g| {
+                g.gather
+                    .as_ref()
+                    .map_or(usize::MAX, |g| g.coincidences.len())
+            })
+            .collect();
+        eprintln!("PROBE {label}: own {own} census-cited {rows:?} gathers(rows) {g:?}");
+    }
+}
+
+#[test]
+fn probe_other_ops_over_a_nested_seat() {
+    let (doc, seat, _bolt, plate) = seat("probe-nested-ops");
+    let (doc, c) = beside(doc, plate, [0.0, 0.0, 2.0], 0.05, 0.2);
+    let (doc, t) = beside(doc, plate, [0.7, 0.7, -0.5], 0.1, 2.0);
+    let (doc, big) = beside(doc, plate, [0.0, 0.0, -1.0], 3.0, 5.0);
+    let (doc, big2) = beside(doc, plate, [0.0, 0.0, -2.0], 3.5, 6.0);
+    let (doc, far) = beside(doc, plate, [9.0, 0.0, 0.0], 0.2, 0.2);
+    let (doc, seat_c) = assembled(doc, &[seat, c]);
+    let (doc, seat_c_w) = in_world(doc, seat_c);
+    let (doc, t_w) = in_world(doc, t);
+    let (doc, big_w) = in_world(doc, big);
+    let mut ops: Vec<(&str, editor_core::AuthoredNode)> = vec![
+        (
+            "union nested+far",
+            Node::Union {
+                members: spelled(&[seat_c, far]),
+            },
+        ),
+        (
+            "union far+nested",
+            Node::Union {
+                members: spelled(&[far, seat_c]),
+            },
+        ),
+        (
+            "meet3 nested,big,big2",
+            Node::Intersect {
+                members: spelled(&[seat_c, big, big2]),
+            },
+        ),
+        (
+            "meet3 big,big2,nested",
+            Node::Intersect {
+                members: spelled(&[big, big2, seat_c]),
+            },
+        ),
+        (
+            "meet nested,nested",
+            Node::Intersect {
+                members: spelled(&[seat_c, seat_c]),
+            },
+        ),
+        (
+            "cut nested by nested",
+            Node::Subtract {
+                from: seat_c.into(),
+                tool: seat_c.into(),
+            },
+        ),
+        (
+            "cut big by nested",
+            Node::Subtract {
+                from: big.into(),
+                tool: seat_c.into(),
+            },
+        ),
+        (
+            "cut placed nested",
+            Node::Subtract {
+                from: seat_c_w.into(),
+                tool: t_w.into(),
+            },
+        ),
+        (
+            "meet placed nested",
+            Node::Intersect {
+                members: spelled(&[seat_c_w, big_w]),
+            },
+        ),
+    ];
+    let mut doc = doc;
+    let mut nodes = Vec::new();
+    for (label, node) in ops.drain(..) {
+        let (next, id) = put(doc, node);
+        doc = next;
+        nodes.push((label, id));
+    }
+    // a cut of a cut over the nested seat, and a ⊔ of such cuts
+    let (doc, cut1) = put(
+        doc,
+        Node::Subtract {
+            from: seat_c.into(),
+            tool: t.into(),
+        },
+    );
+    let (doc, cut2) = put(
+        doc,
+        Node::Subtract {
+            from: cut1.into(),
+            tool: far.into(),
+        },
+    );
+    let (doc, joined) = assembled(doc, &[cut1, far]);
+    let (doc, cut3) = put(
+        doc,
+        Node::Subtract {
+            from: joined.into(),
+            tool: t.into(),
+        },
+    );
+    nodes.push(("cut of cut", cut2));
+    nodes.push(("cut of (cut ⊔ far)", cut3));
+    let ev = run(&doc, &EvalOptions::default());
+    for (label, node) in &nodes {
+        eprintln!(
+            "PROBE f64 {label}: {:?}",
+            ev.node_error(*node).map(|e| format!("{:?}", e.kind)
+                .chars()
+                .take(160)
+                .collect::<String>())
+        );
+    }
+    let ev: Evaluation<geom_core::Interval> = editor_core::evaluate(
+        &doc,
+        None,
+        &editor_core::CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    );
+    for (label, node) in &nodes {
+        eprintln!(
+            "PROBE interval {label}: {:?}",
+            ev.node_error(*node).map(|e| format!("{:?}", e.kind)
+                .chars()
+                .take(120)
+                .collect::<String>())
+        );
+    }
+}
+
+#[test]
+fn probe_nested_reports_once() {
+    // a: (bolt⊔plate) − t ; b: ((bolt⊔plate)⊔c) − t ; cc: c ⊔ (bolt⊔plate) − t with c touching
+    let build = |label: &str, nest: u8, product: bool| {
+        let (doc, seat, _bolt, plate) = seat(label);
+        let (doc, c) = beside(doc, plate, [0.0, 0.0, 2.0], 0.05, 0.2);
+        let (doc, nut) = beside(doc, plate, [0.6, 0.0, 0.2], 0.15, 0.3);
+        let (doc, t) = beside(doc, plate, [0.7, 0.7, -0.5], 0.1, 2.0);
+        let (doc, from) = match nest {
+            0 => (doc, seat),
+            1 => assembled(doc, &[seat, c]),
+            _ => assembled(doc, &[seat, nut]),
+        };
+        let (doc, cut) = put(
+            doc,
+            Node::Subtract {
+                from: from.into(),
+                tool: t.into(),
+            },
+        );
+        let doc = if product {
+            let (doc, w) = in_world(doc, cut);
+            set_product(&doc, Some(Operand::Node(w)))
+        } else {
+            doc
+        };
+        let ev = run(&doc, &EvalOptions::default());
+        let n = unproven(&doc, &ev);
+        let gathers = editor_core::assemble_gathers(&doc, &ev, Tol::witness(), None);
+        let var = doc.output(cut, 0).unwrap();
+        let at_cut: Vec<usize> = gathers
+            .iter()
+            .filter(|g| g.var == var)
+            .map(|g| g.gather.as_ref().unwrap().coincidences.len())
+            .collect();
+        let prod = editor_core::product_recorded(&doc, &ev, Tol::witness())
+            .ok()
+            .map(|p| {
+                (
+                    p.coincidences.len(),
+                    p.assembles
+                        .iter()
+                        .map(|g| {
+                            (
+                                g.var == var,
+                                g.gather.as_ref().map_or(99, |g| g.coincidences.len()),
+                            )
+                        })
+                        .collect::<Vec<_>>(),
+                )
+            });
+        eprintln!(
+            "PROBE2 {label} nest={nest} product={product}: unproven {n}, gathers at cut {at_cut:?}, all gathers {}, product {prod:?}",
+            gathers.len()
+        );
+    };
+    for product in [false, true] {
+        build("p2-a", 0, product);
+        build("p2-b", 1, product);
+        build("p2-n", 2, product);
+    }
+}
+
+#[test]
+fn probe_nested_door_is_the_product() {
+    for nest in [false, true] {
+        let (doc, [p, b, n]) = seat_and_nut("probe-door-product");
+        let (doc, plate_local) = block(doc, [0.0; 2], 1.0, 0.2);
+        let (doc, t) = beside(doc, plate_local, [0.7, 0.7, -0.5], 0.1, 2.0);
+        let (doc, t) = in_world(doc, t);
+        let (doc, c) = beside(doc, plate_local, [0.0, 0.0, 2.0], 0.05, 0.2);
+        let (doc, c) = in_world(doc, c);
+        let _ = n;
+        let (doc, seat) = assembled(doc, &[b, p]);
+        let (doc, from) = if nest {
+            assembled(doc, &[seat, c])
+        } else {
+            (doc, seat)
+        };
+        let (doc, cut) = put(
+            doc,
+            Node::Subtract {
+                from: from.into(),
+                tool: t.into(),
+            },
+        );
+        let doc = set_product(&doc, Some(Operand::Node(cut)));
+        let ev = run(&doc, &EvalOptions::default());
+        let var = doc.output(cut, 0).unwrap();
+        let n = unproven(&doc, &ev);
+        let p = editor_core::product_recorded(&doc, &ev, Tol::witness()).expect("gathers");
+        eprintln!(
+            "PROBE3 nest={nest}: unproven {n}, product rows {}, assembles {:?}",
+            p.coincidences.len(),
+            p.assembles
+                .iter()
+                .map(|g| (
+                    g.var == var,
+                    g.gather.as_ref().map_or(99, |g| g.coincidences.len())
+                ))
+                .collect::<Vec<_>>()
+        );
+    }
+}
