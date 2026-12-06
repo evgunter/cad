@@ -224,7 +224,7 @@ logged crates/geom/src/curves/on_carrier.rs 2
 logged crates/profile/src/path.rs 2
 logged crates/profile/src/path/family.rs 1
 logged crates/profile/src/path/verbs.rs 1
-logged crates/profile/src/seg.rs 14
+logged crates/profile/src/seg.rs 13
 logged crates/step-import/src/build.rs 2
 logged crates/step-import/src/interpret.rs 1
 logged crates/step-import/src/one_record.rs 1

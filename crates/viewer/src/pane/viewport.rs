@@ -417,6 +417,7 @@ fn push_constructions(
                         (anchor, heading)
                     }
                     Carrier::Line { anchor, dir } => {
+                        let dir = dir.get();
                         let length = if ahead { reach(anchor) } else { -reach(anchor) };
                         push_segment(
                             lane,
@@ -1000,7 +1001,7 @@ fn viewer_modifiers(modifiers: egui::Modifiers) -> (bool, bool) {
 /// two-axis vector being unlikely to grow a third; what the pattern
 /// buys here is that the drop is written at the site rather than
 /// implied by a field access.
-fn scroll_event(delta: egui::Vec2) -> Option<ViewportEvent> {
+pub(crate) fn scroll_event(delta: egui::Vec2) -> Option<ViewportEvent> {
     let egui::Vec2 { y: points, x: _ } = delta;
     (points != 0.0).then(|| ViewportEvent::Scroll {
         // egui reports scroll in points; a wheel notch is
