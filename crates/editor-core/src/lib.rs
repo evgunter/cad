@@ -150,7 +150,7 @@ pub use eval::{
     FamilyPlace, FamilyResult, Framed, Held, NamingKey, NaryAt, NodeError, NodeErrorClass,
     NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, NotNamed, PartFault, Piece,
     Pieces, PoseValue, ProfileLane, ProfilePieces, Site, SiteEntry, SiteName, SiteOn, SiteOperand,
-    SplitSide, Stop, Stopped, ValuePayload, evaluate, traced_faces,
+    SplitSide, StoodBy, Stop, Stopped, ValuePayload, evaluate, traced_faces,
 };
 pub use eval::{
     BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,
@@ -175,11 +175,12 @@ pub use ident::{ContentPin, DocRef, DocumentId, Mispaired};
 pub use label::{Label, LabelFault};
 pub use mate::{
     Composing, Constraint, ConstraintKind, Coord, Coset, FrameMove, LeverRefusal, Mate, MateFault,
-    MateRef, MateSide, Member, NoChartWhy, OVERCONSTRAINED_RECOURSE, Orientation, PinRefusal,
-    Placed, Placing, PoseRefusal, PoseSymmetry, ReachRefusal, SignedAxis, SlideAxes, SolvedPoses,
-    Subgroup, SubgroupFamily, TargetAxis, UNPINNED_RECOURSE, Unobservable, Value, corner_frame,
-    corner_frame_in, head_face, head_of, in_space, member_of, member_reading, moved_frame,
-    relative_freedom_components, solve_document, stand, unobservable,
+    MateRef, MateSense, MateSide, Mating, Member, NoChartWhy, OVERCONSTRAINED_RECOURSE,
+    Orientation, PinRefusal, Placed, Placing, PoseRefusal, PoseSymmetry, ReachRefusal,
+    SenseWritten, Sensed, SignedAxis, SlideAxes, SolvedPoses, Subgroup, SubgroupFamily, TargetAxis,
+    UNPINNED_RECOURSE, Unobservable, Value, corner_frame, corner_frame_in, head_face, head_of,
+    in_space, member_of, member_reading, moved_frame, relative_freedom_components, solve_document,
+    stand, unobservable,
 };
 pub use mc::{
     DEFAULT_SAMPLES, DEFAULT_SEED, McAssertion, McConfig, McMeasure, McRefusal, McReport, McValue,
@@ -226,11 +227,11 @@ pub use product::{
     product, product_named, product_recorded,
 };
 pub use program::{
-    DrawnOn, LoopProgram, ProfileDoc, ProfilePartition, ProfilePayload, ProfileProgram,
-    ProgramArcData, ProgramRefusal, ProgramResolveFault, ProgramStep, ProgramTarget,
-    RecordedNotation, RecordedProgramError, SlotPayload, StepIdFault, StepSegmentsError,
-    TraceCrossing, TracePassage, TraceSense, WrittenLoopFault, resolve_loops,
-    resolve_written_loops,
+    DrawnOn, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfilePartition, ProfilePayload,
+    ProfileProgram, ProgramArcData, ProgramRefusal, ProgramResolveFault, ProgramStep,
+    ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram, SlotPayload,
+    StepIdFault, StepSegmentsError, TraceCrossing, TracePassage, TraceSense, WrittenAt,
+    WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
 };
 pub use range::{
     Admission, CertifiedRange, DerivedRange, DifferenceKind, NotDecided, ProvenDifferent,

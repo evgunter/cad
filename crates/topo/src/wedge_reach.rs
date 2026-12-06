@@ -258,9 +258,11 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
         }
     }
 
-    /// **How far `face` runs from the edge on `carrier` over `span`**,
-    /// measured across it and from below, as its boundary stations read
-    /// it ([`geom_brep::BoundaryStations::run_from_edge`]). **A face that
+    /// **How far `face` runs from the edge on `carrier`**, measured
+    /// across it and from below, as its boundary stations read it
+    /// ([`geom_brep::BoundaryStations::run_from_edge`]). `span` is
+    /// unread: the run is from the carrier whole, and a caller wanting a
+    /// run from an arc of it does not get one here. **A face that
     /// spans the closed curve the edge lies on** (a disc on its rim, a
     /// cap, a tilted cut) has every station on that curve and reads a
     /// rounding here: the embedding question raises that run, where it
@@ -285,7 +287,8 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
     }
 
     /// [`Self::run_from_edge`] of each of an edge's two `faces`, the
-    /// edge's locus built once for both.
+    /// edge's locus built once for both. `span` is unread: the runs are
+    /// from the carrier whole.
     ///
     /// # Panics
     ///

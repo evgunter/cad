@@ -71,6 +71,8 @@ mod a_dual_is_bound_to_its_build_of_record;
 mod a_keel_on_the_floor_names_its_two_edges;
 #[path = "a_node_failure_carries_its_site.rs"]
 mod a_node_failure_carries_its_site;
+#[path = "a_path_node.rs"]
+mod a_path_node;
 #[path = "a_pipes_end_loops_revolve_into_an_elbow.rs"]
 mod a_pipes_end_loops_revolve_into_an_elbow;
 #[path = "a_symbolic_nodes_key_is_its_expression_and_its_number.rs"]
@@ -637,6 +639,8 @@ mod product_finishes_once;
 #[path = "props_verdict_shapes.rs"]
 mod props_verdict_shapes;
 
+#[path = "ops_over_an_overlapping_assemble.rs"]
+mod ops_over_an_overlapping_assemble;
 #[path = "peg_in_bore_union.rs"]
 mod peg_in_bore_union;
 #[path = "r1_bool11_ec_probe.rs"]

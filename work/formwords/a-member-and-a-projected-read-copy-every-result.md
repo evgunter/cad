@@ -2,11 +2,14 @@
 id: a-member-and-a-projected-read-copy-every-result
 kind: issue
 title: A member's results and a projected read's results copy every entry of the map they stand over
-status: open
+status: closed
 opened: 2026-12-06
 priority: P2
 cost: M
 refs: [a-member-views-back-pointer-clones-its-family]
+branch: formwords/a-reader-stands-over-its-results
+closed: 2026-12-06
+pr: 8516
 ---
 
 
@@ -43,3 +46,16 @@ across `eval/`, and `eval_family`'s `eval_member` closure.
 
 **Done when** neither `overlay` nor `with_replaced` copies an entry it
 does not replace.
+
+## Closed (2026-12-06)
+
+PR 8516. Every reader reads through `eval::results::Results`: a map,
+or another reader's results with a few entries standing in. A member's
+results (`members::Overlay`) hold the failed-as-poisoned layer once per
+family and the member's own families per member; a projected read's
+(`wire::with_replaced`) hold its replaced values alone over the
+standing entries. Pinned by
+`members::tests::a_member_reads_every_entry_it_does_not_replace_where_it_stands`
+and
+`wire::with_replaced_tests::a_projected_read_reads_every_entry_it_does_not_replace_where_it_stands`,
+each reading every unreplaced entry as the base's own (pointer-equal).

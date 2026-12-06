@@ -229,3 +229,61 @@ fn the_lens_holds_in_every_pose() {
         assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
     }
 }
+
+/// The fat [`ring`] `(1, 0.6)` less its corner bar of half-width `0.3`
+/// (the B5′ pose), or the bar less the ring where `bar_first`.
+fn notched<T: Scalar + Real>(bar_first: bool) -> AtRestBody<T> {
+    let (big_r, r, w) = (1.0_f64, 0.6_f64, 0.3_f64);
+    let rho = big_r - (r * r - w * w).sqrt();
+    let z = (rho * rho - w * w).sqrt();
+    let (t, bar) = (ring::<T>(big_r, r), boxed::<T>((-w, w), (-w, w), (-z, z)));
+    built(if bar_first {
+        topo::subtract(&bar, &t, tol())
+    } else {
+        topo::subtract(&t, &bar, tol())
+    })
+}
+
+/// **The fat ring less its wide corner bar is embedded as built and on
+/// non-dyadic coordinates, at both scalars; turned, moved out or
+/// mirrored, and the bar less the ring in every pose, it refuses
+/// `Departure` on a plane against the torus.** The ring less the bar
+/// holds a torus run that turns about square at its vertex (a spiric and
+/// the next edge, meeting square on the tube), signed by the graph over
+/// a direction square to both faces' leaving directions (`injective`'s
+/// `square_to_both`); the census's spelling of this body is
+/// `germ_plane_torus_spiric`'s fat torus, B5′, `T ∖ P`. Red if the graph
+/// takes the shared edge's tangent there (the as-built and non-dyadic
+/// poses refuse), or if a pose's refusal moves off a pair holding a
+/// plane ([`waits_on_the_plane`]). The poses that refuse are filed
+/// (`work/embedchart/a-square-run-is-signed-as-built-but-refuses-turned-moved-or-mirrored.md`).
+#[test]
+fn the_fat_rings_wide_bar_differences_are_pinned_in_every_pose() {
+    for bar_first in [false, true] {
+        let which = if bar_first {
+            "the bar less the ring"
+        } else {
+            "the ring less the bar"
+        };
+        let holds =
+            |pose: &str| !bar_first && (pose == "as built" || pose == "on non-dyadic coordinates");
+        for (pose, body) in poses(&notched::<f64>(bar_first)) {
+            let what = format!("{which} {pose} at f64");
+            if holds(pose) {
+                let v = verdict(&what, &body);
+                assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
+            } else {
+                waits_on_the_plane(&what, &body);
+            }
+        }
+        for (pose, body) in poses(&notched::<Interval>(bar_first)) {
+            let what = format!("{which} {pose} at Interval");
+            if holds(pose) {
+                let v = verdict(&what, &body);
+                assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
+            } else {
+                waits_on_the_plane(&what, &body);
+            }
+        }
+    }
+}

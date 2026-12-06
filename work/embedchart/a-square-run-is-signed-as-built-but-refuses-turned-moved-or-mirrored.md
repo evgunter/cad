@@ -1,0 +1,57 @@
+---
+id: a-square-run-is-signed-as-built-but-refuses-turned-moved-or-mirrored
+kind: issue
+title: A torus run turning square at its vertex is signed square to both faces as built and on non-dyadic coordinates, but refuses Departure turned, a hundred units out or mirrored; the bar less the ring refuses in every pose
+status: dispatched
+branch: embedchart/square-run-poses
+opened: 2026-12-06
+priority: P2
+---
+
+
+## Finding
+
+Found by `embedchart/square-run-t` (2026-12-06), whose part 1 signs a
+torus run that turns about square at its vertex by the graph over a
+direction square to both faces' leaving directions (`graph_of`,
+`square_to_both` in `crates/topo/src/injective.rs`). On the census the
+fat bar moves 185/80 → 191/74, its six B5′ differences embedded. The
+same shape built through the public doors
+(`crates/sweep/tests/a_torus_wall_corner_against_its_cutting_plane.rs`,
+`notched`: the fat ring `(1, 0.6)` less the corner bar of half-width
+`0.3`, and the bar less the ring) in the program's five poses, at both
+scalars (`the_fat_rings_wide_bar_differences_are_pinned_in_every_pose`):
+
+| | as built | turned | 100 out | non-dyadic | mirrored |
+|---|---|---|---|---|---|
+| ring less bar, f64 | Embedded | Departure plane×torus | Departure | Embedded | Departure |
+| ring less bar, Interval | Embedded | Departure | Departure | Embedded | Departure |
+| bar less ring, both | Departure | Departure | Departure | Departure | Departure |
+
+The census's spelling of the bar less the ring (`germ_plane_torus_spiric`'s
+fat torus, `P ∖ T`) refuses too, before and after square to both; the
+fat bar's six moved asks are `T ∖ P` on three spellings, each asked
+twice.
+
+## Where the stops go (review B of PR 8450, correlated, not causally traced)
+
+Review B probed the corner-extreme stop's decisions (`REVB_CE`, on
+`embedchart/square-run-t-review-B` @ ae614c1c5) on the ring less the
+bar at f64, against the as-built pose. Two sites:
+
+- **Turned and mirrored**: 360 stops each are withdrawn at
+  `corner_extreme`'s exact-zero `along` test on a plane: the other
+  edge's direction component on the column's reference reads `≈ ±4e-16`,
+  not an exact zero, so (a) fails.
+- **A hundred units out**: 449 stops are withdrawn at `short_of`: the
+  other edge's end reads `1.1e-14` past `vc` toward the strip
+  (`reading.hi 0.30000000000001137 > vc.hi 0.3`). That is the strip-side
+  miss at a hundred times the scale, which the design keeps refused
+  (two readings of one vertex, one only through the vertex concession).
+
+These withdrawn stops correlate with the refusals; that they cause them
+is not traced. **Trace first**: follow each refusing pose's pair to its
+exit (the census door and the departure trace) before deciding. The
+bar less the ring, refusing even as built, is untraced; the sharp-notch
+row `a-sharp-notch-at-a-runs-vertex-needs-a-two-piece-presentation`
+holds the census's twelve left at `graph_run`.

@@ -5083,9 +5083,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "96:ab8b38a0780822b1",
-                  "orient": {
-                    "x": "+x",
-                    "z": "-y"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "+x",
+                      "z": "-y"
+                    }
                   }
                 }
               }
@@ -5126,9 +5129,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "172:3d7bfb8f73734737",
-                  "orient": {
-                    "x": "+x",
-                    "z": "+y"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "+x",
+                      "z": "+y"
+                    }
                   }
                 }
               }
@@ -5169,9 +5175,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "248:e82a63f782490ed6",
-                  "orient": {
-                    "x": "+x",
-                    "z": "+y"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "+x",
+                      "z": "+y"
+                    }
                   }
                 }
               }
@@ -5212,9 +5221,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "324:49683fbb583cedc2",
-                  "orient": {
-                    "x": "+x",
-                    "z": "+y"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "+x",
+                      "z": "+y"
+                    }
                   }
                 }
               }
@@ -5255,9 +5267,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "400:641732a664b024eb",
-                  "orient": {
-                    "x": "+x",
-                    "z": "+y"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "+x",
+                      "z": "+y"
+                    }
                   }
                 }
               }
@@ -5298,9 +5313,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "476:d2569d4a691ec54f",
-                  "orient": {
-                    "x": "+x",
-                    "z": "+y"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "+x",
+                      "z": "+y"
+                    }
                   }
                 }
               }
@@ -5341,9 +5359,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "552:0e9251065710454c",
-                  "orient": {
-                    "x": "+x",
-                    "z": "+y"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "+x",
+                      "z": "+y"
+                    }
                   }
                 }
               }
@@ -5384,9 +5405,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "628:741a3762d006a726",
-                  "orient": {
-                    "x": "-y",
-                    "z": "+z"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "-y",
+                      "z": "+z"
+                    }
                   }
                 }
               }
@@ -5427,9 +5451,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "704:9b3bf0923298c853",
-                  "orient": {
-                    "x": "-y",
-                    "z": "+z"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "-y",
+                      "z": "+z"
+                    }
                   }
                 }
               }
@@ -5470,9 +5497,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "780:69e5f8483f3adaa7",
-                  "orient": {
-                    "x": "+y",
-                    "z": "+z"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "+y",
+                      "z": "+z"
+                    }
                   }
                 }
               }
@@ -5513,9 +5543,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "856:72450f1c4e23d854",
-                  "orient": {
-                    "x": "+y",
-                    "z": "+z"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "+y",
+                      "z": "+z"
+                    }
                   }
                 }
               }
@@ -5556,9 +5589,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "932:c4a6ae8078f41fa1",
-                  "orient": {
-                    "x": "+y",
-                    "z": "+z"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "+y",
+                      "z": "+z"
+                    }
                   }
                 }
               }
@@ -5599,9 +5635,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "1008:7abd9c1c6e2272a9",
-                  "orient": {
-                    "x": "+y",
-                    "z": "+z"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "+y",
+                      "z": "+z"
+                    }
                   }
                 }
               }
@@ -5642,9 +5681,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "1084:9dd12d1240176f93",
-                  "orient": {
-                    "x": "+y",
-                    "z": "+z"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "+y",
+                      "z": "+z"
+                    }
                   }
                 }
               }
@@ -5685,9 +5727,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "1160:b0ae2b76ce79adc2",
-                  "orient": {
-                    "x": "+x",
-                    "z": "+z"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "+x",
+                      "z": "+z"
+                    }
                   }
                 }
               }
@@ -5728,9 +5773,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "1236:1c10b1d16a3c7429",
-                  "orient": {
-                    "x": "+x",
-                    "z": "+z"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "+x",
+                      "z": "+z"
+                    }
                   }
                 }
               }
@@ -5771,9 +5819,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "1312:6082c955cc8fd9fa",
-                  "orient": {
-                    "x": "+x",
-                    "z": "+z"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "+x",
+                      "z": "+z"
+                    }
                   }
                 }
               }
@@ -5814,9 +5865,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "1388:feecf2dc2f93112c",
-                  "orient": {
-                    "x": "+x",
-                    "z": "-z"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "+x",
+                      "z": "-z"
+                    }
                   }
                 }
               }
@@ -5857,9 +5911,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "1464:e13b52b9a195daa2",
-                  "orient": {
-                    "x": "+x",
-                    "z": "-z"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "+x",
+                      "z": "-z"
+                    }
                   }
                 }
               }
@@ -5900,9 +5957,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "1540:9ddc7b68d9491267",
-                  "orient": {
-                    "x": "+x",
-                    "z": "-z"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "+x",
+                      "z": "-z"
+                    }
                   }
                 }
               }
@@ -5943,9 +6003,12 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                 "mate": {
                   "on": "40:63020b0a17218469",
                   "to": "1616:51e0de6f39a20745",
-                  "orient": {
-                    "x": "+x",
-                    "z": "-z"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "+x",
+                      "z": "-z"
+                    }
                   }
                 }
               }

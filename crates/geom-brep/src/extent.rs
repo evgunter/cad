@@ -825,21 +825,36 @@ fn extent_sup<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T, chord: T) -> T {
 
 /// The largest `measure` of the edge's points at `t₀ + k·(t₁ − t₀)/16`,
 /// `k = 0..=16`: each a point of the edge, so the edge's largest
-/// `measure` is never below it.
+/// `measure` is never below it. [`sampled_along`] with one measure.
 fn sampled_reach<T: SpanLocate>(
     carrier: &Curve3<T>,
     span: (T, T),
     measure: impl Fn(Point3<T>) -> T,
 ) -> T {
+    let [far] = sampled_along(carrier, span, [&measure]);
+    far
+}
+
+/// The largest of each of `measures` over the edge's points at
+/// `t₀ + k·(t₁ − t₀)/16`, `k = 0..=16`, off one sampling, each never
+/// below zero: each a point of the edge, so the edge's largest of each
+/// is never below it.
+fn sampled_along<T: SpanLocate, const N: usize>(
+    carrier: &Curve3<T>,
+    span: (T, T),
+    measures: [&dyn Fn(Point3<T>) -> T; N],
+) -> [T; N] {
     schedule(carrier, span, EXTENT_PIECES)
         .into_iter()
-        .fold(T::zero(), |far, x| far.max(measure(x)))
+        .fold([T::zero(); N], |far, x| {
+            core::array::from_fn(|i| far[i].max(measures[i](x)))
+        })
 }
 
 /// **Whether the region an edge's cover holds is the edge's own**, so a
 /// far distance or a coordinate range read off it is exact: on a line
 /// and on a circle arc, on no other kind. The one home of that split,
-/// which [`edge_reach_bounds`], [`edge_coordinate_reach_below`] and
+/// which [`edge_reach_bounds`], [`edge_coordinate_along_below`] and
 /// topo's arc distance floor (whether a piece walk follows the cover)
 /// read.
 #[must_use]
@@ -852,25 +867,28 @@ pub fn cover_is_exact<T: Real>(carrier: &Curve3<T>) -> bool {
     }
 }
 
-/// **An edge's largest `|coordinate|`, bounded from below**: the session
-/// box's measure (`[tolerance.units]`: no coordinate of a model is larger
-/// in magnitude than the box). `world_box` is the box the region the edge
-/// occupies spans along the world axes, which the caller reads off that
-/// region (topo reads its edge's cover, `Cover::box_in` at
+/// **An edge's farthest coordinate along each of `alongs`, bounded from
+/// below**: the session box's measure (`[tolerance.units]`: no
+/// coordinate of a model is larger in magnitude than the box), read
+/// toward each face of the box, each `along` that face's signed
+/// coordinate (`p.x`, `-p.x`, …). `world_box` is the box the region the
+/// edge occupies spans along the world axes, which the caller reads off
+/// that region (topo reads its edge's cover, `Cover::box_in` at
 /// `BoxAxes::World`). Where the cover is the edge's own
-/// ([`cover_is_exact`]) the box's largest `|coordinate|` is exact;
-/// otherwise, and where there is no box, the samples' largest, each a
-/// point of the edge. So a missing cover reads the edge's own points,
-/// never poison.
-pub fn edge_coordinate_reach_below<T: SpanLocate>(
+/// ([`cover_is_exact`]) the box's corner is exact (a signed coordinate
+/// is largest at one of its two corners); otherwise, and where there is
+/// no box, the largest of the edge's sampled points, read off one
+/// sampling, each a point of the edge. So a missing cover reads the
+/// edge's own points, never poison. Never below zero.
+pub fn edge_coordinate_along_below<T: SpanLocate, const N: usize>(
     carrier: &Curve3<T>,
     span: (T, T),
     world_box: Option<(Point3<T>, Point3<T>)>,
-) -> T {
-    let origin = Point3::origin();
+    alongs: [&dyn Fn(Point3<T>) -> T; N],
+) -> [T; N] {
     match world_box.filter(|_| cover_is_exact(carrier)) {
-        Some((lo, hi)) => (lo - origin).norm_inf().max((hi - origin).norm_inf()),
-        None => sampled_reach(carrier, span, |x| (x - origin).norm_inf()),
+        Some((lo, hi)) => alongs.map(|along| T::zero().max(along(lo)).max(along(hi))),
+        None => sampled_along(carrier, span, alongs),
     }
 }
 
@@ -1965,9 +1983,11 @@ impl<T: SpanLocate> BoundaryStations<T> {
         &self.0
     }
 
-    /// The face's run from the edge on `carrier` over `span`, from
-    /// below: the farthest of its stations from the carrier's locus
+    /// The face's run from the edge on `carrier`, from below: the
+    /// farthest of its stations from the carrier's locus
     /// (`Locus::distance_below`). Zero for a face with no station.
+    /// `span` is unread: the run is from the carrier whole, and a caller
+    /// wanting a run from an arc of it does not get one here.
     pub fn run_from_edge(&self, carrier: &Curve3<T>, span: (T, T)) -> Lever<T> {
         self.run_from(&EdgeLocus::of(carrier, span))
     }
@@ -2982,6 +3002,8 @@ enum Locus<T: Real> {
     /// a station's distance is the greater of the two readings, each a
     /// distance from below.
     Pieces {
+        // Read only by `run_from_edge_by_covers`, a test-support reference.
+        #[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
         over: (T, T),
         pieces: Pieced<T>,
         gauge: Option<Gauge<T>>,
@@ -3201,16 +3223,41 @@ mod tests {
     use super::*;
     use geom::Surface;
 
-    /// **The sampled arm reads coordinates, not distances**: an ellipse
-    /// out on the box's diagonal, centred at `(700, 700, 0)` with semi-axes
-    /// 150 and 100 in the `xy` plane, has every coordinate within 850 m and
-    /// points up to about 1.14 km from the origin. Its largest `|coordinate|`
-    /// from below is the samples' (the `x` extreme, 850, is a sample), in
-    /// the box; a distance read there is past it. Red against the sampled
-    /// arm reading `norm()`. A line or arc with no cover reads its samples
-    /// too, never poison.
+    /// The six signed coordinates toward the session box's faces, `+x`,
+    /// `-x`, `+y`, `-y`, `+z`, `-z`.
+    fn toward_each_face(
+        carrier: &Curve3<f64>,
+        span: (f64, f64),
+        world_box: Option<(Point3<f64>, Point3<f64>)>,
+    ) -> [f64; 6] {
+        edge_coordinate_along_below(
+            carrier,
+            span,
+            world_box,
+            [
+                &|p: Point3<f64>| p.x,
+                &|p: Point3<f64>| -p.x,
+                &|p: Point3<f64>| p.y,
+                &|p: Point3<f64>| -p.y,
+                &|p: Point3<f64>| p.z,
+                &|p: Point3<f64>| -p.z,
+            ],
+        )
+    }
+
+    /// **The sampled arm reads signed coordinates, not distances**,
+    /// against the curves' own extremes worked by hand: an ellipse out on
+    /// the box's diagonal, centred at `(700, 700, 0)` with semi-axes 150
+    /// along `x` and 100 along `y`, reaches `x = 850` (its sample at
+    /// `t = 0`) and `y = 800` (at `t = π/2`, a sample), and nowhere
+    /// negative, so `-x`, `-y` and both `z` read zero; its points reach
+    /// about 1.14 km from the origin, so a distance read there would be
+    /// past the box. A line with no cover reads its samples, never
+    /// poison: from the origin along `(1, 1, 0)` for 1200 m, `1200/√2`
+    /// toward `+x` and `+y`. *Breaks if* the sampled arm reads `norm()`,
+    /// or misses a sign.
     #[test]
-    fn an_edge_out_on_the_diagonal_reads_its_largest_coordinate() {
+    fn an_edge_out_on_the_diagonal_reads_each_signed_coordinate() {
         let ellipse = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(
                 Point3::new(700.0, 700.0, 0.0),
@@ -3220,19 +3267,61 @@ mod tests {
             geom_core::Size::fixture(150.0),
             geom_core::Size::fixture(100.0),
         ));
-        let reach = edge_coordinate_reach_below(&ellipse, (0.0, core::f64::consts::TAU), None);
-        assert!((reach - 850.0).abs() < 1e-9, "{reach}");
-        assert!(reach < geom_core::tolerance::SESSION_BOX_EXTENT);
+        let read = toward_each_face(&ellipse, (0.0, core::f64::consts::TAU), None);
+        for (got, want) in read.into_iter().zip([850.0, 0.0, 800.0, 0.0, 0.0, 0.0]) {
+            assert!((got - want).abs() < 1e-9, "{read:?}");
+        }
         let line = Curve3::Line(geom::Line {
             origin: Point3::new(0.0, 0.0, 0.0),
             dir: geom_core::UnitVec3::squared(Vec3::new(1.0, 1.0, 0.0)),
         });
-        let reach = edge_coordinate_reach_below(&line, (0.0, 1200.0), None);
-        assert!(
-            reach.is_finite(),
-            "an uncovered line reads its samples: {reach}"
+        let read = toward_each_face(&line, (0.0, 1200.0), None);
+        let far = 1200.0 / 2f64.sqrt();
+        for (got, want) in read.into_iter().zip([far, 0.0, far, 0.0, 0.0, 0.0]) {
+            assert!(
+                (got - want).abs() < 1e-9,
+                "an uncovered line reads its samples: {read:?}"
+            );
+        }
+    }
+
+    /// **The exact arm reads the cover's corners, not the samples**: a
+    /// line from `(-3, 2, -5)` along `x`, handed the box its segment over
+    /// `[0, 10]` spans, reads each signed coordinate at that box's
+    /// corners, worked by hand: `7` toward `+x`, `3` toward `-x`, `2`
+    /// toward `+y`, `0` toward `-y` (never below zero), `0` toward `+z`,
+    /// `5` toward `-z`; an ellipse handed a box past its own points
+    /// reads its samples instead. *Breaks if* the corner arm reads one
+    /// corner alone, or the box of a carrier whose cover is not its own.
+    #[test]
+    fn an_exact_cover_reads_each_signed_coordinate_at_its_corners() {
+        let line = Curve3::Line(geom::Line {
+            origin: Point3::new(-3.0, 2.0, -5.0),
+            dir: geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0)),
+        });
+        let span = (Point3::new(-3.0, 2.0, -5.0), Point3::new(7.0, 2.0, -5.0));
+        let read = toward_each_face(&line, (0.0, 10.0), Some(span));
+        assert_eq!(read, [7.0, 3.0, 2.0, 0.0, 0.0, 5.0]);
+        let ellipse = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0),
+        ));
+        let loose = (
+            Point3::new(-50.0, -50.0, -50.0),
+            Point3::new(50.0, 50.0, 50.0),
         );
-        assert!((reach - 1200.0 / 2f64.sqrt()).abs() < 1e-9, "{reach}");
+        let read = toward_each_face(&ellipse, (0.0, core::f64::consts::TAU), Some(loose));
+        for (got, want) in read.into_iter().zip([2.0, 2.0, 1.0, 1.0, 0.0, 0.0]) {
+            assert!(
+                (got - want).abs() < 1e-9,
+                "an inexact cover reads samples: {read:?}"
+            );
+        }
     }
 
     /// **A conic span's lever reaches every point of the span** from any
