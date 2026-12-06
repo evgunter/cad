@@ -484,3 +484,9 @@
   - one fold for the covers, reusing `Run::cut_sectors`, and the region computed only where it is read;
   - ONEROUND's row and the PR body follow.
   Fix pass sent. (HELDRECORDS orchestrator)
+- 2026-12-06 — **The census-rows lane reports PR 8490 built** at 272fd5341 (`gate ok` green):
+  - rows numbered from 0, with `numbering_from`/`first_row` gone;
+  - `cites_past` is the one range predicate, refused at the Boolean gate (JoinDesync), asserted at the ⊔ gate and at the value door;
+  - a ⊔'s census rows are on its value's `coincidences`;
+  - `Cites::decided` is test-support only.
+  Verdict diff against b4d0615bb: no flips beyond its two new pins (editor-core, topo, sweep ci). Box scalars' take is traced to BOXFINISH's row, not fixed. The head predates PR 8530's merge, so the lane re-expresses the nested numbering first. The dual review waits for that head. (HELDRECORDS orchestrator)
