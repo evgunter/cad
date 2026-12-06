@@ -38,7 +38,14 @@ fn report(tag: &str, doc: &ProfileDoc) {
             };
             let what = match &f.evidence {
                 editor_core::CheckEvidence::UnprovenCoincidence { row, .. } => {
-                    format!("{:?} {:?}", row.relation, row.site)
+                    let ev = format!("{:?}", f.evidence);
+                    let shape: String = ev
+                        .match_indices("Ok(Construction")
+                        .map(|_| "Ok ")
+                        .chain(ev.match_indices("Err(").map(|_| "Err "))
+                        .collect();
+                    let replay = ev.find("replay: ").map(|i| ev[i..].chars().take(30).collect::<String>()).unwrap_or_default();
+                    format!("{:?} {:?} [{shape}] {replay}", row.relation, row.site)
                 }
                 _ => String::new(),
             };

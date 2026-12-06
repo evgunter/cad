@@ -259,3 +259,52 @@ fn p8_union_and_intersect_of_pieces() {
         println!("{l}");
     }
 }
+
+/// The door's proof of each census row read off a node's list (what
+/// `Evaluation.coincidences` answers in Python), beside the
+/// `unproven-coincidence` check's report of the same rows.
+#[test]
+fn p9_node_level_proof_of_census_rows() {
+    for pinned in [false, true] {
+        let s = stack();
+        let doc = if pinned {
+            crate::fixture::pinned_where_solved(s.doc, &editor_core::EvalOptions::default())
+        } else {
+            s.doc
+        };
+        let (doc, x) = asm(doc, vec![s.a, s.b]);
+        let (doc, y) = asm(doc, vec![x, s.c]);
+        let (doc, k) = cut(doc, y, &[s.t]);
+        let ev = run(&doc);
+        for (tag, id) in [("x", x), ("y", y), ("cut", k)] {
+            let value = ev.value(id).unwrap();
+            let proofs = editor_core::coincide::prove(
+                &doc,
+                &[(id, &*value.coincidences)],
+                None,
+                Tol::witness(),
+                &editor_core::Stop::default(),
+            )
+            .expect("an uncanceled door");
+            for (row, proof) in value.coincidences.iter().zip(proofs.into_iter().flatten()) {
+                if row.site == topo::DecisionSite::CensusAtRest {
+                    println!("NODE pinned={pinned} {tag}: {:?} {:?} -> {proof:?}", row.relation, row.site);
+                }
+            }
+        }
+        let report = editor_core::run_checks(
+            &doc,
+            &ev,
+            &editor_core::ChecksConfig::default(),
+            &editor_core::Stop::default(),
+            Tol::witness(),
+        )
+        .unwrap();
+        let census = report
+            .findings
+            .iter()
+            .filter(|f| matches!(&f.evidence, editor_core::CheckEvidence::UnprovenCoincidence { row, .. } if row.site == topo::DecisionSite::CensusAtRest))
+            .count();
+        println!("CHECK pinned={pinned}: {census} census rows reported unproven");
+    }
+}
