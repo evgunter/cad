@@ -10815,7 +10815,7 @@ fn quadrant<'a>(
 /// axis already, so `R` at most doubles along it and narrows with the
 /// cell.
 fn past_line(lo: f64, hi: f64) -> (f64, f64) {
-    if hi > 0.0 { (lo, hi) } else { (lo, -lo) }
+    if hi > 0.0 || std::env::var_os("MUT_PAST_OFF").is_some() { (lo, hi) } else { (lo, -lo) }
 }
 
 /// **Whether no piece of the chart curve `h` over `(t0, t1)`, moved `c`
