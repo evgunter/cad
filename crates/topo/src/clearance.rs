@@ -1984,17 +1984,18 @@ impl Sweep {
                 }
                 // **Beside what two faces share, the two asks**, before any
                 // cell of the pair is read ([`part_distance`]).
-                if injective && x.face != y.face && !sh.is_empty() {
-                    if let Some(r) =
+                if injective
+                    && x.face != y.face
+                    && !sh.is_empty()
+                    && let Some(r) =
                         part_distance::ask((x, i), (y, j), sh, &mut q.region, self.band)
-                    {
-                        receipt.refused += 1;
-                        if q.refuse_below(r).is_break() {
-                            ended_at = Some(k);
-                            break;
-                        }
-                        continue;
+                {
+                    receipt.refused += 1;
+                    if q.refuse_below(r).is_break() {
+                        ended_at = Some(k);
+                        break;
                     }
+                    continue;
                 }
                 frontier.push(Task {
                     k,

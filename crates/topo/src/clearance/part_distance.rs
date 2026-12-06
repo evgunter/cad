@@ -18,10 +18,11 @@
 //! holds the face ([`window_of`]), a cell decided outside holds no point
 //! of it, so every point of the face lies in a kept cell, and a kept
 //! cell's enclosure holds its points. Cells neither decided are kept,
-//! which only lowers the bound. On a plane face each piece is also read
-//! off the face's carrier plane, a distance to the whole plane and so to
-//! any part of it from below, which reads a straight piece exactly in
-//! any pose where its box does not. The high end is a distance between a
+//! which only lowers the bound. Each piece is also read off the face's
+//! whole carrier where it has a closed form (a plane, a sphere, a
+//! cylinder, a torus or a spindle sheet), a distance to the whole carrier
+//! and so to any part of it from below; off a plane a straight piece is
+//! read exactly in any pose, where its box is as thick as it is long. The high end is a distance between a
 //! point of the part and a point certainly on the face: a point of the
 //! face's boundary ([`NearRun`]'s high end, over every boundary edge and
 //! vertex of the face, each over its own span), or the centre station
@@ -170,6 +171,53 @@ fn point_on(
     carrier.eval(Interval::from_f64(t0 + (t1 - t0) * f))
 }
 
+/// **How far the box `b` stands off `surface`'s whole carrier, from
+/// below**, in closed form where the carrier has one: off a plane its
+/// height; off a sphere `| |p − c| − r |`; off a cylinder `|ρ − r|`, `ρ`
+/// the distance from the axis; off a torus or a spindle sheet
+/// `| √((ρ − R)² + h²) − r |`, the distance from the core circle less the
+/// minor radius (a spindle sheet is a part of that self-crossing torus,
+/// so the distance to the whole is one to the sheet from below). Zero
+/// where the box straddles the carrier, and for any other carrier. A
+/// distance to the whole carrier is one to any part of it from below: it
+/// may clear a part of a face, never refuse one.
+fn off_carrier(surface: &geom::Surface<Interval>, b: &Point3<Interval>) -> f64 {
+    let magnitude = |x: Interval| {
+        if lo_signed(x) > 0.0 {
+            lo_signed(x)
+        } else if hi(x) < 0.0 {
+            -hi(x)
+        } else {
+            0.0
+        }
+    };
+    let around = |frame: &geom::Frame<Interval>| {
+        let (o, a) = (frame.origin(), frame.axis_unit().get());
+        let w = *b - o;
+        let along = w.dot(a);
+        let across = w - a * along;
+        (across.norm(), along)
+    };
+    match surface {
+        geom::Surface::Plane { frame } => off_plane(frame, &[*b]),
+        geom::Surface::Sphere { frame, radius } => {
+            magnitude((*b - frame.origin()).norm() - radius.get())
+        }
+        geom::Surface::Cylinder { frame, radius } => magnitude(around(frame).0 - radius.get()),
+        geom::Surface::Torus { frame, ring } => {
+            let (rho, h) = around(frame);
+            let core = ((rho - ring.major_radius()).powi(2) + h.powi(2)).sqrt();
+            magnitude(core - ring.minor_radius())
+        }
+        geom::Surface::Spindle { frame, sheet } => {
+            let (rho, h) = around(frame);
+            let core = ((rho - sheet.major_radius().abs()).powi(2) + h.powi(2)).sqrt();
+            magnitude(core - sheet.minor_radius())
+        }
+        _ => 0.0,
+    }
+}
+
 /// `h` kept where it is the least distance found yet.
 fn keep_least(h: Interval, high: &mut Option<Interval>) {
     if high.is_none_or(|best| hi(h) < hi(best)) {
@@ -181,7 +229,7 @@ fn keep_least(h: Interval, high: &mut Option<Interval>) {
 fn piece_of(
     carrier: &geom::Curve3<Interval>,
     (t0, t1): (f64, f64),
-    plane: Option<&geom::Frame<Interval>>,
+    surface: &geom::Surface<Interval>,
 ) -> Piece {
     let enc = match carrier {
         geom::Curve3::Nurbs(n) => n.span_enclosure(t0, t1).unwrap_or_else(|| {
@@ -190,13 +238,13 @@ fn piece_of(
         }),
         _ => carrier.eval(Interval::from_bounds(t0, t1)),
     };
-    let floor = plane.map_or(0.0, |frame| match carrier {
-        geom::Curve3::Line(_) => {
+    let floor = match (surface, carrier) {
+        (geom::Surface::Plane { frame }, geom::Curve3::Line(_)) => {
             let ends = [t0, t1].map(|t| carrier.eval(Interval::from_f64(t)));
             off_plane(frame, &ends)
         }
-        _ => off_plane(frame, &[enc]),
-    });
+        _ => off_carrier(surface, &enc),
+    };
     Piece {
         t: Some((t0, t1)),
         enc,
@@ -216,13 +264,24 @@ fn off_plane(frame: &geom::Frame<Interval>, ends: &[Point3<Interval>]) -> f64 {
     let (o, n) = (frame.origin(), frame.axis_unit().get());
     let heights: Vec<Interval> = ends.iter().map(|p| (*p - o).dot(n)).collect();
     if heights.iter().all(|h| lo_signed(*h) > 0.0) {
-        heights.iter().map(|h| lo_signed(*h)).fold(f64::INFINITY, f64::min)
+        heights
+            .iter()
+            .map(|h| lo_signed(*h))
+            .fold(f64::INFINITY, f64::min)
     } else if heights.iter().all(|h| hi(*h) < 0.0) {
-        heights.iter().map(|h| -hi(*h)).fold(f64::INFINITY, f64::min)
+        heights
+            .iter()
+            .map(|h| -hi(*h))
+            .fold(f64::INFINITY, f64::min)
     } else {
         0.0
     }
 }
+
+/// **How many times the wholeness ask halves the face's own window each
+/// way** for its witness points: a grid of `4^WITNESS_HALVINGS` cells,
+/// each decided inside the face giving its centre station.
+const WITNESS_HALVINGS: u32 = 3;
 
 /// **How far the part `at` stands from the face of window `face`**,
 /// bounded from below over the face's kept cells and from above by
@@ -237,14 +296,13 @@ pub(super) fn distance_to_face<T: geom_brep::ScalarLanes + geom_core::CertifiedB
     band: Band,
 ) -> Read {
     let (w, side_b, index) = face;
-    let plane = match &w.surface {
-        geom::Surface::Plane { frame } => Some(frame),
-        _ => None,
-    };
     let (from, first) = match at {
         PartAt::Edge(carrier, span) => {
             let t = (lo_signed(span.0), hi(span.1));
-            (RunFrom::Span(carrier, *span), piece_of(carrier, t, plane))
+            (
+                RunFrom::Span(carrier, *span),
+                piece_of(carrier, t, &w.surface),
+            )
         }
         PartAt::Point(p) => (
             RunFrom::Point(*p),
@@ -252,7 +310,7 @@ pub(super) fn distance_to_face<T: geom_brep::ScalarLanes + geom_core::CertifiedB
                 t: None,
                 enc: *p,
                 on: *p,
-                floor: plane.map_or(0.0, |frame| off_plane(frame, &[*p])),
+                floor: off_carrier(&w.surface, p),
             },
         ),
     };
@@ -337,7 +395,7 @@ pub(super) fn distance_to_face<T: geom_brep::ScalarLanes + geom_core::CertifiedB
                     false
                 } else {
                     for half in [(*t0, tm), (tm, *t1)] {
-                        let piece = piece_of(carrier, half, plane);
+                        let piece = piece_of(carrier, half, &w.surface);
                         place(pair.cell, &piece, pair.low, region, &mut high, &mut live);
                     }
                     true
@@ -347,10 +405,10 @@ pub(super) fn distance_to_face<T: geom_brep::ScalarLanes + geom_core::CertifiedB
                 let (u, v) = (pair.cell.u, pair.cell.v);
                 let halves = if u.1 - u.0 >= v.1 - v.0 {
                     let m = geom::mid_param(u.0, u.1);
-                    (m > u.0 && m < u.1).then(|| [((u.0, m), v), ((m, u.1), v)])
+                    (m > u.0 && m < u.1).then_some([((u.0, m), v), ((m, u.1), v)])
                 } else {
                     let m = geom::mid_param(v.0, v.1);
-                    (m > v.0 && m < v.1).then(|| [(u, (v.0, m)), (u, (m, v.1))])
+                    (m > v.0 && m < v.1).then_some([(u, (v.0, m)), (u, (m, v.1))])
                 };
                 match halves {
                     Some(halves) => {
@@ -374,18 +432,51 @@ pub(super) fn distance_to_face<T: geom_brep::ScalarLanes + geom_core::CertifiedB
 
 /// **Whether the face of `mine` has a point certified more than the band
 /// from the face of `other`**: its boundary's vertices and edge middles,
-/// tried farthest from what the two share first, each read as a part
-/// ([`distance_to_face`]) until one clears.
+/// and the centre stations of the cells of a shallow grid on its own
+/// window decided [`CellRegion::Inside`] (points certainly on it), tried
+/// farthest from what the two share first, each read as a part
+/// ([`distance_to_face`]) until one clears. A station of a cell not
+/// decided inside is never a witness.
 fn a_point_clear_of<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
-    mine: &Keyed<Interval>,
+    mine: (&Keyed<Interval>, &Window<'_, T>, bool, usize),
     shared: &[Point3<Interval>],
     other: (&Window<'_, T>, bool, usize),
     other_keyed: &Keyed<Interval>,
     region: &mut RegionMemo,
     band: Band,
 ) -> bool {
+    let (mine, mine_w, mine_side_b, mine_index) = mine;
     let mid = |p: &Point3<Interval>| p.map(|c| geom::mid_param(lo_signed(c), hi(c)));
     let mut witnesses: Vec<Point3<Interval>> = mine.vertices.values().copied().collect();
+    // The centre stations of the cells of a shallow grid on the face's
+    // own window that its region decides inside: points of the face
+    // away from its boundary, which a face whose boundary lies wholly
+    // within the band of the other (a disc on a rim it shares) needs.
+    let mut grid = vec![Cell::of(mine_w)];
+    for _ in 0..WITNESS_HALVINGS {
+        grid = grid
+            .into_iter()
+            .flat_map(|c| {
+                let (mu, mv) = (geom::mid_param(c.u.0, c.u.1), geom::mid_param(c.v.0, c.v.1));
+                [
+                    ((c.u.0, mu), (c.v.0, mv)),
+                    ((mu, c.u.1), (c.v.0, mv)),
+                    ((c.u.0, mu), (mv, c.v.1)),
+                    ((mu, c.u.1), (mv, c.v.1)),
+                ]
+            })
+            .map(|(u, v)| Cell::on(&mine_w.surface, u, v))
+            .collect();
+    }
+    for cell in grid {
+        if matches!(
+            region.ask(mine_side_b, mine_index, mine_w, cell),
+            CellRegion::Inside
+        ) {
+            let (cu, cv) = centre(cell.u, cell.v);
+            witnesses.push(mine_w.surface.point_jet(cu, cv).point);
+        }
+    }
     for part in mine.edges.values() {
         if let Some((carrier, span)) = &part.arc {
             let t = geom::mid_param(lo_signed(span.0), hi(span.1));
@@ -433,10 +524,11 @@ pub(super) fn ask<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
         b: y.face,
     };
     let sides = [
-        (&kx, (y, true, iy), &ky, Which::First),
-        (&ky, (x, false, ix), &kx, Which::Second),
+        (&kx, (x, false, ix), (y, true, iy), &ky, Which::First),
+        (&ky, (y, true, iy), (x, false, ix), &kx, Which::Second),
     ];
-    for (mine, face, theirs, of) in sides {
+    for (mine, (w, side_b, index), face, theirs, of) in sides {
+        let own = (mine, w, side_b, index);
         let parts = mine.parts_beside(theirs);
         if parts.is_empty() {
             let at: Vec<Point3<Interval>> = mine
@@ -445,7 +537,7 @@ pub(super) fn ask<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
                 .filter(|(v, _)| theirs.vertices.contains_key(v))
                 .map(|(_, &p)| p)
                 .collect();
-            if !a_point_clear_of(mine, &at, face, theirs, region, band) {
+            if !a_point_clear_of(own, &at, face, theirs, region, band) {
                 return Some(budget);
             }
             continue;
