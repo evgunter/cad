@@ -666,6 +666,29 @@ fn the_actionable_voice_is_told_from_the_panel_and_both_text_voices() {
     }
 }
 
+/// **The recipe graph's marks stay apart from each other and from
+/// what the graph draws them on**: the three cone marks and the
+/// selected and hovered borders, against each other and against the
+/// canvas, a box's fill, an arrow outside every cone and the actionable
+/// indicator, egui's colours read from its own `Visuals` for the
+/// theme's polarity. Under the vision types the theme claims, as
+/// [`the_actionable_voice_is_told_from_the_panel_and_both_text_voices`]
+/// is.
+#[cfg(feature = "app")]
+#[test]
+fn the_graphs_marks_are_told_apart_and_from_what_they_are_drawn_on() {
+    for theme in Theme::ALL {
+        for (pair, d) in cvd::graph_marks_against_the_graph(theme) {
+            assert!(
+                d >= cvd::MIN_SEPARATION,
+                "{}: {pair} separated by only {d:.4} in OKLab, under the suite's {:.4} bar",
+                theme.name,
+                cvd::MIN_SEPARATION,
+            );
+        }
+    }
+}
+
 /// The simulation, and the rows that check the oracle before the
 /// oracle is used to check anything else.
 ///
@@ -1085,6 +1108,75 @@ mod cvd {
             for kind in kinds_of(theme) {
                 let d = distance(seen(actionable, *kind), seen(color(against), *kind));
                 out.push((format!("{name} under {}", name_of(*kind)), d));
+            }
+        }
+        out
+    }
+
+    /// **What the recipe graph draws its marks on and beside**: egui's
+    /// canvas (`extreme_bg_color`), a box's fill (the panel), an arrow
+    /// outside every cone (weak text over the canvas), and the theme's
+    /// actionable colour.
+    #[cfg(feature = "app")]
+    fn graph_beside_its_marks(theme: &Theme) -> [(&'static str, Rgba8); 4] {
+        use viewer::theme::Polarity;
+        let visuals = match theme.polarity {
+            Polarity::Light => egui::Visuals::light(),
+            Polarity::Dark => egui::Visuals::dark(),
+        };
+        let canvas = visuals.extreme_bg_color;
+        assert_eq!(canvas.a(), 255, "{}: egui's canvas is opaque", theme.name);
+        let weak = visuals.weak_text_color();
+        let over_canvas = |ch: u8, under: u8| {
+            let blended = f32::from(ch) + f32::from(under) * (1.0 - f32::from(weak.a()) / 255.0);
+            blended.round().clamp(0.0, 255.0) as u8
+        };
+        let panel = visuals.panel_fill;
+        [
+            (
+                "the canvas",
+                Rgba8::opaque(canvas.r(), canvas.g(), canvas.b()),
+            ),
+            ("a box", Rgba8::opaque(panel.r(), panel.g(), panel.b())),
+            (
+                "an arrow outside the cones",
+                Rgba8::opaque(
+                    over_canvas(weak.r(), canvas.r()),
+                    over_canvas(weak.g(), canvas.g()),
+                    over_canvas(weak.b(), canvas.b()),
+                ),
+            ),
+            ("the actionable colour", theme.actionable),
+        ]
+    }
+
+    /// The graph's marks, [`Theme::cones`] and the selected and hovered
+    /// borders, against each other and against [`graph_beside_its_marks`],
+    /// under each vision type the theme claims, every pair named.
+    #[cfg(feature = "app")]
+    pub(super) fn graph_marks_against_the_graph(theme: &Theme) -> Vec<(String, f64)> {
+        let color = |c: Rgba8| {
+            let [r, g, b] = linear(c);
+            Color::new(f64::from(r), f64::from(g), f64::from(b))
+        };
+        let mut marks = theme.cones.named().to_vec();
+        marks.push(("the selected border", theme.selected.tint));
+        marks.push(("the hovered border", theme.hovered.tint));
+        let beside = graph_beside_its_marks(theme);
+        let mut pairs: Vec<(String, Rgba8, Rgba8)> = Vec::new();
+        for (i, (a, a_color)) in marks.iter().enumerate() {
+            for (b, b_color) in &marks[i + 1..] {
+                pairs.push((format!("{a}/{b}"), *a_color, *b_color));
+            }
+            for (b, b_color) in &beside {
+                pairs.push((format!("{a}/{b}"), *a_color, *b_color));
+            }
+        }
+        let mut out = Vec::new();
+        for (pair, a, b) in pairs {
+            for kind in kinds_of(theme) {
+                let d = distance(seen(color(a), *kind), seen(color(b), *kind));
+                out.push((format!("{pair} under {}", name_of(*kind)), d));
             }
         }
         out

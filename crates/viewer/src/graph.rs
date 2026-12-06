@@ -23,7 +23,9 @@
 //! ([`RecipeGraph::upstream_cone`]) and what reads it
 //! ([`RecipeGraph::downstream_cone`]), the nodes an edit to it
 //! recomputes. That is not what deleting it takes with it, which
-//! splices.
+//! splices. A selection's neighbourhood ([`Around`]) is the selected
+//! box and its two cones, or for a selected variable the boxes reading
+//! it ([`Doc::var_readers`]) and their downstream cones.
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
@@ -313,6 +315,120 @@ impl RecipeGraph {
     #[must_use]
     pub fn downstream_cone(&self, id: RecipeNodeId) -> BTreeSet<RecipeNodeId> {
         cone(id, |at| self.readers_of(at).to_vec())
+    }
+
+    /// **What the graph marks around the box of `id`**: its two cones.
+    /// Nothing for a node that is no box.
+    #[must_use]
+    pub fn around_node(&self, id: RecipeNodeId) -> Around {
+        if self.node_box(id).is_none() {
+            return Around::default();
+        }
+        Around {
+            anchored: true,
+            centre: Some(id),
+            upstream: self.upstream_cone(id),
+            downstream: self.downstream_cone(id),
+            readers: BTreeSet::new(),
+        }
+    }
+
+    /// **What the graph marks around a variable** that `readers` read:
+    /// the boxes among them, and downstream what reads those. A
+    /// variable is no box, so nothing is upstream of it.
+    #[must_use]
+    pub fn around_readers(&self, readers: impl IntoIterator<Item = RecipeNodeId>) -> Around {
+        let readers: BTreeSet<RecipeNodeId> = readers
+            .into_iter()
+            .filter(|&id| self.node_box(id).is_some())
+            .collect();
+        let downstream = readers
+            .iter()
+            .flat_map(|&id| self.downstream_cone(id))
+            .filter(|id| !readers.contains(id))
+            .collect();
+        Around {
+            anchored: true,
+            centre: None,
+            upstream: BTreeSet::new(),
+            downstream,
+            readers,
+        }
+    }
+}
+
+/// **Which mark a box or an arrow around a selection wears.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Cone {
+    /// What the selection reads, transitively.
+    Upstream,
+    /// What reads the selection, transitively: what an edit to it
+    /// recomputes.
+    Downstream,
+    /// A box reading the selected variable.
+    Reader,
+}
+
+/// **The selection's neighbourhood on the graph**: the selected box
+/// and its two cones ([`RecipeGraph::around_node`]), or the boxes
+/// reading a selected variable and what reads them
+/// ([`RecipeGraph::around_readers`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Around {
+    /// Whether a selection anchors it: a box or a variable. A
+    /// variable nothing reads anchors an empty neighbourhood.
+    pub anchored: bool,
+    /// The selected box.
+    pub centre: Option<RecipeNodeId>,
+    /// What the centre reads, transitively.
+    pub upstream: BTreeSet<RecipeNodeId>,
+    /// What reads the centre or a reader, transitively, the readers
+    /// themselves apart.
+    pub downstream: BTreeSet<RecipeNodeId>,
+    /// The boxes reading the selected variable.
+    pub readers: BTreeSet<RecipeNodeId>,
+}
+
+impl Around {
+    /// The mark the box of `id` wears; `None` for the centre and for a
+    /// box outside both cones.
+    #[must_use]
+    pub fn cone_of(&self, id: RecipeNodeId) -> Option<Cone> {
+        if self.upstream.contains(&id) {
+            Some(Cone::Upstream)
+        } else if self.readers.contains(&id) {
+            Some(Cone::Reader)
+        } else if self.downstream.contains(&id) {
+            Some(Cone::Downstream)
+        } else {
+            None
+        }
+    }
+
+    /// **Whether the box of `id` is drawn around the selection**: the
+    /// centre or a box in a cone.
+    #[must_use]
+    pub fn holds(&self, id: RecipeNodeId) -> bool {
+        self.centre == Some(id) || self.cone_of(id).is_some()
+    }
+
+    /// **The cone `arrow` lies within**: an arrow into the centre or an
+    /// upstream box is upstream, one out of the centre, a reader or a
+    /// downstream box downstream. Any other arrow is in neither, even
+    /// one between two boxes the neighbourhood holds.
+    #[must_use]
+    pub fn cone_of_arrow(&self, arrow: &Arrow) -> Option<Cone> {
+        let from_centre = self.centre == Some(arrow.from);
+        let to_centre = self.centre == Some(arrow.to);
+        match (self.cone_of(arrow.from), self.cone_of(arrow.to)) {
+            (Some(Cone::Upstream), Some(Cone::Upstream)) => Some(Cone::Upstream),
+            (Some(Cone::Upstream), None) if to_centre => Some(Cone::Upstream),
+            (Some(Cone::Reader | Cone::Downstream), Some(Cone::Reader | Cone::Downstream)) => {
+                Some(Cone::Downstream)
+            }
+            (None, Some(Cone::Downstream)) if from_centre => Some(Cone::Downstream),
+            _ => None,
+        }
     }
 }
 

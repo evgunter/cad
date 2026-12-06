@@ -10,14 +10,22 @@
 //! the node, whose status in Properties says what the failure is. A
 //! click on the box is a pick, the one a feature-tree row sends.
 //!
+//! Around the selection ([`Around`]) the boxes and arrows of its two
+//! cones wear the theme's cone marks ([`crate::theme::ConeMarks`]); a
+//! selected variable marks the boxes that read it. The [`AROUND`]
+//! toggle draws only that neighbourhood, each box where it was. The
+//! find field selects the first box after the selection whose name
+//! holds what was typed, as a click on it does, and brings it to the
+//! middle.
+//!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
 use eframe::egui;
-use pncad::document::RecipeNodeId;
+use pncad::document::{RecipeNodeId, VarId};
 
 use crate::app::{ViewerBehavior, chrome, toned};
 use crate::frame::Tone;
-use crate::graph::{ArrowClass, GraphBox, LayoutInput, RecipeGraph};
+use crate::graph::{Around, ArrowClass, Cone, GraphBox, LayoutInput, RecipeGraph};
 use crate::graph_layout::{Layout, Point, Rect};
 use crate::props::Notation;
 use crate::session::{Selection, SessionOp};
@@ -26,6 +34,18 @@ use crate::tree::{self, RowStatus, TreeRow};
 
 /// What the button that frames the whole graph says.
 pub(crate) const FIT: &str = "Fit";
+
+/// What the toggle that draws only the selection's neighbourhood says.
+pub(crate) const AROUND: &str = "Around the selection";
+
+/// What the empty find field says.
+pub(crate) const FIND_HINT: &str = "Find a node";
+
+/// What the pane says beside a find that matched no box.
+pub(crate) const NO_MATCH: &str = "no node matches";
+
+/// How opaque a box nothing uses is drawn.
+const UNUSED_OPACITY: f32 = 0.45;
 
 /// The closest and furthest the pane zooms; a fit never zooms past 1.
 const ZOOM: (f32, f32) = (0.1, 4.0);
@@ -41,7 +61,8 @@ const TEXT: f32 = 13.0;
 const LINE: f32 = 18.0;
 
 /// **What the pane holds between frames**: where it looks, the layout
-/// it last drew, and the selection it last drew.
+/// it last drew, the selection it last drew, whether it draws only
+/// around the selection, and the find field.
 #[derive(Default)]
 pub(crate) struct GraphView {
     /// Where the pane looks; `None` until the first frame fits it.
@@ -55,6 +76,12 @@ pub(crate) struct GraphView {
     /// for that frame, so the next frame tells a selection made
     /// elsewhere from its own.
     saw: Option<(Selection, Option<Selection>)>,
+    /// Whether the pane draws only around the selection ([`AROUND`]).
+    focus: bool,
+    /// What the find field holds.
+    find: String,
+    /// Whether the last find matched no box.
+    missed: bool,
 }
 
 /// **Where the pane looks**: the screen offset of the layout's origin
@@ -66,9 +93,10 @@ struct Camera {
 }
 
 impl Camera {
-    /// **The whole layout in `canvas`**, centred, at zoom 1 or below.
-    fn fit(layout: &Layout, canvas: egui::Vec2) -> Self {
-        let Some((min, max)) = extent(layout) else {
+    /// **What `layout` draws of `shown` in `canvas`**, centred, at
+    /// zoom 1 or below.
+    fn fit(layout: &Layout, shown: &Shown, canvas: egui::Vec2) -> Self {
+        let Some((min, max)) = extent(layout, shown) else {
             return Self {
                 pan: egui::Vec2::splat(FIT_MARGIN),
                 zoom: 1.0,
@@ -123,19 +151,119 @@ fn vec(at: Point) -> egui::Vec2 {
     egui::vec2(at.x as f32, at.y as f32)
 }
 
-/// The corners of what `layout` draws, its boxes and its arrows; `None`
-/// when it draws nothing.
-fn extent(layout: &Layout) -> Option<(egui::Vec2, egui::Vec2)> {
-    let points = layout
+/// The corners of what `layout` draws of `shown`, its boxes and its
+/// arrows; `None` when it draws nothing.
+fn extent(layout: &Layout, shown: &Shown) -> Option<(egui::Vec2, egui::Vec2)> {
+    let boxes = layout
         .boxes
         .iter()
-        .flat_map(|rect| [rect.min, rect.max])
-        .chain(layout.paths.iter().flatten().copied())
-        .map(vec);
+        .zip(&shown.boxes)
+        .filter(|&(_, &drawn)| drawn)
+        .flat_map(|(rect, _)| [rect.min, rect.max]);
+    let paths = layout
+        .paths
+        .iter()
+        .zip(&shown.arrows)
+        .filter(|&(_, &drawn)| drawn)
+        .flat_map(|(path, _)| path.iter().copied());
+    let points = boxes.chain(paths).map(vec);
     points.fold(None, |held, at| match held {
         None => Some((at, at)),
         Some((min, max)) => Some((min.min(at), max.max(at))),
     })
+}
+
+/// **What the pane draws**: whether each box and each arrow is
+/// drawn, in layout order, and the cone each wears.
+struct Shown {
+    boxes: Vec<bool>,
+    arrows: Vec<bool>,
+    box_cones: Vec<Option<Cone>>,
+    arrow_cones: Vec<Option<Cone>>,
+}
+
+impl Shown {
+    /// What `graph` draws around `around`: everything, or with `only`
+    /// set and a selection anchoring `around`, the selected box and its
+    /// cones' boxes and arrows alone.
+    fn of(graph: &RecipeGraph, input: &LayoutInput, around: &Around, only: bool) -> Self {
+        let only = only && around.anchored;
+        let box_cones: Vec<Option<Cone>> = graph
+            .boxes()
+            .iter()
+            .map(|held| around.cone_of(held.id()))
+            .collect();
+        let arrow_cones: Vec<Option<Cone>> = input
+            .drawn
+            .iter()
+            .map(|arrow| around.cone_of_arrow(arrow))
+            .collect();
+        Self {
+            boxes: graph
+                .boxes()
+                .iter()
+                .map(|held| !only || around.holds(held.id()))
+                .collect(),
+            arrows: arrow_cones
+                .iter()
+                .map(|cone| !only || cone.is_some())
+                .collect(),
+            box_cones,
+            arrow_cones,
+        }
+    }
+}
+
+/// The colour `cone` is drawn in.
+fn cone_colour(cone: Cone, theme: &Theme) -> egui::Color32 {
+    chrome(match cone {
+        Cone::Upstream => theme.cones.upstream,
+        Cone::Downstream => theme.cones.downstream,
+        Cone::Reader => theme.cones.reader,
+    })
+}
+
+/// **What a box says it is**: its name, as it is drawn and as the find
+/// field matches it.
+fn label(row: &TreeRow) -> String {
+    let tree::Headline { lead, muted } = tree::headline(&row.spoken, row.which.as_deref());
+    match muted {
+        Some(muted) => format!("{lead} {muted}"),
+        None => lead,
+    }
+}
+
+/// **The box the find field answers for `query`**: the first after
+/// `after` in box order, wrapping, whose [`label`] holds it, case
+/// aside. `None` for an empty query or no match.
+fn find_box(graph: &RecipeGraph, query: &str, after: Option<RecipeNodeId>) -> Option<RecipeNodeId> {
+    let query = query.trim().to_lowercase();
+    let boxes = graph.boxes();
+    if query.is_empty() || boxes.is_empty() {
+        return None;
+    }
+    let start = after
+        .and_then(|id| boxes.iter().position(|held| held.id() == id))
+        .map_or(0, |at| at + 1);
+    (0..boxes.len())
+        .map(|step| &boxes[(start + step) % boxes.len()])
+        .find(|held| label(&held.row).to_lowercase().contains(&query))
+        .map(GraphBox::id)
+}
+
+/// **The neighbourhood `selection` marks on `graph`**: a node's cones,
+/// or the boxes reading a variable, which `var_readers` answers.
+pub(crate) fn around(
+    graph: &RecipeGraph,
+    selection: &Selection,
+    var_readers: impl FnOnce(VarId) -> Vec<RecipeNodeId>,
+) -> Around {
+    match selection {
+        Selection::Variable(var) => graph.around_readers(var_readers(*var)),
+        _ => selection
+            .node()
+            .map_or_else(Around::default, |id| graph.around_node(id)),
+    }
 }
 
 /// **How an arrow is drawn**, by how its reader reads what it points
@@ -245,26 +373,48 @@ pub(crate) struct GraphClicks {
 /// rate per notch (`zoom_rate_per_notch`, [`crate::input::InputMap`]). A selection made
 /// outside the pane — a viewport pick, a tree row, a link — centres its
 /// node's box; one made by a click in the pane leaves the box under the
-/// pointer.
+/// pointer, and one made by the find field centres its box at once.
+/// `around` is the selection's neighbourhood ([`around`]); the
+/// [`AROUND`] toggle fits what it draws.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_graph(
     ui: &mut egui::Ui,
     graph: &RecipeGraph,
     view: &mut GraphView,
     selection: &Selection,
+    around: &Around,
     theme: &Theme,
     notation: Notation,
     zoom_rate_per_notch: f64,
 ) -> GraphClicks {
-    let refit = ui
+    let GraphView {
+        camera,
+        laid,
+        saw,
+        focus,
+        find,
+        missed,
+    } = view;
+    let (refit, submitted) = ui
         .horizontal(|ui| {
             ui.label(match graph.boxes().len() {
                 1 => "1 node".to_owned(),
                 n => format!("{n} nodes"),
             });
-            ui.button(FIT).clicked()
+            let fit = ui.button(FIT).clicked();
+            let toggled = ui.toggle_value(&mut *focus, AROUND).changed();
+            let field = ui.add(
+                egui::TextEdit::singleline(&mut *find)
+                    .hint_text(FIND_HINT)
+                    .desired_width(140.0),
+            );
+            let submitted = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if *missed {
+                ui.weak(NO_MATCH);
+            }
+            (fit || toggled, submitted)
         })
         .inner;
-    let GraphView { camera, laid, saw } = view;
     let input = graph.layout_input();
     if laid.as_ref().is_some_and(|(held, _)| *held != input) {
         *laid = None;
@@ -273,23 +423,35 @@ pub(crate) fn draw_graph(
         let layout = input.layout();
         (input, layout)
     });
+    let shown = Shown::of(graph, input, around, *focus);
     let (canvas, response) =
         ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
     let mut cam = match *camera {
         Some(cam) if !refit => cam,
-        _ => Camera::fit(layout, canvas.size()),
+        _ => Camera::fit(layout, &shown, canvas.size()),
     };
     let selected = selection.node();
     let position = |id: RecipeNodeId| graph.boxes().iter().position(|held| held.id() == id);
+    let centre_of = |id: RecipeNodeId| {
+        position(id)
+            .and_then(|at| layout.boxes.get(at))
+            .map(|rect| (vec(rect.min) + vec(rect.max)) / 2.0)
+    };
     let outside = saw
         .as_ref()
         .is_some_and(|(drawn, asked)| drawn != selection && asked.as_ref() != Some(selection));
-    if let Some(rect) = selected
-        .filter(|_| outside)
-        .and_then(position)
-        .and_then(|at| layout.boxes.get(at))
-    {
-        cam = cam.centred_on((vec(rect.min) + vec(rect.max)) / 2.0, canvas.size());
+    if let Some(at) = selected.filter(|_| outside).and_then(centre_of) {
+        cam = cam.centred_on(at, canvas.size());
+    }
+    let found = if submitted {
+        let hit = find_box(graph, find, selected);
+        *missed = hit.is_none();
+        hit
+    } else {
+        None
+    };
+    if let Some(at) = found.and_then(centre_of) {
+        cam = cam.centred_on(at, canvas.size());
     }
     if response.dragged() {
         cam.pan += response.drag_delta();
@@ -314,37 +476,56 @@ pub(crate) fn draw_graph(
     let painter = ui.painter_at(canvas);
     let visuals = ui.visuals().clone();
     painter.rect_filled(canvas, 0.0, visuals.extreme_bg_color);
-    let stroke = egui::Stroke::new(1.2 * cam.zoom.max(0.5), visuals.weak_text_color());
-    for (arrow, path) in input.drawn.iter().zip(&layout.paths) {
-        let points: Vec<egui::Pos2> = path.iter().map(|&at| cam.screen(canvas.min, at)).collect();
-        painter.extend(arrow_shapes(&points, arrow.class(), stroke, cam.zoom));
+    let width = 1.2 * cam.zoom.max(0.5);
+    // The marked arrows last, so a cone reads over the arrows it crosses.
+    for marked in [false, true] {
+        for (at, (arrow, path)) in input.drawn.iter().zip(&layout.paths).enumerate() {
+            let cone = shown.arrow_cones[at];
+            if !shown.arrows[at] || cone.is_some() != marked {
+                continue;
+            }
+            let stroke = match cone {
+                Some(cone) => egui::Stroke::new(1.6 * width, cone_colour(cone, theme)),
+                None => egui::Stroke::new(width, visuals.weak_text_color()),
+            };
+            let points: Vec<egui::Pos2> = path
+                .iter()
+                .map(|&point| cam.screen(canvas.min, point))
+                .collect();
+            painter.extend(arrow_shapes(&points, arrow.class(), stroke, cam.zoom));
+        }
     }
 
     let mut clicks = GraphClicks::default();
-    for (held, at) in graph.boxes().iter().zip(&layout.boxes) {
-        let rect = cam.rect(canvas.min, *at);
-        if !canvas.intersects(rect) {
+    for (at, (held, laid_at)) in graph.boxes().iter().zip(&layout.boxes).enumerate() {
+        let rect = cam.rect(canvas.min, *laid_at);
+        if !shown.boxes[at] || !canvas.intersects(rect) {
             continue;
         }
-        let drawn = draw_box(
-            ui,
-            &painter,
-            held,
-            rect,
-            cam.zoom,
-            selected == Some(held.id()),
-            theme,
-            notation,
-        );
+        let mark = if selected == Some(held.id()) {
+            BoxMark::Selected
+        } else {
+            shown.box_cones[at].map_or(BoxMark::Plain, BoxMark::Cone)
+        };
+        let drawn = draw_box(ui, &painter, held, rect, cam.zoom, mark, theme, notation);
         if drawn.hovered {
             clicks.hovered = Some(held.id());
         }
         clicks.select = clicks.select.or(drawn.clicked.then_some(held.id()));
         clicks.followed = clicks.followed.or(drawn.followed.then_some(held.id()));
     }
+    clicks.select = found.or(clicks.select);
     let asked = clicks.select.or(clicks.followed).map(Selection::Node);
     *saw = Some((selection.clone(), asked));
     clicks
+}
+
+/// **What a box's border says**: selected, in a cone, or neither.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BoxMark {
+    Selected,
+    Cone(Cone),
+    Plain,
 }
 
 /// What one box's pointer did.
@@ -356,7 +537,8 @@ struct BoxDrawn {
 
 /// **One box, drawn at `rect`**: frame, indicator, glyph and name on
 /// its first line, readout and badges on its second, each elided to the
-/// box; dimmed when nothing uses the node.
+/// box; its border in its [`BoxMark`]'s colour, a hovered box's in the
+/// hover colour unless selected; dimmed when nothing uses the node.
 #[allow(clippy::too_many_arguments)]
 fn draw_box(
     ui: &egui::Ui,
@@ -364,7 +546,7 @@ fn draw_box(
     held: &GraphBox,
     rect: egui::Rect,
     zoom: f32,
-    selected: bool,
+    mark: BoxMark,
     theme: &Theme,
     notation: Notation,
 ) -> BoxDrawn {
@@ -373,15 +555,14 @@ fn draw_box(
     let response = ui.interact(rect, id, egui::Sense::click());
     let mut painter = painter.clone();
     if held.unused {
-        painter.multiply_opacity(0.45);
+        painter.multiply_opacity(UNUSED_OPACITY);
     }
     let visuals = ui.visuals();
-    let border = if selected {
-        egui::Stroke::new(2.0, chrome(theme.selected.tint))
-    } else if response.hovered() {
-        egui::Stroke::new(1.5, chrome(theme.hovered.tint))
-    } else {
-        visuals.widgets.noninteractive.bg_stroke
+    let border = match mark {
+        BoxMark::Selected => egui::Stroke::new(2.0, chrome(theme.selected.tint)),
+        _ if response.hovered() => egui::Stroke::new(1.5, chrome(theme.hovered.tint)),
+        BoxMark::Cone(cone) => egui::Stroke::new(2.0, cone_colour(cone, theme)),
+        BoxMark::Plain => visuals.widgets.noninteractive.bg_stroke,
     };
     let rounding = 4.0 * zoom;
     painter.rect(
@@ -418,14 +599,9 @@ fn draw_box(
     let glyph_width = glyph.size().x;
     painter.galley(egui::pos2(x, first), glyph, visuals.text_color());
     x += glyph_width + 4.0 * zoom;
-    let tree::Headline { lead, muted } = tree::headline(&row.spoken, row.which.as_deref());
-    let name = match muted {
-        Some(muted) => format!("{lead} {muted}"),
-        None => lead,
-    };
     painter.galley(
         egui::pos2(x, first),
-        galley(egui::RichText::new(name), right - x),
+        galley(egui::RichText::new(label(row)), right - x),
         visuals.text_color(),
     );
 
@@ -481,11 +657,15 @@ impl ViewerBehavior<'_> {
     /// and the ops its clicks name.
     pub(crate) fn graph_ui(&mut self, ui: &mut egui::Ui) {
         let graph = self.session.recipe_graph();
+        let around = around(&graph, self.session.selection(), |var| {
+            self.session.doc().var_readers(var)
+        });
         let clicks = draw_graph(
             ui,
             &graph,
             self.graph,
             self.session.selection(),
+            &around,
             &self.theme,
             *self.notation,
             self.input.zoom_rate_per_notch,
@@ -509,14 +689,21 @@ mod tests {
     #![allow(clippy::expect_used)]
     #![allow(clippy::panic)]
 
+    use std::collections::BTreeSet;
+
     use eframe::egui;
-    use pncad::document::RecipeNodeId;
+    use pncad::document::{
+        BodyRead, Dimension, DocEdit, Formula, FreeVar, Node, Operand, RecipeNodeId, VarDecl,
+        VarId, VarName,
+    };
 
     use super::{
-        BEHIND_GLYPH, GraphClicks, GraphView, Line, arrow_shapes, draw_graph, status_glyph,
+        BEHIND_GLYPH, FIND_HINT, GraphClicks, GraphView, Line, NO_MATCH, UNUSED_OPACITY,
+        arrow_shapes, cone_colour, draw_graph, label, status_glyph,
     };
-    use crate::graph::{ArrowClass, KIND_GLYPHS, RecipeGraph};
+    use crate::graph::{ArrowClass, Cone, KIND_GLYPHS, RecipeGraph};
     use crate::pane::headless::{Landed, landed_after, ops_after_clicking_at};
+    use crate::parts::PartFiles;
     use crate::props::Notation;
     use crate::seatclass::SeatClass;
     use crate::session::Selection;
@@ -566,6 +753,7 @@ mod tests {
                 graph,
                 view,
                 selection,
+                &super::around(graph, selection, |_| Vec::new()),
                 &Theme::DEFAULT,
                 Notation::DEFAULT,
                 RATE,
@@ -591,6 +779,7 @@ mod tests {
                 graph,
                 &mut view,
                 selection,
+                &super::around(graph, selection, |_| Vec::new()),
                 &Theme::DEFAULT,
                 Notation::DEFAULT,
                 RATE,
@@ -763,6 +952,7 @@ mod tests {
                 &graph,
                 &mut view,
                 &Selection::None,
+                &super::around(&graph, &Selection::None, |_| Vec::new()),
                 &Theme::DEFAULT,
                 Notation::DEFAULT,
                 RATE,
@@ -785,6 +975,7 @@ mod tests {
                 &graph,
                 &mut view,
                 &Selection::None,
+                &super::around(&graph, &Selection::None, |_| Vec::new()),
                 &Theme::DEFAULT,
                 Notation::DEFAULT,
                 RATE,
@@ -810,6 +1001,7 @@ mod tests {
                     &graph,
                     view,
                     selection,
+                    &super::around(&graph, selection, |_| Vec::new()),
                     &Theme::DEFAULT,
                     Notation::DEFAULT,
                     RATE,
@@ -916,6 +1108,7 @@ mod tests {
                     &graph,
                     &mut GraphView::default(),
                     &Selection::None,
+                    &super::around(&graph, &Selection::None, |_| Vec::new()),
                     theme,
                     Notation::DEFAULT,
                     RATE,
@@ -941,5 +1134,522 @@ mod tests {
                 theme.name
             );
         }
+    }
+
+    /// **The plate with a second branch**: the profile, the plate's
+    /// extrude and its placement, and a second extrude of the profile
+    /// whose depth reads a variable, placed in turn. The graph, the
+    /// document, the variable and the five boxes in that order.
+    fn branched() -> (
+        RecipeGraph,
+        pncad::document::Doc<pncad::document::ProfileProgram>,
+        VarId,
+        [RecipeNodeId; 5],
+    ) {
+        let tol = pncad::tolerance::witness();
+        let (doc, _) = crate::scene::plate_with_hole(tol).expect("the startup document");
+        let doc = crate::test_support::edited(
+            &doc,
+            DocEdit::DeclareVar {
+                name: VarName::from_static("depth"),
+                def: VarDecl::Free(FreeVar::continuous(Dimension::Length, 0.004)),
+            },
+            tol,
+        )
+        .0;
+        let depth = doc.var_named("depth").expect("declared");
+        let plate: Vec<RecipeNodeId> = RecipeGraph::of(&doc, None, &PartFiles::Unscanned)
+            .boxes()
+            .iter()
+            .map(|held| held.id())
+            .collect();
+        let [profile, extrude, placed] = plate[..] else {
+            panic!("the plate is a profile, an extrude and a placement: {plate:?}")
+        };
+        let (doc, tip) = crate::test_support::inserted(
+            &doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: Formula::var(depth, Dimension::Length),
+            },
+            tol,
+        );
+        let (doc, tip_placed) = crate::test_support::inserted(
+            &doc,
+            Node::place(
+                BodyRead::plain(Operand::from(tip)),
+                Operand::Var(VarId::WORLD),
+                editor_core::stand().bundle(),
+            ),
+            tol,
+        );
+        let graph = RecipeGraph::of(&doc, None, &PartFiles::Unscanned);
+        (
+            graph,
+            doc,
+            depth,
+            [profile, extrude, placed, tip, tip_placed],
+        )
+    }
+
+    /// What one frame painted: its clicks, its text and its shapes,
+    /// every nested list opened.
+    struct Painted {
+        clicks: GraphClicks,
+        landed: Vec<Landed>,
+        shapes: Vec<egui::Shape>,
+    }
+
+    /// One frame of the graph on `ctx`, fed `events`, around
+    /// `selection` as the pane reads it.
+    fn painted_on(
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+        graph: &RecipeGraph,
+        view: &mut GraphView,
+        selection: &Selection,
+        readers: &[RecipeNodeId],
+    ) -> Painted {
+        let input = egui::RawInput {
+            events,
+            ..Default::default()
+        };
+        let around = super::around(graph, selection, |_| readers.to_vec());
+        let mut clicks = GraphClicks::default();
+        let mut output = ctx.run_ui(input, |ui| {
+            clicks = draw_graph(
+                ui,
+                graph,
+                view,
+                selection,
+                &around,
+                &Theme::DEFAULT,
+                Notation::DEFAULT,
+                RATE,
+            );
+        });
+        let landed = crate::pane::headless::landed_in(&output.shapes);
+        output.textures_delta.clear();
+        let mut open: Vec<egui::Shape> = output.shapes.into_iter().map(|c| c.shape).collect();
+        let mut shapes = Vec::new();
+        while let Some(shape) = open.pop() {
+            match shape {
+                egui::Shape::Vec(inner) => open.extend(inner),
+                shape => shapes.push(shape),
+            }
+        }
+        Painted {
+            clicks,
+            landed,
+            shapes,
+        }
+    }
+
+    impl Painted {
+        /// Where the box of `id`'s name was painted, if it was.
+        fn name_at(&self, graph: &RecipeGraph, id: RecipeNodeId) -> Option<egui::Pos2> {
+            let text = label(&graph.node_box(id).expect("a box").row);
+            let hits: Vec<&Landed> = self.landed.iter().filter(|l| l.text == text).collect();
+            assert!(hits.len() <= 1, "one run reads {text:?}: {hits:?}");
+            hits.first().map(|l| l.allocated.center())
+        }
+
+        /// The boxes whose names were painted.
+        fn named(&self, graph: &RecipeGraph) -> BTreeSet<RecipeNodeId> {
+            graph
+                .boxes()
+                .iter()
+                .map(|held| held.id())
+                .filter(|&id| self.name_at(graph, id).is_some())
+                .collect()
+        }
+
+        /// The box whose painted name lies in `rect`.
+        fn box_in(&self, graph: &RecipeGraph, rect: egui::Rect) -> Option<RecipeNodeId> {
+            graph
+                .boxes()
+                .iter()
+                .map(|held| held.id())
+                .find(|&id| self.name_at(graph, id).is_some_and(|at| rect.contains(at)))
+        }
+
+        /// Every box frame painted: a rectangle holding a box's name.
+        fn frames(&self, graph: &RecipeGraph) -> Vec<(RecipeNodeId, egui::epaint::RectShape)> {
+            self.shapes
+                .iter()
+                .filter_map(|shape| match shape {
+                    egui::Shape::Rect(rect) => Some(rect.clone()),
+                    _ => None,
+                })
+                .filter_map(|rect| Some((self.box_in(graph, rect.rect)?, rect)))
+                .filter(|(_, rect)| rect.rect.width() < 400.0)
+                .collect()
+        }
+
+        /// Every arrowhead painted (a closed triangle), by its colour and the box its tip
+        /// touches.
+        fn heads(&self, graph: &RecipeGraph) -> Vec<(egui::Color32, Option<RecipeNodeId>)> {
+            let frames = self.frames(graph);
+            self.shapes
+                .iter()
+                .filter_map(|shape| match shape {
+                    egui::Shape::Path(path) if path.closed && path.points.len() == 3 => Some(path),
+                    _ => None,
+                })
+                .map(|head| {
+                    let tip = head.points[0];
+                    let touched = frames
+                        .iter()
+                        .find(|(_, frame)| frame.rect.expand(2.0).contains(tip))
+                        .map(|(id, _)| *id);
+                    (head.fill, touched)
+                })
+                .collect()
+        }
+    }
+
+    /// Whether `painted` is `cone`'s colour, on a box drawn at full
+    /// opacity or dimmed as unused.
+    fn wears(painted: egui::Color32, cone: Cone) -> bool {
+        let colour = cone_colour(cone, &Theme::DEFAULT);
+        painted == colour || painted == colour.gamma_multiply(UNUSED_OPACITY)
+    }
+
+    /// The boxes whose frames wear `cone`'s colour.
+    fn framed(painted: &Painted, graph: &RecipeGraph, cone: Cone) -> BTreeSet<RecipeNodeId> {
+        painted
+            .frames(graph)
+            .into_iter()
+            .filter(|(_, frame)| wears(frame.stroke.color, cone))
+            .map(|(id, _)| id)
+            .collect()
+    }
+
+    /// **The cones painted are the graph's cones**: around a selected
+    /// box, the frames wearing the upstream mark are exactly
+    /// [`RecipeGraph::upstream_cone`]'s boxes and those wearing the
+    /// downstream mark exactly [`RecipeGraph::downstream_cone`]'s; a
+    /// selected variable's readers ([`pncad::document::Doc::var_readers`])
+    /// wear the reader mark and what reads them the downstream mark.
+    /// The arrowheads in each mark's colour are one per arrow within
+    /// that cone, each on a box of it: into the centre or an upstream
+    /// box, out of the centre, a reader or a downstream box.
+    ///
+    /// *Breaks if* a cone is painted one step deep, the two cones are
+    /// swapped, a box outside them is marked, or an arrow leaving a
+    /// cone is drawn as within it.
+    #[test]
+    fn the_cones_painted_are_the_graphs_cones() {
+        let (graph, doc, depth, [profile, extrude, placed, tip, tip_placed]) = branched();
+        let readers = doc.var_readers(depth);
+        assert_eq!(
+            readers,
+            vec![tip],
+            "the premise: only the second extrude reads it"
+        );
+        let mut selections: Vec<(
+            Selection,
+            BTreeSet<RecipeNodeId>,
+            BTreeSet<RecipeNodeId>,
+            BTreeSet<RecipeNodeId>,
+            Option<RecipeNodeId>,
+        )> = [profile, extrude, placed, tip, tip_placed]
+            .into_iter()
+            .map(|id| {
+                (
+                    Selection::Node(id),
+                    graph.upstream_cone(id),
+                    graph.downstream_cone(id),
+                    BTreeSet::new(),
+                    Some(id),
+                )
+            })
+            .collect();
+        selections.push((
+            Selection::Variable(depth),
+            BTreeSet::new(),
+            graph.downstream_cone(tip),
+            BTreeSet::from([tip]),
+            None,
+        ));
+        assert!(
+            selections
+                .iter()
+                .any(|(_, up, down, _, _)| !up.is_empty() && !down.is_empty()),
+            "the premise: some selection has both cones"
+        );
+        for (selection, up, down, read, centre) in selections {
+            let ctx = egui::Context::default();
+            let drawn = painted_on(
+                &ctx,
+                Vec::new(),
+                &graph,
+                &mut GraphView::default(),
+                &selection,
+                &readers,
+            );
+            assert_eq!(
+                drawn.named(&graph).len(),
+                5,
+                "{selection:?}: every box is drawn"
+            );
+            assert_eq!(
+                framed(&drawn, &graph, Cone::Upstream),
+                up,
+                "{selection:?}: upstream"
+            );
+            assert_eq!(
+                framed(&drawn, &graph, Cone::Downstream),
+                down,
+                "{selection:?}: downstream"
+            );
+            assert_eq!(
+                framed(&drawn, &graph, Cone::Reader),
+                read,
+                "{selection:?}: readers"
+            );
+
+            let into_up: Vec<_> = graph
+                .arrows()
+                .filter(|a| up.contains(&a.from) && (up.contains(&a.to) || Some(a.to) == centre))
+                .map(|a| a.to)
+                .collect();
+            let sources: BTreeSet<RecipeNodeId> =
+                down.iter().chain(&read).copied().chain(centre).collect();
+            let out_of_down: Vec<_> = graph
+                .arrows()
+                .filter(|a| {
+                    sources.contains(&a.from) && (down.contains(&a.to) || read.contains(&a.to))
+                })
+                .map(|a| a.to)
+                .collect();
+            let heads = drawn.heads(&graph);
+            assert_eq!(
+                heads.len(),
+                graph.arrows().count(),
+                "{selection:?}: every arrow has a head"
+            );
+            for (cone, expected) in [(Cone::Upstream, into_up), (Cone::Downstream, out_of_down)] {
+                let mut painted: Vec<RecipeNodeId> = heads
+                    .iter()
+                    .filter(|(fill, _)| wears(*fill, cone))
+                    .map(|(_, on)| {
+                        on.unwrap_or_else(|| panic!("{selection:?}: a {cone:?} head on no box"))
+                    })
+                    .collect();
+                let mut expected = expected;
+                painted.sort();
+                expected.sort();
+                assert_eq!(painted, expected, "{selection:?}: the {cone:?} arrows");
+            }
+            assert!(
+                !heads.iter().any(|(fill, _)| wears(*fill, Cone::Reader)),
+                "{selection:?}: no arrow wears the reader mark"
+            );
+        }
+    }
+
+    /// **Around the selection draws its neighbourhood and hides exactly
+    /// the rest**: with the toggle on, the names drawn are the centre's
+    /// and its cones' (a variable's readers and theirs) and the heads
+    /// drawn are those of the arrows within the cones, every one in a
+    /// cone's colour; with it off, everything. With nothing selected the
+    /// toggle hides nothing.
+    ///
+    /// *Breaks if* the toggle hides a box of a cone, keeps a box or an
+    /// arrow outside them, or blanks the pane when nothing anchors it.
+    #[test]
+    fn around_the_selection_hides_exactly_the_rest() {
+        let (graph, doc, depth, [_, extrude, _, tip, _]) = branched();
+        let readers = doc.var_readers(depth);
+        let all: BTreeSet<RecipeNodeId> = graph.boxes().iter().map(|held| held.id()).collect();
+        for (selection, kept) in [
+            (
+                Selection::Node(extrude),
+                graph
+                    .upstream_cone(extrude)
+                    .into_iter()
+                    .chain(graph.downstream_cone(extrude))
+                    .chain([extrude])
+                    .collect::<BTreeSet<_>>(),
+            ),
+            (
+                Selection::Variable(depth),
+                graph
+                    .downstream_cone(tip)
+                    .into_iter()
+                    .chain([tip])
+                    .collect(),
+            ),
+            (Selection::None, all.clone()),
+        ] {
+            assert!(
+                selection == Selection::None || kept != all,
+                "the premise: {selection:?} leaves boxes out"
+            );
+            let around = super::around(&graph, &selection, |_| readers.clone());
+            let within = graph
+                .arrows()
+                .filter(|a| around.cone_of_arrow(a).is_some())
+                .count();
+            for focus in [true, false] {
+                let ctx = egui::Context::default();
+                let mut view = GraphView {
+                    focus,
+                    ..GraphView::default()
+                };
+                let drawn = painted_on(&ctx, Vec::new(), &graph, &mut view, &selection, &readers);
+                let heads = drawn.heads(&graph);
+                if focus && selection != Selection::None {
+                    assert_eq!(drawn.named(&graph), kept, "{selection:?}: the boxes kept");
+                    assert_eq!(heads.len(), within, "{selection:?}: the arrows kept");
+                    assert!(
+                        heads.iter().all(|(fill, on)| {
+                            on.is_some_and(|id| kept.contains(&id))
+                                && [Cone::Upstream, Cone::Downstream]
+                                    .into_iter()
+                                    .any(|cone| wears(*fill, cone))
+                        }),
+                        "{selection:?}: every arrow kept is in a cone: {heads:?}"
+                    );
+                } else {
+                    assert_eq!(
+                        drawn.named(&graph),
+                        all,
+                        "{selection:?}, focus {focus}: every box"
+                    );
+                    assert_eq!(
+                        heads.len(),
+                        graph.arrows().count(),
+                        "{selection:?}, focus {focus}: every arrow"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **Find selects and centres**: the find field, given a box's name
+    /// and Enter, answers that box as the pane's pick (the
+    /// `SessionOp::Select` a box click sends) and draws it at the
+    /// canvas's middle on that frame; the next frame, with the box
+    /// selected, moves nothing. A name no box has selects nothing and
+    /// says so.
+    ///
+    /// *Breaks if* find matches the wrong box, sends no pick, leaves
+    /// the camera, or a miss selects something.
+    #[test]
+    fn find_selects_and_centres() {
+        let (graph, _, _, ids) = branched();
+        let labels: Vec<String> = ids
+            .iter()
+            .map(|&id| label(&graph.node_box(id).expect("a box").row).to_lowercase())
+            .collect();
+        let target = ids
+            .iter()
+            .zip(&labels)
+            .rev()
+            .find(|(_, own)| {
+                labels
+                    .iter()
+                    .filter(|other| other.contains(own.as_str()))
+                    .count()
+                    == 1
+            })
+            .map(|(&id, own)| (id, own.clone()));
+        let (target, query) = target.expect("the premise: some box's name is in no other's");
+
+        let ctx = egui::Context::default();
+        let mut view = GraphView::default();
+        let first = painted_on(&ctx, Vec::new(), &graph, &mut view, &Selection::None, &[]);
+        let field = crate::pane::headless::find(&first.landed, FIND_HINT)
+            .allocated
+            .center();
+        let press = |pressed| egui::Event::PointerButton {
+            pos: field,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        };
+        let enter = egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::default(),
+        };
+        let drive = |events: Vec<egui::Event>, view: &mut GraphView, selection: &Selection| {
+            painted_on(&ctx, events, &graph, view, selection, &[])
+        };
+        drive(
+            vec![egui::Event::PointerMoved(field)],
+            &mut view,
+            &Selection::None,
+        );
+        drive(vec![press(true), press(false)], &mut view, &Selection::None);
+        drive(
+            vec![egui::Event::Text(query.to_uppercase())],
+            &mut view,
+            &Selection::None,
+        );
+        let before = view.camera.expect("drawn").pan;
+        let found = drive(vec![enter.clone()], &mut view, &Selection::None);
+        assert_eq!(found.clicks.select, Some(target), "find picks {query:?}");
+        assert!(
+            found.clicks.followed.is_none(),
+            "a pick, not a link followed"
+        );
+        let ground = ctx.global_style().visuals.extreme_bg_color;
+        let canvas = found
+            .shapes
+            .iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Rect(rect) if rect.fill == ground => Some(rect.rect),
+                _ => None,
+            })
+            .max_by(|a, b| a.area().total_cmp(&b.area()))
+            .expect("the canvas is painted");
+        let (_, frame) = found
+            .frames(&graph)
+            .into_iter()
+            .find(|(id, _)| *id == target)
+            .expect("the found box is drawn");
+        assert!(
+            (frame.rect.center() - canvas.center()).length() < 1.0,
+            "the found box is at the middle: {:?} against {:?}",
+            frame.rect.center(),
+            canvas.center()
+        );
+        assert_ne!(
+            view.camera.expect("drawn").pan,
+            before,
+            "the premise: find moved the camera"
+        );
+        let centred = view.camera.expect("drawn").pan;
+        drive(Vec::new(), &mut view, &Selection::Node(target));
+        assert_eq!(
+            view.camera.expect("drawn").pan,
+            centred,
+            "the pick made by find is not re-centred"
+        );
+        assert!(!view.missed, "a find that matched says nothing");
+
+        view.find = "no box is called this".to_owned();
+        drive(
+            vec![egui::Event::PointerMoved(field)],
+            &mut view,
+            &Selection::Node(target),
+        );
+        drive(
+            vec![press(true), press(false)],
+            &mut view,
+            &Selection::Node(target),
+        );
+        let missed = drive(vec![enter], &mut view, &Selection::Node(target));
+        assert_eq!(missed.clicks.select, None, "a miss picks nothing");
+        let said = drive(Vec::new(), &mut view, &Selection::Node(target));
+        assert!(
+            said.landed.iter().any(|l| l.text == NO_MATCH),
+            "a miss says so"
+        );
     }
 }
