@@ -3311,7 +3311,12 @@ mod tests {
     /// failure, in order, ending at the one it failed on.
     #[test]
     fn a_failed_nodes_record_is_the_same_on_one_thread_and_many() {
-        let slab = crate::test_support::measured_slab("drive-failed-record", 2e-10, Tol::witness());
+        // A fifth of the run's ε: inside the zero band at every ε row.
+        let slab = crate::test_support::measured_slab(
+            "drive-failed-record",
+            Tol::witness().eps() / 5.0,
+            Tol::witness(),
+        );
         let run = |parallel: bool| {
             let ev: Evaluation<f64> = evaluate(
                 &slab.doc,
