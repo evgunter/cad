@@ -69,3 +69,28 @@ the unit's measure-first says what the second-order arm's reach IS
 once the lever goes (a length of the cell, a distance the asks already
 certify, or nothing), and if that is a choice with several answers it
 is weighed by designers before anything is cut.
+
+## Not to land before this is settled: a neighbour edge that returns into the band (2026-12-06)
+
+An edge that leaves a shared vertex is not a boundary part by
+`[topology.tiers]` (it meets what the two share), so the asks do not
+read it. If it clears the band and then comes back to within the band
+of the other face without touching, nothing names it: the walk's
+certificate proves only that cells do not cross. Today main's lever
+may refuse such a body by accident of its run; once the lever is out,
+it would be certified. Measured on a synthetic piece (the probe's
+M5d): the rest of such an edge past where it first clears the band,
+asked as a part, refuses at about half a band. The text has no rule
+for where a part that meets what is shared is cut, or for asking its
+rest. That question goes to designers and Ev with the fringe; this
+unit's build does not merge until it is answered.
+
+## Carried from the near-run row: the far run's doors take a span nothing reads
+
+The far run's public doors (`EdgeLocus::of`,
+`BoundaryStations::run_from_edge`, `run_from_edge_by_covers`, and
+`WedgeReach::run_from_edge` / `runs_from_edge`) take the shared edge's
+span and do not read it. With tier 3 keeping no run for the question,
+each of these doors either goes with its last caller or keeps a caller
+outside the question; the unit's measure-first lists which, and a door
+that stays loses the unread argument.
