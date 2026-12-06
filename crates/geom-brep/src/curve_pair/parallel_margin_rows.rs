@@ -4,16 +4,17 @@
 //! at right angles read a finite margin that says nothing, at every
 //! scalar.
 //! The rows read the parallel verdicts and every escalation off the
-//! recorder, at `f64`, `Interval` and `Sym<Interval>`.
+//! recorder, at `f64`, `Interval` and `Sym<Interval>`, and at the duals
+//! where a row says so.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::Curve3;
 use geom_core::k_stats::{Bracket, margin_watch};
 use geom_core::sym::with_session;
-use geom_core::{Decide, Interval, Point3, Real, Sign, Size, Sym, SymBudget, UnitVec3, Vec3};
+use geom_core::{Decide, Dual, Interval, Point3, Real, Sign, Size, Sym, SymBudget, UnitVec3, Vec3};
 
-use super::meet_rows::{band, u_for};
+use super::meet_rows::{ZERO, band, u_for};
 use super::pose::{Pose, pose};
 use super::span::Span;
 
@@ -27,6 +28,8 @@ enum Carrier {
     Line([f64; 3], [f64; 3]),
     /// A circle: centre, axis, radius.
     Circle([f64; 3], [f64; 3], f64),
+    /// An ellipse: centre, axis, major direction, semi-axes.
+    Ellipse([f64; 3], [f64; 3], [f64; 3], f64, f64),
 }
 
 fn line(o: [f64; 3], d: [f64; 3]) -> Carrier {
@@ -52,6 +55,11 @@ impl Carrier {
                     u.map(T::from_f64),
                 )
             }
+            Carrier::Ellipse(c, axis, u, a, b) => Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(p(c), v(axis), v(u)),
+                Size::fixture(T::from_f64(a)),
+                Size::fixture(T::from_f64(b)),
+            )),
         }
     }
 }
@@ -165,8 +173,8 @@ fn square_to_a_plane() -> Pair {
 /// with no escalation left**: each lane reads the crossing, decides the
 /// parallel margin Negative, and logs nothing undecided. Red where the
 /// rate is `s/c` (the box scalars read `1/[0,0]`, `Invalid`, on the
-/// axes), and where the pad is `e` rather than `2e` (the turned corners'
-/// margin, `−s·e` with `s` at `1 ± ulp`, straddles the escalation edge).
+/// axes), and where the window has no pad (the margin, the overlap's
+/// rounding alone, is in band).
 #[test]
 fn square_edges_meeting_at_a_point_route_alike_with_nothing_escalated() {
     for (label, pair) in square_corners() {
@@ -190,8 +198,9 @@ fn square_edges_meeting_at_a_point_route_alike_with_nothing_escalated() {
 /// polish that places the meeting logs escalations of its own
 /// (`curve_carrier_piece_clear_by` at every lane, and
 /// `curve_pair_pose_clear` at the box lanes), which this row does not
-/// read. Red where the pad is `e`: the margin, `−|d̂·n̂|·e` with the dot
-/// at `1 ± ulp`, straddles the escalation edge at the box scalars.
+/// read. Red where the window has no pad, and where the pad is `e` with
+/// no rounding charge (the margin, `−|d̂·n̂|·e` with the dot at `1 ± ulp`,
+/// straddles the escalation edge at the box scalars).
 #[test]
 fn a_line_square_to_a_conics_plane_reads_its_parallel_margin_alike() {
     for (lane, read) in three_lanes(&square_to_a_plane()) {
@@ -293,4 +302,146 @@ fn a_steep_pair_meeting_near_the_overlaps_end_reads_its_crossing() {
             "at {lane}"
         );
     }
+}
+
+/// **Square corners route alike at the duals too**: a dual decides on
+/// its value, so `Dual<f64>` and `Dual<Interval>` read what `f64` and
+/// `Interval` read, with nothing escalated. Red where the rate is `s/c`
+/// (`Dual<Interval>` reads `1/[0,0]`, `Invalid`), and where the window
+/// has no pad.
+#[test]
+fn square_edges_meeting_at_a_point_route_alike_at_the_duals() {
+    for (label, (a, b)) in square_corners() {
+        let lanes = [
+            ("Dual<f64>", read_at::<Dual<f64>>(&a, &b)),
+            ("Dual<Interval>", read_at::<Dual<Interval>>(&a, &b)),
+        ];
+        for (lane, read) in lanes {
+            assert_eq!(
+                read,
+                Read {
+                    pose: Ok("Generic"),
+                    parallel: vec![Sign::Negative],
+                    escalated: vec![],
+                },
+                "{label} at {lane}"
+            );
+        }
+    }
+}
+
+/// Two unit edges leaving one point, the second running back along the
+/// first at `degrees` to its line: an obtuse corner, whose projections
+/// on the first line share the one point.
+fn obtuse_corner(degrees: f64) -> Pair {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let p = [0.2, 0.3, 0.5];
+    (
+        (line(p, [1.0, 0.0, 0.0]), (0.0, 1.0)),
+        (line(p, [-cos, sin, 0.0]), (0.0, 1.0)),
+    )
+}
+
+/// **An obtuse corner whose lines stand past 30° apart reads its
+/// parallel margin past the band, at every scalar**: an octagon's corner
+/// (45°) and a hexagon's (60°) among them. The margin where the pair
+/// meets with an overlap of one point is `−2·s·e`. Red where the pad is
+/// `e` (every angle here in band or on its edge), where the rate is
+/// halved, and where the rate is `s/c` with the pad `e` (`−tan θ·e`: 31°
+/// in band, 45° on the edge).
+#[test]
+fn an_obtuse_corner_past_thirty_degrees_reads_past_the_band() {
+    for degrees in [31.0, 45.0, 60.0, 89.0] {
+        for (lane, read) in three_lanes(&obtuse_corner(degrees)) {
+            assert_eq!(
+                (read.pose, read.parallel),
+                (Ok("Generic"), vec![Sign::Negative]),
+                "{degrees}° at {lane}"
+            );
+            assert!(
+                !read.escalated.contains(&PARALLEL),
+                "{degrees}° at {lane}: {:?}",
+                read.escalated
+            );
+        }
+    }
+}
+
+/// Steps either side of a threshold, in units of the pad's own term
+/// `u = rate·e` (floored at `10⁻¹²` m, past the offsets' rounding at
+/// these coordinates), and whether the pair is certified there.
+const STEPS: [(f64, bool); 4] = [(-1.5, false), (-0.5, false), (0.5, true), (1.5, true)];
+
+/// **Where the parallel argument starts to hold, against the form
+/// written out**: a pair is certified from the height
+/// `h* = E + rate·(L/2 + 2e)` (`E = e` the escalation, the offset read
+/// `h` at the overlap's middle), and not below it, at every scalar.
+///
+/// - Two lines: a span of length `l` on `x̂` under a line at angle `θ` in
+///   the plane `z = h`, crossing over the span's middle and covering it
+///   (overlap `l`, offset `h`, rate `sin θ`), over 7 angles and 4 lengths.
+/// - A line and an ellipse (semi-axes 2 and 1, in `z = 0`): a line
+///   through `(0, 0, h)` at `θ` out of the plane along the major axis,
+///   covering the ellipse's extent (overlap `4·cos θ`, height at the
+///   middle `h·cos²θ`, rate `sin θ`), over 5 angles.
+///
+/// Below `h*` by half a step no scalar reads `Parallel`, and from half a
+/// step above every scalar does. Red where the rate is taken below its
+/// own (`rate/2`: certified below `h*`), where the overlap's half is
+/// read as a quarter, where the pad is `e` (below), and where the pad is
+/// `3e` (above, at the steeper angles).
+#[test]
+fn the_parallel_argument_starts_at_the_offsets_own_threshold() {
+    let e = 10.0 * ZERO;
+    let step = |rate: f64| (rate * e).max(1e-12);
+    let mut checked = 0;
+    for theta in [1e-9_f64, 1e-6, 1e-3, 0.1, 0.5, 1.0, 1.4] {
+        for l in [1e-3_f64, 0.1, 1.0, 10.0] {
+            let (s, c) = theta.sin_cos();
+            let starts = e + s * (l / 2.0 + 2.0 * e);
+            for (k, certified) in STEPS {
+                let h = starts + k * step(s);
+                let cover = 2.0 * l / c;
+                let pair = (
+                    (line([0.0; 3], [1.0, 0.0, 0.0]), (0.0, l)),
+                    (line([l / 2.0, 0.0, h], [c, s, 0.0]), (-cover, cover)),
+                );
+                for (lane, read) in three_lanes(&pair) {
+                    checked += 1;
+                    assert_eq!(
+                        read.pose == Ok("Parallel"),
+                        certified,
+                        "two lines, θ = {theta}, l = {l}, {k} steps from h*, at {lane}: {read:?}"
+                    );
+                }
+            }
+        }
+    }
+    for theta in [1e-6_f64, 1e-3, 0.1, 0.5, 1.0] {
+        let (s, c) = theta.sin_cos();
+        let starts = (e + s * (2.0 * c + 2.0 * e)) / (c * c);
+        for (k, certified) in STEPS {
+            let h = starts + k * step(s) / (c * c);
+            let pair = (
+                (line([0.0, 0.0, h], [c, 0.0, s]), (-4.0, 4.0)),
+                (
+                    Carrier::Ellipse([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 2.0, 1.0),
+                    (0.0, std::f64::consts::TAU - 0.1),
+                ),
+            );
+            for (lane, read) in three_lanes(&pair) {
+                checked += 1;
+                assert_eq!(
+                    read.pose == Ok("Parallel"),
+                    certified,
+                    "a line and an ellipse, θ = {theta}, {k} steps from h*, at {lane}: {read:?}"
+                );
+            }
+        }
+    }
+    assert_eq!(
+        checked,
+        (7 * 4 + 5) * 4 * 3,
+        "every pair read at every lane"
+    );
 }

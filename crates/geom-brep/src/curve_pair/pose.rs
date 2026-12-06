@@ -10,73 +10,55 @@
 //! Every length below is metres, and every closed form solves in one
 //! carrier's own parameter: a line's, or a conic's angle.
 //!
-//! - **The router** (two lines, and a line against a conic's plane):
-//!   where the pair can meet is the overlap of the two spans'
-//!   projections on the first line (for a conic, the line's span with
-//!   the conic's whole extent along the line, [`Height::extremes`],
-//!   read from the point it stores), length `L`, and the
-//!   escalation `e` either side. The pair's offset there is the second
-//!   line's distance from the overlap's middle point on the first, or the
-//!   line's height above the conic's plane at that point. **The parallel
-//!   argument runs first, whatever the tilt reads**: `rate` is the most
-//!   metres the offset moves per metre along the first line, `s` for two
-//!   lines (`s` the sine between them) and `|d̂·n̂|` for a line and a
-//!   plane, and the window is the overlap carried a pad `p` past each
-//!   end. Where the offset less its most variation over the window,
-//!   `offset − rate·(L/2 + p)`, decides positive
-//!   (`curve_pair_pose_parallel`), the pair is [`Pose::Parallel`]. The
-//!   margin is metres (a length less a sine times a length) and is read
-//!   with no quotient. Positive is sound for any pad at least the
-//!   escalation width `e`; the pad is `2e`, a constant chosen for where it
-//!   puts a meeting pair's margin (offset and overlap zero, `−2·rate·e`):
-//!   past the band wherever `rate > ½`.
-//!   **Why that proves no meeting anywhere on either span:** a meeting is
-//!   two points, one per span, within the band's zero `z` of each other,
-//!   so their projections on the first line lie within `z` of each other,
-//!   each inside its own span's projection (for a conic, inside its
-//!   extent's): the meeting's point on the first line lies within
-//!   `z < e ≤ p` of the overlap, so inside the window, even where the
-//!   overlap is empty (the projections then part by less than `z`) or
-//!   shorter than the band. Along the first line the offset moves at most
-//!   `rate` per metre from its value at the overlap's middle. For two
-//!   lines it is the distance from a point of the first to the second,
-//!   the norm of an affine function of the parameter whose slope is `û₁`
-//!   less its part along `û₂`, of norm `s`. For a line and a plane it is
-//!   the line's height above the plane, which moves exactly `|d̂·n̂|` per
-//!   metre and bounds the distance from the conic, which lies in the
-//!   plane, from below. So a margin past the escalation `E` leaves every
-//!   point of the first span inside the window farther than `E > z` from
-//!   the other. The parts of either span outside the window lie farther
-//!   than `z` from the other by their
-//!   projections alone. **Split invariance follows by construction**: a
-//!   piece of a span projects inside the whole's projection, so a
-//!   piece's overlap is a sub-interval of the whole's, and its offset at
-//!   its own middle less its own variation is at least the whole's
-//!   margin; a pair read Parallel whole is read Parallel in every split.
+//! - **The router** (two lines, and a line against a conic's plane).
+//!   Where the pair can meet is the overlap, length `L`, of the spans'
+//!   projections on the first line (for a conic, the line's span against
+//!   the conic's whole extent along the line, [`Height::extremes`]). The
+//!   offset is the second line's distance from the overlap's middle point
+//!   on the first, or the line's height above the conic's plane there; it
+//!   moves at most `rate` per metre along the first line: `s` for two
+//!   lines (the distance to a line is the norm of an affine function of
+//!   the parameter whose slope, `û₁` less its part along `û₂`, has norm
+//!   `s`), and `|d̂·n̂|` for a line and a plane (the height moves exactly
+//!   that, and bounds the distance from the conic, which lies in the
+//!   plane, from below).
+//!   **The parallel argument runs first, whatever the tilt reads**: where
+//!   `offset − rate·(L/2 + ρ + 2e)` decides positive
+//!   (`curve_pair_pose_parallel`), the pair is [`Pose::Parallel`], `ρ` the
+//!   overlap ends' rounding charge ([`OnOneLine`]). A meeting is two points
+//!   within the zero band `z` of each other, so its point on the first
+//!   line lies within `z < 2e` of the overlap (of its middle, where the
+//!   overlap is empty and the projections part by less than `z`), where
+//!   the offset is past `E > z`; the rest of either span is farther than
+//!   `2e` by its projection. Any pad of at least `e` is sound; `2e` is
+//!   chosen so a meeting pair's margin, `−2·rate·e`, is past the band
+//!   wherever `rate > ½`. At `f64` the rate's and the offset's own
+//!   rounding, a few ulps of the coordinates (about `10⁻¹⁶` per metre),
+//!   draw on the spare `E − z`, which holds for coordinates under about
+//!   `(E − z)·10¹⁶` metres (`10⁷` at `z = 10⁻⁹`); the box scalars enclose
+//!   them. A piece of a span projects inside the whole's projection, so
+//!   where both overlaps are non-empty a piece's margin is at least the
+//!   whole's; where a piece's overlap is empty its middle lies outside the
+//!   whole's overlap by half its gap, and its margin can fall short by up
+//!   to `rate` times that, so a pair read Parallel whole may read its
+//!   crossing in a piece ending within the band of the whole's end (the
+//!   meet then finds no point on the spans).
 //!   **The gap between the projections reads next**
-//!   (`curve_pair_pose_gap`), before the tilt or the offset is read: by
-//!   the same projection argument, projections apart by a gap that
-//!   decides positive hold no meeting, whatever the lines' distance
-//!   reads, and the pair is [`Pose::Apart`]. A piece's gap is at least
-//!   the whole's, so a pair read Apart whole is read Parallel or Apart in
-//!   every split. A gap read zero or in the escalation gap says nothing,
-//!   and the reading goes on. The projections carry the rounding of the
-//!   spans' ends as evaluated ([`OnOneLine`]), so a coordinate large by
-//!   its parameter is charged as one large by its origin; the offset is a
-//!   local difference, read as it is.
+//!   (`curve_pair_pose_gap`): projections apart by a gap that decides
+//!   positive hold no meeting, and the pair is [`Pose::Apart`]; a piece's
+//!   gap is at least the whole's. A gap read zero or in band says nothing.
 //!   Only where neither decides does the tilt route, levered at the
-//!   spans' reach from the overlap's middle, the point the offset is read
-//!   at (`curve_pair_pose_tilt`): read zero at the nearer span's reach
-//!   from above, which holds every point a meeting can use, the pair is
-//!   level where it can meet; definite at the farther span's from below
-//!   is a crossing. Level, the offset at the
-//!   overlap's middle (`curve_pair_pose_offset`) decides: zero is level,
-//!   definite refuses [`Unsettled::Meter`], the parallel margin having
-//!   not decided, and in the gap what the offset measures decides
-//!   (`Offset`): a second line's distance escalates, and a line's height
-//!   above a conic's plane, only a lower bound on its distance from the
-//!   conic, is level, read by the arm in the plane with its candidates
-//!   read on both spans. A tilt in its band escalates.
+//!   spans' reach from the overlap's middle (`curve_pair_pose_tilt`):
+//!   read zero at the nearer span's reach from above, which holds every
+//!   point a meeting can use, the pair is level where it can meet;
+//!   definite at the farther span's from below is a crossing. Level, the
+//!   offset at the overlap's middle (`curve_pair_pose_offset`) decides:
+//!   zero is level, definite refuses [`Unsettled::Meter`], the parallel
+//!   margin having not decided, and in band what the offset measures
+//!   decides (`Offset`): a second line's distance escalates, and a line's
+//!   height above a conic's plane, only a lower bound on its distance
+//!   from the conic, is level, read by the arm in the plane with its
+//!   candidates read on both spans. A tilt in its band escalates.
 //! - **Two lines.** Crossing, the candidate is the first line's point
 //!   nearest the second. Level, the lines are [`Pose::Coincident`] only
 //!   where each span's two ends lie within the zero band of the other's
@@ -1430,7 +1412,7 @@ enum Route {
 /// `over` the nearer's from above ([`span_reaches`]).
 ///
 /// The parallel argument runs first: where the offset less `rate` times
-/// the overlap's half and twice the escalation decides positive
+/// the overlap's half, its rounding and twice the escalation decides positive
 /// (`curve_pair_pose_parallel`), no point meets, whatever the
 /// tilt reads. Then the gap: where the projections are disjoint and
 /// their gap decides positive (`curve_pair_pose_gap`), no point meets.
@@ -1461,7 +1443,7 @@ fn route<T: Decide>(
 ) -> Result<Route, MeetFault> {
     let length = at.extent().max(T::zero());
     let e = band.escalate_width().at::<T>();
-    let half = length * T::from_f64(0.5) + e * T::from_f64(2.0);
+    let half = length * T::from_f64(0.5) + at.noise + e * T::from_f64(2.0);
     let parallel = Margin::of(offset - rate * half);
     if decide(row::PARALLEL, parallel, band) == Ok(Sign::Positive) {
         return Ok(Route::Parallel);
@@ -2638,9 +2620,8 @@ impl<T: Decide> Range<T> {
 
     /// **Its two roots**, `[θ_hi + ψ, θ_hi − ψ]` about its crest: the
     /// conic's own posing for a height along it, from the extremes as read
-    /// here, the nearer through the belly ([`Height::roots_from`]: main's
-    /// posing from the belly, kept), and for a harmonic solved
-    /// in itself read from the extreme that has crossed the less, to its
+    /// here, the nearer through the belly ([`Height::roots_from`]), and
+    /// for a harmonic solved in itself read from the extreme that has crossed the less, to its
     /// own relative precision. Where it does not cross, the extreme
     /// nearer zero, twice.
     fn roots(&self) -> [T; 2] {
