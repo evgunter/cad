@@ -383,7 +383,7 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
     where
         T: geom_core::Decide,
     {
-        let wedges = crate::WedgeReach::new(body);
+        let wedges = crate::WedgeReach::for_runs(body);
         let mut facts = Tier3Facts::default();
         for (edge, record) in body.edges() {
             let Some(curve) = body
@@ -416,7 +416,7 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
         T: geom_core::Decide,
     {
         let body = self.body;
-        let wedges = crate::WedgeReach::new(body);
+        let wedges = crate::WedgeReach::for_runs(body);
         let mut runs = Vec::new();
         for (edge, record) in body.edges() {
             let Some(curve) = body

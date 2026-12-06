@@ -3772,12 +3772,17 @@ impl<T: Decide> Body<T> {
         T: crate::props::AtRestPolicy,
     {
         let band = Band::linear(tol).map_err(EulerOpError::Band)?;
-        let reach = crate::wedge_reach(
+        // The spec moves into certification; the reach reads its own
+        // copy of the carrier for its bound from above.
+        let carrier = spec.carrier.clone();
+        let reach_read = crate::wedge_reach(
             self,
             faces,
-            &spec.carrier,
+            &carrier,
             (spec.param_start, spec.param_end),
+            band,
         );
+        let reach = reach_read.bounds();
         let stated = match spec.description {
             geom_brep::EdgeDescriptionSpec::OnPair { pair, .. } => {
                 edge.and_then(|edge| self.stated_pair_image(edge, pair))
@@ -4026,12 +4031,14 @@ impl<T: Decide> Body<T> {
             };
             let (p_start, p_end) = self.rebased_endpoints(edge_key, run, p_new);
             let surfaces = |k| self.resolve_surface(k);
-            let reach = crate::wedge_reach(
+            let reach_read = crate::wedge_reach::wedge_reach_unfinished(
                 self,
                 crate::edge_faces(self, edge_key),
                 curve.carrier(),
                 curve.params(),
+                band,
             );
+            let reach = reach_read.bounds();
             let recertify = |start, end| {
                 let origin = Origin::Kernels(KernelSite::ReBasedRun);
                 crate::policy_lane::recertify(origin, curve, start, end, surfaces, reach, band)

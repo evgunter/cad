@@ -162,7 +162,7 @@ fn verdicts(
         &BlendRequest {
             body: f,
             edges: fe,
-            size: r,
+            size: geom_core::Size::fixture(r),
         },
         band(),
     );
@@ -170,7 +170,7 @@ fn verdicts(
         &BlendRequest {
             body: i,
             edges: ie,
-            size: iv(r),
+            size: geom_core::Size::fixture(iv(r)),
         },
         band(),
     );
@@ -297,7 +297,7 @@ fn a_ledge_s_two_bands_meter_each_other_until_their_trimlines_meet() {
         let req = BlendRequest {
             body: &body,
             edges: both.clone(),
-            size: r,
+            size: geom_core::Size::fixture(r),
         };
         match (refuses, band_reach(&req, band())) {
             (true, Err(BlendError::FaceClearance { at, .. })) => {
@@ -383,7 +383,7 @@ fn a_spine_into_a_junction_ends_its_window_at_the_shared_section() {
         let req = BlendRequest {
             body,
             edges,
-            size: 0.2,
+            size: geom_core::Size::fixture(0.2),
         };
         band_reach(&req, band()).unwrap_or_else(|e| {
             panic!("{what}: the junction's section ends the window, got {e:?}")
@@ -464,7 +464,7 @@ fn an_open_arc_link_s_reach_is_its_whole_turn() {
         let req = BlendRequest {
             body: &body,
             edges: arc_of(&body),
-            size: 0.2,
+            size: geom_core::Size::fixture(0.2),
         };
         assert!(!req.edges.is_empty(), "{what}: the arc");
         let e = band_reach(&req, band()).expect_err("the whole turn takes in the flat");

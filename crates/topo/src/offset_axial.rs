@@ -894,7 +894,9 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                                 crate::edge_faces(body, edge),
                                 &carrier,
                                 (t0, t1),
-                            ),
+                                band,
+                            )
+                            .bounds(),
                             declared,
                             band,
                         )
@@ -910,7 +912,9 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                                 crate::edge_faces(body, edge),
                                 &carrier,
                                 (t0, t1),
-                            ),
+                                band,
+                            )
+                            .bounds(),
                             band,
                         )
                     },
@@ -3146,7 +3150,7 @@ fn keep_turn<T: Decide>(
         Err(geom_brep::BranchMiss::Undecided(source)) => {
             Err(ReplaceFaceError::Escalated { source })
         }
-        Err(geom_brep::BranchMiss::OnMark) => Err(ReplaceFaceError::TogetherAxialEdge {
+        Err(geom_brep::BranchMiss::OnMark(_)) => Err(ReplaceFaceError::TogetherAxialEdge {
             edge,
             what: "a moved edge's re-read sweep cannot be told a turn of its carrier from the \
                        old one: it sits half a turn out, or the carrier is too slow for half a \

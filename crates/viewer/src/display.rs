@@ -516,12 +516,14 @@ pub enum DisplayFault {
         /// The offending frame's determinant (NaN when non-finite).
         determinant: f64,
     },
-    /// The previewed frame would carry the picture past the session box
-    /// (IDENTITY DI5: nothing is free-moved outside it), so the picture
-    /// would stand where the run's rounding argument does not hold. The
-    /// box's own findings ([`pncad::topo::session_box_at`] of each body
-    /// drawn in it, [`pncad::topo::points_in_session_box`] of each
-    /// outline), refused rather than clamped.
+    /// The session box refuses the previewed frame (IDENTITY DI5:
+    /// nothing is free-moved outside it): a body or outline under it
+    /// reaches past the box, or the box cannot show a body inside it (its
+    /// faces' covers reach past the box while no point read on it does,
+    /// or a face has no cover).
+    /// The box's own findings ([`pncad::topo::session_box_at`] of each
+    /// body drawn in it, [`pncad::topo::points_in_session_box`] of each
+    /// outline), each saying which, refused rather than clamped.
     PastSessionBox {
         /// What the box found.
         findings: pncad::topo::NotFinished,
@@ -566,8 +568,8 @@ impl core::fmt::Display for DisplayFault {
             ),
             Self::PastSessionBox { findings } => write!(
                 f,
-                "the free-move would carry the picture past the session box, which nothing is \
-                 moved outside: {findings}"
+                "the session box refuses the free-move, since nothing is moved outside it: \
+                 {findings}"
             ),
             Self::UnmovablePicture { findings } => write!(
                 f,
@@ -1169,10 +1171,12 @@ impl From<BoxRefusal> for DisplayFault {
 /// - Each body `shown` leaves drawn in a space's picture, where it
 ///   stands in its space ([`crate::pickindex::composed_map`]) and then
 ///   under `frame`, by the door a move of a body asks
-///   ([`pncad::topo::session_box_at`]). That door reads a body's reach
-///   from below, so a curved face's bulge past its edges is not read:
-///   this half inherits
-///   `work/oneround/the-session-box-reach-misses-a-curved-faces-bulge.md`.
+///   ([`pncad::topo::session_box_at`]). That door reads each face's
+///   region: its cover bounds the face from outside, and points read on
+///   it bound the body from inside. A point past the box refuses the move
+///   as past it; a cover reaching past the box where no read point does
+///   refuses it as the box's limit, the body inside the box or past it;
+///   a face with no cover refuses it by that face.
 /// - Each outline drawn in the picture, a free profile's its only one,
 ///   carried by `frame`, by the box's decision over points
 ///   ([`pncad::topo::points_in_session_box`]) at a reach bounded from

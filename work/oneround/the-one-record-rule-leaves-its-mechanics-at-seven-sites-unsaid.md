@@ -2,7 +2,7 @@
 id: the-one-record-rule-leaves-its-mechanics-at-seven-sites-unsaid
 kind: issue
 title: PR 7926's rule leaves unsaid what seven sites do: a later member's record, the half revolve's reading, import, the tool-material fold, the pair door's other readers, the step's vertex-on-face read, an unheld merge run
-status: open
+status: parked
 opened: 2026-12-04
 priority: P1
 cost: M
@@ -10,6 +10,7 @@ design: true
 pr: 8221
 branch: oneround/ev-import-keeps
 refs: [8220]
+blocked_on: [8221]
 ---
 
 

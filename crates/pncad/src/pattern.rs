@@ -9,8 +9,8 @@
 //! decide it like any other edit. A row slides each
 //! member `scalar(k)·pitch` along a target axis or a direction read
 //! off a body; a ring spins each member `scalar(k)·step` about an
-//! `Axis` mate's line or about an axis read in the target; a grid is two
-//! indices, one within the other.
+//! `Axis` mate's line or about an axis read in the target; a grid is one
+//! binder of two indices, the inner after the outer.
 //!
 //! [`recognise`] reads a placement whose values are multiples of the
 //! indices it reaches back as the row, grid or ring it is, for a form
@@ -26,20 +26,30 @@ use editor_core::{
 /// An authored node.
 pub type AuthoredNode = editor_core::AuthoredNode;
 
-/// **The declaration of `name = index(count)`**, `within` another index
-/// or none (D10 `[repetition]`).
+/// **The definition `index(count)`**, the binder's first index, or its
+/// next one `after` the index read (D10 `[repetition]`: a binder of
+/// several indices, outermost first). The one spelling of an index's
+/// declaration: [`index_decl`], Python's binder door (`Doc.each`) and the
+/// viewer's pattern tool each write it.
+#[must_use]
+pub fn index_def<R: IndexRead>(count: Formula, after: Option<&R>) -> VarDecl {
+    VarDecl::Index {
+        count,
+        after: after.map(IndexRead::count_read),
+    }
+}
+
+/// **The declaration of `name = index(count)`**, the binder's first
+/// index, or its next one `after` the index named ([`index_def`]).
 #[must_use]
 pub fn index_decl(
     name: VarName,
     count: Formula,
-    within: Option<&VarName>,
+    after: Option<&VarName>,
 ) -> DocEdit<ProfileProgram> {
     DocEdit::DeclareVar {
         name,
-        def: VarDecl::Index {
-            count,
-            after: within.map(|w| Formula::named(w.clone(), Dimension::Count)),
-        },
+        def: index_def(count, after),
     }
 }
 
@@ -141,9 +151,9 @@ pub fn linear_pattern(
     ))
 }
 
-/// **A grid**: [`linear_pattern`] over two indices, `inner` declared
-/// within `outer` ([`index_decl`]), member `(outer, inner)` slid along
-/// both; with two directions that are not target axes, a parallelogram
+/// **A grid**: [`linear_pattern`] over two indices of one binder,
+/// `inner` declared after `outer` ([`index_decl`]), member
+/// `(outer, inner)` slid along both; with two directions that are not target axes, a parallelogram
 /// lattice.
 ///
 /// # Errors
@@ -261,7 +271,7 @@ pub enum Recognised {
         /// Each slide's direction and its step per member.
         steps: Vec<(RowDirection, Formula)>,
     },
-    /// A grid: two indices, the inner within the outer, each slide a
+    /// A grid: two indices, the inner after the outer, each slide a
     /// multiple of one of them, no mate.
     Grid {
         /// The outer index and its slides' directions and steps per

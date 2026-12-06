@@ -107,7 +107,7 @@
 //! it reverts them. ∖ reads them before it reverts an operand part
 //! (`crate::census::curved_overlaps`) and refuses
 //! [`RevertError::CoincidentArcs`]; where the two tie at a vertex, tier 3
-//! refuses the tie (`HigherOrder`), right side or wrong, so no door
+//! refuses the tie (`CurveAlike`), right side or wrong, so no door
 //! finishes them. A single cusp is one edge, so its revert, the knife
 //! slit, is unaffected.
 //!
@@ -917,7 +917,7 @@ mod tests {
                     start,
                     end,
                     surfaces,
-                    geom_core::test_support::fixture_lever(1.0),
+                    geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band,
                     geom_brep::NurbsLane::certified()
                 ),
@@ -930,7 +930,7 @@ mod tests {
                 start,
                 end,
                 surfaces,
-                geom_core::test_support::fixture_lever(1.0),
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band,
                 geom_brep::NurbsLane::certified(),
             )

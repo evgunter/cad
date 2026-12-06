@@ -30,7 +30,6 @@ const CARRIERS: &[NameCarrier] = &[
     // The forwarders a `FORWARDS` line names, declared so their callers'
     // names are read (`roster_violations` holds each line to one).
     NameCarrier::Call("read_in_as"),
-    NameCarrier::Call("ring_half_as"),
     // A spiric regime's rows, named at its readers' `sites`.
     NameCarrier::Call("rows_as"),
     NameCarrier::Call("stable_azimuth_as"),
@@ -78,7 +77,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ("surfaces/ring.rs: half: site", ROW_FIELD),
     ("surfaces/sheet.rs: decided: end.row()", CLOSED_TYPE),
     ("surfaces.rs: regular_as: site", FORWARDS),
-    ("surfaces.rs: ring_half_as: name", FORWARDS),
 ];
 
 /// **The census meets the harness every roster shares**, and reads

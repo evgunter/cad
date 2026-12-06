@@ -18,8 +18,8 @@ leave its index anonymous. It cannot yet, because the pattern's
 spacing and step are then not editable on their rows.
 
 The placement editor's value rows edit a value as text: the field
-shows `matetool::value_text` (`Doc::unparse`) and a typed edit is
-`matetool::typed_value` (`parse_formula` over `Doc::var_scope`). A
+shows `placement::value_text` (`Doc::unparse`) and a typed edit is
+`placement::typed_value` (`parse_formula` over `Doc::var_scope`). A
 row's value reads the index, `scalar(k) * 20 mm`.
 `editor_core::expr::unparse` writes a reader of an unnamed variable by
 its full id, `#<ordinal>:<hex>`, which the parser refuses, and `Doc::written` expands only

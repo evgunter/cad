@@ -290,3 +290,11 @@ AUTHOR's narrative is recoverable from
   - LATHE `a-tubes-refusals-speak-of-a-profile-and-a-rust-identifier`.
 - **Red main, ours:** 8207, 8218 and 8225 each merged green but left `node_labels`' slow roster test red, because the slow set runs only on PRs that touch the row. 8234 carried the fix, so main is green again with its merge.
 - Friction: the box ran at load ~11 most of the day, and the machine-wide build slot was held for hours at a time (another program's clippy, and one of our own stale ones). Every lane verified on hosted CI only.
+
+## 2026-12-04 evening — the sitting hands DOORS back (`ready`)
+
+- 8219 (the Place tool) merged after a FULL review, a fix pass, a re-verify and a second fix pass. The first fix created the datum door's lost row, and the re-verify caught it. 8248 fixed a red main (`AddShell` and VNEWS' `Follow` both took gesture-table index 72 when their PRs crossed). Class: two PRs that each append an op to an index-keyed exhaustive table can both pass and still break main together. Only a merge queue or a re-run on the merge commit catches it; noted here, not filed.
+- Every P1 this sitting could take is closed: variable rename (8209), pattern mates (8209, already fixed), the Place tool (8205 ruling, 8219), tube, hollow tube, loft and shell (8207, 8218, 8225, 8234), and group free-move (closed on reading).
+- The viewer sweep is parked on PYDOOR's new P1 `node-sweep-has-no-evaluating-spelling` (`wire_sweep` refuses every document), and the parent verbs row is parked on the sweep.
+- **Left for a successor (P1, editor-core, not viewer work; skipped this sitting on Ev's instruction, because the shared laptop could not carry kernel lanes):** `a-takeover-leaves-a-feature-on-a-mirror-of-the-copy-stale` (`take_over.rs`, an `#[ignore]`d row names it) and `a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it` (design: what a member read does to a copy).
+- Reviews were all Opus 5.5 (Fable out). Lane clones are reclaimed. No lanes are in flight.

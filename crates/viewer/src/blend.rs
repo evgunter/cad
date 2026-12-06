@@ -713,7 +713,7 @@ impl BlendTool {
     ///
     /// **With nothing landed, (2) is not asked**, which is the honest
     /// answer: "we cannot tell" is not "it is gone", the same rule the
-    /// mate tool's survival step takes.
+    /// placement editor's survival step takes.
     ///
     /// The membership test is the target NODE's edge names
     /// (`all_edges`), not the drawn body's: a name that survived on

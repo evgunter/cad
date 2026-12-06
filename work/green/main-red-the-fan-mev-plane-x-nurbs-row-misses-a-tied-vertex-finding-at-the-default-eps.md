@@ -1,0 +1,42 @@
+---
+id: main-red-the-fan-mev-plane-x-nurbs-row-misses-a-tied-vertex-finding-at-the-default-eps
+kind: issue
+title: Main red at 1c22b9c7ec, default ε: the fan-mev plane × NURBS row reads one TiedVertexUnread where it pins two
+status: open
+opened: 2026-12-05
+priority: P2
+cost: E
+---
+
+
+Found by PR 7262 (`oneround/turn-lever`): its hosted `test (kernel)`
+(run 47440370502, on GitHub's merge into main `057f3b2f6c`) was red on
+this row, and it is red the same way on a clean build of main's tip.
+
+## Measured
+
+On main `1c22b9c7ec`, `cargo nextest run --profile ci
+--ignore-default-filter -p topo` with `CAD_TOLERANCE_EPS` unset (the
+default ε), `CARGO_INCREMENTAL=0`:
+`euler::tests::a_fan_mev_rebases_the_plane_x_nurbs_class_through_the_policy_lane_and_mev_null_splits_it`
+fails at `crates/topo/src/euler.rs:5942`, `assertion left == right`:
+
+- left (got): `ScaffoldAtRest(1v1)`, `ScaffoldAtRest(3v1)`,
+  `PlanarBoundaryResidual(2v1, 3v1)`, `Pcurve { Unminted { face: 1v1 } }`,
+  `TiedVertexUnread { vertex: 2v1, edges: [1v1, 2v1], cause: HigherOrder }`;
+- right (pinned): the same, with a further
+  `TiedVertexUnread { vertex: 1v1, edges: [1v1, 2v1], cause: HigherOrder }`
+  ahead of the one for `2v1`.
+
+At `CAD_TOLERANCE_EPS=1e-12` on the same tree the row passes.
+
+`work/pcert/main-red-a-fan-mev-plane-x-nurbs-row-escalates-its-general-lane-at-1e-12`
+holds this row's red at 1e-12 and says it passes at the default ε; this
+red is the other way round, so that row does not hold it. No cause is
+measured here: which commit dropped the `1v1` finding, and whether the
+pin or the reading is the one to move, are open.
+
+## Done when
+
+The row is green at the default ε on main, with the change that moves
+the pin or the reading named.

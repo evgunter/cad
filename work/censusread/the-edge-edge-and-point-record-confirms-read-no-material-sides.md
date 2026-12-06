@@ -1,12 +1,11 @@
 ---
 id: the-edge-edge-and-point-record-confirms-read-no-material-sides
 kind: issue
-title: The edge–edge and point record confirms read only that the cells meet, never which sides their materials lie on
-status: dispatched
+title: The point, edge–face and vertex record confirms, and an edge–edge crossing's, read only that the cells meet, never which sides their materials lie on
+status: open
 opened: 2026-10-19
 priority: P1
 cost: M
-branch: embedcorner/confirm-reads-sides
 ---
 
 
@@ -18,28 +17,40 @@ Found by both designers of the pinch-crescent fork (`[ev]` branch
 D1 tier 3's principle is one check at every contact: the touching
 cells' materials lie on opposite sides of each other (PR 4795). The
 face–face confirm reads the sides (the `Tangent` table through
-`tangent_locus_relation`, "material sides included",
-`crates/topo/src/census.rs:7853`–`7869`). Two other record confirms
-read only that the cells meet:
+`tangent_locus_relation`, "material sides included"), and the
+edge–edge confirm reads an overlap's two wedges (2026-12-04, below).
+These record confirms still read only that the cells meet:
 
-- `confirm_edge_edge` (`census.rs:8158`) decides that two edges'
-  interiors cross or overlap (`interiors_meet`, `ee_meeting`, or
-  `curved::curved_interiors_meet`) and nothing about the wedges'
-  material sectors at the meeting.
-- the point lane (`census/point.rs:313`, `point::face_face`, reached
-  from `census.rs:7923`) confirms a sphere–plane or sphere–sphere touch
+- the point lane (`census/point.rs`, `point::face_face`, reached from
+  `confirm_face_pair`) confirms a sphere–plane or sphere–sphere touch
   as a point coincidence, with no reading of which side either
   material lies on.
+- the edge–face lane (`census::confirm_edge_face`): the seam on the
+  plate's face below (Measured, 2026-10-19).
+- `census::confirm_edge_edge` on two edges **crossing at a point**: it
+  confirms the crossing (`ee_meeting`'s `Cross`, or a curved meeting
+  that is not one curve) and reads no side. What the sides of a
+  crossing are (the two edges' material wedges about the point, each
+  about its own line) is a question of its own, with no wedge test yet.
+  The census's own readers of a recorded crossing read no side either
+  (PR 8222's review, Claim 9): `Declared::at_conventional` (a recorded
+  pair backs a vertex touch at a conventional vertex), the edge–face
+  cuts a recorded crossing backs (`census.rs`, the edge-through-face
+  lane), and `ee_crossing_lane`, which returns on a recorded crossing.
+- the vertex records' confirms (`confirm_vertex_vertex`,
+  `confirm_vertex_on_edge`, `confirm_vertex_on_face`) confirm that the
+  vertex lies there and read neither cell's material.
 
-So a recorded edge–edge or point meeting whose materials overlap
-confirms as a contact where it is interference.
+So a recorded meeting of these kinds whose materials overlap confirms
+at the gate as a contact where it is interference.
 
 ## Owed
 
-Each record confirm reads the sides at its meeting: coincident edges'
-material sectors disjoint, a point touch's two materials on opposite
-sides of the common tangent plane, a shared region interference (C6).
-A probe per lane: a recorded meeting of overlapping materials refuses.
+Each record confirm reads the sides at its meeting: a point touch's
+two materials on opposite sides of the common tangent plane, an edge
+on a face with the edge's wedge on the face's far side, a crossing's
+and a vertex's cones apart, a shared region interference (C6). A
+probe per lane: a recorded meeting of overlapping materials refuses.
 
 ## Measured (2026-10-19)
 
@@ -84,3 +95,27 @@ Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACT
   - `probe_finish_gate_reads_no_sides_of_a_recorded_pair`: the line slit grafted reversed. `finish` returns `Ok(Tier3)`.
 - **Scope of this dispatch.** Only the edge–edge confirm (`confirm_edge_edge`), for line and curved pairs, through the one wedge test (`wedges_overlap_at`, from PR 8189). The point lane and the edge–face lane stay on this row.
 - **Branch.** `embedcorner/confirm-reads-sides`, stacked on PR 8189.
+
+## 2026-12-04: the edge–edge confirm reads an overlap's sides (EMBEDCORNER, `embedcorner/confirm-reads-sides`)
+
+- **Done there.** `census::confirm_edge_edge`, run by the gate's
+  confirmation (`census::confirm_only`, `Sides::Read`), reads the two
+  material wedges of every overlap it confirms with the census's one
+  wedge test: `ee_overlap_sides` on a line, `curved_overlap_sides` at
+  the run's meeting and both its ends on a curve. Overlapping refuses
+  `CoincidentWedgesOverlap`, unread its undecided twin. A's two probes
+  are rows at every pose
+  (`a_doubled_line_does_not_revert::the_recorded_unequal_pinch_refuses_its_wedges_at_the_gate`,
+  `…::the_slit_body_reverted_and_recorded_refuses_its_wedges_at_the_gate`),
+  with the curved pinch
+  (`a_cylinder_and_an_annulus_pinched_along_one_circle`) and an
+  in-band pair
+  (`…::two_wedges_a_hair_apart_on_one_line_refuse_undecided`).
+- **The title and body above are narrowed** to the lanes left: the
+  point and edge–face lanes, a recorded crossing at a point, and the
+  vertex records' confirms (found by that PR's sweep).
+- **Not this row's:** a coincident pair the gate is handed no record
+  of (the slit's keel, whose shared bounds owe none) still finishes
+  unread at tier 3; that is
+  `work/embedcorner/tier-3-hands-a-coincident-tie-to-the-gate.md` and
+  the shared-bounds exemption's retirement.

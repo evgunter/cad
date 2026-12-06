@@ -293,7 +293,7 @@ fn two_own_space_copies(tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId, Re
         session.pump();
         copies.push(out.made.expect("a placement"));
     }
-    let op = common::transformed(&mut session, copies[1], &common::slides([0.0, 0.1, 0.0]));
+    let op = common::placed_with(&mut session, copies[1], &common::slides([0.0, 0.1, 0.0]));
     assert!(session.perform(op).refusal.is_none());
     session.pump();
     (session, body, copies[0], copies[1])
@@ -653,7 +653,7 @@ fn a_place_into_the_bodys_own_space_is_a_copy() {
         "the tree badges the bracket with both copies"
     );
 
-    let op = common::transformed(&mut session, second, &common::slides([0.05, 0.0, 0.0]));
+    let op = common::placed_with(&mut session, second, &common::slides([0.05, 0.0, 0.0]));
     assert!(session.perform(op).refusal.is_none());
     session.pump();
     let index = plate_index(&session);
@@ -701,7 +701,7 @@ fn designer_as_worked_example() {
         copies.push(out.made.expect("a placement"));
     }
     let [c1, c2] = copies[..] else { unreachable!() };
-    let op = common::transformed(&mut session, c2, &common::slides([0.05, 0.0, 0.0]));
+    let op = common::placed_with(&mut session, c2, &common::slides([0.05, 0.0, 0.0]));
     assert!(session.perform(op).refusal.is_none());
     session.pump();
     let index = plate_index(&session);
@@ -1011,7 +1011,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
             tol,
         );
         let (mut session, u) = if gesture {
-            let op = common::transformed(&mut session, c1, &common::slides([0.01, 0.0, 0.0]));
+            let op = common::placed_with(&mut session, c1, &common::slides([0.01, 0.0, 0.0]));
             assert!(session.perform(op).refusal.is_none());
             session.pump();
             let u = common::session_insert(

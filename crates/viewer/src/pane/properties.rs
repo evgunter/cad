@@ -788,13 +788,13 @@ impl ViewerBehavior<'_> {
         };
         let clicks = placement_controls(ui, &crate::tree::constraint_rows(node, held));
         let opened = if let Some(mate) = clicks.remove {
-            crate::matetool::MateTool::edit_striking(doc, mate)
+            crate::placement::PlacementEditor::edit_striking(doc, mate)
         } else if clicks.edit {
-            crate::matetool::MateTool::edit(doc, node)
+            crate::placement::PlacementEditor::edit(doc, node)
         } else {
             return;
         };
-        if let Some(news) = self.tools.open_mate_or_news(opened) {
+        if let Some(news) = self.tools.open_placement_or_news(opened) {
             self.notices.push(news);
         }
     }

@@ -681,8 +681,8 @@ impl BandCounts {
 /// and fewer raised rows; it is the lane's sizing split, typed rather
 /// than measured
 /// (`work/tesslane/the-nurbs-lattice-share-is-not-chosen-by-measurement.md`). The only slack is the ceil (`s_u < 1`). The
-/// centroid retries of `trimmed::MAX_GRID_RETRIES` are a backstop,
-/// not part of the bound.
+/// correction's rounds (`correction::MAX_CORRECTION_ROUNDS`) are not part
+/// of the bound.
 ///
 /// A single off-row vertex has margin: the empty circle keeps its
 /// triangles within `(a + 1)/2` columns, which at this share would
@@ -753,7 +753,7 @@ pub(crate) fn lattice_metric(aspects: impl Iterator<Item = f64>) -> f64 {
     }
     // `(lo·hi)^½` in logs: no product to overflow, and the exponent is
     // the rounded mean of the two exponents.
-    let e = (0.5 * (lo.log2() + hi.log2())).round();
+    let e = geom::mid_param(libm::log2(lo), libm::log2(hi)).round();
     if !e.is_finite() {
         return 1.0;
     }
@@ -1036,7 +1036,7 @@ impl NurbsCellGrid {
     /// **No column snap.** A strip lattice admits a Delaunay-legal
     /// sliver of certificate up to `aspect²/4 · b` beside any point
     /// off its columns (a neighbour band's columns on the shared cut
-    /// line, a rim chord point, a refinement centroid), and no local
+    /// line, a rim chord point, a correction's point), and no local
     /// insertion cures it. The trimmed lane triangulates over the
     /// metric returned here, where each band's lattice is near square,
     /// so bands are not aligned to a shared column count. Aligning them

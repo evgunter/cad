@@ -2539,7 +2539,7 @@ impl Doc {
     /// as written and decides nothing.
     fn recognise(&self, placement: &NodeId) -> Option<Recognised> {
         pncad::pattern::recognise(&self.inner, placement.0).map(|r| {
-            let (index, within) = match &r {
+            let (index, inner) = match &r {
                 pncad::pattern::Recognised::Linear { index, .. }
                 | pncad::pattern::Recognised::Circular { index, .. } => (*index, None),
                 pncad::pattern::Recognised::Grid { outer, inner } => (outer.0, Some(inner.0)),
@@ -2555,7 +2555,7 @@ impl Doc {
             };
             Recognised {
                 index: Var::of(&self.inner, index),
-                inner_index: within.map(|var| Var::of(&self.inner, var)),
+                inner_index: inner.map(|var| Var::of(&self.inner, var)),
                 inner: r,
                 steps,
                 inner_steps,
@@ -3797,7 +3797,7 @@ impl Node {
 
     /// **A grid**: `Node.linear_pattern` over two indices, each
     /// `(index, direction, pitch)`, `inner`'s index the binder's second
-    /// after `outer`'s (`Doc.grid`, or `VarDecl.index(n, within=outer)`
+    /// after `outer`'s (`Doc.grid`, or `VarDecl.index(n, after=outer)`
     /// edit by edit), member `(i, j)`
     /// slid along both — the family indexed `[outer, inner]`. Along two
     /// read directions, a parallelogram lattice.
@@ -4278,29 +4278,26 @@ impl VarDecl {
     /// family of `count` members. `count` is a count (an `int`, a count
     /// `Formula`, or a variable read as one).
     ///
-    /// `within` names the index this one follows in one binder
+    /// `after` names the index this one comes after in one binder
     /// `{a in 0..M, b in 0..N: …}`, by its `Var` or its `VarName`: a
     /// reader of both is a family indexed by both, the first first (a
-    /// grid). An index `within` none opens a binder of its own; one
-    /// node reading the indices of two binders refuses `two_binders`.
+    /// grid). An index after none opens a binder of its own; one node
+    /// reading the indices of two binders refuses `two_binders`.
+    /// `Doc.each((m, n), …)` writes such a binder as one action; this is
+    /// its edit-by-edit spelling.
     ///
-    /// `declare_var` refuses a count of another dimension, a `within`
+    /// `declare_var` refuses a count of another dimension, an `after`
     /// that is no index of the document, and one another index already
-    /// follows (`index`, with `inner_variant` `count_not_count`,
+    /// comes after (`index`, with `inner_variant` `count_not_count`,
     /// `after_no_index` or `after_taken`).
     #[staticmethod]
-    #[pyo3(signature = (count, within=None))]
-    fn index(
-        py: Python<'_>,
-        count: super::expr::SlotArg,
-        within: Option<VarArg>,
-    ) -> PyResult<Self> {
-        Ok(Self(d::VarDecl::Index {
-            count: count.formula(py, d::Dimension::Count)?,
-            after: within.map(|w| match w {
-                VarArg::Id(var) => d::Formula::var(var.0, d::Dimension::Count),
-                VarArg::Name(name) => d::Formula::named(name.0, d::Dimension::Count),
-            }),
+    #[pyo3(signature = (count, after=None))]
+    fn index(py: Python<'_>, count: super::expr::SlotArg, after: Option<VarArg>) -> PyResult<Self> {
+        let count = count.formula(py, d::Dimension::Count)?;
+        Ok(Self(match after {
+            None => pncad::pattern::index_def::<d::VarId>(count, None),
+            Some(VarArg::Id(var)) => pncad::pattern::index_def(count, Some(&var.0)),
+            Some(VarArg::Name(name)) => pncad::pattern::index_def(count, Some(&name.0)),
         }))
     }
 
@@ -4343,10 +4340,11 @@ impl VarDecl {
         }
     }
 
-    /// The index an index is declared within, as the count read of it,
-    /// or `None` for an index within none and any other declaration.
+    /// The index an index comes after in its binder, as the count read
+    /// of it, or `None` for a binder's first index and any other
+    /// declaration.
     #[getter]
-    fn within(&self) -> Option<super::expr::Formula> {
+    fn after(&self) -> Option<super::expr::Formula> {
         match &self.0 {
             d::VarDecl::Index { after, .. } => after.clone().map(super::expr::Formula),
             d::VarDecl::Free(_) | d::VarDecl::Defined(_) | d::VarDecl::Source(_) => None,
@@ -4365,10 +4363,9 @@ impl VarDecl {
                 let count = d::unparse(count, &|_| None);
                 match after {
                     None => format!("VarDecl.index({count})"),
-                    Some(w) => format!(
-                        "VarDecl.index({count}, within={})",
-                        d::unparse(w, &|_| None)
-                    ),
+                    Some(w) => {
+                        format!("VarDecl.index({count}, after={})", d::unparse(w, &|_| None))
+                    }
                 }
             }
             d::VarDecl::Source(body) => match body.at.len() {

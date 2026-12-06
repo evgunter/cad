@@ -4,7 +4,9 @@ kind: issue
 title: A near-cylinder cone and a spline-stored cylinder keep the lattice rows a cylinder face no longer lays
 status: open
 opened: 2026-11-23
-priority: P3
+priority: P2
+cost: H
+design: true
 ---
 
 
@@ -16,3 +18,24 @@ The chart lane lays no rows on a cylinder face since PR 7526 (`mesh/src/chart_ta
 **Expected to close with** the lane-wide correction, `a-refused-certificate-adds-a-point-and-no-face-sizes-below-delta` (`tesslane/certificate-decides`): with the correction on every row, a cone's rows can be measured off the same way the cylinder's were.
 
 **Measurement owed:** the cone's rows off with the correction on, over the `mesh` suite and `sweep`'s meshing modules at three ε: refusals, correction rounds, and triangles against the rows, per face family (near-cylinder cones of half-angle 0.01° to 5° named apart); and the lofted circle's wall against the analytic cylinder of the same radius and height at the same δ.
+
+## The cone half, measured (2026-12-05, the rectangle measurement's second pass)
+
+Branch `tesslane/rectangle-measure` @ `148358f8512`, `measure/rectangle-lanes/cones-mesh.md` and `cones-sweep.md`; a switch stops the lattice arm laying `AnalyticRow::lattice_rows` on a cone and leaves `trimmed::reach_graded`'s rows in; the correction is on. `mesh` suite, release, at δ, the cone faces the chart lane takes on main (none a rectangle), rows off against rows on:
+
+| group | cells | refuse with rows off | of those that mesh, triangles off over on: median / total |
+|---|---|---|---|
+| neither near the apex nor slender | 95 | 43 | 1.00 / 1.13 (p90 1.67) |
+| through the apex | 92 | 42 | 0.10 / 0.044 |
+| near the apex (least over greatest apex distance under 0.1) | 32 | 7 | 0.18 / 0.061 |
+| half-angle under 5° | 30 | 6 | 0.037 total |
+
+- **Every refusal is a budget's end.** In the debug run over `reach_probes` and `split_rulings`, 288 `CertificateExceeded` cells over the three δ each spent `MAX_CORRECTION_ROUNDS` (6) with 98 or more points added, the bound at the refusal a median 7 times δ and at most 94; 40 `FoldedTriangle` cells each spent the fold's 6 rounds. So the correction's point rule is in question alongside the rows.
+- No face that meshes is over δ. `lattice_rows`' sentence that a rowless face ending near its apex "holds triangles truly past δ" is stale with the correction on: such a face meshes within δ or refuses typed.
+- Where the rowless face meshes through or near the apex it takes about a twentieth of today's triangles. So today's rows are far too many there, and no rows is too few on four faces in ten.
+- `sweep`: 3 of 9 ordinary cells and all 13 through-apex cells refuse at δ.
+- Not switched off: `reach_graded`'s rows (`GAP_TURNS`).
+
+**What it leaves open, and why this row is re-banded P2, hard, with a design question.** What a cone face the ruled walk does not take should lay. A candidate cause to test first: the lattice arm triangulates a cone in its development (unrolled flat), and on the cylinder that plane lost to the column-strip metric with this same signature (`AnalyticRow::trimmed_metric`'s doc: 180 of 900 cells `CertificateExceeded` with the budget spent). A strip metric on a cone needs its own answer at the apex: `AnalyticRow::development`'s doc says the chart there can make a zero-area triangle of the apex's copies and two points of a ruling.
+
+A cone rectangle is not this row's: on the ruled walk it lays no rows (`rectangle-faces-move-to-the-chart-lane`).

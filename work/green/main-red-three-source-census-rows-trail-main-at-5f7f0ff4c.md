@@ -20,7 +20,7 @@ fast set, so the merges that moved them did not run them.
 - `geom` `curves::on_carrier::rows::a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound`
   (`crates/geom/src/curves/on_carrier/rows.rs:605`): the scan finds
   `topo/src/boolean/edge_join.rs` at 2 reads where the list holds 1, and
-  five viewer files off the list: `viewer/src/matetool.rs` (1),
+  five viewer files off the list: `viewer/src/placement.rs` (1),
   `viewer/src/props.rs` (2), `viewer/src/scene.rs` (1),
   `viewer/src/test_support.rs` (1), `viewer/src/widgets.rs` (2). The
   earlier red of this row

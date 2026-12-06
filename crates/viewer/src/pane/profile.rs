@@ -130,8 +130,10 @@ impl ViewerBehavior<'_> {
         for heard in news.refused.iter().flat_map(|refused| {
             crate::recourse::offers(crate::recourse::Failure::Refused(refused)).heard
         }) {
-            self.drafts
+            let news = self
+                .drafts
                 .take_heard(heard, self.tools, self.session.committed_doc());
+            self.notices.extend(news);
         }
         true
     }
