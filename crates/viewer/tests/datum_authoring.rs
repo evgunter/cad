@@ -136,7 +136,7 @@ fn a_datum_is_drawn_as_a_square_on_its_xy_plane() {
 /// **A copy rests on a datum picked whole**: the placement editor on the
 /// block's world copy, its bottom cap picked on the copy and a world
 /// datum picked whole, mates the cap's plane to the datum's xy plane,
-/// turned to face it, even with the datum at all-zero values.
+/// opposed to face it, even with the datum at all-zero values.
 #[test]
 fn a_datum_picked_whole_is_a_mates_far_side_through_its_role() {
     let tol = Tol::witness();
@@ -185,16 +185,10 @@ fn a_datum_picked_whole_is_a_mates_far_side_through_its_role() {
         },
         PoseRole::Xy,
     );
-    assert!(
-        matches!(
-            &mate.mate.to.read,
-            Operand::Pose(def) if matches!(
-                &**def,
-                pncad::document::pose::PoseDef::Flip { pose } if *pose == own
-            )
-        ),
-        "the far side is the datum's xy plane, turned to face the cap: {:?}",
-        mate.mate.to
+    assert_eq!(
+        (&mate.mate.to, mate.mate.sense()),
+        (&own, Some(pncad::document::MateSense::Opposed)),
+        "the far side is the datum's xy plane, opposed to face the cap"
     );
     let outcome = session.perform(proposal.op());
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);

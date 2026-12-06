@@ -2,7 +2,7 @@
 id: graph
 kind: program
 title: GRAPH — a graph view of the document's dependency DAG
-status: active
+status: ready
 opened: 2026-12-03
 group: gui/viewer
 prefix: graph/

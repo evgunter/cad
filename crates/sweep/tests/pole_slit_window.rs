@@ -277,7 +277,6 @@ fn subtract<T: Decide + topo::AtRestPolicy + Bounds>(
         BooleanOp::Subtract,
         &finished("operand A", a.clone(), Tol::witness()),
         &finished("operand B", b.clone(), Tol::witness()),
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
