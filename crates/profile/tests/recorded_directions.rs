@@ -2008,3 +2008,102 @@ fn a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds() {
         );
     });
 }
+
+/// The square of side `2·w` about the origin, its legs spelled by
+/// angle and each corner filleted at `r`.
+fn rounded_square<T: Decide>(w: T, r: T) -> Result<ConstructedLoop<T>, profile::PathError<T>> {
+    let (z, t) = (T::from_f64(0.0), tol());
+    let quarter = |k: f64| T::from_f64(k * core::f64::consts::FRAC_PI_2);
+    Ok(Open
+        .at(Point2::new(z, -w))
+        .angle(quarter(0.0), t)?
+        .fillet(r, t)?
+        .at(Point2::new(w, z), t)?
+        .angle(quarter(1.0), t)?
+        .fillet(r, t)?
+        .at(Point2::new(z, w), t)?
+        .angle(quarter(2.0), t)?
+        .fillet(r, t)?
+        .at(Point2::new(-w, z), t)?
+        .angle(quarter(-1.0), t)?
+        .fillet(r, t)?
+        .to(Start, t)?
+        .loop_)
+}
+
+/// Each fillet of `lp` (the odd segments of [`rounded_square`]) with
+/// the directors its run in and the next run in recorded, and its own
+/// recorded radials.
+#[allow(clippy::type_complexity)]
+fn fillets<T: Real>(
+    lp: &ConstructedLoop<T>,
+) -> Vec<([geom_core::UnitVec2<T>; 2], [geom_core::UnitVec2<T>; 2])> {
+    let segs = lp.segments();
+    let director = |k: usize| match segs[k % segs.len()] {
+        ConstructedSegment::Line {
+            director: Some(d), ..
+        } => d,
+        other => panic!("segment {k} is a run in recording its director: {other:?}"),
+    };
+    (0..segs.len() / 2)
+        .map(|k| {
+            let ConstructedSegment::Arc {
+                radials: Some(radials),
+                ..
+            } = segs[2 * k + 1]
+            else {
+                panic!("segment {} is a fillet recording its radials", 2 * k + 1)
+            };
+            ([director(2 * k), director(2 * k + 2)], radials)
+        })
+        .collect()
+}
+
+/// **A line×line fillet's radials are its legs' directors turned, and
+/// its tangent points carry no sign atom.** The centre is each tangent
+/// point moved `σ·r` along its leg's left normal, so the radial there is
+/// that leg's recorded director turned a quarter away from the centre:
+/// bit for bit at `f64`, and at `Sym<Interval>` the very node the turn
+/// builds from the director, over a box on the side and the radius. The
+/// setback is `σ·r·tan(φ/2)` with `σ` the corner's decided turn as the
+/// literal ±1, so no `abs` atom reaches a tangent point's form.
+///
+/// Mutants: a radial minted from its vertex, `(v − c)/‖v − c‖`, is a
+/// quotient through a root and not the turned director (red at both
+/// scalars); a setback spelled `r·|tan(φ/2)|` puts an `abs` atom into
+/// every tangent point (red at `Sym<Interval>`).
+#[test]
+fn a_line_line_fillets_radials_are_its_legs_directors_turned() {
+    let away = |u: geom_core::UnitVec2<f64>| u.quarter_turn().sensed(ArcSweep::Cw);
+    let lp = rounded_square(1.0, 0.25).expect("the rounded square builds");
+    for (k, (legs, radials)) in fillets(&lp).into_iter().enumerate() {
+        assert_eq!(
+            radials.map(|r| bits(r.get())),
+            legs.map(|u| bits(away(u).get())),
+            "f64: fillet {k}'s radials are its legs' directors turned"
+        );
+    }
+    in_session(|| {
+        let h = 1.0e-3;
+        let lp = rounded_square(param("w", 1.0, h), param("r", 0.25, h * 0.25))
+            .expect("the boxed rounded square builds");
+        for (k, (legs, radials)) in fillets(&lp).into_iter().enumerate() {
+            let turned = legs.map(|u| u.quarter_turn().sensed(ArcSweep::Cw).get());
+            let nodes = |v: Vec2<Lane>| [v.x.node(), v.y.node()];
+            assert_eq!(
+                radials.map(|r| nodes(r.get())),
+                turned.map(nodes),
+                "Sym<Interval>: fillet {k}'s radials are the nodes its legs' directors turn to"
+            );
+        }
+        for (i, v) in lp.vertices().iter().enumerate() {
+            for c in [v.x, v.y] {
+                let form = geom_core::sym::report::render_of(c.node()).unwrap_or_default();
+                assert!(
+                    !form.contains("abs"),
+                    "vertex {i} carries a sign atom: {form}"
+                );
+            }
+        }
+    });
+}
