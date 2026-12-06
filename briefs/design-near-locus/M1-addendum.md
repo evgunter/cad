@@ -1,0 +1,8 @@
+NEAR-LOCUS M1 addendum (your correction, read after my M1/M2 had gone; same branch head 11e9fe8380, same census rows, no rerun).
+In M1 I answered for the wrong edge, the fillet arc 10v1. The edge your correction names is in the census as 19v1.
+Rounded cylinder (f64, 6 faces, every pose alike). Edge 19v1 is the shared LINE: span length 1.0378, faces 1v1 (revolve's end plane) and 11v3 (cut plane), sine 0.958. From 1v1 the nearest stranger is 10v1, the fillet's quarter arc (r 0.25).
+ True distance (sampled, golden-refined): to the span 1.08355e-4; to the WHOLE line 1.0441e-4. The whole carrier truly reads 3.6% less, nowhere near zero; levered, 1.0e-4, about 1e4 bands.
+ Readers (fixed counts): (a) span 0 (0..8e-17); (b) whole 0; (c) the other face's extent 0. Here the zero is the reader on all three loci, not the locus. The arc's 16 TO pieces bulge 3.0e-4 > 1.04e-4. The whole-circle bound (the line about the arc's whole circle) is truly 0: the line crosses that circle below (1,1), which is where my M1 "1.1e-16 whole" came from (read with the roles reversed, from 10v1). The whole line adds only the line's own continuation; the arc is still read through the same pieces and the same circle bound.
+ Other side (11v3): a 1.076, b 0.949, c 1.076; true 1.076 and 0.949.
+Same body, edge 23v1 (ellipse, wall 8v3 against cut 11v3): from 8v3 the stranger 7v1 (the parallel) reads a = b = 0; true span distance 1.0836e-4. My whole-ellipse truth there (1.64e-4) is unreliable: it predates the carrier-parameter refinement, and the whole carrier must read at most 1.0836e-4.
+So on the cylinder, the whole-carrier locus would not refuse; the fixed-count readers refuse on any locus.
