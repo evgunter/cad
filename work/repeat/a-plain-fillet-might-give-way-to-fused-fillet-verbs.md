@@ -25,3 +25,6 @@ After the one-namer build those are handled by construction, so the question is 
 - authoring ergonomics in Python and the GUI.
 
 A `design` question: weigh with two designers before it goes to Ev. Not blocking: the one-namer build stands either way.
+
+## Weighed (2026-12-06)
+Two Opus designers both recommend keeping `fillet` and giving a line fillet's open arrival its own lattice states. Full fusion (`fillet(r, side)`) is the named alternative. Put to Ev on the `[ev]` PR from branch `repeat/ev-an-open-corner-is-a-lattice-state`.

@@ -41,8 +41,8 @@ PROFILES-V2's.
 The tip's typestate is exactly which of {position, angle} it has
 bound:
 
-- **`Open`** = {} — the entry point, and every fillet's freshly
-  opened arrival side.
+- **`Open`** = {} — the entry point. A fillet's freshly opened
+  arrival side is its own state, `Arrival` (below).
 - **`Point`** = {position}. Two flavors, distinguished by type: a
   **plain point** (`Open.at(p)`, `.at(p)` on an arrival — position
   only, no incoming carrier) and a **directed point** (a leg end —
@@ -50,9 +50,8 @@ bound:
   read-only intrinsic data). A Point's only legal continuation is
   binding its outgoing angle (a director, or sugar that computes
   one).
-- **`Angle`** = {angle} — direction bound, position pending (a
-  fillet arrival bound angle-first). Its only continuation is
-  binding the position.
+- **`Angle`** = {angle} — direction bound, position pending. Its
+  only continuation is binding the position.
 - **`Directed`** = {both} — the only state the HEADING-TAKING legs
   and `.fillet(r)` consume (the legs whose data leave their
   departure free: they depart along the bound angle). Two flavors,
@@ -66,6 +65,20 @@ bound:
   the "sugar that computes" its angle; one of them, `line_to`,
   also departs an inherited direction, where its target is
   CHECKED against the inherited ray instead (§3).
+
+**An open corner is a state, not a flag.** A line fillet's
+arrival side (`fillet(r)`, `arc_fillet`) walks its own copy of the
+states above: `Arrival` = {}, then `Arrival·Point` (a plain point
+only), `Arrival·Angle`, and `Arrival·Directed` once both are bound,
+as the `RadiusArrival*` and `ViaArrival*` states already are for an
+arc arrival. The binders keep their words and rows, so a side reads
+the same at the entry and after a corner. What differs is what
+follows: an arrival's resolved side still has its straight to run
+from the fillet's tangent point, so a leg that would start at the
+anchor instead (an arc leg) has no row there: `fillet_arc` is that
+spelling. The far-end `.to(p)` has rows only on these states.
+Whether a corner is open is therefore read off the state alone, and
+no order check consults anything beside it.
 
 **Incoming and outgoing directions are different kinds.** The
 OUTGOING angle is a binding slot, set at most once per side: every
