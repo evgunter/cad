@@ -1,9 +1,10 @@
 //! **The E4 seed door** (`docs/ERROR-DESIGN.md` E4; `docs/M10-4-SPEC.md`
-//! §1): `EvalOptions::seed`, the `param_box` seam's twin.
+//! §1): `EvalOptions::seeding`, the `param_box` seam's twin, here at
+//! one slot.
 //!
 //! What the rows pin, in the spec's own order:
 //!
-//! - **Zero impact unseeded.** `seed: None` is the default and leaves
+//! - **Zero impact unseeded.** An empty seeding is the default and leaves
 //!   the environment exactly as the nominal or box door built it; the
 //!   build-path bit-identity fence (`m10_p_fence.rs`) is the corpus-wide
 //!   differential and runs unchanged beside this suite.
@@ -20,7 +21,7 @@
 //! - **The REQUIRED profile pin.** A seed on a profile dimension
 //!   reaches the measure with the analytically correct nonzero
 //!   tangent, where a lift through `from_f64` gave a silent zero.
-//! - **Composition** (interval rows): `seed` and `param_box` together
+//! - **Composition** (interval rows): `seeding` and `param_box` together
 //!   are legal exactly at `Dual<Interval>`; `Dual64` keeps the
 //!   degenerate-only box rule; `Interval` plus a seed refuses.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -303,6 +304,39 @@ fn a_seed_at_f64_refuses_every_node_typed() {
     });
 }
 
+/// A seeding with more parameters than the scalar has slots refuses
+/// every node typed, naming the first parameter past the count: at one
+/// slot the second parameter has no slot, and a run that dropped it
+/// would answer a derivative it was not asked for. At two slots the same
+/// seeding binds. A parameter given twice is no seeding.
+#[test]
+fn a_seed_past_the_scalars_slots_refuses_every_node_typed() {
+    let doc = two_param_web();
+    let both = editor_core::Seeding::of([var(&doc, "hole_r"), var(&doc, "depth")]).unwrap();
+    let o = EvalOptions {
+        seeding: both.clone(),
+        ..EvalOptions::default()
+    };
+    let ev = run::<Dual64>(&doc, None, &o);
+    every_node_refuses_seed(&ev, |e| {
+        assert_eq!(
+            *e,
+            SeedError::SlotUnrepresentable {
+                var: spoken(&doc, "depth"),
+                slot: 1,
+                slots: 1
+            }
+        );
+    });
+    let env =
+        seed_env::<geom_core::Dual<f64, geom_core::Slots<f64, 2>>, _>(&doc, doc.var_env(), &both);
+    assert!(env.is_ok(), "two slots carry both: {:?}", env.err());
+    assert_eq!(
+        editor_core::Seeding::of([var(&doc, "depth"), var(&doc, "depth")]),
+        Err(var(&doc, "depth"))
+    );
+}
+
 /// An unknown or structural name refuses at env construction — before
 /// any node runs, and identically at a scalar that COULD carry a seed.
 #[test]
@@ -569,7 +603,7 @@ fn the_truncated_normal_sigma_is_finite_and_the_variance_floor_is_measured() {
 
 // ---------------------------------------------------- composition
 
-/// `seed` and `param_box` together are legal exactly at
+/// `seeding` and `param_box` together are legal exactly at
 /// `Dual<Interval>`: the value channel carries the leaf's enclosure,
 /// the tangent channel the seed. `Interval` plus a seed refuses on
 /// every node; `Dual64` plus a widened box keeps the degenerate-only

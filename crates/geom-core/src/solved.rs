@@ -41,6 +41,14 @@
 //! ```
 //!
 //! ```compile_fail,E0277
+//! use geom_core::{Band, Dual, Interval, Margin, Slots, Tol};
+//! let band = Band::linear(Tol::witness()).unwrap();
+//! let _ = geom_core::solved::decide_admit("row", 0.5, band, |t: Dual<Interval, Slots<Interval, 2>>| {
+//!     geom_core::solved::Checked { residual: Margin::of(t), reach: 0.0, witness: () }
+//! });
+//! ```
+//!
+//! ```compile_fail,E0277
 //! use geom_core::{Band, DualInterval, Margin, Tol};
 //! let band = Band::linear(Tol::witness()).unwrap();
 //! let _ = geom_core::solved::decide_admit("row", 0.5, band, |t: DualInterval| {

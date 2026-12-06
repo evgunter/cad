@@ -248,7 +248,7 @@ fn arc_slab(w: f64) -> (ProfileDoc, editor_core::VarId) {
 // ------------------------------------------------- claim 1: unseeded
 
 /// **PIN — claim 1, the merge-base differential this reviewer can
-/// take.** `seed: None` leaves the evaluation identical at EVERY
+/// take.** An empty seeding leaves the evaluation identical at EVERY
 /// scalar the seam touches, not only `f64`: same node order, same
 /// per-node content keys, same result arms, and the same measured bits
 /// at `f64`, `Dual64` and `Interval`. The unit's own row checks `f64`

@@ -214,10 +214,11 @@
 # invisible too. `geom-core/src/dual.rs` writes, in the multi-line
 # `where` spelling rustfmt converges on and rendered here on one line,
 #
-#     impl<T> Bounds for Dual<T> where Self: Real, T: Bounds
+#     impl<T, D> Bounds for Dual<T, D> where Self: Real, T: Bounds
 #
-# and, because `impl<T: KinkJacobian> Real for Dual<T>`, that is
-# semantically `impl<T: Bounds + KinkJacobian> Bounds for Dual<T>` — a
+# and, because `impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D>`,
+# that is semantically `impl<T: Bounds + KinkJacobian> Bounds for Dual<T>`
+# at each tangent `D` — a
 # compound bound in a file this allowlist does not name. Written in the
 # equivalent form it FIRES (planted below, so the evasion is a pinned
 # fact rather than a claim). On the RULE's own words the impl is fine:

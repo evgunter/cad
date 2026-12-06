@@ -41,6 +41,9 @@
 //! the two shapes cannot drift apart. [`body_digest`] reads ONE body,
 //! for a row comparing product bodies with no evaluation to walk, and
 //! [`props_digest`] reads one mass-properties certificate.
+//! [`tangent_digest_nodes`] is [`value_digest_nodes`]' feed with one
+//! tangent slot of a dual fed beside each value, for a differential
+//! between two dual runs' derivatives.
 //! [`fold_words`] folds words a caller collected into one, so a row
 //! printing a single number for its run does not hand-roll a hash.
 //!
@@ -65,7 +68,7 @@ use editor_core::{
     AssertionVerdict, BooleanValue, Dimension, Evaluation, NodeResult, RecipeNodeId, SplitSide,
     ValuePayload,
 };
-use geom_core::{Decide, Dual64};
+use geom_core::Decide;
 use topo::{Body, MassProperties};
 
 /// A scalar's VALUE CHANNEL as exact bits — what "bit-identical to the
@@ -83,9 +86,14 @@ impl ValueChannelBits for f64 {
     }
 }
 
-impl ValueChannelBits for Dual64 {
+/// A dual's value channel, and beside it the tangent slot the digest
+/// reads ([`tangent_digest_nodes`]), when it reads one.
+impl<D: geom_core::Tangent<f64>> ValueChannelBits for geom_core::Dual<f64, D> {
     fn feed(self, d: &mut Digest) {
         d.u64(self.value.to_bits());
+        if let Some(slot) = d.slot {
+            d.u64(self.slot(slot).map_or(u64::MAX, f64::to_bits));
+        }
     }
 }
 
@@ -114,6 +122,8 @@ impl ValueChannelBits for geom_core::DualInterval {
 pub struct Digest {
     hash: u64,
     fed: usize,
+    /// The tangent slot a dual feeds beside its value, or none.
+    slot: Option<geom_core::Slot>,
 }
 
 impl Digest {
@@ -122,6 +132,7 @@ impl Digest {
         Self {
             hash: 0xcbf2_9ce4_8422_2325,
             fed: 0,
+            slot: None,
         }
     }
 
@@ -373,6 +384,25 @@ pub fn value_digest_nodes<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
         .iter()
         .map(|&id| {
             let mut d = Digest::new();
+            feed_node(&mut d, ev, id);
+            (id, d.hash(), d.fed())
+        })
+        .collect()
+}
+
+/// [`value_digest_nodes`]' feed with one TANGENT slot of a dual fed
+/// beside each value: what a differential between two dual runs'
+/// derivatives quantifies over (a slot past the tangent's count feeds a
+/// word of its own). At a scalar with no tangent it is the value feed.
+pub fn tangent_digest_nodes<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
+    ev: &Evaluation<T>,
+    slot: geom_core::Slot,
+) -> Vec<(RecipeNodeId, u64, usize)> {
+    ev.order
+        .iter()
+        .map(|&id| {
+            let mut d = Digest::new();
+            d.slot = Some(slot);
             feed_node(&mut d, ev, id);
             (id, d.hash(), d.fed())
         })

@@ -125,11 +125,19 @@
 //! ```
 //! fn brackets<T: geom_core::Bounds>(_t: T) {}
 //! brackets(geom_core::Dual64::constant(1.0));
+//! brackets(geom_core::Dual::<f64, geom_core::Slots<f64, 4>>::still(1.0));
 //! ```
 //!
 //! ```compile_fail,E0277
 //! fn certifies<T: geom_core::CertifiedEnclosure>(_t: T) {}
 //! certifies(geom_core::Dual64::constant(1.0));
+//! ```
+//!
+//! At every compiled count of slots too:
+//!
+//! ```compile_fail,E0277
+//! fn certifies<T: geom_core::CertifiedEnclosure>(_t: T) {}
+//! certifies(geom_core::Dual::<f64, geom_core::Slots<f64, 4>>::still(1.0));
 //! ```
 //!
 //! # Slots: one number carries a compiled count of derivatives
@@ -150,7 +158,42 @@
 //! compiled set (one slot is `D = T`), a tangent of another scalar
 //! family than its value has no [`Tangent`] impl, and a dual over a dual
 //! is not a [`Real`] (its base would need [`KinkJacobian`], which only
-//! the kernel's base scalars have).
+//! the kernel's base scalars have). Each sentence, as the compiler holds
+//! it:
+//!
+//! ```
+//! use geom_core::{Dual, Interval, Slots};
+//! fn real<T: geom_core::Real>() {}
+//! real::<Dual<f64>>();
+//! real::<Dual<Interval>>();
+//! real::<Dual<f64, Slots<f64, 2>>>();
+//! real::<Dual<Interval, Slots<Interval, 8>>>();
+//! ```
+//!
+//! ```compile_fail,E0277
+//! fn real<T: geom_core::Real>() {}
+//! real::<geom_core::Dual<f64, geom_core::Slots<f64, 1>>>();
+//! ```
+//!
+//! ```compile_fail,E0277
+//! fn real<T: geom_core::Real>() {}
+//! real::<geom_core::Dual<f64, geom_core::Slots<f64, 0>>>();
+//! ```
+//!
+//! ```compile_fail,E0277
+//! fn real<T: geom_core::Real>() {}
+//! real::<geom_core::Dual<f64, geom_core::Slots<f64, 3>>>();
+//! ```
+//!
+//! ```compile_fail,E0277
+//! fn real<T: geom_core::Real>() {}
+//! real::<geom_core::Dual<f64, geom_core::Interval>>();
+//! ```
+//!
+//! ```compile_fail,E0277
+//! fn real<T: geom_core::Real>() {}
+//! real::<geom_core::Dual<geom_core::Dual64>>();
+//! ```
 //!
 //! Every derivative formula below is written once, over [`Tangent`]:
 //! value-side factors are computed once, and each slot runs the same
@@ -414,8 +457,10 @@ impl<T: KinkJacobian> Kink<T> {
 /// The non-smooth selectors [`Dual`]'s chain rules need from their base
 /// scalar — a **sealed, crate-private helper trait** (written with
 /// [`Real`] as its supertrait) implemented for `f64` here and for
-/// [`Interval`] in `crate::interval`. It carries exactly the three kink
-/// selectors: the `abs` sign factor and the `min`/`max` tangent choice.
+/// [`Interval`] in `crate::interval`. It answers each kink on the
+/// VALUES alone: a factor (`abs`, `floor`, `powi(0)`) or a [`Kink`]
+/// decision (`min`, `max`, `copysign`, the select), which the dual
+/// applies to every slot of the tangent.
 ///
 /// [`Real`] deliberately has no comparisons, and `d|x|/dx` or "whose
 /// tangent does `min` keep" are order decisions *by nature* — not
@@ -427,9 +472,9 @@ impl<T: KinkJacobian> Kink<T> {
 /// conventions), and the generic chain rules consume the answers without
 /// ever branching themselves.
 ///
-/// `pub(crate)` seals it: downstream code cannot implement it, so
-/// `Dual<T>` instantiates only at the kernel's own base scalars (nesting
-/// duals is an M6 design question, not a backdoor left ajar).
+/// `pub(crate)` seals it: downstream code cannot implement it, so a dual
+/// is a [`Real`] only over the kernel's own base scalars, never over a
+/// dual.
 pub(crate) trait KinkJacobian: crate::Decide<Value = Self> {
     /// The Jacobian factor of `abs` at `self`: the value the tangent gets
     /// multiplied by, `d|x|/dx` evaluated (or enclosed) at the value.
@@ -2834,6 +2879,203 @@ mod tests {
                 (-1.0, 2.0),
                 "the bracket must be the value enclosure, tangent ignored"
             );
+        }
+    }
+
+    /// **Slots** (module docs, "Slots"): slot `i` of a K-slot dual is the
+    /// one-slot dual carrying slot `i`'s tangents, value and tangent bit
+    /// for bit, through every formula and ON every kink.
+    mod slots {
+        use super::super::{Compiled, Slot, SlotCount, Slots, Tangent};
+        use super::*;
+
+        /// Every operation as a function of three duals (unused
+        /// arguments ignored), at one tangent type: the same list at one
+        /// slot and at K, so the two are compared op for op.
+        type Op<T, D> = (
+            &'static str,
+            fn(Dual<T, D>, Dual<T, D>, Dual<T, D>) -> Dual<T, D>,
+        );
+
+        fn ops<T: KinkJacobian, D: Tangent<T>>() -> Vec<Op<T, D>> {
+            vec![
+                ("add", |a, b, _| a + b),
+                ("sub", |a, b, _| a - b),
+                ("mul", |a, b, _| a * b),
+                ("div", |a, b, _| a / b),
+                ("neg", |a, _, _| -a),
+                ("sqrt", |a, _, _| a.sqrt()),
+                ("abs", |a, _, _| a.abs()),
+                ("floor", |a, _, _| a.floor()),
+                ("copysign", |a, b, _| a.copysign(b)),
+                ("select_le_zero", |a, b, c| a.select_le_zero(b, c)),
+                ("powi(0)", |a, _, _| a.powi(0)),
+                ("powi(3)", |a, _, _| a.powi(3)),
+                ("powi(-2)", |a, _, _| a.powi(-2)),
+                ("powi(MIN)", |a, _, _| a.powi(i32::MIN)),
+                ("sin", |a, _, _| a.sin()),
+                ("cos", |a, _, _| a.cos()),
+                ("less_sin", |a, _, _| a.less_sin()),
+                ("tan", |a, _, _| a.tan()),
+                ("asin", |a, _, _| a.asin()),
+                ("acos", |a, _, _| a.acos()),
+                ("atan", |a, _, _| a.atan()),
+                ("atan2", |a, b, _| a.atan2(b)),
+                ("min", |a, b, _| a.min(b)),
+                ("max", |a, b, _| a.max(b)),
+                ("difference_dot", |a, b, c| {
+                    Real::difference_dot([a, b, c], [b, c, a], [c, a, b])
+                }),
+                ("quartic_sign_algebra", |a, b, c| {
+                    Real::quartic_sign_algebra(a, b, c)[1]
+                }),
+            ]
+        }
+
+        /// The K-slot duals `(a, b, c)` with slot `i`'s tangents
+        /// `ta[i]`, `tb[i]`, `tc[i]`, against each slot's one-slot
+        /// triple: every op, every slot, by `bits`.
+        fn agree<T: KinkJacobian, const K: usize, B: PartialEq + core::fmt::Debug>(
+            values: [T; 3],
+            tangents: [[T; K]; 3],
+            bits: impl Fn(T) -> B,
+            at: &str,
+        ) where
+            SlotCount<K>: Compiled,
+        {
+            let many = |j: usize| Dual::new(values[j], Slots(tangents[j]));
+            for ((name, f1), (_, fk)) in ops::<T, T>().into_iter().zip(ops::<T, Slots<T, K>>()) {
+                let got = fk(many(0), many(1), many(2));
+                for i in 0..K {
+                    let one = |j: usize| Dual::new(values[j], tangents[j][i]);
+                    let want = f1(one(0), one(1), one(2));
+                    assert_eq!(
+                        (bits(got.value), bits(got.slot(Slot(i)).unwrap())),
+                        (bits(want.value), bits(want.deriv)),
+                        "{name} at {at}, slot {i} of {K}"
+                    );
+                }
+            }
+        }
+
+        /// Three tangents per argument, distinct in every slot, NaN and
+        /// infinities among them: a slot that read another's would show.
+        fn f64_tangents<const K: usize>() -> [[f64; K]; 3] {
+            let pool = [1.0, -2.5, 0.375, 7.0, -0.0, f64::NAN, 3e300, -1e-300];
+            core::array::from_fn(|j| core::array::from_fn(|i| pool[(i + 3 * j) % pool.len()]))
+        }
+
+        /// **ON every kink, at `f64`**: `abs` and `sqrt` and `floor` and
+        /// `powi(0)` at their kinks; `min`/`max` at a tie; the select at
+        /// both zeros; `copysign` at both signed zeros; `atan2` at its
+        /// cut and at the origin; a NaN value. A kink that chose per
+        /// slot, or read a tangent to choose, would part slot `i` from
+        /// the one-slot run here.
+        #[test]
+        fn every_slot_is_its_one_slot_run_on_every_kink_at_f64() {
+            let points: [(&str, [f64; 3]); 12] = [
+                ("abs/sqrt/select at +0", [0.0, 2.0, -3.0]),
+                ("abs/sqrt/select at -0", [-0.0, 2.0, -3.0]),
+                ("min/max tie", [1.5, 1.5, 0.25]),
+                ("min/max tie at zero", [0.0, -0.0, 4.0]),
+                ("floor at an integer", [3.0, 0.5, 2.0]),
+                ("copysign at +0 sign", [-2.0, 0.0, 1.0]),
+                ("copysign at -0 sign", [2.0, -0.0, 1.0]),
+                ("atan2 on its cut, y = +0", [0.0, -1.0, 1.0]),
+                ("atan2 on its cut, y = -0", [-0.0, -1.0, 1.0]),
+                ("atan2 at the origin", [0.0, 0.0, 1.0]),
+                ("a NaN value", [f64::NAN, 1.0, 2.0]),
+                ("off every kink", [0.3, -0.7, 2.5]),
+            ];
+            let bits = f64::to_bits;
+            for (at, v) in points {
+                agree::<f64, 2, _>(v, f64_tangents(), bits, at);
+                agree::<f64, 4, _>(v, f64_tangents(), bits, at);
+                agree::<f64, 8, _>(v, f64_tangents(), bits, at);
+            }
+        }
+
+        /// **ON every kink, at `Interval`**: point zeros, a straddle (the
+        /// hull arms), touching and overlapping ties, a sign enclosure
+        /// containing zero (`copysign`'s entire line), a decided and an
+        /// undecided select, a `Trv`-decorated value (the decoration cap
+        /// every slot is settled by), empty. Compared by the bounds' bits
+        /// and the decoration.
+        #[test]
+        fn every_slot_is_its_one_slot_run_on_every_kink_at_interval() {
+            let iv = Interval::from_bounds;
+            let trv = iv(-1.0, 4.0).sqrt();
+            let points: [(&str, [Interval; 3]); 9] = [
+                ("point zero", [iv(0.0, 0.0), iv(2.0, 2.0), iv(-3.0, -3.0)]),
+                ("a straddle", [iv(-1.0, 1.0), iv(-2.0, 0.5), iv(0.5, 1.0)]),
+                ("a touching tie", [iv(1.0, 2.0), iv(2.0, 3.0), iv(1.0, 1.0)]),
+                ("an equal tie", [iv(1.0, 2.0), iv(1.0, 2.0), iv(0.0, 1.0)]),
+                ("separated", [iv(1.0, 2.0), iv(3.0, 4.0), iv(-2.0, -1.0)]),
+                (
+                    "negative sign",
+                    [iv(2.0, 3.0), iv(-2.0, -1.0), iv(1.0, 2.0)],
+                ),
+                ("integer step", [iv(0.5, 1.5), iv(1.0, 1.0), iv(0.0, 0.0)]),
+                ("a Trv value", [trv, iv(1.0, 2.0), iv(-1.0, 1.0)]),
+                (
+                    "empty",
+                    [Interval::from_f64(f64::NAN), iv(1.0, 2.0), iv(0.5, 0.75)],
+                ),
+            ];
+            let pool = [
+                iv(1.0, 1.0),
+                iv(-2.0, 3.0),
+                iv(0.25, 0.5),
+                iv(-7.0, -6.0),
+                iv(0.0, 0.0),
+                trv,
+                iv(-1e300, 1e300),
+                iv(2.0, 2.0),
+            ];
+            fn ts<const K: usize>(pool: &[Interval; 8]) -> [[Interval; K]; 3] {
+                core::array::from_fn(|j| core::array::from_fn(|i| pool[(i + 3 * j) % 8]))
+            }
+            let bits = |x: Interval| {
+                (
+                    Bounds::lo(x).to_bits(),
+                    Bounds::hi(x).to_bits(),
+                    format!("{:?}", x.decoration()),
+                )
+            };
+            for (at, v) in points {
+                agree::<Interval, 2, _>(v, ts(&pool), bits, at);
+                agree::<Interval, 4, _>(v, ts(&pool), bits, at);
+                agree::<Interval, 8, _>(v, ts(&pool), bits, at);
+            }
+        }
+
+        proptest! {
+            /// Off the kinks too, at `f64`: every op, every slot of four,
+            /// against its one-slot run (a counterexample search).
+            #[test]
+            fn every_slot_is_its_one_slot_run_at_random_points(
+                v in proptest::array::uniform3(-1.0e3..1.0e3f64),
+                t in proptest::array::uniform3(proptest::array::uniform4(-10.0..10.0f64)),
+            ) {
+                agree::<f64, 4, _>(v, t, f64::to_bits, "a random point");
+            }
+        }
+
+        /// **A tangent is admitted only at the compiled counts, over its
+        /// value's own scalar** (module docs, "Slots"): a unit lands in
+        /// its slot and nowhere else, a slot past the count is none, and
+        /// one slot is `D = T`.
+        #[test]
+        fn a_seed_lands_in_its_slot_and_a_slot_past_the_count_is_none() {
+            let d = Dual::<f64, Slots<f64, 4>>::seeded(2.0, Slot(2)).unwrap();
+            let read: Vec<Option<f64>> = (0..5).map(|i| d.slot(Slot(i))).collect();
+            assert_eq!(read, [Some(0.0), Some(0.0), Some(1.0), Some(0.0), None]);
+            assert!(Dual::<f64, Slots<f64, 4>>::seeded(2.0, Slot(4)).is_none());
+            let one = Dual::<f64>::seeded(2.0, Slot(0)).unwrap();
+            assert_eq!((one.value, one.deriv), (2.0, 1.0));
+            assert!(Dual::<f64>::seeded(2.0, Slot(1)).is_none());
+            assert_eq!(<f64 as Tangent<f64>>::SLOTS, 1);
+            assert_eq!(<Slots<f64, 8> as Tangent<f64>>::SLOTS, 8);
         }
     }
 }
