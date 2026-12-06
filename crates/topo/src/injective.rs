@@ -64,7 +64,7 @@
 //!
 //! # The ε concessions
 //!
-//! A presentation drops points of the face in seven places, each stated
+//! A presentation drops points of the face in eight places, each stated
 //! where it is decided. Every point dropped lies within a few ulps, in
 //! the chart, of a line the face's boundary or extent is placed on, or
 //! within a few ulps, in the curve's parameter, of a closed edge's
@@ -88,7 +88,7 @@
 //!   than [`few_ulps`], cuts nothing, so its edges need not cover it
 //!   ([`Clip::open`]); the rectangle reaches the line and drops no point
 //!   of the cell, so this grants nothing past the touch, and the count
-//!   stays seven. A shared chart corner whose two lines lie at the
+//!   stays eight. A shared chart corner whose two lines lie at the
 //!   cell's sides, or outside them by no more than [`few_ulps`], is the
 //!   rectangle's corner ([`rect_corners`]), its sides moved out to the
 //!   lines as a clip's are. Every reading of it is
@@ -158,7 +158,13 @@
 //! - **the vertex** ([`on_vertex`]): at a corner the two edges' points at
 //!   the vertex, decided within the band of each other, are read as one,
 //!   so a face point between the two edges within the band of the corner's
-//!   other edge goes unread.
+//!   other edge goes unread;
+//! - **the dip** ([`order_up`]): at a straight-angle corner, where the
+//!   other edge's rate off the line is not one sign at the vertex, the
+//!   piece at the vertex is read on its bend's side, and the edge may stand
+//!   on the other side beside the vertex by up to the dip, decided within
+//!   the band on its own, beside the vertex's gap and not summed with it,
+//!   so a face point within the dip of the line there goes unread.
 //!
 //! A separator concedes once more, in what it lists as vanishing on
 //! ([`On`]): a vertex at a conic's end. A conic's own plane, or a
@@ -7972,6 +7978,37 @@ impl ChartCurve {
         }
     }
 
+    /// Its second derivative on `axis` over `t`, enclosed: the row's
+    /// second-derivative box (`geom_brep::Pcurve::second_rate_box`), in its
+    /// frame. The whole line where the row has none there, typed by
+    /// `geom_brep`.
+    fn second_rate(&self, axis: Axis, t: Interval) -> Interval {
+        let lap = |row_t: Interval| -> Option<[Interval; 2]> {
+            let w = self
+                .row
+                .second_rate_box(at(row_t.lo()), at(row_t.hi()))
+                .ok()?;
+            Some([bounds(w.u_min, w.u_max)?, bounds(w.v_min, w.v_max)?])
+        };
+        let r = self.reduced(t).and_then(|parts| {
+            parts
+                .into_iter()
+                .try_fold(None, |acc: Option<[Interval; 2]>, (row_t, _)| {
+                    let r = lap(row_t)?;
+                    Some(Some(
+                        acc.map_or(r, |h| [hull(h[0], r[0]), hull(h[1], r[1])]),
+                    ))
+                })
+        });
+        let Some(Some(r)) = r else {
+            return whole_line();
+        };
+        match self.frame {
+            None => r[axis.index()],
+            Some(f) => f.linear(r)[axis.index()],
+        }
+    }
+
     /// **How many whole turns one lap of the parameter moves the image on
     /// `axis`**: [`Self::deck`]'s deck element.
     fn wind(&self, axis: Axis) -> Option<i64> {
@@ -8738,6 +8775,50 @@ fn on_vertex(a: [Interval; 2], b: [Interval; 2], speed: [f64; 2], band: Band) ->
         decide(SELF_INTERSECTION_CORNER_VERTEX, Margin::of(gap), band),
         Ok(Sign::Zero)
     )
+}
+
+/// The funnel site of a height read one order up ([`order_up`]): how far
+/// the height could stand on the side its bend turns away from beside the
+/// point it vanishes at, `rate² ÷ (2 × least bend)` times the chart's speed
+/// on the axis it is measured along (an upper bound), metres. Only a
+/// definite `Zero` reads the height on its bend's side — one of the
+/// presentation's ε concessions (the module docs list them).
+pub(crate) const SELF_INTERSECTION_CORNER_DIP: &str = "self_intersection_corner_dip";
+
+/// **A height that vanishes at a point, read one order up**, where its
+/// rate there does not keep one sign: `rate` an enclosure of its first
+/// derivative at the point, `bend` of its second over a piece from the
+/// point, both against `s`, the parameter's distance from the point, and
+/// `lever` metres per unit of height. The side is the bend's sign, read off
+/// its enclosure and held against no band. By Taylor's theorem with the
+/// least bend `b` over the piece, `η(s) ≥ η(0) + r·s + b·s²/2` there,
+/// whose least is `η(0) − r²/(2b)`: the **dip**, with `r` the rate's
+/// larger magnitude at the point, how far the height could stand on the
+/// other side, decided within ε at [`SELF_INTERSECTION_CORNER_DIP`]. The
+/// side where the bend is decided and the dip is within ε, with the dip in
+/// metres; `None` where the rate at the point keeps one sign (the first
+/// order's to read), or where either reading does not resolve.
+fn order_up(rate: Interval, bend: Interval, lever: f64, band: Band) -> Option<(Sign, Interval)> {
+    if !(rate.is_certified() && bend.is_certified() && lever.is_finite()) {
+        return None;
+    }
+    if !(rate.lo() <= 0.0 && 0.0 <= rate.hi()) {
+        return None;
+    }
+    let (side, least) = if bend.lo() > 0.0 {
+        (Sign::Positive, bend.lo())
+    } else if bend.hi() < 0.0 {
+        (Sign::Negative, -bend.hi())
+    } else {
+        return None;
+    };
+    let r = at(rate.lo().abs().max(rate.hi().abs()));
+    let dip = r.powi(2) / (at(least) * at(2.0)) * at(lever);
+    matches!(
+        decide(SELF_INTERSECTION_CORNER_DIP, Margin::of(dip), band),
+        Ok(Sign::Zero)
+    )
+    .then_some((side, dip))
 }
 
 /// How many halvings [`leaves_line`] gives a piece of the other edge it
@@ -9948,25 +10029,33 @@ fn leaves_curve(
     let away = end.away();
     let side = if rising == above { 1.0 } else { -1.0 };
     let mut advance: Option<Sign> = None;
-    let walked = walk_from_vertex(&h, (t0, t1), end, (periodic, k), r, |t, width| {
-        let lift = at(away * width * lever);
-        let (ha, hb) = (h.rate(a, t) * lift, h.rate(b, t) * lift);
-        let on = column_advance(ha, band);
-        let rise = (hb * tau_a - ha * tau_b) * at(side / tau);
-        match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), band) {
-            Ok(Sign::Positive) => match on {
-                // The advance along the columns, one strict sign over
-                // the whole run.
-                Some(s) if advance.is_none_or(|w| w == s) => {
-                    advance = Some(s);
-                    Some(Sign::Positive)
-                }
+    let walked = walk_from_vertex(
+        &h,
+        (t0, t1),
+        end,
+        (periodic, k),
+        r,
+        |t, width| {
+            let lift = at(away * width * lever);
+            let (ha, hb) = (h.rate(a, t) * lift, h.rate(b, t) * lift);
+            let on = column_advance(ha, band);
+            let rise = (hb * tau_a - ha * tau_b) * at(side / tau);
+            match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), band) {
+                Ok(Sign::Positive) => match on {
+                    // The advance along the columns, one strict sign over
+                    // the whole run.
+                    Some(s) if advance.is_none_or(|w| w == s) => {
+                        advance = Some(s);
+                        Some(Sign::Positive)
+                    }
+                    _ => None,
+                },
+                Ok(Sign::Negative) => Some(Sign::Negative),
                 _ => None,
-            },
-            Ok(Sign::Negative) => Some(Sign::Negative),
-            _ => None,
-        }
-    });
+            }
+        },
+        |_| false,
+    );
     match walked {
         Walked::Holds => Some(Leaves::Face),
         Walked::Reflex => Some(Leaves::Reflex),
@@ -11379,7 +11468,10 @@ fn walls_read(
 /// height above the line — zero at the vertex — strictly grows, decided
 /// at [`SELF_INTERSECTION_CORNER_DEPARTS`] off its rate on the held axis
 /// times the piece's width and `reach`'s speed on that axis. A piece
-/// that is not told is halved, [`LEAVES`] times at most. A reflex
+/// that is not told is halved, [`LEAVES`] times at most. The piece at
+/// the vertex, where the first order does not sign it, is read one order
+/// up ([`order_up`]): on the face's side where the height's bend is and
+/// its dip is within the band. A reflex
 /// corner, decided at the vertex, is `Structural`; anything else not
 /// read, `Local`.
 ///
@@ -11418,10 +11510,19 @@ fn leaves_line(
     if !(width.is_finite() && width > 0.0) {
         return Err(Unpresented::Local);
     }
-    let walked = walk_from_vertex(h, (t0, t1), end, (periodic, k), r, |t, width| {
+    let rises = |t: Interval, width: f64| {
         let rise = h.rate(held, t) * at(sigma * away * width * lever);
         decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), band).ok()
-    });
+    };
+    // The height off the line, against the parameter's distance from the
+    // vertex: its rate is signed by the end's direction, its bend (even in
+    // that distance) by the face's side alone.
+    let bends_in = |t: Interval| {
+        let rate = h.rate(held, at(t_v)) * at(sigma * away);
+        let bend = h.second_rate(held, t) * at(sigma);
+        matches!(order_up(rate, bend, lever, band), Some((Sign::Positive, _)))
+    };
+    let walked = walk_from_vertex(h, (t0, t1), end, (periodic, k), r, rises, bends_in);
     match walked {
         Walked::Holds => Ok(()),
         Walked::Reflex => Err(Unpresented::Structural(Stuck::at(corner))),
@@ -11446,7 +11547,8 @@ enum Walked {
 /// turns) misses `R` ([`copy_misses`]), and on that one every piece
 /// meeting `R` is one of a run of consecutive pieces from the vertex,
 /// each read by `rises` (over the piece's parameters and width)
-/// strictly positive. A piece `rises` does not tell is halved, the half
+/// strictly positive, or, for the piece at the vertex where `rises` does
+/// not sign it, by `order_up` over its parameters ([`order_up`]). A piece `rises` does not tell is halved, the half
 /// nearer the vertex first, [`LEAVES`] times at most. A falling piece
 /// at the vertex is [`Walked::Reflex`]; one elsewhere, or a piece left
 /// untold, [`Walked::Unread`].
@@ -11476,6 +11578,7 @@ fn walk_from_vertex(
     (periodic, k): ([bool; 2], [f64; 2]),
     r: ((f64, f64), (f64, f64)),
     mut rises: impl FnMut(Interval, f64) -> Option<Sign>,
+    mut order_up: impl FnMut(Interval) -> bool,
 ) -> Walked {
     let t_v = end.pick((t0, t1));
     let pieces = pieces_of((t0, t1), PIECES);
@@ -11530,6 +11633,9 @@ fn walk_from_vertex(
                 // exit is refused by `gone` before its rate is read — but
                 // the refusal does not rest on those three.
                 Some(Sign::Negative) => return Walked::Unread,
+                // The piece at the vertex the first order does not sign,
+                // read one order up.
+                _ if end.pick((a, z)) == t_v && order_up(t) => {}
                 _ => {
                     if !split(&mut todo) {
                         return Walked::Unread;
