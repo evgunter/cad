@@ -4,7 +4,7 @@ kind: issue
 title: A union's fold re-runs every pair boolean its contact judgement already ran, so the joined teapot costs twice its joins
 status: open
 opened: 2026-12-06
-priority: P2
+priority: P1
 cost: M
 ---
 
