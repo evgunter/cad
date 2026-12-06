@@ -381,7 +381,7 @@ those when the demo is over.
 
 # Architecture
 
-This is the GUI/editor architecture (the GUI-DESIGN clauses G1–G5 and
+This is the GUI/editor architecture (the GUI-DESIGN clauses G1–G6 and
 the GQ answers) and the toolkit decision, stated as they stand. The
 viewer is layer 3; `docs/DESIGN.md` D1–D9 bind everything below it and
 are never overridden here.
@@ -3416,7 +3416,7 @@ all, so there is no second answer for this test to disagree with.
 
 ## The design plan
 
-The ratified clauses `G1`–`G5` and the GUI questions `GQ1`–`GQ7` live
+The ratified clauses `G1`–`G6` and the GUI questions `GQ1`–`GQ7` live
 in `crates/viewer/GUI-DESIGN.md`. This page is the record: what the
 code does and why it is arranged this way, kept current by whoever
 changes the code.
