@@ -193,10 +193,6 @@ fn assert_embedded<T: Scalar>(
     body: &topo::AtRestBody<T>,
 ) {
     let (verdict, receipt) = embedding(body);
-    println!(
-        "[verdict-read] {scalar} gap {gap:e} {pose}, {what}: {verdict:?}, {} discharged",
-        receipt.discharged
-    );
     assert_eq!(
         verdict,
         Embedding::Embedded,
@@ -264,7 +260,6 @@ fn a_shallow_dome_holds_along_its_circle_at_interval() {
         }
         for v in [built, built.off_the_grid()] {
             let got = v.hollowed::<Interval>().map(|_| ());
-            println!("[shell-refuses] {v:?} at Interval: {got:?}");
             assert!(
                 matches!(got, Err(topo::ShellError::Face { .. })),
                 "{v:?} at Interval: the shell's inward offset refuses, so no hollow is read; \

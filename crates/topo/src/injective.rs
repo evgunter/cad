@@ -579,7 +579,19 @@ pub(crate) struct Boundary {
     /// the face's boundary in the chart, which is its loops' images,
     /// every loop (a band's two rims). On a singular set a boundary
     /// point may stand for a whole latitude of the chart (a sphere's
-    /// pole, a cone's apex), and a polar cap reaches past its one loop.
+    /// pole, a cone's apex), and a polar cap reaches past its one loop,
+    /// so there the bound is [`Self::closes`]'s.
+    ///
+    /// **Two bounds on one axis.** Where the outer loop wraps a periodic
+    /// axis, the face's axis with no period is bounded by this field on a
+    /// chart with no singular set, and by the outer loop's own hull
+    /// ([`Self::extent`]) on a chart with one where that loop closes
+    /// ([`Self::closes`]). They split on what a singular point does: on a
+    /// regular chart every extreme of the coordinate is on some loop's
+    /// image, so every loop's hull holds the face whether or not its loops
+    /// wind; on a singular chart a winding loop's face can reach a pole its
+    /// loops never touch, and only a loop that closes in the chart, its run
+    /// along each singular latitude it reaches included, bounds its face.
     pub(crate) loops: [Option<(f64, f64)>; 2],
     /// **Whether the outer loop's lift closes in the chart**
     /// ([`crate::pcurves::Lift::closes_in_chart`]): it winds no period, so
@@ -587,6 +599,15 @@ pub(crate) struct Boundary {
     /// holds it on every axis, as it does for a loop whose hull spans no
     /// turn. A seamed face's loop closes while its hull spans a whole
     /// turn. `false` where the loop winds, has no lift, or in a pose.
+    ///
+    /// [`face_extent`] reads the hull it gives only where it is a bound on
+    /// the canonical sheet the cells are read on: a lift that runs on
+    /// through a pole onto a sphere's or spindle sheet's twin sheet and
+    /// back closes with rows off it, and is not read
+    /// ([`on_canonical_sheet`]); and on a cone, only where the hull lies
+    /// on the face's nappe ([`on_nappe`]), as the extent of a loop that
+    /// spans no turn is checked. Either failing leaves the axis free, a
+    /// superset, as a winding loop does.
     pub(crate) closes: bool,
     /// The vertex of each corner `extent` was met at on a chart with a
     /// singular set (`None` where it is not known).
@@ -3390,14 +3411,20 @@ fn face_extent(
     let periodic = periodic_axes(surface);
     if wraps(periodic, extent) {
         let regular = chart_has_no_singular_set(surface);
-        let closed = b
-            .closes
-            .then(|| reaching_its_singular_points(surface, b, band, extent))
-            .flatten();
-        let within = [0, 1].map(|k| match () {
-            () if periodic[k] => None,
-            () if regular => b.loops[k],
-            () => closed.map(|e| e[k]),
+        let closed = if b.closes && on_nappe(surface, b, band, extent) {
+            reaching_its_singular_points(surface, b, band, extent)
+                .filter(|e| on_canonical_sheet(surface, e[Axis::V.index()]))
+        } else {
+            None
+        };
+        let within = [0, 1].map(|k| {
+            if periodic[k] {
+                None
+            } else if regular {
+                b.loops[k]
+            } else {
+                closed.map(|e| e[k])
+            }
         });
         return if lines_within(surface, b, within) {
             Ok(Extent::Wraps(within))
@@ -3406,7 +3433,26 @@ fn face_extent(
         };
     }
     let lines = lines_within(surface, b, extent.map(Some));
-    let on_nappe = face_nappe(surface, b, band).is_none_or(|(up, apex)| {
+    let on_nappe = on_nappe(surface, b, band, extent);
+    if !(lines && on_nappe) {
+        return Err(Unpresented::Structural(Stuck::Face));
+    }
+    reaching_its_singular_points(surface, b, band, extent)
+        .map(Extent::Known)
+        .ok_or(Unpresented::Structural(Stuck::Face))
+}
+
+/// **Whether `extent` lies on its cone face's nappe** ([`face_nappe`]):
+/// from the apex's `v = 0`, or a `v` at the apex by the band, out to past
+/// [`chart_slack`] on the nappe's side. `true` on any other carrier, and
+/// where the nappe is not decided.
+fn on_nappe(
+    surface: &Surface<Interval>,
+    b: &Boundary,
+    band: Band,
+    extent: [(f64, f64); 2],
+) -> bool {
+    face_nappe(surface, b, band).is_none_or(|(up, apex)| {
         let (lo, hi) = extent[Axis::V.index()];
         let slack = chart_slack(&[lo, hi]);
         let u = extent[Axis::U.index()].0;
@@ -3416,13 +3462,29 @@ fn face_extent(
         } else {
             (hi <= 0.0 || at_apex(hi)) && lo < -slack
         }
-    });
-    if !(lines && on_nappe) {
-        return Err(Unpresented::Structural(Stuck::Face));
-    }
-    reaching_its_singular_points(surface, b, band, extent)
-        .map(Extent::Known)
-        .ok_or(Unpresented::Structural(Stuck::Face))
+    })
+}
+
+/// **Whether a latitude span lies on the chart's canonical sheet**, its
+/// singular latitudes' range to [`chart_slack`]: a sphere's
+/// `[−π/2, π/2]`, a spindle sheet's `[−v*, v*]`. A lift that runs on
+/// through a pole onto the twin sheet (`v` past `π/2`, the point
+/// `(u + π, π − v)`) and back has rows off it, and its hull is then no
+/// bound of the face on the canonical sheet the cells are read on.
+/// `true` on a chart whose `v` has no such range (a cone's runs through
+/// its apex onto the other nappe, read by [`on_nappe`]).
+fn on_canonical_sheet(surface: &Surface<Interval>, (lo, hi): (f64, f64)) -> bool {
+    let (low, high) = match surface {
+        Surface::Sphere { .. } => (pole_latitude(false), pole_latitude(true)),
+        Surface::Spindle { sheet, .. } => {
+            let (major_radius, minor_radius) = sheet.radii();
+            let v = geom::sheet_apex(major_radius, minor_radius).v;
+            (-v, v)
+        }
+        _ => return true,
+    };
+    let slack = chart_slack(&[lo, hi, low.lo(), high.hi()]);
+    low.lo() - slack <= lo && hi <= high.hi() + slack
 }
 
 /// **Whether every line of the face's boundary meets `extent` and has
@@ -3679,8 +3741,11 @@ enum Sheets {
 /// whatever order its edges are read in. A face whose extent is unknown
 /// leaves the sheet unknown: a line on that axis then has no placement
 /// and the face is not presented there. On an axis that is not periodic
-/// the extent still says what the cell holds, the extent of every loop
-/// where the outer one wraps the other axis ([`Extent::Wraps`]).
+/// the extent still says what the cell holds. Where the outer loop wraps
+/// the other axis ([`Extent::Wraps`]) that is every loop's hull on a
+/// chart with no singular set, and the outer loop's hull on one with a
+/// singular set where that loop closes in the chart; elsewhere the axis
+/// is free.
 ///
 /// Refuses `Local` where the cell meets two or more copies (the face
 /// enters it more than once, which one rectangle does not present, and a
@@ -16603,13 +16668,18 @@ mod presentation_rows {
     /// them, which lie on the periodic axis or the pole and hold no line
     /// read here. `v_c` is the nearly domed vessel's at `gap = 1e-12`.
     fn polar_cap(v: (f64, f64), closes: bool) -> Boundary {
+        polar_cap_on(CAP_V, v, closes)
+    }
+
+    /// [`polar_cap`] with its circle at the latitude `rim`.
+    fn polar_cap_on(rim_v: f64, v: (f64, f64), closes: bool) -> Boundary {
         Boundary {
             unmet: None,
             loops: [None, Some(v)],
             closes,
             corners: Vec::new(),
             sense: true,
-            edges: vec![rim(1, [1, 1], Axis::V, CAP_V, (0.0, CAP_V), (TURN, CAP_V))],
+            edges: vec![rim(1, [1, 1], Axis::V, rim_v, (0.0, rim_v), (TURN, rim_v))],
             vertices: BTreeMap::new(),
             extent: Some([(0.0, TURN), v]),
             outer: None,
@@ -16639,6 +16709,12 @@ mod presentation_rows {
     /// reaching across the circle is on the sheet `[v_c, π/2]`. Red if the
     /// pole's chart leaves `v` free (the cell below reads on the cap, is
     /// read by no presentation, and splits to the depth floor).
+    ///
+    /// **A lift run on through the pole onto the twin sheet and back**
+    /// closes, but its hull `v ∈ [1.2, 2.5]` is not a bound on the
+    /// canonical sheet: its rows past `π/2` stand at `(u + π, π − v)`,
+    /// down to `v ≈ 0.64`, below its rim. A cell there is on the face's
+    /// sheet, `v` free. Red if a hull off the canonical sheet is read.
     ///
     /// **A seamless cap's loop winds**: a tilted circle, no coordinate
     /// line, its hull `v ∈ [0.2, 0.4]` while the cap reaches the pole. A
@@ -16674,6 +16750,13 @@ mod presentation_rows {
             sheet_of(&s, &tilted, ((0.0, 3.0e-3), (1.0, 1.2))),
             Ok(Some([Sheet::Free; 2])),
             "a seamless cap, a cell past its loop's hull toward the pole"
+        );
+        let twin = polar_cap_on(1.2, (1.2, 2.5), true);
+        assert_eq!(
+            sheet_of(&s, &twin, ((0.0, 3.0e-3), (0.7, 1.0))),
+            Ok(Some([Sheet::Free; 2])),
+            "a closed lift run on past the pole to v = 2.5, whose twin rows stand at canonical \
+             v down to π − 2.5: a cell below its rim is not read missed"
         );
     }
 
