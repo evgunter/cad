@@ -2,11 +2,12 @@
 id: a-ringed-walls-pocketed-pair-against-the-plate-holds-its-line-contact-unrecorded
 kind: issue
 title: The rod and square joined along a ruling, pocketed, then joined to the plate come out one solid whose rod wall and square face touch along the ruling with no contact record, which the at-rest gate reads as a crossing
-status: open
+status: parked
 opened: 2026-11-22
-priority: P1
+priority: P2
 cost: M
 refs: [a-carried-line-contact-an-op-cuts-is-dropped, a-finished-body-holds-its-contact-records-at-every-door]
+blocked_on: [an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane]
 ---
 
 
@@ -98,3 +99,17 @@ pocketing subtract then refuses `CarryRefused { row: Carried(A),
 refusal: Unread { record: 2, cells: [Edge(20v1), Face(3v1)] } }`: the
 cut divides the wall, and the carry's confirm has no lane for the pair.
 So this row is blocked on the same lane as the parked producer row.
+
+## 2026-12-06 — parked behind CENSUSREAD's curve-touch design row, re-banded P2
+
+The lane's measurement above shows the door decides the whole line, but
+minting its edge–face record turns a built op into a typed refusal: no
+census or carry lane confirms an edge lying on a curved face
+(`work/censusread/an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane.md`,
+`design: true`). This is the third instance of CENSUSREAD's parked
+`a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only`,
+which sits at P2 for the same reason, so this row parks beside it at the
+same band rather than pull a design row on another slate up to P1. The
+producer half is measured on `heldrecords/ringed-line` at `8d454e7db`
+(evidence only, not merged): when the lane lands, that commit is the
+door's half. (HELDRECORDS orchestrator)
