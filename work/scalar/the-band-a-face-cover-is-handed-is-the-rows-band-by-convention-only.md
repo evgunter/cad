@@ -4,7 +4,7 @@ kind: issue
 title: The band a face cover is handed is the band its rows were certified on by convention only
 status: open
 opened: 2026-12-04
-priority: P3
+priority: P2
 cost: M
 ---
 
@@ -44,6 +44,19 @@ production code (`geom_core::solved`'s `bands`, `chart_region`'s
 `step-import`'s `file_band`) goes to a decision or a containment read
 that reaches no cover. The sweep's list is in that unit's PR body. Part
 of it rests on a name-resolved call graph and not on a hop-by-hop read.
+
+**The doors, by what they sanction.** The ten named above are handed
+the run's band at every production call, and the review of that unit
+traced the same set in-tree and found no other. Three public doors
+state that their band is NOT the run's: `clearance::embedded` ("`band`
+is the question's own"), `Sweep::run` and `ClearanceLane::sweep`, which
+carry it to `parted_in_depth` and so to a face's cover. For those the
+hole is closed: the clearance engine hands its cover the envelope its
+rows measured (`clearance::measured_allowance`, through
+`cover::face_cover_within` and `census::depth_gap::face_read_within`),
+which bounds the rows at any band, and
+`the_depth_gaps_cover_holds_a_torus_face_whose_rows_sit_half_an_eps_off`
+holds it. The ten remain open to a caller that hands them a finer band.
 
 ## What would close it
 

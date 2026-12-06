@@ -23,6 +23,9 @@ use geom_core::{Band, Decide, Point3, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
 use crate::entity::{Edge, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
+mod row_allowance;
+pub(crate) use row_allowance::RowAllowance;
+
 use crate::live::{BoundaryMember, EdgeView, FaceView, linked, proven};
 
 /// **Why a face has no cover** ([`face_cover`]): its carrier's own
@@ -280,8 +283,9 @@ pub(crate) fn hull_of_covers<T: Real>(
 ///   its boundary spans ([`sphere_window`]), and with the pole-side cut
 ///   along an aim where one is read ([`face_cover_toward`]).
 /// - **Torus**: the tube, met with the chart rectangle its boundary's
-///   certified pcurves span, widened by `band`'s zero width
-///   ([`bounded_chart_window`]), on a ring torus.
+///   certified pcurves span, each end moved out by the angle `band`'s
+///   zero width subtends on that channel's circle
+///   ([`bounded_chart_window`], [`chord_slack`]), on a ring torus.
 /// - **Spindle**: its tube; the chart window's closed form reads a ring
 ///   torus, so a spindle reads none.
 /// - **Spline**: its control net (the fit's, for an approximation).
@@ -309,7 +313,7 @@ pub fn face_cover<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     band: Band,
 ) -> FaceCovered<T> {
-    face_cover_in(body, face, band, None, true)
+    face_cover_in(body, face, band, None, true, band_allowance(band))
 }
 
 /// [`face_cover`] read without the face's lift: the cone's apex hulled
@@ -332,7 +336,7 @@ pub(crate) fn face_cover_unlifted<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     band: Band,
 ) -> FaceCovered<T> {
-    face_cover_in(body, face, band, None, false)
+    face_cover_in(body, face, band, None, false, band_allowance(band))
 }
 
 /// [`face_cover`] read along `aim`, which a sphere face's arm reads one
@@ -360,7 +364,39 @@ pub fn face_cover_toward<T: geom_brep::ScalarLanes>(
     band: Band,
     aim: UnitVec3<T>,
 ) -> FaceCovered<T> {
-    face_cover_in(body, face, band, Some(aim), true)
+    face_cover_in(body, face, band, Some(aim), true, band_allowance(band))
+}
+
+/// **The allowance [`face_cover`] hands a torus face's chart window**:
+/// the zero width of `band`. The rows' check 4 decided each envelope
+/// within the band they were certified on, so that band's zero width
+/// bounds them all, and a cover built at every scalar reads no
+/// certificate. It is a bound only where `band` is that band or a wider
+/// one, which the caller holds
+/// (`work/scalar/the-band-a-face-cover-is-handed-is-the-rows-band-by-convention-only.md`).
+fn band_allowance<T: Real>(band: Band) -> RowAllowance<T> {
+    RowAllowance::decided_within(band.zero_width())
+}
+
+/// [`face_cover`] with the allowance its torus arm's chart window widens
+/// by handed in ([`RowAllowance`]), for a reader whose `band` is not the
+/// band the face's rows were certified on and which holds a bound of
+/// its own on them.
+///
+/// # Errors
+///
+/// As [`face_cover`].
+///
+/// # Panics
+///
+/// As [`face_cover`].
+pub(crate) fn face_cover_within<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+    allowance: RowAllowance<T>,
+) -> FaceCovered<T> {
+    face_cover_in(body, face, band, None, true, allowance)
 }
 
 fn face_cover_in<T: geom_brep::ScalarLanes>(
@@ -369,6 +405,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
     band: Band,
     aim: Option<UnitVec3<T>>,
     lifts: bool,
+    allowance: RowAllowance<T>,
 ) -> FaceCovered<T> {
     let f = body.proven_face(face);
     let Ok(surface) = f.surface() else {
@@ -411,10 +448,6 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
             and_proven(and_proven(base(Apex::MayHold), zone), cut)
         }
         Surface::Torus { frame, ring } => {
-            // The rows' check 4 decided each envelope within the band
-            // they were certified on, so its zero width bounds them all;
-            // the cover builds at every scalar and reads no certificate.
-            let allowance = RowAllowance::decided_within(band.zero_width());
             let rect = lifts
                 .then(|| bounded_chart_window(body, face, allowance))
                 .flatten()
@@ -1167,7 +1200,7 @@ pub(crate) struct WindowLoop<T: Real> {
 /// The caller hands over its own arena traversal as loops of
 /// [`WindowStep`]s and nothing else. The face cover's torus arm and the
 /// embedding walk's torus, sheet and cylinder windows enter through
-/// [`bounded_chart_window`]; the construction rows enter through
+/// [`bounded_chart_window`]; the test rows enter through
 /// [`periodic_chart_window`].
 ///
 /// # Why the window is a superset of the face's chart region
@@ -1350,11 +1383,12 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
     pub(crate) fn finish(
         self,
         channels: ChartChannels<T>,
-        RowAllowance(allowance): RowAllowance<T>,
+        allowance: RowAllowance<T>,
     ) -> Option<ChartWindow<T>> {
         if !self.ok {
             return None;
         }
+        let allowance = allowance.metres();
         let read = |span: Option<(T, T)>, radius: Option<T>, lines: &[f64]| match radius {
             None => Some(None),
             Some(radius) => {
@@ -1376,32 +1410,6 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
             u: read(self.u, channels.u, u_lines)?,
             v: read(self.v, channels.v, v_lines)?,
         })
-    }
-}
-
-/// **How far the rows a window reads may sit off their carriers**, in
-/// metres: the fold's allowance ([`PeriodicChartWindow`], "the slack").
-/// What a row's certificate measured is read only by code that
-/// certifies, so the number has two doors and the scalar's bound says
-/// which a caller can reach: at every scalar, the width the rows' check
-/// decided their envelopes within; at a scalar that certifies, an
-/// envelope the caller read off the rows.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct RowAllowance<T>(T);
-
-impl<T: Real> RowAllowance<T> {
-    /// The width the rows' check 4 decided each envelope within: the
-    /// zero width of the band they were certified on, the run's.
-    pub(crate) fn decided_within(width: geom_core::BandWidth) -> Self {
-        Self(width.at())
-    }
-}
-
-impl<T: geom_core::CertifiedBounds> RowAllowance<T> {
-    /// An envelope read off the rows by the caller: at least the
-    /// largest the window's rows hold.
-    pub(crate) fn measured(envelope: T) -> Self {
-        Self(envelope)
     }
 }
 
@@ -1518,7 +1526,7 @@ pub(crate) fn chord_slack<T: Real>(allowance: T, radius: T) -> Option<T> {
 
 /// **The face's loops, as [`WindowLoop`]s**, read a loop at a time
 /// through [`FaceView::boundary_by_loop`]: the window
-/// steps the face cover's torus arm and the construction rows read.
+/// steps the face cover's torus arm and the test rows read.
 ///
 /// A lone-vertex loop yields an EMPTY loop, which [`periodic_chart_window`]
 /// abandons the window on: it carries no chart image.
@@ -2102,6 +2110,37 @@ mod chart_window_slack_rows {
     use geom_brep::{Channel, Pcurve};
     use geom_core::{Band, CertifiedEnclosure, Dual64, Real, Tol};
 
+    /// **The cover's code reads no certificate.** What a row's
+    /// certificate measured is read only by code that certifies, and the
+    /// cover builds at every scalar: its allowance comes in through
+    /// [`RowAllowance`]'s doors, whose own module reads none either. Red
+    /// where this file's code outside its tests, or that module's, names
+    /// the certificate's reader. The control: the same scan finds the
+    /// reader in the line the clearance engine reads its envelope by.
+    #[test]
+    fn the_covers_code_names_no_certificate() {
+        let names = |code: &str| test_utils::source::code_only(code).contains(".certificate()");
+        let own = include_str!("cover.rs");
+        let code = &own[..own.find("\n#[cfg(test)]\n").expect("the tests' start")];
+        for inside in [
+            "\nfn face_cover_in<",
+            "\npub(crate) fn face_window_steps<",
+            "\npub(crate) fn bounded_chart_window<",
+            "\npub(crate) fn periodic_chart_window<",
+        ] {
+            assert!(code.contains(inside), "the scan stops short of `{inside}`");
+        }
+        assert!(!names(code), "cover.rs's code names a certificate");
+        assert!(
+            !names(include_str!("cover/row_allowance.rs")),
+            "the allowance's module names a certificate"
+        );
+        assert!(
+            names("widest.max(row.certificate().envelope)"),
+            "the control: the scan reads the certificate's reader"
+        );
+    }
+
     /// A ring torus wall's loop as the fold reads it, two of its sides
     /// (a parallel run in `u`, a meridian run in `v`), and its channels:
     /// every number `at(value, tangent)`.
@@ -2146,8 +2185,8 @@ mod chart_window_slack_rows {
         let width = Band::linear(Tol::witness()).unwrap().zero_width();
         let dual_allowance = RowAllowance::<Dual64>::decided_within(width);
         assert!(
-            dual_allowance.0.value.to_bits() == width.get().to_bits()
-                && dual_allowance.0.deriv.to_bits() == 0,
+            dual_allowance.metres().value.to_bits() == width.get().to_bits()
+                && dual_allowance.metres().deriv.to_bits() == 0,
             "the allowance at a dual is the band's width with no tangent: {dual_allowance:?}"
         );
         let (base_loop, base_channels) = wall(|x, _| x);

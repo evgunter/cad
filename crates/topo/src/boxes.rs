@@ -2112,7 +2112,7 @@ pub(crate) mod tests {
         );
         let steps = face_window_steps(&body, face);
         let ring = ChartChannels::ring(major, minor);
-        let (hu, hv) = periodic_chart_window(&steps, ring, RowAllowance::measured(0.0))
+        let (hu, hv) = periodic_chart_window(&steps, ring, RowAllowance::none())
             .and_then(ChartWindow::both)
             .expect("the wall's hull");
         let (u, v) = read_window(&body, face, major, minor).expect("the wall windows");
@@ -2410,16 +2410,17 @@ pub(crate) mod tests {
         );
     }
 
-    /// **The certificate slack, and the bound it holds under.** The
-    /// slack is the chord bound, `π·envelope/(R − r)` in `u` and
-    /// `π·envelope/r` in `v`, and an envelope past `r/2` or `(R − r)/2`
-    /// gets NO window. At the guard's edge the slack still holds the
-    /// angle a chord of `2·envelope` spans, `2·asin(envelope/ρ)`, which
-    /// the arc-length slack `2·envelope/ρ` falls short of by 4.7%.
+    /// **The window's slack, and the bound it holds under.** The
+    /// slack is the chord bound, `π·a/(R − r)` in `u` and `π·a/r` in
+    /// `v` at an allowance `a`, and an allowance past `r/2` or
+    /// `(R − r)/2` gets NO window. At the guard's edge the slack still
+    /// holds the angle a chord of `2a` spans, `2·asin(a/ρ)`, which the
+    /// arc-length slack `2a/ρ` falls short of by 4.7%.
     ///
-    /// The guard is unobservable on any minted fixture (an exact
-    /// harmonic image certifies at ~1e-16 m), so the row plants the
-    /// large envelope directly on the function that owns it.
+    /// The guard is unobservable on any minted fixture (a ring's radii
+    /// are decided at least `K·ε`, and the allowance is at most `ε`),
+    /// so the row plants the large allowance directly on the function
+    /// that owns it.
     #[test]
     fn a_torus_windows_slack_is_guarded_by_the_bound_it_rests_on() {
         use core::f64::consts::PI;
@@ -2462,6 +2463,14 @@ pub(crate) mod tests {
     ///
     /// The ceiling rows restate the construction; this one does not
     /// look at it at all.
+    ///
+    /// It does not guard the allowance: the fixture's rows sit `1e-15`
+    /// off their carriers, so the box holds its locus at any allowance,
+    /// and the row passes with the window widened by nothing and with
+    /// it widened by the rows' own envelopes. The allowance is guarded
+    /// by `a_torus_faces_window_is_widened_by_the_band_and_not_by_what_its_rows_measured`
+    /// here and, for the clearance engine's reading, by
+    /// `the_depth_gaps_cover_holds_a_torus_face_whose_rows_sit_half_an_eps_off`.
     #[test]
     fn a_real_torus_faces_box_holds_its_locus_and_stays_near_the_oracle() {
         test_utils::kernel_limit::pinned_row(
