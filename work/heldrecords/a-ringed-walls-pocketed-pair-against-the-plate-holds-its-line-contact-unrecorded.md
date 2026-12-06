@@ -73,3 +73,28 @@ which goes red under PR 8483's review mutant (subtract dropping A's
 records); it does not pin the line. Remaining owed here: the union that
 joins the rod and the square along the ruling records the edge lying
 in the wall (edge–face), or the row is ruled out of scope.
+
+## 2026-12-06 — the door decides the whole line; recording it waits on the census's curve-touch lane (`heldrecords/ringed-line`)
+
+The door: the sweep's curved arm, `boolean::reduce::curved_face_arm`
+(`(Zero, Zero)` arm) and `boolean::reduce::lying_on`. `wall_crossing`
+reads the square's ruling edge against the rod's wall as `cross`'s
+`Pose::Lies(margin)` (`SpanVerdict::LiesOn`): the whole span lies on
+the carrier, decided by a margin, not its ends alone. `lying_on`
+splits it where it crosses the bottom rim and certifies each piece's
+interior clear of the wall's boundary (`BoundaryCrossing::Clear`), so
+the piece z 0.5..1.81 lies wholly in the wall. It mints no record
+there: its caller pushes `LyingIn::Curved` and continues, by design,
+since `census::point::edge_face` refuses an edge lying on a face's
+carrier `NoLane` (`a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only`,
+parked on CENSUSREAD's design row
+`an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane`).
+
+Measured on `heldrecords/ringed-line`: `lying_on` recording the piece
+edge–face, citing the `Pose::Lies` margin as an `OnCarrier` row with
+its ends' records, gives the rod ∪ square pair three records (the
+line's edge–face among them, held on its citation at tier 3), and the
+pocketing subtract then refuses `CarryRefused { row: Carried(A),
+refusal: Unread { record: 2, cells: [Edge(20v1), Face(3v1)] } }`: the
+cut divides the wall, and the carry's confirm has no lane for the pair.
+So this row is blocked on the same lane as the parked producer row.
