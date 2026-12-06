@@ -9,3 +9,32 @@ seam between the kernel lattice and the document layer's program
 representation. The parent row came from profile by `git mv`, id kept.
 The consumer halves are filed on VSEAM (the viewer) and PYDOOR (the
 Python door), parked on the units here.
+
+- 2026-12-06 — **Unit 1 lands (PR 8491).** Implementer Opus 5.5. Single FULL review on Opus 5.5 at 4849d527.
+  - The review raised one MAJOR (F1): `CheckedRecords::new` checked the record against the map, which is always made with it, so a stale pair from another program answered empty. Fixed: the map carries each written loop's count, and both doors check it against the program.
+  - Minors fixed:
+    - a surviving mutant (the test's two kernel loops now differ);
+    - a kernel-step fallback in `kernel_segment_radii` (now a typed refusal);
+    - a `publish` non-identity test;
+    - private map fields behind a checked constructor;
+    - the lane resolution keeping its own map.
+  - Filed on unit 3's row: kernel indices in validation refusals, two map builders that must agree, and the content key lacking the map.
+  - The orchestrator read the fix pass's F1 check.
+  - Merged over two inherited reds, both reported on their PRs:
+    - `m10_p_lift::at_sym_a_fixed_box_is_the_build` (SYM);
+    - `test_binding_census` `OpenPath`, from PYDOOR's PR 8464.
+
+    Earlier, the run also showed EMBED's `geom-brep` `Locus::Pieces { over }` dead code, which was reported on PR 8395.
+## 2026-12-05 — first sitting (the misc orchestrator: OFFER, META and REPEAT)
+
+Picked up; `active`. Units 1 (`profile-readers-read-kernel-steps-through-the-written-address-map`) and 2 (`a-profile-piece-name-carries-its-member`) dispatched concurrently, as the plan allows (they meet at `ProfilePieces::publish`; whichever lands second merges). Implementers on Opus 5.5. Review tiers as the rows set them: unit 1 single FULL, unit 2 single STYLE, both on Opus 5.5 because Fable is unavailable this sitting (Ev, in chat: "run everything on opus"); no second-reviewer experiment draw is made, by the same instruction. The box is a shared, weak laptop, so lanes verify on hosted CI and build locally only for a tight loop.
+- 2026-12-06 — **Unit 2 lands (PR 8505).** Implementer Opus 5.5. It merged unit 1 and writes the member from the map. Single STYLE review on Opus 5.5 at 0bd714bc found no MAJOR.
+  - Fix pass:
+    - `piece` reads its loop's one member, or refuses `MemberNotOne`;
+    - one `MemberAt` feed and one rewrite;
+    - tests for the non-empty branches;
+    - timing lines for four tests moved to the slow set;
+    - filed PYDOOR's `a-python-piece-cannot-carry-a-member`;
+    - evidence added to GREEN's `Debug`-digest class row.
+  - `gate ok` was green at 6b8098f8. The persist-ground notice went to `@ orchestrators` on the PR.
+  - Unit 3 (`a-profiles-loop-list-repeats-a-loop-with-each`) is now unblocked.

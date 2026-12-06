@@ -514,8 +514,9 @@ const TRIM_NOT_MONOTONE: &str = "a trim piece's monotonicity over its own chord 
 /// Green's theorem is a statement about a closed curve; an open walk
 /// has no winding number and the lane's answer for one would be a
 /// certified number for no region at all. The rectangle certificate
-/// refuses the analogous shape (its shoelace must equal ±the
-/// rectangle's area), and this is that guard for a polygon whose
+/// refuses the analogous shape (`topo`'s `trim_rectangle` reads the
+/// loop's lift as a whole loop that closes in its chart and whose four
+/// sides walk a rectangle), and this is that guard for a polygon whose
 /// vertices are brackets: consecutive chords must meet inside their
 /// own brackets, and the in-bracket disagreement is PADDED rather
 /// than assumed away.
@@ -3438,10 +3439,11 @@ mod tests {
     ///
     /// Green's theorem is a statement about a closed curve, and an open
     /// walk has no winding number: the lane used to answer one anyway.
-    /// The rectangle certificate refuses the analogous shape (its
-    /// shoelace must equal ±the rectangle's area); this is that guard
-    /// for a polygon whose vertices are brackets. Both reviewers found
-    /// it independently — a `General` whose start disagreed with the
+    /// The rectangle certificate refuses the analogous shape (`topo`'s
+    /// `trim_rectangle` reads the loop's lift as a whole loop that
+    /// closes in its chart and whose four sides walk a rectangle); this
+    /// is that guard for a polygon whose vertices are brackets. Both
+    /// reviewers found it independently — a `General` whose start disagreed with the
     /// previous iso's end by 0.05 got `Ok(Converged)` with a flux
     /// enclosing neither plausible closing.
     ///

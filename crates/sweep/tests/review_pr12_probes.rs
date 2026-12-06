@@ -66,7 +66,6 @@ fn probe_a_pipped_cube_all_edges() {
         BooleanOp::Subtract,
         &c,
         &ball,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -80,7 +79,7 @@ fn probe_a_pipped_cube_all_edges() {
     let req = BlendRequest {
         body: &pipped,
         edges: edges.clone(),
-        size: 0.12,
+        size: geom_core::Size::fixture(0.12),
     };
     match run_battery(&req, band()) {
         Ok(v) => {
@@ -154,7 +153,6 @@ fn probe_d_rim_arc_orientation() {
         BooleanOp::Subtract,
         &c,
         &ball,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -179,7 +177,7 @@ fn probe_d_rim_arc_orientation() {
             let req = BlendRequest {
                 body: &pipped,
                 edges: vec![k],
-                size: 0.02,
+                size: geom_core::Size::fixture(0.02),
             };
             let verdict = run_battery(&req, band());
             // A meridian is a smooth seam: no chain, no convexity.
@@ -297,7 +295,6 @@ fn probe_g_door_a_fields() {
         BooleanOp::Subtract,
         &blank,
         &ball,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -340,7 +337,6 @@ fn probe_h_door_a_closed_tool() {
         BooleanOp::Union,
         &b1,
         &b2,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -353,7 +349,6 @@ fn probe_h_door_a_closed_tool() {
         BooleanOp::Subtract,
         &blank,
         &tool,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -455,7 +450,6 @@ fn probe_i_door_a_full_tool() {
             BooleanOp::Union,
             &tool,
             &ball_at(pip_r, *c),
-            &topo::BooleanInputs::default(),
             SweepStrategy::Realized,
             Tol::witness(),
         )
@@ -472,7 +466,6 @@ fn probe_i_door_a_full_tool() {
         BooleanOp::Subtract,
         &blank,
         &tool,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -538,7 +531,6 @@ fn probe_c_oblique_trihedron() {
         BooleanOp::Intersect,
         &finished("the cube", c1, Tol::witness()),
         &c2,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     );

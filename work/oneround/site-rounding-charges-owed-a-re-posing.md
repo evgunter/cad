@@ -136,6 +136,21 @@ re-posing that empties a file lowers or drops its row in the same change.
   the nesting reads `curve_pair::meet`).
 - `topo::injective::few_ulps`, `topo::separation::image`'s slop,
   `topo::props::rounding_bound`, `topo::props::quad_lane::end_slack`.
+- `topo::cover::holds_points` (`re-pose`): whether a face's cover holds
+  its stored vertices, decided on the nearest distance moved toward zero
+  by a short chain's charge at the point's distance from the origin plus
+  the cover's far distance (`geom_core::running::distance_toward_zero`).
+  Added by PR 7262 (the turn lever) at its delta review's ruling V2,
+  after a brick 1e6 from the origin at ε 1e-12 read a plane face's cover
+  as missing a vertex by rounding, and the reader panicked. So charged,
+  a vertex is held when the cover stands off it by up to the band plus
+  the charge (16 half-ulps of `|p| + far`, about `1.8e-15 · (|p| + far)`:
+  at ε 1e-12 it passes ε from about 560 units out, and is about 3ε at the
+  session box's corner), and the bound from above may be short by as
+  much. Owed: the
+  cover read in a frame at the face (its balls' centres and its boxes
+  relative to a point of it), so the distance is posed well-conditioned
+  and the charge can go.
 
 ## Not this row
 
@@ -251,3 +266,5 @@ Correction (2026-12-01, PR 7928's review): the struck pick bullet's
 "graze decided at the band" is superseded; the pick decides no graze
 (a ray meets a face at every slope, at a point of its triangle), and
 the gate rows are gone all the same.
+
+- 2026-12-06 — a re-pose for the torus's own charge (SPLICE, PR 8520's sweep). `geom_brep::implicit::conic_form_sup` charges the torus's degree-four `F` at `R⁴·ε` of its terms ("the torus's degree-four form cancels to `R⁴·ε`", `ConicTorusHarmonics::terms`). PR 8520 poses the curve and piece composites of the same form about a point `k` of the tube's core (`geom_core::spline::compose::TorusPose`). With `q = k + p`, `F = (C + 2k·p + |p|²)² + 4R²(p_z² − r²)`, `C = |k|² − R² − r²`. That is the same polynomial with no `R⁴` term, and on a span near the tube its terms are of size `R²r²`. A conic's harmonics about such a `k` (the conic's centre pushed to the core, where it is near the tube) would carry the charge at `R²r²·ε` instead. Not done there: `implicit.rs` is GERM's, and the charge is this row's.

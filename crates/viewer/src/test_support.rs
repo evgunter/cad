@@ -69,7 +69,7 @@ pub fn literal_field_text(row: &crate::props::SlotRow, notation: crate::props::N
 /// `editor_core::test_support`'s, over the same `Expr` the façade
 /// re-exports, so this crate reads the kernel's fixtures rather than a
 /// second spelling of them.
-pub use editor_core::test_support::{ang, every_body, len, len2, scl};
+pub use editor_core::test_support::{ang, every_body, len, len2, scl, straight_path};
 
 /// A length literal that remembers it was WRITTEN in millimetres —
 /// `len` lowers canonically and carries no notation, which is what a
@@ -353,7 +353,7 @@ pub fn against_in(
 }
 
 /// **`mate` added to `placement`'s bundle and `values` written over
-/// it**, as the mate tool's op writes them ([`DocEdit::AddConstraint`],
+/// it**, as the placement editor's op writes them ([`DocEdit::AddConstraint`],
 /// which drops the values whose freedoms the mate fixes and writes `0`
 /// on each it leaves unset, then [`valued`]), the
 /// placement re-targeted into the space the mate's `to` reads first.

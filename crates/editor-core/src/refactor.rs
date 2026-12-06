@@ -473,7 +473,7 @@ fn carry<E>(
                 source.operation_of(var).is_some_and(|n| later.contains(&n))
             }
             RemapError::Unmapped(Unmapped::Step(step)) => later.iter().any(|n| {
-                matches!(source.node(*n), Some(Node::Profile(p))
+                matches!(source.node(*n), Some(Node::Profile(p) | Node::Path(p))
                     if p.ids.iter().flatten().any(|s| *s == step))
             }),
             RemapError::Unmapped(Unmapped::Section(section)) => later.iter().any(|n| {
@@ -567,7 +567,9 @@ fn carry<E>(
                 yields.push((binder, minted));
             }
         }
-        if let (Node::Profile(from), Some(Node::Profile(to))) = (node, target.doc().node(new)) {
+        if let (Node::Profile(from) | Node::Path(from), Some(Node::Profile(to) | Node::Path(to))) =
+            (node, target.doc().node(new))
+        {
             let shape = |ids: &[Vec<StepId>]| ids.iter().map(Vec::len).collect::<Vec<_>>();
             if shape(&from.ids) != shape(&to.ids) {
                 unreachable!(
@@ -1799,8 +1801,8 @@ pub enum InlineError {
     },
     /// The reference did not resolve — the resolver's own classified
     /// refusal (A4's pin gate arrives here as
-    /// [`crate::ResolveFault::PinMismatch`]: inline of a stale pin is
-    /// refused, never silently retargeted).
+    /// [`crate::ResolveFault::NotHeld`]: inline of a pin the store does
+    /// not hold is refused, never silently retargeted).
     Unresolved {
         /// The resolver's classified failure.
         failure: ResolveFailure,
@@ -1957,7 +1959,13 @@ impl crate::Say for InlineError {
                     &failure.message,
                     format_args!(". {}", Recourse(crate::part::EPSILON_SEAM_RECOURSE))
                 ),
-                crate::ResolveFault::PinMismatch | crate::ResolveFault::Unresolved => say!(
+                crate::ResolveFault::NotHeld => say!(
+                    f,
+                    "inline: the referenced version is not held: ",
+                    &failure.message,
+                    format_args!(". {}", Recourse(crate::part::NOT_HELD_RECOURSE))
+                ),
+                crate::ResolveFault::Unresolved => say!(
                     f,
                     "inline: the reference did not resolve: ",
                     &failure.message
@@ -2295,7 +2303,9 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::PlacementAxis { .. }
             | EditError::UpdateOnNonInstance { .. }
             | EditError::PinUnchanged { .. }
-            | EditError::LabelUnchanged { .. } => defect(f),
+            | EditError::LabelUnchanged { .. }
+            | EditError::BoundShape { .. }
+            | EditError::SeatUnread { .. } => defect(f),
         }
     }
 }
@@ -2511,9 +2521,10 @@ impl SegRewrite for Remapping<'_> {
 
     fn edge(&mut self, e: ProfileEdgeRef) -> Result<ProfileEdgeRef, Self::Error> {
         Ok(match e {
-            ProfileEdgeRef::Piece { step, role } => ProfileEdgeRef::Piece {
+            ProfileEdgeRef::Piece { step, role, member } => ProfileEdgeRef::Piece {
                 step: self.step(step)?,
                 role,
+                member,
             },
             ProfileEdgeRef::Section { .. } => e,
         })
@@ -2521,9 +2532,10 @@ impl SegRewrite for Remapping<'_> {
 
     fn vertex(&mut self, v: ProfileVertexRef) -> Result<ProfileVertexRef, Self::Error> {
         Ok(match v {
-            ProfileVertexRef::Piece { step, role } => ProfileVertexRef::Piece {
+            ProfileVertexRef::Piece { step, role, member } => ProfileVertexRef::Piece {
                 step: self.step(step)?,
                 role,
+                member,
             },
             ProfileVertexRef::Section { .. } => v,
         })
@@ -2650,15 +2662,21 @@ fn remap_node(
         // other document's insert door mints its own, and the names that
         // spell them cross through the step map read off that minting
         // ([`carry`]).
-        Node::Profile(p) => Node::Profile(ProfileProgram {
-            loops: p.loops.clone(),
-            ids: Vec::new(),
-            on: p
-                .on
-                .as_ref()
-                .map(|on| on.try_map(&mut |seat, &var| rd(seat, var)))
-                .transpose()?,
-        }),
+        Node::Profile(p) | Node::Path(p) => {
+            let carried = ProfileProgram {
+                loops: p.loops.clone(),
+                ids: Vec::new(),
+                on: p
+                    .on
+                    .as_ref()
+                    .map(|on| on.try_map(&mut |seat, &var| rd(seat, var)))
+                    .transpose()?,
+            };
+            match node {
+                Node::Path(_) => Node::Path(carried),
+                _ => Node::Profile(carried),
+            }
+        }
         Node::Extrude { profile, distance } => Node::Extrude {
             profile: rd(crate::OperandSlot::Profile, *profile)?,
             distance: *distance,
@@ -2701,13 +2719,11 @@ fn remap_node(
         Node::Sweep {
             profile,
             path,
-            stations,
-            v_degree,
+            heading,
         } => Node::Sweep {
             profile: rd(crate::OperandSlot::Profile, *profile)?,
             path: rd(crate::OperandSlot::Path, *path)?,
-            stations: *stations,
-            v_degree: *v_degree,
+            heading: *heading,
         },
         Node::Fillet { radius, selection } => Node::Fillet {
             radius: *radius,
@@ -4730,8 +4746,8 @@ fn read_at<P: crate::ProfilePayload>(
 /// instance's own bundle, verbatim; the instance is deleted. No motion
 /// is composed, every variable keeps driving its copy, and no landing
 /// refuses for its numbers. The pin resolves through `resolver` (a
-/// stale pin is the resolver's typed `PinMismatch`, never a silent
-/// retarget); ids remap into fresh host mints in the part's document
+/// pin it does not hold is the resolver's typed `NotHeld`, never a
+/// silent retarget); ids remap into fresh host mints in the part's document
 /// order. Every host read of the instance's copy reads the new
 /// placement's, a selection of them authored afresh there with each
 /// part name re-anchored onto the placement's copy, and a
@@ -4992,7 +5008,7 @@ pub fn inline(
     let mut host_sections = section_map.clone();
     for id in doc.ids() {
         match doc.node(id) {
-            Some(Node::Profile(program)) => {
+            Some(Node::Profile(program) | Node::Path(program)) => {
                 for &step in program.ids.iter().flatten() {
                     host_steps.entry(step).or_insert(step);
                 }
@@ -6426,6 +6442,7 @@ mod remap_moves_the_step {
         ProfileEdgeRef::Piece {
             step: StepId::new(0, step),
             role: PieceRole::Leg,
+            member: Vec::new(),
         }
     }
 
@@ -6454,7 +6471,7 @@ mod remap_moves_the_step {
         };
         assert_eq!(
             remap_name(
-                &wall(2, section),
+                &wall(2, section.clone()),
                 &nodes,
                 &steps,
                 &SectionMap::new(),
@@ -6606,7 +6623,7 @@ mod remap_keeps_a_parts_section {
             kind: EntityKind::Face,
             node,
             path: vec![RoleSeg::LoftWall(
-                sections.into_iter().map(|s| (s, edge)).collect(),
+                sections.into_iter().map(|s| (s, edge.clone())).collect(),
             )],
         }
     }

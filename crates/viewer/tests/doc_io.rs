@@ -19,7 +19,7 @@ use pncad::workspace::WorkspaceError;
 use viewer::docio::{self, DocIoError};
 use viewer::props::SlotValue;
 use viewer::session::{
-    DocSession, FaceSelection, Hovered, RangeTarget, Refusal, Selection, SessionOp, Step,
+    DocSession, FaceSelection, Hovered, RangeTarget, Refusal, Selection, SessionOp,
 };
 
 fn distance(
@@ -60,8 +60,8 @@ fn a_document_round_trips_through_save_and_open() {
     );
     assert_eq!(session.path(), Some(file.as_path()));
 
-    // Opening into a fresh session reproduces the document; the file
-    // is the document's state, so the history starts at the open.
+    // Opening into a fresh session reproduces the document, and the
+    // folder's history with it.
     let mut reopened = DocSession::inline(common::parametric_plate(tol).0, tol);
     assert!(
         reopened
@@ -75,23 +75,14 @@ fn a_document_round_trips_through_save_and_open() {
     );
     assert_eq!(reopened.path(), Some(file.as_path()));
 
-    // Undo ends at an open: the edit made before the save is not in
-    // the file, so there is nothing to undo.
+    // Undo reaches past the open: the edit made before the save is in
+    // the folder's history, and undoing it returns the plate it edited.
     let undone = reopened.perform(SessionOp::Undo);
-    assert!(
-        matches!(
-            undone.refusal,
-            Some(Refusal::NothingToDo {
-                direction: Step::Undo
-            })
-        ),
-        "nothing to undo after a reopen: {:?}",
-        undone.refusal
-    );
+    assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
     assert_eq!(
         distance(reopened.committed_doc(), extrude),
-        SlotValue::Continuous(0.010),
-        "the refused undo moved nothing"
+        distance(&common::parametric_plate(tol).0, extrude),
+        "the undo reaches the state before the save"
     );
     let text = std::fs::read_to_string(&file).expect("the saved file reads");
     pncad::document::load(&text, tol).expect("the saved file loads");
@@ -205,7 +196,7 @@ fn opening_a_file_that_is_not_a_document_refuses_at_the_persistence_door() {
 ///
 /// The file is the tour's `gallery` mode output for the ring scene,
 /// committed verbatim — so this suite's rows over it are the
-/// acceptance walk (open a gallery `.pncad`, see its feature tree
+/// acceptance walk (open a gallery `.pncad`, see its recipe graph
 /// with live statuses, save it back) with the dialog and the window
 /// taken out. The fixture and its ε re-stamp live in `common`
 /// (`common::GALLERY_RING` / `common::gallery_ring_at`) now that a
@@ -248,7 +239,9 @@ fn a_gallery_document_opens_evaluates_and_saves_back() {
     let file = dir.join("ring.pncad");
     std::fs::write(&file, gallery_ring_at(tol)).expect("the fixture is writable");
 
-    let history = docio::open(&file, tol).expect("the gallery document opens");
+    let history = docio::open(&file, tol)
+        .expect("the gallery document opens")
+        .0;
     let mut session = DocSession::new(
         history.doc().clone(),
         tol,
@@ -281,7 +274,9 @@ fn a_gallery_document_opens_evaluates_and_saves_back() {
             .refusal
             .is_none()
     );
-    let reopened = docio::open(&out, tol).expect("the re-saved document opens");
+    let reopened = docio::open(&out, tol)
+        .expect("the re-saved document opens")
+        .0;
     assert!(
         reopened.doc().bit_eq(history.doc()),
         "bit-identical round trip"
@@ -418,7 +413,7 @@ fn a_parameter_declared_in_millimetres_round_trips_as_millimetres() {
             .refusal
             .is_none()
     );
-    let reopened = docio::open(&file, tol).expect("the saved document opens");
+    let reopened = docio::open(&file, tol).expect("the saved document opens").0;
     let row = viewer::props::variable_rows(reopened.doc())
         .into_iter()
         .find(|row| row.label.name() == Some(&name))
@@ -536,7 +531,7 @@ fn saving_as_a_new_document_from_the_refusal_forks_at_the_chosen_name() {
         "the session follows the fork"
     );
 
-    let written = docio::open(&copy, tol).expect("the fork opens");
+    let written = docio::open(&copy, tol).expect("the fork opens").0;
     assert_eq!(written.doc().id(), fork_id, "the file carries the new id");
     assert_eq!(
         std::fs::read_to_string(&file).expect("the original reads"),

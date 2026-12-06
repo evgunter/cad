@@ -12,8 +12,7 @@
 //!
 //! The aperture rows hold plane×cone to the file's BAND posture on the
 //! cone's convention `α ∈ (0, π/2)` (the module docs; the posture itself
-//! is the open row `the-tube-and-radius-guards-decide-on-the-band-where-
-//! check-1-reads-lo`). Each was red before the guard: a cone at the
+//! is the open row `a-cones-half-angle-band-has-no-lever-where-the-surface-is-minted`). Each was red before the guard: a cone at the
 //! stored right angle minted an axis-normal circle `h·tan α ≈ 3e16`
 //! metres wide, and a cone closed to `1e-300` answered its apex lane's
 //! tangent generator. Both answers are the correctly rounded values for
@@ -247,9 +246,11 @@ fn cylinder_pairs_are_refused_only_where_no_evidence_admits_them() {
     }
 }
 
-/// **Every pose of the unscoped implemented pairs is served**: a cone
-/// against a sphere or a cone is among them, its coaxial and common-apex
-/// poses the closed forms' and every other the general rung's.
+/// **Every pose of the unscoped implemented pairs is served** where a
+/// reading classifies it: a cone against a sphere is among them, its
+/// coaxial pose the closed form's and every other the general rung's. Two
+/// cones through one apex, which the section value reads elsewhere and no
+/// closed form serves, are not.
 #[test]
 fn unscoped_pairs_answer_the_kind_table() {
     let cone = cone_z(PI_6);
@@ -262,7 +263,7 @@ fn unscoped_pairs_answer_the_kind_table() {
     assert!(served(&s, &sphere(Point3::new(1.0, 0.0, 0.0), 0.7)));
     assert!(served(&cone, &sphere(Point3::new(0.0, 0.0, -1.0), 0.5)));
     assert!(served(&cone, &sphere(Point3::new(0.3, 0.0, 2.0), 0.5)));
-    assert!(served(&cone, &cone_z(0.4)));
+    assert!(!served(&cone, &cone_z(0.4)));
 }
 
 /// **An in-band pose escalates**; it is neither served nor refused. The

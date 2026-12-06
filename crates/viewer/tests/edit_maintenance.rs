@@ -640,14 +640,16 @@ fn retyping_a_toleranced_slot_says_its_tolerance_went() {
 fn a_mates_fixed_freedoms_leave_the_draft_before_apply() {
     use common::asm;
     use pncad::document::{Coord, TargetAxis};
-    use viewer::matetool::MateTool;
+    use viewer::placement::PlacementEditor;
 
     let tol = Tol::witness();
     let bench = asm::bench("dropped-once", tol);
     let mut session = asm::open_bench(&bench, tol);
     let (a, b) = asm::seat_picks(&session, &bench);
     asm::unpin(&mut session, bench.post_b);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), a.clone());
     tool.pick(session.doc(), a);
     tool.pick(session.doc(), b);
     common::into_to_space(&session, &mut tool);

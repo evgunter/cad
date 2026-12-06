@@ -503,6 +503,7 @@ fn spline_normal<T: Decide>(
     band: Band,
 ) -> Result<OutwardNormal<T>, SectorFaceError> {
     let unplaced = SectorFaceError::Unplaced { face, kind };
+    let vertex = body.proven_half_edge_end(into);
     // The sector's two bounding edges in this face's loop: `into`,
     // ending at the vertex, and the half-edge after it, leaving it. Each
     // as the vertex's chart parameters off its own pcurve, and its
@@ -522,15 +523,15 @@ fn spline_normal<T: Decide>(
             (t1, (geom::mid_param(t0, t1), t1))
         };
         let uv = pcurve.eval(t);
-        // The chord the edge leaves the vertex along, scaled to its
-        // extent, as the sector predicates take it: a line's chord, a
-        // curved edge's departure.
-        let other = curve.carrier().eval(if at_first { t1 } else { t0 });
-        let chord = match curve.carrier() {
-            geom::Curve3::Line(_) => other - at,
-            _ => geom_brep::ConicDeparture::of(curve, at_first).dir,
+        // How the edge leaves the vertex, as the sector predicates take
+        // it: the half-edge leaving, or `half`'s mate where `half` arrives.
+        let leaving = if leaves {
+            half
+        } else {
+            body.mate(half).ok_or(unplaced)?
         };
-        Ok(((uv.x, uv.y), pcurve.chart_box(near.0, near.1), chord))
+        let departure = crate::star::Departure::of(body, vertex, leaving).map_err(|_| unplaced)?;
+        Ok(((uv.x, uv.y), pcurve.chart_box(near.0, near.1), departure))
     };
     let out = crate::live::proven(&body.half_edges, into, EntityId::HalfEdge).next;
     let (uv, arriving, own) = bound(into, false)?;
@@ -544,7 +545,10 @@ fn spline_normal<T: Decide>(
         sense,
         uv,
         [&arriving, &leaving],
-        (own, next),
+        (
+            (own.dir(), next.dir()),
+            geom_brep::sector_shape::CornerArm::of(own.reach(), next.reach()),
+        ),
         reach,
         band,
     )

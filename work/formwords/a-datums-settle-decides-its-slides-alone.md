@@ -2,8 +2,9 @@
 id: a-datums-settle-decides-its-slides-alone
 kind: issue
 title: A datum's settle decides its slides' span, independence and read-slide verdicts alone, over its own bundle's arm, not at its readers
-status: open
+status: closed
 opened: 2026-11-30
+closed: 2026-12-04
 priority: P2
 cost: M
 ---
@@ -30,3 +31,20 @@ runs, so it is not in 7922.
 
 Row: `datum_carriage::a_datums_slides_along_nearly_parallel_reads_are_decided_by_its_own_settle`
 pins the present behaviour.
+
+**Closed (formwords/slide-verdicts-at-the-placement), on Ev's ruling in
+`[ev]` PR 8008.** The premise was wrong. A slide is a translation and
+moves every point alike, so no reader's reach bears on it, and a datum
+decides its slides at its own node as any placement does
+(`[placement.datums]`, scoped to the turn). The datum's own bundle arm
+for these verdicts is gone (`bundle_arm(0.0, ..)` and
+`Chart::settled_over`, `eval/wire.rs` `fold_with`):
+- "within" is decided on the stand-off the written value would leave,
+  a length with no arm (`Chart::slide_direction`);
+- span and independence are decided over the session box
+  (`mate::value::slide_lever`), a datum's and a copy's alike.
+
+Readers decide only the turn's conditioning, as before. The pinning row
+named above no longer exists under that name;
+`datum_carriage::a_datums_nearly_parallel_read_slides_place_it_at_their_sum_or_refuse_typed`
+is re-pinned to the box's lever.

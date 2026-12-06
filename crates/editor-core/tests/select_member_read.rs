@@ -151,7 +151,7 @@ fn a_member_read_at_the_familys_own_index_is_stored_as_written() {
     );
     let ev = eval(&doc);
     assert!(
-        matches!(ev.value(fillet).map(|v| &v.payload), Some(ValuePayload::Instances(b)) if b.len() == 3),
+        fixture::gathered(&ev, fillet).len() == 3,
         "a fillet of every member: {:?}",
         ev.result(fillet)
     );
@@ -346,12 +346,12 @@ fn side_on_member(
     let (doc, legs) = fixture::insert_pinned(doc, fixture::mated_instance(leg_ref), &o);
     let (doc, k, pattern) = fixture::linear(doc, legs, [1.0, 0.0, 0.0], 2.0, 2);
     let (doc, top) = insert(doc, fixture::mated_instance(top_ref));
-    let to = fixture::flip(fixture::plane(fixture::member_head(
+    let to = fixture::plane(fixture::member_head(
         pattern,
         &[1],
         in_part(legs, leg_body, editor_core::CapEnd::End),
-    )));
-    let mate = fixture::mate(
+    ));
+    let mate = fixture::opposed(
         fixture::plane(fixture::head(in_part(
             top,
             top_body,
@@ -638,13 +638,13 @@ fn the_edit_door_holds_a_side_read_through_a_named_pose() {
         )
         .expect("the pose is named")
         .doc;
-    let mate = fixture::mate(
+    let mate = fixture::opposed(
         fixture::plane(fixture::head(in_part(
             top,
             top_body,
             editor_core::CapEnd::Start,
         ))),
-        fixture::flip(Operand::Var(q)),
+        Operand::Var(q),
     );
     let refused = doc.apply(
         &DocEdit::AddConstraint {

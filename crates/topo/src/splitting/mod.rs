@@ -69,6 +69,10 @@ pub(crate) mod join;
 pub(crate) mod neighborhood;
 pub(crate) use neighborhood::{EntryFault, bound_side};
 mod order;
+pub mod parallel_face;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod parallel_face_rows;
 pub(crate) mod pieced_arc;
 #[cfg(test)]
 pub(crate) mod reassembly;
@@ -436,7 +440,7 @@ impl core::fmt::Display for KnifeEdge {
 
 /// Typed failure of [`split_reduce`]; the returned operand clone is
 /// dropped, the operand itself was never touched.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum SplitReduceError {
     /// The run's tolerance cannot form a valid band (D4 residue).
     Band(BandError),
@@ -642,6 +646,16 @@ pub enum SplitReduceError {
     UnrecordedSide {
         /// The vertex with no verdict.
         vertex: VertexKey,
+    },
+    /// A face whose boundary gives no reach from below
+    /// (`cover::boundary_reach_below_past_scaffolding`), so nothing levers
+    /// a definite tilt of the split plane against it: a loop of it is a
+    /// lone vertex, or no edge of it holds a curve.
+    FaceReachUnread {
+        /// The face.
+        face: FaceKey,
+        /// Why its boundary gives no reach.
+        why: crate::cover::BoundaryReachUnread,
     },
     /// A face with no cover (`topo::face_cover`), so no finite lever arm
     /// meters a predicate across it: a ruled face whose outer loop is a
@@ -966,6 +980,12 @@ impl SplitReduceError {
                 "the side map holds no verdict for vertex {vertex:?}, which the neighborhood \
                  reaches"
             ),
+            Self::FaceReachUnread { face, why } => write!(
+                f,
+                "face {face:?}'s boundary gives no reach from below ({why:?}), so no extent to \
+                 meter a definite tilt of the split plane across. {}",
+                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+            ),
             Self::UncoveredFace { face, why } => write!(
                 f,
                 "face {face:?} has no cover ({why}), so no extent to meter a predicate across"
@@ -1147,7 +1167,7 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
 
 /// Typed failure of the public [`split`] op (and [`plane_section`]):
 /// each stage's errors pass through whole.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum SplitError {
     /// The reduction/classification stage refused (M3 PR 2's typed
     /// surface, unchanged).
@@ -1323,7 +1343,9 @@ pub(crate) fn through_the_join<T: geom_core::Decide + crate::props::AtRestPolicy
 /// that [`crate::validate_geometric`] refuses. A pinch side's
 /// touching pieces need no contact record, since their copies of the
 /// pinched vertex share its point key, and the ON verdict that pinched
-/// them is in [`SplitResult::coincidences`].
+/// them is in [`SplitResult::coincidences`]. Where the cut crosses two
+/// line edges that are one segment (their ends on one pair of point
+/// keys), its two crossings share one point key too.
 pub fn split<F: crate::FinishedBody>(
     operand: &F,
     plane: &SplitPlane<F::Scalar>,

@@ -423,8 +423,9 @@ cases! {
     neighbours_bent_across_a_circle: "Neighbours(Parallel)", D, GATE_SITE, Valued =>
         bent_disc(D);
     // A split top's half lifted off its plane by an offset in band,
-    // either way: the gate's offset rung, which passes on either sign.
-    neighbours_lifted_in_band: "CoplanarNeighbours", -D, GATE_SITE, Valued =>
+    // either way: the plane ladder's offset is a magnitude, so both
+    // quote it positive.
+    neighbours_lifted_in_band: "CoplanarNeighbours", D, GATE_SITE, Valued =>
         lifted_neighbours(D);
     neighbours_lowered_in_band: "CoplanarNeighbours", D, GATE_SITE, Valued =>
         lifted_neighbours(-D);
@@ -812,7 +813,6 @@ fn wedge_on_a_block(
         op,
         &block,
         &wedge,
-        &super::super::BooleanInputs::default(),
         super::super::SweepStrategy::Realized,
         tol,
     )
@@ -830,14 +830,7 @@ fn tool_on_a_block_corner(margin: f64) -> Result<(), BooleanError> {
     let (block, tool) = (finished("block", block, tol), finished("tool", tool, tol));
     for op in [Intersect, Subtract, Union] {
         for (a, b) in [(&block, &tool), (&tool, &block)] {
-            super::super::boolean_op_with(
-                op,
-                a,
-                b,
-                &super::super::BooleanInputs::default(),
-                super::super::SweepStrategy::Realized,
-                tol,
-            )?;
+            super::super::boolean_op_with(op, a, b, super::super::SweepStrategy::Realized, tol)?;
         }
     }
     Ok(())
@@ -877,7 +870,6 @@ fn sunk_wedge_in_a_block(opening_deg: f64, tilt: f64) -> Result<(), BooleanError
         super::super::BooleanOp::Union,
         &block,
         &wedge,
-        &super::super::BooleanInputs::default(),
         super::super::SweepStrategy::Realized,
         tol,
     )
@@ -905,15 +897,8 @@ fn wedge_in_band_every_op() {
     let tol = Tol::witness();
     let (block, wedge) = lane_wedge(5.0, 2e-9);
     let run = |op, a, b| {
-        super::super::boolean_op_with(
-            op,
-            a,
-            b,
-            &super::super::BooleanInputs::default(),
-            super::super::SweepStrategy::Realized,
-            tol,
-        )
-        .map(|_| ())
+        super::super::boolean_op_with(op, a, b, super::super::SweepStrategy::Realized, tol)
+            .map(|_| ())
     };
     let outcomes = [
         run(Union, &block, &wedge),
@@ -1180,7 +1165,14 @@ fn at_degrees(degrees: f64, len: f64) -> Vec3<f64> {
 fn corner(own: Vec3<f64>, next: Vec3<f64>, full_circle: bool) -> Result<(), BooleanError> {
     use geom_brep::sector_shape::{SectorFault, sector_shape};
     let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
-    sector_shape(own, next, n, full_circle, band())
+    let o = geom_core::Point3::origin();
+    let reach = |v| geom_brep::EdgeReach::of_chord(o, o + v);
+    let arm = geom_brep::sector_shape::CornerArm::of(reach(own), reach(next));
+    let dirs = (
+        geom_core::UnitVec3::chord(own).0,
+        geom_core::UnitVec3::chord(next).0,
+    );
+    sector_shape(dirs, arm, n, full_circle, band())
         .map(|_| ())
         .map_err(|fault| match fault {
             SectorFault::Rung { rung, diag } => BooleanError::Escalated {
@@ -1613,7 +1605,6 @@ fn public_op(
         op,
         a,
         b,
-        &super::super::BooleanInputs::default(),
         super::super::SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -2064,11 +2055,17 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
                 diag,
             })
             .collect(),
-        BooleanErrorKind::CoplanarNeighbours => vec![BooleanError::CoplanarNeighbours {
+        // The plane ladder's offset is the larger of two mirror offsets'
+        // magnitudes (`geom_brep::plane_eq`'s `PairReading`): it refuses
+        // on no negative.
+        BooleanErrorKind::CoplanarNeighbours => [BooleanError::CoplanarNeighbours {
             operand,
             faces: [face, face],
             offset: diag,
-        }],
+        }]
+        .into_iter()
+        .filter(|e| quoted_margin(&e.render(geom_brep::recourse::Reading::Build)).is_some_and(|m| m >= 0.0))
+        .collect(),
         BooleanErrorKind::SpheresMeet => refused()
             .into_iter()
             .map(|verdict| BooleanError::SpheresMeet {

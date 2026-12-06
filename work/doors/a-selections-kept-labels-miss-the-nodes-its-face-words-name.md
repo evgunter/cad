@@ -24,7 +24,7 @@ joined at Union d1aa from Place 3218"), each node a cited name ends at,
 and the facts a step is said by (`loop 0 step 2`, a feature's sole
 profile: `HeldNodes`' `facts`). Once a later edit deletes one of those,
 the header says it by its tag (`node <tag>`, `the profile step <tag>`)
-where the tools' kept labels — `MateTool` and `MirrorTool` keep
+where the tools' kept labels — `PlacementEditor` and `MirrorTool` keep
 `held_by(&PickedName::…, doc)` — would still say it.
 
 The fix is the one the tools use: `spoken_now` keeps

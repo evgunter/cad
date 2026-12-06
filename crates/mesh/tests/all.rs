@@ -122,6 +122,8 @@ mod mesh11_arc_branch;
 mod mesh11r1_probes;
 #[path = "mesh11r2_probes.rs"]
 mod mesh11r2_probes;
+#[path = "mesh12_rim_row_reach.rs"]
+mod mesh12_rim_row_reach;
 #[path = "mesh7r1_probes.rs"]
 mod mesh7r1_probes;
 #[path = "mesh8r1_probes.rs"]
@@ -182,6 +184,8 @@ mod revolves;
 mod rowless_cylinders;
 #[path = "sizing_theorem_rows.rs"]
 mod sizing_theorem_rows;
+#[path = "spline_section_trims.rs"]
+mod spline_section_trims;
 #[path = "split_rulings.rs"]
 mod split_rulings;
 #[path = "the_one_face_ball.rs"]
@@ -421,13 +425,16 @@ fn the_eps_inventory_is_pinned() {
     // more (`cert::FaceVerdict::read`, the one reading of a face's
     // triangles, takes it and hands it to that verdict); `curved.rs`
     // carries it one step to hand it to `read`, and `trimmed.rs` two (its
-    // emit pass's and its walk's, `walk_face`).
-    const PINNED: [(&str, usize, [usize; 4]); 7] = [
+    // emit pass's and its walk's, `walk_face`). `join.rs` carries it to
+    // `read` for the pieces of a side split where the patches join
+    // (`join::split`), which `tessellate.rs` hands it.
+    const PINNED: [(&str, usize, [usize; 4]); 8] = [
         ("cert.rs", 4, [0, 0, 1, 0]),
         ("curved.rs", 7, [0, 0, 0, 0]),
+        ("join.rs", 2, [0, 0, 0, 0]),
         ("memo.rs", 4, [0, 0, 0, 0]),
         ("sizing.rs", 2, [0, 0, 0, 0]),
-        ("tessellate.rs", 2, [0, 0, 0, 0]),
+        ("tessellate.rs", 3, [0, 0, 0, 0]),
         ("trimmed.rs", 3, [0, 0, 0, 1]),
         ("walk.rs", 9, [1, 3, 1, 0]),
     ];

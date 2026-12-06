@@ -1,0 +1,81 @@
+diff --git a/crates/topo/src/splitting/rules.rs b/crates/topo/src/splitting/rules.rs
+index 44df456f4..01c617dd4 100644
+--- a/crates/topo/src/splitting/rules.rs
++++ b/crates/topo/src/splitting/rules.rs
+@@ -266,7 +266,9 @@ pub(super) fn apply_rule_a<T: Decide>(
+         // coplanar with the split plane, so a parallel local normal is
+         // a **tangent contact** — C7 territory, refused typed (never
+         // marched into); the arm for that pair moves at M5 PR 9.
+-        let alignment = face_alignment(&reach, plane.normal, n_face, band).map_err(sliver)?;
++        let alignment = face_alignment(&reach, plane.normal, n_face, band);
++        wfv_meter("tangent", plane, n_face, extent, &reach, &alignment, band);
++        let alignment = alignment.map_err(sliver)?;
+         let parallel = match alignment {
+             FaceAlignment::Parallel(parallel) => {
+                 if !is_plane {
+@@ -397,8 +399,13 @@ fn apex_reading<T: Decide>(
+     reach: &FaceReach<T>,
+     band: Band,
+ ) -> Result<WallReading<T>, Indeterminate> {
+-    let [first, second] =
+-        bounds.map(|bound| face_alignment(reach, plane.normal, apex.normal_along(bound.dir), band));
++    let [first, second] = bounds.map(|bound| {
++        let n = apex.normal_along(bound.dir);
++        let got = face_alignment(reach, plane.normal, n, band);
++        let site = if bound.real { "apex-edge" } else { "apex-divider" };
++        wfv_meter(site, plane, n, bound.reach.lever(), reach, &got, band);
++        got
++    });
+     Ok(match (first?, second?) {
+         (FaceAlignment::Parallel(parallel), _) | (_, FaceAlignment::Parallel(parallel)) => {
+             WallReading::Grazed(parallel)
+@@ -407,6 +414,49 @@ fn apex_reading<T: Decide>(
+     })
+ }
+ 
++/// METER (not product code): one line per rule (a) parallelism reading,
++/// the verdict at the lever the base read it at beside the door's.
++fn wfv_meter<T: Decide>(
++    site: &str,
++    plane: &SplitPlane<T>,
++    n: geom_brep::OutwardNormal<T>,
++    old_arm: geom_core::Lever<T>,
++    reach: &FaceReach<T>,
++    new: &Result<FaceAlignment<T>, Indeterminate>,
++    band: Band,
++) {
++    use std::io::Write;
++    let Some(path) = std::env::var_os("WFV_METER") else {
++        return;
++    };
++    let (old, _) = geom_core::k_stats::detached(|| {
++        geom_brep::normal_alignment("split_sector_coplanar", plane.normal.get(), n, old_arm, band)
++    });
++    let old = match old {
++        Ok(geom_brep::NormalAlignment::Parallel(_)) => "Zero",
++        Ok(geom_brep::NormalAlignment::Oblique(_)) => "Positive",
++        Err(_) => "Refused",
++    };
++    let new = match new {
++        Ok(FaceAlignment::Parallel(_)) => "Zero",
++        Ok(FaceAlignment::Oblique(_)) => "Positive",
++        Err(e) if e.predicate == Some(super::parallel_face::COPLANAR_STRADDLE) => "Straddle",
++        Err(_) => "Refused",
++    };
++    let sine = n.vec().cross(plane.normal.get()).norm();
++    let line = format!(
++        "{site}\t{}\t{:e}\t{old}\t{new}\t{:?}\t{:?}\t{:?}\n",
++        std::any::type_name::<T>(),
++        band.zero(),
++        sine,
++        old_arm.length(),
++        reach
++    );
++    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
++        let _ = f.write_all(line.as_bytes());
++    }
++}
++
+ /// What rule (a) read of an entry's face against the split plane, for
+ /// rule (b).
+ #[derive(Clone, Copy, Debug)]

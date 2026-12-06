@@ -316,7 +316,10 @@ where
     let said = saying(row)?;
     let band = Band::linear(tol).ok()?;
     let kinds = if said.poses {
-        said.pose_kinds(&said.read(doc, evaluation)?, band)?
+        said.pose_kinds(
+            &said.read(doc, &crate::eval::Results::of(&evaluation.nodes))?,
+            band,
+        )?
     } else {
         [None, None]
     };
@@ -415,7 +418,7 @@ fn reference<P: crate::ProfilePayload>(doc: &Doc<P>, var: VarId) -> Vec<Quieting
 /// row's two cells; whether each cell is read as the pose its carrier
 /// has, and whether the row decided two axes one.
 struct Saying {
-    verbs: &'static [crate::measure::MeasureVerb],
+    verbs: &'static [crate::measure::PairMeasure],
     cells: [RowCell; 2],
     poses: bool,
     coaxial: bool,
@@ -473,25 +476,24 @@ impl Saying {
     fn read<'e, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy>(
         &self,
         doc: &Doc<P>,
-        evaluation: &'e Evaluation<T>,
+        results: &'e crate::eval::Results<'_, T>,
     ) -> Option<ReadCells<'e, T>> {
         let mut framed = Vec::with_capacity(2);
         for (i, cell) in self.cells.iter().enumerate() {
             let RowCell::Entity(read, name) = cell else {
                 continue;
             };
-            let slot = crate::OperandSlot::Measured(self.verbs[0], u8::try_from(i).ok()?);
-            let at =
-                crate::eval::resolve_name(doc, &evaluation.nodes, slot, *read, name, |error| {
-                    crate::eval::NodeErrorKind::SelectResolve {
-                        slot,
-                        var: *read,
-                        reference: 0,
-                        error,
-                    }
-                })
-                .ok()?;
-            let body = crate::eval::reference_body(&evaluation.nodes, slot, *read, at).ok()?;
+            let slot = crate::OperandSlot::Measured(self.verbs[0].kind(), u8::try_from(i).ok()?);
+            let at = crate::eval::resolve_name(doc, results, slot, *read, name, |error| {
+                crate::eval::NodeErrorKind::SelectResolve {
+                    slot,
+                    var: *read,
+                    reference: 0,
+                    error,
+                }
+            })
+            .ok()?;
+            let body = crate::eval::reference_body(doc, results, slot, *read, at).ok()?;
             framed.push((body, at.1));
         }
         let computing = crate::eval::Framed::computing_among(framed.iter().map(|(f, _)| *f))?;
@@ -506,7 +508,7 @@ impl Saying {
     /// each order**: the measure, and which cell each of its two
     /// references reads. What [`quiet_row`] matches a holding assertion
     /// against and [`quieting`] mints from.
-    fn orders(&self) -> impl Iterator<Item = (crate::measure::MeasureVerb, [usize; 2])> + '_ {
+    fn orders(&self) -> impl Iterator<Item = (crate::measure::PairMeasure, [usize; 2])> + '_ {
         self.verbs
             .iter()
             .flat_map(|&verb| [[0, 1], [1, 0]].map(|order| (verb, order)))
@@ -573,14 +575,15 @@ impl Saying {
         tol: Tol,
     ) -> Option<(
         [Option<crate::VarKind>; 2],
-        Vec<(crate::measure::MeasureVerb, [usize; 2])>,
+        Vec<(crate::measure::PairMeasure, [usize; 2])>,
     )>
     where
         P: crate::ProfilePayload,
         T: crate::mate::SolveScalar + topo::AtRestPolicy,
     {
         use crate::eval::measure::{Carrier, Pose};
-        let read = self.read(doc, evaluation)?;
+        let results = crate::eval::Results::of(&evaluation.nodes);
+        let read = self.read(doc, &results)?;
         let tool = self.cells.iter().enumerate().find_map(|(i, c)| match c {
             RowCell::Tool(tool) => Some((i, *tool)),
             RowCell::Entity(..) => None,
@@ -598,8 +601,7 @@ impl Saying {
                 role: self.tool_role,
             };
             let plane =
-                crate::eval::read_pose(P::evaluable(doc)?, &evaluation.nodes, roled, env, tol)
-                    .ok()?;
+                crate::eval::read_pose(P::evaluable(doc)?, &results, roled, env, tol).ok()?;
             let plane = Carrier::Pose {
                 pose: Pose::of(&plane)?,
                 reach: None,
@@ -655,7 +657,7 @@ impl Saying {
         &self,
         doc: &Doc<P>,
         evaluation: &Evaluation<T>,
-        verb: crate::measure::MeasureVerb,
+        verb: crate::measure::PairMeasure,
         order: [usize; 2],
         kinds: [Option<crate::VarKind>; 2],
         band: Band,
@@ -815,13 +817,13 @@ fn gap_sign_as<T: geom_brep::ScalarLanes>(
     site: &'static str,
     band: Band,
 ) -> Option<Sign> {
-    measure_sign_as(crate::measure::MeasureVerb::Gap, outer, inner, site, band)
+    measure_sign_as(crate::measure::PairMeasure::Gap, outer, inner, site, band)
 }
 
 /// [`gap_sign_as`] for a `Gap` or a `Distance`
 /// ([`crate::eval::measure::value_of`]).
 fn measure_sign_as<T: geom_brep::ScalarLanes>(
-    verb: crate::measure::MeasureVerb,
+    verb: crate::measure::PairMeasure,
     a: &crate::eval::measure::Carrier<'_, T>,
     b: &crate::eval::measure::Carrier<'_, T>,
     site: &'static str,
@@ -864,7 +866,7 @@ fn measure_sign_as<T: geom_brep::ScalarLanes>(
 /// through a role other than a frame's xy plane are no pair an
 /// assertion is written over.
 fn saying(row: &crate::coincide::NamedCoincidence) -> Option<Saying> {
-    use crate::measure::MeasureVerb as M;
+    use crate::measure::PairMeasure as M;
     use topo::{DecisionSite as Site, Relation as R};
     let (verbs, poses, coaxial): (&'static [M], _, _) = match (row.site, row.relation) {
         (Site::PlaneLadder | Site::CarrierLadder, R::SameOpposite | R::SameOriented)
@@ -882,10 +884,9 @@ fn saying(row: &crate::coincide::NamedCoincidence) -> Option<Saying> {
     };
     let mut tool_role = None;
     let mut cell = |c: &crate::coincide::NamedCell| match c {
-        crate::coincide::NamedCell::Entity { input, name } => Some(RowCell::Entity(
-            *input,
-            keyed_by(name, *input).unwrap_or(name).clone(),
-        )),
+        crate::coincide::NamedCell::Entity { input, name } => {
+            Some(RowCell::Entity(*input, name.clone()))
+        }
         // A tool read plainly, or a frame read as its xy plane, which a
         // measure reads a frame as.
         crate::coincide::NamedCell::Tool {
@@ -921,7 +922,7 @@ fn saying(row: &crate::coincide::NamedCoincidence) -> Option<Saying> {
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn saying_of(
     row: &crate::coincide::NamedCoincidence,
-) -> Option<(&'static [crate::measure::MeasureVerb], bool)> {
+) -> Option<(&'static [crate::measure::PairMeasure], bool)> {
     saying(row).map(|said| (said.verbs, said.poses))
 }
 
@@ -936,7 +937,7 @@ struct HoldingMeasure<'a, T> {
     /// empty for any other.
     at: crate::names::MemberAt,
     relation: AssertionRelation,
-    verb: crate::measure::MeasureVerb,
+    verb: crate::measure::PairMeasure,
     /// A `Gap`'s outer, or a `Distance`'s first.
     a: VarId,
     /// A `Gap`'s inner, or a `Distance`'s second.
@@ -952,7 +953,7 @@ fn holding_measures<'a, P, T: Decide + topo::AtRestPolicy>(
     doc: &'a Doc<P>,
     evaluation: &'a Evaluation<T>,
 ) -> impl Iterator<Item = HoldingMeasure<'a, T>> + 'a {
-    use crate::measure::MeasureVerb as M;
+    use crate::measure::PairMeasure as M;
     doc.ids()
         .into_iter()
         .flat_map(move |id| {
@@ -1013,7 +1014,6 @@ pub(crate) fn asserted<P: crate::ProfilePayload>(
     doc: &Doc<P>,
     claim: &Quieting,
 ) -> Option<RecipeNodeId> {
-    use crate::measure::MeasureVerb as M;
     doc.ids().into_iter().find(|&id| {
         let Some(Node::Assertion(crate::measure::Claim::Value {
             value,
@@ -1026,17 +1026,15 @@ pub(crate) fn asserted<P: crate::ProfilePayload>(
         let Some((measure, 0)) = doc.var(*value).and_then(|v| v.def().output()) else {
             return false;
         };
-        let (verb, a, b) = match doc.node(measure) {
-            Some(Node::Measure {
-                primitive: MeasurePrimitive::Gap { outer, inner },
-            }) => (M::Gap, *outer, *inner),
-            Some(Node::Measure {
-                primitive: MeasurePrimitive::Distance { a, b },
-            }) => (M::Distance, *a, *b),
-            Some(Node::Measure {
-                primitive: MeasurePrimitive::Angle { a, b },
-            }) => (M::Angle, *a, *b),
-            _ => return false,
+        let Some(Node::Measure { primitive }) = doc.node(measure) else {
+            return false;
+        };
+        let crate::measure::MeasureReads::Pair {
+            measure: verb,
+            refs: [&a, &b],
+        } = primitive.reads()
+        else {
+            return false;
         };
         let [ra, rb] = claim.references();
         verb == claim.measure()
@@ -1248,7 +1246,7 @@ pub(crate) fn gap_assertions<P: crate::ProfilePayload, T: Decide + topo::AtRestP
     };
     let mut out = Vec::new();
     for gap in holding_measures(doc, evaluation) {
-        if gap.verb != crate::measure::MeasureVerb::Gap
+        if gap.verb != crate::measure::PairMeasure::Gap
             || !matches!(
                 gap.relation,
                 AssertionRelation::AtMost | AssertionRelation::Equal
@@ -1625,58 +1623,60 @@ pub(crate) fn copy_groups<T: Decide + topo::AtRestPolicy>(
         .collect()
 }
 
-/// **A cell of the gathered product, named as its copy reads it**:
-/// which copy holds it (by its index in `copies`) and the cell as that
-/// copy's placement output names it, `None` for a cell of no copy.
-pub(crate) fn copy_cell<T: Decide + topo::AtRestPolicy>(
-    body: &Body<T>,
+/// **A cell of an assembled body, named as the read its arrival
+/// entered through names it**: the body's name for it (`names`, keyed
+/// by that read) with the read's key taken off.
+fn arrival_cell(
     names: &NameTable,
-    copies: &[GatheredCopy<T>],
-    groups: &BTreeMap<SolidKey, u32>,
+    read: VarId,
     cell: topo::Cell,
-) -> Option<(usize, crate::coincide::NamedCell)> {
+) -> Option<crate::coincide::NamedCell> {
     let key = match cell {
         topo::Cell::Face(f) => EntityKey::Face(f),
         topo::Cell::Edge(e) => EntityKey::Edge(e),
         topo::Cell::Vertex(v) => EntityKey::Vertex(v),
     };
-    let copy = *groups.get(&topo::census_cell_solid(body, cell)?)? as usize;
-    let name = names.name_of(&EntityRef { body: 0, key })?.clone();
-    Some((
-        copy,
-        crate::coincide::NamedCell::Entity {
-            input: copies[copy].var,
-            name,
-        },
-    ))
+    let name = names.name_of(&EntityRef { body: 0, key })?;
+    let name = keyed_by(name, read).unwrap_or(name).clone();
+    Some(crate::coincide::NamedCell::Entity { input: read, name })
 }
 
-/// **The census's rows between two copies, named** (D1 (iii), D10):
-/// each row [`topo::record_at_rest`] recorded between two copies, its
-/// cells named as each copy's placement reads them, and the two copies
-/// it is about. The `unproven-coincidence` check reports each the door
-/// does not prove.
-pub(crate) fn copy_rows<T: Decide + topo::AtRestPolicy>(
+/// **One row a door's census decided between two of its arrivals**
+/// ([`arrival_rows`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ArrivalRow {
+    /// The two arrivals, the lesser first.
+    pub arrivals: (u32, u32),
+    /// The decision, each cell named as its arrival's read names it.
+    pub row: crate::coincide::NamedCoincidence,
+}
+
+/// **A door's census rows between its arrivals, named** (D1 (iii),
+/// D10): each row [`topo::record_at_rest`] or `flush_at_rest` decided
+/// over an assembled `body`, the two arrivals it is between
+/// (`arrival_of`), and its cells as each arrival's read (`read_of`)
+/// names them through `names`, the body's table.
+pub(crate) fn arrival_rows<T: geom_core::Real>(
     body: &Body<T>,
     names: &NameTable,
-    copies: &[GatheredCopy<T>],
+    arrival_of: &dyn Fn(SolidKey) -> Option<u32>,
+    read_of: &dyn Fn(u32) -> VarId,
     rows: Vec<topo::Coincidence>,
-) -> Vec<AtRestRow> {
-    let groups = copy_groups(copies);
+) -> Vec<ArrivalRow> {
     let named = |cell: topo::RowCell| {
         let topo::RowCell::Result { cell } = cell else {
             return None;
         };
-        copy_cell(body, names, copies, &groups, cell)
+        let arrival = arrival_of(topo::census_cell_solid(body, cell)?)?;
+        Some((arrival, arrival_cell(names, read_of(arrival), cell)?))
     };
-    let by = |x: usize| copy_ref(&copies[x]);
     rows.into_iter()
         .map(|row| {
-            let [Some((ca, na)), Some((cb, nb))] = row.cells.map(named) else {
-                unreachable!("a row the census recorded between copies names a cell of each")
+            let [Some((a, na)), Some((b, nb))] = row.cells.map(named) else {
+                unreachable!("a row the census recorded between arrivals names a cell of each")
             };
-            AtRestRow {
-                copies: (by(ca.min(cb)), by(ca.max(cb))),
+            ArrivalRow {
+                arrivals: (a.min(b), a.max(b)),
                 row: crate::coincide::NamedCoincidence {
                     cells: vec![na, nb],
                     relation: row.relation,
@@ -1687,6 +1687,48 @@ pub(crate) fn copy_rows<T: Decide + topo::AtRestPolicy>(
                 },
             }
         })
+        .collect()
+}
+
+/// **The census's rows between two copies, named** (D1 (iii), D10):
+/// each row [`topo::record_at_rest`] recorded between two copies, its
+/// cells named as each copy's placement reads them, and the two copies
+/// it is about ([`arrival_rows`], each copy one arrival). The
+/// `unproven-coincidence` check reports each the door does not prove.
+pub(crate) fn copy_rows<T: Decide + topo::AtRestPolicy>(
+    body: &Body<T>,
+    names: &NameTable,
+    copies: &[GatheredCopy<T>],
+    rows: Vec<topo::Coincidence>,
+) -> Vec<AtRestRow> {
+    let groups = copy_groups(copies);
+    let rows = arrival_rows(
+        body,
+        names,
+        &|solid| groups.get(&solid).copied(),
+        &|copy| copies[copy as usize].var,
+        rows,
+    );
+    of_copies(copies, rows)
+}
+
+/// `rows` between arrivals, each arrival the copy at its place in
+/// `copies` ([`AtRestRow`]).
+pub(crate) fn of_copies<T: Decide + topo::AtRestPolicy>(
+    copies: &[GatheredCopy<T>],
+    rows: impl IntoIterator<Item = ArrivalRow>,
+) -> Vec<AtRestRow> {
+    let by = |x: u32| copy_ref(&copies[x as usize]);
+    rows.into_iter()
+        .map(
+            |ArrivalRow {
+                 arrivals: (a, b),
+                 row,
+             }| AtRestRow {
+                copies: (by(a), by(b)),
+                row,
+            },
+        )
         .collect()
 }
 
@@ -1765,10 +1807,6 @@ fn intersection(
     match topo::boolean_placed(
         topo::BooleanOp::Intersect,
         (placed(body_a), placed(body_b)),
-        &topo::BooleanInputs {
-            records_a: topo::FinishedBody::records(&*body_a.0).carried(),
-            records_b: topo::FinishedBody::records(&*body_b.0).carried(),
-        },
         topo::SweepStrategy::Realized,
         tol,
     ) {

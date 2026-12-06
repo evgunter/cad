@@ -29,6 +29,12 @@ private to its file. Four more functions do the same thing, each listed
 - `crates/geom-brep/src/edge_nurbs.rs`, `Schedule::station`.
 - `crates/geom-brep/src/pcurve_cache/spline_incidence.rs`,
   `Cell::split_at`.
+- `crates/geom-brep/src/dihedral_side.rs`, `at_place`: a sixth, the
+  same body and bound, written with the pierce normal's move to its
+  lane (`chart_point_normal_at` steps the chart point a placement
+  chose). Pinned file-private by
+  `dihedral_side::tests::the_step_to_a_chart_place_is_this_files_own`.
+  `foot_normal` in the same file still enters its foot inline (`owed`).
 
 Each is sound where it stands (a tangent-free scalar by bound). The
 defect is the count: the meaning table, the pin and the bound are kept

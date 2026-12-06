@@ -32,6 +32,8 @@ probe = ["geom-core/probe"]
 read-pins-testing = []
 
 [dependencies]
+# D9: the kernel's transcendentals are the pure-Rust libm (clippy.toml's system-libm entries).
+libm = { workspace = true }
 # Optional: `test-support` above.
 strum = { version = "0.28", features = ["derive"], optional = true }
 geom-core = { path = "../geom-core" }

@@ -39,13 +39,12 @@
 //! segment it holds.
 
 use geom_brep::EdgeCurveSpec;
-use geom_core::{Band, Decide, Margin, Point2, Point3, Real, Sign};
+use geom_core::{ArcSweep, Band, Decide, Margin, Point2, Point3, Real, Sign};
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite, MekrSite, MevSite};
 use topo::{Body, EdgeKey, FaceKey, VertexKey};
 
 use super::axis::{AxisFrame, AxisRun, LoopClasses, VertexClass, WallClass, WallKind};
-use super::chain::build_chain;
 use super::partial::{he_edge, sweep_loop};
 use super::runs::{Collapsed, collapse_runs};
 use super::surfaces::{revolved_strut_spec, wall_surface};
@@ -428,9 +427,9 @@ fn build_lamina<T: Decide + topo::AtRestPolicy>(
     let mut built = Body::<T>::new();
     let mut body = built.begin_surgery();
     let seed = body.mvfs(qs[0], true)?;
-    let lamina = build_chain(
+    let lamina = crate::swept::build_chain(
         &mut body,
-        frame,
+        frame.motion,
         seed.r#loop,
         seed.vertex,
         segs,
@@ -446,7 +445,7 @@ fn build_lamina<T: Decide + topo::AtRestPolicy>(
     // ---- Phase 2: the one-band sweep (the generic pinned-aware sweep
     // with nothing pinned; rotated copies at the original coordinates
     // and the original placement — full period is the identity). ----
-    let axis_c = Sign::Positive;
+    let axis_c = ArcSweep::Ccw;
     let swept = sweep_loop(
         &mut body,
         loop_index,
@@ -636,7 +635,7 @@ fn build_turn_lamina<T: Decide + topo::AtRestPolicy>(
             place_far: frame.motion.into(),
         },
         theta,
-        Sign::Positive,
+        ArcSweep::Ccw,
         // A transient disc, killed by the closure, like the lamina's.
         FaceSurface::Pending { sense: true },
         tol,
@@ -802,7 +801,7 @@ fn build_wire<T: Decide + topo::AtRestPolicy>(
     // the copied chain at the original coordinates. The runs are
     // collapsed (`collapse_runs`), so no two adjacent wire walls
     // continue one carrier: each takes its own surface. ----
-    let axis_c = Sign::Positive;
+    let axis_c = ArcSweep::Ccw;
     let mut struts: Vec<Option<topo::construction::MevCreated>> = vec![None];
     for i in 1..k {
         // A wire's interior vertex lies off the axis: only its tips are

@@ -293,7 +293,7 @@ fn two_own_space_copies(tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId, Re
         session.pump();
         copies.push(out.made.expect("a placement"));
     }
-    let op = common::transformed(&mut session, copies[1], &common::slides([0.0, 0.1, 0.0]));
+    let op = common::placed_with(&mut session, copies[1], &common::slides([0.0, 0.1, 0.0]));
     assert!(session.perform(op).refusal.is_none());
     session.pump();
     (session, body, copies[0], copies[1])
@@ -323,7 +323,7 @@ fn says_on_copy(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: RecipeNodeI
     )
     .iter()
     .any(|offer| {
-        offer.said.contains("placed copy") && offer.op == SessionOp::Select(Selection::Node(body))
+        offer.said.contains("placed copy") && offer.op == SessionOp::Follow(Selection::Node(body))
     })
 }
 
@@ -650,10 +650,10 @@ fn a_place_into_the_bodys_own_space_is_a_copy() {
     assert_eq!(
         row.placements,
         [first, second],
-        "the tree badges the bracket with both copies"
+        "the status badges the bracket with both copies"
     );
 
-    let op = common::transformed(&mut session, second, &common::slides([0.05, 0.0, 0.0]));
+    let op = common::placed_with(&mut session, second, &common::slides([0.05, 0.0, 0.0]));
     assert!(session.perform(op).refusal.is_none());
     session.pump();
     let index = plate_index(&session);
@@ -701,7 +701,7 @@ fn designer_as_worked_example() {
         copies.push(out.made.expect("a placement"));
     }
     let [c1, c2] = copies[..] else { unreachable!() };
-    let op = common::transformed(&mut session, c2, &common::slides([0.05, 0.0, 0.0]));
+    let op = common::placed_with(&mut session, c2, &common::slides([0.05, 0.0, 0.0]));
     assert!(session.perform(op).refusal.is_none());
     session.pump();
     let index = plate_index(&session);
@@ -738,7 +738,7 @@ fn designer_as_worked_example() {
     );
     assert!(
         offers.iter().any(|offer| offer.said.contains("placed copy")
-            && offer.op == SessionOp::Select(Selection::Node(bracket))),
+            && offer.op == SessionOp::Follow(Selection::Node(bracket))),
         "on the placed copy, with a way to B: {offers:?}"
     );
     assert_eq!(drawn::extent(&mut session, c2), stood, "C2 stands");
@@ -1011,7 +1011,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
             tol,
         );
         let (mut session, u) = if gesture {
-            let op = common::transformed(&mut session, c1, &common::slides([0.01, 0.0, 0.0]));
+            let op = common::placed_with(&mut session, c1, &common::slides([0.01, 0.0, 0.0]));
             assert!(session.perform(op).refusal.is_none());
             session.pump();
             let u = common::session_insert(
@@ -1864,7 +1864,7 @@ fn on_this_copy_at_depth_and_through_member_copies() {
         );
         let ok = offers.iter().any(|offer| {
             offer.said.contains("placed copy")
-                && offer.op == SessionOp::Select(Selection::Node(body))
+                && offer.op == SessionOp::Follow(Selection::Node(body))
         });
         if !ok || viewer::world::built_on_copy(doc, n).map(|(c, _)| c) != Some(c2) {
             bad.push(format!(

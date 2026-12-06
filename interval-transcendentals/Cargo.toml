@@ -73,3 +73,11 @@ test-utils = { path = "../crates/test-utils" }
 [[example]]
 name = "bench"
 required-features = ["oracle-inari"]
+
+# The root `clippy.toml` lists std's inexact float functions (the system
+# libm) and `libm`'s own trig. The library arms the list outside
+# `cfg(test)` (`src/lib.rs`), and its two trig modules are the home of
+# the `libm` trig its enclosures pad; tests and examples read `libm` as
+# their reference.
+[lints.clippy]
+disallowed_methods = "allow"

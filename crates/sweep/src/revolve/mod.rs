@@ -147,8 +147,8 @@
 //! unified recorder funnel `geom_core::k_stats::decide`.
 
 mod axis;
-mod chain;
 mod full;
+pub(crate) mod leg;
 mod partial;
 mod runs;
 mod surfaces;
@@ -518,7 +518,7 @@ impl From<ReadbackError> for WedgeCapsError {
 ///
 /// ```
 /// use geom_core::{Point2, Tol, Vec2};
-/// use profile::{Profile, SketchPlane};
+/// use profile::{ConstructedProfile, SketchPlane};
 /// use sweep::{Revolution, RevolveAxis, revolve, revolved_caps};
 ///
 /// let tol = Tol::witness();
@@ -526,8 +526,9 @@ impl From<ReadbackError> for WedgeCapsError {
 /// // revolved a quarter turn about the sketch frame's +v.
 /// let circle = profile::circle(Point2::new(5.0, 0.0), 0.5, tol).expect("a positive radius");
 /// // The complete-loop primitives answer with a `ClosedLoop` (the
-/// // lowered loop plus its program); `Profile` takes the loop.
-/// let sketch = Profile::new(SketchPlane::xy(), vec![circle.into()])
+/// // lowered loop plus its program); the profile takes the loop as its
+/// // verb built it.
+/// let sketch = ConstructedProfile::new(SketchPlane::xy(), vec![circle.into()])
 ///     .validate(tol)
 ///     .expect("the circle validates");
 /// let axis = RevolveAxis { origin: Point2::new(0.0, 0.0), dir: Vec2::new(0.0, 1.0) };
@@ -951,11 +952,12 @@ impl ClearanceDecision {
     /// where [`Self::sized`], the lever alone otherwise (D4 ¶1 (i)).
     #[must_use]
     pub fn ending(self, diag: &Indeterminate) -> String {
-        if self.sized() {
-            diag.ending(geom_core::COINCIDENCE_RECOURSE)
+        let kind = if self.sized() {
+            geom_core::EndingKind::Sized(geom_core::COINCIDENCE_RECOURSE)
         } else {
-            diag.lever_ending(geom_core::COINCIDENCE_RECOURSE)
-        }
+            geom_core::EndingKind::Lever(geom_core::COINCIDENCE_RECOURSE)
+        };
+        kind.end(diag)
     }
 }
 

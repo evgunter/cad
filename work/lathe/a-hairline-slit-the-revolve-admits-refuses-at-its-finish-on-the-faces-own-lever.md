@@ -64,3 +64,10 @@ beside it. This row's question (where the revolve should meter its
 slit, and what the refusal names as the lever) stands; the finding the
 user is told at the finish is now the tied pole, whose lever is the
 relative curvature's reciprocal rather than the angle.
+
+## Unchanged by EMBEDCORNER arc-overlap-tie (2026-12-04, PR 8189)
+
+PR 8189 for a time let tier 3 pass a tie of two curved sides on one
+curve, which moved these probes. It dropped that change by the
+orchestrator's sequencing ruling; the tier question went to Ev. The
+probes and this row stand as PR 8097 left them.

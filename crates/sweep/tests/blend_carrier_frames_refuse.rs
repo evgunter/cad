@@ -30,11 +30,9 @@ fn o() -> Point3<f64> {
 }
 
 /// The refusal is the definite zero under `axis`.
-fn degenerate<E: Into<sweep::blend::arms::ArmMiss>>(e: Option<E>, axis: OrthoAxis, what: &str) {
-    let e = match e.map(Into::into) {
-        Some(sweep::blend::arms::ArmMiss::Frame(e)) => e,
-        Some(other) => panic!("{what}: refused other than at its frame: {other:?}"),
-        None => panic!("{what}: minted a frame from a degenerate input"),
+fn degenerate(e: Option<geom_core::OrthonormalizeError>, axis: OrthoAxis, what: &str) {
+    let Some(e) = e else {
+        panic!("{what}: minted a frame from a degenerate input")
     };
     assert_eq!(e.axis, axis, "{what}: the axis that degenerated");
     assert!(
@@ -50,14 +48,22 @@ fn degenerate<E: Into<sweep::blend::arms::ArmMiss>>(e: Option<E>, axis: OrthoAxi
 fn a_plane_plane_cylinder_refuses_a_normal_along_its_edge() {
     let tau = UnitVec3::exact_z();
     let (n_a, n_b) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
-    let r = plane_plane_blend(o(), tau, n_a, n_b, 0.1, Convexity::Convex, band());
+    let r = plane_plane_blend(
+        o(),
+        tau,
+        n_a,
+        n_b,
+        geom_core::Size::fixture(0.1),
+        Convexity::Convex,
+        band(),
+    );
     degenerate(r.err(), OrthoAxis::V, "n_a along tau");
     let clear = plane_plane_blend(
         o(),
         tau,
         Vec3::new(0.0, 1.0, 0.0),
         n_b,
-        0.1,
+        geom_core::Size::fixture(0.1),
         Convexity::Convex,
         band(),
     );
@@ -89,7 +95,7 @@ fn a_plane_sphere_torus_refuses_a_seam_along_its_axis() {
             u_ref,
             sphere_c,
             1.0,
-            0.1,
+            geom_core::Size::fixture(0.1),
             true,
             Convexity::Convex,
             band(),
@@ -108,7 +114,7 @@ fn a_corner_ball_refuses_dependent_normals() {
         corner_ball(
             [o(); 3],
             [Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), n3],
-            0.1,
+            geom_core::Size::fixture(0.1),
             Convexity::Convex,
             band(),
         )

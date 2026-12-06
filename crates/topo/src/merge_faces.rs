@@ -2059,10 +2059,13 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 work.proven_face(kept).record(),
                 work.proven_face(other).record(),
             );
-            let token = crate::one_record::OneRecord::minted(
-                (k.surface, o.surface),
-                crate::one_record::charts_agree(true, [k.sense, o.sense]),
-                crate::one_record::moved_closure(&work, &[other]),
+            let token = crate::one_record::OneRecord::retiring(
+                k.surface,
+                vec![crate::one_record::Retired::new(
+                    o.surface,
+                    crate::one_record::charts_agree(true, [k.sense, o.sense]),
+                    crate::one_record::moved_closure(&work, &[other]),
+                )],
             );
             work.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)
                 .map_err(|error| MergeCoplanarError::OneRecordUncertified { error })?;

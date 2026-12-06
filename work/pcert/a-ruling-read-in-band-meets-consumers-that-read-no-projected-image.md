@@ -115,3 +115,15 @@ without naming it:
   image on an analytic chart (sampled at the chord pass's parameters),
   and refuses it on a spline chart as corrupt.
 - `topo::replace_face`: re-mints, as above.
+
+## 2026-12-05: `monotone_line` and `Row::Bulging` are gone
+
+Since `embedchart/extent-sliver` (PR 8266), `clearance::extent_of`
+reads a row per axis: `monotone_axes` says which axes it moves
+monotonically on, and an axis that is not is read by the row's chart
+box (`AxisRead::Box`, what `Row::Bulging` was). `monotone_line` is
+gone; `iso_of` stays, and now also decides `Row::held`, the axis a
+corner is met on (the mover's end there becomes the overlap of the two
+rows' end enclosures).
+
+For this row: read `monotone_axes` and `iso_of` where it names `monotone_line` and `iso_of`.

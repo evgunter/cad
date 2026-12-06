@@ -1177,12 +1177,13 @@ pub struct HeldLine<T> {
 }
 
 impl<T: Real> Pcurve<T> {
-    /// **The chart line the image lies on** ([`HeldLine`]): what an
+    /// **The chart line an iso image stores** ([`HeldLine`]): what an
     /// [`Pcurve::IsoLine`] or an [`Pcurve::IsoArc`] stores as its
-    /// [`ChartLine`], with the rate it moves along it. The one reading
-    /// of a held line; a reader that admits fewer images filters this
-    /// one. `None` for every image that is not an iso image: no other
-    /// variant states a line.
+    /// [`ChartLine`], with the rate it moves along it. `None` for every
+    /// image that is not an iso image. A harmonic image may lie on a
+    /// coordinate line too: [`Pcurve::coordinate_line`] is the reading
+    /// of every image that does, and this one filters it to the iso
+    /// variants (a spline chart's rows).
     pub fn held_line(&self) -> Option<HeldLine<T>> {
         let (line, rate) = match *self {
             Pcurve::IsoLine { line, rate, .. } => (line, rate),
@@ -1671,6 +1672,50 @@ impl<T: Real> Pcurve<T> {
 }
 
 impl<T: SpanLocate> Pcurve<T> {
+    /// **The coordinate line the image lies on, and its rate along it**:
+    /// the one definition of an image that holds one chart coordinate.
+    /// An iso image's stored line ([`Pcurve::held_line`]), or a
+    /// [`Pcurve::Harmonic`] one of whose channels is constant by
+    /// structure (an angle of no windings, or a free channel whose
+    /// `cos`, `sin` and linear coefficients are each the plain constant
+    /// zero, carrying nothing else at a wrapper scalar) while the
+    /// other moves linearly (an angle, whose rate is its windings', or a
+    /// free channel with no `cos` or `sin` term, whose rate is its
+    /// linear coefficient): the C5 table's rims, rulings and meridians.
+    /// `u` is read first, so an image holding both is a column. `None`
+    /// for every other image.
+    pub fn coordinate_line(&self) -> Option<HeldLine<T>> {
+        if let Some(held) = self.held_line() {
+            return Some(held);
+        }
+        let Pcurve::Harmonic { u, v } = *self else {
+            return None;
+        };
+        // Zero by structure: the scalar IS zero, carrying nothing else
+        // (`SpanLocate::plain_constant`), so a coefficient that moves with
+        // a parameter of the scalar is no zero.
+        let zero = |x: T| x.plain_constant() == Some(0.0);
+        let constant = |ch: Channel<T>| match ch {
+            Channel::Angle { phase, winding: 0 } => Some(phase),
+            Channel::Free { c, a, b, l } if zero(a) && zero(b) && zero(l) => Some(c),
+            _ => None,
+        };
+        let rate = |ch: Channel<T>| match ch {
+            Channel::Angle { winding, .. } => Some(angle_rate(winding)),
+            Channel::Free { a, b, l, .. } if zero(a) && zero(b) => Some(l),
+            Channel::Free { .. } => None,
+        };
+        let (line, moving) = match (constant(u), constant(v)) {
+            (Some(at), _) => (ChartLine::column(at), v),
+            (None, Some(at)) => (ChartLine::row(at), u),
+            (None, None) => return None,
+        };
+        Some(HeldLine {
+            line,
+            rate: rate(moving)?,
+        })
+    }
+
     /// **This image read on a parameter `k` times its carrier's**:
     /// `q(s) = p(s/k)`, for a line carrier whose image direction a map
     /// squared and whose parameter it stretched by `k`
@@ -3817,9 +3862,10 @@ impl Parts {
                                 });
                             hi - lo
                         };
-                    let size = extent(|c| c.x)
-                        .hypot(extent(|c| c.y))
-                        .hypot(extent(|c| c.z));
+                    let size = libm::hypot(
+                        libm::hypot(extent(|c| c.x), extent(|c| c.y)),
+                        extent(|c| c.z),
+                    );
                     size <= crate::props::taylor::PIECE_TURN * axis.lo()
                 },
             ),
@@ -6073,9 +6119,10 @@ impl<T: Decide> PcurveCache<T> {
     /// the row's span, the carrier past its edge's ends would wear an
     /// incidence ending instead.
     ///
-    /// `lane` is the pass's fitted door (`topo::AtRestPolicy::fitted_lane`),
-    /// or `None` where the scalar may not certify or the caller
-    /// withholds it. The arms whose check 4 reads it are those of
+    /// `lane` is the fitted door: the at-rest half names it
+    /// ([`RowAtRest`]), and a caller at a bare bound hands on what its
+    /// scalar's policy holds, which at a dual is `None`
+    /// ([`PcurveCache::restated`], reached from `topo`'s row carry). The arms whose check 4 reads it are those of
     /// [`Pcurve::needs_fitted_door`]: the `Fitted | General` arm, where
     /// [`PcurveCache::certify_general`] does, and a projected net on a
     /// curved chart ([`PcurveCache::certify_projected`]). There `None`
@@ -6204,6 +6251,68 @@ impl<T: Decide> PcurveCache<T> {
             PcurveCertificate::same_as,
         )
         .map(Got::certificate)
+    }
+}
+
+/// **A stored row's certification at rest, as a certify half**
+/// ([`geom_core::CertifyHalf`]): [`PcurveCache::recertify`] of a row
+/// against its edge's carrier over the edge's span, on the face's chart
+/// at a band, through the fitted door. A pass that runs at every scalar
+/// hands it to the scalar ([`geom_core::Real::certified`]), so the row
+/// is re-certified where the scalar certifies and nowhere else: a dual
+/// pass does not make the base evaluation's finding again.
+///
+/// Its fields are its own: construction makes one
+/// ([`RowAtRest::new`]) and can only hand it on.
+///
+/// The fitted door is named here, as `FittedLane::certified()`: a
+/// certifying scalar's [`crate::FittedLane`] has one value, which is
+/// what its `topo::AtRestPolicy::fitted_lane` answers (pinned in
+/// `topo/tests/a_dual_runs_no_row_certification_at_rest.rs`).
+pub struct RowAtRest<'a, T: Real> {
+    row: &'a PcurveCache<T>,
+    carrier: &'a Curve3<T>,
+    span: (T, T),
+    surface: &'a Surface<T>,
+    band: Band,
+}
+
+impl<'a, T: Real> RowAtRest<'a, T> {
+    /// The certification of the stored `row` against its edge's
+    /// `carrier` over the edge's own interval `span`, on the face's
+    /// chart `surface`, deciding against `band`.
+    pub const fn new(
+        row: &'a PcurveCache<T>,
+        carrier: &'a Curve3<T>,
+        span: (T, T),
+        surface: &'a Surface<T>,
+        band: Band,
+    ) -> Self {
+        Self {
+            row,
+            carrier,
+            span,
+            surface,
+            band,
+        }
+    }
+}
+
+impl<T: Real> geom_core::CertifyHalf<T> for RowAtRest<'_, T> {
+    type Record = PcurveCertificate<T>;
+    type Finding = PcurveCertifyError;
+
+    fn run(self) -> Result<PcurveCertificate<T>, PcurveCertifyError>
+    where
+        T: geom_core::Certifies + geom_core::CertifiedBounds,
+    {
+        self.row.recertify(
+            self.carrier,
+            self.span,
+            self.surface,
+            self.band,
+            Some(crate::FittedLane::certified()),
+        )
     }
 }
 
@@ -10815,7 +10924,7 @@ impl<T: Decide> Placement<T> {
                 astride: None,
             }) => Err(refused(cause)),
             Err(WalkStop {
-                miss: BranchMiss::OnMark,
+                miss: BranchMiss::OnMark(_),
                 astride: None,
             }) => Err(PcurveCertifyError::PlacementTurnsExceeded),
         }
@@ -13871,7 +13980,7 @@ mod incidence {
             }
             _ => {}
         }
-        let error = off[0].error + off[1].error + off[2].error;
+        let error = geom_core::running::summed_bound(off);
         let anchor = geom_core::Point3::new(off[0].value, off[1].value, off[2].value);
         if let Some(frame) = moved.frame_mut() {
             *frame = frame.with_origin(anchor);
@@ -14122,6 +14231,43 @@ mod incidence {
             check: PcurveCheck::ChartClass,
             sample: 0,
             cause,
+        }
+    }
+
+    #[cfg(test)]
+    #[allow(clippy::unwrap_used)]
+    mod anchored_rows {
+        use geom_core::{Point3, Vec3};
+
+        /// **The anchored read's slack is its three offsets' bounds
+        /// summed.** A circle read on a sphere does not slide, so each
+        /// channel of the offset is one difference of two exact
+        /// coordinates, charged `u` of its result; the slack is the sum of
+        /// the three, which a reading of the widest alone falls short of.
+        #[test]
+        fn the_anchored_slack_sums_its_offsets_bounds() {
+            let (centre, anchor) = (Point3::new(0.1, 0.7, 0.3), Point3::new(1.3, -0.45, 1.3));
+            let carrier = geom::Curve3::circle(
+                centre,
+                Vec3::unit_z(),
+                geom_core::Size::fixture(0.5),
+                Vec3::unit_x(),
+            );
+            let sphere = geom::Surface::Sphere {
+                frame: geom::Frame::new(anchor, Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
+            };
+            let (_, _, slack, _) = super::anchored(&carrier, &sphere, (0.0, 1.0)).unwrap();
+            let u = geom_core::UNIT_ROUNDOFF;
+            let charge = |a: f64, k: f64| u * (a - k).abs();
+            let want = charge(anchor.x, centre.x)
+                + charge(anchor.y, centre.y)
+                + charge(anchor.z, centre.z);
+            assert!(
+                charge(anchor.x, centre.x) < want / 2.0,
+                "the fixture's widest channel is not the sum"
+            );
+            assert_eq!(slack, want, "the slack is the offsets' bounds summed");
         }
     }
 }
@@ -14509,6 +14655,19 @@ mod rate_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod ruling_reading_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod speed_net_rows;
+#[cfg(test)]
+#[allow(
+    warnings,
+    clippy::all,
+    clippy::pedantic,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
+mod speed_net_search;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod speed_rows;

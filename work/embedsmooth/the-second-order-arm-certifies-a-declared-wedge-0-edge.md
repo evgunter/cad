@@ -1,7 +1,7 @@
 ---
 id: the-second-order-arm-certifies-a-declared-wedge-0-edge
 kind: issue
-title: self-intersection's second-order arm is not built: a declared wedge-0/2π edge refuses Uncertified{SecondOrder} past CUSP_DEPTH
+title: self-intersection's second-order arm reads a wedge-0/2π edge only where one face has an analytic carrier; a NURBS or torus pair refuses Uncertified{SecondOrder} at once
 status: open
 opened: 2026-10-28
 priority: P2
@@ -105,3 +105,24 @@ Measured on `embed/iso-end-measure2` (`origin/embed/gate-measure` @ `ebb2e6f8e` 
 - `sweep::all parallel_cylinder_join::rods_across_the_wall_join_along_their_rulings`
 - `sweep::all parallel_cylinder_join::the_walls_join_along_their_carried_rulings`
 - `sweep::all a_ruling_through_a_box_corner_edge::a_wall_through_a_box_edge_builds_every_op_but_the_ring`
+
+## Built for analytic carriers (EMBEDCORNER lane `embedcorner/second-order-arm`, 2026-12-03)
+
+The edge half is built, with EMBEDCORNER's vertex half as one arm
+(`injective.rs`: `second_order_edge`, `curving`, `curves_off`). At an edge
+tier 3 classed `End`, one face's carrier is the separator `ψ` and every
+piece of the other, presented with its zero on the edge, curves off it:
+`(ψ∘Φ)_ww / (|∇ψ|·|Φ_w|²)` over the rectangle (`Psi::second`), decided one
+strict sign, its sagitta at tier 3's run from the edge past the band. An
+undecided enclosure splits, naming `SecondOrder` at the edge. The kiss
+row is now `a_declared_wedge_0_kiss_holds_by_the_second_order_arm`, and
+holds at both scalars. Through the census door every cusp body of the
+spike's list holds but one.
+
+**What remains, and why this row stays open:** a pair neither of whose
+faces is a plane, cylinder, sphere or cone (`implicit_of`) has no `ψ` and
+refuses at once, as before. Witness:
+`a_cusp_loft_passes_with_its_nurbs_seam_unjudged_by_kind` (NURBS loft,
+`Uncertified { Edge(9v1), SecondOrder }`, unchanged). The spike measured
+its enclosure decided at depth 23 with the surfaces' own normal
+curvatures, so the reading exists; what is missing is a separator.

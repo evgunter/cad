@@ -2,11 +2,11 @@
 id: a-plane-cell-holding-an-arc-and-a-line-across-a-thin-face-reads-local
 kind: issue
 title: A plane tangent to a hole at a vertex it shares alone with the hole's wall: both faces presented as points and no separator parts them (once: a thin face between an arc and a line read Local)
-status: parked
+status: closed
+closed: 2026-12-03
 opened: 2026-11-22
 priority: P0
 cost: M
-blocked_on: [a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth]
 ---
 
 ## Decided (PR 8059, Ev, 2026-12-03)
@@ -97,3 +97,13 @@ term of the face tangent to it), or a refusal that names the tangency
 (`SecondOrder` at a vertex) rather than splitting to the floor. This
 row's three-edge cell across a thin face is gone from the census
 (re-measure row 7); what is left is this tangency.
+
+## Closed
+
+Read by the second-order arm (`embedcorner/second-order-arm`): at a vertex
+two faces share alone, an edge of each tied there, `injective.rs`'s
+`tied_apart` signs the faces weakly under the plane of the tie's ray and
+parting and reads their two tied sides apart at second order. The witness
+`wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op` holds at
+every door ask through the census door (6 of 6 `Embedded`; 5 of 6 before,
+the sixth `Uncertified { Vertex(5v1), Departure }`).

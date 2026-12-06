@@ -245,7 +245,13 @@ mod tests {
 
     fn link(body: &Body<f64>, e: EdgeKey) -> Link<f64, crate::blend::arms::ArmRecord<f64>> {
         let band = Band::linear(Tol::witness()).unwrap();
-        match resolve_link(body, e, 0.1, band, BlendKind::Fillet) {
+        match resolve_link(
+            body,
+            e,
+            geom_core::Size::fixture(0.1),
+            band,
+            BlendKind::Fillet,
+        ) {
             Ok(Resolved::Link(l)) => l,
             _ => panic!("a cube edge resolves as a link"),
         }
