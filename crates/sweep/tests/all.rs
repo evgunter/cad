@@ -1469,6 +1469,7 @@ mod sphere_face_flips_are_refused;
 
 #[path = "a_body_built_turned_is_the_body_turned.rs"]
 mod a_body_built_turned_is_the_body_turned;
+#[cfg(not(feature = "probe-box-arm-off"))]
 #[path = "a_boxed_motion_moves_a_finished_body.rs"]
 mod a_boxed_motion_moves_a_finished_body;
 #[path = "a_closed_conic_in_the_partners_face.rs"]
@@ -1493,6 +1494,7 @@ mod a_revolved_wall_arc_join_reads_its_reach;
 mod a_seam_inside_a_face_is_no_boundary_of_it;
 #[path = "an_aimed_ray_from_far_reads_a_split_side_right.rs"]
 mod an_aimed_ray_from_far_reads_a_split_side_right;
+#[cfg(not(feature = "probe-box-arm-off"))]
 #[path = "an_aimed_ray_keeps_its_line_over_a_box.rs"]
 mod an_aimed_ray_keeps_its_line_over_a_box;
 #[path = "an_aimed_ray_over_boxed_door_bodies.rs"]
