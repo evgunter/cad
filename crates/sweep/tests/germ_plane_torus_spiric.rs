@@ -582,7 +582,7 @@ fn the_fat_corner_bars_lens_is_the_true_body() {
             let (bar, meet) = corner(big_r, r, w);
             let what = format!("{name}, {pose}");
             // MEASUREMENT ONLY: label the census door's asks.
-            unsafe { std::env::set_var("TMP_ASK_POSE", &what) };
+            topo::tmp_ask(0, &what);
             let (bodies, _) = answers(
                 &what,
                 (&t, &bar),

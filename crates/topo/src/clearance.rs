@@ -9701,12 +9701,22 @@ pub(crate) fn tmp_gate<
         );
         eprintln!(
             "TMPGATE test={test} ask=[{}|{}] door={door} {scalar} solid={solid:?} faces={} verdict={:?} receipt={:?} ms={}",
-            std::env::var("TMP_ASK_POSE").unwrap_or_default(),
-            std::env::var("TMP_ASK_OP").unwrap_or_default(),
+            TMP_ASK.lock().map(|a| a[0].clone()).unwrap_or_default(),
+            TMP_ASK.lock().map(|a| a[1].clone()).unwrap_or_default(),
             faces.len(),
             r.verdict,
             r.receipt,
             started.elapsed().as_millis()
         );
+    }
+}
+
+/// MEASUREMENT ONLY: the census door's ask label, `[pose, op]`.
+static TMP_ASK: std::sync::Mutex<[String; 2]> = std::sync::Mutex::new([String::new(), String::new()]);
+
+/// MEASUREMENT ONLY: set part `i` of the census door's ask label.
+pub fn tmp_ask(i: usize, s: &str) {
+    if let Ok(mut a) = TMP_ASK.lock() {
+        a[i] = s.to_string();
     }
 }

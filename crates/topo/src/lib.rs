@@ -1920,3 +1920,6 @@ pub use validate::{
 };
 #[cfg(test)]
 mod pending_face_rows;
+
+/// MEASUREMENT ONLY.
+pub use clearance::tmp_ask;

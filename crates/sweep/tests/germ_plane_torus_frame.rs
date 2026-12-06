@@ -180,7 +180,7 @@ pub(crate) fn six(t: &AtRestBody<f64>, p: &AtRestBody<f64>) -> Vec<(&'static str
         .map(|&(label, op, swap)| {
             let (x, y) = if swap { (p, t) } else { (t, p) };
             // MEASUREMENT ONLY: label the census door's asks by op.
-            unsafe { std::env::set_var("TMP_ASK_OP", label) };
+            topo::tmp_ask(1, label);
             (label, run(op, x, y))
         })
         .collect()
