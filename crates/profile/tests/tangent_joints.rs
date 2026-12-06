@@ -729,7 +729,8 @@ fn boss(r: f64) -> ConstructedLoop<f64> {
 #[test]
 fn an_arc_extension_is_its_own_segment_with_a_constructed_tip_joint() {
     let kinds = |lp: &ConstructedLoop<f64>| -> Vec<bool> {
-        lp.to_loop()
+        lp.clone()
+            .into_loop()
             .segments()
             .iter()
             .map(|s| matches!(s, profile::Segment::Arc(_)))

@@ -1409,7 +1409,7 @@ fn the_extracted_seam_reproduces_every_corner_class_bitwise() {
 
     for (name, lp, want) in &cases {
         assert_eq!(
-            &dump(&lp.to_loop())[..],
+            &dump(&lp.clone().into_loop())[..],
             *want,
             "{name}: the extracted seam moved a bit"
         );

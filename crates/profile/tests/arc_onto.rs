@@ -126,7 +126,7 @@ fn ill_typed(steps: &[Step<f64>], state: TipState, what: &str) {
 }
 
 fn arc_of(lp: &ConstructedLoop<f64>, k: usize) -> geom_core::Arc2<f64> {
-    match lp.to_loop().segments()[k] {
+    match lp.clone().into_loop().segments()[k] {
         Segment::Arc(arc) => arc,
         Segment::Line => panic!("segment {k} is a line"),
     }
@@ -580,7 +580,7 @@ fn on_the_ray_is_a_line(steps: &[Step<f64>], k: usize, what: &str) -> Constructe
     let base = try_replay_at::<f64>(steps).unwrap_or_else(|e| panic!("{what}, f64: {e}"));
     validates(&base, what);
     assert!(
-        matches!(base.to_loop().segments()[k], Segment::Line),
+        matches!(base.clone().into_loop().segments()[k], Segment::Line),
         "{what}, f64: segment {k} is {:?}, not the straight segment",
         base.segments()[k]
     );
@@ -588,7 +588,7 @@ fn on_the_ray_is_a_line(steps: &[Step<f64>], k: usize, what: &str) -> Constructe
         Ok(iv) => {
             validates(&iv, what);
             assert!(
-                matches!(iv.to_loop().segments()[k], Segment::Line),
+                matches!(iv.clone().into_loop().segments()[k], Segment::Line),
                 "{what}, Interval: segment {k} is {:?}, not the straight segment",
                 iv.segments()[k]
             );
@@ -708,7 +708,7 @@ fn arc_onto_is_tangent_arc_to_reversed_bit_for_bit() {
         "Interval: arc_onto's arc is the tangent arc retraced"
     );
     assert!(
-        matches!(m.to_loop().segments()[0], Segment::Arc(arc) if arc.sweep != 0.0),
+        matches!(m.clone().into_loop().segments()[0], Segment::Arc(arc) if arc.sweep != 0.0),
         "the compared segment is a real arc"
     );
 }

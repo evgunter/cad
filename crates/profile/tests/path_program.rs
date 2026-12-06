@@ -465,7 +465,7 @@ fn circle_is_a_one_step_program_that_replays_to_its_two_poles() {
     assert_eq!(lowered.vertices()[0].x.to_bits(), 2.25_f64.to_bits());
     assert_eq!(lowered.vertices()[1].x.to_bits(), 0.75_f64.to_bits());
     assert_eq!(
-        sweep_of(&lowered.to_loop(), 0).to_bits(),
+        sweep_of(&lowered.clone().into_loop(), 0).to_bits(),
         (4.0 * geom_core::Real::atan(1.0_f64)).to_bits(),
         "a semicircle, lowered from the bulge 1"
     );
@@ -474,7 +474,7 @@ fn circle_is_a_one_step_program_that_replays_to_its_two_poles() {
         &[0, 1],
         "the form constructs its two joints: one carrier continuing through each"
     );
-    validate_ok(&lowered.to_loop());
+    validate_ok(&lowered.clone().into_loop());
 }
 
 /// **`circle_split`'s declared subdivision (LIB-SWITCH corpus ruling).**
@@ -494,7 +494,7 @@ fn circle_split_is_a_one_step_program_with_structural_seams() {
     let expected_bulge = geom_core::Real::tan(std::f64::consts::PI / 6.0);
     for k in 0..lowered.segments().len() {
         assert_eq!(
-            sweep_of(&lowered.to_loop(), k).to_bits(),
+            sweep_of(&lowered.clone().into_loop(), k).to_bits(),
             (4.0 * geom_core::Real::atan(expected_bulge)).to_bits()
         );
     }
@@ -510,7 +510,7 @@ fn circle_split_is_a_one_step_program_with_structural_seams() {
         &[0, 1, 2],
         "every structural subdivision is a constructed joint of the one carrier"
     );
-    validate_ok(&lowered.to_loop());
+    validate_ok(&lowered.clone().into_loop());
 }
 
 /// `circle_split` refusals: the radius gate is `circle`'s own (funnel
@@ -563,7 +563,8 @@ fn rectangle_is_a_one_step_program_from_its_lower_left_corner() {
     );
     assert!(
         lowered
-            .to_loop()
+            .clone()
+            .into_loop()
             .segments()
             .iter()
             .all(|s| matches!(s, profile::Segment::Line)),
@@ -574,7 +575,7 @@ fn rectangle_is_a_one_step_program_from_its_lower_left_corner() {
         &[] as &[usize],
         "every corner is a junction the form does not construct tangent"
     );
-    validate_ok(&lowered.to_loop());
+    validate_ok(&lowered.clone().into_loop());
 }
 
 /// `rectangle` refuses a width or height that is not definitely
@@ -680,15 +681,18 @@ fn the_equator_through_tangent_arc_to_is_arc_continues_table_bit_for_bit() {
         "the equator vertex is the authored point exactly"
     );
     let sweep_from = |b: f64| (4.0 * geom_core::Real::atan(b)).to_bits();
-    assert_eq!(sweep_of(&lowered.to_loop(), 0).to_bits(), sweep_from(q));
     assert_eq!(
-        sweep_of(&lowered.to_loop(), 1).to_bits(),
+        sweep_of(&lowered.clone().into_loop(), 0).to_bits(),
+        sweep_from(q)
+    );
+    assert_eq!(
+        sweep_of(&lowered.clone().into_loop(), 1).to_bits(),
         sweep_from(f64::from_bits(0x3fda827999fcef33)),
         "the arc is lowered from the retired verb's derived bulge, bit for bit (got {:#x})",
-        sweep_of(&lowered.to_loop(), 1).to_bits()
+        sweep_of(&lowered.clone().into_loop(), 1).to_bits()
     );
     assert_eq!(lowered.constructed_joints(), &[1], "the joint is declared");
-    validate_ok(&lowered.to_loop());
+    validate_ok(&lowered.clone().into_loop());
 }
 
 // ------------------------------------------------------------------
@@ -1390,7 +1394,7 @@ fn an_arc_no_radius_drew_records_no_emission() {
 /// it names is the arc the authored radius drew, rather than a
 /// neighbour that happens to be an arc too.
 fn stored_radius(closed: &ClosedLoop<f64>, i: usize) -> Option<f64> {
-    match closed.loop_.to_loop().segments()[i] {
+    match closed.loop_.clone().into_loop().segments()[i] {
         profile::Segment::Line => None,
         profile::Segment::Arc(arc) => Some(arc.radius),
     }

@@ -212,9 +212,9 @@ proptest! {
         for (k, q) in pts.iter().enumerate() {
             prop_assert_eq!(algebra.vertices()[k].x.to_bits(), q.x.to_bits());
             prop_assert_eq!(algebra.vertices()[k].y.to_bits(), q.y.to_bits());
-            prop_assert!(matches!(algebra.to_loop().segments()[k], profile::Segment::Line));
+            prop_assert!(matches!(algebra.clone().into_loop().segments()[k], profile::Segment::Line));
         }
-        validate_ok(&algebra.to_loop());
+        validate_ok(&algebra.clone().into_loop());
     }
 
     /// P2 — a filleted axis-aligned box: the loop always validates
@@ -246,7 +246,7 @@ proptest! {
             .line_to(Point2::new(0.0, h), Tol::witness()).unwrap()
             .line_to(Start, Tol::witness()).unwrap();
         let algebra = pinned_constructed(algebra);
-        validate_ok(&algebra.to_loop());
+        validate_ok(&algebra.clone().into_loop());
         // The anchor lies on the trimmed arrival side: the segment
         // from the fillet arc's end (vertex 2) to the side's end
         // (vertex 3).
@@ -593,7 +593,7 @@ fn tangent_seam_closes_via_tangent_arc() {
         .tangent_arc_to(Start, Tol::witness())
         .unwrap();
     let loop_ = pinned_constructed(loop_);
-    validate_ok(&loop_.to_loop());
+    validate_ok(&loop_.clone().into_loop());
     // The two `.tangent()` joints are declared; the junctions at
     // (4, 1) and at Start are definitely sharp; the verifier confirms
     // every flag.
@@ -673,7 +673,7 @@ fn nonpositive_fillet_radius_refuses_typed_r7() {
 fn circle_validates_and_refuses_nonpositive_radius() {
     let c = profile::circle(Point2::new(1.0, 2.0), 0.75, Tol::witness()).unwrap();
     let c = pinned_constructed(c);
-    validate_ok(&c.to_loop());
+    validate_ok(&c.clone().into_loop());
     assert_eq!(c.vertices().len(), 2);
     assert_eq!(
         c.constructed_joints(),
@@ -1904,7 +1904,7 @@ fn via_start_close_and_the_arc_incoming_seam() {
         .to(Start, Tol::witness())
         .map(pinned_constructed)
         .unwrap();
-    validate_ok(&seam.to_loop());
+    validate_ok(&seam.clone().into_loop());
     // The seam arc closes the loop: joint 0 is declared.
     assert!(seam.constructed_joints().contains(&0));
 }
@@ -1946,7 +1946,7 @@ fn ray_extension_is_tangent_fillet_bitwise() {
         assert_eq!(format!("{a:?}"), format!("{b:?}"));
     }
     assert_eq!(extended.constructed_joints(), spelled.constructed_joints());
-    validate_ok(&extended.to_loop());
+    validate_ok(&extended.clone().into_loop());
 }
 
 // ------------------------------------------------------------------
@@ -1989,7 +1989,7 @@ fn straight_continuation_subdivides_a_run_and_validates() {
         "the subdivision declares its own joint: {:?}",
         lp.constructed_joints()
     );
-    validate_ok(&lp.to_loop());
+    validate_ok(&lp.clone().into_loop());
 }
 
 /// The inherited tangent is the incoming RAY itself, bit for bit. What
@@ -2123,7 +2123,7 @@ fn continuation_off_an_arc_is_a_constructed_tangency() {
     // called "undeclared" is constructed and the gate verifies it. The
     // door still cannot see the carrier — it does not need to.
     assert!(undeclared.constructed_joints().contains(&1));
-    validate_ok(&undeclared.to_loop());
+    validate_ok(&undeclared.clone().into_loop());
     let declared = semicircle()
         .tangent()
         .line(1.0, Tol::witness())
@@ -2132,7 +2132,7 @@ fn continuation_off_an_arc_is_a_constructed_tangency() {
         .map(pinned_constructed)
         .unwrap();
     assert_eq!(declared.constructed_joints(), &[1]);
-    validate_ok(&declared.to_loop());
+    validate_ok(&declared.clone().into_loop());
 }
 
 /// **Where the continuation stops — and where it no longer does.**
@@ -2241,7 +2241,7 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
     assert_eq!(closed.vertices().len(), 8);
     // The subdivisions the run mints are constructed joints now.
     assert_eq!(closed.constructed_joints(), &[1, 3, 5, 7]);
-    validate_ok(&closed.to_loop());
+    validate_ok(&closed.clone().into_loop());
     // Rotation 2 — seam at the subdivision vertex `mid(keel, right)`:
     // the closer departs the corner asserted above, and the SEAM
     // junction is the straight one. PQ4, unmoved by either spelling.
@@ -2285,7 +2285,7 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
     // The seam is a constructed tangent joint (target) and so are the
     // run's subdivisions (the continuation verbs); the set is sorted.
     assert_eq!(closed.constructed_joints(), &[0, 2, 4, 6]);
-    validate_ok(&closed.to_loop());
+    validate_ok(&closed.clone().into_loop());
 }
 // ==================================================================
 // R2 BOOL-8 probes (PR #1508, frozen head 6aa2684f2). APPENDED to
@@ -2368,7 +2368,7 @@ fn r2_probe_arc_continuations_never_pass_validate() {
     // unchanged; what moved is that it no longer has to, because the
     // construction travels with the verb.
     assert_eq!(undeclared.constructed_joints(), &[1, 2]);
-    validate_ok(&undeclared.to_loop());
+    validate_ok(&undeclared.clone().into_loop());
 }
 
 /// PROBE 3 (claim 5): third-spelling search for the lily seam wall,
@@ -2505,5 +2505,5 @@ fn r2_probe_bitwise_inheritance_is_transitive() {
          fixture's property, not the inheritance's"
     );
     assert_eq!(lp.constructed_joints(), &[1, 2]);
-    validate_ok(&lp.to_loop());
+    validate_ok(&lp.clone().into_loop());
 }

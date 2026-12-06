@@ -123,7 +123,7 @@ fn cert4r1_the_enclosure_width_scales_with_the_profile() {
         match try_replay_at::<Interval>(&prog) {
             Ok(iv) => {
                 let mut widest = 0.0f64;
-                for (v, s) in iv.vertices().iter().zip(iv.to_loop().segments()) {
+                for (v, s) in iv.vertices().iter().zip(iv.clone().into_loop().segments()) {
                     let sweep = match s {
                         profile::Segment::Arc(arc) => arc.sweep,
                         profile::Segment::Line => v.x,

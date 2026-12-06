@@ -106,7 +106,7 @@ fn r2_measurement_a_on_the_head() {
         "R2: declared stadium joints (stored order) -> {:?}",
         closed.loop_.constructed_joints()
     );
-    validate_ok(&closed.loop_.to_loop());
+    validate_ok(&closed.loop_.clone().into_loop());
     let mut joints = closed.loop_.constructed_joints().to_vec();
     joints.sort_unstable();
     assert_eq!(joints, vec![0, 1, 2, 3]);
@@ -125,7 +125,7 @@ fn r2_the_declared_seams_hold_on_this_epsilon_leg() {
     assert_eq!(closed.loop_.vertices().len(), 4);
     // The seam joint AND the interior continuation joint.
     assert_eq!(closed.loop_.constructed_joints(), &[0, 3]);
-    validate_ok(&closed.loop_.to_loop());
+    validate_ok(&closed.loop_.clone().into_loop());
     assert!(matches!(
         d_shape_forward(false),
         Err(PathError::SeamTurnWithinTolerance { .. })
@@ -431,7 +431,7 @@ fn r2_lily_lattice_table_is_bit_identical_to_the_raw_table() {
             "shoulder {shoulder}: {:?}",
             lowered.constructed_joints()
         );
-        validate_ok(&lowered.to_loop());
+        validate_ok(&lowered.clone().into_loop());
         println!("R2: lily shoulder {shoulder} — lattice table bit-identical to the raw one");
     }
 }
@@ -572,7 +572,7 @@ fn r2_a_straight_arrival_onto_an_arc_first_side_authors_but_does_not_validate() 
         .line_to(Start.arrives_tangent(), t)
         .expect("a straight leg may declare a TANGENT seam joint");
     assert_eq!(g1.loop_.constructed_joints(), &[0]);
-    validate_ok(&g1.loop_.to_loop());
+    validate_ok(&g1.loop_.clone().into_loop());
 }
 
 /// The SIBLING of the row above, on the tangent member: a closing arc

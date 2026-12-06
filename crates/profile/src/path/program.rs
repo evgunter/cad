@@ -3642,7 +3642,7 @@ impl<T: Real> Drawing<T> {
 /// `f64` value channel). It is the loop [`crate::ConstructedProfile`]
 /// is built from, so a table cannot reach the validation that consumes
 /// those facts. It is not a table: it gives its provenance up only by
-/// [`ConstructedLoop::into_loop`] or [`ConstructedLoop::to_loop`].
+/// [`ConstructedLoop::into_loop`].
 #[derive(Clone, Debug)]
 pub struct ConstructedLoop<T: Real> {
     pub(in crate::path) vertices: Vec<Point2<T>>,
@@ -3719,23 +3719,17 @@ impl<T: Real> ConstructedLoop<T> {
         }
     }
 
-    /// The table this loop's points and segments make: its provenance
-    /// (the joints its constructors made, the directions they
-    /// recorded) is not in it, and validation decides it again.
-    #[must_use]
-    pub fn to_loop(&self) -> ProfileLoop<T> {
-        ProfileLoop::from_chain(
-            self.vertices
-                .iter()
-                .copied()
-                .zip(self.segments.iter().map(|s| s.segment())),
-        )
-    }
-
-    /// [`Self::to_loop`], consuming the loop.
+    /// **The loop, giving up its provenance**: the table its points
+    /// and segments make. The joints its constructors made and the
+    /// directions they recorded are not in it, and validation decides
+    /// them again.
     #[must_use]
     pub fn into_loop(self) -> ProfileLoop<T> {
-        self.to_loop()
+        ProfileLoop::from_chain(
+            self.vertices
+                .into_iter()
+                .zip(self.segments.into_iter().map(ConstructedSegment::segment)),
+        )
     }
 }
 
