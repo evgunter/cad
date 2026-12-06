@@ -982,7 +982,7 @@ pub(crate) fn read_back_arc<T: Decide>(
         READ_BACK_RIM_ULPS,
         band,
     )?;
-    let landing = if built.facts == crate::Facts::Decided {
+    let landing = if matches!(built.facts, crate::Facts::Decided) {
         // The landing against `b` moved along its ray from the centre
         // onto the landing's own circle: 2r·sin of half the sweep's own
         // error, whatever `b`'s distance from the centre, which is the

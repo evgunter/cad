@@ -507,23 +507,72 @@ pub(crate) fn lower_arc<T: Real>(
     Arc2::from_chord(start, end, bulge, turn)
 }
 
+/// How a construction holds a point it put on a carrier: by its own
+/// algebra at every value of its inputs, or only to an ε-decision the
+/// path door made inline (a `Center` arc's
+/// `path_arc_center_equidistant`, a fillet's decided offset tangency or
+/// exact fit). What an arc's ends are held by decides its [`Facts`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Held {
+    /// By the construction's algebra, at every value of its inputs.
+    ByConstruction,
+    /// Only to a decision.
+    ByDecision,
+}
+
 /// What a construction proved about the arc it built, beyond the arc
 /// itself (D1: an identity the algebra does not close is registered by
-/// the construction that proves it).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Facts {
+/// the construction that proves it). An arc whose ends are proved and
+/// whose construction holds the unit radials it proved them by carries
+/// those radials in the same value, so a proof without its radials is
+/// a separate, named arm.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Facts<T: Real> {
     /// Every endpoint fact [`Arc2::register_endpoints`] states is a
     /// theorem of the reals at every value of the construction's
-    /// inputs, and the arc's builder carries the proof in its doc
-    /// comment; the chain registers them at its close, on the vertices
-    /// it closed with.
-    Registered,
+    /// inputs, the arc's builder carries the proof in its doc comment,
+    /// and `radials` are the unit radials at its start and end the
+    /// proof built the ends from: the centre plus the stored radius
+    /// along each is the vertex it points at ([`Arc2::on_radial`]). The
+    /// chain registers the endpoint and radial facts at its close, on
+    /// the vertices it closed with.
+    Registered {
+        /// The unit radials at the arc's start and end.
+        radials: [UnitVec2<T>; 2],
+    },
+    /// The endpoint facts are theorems and registered as
+    /// [`Facts::Registered`]'s are, but the construction built an end
+    /// from a unit it does not keep (a projection's spoke over its own
+    /// length), so its radials are minted at validation.
+    RegisteredRadialMinted,
     /// The construction proves no endpoint identity: some endpoint is
-    /// on the carrier only to an ε-decision the path door made inline
-    /// (a `Center` arc's `path_arc_center_equidistant`, a fillet's
-    /// decided offset tangency or exact fit), and nothing is
-    /// registered.
+    /// on the carrier only to a decision, and nothing is registered.
     Decided,
+}
+
+impl<T: Real> Facts<T> {
+    /// The facts of an arc whose ends are held as `held` by a
+    /// construction that keeps no radial.
+    pub(crate) fn minted(held: Held) -> Self {
+        match held {
+            Held::ByConstruction => Self::RegisteredRadialMinted,
+            Held::ByDecision => Self::Decided,
+        }
+    }
+
+    /// Whether the endpoint facts are registered.
+    pub(crate) fn registers(&self) -> bool {
+        !matches!(self, Self::Decided)
+    }
+
+    /// The radials the construction proved the ends by, where it holds
+    /// them.
+    pub(crate) fn radials(&self) -> Option<[UnitVec2<T>; 2]> {
+        match *self {
+            Self::Registered { radials } => Some(radials),
+            Self::RegisteredRadialMinted | Self::Decided => None,
+        }
+    }
 }
 
 /// An arc as the construction that built it left it: the stored arc
@@ -532,8 +581,9 @@ pub(crate) enum Facts {
 pub(crate) struct BuiltArc<T: Real> {
     /// The stored arc.
     pub(crate) arc: Arc2<T>,
-    /// What its construction proved.
-    pub(crate) facts: Facts,
+    /// What its construction proved, with the radials it proved the
+    /// ends by where it holds them.
+    pub(crate) facts: Facts<T>,
     /// An authored point its carrier passes through that the stored
     /// arc does not keep: a `Via` arc's `q`. The path door reads the
     /// carrier back against it at a point scalar, and it goes no
@@ -553,25 +603,18 @@ pub(crate) struct BuiltArc<T: Real> {
     /// stored arc that reads as a line is a line as authored, and the
     /// door does not read it back.
     pub(crate) bulge_authored: bool,
-    /// The unit radials at the arc's start and end its construction
-    /// holds, where it holds them: the centre plus the stored radius
-    /// along each is the vertex it points at, at every value of the
-    /// construction's inputs ([`Arc2::on_radial`]); registered with the
-    /// endpoint facts ([`Arc2::register_radials`]).
-    pub(crate) radials: Option<[UnitVec2<T>; 2]>,
 }
 
 impl<T: Real> BuiltArc<T> {
     /// `arc` as its construction built it, with what it proved; nothing
     /// further authored.
-    pub(crate) fn new(arc: Arc2<T>, facts: Facts) -> Self {
+    pub(crate) fn new(arc: Arc2<T>, facts: Facts<T>) -> Self {
         Self {
             arc,
             facts,
             through: None,
             sense: None,
             bulge_authored: false,
-            radials: None,
         }
     }
 
@@ -581,29 +624,7 @@ impl<T: Real> BuiltArc<T> {
     /// ([`Arc2::from_chord_radials`], whose doc carries their proof).
     pub(crate) fn lowered(start: Point2<T>, end: Point2<T>, x: T, turn: ArcSweep) -> Self {
         let (arc, radials) = Arc2::from_chord_radials(start, end, x, turn);
-        Self::new(arc, Facts::Registered).radial(radials)
-    }
-
-    /// The same arc, with the unit radials at its two ends its
-    /// construction holds.
-    ///
-    /// **Only an arc whose endpoint facts are theorems records
-    /// radials**: a constructed loop's directions are trusted at
-    /// validate, and what makes that sound is the construction's proof
-    /// that the centre plus the stored radius along each is its vertex
-    /// at every value of its inputs. A construction that holds its
-    /// endpoints only to a decision has no radials to give, so asking
-    /// for one is a kernel defect, refused here, live in release.
-    pub(crate) fn radial(self, radials: [UnitVec2<T>; 2]) -> Self {
-        assert_eq!(
-            self.facts,
-            Facts::Registered,
-            "an arc records radials only where its construction proves its endpoint facts"
-        );
-        Self {
-            radials: Some(radials),
-            ..self
-        }
+        Self::new(arc, Facts::Registered { radials })
     }
 
     /// The arc as a constructed loop stores it, with the radials its
@@ -611,7 +632,7 @@ impl<T: Real> BuiltArc<T> {
     pub(crate) fn constructed(&self) -> ConstructedSegment<T> {
         ConstructedSegment::Arc {
             arc: self.arc,
-            radials: self.radials,
+            radials: self.facts.radials(),
         }
     }
 
@@ -637,7 +658,6 @@ impl<T: Real> BuiltArc<T> {
     pub(crate) fn decided(self) -> Self {
         Self {
             facts: Facts::Decided,
-            radials: None,
             ..self
         }
     }
@@ -646,11 +666,11 @@ impl<T: Real> BuiltArc<T> {
     /// `end` at the run's `tol`, when its construction proved them; a
     /// lie the exact witness disproves aborts here, live in release.
     pub(crate) fn register(self, start: Point2<T>, end: Point2<T>, tol: Tol) {
-        if self.facts == Facts::Registered {
+        if self.facts.registers() {
             for (fact, answer) in self.arc.register_endpoints(start, end, tol) {
                 answer.handle(fact);
             }
-            if let Some(radials) = self.radials {
+            if let Some(radials) = self.facts.radials() {
                 for (fact, answer) in self.arc.register_radials(start, end, radials, tol) {
                     answer.handle(fact);
                 }

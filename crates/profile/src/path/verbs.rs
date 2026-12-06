@@ -137,9 +137,9 @@ pub(crate) struct PendingArc<T: Real> {
     pub circle_radius: T,
     /// Whether the chain head the side's run leaves lies on the side's
     /// circle (about `centre` through `anchor`) by the incoming mode's
-    /// own algebra ([`crate::Facts::Registered`]), or only to its
-    /// `Center` equidistance decision ([`crate::Facts::Decided`]).
-    pub head_on_circle: crate::Facts,
+    /// own algebra ([`crate::Held::ByConstruction`]), or only to its
+    /// `Center` equidistance decision ([`crate::Held::ByDecision`]).
+    pub head_on_circle: crate::Held,
     /// The authored point the side's circle passes through that its
     /// run does not keep: a `Via` incoming's `q`.
     pub through: Option<Point2<T>>,
@@ -151,7 +151,7 @@ pub(crate) struct SideRun<T: Real> {
     /// The side circle's radius ([`PendingArc::circle_radius`]).
     pub radius: T,
     /// [`PendingArc::head_on_circle`].
-    pub head_on_circle: crate::Facts,
+    pub head_on_circle: crate::Held,
     /// [`PendingArc::through`].
     pub through: Option<Point2<T>>,
 }

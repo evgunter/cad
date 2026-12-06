@@ -137,7 +137,7 @@ pub(crate) struct ArcFilletTrims<T: Real> {
     pub arc: ArcData<T>,
     /// What the offset construction proved of the centre
     /// ([`crate::sugar::ArcFilletCandidate::centre_facts`]).
-    pub centre_facts: crate::Facts,
+    pub centre_facts: crate::Held,
     /// The fillet's turn sense, the corner's decided turn
     /// ([`crate::sugar::ArcFilletCandidate::sense`]).
     pub sense: ArcSweep,
@@ -151,7 +151,7 @@ impl<T: Real> ArcFilletTrims<T> {
         super::fillet_arc(
             self.arc,
             self.bulge,
-            super::fillet_facts(self.centre_facts, self.fit_in),
+            crate::Facts::minted(super::fillet_facts(self.centre_facts, self.fit_in)),
         )
         .sensed(self.sense)
     }

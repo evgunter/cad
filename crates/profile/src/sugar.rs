@@ -316,9 +316,9 @@ pub(crate) struct ArcFilletCandidate<T: Real> {
     pub center: Point2<T>,
     /// Whether [`center`](Self::center) lies on both offset carriers by
     /// the intersection's algebra (the crossing branch,
-    /// [`crate::Facts::Registered`]) or only to its decided-tangent
-    /// classification ([`crate::Facts::Decided`]); see [`OffsetCentres`].
-    pub centre_facts: crate::Facts,
+    /// [`crate::Held::ByConstruction`]) or only to its decided-tangent
+    /// classification ([`crate::Held::ByDecision`]); see [`OffsetCentres`].
+    pub centre_facts: crate::Held,
     /// The fillet arc's turn sense: the corner's decided turn
     /// (`fillet_corner_turn`), a left turn rounding counter-clockwise.
     pub sense: ArcSweep,
@@ -1616,7 +1616,7 @@ impl<T: Real> ArcCarrier<T> {
 /// The candidate centres an offset-carrier intersection hands back (0,
 /// 1 or 2, in fixed order), with what its algebra proves of them.
 ///
-/// **A crossing proves its centres** ([`crate::Facts::Registered`]): on
+/// **A crossing proves its centres** ([`crate::Held::ByConstruction`]): on
 /// the line×circle branch the centre is the foot on the offset line
 /// moved `√(ρ² − h²)` along it, and on the circle×circle branch it is
 /// `along` down the link and `√(ρ₁² − along²)` across it, so it lies on
@@ -1627,7 +1627,7 @@ impl<T: Real> ArcCarrier<T> {
 /// touch at — the foot on the offset line, or the point on the link
 /// midway between the two offset circles — which is on them only to the
 /// `fillet_offset_*` classification that called them tangent
-/// ([`crate::Facts::Decided`]). Its distances from the two offset
+/// ([`crate::Held::ByDecision`]). Its distances from the two offset
 /// carriers sum to their gap `g`, so the fillet's two rims carry `g`
 /// between them: the midpoint puts `g/2` on each rim, the foot puts `g`
 /// on the circle's and nothing on the line's. Where the carriers are
@@ -1639,21 +1639,21 @@ impl<T: Real> ArcCarrier<T> {
 /// a bound on its rims rather than the least they could be.
 struct OffsetCentres<T: Real> {
     centres: Vec<Point2<T>>,
-    facts: crate::Facts,
+    facts: crate::Held,
 }
 
 impl<T: Real> OffsetCentres<T> {
     fn crossing(centres: Vec<Point2<T>>) -> Self {
         Self {
             centres,
-            facts: crate::Facts::Registered,
+            facts: crate::Held::ByConstruction,
         }
     }
 
     fn tangent(centre: Point2<T>) -> Self {
         Self {
             centres: vec![centre],
-            facts: crate::Facts::Decided,
+            facts: crate::Held::ByDecision,
         }
     }
 }
