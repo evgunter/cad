@@ -2,8 +2,9 @@
 id: a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach
 kind: issue
 title: A conic's bisected root and a line's cell on a spline chart are stored with no bound on where along the carrier their check admits
-status: open
+status: closed
 opened: 2026-12-02
+closed: 2026-12-06
 priority: P0
 parent: a-crossing-parameters-check-bounds-across-the-face-and-its-readers-decide-along-the-edge
 ---
@@ -38,3 +39,8 @@ The text above describes main before it. On PR 8161's branch:
 - A joined end's root is read at every scalar of its bracket (`Place::decide_each`, `face_reading`'s `every_candidates_walk`) and refuses where two differ.
 
 Left, as rows: a cell the closing cannot narrow (`work/scalar/a-lines-chart-cell-the-closing-cannot-narrow-keeps-the-cells-length-as-its-reach.md`); the cost of the closing and of the second bisection (`work/scalar/the-line-chart-closing-and-the-conics-second-bisection-are-not-timed.md`); what the seals rest on (`work/scalar/the-bracket-seals-rest-on-inputs-their-callers-state.md`); second homes (`work/scalar/the-crossing-reach-left-second-homes.md`).
+
+
+## Closed by PR 8161 (2026-12-06)
+
+Both doors admit a candidate only inside the bracket their search proved, and their readers are handed that bracket: the unit's defect is closed. Worked by SCALAR (its parent's program). What it left is on rows of its own: the un-narrowable line × chart cell, the trace's panic on a kernel fault, the closing's timing, the seal's caller-stated inputs, the second homes, the census's blind spot; the composite walk's crossing on a trim edge is `work/scalar/a-spline-crossing-on-a-trim-edge-within-its-reach-refuses`.
