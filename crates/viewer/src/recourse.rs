@@ -511,7 +511,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::Motion { .. }
         | K::Skin { .. }
         | K::Loft { .. }
-        | K::CurvedSolidFrontier { .. }
+        | K::PathSweep { .. }
         | K::MissingInput { .. }
         | K::UnresolvedRead { .. }
         | K::SelectResolve { .. }

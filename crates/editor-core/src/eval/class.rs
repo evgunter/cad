@@ -75,8 +75,8 @@ pub enum NodeErrorClass {
     Skin,
     /// [`NodeErrorKind::Loft`].
     Loft,
-    /// [`NodeErrorKind::CurvedSolidFrontier`].
-    CurvedSolidFrontier,
+    /// [`NodeErrorKind::PathSweep`].
+    PathSweep,
     /// [`NodeErrorKind::MissingInput`].
     MissingInput,
     /// [`NodeErrorKind::UnresolvedRead`].
@@ -254,7 +254,7 @@ impl NodeErrorKind {
             Self::Motion(_) => C::Motion,
             Self::Skin(_) => C::Skin,
             Self::Loft(_) => C::Loft,
-            Self::CurvedSolidFrontier { .. } => C::CurvedSolidFrontier,
+            Self::PathSweep(_) => C::PathSweep,
             Self::MissingInput { .. } => C::MissingInput,
             Self::UnresolvedRead { .. } => C::UnresolvedRead,
             Self::SelectResolve { .. } => C::SelectResolve,

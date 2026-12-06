@@ -6,11 +6,8 @@
 //! that are the profile refs, edit-door validation, and a save/load
 //! round trip that reproduces the document bit-for-bit.
 //!
-//! Evaluation is exercised too — the §10.3/§10.4 construction genuinely
-//! runs. Since M6-3 the LOFT evaluates to a Body (S9 flip below); the
-//! SWEEP node reads its profile, its path and its heading and then
-//! stops at its named frontier (`NodeErrorKind::CurvedSolidFrontier`).
-//! Never a silent skip.
+//! Evaluation is exercised too: the LOFT evaluates to a Body (S9 flip
+//! below), and so does a SWEEP along a straight path.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -276,9 +273,7 @@ fn with_failure<R>(
 /// S9 FLIP (M6-3) of `a_well_formed_loft_reaches_the_named_frontier`:
 /// the same document now EVALUATES — the loft frontier is gone
 /// (`wire_loft` runs `sweep::loft_body`, tiers 1–3 green at rest) and
-/// the node yields a Body. The pre-flip row asserted
-/// `CurvedSolidFrontier` naming `Surface::Nurbs`/`Unimplemented`;
-/// that text retired with the frontier.
+/// the node yields a Body.
 #[test]
 fn a_well_formed_loft_evaluates_to_a_body() {
     let (doc, loft, _) = loft_doc();
@@ -401,25 +396,29 @@ fn a_non_profile_input_refuses_typed() {
     );
 }
 
-/// **F1**: the Sweep node's frontier is its OWN arm, reached only once
-/// its profile, its path and its heading have been read: the message
-/// names the build as what remains.
+/// **F1**: a sweep along a straight path evaluates to a body: the
+/// path's one line leg is an extrude of the profile along its normal.
 #[test]
-fn a_sweep_node_reaches_its_own_frontier() {
+fn a_sweep_along_a_straight_path_evaluates_to_a_body() {
     let mut doc = ProfileDoc::empty_derived("m5_pr10_nodes", Tol::witness());
     let (d, profile) = section(doc, 1.0);
     doc = d;
     let (d, path) = path_into(doc);
     doc = d;
     let (doc, sweep) = insert(doc, swept(profile, path));
-    with_failure(&doc, sweep, |kind| match kind {
-        NodeErrorKind::CurvedSolidFrontier { what } => {
-            assert!(
-                what.contains("its profile, its path and its heading"),
-                "{what}"
-            );
-            assert!(what.contains("next unit of work"), "{what}");
-        }
-        other => panic!("expected the sweep frontier, got {other:?}"),
-    });
+    let out = evaluate::<f64>(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    );
+    match out.nodes.get(&sweep).expect("the node has a result") {
+        NodeResult::Ok(v) => assert!(
+            matches!(v.payload, editor_core::ValuePayload::Body(_)),
+            "expected a Body payload, got {}",
+            v.payload.kind_name()
+        ),
+        other => panic!("expected the sweep to evaluate, got {other:?}"),
+    }
 }

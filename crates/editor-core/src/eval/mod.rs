@@ -2060,6 +2060,36 @@ impl StoodBy {
     }
 }
 
+/// **A path sweep's refusal** ([`NodeErrorKind::PathSweep`]). Legs are
+/// numbered as the sweep reads the path: its legs in order, with each
+/// corner between two of them counted as a leg of its own, an arc of
+/// radius zero.
+#[derive(Debug, Clone)]
+pub enum PathSweepRefusal {
+    /// The path doubles back on itself at a cusp, where it has no side
+    /// for the section to pivot toward.
+    Cusp {
+        /// The leg the path doubles back into.
+        leg: usize,
+    },
+    /// The kernel's chain sweep refused ([`sweep::path_sweep`]).
+    Build(Arc<sweep::PathSweepError>),
+}
+
+impl core::fmt::Display for PathSweepRefusal {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Cusp { leg } => write!(
+                f,
+                "the path turns back on itself into leg {leg}, a cusp, so the section has no \
+                 side to turn toward there. Recourse: turn the path by a corner or an arc \
+                 instead"
+            ),
+            Self::Build(e) => f.write_str(&e.render(geom_brep::recourse::Reading::Build)),
+        }
+    }
+}
+
 /// The closed set of node-evaluation failures. Kernel errors are
 /// carried UNALTERED (spec D2: no stringification).
 #[derive(Debug, Clone)]
@@ -2189,15 +2219,8 @@ pub enum NodeErrorKind {
     /// [`sweep::LoftError`] — geometry, section-profile validation,
     /// Euler assembly, pcurve mint, stacking orientation.
     Loft(sweep::LoftError),
-    /// A curved-solid NODE whose build is not wired yet, named
-    /// precisely: the path sweep's (`eval::wire::SWEEP_FRONTIER`),
-    /// whose operands and slots are read before it refuses.
-    ///
-    /// A named sub-frontier, never a laundered catch-all.
-    CurvedSolidFrontier {
-        /// The precise missing door.
-        what: &'static str,
-    },
+    /// The path sweep refused ([`PathSweepRefusal`]).
+    PathSweep(PathSweepRefusal),
     /// An input id names no live node (a dangling reference —
     /// unreachable through `apply`, refused typed anyway).
     MissingInput {
@@ -2950,7 +2973,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 "the loft assembly refused: {}",
                 e.render(geom_brep::recourse::Reading::Build)
             ),
-            Self::CurvedSolidFrontier { what } => write!(f, "not yet buildable: {what}"),
+            Self::PathSweep(e) => write!(f, "the path sweep refused: {e}"),
             Self::MissingInput { input } => {
                 say!(f, by.node_as(*input, "input"), " names no live node")
             }
@@ -8904,6 +8927,8 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::LoftSectionVertex => 56,
         S::SubArc => 62,
         S::SubArcJoint => 61,
+        S::Leg => 63,
+        S::LegJoint => 64,
         S::Band => 7,
         S::BandRim => 8,
         S::Meridian => 11,
@@ -9102,7 +9127,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.write_id(s.0);
             pv(h, v);
         }
-        RoleSeg::SubArc(q) | RoleSeg::SubArcJoint(q) => {
+        RoleSeg::SubArc(q) | RoleSeg::SubArcJoint(q) | RoleSeg::Leg(q) | RoleSeg::LegJoint(q) => {
             h.write_u64(u64::from(*q));
         }
         RoleSeg::Band(r) => {

@@ -354,6 +354,22 @@ walls"):
   is offered the run wall, and an edit that breaks a run offers its pieces'
   walls. A `LoftWall` holds one locator per section of ONE wall, not a set
   of walls, so it has no constituents in that view.
+- **Path sweep legs.** A path sweep (`Node::Sweep`) is named in the
+  extrude's vocabulary, each entity along the path composed with the leg
+  it lies on, as a loft's sub-arc pieces are with theirs. The legs count
+  as the sweep reads the path: its legs in order, with each corner a leg
+  of its own, a turn of radius zero. A run's wall on leg `k` is
+  `[Lateral(..), Leg(k)]` and its strut `[LateralEdge(..), Leg(k)]`; at
+  the joint into leg `k`, the ring edge between two walls is
+  `[Lateral(..), LegJoint(k)]` and the ring vertex between two struts
+  `[LateralEdge(..), LegJoint(k)]`. Consecutive legs the sweep builds as
+  one (lines along one line, turns about one axis) have no joint between
+  them, and are named by the first. A plane wall that runs on across a
+  joint is one face, named by the first leg it is built on, and has no
+  ring edge there. The caps, their rims and their vertices are named as an
+  extrude's. The legs are numbered by place, so an edit that adds or
+  removes a leg renumbers those after it; filleting a corner keeps the
+  number, since the corner was a leg already.
 
 **N2 — Split discriminators are covariant margined predicates.** When one source
 yields n fragments, `Fragment(Qualifier)` follows the parent-bearing segment.

@@ -586,8 +586,8 @@ where
                 .and_then(|out| twisted(out, id, env, tol))
         }
         Node::Sweep { profile, path, .. } => {
-            let (profile, path) = (at(O::Profile, *profile)?, at(O::Path, *path)?);
-            wire_sweep(profile, path, results).and_then(|out| twisted(out, id, env, tol))
+            let operands = (at(O::Profile, *profile)?, at(O::Path, *path)?);
+            wire_sweep(id, operands, results, vals, tol).and_then(|out| twisted(out, id, env, tol))
         }
         Node::Tube { window, .. } => {
             wire_tube(id, window, vals, tol).and_then(|out| twisted(out, id, env, tol))
@@ -6186,12 +6186,6 @@ fn turns_off<T: Decide>(
 // The definitional §10.3/§10.4 nodes
 // ---------------------------------------------------------------------
 
-/// The Sweep node's frontier — the ONE
-/// [`NodeErrorKind::CurvedSolidFrontier`] door, a constant so the
-/// acceptance rows assert the SAME text, which says why.
-pub(crate) const SWEEP_FRONTIER: &str = "a path sweep — the document reads its profile, its \
-     path and its heading, and building the swept solid from them is the next unit of work";
-
 /// **A loft section: the section operand's Profile value at `T`**, as
 /// an extrude reads its profile ([`wire_swept`]): the canonical form
 /// the profile node validated at this scalar, on its own sketch plane
@@ -6340,22 +6334,95 @@ fn path_value<T: topo::AtRestPolicy + Decide>(
     })
 }
 
-/// The Sweep node: ONE honest arm.
-///
-/// Every RECIPE door still runs first — the profile read as a profile
-/// ([`section_value`]) and the path as a path ([`path_value`]) —
-/// because a sweep of the wrong operand is a recipe error and must read
-/// as one. The body is not built: see [`SWEEP_FRONTIER`].
-fn wire_sweep<T: topo::AtRestPolicy + Decide>(
-    profile: RecipeNodeId,
-    path: RecipeNodeId,
+/// **The Sweep node**: the path's legs read in the profile's own
+/// coordinates ([`path_legs`]) and swept by the kernel's chain sweep
+/// (`sweep::path_sweep`) at the lane scalar, then named per leg
+/// (`names::name_path_sweep`). The body stands in the profile's frame,
+/// as an extrude's does.
+fn wire_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
+    id: RecipeNodeId,
+    (profile, path): (RecipeNodeId, RecipeNodeId),
     results: &Results<'_, T>,
+    vals: &SlotValues<T>,
+    tol: Tol,
 ) -> OpResult<T> {
-    section_value(results, profile)?;
-    path_value(results, path)?;
-    Err(NodeErrorKind::CurvedSolidFrontier {
-        what: SWEEP_FRONTIER,
-    })
+    let section = section_value(results, profile)?;
+    let chain = path_value(results, path)?;
+    let legs =
+        path_legs(&chain, heading(vals, SlotId::Heading)).map_err(NodeErrorKind::PathSweep)?;
+    let built = sweep::path_sweep::<T>(&section.validated, &legs, tol)
+        .map_err(|e| NodeErrorKind::PathSweep(super::PathSweepRefusal::Build(Arc::new(e))))?;
+    // Eager N4 emission, before the body is handed to its frame.
+    let table =
+        names::name_path_sweep(id, &built, &section.pieces).map_err(NodeErrorKind::Naming)?;
+    Ok(OpOut::plain(
+        ValuePayload::Body(section.framed(Arc::new(built.body), id, tol)?),
+        table,
+    ))
+}
+
+/// **A path's legs in its sweep's section coordinates** (DESIGN
+/// `[variables.kinds]`, a path sweep). The path's start frame stands on
+/// the profile: its start at the origin, its start tangent along +z,
+/// and its left, the side a counterclockwise turn bends toward, along
+/// `heading`. So the path's plane holds +z and `heading`, and its
+/// normal is `heading` turned a quarter turn counterclockwise in the
+/// profile's plane: the direction of every turn's axis.
+///
+/// A line leg is carried by its length. An arc leg turns by its sweep
+/// about the axis through its centre, which stands `heading` times the
+/// centre's offset to the left of the leg's start. A corner turns, by
+/// the turn from its arriving tangent to its leaving one, about the
+/// axis through the corner itself, and is a leg of its own. A cusp has
+/// no side to turn toward, and refuses.
+fn path_legs<T: Decide>(
+    chain: &profile::PlanarChain<T>,
+    heading: Vec2<T>,
+) -> Result<Vec<sweep::PathLeg<T>>, super::PathSweepRefusal> {
+    let left = |v: Vec2<T>| Vec2::new(T::zero() - v.y, v.x);
+    let axis = |origin: Point2<T>| RevolveAxis {
+        origin,
+        dir: left(heading),
+    };
+    let mut tangent = chain.heading().get();
+    let mut legs = Vec::new();
+    let joints = core::iter::once(None).chain(chain.joints().map(|j| Some(j.kind)));
+    for (leg, joint) in chain.legs().zip(joints) {
+        match joint {
+            None | Some(profile::JointKind::Tangent) => {}
+            Some(profile::JointKind::Cusp) => {
+                return Err(super::PathSweepRefusal::Cusp { leg: legs.len() });
+            }
+            Some(kind @ profile::JointKind::Corner { leaving, .. }) => {
+                let Some((sin, cos)) = kind.turn() else {
+                    unreachable!("a corner's turn has a sine and a cosine")
+                };
+                legs.push(sweep::PathLeg::Turn {
+                    axis: axis(Point2::origin()),
+                    angle: geom::Azimuth::of(sin, cos).near(T::zero()),
+                });
+                tangent = leaving.get();
+            }
+        }
+        match leg.segment {
+            profile::Segment::Line => legs.push(sweep::PathLeg::Line {
+                length: leg.length(),
+            }),
+            profile::Segment::Arc(arc) => {
+                let offset = (arc.centre - leg.from).dot(left(tangent));
+                legs.push(sweep::PathLeg::Turn {
+                    axis: axis(Point2::new(heading.x * offset, heading.y * offset)),
+                    angle: arc.sweep,
+                });
+                let (sin, cos) = arc.sweep.sin_cos();
+                tangent = Vec2::new(
+                    tangent.x * cos - tangent.y * sin,
+                    tangent.x * sin + tangent.y * cos,
+                );
+            }
+        }
+    }
+    Ok(legs)
 }
 
 #[cfg(test)]
