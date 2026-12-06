@@ -640,11 +640,21 @@ impl ShellRead {
         tol: Tol,
         quad: Option<T::QuadLane>,
     ) -> Result<Self, crate::props::ShellClassifyError> {
-        crate::props::shell_role(body, shell, band, tol, quad).map(|role| Self {
+        crate::props::shell_role(body, shell, band, tol, quad)
+            .map(|role| Self::with_role(body, shell, role))
+    }
+
+    /// `shell` read, its role already decided.
+    pub(crate) fn with_role<T: geom_core::Decide>(
+        body: &Body<T>,
+        shell: ShellKey,
+        role: ShellRole,
+    ) -> Self {
+        Self {
             shell,
             role,
             sel: SolidFaces::of_shell(body, shell).with_role(role),
-        })
+        }
     }
 }
 

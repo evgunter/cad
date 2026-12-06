@@ -472,3 +472,77 @@ fn refused_as_two_outer_shells(what: &str, body: &topo::Body<f64>) {
         "{what}: {errors:?}"
     );
 }
+
+/// Every solid's shells, in arena order.
+fn pieces_at<T: geom_core::Decide>(body: &Body<T>) -> Vec<Vec<topo::ShellKey>> {
+    body.solids().map(|(_, s)| s.shells.clone()).collect()
+}
+
+/// This file's islands built at any scalar: an island in a cavity, a
+/// hollow operand's island landing as the void of its island's solid,
+/// and two islanded voids, each the result body.
+fn islands_at<T: geom_core::Decide + geom_core::Bounds + topo::AtRestPolicy>() -> Vec<Body<T>> {
+    use topo::FinishedBody as _;
+    let cube = |lo: f64, hi: f64| {
+        topo::finish(
+            topo::Built::of(brick::<T>((lo, hi), (lo, hi), (lo, hi), tol())),
+            tol(),
+        )
+        .expect("the cube is at rest")
+    };
+    let take = |r: Result<BooleanResult<T>, topo::BooleanError>| match r.expect("the boolean runs")
+    {
+        BooleanResult::Body(b) => b.body,
+        BooleanResult::Empty => panic!("a body"),
+    };
+    let hollow = |lo: f64, hi: f64, cavities: &[(f64, f64)]| {
+        cavities.iter().fold(cube(lo, hi), |body, &(a, b)| {
+            take(topo::subtract(&body, &cube(a, b), tol()))
+        })
+    };
+    let island = take(topo::union(
+        &hollow(0.0, 6.0, &[(1.0, 5.0)]),
+        &cube(2.0, 4.0),
+        tol(),
+    ));
+    let b = take(topo::union(
+        &hollow(1.0, 5.0, &[(1.5, 4.5)]),
+        &cube(2.5, 3.5),
+        tol(),
+    ));
+    let landed = take(topo::subtract(&cube(0.0, 6.0), &b, tol()));
+    let wall = hollow(0.0, 6.0, &[(0.5, 2.5), (3.5, 5.5)]);
+    let two = take(topo::union(
+        &take(topo::union(&wall, &cube(1.0, 2.0), tol())),
+        &cube(4.0, 5.0),
+        tol(),
+    ));
+    [island, landed, two]
+        .into_iter()
+        .map(|b| b.into_body())
+        .collect()
+}
+
+/// **The islands sort at a dual as at `f64`**: each result's solids hold
+/// the shells `f64`'s do, and its body copied out to `f64` stores what
+/// the plain build's copy stores.
+#[test]
+fn the_islands_sort_at_a_dual_as_at_f64() {
+    let plain = islands_at::<f64>();
+    let dual = islands_at::<geom_core::Dual64>();
+    for (i, (d, p)) in dual.iter().zip(&plain).enumerate() {
+        assert!(
+            pieces_at(p).len() > 1,
+            "island {i}: f64 sorts it into pieces"
+        );
+        assert_eq!(pieces_at(d), pieces_at(p), "island {i}: the dual's pieces");
+        let differ = topo::copy_out::stored_differences(
+            &topo::copy_out::copied_out(d, tol()).expect("the dual body copies out"),
+            &topo::copy_out::copied_out(p, tol()).expect("the plain body copies out"),
+        );
+        assert!(
+            differ.is_empty(),
+            "island {i}: the copies differ: {differ:?}"
+        );
+    }
+}

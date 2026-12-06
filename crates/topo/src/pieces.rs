@@ -10,12 +10,26 @@
 //! # The reading
 //!
 //! Each shell's role is the side at infinity of its faces
-//! ([`shell_role`] through [`ShellRead`], the reader check 10 uses). A
-//! solid with one shell, or with at most one decided `Outer`, is left as
-//! it is and nothing is probed. A shell whose role stays undecided there
-//! moves nothing: beside at most one decided `Outer` it cannot make a
-//! second piece, and check 10 refuses it at the at-rest gate the
-//! caller runs next, where its scalar runs one (`ShellRoleUndecided`).
+//! ([`shell_role`], the reader check 10 uses, read for the whole solid at
+//! once). A solid with one shell, or with at most one decided `Outer`, is
+//! left as it is and nothing is probed. A shell whose role stays
+//! undecided there moves nothing: beside at most one decided `Outer` it
+//! cannot make a second piece, and check 10 refuses it at the at-rest
+//! gate the caller runs next, where its scalar runs one
+//! (`ShellRoleUndecided`).
+//!
+//! What a role is at each scalar the sort admits:
+//!
+//! - `f64` and the probe: the side its aimed rays read, or else the
+//!   sign of its volume certified through the scalar's own lane.
+//! - `Interval`: the same side, each decision certified over the
+//!   enclosures the body's intervals hold.
+//! - `Sym` over a certifying base: the base's reading run at `Sym`
+//!   itself, a margin identically zero deciding as zero.
+//! - A dual: the side its rays read on the value channel, and where
+//!   they leave it undecided, the base's reading of the body copied out
+//!   ([`AtRestPolicy::shell_roles_at_base`](crate::props::AtRestPolicy::shell_roles_at_base)),
+//!   role and refusal alike; it states nothing about the tangent.
 //!
 //! In a solid with two or more decided `Outer`s, every shell is read
 //! where it stands ([`witness_insides`], the crate's witness ladder,
@@ -234,8 +248,9 @@ fn pieces_of<T: Decide + crate::props::AtRestPolicy>(
     }
     let read: Vec<Result<ShellRead, PieceSortError>> = shells
         .iter()
-        .map(|&shell| {
-            ShellRead::of(body, shell, band, tol, quad)
+        .zip(crate::props::shell_roles(body, shells, band, tol, quad))
+        .map(|(&shell, role)| {
+            role.map(|role| ShellRead::with_role(body, shell, role))
                 .map_err(|source| PieceSortError::RoleUnread { shell, source })
         })
         .collect();

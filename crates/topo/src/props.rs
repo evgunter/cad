@@ -7087,6 +7087,9 @@ pub(crate) fn classify_shells_through<T: AtRestPolicy>(
 /// A shell the body does not hold reads no face, and refuses as a
 /// volume of zero.
 ///
+/// A shell this reading leaves undecided is read again at the scalar's
+/// base where it has one ([`shell_roles`]).
+///
 /// # Errors
 ///
 /// The shell's typed refusal: an aimed ray read in band
@@ -7101,9 +7104,51 @@ pub(crate) fn shell_role<T: AtRestPolicy>(
     tol: Tol,
     quad: Option<T::QuadLane>,
 ) -> Result<ShellRole, ShellClassifyError> {
-    shell_role_reading(body, shell, band, || {
-        shell_volume_role(body, shell, band, tol, quad)
-    })
+    let Some(role) = shell_roles(body, &[shell], band, tol, quad).pop() else {
+        unreachable!("a read of one shell reads one role")
+    };
+    role
+}
+
+/// [`shell_role`] of each of `shells`, in their order. A shell the
+/// scalar's own reading leaves undecided is read again at its base
+/// ([`AtRestPolicy::shell_roles_at_base`]), its role and its refusal the
+/// base's; the body is copied out once for all of them.
+pub(crate) fn shell_roles<T: AtRestPolicy>(
+    body: &Body<T>,
+    shells: &[ShellKey],
+    band: Band,
+    tol: Tol,
+    quad: Option<T::QuadLane>,
+) -> Vec<Result<ShellRole, ShellClassifyError>> {
+    let mut read: Vec<_> = shells
+        .iter()
+        .map(|&shell| {
+            shell_role_reading(body, shell, band, || {
+                shell_volume_role(body, shell, band, tol, quad)
+            })
+        })
+        .collect();
+    let undecided: Vec<ShellKey> = shells
+        .iter()
+        .zip(&read)
+        .filter(|(_, r)| r.is_err())
+        .map(|(&shell, _)| shell)
+        .collect();
+    if undecided.is_empty() {
+        return read;
+    }
+    if let Some(base) = T::shell_roles_at_base(body, &undecided, band, tol) {
+        assert_eq!(
+            base.len(),
+            undecided.len(),
+            "the base reads one role per shell handed it"
+        );
+        for (own, base) in read.iter_mut().filter(|r| r.is_err()).zip(base) {
+            *own = base;
+        }
+    }
+    read
 }
 
 /// [`shell_role`], its volume read by `volume` where no aim reads.
@@ -8393,6 +8438,25 @@ pub trait AtRestPolicy:
     /// only.
     fn quad_lane() -> Option<Self::QuadLane>;
 
+    /// **The roles of `shells` read at this scalar's base**, where its
+    /// own reading of a shell's role leaves them undecided, one per shell
+    /// in their order: `None` where the scalar's own reading is its
+    /// base's. At a dual, whose quadrature lane holds no values, the body
+    /// is copied out ([`crate::copy_out::copied_out`]) and each shell read
+    /// there through the base's lane, on the value channel, a selection
+    /// resting on certifying arithmetic at the value scalar (geom-core
+    /// README, DL5.3). Nothing it reads is stored on `body`; a body
+    /// whose copy the base refuses keeps its own reading's refusals.
+    fn shell_roles_at_base(
+        body: &Body<Self>,
+        shells: &[ShellKey],
+        band: Band,
+        tol: Tol,
+    ) -> Option<Vec<Result<ShellRole, ShellClassifyError>>> {
+        let _ = (body, shells, band, tol);
+        None
+    }
+
     /// What this scalar holds [`AtRestPolicy::region_lane`]'s lane as: the
     /// lane where the scalar certifies, [`geom_core::NoLane`] at a dual.
     type RegionLane: crate::RegionLaneOf<Self>;
@@ -9479,9 +9543,9 @@ where
 /// geometry beyond it (trait docs). The base-scalar evaluation
 /// of the same recipe is where these bits are validated — the DL3
 /// pairing obligation.
-impl<T> AtRestPolicy for geom_core::Dual<T>
+impl<T: AtRestPolicy> AtRestPolicy for geom_core::Dual<T>
 where
-    geom_core::Dual<T>: Decide
+    geom_core::Dual<T>: Decide<Value = T>
         + geom_core::TangentTransport
         + geom_brep::ScalarLanes
         + geom_brep::curve_face::StoresCrossing,
@@ -9601,6 +9665,16 @@ where
 
     fn quad_lane() -> Option<Self::QuadLane> {
         None
+    }
+
+    fn shell_roles_at_base(
+        body: &Body<Self>,
+        shells: &[ShellKey],
+        band: Band,
+        tol: Tol,
+    ) -> Option<Vec<Result<ShellRole, ShellClassifyError>>> {
+        let base = crate::copy_out::copied_out(body, tol).ok()?;
+        Some(shell_roles(&base, shells, band, tol, T::quad_lane()))
     }
 
     type RegionLane = geom_core::NoLane;

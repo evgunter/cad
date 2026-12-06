@@ -802,6 +802,9 @@ failure-output = "immediate-final"
 #    0.46 s  editor-core::all a_drive_serves_a_node_result_once::a_run_served_from_its_prior_counts_what_it_rests_on
 #    0.33 s  editor-core::all a_drive_serves_a_node_result_once::a_family_served_whole_carries_its_record
 #    0.24 s  editor-core::all a_drive_serves_a_node_result_once::a_doors_census_is_run_by_a_reader_in_every_leaf (at the line)
+# Three islands built at f64 and at a dual, each copied out (local debug
+# build, 0.58 s; the file's slowest fast-set row reads 0.37 s there):
+#    0.58 s  topo::all hollow_island::the_islands_sort_at_a_dual_as_at_f64
 default-filter = """
 not (
   (binary_id(topo) & test(=face_normal::tests::no_caller_hands_the_pierce_door_a_reader)) |
@@ -1238,6 +1241,7 @@ not (
   (binary_id(sweep::all) & (test(=wedge_end_doors::a_box_over_the_cusp_line_answers_every_op) | test(=wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op) | test(=self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm) | test(=wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image) | test(=a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order))) |
   (binary_id(sweep::all) & (test(=a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it) | test(=a_lune_on_a_cap_reads_at_its_width::a_lune_just_past_the_band_builds_and_one_just_short_refuses))) |
   (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses))) |
+  (binary_id(topo::all) & test(=hollow_island::the_islands_sort_at_a_dual_as_at_f64)) |
   (binary_id(sweep::all) & test(=a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume))
 )
 """
