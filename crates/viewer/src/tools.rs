@@ -708,6 +708,19 @@ impl Tools {
         }
     }
 
+    /// **The display op that stands the picture where the open tool
+    /// wants it**, given where it stands (`stood`,
+    /// [`crate::display::DisplayState::before`]): before the node the
+    /// re-pick tool is open on, at the document's end with any other
+    /// tool or none ([`SessionOp::ShowBefore`]); `None` where it stands
+    /// there already. The application puts it first in each frame's
+    /// batch, so the tool opening or closing — by its button, a commit,
+    /// a node undone away — is what moves the picture.
+    pub fn standing(&self, stood: Option<RecipeNodeId>) -> Option<SessionOp> {
+        let node = self.repick().map(RepickTool::node);
+        (stood != node).then_some(SessionOp::ShowBefore { node })
+    }
+
     /// Close whatever is open (the Cancel door, and the one a committed
     /// edit takes).
     pub fn close(&mut self) {

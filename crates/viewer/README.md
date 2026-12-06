@@ -2508,10 +2508,12 @@ with `SessionOp::ShowBefore`, a display operation
 (`display::DisplayState::set_before`): the picture drawn and picked is
 then `world::Picture::before` the node — `Picture::of` with the node
 and every node reading it (`world::at_and_after`) left out, as readers
-and as drawings — so the bodies they took over are shown, their own
-drawings hidden, and a pick names only what stands upstream of the
-node. The pick index's key carries those shows
-(`DocSession::picture_shown`). Closing the tool stands the picture at
+and as drawings — so the bodies they took over are drawn with the
+covers that picture gives them, their own drawings are not, and a pick
+names only what stands upstream of the node. The node stood before is
+part of the picture's key (`world::Shown::before`), which
+`world::Picture::showing` draws from and the pick index is built
+on. Closing the tool stands the picture at
 the document's end again, and a node an undo takes away stands it there
 too (`DisplayState::prune`) and closes the tool
 (`combine::RepickEvent::NodeGone`).
@@ -2531,9 +2533,13 @@ not its kind's: `Tools::pick_kinds` asks the held pick (faces for a
 plane or a reference, edges for a selection, any for a seat). The slot
 door writes a read with no role, so it cannot write a frame's `xy` at a
 plane slot (`work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md`);
-the tool declines a frame variable or a datum there at the pick, in the
-door's words (`combine::RepickEvent::Refused`, `EditError::SlotVarKind`),
-rather than hold a commit that could only be refused.
+a plane picked as a variable or a datum whole is dry-run through the
+door at the pick (`pncad::document::apply` of `combine::repick_write`,
+the write the session commits), and one the door refuses is declined
+in its own words (`combine::RepickEvent::Refused`; for a frame,
+`EditError::SlotVarKind`) rather than held for a commit that could
+only be refused. Once the door writes a read's role, the same dry run
+admits the frame.
 
 ### The boolean tool takes N picks, or two seats
 

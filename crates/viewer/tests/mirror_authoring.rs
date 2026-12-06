@@ -704,6 +704,7 @@ fn a_live_mirrors_plane_re_picks_onto_another_face() {
             session.committed_doc(),
             image,
             pncad::document::OperandSlot::Plane,
+            session.tol(),
         )
         .expect("a mirror's plane re-picks"),
     );

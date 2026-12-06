@@ -852,13 +852,7 @@ pub fn index_at(
     PickIndex::build(
         doc,
         eval,
-        PictureKey::of(
-            generation,
-            delta,
-            session
-                .picture_shown()
-                .expect("a landed run shows a picture"),
-        ),
+        PictureKey::of(generation, delta, session.display().picture_shown()),
         session.tol(),
     )
 }
@@ -1517,15 +1511,16 @@ pub fn product_assemble(session: &DocSession) -> RecipeNodeId {
     node
 }
 
-/// **The picture stood as the open re-pick tool stands it**, as the
-/// application's batch does each frame (`SessionOp::ShowBefore`): before
-/// the node the tool is aimed at while one is open, at the document's
-/// end otherwise. A pick on the session's index then names what the
-/// person sees.
+/// **The picture stood as the open re-pick tool stands it**, by the
+/// rule the application's batch follows each frame
+/// (`Tools::standing`): before the node the tool is aimed at while one
+/// is open, at the document's end otherwise. A pick on the session's
+/// index then names what the person sees.
 pub fn stand_as_the_tool_does(session: &mut DocSession, tools: &viewer::tools::Tools) {
-    let node = tools.repick().map(viewer::combine::RepickTool::node);
-    let stood = session.perform(SessionOp::ShowBefore { node });
-    assert!(stood.refusal.is_none(), "{:?}", stood.refusal);
+    if let Some(stand) = tools.standing(session.display().before()) {
+        let stood = session.perform(stand);
+        assert!(stood.refusal.is_none(), "{:?}", stood.refusal);
+    }
 }
 
 /// **The committed document saves and opens again bit for bit**: what a

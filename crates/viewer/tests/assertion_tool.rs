@@ -592,7 +592,7 @@ fn a_measures_face_re_picks_and_the_measure_lands() {
 
     let mut tools = viewer::tools::Tools::new();
     tools.open_repick(
-        viewer::combine::RepickTool::aimed(session.committed_doc(), measure, slot)
+        viewer::combine::RepickTool::aimed(session.committed_doc(), measure, slot, session.tol())
             .expect("a measure's face re-picks"),
     );
     crate::common::stand_as_the_tool_does(&mut session, &tools);

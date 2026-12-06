@@ -826,8 +826,13 @@ fn a_live_splits_plane_re_picks_onto_another_face_in_one_undo_step() {
 
     let mut tools = Tools::new();
     tools.open_repick(
-        viewer::combine::RepickTool::aimed(session.committed_doc(), split, OperandSlot::Tool)
-            .expect("a split's plane re-picks"),
+        viewer::combine::RepickTool::aimed(
+            session.committed_doc(),
+            split,
+            OperandSlot::Tool,
+            session.tol(),
+        )
+        .expect("a split's plane re-picks"),
     );
     common::stand_as_the_tool_does(&mut session, &tools);
     let x_wall = common::displayed_face_at(&session, &common::plate_index(&session), &x_ray);
@@ -886,6 +891,139 @@ fn a_live_splits_plane_re_picks_onto_another_face_in_one_undo_step() {
     assert!(redone.refusal.is_none(), "{:?}", redone.refusal);
     let again = split_volumes(&mut session, split, tol);
     assert!(at(again, cut_on_x), "one redo moves it again: {again:?}");
+}
+
+/// **The picture a re-pick stands before is drawn and picked with its
+/// covers**: [`two_boxes`]' `b` split as `S`, the union `U` of `a` and `S`'s upper
+/// half, and `U` split as `S3`. Standing before `S3`, `U` is drawn,
+/// and `S` only where `U` does not read it — its lower half — exactly as
+/// `world::Picture::before` draws it. So a pick on `U`'s top above
+/// `S`'s upper half names the union, not an ambiguity of `U` and that
+/// half drawn twice; a pick under it names `S`'s lower half, and the
+/// target re-picked onto it lands in one step.
+///
+/// Red if the stand-before draws a node it shows whole (`S`'s upper
+/// half under the union): the drawings differ from the picture's, and
+/// the pick from above comes back ambiguous or names the half.
+#[test]
+fn a_re_pick_stands_before_its_node_with_each_upstream_bodys_covers() {
+    let tol = Tol::witness();
+    // `two_boxes` less its world copies, which draw `b` again where it
+    // stands.
+    let mut session = session(tol);
+    let a = common::xy_box_in(&mut session, A);
+    let raw_b = common::xy_box_in(&mut session, B);
+    let b = common::moved_to(&mut session, raw_b, OFFSET);
+    let home = session
+        .committed_doc()
+        .node_space(a)
+        .expect("a is in a space");
+    common::into_space(&mut session, b, home);
+    let plane = common::cut_across(&session, b, 0.003);
+    let s = session_insert(
+        &mut session,
+        SessionOp::AddSplit {
+            target: b.into(),
+            plane,
+        },
+    );
+    let half = |h: SplitHalf| BodyRead::plain(Operand::output(s, h.port()));
+    let u = session_insert(
+        &mut session,
+        SessionOp::AddBoolean {
+            spec: BooleanSpec::Union(vec![a.into(), half(SplitHalf::Above)]),
+        },
+    );
+    let plane = common::cut_across(&session, u, 0.004);
+    let s3 = session_insert(
+        &mut session,
+        SessionOp::AddSplit {
+            target: u.into(),
+            plane,
+        },
+    );
+    session.pump();
+    let mut tools = Tools::new();
+    tools.open_repick(
+        viewer::combine::RepickTool::aimed(
+            session.committed_doc(),
+            s3,
+            OperandSlot::Target,
+            session.tol(),
+        )
+        .expect("a split's target re-picks"),
+    );
+    common::stand_as_the_tool_does(&mut session, &tools);
+
+    let (doc, eval) = session.landed_pair().expect("landed");
+    let before = viewer::world::Picture::before(doc, &viewer::world::RunStanding::of(eval), s3);
+    let view = session.display_view();
+    assert_eq!(
+        view.shown_drawn, before.drawn,
+        "the drawn picture is the one before the split, covers and all"
+    );
+    assert!(
+        view.hidden_drawn.is_empty(),
+        "nothing hidden: {:?}",
+        view.hidden_drawn
+    );
+    let drawn_s: Vec<_> = before
+        .drawn
+        .iter()
+        .filter(|drawn| drawn.node == s)
+        .collect();
+    assert!(
+        matches!(
+            &drawn_s[..],
+            [viewer::world::Drawn { covers: viewer::world::Covers::AllBut(read), .. }]
+                if !read.is_empty()
+        ),
+        "the split is drawn less the half the union reads: {drawn_s:?}"
+    );
+
+    let index = common::plate_index(&session);
+    // Over `b`'s overhang past `a`: the union's top, `S`'s upper half
+    // inside it.
+    let (x, y) = (0.03, 0.002);
+    let top = common::displayed_face_at(&session, &index, &common::down_at(x, y));
+    assert_eq!(top.node, u, "from above, the union: {top:?}");
+    let under = common::displayed_face_at(&session, &index, &common::up_at(x, y));
+    assert_eq!(
+        under.node, s,
+        "from below, the split's lower half: {under:?}"
+    );
+
+    let declined = tools.feed(
+        session.committed_doc(),
+        Ok(&index),
+        &[SessionOp::Select(Selection::Face(under))],
+    );
+    assert!(declined.is_empty(), "the half is taken: {declined:?}");
+    let op = tools
+        .repick()
+        .expect("the re-pick tool is open")
+        .op()
+        .expect("a body is held");
+    let steps = session.history().len();
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    assert_eq!(session.history().len(), steps + 1, "one history step");
+    let reads: Vec<_> = session
+        .committed_doc()
+        .operand_reads(s3)
+        .into_iter()
+        .filter(|read| read.seat == OperandSlot::Target)
+        .flat_map(|read| read.reaches)
+        .collect();
+    assert_eq!(reads, [s], "the target reads the split");
+    // `S`'s lower half is 2 mm of `b`'s 6 (z from 2 to 5 mm, less the
+    // millimetre above the cut at 4 mm): the cut is now through it.
+    let (above, below) = split_volumes(&mut session, s3, tol);
+    let slab = B[0] * B[1];
+    assert!(
+        near(above, slab * 0.001) && near(below, slab * 0.002),
+        "the split cuts the lower half: {above} over {below}"
+    );
 }
 
 /// **A re-pick the slot door refuses is refused in its words, and
@@ -970,8 +1108,10 @@ fn a_refused_re_pick_says_the_doors_refusal_and_records_nothing() {
 /// frame at a split's plane would be refused by kind
 /// (`work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md`).
 /// The re-pick tool narrows its cursor to faces, and a datum fed to it
-/// whole is declined with that refusal, `EditError::SlotVarKind`,
-/// holding nothing.
+/// whole is dry-run through the door and declined with the door's own
+/// refusal — the very one the commit of that pick gets,
+/// `EditError::SlotVarKind` today — holding nothing. Once the door
+/// writes a read's role, the same dry run admits the pick.
 #[test]
 fn a_re_pick_of_a_plane_declines_a_frames_xy_in_the_doors_words() {
     let repick = a_split_plane_repick();
@@ -1000,8 +1140,13 @@ fn a_re_pick_of_a_plane_declines_a_frames_xy_in_the_doors_words() {
         },
     );
     tools.open_repick(
-        viewer::combine::RepickTool::aimed(session.committed_doc(), split, OperandSlot::Tool)
-            .expect("a split's plane re-picks"),
+        viewer::combine::RepickTool::aimed(
+            session.committed_doc(),
+            split,
+            OperandSlot::Tool,
+            session.tol(),
+        )
+        .expect("a split's plane re-picks"),
     );
     let notices = tools.feed(
         session.committed_doc(),
@@ -1027,6 +1172,28 @@ fn a_re_pick_of_a_plane_declines_a_frames_xy_in_the_doors_words() {
         tools.repick().expect("still open").op().is_err(),
         "nothing is held"
     );
+    // The commit of the pick the tool declined: the datum's frame read
+    // through its `xy`, as a split's insert reads it.
+    let frame = session
+        .committed_doc()
+        .output(datum, 0)
+        .expect("a datum defines its frame");
+    let steps = session.history().len();
+    let committed = session.perform(SessionOp::Repick {
+        node: split,
+        slot: OperandSlot::Tool,
+        pick: viewer::session::Repicked::Plane(viewer::session::ToolPlane::Read(
+            pncad::document::pose::RoleRead::through(
+                Operand::Var(frame),
+                pncad::document::pose::PoseRole::Xy,
+            ),
+        )),
+    });
+    let Some(Refusal::Edit(door)) = committed.refusal.as_ref() else {
+        panic!("the door refuses the commit: {:?}", committed.refusal)
+    };
+    assert_eq!(**refusal, **door, "the tool declines in the door's words");
+    assert_eq!(session.history().len(), steps, "a refusal records nothing");
 }
 
 /// **A row's default spacing is the clearing step rounded up to a round
@@ -2955,8 +3122,13 @@ fn a_split_plane_repick() -> viewer::combine::RepickTool {
             plane,
         },
     );
-    viewer::combine::RepickTool::aimed(session.committed_doc(), split, OperandSlot::Tool)
-        .expect("a split's plane re-picks")
+    viewer::combine::RepickTool::aimed(
+        session.committed_doc(),
+        split,
+        OperandSlot::Tool,
+        session.tol(),
+    )
+    .expect("a split's plane re-picks")
 }
 
 /// Open `kind`, the re-pick tool on `repick`'s slot.
@@ -5503,8 +5675,13 @@ fn a_subtractions_kept_body_re_picks_onto_another_member_at_its_index() {
 
     let mut tools = Tools::new();
     tools.open_repick(
-        viewer::combine::RepickTool::aimed(session.committed_doc(), cut, OperandSlot::From)
-            .expect("a subtraction's kept body re-picks"),
+        viewer::combine::RepickTool::aimed(
+            session.committed_doc(),
+            cut,
+            OperandSlot::From,
+            session.tol(),
+        )
+        .expect("a subtraction's kept body re-picks"),
     );
     common::stand_as_the_tool_does(&mut session, &tools);
     // Clear of `B`'s footprint, so the ray meets member 1's top.
@@ -5557,8 +5734,13 @@ fn a_re_pick_whose_node_is_undone_away_closes_and_says_so() {
     );
     let mut tools = Tools::new();
     tools.open_repick(
-        viewer::combine::RepickTool::aimed(session.committed_doc(), split, OperandSlot::Tool)
-            .expect("a split's plane re-picks"),
+        viewer::combine::RepickTool::aimed(
+            session.committed_doc(),
+            split,
+            OperandSlot::Tool,
+            session.tol(),
+        )
+        .expect("a split's plane re-picks"),
     );
     common::stand_as_the_tool_does(&mut session, &tools);
     assert_eq!(session.display().before(), Some(split));

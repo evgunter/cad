@@ -298,12 +298,18 @@ pub fn draws_something(node: &Node<ProfileProgram>) -> bool {
     builds_a_body(node) || draws_an_outline(node)
 }
 
-/// **The bodies the author's toggles show** beyond what the default
-/// draws ([`Picture::showing`]): display state, and the third part of
-/// the picture's key ([`crate::pickindex::PictureKey`]), compared by
-/// the set it holds. Shared, so a key and a request carry it cheaply.
+/// **How the drawn picture differs from the document's default**
+/// ([`Picture::showing`]): the bodies the author's toggles show, and
+/// the node the picture stands before, if any
+/// ([`crate::display::DisplayState::set_before`]). Display state, and
+/// the third part of the picture's key
+/// ([`crate::pickindex::PictureKey`]), compared by both. Shared, so a
+/// key and a request carry it cheaply.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Shown(std::sync::Arc<BTreeSet<RecipeNodeId>>);
+pub struct Shown {
+    nodes: std::sync::Arc<BTreeSet<RecipeNodeId>>,
+    before: Option<RecipeNodeId>,
+}
 
 impl Shown {
     /// No show: the default picture.
@@ -311,14 +317,32 @@ impl Shown {
         Self::default()
     }
 
-    /// The show of `nodes`.
+    /// The show of `nodes`, standing at the document's end.
     pub fn of(nodes: BTreeSet<RecipeNodeId>) -> Self {
-        Self(std::sync::Arc::new(nodes))
+        Self {
+            nodes: std::sync::Arc::new(nodes),
+            before: None,
+        }
+    }
+
+    /// The same show, the picture standing before `node`
+    /// ([`Picture::before`]), or at the document's end for `None`.
+    #[must_use]
+    pub fn standing_before(self, node: Option<RecipeNodeId>) -> Self {
+        Self {
+            before: node,
+            ..self
+        }
     }
 
     /// The nodes shown, in id order.
     pub fn nodes(&self) -> &BTreeSet<RecipeNodeId> {
-        &self.0
+        &self.nodes
+    }
+
+    /// The node the picture stands before, if any.
+    pub fn before(&self) -> Option<RecipeNodeId> {
+        self.before
     }
 }
 
@@ -481,14 +505,20 @@ impl Picture {
     }
 
     /// **The picture `doc` draws with `shown` drawn too**: [`Picture::of`],
-    /// and every body of a node `shown` names drawn whole where it
+    /// or [`Picture::before`] the node `shown` stands before, covers and
+    /// all, and every body of a node `shown` names drawn whole where it
     /// stands, a `⊔` as its pieces — an operand a boolean took over, a
-    /// fillet's input, a piece of a hidden `⊔` drawn on its own. What a
-    /// show adds is the picture's only: the product is the document's.
+    /// fillet's input, a piece of a hidden `⊔` drawn on its own. A show
+    /// of a node the picture stands before or after draws nothing. What
+    /// a show adds is the picture's only: the product is the document's.
     pub fn showing(doc: &Doc<ProfileProgram>, standing: &RunStanding, shown: &Shown) -> Self {
-        let mut picture = Self::of(doc, standing);
+        let left_out = shown
+            .before()
+            .map(|node| at_and_after(doc, node))
+            .unwrap_or_default();
+        let mut picture = Self::without(doc, standing, &left_out);
         for &node in shown.nodes() {
-            if !doc.node(node).is_some_and(builds_a_body) {
+            if left_out.contains(&node) || !doc.node(node).is_some_and(builds_a_body) {
                 continue;
             }
             let mut added = Vec::new();
@@ -637,35 +667,31 @@ fn pieces(
 }
 
 /// **`node` and every node that reads it**, directly or through
-/// another ([`Doc::upstream`]: reading is the only dependency) — what
-/// [`Picture::before`] leaves out. Empty for a node `doc` does not
-/// hold.
+/// another — what [`Picture::before`] leaves out. Empty for a node
+/// `doc` does not hold.
+///
+/// The relation is [`Doc::upstream`]'s, the edges a node is scheduled
+/// by, which is the one the slot door's cycle check walks
+/// (`EditError::WouldCycle`): a node outside this set is exactly one a
+/// read of `node`'s may reach without a cycle. It is not
+/// [`crate::graph::RecipeGraph::downstream_cone`]'s, though it walks
+/// with the same [`crate::graph::cone`]: the recipe graph holds boxes
+/// only (no space or world node to pass through), adds the definer of
+/// a space a seat reads as an arrow, and is built with every box's row
+/// from an evaluation and the part files.
 pub fn at_and_after(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> BTreeSet<RecipeNodeId> {
-    let mut after = BTreeSet::new();
     if doc.node(node).is_none() {
-        return after;
+        return BTreeSet::new();
     }
-    after.insert(node);
-    let reads: Vec<(RecipeNodeId, Vec<RecipeNodeId>)> = doc
-        .ids()
-        .into_iter()
-        .map(|id| (id, doc.upstream(id)))
-        .collect();
-    // To a fixpoint: a node reads one already in the set. The document
-    // is acyclic, so each pass adds a node or ends the walk.
-    loop {
-        let grew = reads
-            .iter()
-            .filter(|(id, upstream)| {
-                !after.contains(id) && upstream.iter().any(|read| after.contains(read))
-            })
-            .map(|(id, _)| *id)
-            .collect::<Vec<_>>();
-        if grew.is_empty() {
-            return after;
+    let mut readers: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = BTreeMap::new();
+    for id in doc.ids() {
+        for read in doc.upstream(id) {
+            readers.entry(read).or_default().push(id);
         }
-        after.extend(grew);
     }
+    let mut after = crate::graph::cone(node, |at| readers.get(&at).cloned().unwrap_or_default());
+    after.insert(node);
+    after
 }
 
 /// **The spaces the picture shows** ([`Picture::shown_spaces`]).

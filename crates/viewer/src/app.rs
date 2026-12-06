@@ -1658,9 +1658,8 @@ impl ViewerApp {
         // Followed here, first in the batch, so the tool opening or
         // closing — by its button, a commit, a node undone away — is
         // what moves it, and nothing else need remember to.
-        let before = self.tools.repick().map(crate::combine::RepickTool::node);
-        if self.session.display().before() != before {
-            ops.insert(0, SessionOp::ShowBefore { node: before });
+        if let Some(stand) = self.tools.standing(self.session.display().before()) {
+            ops.insert(0, stand);
         }
         let offered = core::mem::take(&mut self.offered);
         if ops.is_empty() && offered.is_empty() && notices.is_empty() && !self.drafts.has_dropped()
@@ -7573,34 +7572,86 @@ mod properties_pane_tests {
     }
 
     /// **The picture stands before the node the re-pick tool is open
-    /// on, and at the document's end again once it closes**: the
-    /// frame's batch follows the open tool (`SessionOp::ShowBefore`), so
-    /// a pick on the drawn picture names only what stands upstream of
-    /// the node whose read it re-points.
+    /// on, and at the document's end again once it closes**, however it
+    /// closes — cancelled, by its own commit, or by an undo taking its
+    /// node away: the frame's batch follows the open tool
+    /// (`Tools::standing`, `SessionOp::ShowBefore`), so a pick on the
+    /// drawn picture names only what stands upstream of the node whose
+    /// read it re-points.
     #[test]
     fn the_picture_stands_before_the_node_a_re_pick_is_open_on() {
         use crate::tools::ToolKind;
-        let mut driven = Driven::with(Vec::new());
-        driven
-            .app
-            .perform_batch(vec![SessionOp::Select(Selection::Node(extrude()))]);
-        // Settled, so the reads row is drawn over a landed run.
-        driven.settle();
-        driven.click(&ToolKind::Repick.button());
-        assert_eq!(driven.app.tools.open_kind(), Some(ToolKind::Repick));
-        driven.settle();
-        assert_eq!(
-            driven.app.session.display().before(),
-            Some(extrude()),
-            "the picture stands before the extrude"
-        );
+        let mut driven = Driven::with(vec![SessionOp::AddProfile {
+            loops: vec![
+                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005).expect("a finite circle"),
+            ],
+        }]);
+        let circle = {
+            let doc = driven.app.session.doc();
+            *doc.ids()
+                .iter()
+                .rfind(|&&id| matches!(doc.node(id), Some(Node::Profile(_))))
+                .expect("the circle")
+        };
+        let open_on = |driven: &mut Driven, node: RecipeNodeId| {
+            driven
+                .app
+                .perform_batch(vec![SessionOp::Select(Selection::Node(node))]);
+            // Settled, so the reads row is drawn over a landed run.
+            driven.settle();
+            driven.click(&ToolKind::Repick.button());
+            assert_eq!(driven.app.tools.open_kind(), Some(ToolKind::Repick));
+            driven.settle();
+            assert_eq!(
+                driven.app.session.display().before(),
+                Some(node),
+                "the picture stands before the node"
+            );
+        };
+        let at_the_end = |driven: &Driven, how: &str| {
+            assert_eq!(driven.app.tools.open_kind(), None, "closed {how}");
+            assert_eq!(
+                driven.app.session.display().before(),
+                None,
+                "and at the end again once the tool is closed {how}"
+            );
+        };
+
+        open_on(&mut driven, extrude());
         driven.app.tools.close();
         driven.settle();
+        at_the_end(&driven, "by cancel");
+
+        open_on(&mut driven, extrude());
+        let steps = driven.app.session.history().len();
+        driven.select(Selection::Node(circle));
+        driven.click(&ToolKind::Repick.commit());
+        driven.settle();
         assert_eq!(
-            driven.app.session.display().before(),
-            None,
-            "and at the end again once the tool is closed"
+            driven.app.session.history().len(),
+            steps + 1,
+            "the re-pick committed"
         );
+        at_the_end(&driven, "by its commit");
+
+        // The startup outline, which the commit freed, extruded anew:
+        // the node an undo takes away.
+        driven.perform(SessionOp::AddExtrude {
+            profile: startup_node(0),
+            distance: crate::test_support::len(0.005),
+        });
+        let doc = driven.app.session.doc();
+        let made = *doc
+            .ids()
+            .iter()
+            .rfind(|&&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
+            .expect("the new extrude");
+        assert_ne!(made, extrude());
+        open_on(&mut driven, made);
+        driven.perform(SessionOp::Undo);
+        driven.settle();
+        assert!(driven.app.session.doc().node(made).is_none(), "undone away");
+        at_the_end(&driven, "by an undo of its node");
     }
 
     /// **The words on the sweep button `verb` for `profile`**, as

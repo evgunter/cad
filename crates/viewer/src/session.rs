@@ -2805,12 +2805,7 @@ impl DocSession {
             }
             SessionOp::Repick { node, slot, pick } => match self.repicked(slot, pick) {
                 Ok(read) => {
-                    let set = DocEdit::SetParam {
-                        node,
-                        slot: SlotId::Operand(slot),
-                        value: pncad::document::SlotValue::Read(read.read),
-                        fresh: Vec::new(),
-                    };
+                    let set = crate::combine::repick_write(node, slot, read.read);
                     if read.at.is_empty() {
                         self.commit_written(set)
                     } else {
@@ -2982,18 +2977,8 @@ impl DocSession {
             run.doc.as_ref(),
             &run.evaluation,
             self.tol,
-            self.picture_shown()?,
+            self.display.picture_shown(),
         ))
-    }
-
-    /// **What the landed picture shows beyond its default**, which the
-    /// pick index's key carries: the toggles' shows, and the bodies the
-    /// picture standing before a node draws
-    /// ([`crate::display::DisplayState::picture_shown`]), read over the
-    /// landed run. `None` before anything lands.
-    pub fn picture_shown(&self) -> Option<crate::world::Shown> {
-        let run = self.derived.landed.as_ref()?;
-        Some(self.display.picture_shown(run.doc.as_ref(), &run.standing))
     }
 
     /// **What the display budget is handed to price `requested` on**,

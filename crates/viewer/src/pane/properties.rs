@@ -108,7 +108,8 @@ impl ViewerBehavior<'_> {
                 // row offers the button exactly where it shows the read;
                 // a value gesture's scratch shares the committed graph,
                 // whose door the commit enters.
-                let aim = |slot| crate::combine::RepickTool::aimed(doc, node, slot);
+                let tol = self.session.tol();
+                let aim = |slot| crate::combine::RepickTool::aimed(doc, node, slot, tol);
                 let repick =
                     relation_rows(ui, doc, Direction::Reads, &related.reads, self.ops, aim);
                 relation_rows(

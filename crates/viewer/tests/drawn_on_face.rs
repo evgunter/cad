@@ -425,6 +425,7 @@ fn a_drawn_profiles_face_re_picks_and_the_boss_moves_with_it() {
             session.committed_doc(),
             profile,
             pncad::document::OperandSlot::Frame,
+            session.tol(),
         )
         .expect("a drawn profile's face re-picks"),
     );

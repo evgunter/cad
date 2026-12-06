@@ -407,7 +407,7 @@ fn arrows_into(
 
 /// **Everything `step` reaches from `id`, transitively**, `id` itself
 /// only where a cycle returns to it.
-fn cone(
+pub(crate) fn cone(
     id: RecipeNodeId,
     step: impl Fn(RecipeNodeId) -> Vec<RecipeNodeId>,
 ) -> BTreeSet<RecipeNodeId> {

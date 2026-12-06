@@ -1578,6 +1578,7 @@ fn a_live_fillets_edges_re_pick_on_its_input_as_it_stood() {
             session.committed_doc(),
             fillet,
             pncad::document::OperandSlot::Selection,
+            session.tol(),
         )
         .expect("a fillet's edges re-pick"),
     );

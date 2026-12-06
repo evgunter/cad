@@ -1930,19 +1930,14 @@ impl DisplayState {
         Ok(())
     }
 
-    /// **What the drawn and picked picture shows** beyond what the
-    /// document's default draws, which the pick index's key carries
-    /// ([`crate::pickindex::PictureKey`]): the toggles' shows, and
-    /// while the picture stands before a node
-    /// ([`DisplayState::set_before`]), every body
-    /// [`crate::world::Picture::before`] it draws.
-    pub fn picture_shown(&self, doc: &Doc<ProfileProgram>, standing: &RunStanding) -> Shown {
-        let Some(node) = self.before else {
-            return self.shown();
-        };
-        let mut shown = self.shown().nodes().clone();
-        shown.extend(crate::world::Picture::before(doc, standing, node).nodes());
-        Shown::of(shown)
+    /// **How the drawn and picked picture differs from the document's
+    /// default**, which the pick index's key carries
+    /// ([`crate::pickindex::PictureKey`]): the toggles' shows, and the
+    /// node the picture stands before ([`DisplayState::set_before`]),
+    /// whose [`crate::world::Picture::before`] — covers and all — is
+    /// what [`crate::world::Picture::showing`] then draws.
+    pub fn picture_shown(&self) -> Shown {
+        self.shown().standing_before(self.before)
     }
 
     /// The nodes the picture standing before a node leaves undrawn
@@ -2037,14 +2032,12 @@ impl DisplayState {
         let mut shown_drawn = Vec::new();
         let mut moved_nodes = BTreeMap::new();
         let left_out = self.left_out(doc);
-        let shown = self.picture_shown(doc, standing);
-        for drawn in crate::world::Picture::showing(doc, standing, &shown).drawn {
+        for drawn in crate::world::Picture::showing(doc, standing, &self.picture_shown()).drawn {
             let space = doc.node_space(drawn.node);
             if let Some(&frame) = space.and_then(|space| moved.get(&FrameKey::Space(space))) {
                 moved_nodes.insert(drawn.node, frame);
             }
             let hidden = drawing_off(&self.toggled, &drawn)
-                || drawn.of_any(&left_out)
                 || space.is_some_and(|space| self.hidden_spaces.contains(&space));
             if hidden {
                 hidden_drawn.push(drawn);

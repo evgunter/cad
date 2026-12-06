@@ -1898,6 +1898,7 @@ fn a_live_shells_open_faces_re_pick_on_its_input_as_it_stood() {
             session.committed_doc(),
             shell,
             pncad::document::OperandSlot::Open,
+            session.tol(),
         )
         .expect("a shell's open faces re-pick"),
     );
@@ -1970,6 +1971,7 @@ fn an_extrudes_profile_re_picks_and_the_solid_follows() {
             session.committed_doc(),
             extrude,
             pncad::document::OperandSlot::Profile,
+            session.tol(),
         )
         .expect("an extrude's profile re-picks"),
     );

@@ -961,6 +961,26 @@ pub struct RepickTool {
     slot: pncad::document::OperandSlot,
     /// What is held for it.
     held: Repicking,
+    /// The session's tolerance, which a pick's dry run of the write
+    /// enters the door with ([`Self::feed`]).
+    tol: Tol,
+}
+
+/// **The write a re-pick commits** for `slot` of `node` reading
+/// `read` ([`SessionOp::Repick`]): the slot door's `DocEdit::SetParam`
+/// with a read, which the session commits and the tool dry-runs a
+/// defined plane's pick through ([`RepickTool::feed`]).
+pub fn repick_write(
+    node: RecipeNodeId,
+    slot: pncad::document::OperandSlot,
+    read: Operand,
+) -> pncad::document::DocEdit<ProfileProgram> {
+    pncad::document::DocEdit::SetParam {
+        node,
+        slot: pncad::document::SlotId::Operand(slot),
+        value: pncad::document::SlotValue::Read(read),
+        fresh: Vec::new(),
+    }
 }
 
 /// **What the re-pick tool holds**, by what its slot reads: the value
@@ -1031,11 +1051,13 @@ impl Repicking {
 impl RepickTool {
     /// **The tool opened on `slot` of `node`**, holding nothing; `None`
     /// where `doc` holds no such node, the node has no such slot, or the
-    /// slot is one no re-pick writes ([`Repicking`]).
+    /// slot is one no re-pick writes ([`Repicking`]). `tol` is the
+    /// session's, which a pick's dry run enters the door with.
     pub fn aimed(
         doc: &Doc<ProfileProgram>,
         node: RecipeNodeId,
         slot: pncad::document::OperandSlot,
+        tol: Tol,
     ) -> Option<Self> {
         let held = doc.node(node)?;
         if !held.operand_rows().iter().any(|(at, _)| *at == slot) {
@@ -1045,6 +1067,7 @@ impl RepickTool {
             node: doc.spoken(node),
             slot,
             held: Repicking::of(slot)?,
+            tol,
         })
     }
 
@@ -1101,35 +1124,29 @@ impl RepickTool {
                 None
             }
             Repicking::Plane(plane) => {
-                // A frame's `xy` plane, picked as a frame variable or a
-                // datum whole, is what the slot door cannot write: it
-                // writes the read with no role, so reads the frame as
-                // itself and refuses it by kind
+                // A plane picked as a variable or a datum whole is read
+                // with no evaluation, so its write is dry-run through
+                // the door here, and a pick the door would refuse is
+                // declined in the door's own words rather than held for
+                // a commit that could only be refused — today a frame's
+                // `xy`, which the door reads as the frame itself
                 // (`work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md`).
-                // It is declined at the pick in the door's words rather
-                // than held for a commit that could only be refused.
-                let frame = match selection {
-                    Selection::Variable(var)
-                        if doc.var(*var).map(pncad::document::Var::kind)
-                            == Some(VarKind::Frame) =>
-                    {
-                        Some(*var)
-                    }
-                    Selection::Node(node) => crate::tools::datum_frame(doc, *node),
-                    _ => None,
-                };
-                match frame {
-                    Some(frame) => Some(RepickEvent::Refused(Box::new(
-                        pncad::document::EditError::SlotVarKind {
-                            var: Box::new(doc.spoken_var(frame)),
-                            node: self.node.clone(),
-                            slot: pncad::document::SlotId::Operand(self.slot),
-                            found: VarKind::Frame,
-                            expected: self.slot.kind(),
-                        },
-                    ))),
-                    None => plane.feed(doc, selection).map(RepickEvent::Plane),
+                // A face's plane is read off the landed evaluation at
+                // the commit (`DocSession::tool_plane`).
+                let held = plane.clone();
+                let event = plane.feed(doc, selection);
+                if *plane != held
+                    && let Ok(ToolPlane::Read(read)) = plane.tool_plane()
+                    && let Err(refusal) = pncad::document::apply(
+                        doc,
+                        &repick_write(self.node.id(), self.slot, read.read),
+                        self.tol,
+                    )
+                {
+                    *plane = held;
+                    return Some(RepickEvent::Refused(Box::new(refusal)));
                 }
+                event.map(RepickEvent::Plane)
             }
             Repicking::Reference { face, body, .. } => {
                 match selection {
