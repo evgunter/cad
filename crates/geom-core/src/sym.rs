@@ -5354,6 +5354,9 @@ impl<T: 'static> Sym<T> {
             kids: [self.node, SymId::UNRECORDED, SymId::UNRECORDED],
         });
         m16::value_note(node, &value);
+        if m16::m28::on() {
+            m16::m28::mint(op, &self.value, None);
+        }
         Sym { value, node }
     }
 
@@ -5365,6 +5368,9 @@ impl<T: 'static> Sym<T> {
             kids: [self.node, other.node, SymId::UNRECORDED],
         });
         m16::value_note(node, &value);
+        if m16::m28::on() {
+            m16::m28::mint(op, &self.value, Some(&other.value));
+        }
         Sym { value, node }
     }
 
@@ -5376,6 +5382,9 @@ impl<T: 'static> Sym<T> {
             kids: [self.node, b.node, c.node],
         });
         m16::value_note(node, &value);
+        if m16::m28::on() {
+            m16::m28::mint(op, &self.value, None);
+        }
         Sym { value, node }
     }
 }
@@ -5996,6 +6005,10 @@ impl<T: Decide> Sym<T> {
         let numeric = self.value.sign_within(band);
         if let Some(t) = split_t0 {
             m16::split::part(0, t.elapsed().as_nanos());
+        }
+        // PROBE (M28): the first-order reading at every read, observe only.
+        if m16::m28::all() {
+            m16::m28::every(self.node);
         }
         if let Some(deferred) = deferred::defer(self.node, numeric, self.value.enclosure_probe()) {
             count_decision(false);

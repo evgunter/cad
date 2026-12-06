@@ -1693,6 +1693,7 @@ pub(super) fn first(node: SymId, enc: Option<(f64, f64)>, band: Band) -> Option<
             return None;
         }
         memo_guard(&boxes);
+        m28::KIND.with(|k| k.set(b'F'));
         m22_read(sess, node, enc, band).0.sign
     })
 }
@@ -1771,6 +1772,7 @@ pub(super) fn invalid_read(node: SymId, band: Band) -> Option<crate::predicate::
         memo_guard(&boxes);
         let name = crate::k_stats::current_predicate();
         let enc = (f64::NEG_INFINITY, f64::INFINITY);
+        m28::KIND.with(|k| k.set(b'I'));
         let (aff, aff_ns, aff_flags) = m22_read(sess, node, enc, band);
         let (inv_out, inv_unread) = if hullcheck() {
             let enc_a = M22_MEMO.with(|m| match m.borrow().get(&node.bits()) {
@@ -2263,9 +2265,282 @@ fn affine(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))]) -> Result<A
 /// its class against `enc` and `band`, its bounds, its cost, its flags.
 fn m22_read(sess: &Session, node: SymId, enc: (f64, f64), band: Band) -> (Read, u128, u8) {
     let boxes = moving(sess);
+    let before = M22_MEMO.with(|m| m.borrow().len());
     let t0 = std::time::Instant::now();
     let a = affine(sess, node, &boxes);
     let ns = t0.elapsed().as_nanos();
     let flags = a.as_ref().map_or(0, |x| x.flags);
-    (classify(a.map(|x| x.v), enc, band), ns, flags)
+    let read = classify(a.map(|x| x.v), enc, band);
+    if m28::leaf_on() {
+        let misses = M22_MEMO.with(|m| m.borrow().len()) - before;
+        m28::read(sess, node, ns, misses as u64, &read.class);
+        m28::KIND.with(|k| k.set(b'U'));
+    }
+    (read, ns, flags)
+}
+
+// ---------------------------------------------------------------------
+// PROBE (M28): the cost of a read against the size of what it reads.
+// `BOXFINISH_M28=<file>`: one `R28` line per first-order read (its time,
+// the memo entries it computed, and — outside the timer — the reach,
+// depth and distinct parameters of the graph under it), one `L28` line
+// per leaf (session sizes, reads, the reading's time, rss).
+// `BOXFINISH_M28_ALL=1`: the reading is also taken (observe only) at
+// every decide the value settles, so its cost at EVERY read is timed.
+// ---------------------------------------------------------------------
+
+pub mod m28 {
+    use super::{SESSION, Session, SymId, SymOp};
+    use std::cell::{Cell, RefCell};
+    use std::collections::{HashMap, HashSet};
+    use std::io::Write;
+    use std::sync::{Mutex, OnceLock};
+
+    fn sink() -> Option<&'static Mutex<std::io::BufWriter<std::fs::File>>> {
+        static SINK: OnceLock<Option<Mutex<std::io::BufWriter<std::fs::File>>>> = OnceLock::new();
+        SINK.get_or_init(|| {
+            std::env::var("BOXFINISH_M28").ok().map(|p| {
+                Mutex::new(std::io::BufWriter::new(
+                    std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(p)
+                        .expect("the M28 sink opens"),
+                ))
+            })
+        })
+        .as_ref()
+    }
+
+    #[must_use]
+    pub fn on() -> bool {
+        sink().is_some() && !lean()
+    }
+
+    /// `BOXFINISH_M28_LEAN=1`: the leaf line alone (timing runs).
+    fn lean() -> bool {
+        static ON: OnceLock<bool> = OnceLock::new();
+        *ON.get_or_init(|| std::env::var_os("BOXFINISH_M28_LEAN").is_some())
+    }
+
+    /// The leaf line is written (lean or full).
+    #[must_use]
+    pub fn leaf_on() -> bool {
+        sink().is_some()
+    }
+
+    #[must_use]
+    pub fn all() -> bool {
+        static ON: OnceLock<bool> = OnceLock::new();
+        *ON.get_or_init(|| std::env::var_os("BOXFINISH_M28_ALL").is_some())
+    }
+
+    pub fn flush() {
+        if let Some(f) = sink() {
+            let _ = f.lock().unwrap().flush();
+        }
+    }
+
+    thread_local! {
+        /// The kind of read in flight: `U` undecided, `I` invalid, `F` asked first, `A` all.
+        pub(in crate::sym) static KIND: Cell<u8> = const { Cell::new(b'U') };
+        /// Per leaf: reads, the reading's ns, memo misses, reach summed.
+        static LEAF: Cell<(u64, u128, u64, u64)> = const { Cell::new((0, 0, 0, 0)) };
+        /// Per leaf: by root node, how often it was read (repeat reads).
+        static ROOTS: RefCell<HashMap<u128, u32>> = RefCell::new(HashMap::new());
+        /// Per leaf: the union of nodes reached by all reads.
+        static UNION: RefCell<HashSet<u128>> = RefCell::new(HashSet::new());
+        /// Per leaf: kinds of op minted in this session at sites that read validity / arms.
+        static ALLNS: Cell<(u64, u128)> = const { Cell::new((0, 0)) };
+        /// Per leaf: domain-op evaluations (total, argument not settled by
+        /// the interval) and arm choices (total, not settled).
+        static OPS: Cell<(u64, u64, u64, u64)> = const { Cell::new((0, 0, 0, 0)) };
+    }
+
+    /// An op evaluated at the lane scalar: does its interval settle the
+    /// argument's domain (validity) or the arm it takes (arm choice)?
+    pub(in crate::sym) fn mint<T: 'static>(op: SymOp, a: &T, b: Option<&T>) {
+        use crate::interval::Interval;
+        use crate::real::Bounds;
+        let iv = |x: &T| (x as &dyn std::any::Any).downcast_ref::<Interval>().map(|v| (v.lo(), v.hi()));
+        let Some((lo, hi)) = iv(a) else { return };
+        let other = b.and_then(iv);
+        let (dom, arm, settled) = match op {
+            SymOp::Sqrt => (true, false, lo >= 0.0),
+            SymOp::Inv => (true, false, lo > 0.0 || hi < 0.0),
+            SymOp::Asin | SymOp::Acos => (true, false, lo >= -1.0 && hi <= 1.0),
+            SymOp::Atan2 => (true, false, other.is_some_and(|(l2, h2)| l2 > 0.0 || h2 < 0.0) || lo > 0.0 || hi < 0.0),
+            SymOp::Abs | SymOp::Copysign => (false, true, lo >= 0.0 || hi <= 0.0),
+            SymOp::Select => (false, true, hi <= 0.0 || lo > 0.0),
+            SymOp::Min | SymOp::Max => (
+                false,
+                true,
+                other.is_some_and(|(l2, h2)| hi <= l2 || h2 <= lo),
+            ),
+            _ => return,
+        };
+        OPS.with(|c| {
+            let (dt, du, at, au) = c.get();
+            c.set(if dom {
+                (dt + 1, du + u64::from(!settled), at, au)
+            } else if arm {
+                (dt, du, at + 1, au + u64::from(!settled))
+            } else {
+                (dt, du, at, au)
+            });
+        });
+    }
+
+    /// Reach, longest path and distinct parameters under `node`.
+    fn shape(sess: &Session, node: SymId) -> (u64, u32, u32, HashMap<&'static str, u32>, Vec<u128>) {
+        let mut depth: HashMap<u128, u32> = HashMap::new();
+        let mut params: HashSet<u64> = HashSet::new();
+        let mut ops: HashMap<&'static str, u32> = HashMap::new();
+        let mut stack = vec![(node, false)];
+        let mut reached = Vec::new();
+        while let Some((id, expanded)) = stack.pop() {
+            if !expanded && depth.contains_key(&id.bits()) {
+                continue;
+            }
+            let Some(n) = sess.node_of(id) else {
+                depth.insert(id.bits(), 0);
+                continue;
+            };
+            if !expanded {
+                depth.insert(id.bits(), u32::MAX); // in progress
+                stack.push((id, true));
+                stack.extend(n.kids().iter().map(|k| (*k, false)));
+                continue;
+            }
+            let d = 1 + n
+                .kids()
+                .iter()
+                .map(|k| depth.get(&k.bits()).copied().filter(|x| *x != u32::MAX).unwrap_or(0))
+                .max()
+                .unwrap_or(0);
+            depth.insert(id.bits(), d);
+            reached.push(id.bits());
+            if n.op == SymOp::Param {
+                params.insert(n.payload);
+            }
+            let tag = match n.op {
+                SymOp::Sqrt | SymOp::Inv | SymOp::Asin | SymOp::Acos | SymOp::Atan2 => "dom",
+                SymOp::Min | SymOp::Max | SymOp::Select | SymOp::Abs | SymOp::Copysign => "arm",
+                SymOp::Hull => "hull",
+                SymOp::Opaque | SymOp::Free | SymOp::Floor => "opq",
+                _ => "",
+            };
+            if !tag.is_empty() {
+                *ops.entry(tag).or_insert(0) += 1;
+            }
+        }
+        let reach = reached.len() as u64;
+        let d = depth.get(&node.bits()).copied().unwrap_or(0);
+        (reach, d, params.len() as u32, ops, reached)
+    }
+
+    /// One read's record (`ns` the reading's time, `misses` the memo
+    /// entries it computed).
+    pub(in crate::sym) fn read(sess: &Session, node: SymId, ns: u128, misses: u64, class: &str) {
+        let Some(f) = sink() else { return };
+        if lean() {
+            LEAF.with(|c| {
+                let (n, t, m, r) = c.get();
+                c.set((n + 1, t + ns, m + misses, r));
+            });
+            return;
+        }
+        let (reach, depth, params, ops, reached) = shape(sess, node);
+        LEAF.with(|c| {
+            let (n, t, m, r) = c.get();
+            c.set((n + 1, t + ns, m + misses, r + reach));
+        });
+        let repeat = ROOTS.with(|r| {
+            let mut r = r.borrow_mut();
+            let k = r.entry(node.bits()).or_insert(0);
+            *k += 1;
+            *k
+        });
+        UNION.with(|u| u.borrow_mut().extend(reached));
+        let ops: String = {
+            let mut v: Vec<_> = ops.into_iter().collect();
+            v.sort();
+            v.iter().map(|(k, n)| format!("{k}={n}")).collect::<Vec<_>>().join(",")
+        };
+        let kind = KIND.with(Cell::get) as char;
+        let _ = writeln!(
+            f.lock().unwrap(),
+            "R28\t{}\t{}\t{}\t{kind}\t{ns}\t{misses}\t{reach}\t{depth}\t{params}\t{repeat}\t{class}\t{ops}\t{:032x}",
+            super::CONTEXT.with(|c| c.borrow().clone()),
+            crate::k_stats::current_predicate(),
+            super::NODE.with(|c| c.borrow().clone()),
+            node.bits()
+        );
+    }
+
+    /// The reading taken at a decide the value settled (observe only).
+    pub(in crate::sym) fn every(node: SymId) {
+        if !all() {
+            return;
+        }
+        SESSION.with(|s| {
+            let mut slot = s.borrow_mut();
+            let Some(sess) = slot.as_mut() else { return };
+            let boxes = super::moving(sess);
+            if boxes.is_empty() {
+                return;
+            }
+            super::memo_guard(&boxes);
+            let t0 = std::time::Instant::now();
+            let _ = super::affine(sess, node, &boxes);
+            let ns = t0.elapsed().as_nanos();
+            ALLNS.with(|c| {
+                let (n, t) = c.get();
+                c.set((n + 1, t + ns));
+            });
+        });
+    }
+
+    thread_local! {
+        static SNAP: Cell<(usize, usize, usize, usize, usize)> = const { Cell::new((0, 0, 0, 0, 0)) };
+    }
+
+    /// Session sizes, taken inside the leaf's session (its last replay).
+    pub fn snapshot() {
+        if sink().is_none() {
+            return;
+        }
+        let s = SESSION.with(|s| {
+            s.borrow().as_ref().map_or((0, 0, 0, 0, 0), |sess| {
+                (
+                    sess.nodes.len(),
+                    sess.nodes.capacity(),
+                    sess.forms.len(),
+                    sess.forms_early.len(),
+                    sess.atoms.len(),
+                )
+            })
+        });
+        SNAP.with(|c| c.set(s));
+    }
+
+    /// The per-leaf line; resets the per-leaf tallies.
+    pub fn leaf(label: &str, dt_ms: f64, verdict: &str) {
+        let (n, t, m, r) = LEAF.with(|c| c.replace((0, 0, 0, 0)));
+        let (an, at) = ALLNS.with(|c| c.replace((0, 0)));
+        let (dt, du, art, aru) = OPS.with(|c| c.replace((0, 0, 0, 0)));
+        let roots = ROOTS.with(|x| std::mem::take(&mut *x.borrow_mut()));
+        let union = UNION.with(|x| std::mem::take(&mut *x.borrow_mut())).len();
+        let memo = super::M22_MEMO.with(|x| x.borrow().len());
+        let Some(f) = sink() else { return };
+        let (nodes, cap, forms, early, atoms) = SNAP.with(|c| c.replace((0, 0, 0, 0, 0)));
+        let _ = writeln!(
+            f.lock().unwrap(),
+            "L28\t{label}\t{dt_ms:.3}\t{verdict}\treads={n}\tread_ns={t}\tmisses={m}\treach_sum={r}\tdistinct_roots={}\tunion={union}\tmemo={memo}\tall_reads={an}\tall_ns={at}\tdom={dt}\tdom_open={du}\tarm={art}\tarm_open={aru}\tnodes={nodes}\tcap={cap}\tforms={forms}\tearly={early}\tatoms={atoms}\tnode_bytes={}\trss_kb={}",
+            roots.len(),
+            std::mem::size_of::<(SymId, super::super::SymNode)>(),
+            crate::k_stats::probe_tally::rss_kb(),
+        );
+    }
+
 }

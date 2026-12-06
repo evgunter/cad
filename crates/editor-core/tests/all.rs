@@ -427,6 +427,9 @@ mod boxfinish_m19_probe;
 #[cfg(any())]
 #[path = "boxfinish_m3_probe.rs"]
 mod boxfinish_m3_probe;
+
+#[path = "boxfinish_m28_probe.rs"]
+mod boxfinish_m28_probe;
 #[path = "onehome_switch_parity_interval.rs"]
 mod onehome_switch_parity_interval;
 #[path = "rv_payloadrefs_probes.rs"]

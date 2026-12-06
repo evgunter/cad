@@ -2047,6 +2047,7 @@ pub(crate) fn classify(
                         m9_probe.elapsed().as_secs_f64() * 1e3
                     );
                 }
+                geom_core::sym::m16::m28::snapshot();
                 leaf
             },
         );
@@ -2063,6 +2064,17 @@ pub(crate) fn classify(
             witness_key,
             counts,
         );
+        if geom_core::sym::m16::m28::leaf_on() {
+            geom_core::sym::m16::m28::leaf(
+                &geom_core::sym::m16::context_now(),
+                started.elapsed().as_secs_f64() * 1e3,
+                match &verdict {
+                    LeafVerdict::Certified(_) => "C",
+                    LeafVerdict::Bisect { .. } => "B",
+                    LeafVerdict::Refused(_) => "R",
+                },
+            );
+        }
         if geom_core::k_stats::probe_tally::m8() {
             let (setup, teardown) = geom_core::sym::PROBE_SESSION_MS.with(std::cell::Cell::get);
             eprintln!(
