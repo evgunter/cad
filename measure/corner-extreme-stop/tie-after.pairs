@@ -1,0 +1,10 @@
+1 -  
+2 -  
+3 a=FaceKey(1v9) b=FaceKey(3v1) x=Plane:Of [] y=Torus:Of sep=["graph_of:unsigned"]
+4 a=FaceKey(7v3) b=FaceKey(8v3) x=Torus:Of [] y=Plane:Of sep=["graph_of:unsigned"]
+5 -  
+6 -  
+7 -  
+8 -  
+9 a=FaceKey(3v1) b=FaceKey(6v3) x=Torus:Of [] y=Plane:Of sep=["graph_of:unsigned"]
+10 -  

@@ -1,0 +1,265 @@
+1 -  
+2 -  
+3 -  
+4 -  
+5 -  
+6 -  
+7 -  
+8 a=FaceKey(3v1) b=FaceKey(6v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+9 a=FaceKey(3v1) b=FaceKey(13v5) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+10 -  
+11 -  
+12 -  
+13 -  
+14 -  
+15 -  
+16 -  
+17 -  
+18 a=FaceKey(3v1) b=FaceKey(5v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+19 a=FaceKey(3v1) b=FaceKey(6v3) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+20 a=FaceKey(3v1) b=FaceKey(6v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+21 a=FaceKey(3v1) b=FaceKey(13v5) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+22 -  
+23 -  
+24 -  
+25 -  
+26 -  
+27 -  
+28 -  
+29 -  
+30 a=FaceKey(3v1) b=FaceKey(5v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+31 a=FaceKey(3v1) b=FaceKey(6v3) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+32 -  
+33 -  
+34 a=FaceKey(3v1) b=FaceKey(6v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+35 a=FaceKey(3v1) b=FaceKey(13v5) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+36 -  
+37 -  
+38 -  
+39 -  
+40 -  
+41 -  
+42 -  
+43 -  
+44 a=FaceKey(3v1) b=FaceKey(5v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+45 a=FaceKey(3v1) b=FaceKey(6v3) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+46 a=FaceKey(3v1) b=FaceKey(6v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+47 a=FaceKey(3v1) b=FaceKey(13v5) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+48 -  
+49 -  
+50 -  
+51 -  
+52 -  
+53 -  
+54 -  
+55 -  
+56 a=FaceKey(3v1) b=FaceKey(5v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+57 a=FaceKey(3v1) b=FaceKey(6v3) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+58 -  
+59 -  
+60 a=FaceKey(2v1) b=FaceKey(5v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+61 a=FaceKey(3v1) b=FaceKey(14v3) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+62 -  
+63 -  
+64 -  
+65 -  
+66 -  
+67 -  
+68 -  
+69 -  
+70 a=FaceKey(2v1) b=FaceKey(4v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+71 a=FaceKey(3v1) b=FaceKey(6v3) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+72 a=FaceKey(2v1) b=FaceKey(5v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+73 a=FaceKey(3v1) b=FaceKey(14v3) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+74 -  
+75 -  
+76 -  
+77 -  
+78 -  
+79 -  
+80 -  
+81 -  
+82 a=FaceKey(2v1) b=FaceKey(4v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+83 a=FaceKey(3v1) b=FaceKey(6v3) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+84 -  
+85 -  
+86 a=FaceKey(2v1) b=FaceKey(5v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+87 a=FaceKey(3v1) b=FaceKey(14v3) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+88 -  
+89 -  
+90 -  
+91 -  
+92 -  
+93 -  
+94 -  
+95 -  
+96 a=FaceKey(2v1) b=FaceKey(4v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+97 a=FaceKey(3v1) b=FaceKey(6v3) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+98 a=FaceKey(2v1) b=FaceKey(5v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+99 a=FaceKey(3v1) b=FaceKey(14v3) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+100 -  
+101 -  
+102 -  
+103 -  
+104 -  
+105 -  
+106 -  
+107 -  
+108 a=FaceKey(2v1) b=FaceKey(4v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+109 a=FaceKey(3v1) b=FaceKey(6v3) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+110 -  
+111 -  
+112 a=FaceKey(2v1) b=FaceKey(5v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+113 a=FaceKey(3v1) b=FaceKey(14v3) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+114 -  
+115 -  
+116 -  
+117 -  
+118 -  
+119 -  
+120 -  
+121 -  
+122 a=FaceKey(2v1) b=FaceKey(4v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+123 a=FaceKey(3v1) b=FaceKey(6v3) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+124 a=FaceKey(2v1) b=FaceKey(5v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+125 a=FaceKey(3v1) b=FaceKey(14v3) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+126 -  
+127 -  
+128 -  
+129 -  
+130 -  
+131 -  
+132 -  
+133 -  
+134 a=FaceKey(2v1) b=FaceKey(4v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+135 a=FaceKey(3v1) b=FaceKey(6v3) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+136 -  
+137 -  
+138 a=FaceKey(2v1) b=FaceKey(5v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+139 a=FaceKey(3v1) b=FaceKey(14v3) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+140 -  
+141 -  
+142 -  
+143 -  
+144 -  
+145 -  
+146 -  
+147 -  
+148 a=FaceKey(2v1) b=FaceKey(4v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+149 a=FaceKey(3v1) b=FaceKey(6v3) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+150 a=FaceKey(2v1) b=FaceKey(5v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+151 a=FaceKey(3v1) b=FaceKey(14v3) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+152 -  
+153 -  
+154 -  
+155 -  
+156 -  
+157 -  
+158 -  
+159 -  
+160 a=FaceKey(2v1) b=FaceKey(4v3) x=Torus:Of ["reading-wedge"] y=Plane:Of sep=["graph_run:advance", "graph_of:graph_run", "graph_of:none"]
+161 a=FaceKey(3v1) b=FaceKey(6v3) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(10v1) 
+162 -  
+163 -  
+164  x=Plane:Local [] y=Torus:Structural(Vertices([VertexKey(11v1) 
+165  x=Plane:Local [] y=Torus:Structural(Vertices([VertexKey(26v1) 
+166 -  
+167 -  
+168 -  
+169 -  
+170 -  
+171 -  
+172 -  
+173 -  
+174  x=Torus:Structural(Vertices([VertexKey(10v1)])) ["reading:both-walls", "beside_curve:unread-corner"] y=Plane:Local 
+175 a=FaceKey(3v1) b=FaceKey(8v5) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(14v1) 
+176  x=Plane:Local [] y=Torus:Structural(Vertices([VertexKey(11v1) 
+177  x=Plane:Local [] y=Torus:Structural(Vertices([VertexKey(26v1) 
+178 -  
+179 -  
+180 -  
+181 -  
+182 -  
+183 -  
+184 -  
+185 -  
+186  x=Torus:Structural(Vertices([VertexKey(10v1)])) ["reading:both-walls", "beside_curve:unread-corner"] y=Plane:Local 
+187 a=FaceKey(3v1) b=FaceKey(8v5) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(14v1) 
+188 -  
+189 -  
+190  x=Plane:Local [] y=Torus:Structural(Vertices([VertexKey(11v1) 
+191  x=Plane:Local [] y=Torus:Structural(Vertices([VertexKey(26v1) 
+192 -  
+193 -  
+194 -  
+195 -  
+196 -  
+197 -  
+198 -  
+199 -  
+200  x=Torus:Structural(Vertices([VertexKey(10v1)])) ["reading:both-walls", "beside_curve:unread-corner"] y=Plane:Local 
+201 a=FaceKey(3v1) b=FaceKey(8v5) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(14v1) 
+202  x=Plane:Local [] y=Torus:Structural(Vertices([VertexKey(11v1) 
+203  x=Plane:Local [] y=Torus:Structural(Vertices([VertexKey(26v1) 
+204 -  
+205 -  
+206 -  
+207 -  
+208 -  
+209 -  
+210 -  
+211 -  
+212  x=Torus:Structural(Vertices([VertexKey(10v1)])) ["reading:both-walls", "beside_curve:unread-corner"] y=Plane:Local 
+213 a=FaceKey(3v1) b=FaceKey(8v5) x=Plane:Of [] y=Torus:Structural(Vertices([VertexKey(14v1) 
+214 -  
+215 -  
+216  x=Torus:Structural(Edge(1)) ["chart:no-sheet"] y=Torus:Structural(Edge(1) 
+217  x=Torus:Structural(Edge(9)) ["chart:no-sheet"] y=Torus:Structural(Edge(7) 
+218 -  
+219 -  
+220 -  
+221 -  
+222 -  
+223 -  
+224 -  
+225 -  
+226  x=Torus:Structural(Edge(1)) ["chart:no-sheet"] y=Torus:Structural(Edge(1) 
+227 a=FaceKey(2v3) b=FaceKey(3v1) x=Torus:Structural(Vertices([VertexKey(14v1)])) ["reading:alone-walls", "beside_curve:unread-corner"] y=Plane:Of 
+228  x=Torus:Structural(Edge(1)) ["chart:no-sheet"] y=Torus:Structural(Edge(1) 
+229  x=Torus:Structural(Edge(9)) ["chart:no-sheet"] y=Torus:Structural(Edge(7) 
+230 -  
+231 -  
+232 -  
+233 -  
+234 -  
+235 -  
+236 -  
+237 -  
+238  x=Torus:Structural(Edge(1)) ["chart:no-sheet"] y=Torus:Structural(Edge(1) 
+239 a=FaceKey(2v3) b=FaceKey(3v1) x=Torus:Structural(Vertices([VertexKey(14v1)])) ["reading:alone-walls", "beside_curve:unread-corner"] y=Plane:Of 
+240 -  
+241 -  
+242  x=Torus:Structural(Edge(1)) ["chart:no-sheet"] y=Torus:Structural(Edge(1) 
+243  x=Torus:Structural(Edge(9)) ["chart:no-sheet"] y=Torus:Structural(Edge(7) 
+244 -  
+245 -  
+246 -  
+247 -  
+248 -  
+249 -  
+250 -  
+251 -  
+252  x=Torus:Structural(Edge(1)) ["chart:no-sheet"] y=Torus:Structural(Edge(1) 
+253 a=FaceKey(2v3) b=FaceKey(3v1) x=Torus:Structural(Vertices([VertexKey(14v1)])) ["reading:alone-walls", "beside_curve:unread-corner"] y=Plane:Of 
+254  x=Torus:Structural(Edge(1)) ["chart:no-sheet"] y=Torus:Structural(Edge(1) 
+255  x=Torus:Structural(Edge(9)) ["chart:no-sheet"] y=Torus:Structural(Edge(7) 
+256 -  
+257 -  
+258 -  
+259 -  
+260 -  
+261 -  
+262 -  
+263 -  
+264  x=Torus:Structural(Edge(1)) ["chart:no-sheet"] y=Torus:Structural(Edge(1) 
+265 a=FaceKey(2v3) b=FaceKey(3v1) x=Torus:Structural(Vertices([VertexKey(14v1)])) ["reading:alone-walls", "beside_curve:unread-corner"] y=Plane:Of 
