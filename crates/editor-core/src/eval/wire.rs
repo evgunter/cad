@@ -438,7 +438,13 @@ where
                     geom_core::k_stats::relog(&pre.decided);
                     first.clone()
                 }
-                PathForm::Lane(resolved) => lane_path::<T>(resolved, pre, tol)?,
+                // The second pass: the program resolved at the lane
+                // scalar, replayed as a path GUIDED by the f64 pass's
+                // record, as `lane_profile` replays a profile's loops.
+                PathForm::Lane(resolved) => {
+                    profile::replay_open_guided(one_chain(resolved), &pre.structure, tol)
+                        .map_err(|error| lane_replay_refusal(0, &error))?
+                }
             };
             return Ok(OpOut::plain(
                 ValuePayload::Path(Arc::new(chain)),
@@ -1989,7 +1995,7 @@ pub(crate) fn prepare_path(
     })
 }
 
-/// **A path's f64 pass**, read by its lane pass ([`lane_path`]).
+/// **A path's f64 pass**, read by its lane pass ([`run_op`]'s path arm).
 pub(crate) struct PathPre {
     /// The chain the f64 pass lowered.
     pub chain_f64: profile::PlanarChain<f64>,
@@ -2013,22 +2019,10 @@ fn one_chain<T: geom_core::Real>(resolved: &[Vec<profile::Step<T>>]) -> &[profil
     steps
 }
 
-/// **A path's second pass**: its program, `resolved` at the lane
-/// scalar, replayed as a path GUIDED by the f64 pass's record, as
-/// [`lane_profile`] replays a profile's loops.
-pub(crate) fn lane_path<T: Decide + geom_core::Bounds>(
-    resolved: &[Vec<profile::Step<T>>],
-    pre: &PathPre,
-    tol: Tol,
-) -> Result<profile::PlanarChain<T>, NodeErrorKind> {
-    profile::replay_open_guided(one_chain(resolved), &pre.structure, tol)
-        .map_err(|error| lane_replay_refusal(0, &error))
-}
-
 /// A loop's guided replay refused at the lane scalar
 /// ([`NodeErrorKind::ProfileLaneReplay`]): the consumed decision, where
 /// the record was the wall.
-fn lane_replay_refusal<T: Decide + geom_core::Bounds>(
+fn lane_replay_refusal<T: geom_core::Real>(
     loop_: u32,
     error: &profile::ReplayError<T>,
 ) -> NodeErrorKind {

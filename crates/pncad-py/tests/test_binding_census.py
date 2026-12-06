@@ -4571,6 +4571,9 @@ MEMBERS_NOT_BOUND = {
     # kernel-owned), so the door could not succeed. `sweep_body` carries
     # the same citation in `NOT_BOUND`.
     "Node::Sweep": f"{GAP}: G2 sweep — no `Node.sweep`, `wire_sweep` refusing",
+    # The path a sweep reads: bound with the sweep, which reads it, and
+    # not before, since a path alone builds nothing.
+    "Node::Path": f"{GAP}: G2 sweep — no `Node.path`, bound with `Node.sweep`",
 }
 
 
