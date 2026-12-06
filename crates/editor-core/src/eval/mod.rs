@@ -1986,6 +1986,71 @@ fn failed_line(
     )
 }
 
+/// **What stood a body where the session box refused it**
+/// ([`NodeErrorKind::PastSessionBox`]): each door that moves a body
+/// says which of these moved it, so the refusal names the value whose
+/// edit brings the body in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StoodBy {
+    /// A placement's map: a place, an instance, or a pattern's placement
+    /// at one member ([`NodeErrorKind::MemberRefused`] around it).
+    Placement {
+        /// The placement.
+        placement: RecipeNodeId,
+    },
+    /// The frame the sweep's profile is drawn on.
+    ProfileFrame {
+        /// The datum that frame is, where it reads one datum plainly;
+        /// `None` for a face's chart or a frame built from poses.
+        datum: Option<RecipeNodeId>,
+    },
+    /// The sweep's own lift along its profile's `z`.
+    Lift,
+    /// The mirror's reflection across its plane.
+    Reflection,
+    /// **The computing frame of an operation over copies**: one copy
+    /// read into another's frame, where its image is past the box though
+    /// each copy stands inside it.
+    ComputingFrame {
+        /// The operand read, and the operand whose frame it was read
+        /// into, where the operation names them; `None` for a gather
+        /// (a `⊔`, a distribute's assembly), which reads each copy into
+        /// its first's frame.
+        operands: Option<[RecipeNodeId; 2]>,
+    },
+}
+
+impl StoodBy {
+    /// **What brings the body in**: the recourse the refusal states, and
+    /// the words a client says where it offers no control for it, one
+    /// spelling for both.
+    #[must_use]
+    pub const fn recourse(self) -> &'static str {
+        match self {
+            Self::Placement { .. } => {
+                "edit the placement to stand the copy nearer the origin, or model it at a \
+                 smaller size"
+            }
+            Self::ProfileFrame { datum: Some(_) } => {
+                "edit the datum's placement to stand it nearer the origin, or model it at a \
+                 smaller size"
+            }
+            Self::ProfileFrame { datum: None } => {
+                "draw the profile on a frame nearer the origin, or model it at a smaller size"
+            }
+            Self::Lift => {
+                "lift it less far, or draw its profile on a frame nearer the origin, or model it \
+                 at a smaller size"
+            }
+            Self::Reflection => {
+                "move the mirror's plane, or its source, so the image stands nearer the origin, \
+                 or model it at a smaller size"
+            }
+            Self::ComputingFrame { .. } => "stand the copies nearer one another",
+        }
+    }
+}
+
 /// The closed set of node-evaluation failures. Kernel errors are
 /// carried UNALTERED (spec D2: no stringification).
 #[derive(Debug, Clone)]
@@ -2241,6 +2306,18 @@ pub enum NodeErrorKind {
     NotFinished {
         /// The finish's findings.
         findings: topo::NotFinished,
+    },
+    /// **A body the session box refused where a door that moves it
+    /// stood it** (D4 ¶4): the box's finding, a body or the kernel's
+    /// bound on its faces past one or more of the box's faces, and what
+    /// put it there, the value whose edit brings it in. A construction
+    /// refused at its own finish, in its own coordinates, is
+    /// [`Self::NotFinished`].
+    PastSessionBox {
+        /// What stood the body where the box refused it.
+        stood: StoodBy,
+        /// The box's finding.
+        found: topo::BoxFinding,
     },
     /// **An operand that does not finish where this operation takes a
     /// finished body**: a leaf ([`topo::AtRestPolicy::leaf`], the switch:
@@ -2642,10 +2719,43 @@ impl NodeErrorKind {
         input: RecipeNodeId,
         into: Option<RecipeNodeId>,
     ) -> impl FnOnce(topo::NotFinished) -> Self {
-        move |findings| Self::UnfinishedLeaf {
-            input,
-            into,
-            findings,
+        move |findings| match into {
+            Some(into) => Self::past_or(
+                StoodBy::ComputingFrame {
+                    operands: Some([input, into]),
+                },
+                findings,
+                |findings| Self::UnfinishedLeaf {
+                    input,
+                    into: Some(into),
+                    findings,
+                },
+            ),
+            None => Self::UnfinishedLeaf {
+                input,
+                into,
+                findings,
+            },
+        }
+    }
+
+    /// **A door's refusal of the body it moved**: where it is the
+    /// session box's finding alone, [`Self::PastSessionBox`] naming what
+    /// `stood` it; otherwise [`Self::NotFinished`].
+    pub(crate) fn stood(stood: StoodBy) -> impl FnOnce(topo::NotFinished) -> Self {
+        move |findings| Self::past_or(stood, findings, |findings| Self::NotFinished { findings })
+    }
+
+    /// [`Self::PastSessionBox`] where `findings` is the session box's
+    /// finding alone, `or` of them otherwise.
+    fn past_or(
+        stood: StoodBy,
+        findings: topo::NotFinished,
+        or: impl FnOnce(topo::NotFinished) -> Self,
+    ) -> Self {
+        match findings.into_box_finding() {
+            Ok(found) => Self::PastSessionBox { stood, found },
+            Err(findings) => or(findings),
         }
     }
 
@@ -2900,6 +3010,61 @@ impl crate::spoken::Say for NodeErrorKind {
                 "the body this operation produced is not a finished body: {}",
                 findings.render(geom_brep::recourse::Reading::AtRest)
             ),
+            Self::PastSessionBox { stood, found } => {
+                use crate::sentence::Recourse;
+                // The door stood the body past the box where a point of
+                // it is shown past; where only the kernel's bound on its
+                // faces is, the door may have.
+                let (stands, stand, are) = match found {
+                    topo::BoxFinding::Outside(_) => ("stands", "stands", "are"),
+                    topo::BoxFinding::Unshown(_) => ("may stand", "may stand", "may be"),
+                };
+                let recourse = Recourse(stood.recourse());
+                match stood {
+                    StoodBy::Placement { placement } => say!(
+                        f,
+                        by.node_as(*placement, "placement"),
+                        format_args!(
+                            " {stands} its copy past the session box: {found}. {recourse}"
+                        )
+                    ),
+                    StoodBy::ProfileFrame { datum: Some(datum) } => say!(
+                        f,
+                        "the frame its profile is drawn on, ",
+                        by.node_as(*datum, "datum"),
+                        format_args!(
+                            ", {stands} the body past the session box: {found}. {recourse}"
+                        )
+                    ),
+                    StoodBy::ProfileFrame { datum: None } => write!(
+                        f,
+                        "the frame its profile is drawn on {stands} the body past the session \
+                         box: {found}. {recourse}"
+                    ),
+                    StoodBy::Lift => write!(
+                        f,
+                        "the sweep's lift along its profile's z {stands} the body past the \
+                         session box: {found}. {recourse}"
+                    ),
+                    StoodBy::Reflection => write!(
+                        f,
+                        "the mirror's reflection {stands} the image past the session box: \
+                         {found}. {recourse}"
+                    ),
+                    StoodBy::ComputingFrame { operands } => {
+                        write!(f, "the copies {are} too far apart to combine: ")?;
+                        match operands {
+                            Some([input, into]) => say!(
+                                f,
+                                by.node_as(*input, "input"),
+                                sentence!(", read into ", by.node(*into), "'s frame, ")
+                            )?,
+                            None => f.write_str("a copy read into the first copy's frame ")?,
+                        }
+                        write!(f, "{stand} past the session box there: {found}. {recourse}")
+                    }
+                }
+            }
             Self::UnfinishedLeaf {
                 input,
                 into,
@@ -6538,7 +6703,7 @@ where
             };
             wire::OpInput::Profile {
                 program,
-                resolved,
+                resolved: resolved.loops,
                 pre: Box::new(pre),
                 form,
                 frame: drawn.map(|d| d.on),

@@ -1688,3 +1688,51 @@ fn a_turn_past_the_rounding_reach_refuses_as_its_lever_naming_no_orientation() {
         "written z: -z, the datum's mint refuses backwards naming the identity: {got:?}"
     );
 }
+
+/// **A boss a datum stands past the session box refuses at its sweep,
+/// naming the datum** (`[placement.frame]`): the datum's placement put it
+/// there, so its placement is the value to edit. A world datum slid
+/// `995` along `x`, and a square of side `20` drawn on it and extruded:
+/// the datum lands inside the box, and the boss reaches `1015`, past the
+/// box's `+x` face by `15`. *Breaks if* the profile's frame does not name
+/// its datum (then the refusal names no placement to open), or the
+/// finding does not say which face.
+#[test]
+fn a_boss_a_datum_stands_past_the_box_refuses_naming_the_datum() {
+    let doc = ProfileDoc::empty_derived("datum_carriage_far", Tol::witness());
+    let values = vec![
+        (Coord::Spin(Some(TargetAxis::X)), ang(0.0)),
+        (Coord::Spin(Some(TargetAxis::Y)), ang(0.0)),
+        (Coord::Spin(Some(TargetAxis::Z)), ang(0.0)),
+        (Coord::slide(TargetAxis::X), len(995.0)),
+        (Coord::slide(TargetAxis::Y), len(0.0)),
+        (Coord::slide(TargetAxis::Z), len(0.0)),
+    ];
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), values).bundle();
+    let (doc, datum) = fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+    let (doc, _, boss) = boss_on(doc, datum, 20.0);
+    let ev = eval(&doc);
+    assert!(
+        outcome(&ev, datum).is_ok(),
+        "the datum lands: {:?}",
+        outcome(&ev, datum)
+    );
+    let got = outcome(&ev, boss);
+    let Err(Some(NodeErrorKind::PastSessionBox {
+        stood: editor_core::StoodBy::ProfileFrame { datum: Some(at) },
+        found: topo::BoxFinding::Outside(walls),
+    })) = got
+    else {
+        panic!("the boss refuses at its frame, naming the datum: {got:?}")
+    };
+    assert_eq!(*at, datum, "the datum the profile is drawn on");
+    let read: Vec<_> = walls
+        .iter()
+        .map(|p| (p.wall, p.margin.readable_below_zero().to_string()))
+        .collect();
+    assert!(
+        matches!(&read[..], [(wall, by)] if *wall == topo::BoxWall::ALL[0]
+            && by.parse::<f64>().is_ok_and(|m| (m - 15.0).abs() < 1e-6)),
+        "past the +x face by 15 m: {read:?}"
+    );
+}

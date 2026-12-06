@@ -722,6 +722,11 @@ BOUND_AS = {
     # map reads the word off the class, so the fieldless mirror asks
     # the Python caller no new question.
     "NodeErrorClass": "EvaluationError.kind",
+    # What stood a body past the session box, on `NodeErrorKind`'s
+    # `PastSessionBox`: one class per kind (`past_session_box_placement`,
+    # `_profile_frame`, `_lift`, `_reflection`, `_computing_frame`), the
+    # `PartFault` row's flattening one level in.
+    "StoodBy": "EvaluationError.kind",
     "NodeValue": "Value",
     # The gather's refusal class, flattened to the tag its carrier
     # already publishes — the `NodeErrorKind` row's shape exactly.
@@ -2788,6 +2793,15 @@ NOT_BOUND = {
     # the same reason, and its fault.
     "resolve_written_loops": INTERIOR,
     "WrittenLoopFault": INTERIOR,
+    # What `resolve_loops` answers: the kernel's loops beside the map
+    # from each kernel loop and step to the written one. The map is also
+    # what the step-edges door reads its records through, so it, its
+    # per-loop entry and its constructor's refusal are that door's gap.
+    "ResolvedProgram": INTERIOR,
+    "WrittenAt": f"{GAP}: B-STEP-SEGMENTS the map from kernel to written "
+    "steps that door reads its records through",
+    "LoopWrittenAt": f"{GAP}: B-STEP-SEGMENTS one kernel loop's entry in that map",
+    "WrittenAtFault": f"{GAP}: B-STEP-SEGMENTS the refusal of a map built by hand",
     # The face's chart read before anything is drawn there, and the
     # orientation it writes nearest the face with why none reads: the
     # viewer's trace preview, for the same reason. A chart seats only a
