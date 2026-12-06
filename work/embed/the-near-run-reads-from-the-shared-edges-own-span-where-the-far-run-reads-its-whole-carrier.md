@@ -12,18 +12,16 @@ refs: [a-run-behind-a-verdict-is-a-bound-read-at-a-resolution-chosen-ahead-of-th
 
 The run the embedding question levers a pair at is read from "what the
 two faces share" (`[topology.tiers]`). The far run reads that as the
-shared edge's whole carrier: `geom_brep::extent`'s `Locus::of` takes a
-line and a circle whole, and `locus_span` cuts an ellipse, a spiric
+shared edge's whole carrier: `geom_brep::extent`'s `Locus::of` reads
+a line and a circle about themselves and pieces an ellipse, a spiric
 oval and (since `embed/spline-locus`) a spline over the whole curve,
 so a face's extent along the edge is no distance from it.
 
 The near run on `origin/embed/near-run` (unmerged when this was
-filed) reads it as the edge's own span. `Strangers::near_from_edge`
-reads its FROM pieces from `Chords::of(shared)`, which cuts them over
-`span` for every kind: a line is the one segment
-(`from: vec![piece(span)]`), a circle's arc is eight pieces of the arc
-(it is also read about its whole circle, which only raises the bound),
-a conic or a spline is its arc in pieces.
+filed) reads it as the edge's own span: `injective/near_run.rs` reads
+a shared edge's distances "from `edge`'s own span"
+(`RunFrom::Span(carrier, span)`, `geom_brep::extent`), for every
+kind, a line's segment included.
 
 The two readings of what the pair shares differ, and the longer
 distance is the permissive one: a stranger beside the carrier's
@@ -32,3 +30,9 @@ edge's end as near run, where the far run would read it beside the
 carrier. Which locus the near run should read is a design choice;
 `a-run-behind-a-verdict-is-a-bound-read-at-a-resolution-chosen-ahead-of-the-decision`
 is to state one locus for both readings.
+
+Measured since, on `embed/near-locus-probe`: read from the whole
+carrier, 817 of the tour's pairs in 31 main-certified bodies read a
+lever inside the band; read from the span, a constructed wedge reads 25
+bands at the reader where its true near run is half a band. The
+question is with the designers.

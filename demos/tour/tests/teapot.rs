@@ -62,9 +62,7 @@ mod spout_union_runs {
     //! between two walls keeps an arc of its spline and the rest of the
     //! curve runs on inside the belly, where the walls met before the
     //! cut. A wall's boundary runs on beside that continuation, and its
-    //! run from the seam is read across it, from the whole carrier: on
-    //! four seams the arc alone reads the wall's far stations up to an
-    //! eighth farther than the carrier does.
+    //! run from the seam is read across it, from the whole carrier.
 
     use demo_tour::teapot::*;
     use pncad::geom::Curve3;
@@ -88,11 +86,13 @@ mod spout_union_runs {
             .fold(0.0, f64::max)
     }
 
-    /// Each run tier 3 keeps from a seam whose span is short of its
-    /// carrier's domain is never past the run its stations show sampled
-    /// against the whole carrier, and not under 98 hundredths of it; the
-    /// population holds 32 such runs, 8 of them where the arc alone
-    /// reads more than a twentieth past the carrier.
+    /// Each run tier 3 keeps from a seam whose span is not its carrier's
+    /// domain is never past the run its stations show sampled against
+    /// the whole carrier, and not under 98 hundredths of it. The
+    /// population is asserted whole: 32 such runs, 8 of them where the
+    /// arc alone reads more than a twentieth past the carrier, so a seam
+    /// that joins or leaves it (a span one ulp short of its domain among
+    /// them) turns the row red.
     #[test]
     fn the_spout_unions_seams_run_from_their_whole_carriers() {
         let tol = Tol::witness();
