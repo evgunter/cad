@@ -7892,6 +7892,60 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
     }
 }
 
+/// **The face–face records of `body` that run through a material
+/// crescent** (D1 tier 3, C7): two faces of one solid on distinct
+/// carriers, touching along the closed-form tangent locus inside both,
+/// whose table reads the crescent between them as material
+/// ([`TangentRow::Overlap`](crate::contact::TangentRow::Overlap)). Such a
+/// locus owes two coincident cusp edges and no record, so each is
+/// [`ValidationError::CuspEdgesMissing`]. A pair this lane does not
+/// read through to its table is not one: the confirm reports what
+/// stopped it.
+pub(crate) fn material_crescents<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    records: &ContactRecords,
+    band: Band,
+) -> Vec<ValidationError> {
+    use crate::contact::{TangentRow, TangentRuling, TangentVerdict};
+    records
+        .face_face()
+        .filter(|&(a, b)| {
+            body.solid_of_face(a).is_some() && body.solid_of_face(a) == body.solid_of_face(b)
+        })
+        .filter(|&(a, b)| {
+            matches!(
+                crate::boolean::carrier_pair_relation(body, a, body, b, band),
+                Ok(Ok(geom_brep::CarrierRelation::Distinct))
+            )
+        })
+        .filter_map(|(a, b)| {
+            let Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) =
+                crate::boolean::tangent_pair_at_rest(body, a, b, band)
+            else {
+                return None;
+            };
+            let at = witness(carrier.eval(geom::mid_param(overlap.0, overlap.1)));
+            let line = crate::boolean::rest_line_in_both_faces(
+                body,
+                [a, b],
+                carrier,
+                overlap,
+                band,
+                |_, _, _: &mut Vec<()>| {},
+            )
+            .ok()??;
+            matches!(
+                crate::boolean::tangent_table_at_rest(&line, band),
+                TangentVerdict::Ruled(TangentRuling::Row {
+                    row: TangentRow::Overlap,
+                    ..
+                })
+            )
+            .then_some(ValidationError::CuspEdgesMissing { a, b, witness: at })
+        })
+        .collect()
+}
+
 /// **A face's reach**: its cover's world box
 /// ([`crate::cover::face_cover`], [`face_reach_in`]). `None`
 /// for a face with no cover, which this lane's readers refuse on: a

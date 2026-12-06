@@ -6731,7 +6731,11 @@ impl<'a> Held<'a> {
 /// **The result gate every [`BooleanBody`] passes**, at the site that
 /// built it: the body is sorted one solid per piece of material
 /// ([`crate::pieces`]), and no shell holds both faces of a face–face
-/// record an operand carried in ([`Held::apart`]). The edges on every
+/// record an operand carried in ([`Held::apart`]). A face–face record
+/// whose crescent the result's sides make material is no contact: the
+/// locus owes two cusp edges no op builds, so the gate refuses it
+/// [`ValidationError::CuspEdgesMissing`](crate::ValidationError::CuspEdgesMissing)
+/// rather than hand it to the finish ([`crate::census::material_crescents`]). The edges on every
 /// line where two or more lie are then read for disjoint material
 /// ([`coincident_wedges_disjoint`]), at every scalar. Two that overlap
 /// are a re-pairing the door does not build, and refuse as that limit
@@ -6773,6 +6777,12 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
         crate::finish::Fed::Read(e) => BooleanError::Pieces(e),
     })?;
     held.apart(&body)?;
+    let crescents = crate::census::material_crescents(&body, held.contacts, band);
+    if !crescents.is_empty() {
+        return Err(BooleanError::ResultInvalid {
+            findings: crate::NotFinished::new(crescents),
+        });
+    }
     // A wrong-side pair the line read finds refuses as the limit it is
     // (`LineWedges`) ahead of the finish, which would read the same pair
     // where it is recorded and report only a body it refuses.
