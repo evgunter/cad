@@ -843,9 +843,9 @@ fn a_needles_orientation_through_the_structural_doors() {
     let at_1e6 = (tol.eps() - 1e-6).abs() < 1e-12;
     for m in NEEDLE {
         let w = m * tol.eps();
-        for (turned, what, body) in [
-            (false, format!("needle {m}ε"), needle(w, tol)),
-            (true, format!("turned needle {m}ε"), turned_needle(w, tol)),
+        for (what, body) in [
+            (format!("needle {m}ε"), needle(w, tol)),
+            (format!("turned needle {m}ε"), turned_needle(w, tol)),
         ] {
             let reads = at_1e6 || m > 2.0 * tol.k();
             let solid = body.solids().next().expect("one solid").0;
