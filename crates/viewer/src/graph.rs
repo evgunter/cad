@@ -32,6 +32,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use pncad::document::{Doc, Evaluation, Node, ProfileProgram, RecipeNodeId};
 
+use crate::graph_layout::{self, Layout, Size, Spacing, Weight};
 use crate::parts::PartFiles;
 use crate::relations::Seat;
 use crate::seatclass::{self, SeatClass};
@@ -49,6 +50,8 @@ pub struct GraphBox {
     pub cause: Option<RecipeNodeId>,
     /// Whether nothing uses the node ([`Doc::unused`]'s operations).
     pub unused: bool,
+    /// What kind of node it is, at a glance ([`kind_glyph`]).
+    pub glyph: &'static str,
 }
 
 impl GraphBox {
@@ -82,6 +85,45 @@ pub enum ArrowClass {
     Seat(SeatClass),
     /// Through the reader's expressions.
     Observed,
+}
+
+impl ArrowClass {
+    /// **How heavily the layout pulls an arrow of this class into
+    /// line**: a box is built FROM material and shape, and looks AT a
+    /// reference and an observed value.
+    #[must_use]
+    pub fn weight(self) -> Weight {
+        match self {
+            Self::Seat(SeatClass::Material | SeatClass::Shape) => Weight::Solid,
+            Self::Seat(SeatClass::Reference) | Self::Observed => Weight::Reference,
+        }
+    }
+}
+
+/// **The size of every box**, in layout units: one size whatever the
+/// box says, so no value of the document reaches the layout through
+/// it. What does not fit is elided where it is drawn.
+pub const BOX: Size = Size { w: 184, h: 46 };
+
+/// **What [`graph_layout::layout`] reads of a graph**: each box's size,
+/// in box order, and each arrow between two boxes, keyed by its place
+/// among its reader's reads, with the arrow it is in `drawn`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LayoutInput {
+    /// Each box's size: [`BOX`].
+    pub sizes: Vec<Size>,
+    /// Each arrow, as the layout reads it.
+    pub arrows: Vec<graph_layout::Arrow>,
+    /// The graph's arrow each of `arrows` is.
+    pub drawn: Vec<Arrow>,
+}
+
+impl LayoutInput {
+    /// Where everything goes, at the default spacing.
+    #[must_use]
+    pub fn layout(&self) -> Layout {
+        graph_layout::layout(&self.sizes, &self.arrows, Spacing::default())
+    }
 }
 
 /// **One arrow**: `from` is read by `to`.
@@ -141,6 +183,7 @@ impl RecipeGraph {
                 row: tree::row(doc, &index, id, node, evaluation, files),
                 cause: evaluation.and_then(|ev| tree::cause_row(id, ev)),
                 unused: unused.contains(&id),
+                glyph: kind_glyph(node),
             });
             reads.push(arrows_into(doc, id, node));
         }
@@ -198,6 +241,43 @@ impl RecipeGraph {
             .map_or(&[], |&position| self.readers[position].as_slice())
     }
 
+    /// **Each box's row, to dress**: the tree's rows for the same run
+    /// carry what the session reads beside the evaluation
+    /// (`DocSession::recipe_graph`).
+    pub fn rows_mut(&mut self) -> impl Iterator<Item = &mut TreeRow> {
+        self.boxes.iter_mut().map(|held| &mut held.row)
+    }
+
+    /// **What the layout reads of this graph** ([`LayoutInput`]): a
+    /// function of the boxes' order and the arrows alone. Two seats of
+    /// one reader reading one box are told apart by their place in the
+    /// reader's field order, so each keeps its own lane however the
+    /// arrows are listed.
+    #[must_use]
+    pub fn layout_input(&self) -> LayoutInput {
+        let mut arrows = Vec::new();
+        let mut drawn = Vec::new();
+        for (reader, reads) in self.reads.iter().enumerate() {
+            for (key, arrow) in reads.iter().enumerate() {
+                let Some(&read) = self.at.get(&arrow.from) else {
+                    continue;
+                };
+                arrows.push(graph_layout::Arrow {
+                    read,
+                    reader,
+                    weight: arrow.class().weight(),
+                    key: u32::try_from(key).unwrap_or(u32::MAX),
+                });
+                drawn.push(*arrow);
+            }
+        }
+        LayoutInput {
+            sizes: vec![BOX; self.boxes.len()],
+            arrows,
+            drawn,
+        }
+    }
+
     /// **The nodes `id` reads, transitively**; empty for a node that is
     /// no box.
     #[must_use]
@@ -219,6 +299,46 @@ impl RecipeGraph {
 /// definer, which hold no value an operation reads.
 fn is_box(node: &Node<ProfileProgram>) -> bool {
     !matches!(node, Node::World | Node::Space)
+}
+
+/// **Every glyph [`kind_glyph`] answers.** The chrome draws only glyphs
+/// its bundled fonts hold (the rule beside `GLYPH_REMOVE`), and the
+/// pane's tests hold each of these to it.
+pub const KIND_GLYPHS: [&str; 9] = ["✏", "📐", "■", "⊗", "▣", "⬡", "⚙", "⬢", "📏"];
+
+/// **What kind of node a box is, at a glance**, by what it makes: a
+/// profile, a datum, a body built from a shape, a combination of
+/// bodies, an assembly, a body split or mirrored, a finished body, a
+/// placed copy, an observation. The box's name says which kind exactly.
+#[must_use]
+pub fn kind_glyph(node: &Node<ProfileProgram>) -> &'static str {
+    let [
+        profile,
+        datum,
+        built,
+        combined,
+        assembled,
+        cut,
+        finished,
+        placed,
+        observed,
+    ] = KIND_GLYPHS;
+    match node {
+        Node::Profile(_) => profile,
+        Node::Datum { .. } | Node::World | Node::Space => datum,
+        Node::Extrude { .. }
+        | Node::Revolve { .. }
+        | Node::Tube { .. }
+        | Node::HollowTube { .. }
+        | Node::Loft { .. }
+        | Node::Sweep { .. } => built,
+        Node::Union { .. } | Node::Subtract { .. } | Node::Intersect { .. } => combined,
+        Node::Assemble { .. } => assembled,
+        Node::Split { .. } | Node::Mirror { .. } => cut,
+        Node::Fillet { .. } | Node::Chamfer { .. } | Node::Shell { .. } => finished,
+        Node::Place { .. } | Node::InstantiatePart { .. } => placed,
+        Node::Measure { .. } | Node::Assertion(_) => observed,
+    }
 }
 
 /// **The arrows into `id`**: one per node each of its operand seats

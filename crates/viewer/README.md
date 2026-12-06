@@ -470,12 +470,12 @@ gate's own header states the rest of its blind spots.
 
 ### The drivers
 
-**Two drivers, twelve modules — and the table counts MODULES.** The
+**Two drivers, fourteen modules — and the table counts MODULES.** The
 rule above ratifies two drivers, `session` and `app`; the app driver is
-split for size across eleven of the rows below (*The app driver, split for
-size*), so the roster is twelve rows long. A reader who
+split for size across thirteen of the rows below (*The app driver, split for
+size*), so the roster is fourteen rows long. A reader who
 takes the two as a count over this table meets a contradiction, and the
-count that answers to it is **twelve**.
+count that answers to it is **fourteen**.
 
 **This table is the roster**, not a summary of one:
 `viewer-module-kinds.sh` reads it, requires every module in it to
@@ -485,7 +485,7 @@ side of that pairing — the modules that declare the kind:
 
     rg --files-with-matches '^//! Module kind: \*\*driver\*\*' crates/viewer/src | wc -l
 
-which prints **12**, one per row below; drop the `| wc -l` and it names
+which prints **14**, one per row below; drop the `| wc -l` and it names
 them. That pairing is exactly what the gate holds the two sides to. So a new module OF the app driver is a row
 here plus its own header; a third DRIVER is an amendment to the rule
 above as well, and neither is a header edit alone.
@@ -498,6 +498,7 @@ above as well, and neither is a header edit alone.
 | `pane` | the pane bodies' parent |
 | `pane::create` | the create pane |
 | `pane::features` | the feature-tree pane |
+| `pane::graph` | the Recipe graph pane |
 | `pane::profile` | the profile editor, opened on a profile from the Properties pane |
 | `pane::properties` | the property pane |
 | `pane::status` | a node's status section, at the top of the property pane: the one place a failure is said in words |
@@ -1441,7 +1442,7 @@ holds is the test, run against the site it has been run against.
 `app.rs` keeps `ViewerApp`, `ViewerBehavior`, the frame loop,
 `perform_batch`, `sync_scene`, `apply_status`, `Pane`,
 `initial_layout` and the entry points; `pane::{viewport, features,
-properties, create, view}` hold the `*_ui` functions that draw each
+graph, properties, create, view}` hold the `*_ui` functions that draw each
 pane, one module per pane; `widgets` holds the free helpers over
 `egui::Ui` that those panes share, and the one `app.rs` shares with them
 (`widgets::message`, below); and `gpu` holds the wgpu viewport
@@ -1659,6 +1660,63 @@ and its driver trading a minted value**, which is the boundary rule
 working rather than failing. Nothing in this section generalises to the
 second, and `work/view/seam-split-leaves-a-cycle-through-the-session`
 is where the question of whether it should be broken at all is kept.
+
+### The Recipe graph pane
+
+`pane::graph` draws `DocSession::recipe_graph`: `graph::RecipeGraph`
+over the pair the feature tree reads, each box wearing the row the
+tree draws for its node (`DocSession::tree_rows` and the graph share
+one dressing), so a box and its row say the same. It is a tab beside
+the Features pane in the starting layout (`app::initial_layout`), and
+like the viewport it is drawn outside the chrome's scroll container:
+it pans and zooms its own canvas.
+
+**Where the boxes go is a function of structure.**
+`RecipeGraph::layout_input` hands `graph_layout::layout` one size for
+every box (`graph::BOX`) and each arrow between two boxes, weighed by
+`graph::ArrowClass::weight` and keyed by its place among its reader's
+reads. A name or readout longer than the box is elided where it is
+drawn, never widening it, so a value edit moves no box
+(`tests/recipe_graph.rs`'
+`a_value_edit_leaves_every_box_size_and_the_layout`). The pane's
+`GraphView` keeps the layout beside the input it was laid out from and
+lays it out again when the graph's input differs: it is current or
+absent.
+
+**A box** draws, on its first line, its status indicator, its kind
+glyph (`graph::kind_glyph`) and its name (`tree::headline`); on its
+second, its readout (a measure's value, an assertion's or a
+clearance's verdict in its tone, an empty value's part) and its
+badges: the placed badge the tree draws, and `↻` on an instance whose
+part's file holds another version, whose words the box says on hover.
+A box nothing uses is drawn faded. **The indicator is a glyph, never
+a word**: filled for a node with a value, half filled for one poisoned
+upstream, hollow for one never run, in the row's tone through
+`app::toned`, so a failed node's is the actionable colour. Its words
+are the status section's (`pane::status`), and `tree_badges`'
+`a_failures_words_have_one_drawer` admits the pane's one read of a
+failure, the glyph's, and holds the badge word to `pane::status`.
+
+**An arrow** is drawn solid for a read of material or shape, dashed
+for a reference seat's, dotted for an observed read
+(`pane::graph::Line::of`), with a head at its reader.
+
+**What a click does.** A click on a box hands the frame
+`SessionOp::Select` of its node, the pick a feature-tree row's click
+is, which an open tool takes; a click on its indicator hands
+`SessionOp::Follow`, a link followed, which opens the node's status in
+Properties and seats nothing. The pointer over a box writes
+`ViewerBehavior::row_hovered`, the slot a hovered tree row writes. The
+first frame fits the whole graph, as the pane's **Fit** button does; a
+drag pans and the wheel or a pinch zooms about the pointer. A
+selection made outside the pane centres its node's box, and one made
+by a click in it does not, the rule the tree's scroll follows.
+
+**The label driver reaches the boxes** as it reaches any row: each
+name, readout and glyph is a painted galley, which
+`app::drive::landed_in` reads off the frame, and a click at a name
+lands inside its box. While the Features tab is the one shown, the
+graph is not drawn and nothing of it is found.
 
 ### Zoom to fit frames what is drawn
 

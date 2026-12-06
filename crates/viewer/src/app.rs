@@ -148,6 +148,9 @@ const CONTROLS: &str = "Controls";
 /// display settings.
 const MODEL_TAB_TITLE: &str = "Model";
 
+/// The Recipe graph pane's tab.
+pub(crate) const GRAPH_TAB_TITLE: &str = "Recipe graph";
+
 /// A container's tab title, in words.
 ///
 /// A tab title is prose a person reads, so the layout vocabulary is
@@ -337,6 +340,8 @@ pub enum Pane {
     Viewport,
     /// The feature tree over the evaluation's result DAG.
     Features,
+    /// The recipe graph (`crate::pane::graph`), a tab beside the tree.
+    Graph,
     /// The selected node's (or variable's) properties.
     Properties,
     /// View settings: display δ and the camera's state.
@@ -482,9 +487,18 @@ pub struct ViewerApp {
     /// trace, and the profile editor (`ViewerBehavior::edit_profile_ui`).
     profile_drawn: ProfileDoors<bool>,
     /// **The feature-tree row the pointer was over on the last frame**,
-    /// set by the Features pane while it draws: the viewport marks a
-    /// clearance row's witness while it is ([`crate::marks::witness`]).
+    /// set by the Features pane and the graph's boxes while they draw:
+    /// the viewport marks a clearance row's witness while it is
+    /// ([`crate::marks::witness`]).
     row_hovered: Option<pncad::document::RecipeNodeId>,
+    /// **Where the Recipe graph pane looks, and the layout it drew**
+    /// ([`crate::pane::graph::GraphView`]). Chrome state, as the tile
+    /// layout is: a pan and zoom the person set, and the selection the
+    /// pane last drew. The layout it keeps is held beside the input it
+    /// was laid out from and laid out again when the graph's differs,
+    /// so it is current or absent and is never a second opinion about
+    /// the document.
+    graph: crate::pane::graph::GraphView,
     /// The profile step the editor held on the last frame
     /// ([`ViewerBehavior::step_edited`]).
     step_edited: Option<marks::EditedStep>,
@@ -1059,6 +1073,7 @@ impl ViewerApp {
             part_chooser: None,
             profile_drawn: ProfileDoors::default(),
             row_hovered: None,
+            graph: crate::pane::graph::GraphView::default(),
             step_edited: None,
             step_note: None,
             checks_shown: false,
@@ -1417,15 +1432,22 @@ impl ViewerApp {
     /// the user has not taken the divider over.
     fn fit_features_share(&mut self, wanted: f32) {
         let tiles = &mut self.tree.tiles;
-        let (Some(features), Some(properties)) = (
+        let (Some(features), Some(upper), Some(properties)) = (
             tiles.find_pane(&Pane::Features),
+            tree_tile(tiles),
             tiles.find_pane(&Pane::Properties),
         ) else {
             return;
         };
-        let (Some(above), Some(below)) = (tiles.rect(features), tiles.rect(properties)) else {
+        let (Some(pane), Some(above), Some(below)) = (
+            tiles.rect(features),
+            tiles.rect(upper),
+            tiles.rect(properties),
+        ) else {
             return;
         };
+        // The tab bar the tree shares with the graph is the tile's too.
+        let wanted = wanted + (above.height() - pane.height());
         let stack = above.height() + below.height();
         if stack <= 0.0 {
             return;
@@ -1441,7 +1463,7 @@ impl ViewerApp {
             // Shares are relative, so a pair summing to 2 states the
             // fraction directly — the spelling `Linear::new_binary`
             // itself uses.
-            linear.shares.set_share(features, 2.0 * fraction);
+            linear.shares.set_share(upper, 2.0 * fraction);
             linear.shares.set_share(properties, 2.0 * (1.0 - fraction));
         }
     }
@@ -2714,6 +2736,7 @@ impl eframe::App for ViewerApp {
                     profile_was_drawn: self.profile_drawn,
                     row_hovered: &mut row_hovered,
                     row_was_hovered: self.row_hovered,
+                    graph: &mut self.graph,
                     step_edited: &mut step_edited,
                     step_note: self.step_note,
                     pending_fit: &mut self.pending_fit,
@@ -2909,12 +2932,14 @@ pub(crate) struct ViewerBehavior<'a> {
     /// are on screen, the one read every preview and mark of a door
     /// follows.
     pub(crate) profile_was_drawn: ProfileDoors<bool>,
-    /// Set by the Features pane to the row the pointer is over while it
-    /// draws; read next frame.
+    /// Set by the Features pane and the graph to the row or box the
+    /// pointer is over while they draw; read next frame.
     pub(crate) row_hovered: &'a mut Option<pncad::document::RecipeNodeId>,
     /// What [`Self::row_hovered`] said on the last frame: the row whose
     /// clearance witness the viewport marks as hovered.
     pub(crate) row_was_hovered: Option<pncad::document::RecipeNodeId>,
+    /// Where the Recipe graph pane looks ([`ViewerApp`]'s `graph`).
+    pub(crate) graph: &'a mut crate::pane::graph::GraphView,
     /// Set by the profile editor to the step being edited while it
     /// draws; the focus reads it next frame ([`marks::panel_focus`]).
     pub(crate) step_edited: &'a mut Option<marks::EditedStep>,
@@ -2970,6 +2995,7 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
         match pane {
             Pane::Viewport => "Viewport".into(),
             Pane::Features => "Features".into(),
+            Pane::Graph => GRAPH_TAB_TITLE.into(),
             Pane::Properties => "Properties".into(),
             Pane::View => "View".into(),
         }
@@ -3015,6 +3041,11 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
             self.viewport_ui(ui);
             return UiResponse::None;
         }
+        // So is the graph: it pans and zooms its own canvas.
+        if *pane == Pane::Graph {
+            self.graph_ui(ui);
+            return UiResponse::None;
+        }
         // Every CHROME pane scrolls its own overflow — the class of
         // panes, not the one that happened to clip. First light
         // (#1097): the Properties pane's lower content was unreachable
@@ -3034,7 +3065,7 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
             .id_salt(tile_id)
             .show(ui, |ui| match pane {
                 // Handled above; this arm cannot be reached.
-                Pane::Viewport => {}
+                Pane::Viewport | Pane::Graph => {}
                 Pane::Features => self.features_ui(ui),
                 Pane::Properties => self.properties_ui(ui),
                 Pane::View => self.view_ui(ui),
@@ -3137,12 +3168,33 @@ fn features_fraction(wanted: f32, stack: f32) -> Option<f32> {
 /// not currently stacked together, which is a layout the user is
 /// entitled to and which nothing here needs to name.
 pub fn model_stack(tiles: &Tiles<Pane>) -> Option<TileId> {
-    let features = tiles.find_pane(&Pane::Features)?;
+    let features = tree_tile(tiles)?;
     let properties = tiles.find_pane(&Pane::Properties)?;
     tiles.tile_ids().find(|&id| {
         matches!(tiles.get(id), Some(Tile::Container(container))
             if container.has_child(features) && container.has_child(properties))
     })
+}
+
+/// **The tile the feature tree stands in**: the tab group it shares
+/// with the graph while it is in one, and the Features pane itself
+/// otherwise.
+fn tree_tile(tiles: &Tiles<Pane>) -> Option<TileId> {
+    let features = tiles.find_pane(&Pane::Features)?;
+    Some(
+        tiles
+            .parent_of(features)
+            .filter(|&parent| {
+                matches!(
+                    tiles.get(parent),
+                    Some(Tile::Container(egui_tiles::Container::Tabs(tabs)))
+                        if tabs.children.iter().any(|&child| {
+                            matches!(tiles.get(child), Some(Tile::Pane(Pane::Graph)))
+                        })
+                )
+            })
+            .unwrap_or(features),
+    )
 }
 
 /// The toolbar's name for the open document: the file stem of the
@@ -3166,15 +3218,15 @@ pub fn initial_layout() -> Tree<Pane> {
     let mut tiles = Tiles::default();
     let viewport = tiles.insert_pane(Pane::Viewport);
     let features = tiles.insert_pane(Pane::Features);
+    let graph = tiles.insert_pane(Pane::Graph);
     let properties = tiles.insert_pane(Pane::Properties);
     let view = tiles.insert_pane(Pane::View);
-    // The tree above the properties: selecting in one drives the
-    // other, so they are visible together rather than tabbed apart.
-    let stack = egui_tiles::Linear::new_binary(
-        egui_tiles::LinearDir::Vertical,
-        [features, properties],
-        0.5,
-    );
+    // The tree, with the graph as a tab beside it, above the
+    // properties: selecting in one drives the other, so they are
+    // visible together rather than tabbed apart.
+    let model = tiles.insert_tab_tile(vec![features, graph]);
+    let stack =
+        egui_tiles::Linear::new_binary(egui_tiles::LinearDir::Vertical, [model, properties], 0.5);
     let stacked = tiles.insert_container(egui_tiles::Container::Linear(stack));
     let side = tiles.insert_tab_tile(vec![stacked, view]);
     // Two thirds of the width to the viewport: the panels are this
@@ -16350,6 +16402,76 @@ mod properties_pane_tests {
             (14..=34).contains(&dragged),
             "twenty points is about twenty: {dragged}"
         );
+    }
+
+    /// **The Recipe graph pane, in the whole app**: its tab beside the
+    /// tree, a box clicked with a tool open, a box hovered.
+    mod graph_pane {
+        use super::{Driven, placement};
+        use crate::session::Selection;
+
+        /// The startup app settled, with the graph's tab shown in place
+        /// of the tree by a click on its title.
+        fn graph_shown() -> Driven {
+            let mut driven = Driven::with(Vec::new());
+            driven.select(Selection::None);
+            driven.click(crate::app::GRAPH_TAB_TITLE);
+            driven.quiet();
+            driven
+        }
+
+        /// The name the placement's box draws.
+        fn placement_name(driven: &Driven) -> String {
+            let row = driven
+                .app
+                .session
+                .tree_rows()
+                .into_iter()
+                .find(|row| row.id == placement())
+                .expect("the startup placement has a row");
+            crate::tree::headline(&row.spoken, row.which.as_deref()).lead
+        }
+
+        /// **A click on a box seats an open tool as a tree-row click
+        /// does**: with the boolean tool open, the placement's box
+        /// clicked selects the placement and is the tool's pick.
+        #[test]
+        fn a_click_on_a_box_selects_it_and_seats_the_open_tool() {
+            let mut driven = graph_shown();
+            driven.app.tools.open(crate::tools::ToolKind::Boolean);
+            let name = placement_name(&driven);
+            driven.click(&name);
+            driven.quiet();
+            assert_eq!(
+                driven.app.session.selection(),
+                &Selection::Node(placement()),
+                "the box selects its node"
+            );
+            assert_eq!(
+                driven
+                    .app
+                    .tools
+                    .boolean()
+                    .expect("the tool is open")
+                    .picks(),
+                vec![placement()],
+                "and the open tool takes it as a pick"
+            );
+        }
+
+        /// **A box hovered is the row hovered**: the slot the viewport
+        /// lights a clearance's witness by names the box's node while
+        /// the pointer rests on it, and nothing once it leaves.
+        #[test]
+        fn a_box_hovered_is_the_row_hovered() {
+            let mut driven = graph_shown();
+            let name = placement_name(&driven);
+            let painted = driven.quiet();
+            assert_eq!(driven.app.row_hovered, None, "nothing is hovered");
+            let at = Driven::only(&painted, &name);
+            driven.hovered(at);
+            assert_eq!(driven.app.row_hovered, Some(placement()));
+        }
     }
 }
 
