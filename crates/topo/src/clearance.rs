@@ -4345,7 +4345,13 @@ pub(crate) fn posed_extents_holding(
     band: Band,
 ) -> Option<Vec<Option<bool>>> {
     let stored = body.face(face)?.surface().ok()?;
-    let (_, boundary, _) = boundary_of(body, face, &PointTies::of(body))?;
+    // A pose's extent reads no shared cell: a vertex's name enters it only
+    // through an edge's closure (`ends[0] == ends[1]`), which a class
+    // changes only for an edge whose two ends are distinct vertices on one
+    // point key, a closed edge no door builds that way. So the face is
+    // lifted with each vertex its own class, and no body-wide pass is paid
+    // per point.
+    let (_, boundary, _) = boundary_of(body, face, &PointTies::default())?;
     let surface = certified_lift(|lift: Lift<'_, f64>| stored.map_scalar(lift.sealed()))?;
     let p = point.map(|x| Interval::from_bounds(x, x));
     Some(injective::posed_extents_holding(
@@ -4394,7 +4400,7 @@ impl PointTies {
     }
 
     /// Whether `v` shares its point key with another vertex of its solid.
-    fn is_tied(&self, v: VertexKey) -> bool {
+    pub(crate) fn is_tied(&self, v: VertexKey) -> bool {
         self.0.contains_key(&v)
     }
 }

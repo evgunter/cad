@@ -9,8 +9,9 @@
 #![allow(clippy::expect_used, clippy::panic)]
 
 use crate::clearance::{Embedding, GATE_BUDGETS, embedded};
-use crate::{AtRestBody, Body, BooleanResult, VertexKey};
-use geom_core::{Band, Point3, Tol};
+use crate::{AtRestBody, Body, BooleanResult, FaceKey, VertexKey};
+use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
+use std::collections::BTreeSet;
 
 fn tol() -> Tol {
     Tol::witness()
@@ -144,5 +145,153 @@ fn a_pinch_on_one_point_key_is_embedded_and_on_two_crosses() {
     assert!(
         matches!(untied, Embedding::Crosses(_)),
         "two point keys at one place are a meeting no tie states: {untied:?}"
+    );
+}
+
+/// **A pinched assemble**: the unit cubes `[0, 1]³` and `[1, 2]³` united
+/// at their kissing corner [`PINCH_AT`], which keeps one vertex per cube
+/// there on one point key, assembled into one solid, the second cube
+/// turned by `angle` about the line through the corner along `(1, −1, 0)`.
+/// The turn is surgery on the second cube's geometry alone (its carriers
+/// replaced in place, its points moved), so the two corners stay on one
+/// key and nothing is left orphaned; the second solid's shell is then
+/// re-parented into the first. Returns the body and the two corners.
+fn bowtie(angle: f64) -> (Body<f64>, [VertexKey; 2]) {
+    let cube = |lo: f64| {
+        let c = crate::test_support::brick::<f64>(
+            (lo, lo + 1.0),
+            (lo, lo + 1.0),
+            (lo, lo + 1.0),
+            tol(),
+        );
+        crate::finish(crate::Built::of(c), tol()).expect("a cube finishes")
+    };
+    let mut out = match crate::union::<AtRestBody<f64>>(&cube(0.0), &cube(1.0), tol()) {
+        Ok(BooleanResult::Body(r)) => r.body.into_body(),
+        other => panic!("the kissing cubes unite: {other:?}"),
+    };
+    let corners = at_pinch(&out);
+    let [a, b] = corners.as_slice() else {
+        panic!("one vertex per cube at the kiss: {corners:?}");
+    };
+    let key = out.vertices[*a].point;
+    assert_eq!(key, out.vertices[*b].point, "the kiss is on one point key");
+    let starts = |body: &Body<f64>, f: FaceKey| -> BTreeSet<VertexKey> {
+        body.half_edges
+            .iter()
+            .filter(|&(he, _)| body.face_of_half_edge(he) == Some(f))
+            .map(|(_, h)| h.start)
+            .collect()
+    };
+    let far = |body: &Body<f64>, v: VertexKey| {
+        let p = body.points[body.vertices[v].point];
+        p.x > 1.5 || p.y > 1.5 || p.z > 1.5
+    };
+    let (second, first): (Vec<FaceKey>, Vec<FaceKey>) = out
+        .faces()
+        .map(|(f, _)| f)
+        .partition(|&f| starts(&out, f).into_iter().any(|v| far(&out, v)));
+    let corner_b = if second.iter().any(|&f| starts(&out, f).contains(a)) {
+        *a
+    } else {
+        *b
+    };
+    let corner_a = if corner_b == *a { *b } else { *a };
+    let mut edges = BTreeSet::new();
+    let mut points = BTreeSet::new();
+    for &f in &second {
+        for (he, h) in out.half_edges.iter() {
+            if out.face_of_half_edge(he) == Some(f) {
+                edges.insert(h.edge);
+            }
+        }
+        points.extend(starts(&out, f).into_iter().map(|v| out.vertices[v].point));
+    }
+    points.remove(&key);
+    let held_by_first_surface: BTreeSet<_> = first.iter().map(|&f| out.faces[f].surface).collect();
+    let held_by_first_curve: BTreeSet<_> = out
+        .half_edges
+        .iter()
+        .filter(|&(he, _)| {
+            out.face_of_half_edge(he)
+                .is_some_and(|f| first.contains(&f))
+        })
+        .map(|(_, h)| out.edges[h.edge].curve)
+        .collect();
+    let axis = UnitVec3::chord(Vec3::new(1.0, -1.0, 0.0)).0;
+    let motion = RigidMotion::rotation_about_axis(Point3::from_array(PINCH_AT), axis, angle)
+        .expect("a turn about the line");
+    let moved = crate::transform::transform_rigid(&out, &motion).expect("the body turns");
+    for &f in &second {
+        let s = out.faces[f].surface;
+        let turned = moved.surfaces[s].clone();
+        if held_by_first_surface.contains(&s) {
+            out.faces[f].surface = out.surfaces.insert(turned);
+        } else {
+            out.surfaces[s] = turned;
+        }
+    }
+    for &e in &edges {
+        let c = out.edges[e].curve;
+        let turned = moved.curves[c].clone();
+        if held_by_first_curve.contains(&c) {
+            out.edges[e].curve = out.curves.insert(turned);
+        } else {
+            out.curves[c] = turned;
+        }
+    }
+    for &p in &points {
+        out.points[p] = moved.points[p];
+    }
+    let solids: Vec<_> = out.solids.iter().map(|(k, _)| k).collect();
+    let [s0, s1] = solids.as_slice() else {
+        panic!("the union keeps the kissing cubes apart: {solids:?}");
+    };
+    let shells = out.solids[*s1].shells.clone();
+    for &sh in &shells {
+        out.shells[sh].solid = *s0;
+    }
+    out.solids[*s0].shells.extend(shells);
+    out.solids.remove(*s1);
+    out.solid_provenance.remove(*s1);
+    (out, [corner_a, corner_b])
+}
+
+/// **A pinched assemble is embedded through its point key, and a tie
+/// does not hide a crossing elsewhere.** Assembled as built, the two
+/// cubes meet only at the tied corner and the question answers
+/// `Embedded`. Turned about the line through the corner, the second
+/// cube passes through the first away from the tie, and the question
+/// answers `Crosses`, tie or no tie: a tie is read at its own vertex,
+/// and everything else of both faces is examined. Read over the runs
+/// tier 3 would keep ([`crate::Geometric::fixture`]): the assemble is
+/// surgery no door builds, and tier 3 refuses its edges' descriptions.
+#[test]
+fn a_pinched_assemble_is_embedded_and_its_tie_hides_no_crossing() {
+    let (still, _) = bowtie(0.0);
+    let tied = verdict(&still, &crate::Geometric::fixture(&still));
+    assert!(
+        matches!(tied, Embedding::Embedded),
+        "the assemble as built meets itself only at its tie: {tied:?}"
+    );
+    let (turned, [a, b]) = bowtie(2.0);
+    let through = verdict(&turned, &crate::Geometric::fixture(&turned));
+    assert!(
+        matches!(through, Embedding::Crosses(_)),
+        "the turned cube passes through the other off the tie: {through:?}"
+    );
+    let mut apart = turned.clone();
+    let p = apart.points[apart.vertices[b].point];
+    apart
+        .move_vertices(&[b], p)
+        .expect("the vertex moves onto a key of its own");
+    assert_ne!(
+        apart.vertices[a].point, apart.vertices[b].point,
+        "two point keys"
+    );
+    let untied = verdict(&apart, &crate::Geometric::fixture(&apart));
+    assert!(
+        matches!(untied, Embedding::Crosses(_)),
+        "untied, the turned assemble crosses: {untied:?}"
     );
 }
