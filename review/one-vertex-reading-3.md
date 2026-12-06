@@ -14,43 +14,30 @@ escalation `1e-8`.
 ## Claims
 
 1. **The bridge without the guard: HOLDS (sure, by derivation and execution).**
-   - **Derivation** (`:1736-1785`):
-     - **The ratio.** It is exact: `h = (h·â)â + (h·n̂)n̂` because `â ⊥ r̂`, and `tied_vertex.rs:175-178`
-       projects the parting square to the ray. Over the leans, `cot` rises at `1/sin³ ≥ 1`.
-     - **The slice shift.** `|s−s₀| ≤ ∫|v·r̂| ≤ ηL`, and `|z| ≥ σL`, so the two tied points lie at most
-       `(ηₓ/σₓ+η_y/σ_y)|z|` apart.
-     - **`s*`.** If `0` lies between the tied points, `s* = 0`. Otherwise `s*` is the nearer point, which lies in
-       `[0, farther] ⊂` the other side's range.
-     - **The split.** Each segment to `s*` lies in its own side's range, and since `s*` lies between the two
-       points, `steepₓ|Δₓ| + steep_y|Δ_y| ≤ max·|Δ|`. Steps 3-4 cover `s*` with the arm pair that holds `[0, s*]`.
-   - **The fold's form** (`:1879-1881`):
-     - `steep = max`. `shift = |off|/sine`, where `off` is `f·r/(|f||r|)` (`η`) and `sine` is `departing`'s
-       `|f·n̂|/|f|` (`:1410`, a magnitude).
-     - The two shifts are summed, and the decide is strict: `Positive` at the enclosure, then `parts`.
+   - **Derivation** (`:1736-1785`). The ratio is exact, `h = (h·â)â + (h·n̂)n̂` with `â ⊥ r̂`
+     (`tied_vertex.rs:175-178` projects the parting square to the ray), and `cot` rises at `1/sin³ ≥ 1`.
+     The shift is `|s−s₀| ≤ ηL` against `|z| ≥ σL`. `s*` is `0` or the nearer point, in `[0, farther] ⊂` the
+     other range. The split gives `steepₓ|Δₓ| + steep_y|Δ_y| ≤ max·|Δ|`, and steps 3-4 cover `[0, s*]`.
+   - **The fold's form** (`:1879-1881`): `steep = max`; `shift = |off|/sine`, `off = f·r/(|f||r|)`, `sine`
+     `departing`'s magnitude `|f·n̂|/|f|` (`:1410`); summed; decided strictly `Positive`, then `parts`.
    - **Executed under `mnoguard`:**
      - B's arm-end crossing refuses (the row). The arm-end family over `k ∈ [1e-9, 1.4]` at four arms
        reads up to `k ≈ 3.5e-4`, and none of those cross (`probe_b3_arm_end_family_over_k`). P1 and the
        skewed crossing refuse: `mnoguard` reds only the `k=10` control and the long-reach row.
-     - **The random search** (`probe_b3_random_…`, 2×20,000 draws, seeds 11/22). The faces are corners
-       along `±x̂` and conic arcs (corner or through, `1e-6…3` m, ruled with lean `±0.9`). Their skew is
-       `1e-9…5` along the ray (the "large `|off|`" half goes to `k ≥ 1e-3`). The sides range from `1e-7` to
-       `3` m (one much shorter), the lines from `1e-3` to `10` m, the arm from `1e-7` to `1`, and both
-       `toward`s are tried.
-     - Every reader is checked by Newton for a common point off the vertex, on the true ruled faces
-       `γ(t) + l·(k x̂ + h)`. The result is **12,066 read, 0 cross**. The oracle finds B's crossing at
-       `k = 0.9e-3` and none at `k = 0` (`probe_b3_the_crossing_check_…`).
+     - **The random search** (`probe_b3_random_…`, 2×20,000 draws): corners along `±x̂` and conic arcs
+       (corner or through), lean `±0.9`, skew `1e-9…5` along the ray (half at `k ≥ 1e-3`), sides `1e-7…3`
+       m, lines `1e-3…10` m, arms `1e-7…1`, both `toward`s. Newton checks every reader for a common point
+       off the vertex on the true faces `γ(t) + l·(k x̂ + h)`: **12,066 read, 0 cross**. The oracle finds
+       B's crossing at `k = 0.9e-3`, none at `k = 0` (`probe_b3_the_crossing_check_…`).
      - **Teeth:** `mnoguard,mS` reads 1 crossing in 2,000 draws, and `mnoguard,mfold` reads 5. The `mS`
        one is a new witness: a `±1e-4` rad arc of radius `1.8e-4`, skewed `−0.74`, against an ellipse.
 2. **`steep`: HOLDS, with a text error (sure).**
    - `steep` is the hull over every arm (`:2069-2072`): a corner's whole side, a through side's two
      arms, and a curve's `c.t` on both arms. `sine`, `off` and `lean` are each taken over the whole
      rectangle through `p.leaving`.
-   - **An unbounded `steep` refuses, but not as `:1782` says.** `probe_b3_unbounded_steep_…` uses a circle
-     over `(−0.1, 2.0)` with `off` exactly `[0,0]`:
-     - `steep = [0, ∞]` (Trv), and under IEEE 1788 `[0,∞]·[0,0] = [0,0]`, so the fold is zero, not
-       "unbounded below".
-     - `opening` is still `None`, but only through the Trv decoration. The bend `[−∞, ∞]` refuses as well.
-     - No row pins this (MINOR-3).
+   - **An unbounded `steep` refuses, but not as `:1782` says** (`probe_b3_unbounded_steep_…`, a circle over
+     `(−0.1, 2.0)`, `off = [0,0]`): `steep = [0,∞]` (Trv) and `[0,∞]·[0,0] = [0,0]`, so the fold is zero.
+     `opening` is `None` only through the Trv decoration, and the bend `[−∞,∞]` refuses too. No row (MINOR-3).
 3. **The guard at reach: HOLDS (sure).**
    - `width` follows `s.axis()`, the same axis `leaving(s)` differentiates (`:2063-2066`, `:2963`). So
      `|f|·width` bounds every line's length, and `off·reach` bounds its run along the ray.
@@ -71,16 +58,11 @@ escalation `1e-8`.
    - **Singles.** All 21 ran over all 475 `injective::` rows. Each reds exactly the rows in the body's table.
    - **Pairs.** All 210 ran over the union of the singles' 25 red rows, and every pair reds at least
      one (`mutants-pairs.txt`).
-   - **The `mS` question.**
-     - Under the guard a line runs past its side by `η·L ≤ zero`, so per-face steep errs by at
-       most `steep·zero`: band-sized.
-     - `mS` alone in the random search: 88 read, 0 cross.
-     - So no input crosses beyond the band where the guard admits and per-face steep is wrong. The
-       bridge row is the strongest kind of row available here, and the `mnoguard,mS` witness above
-       could be a second.
-   - **The join row.** Its three assertions are independent. Each input breaks one premise: ends `[3,3]`,
-     a direct `join_smooth` on opposed tangents, a line carrier. Each also holds the others, as the
-     control shows.
+   - **The `mS` question.** Under the guard a line runs past its side by `ηL ≤ zero`, so per-face steep
+     errs by at most `steep·zero`, band-sized; `mS` alone in the search: 88 read, 0 cross. So the bridge
+     row is the strongest row possible there; the `mnoguard,mS` witness above could be a second.
+   - **The join row**: its three assertions are independent, each input breaking one premise (ends
+     `[3,3]`, opposed tangents via `join_smooth`, a line carrier) and holding the others.
    - **MINOR-2.** "Every guard rests on two rows or more except `mends`, `mopp`, `mjconic`" is false:
      `mS`, `msag`, `mpsi`, `mplace` and `mconic` each red exactly one row.
 6. **ε rows: HOLDS for the 475; the arm-end row is weakened at CI's ε (DEMONSTRATED, MINOR-1).**
@@ -92,28 +74,18 @@ escalation `1e-8`.
      do not match the gate. The right gate is the excess: `escalate/1e-6 < 0.012`.
 7. **Nothing certifies that should not: HOLDS (sure).**
    - `fe1584b839..ecb3abda32` adds doc lines to `lean` and `crease_rows` test code; no code changes.
-   - **Re-tally of the lane's files.** The base and `final2-census-head` are 3159 asks each:
-     2926 Embedded, 97 Crosses, 136 Refused (2 Budget, 70 Vertex, 64 Edge). They are sorted-identical,
-     with the Crosses byte-identical.
-   - **The alone row on the head:** PASS (16 Embedded). `mnoguard` is green and `mnocurve` red. CI also
-     ran it: PASS (5/9 of the slow set).
-   - **Main certifies none of the 16.** I ported the row to `origin/main` `0de5e9be8`, printing instead
-     of asserting: 8 `Budget{Depth 40}` and 8 `Uncertified{4v1 …}`, with 16 asked.
-   - The rest of the door was not re-run (the delta is code-free).
+   - **Re-tally:** base and `final2-census-head` are 3159 asks each, 2926/97/2/70/64, sorted-identical,
+     Crosses byte-identical. The rest of the door was not re-run (the delta is code-free).
+   - **The alone row on the head:** PASS (16 Embedded); `mnoguard` green, `mnocurve` red; CI PASS too.
+     **On `origin/main` `0de5e9be8`** (the row ported, printing): 8 `Budget{Depth 40}`, 8 `Uncertified`.
 8. **The texts: HOLD in substance (likely).**
-   - **`tied_parted`'s bridge doc** is right except for `:1782` (claim 2).
-   - **`lean`'s doc:** NOTE-1.
-   - **The module concession** names the crease, but conditions it on the guard ("only for faces…",
-     `:184`), which the doc calls not a premise (MINOR-4).
-   - **The P3 re-scope** is accurate, and its citations are right (`:1868`, `:1812`, `:2044`).
-   - **The body's round-2 account and "P1 attempted, not reachable"** match the three constructions as
-     described. I did not re-try them.
+   - The bridge doc is right but `:1782` (claim 2); `lean`'s doc: NOTE-1; the module concession: MINOR-4.
+   - The P3 re-scope is accurate, citations right. The body's round-2 account and "P1 attempted, not
+     reachable" match its three constructions; I did not re-try them.
 9. **CI: HOLDS (sure).**
-   - Run 47656614099. Kernel is red only on the plate row (slow set, 1/9 failed). App, corrupt input,
-     lint and mesh budget are green.
-   - **The seed `0x2d05bfe7eae550c3`** replays red identically on head and base (release, effort 1):
-     `split_reduce` → `pcurves/site.rs:407`, "HalfEdgeKey(3v1) is a member of its own loop". The row is
-     main's open P2, `work/charttail/a-split-reduce-on-a-torn-body-panics-at-pcurves-unreachable-own-loop.md`.
+   Run 47656614099: kernel red only on the plate row; app, corrupt input, lint, mesh budget green. Seed
+   `0x2d05bfe7eae550c3` replays red identically on head and base (`pcurves/site.rs:407`, "HalfEdgeKey(3v1)
+   is a member of its own loop"); main's open P2 `work/charttail/a-split-reduce-on-a-torn-body-…` owns it.
 
 ## Findings
 
