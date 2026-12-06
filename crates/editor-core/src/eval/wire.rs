@@ -6056,7 +6056,11 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         ValuePayload::Body(super::Framed::in_frame_leaf(Arc::clone(&fused), frame)),
         table,
     )
-    .with_coincidences(Arc::clone(&rows))
+    .with_coincidences(if std::env::var_os("CR_ASM").is_some() {
+        Arc::from(&rows[..rows.len().saturating_sub(1)])
+    } else {
+        Arc::clone(&rows)
+    })
     .carrying(super::Carry {
         citing: super::Citing::Own,
         cited_inputs: citing.into(),

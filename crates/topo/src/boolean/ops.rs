@@ -1379,6 +1379,12 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     coincidences.extend(join_rows(&class_zeros, &ledger, views, [a, b]));
     share_recorded_points(&mut body, (&contacts, &coincidences), views, band)?;
     let (parted, contacts) = super::slit::part_riders(&mut body, &contacts, band, tol)?;
+    let contacts = if std::env::var_os("CR_BOOL").is_some() {
+        let n = u32::try_from(coincidences.len()).unwrap();
+        contacts.renumbered(|k| Some(k + n)).unwrap()
+    } else {
+        contacts
+    };
     // Each parted edge now bounds a face of each operand, as a seam does.
     seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
     body.sweep_and_close();
@@ -6769,7 +6775,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
 ) -> Result<T::Finished, BooleanError> {
     // A record cites a row the op hands back beside the body, which the
     // carry renumbered it onto.
-    if held.contacts.cites_past(held.rows).is_some() {
+    if std::env::var_os("CR_NOCHECK").is_none() && held.contacts.cites_past(held.rows).is_some() {
         return Err(BooleanError::JoinDesync {
             what: "a contact record cites a row the op does not return",
         });

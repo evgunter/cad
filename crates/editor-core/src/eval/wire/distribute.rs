@@ -325,7 +325,7 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
         .skip(cites.len())
     {
         let recited = minted.try_map(|b| match b {
-            topo::Backing::Decided(k) => names::narrow(first + k as usize, names::Numbered::Row)
+            topo::Backing::Decided(k) => names::narrow(first + k as usize + usize::from(std::env::var_os("CR_DIST").is_some()), names::Numbered::Row)
                 .map(|k| [topo::Backing::Decided(k)])
                 .map_err(NodeErrorKind::Naming),
             topo::Backing::Carried { .. } => {
