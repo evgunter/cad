@@ -1,0 +1,4 @@
+build-probe.patch applies to unit commit 795ed03abe (the previous commit's
+message names d8185abee6 in error). Between 795ed03abe and the PR head the
+kernel changes only doc text, rows, the lever count, and the tie's ray made
+unit by `normalize()` in place of `ray / |ray|`: no reading changes.
