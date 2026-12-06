@@ -206,7 +206,12 @@ pub(crate) fn check<T: EvalScalar, B: EvalScalar>(
     ev: &Evaluation<T>,
     record: &Evaluation<B>,
     tol: Tol,
+    opts: &super::EvalOptions,
 ) {
+    #[cfg(feature = "probe")]
+    q6_document(doc, opts, tol);
+    #[cfg(not(feature = "probe"))]
+    let _ = opts;
     let Ok(path) = std::env::var("PROBE_M23A_LOG") else {
         return;
     };
@@ -298,4 +303,147 @@ pub(crate) fn check_alone<T: EvalScalar>(
     let mut s = out.join("\n");
     s.push('\n');
     f.write_all(s.as_bytes()).expect("probe write");
+}
+
+// ---------------------------------------------------------------------
+// PROBE M27 Q6: operation counts per step at the recording scalar.
+// ---------------------------------------------------------------------
+
+thread_local! {
+    static Q6: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
+    static Q6_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+pub(crate) struct Q6Mark {
+    #[cfg(feature = "probe")]
+    before: [u64; 9],
+    t: std::time::Instant,
+    depth: usize,
+}
+
+pub(crate) fn q6_enter<T>() -> Option<Q6Mark> {
+    if !core::any::type_name::<T>().ends_with("Probe") || Q6.with(|q| q.borrow().is_none()) {
+        return None;
+    }
+    let depth = Q6_DEPTH.with(|d| {
+        let v = d.get();
+        d.set(v + 1);
+        v
+    });
+    Some(Q6Mark {
+        #[cfg(feature = "probe")]
+        before: geom_core::k_stats::probe_ops::snap(),
+        t: std::time::Instant::now(),
+        depth,
+    })
+}
+
+pub(crate) fn q6_leave<T: topo::AtRestPolicy + geom_core::Decide>(
+    m: Q6Mark,
+    doc: &crate::doc::Doc<crate::program::ProfileProgram>,
+    id: crate::node::RecipeNodeId,
+    at: &[(crate::VarId, i64)],
+    result: &NodeResult<T>,
+) {
+    let us = m.t.elapsed().as_micros();
+    Q6_DEPTH.with(|d| d.set(m.depth));
+    #[cfg(feature = "probe")]
+    let delta: Vec<u64> = {
+        let after = geom_core::k_stats::probe_ops::snap();
+        (0..9).map(|i| after[i] - m.before[i]).collect()
+    };
+    #[cfg(not(feature = "probe"))]
+    let delta: Vec<u64> = vec![0; 9];
+    let kind = doc
+        .node(id)
+        .map(|n| {
+            format!("{n:?}")
+                .split(|c: char| c == ' ' || c == '{' || c == '(')
+                .next()
+                .unwrap_or("")
+                .to_string()
+        })
+        .unwrap_or_else(|| "?".into());
+    let stored = format!("{result:?}").matches("Probe(").count();
+    let line = format!(
+        "Q6_NODE\t{:?}\t{id:?}\tmember={}\tdepth={}\t{kind}\t{}\tstored={stored}\tus={us}",
+        doc.id(),
+        !at.is_empty(),
+        m.depth,
+        delta.iter().map(u64::to_string).collect::<Vec<_>>().join(",")
+    );
+    Q6.with(|q| {
+        if let Some(v) = q.borrow_mut().as_mut() {
+            v.push(line);
+        }
+    });
+}
+
+static Q6_SEEN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Once per document content: evaluate at f64 (timed), at Probe with the
+/// counters off (timed) and on (timed, per node), and log.
+#[cfg(feature = "probe")]
+pub(crate) fn q6_document(
+    doc: &crate::doc::Doc<crate::program::ProfileProgram>,
+    opts: &super::EvalOptions,
+    tol: Tol,
+) {
+    use geom_core::k_stats::probe_ops;
+    let Ok(path) = std::env::var("PROBE_Q6_LOG") else {
+        return;
+    };
+    let pin = format!("{:?}", crate::persist::content_pin(doc, tol));
+    {
+        let mut seen = Q6_SEEN.lock().unwrap();
+        if seen.contains(&pin) {
+            return;
+        }
+        seen.push(pin);
+    }
+    let mut o = opts.of_record();
+    o.parallel = false;
+    o.pin = false;
+    let cancel = super::CancelToken::new();
+    let t = std::time::Instant::now();
+    let ev_f = super::evaluate::<f64>(doc, None, &cancel, &o, tol);
+    let us_f64 = t.elapsed().as_micros();
+    let stored_f64: usize = ev_f
+        .nodes
+        .values()
+        .map(|r| format!("{r:?}").len())
+        .sum();
+    drop(ev_f);
+    let t = std::time::Instant::now();
+    let _ = super::evaluate::<geom_core::Probe>(doc, None, &cancel, &o, tol);
+    let us_probe_off = t.elapsed().as_micros();
+    Q6.with(|q| *q.borrow_mut() = Some(Vec::new()));
+    probe_ops::ON.store(true, core::sync::atomic::Ordering::SeqCst);
+    let before = probe_ops::snap();
+    let t = std::time::Instant::now();
+    let ev_p = super::evaluate::<geom_core::Probe>(doc, None, &cancel, &o, tol);
+    let us_probe_on = t.elapsed().as_micros();
+    probe_ops::ON.store(false, core::sync::atomic::Ordering::SeqCst);
+    let after = probe_ops::snap();
+    let mut lines = Q6.with(|q| q.borrow_mut().take()).unwrap_or_default();
+    let total: Vec<String> = (0..9).map(|i| (after[i] - before[i]).to_string()).collect();
+    let stored: usize = ev_p
+        .nodes
+        .values()
+        .map(|r| format!("{r:?}").matches("Probe(").count())
+        .sum();
+    lines.insert(
+        0,
+        format!(
+            "Q6_DOC\t{}\t{:?}\tnodes={}\tops={}\tstored_numbers={stored}\tf64_debug_len={stored_f64}\tus_f64={us_f64}\tus_probe_off={us_probe_off}\tus_probe_on={us_probe_on}",
+            test_name(),
+            doc.id(),
+            ev_p.nodes.len(),
+            total.join(",")
+        ),
+    );
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).expect("q6 log");
+    let mut s = lines.join("\n");
+    s.push('\n');
+    f.write_all(s.as_bytes()).expect("q6 write");
 }

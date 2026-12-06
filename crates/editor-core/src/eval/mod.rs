@@ -4883,7 +4883,7 @@ where
     if opts.pin {
         ev.pin = Some(crate::persist::content_pin(doc, tol));
     }
-    probe_m23a::check(doc, &ev, record, tol);
+    probe_m23a::check(doc, &ev, record, tol, opts);
     ev
 }
 
@@ -6173,9 +6173,13 @@ where
         .and_then(|doc_ref| op_env.parts.get(&doc_ref, tol).ok())
         .map(|row| Arc::new(row.sym.identities_alone()))
         .filter(|record| record.registrations() > 0);
+    let q6 = probe_m23a::q6_enter::<T>();
     let (step, record) = node_mints(op_env.mints, id, at).node(part.as_deref(), || {
         eval_node_in(doc, env, id, results, prior, op_env, at, tol)
     });
+    if let Some(q6) = q6 {
+        probe_m23a::q6_leave(q6, doc, id, at, &step.result);
+    }
     // A step served an earlier run's value keeps that run's record
     // (`recorded`). The scope this one closed inside (a family's, where
     // this is a member) holds the member as that run left it, so that a

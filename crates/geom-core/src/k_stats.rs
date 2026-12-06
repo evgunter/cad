@@ -2272,6 +2272,7 @@ impl core::ops::Add for Probe {
     type Output = Self;
 
     fn add(self, rhs: Self) -> Self {
+        probe_ops::bump(probe_ops::ADD);
         Self(self.0 + rhs.0)
     }
 }
@@ -2281,6 +2282,7 @@ impl core::ops::Sub for Probe {
     type Output = Self;
 
     fn sub(self, rhs: Self) -> Self {
+        probe_ops::bump(probe_ops::ADD);
         Self(self.0 - rhs.0)
     }
 }
@@ -2290,6 +2292,7 @@ impl core::ops::Mul for Probe {
     type Output = Self;
 
     fn mul(self, rhs: Self) -> Self {
+        probe_ops::bump(probe_ops::MUL);
         Self(self.0 * rhs.0)
     }
 }
@@ -2299,6 +2302,7 @@ impl core::ops::Div for Probe {
     type Output = Self;
 
     fn div(self, rhs: Self) -> Self {
+        probe_ops::bump(probe_ops::DIV);
         Self(self.0 / rhs.0)
     }
 }
@@ -2308,6 +2312,7 @@ impl core::ops::Neg for Probe {
     type Output = Self;
 
     fn neg(self) -> Self {
+        probe_ops::bump(probe_ops::NEG);
         Self(-self.0)
     }
 }
@@ -2402,10 +2407,12 @@ impl Real for Probe {
     }
 
     fn sqrt(self) -> Self {
+        probe_ops::bump(probe_ops::SQRT);
         Self(Real::sqrt(self.0))
     }
 
     fn difference_dot(q: [Self; 3], o: [Self; 3], n: [Self; 3]) -> Self {
+        probe_ops::bump(probe_ops::COMPOSITE);
         Self(f64::difference_dot(
             q.map(|x| x.0),
             o.map(|x| x.0),
@@ -2414,6 +2421,7 @@ impl Real for Probe {
     }
 
     fn harmonic_belly(curve: crate::StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {
+        probe_ops::bump(probe_ops::COMPOSITE);
         Self(f64::harmonic_belly(
             curve.map(|x| x.0),
             o.map(|x| x.0),
@@ -2422,10 +2430,12 @@ impl Real for Probe {
     }
 
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
+        probe_ops::bump(probe_ops::COMPOSITE);
         f64::quartic_sign_algebra(p.0, q_hat.0, s.0).map(Self)
     }
 
     fn abs(self) -> Self {
+        probe_ops::bump(probe_ops::OTHER);
         Self(Real::abs(self.0))
     }
 
@@ -2438,55 +2448,68 @@ impl Real for Probe {
     }
 
     fn powi(self, n: i32) -> Self {
+        probe_ops::bump(probe_ops::TRANS);
         Self(Real::powi(self.0, n))
     }
 
     fn sin_cos(self) -> (Self, Self) {
+        probe_ops::bump(probe_ops::TRANS);
         let (s, c) = Real::sin_cos(self.0);
         (Self(s), Self(c))
     }
 
     fn less_sin(self) -> Self {
+        probe_ops::bump(probe_ops::TRANS);
         Self(Real::less_sin(self.0))
     }
 
     fn tan(self) -> Self {
+        probe_ops::bump(probe_ops::TRANS);
         Self(Real::tan(self.0))
     }
 
     fn asin(self) -> Self {
+        probe_ops::bump(probe_ops::TRANS);
         Self(Real::asin(self.0))
     }
 
     fn acos(self) -> Self {
+        probe_ops::bump(probe_ops::TRANS);
         Self(Real::acos(self.0))
     }
 
     fn atan(self) -> Self {
+        probe_ops::bump(probe_ops::TRANS);
         Self(Real::atan(self.0))
     }
 
     fn atan2(self, x: Self) -> Self {
+        probe_ops::bump(probe_ops::TRANS);
         Self(Real::atan2(self.0, x.0))
     }
 
     fn min(self, other: Self) -> Self {
+        probe_ops::bump(probe_ops::OTHER);
         Self(Real::min(self.0, other.0))
     }
 
     fn max(self, other: Self) -> Self {
+        probe_ops::bump(probe_ops::OTHER);
         Self(Real::max(self.0, other.0))
     }
 
     fn floor(self) -> Self {
+        probe_ops::bump(probe_ops::OTHER);
         Self(Real::floor(self.0))
     }
 
     fn copysign(self, sign: Self) -> Self {
+        probe_ops::bump(probe_ops::OTHER);
         Self(Real::copysign(self.0, sign.0))
     }
 
     fn select_le_zero(self, when_le: Self, when_gt: Self) -> Self {
+        probe_ops::bump(probe_ops::OTHER);
         Self(Real::select_le_zero(self.0, when_le.0, when_gt.0))
     }
 }
@@ -2572,6 +2595,7 @@ impl crate::spline::SpanLocate for Probe {
 #[cfg(feature = "probe")]
 impl Decide for Probe {
     fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
+        probe_ops::bump(probe_ops::DEC);
         let outcome = self.0.sign_within(band);
         let sample = match &outcome {
             Ok(decided) => SampleOutcome::Definite(decided.sign),
@@ -3308,5 +3332,32 @@ mod tests {
             let said = cause.downcast::<String>().map(|s| *s).unwrap_or_default();
             assert!(said.contains("a rejection is of a verdict"), "{said}");
         }
+    }
+}
+
+/// PROBE M27 Q6 (boxfinish/probe-3, never merged): operation counters
+/// on the recording scalar, on only while `ON` is set.
+pub mod probe_ops {
+    use core::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+    pub const ADD: usize = 0;
+    pub const MUL: usize = 1;
+    pub const DIV: usize = 2;
+    pub const NEG: usize = 3;
+    pub const SQRT: usize = 4;
+    pub const TRANS: usize = 5;
+    pub const OTHER: usize = 6;
+    pub const COMPOSITE: usize = 7;
+    pub const DEC: usize = 8;
+    pub const NAMES: [&str; 9] = ["addsub", "mul", "div", "neg", "sqrt", "trans", "other", "composite", "decide"];
+    pub static ON: AtomicBool = AtomicBool::new(false);
+    pub static C: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
+    #[inline]
+    pub fn bump(k: usize) {
+        if ON.load(Relaxed) {
+            C[k].fetch_add(1, Relaxed);
+        }
+    }
+    pub fn snap() -> [u64; 9] {
+        core::array::from_fn(|i| C[i].load(Relaxed))
     }
 }
