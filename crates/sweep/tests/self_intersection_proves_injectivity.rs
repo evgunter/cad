@@ -682,9 +682,10 @@ fn a_revolved_ball_holds_only_after_it_splits() {
 /// `(3, −1, 2)` by `−1.3`, the walk reaches cells of the two faces off
 /// the circle that distance cannot clear; between faces that share an
 /// edge distance only clears, so those go to the angle reading, which
-/// refuses them on its budget. Red if such a pair is read by distance
-/// again: the verifier then names a station pair `4e-10` apart as a
-/// crossing of a valid body.
+/// refuses them on its budget, a known wrong refusal of a valid body
+/// (`work/embed/a-turned-flat-cone-on-its-base-is-refused-by-budget-where-as-built-it-holds.md`).
+/// Red if such a pair is read by distance again: the verifier then
+/// names a station pair `7e-10` apart as a crossing of a valid body.
 #[test]
 fn a_flat_cone_on_its_base_is_never_told_it_crosses() {
     fn cone<T: Scalar>(turn: Option<([f64; 3], f64)>) -> Body<T> {

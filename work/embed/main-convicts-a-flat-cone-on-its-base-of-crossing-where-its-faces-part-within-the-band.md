@@ -4,7 +4,7 @@ kind: issue
 title: main tells a valid flat cone on its base disc (R = 1, h = 25ε) that it crosses: distance reads cone and disc cells off the shared rim, where the faces are less than ε apart, as a coincidence
 status: open
 opened: 2026-12-06
-priority: P1
+priority: P0
 ---
 
 
@@ -27,17 +27,14 @@ the stations stand about 3 cm in from the rim (radius 0.97), where
 the faces are `0.03 · 25ε = 0.75ε` apart. Turn `(3,−1,2)·−1.3`: the
 same `d` at radius 0.97.
 
-**Which arm** (read from the code path and the witness, not traced cell
-by cell). The pair's two cells are not near the rim: their balls
-are clear of it, so `Near::of` is empty and `Bound::pair` (in
-`crates/topo/src/clearance.rs`) read them by distance; the separation
-of their boxes is undecided, and the exhibit arm offered the pair to
-the verifier at a subtree root, which decided the stations' separation
-`Zero` at `SELF_INTERSECTION_GAP` and confirmed it: a separation of two
-faces that meet, inside ε of each other beside the rim, read as a
-coincidence. It is the defect of
-`the-verifier-reads-a-separation-inside-the-band-as-a-coincidence-where-the-tiers-clause-says-ambiguous`
-on curved faces.
+**What was read, and what was not.** Read: the verdict, its witness
+(the two stations and `d`), the receipt (one violation after about
+15 000 splits), and that the cone and the disc share the rim. Not
+traced: which cell pair the witness came from, or by which arm it was
+offered. That the stations stand where the faces are under ε apart,
+and that main reads such pairs by distance, is consistent with
+`the-verifier-reads-a-separation-inside-the-band-as-a-coincidence-where-the-tiers-clause-says-ambiguous`;
+it is not a trace.
 
 **Head (`embed/wedge-clears`).** Between faces that share an edge
 distance only clears, so those cells go to the angle reading (with no
@@ -48,7 +45,7 @@ scalars, never `Violated`. Pinned:
 The routing of that unit is what removes the conviction; this row
 closes with it.
 
-**Not this routing:** in four turns of the same cone at `500ε`, main and
-head alike refuse `Budget { Pairs }` on cone × disc (so do the
-turns at 25ε that main does not convict). Main has no routing, so the
-routing is not why; the cause is not traced.
+**Turned, refused by budget:** in four turns of the same cone at `500ε`,
+and in the turns at 25ε that main does not convict, main and head alike
+refuse `Budget { Pairs }` on cone × disc. Filed on its own:
+`a-turned-flat-cone-on-its-base-is-refused-by-budget-where-as-built-it-holds`.

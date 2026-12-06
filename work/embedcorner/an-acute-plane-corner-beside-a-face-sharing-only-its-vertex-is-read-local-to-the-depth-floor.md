@@ -1,7 +1,7 @@
 ---
 id: an-acute-plane-corner-beside-a-face-sharing-only-its-vertex-is-read-local-to-the-depth-floor
 kind: issue
-title: a plane face's 1e-3 rad corner, against a face that shares only that vertex, is presented Local in every cell down to the depth floor
+title: a plane face's 1e-3 rad corner, against a face that shares only that vertex, is presented Local down to the depth floor in the pose traced, and the pair refuses in every pose
 status: open
 opened: 2026-12-06
 priority: P2

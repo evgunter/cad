@@ -19,7 +19,11 @@ cells: a pair it does not clear is the angle reading's
 `crates/topo/src/injective.rs`), which certifies, splits or refuses
 and never convicts. So a real crossing between two such faces is
 refused, `Uncertified { Departure }`, with no witness, where it was
-told `Crosses` while distance read those cells.
+told `Crosses` while distance read those cells. The refusal is
+`Uncertified { Departure }` on most bodies; `Uncertified { SecondOrder }`
+where tier 3 reads the shared edge an end (the carvetail fold at
+ε 1e-6); and `Budget { Pairs }` on some (9 of 54 crossings in one
+reviewer's probe grid of plane tongues).
 
 It is also slow: the walk splits the crossing's cells to the depth
 floor before it refuses, where distance's exhibit arm offered a

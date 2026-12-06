@@ -298,7 +298,8 @@ fn shared_edge(built: &Built, a: &str, b: &str) -> EdgeKey {
 /// told `Crosses`. Red if distance reads that pair again: the verifier
 /// then names a station `8.9e-10` off `G`'s trim as a crossing of a valid
 /// body. The body's own refusal is the pair `B`, `F` at their edge, the
-/// same without the routing.
+/// same without the routing. The body is valid, so that refusal is a
+/// known wrong one: `work/embedcorner/the-control-tongues-needle-face-is-never-presented-beside-its-corners.md`.
 #[test]
 fn the_control_tongue_is_never_told_it_crosses() {
     let built = the_tongue(5.0 * band(), 1e-2, 0.2, 1.5);
