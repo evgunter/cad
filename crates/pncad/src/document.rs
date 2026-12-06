@@ -364,12 +364,11 @@ pub use editor_core::DocParamField;
 // nothing); `DEFAULT_MEMBER_BUDGET` is `EvalOptions::member_budget`'s one default,
 // which a caller raising or lowering the budget reads it against.
 pub use editor_core::{
-    BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel,
-    DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
-    FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, HeldVersion, Mispaired, NodeError,
-    NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, PathPlace,
-    PathSweepRefusal, PoseValue, PriorRefusal, SplitSide, StoodBy, Stop, Stopped, ValuePayload,
-    evaluate,
+    BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, DEFAULT_MEMBER_BUDGET,
+    DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation, FamilyBodies,
+    FamilyPlace, FamilyResult, Framed, Held, HeldVersion, Mispaired, NodeError, NodeErrorClass,
+    NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, PathPlace, PathSweepRefusal,
+    PoseValue, PriorRefusal, SplitSide, StoodBy, Stop, Stopped, ValuePayload, evaluate,
 };
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 // `ComputingTwist` is `EvalOptions::computing_twist`'s type, the second

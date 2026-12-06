@@ -3134,7 +3134,7 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
             return solids_of(doc, results_at(0), *of).map(|count| {
                 OpOut::plain(
                     ValuePayload::Measure {
-                        value: T::count(count),
+                        value: T::integer(count),
                         dim,
                     },
                     names::empty(),
