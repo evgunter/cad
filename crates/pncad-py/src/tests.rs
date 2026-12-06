@@ -5630,6 +5630,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "param_box_error_tag",
             "pose_read_fault_tag",
             "profile_error_tag",
+            "profile_error_tag",
             "replay_error_tag",
             "resolve_error_tag",
             "revolve_error_tag",
