@@ -366,9 +366,19 @@ pub(crate) fn pen_order(
 /// stops at the first step it refuses, so a pen step past it is not
 /// judged. Asked by the edit and load doors
 /// ([`crate::ProfileProgram::lattice`]) and by an editor holding steps
-/// back before they reach a door.
+/// back before they reach a door. `shapes` are written loop `loop_`'s
+/// steps, each drawn once.
 #[must_use]
 pub fn pen_fault(shapes: &[crate::StepShape], loop_: u32) -> Option<TraceRefusal> {
+    pen_fault_at(shapes, &crate::LoopWrittenAt::once(loop_, shapes.len()))
+}
+
+/// [`pen_fault`] over one kernel loop's steps, `at` its written address:
+/// the refusal names the written step the refusing kernel step draws.
+pub(crate) fn pen_fault_at(
+    shapes: &[crate::StepShape],
+    at: &crate::LoopWrittenAt,
+) -> Option<TraceRefusal> {
     use crate::step_handle::{PenRun, pen_run, step_kernel};
     let forms: Vec<profile::StepForm> = shapes.iter().copied().map(step_kernel).collect();
     let states = profile::chain_states(&forms);
@@ -381,8 +391,8 @@ pub fn pen_fault(shapes: &[crate::StepShape], loop_: u32) -> Option<TraceRefusal
         pen_order(run, ran_onto, state.pen())
             .err()
             .map(|fault| TraceRefusal {
-                loop_,
-                step: program_index(i),
+                loop_: at.loop_,
+                step: at.written_step(i),
                 face: None,
                 fault,
             })
@@ -391,7 +401,9 @@ pub fn pen_fault(shapes: &[crate::StepShape], loop_: u32) -> Option<TraceRefusal
 
 /// **One chain loop resolved, reading its traces** at the lane scalar.
 /// Each step that reads no trace resolves as every step does; each that
-/// reads one lowers as the module docs say.
+/// reads one lowers as the module docs say. `loop_` is the written loop
+/// every refusal names, and `kernel_loop` the loop the guided pass's
+/// record is read at ([`crate::WrittenAt`]).
 ///
 /// # Errors
 ///
@@ -403,6 +415,7 @@ pub(crate) fn resolve_chain<
     steps: &[ProgramStep],
     env: &VarEnv<T>,
     loop_: u32,
+    kernel_loop: usize,
     traces: Option<&Traces<'_, T>>,
 ) -> Result<Vec<Step<T>>, ProgramResolveFault> {
     let mut out: Vec<Step<T>> = Vec::with_capacity(steps.len());
@@ -450,7 +463,7 @@ pub(crate) fn resolve_chain<
         // instead would be a second, differently typed report of one
         // refusal (`ReplayError<T>` is the lane's, and this fault is
         // the document's).
-        let record = traces.records.and_then(|r| r.get(loop_ as usize));
+        let record = traces.records.and_then(|r| r.get(kernel_loop));
         let pen = match profile::pen(&out, record, traces.tol) {
             Ok(pen) => pen,
             Err(_) => return Ok(out),

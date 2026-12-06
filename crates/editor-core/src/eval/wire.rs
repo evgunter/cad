@@ -1825,17 +1825,23 @@ fn loop_coordinates(n: usize) -> Result<core::ops::Range<u32>, NodeErrorKind> {
 /// ([`ProfilePre::decided`]). VQ6: replay and
 /// validation run under the same tolerance the evaluation pins.
 pub(crate) fn prepare_profile(
-    resolved: &[Vec<profile::Step<f64>>],
+    resolved: &crate::ResolvedProgram<f64>,
     ids: &[Vec<crate::node::StepId>],
     tol: Tol,
 ) -> Result<ProfilePre, NodeErrorKind> {
     let plane = profile::SketchPlane::xy();
     let (elaborated, recording) = geom_core::k_stats::detached(|| {
-        let mut loops = Vec::with_capacity(resolved.len());
-        let mut replay_records = Vec::with_capacity(resolved.len());
-        for (li, steps) in loop_coordinates(resolved.len())?.zip(resolved) {
-            let (lp, record) = profile::replay_recording(steps, tol)
-                .map_err(|error| NodeErrorKind::ProfileReplay { loop_: li, error })?;
+        let mut loops = Vec::with_capacity(resolved.loops.len());
+        let mut replay_records = Vec::with_capacity(resolved.loops.len());
+        // The kernel's loops are numbered as names number loops.
+        loop_coordinates(resolved.loops.len())?;
+        for (steps, at) in resolved.loops.iter().zip(&resolved.written.loops) {
+            let (lp, record) = profile::replay_recording(steps, tol).map_err(|error| {
+                NodeErrorKind::ProfileReplay {
+                    loop_: at.loop_,
+                    error,
+                }
+            })?;
             loops.push(lp);
             replay_records.push(record);
         }
@@ -1875,7 +1881,7 @@ pub(crate) fn prepare_profile(
     geom_core::k_stats::splice(recording);
     let (replay_records, validated_f64, canonical) = elaborated?;
     let naming = anchor::validated_naming(&canonical);
-    let pieces = super::ProfilePieces::publish(&naming, &replay_records, ids);
+    let pieces = super::ProfilePieces::publish(&naming, &replay_records, &resolved.written, ids);
     Ok(ProfilePre {
         validated_f64,
         naming,
@@ -1884,6 +1890,7 @@ pub(crate) fn prepare_profile(
             replay: replay_records,
             canonical,
         },
+        written: resolved.written.clone(),
         decided,
     })
 }
@@ -1902,6 +1909,7 @@ pub(crate) fn prepare_profile(
 /// and the canonical permutation they hang off is pinned by the record,
 /// so `T`-valued geometry changes no name.
 pub(crate) fn lane_profile<T: Decide + geom_core::Bounds>(
+    program: &ProfileProgram,
     resolved: &[Vec<profile::Step<T>>],
     plane: profile::SketchPlane<T>,
     pre: &ProfilePre,
@@ -1909,17 +1917,21 @@ pub(crate) fn lane_profile<T: Decide + geom_core::Bounds>(
 ) -> Result<profile::ValidatedProfile<T>, NodeErrorKind> {
     let mut loops = Vec::with_capacity(resolved.len());
     for (li, steps) in loop_coordinates(resolved.len())?.zip(resolved) {
-        let Some(record) = pre.structure.replay.get(li as usize) else {
+        let kernel = li as usize;
+        let (Some(record), Some(at)) =
+            (pre.structure.replay.get(kernel), pre.written.loop_(kernel))
+        else {
             unreachable!(
-                "the f64 pass recorded {} loops and the lane resolves loop {li}: both resolve \
-                 the one program, one entry per loop",
+                "the f64 pass recorded {} loops and the lane resolves kernel loop {li}: both \
+                 resolve the one program, one entry per loop",
                 pre.structure.replay.len()
             )
         };
+        let written_end = program.loops[at.loop_ as usize].authored_steps();
         let lp = profile::replay_guided(steps, record, tol).map_err(|error| {
             NodeErrorKind::ProfileLaneReplay {
-                loop_: li,
-                step: error.step(),
+                loop_: at.loop_,
+                step: at.written_point(error.step(), written_end) as usize,
                 structure: match &error.kind {
                     profile::ReplayErrorKind::Path(source) => match source.refusal() {
                         profile::PathError::Structure(r) => Some(r.clone()),
@@ -1953,7 +1965,7 @@ fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::Profile
             geom_core::k_stats::relog(&pre.decided);
             first.clone().on_plane(plane)
         }
-        ProfileForm::Lane(resolved) => lane_profile::<T>(resolved, plane, pre, tol)?,
+        ProfileForm::Lane(resolved) => lane_profile::<T>(program, resolved, plane, pre, tol)?,
     };
     // The profile stands in the frame it is drawn on, carried over its
     // own loops' reach.
@@ -1966,6 +1978,7 @@ fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::Profile
     Ok(Arc::new(ProfileValue {
         validated,
         naming: pre.naming.clone(),
+        written: pre.written.clone(),
         pieces: pre.pieces.clone(),
         edge_radii: edge_radii(program, pre),
         frame,
@@ -1989,16 +2002,23 @@ fn edge_radii(program: &ProfileProgram, pre: &ProfilePre) -> Vec<Vec<Option<crat
         .iter()
         .enumerate()
         .map(|(canonical_loop, anchor)| {
+            let kernel = anchor.kernel_loop as usize;
+            let Some(at) = pre.written.loop_(kernel) else {
+                unreachable!(
+                    "the anchor names kernel loop {kernel} and the pre-pass's map has {} \
+                     loops, though both were made from one resolution",
+                    pre.written.loops.len()
+                )
+            };
             let by_program_segment = program
-                .segment_radii(&pre.structure, anchor.program_loop)
+                .kernel_segment_radii(&pre.structure, kernel, at)
                 .unwrap_or_else(|e| {
                     unreachable!(
                         "this profile's structure record was minted from this one \
                          program by one pre-pass, so the record \
                          describes THIS program — its steps, its segments and its \
-                         radius arguments. Program loop {} is answered from a record \
-                         that does not: {e}",
-                        anchor.program_loop
+                         radius arguments. Kernel loop {kernel} is answered from a record \
+                         that does not: {e}"
                     )
                 });
             (0..anchor.len)

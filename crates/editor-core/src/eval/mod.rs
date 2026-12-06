@@ -6505,14 +6505,16 @@ where
                     };
                     let lane_traces = program.runs_from_the_pen().then_some(lane_traces);
                     match program.resolve_with(env, lane_traces.as_ref()) {
-                        Ok(r) => wire::ProfileForm::Lane(r),
+                        // A lane refusal names its written step by the
+                        // first pass's map (`wire::lane_profile`).
+                        Ok(r) => wire::ProfileForm::Lane(r.loops),
                         Err(fault) => return fail(bracket, resolve_refusal(fault)),
                     }
                 }
             };
             wire::OpInput::Profile {
                 program,
-                resolved,
+                resolved: resolved.loops,
                 pre: Box::new(pre),
                 form,
                 frame: drawn.map(|d| d.on),

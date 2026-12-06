@@ -25,13 +25,14 @@
 //!
 //! # Mechanism
 //!
-//! The profile value carries a per-loop [`LoopAnchor`] — which program
+//! The profile value carries a per-loop [`LoopAnchor`] — which kernel
 //! loop a canonical loop came from and whether canonicalization
 //! reversed it, read off the f64 validation's own record
 //! (`profile::CanonicalStructure`, `derive_naming`). A canonical
-//! segment is read back to the program segment it is (`s ↦ n − 1 − s`
-//! on a reversed loop), and the replay record names that segment's
-//! piece (`profile::ReplayStructure::pieces`).
+//! segment is read back to the kernel segment it is (`s ↦ n − 1 − s`
+//! on a reversed loop), the replay record names that segment's piece
+//! (`profile::ReplayStructure::pieces`), and the written address map
+//! ([`crate::WrittenAt`]) names the written step that drew it.
 
 use profile::ValidatedProfile;
 
@@ -39,14 +40,16 @@ use crate::names::{PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef, Sectio
 use crate::node::StepId;
 
 /// One canonical loop's anchor: how canonical indices map back to the
-/// program's authored order. Canonical vertex 0 is always program
+/// kernel loop's drawing order. Canonical vertex 0 is always kernel
 /// vertex 0 (the authored start), so the map is the identity or the
 /// reflection that keeps vertex 0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LoopAnchor {
-    /// The PROGRAM loop index this canonical loop came from
-    /// (description order; canonical order puts the outer loop first).
-    pub program_loop: u32,
+    /// The KERNEL loop this canonical loop came from: its index in the
+    /// loops the replay and the validation record (drawing order;
+    /// canonical order puts the outer loop first). Where it was written
+    /// is [`crate::WrittenAt`]'s to say.
+    pub kernel_loop: u32,
     /// Whether canonical traversal runs OPPOSITE to authored order
     /// (validate orients outer CCW / holes CW; the author may have
     /// written either).
@@ -56,7 +59,7 @@ pub struct LoopAnchor {
 }
 
 impl LoopAnchor {
-    /// Canonical vertex `k` → program vertex index: `k`, or its
+    /// Canonical vertex `k` → kernel vertex index: `k`, or its
     /// reflection on a reversed loop — the profile's one spelling of it,
     /// [`profile::reversed_joint`], which
     /// [`profile::CanonicalStructure::canonical_vertex`] reads too.
@@ -70,10 +73,10 @@ impl LoopAnchor {
         crate::program::program_index(p)
     }
 
-    /// Canonical segment `k` (canonical vertex k → k+1) → program
-    /// segment index (the segment leaving its program-order start
+    /// Canonical segment `k` (canonical vertex k → k+1) → kernel
+    /// segment index (the segment leaving its drawing-order start
     /// vertex): `k`, or `n − 1 − k` on a reversed loop, whose canonical
-    /// segment `k` runs program vertex `n − k` back to `n − k − 1`.
+    /// segment `k` runs kernel vertex `n − k` back to `n − k − 1`.
     pub fn segment(&self, k: u32) -> u32 {
         let n = self.len;
         if self.reversed {
@@ -83,13 +86,13 @@ impl LoopAnchor {
         }
     }
 
-    /// Program vertex `p` → canonical vertex: the inverse of
+    /// Kernel vertex `p` → canonical vertex: the inverse of
     /// [`LoopAnchor::vertex`], which is an involution.
     pub fn canonical_vertex(&self, p: u32) -> u32 {
         self.vertex(p)
     }
 
-    /// Program segment `s` → canonical segment: the inverse of
+    /// Kernel segment `s` → canonical segment: the inverse of
     /// [`LoopAnchor::segment`], which is an involution.
     pub fn canonical_segment(&self, s: u32) -> u32 {
         self.segment(s)
@@ -136,57 +139,69 @@ pub struct ProfilePieces {
 
 impl ProfilePieces {
     /// **An authored profile's pieces**: each canonical segment read
-    /// back through its loop's anchor to the program segment it is,
-    /// whose piece the replay recorded, spelled with the step's minted
-    /// id.
+    /// back through its loop's anchor to the kernel segment it is,
+    /// whose piece the replay recorded, spelled with the minted id of
+    /// the written step `written` says drew it.
     ///
     /// # Panics
     ///
-    /// Where the three records do not describe one program, which only
+    /// Where the four records do not describe one program, which only
     /// a kernel bug reaches: the anchor is the validation's reindexing
     /// of the loops the replay recorded ([`derive_naming`]), the replay
     /// records one piece per segment of each loop, drawn by one of its
-    /// authored steps, and a document's profile carries one id list
-    /// per loop and one id per authored step
+    /// steps, the map is made beside those steps with one entry per
+    /// loop and per step, and a document's profile carries one id list
+    /// per written loop and one id per written step
     /// (`ProfileProgram::check_id_shape`, held at every door that
     /// writes ids).
     #[track_caller]
     pub(crate) fn publish(
         naming: &ProfileNaming,
         replay: &[profile::ReplayStructure],
+        written: &crate::WrittenAt,
         ids: &[Vec<StepId>],
     ) -> Self {
         let mut edges = Vec::with_capacity(naming.loops.len());
         let mut vertices = Vec::with_capacity(naming.loops.len());
         let reversed = naming.loops.iter().map(|a| a.reversed).collect();
         for anchor in &naming.loops {
-            let loop_ = anchor.program_loop;
-            let pl = loop_ as usize;
-            let (Some(record), Some(steps)) = (replay.get(pl), ids.get(pl)) else {
+            let kernel = anchor.kernel_loop;
+            let kl = kernel as usize;
+            let (Some(record), Some(at)) = (replay.get(kl), written.loop_(kl)) else {
                 unreachable!(
-                    "program loop {loop_} has no replay record or no id list ({} records, {} \
-                     lists): the anchor names a loop of the program both were made from",
+                    "kernel loop {kernel} has no replay record or no written address ({} \
+                     records, {} addresses): the anchor names a loop the replay drew",
                     replay.len(),
+                    written.loops.len()
+                )
+            };
+            let Some(steps) = ids.get(at.loop_ as usize) else {
+                unreachable!(
+                    "kernel loop {kernel} draws written loop {}, which has no id list ({} \
+                     lists): the map names a loop of the program the ids were minted for",
+                    at.loop_,
                     ids.len()
                 )
             };
             let pieces = &record.pieces;
             if pieces.len() != anchor.len as usize {
                 unreachable!(
-                    "program loop {loop_} replayed {} segments but its canonical loop has {}: the \
-                     canonical loop is that loop reindexed",
+                    "kernel loop {kernel} replayed {} segments but its canonical loop has {}: \
+                     the canonical loop is that loop reindexed",
                     pieces.len(),
                     anchor.len
                 )
             }
             let mut refs = Vec::with_capacity(pieces.len());
             for p in pieces {
-                let Some(&step) = steps.get(p.step) else {
+                let written_step = at.written_step(p.step);
+                let Some(&step) = steps.get(written_step as usize) else {
                     unreachable!(
-                        "step {} of program loop {loop_} drew a piece but the loop has only {} \
-                         minted step ids: a piece is drawn by an authored step, and there is \
-                         one id per authored step",
+                        "kernel step {} of kernel loop {kernel} draws written step \
+                         {written_step} of loop {}, which has only {} minted step ids: there \
+                         is one id per written step",
                         p.step,
+                        at.loop_,
                         steps.len()
                     )
                 };
@@ -194,10 +209,10 @@ impl ProfilePieces {
             }
             // `segment` and `vertex` answer below `anchor.len`, which is
             // `refs.len()`.
-            let piece = |program_segment: u32| refs[program_segment as usize];
+            let piece = |kernel_segment: u32| refs[kernel_segment as usize];
             edges.push((0..anchor.len).map(|k| piece(anchor.segment(k))).collect());
-            // Canonical vertex `v` is program vertex `anchor.vertex(v)`,
-            // where the program segment of the same index starts.
+            // Canonical vertex `v` is kernel vertex `anchor.vertex(v)`,
+            // where the kernel segment of the same index starts.
             vertices.push(
                 (0..anchor.len)
                     .map(|v| piece(anchor.vertex(v)).start())
@@ -345,15 +360,17 @@ impl ProfilePieces {
 }
 
 /// The profile node's evaluated value: the validated (canonical)
-/// profile, the naming anchor that maps its program's segments onto the
-/// canonical ones, the piece every canonical position is, and the
+/// profile, the naming anchor that maps its kernel's segments onto the
+/// canonical ones and the map from those to its written steps, the piece every canonical position is, and the
 /// per-edge radius the program draws each of its segments at.
 #[derive(Debug, Clone)]
 pub struct ProfileValue<T: geom_core::Real> {
     /// The validated profile downstream ops consume.
     pub validated: ValidatedProfile<T>,
-    /// The canonical ↔ program naming anchor.
+    /// The canonical ↔ kernel naming anchor.
     pub naming: ProfileNaming,
+    /// Where each kernel loop and step the anchor names was written.
+    pub written: crate::WrittenAt,
     /// The piece every canonical segment and vertex is — what the
     /// sweeps over this profile name their entities by.
     pub pieces: ProfilePieces,
@@ -531,6 +548,9 @@ pub(crate) struct ProfilePre {
     /// The discrete decisions this f64 pass made — the witness the
     /// lift's second pass consumes and re-verifies at its own scalar.
     pub structure: profile::ProfileStructure,
+    /// Where each kernel loop and step the records index was written,
+    /// made by the resolution the records were replayed from.
+    pub written: crate::WrittenAt,
     /// What the second pass logs at `f64` over the nominal, in order:
     /// the replay's and validation's decisions less those guidance pins
     /// ([`profile::PINNED_UNDER_GUIDANCE`]). The `f64` lane that skips
@@ -578,7 +598,7 @@ pub(crate) fn derive_naming(
             Some((
                 canonical.canonical_loop(i)?,
                 LoopAnchor {
-                    program_loop: crate::program::program_index(i),
+                    kernel_loop: crate::program::program_index(i),
                     reversed: rec.reversed,
                     len: crate::program::program_index(rec.segments.len()),
                 },

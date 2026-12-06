@@ -1120,7 +1120,18 @@ fn leaves_along_a_trace(
     let LoopProgram::Chain(steps) = program.loops.get(loop_)? else {
         return None;
     };
-    let [reach, ProgramStep::AlongTrace { .. }] = steps.get(at.checked_sub(2)?..at)? else {
+    // The two steps drawn before it, read where the kernel draws them.
+    let (_, written) = program.walk();
+    let (loop_, at) = (
+        crate::program::program_index(loop_),
+        crate::program::program_index(at),
+    );
+    let (reach, along) = written.kernel_loops(loop_).find_map(|(_, drawn)| {
+        let k = drawn.kernel_steps(at).next()?;
+        let before = |back: usize| Some(&steps[drawn.step(k.checked_sub(back)?)? as usize]);
+        Some((before(2)?, before(1)?))
+    })?;
+    let ProgramStep::AlongTrace { .. } = along else {
         return None;
     };
     let face = match reach {
