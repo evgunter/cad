@@ -148,3 +148,7 @@ Read, not run: `crates/topo/src/cell_region.rs` and the walk's `pair` in `cleara
   - the reader refines its own cells of A.
   - Its intent is that the value is a fact of the two faces, not of a cell the walk holds. Suggested: "measured over the faces themselves, whatever cells the reading refines, never from a cell the walk holds".
 - **Unchecked:** how many depth levels the trim-hugging case needs on the tour's curved faces. That is the measurement to run before the build is costed.
+
+## Ev's decision (2026-12-06T06:48Z)
+
+Ev answered on PR 8452 in three comments on 2026-12-06: "this broadly makes sense" with a question (is the nearest surface point needed where only a distance bound is proved); "1. sure, i think this makes sense / 2. when would this happen?"; "2. ok cool, that makes sense too then". Both decisions as recommended. The fork-log row's second commit (Ev's decision, match = B's first recommendation, bytes 158, 75, A = Fable 5.2, B = Opus 5.5) is on `embed/ev-near-locus` and merged with the PR at 15c1b6d465. Model versions re-read from both transcripts after the follow-up turns: every turn of A `claude-fable-5-2`, every turn of B `claude-opus-5-5`.
