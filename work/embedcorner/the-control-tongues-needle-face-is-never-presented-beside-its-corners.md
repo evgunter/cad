@@ -1,7 +1,7 @@
 ---
 id: the-control-tongues-needle-face-is-never-presented-beside-its-corners
 kind: issue
-title: the control tongue, a valid plane body, is refused at the depth floor: its needle face G is never presented beside its corners
+title: the control tongue, a valid plane body, is refused at the departure between B and F across Tb–Te; five of its pairs read alone refuse the same way, and A, G is traced to G never presented beside its corners
 status: open
 opened: 2026-12-06
 priority: P1
@@ -25,8 +25,13 @@ refuses it at both scalars, ε 1e-9:
 Pinned at those refusals by
 `tongue_rows::at_{f64,interval}::rows::the_control_tongue_is_never_told_it_crosses`.
 
-**Trace (another lane, on `embed/wedge-clears`, test profile, f64)**:
-the refusal on A, G is the walk's depth floor; G is never presented
+**Pairs read alone** (a reviewer's delta probe on
+`embed/wedge-clears` at `29b0908fcb`): five refuse
+`Uncertified { Departure }`, A, G (170 splits), B, G (6 282), B, F
+(55), A, F (318), F, G (3 269); A, B is `Embedded`.
+
+**Trace of the pair A, G (another lane, on `embed/wedge-clears`, test
+profile, f64)**: the refusal on A, G is the walk's depth floor; G is never presented
 beside its corners. Of 171 `first_order` reads of the pair, 86 have A
 presented and G `Err(Local)`, 70 have G `Err(Structural)` (stuck at
 S1), 6 have both `Local`, 9 present both (all off the corners). Of 91
@@ -35,7 +40,7 @@ S1), 6 have both `Local`, 9 present both (all off the corners). Of 91
 corner's sliver-triangle branch, 24 where the cell holds vertices other
 than the corner's. G is a plane needle: its far vertex stands five bands
 over the line S1–Ga, so its corners open about 5e-8 rad and 1e-8 rad.
-Neither the routing, the strip nor the distance asks is the cause.
+That is the trace of A, G alone.
 
-Not traced here: the B, F and B, G refusals cell by cell (whether they
-stop at the same corner readings).
+Not traced: the body's own refusal, B, F at `Tb–Te`, nor B, G, A, F and
+F, G, cell by cell (whether they stop at the same corner readings).

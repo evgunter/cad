@@ -4,7 +4,7 @@ kind: issue
 title: a plane's chart image of a point (d·u_ref, d·v_ref) is written out at five sites in injective.rs, with no shared reading
 status: open
 opened: 2026-12-06
-priority: P3
+priority: P4
 cost: E
 ---
 
