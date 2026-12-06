@@ -2036,3 +2036,15 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - Where no departure can be read (a torus or spline divider; a cone or spline carrier), the pierce lane's charged reading stands only where it clears the band. Otherwise a typed refusal; never the uncharged jet.
   - It is the ruled principle applied, not a new fork.
   - If the typed refusals cost rows that built correctly, the lane stops and the list goes to Ev.
+- 2026-12-06 08:35Z — **Unit A (`eb2c79f63f`) stopped on the cost rule.**
+  - **What works.** The departure is wired into `pair_codes`, recl's flanks and membership, vtxfac and `Cone::reads_given`, and `Contradicted` is removed. The pose's ∩ and ∖ are right, and all six GERM_PLANE legs pass at default ε.
+  - **The cost.** 47 sweep fast-set rows newly refuse, and 12 mirror-pose legs (c = +0.05, θ = −1e-4) refuse the odd-surviving-records invariant. The 47 break down as:
+    - 25 `Escalated BisectorSide`;
+    - 13 `Coincidence(SectorSide)` at margins of about 2ε;
+    - 2 `pierce transition on a coplanar sector`;
+    - 7 others.
+  - **Orchestrator's call: one diagnosis round before Ev.**
+    - The 13 sit where the departure's side is constant over the stretch, so they point at the sample point rather than the principle.
+    - The 25 look like dividers along a contact ruling reading On through their section instead of descending as a tie.
+    - The lane traces one representative per class to a verdict: implementation defect, genuine in-band fact the jet guessed, or unclear. It fixes the small defects and re-runs.
+    - Only the "jet guessed" list goes to Ev.
