@@ -2196,3 +2196,11 @@ re-pinned the two lines. **Please check these dispositions:**
     - Declined: S2, drawing (handle∪vessel) at 1e-12 instead of four bodies; one line is noted on the umbrella row.
     - Declined: S6, the timeout guard; the comment names the row.
   - The fix pass was sent to lane C.
+- 2026-12-06 19:38Z — **Lane A: PR 8579 frozen at `5ee297e75e`, CI green** (gate, kernel, lint, closure).
+  - **Round 2 applied:** `cut_ray`, the SITES line and decision word, and the widened `review_curved_plate` filter.
+  - **Hosted probes:**
+    - `review_curved` and `review_curved_plate` pass at both ε;
+    - the fast set passes 10655/10655;
+    - `curve_pair::` and the closed-conic set pass 259/262, the 3 reds all main's (EMBEDCORNER, and two CPAIR seeds, one added as evidence to CPAIR's row).
+  - **`crossing_rods_build_past_the_ellipse_edge_copy`** moved to the slow set, the gate's own remedy (main's cost sits at the 0.25 s bar). Accepted.
+  - **The dual review (two Opus, no draw; outage rule 12)** was dispatched on the frozen head: R1 `session_01BJC3B3BjEc4YTLKpxj9Ttq`, R2 `session_01BJC3B2juxvdgjJzciASA78`, 8 claims to falsify.
