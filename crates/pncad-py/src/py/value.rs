@@ -52,6 +52,14 @@ fn inner_kind(py: Python<'_>, kind: &d::NodeErrorKind) -> Py<PyAny> {
     }
 }
 
+/// Where along its path a path sweep's refusal is, as the exception
+/// carries it: `None` for every other refusal.
+fn path_place(py: Python<'_>, kind: &d::NodeErrorKind) -> Py<PyAny> {
+    super::path::path_place(kind)
+        .and_then(|place| Py::new(py, place).ok())
+        .map_or_else(|| py.None().into_any(), Py::into_any)
+}
+
 /// Raise `EvaluationError` with a stable `reason` tag.
 ///
 /// The reason is an [`EvalReason`], not a `&str`, and it rides on the
@@ -62,10 +70,10 @@ fn inner_kind(py: Python<'_>, kind: &d::NodeErrorKind) -> Py<PyAny> {
 /// any future one, because no raise of this class can be written
 /// without naming a variant of the enum.
 ///
-/// `kind`, `inner_kind`, `through` and `document` are ALWAYS present on
-/// the exception — `None` where the reason has no failing kind, no arm
-/// under that kind, no poisoning ancestor, or the node is the evaluated
-/// document's own — so
+/// `kind`, `inner_kind`, `place`, `through` and `document` are ALWAYS
+/// present on the exception — `None` where the reason has no failing
+/// kind, no arm under that kind, no place along a path, no poisoning
+/// ancestor, or the node is the evaluated document's own — so
 /// stub-guided code can read them without an `AttributeError` trap — a
 /// stub that over-promises is worse than one that says `None`.
 fn eval_err(py: Python<'_>, message: impl Into<String>, reason: EvalReason, node: NodeId) -> PyErr {
@@ -83,6 +91,7 @@ fn eval_err(py: Python<'_>, message: impl Into<String>, reason: EvalReason, node
             ("node", node),
             ("kind", py.None().into_any()),
             ("inner_kind", py.None().into_any()),
+            ("place", py.None().into_any()),
             ("through", py.None().into_any()),
             ("document", py.None().into_any()),
         ],
@@ -210,6 +219,7 @@ pub(crate) fn refused(
                     .into_any(),
             ),
             ("inner_kind", inner_kind(py, kind)),
+            ("place", path_place(py, kind)),
             ("through", py.None().into_any()),
             ("document", document),
         ],
@@ -322,6 +332,7 @@ fn poisoning(
                     .into_any(),
             ));
             fields.push(("inner_kind", inner_kind(py, &error.kind)));
+            fields.push(("place", path_place(py, &error.kind)));
             format!(
                 "{}; the failure there: {}",
                 standing.spoken(doc),
@@ -331,6 +342,7 @@ fn poisoning(
         None => {
             fields.push(("kind", py.None().into_any()));
             fields.push(("inner_kind", py.None().into_any()));
+            fields.push(("place", py.None().into_any()));
             standing.spoken(doc).to_string()
         }
     };

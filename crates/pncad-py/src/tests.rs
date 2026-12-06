@@ -1915,6 +1915,10 @@ fn the_persist_doors_nested_arms_carry_their_own_word() {
         verb: None,
     };
     assert_eq!(program_refusal_tag(&program), "transition");
+    // A program that is no path's carries the path's fault one word
+    // down, not a word for the arm that holds it.
+    let not_a_path = ProgramRefusal::NotAPath(pncad::document::PathFault::LoopCount { loops: 2 });
+    assert_eq!(program_refusal_tag(&not_a_path), "loop_count");
 
     let distribution = DistributionFault::NonFinite {
         field: DistributionField::Sigma,
@@ -5822,6 +5826,17 @@ const TAG_INVENTORY: &[TagEntry] = &[
         delegates: &[],
     },
     TagEntry {
+        function: "path_fault_tag",
+        values: &[
+            "closes",
+            "complete_loop",
+            "drawn_on",
+            "lattice",
+            "loop_count",
+        ],
+        delegates: &[],
+    },
+    TagEntry {
         function: "path_sweep_error_tag",
         values: &[
             "band",
@@ -5963,7 +5978,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "program_refusal_tag",
         values: &[
             "geometry",
-            "not_a_path",
             "order",
             "resolve",
             "step_ids",
@@ -5972,7 +5986,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "unminted",
             "validate",
         ],
-        delegates: &[],
+        delegates: &["path_fault_tag"],
     },
     TagEntry {
         function: "promoted_curve_kind_tag",
@@ -6934,6 +6948,10 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // A coincidence: a path sweep's line leg refusing, and a promoted
     // curve's kind.
     ("line", 2),
+    // A coincidence: a path's program holding other than one loop
+    // (`path_fault_tag`), and a profile's ids not one list per loop
+    // (`step_id_fault_tag`).
+    ("loop_count", 2),
     // One fact at the edit and load doors: a loft written as no loft
     // can be. The edit door publishes its fault on `inner_variant`;
     // the load door says it in the message alone.

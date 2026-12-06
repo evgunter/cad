@@ -252,6 +252,97 @@ impl ClosedLoop {
     }
 }
 
+/// An ended path: the open chain and the program that produced it.
+///
+/// `PathDirectedPoint.end()` returns this; `Node.path` builds the
+/// document node from the RECORDED program, as `Node.profile` does from
+/// a `ClosedLoop`.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone)]
+pub(crate) struct OpenPath(pub(crate) pf::OpenPath<f64>);
+
+#[pymethods]
+impl OpenPath {
+    /// How many legs the lowered chain has: each line and arc drawn, a
+    /// fillet's arc among them.
+    #[getter]
+    fn leg_count(&self) -> usize {
+        self.0.chain.legs().count()
+    }
+
+    /// How many steps the recorded program has.
+    #[getter]
+    fn step_count(&self) -> usize {
+        self.0.program.len()
+    }
+
+    /// The handle of the path's last step.
+    #[getter]
+    fn step(&self) -> AuthoredStep {
+        last_step(&self.0.program)
+    }
+}
+
+/// Where along its path a path sweep refused: a drawn leg, or the
+/// corner after one.
+///
+/// Legs count from zero in the order the path draws them, corners not
+/// counted, as `PathPlace` counts in Rust; the refusal's message spells
+/// the same place from one. Exactly one of `leg` and `corner_after` is
+/// set.
+#[pyclass(frozen, eq, hash, module = "pncad", skip_from_py_object)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct PathPlace {
+    leg: Option<usize>,
+    corner_after: Option<usize>,
+}
+
+#[pymethods]
+impl PathPlace {
+    /// The drawn leg, where the place is one.
+    #[getter]
+    fn leg(&self) -> Option<usize> {
+        self.leg
+    }
+
+    /// The drawn leg before the corner, where the place is a corner.
+    #[getter]
+    fn corner_after(&self) -> Option<usize> {
+        self.corner_after
+    }
+
+    fn __repr__(&self) -> String {
+        match (self.leg, self.corner_after) {
+            (Some(leg), _) => format!("PathPlace(leg={leg})"),
+            (None, Some(after)) => format!("PathPlace(corner_after={after})"),
+            (None, None) => "PathPlace()".to_owned(),
+        }
+    }
+}
+
+/// The place along its path a node's refusal names: `Some` only for a
+/// path sweep's refusal, and there wherever the refusal names a leg.
+pub(crate) fn path_place(kind: &d::NodeErrorKind) -> Option<PathPlace> {
+    let d::NodeErrorKind::PathSweep(refusal) = kind else {
+        return None;
+    };
+    let place = match refusal {
+        d::PathSweepRefusal::Cusp { leg } => d::PathPlace::Leg { leg: *leg },
+        d::PathSweepRefusal::Corner { after, .. } => d::PathPlace::CornerAfter { after: *after },
+        d::PathSweepRefusal::Build { place, .. } => (*place)?,
+    };
+    Some(match place {
+        d::PathPlace::Leg { leg } => PathPlace {
+            leg: Some(leg),
+            corner_after: None,
+        },
+        d::PathPlace::CornerAfter { after } => PathPlace {
+            leg: None,
+            corner_after: Some(after),
+        },
+    })
+}
+
 /// A leg's target: an authored absolute point, `Start`, or `Start`
 /// with the seam's tangent joint declared.
 ///
@@ -1171,6 +1262,17 @@ point_state!(
                 .clone()
                 .arc_fillet_arc(si, r, s2, tol)))
         }
+
+        /// End the path here, OPEN: the chain lowers as it stands, its
+        /// last leg ending at this tip. A leg end is the one state that
+        /// ends a path; `Node.path` makes the result a document node.
+        fn end(&self, py: Python<'_>) -> PyResult<OpenPath> {
+            self.0
+                .clone()
+                .end(Tol::witness())
+                .map(OpenPath)
+                .map_err(|err| path_err(py, &err))
+        }
     }
 );
 
@@ -1598,7 +1700,22 @@ pub(crate) fn loop_program(
     py: Python<'_>,
     closed: &ClosedLoop,
 ) -> PyResult<d::LoopProgram<d::Formula>> {
-    d::LoopProgram::from_recorded(&closed.0.program).map_err(|err| {
+    recorded_program(py, &closed.0.program)
+}
+
+/// [`loop_program`] for an ended path's one chain.
+pub(crate) fn path_program(
+    py: Python<'_>,
+    open: &OpenPath,
+) -> PyResult<d::LoopProgram<d::Formula>> {
+    recorded_program(py, &open.0.program)
+}
+
+fn recorded_program(
+    py: Python<'_>,
+    steps: &[pf::Step<f64>],
+) -> PyResult<d::LoopProgram<d::Formula>> {
+    d::LoopProgram::from_recorded(steps).map_err(|err| {
         typed_err(
             py,
             ErrorClass::Literal,
@@ -1623,6 +1740,8 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<StartToken>()?;
     m.add_class::<ArrivesTangentToken>()?;
     m.add_class::<ClosedLoop>()?;
+    m.add_class::<OpenPath>()?;
+    m.add_class::<PathPlace>()?;
     m.add_class::<ArcSweep>()?;
     m.add_class::<ArcSide>()?;
     m.add_class::<PathRadiusArrival>()?;

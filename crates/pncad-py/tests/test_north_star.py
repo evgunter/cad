@@ -4189,8 +4189,9 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # `fillet`, `split` and `transform` left it when LIB-PYBUNDLE
         # closed G4/G6/G7 — the positive forms are `TestDiefillet`,
         # `TestTiltedcut` and `TestCrosslapExploded`/`TestDiepips`.
-        # `sweep` STAYS: `wire_sweep` refuses unconditionally
-        # (SWEEP_FRONTIER, the path-composition lane banked past M6).
+        # `sweep` LEFT it with `path`: `Node.sweep` carries a profile
+        # along a `Node.path`, and the positive form is `TestKlein`'s
+        # loop and `TestSDuct`.
         # `tube` LEFT this list at LIB-TUBE — see the paragraph two
         # below. A pattern is not in it: a row is a placement under an
         # index (`Node.linear_pattern`), its plural value read one
@@ -4223,7 +4224,6 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # name below it is what a caller would look for and must not
         # find.
         for node_kind in [
-            "sweep",
             "shell_open",
         ]:
             with self.subTest(node=node_kind):
@@ -4481,19 +4481,17 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         )
         self.assertTrue(evaluate(doc).succeeded(joined))
 
-    def test_a_swept_solid_is_still_out_of_reach(self):
-        """G2's SWEEP half, positively: there is no `Node.sweep` to
-        call, and the reason is not an unbound door — `wire_sweep`
-        refuses unconditionally (U4/LQ3, kernel-owned), so binding one
-        would flip no row.
+    def test_a_planar_sweep_and_both_tubes_are_in_reach(self):
+        """G2's planar half and its tube half, closed: a profile swept
+        along a planar path is `Node.sweep` reading a `Node.path`, and
+        what G2 still holds is the out-of-plane spine no path carries.
 
-        The TUBE half is closed and this row says so in the direction
-        that can fail: both doors exist, and they are two, because a
-        solid tube and a hollow one are different artifacts. A future
-        edit that folded them back into one door with an optional wall
-        fails here.
+        Both tube doors exist, and they are two, because a solid tube
+        and a hollow one are different artifacts. A future edit that
+        folded them back into one door with an optional wall fails here.
         """
-        self.assertFalse(hasattr(Node, "sweep"))
+        self.assertTrue(hasattr(Node, "sweep"))
+        self.assertTrue(hasattr(Node, "path"))
         self.assertTrue(hasattr(Node, "tube"))
         self.assertTrue(hasattr(Node, "hollow_tube"))
 

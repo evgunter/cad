@@ -135,7 +135,7 @@ use pncad::document::{
     ResolveFault, SectionIdFault, ShellClassifyError, SlotId, SnapshotError, SplitError,
     StepHandleRefusal, StepIdFault, TargetAxis, Unlocalized, UpdateError,
 };
-use pncad::document::{LabelFault, PathSweepRefusal};
+use pncad::document::{LabelFault, PathFault, PathSweepRefusal};
 use pncad::geom_core::{BandError, BandField, FrameError, FrameInput};
 use pncad::mesh::TessellateError;
 use pncad::profile::{
@@ -2065,7 +2065,21 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
         ProgramRefusal::Unminted => "unminted",
         ProgramRefusal::StepIds(_) => "step_ids",
         ProgramRefusal::Trace(_) => "trace",
-        ProgramRefusal::NotAPath(_) => "not_a_path",
+        ProgramRefusal::NotAPath(fault) => path_fault_tag(fault),
+    }
+}
+
+/// The stable tag for why a program is not a path's — the
+/// `NotAPath` arm of [`program_refusal_tag`]: a count of loops other
+/// than one, a complete-loop form, a chain that closes, a lattice
+/// refusal spoken as a path's, or a program drawn on a frame.
+pub fn path_fault_tag(fault: &PathFault) -> &'static str {
+    match fault {
+        PathFault::LoopCount { .. } => "loop_count",
+        PathFault::CompleteLoop => "complete_loop",
+        PathFault::Closes => "closes",
+        PathFault::Lattice { .. } => "lattice",
+        PathFault::DrawnOn => "drawn_on",
     }
 }
 
