@@ -58,6 +58,15 @@ impl ViewerBehavior<'_> {
         self.create_ui(ui);
         let standing = self.session.standing();
         self.standing_ui(ui, &standing);
+        // Under the node's name, above everything that edits it: what
+        // its run said, the one place a failure is put into words.
+        if let Standing::Node {
+            node,
+            present: true,
+        } = &standing
+        {
+            self.node_status_ui(ui, *node);
+        }
         if let Some(node) = self.session.selection().node() {
             self.display_ui(ui, node);
         }
@@ -729,8 +738,8 @@ impl ViewerBehavior<'_> {
                 // a picture not known yet (an evaluation still on its
                 // way), a space no drawn body is in, neither of which
                 // asks anything of the reader, or a node the evaluation
-                // refused, whose failure the tree's row already reports
-                // where it lives — here it only says why there is no
+                // refused, whose failure its status at the top of this
+                // pane already says — here it only says why there is no
                 // probe.
                 crate::widgets::message_toned(ui, fault.to_string(), &self.theme, Tone::Advisory);
                 // The recourse the sentence names, where it is one: a

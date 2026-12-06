@@ -88,7 +88,7 @@ fn site(session: &DocSession, index: &PickIndex) -> viewer::marks::SiteMark {
 /// six faces. The block is drawn as a stand-in for the cut, and exactly
 /// its patches are lit, none of the pocketed block's; the scene carries
 /// the site flag on those corners alone; a hover on a lit face names the
-/// cut and its error; and the cut's row says every entry.
+/// cut and not its error; and the cut's row says every entry.
 ///
 /// *Breaks if* the site lights the wrong operand (a swapped side),
 /// drops an entry, or the scene flags a patch the site does not name. A
@@ -160,13 +160,13 @@ fn a_pair_cut_lights_its_tools_faces_on_its_stand_in() {
         body: 0,
     });
     assert_eq!(
-        viewer::marks::site_said(&mark, run, doc, Some(&hover)),
+        viewer::marks::site_said(&mark, doc, Some(&hover)),
         Some(format!(
-            "where {} failed: {}",
-            viewer::tree::spelled(&doc.spoken(cut)),
-            error.spoken(doc, run)
+            "where {} failed",
+            viewer::tree::spelled(&doc.spoken(cut))
         )),
-        "a hover on a lit face names the failure"
+        "a hover on a lit face says where a failure stands, never what: its words are \
+         its node's status"
     );
 
     let rows = viewer::tree::rows(doc, Some(run), &viewer::parts::PartFiles::default());
