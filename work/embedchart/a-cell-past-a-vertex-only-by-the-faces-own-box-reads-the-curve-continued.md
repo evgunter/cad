@@ -2,11 +2,12 @@
 id: a-cell-past-a-vertex-only-by-the-faces-own-box-reads-the-curve-continued
 kind: issue
 title: A cell past a vertex whose corner is the face's extreme on the column axis reads the alone curve (and a wall) continued past it; record a stop at V by the corner-extreme rule, not by the box's provenance
-status: dispatched
+status: closed
+closed: 2026-12-06
+pr: 8377
 opened: 2026-12-05
 priority: P2
 cost: M
-branch: embedchart/corner-extreme-stop
 ---
 
 
@@ -49,3 +50,12 @@ The answer is the **corner-extreme stop**. Its spec, conditions (a)–(d) with (
 It lands as its own unit in `graph_read` and `present_wall`. It also answers `a-zero-read-alone-through-a-corner-on-a-wall-or-chart-line-records-no-stop-at-the-vertex` for walls, and it closes the same (d) gap in PR 8348's exact-reading rule. On its own it changes no verdict.
 
 Probes: embedchart/design-face-box-B @ 9aa889b0e (TMP_FB, TMP_FBV).
+
+## Closed (2026-12-06, PR 8377)
+
+The corner-extreme stop is in `stops_at_vertex` and `corner_extreme`, and is shared by `graph_read` and `present_wall`. Under (a), O is placed against V's reading as well as its direction (review B MAJOR-1): O's carrier ends read within vc when along, and nowhere past vc on the strip side when leaving. Off a plane it uses `Iso::at`. (d) also gates PR 8348's exact rule.
+
+No verdict moves: fat bar 185/80, tie bar 7/3 (past-v 2 → 0). With square-to-both t on top, the fat bar reaches 191/74, but the tie bar stays at 7/3. Every tie-bar stop the bound withdraws has O stored exactly on the column at ±0.277, while the curve's own reading of V misses it by 1–4 ulps. These are two readings of one vertex, and neither encloses the other. The trace is in `measure/embedchart-corner-extreme-stop.md` on `embedchart/corner-extreme-stop-measure` @ 7be033ce9.
+
+- Strip side (225 decisions, O 1 or 3 ulps past vc): bridging needs the joint concession, which the design excludes. They stay refused.
+- Far side (126 decisions, O 4 ulps beyond vc, away from the strip): reading (d) over the hull of vc and O's reading may bridge them with no tolerance. This is carried to the square-to-both unit as a separable part.

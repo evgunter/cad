@@ -10,7 +10,7 @@
 use crate::common::{brick, finished};
 use geom_core::Tol;
 use topo::{
-    AtRestBody, Backing, Body, BooleanBody, BooleanInputs, BooleanResult, Cell, Cites, ContactKind,
+    AtRestBody, Backing, Body, BooleanBody, BooleanResult, Cell, Cites, ContactKind,
     ContactRecords, RowCell,
 };
 
@@ -22,12 +22,11 @@ fn box_of(x: (f64, f64), y: (f64, f64), z: (f64, f64), what: &str) -> AtRestBody
     finished(what, brick::<f64>(x, y, z, tol()), tol())
 }
 
-fn union(a: &AtRestBody<f64>, b: &AtRestBody<f64>, inputs: &BooleanInputs) -> BooleanBody<f64> {
+fn union(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> BooleanBody<f64> {
     match topo::boolean_op_with(
         topo::BooleanOp::Union,
         a,
         b,
-        inputs,
         topo::SweepStrategy::Realized,
         tol(),
     ) {
@@ -93,15 +92,11 @@ fn a_carried_citation_past_index_zero_names_its_record_and_its_decision() {
     // On a's edge x = 0, z = 1, end to end.
     let e = box_of((-1.0, 0.0), (0.0, 1.0), (1.0, 2.0), "e");
     let far = box_of((5.0, 6.0), (5.0, 6.0), (5.0, 6.0), "far");
-    let carrying = |records: &ContactRecords| BooleanInputs {
-        records_a: records.carried(),
-        ..BooleanInputs::default()
-    };
-    let kiss = union(&a, &b, &BooleanInputs::default());
+    let kiss = union(&a, &b);
     assert_eq!(kiss.contacts().len(), 1, "{:?}", kiss.contacts());
-    let r2 = union(&kiss.body, &c, &carrying(kiss.contacts()));
+    let r2 = union(&kiss.body, &c);
     assert_eq!(r2.contacts().len(), 2, "{:?}", r2.contacts());
-    let r3 = union(&r2.body, &e, &carrying(r2.contacts()));
+    let r3 = union(&r2.body, &e);
     // The edge–edge record first, then the vertex pairs: each vertex
     // pair's index in the list is past 0 and past its index among the
     // vertex pairs.
@@ -113,7 +108,17 @@ fn a_carried_citation_past_index_zero_names_its_record_and_its_decision() {
         .partition(|r| matches!(r.kind(), ContactKind::EdgeEdge(..)));
     assert_eq!((edges.len(), vertices.len()), (1, 4), "{:?}", r3.contacts());
     let list: ContactRecords = edges.into_iter().chain(vertices).collect();
-    let r4 = union(&r3.body, &far, &carrying(&list));
+    let held = topo::finish(
+        topo::Built::of(r3.body.clone().into_body()).recording(list.clone()),
+        tol(),
+    )
+    .expect("r3 finishes holding its records, the edge–edge one first");
+    assert_eq!(
+        topo::FinishedBody::records(&held).rows(),
+        list.rows(),
+        "the held list is the carried one"
+    );
+    let r4 = union(&held, &far);
     assert_eq!(r4.contacts().len(), 5, "{:?}", r4.contacts());
     let mut indices = Vec::new();
     let mut depth = Vec::new();

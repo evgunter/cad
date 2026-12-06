@@ -230,3 +230,14 @@ runs on from one shared arc into the other at their common end. It is
 the same question the `traversed` binding in `present_curves_corner` spells, and
 `left_is_above` reads the use's `plus` for the face's side. Nothing is
 bridged: both read keys and flags, no length. Not unified here.
+
+## 2026-12-06: two more private spellings, from `embedchart/corner-extreme-stop` (PR 8377)
+
+The corner-extreme stop reads the plane chart `(P − origin)·ref` by
+hand twice more in `crates/topo/src/injective.rs`: `plane_reading` (an
+edge's cover range along a column's reference, less the frame
+origin's) and `corner_extreme`'s plane arm (the other edge's carrier
+ends, and the vertex's own reading `vc` it is compared with, which
+`graph_read` takes from the curve's chart curve). Not consolidated
+there; listed here so a single door for the plane chart reading takes
+them too.

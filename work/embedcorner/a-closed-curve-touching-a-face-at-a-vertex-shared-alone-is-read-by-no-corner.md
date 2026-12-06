@@ -115,6 +115,21 @@ both tied edges lie in the cut plane. At `P`:
 
 The join presentation is a separate row.
 
+## Since PR 8469 (2026-12-06)
+
+`a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order`'s
+bore-rim half 0 now walks this shape to the depth floor:
+- the cut face `4v1` against the bore's wall `7v1`, tangent at the vertex
+  `7v3` the two share alone;
+- `Budget { Depth 40, 4v1, 7v1 }` after 1252 (as built, a hundred out), 1569
+  (turned) and 1695 (mirrored) splits.
+
+8469 narrowed `unsigned_against`, so the cut face is no longer typed stuck
+there. PR 8188's lens reading does not change it: the face's two pieces at the
+vertex against the wall's curve run through it is no lens. The row pins half 0
+at that budget refusal. A reading of this touch, or its typing as unread at the
+vertex alone, would end the walk.
+
 ## Closed (PR 8191)
 
 Read by the tie reading (Ev, 2026-12-06).
@@ -128,8 +143,11 @@ Read by the tie reading (Ev, 2026-12-06).
   leaves square to the ray to the band.
 - **Measured.** The 16 cap × wall pairs at the touch, asked alone, are
   `Embedded`
-  (`crates/sweep/tests/a_tied_vertex_is_kept_as_a_fact.rs:218`). The
-  whole-body asks stop first at the cap × section pair since main's
-  PR 8129. That refusal is
-  `work/embedchart/a-plane-tangent-to-a-hole-refuses-at-its-tied-vertex-since-both-shared.md`.
+  (`crates/sweep/tests/a_tied_vertex_is_kept_as_a_fact.rs`,
+  `a_bore_rims_cap_and_wall_asked_alone_are_embedded_at_their_touch`).
+  On the base after PR 8469 the whole-body walk reaches this pair, and
+  half 0 of `a_solid_holding_a_tied_vertex_is_read_at_second_order`
+  stops at `Budget { Depth 40, 4v1, 7v1 }` (above). With this reading
+  half 0 is `Embedded` in every pose; with the same-side case switched
+  off it falls back to that budget.
   The census, the tour and the mutant table are in the PR.
