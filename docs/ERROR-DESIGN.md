@@ -585,15 +585,18 @@ any enclosure is consulted, at any box width. Those are the only
 values at which this body exists; a sign the construction never
 compared is not one of its decisions. Where the plain normal form is
 the zero polynomial, that is every parameter value. Everything else
-is read where it is consulted. Over a box a value is its expression:
-a margin's sign, a value's validity, the choice of a selection's arm
-and the range a measure reports are each read on the intersection of
-the value's enclosure and any certified enclosure of the value's
-expression over the box's brackets; where the expression gives none,
-on the value's. A zero read so is measured, not proven. The interval
-computed operation by operation is the cheapest such enclosure and
-has no other standing: it may settle a read, never leave one
-unsettled.
+is read where it is consulted. Over a box a value whose expression
+holds a parameter bracketed with real width is its expression: a
+margin's sign, a value's validity, the choice of a selection's arm,
+the range a measure reports and any bracket taken of the value are
+each read on the intersection of the value's enclosure and any
+certified enclosure of the value's expression over the box's
+brackets; where the expression gives none, on the value's. A zero
+read so is measured, not proven. The interval computed operation by
+operation is the cheapest such enclosure and has no other standing:
+it may settle a read, never leave one unsettled. Any other value is
+one real, read on its interval alone in every leaf, so a replay at a
+point records what the build it replays recorded (E6).
 
 **The defect it closes** (measured by M10-3, pinned by
 `m10_3_driver_interval::a_macroscopic_box_refuses_all_of_its_mass_as_budget_today`).
@@ -657,7 +660,8 @@ mass has no valid build" — is not sayable about any macroscopic box.
   no definite sign, so `(x + w) − w − x` is asked about where it
   rounds to 0 and not where it rounds to `2.8e-17`. A `Sym<T>` run's
   value channel is the plain `T` run's except where a construction
-  chose a closed spelling on this answer.
+  chose a closed spelling on this answer, or where a value was built
+  from a bracket the door answered over a parameter of real width.
 - **What "identically zero" buys.** `carrier.eval(t0) − start` with
   both built from the profile vertex P(p): the zero polynomial.
   `y₁ − y₂` with both `h`: zero. `|(Q − P) × d|` with `Q = P + t·d`:
