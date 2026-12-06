@@ -2915,11 +2915,7 @@ impl ProfileProgram {
     /// loop recording — and what they produce: the replayed loops, each
     /// loop's structure record, and where each was written. Validation
     /// is the third rung, [`ProfileProgram::validated`]'s.
-    fn replay_records(
-        &self,
-        env: &VarEnv<f64>,
-        tol: Tol,
-    ) -> Result<Recorded, ProgramRefusal> {
+    fn replay_records(&self, env: &VarEnv<f64>, tol: Tol) -> Result<Recorded, ProgramRefusal> {
         let resolved = self.resolve(env).map_err(|fault| match fault {
             ProgramResolveFault::Expr { slot, source } => ProgramRefusal::Resolve { slot, source },
             ProgramResolveFault::Trace(refusal) => ProgramRefusal::Trace(refusal),
