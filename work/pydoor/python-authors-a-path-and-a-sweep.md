@@ -2,7 +2,8 @@
 id: python-authors-a-path-and-a-sweep
 kind: unit
 title: Python writes doc.path(...) and doc.sweep(profile, path, heading)
-status: open
+status: dispatched
+branch: pydoor/py-sweep
 opened: 2026-12-05
 priority: P1
 cost: M
