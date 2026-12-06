@@ -293,3 +293,101 @@ fn a_pattern_at_a_subtracts_kept_body_cuts_each_member() {
         "member 1",
     );
 }
+
+/// **`op` refuses a family at its seat for one body with no offer**:
+/// taking "each member" would be refused for another seat, so the
+/// refusal offers nothing. Red if an offer is drawn that its own door
+/// refuses.
+fn refused_with_no_offer(session: &mut DocSession, op: SessionOp) {
+    let out = session.perform(op);
+    let refusal = out
+        .refusal
+        .expect("a family at a seat for one body refuses");
+    assert!(
+        matches!(
+            &refusal,
+            Refusal::WrongNodeKind {
+                wanted: NodeKindWanted::Body,
+                each: None,
+                ..
+            }
+        ),
+        "refused by kind with no offer: {refusal:?}"
+    );
+    assert!(
+        viewer::test_support::refusal_commits(&refusal).is_empty(),
+        "nothing is offered"
+    );
+}
+
+/// **A split of a pattern along a plane of another space offers
+/// nothing**: each member's split would be refused `SpaceMismatch`.
+#[test]
+fn a_split_of_a_pattern_along_another_spaces_plane_offers_nothing() {
+    let tol = Tol::witness();
+    let (mut session, _body, pattern) = boxed_pattern(tol);
+    let other = common::xy_box_in(&mut session, BOX);
+    session.pump();
+    let plane = common::cut_across(&session, other, CUT);
+    refused_with_no_offer(
+        &mut session,
+        SessionOp::AddSplit {
+            target: pattern.into(),
+            plane,
+        },
+    );
+}
+
+/// **A subtract of a profile from a pattern offers nothing**: each
+/// member's subtract would be refused at its tool seat.
+#[test]
+fn a_subtract_of_a_profile_from_a_pattern_offers_nothing() {
+    let tol = Tol::witness();
+    let (mut session, _body, pattern) = boxed_pattern(tol);
+    let profile = common::rectangle_in(&mut session, 0.01, 0.01);
+    refused_with_no_offer(
+        &mut session,
+        SessionOp::AddBoolean {
+            spec: BooleanSpec::Subtract {
+                from: pattern.into(),
+                tool: vec![profile.into()],
+            },
+        },
+    );
+}
+
+/// **A family read by its name offers each member**: the mirror of
+/// `row`, the pattern's copies named, offers it, and taking it reads one
+/// mirror per member. Red if a named family is refused with no offer.
+#[test]
+fn a_family_read_by_its_name_offers_each_member() {
+    let tol = Tol::witness();
+    let (session, body, pattern) = boxed_pattern(tol);
+    let doc = session.committed_doc();
+    let doc = doc
+        .apply(
+            &pncad::document::DocEdit::RenameVar {
+                var: doc.output(pattern, 0).expect("a copy").into(),
+                name: Some(pncad::document::VarName::from_static("row")),
+            },
+            tol,
+        )
+        .expect("the copies are named")
+        .doc;
+    let mut session = common::inline_without_door(doc, tol);
+    session.pump();
+    let plane = viewer::session::ToolPlane::Face(end_cap(body));
+    let each = refused_offering_each(
+        &mut session,
+        SessionOp::AddMirror {
+            body: pncad::document::Operand::Name(pncad::document::VarName::from_static("row")),
+            plane,
+        },
+    );
+    let made = lands_in_the_binder(&mut session, each, pattern);
+    assert_eq!(
+        member_bounds(&session, made, 0).len(),
+        2,
+        "one mirror per member"
+    );
+}

@@ -45,3 +45,5 @@ body refuse a family by kind, and the refusal (`Refusal::WrongNodeKind`'s
 binder at its indices and adds what it defines to the binder's yields
 (`crates/viewer/tests/each_member.rs`). The assertion seat's missing
 offer is `an-assertion-seat-handed-a-family-offers-no-each-member`.
+The tree's binder grouping is
+`the-tree-shows-no-binder-a-family-is-yielded-from`.

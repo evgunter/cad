@@ -4290,40 +4290,26 @@ impl DocSession {
     /// part door's gate; a member out of range refuses at evaluation.
     fn add_boolean(&self, spec: BooleanSpec) -> Result<Creating, Refusal> {
         let doc = self.committed_doc();
-        let spec = spec.with_operands(
-            spec.operands()
-                .into_iter()
-                .map(|read| {
-                    if read.is_indexed() {
-                        read
-                    } else {
-                        pncad::document::BodyRead::plain(as_body(doc, read.read))
-                    }
-                })
-                .collect(),
-        );
+        let spec = boolean_reads(doc, &spec);
         // A union's and an intersect's members, and a subtract's tools,
         // are a list seat, which takes a family whole as well as one body
         // (D10 `[repetition]`); a subtract's `from` is a seat for one.
-        let from_seat = matches!(spec, BooleanSpec::Subtract { .. });
-        for (i, seat) in spec.operands().into_iter().enumerate() {
-            let wanted = if seat.is_indexed() {
-                NodeKindWanted::Instances
+        if let BooleanSpec::Subtract { from, tool } = &spec {
+            if from.is_indexed() {
+                self.require_read(&from.read, NodeKindWanted::Instances)?;
             } else {
-                NodeKindWanted::Body
-            };
-            let list = !(from_seat && i == 0);
-            let family = list
-                && !seat.is_indexed()
-                && admits_read(doc, &seat.read, NodeKindWanted::Instances);
-            if !list && !seat.is_indexed() {
-                self.require_one_body(&seat.read, || EachMember::Subtract {
-                    from: seat.read.clone(),
-                    tool: spec.operands().split_off(1),
+                self.require_one_body(&from.read, || EachMember::Subtract {
+                    from: from.read.clone(),
+                    tool: tool.clone(),
                 })?;
-            } else if !family {
-                self.require_read(&seat.read, wanted)?;
             }
+        }
+        let list = match &spec {
+            BooleanSpec::Union(members) | BooleanSpec::Intersect(members) => members,
+            BooleanSpec::Subtract { tool, .. } => tool,
+        };
+        for seat in list {
+            self.require_list_seat(seat)?;
         }
         // A node spelled twice is not refused: a repeated read glues
         // (A∪A = A∩A = A, A−A the typed empty body), so it is a
@@ -4331,10 +4317,7 @@ impl DocSession {
         copy_off_space(doc, &spec.operands())?;
         let takeover = self.combine_in_world(&spec.operands())?;
         Ok(taking_over(takeover, move |run| {
-            let operands = in_one_space(run, &spec.operands())?;
-            let node = splice_families(run.doc(), spec.with_operands(operands).node());
-            let node = run.insert(node)?;
-            Ok(Wrote::one(node))
+            Ok(Wrote::one(insert_boolean(run, &spec)?))
         }))
     }
 
@@ -4445,14 +4428,21 @@ impl DocSession {
     fn each_member(&self, each: EachMember) -> Result<Creating, Refusal> {
         let doc = self.committed_doc();
         let family = as_body(doc, each.family().clone());
-        // A read of no family a binder yields: the gate's own refusal,
-        // wanting a pattern (every family is a binder's yield).
         let Some((binder, indices)) = family_binder(doc, &family) else {
-            return Err(required_read(doc, &family, NodeKindWanted::Instances)
-                .err()
-                .unwrap_or_else(|| Refusal::NotABodyRead {
+            // No family: the gate's own refusal. A family no binder
+            // yields (a step inside one) has no keys to range over: it
+            // is no pattern either.
+            required_read(doc, &family, NodeKindWanted::Instances)?;
+            return Err(match crate::world::read_output(doc, &family) {
+                Some((node, _)) => Refusal::WrongNodeKind {
+                    node: doc.spoken(node),
+                    wanted: NodeKindWanted::Instances,
+                    each: None,
+                },
+                None => Refusal::NotABodyRead {
                     read: Box::new(family),
-                }));
+                },
+            });
         };
         let member = member_at(family, &indices);
         let node = match each {
@@ -4465,31 +4455,15 @@ impl DocSession {
                 plane: self.tool_plane(&plane)?,
             },
             EachMember::Subtract { tool, .. } => {
-                let spec = BooleanSpec::Subtract { from: member, tool };
-                let spec = spec.with_operands(
-                    spec.operands()
-                        .into_iter()
-                        .map(|read| {
-                            if read.is_indexed() {
-                                read
-                            } else {
-                                pncad::document::BodyRead::plain(as_body(doc, read.read))
-                            }
-                        })
-                        .collect(),
-                );
-                for seat in spec.operands().into_iter().skip(1) {
-                    if !seat.is_indexed()
-                        && !admits_read(doc, &seat.read, NodeKindWanted::Instances)
-                    {
-                        self.require_read(&seat.read, NodeKindWanted::Body)?;
+                let spec = boolean_reads(doc, &BooleanSpec::Subtract { from: member, tool });
+                if let BooleanSpec::Subtract { tool, .. } = &spec {
+                    for seat in tool {
+                        self.require_list_seat(seat)?;
                     }
                 }
                 copy_off_space(doc, &spec.operands())?;
                 return Ok(creating(move |run| {
-                    let operands = in_one_space(run, &spec.operands())?;
-                    let node = splice_families(run.doc(), spec.with_operands(operands).node());
-                    let made = run.insert(node)?;
+                    let made = insert_boolean(run, &spec)?;
                     yield_outputs(run, binder, made)
                 }));
             }
@@ -5087,7 +5061,9 @@ impl DocSession {
 
     /// **The gate a seat for one body asks**: [`Self::require_read`] at a
     /// body, a family a binder yields refused by kind with the offer of
-    /// `each`, the creation once per member (D10 `[repetition]`).
+    /// `each`, the creation once per member (D10 `[repetition]`) — only
+    /// where taking it lands ([`Self::lands`]): an offer whose op the
+    /// door would refuse for its other seats is no offer.
     fn require_one_body(
         &self,
         read: &Operand,
@@ -5099,13 +5075,38 @@ impl DocSession {
                 node,
                 wanted,
                 each: None,
-            } if family_binder(doc, read).is_some() => Refusal::WrongNodeKind {
-                node,
-                wanted,
-                each: Some(Box::new(each())),
-            },
+            } if family_binder(doc, read).is_some() => {
+                let each = each();
+                Refusal::WrongNodeKind {
+                    node,
+                    wanted,
+                    each: self.lands(&each).then(|| Box::new(each)),
+                }
+            }
             other => other,
         })
+    }
+
+    /// **Whether `each` lands on the committed document**: its door and
+    /// its whole run, staged on a scratch copy and dropped.
+    fn lands(&self, each: &EachMember) -> bool {
+        self.each_member(each.clone())
+            .and_then(|action| self.stage_run(|run| action(run, &|_| false)))
+            .is_ok()
+    }
+
+    /// **The gate a list seat asks** (a union's or an intersect's member,
+    /// a subtract's tool): a family read whole is every member (D10
+    /// `[repetition]`), a member read `xs[i]` wants a family, and any
+    /// other read one body.
+    fn require_list_seat(&self, seat: &pncad::document::BodyRead<Formula>) -> Result<(), Refusal> {
+        if seat.is_indexed() {
+            self.require_read(&seat.read, NodeKindWanted::Instances)
+        } else if admits_read(self.committed_doc(), &seat.read, NodeKindWanted::Instances) {
+            Ok(())
+        } else {
+            self.require_read(&seat.read, NodeKindWanted::Body)
+        }
     }
 
     /// **The gate a placer's input asks**: a body, or a placement's
@@ -6723,6 +6724,35 @@ fn body_outputs(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Vec<VarId> {
         .collect()
 }
 
+/// **A boolean's operands as its door reads them**: each plain read as
+/// the body it defines ([`as_body`]), a member read `xs[i]` as written.
+fn boolean_reads(doc: &Doc<ProfileProgram>, spec: &BooleanSpec) -> BooleanSpec {
+    spec.with_operands(
+        spec.operands()
+            .into_iter()
+            .map(|read| {
+                if read.is_indexed() {
+                    read
+                } else {
+                    pncad::document::BodyRead::plain(as_body(doc, read.read))
+                }
+            })
+            .collect(),
+    )
+}
+
+/// **A boolean inserted**: its operands in the first one's space
+/// ([`in_one_space`]), each family a list seat reads spliced in whole
+/// ([`splice_families`]).
+fn insert_boolean(
+    run: &mut Recording<'_, ProfileProgram>,
+    spec: &BooleanSpec,
+) -> Result<RecipeNodeId, EditError> {
+    let operands = in_one_space(run, &spec.operands())?;
+    let node = splice_families(run.doc(), spec.with_operands(operands).node());
+    run.insert(node)
+}
+
 /// **`made`'s outputs added to `binder`'s yields**, after what it yields
 /// already ([`DocEdit::yielding_more`]); answers `made`.
 fn yield_outputs(
@@ -6739,13 +6769,7 @@ fn yield_outputs(
 /// indices**, outermost first; `None` for a read of no such family. A
 /// copy of a family is read through its source.
 fn family_binder(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<(VarId, Vec<VarId>)> {
-    let var = match read {
-        Operand::Var(var) => Some(*var),
-        Operand::Node(id) => doc.outputs(*id).first().copied(),
-        Operand::Output { node, port } => doc.output(*node, *port),
-        _ => None,
-    }
-    .filter(|&var| doc.family_through_sources(var))?;
+    let var = crate::world::read_var(doc, read).filter(|&var| doc.family_through_sources(var))?;
     let binder = doc.yielding(doc.through_sources(var).read)?;
     Some((binder, doc.binder_indices(binder)))
 }
