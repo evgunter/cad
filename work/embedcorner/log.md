@@ -1819,3 +1819,12 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   The lane noted that A's round-2 corollary (guard + `parts` give η < excess/K) holds for the guard at the arm and not at reach, so it did not write it.
 
   **Tier: dual (two Opus), focused on the delta from `0d8f3fc5cd`**, because each of the last two rounds found a crossing certified. The reviewers apply `mnoguard` and try to certify a crossing on the bridge alone, since the guard is claimed not to be needed. A: session_013QoYWVjomhsqyun98frDn5; B: session_013QoYWXb6wdq9U9Qu1AvzvP. Brief: `briefs/review-one-vertex-reading-3.md` (39f32ae511).
+
+- 2026-12-06 15:20Z — **8191 round 3: both APPROVE-WITH-FIXES, no MAJOR** (A `4c87c26c1d`, B `0ffbf8b011`). The bridge holds without the guard: neither A's 80k random same-side pairs nor B's 12k (with a Newton oracle) certified a crossing under `mnoguard`. Both searches did find crossings under `mnoguard`+`mS` and `mnoguard`+`mfold`, so they could have found one.
+  - All 21 mutants and 210 pairs are red, the 475 rows are green at all three ε, the census re-tally agrees, and the 16 alone asks are Embedded (main certifies none).
+  - CI is red only on the base's plate row. The fuzz seed replays on the base, and charttail's P2 owns it.
+  - A demonstrated that `mraw` certifies a real crossing in a 0.5 µm cell, so the projection is load-bearing for soundness at that scale and wherever the guard is dropped. The head refuses it, and the row is owed.
+  - The rest is text: the concession states the guard as a premise, a doc cites a retired mutant, and the unbounded-steep claim is wrong about what refuses.
+  - B's note that the log lacks entries from 09:48Z is wrong: they are on main (PRs 8542, 8557, 8573).
+  - **Fix-pass tier: the orchestrator's read of the delta**, since it changes only rows and text. If a code line in the certificate changes, the tier is reset.
+  - **Class:** an ε-gated row can silently assert nothing at CI's ε. Both reviewers demonstrated it: the arm-end control was gated at half its excess, so at ε = 1e-9 it reads and is never asserted. A found a second (a row returning early at 1e-6). Whenever a row is gated on ε, the gate must be derived from the quantity the row pins, and its body must state what each ε asserts. The lane is auditing every gate in `crease_rows`.
