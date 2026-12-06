@@ -4013,6 +4013,12 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # `tests/test_slot_edits.py`, and `TestCup`'s live rebuild is
         # what the continuous door bought a scene that had to
         # re-author a document to move a wall.
+        #
+        # `set_bound_shape` JOINED it when an assertion's bound shape
+        # became a row on the requirement: the edit that rewrites how a
+        # claim bounds, keeping the ends both shapes hold. The positive
+        # form is `TestTheClearanceRequirement` in
+        # `tests/test_measures.py`.
         self.assertEqual(
             sorted(n for n in dir(DocEdit) if not n.startswith("_")),
             [
@@ -4021,6 +4027,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
                 "delete_node", "delete_var",
                 "insert_node", "rebind", "remove_constraint",
                 "rename_var",
+                "set_bound_shape",
                 "set_constraints", "set_label", "set_loft_sections",
                 "set_members",
                 "set_param", "set_program",
