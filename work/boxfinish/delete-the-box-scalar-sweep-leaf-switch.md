@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-02
 priority: P1
 cost: M
-blocked_on: [a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners, tier-3-at-every-box-replay-leaf-multiplies-the-decisions, the-aimed-faces-advance-is-zero-only-through-its-first-edges-incidence, a-walls-aim-hangs-from-its-moving-edge-so-its-ray-reads-a-box-a-tenth-as-wide, a-moving-face-whose-normal-has-no-zero-component-reads-its-side-only-over-a-narrow-box, the-gathers-finish-re-derives-certificates-its-moved-members-carry, the-two-parameter-plates-volume-refuses-on-a-junction-margin-that-is-not-a-number, a-moved-leaf-is-finished-again-at-the-box-scalar-and-the-tours-pin-refuses-at-export]
+blocked_on: [a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners, the-aimed-faces-advance-is-zero-only-through-its-first-edges-incidence, a-walls-aim-hangs-from-its-moving-edge-so-its-ray-reads-a-box-a-tenth-as-wide, a-moving-face-whose-normal-has-no-zero-component-reads-its-side-only-over-a-narrow-box, the-gathers-finish-re-derives-certificates-its-moved-members-carry, the-two-parameter-plates-volume-refuses-on-a-junction-margin-that-is-not-a-number, a-moved-leaf-is-finished-again-at-the-box-scalar-and-the-tours-pin-refuses-at-export]
 refs: [f64-tier-3-reads-volume-uncomputable-in-band-on-hairline-revolves, 6371]
 ---
 
@@ -170,3 +170,8 @@ tour drive's 274 to 285 s of leaf time with the box arm off, so it no
 longer stands between this row and the switch's deletion. What the
 climbs are is held on SYM's slate (the hull row named in that row's
 Closed section).
+
+## 2026-12-06: the cost row closed; what the deletion re-cuts from it
+
+`tier-3-at-every-box-replay-leaf-multiplies-the-decisions` closed on M24c and is off this row's blockers. With the arm off the `m10_8` plain pin reads 788 symbolic / 1007 numeric decisions against the pinned 440 / 496 (the finish's own decisions, each named on that row), and the `docm9` search rows take 4.3 to 5.3 times as long (a finish per probe, 17 to 26 ms). Both are re-cut in the deletion's PR and said there.
+

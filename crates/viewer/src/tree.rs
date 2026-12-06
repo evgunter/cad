@@ -19,8 +19,8 @@
 //! A failure that CARRIES another node's refusal — a part whose product
 //! failed or was poisoned, a mate whose pose did not evaluate — points at the
 //! node that failed and never quotes it, so the carried refusal is
-//! drawn under the row as a line of its own, and so on down, one line
-//! per document level ([`carried_lines`]). Each line is the kernel's
+//! said under the failure's words as a line of its own, and so on down,
+//! one line per document level ([`carried_lines`]). Each line is the kernel's
 //! own rendering of that node's failure, byte for byte. What this
 //! module adds is a label beside it, never inside it: WHICH document
 //! the line's node number belongs to, by file name, since the kernel
@@ -40,6 +40,13 @@
 //! Because that is the other thing this module owns: the *shape* —
 //! which rows exist, in which order, which of them the selection is
 //! on, and which row a failure sends the eye to.
+//!
+//! **A row is read by two surfaces, and the words by one.** The
+//! feature tree draws a row's badge at its tone and the links its
+//! status points with; the node's status section at the top of the
+//! Properties pane (`crate::pane::status`) draws the rest — a
+//! failure's words, the refusals it carries, its site, its offers —
+//! so a failure is said in words once (GUI-DESIGN G4, G6).
 //!
 //! One thing a run said that is no failure rides the row as well: what
 //! an `Ok` value says ([`Readout`]) — a measure's value, spelled when
@@ -83,7 +90,7 @@
 //! that names a constraint blames the placement holding it: a mate
 //! reads poses, and a pose that does not evaluate is
 //! [`MateFault::SideUnevaluated`], which carries the evaluation layer's
-//! own refusal — drawn under the placement's row as a carried line
+//! own refusal — said in the placement's status as a carried line
 //! ([`carried_lines`]), never as a link to another node to repair.
 //!
 //! # A failed row outside the solve links where its own error says
@@ -106,8 +113,8 @@
 //! reads as belonging to the less-indented row above it, and in
 //! topological order the row above a node is whatever evaluated just
 //! before it, which the node need not read. So no node row indents:
-//! what does is what belongs to one row — the lines its result writes
-//! under it.
+//! what does is what belongs to one row — the links its status points
+//! with, under it.
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
@@ -116,8 +123,8 @@ use pncad::document::say;
 use pncad::document::{
     AssertionRelation, AssertionVerdict, BooleanValue, CarriedIn, Constraint, Coord, Doc,
     Evaluation, HeldNodes, Label, MateFault, MateRef, Node, NodeError, NodeErrorKind, NodeResult,
-    NodeStanding, ProfileProgram, RecipeNodeId, Say, Sentence, Speaker, SplitSide, SpokenNode,
-    ValuePayload, held_by, node_kind_noun,
+    NodeStanding, ProfileProgram, ReadIndex, RecipeNodeId, Say, Sentence, Speaker, SplitSide,
+    SpokenNode, ValuePayload, held_by, node_kind_noun,
 };
 use pncad::prelude::StableName;
 use pncad::select::{
@@ -130,7 +137,7 @@ use crate::parts::PartFiles;
 use crate::props::{Computed, Notation};
 use crate::session::{EdgeSelection, FaceSelection, Selection};
 
-/// **One level of a failure's traceback**, as the tree draws it: the
+/// **One level of a failure's traceback**, as its status says it: the
 /// document the level's node is in, as a label of its own, and the
 /// node's refusal.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -138,7 +145,7 @@ pub struct CarriedLine {
     /// The document, by file name ([`PartFiles::name`]), or
     /// [`THIS_DOCUMENT`] for the tree's own.
     pub document: String,
-    /// The node's refusal exactly as its own tree draws it
+    /// The node's refusal exactly as its own document says it
     /// (`CarriedLevel::line_in`), its nodes mentioned in the document
     /// that holds them: a part's are not this document's, so they are
     /// no link on its screen.
@@ -149,7 +156,8 @@ pub struct CarriedLine {
 /// draws.
 pub const THIS_DOCUMENT: &str = "this document";
 
-/// A node's status, as the tree draws it.
+/// A node's status, as the tree reads it: its badge on the tree's
+/// row, all of it in the node's status section (`crate::pane::status`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RowStatus {
     /// The node produced a value.
@@ -162,8 +170,8 @@ pub enum RowStatus {
         message: Sentence,
         /// **The refusals `message` points at and does not quote**, one
         /// per level ([`carried_lines`]): another node's refusal, with
-        /// its own recourse, drawn under this row exactly as that
-        /// node's own tree draws it. Empty for a failure that carries
+        /// its own recourse, said under this node's words exactly as
+        /// that node's own document says it. Empty for a failure that carries
         /// none.
         carried: Vec<CarriedLine>,
         /// **Where the failure stands**, one line per entry of its site
@@ -223,9 +231,8 @@ impl RowStatus {
     /// broken feature has one loud row, not seven. A mate refusal is
     /// actionable on the placements it blames ([`blamed_mates`]).
     ///
-    /// **Total, where [`RowStatus::message`] is not**, because an `Ok`
-    /// row still has a [`badge`](RowStatus::badge) — a report, nothing
-    /// to act on. Whether a given surface DRAWS that badge is the
+    /// **Total**, because an `Ok` row still has a
+    /// [`badge`](RowStatus::badge) — a report, nothing to act on. Whether a given surface DRAWS that badge is the
     /// surface's own decision and not this axis: the Features pane
     /// stays silent on a healthy row, and the end-to-end walk prints
     /// every row's badge including `ok`.
@@ -233,36 +240,6 @@ impl RowStatus {
         match self {
             Self::Ok | Self::Unevaluated | Self::Poisoned { .. } => Tone::Advisory,
             Self::Failed { .. } => Tone::Actionable,
-        }
-    }
-
-    /// The line drawn under the row, when it has one: the typed
-    /// payload's own words on a failing row, and on a downstream row
-    /// the pointer at the row that has them.
-    pub fn message(&self) -> Option<Sentence> {
-        match self {
-            Self::Ok | Self::Unevaluated => None,
-            Self::Failed { message, .. } => Some(message.clone()),
-            Self::Poisoned { message, .. } => message.as_deref().map(Sentence::from),
-        }
-    }
-
-    /// **The row a click on [`message`](RowStatus::message) selects**,
-    /// when that line is a pointer rather than words to read.
-    ///
-    /// The target and the affordance are one answer: a line with
-    /// somewhere to go is a link, and a line with nowhere to go is
-    /// read. So this is the only thing a surface asks to learn both,
-    /// and no second value says which of the two a line is.
-    ///
-    /// Only a poisoned row's line is a pointer — at `through`, the row
-    /// that owns the failure. A failed row's words are its own cause;
-    /// the node THEY name as the one to repair is the row's, not the
-    /// status's ([`TreeRow::repair_at`]), and gets a line of its own.
-    pub fn jump(&self) -> Option<RecipeNodeId> {
-        match self {
-            Self::Poisoned { through, .. } => Some(*through),
-            Self::Ok | Self::Unevaluated | Self::Failed { .. } => None,
         }
     }
 }
@@ -706,7 +683,7 @@ impl Cleared {
         }
     }
 
-    /// **The sentence drawn under the row**: a refusal said with its
+    /// **The sentence the status says**: a refusal said with its
     /// recourse, why the assertion did not evaluate, or that nothing is
     /// certifying it.
     pub fn sentence(&self) -> Option<pncad::document::Sentence> {
@@ -1179,34 +1156,45 @@ pub fn rows(
     files: &PartFiles,
 ) -> Vec<TreeRow> {
     let index = doc.read_index();
-    let mut rows = Vec::new();
-    for (id, node) in row_nodes(doc, evaluation) {
-        let status = status_of(doc, id, evaluation, files);
-        let (repair_at, readout) = match status {
-            RowStatus::Failed { .. } => (
-                evaluation.and_then(|ev| repair_of(id, ev).map(|at| doc.spoken(at))),
-                None,
-            ),
-            RowStatus::Ok => (
-                None,
-                evaluation.and_then(|ev| readout_of(doc, id, node, ev)),
-            ),
-            RowStatus::Poisoned { .. } | RowStatus::Unevaluated => (None, None),
-        };
-        rows.push(TreeRow {
-            id,
-            spoken: doc.spoken(id),
-            which: part_file(node, files),
-            placements: index.placements_of(id).to_vec(),
-            status,
-            repair_at,
-            readout,
-            offers: Vec::new(),
-            standing: None,
-            constraints: constraint_rows(id, node),
-        });
+    row_nodes(doc, evaluation)
+        .map(|(id, node)| row(doc, &index, id, node, evaluation, files))
+        .collect()
+}
+
+/// **The row of the node `node` at `id`**, as [`rows`] draws it, with
+/// `index` the document's [`Doc::read_index`].
+pub(crate) fn row(
+    doc: &Doc<ProfileProgram>,
+    index: &ReadIndex,
+    id: RecipeNodeId,
+    node: &Node<ProfileProgram>,
+    evaluation: Option<&Evaluation<f64>>,
+    files: &PartFiles,
+) -> TreeRow {
+    let status = status_of(doc, id, evaluation, files);
+    let (repair_at, readout) = match status {
+        RowStatus::Failed { .. } => (
+            evaluation.and_then(|ev| repair_of(id, ev).map(|at| doc.spoken(at))),
+            None,
+        ),
+        RowStatus::Ok => (
+            None,
+            evaluation.and_then(|ev| readout_of(doc, id, node, ev)),
+        ),
+        RowStatus::Poisoned { .. } | RowStatus::Unevaluated => (None, None),
+    };
+    TreeRow {
+        id,
+        spoken: doc.spoken(id),
+        which: part_file(node, files),
+        placements: index.placements_of(id).to_vec(),
+        status,
+        repair_at,
+        readout,
+        offers: Vec::new(),
+        standing: None,
+        constraints: constraint_rows(id, node),
     }
-    rows
 }
 
 /// **What `id`'s value says in `evaluation`** — asked only of a row
@@ -1336,7 +1324,7 @@ pub fn part_file(node: &Node<ProfileProgram>, files: &PartFiles) -> Option<Strin
 /// refusal — a part inside a part reads one level per document, and
 /// the last is the failing node's own refusal.
 ///
-/// Each line is that node's refusal exactly as its own tree draws it,
+/// Each line is that node's refusal exactly as its own document says it,
 /// a node of `doc` spoken from it and a part's node as the pinned part
 /// holds it ([`pncad::document::CarriedLevel::line_in`]); the document
 /// it is in is its label ([`CarriedLine::document`]).
@@ -1700,7 +1688,7 @@ pub fn interrogation_as_drawn(
 /// ([`SpokenNode`]): this sentence is chrome, drawn in the tree.
 pub fn downstream_wording(through: &SpokenNode) -> String {
     format!(
-        "upstream failure at {through} — that row carries the cause",
+        "upstream failure at {through} — its status says why",
         through = crate::tree::spelled(through)
     )
 }
