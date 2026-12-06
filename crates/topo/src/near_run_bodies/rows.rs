@@ -1326,3 +1326,82 @@ fn m6_the_rows_are_read() {
         }
     }
 }
+
+/// **The flap beside an L-shaped plate** (measurement only): the flap
+/// of `the_flap` (`B` rising from `S`, `y = z = 0` over `x ∈ [0, len]`,
+/// to its far edge `P` at `y = w`, `z = h`, closed by `C` under it),
+/// its plate `A` (`z = 0`) an L in plan: the slab `[0, L2] × [−1, 0]`
+/// and an arm `[len + 0.5, L2] × [0, 1]` (`L2 = len + 1`), so `A`'s
+/// window holds `P` while `A`'s trim stops at `S`.
+fn the_l_flap(w: f64, h: f64, len: f64) -> Built {
+    let (g, l2, yy) = (len + 0.5, len + 1.0, 1.0);
+    polyhedron(
+        &[
+            ("L0", [0.0, -1.0, -1.0]),
+            ("R0", [l2, -1.0, -1.0]),
+            ("A0", [0.0, -1.0, 0.0]),
+            ("A2", [l2, -1.0, 0.0]),
+            ("S0", [0.0, 0.0, 0.0]),
+            ("S1", [len, 0.0, 0.0]),
+            ("P0", [0.0, w, h]),
+            ("P1", [len, w, h]),
+            ("C0", [0.0, w, -1.0]),
+            ("C1", [len, w, -1.0]),
+            ("D1", [len, 0.0, -1.0]),
+            ("G0", [g, 0.0, 0.0]),
+            ("G1", [g, 0.0, -1.0]),
+            ("H0", [g, yy, 0.0]),
+            ("H1", [g, yy, -1.0]),
+            ("K0", [l2, yy, 0.0]),
+            ("K1", [l2, yy, -1.0]),
+        ],
+        &[
+            ("A", &["A0", "A2", "K0", "H0", "G0", "S1", "S0"]),
+            ("B", &["S0", "S1", "P1", "P0"]),
+            ("C", &["C1", "C0", "P0", "P1"]),
+            ("front", &["L0", "A0", "S0", "P0", "C0"]),
+            ("fend", &["D1", "C1", "P1", "S1"]),
+            ("gapwall", &["D1", "S1", "G0", "G1"]),
+            ("armin", &["G1", "G0", "H0", "H1"]),
+            ("armback", &["H1", "H0", "K0", "K1"]),
+            ("right", &["R0", "K1", "K0", "A2"]),
+            ("left", &["L0", "R0", "A2", "A0"]),
+            ("bottom", &["L0", "C0", "C1", "D1", "G1", "H1", "K1", "R0"]),
+        ],
+        L_FLAP_POSE,
+    )
+}
+
+/// The L-plate flap at 1.5 bands (`w = 1.5·band`, sine 1e-3), at the
+/// lengths `1e-4` and `1e-2`, through the verdict door over every face
+/// and over `A, B`. Prints.
+#[test]
+#[ignore = "measurement: the L-plate flap"]
+fn the_l_flap_is_read() {
+    let b = Band::linear(tol()).unwrap().escalate();
+    let cases = [
+        ("rectangular flap, len 1".to_string(), the_flap(1.5 * b, 1.5 * b * 1e-3, 1.0)),
+        ("L-flap 1.5 bands, len 0.0001".to_string(), the_l_flap(1.5 * b, 1.5 * b * 1e-3, 1e-4)),
+        ("L-flap 1.5 bands, len 0.01".to_string(), the_l_flap(1.5 * b, 1.5 * b * 1e-3, 1e-2)),
+    ];
+    for (what, built) in cases {
+        println!("LFLAP {SCALAR} {what}: faces {:?}", built.faces.iter().collect::<Vec<_>>());
+        match crate::geometric(&built.body, tol()) {
+            Err(e) => println!("LFLAP {SCALAR} {what}: tier 3 refuses: {e:?}"),
+            Ok(geometric) => {
+                let band = Band::linear(tol()).unwrap();
+                let budgets = crate::clearance::Budgets {
+                    max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 65_536,
+                };
+                let started = std::time::Instant::now();
+                let all: Vec<FaceKey> = built.body.faces().map(|(k, _)| k).collect();
+                let whole = crate::clearance::embedded(&geometric, all, band, budgets);
+                let t_whole = started.elapsed().as_secs_f64();
+                let pair = crate::clearance::embedded(&geometric, vec![built.faces["A"], built.faces["B"]], band, budgets);
+                println!("LFLAP {SCALAR} {what}: body {:?} ({t_whole:.2}s) | A,B {:?}", whole.verdict, pair.verdict);
+            }
+        }
+    }
+}
+const L_FLAP_POSE: Pose = POSES[0];
