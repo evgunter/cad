@@ -2,8 +2,9 @@
 id: main-red-the-reader-census-meets-wedge-reachs-own-lexer
 kind: issue
 title: Main red: reader_census finds a hand-written comment lexer in crates/topo/src/wedge_reach.rs's test module that the ledger does not list
-status: open
+status: closed
 opened: 2026-12-05
+closed: 2026-12-05
 priority: P1
 cost: E
 ---
@@ -22,3 +23,7 @@ Measured on `592a6ee643` in a scratch worktree (`cargo nextest run --release`, d
 ## Done when
 
 `wedge_reach.rs`'s rows read their source through the shared lexer (or `code_of` has a ledger entry with its disposition), and `reader_census` is green on main.
+
+## Closed
+
+Still red on main `187e778503` (probe run 47579849135). `green/census-batch` deletes `wedge_reach.rs`'s test-module `code_of` and reads through `test_utils::source::code_only`. The view's literals are blanked to the same length, and the row's needles are code tokens. The arrival is commit `1571cc60e76`, which reached main by PR #7262 (`oneround/turn-lever`). Verified green on the branch by probe run 47580470802, including `the_unfinished_doors_read_their_reaches_unfinished`. A note is on ONEROUND's log.

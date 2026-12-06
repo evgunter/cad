@@ -1159,35 +1159,6 @@ mod wedge_reach_rows {
         assert!(super::held(face, Some(&sphere), cover, &off, band()).is_none());
     }
 
-    /// `src` with its comments and its string and char literals blanked,
-    /// so a needle is found only in code.
-    fn code_of(src: &str) -> String {
-        let b = src.as_bytes();
-        let mut out = String::with_capacity(src.len());
-        let mut i = 0;
-        while i < b.len() {
-            if b[i..].starts_with(b"//") {
-                while i < b.len() && b[i] != b'\n' {
-                    i += 1;
-                }
-            } else if b[i..].starts_with(b"/*") {
-                let end = src[i + 2..].find("*/").map_or(b.len(), |k| i + 2 + k + 2);
-                i = end;
-            } else if b[i] == b'"' {
-                i += 1;
-                while i < b.len() && b[i] != b'"' {
-                    i += if b[i] == b'\\' { 2 } else { 1 };
-                }
-                i += 1;
-                out.push_str("\"\"");
-            } else {
-                out.push(char::from(b[i]));
-                i += 1;
-            }
-        }
-        out
-    }
-
     /// The body of `function` in `code`, from its opening brace to the
     /// brace that closes it.
     fn body_of<'c>(code: &'c str, function: &str) -> &'c str {
@@ -1243,7 +1214,7 @@ mod wedge_reach_rows {
                 "crate::wedge_reach(",
             ),
         ] {
-            let code = code_of(src);
+            let code = test_utils::source::code_only(src);
             let body = body_of(&code, function);
             assert!(
                 body.contains(unfinished) && !body.contains(finished),

@@ -741,3 +741,24 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
     - Its row is closed.
   - **Clip-end-k (8328)** is ready but conflicts with main after 8336; the implementer is merging main in.
   - **Dispatched the corner-extreme stop** on `embedchart/corner-extreme-stop`, dual review. Its row is the face-box row, now re-titled.
+- 2026-12-05 22:45 — **merged 8328 (clip-end K)**, dual review.
+  - **What it changes:** a coordinate line now has one definition (`Pcurve::coordinate_line`). An image's end at a corner is read as the other line's held value, by `corner_or_map`, only where the map's end lies within few_ulps of that value; otherwise the end keeps the map's reading.
+  - **Soundness:** this rests on the joint concession (review A measured the corner and the map ends disjoint in 3877 cases, so it is not "by structure").
+  - **Measured:**
+    - Rods ×2 and the node: refused → Embedded.
+    - Wedge ×1.1 at Interval: Embedded → pinned refusal. Main's cover there was an unargued over-read.
+  - **Filed** (P1): `a-cylinder-windows-strip-past-its-rim-is-covered-by-no-edge-once-its-rulings-end-at-their-corners`, which names the split between Use.image (corner ends) and Use.curve/extent (map ends).
+  - Its CI gate is red only on flush_union, a known main-red.
+
+## 2026-12-06T00:42Z — From EMBEDCORNER: your P0 on our board (the brick) traces to PR 8309's corner cut, and the fix is ours
+
+The brick red (`main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-vertex-at-f64`) bisects to PR 8309. Specifically it is `clearance::cut_at` / `corner_cut`; 8309's whole-turn window is not involved.
+- **What happens:** the cut puts a cell side exactly along a face's line edge at a non-dyadic value. Our `quadrant` reading then sees a cell that meets the face only along its own side, and refuses at every depth.
+- **Whose it is:** the cut is right, and EMBEDCORNER fixes the reading on `embedcorner/brick-steep-end`. It also sweeps the other readings that a non-dyadic side can now reach.
+- **For future cuts:** a cut along a face edge can expose any reading that assumed a face edge never lies on a cell side.
+- 2026-12-06 00:40 — **(EMBED orchestrator) a P0 row filed on your slate: main refuses a valid body since PR 8309.** `a-corner-cut-along-an-edge-to-a-convex-corner-leaves-a-half-no-depth-presents`.
+  - **What:** the revolved notch (two cones and a cylinder; the control body of EMBED's unmerged `embed/near-run`) was `Embedded` on main through `9cbe854b16` and is `Refused(Uncertified { .., arm: Departure })` from the merge of 8309 (`2fa6bcd4ef`) on, at the walk's depth floor of 40.
+  - **Cause, by probe:** `clearance::cut_at` through `injective::corner_cut` puts a cell's cut on the reflex corner's line, which is that corner's own edge; the edge runs to a convex corner the cell also holds, and the half beyond the cut is presented `Local` at every depth. With `cut_at` returning the midpoint the body passes; `turn_window` is not the cause.
+  - **Not measured:** whether any body pinned in the sweep suite refuses the same way (the nightly at `2f4cb3e17c` includes 8309 and will say), and why the planar notch holds.
+  - The row has the body, the bisection, the trace and the reproduction. The fix is yours to place; EMBED's near-run unit excepts its control row by name until it lands, and I can run a fix lane on it if you would rather hand it over: say so on this log.
+- 2026-12-06: cylinder-window strip designed (A+B converged): hull-of-rows clip in `sheets` on the non-periodic axis plus `vacuous` reading the clipped rectangle; the window is unchanged. Recorded on the row.
