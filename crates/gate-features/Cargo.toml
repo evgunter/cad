@@ -10,22 +10,17 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
-# THE GATE'S ONE FEATURE SET for the workspace members (Ev, 2026-12-06:
-# "it's fine to have all of those on, i think? nightly could maybe catch it
-# if something would break because of that?"). Cargo unifies features over
-# the packages a build selects, dev-dependencies included, so
-# `cargo test -p <seed>` used to build geom-core, bvh, topo … with whichever
-# testing features that seed's own dev-dependencies named: a different unit
-# per seed, and none of them the one a `--workspace` build (the nightly,
-# TIER=all) compiles. scripts/ci-filter.py adds `-p gate-features` to every
-# `-p` scope the gate and closure.yml build; a build that selects it
-# resolves these dev-dependencies' features, which are the `--workspace` set.
-#
-# Nothing here is BUILT: this crate has no test target, so no unit links a
-# dev-dependency, and a scope that does not otherwise reach topo does not
-# compile topo. scripts/check-gate-features.py, run on the scope before the
-# gate builds it, goes red when a member resolves differently from
-# `--workspace` — a testing feature added below and not listed here.
+# THE GATE'S ONE FEATURE SET (Ev, 2026-12-06: "it's fine to have all of
+# those on, i think? nightly could maybe catch it if something would break
+# because of that?"). Cargo unifies features over the packages a build
+# selects, dev-dependencies included, so a `-p <seed>` build resolves the
+# members below with only the testing features that seed's own
+# dev-dependencies name. These dev-dependencies name the `--workspace` set;
+# scripts/ci-filter.py (`with_gate_features`) adds `-p gate-features` to every
+# scope the gate and closure.yml build, and scripts/check-gate-features.py,
+# run on each scope first, reds when a member resolves differently from
+# `--workspace`. No test target, so nothing here is built on its account.
+
 [lib]
 path = "src/lib.rs"
 test = false

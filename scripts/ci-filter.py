@@ -3175,15 +3175,11 @@ def gate_shards(tier: str, cargo_scope: str, seeds: str, run_build: str) -> tupl
 
 # THE GATE'S ONE FEATURE SET (Ev, 2026-12-06: "it's fine to have all of
 # those on, i think? nightly could maybe catch it if something would break
-# because of that?"). Cargo unifies features over the packages a build
-# selects, dev-dependencies included, so a seed-scoped build resolved the
-# lower crates with only the testing features that seed's dev-dependencies
-# named. `gate-features` is an empty member whose dev-dependencies name the
-# `--workspace` set; every `-p` scope the gate (`gate_shards`) and closure.yml
-# (`closure_scope`) build selects it, last, and
-# scripts/check-gate-features.py, run on each scope before it is built,
-# holds the resolve to `--workspace`'s. TEST_SCOPE (clippy's) is left as the
-# closure: `clippy --lib --bins` there is the features-off compile.
+# because of that?"). `gate-features` is an empty member whose
+# dev-dependencies name the members' `--workspace` features (its Cargo.toml
+# says why); every `-p` scope the gate (`gate_shards`) and closure.yml
+# (`closure_scope`) build selects it, last. TEST_SCOPE (clippy's) does not:
+# `clippy --lib --bins` over it is the features-off compile.
 GATE_FEATURES = "gate-features"
 
 

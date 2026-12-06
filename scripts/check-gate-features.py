@@ -6,22 +6,17 @@ resolves every workspace member with (Ev, 2026-12-06: "it's fine to have all
 of those on, i think? nightly could maybe catch it if something would break
 because of that?").
 
-Cargo unifies features over the packages a build selects, dev-dependencies
-included, so `cargo test -p mesh -p test-utils` used to compile geom-core,
-bvh, topo ... with only the testing features mesh's own dev-dependencies
-named: a different unit per seed, none of them the unit the nightly and
-TIER=all build. scripts/ci-filter.py appends `-p gate-features` to every
-`-p` scope the gate and closure.yml build (`with_gate_features`), and that
-crate's dev-dependencies name the lower crates' testing features.
+scripts/ci-filter.py appends `-p gate-features` to every `-p` scope the gate
+and closure.yml build (`with_gate_features`); that crate's dev-dependencies
+name the members' testing features (its Cargo.toml says why).
 
-This check reads `cargo tree` (a resolve, no compile) for each scope given
+This check reads `cargo tree` (a resolve, no compile) for the scope given
 and for `--workspace`, and goes red on any workspace member whose features
-in the scope differ from its features in `--workspace`. That covers both
-ways the guarantee can rot: ci-filter stops adding the crate, or a lower
-crate grows a testing feature that some member's dev-dependency turns on
-and `crates/gate-features/Cargo.toml` does not list. A `--workspace` scope
-passes trivially. ci.yml's test job and closure.yml run it on the scope
-they are about to build.
+in the scope differ from its features in `--workspace`: ci-filter no longer
+adding the crate, or a member growing a testing feature that some
+dev-dependency turns on and `crates/gate-features/Cargo.toml` does not list.
+A `--workspace` scope passes trivially. ci.yml's test job and closure.yml run
+it on the scope they are about to build.
 """
 import re
 import subprocess
