@@ -1,0 +1,54 @@
+---
+id: the-nightlys-1e-12-legs-lose-their-runner-mid-suite
+kind: issue
+title: The nightly's 1e-12 legs lose their runner mid-suite on most nights, so the 1e-12 row has not reported since 2026-11-27
+status: open
+opened: 2026-12-05
+priority: P1
+cost: M
+---
+
+
+## Measured
+
+Every 1e-12 shard of the scheduled nightlies from 11-28 to 12-05 that left a
+log ends `##[error]The runner has received a shutdown signal`. None ran out of
+time. Each shard dies at a reproducible point in its order, beside the same
+tests on each night:
+
+- **1of3** dies 8–24 minutes in, while the first four priority rows run together.
+  These are `sweep::all` `germ_tilted_rod::other_spins_…`,
+  `a_near_right_angle_drum_pair::a_turn_a_microradian_…`,
+  `a_ringed_wall_divided_by_a_carried_chord::…` and
+  `germ_torus_components::a_drum_against_a_moved_donut_…`. The nights are
+  11-28, 11-29, 12-01, 12-02, 12-03 and 12-05 (jobs 140902306992,
+  141264797840, 142495125233, 143290860273, 144076344669 and 145592358130).
+- **2of3** dies about 3,170–3,240 tests in, as
+  `mesh::all reach_probes::a_sphere_face_bounded_by_a_spline_section_refuses_in_the_chord_pass`
+  starts beside `verbs_germarms2::a_rod_through_a_drum_wall_…` and a
+  `cylinder_sphere_frame` row.
+- **3of3** dies about 3,080–3,890 tests in, beside two or three
+  `mesh::all quadric_pair_sections` rows and
+  `germ_torus_components::two_donuts_…`.
+
+That pattern looks like running out of memory: these are the rows that
+hold several GB each (the `section-trims` test group's comment in
+`.config/nextest.toml` measures 6.4 GB for one row). It was not measured
+on the dying runners.
+
+On the dispatched nightly 47580649805 (PR `green/nightly-default-shards`),
+the legs ran with 12 GB of swap and `scripts/ci-resource-sampler.sh` in
+their logs. One 1e-12 leg of four, 3of4 (job 145890758484), still lost its
+runner 67 minutes in: "The hosted runner lost communication with the
+server". That kind of loss keeps no log, so the sampler's lines were lost
+with it. Shard 4of4 finished with available memory down to 3.4 GB beside
+two `mesh::all` processes of 5.5 and 4.3 GB.
+
+## Wanted
+
+Find what the 1e-12 legs hold at the peak, and keep a leg's runner alive
+through it. Options: a `threads-required` or test-group cap on the
+multi-GB rows at 1e-12, or more swap. Then the 1e-12 row reports whole,
+which `full suite coverage` checks.
+
+Signed: (GREEN lane `green-nightly-shards`)

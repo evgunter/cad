@@ -750,7 +750,7 @@ jobs:
     timeout-minutes: 120
     # A row with more test time than one runner gets through in its budget
     # runs as `--partition hash:k/n` shards: the default row (about 7.5 hours
-    # of test time on 2026-12-05) in three, the 1e-12 row in four.
+    # of test time on 2026-12-05) in three, the 1e-12 row in five.
     # `full-suite-coverage` lists the legs too.
     strategy:
       fail-fast: false
@@ -760,10 +760,11 @@ jobs:
           - {eps: default, partition: 'hash:2/3', part: 2of3}
           - {eps: default, partition: 'hash:3/3', part: 3of3}
           - eps: 1e-6
-          - {eps: 1e-12, partition: 'hash:1/4', part: 1of4}
-          - {eps: 1e-12, partition: 'hash:2/4', part: 2of4}
-          - {eps: 1e-12, partition: 'hash:3/4', part: 3of4}
-          - {eps: 1e-12, partition: 'hash:4/4', part: 4of4}
+          - {eps: 1e-12, partition: 'hash:1/5', part: 1of5}
+          - {eps: 1e-12, partition: 'hash:2/5', part: 2of5}
+          - {eps: 1e-12, partition: 'hash:3/5', part: 3of5}
+          - {eps: 1e-12, partition: 'hash:4/5', part: 4of5}
+          - {eps: 1e-12, partition: 'hash:5/5', part: 5of5}
     steps:
       # The archive holds the test binaries only; `--workspace-remap` points
       # them at this checkout for `.config/nextest.toml`, each test's cwd and
@@ -868,7 +869,7 @@ jobs:
         run: |
           scripts/full-suite-coverage.py "$RUNNER_TEMP/test-list.json" "$RUNNER_TEMP/junit" \
             default-1of3 default-2of3 default-3of3 1E-06 \
-            1E-12-1of4 1E-12-2of4 1E-12-3of4 1E-12-4of4
+            1E-12-1of5 1E-12-2of5 1E-12-3of5 1E-12-4of5 1E-12-5of5
   # Names the merge that turned each test red at an eps row where the last
   # scheduled main nightly to report it had it green. Scheduled runs only:
   # their baselines are scheduled main runs, and a dispatched nightly may be
