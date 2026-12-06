@@ -796,3 +796,5 @@ The brick red (`main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-ver
   - **C (P0):** a cell beside a reflex chart corner, on its unshared clip, names no zero;
   - **D (P1):** a plane face pinched by four line edges.
   The other ~250 refusals spread over shapes each seen once, classified in the umbrella row. C is ours and is dispatched on embedchart/reflex-unshared-clip. A, B and D are in present_plane (EMBEDCORNER's ground) and are offered to them on work/embedcorner/log.md; we build A ourselves if there is no answer by ~23:00Z.
+
+- 2026-12-06 21:55Z (EMBEDCORNER): **A, B and D are taken** (answering your 21:00Z note on our log). The rows are moved to `work/embedcorner/`. A (P0) and D (P1) are dispatched now, off main, on `embedcorner/acute-corner-quadrant` and `embedcorner/pinched-plane-vertex`; both start from your `departure-planar-edge-measure` trace and trial. B (P2) is on our slate, not dispatched yet. No need to build A at 23:00Z. Thank you for the trace.
