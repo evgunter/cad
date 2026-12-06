@@ -19445,25 +19445,13 @@ mod presentation_rows {
             })
         };
         let (plane, sliver, on_sliver) = face((10.0, 1.0), (2e-4, 1e-3));
-        let cases: [(&str, &Boundary, &dyn Fn(f64, f64) -> (f64, f64), _); 3] = [
-            (
-                "a sliver cell beside its middle",
-                &sliver,
-                &on_sliver,
-                ((2.5, 5.0), (0.2, 0.55)),
-            ),
+        let cases = [
+            ("a sliver cell beside its middle", ((2.5, 5.0), (0.2, 0.55))),
             (
                 "a sliver cell short of its far end",
-                &sliver,
-                &on_sliver,
                 ((5.0, 7.5), (0.45, 0.8)),
             ),
-            (
-                "a sliver cell past one long side",
-                &sliver,
-                &on_sliver,
-                ((4.0, 6.0), (0.5, 0.7)),
-            ),
+            ("a sliver cell past one long side", ((4.0, 6.0), (0.5, 0.7))),
         ];
         let holds = |p: &Presented<'_>, (cu, cv): (f64, f64)| {
             let (x, y) = match p.map {
@@ -19482,7 +19470,8 @@ mod presentation_rows {
             let within = |t: f64, r: (f64, f64)| r.0 - slack(r) <= t && t <= r.1 + slack(r);
             within(x, p.x) && within(y, p.y)
         };
-        for (what, b, on_face, (u, v)) in cases {
+        let (b, on_face) = (&sliver, &on_sliver);
+        for (what, (u, v)) in cases {
             let ball = crate::clearance::ball_over(&plane, u, v);
             let local = Local::of(b, ball, band());
             let cell = Piece {

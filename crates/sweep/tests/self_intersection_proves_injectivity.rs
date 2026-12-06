@@ -572,7 +572,8 @@ fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
 /// along wall 0 and crosses it. The two walls share that seam, so their
 /// cells are read by distance only to clear them; the crossing is
 /// neither cleared nor certified, and the angle reading refuses the pair
-/// `Uncertified { Departure }` at the seam, at both scalars. No reading
+/// `Uncertified` at the seam, at both scalars: at its departure, or at
+/// second order where tier 3 reads the seam an end (ε = 1e-6). No reading
 /// convicts it yet (`work/embed/` "a real crossing between faces that
 /// meet is refused without a witness").
 #[test]
@@ -620,14 +621,19 @@ fn the_carvetail_fold_reads_violated_at_its_middle_station() {
             walls.contains(&f) && walls.contains(&g) && f != g
         })
         .expect("the two walls share the seam");
+    // The angle reading's arm is the seam's class: a crease's departure,
+    // or at a coarse ε, where tier 3 reads the seam an end, second order.
     let BoundVerdict::Refused(EngineRefusal::Uncertified {
         a,
         b,
         shared: SharedCell::Edge(at),
-        arm: CertificateArm::Departure,
+        arm: CertificateArm::Departure | CertificateArm::SecondOrder,
     }) = report.verdict
     else {
-        panic!("the fold is refused at Departure: {:?}", report.verdict)
+        panic!(
+            "the fold is refused by the angle reading: {:?}",
+            report.verdict
+        )
     };
     assert!(
         walls.contains(&a) && walls.contains(&b) && a != b && at == seam,
