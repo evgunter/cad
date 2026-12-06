@@ -273,3 +273,32 @@ fn a_shallow_dome_holds_along_its_circle_at_interval() {
         }
     }
 }
+
+/// REVIEW PROBE (A): the PR body's "every gap from 1e-12 to 1e-4", as
+/// built, f64, vessel and hollow; prints receipts.
+#[test]
+fn review_a_probe_the_dome_at_wider_gaps() {
+    for gap in [1e-12, 1e-10, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4] {
+        let v = Vessel { r: 0.5, h: 0.6, gap };
+        let started = std::time::Instant::now();
+        let (verdict, receipt) = embedding(&v.operand::<f64>());
+        println!(
+            "[probe] gap {gap:e} vessel: {verdict:?} discharged {} splits {} in {} ms",
+            receipt.discharged,
+            receipt.splits,
+            started.elapsed().as_millis()
+        );
+        assert_eq!(verdict, Embedding::Embedded);
+        match v.hollowed::<f64>() {
+            Ok(h) => {
+                let (verdict, receipt) = embedding(&h);
+                println!(
+                    "[probe] gap {gap:e} hollow: {verdict:?} discharged {}",
+                    receipt.discharged
+                );
+                assert_eq!(verdict, Embedding::Embedded);
+            }
+            Err(e) => println!("[probe] gap {gap:e} hollow refused: {e:?}"),
+        }
+    }
+}
