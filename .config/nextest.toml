@@ -86,6 +86,9 @@ failure-output = "immediate-final"
 # The census of every production read of a node's failure and every call
 # of its drawer, over the viewer's sources (PR 8462's hosted run, alone):
 #    0.272 s  viewer::all tree_badges::a_failures_words_have_one_drawer
+# A placement's constraint rows read off an opened assembly bench (PR
+# 8538's hosted run: 0.275 s alone, 0.352 s in the parallel pass):
+#    0.275 s  viewer::all tree_badges::a_placements_constraint_rows_are_its_bundle
 # Eight collinear sites through every op, and every order of the flush
 # partner's fold onto the edge contact (PR 7782's hosted run):
 #    0.29 s  topo::all review_m3_pr55::e_eight_collinear_sites
@@ -711,13 +714,15 @@ failure-output = "immediate-final"
 # bodies, at both scalars (a local debug run):
 #    3.36 s  sweep::all self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover
 # The within-band reader's rows at ε 1e-12: a thin ring's Villarceau
-# circle refusing at the kernel's limit, and limb 2 alone on the lying
-# carriers its closed forms are kept for (a local debug run):
-#    1.29 s  geom-brep within_band::rows::a_thin_rings_villarceau_circle_refuses_at_the_kernel_limit
+# circle read lying on its torus, and limb 2 alone on the lying
+# carriers its closed forms are kept for (timed before the rows were
+# turned around; a local debug run):
+#    1.29 s  geom-brep within_band::rows::a_thin_rings_villarceau_circle_lies_on_its_torus
 #    7.51 s  geom-brep within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
-# A thin torus's Villarceau arc read to limb 2's kernel limit, the
-# coaxial circle certified beside it (a local debug run):
-#    0.42 s  geom-brep::all closed_form_limb2::a_thin_torus_circle_refuses_as_the_kernel_limit_of_its_composite
+# A thin torus's Villarceau arc and its coaxial circle certified through
+# limb 2's composite (timed before the row was turned around; a local
+# debug run):
+#    0.42 s  geom-brep::all closed_form_limb2::a_thin_torus_circle_certifies_through_its_composite
 # The vertex-free line kisses and their near and strip poses, every op in
 # both orders, each validated at tier 3 and 3′ (a local debug run, alone):
 #    7.23 s  sweep::all a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_cylinder_through_a_hole_tangent_along_a_ruling_with_no_vertex_there_answers_every_op
@@ -825,6 +830,13 @@ failure-output = "immediate-final"
 # An oblique cut through a wrapped keel's tip, checked against its closed form
 # (PR 7421's gate, hosted, alone):
 #    0.29 s  topo::all a_keel_wrapped_at_both_ends_splits_as_a_ring::review_an_oblique_cut_through_a_wrapped_tip_holds_its_closed_form
+# Four mate-solve and family reads whose files PR 8505 edited (a locator
+# now cloned where it was copied); timed alone by that PR's gate, scaled to
+# the median runner (fastest alone on a runner at 1.225x the median one):
+#    0.461 s  editor-core::all msolve14_run_scalar::a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner (0.565 s alone)
+#    0.295 s  editor-core::all msolve1_transform_aware::a2_a_rotated_target_seats_and_keeps_the_whole_frame (0.361 s alone)
+#    0.263 s  editor-core::all msolve14_run_scalar::a2_a_seed_on_the_bolts_spacing_moves_the_bolt_by_minus_two_and_holds_copy_two (0.322 s alone)
+#    0.255 s  editor-core::all g_index_families::a_ring_canceled_mid_family_returns_the_completed_prefix (at the line)
 default-filter = """
 not (
   (binary_id(topo::all) & test(=a_keel_wrapped_at_both_ends_splits_as_a_ring::review_an_oblique_cut_through_a_wrapped_tip_holds_its_closed_form)) |
@@ -836,8 +848,8 @@ not (
   (binary_id(geom-brep) & test(=extent::tests::a_pieced_locus_reads_each_stations_distance_as_its_covers_do)) |
   (binary_id(geom-brep) & test(=extent::locus_fuzz::a_pieced_locus_reads_random_stations_as_its_covers_do)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover)) |
-  (binary_id(geom-brep::all) & test(=closed_form_limb2::a_thin_torus_circle_refuses_as_the_kernel_limit_of_its_composite)) |
-  (binary_id(geom-brep) & (test(=within_band::rows::a_thin_rings_villarceau_circle_refuses_at_the_kernel_limit) | test(=within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses))) |
+  (binary_id(geom-brep::all) & test(=closed_form_limb2::a_thin_torus_circle_certifies_through_its_composite)) |
+  (binary_id(geom-brep) & (test(=within_band::rows::a_thin_rings_villarceau_circle_lies_on_its_torus) | test(=within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses))) |
   (binary_id(sweep::all) & (test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_cylinder_through_a_hole_tangent_along_a_ruling_with_no_vertex_there_answers_every_op) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_hair_off_the_kiss_answers_one_kind_in_both_orders) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::two_discs_kissing_with_their_seams_off_the_kiss_touch_at_every_op) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_bore_rim_beside_the_glued_line_refuses_within_the_strip) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_disc_round_a_rod_tangent_inside_answers_every_op_but_its_crescent) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_flat_cap_tangent_to_a_wall_touches_at_every_op) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_material_crescent_the_reading_reaches_refuses_typed))) |
   (binary_id(sweep::all) & (test(=a_coaxial_kiss_along_a_circle::a_coaxial_kiss_along_a_circle_answers_every_op_in_both_orders) | test(=a_coaxial_kiss_along_a_circle::a_bore_rim_beside_the_circle_refuses_within_the_strip) | test(=a_coaxial_kiss_along_a_circle::a_hair_off_the_circle_answers_one_kind_in_both_orders) | test(=a_coaxial_kiss_along_a_circle::a_torus_edge_on_the_circle_refuses_its_parting_typed) | test(=a_coaxial_kiss_along_a_circle::a_torus_in_a_bore_refuses_typed) | test(=a_coaxial_kiss_along_a_circle::a_ball_with_its_poles_on_the_circle_refuses_typed) | test(=a_coaxial_kiss_along_a_circle::a_coaxial_cylinder_and_torus_refuse_typed) | test(=a_coaxial_kiss_along_a_circle::a_touch_along_the_circle_unions_through_the_nary_fold) | test(=a_coaxial_kiss_along_a_circle::a_notch_above_the_balls_equator_subtracts_through_the_nary_fold) | test(=a_coaxial_kiss_along_a_circle::an_ellipse_at_its_major_vertex_beside_the_torus_circle_answers_typed_or_at_its_closed_form) | test(=a_coaxial_kiss_along_a_circle::an_ellipse_at_its_minor_vertex_beside_the_torus_circle_answers_typed_or_at_its_closed_form) | test(=a_coaxial_kiss_along_a_circle::an_ellipse_beside_the_balls_equator_answers_typed_or_at_its_closed_form) | test(=a_coaxial_kiss_along_a_circle::a_notch_across_the_balls_equator_answers_typed_or_at_its_closed_form) | test(=a_coaxial_kiss_along_a_circle::an_upright_hole_across_the_torus_circle_answers_typed_or_at_its_closed_form) | test(=a_coaxial_kiss_along_a_circle::a_notch_above_the_balls_equator_answers_typed_or_at_its_closed_form) | test(=a_coaxial_kiss_along_a_circle::a_notch_above_the_ball_on_a_torus_answers_typed_or_at_its_closed_form) | test(=a_coaxial_kiss_along_a_circle::a_pocket_beside_the_torus_on_a_plate_answers_typed_or_at_its_closed_form) | test(=tangent_cover_on_cylinder_pairs::a_rod_continuing_the_capsules_wall_past_its_joint_builds_but_from_it) | test(=pi_seam_and_kiss_through_the_boolean::the_tube_and_a_ball_centred_on_its_cap_build_the_capped_tube) | test(=pi_seam_and_kiss_through_the_boolean::a_ball_seated_in_its_own_bore_touches_along_its_equator))) |
   (binary_id(geom-brep) & (test(=curve_pair::arc_held_rows::two_thin_far_arc_held_ellipses_across_planes_meet) | test(=curve_pair::arc_held_rows::two_arc_held_ellipses_through_one_point_meet) | test(=curve_pair::ladder_rows::the_ladders_in_box_slice_reads_every_pose_rightly))) |
@@ -870,6 +882,7 @@ not (
   (binary_id(viewer::all) & test(=frame_policy::a_mate_refusal_draws_every_copy_it_does_not_reach)) |
   (binary_id(viewer::all) & test(=recipe_graph::the_graph_is_the_schedulers_dag_over_the_corpus)) |
   (binary_id(viewer::all) & test(=tree_badges::a_failures_words_have_one_drawer)) |
+  (binary_id(viewer::all) & test(=tree_badges::a_placements_constraint_rows_are_its_bundle)) |
   (binary_id(viewer::all) & (test(=failure_site::a_folds_accumulated_shell_lights_its_members_faces) | test(=failure_site::a_failures_operand_is_lit_where_its_stand_in_answers_another_reader))) |
   (binary_id(editor-core::all) & (test(=a_node_failure_carries_its_site::a_fold_steps_accumulated_shell_reads_back_to_its_members_faces) | test(=a_node_failure_carries_its_site::a_folded_crossing_reads_as_member_cells_and_a_minted_vertex_is_said))) |
   (binary_id(editor-core::all) & (test(=member_read_shapes::keys_are_the_same_on_both_schedules) | test(=member_read_shapes::readers_across_ranks) | test(=member_read_shapes::a_familys_count_moves_under_its_readers) | test(=member_read_shapes::a_mirror_across_another_members_face) | test(=docm4_evaluation_identity::a_prior_under_the_other_symbols_setting_is_refused))) |
@@ -1149,6 +1162,10 @@ not (
   (binary_id(viewer::all) & (test(=offers::a_coincidences_commit_is_the_kernels_assertion_one_undo_and_quiets_it) | test(=offers::a_coincidence_drawn_with_its_commit_is_not_said_twice) | test(=offers::a_stale_run_offers_no_document_editing_op) | test(=offers::an_interferences_lead_seats_its_pair_and_the_persons_bound_quiets_it) | test(=offers::the_same_commit_taken_twice_authors_one_assertion) | test(=offers::a_previews_run_offers_no_document_editing_op) | test(=offers::an_interference_drawn_with_its_lead_is_not_said_twice))) |
   (binary_id(viewer) & (test(=app::properties_pane_tests::an_offer_an_earlier_op_of_its_frame_outran_is_dropped_and_said) | test(=app::properties_pane_tests::refused_slot_entry::the_range_buttons_grey_from_the_admission_door) | test(=app::properties_pane_tests::profile_editor_fields::a_held_step_field_lights_its_wall) | test(=app::properties_pane_tests::profile_editor_fields::a_held_steps_note_is_not_said_while_no_focus_is_built))) |
   (binary_id(viewer) & test(=app::properties_pane_tests::squares_drawn_on_the_held_face_leave_it_held_and_resolving)) |
+  (binary_id(viewer) & test(=app::properties_pane_tests::every_tool_opens_from_its_activation_button)) |
+  (binary_id(viewer::all) & test(=combine_ops::a_live_splits_plane_re_picks_onto_another_face_in_one_undo_step)) |
+  (binary_id(viewer) & test(=app::properties_pane_tests::the_picture_stands_before_the_node_a_re_pick_is_open_on)) |
+  (binary_id(viewer::all) & (test(=combine_ops::a_subtractions_kept_body_re_picks_onto_another_member_at_its_index) | test(=combine_ops::a_re_pick_stands_before_its_node_with_each_upstream_bodys_covers) | test(=blend_authoring::a_live_fillets_edges_re_pick_on_its_input_as_it_stood) | test(=assertion_tool::a_measures_face_re_picks_and_the_measure_lands))) |
   (binary_id(viewer::all) & (test(=assertion_tool::a_gap_of_zero_between_touching_walls_quiets_their_contact_and_a_clearance_does_not) | test(=assertion_tool::every_claim_undone_leaves_no_trace) | test(=assertion_tool::a_value_claim_is_the_kernels_measure_and_assertion_pair_in_seat_order) | test(=assertion_tool::a_seat_the_measure_cannot_read_is_refused_in_the_kernels_words))) |
   (binary_id(viewer::all) & (test(=tree_badges::a_refused_bundle_badges_the_placement_that_evaluated_before_it) | test(=placement_editor::a_nested_copy_pick_is_a_target_and_seats) | test(=placement_editor::a_part_over_a_pattern_pick_is_a_target_and_seats) | test(=gesture_table::nothing_is_fenced_when_no_gesture_is_in_flight) | test(=gesture_table::every_op_behaves_as_the_table_says))) |
   (binary_id(viewer::all) & (test(=review_6302::review_6302_every_corpus_profile_round_trips_unmoved_unit_for_unit) | test(=review_6302::review_6302_a_moved_corner_keeps_every_neighbour_as_written))) |
@@ -1267,7 +1284,8 @@ not (
   (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses))) |
   (binary_id(sweep::all) & test(=a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume)) |
   (binary_id(viewer::all) & test(=assertion_tool::solids_over_one_block_asserts_that_it_exists)) |
-  (binary_id(editor-core::all) & (test(=intent_dprime3_assemble_product_slot::a_boolean_over_a_nested_seat_decides_it_as_over_the_seat) | test(=intent_dprime3_assemble_product_slot::a_census_row_is_cited_only_at_its_own_seat)))
+  (binary_id(editor-core::all) & (test(=intent_dprime3_assemble_product_slot::a_boolean_over_a_nested_seat_decides_it_as_over_the_seat) | test(=intent_dprime3_assemble_product_slot::a_census_row_is_cited_only_at_its_own_seat))) |
+  (binary_id(editor-core::all) & (test(=msolve14_run_scalar::a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner) | test(=msolve14_run_scalar::a2_a_seed_on_the_bolts_spacing_moves_the_bolt_by_minus_two_and_holds_copy_two) | test(=msolve1_transform_aware::a2_a_rotated_target_seats_and_keeps_the_whole_frame) | test(=g_index_families::a_ring_canceled_mid_family_returns_the_completed_prefix)))
 )
 """
 
