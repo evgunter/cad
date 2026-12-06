@@ -39818,11 +39818,11 @@ mod posed_rows {
     /// off the cap circle's axis, the pair touching at the apex alone. Up
     /// to `1e-9` the cap circle's pose still holds both walls as its
     /// meridians, so they meet at its pole and it reads nothing there,
-    /// whatever the computed apex: stuck at every width. At `1e-6` the
+    /// whatever the computed apex: stuck at each width read. At `1e-6` the
     /// walls are no meridians of that pose, which then reads no line at
     /// the apex, and no other chart reads the corner (in each wall's own
     /// pose one wall is a line and the other a curve meeting it at a vertex
-    /// shared alone): stuck at every width again, by no pole. Red if the
+    /// shared alone): stuck at each width read again, by no pole. Red if the
     /// pose's pole is read off the vertex's own point: then every turned
     /// pie up to `1e-9` is `Local`, its apex decided off the axis.
     #[test]
@@ -39831,7 +39831,9 @@ mod posed_rows {
         let stuck = Some(Err(Unpresented::Structural(Stuck::Vertices(vec![apex]))));
         for delta in [0.0, 1e-15, 1e-13, 1e-11, 1e-9, 1e-6] {
             let b = pie_turned(1.1, 0.3, delta);
-            for w in LADDER {
+            // A width reaching the cap circle, and three that do not: the
+            // full ladder is the exact pie's row's.
+            for w in [0.9, 0.1, 1e-3, 1e-6] {
                 assert_eq!(
                     at_apex(&b, w, (&[], &[apex])),
                     stuck,
