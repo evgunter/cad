@@ -451,8 +451,7 @@ jobs:
             scripts/check-fast-set-times.py --new-since "$BASE" > "$RUNNER_TEMP/new-tests.txt"
           fi
           echo "$(wc -w < "$RUNNER_TEMP/new-tests.txt") tokens: the diff's added Rust identifiers, and the fns and modules of the files it edits"
-      # One feature set for every member, the --workspace one (ci-filter.py's
-      # `with_gate_features`; Ev, 2026-12-06). A resolve, no compile.
+      # A resolve, no compile (crates/gate-features/Cargo.toml).
       - name: the scope resolves every member with the --workspace features
         run: python3 scripts/check-gate-features.py ${{ matrix.scope }}
       - name: build

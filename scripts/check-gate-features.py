@@ -1,22 +1,19 @@
 #!/usr/bin/env python3
 """check-gate-features.py <cargo scope>... | --selftest
 
-Holds a seed-scoped gate build to the feature set a `--workspace` build
-resolves every workspace member with (Ev, 2026-12-06: "it's fine to have all
-of those on, i think? nightly could maybe catch it if something would break
-because of that?").
-
-scripts/ci-filter.py appends `-p gate-features` to every `-p` scope the gate
-and closure.yml build (`with_gate_features`); that crate's dev-dependencies
-name the members' testing features (its Cargo.toml says why).
+Holds a gate build's scope to the feature set a `--workspace` build resolves
+every workspace member with (crates/gate-features/Cargo.toml says why).
 
 This check reads `cargo tree` (a resolve, no compile) for the scope given
 and for `--workspace`, and goes red on any workspace member whose features
 in the scope differ from its features in `--workspace`: ci-filter no longer
 adding the crate, or a member growing a testing feature that some
 dev-dependency turns on and `crates/gate-features/Cargo.toml` does not list.
-A `--workspace` scope passes trivially. ci.yml's test job and closure.yml run
-it on the scope they are about to build.
+A bare `--workspace` scope passes by definition; a `--workspace --exclude …`
+one is resolved and checked. It is red, too, when a `-p` package of the scope
+is missing from the parse or the `--workspace` parse is empty, so a change in
+`cargo tree`'s output cannot pass as agreement. ci.yml's test job and
+closure.yml run it on the scope they are about to build.
 """
 import re
 import subprocess
@@ -47,6 +44,16 @@ def disagreements(scope: dict[str, set[str]], workspace: dict[str, set[str]]) ->
     ]
 
 
+def unparsed(scope: list[str], got: dict[str, set[str]], workspace: dict[str, set[str]]) -> list[str]:
+    """The scope's `-p` packages the parse did not see, and an empty
+    `--workspace` parse: a listing the regex no longer reads."""
+    named = [scope[i + 1] for i, a in enumerate(scope[:-1]) if a == "-p"]
+    missing = [f"{p}: named by the scope, absent from its cargo tree parse" for p in named if p not in got]
+    if not workspace:
+        missing.append("the --workspace cargo tree parse is empty")
+    return missing
+
+
 def tree(scope: list[str]) -> str:
     return subprocess.run(
         ["cargo", "tree", *scope, "-e", "normal,dev,build", "--prefix", "none", "-f", "{p} [{f}]"],
@@ -71,6 +78,10 @@ def selftest() -> None:
     split = members_features("geom-core v0.0.0 (/r/crates/geom-core) [test-support]\n")
     if len(disagreements(split, ws)) != 1:
         raise SystemExit("check-gate-features selftest FAILED: a seed's narrower set was not flagged")
+    if len(unparsed(["-p", "topo", "-p", "mesh"], {}, {})) != 3:
+        raise SystemExit("check-gate-features selftest FAILED: an empty parse passed")
+    if unparsed(["-p", "topo"], agree, ws):
+        raise SystemExit("check-gate-features selftest FAILED: a full parse was flagged")
     print("check-gate-features selftest OK")
 
 
@@ -82,10 +93,11 @@ def main(argv: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     scope = " ".join(argv).split()
-    if scope == ["--workspace"] or "--workspace" in scope:
-        print("check-gate-features: a --workspace scope resolves the workspace set by definition")
+    if scope == ["--workspace"]:
+        print("check-gate-features: a bare --workspace scope resolves the workspace set by definition")
         return 0
-    bad = disagreements(members_features(tree(scope)), members_features(tree(["--workspace"])))
+    got, workspace = members_features(tree(scope)), members_features(tree(["--workspace"]))
+    bad = unparsed(scope, got, workspace) + disagreements(got, workspace)
     for b in bad:
         print(f"::error::check-gate-features: {b}")
     if bad:

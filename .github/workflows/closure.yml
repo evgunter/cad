@@ -86,6 +86,7 @@ jobs:
         with:
           version: ${{ env.NEXTEST_VERSION }}
       - name: the scope resolves every member with the --workspace features
+        id: features
         if: steps.classify.outputs.CLOSURE_SCOPE != ''
         env:
           SCOPE: ${{ steps.classify.outputs.CLOSURE_SCOPE }}
@@ -152,7 +153,7 @@ jobs:
         id: outcome
         if: always()
         env:
-          OUTCOMES: ${{ steps.classify.outcome }} ${{ steps.build.outcome }} ${{ steps.wrapper.outcome }} ${{ steps.doctests.outcome }}
+          OUTCOMES: ${{ steps.classify.outcome }} ${{ steps.features.outcome }} ${{ steps.build.outcome }} ${{ steps.wrapper.outcome }} ${{ steps.doctests.outcome }}
         run: |
           case " $OUTCOMES " in *" failure "*) echo "other_red=true";; *) echo "other_red=false";; esac | tee -a "$GITHUB_OUTPUT"
       - name: keep the failing rows for the reporter

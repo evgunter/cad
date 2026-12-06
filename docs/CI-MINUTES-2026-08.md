@@ -2582,7 +2582,8 @@ changed on main:
 topo, the expensive lib, is stale more often than not past an hour.
 
 **Eviction.** The repository's Actions cache sat at its 10 GB cap (9.92 GB,
-45 entries, rising to 10.36 GB within the hour). The one 475 MB trial entry
+45 entries, rising to 10.36 GB within the hour). The one trial entry
+(499 MB, i.e. 475 MiB as the cache listing shows it)
 evicted 528 MB of others inside an hour: `viewer-toolkit` (470 MB, a nightly
 lane), `interval-oracle` (38 MB) and `interval-backend` (20 MB). Eviction is
 LRU, so an entry every PR reads survives, as build-default does; the cost
@@ -2600,7 +2601,8 @@ gains ≈ +25 s hourly at best.
 **Not landed.** F4 failed because sccache cannot cache binaries (82% of the
 unit-seconds) and its entries were evicted within the hour. Here the
 libraries are cacheable and come back Fresh, but they are worth restoring
-only while unchanged, topo's `src` changes on main every 20–40 minutes, and
+only while unchanged, topo's `src` has already changed on main for half of
+PR start times at a one-hour refresh (table above), and
 per-seed feature sets multiply the entry by the number of seed shapes.
 
 **Feature unification, ruled the same day, does not rescue it.** Ev,
@@ -2614,7 +2616,7 @@ verdict stands.
 
 **Do not re-open without** one of: stable checksum freshness (so restored
 libs survive a checkout without the mtime scheme) together with a lower
-stack that moves much more slowly on main than topo's 20–40 minutes; a
+stack that moves much more slowly on main than topo does today; a
 persistent runner whose `target/` survives between PRs (no cache entry, no
 eviction); or a measured staleness curve for the feature-unified gate below
 ~20% at the refresh rate the cache budget can carry.
@@ -2657,9 +2659,10 @@ crate-private without them.
 
 (run 47690246752 on the throwaway `measure/gate-features-1`, deleted after;
 the same mesh build took 300 s on another CPU model the day before.) The
-unified set costs nothing measurable: each pair is within ±2%, in both
-directions. Nor does it shrink the work the next section is about: the extra
-features are path crates' own, and add no registry dependency.
+unified set costs nothing measurable: each pair is within ±3% (geom-core
++3.2%, the rest under 2%), in both directions. It barely shrinks the work the
+next section is about (40 registry variants to 37): the extra features are
+path crates' own, and add no registry dependency.
 
 ### Registry crates the gate recompiles
 
@@ -2693,9 +2696,9 @@ with the unified gate features it is 37 — the gate features do not collapse
 them to one, because each seed's registry features come from its own
 dependency graph.
 
-**Not primed.** The saving is real but small, and inside the spread one
-build shows across runner CPU models (mesh: 300 s and 394 s). Priming it
-properly is not small: the primer would have to compile ~37 registry variants
+**Not primed.** The saving is real and systematic, but small: 2–3% of the
+common seeds' gate build, on a job that is not the PR's long pole while the
+lint job is. Priming it properly is not small: the primer would have to compile ~37 registry variants
 without compiling the workspace members each one sits under (a stub
 `RUSTC_WORKSPACE_WRAPPER`, since cargo has no "dependencies only" build), once
 per member scope, and still miss every multi-seed scope whose union of

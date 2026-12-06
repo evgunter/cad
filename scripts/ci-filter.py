@@ -89,11 +89,12 @@ $GITHUB_OUTPUT and to parse with `while IFS='=' read -r k v`.
                 split in two; `[]` when nothing builds. See `test_shards`>
   GATE_SCOPE=<the gate's packages as -p flags: TEST_SCOPE off the closure tier>
   GATE_SHARDS=<the same split over what the PR gate tests: SEEDS plus test-utils
-                on a closure, TEST_SHARDS on every other tier. ci.yml's
-                test matrix. See `gate_shards`>
-  CLOSURE_SCOPE=<-p flags for the closure less the gate's packages; empty on
-                every tier but closure and when the seeds are the whole
-                closure. closure.yml's scope>
+                on a closure, TEST_SHARDS on every other tier; every `-p`
+                shard also selects gate-features. ci.yml's test matrix. See
+                `gate_shards`>
+  CLOSURE_SCOPE=<-p flags for the closure less the gate's packages, plus
+                gate-features; empty on every tier but closure and when the
+                seeds are the whole closure. closure.yml's scope>
   RUN_BUILD=true|false          any cargo/grep row at all (false only for docs)
   RUN_EDITOR_CORE=true|false    the editor-core rows (see JOB_ROOTS)
   RUN_STL=true|false            watertight (admesh) row
@@ -3162,24 +3163,21 @@ def gate_shards(tier: str, cargo_scope: str, seeds: str, run_build: str) -> tupl
     is `closure_scope`'s. Every other tier gates whatever `test_shards` gives
     it, so a workspace-level diff is still tested whole before it merges."""
     if tier != "closure":
-        return test_shards(tier, cargo_scope, run_build)
-    names = [s for s in seeds.split(",") if s]
-    if not names:
-        raise ShardError(f"a closure with no seed (scope: '{cargo_scope}'): the gate would test nothing")
-    scope, shards = test_shards(tier, " ".join(f"-p {s}" for s in names), run_build)
+        scope, shards = test_shards(tier, cargo_scope, run_build)
+    else:
+        names = [s for s in seeds.split(",") if s]
+        if not names:
+            raise ShardError(f"a closure with no seed (scope: '{cargo_scope}'): the gate would test nothing")
+        scope, shards = test_shards(tier, " ".join(f"-p {s}" for s in names), run_build)
     return with_gate_features(scope), json.dumps(
         [{**s, "scope": with_gate_features(s["scope"])} for s in json.loads(shards)],
         separators=(",", ":"),
     )
 
 
-# THE GATE'S ONE FEATURE SET (Ev, 2026-12-06: "it's fine to have all of
-# those on, i think? nightly could maybe catch it if something would break
-# because of that?"). `gate-features` is an empty member whose
-# dev-dependencies name the members' `--workspace` features (its Cargo.toml
-# says why); every `-p` scope the gate (`gate_shards`) and closure.yml
-# (`closure_scope`) build selects it, last. TEST_SCOPE (clippy's) does not:
-# `clippy --lib --bins` over it is the features-off compile.
+# THE GATE'S ONE FEATURE SET (crates/gate-features/Cargo.toml): every `-p`
+# scope the gate (`gate_shards`, every tier) and closure.yml (`closure_scope`)
+# build selects `gate-features`, last. TEST_SCOPE (clippy's) does not.
 GATE_FEATURES = "gate-features"
 
 
@@ -4413,7 +4411,7 @@ def _selftest_test_shards(t: str) -> None:
          shards(("kernel", "-p geom-core -p topo -p test-utils -p gate-features")),
          "-p stl -p gate-features"),
         ("a workspace-level diff gates the whole workspace", ["Cargo.toml"],
-         shards(("kernel", kernel), ("app", app)), ""),
+         shards(("kernel", kernel), ("app", app + " -p gate-features")), ""),
         ("a docs change gates nothing", ["docs/DESIGN.md"], "[]", ""),
     ):
         _files_case(t, f"gate shards: {what}", files, GATE_SHARDS=gate, CLOSURE_SCOPE=rest)

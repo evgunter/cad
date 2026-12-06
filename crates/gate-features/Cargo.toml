@@ -15,7 +15,8 @@ workspace = true
 # because of that?"). Cargo unifies features over the packages a build
 # selects, dev-dependencies included, so a `-p <seed>` build resolves the
 # members below with only the testing features that seed's own
-# dev-dependencies name. These dev-dependencies name the `--workspace` set;
+# dev-dependencies name. These dev-dependencies name the features
+# `--workspace` resolves those members with;
 # scripts/ci-filter.py (`with_gate_features`) adds `-p gate-features` to every
 # scope the gate and closure.yml build, and scripts/check-gate-features.py,
 # run on each scope first, reds when a member resolves differently from
