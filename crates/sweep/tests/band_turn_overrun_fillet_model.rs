@@ -502,6 +502,36 @@ fn the_model_reads_the_box_corner_by_hand_and_every_witness() {
                     e_at = e.render(geom_brep::recourse::Reading::Build)
                 )
             });
+            // PROBE (corner-run): the body's facts, logging only.
+            if std::env::var_os("CR_FACTS").is_some() && what == "the box corner leaning square" {
+                cr_facts(&out.body, &format!("{what} {order:?}"));
+            }
+            // PROBE (corner-run): the pair 2v1 x 12v1 asked alone.
+            if what == "the box corner leaning square" {
+                let g = out.body.geometric();
+                let want = |k: topo::FaceKey| {
+                    let s = format!("{k:?}");
+                    s.contains("(2v1)") || s.contains("(12v1)")
+                };
+                let faces: Vec<_> = g.body().faces().map(|(k, _)| k).filter(|k| want(*k)).collect();
+                eprintln!("CR-PAIR-BEGIN {order:?} faces {faces:?}");
+                let rep = topo::clearance::embedded(
+                    &g,
+                    faces,
+                    geom_core::Band::linear(tol()).expect("band"),
+                    topo::clearance::Budgets {
+                        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                        max_cell_pairs: 65_536,
+                    },
+                );
+                eprintln!(
+                    "CR-PAIR S{} CR_RUN={} | {order:?} | {:?} | {:?}",
+                    std::env::var("NRG_S").unwrap_or_default(),
+                    std::env::var("CR_RUN").unwrap_or_default(),
+                    rep.verdict,
+                    rep.receipt
+                );
+            }
             // PROBE (PR 8533 measurement): the embedding door on the built body.
             {
                 eprintln!("NRG-BEGIN {what} {order:?}");
@@ -517,8 +547,9 @@ fn the_model_reads_the_box_corner_by_hand_and_every_witness() {
                     },
                 );
                 eprintln!(
-                    "NRG-DOOR S{} | {what} {order:?} | {:?} | {:?}",
+                    "NRG-DOOR S{} CR_RUN={} | {what} {order:?} | {:?} | {:?}",
                     std::env::var("NRG_S").unwrap_or_default(),
+                    std::env::var("CR_RUN").unwrap_or_default(),
                     rep.verdict,
                     rep.receipt
                 );
@@ -762,4 +793,94 @@ fn arc_between(body: &Body<f64>, p: V, q: V) -> Option<EdgeKey> {
         (norm(sub(a, p)) < 1e-9 && norm(sub(b, q)) < 1e-9)
             || (norm(sub(a, q)) < 1e-9 && norm(sub(b, p)) < 1e-9)
     })
+}
+
+/// PROBE (corner-run): every face's surface kind and sense, every edge's
+/// carrier kind, its half-edges' faces and chart-row kinds, and the angle
+/// between the two faces' outward normals along it (`f64`, 5 stations).
+fn cr_facts(body: &Body<f64>, tag: &str) {
+    fn head(s: String) -> String {
+        s.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect()
+    }
+    let faces: Vec<_> = body.faces().map(|(k, f)| (k, f.clone())).collect();
+    for (k, f) in &faces {
+        let s = body.face_surface(*k).expect("surface");
+        eprintln!("CR-FACE {tag} | {k:?} | {:?} sense {} | {}", s.kind(), f.sense, {
+            let d = format!("{s:?}");
+            d.chars().take(400).collect::<String>()
+        });
+    }
+    let hes: Vec<_> = body.half_edges().map(|(k, h)| (k, h.clone())).collect();
+    let curves: std::collections::HashMap<_, _> = body.curves().map(|(k, c)| (k, c.clone())).collect();
+    for (ek, e) in body.edges() {
+        let carrier = match curves.get(&e.curve) {
+            Some(topo::CurveGeom::Certified(c)) => format!("{:?}", c.carrier()),
+            _ => "null".into(),
+        };
+        let mut halves = Vec::new();
+        let mut normal_at = Vec::new();
+        for he in [e.he_plus, e.he_minus] {
+            let face = body.face_of_half_edge(he).expect("face");
+            let sense = faces.iter().find(|(k, _)| *k == face).map(|(_, f)| f.sense).unwrap();
+            let start = hes.iter().find(|(k, _)| *k == he).map(|(_, h)| h.start);
+            let Some(pc) = body.pcurve(he) else {
+                halves.push(format!("{face:?} no-row"));
+                normal_at.push(None);
+                continue;
+            };
+            let row = head(format!("{:?}", pc.pcurve()));
+            halves.push(format!("{face:?} start {start:?} row {row} params {:?} ends {:?} {:?}", pc.params(), pc.pcurve().eval(pc.params().0), pc.pcurve().eval(pc.params().1)));
+            let s = body.face_surface(face).expect("surface").clone();
+            normal_at.push(Some((s, pc.clone(), sense)));
+        }
+        eprintln!("CR-EDGE {tag} | {ek:?} | {} | {}", head(carrier.clone()), halves.join(" || "));
+        // Step 4: the chart row's derivatives at each end, f64 one-sided
+        // differences away from the end, on each half.
+        for he in [e.he_plus, e.he_minus] {
+            let Some(pc) = body.pcurve(he) else { continue };
+            let face = body.face_of_half_edge(he).expect("face");
+            let (a, b) = pc.params();
+            let start = hes.iter().find(|(k, _)| *k == he).map(|(_, h)| h.start);
+            let end = body.half_edge_end(he);
+            for (t0, away, v) in [(a, 1.0, start), (b, -1.0, end)] {
+                let mut row = Vec::new();
+                for k in 1..=9 {
+                    let h = 10f64.powi(-k);
+                    let q = |s: f64| pc.pcurve().eval(t0 + away * s);
+                    let (f0, f1, f2) = (q(0.0), q(h), q(2.0 * h));
+                    let d1 = [(-3.0 * f0.x + 4.0 * f1.x - f2.x) / (2.0 * h), (-3.0 * f0.y + 4.0 * f1.y - f2.y) / (2.0 * h)];
+                    let d2 = [(f0.x - 2.0 * f1.x + f2.x) / (h * h), (f0.y - 2.0 * f1.y + f2.y) / (h * h)];
+                    row.push(format!("h1e-{k}: d1 [{:.4e},{:.4e}] d2 [{:.4e},{:.4e}]", d1[0], d1[1], d2[0], d2[1]));
+                }
+                let p0 = pc.pcurve().eval(t0);
+                eprintln!("CR-DERIV {tag} | {ek:?} on {face:?} | end at {v:?} t {t0:e} away {away} point [{:e},{:e}] | {}", p0.x, p0.y, row.join(" | "));
+            }
+        }
+        eprintln!("CR-EDGE-CARRIER {tag} | {ek:?} | {}", carrier.chars().take(500).collect::<String>());
+        if let [Some((s0, p0, o0)), Some((s1, p1, o1))] = &normal_at[..] {
+            let (a0, b0) = p0.params();
+            let (a1, b1) = p1.params();
+            let mut angles = Vec::new();
+            for i in 0..5 {
+                let f = (i as f64 + 0.5) / 5.0;
+                let q0 = p0.pcurve().eval(a0 + (b0 - a0) * f);
+                // The minus half runs the edge backward: the same station.
+                let q1 = p1.pcurve().eval(b1 + (a1 - b1) * f);
+                let n0 = s0.normal(q0.x, q0.y);
+                let n1 = s1.normal(q1.x, q1.y);
+                let sg = |n: [f64; 3], o: bool| {
+                    let m = norm(n);
+                    let k = if o { 1.0 } else { -1.0 } / m;
+                    [n[0] * k, n[1] * k, n[2] * k]
+                };
+                let (u, w) = (sg([n0.x, n0.y, n0.z], *o0), sg([n1.x, n1.y, n1.z], *o1));
+                let c = cross(u, w);
+                let ang = norm(c).atan2(dot(u, w));
+                let pt0 = s0.eval(q0.x, q0.y);
+                let pt1 = s1.eval(q1.x, q1.y);
+                angles.push(format!("{ang:.3e}(gap {:.1e})", ((pt0.x-pt1.x).powi(2)+(pt0.y-pt1.y).powi(2)+(pt0.z-pt1.z).powi(2)).sqrt()));
+            }
+            eprintln!("CR-CREASE {tag} | {ek:?} | outward normals' angle at 5 stations: {}", angles.join(" "));
+        }
+    }
 }

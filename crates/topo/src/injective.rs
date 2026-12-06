@@ -8955,10 +8955,29 @@ fn present_corner<'a>(
             present_curved(piece, c.read, Some(c), near_edges, near_vertices, band)
         }
         Reading::Line(o, reflex) => {
-            present_line_corner(piece, c, sheet, &o, band).or_else(|unread| match reflex {
+            let first = present_line_corner(piece, c, sheet, &o, band);
+            let line_ok = first.is_ok();
+            let line_err = first.as_ref().err().map(|e| format!("{e:?}"));
+            let got = first.or_else(|unread| match reflex {
                 Reflex::OneRun => run_from_line(piece, c, unread, near_edges, near_vertices, band),
                 Reflex::Unread => Err(unread),
-            })
+            });
+            if cr_log(c.vertex) {
+                eprintln!(
+                    "CR-PRESENT face {:?} vertex {:?} cell u {:?} v {:?} | line reading {} | reflex {reflex:?} | result {}",
+                    piece.face,
+                    c.vertex,
+                    piece.u,
+                    piece.v,
+                    if line_ok { "presents".to_string() } else { format!("refuses {}", line_err.unwrap_or_default()) },
+                    match &got {
+                        Ok(_) if line_ok => "Ok by the line".to_string(),
+                        Ok(_) => "Ok by the run".to_string(),
+                        Err(e) => format!("Err {e:?}"),
+                    }
+                );
+            }
+            got
         }
         Reading::PlaneLine(o) => present_plane_corner(piece, c, o, band)
             .or_else(|unread| run_from_line(piece, c, unread, near_edges, near_vertices, band)),
@@ -9067,7 +9086,70 @@ enum Reflex {
 /// **Which reading a corner has, if any**: one fixed by the two edges'
 /// kinds, so a corner with none has none at any depth.
 fn reading(piece: &Piece<'_>, c: Corner, band: Band) -> Option<Reading> {
-    reading_in(piece.surface, piece.boundary, piece.whole, c, band)
+    let got = reading_in(piece.surface, piece.boundary, piece.whole, c, band);
+    if cr_log(c.vertex) {
+        let b = piece.boundary;
+        let rim = |i: usize| {
+            b.edges.get(i).map_or("none".to_string(), |r| {
+                let arc = r.arc.as_ref().map_or("null".to_string(), |(c3, _)| cr_head(format!("{c3:?}")));
+                let uses: Vec<String> = r
+                    .uses
+                    .iter()
+                    .map(|u| {
+                        format!(
+                            "iso {:?} row {}",
+                            u.iso.map(|i| (i.held, i.full)),
+                            u.curve.as_ref().map_or("none".to_string(), |h| cr_head(format!("{:?}", h.row())))
+                        )
+                    })
+                    .collect();
+                format!("{:?} {arc} curved {} reads_curve {} [{}]", r.key, is_curved(piece.surface, r), reads_curve(piece.surface, r, band), uses.join("; "))
+            })
+        };
+        let what = match &got {
+            None => "None".to_string(),
+            Some(Reading::Curve) => "Curve".into(),
+            Some(Reading::Conic) => "Conic".into(),
+            Some(Reading::Wall(_)) => "Wall".into(),
+            Some(Reading::Walls(..)) => "Walls".into(),
+            Some(Reading::Wedge) => "Wedge".into(),
+            Some(Reading::Line(p, r)) => format!("Line(row {}, harmonic {}, {r:?})", cr_head(format!("{:?}", p.0.row())), p.0.harmonic().is_some()),
+            Some(Reading::PlaneLine(_)) => "PlaneLine".into(),
+        };
+        eprintln!(
+            "CR-READING face {:?} {:?} vertex {:?} on {:?} whole {} cell u {:?} v {:?} | read {} | other {} | -> {what}",
+            piece.face,
+            piece.surface.kind(),
+            c.vertex,
+            c.on,
+            piece.whole,
+            piece.u,
+            piece.v,
+            rim(c.read),
+            rim(c.other)
+        );
+    }
+    got
+}
+
+/// PROBE (corner-run): log corners at the vertex named by `CR_V` (its
+/// `Debug` text contains it), or every corner with `CR_V=all`.
+fn cr_log(v: VertexKey) -> bool {
+    match std::env::var("CR_V") {
+        Ok(w) => w == "all" || format!("{v:?}").contains(&w),
+        Err(_) => false,
+    }
+}
+
+/// PROBE (corner-run): `CR_RUN=1` lets a cylinder's line corner whose
+/// other edge is curved (harmonic or projected) fall back to the run.
+fn cr_run() -> bool {
+    std::env::var("CR_RUN").is_ok_and(|v| v == "1")
+}
+
+/// PROBE: a `Debug` text's leading identifier.
+fn cr_head(s: String) -> String {
+    s.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect()
 }
 
 /// [`reading`] on the chart `s` of a face whose boundary there is `b`,
@@ -9190,6 +9272,11 @@ fn reading_in(
         let (straight, curve) = (line(o), &path.0);
         let projected = matches!(curve.row(), geom_brep::Pcurve::Projected(_));
         let reflex = match s {
+            Surface::Cylinder { .. }
+                if !straight && cr_run() && (curve.harmonic().is_some() || projected) =>
+            {
+                Reflex::OneRun
+            }
             Surface::Cylinder { .. } if straight || curve.harmonic().is_some() || projected => {
                 Reflex::Unread
             }
