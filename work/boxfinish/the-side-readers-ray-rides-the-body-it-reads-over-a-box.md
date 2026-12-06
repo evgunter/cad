@@ -138,6 +138,84 @@ middle of their enclosures and nothing else changed, at
   collapse.
 (BOXFINISH orchestrator)
 
+## How the place is read (weighed 2026-11-28, four more rounds)
+
+The final state above says the ray is a place "read off the middle of
+the aim's enclosure", and both designers first said that changes no
+ratified text. It does: the reader is generic over `T: Decide`, which
+grants no read of a value's bracket; the read is `Bounds`, whose users
+are a ledger with one entry per ratification. The unit's implementer
+found this before building. After four rounds the two designers agree:
+
+- **The place of a line is made by one constructor**, in `geom`'s place
+  module beside the existing place evaluators and their pinned private
+  step, **bounded on the bracket read alone**. It takes a point and a
+  direction held at `T` and reads the middle of their enclosures. The
+  only evaluator that takes it is the ray.
+- **The side reader reaches it as a door its scalar supplies through
+  the at-rest policy**, as the shell door is supplied today, the bound
+  spelled on the door type's constructor. No bound climbs the reader's
+  three call chains, and no method is added to any scalar.
+- **The `Bounds` ledger gains one entry** for the reader's aim, stating
+  that it is necessary (the ray must be one line for every member, and
+  only values at `T` say where the face is), that it decides nothing (a
+  place has no accessor; every branch is a named predicate on what is
+  evaluated there), and the admission test: what is decided at the
+  place is the same at every place it could have been (any line from
+  outside a region reads the same side; where a selection bounds no
+  region, the first ray's side, as `[ev]` PR 6592 ruled).
+- **`geom-core`'s README, DL5.2, gains one sentence** saying a place may
+  be read off a value this way.
+- **The #990 ruling is unchanged**: its "one projection" is how a
+  derived quantity leaves a door outside the seams; a place is made
+  inside a ledgered seam and leaves no door.
+
+**Rejected:** a `place()` projection on every deciding scalar (it is a
+bracket reader on every scalar, callable from every crate, and needs
+#990's text amended); `Decide + Bounds` on the reader (the bound climbs
+to every public door); the driver handing down its `f64` build (a
+finish could then not be asked without a driver).
+
+**A dual.** No ray of duals can be built from a place (the private
+step is bounded on a tangent-free scalar, and DL5.2 says a place is
+never a `T`). Until a whole body can be read on its values, the reader
+at a dual keeps today's ray; at `Dual<f64>` that ray is already one
+line. A value view of a body is its own row, not this unit's.
+
+**Also from the rounds:** the turn read along the ray is not shipped as
+a uniform rule until the lined brick's bottom cap is explained; the
+reach numbers are re-taken with the real private step at `Sym` (which
+mints unknowns, so no identity is proved through the ray).
+(BOXFINISH orchestrator)
+
+
+## Re-weighed with the form reading, as one question (2026-12-05): the door is withdrawn
+
+Ev asked on PR 7835 whether the fixed place was a fix for one case of
+a general issue. Three fresh designers weighed it with PR 7852 as one
+question
+(`work/boxfinish/an-interval-over-a-box-covers-far-more-than-the-configurations-a-document-reaches.md`)
+and agreed after one round:
+
+- **The place door of this weighing is not built.** A line computed
+  from the body is a built value, legitimate under DESIGN `[scalars]`,
+  and it keeps its relation to the face at every member. The
+  measurement read as showing the ray had to be fixed (the tilted
+  cut losing certified mass) was the leaf's record holding the
+  reader's route: with the casts off the record the cut certifies
+  whole on the riding ray.
+- **Whether one line for every member still buys reach** is measured
+  four ways (M22c: the riding ray; with the form reading; with a
+  first-order reading; one fixed line). If it does, the reader uses
+  the mechanism already on main and no second one.
+- **`Real::chosen_point` is on main** (PR 7659, PR 8270): a point of a
+  value's enclosure returned as a value of the same scalar, on every
+  scalar, with no gate. It is in substance the projection this
+  weighing rejected and the direction Ev held back on PR 7155. It is
+  put to Ev on PR 7835: ratified with a README sentence and a gated
+  list of callers, or taken out.
+(BOXFINISH orchestrator)
+
 ## Closed (2026-12-05): not built; the general reading reaches further
 
 Draft PR 7848 built the fixed ray (`geom::LinePlace` behind
@@ -162,3 +240,33 @@ question (`an-interval-over-a-box-covers-far-more-than-the-configurations-a-docu
 answered at the read and not at the ray. `[ev]` PR 7835's door is not
 built for it; what is left of that PR is `Real::chosen_point`, already
 on main. The rows that waited on this one wait on the read door.
+
+## `Real::chosen_point`, measured and re-weighed (2026-12-06)
+
+Measured (M25, `boxfinish/probe-2`, `probe/M25-REPORT.md`): main with
+`geom_brep::surface_anchored_at` reading its point as it is.
+
+- Default tolerance: only PR 7659's own row fails.
+- ε 1e-12: the tipped rod of `sweep`'s `parallel_cylinder_join` stops
+  finishing in both operand orders (`props_cylinder_circle_off_axis`
+  at 1.3074e-12), and `editor-core`'s far-off carrier row reads
+  1.5357e-12, outside its pin. The width is PR 7349's enclosure of a
+  lifted line direction, levered along the face's seam lines.
+- Over a box: the three-parameter plate drives identically; its volume
+  with depth varying ±0.02 reads [0.873, 2.931] on main and is unread
+  without the point.
+- The anchored surface is a local of the measure
+  (`topo::props::face_anchored`, its only non-test caller); nothing
+  stores it.
+
+The three designers, after three rounds on these numbers
+(`probe/briefs/fork-wide-support/round-10.md`, `round-11.md`,
+`round-12-sign.md` on `boxfinish/briefs`): `chosen_point` comes out of
+every scalar, and the one operation that slides a surface's stored
+point reads its number inside itself. Nothing carries the number out,
+and at a scalar that carries a tangent no place is read. No type holds
+the condition: the slid origin's coordinates can be read back, so the
+sentence, the one call site and its `Bounds` ledger entry hold it. The
+second state they put to Ev and advise against is nothing in its
+place.
+(BOXFINISH orchestrator)
