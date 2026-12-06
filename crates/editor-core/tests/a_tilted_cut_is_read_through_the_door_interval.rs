@@ -138,21 +138,20 @@ fn members_agree(v: &ParamBoxVerdict, half: f64) {
 /// `work/boxfinish/an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log.md`.)
 #[test]
 fn the_tilted_cut_certifies_whole_through_the_door() {
-    for (half, leaves) in [(0.025, 1)] {
-        let v = driven(half, 64);
-        let refused: Vec<String> = v
-            .refused()
-            .iter()
-            .map(|l| format!("{:?}: {:?}", span(&l.box_), l.reason))
-            .collect();
-        assert!(refused.is_empty(), "± {half}: refused {refused:?}");
-        assert!(
-            v.certified().len() <= leaves,
-            "± {half}: {} certified leaves, at most {leaves} expected",
-            v.certified().len()
-        );
-        members_agree(&v, half);
-    }
+    let half = 0.025;
+    let v = driven(half, 64);
+    let refused: Vec<String> = v
+        .refused()
+        .iter()
+        .map(|l| format!("{:?}: {:?}", span(&l.box_), l.reason))
+        .collect();
+    assert!(refused.is_empty(), "± {half}: refused {refused:?}");
+    assert_eq!(
+        v.certified().len(),
+        1,
+        "± {half}: one leaf, where the value alone bisects it into four"
+    );
+    members_agree(&v, half);
 }
 
 /// **Its certified set ends short of the real change, and no turn is
