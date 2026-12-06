@@ -3241,20 +3241,22 @@ impl Witnessing<'_> {
     fn bodies(&self, sides: [(RecipeNodeId, u32); 2]) -> Result<[topo::Seat<'_, f64>; 2], String> {
         let framed = |(at, index): (RecipeNodeId, u32)| {
             let no_body = |e| format!("the f64 rebuild has no body for a seat: {e:?}");
-            // A family's seat is its member at `index`, among the bodies
-            // its read gathers (`FamilyResult::bodies`).
-            if let Some(super::NodeResult::Members(family)) = self.results.get(&at) {
-                return crate::names::interrogate::family_output_body(family, index)
-                    .map_err(no_body);
-            }
-            let value = super::usable_in(self.results, at, || super::NodeStanding::NotInDocument {
+            match super::stand_in(self.results, at, || super::NodeStanding::NotInDocument {
                 node: at,
-            })
-            .map_err(|_| {
-                let kind = NodeErrorKind::MissingInput { input: at };
-                format!("the f64 rebuild has no value for a seat: {kind}")
-            })?;
-            crate::names::interrogate::output_body(&value.payload, index).map_err(no_body)
+            }) {
+                // A family's seat is its member at `index`, among the
+                // bodies its read gathers (`FamilyResult::bodies`).
+                Ok(Stand::Family(family)) => {
+                    crate::names::interrogate::family_output_body(family, index).map_err(no_body)
+                }
+                Ok(Stand::Value(value)) => {
+                    crate::names::interrogate::output_body(&value.payload, index).map_err(no_body)
+                }
+                Err(_) => {
+                    let kind = NodeErrorKind::MissingInput { input: at };
+                    Err(format!("the f64 rebuild has no value for a seat: {kind}"))
+                }
+            }
         };
         let (fa, fb) = (framed(sides[0])?, framed(sides[1])?);
         let computing =

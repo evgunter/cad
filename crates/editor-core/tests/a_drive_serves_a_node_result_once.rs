@@ -922,10 +922,10 @@ fn a_traced_boss_over_its_depth() -> (
 /// reads no `h`, and its value and log are a fresh run's of that leaf;
 /// the boss, which reads `h`, is built again.
 ///
-/// Mutant: the profile's frame and traced faces read after the store
-/// lookup rather than ahead of the key (`trace::drawn` moved below the
-/// prior's lookup in `eval_node_in`) leaves the served footprint's log
-/// short of the trace's decisions the fresh run makes first.
+/// Mutant: the profile's traced faces dropped from its list of reads
+/// (`seen_reads` skipping `OperandSlot::Traced`) leaves the view its
+/// trace reads without the cylinder: the footprint refuses a missing
+/// input and the boss does not build.
 #[test]
 fn a_traced_profile_is_served_to_a_leaf_that_moves_only_its_extrudes_depth() {
     let tol = Tol::witness();
@@ -949,8 +949,11 @@ fn a_traced_profile_is_served_to_a_leaf_that_moves_only_its_extrudes_depth() {
         );
     }
     assert!(
-        second.reused > 0,
-        "the second leaf was served what reads no h"
+        Arc::ptr_eq(
+            &first.value(footprint).expect("built").verdicts,
+            &second.value(footprint).expect("built").verdicts
+        ),
+        "premise: the second leaf was served the first's footprint, which reads no h"
     );
     let held = |ev: &Evaluation<Interval>, id| {
         let v = ev.value(id).expect("built");

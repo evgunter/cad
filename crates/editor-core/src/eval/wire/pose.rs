@@ -365,7 +365,7 @@ fn eval_pose_as<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             return Err(NodeErrorKind::UnresolvedRead { slot, var });
         }
     };
-    assert_eq!(
+    debug_assert_eq!(
         Some(value.value.symmetry().family()),
         held.kind().symmetry(),
         "a pose value's subgroup is its kind's"

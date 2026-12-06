@@ -2310,9 +2310,9 @@ impl<P> Doc<P> {
     /// **The copy a pick reaches into, and the path it reaches by**: a
     /// pick of a pick reads the inner piece's piece, so its path is the
     /// inner pick's then its own, down to the copy no pick defines. The
-    /// one composition every reader of a pick walks: the edit door's
-    /// check, the seat's evaluation, the product's gather and split's
-    /// heir. `None` where `var` is no pick; a chain of picks that repeats
+    /// one composition every reader of a pick walks, what a pick reads
+    /// ([`Self::read_ports`]) among them. `None` where `var` is no pick;
+    /// a chain of picks that repeats
     /// (which no door writes) ends at the repeat.
     #[must_use]
     pub fn pick_path(&self, var: VarId) -> Option<(VarId, Vec<VarId>)> {

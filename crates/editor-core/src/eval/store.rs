@@ -24,8 +24,10 @@
 //! **Why the content key is not enough.** It hashes each input as the
 //! node's reads see it, so two leaves that agree on it hold equal
 //! inputs on every read [`super::wire::seen_reads`] lists, and the op
-//! reads nothing past that list (it is handed views of the list alone,
-//! [`super::wire::View`]). But a
+//! reads no upstream value past that list (it is handed views of the
+//! list alone, [`super::wire::View`]); the two reads outside it, a
+//! clearance's `f64` rebuild and an instance's part run, are the whole
+//! box's key and the unserved instance below. But a
 //! result is its record too, and a record is built over the records of
 //! its inputs (`geom_core::sym::NodeRecord`'s `over`), whose counts move
 //! with the box. A node that reads its inputs as numbers alone (a value
