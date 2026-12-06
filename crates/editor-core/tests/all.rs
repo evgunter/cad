@@ -141,6 +141,8 @@ mod bool13r2_probes;
 mod boolean_op_wire;
 #[path = "boss_flush_offer.rs"]
 mod boss_flush_offer;
+#[path = "bound_shape_door.rs"]
+mod bound_shape_door;
 #[path = "cascade_delete.rs"]
 mod cascade_delete;
 #[path = "cert3r1_dump.rs"]
