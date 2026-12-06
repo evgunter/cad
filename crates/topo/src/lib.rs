@@ -1719,7 +1719,7 @@ pub use boolean::{
     LeverArm, LineUnread, LineWedgeFault, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp,
     NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy,
     NullEdgePairRecord, Operand, OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite,
-    PairSite, PairTaken, PairUnread, PierceRingRecord, Placed, PlacedBooleanError,
+    PairSite, PairTaken, PairUnread, PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum,
     ReductionContacts, RefusedRow, SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError,
     Settler, Settling, SharedStarts, ShellOrientation, SideCode, SiteEntry, SlitFaceGap,
     SlitLineGap, SphereQuestion, SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal,
@@ -1894,6 +1894,7 @@ pub use replace_face::{
 };
 pub use revert::RevertError;
 pub use separation::{Separation, SolidOwners, SolidSeparation, SolidsMeet};
+pub use session_box::{BoxAxis, BoxFinding, BoxWall, PastWall, PastWalls};
 pub use shell::{
     HoleRim, RimNaming, RimShell, ShellError, ShellNaming, ShellRetired, Shelled, ThicknessRefusal,
     ThicknessVerdict, shell, shell_open,

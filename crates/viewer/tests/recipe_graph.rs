@@ -309,3 +309,161 @@ fn cones_disagree(
     }
     (bad, seen)
 }
+
+/// **A measure's box reads the landed run, as every box's status
+/// does**: while the document has moved past the landed evaluation,
+/// the box shows what that run measured on the document it ran over,
+/// and the new value arrives with the run that measures it.
+///
+/// Red if the graph blanks a value while a run is outstanding, or keeps
+/// the old one once the new run has landed.
+#[test]
+#[allow(clippy::expect_used)]
+fn a_measure_box_shows_the_landed_value_until_the_next_run_lands() {
+    use pncad::document::{Dimension, MeasurePrimitive, Node, SitedRef};
+    use pncad::prelude::StableName;
+    use pncad::select::{CapEnd, EntityKind, RoleSeg};
+    use viewer::props::{Computed, SlotValue};
+    use viewer::session::{DocSession, SessionOp};
+    use viewer::tree::Readout;
+
+    let tol = Tol::witness();
+    // The plate is `thickness / 2` deep, and the measure reads it back.
+    let (mut doc, _, extrude) = crate::common::parametric_plate(tol);
+    let cap = |end| {
+        SitedRef::new(
+            extrude,
+            StableName {
+                kind: EntityKind::Face,
+                node: extrude,
+                path: vec![RoleSeg::Cap(end)],
+            },
+        )
+    };
+    let measure = crate::common::insert_into(
+        &mut doc,
+        Node::measure(&MeasurePrimitive::Distance {
+            a: cap(CapEnd::Start),
+            b: cap(CapEnd::End),
+        }),
+        tol,
+    );
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let measured = |session: &DocSession| {
+        session
+            .recipe_graph()
+            .node_box(measure)
+            .expect("a measure is a box")
+            .row
+            .readout
+            .clone()
+    };
+    let reading = |metres| {
+        Some(Readout::Value(Computed {
+            canonical: metres,
+            dimension: Dimension::Length,
+        }))
+    };
+    let landed = reading(0.004);
+    assert_eq!(measured(&session), landed);
+
+    session.perform(SessionOp::SetVariable {
+        var: crate::common::thickness_var(session.committed_doc()),
+        value: SlotValue::Continuous(0.012),
+    });
+    assert!(session.busy(), "the premise: the document has moved on");
+    assert_eq!(
+        measured(&session),
+        landed,
+        "the box is the landed picture's until the next one lands"
+    );
+    session.pump();
+    assert_eq!(measured(&session), reading(0.006));
+}
+
+/// **No words the viewer shows send the reader to a tree**: there is no
+/// feature tree (GUI-DESIGN G6), so no string literal in the crate's
+/// production source — a pick prompt, a hover text, a refusal — says
+/// "tree" as a word. Test-only items are not read; an identifier that
+/// holds the word inside it (`viewer_tree`) is not the word.
+///
+/// *Breaks if* a prompt tells a person to pick something "in the tree".
+#[test]
+#[allow(clippy::expect_used)]
+fn no_shown_words_send_the_reader_to_a_tree() {
+    use test_utils::source::{Region, cfg_test_extents, code_only, keeping, rust_sources};
+
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let mut hits = Vec::new();
+    for path in rust_sources(&src) {
+        let text = std::fs::read_to_string(&path).expect("a readable source file");
+        let tests = cfg_test_extents(&code_only(&text));
+        let literals = keeping(&text, &[Region::Literal]).to_ascii_lowercase();
+        let bytes = literals.as_bytes();
+        for (at, _) in literals.match_indices("tree") {
+            let alone = (at == 0 || !word(bytes[at - 1]))
+                && bytes.get(at + 4).is_none_or(|&after| !word(after));
+            if alone && !tests.iter().any(|extent| extent.contains(&at)) {
+                let line = text[..at].lines().count();
+                hits.push(format!("{}:{line}", path.display()));
+            }
+        }
+    }
+    assert!(hits.is_empty(), "shown words that say \"tree\": {hits:#?}");
+}
+
+/// **A node's row read alone is its row in the list**: for every node
+/// of a measured plate, `node_row` answers what `tree_rows` holds for
+/// it (the world, which has no row, answering `None` in both), before
+/// a run lands and after.
+///
+/// *Breaks if* the status read of one node and the rows the graph's
+/// boxes wear stop agreeing on which nodes have a row, or dress them
+/// differently.
+#[test]
+#[allow(clippy::expect_used)]
+fn a_nodes_row_read_alone_is_its_row_in_the_list() {
+    use viewer::session::DocSession;
+
+    use pncad::document::{MeasurePrimitive, SitedRef};
+    use pncad::prelude::StableName;
+    use pncad::select::{CapEnd, EntityKind, RoleSeg};
+
+    // The parametric plate and a measure across it: a profile, a
+    // variable-driven extrude and an observation, which `dress` reads
+    // a landed value into. (A corpus document costs seconds to land.)
+    let tol = Tol::witness();
+    let (mut doc, _, extrude) = crate::common::parametric_plate(tol);
+    let cap = |end| {
+        SitedRef::new(
+            extrude,
+            StableName {
+                kind: EntityKind::Face,
+                node: extrude,
+                path: vec![RoleSeg::Cap(end)],
+            },
+        )
+    };
+    crate::common::insert_into(
+        &mut doc,
+        Node::measure(&MeasurePrimitive::Distance {
+            a: cap(CapEnd::Start),
+            b: cap(CapEnd::End),
+        }),
+        tol,
+    );
+    let ids = doc.ids();
+    let mut session = DocSession::inline(doc, tol);
+    let agree = |session: &DocSession, when: &str| {
+        let rows = session.tree_rows();
+        for &id in &ids {
+            let listed = rows.iter().find(|row| row.id == id);
+            assert_eq!(session.node_row(id).as_ref(), listed, "{when}: {id:?}");
+        }
+    };
+    agree(&session, "before a run lands");
+    session.pump();
+    agree(&session, "landed");
+}

@@ -33,3 +33,15 @@ Two properties that had rows on main and have none on PR 7124's head
    have `one_record_carry` and `divided_cell_carry`. Owed: a body whose
    own door records a true curved touch (an arc resting on a face), cut
    by a plane that keeps both cells on one side.
+
+## 2026-12-06 — property 1 is pinned again (`heldrecords/crescent`)
+
+`sweep face_face_touch::a_solid_missing_its_cusp_edges_leaves_its_other_solid_pairs_read`:
+the plate with the bore tangent to its face from inside, staged by the
+void door (no edge on the line), and a cube resting on the plate's top
+face. With no record the census reports `CuspEdgesMissing` on the
+plate's face and the bore's wall and the cube's unrecorded rest; with
+the rest recorded, `CuspEdgesMissing` alone. A cube in the bore is no
+fixture: the census reads the bore's curved wall within its reach as
+`CensusUndecidable { MayOverlap }` (measured). Property 2, the curved
+record through a split, is still owed.
