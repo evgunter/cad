@@ -1181,12 +1181,10 @@ impl<T: Real> Near<T> {
         };
         match node {
             Node::Piece(Piece::Net(_)) => Self::Net(node.world_box()),
-            Node::Piece(Piece::HeldArc(arc)) => {
-                Self::Chords(
-                    arc.chords().map(|(x0, x1, bulge)| (x0, x1, bulge.norm())),
-                    arc.ellipse.gauge(),
-                )
-            }
+            Node::Piece(Piece::HeldArc(arc)) => Self::Chords(
+                arc.chords().map(|(x0, x1, bulge)| (x0, x1, bulge.norm())),
+                arc.gauge(),
+            ),
             Node::Meet(chain) => Self::Meet(each(chain)),
             Node::Hull(chain) => Self::Hull(each(chain)),
             other => Self::Node(other),
@@ -2013,9 +2011,9 @@ impl<T: Real> HeldArc<T> {
     /// distance from a point or a line is convex, so the farthest is at
     /// a corner.
     ///
-    /// From a point the near end is also the ellipse's gauge
-    /// ([`Ellipse::gauge`]), which a long piece's bulge cannot reach
-    /// below: the greater of the two.
+    /// From a point the near end is also the ellipse's gauge, read from
+    /// the window's middle ([`Ellipse::gauge_at`]), which a long piece's
+    /// bulge cannot reach below: the greater of the two.
     fn range(&self, site: &Site<T>) -> (T, T) {
         let piece = |(x0, x1, bulge): (Point3<T>, Point3<T>, Vec3<T>)| {
             let near = chord_near(x0, x1, bulge.norm(), site);
@@ -2032,9 +2030,15 @@ impl<T: Real> HeldArc<T> {
                 (near.min(n), far.max(f))
             });
         match site {
-            Site::Point(q) => (near.max(self.ellipse.gauge().distance_below(*q)), far),
+            Site::Point(q) => (near.max(self.gauge().distance_below(*q)), far),
             Site::Line(_) => (near, far),
         }
+    }
+
+    /// The ellipse's gauge, read from the window's middle.
+    fn gauge(&self) -> EllipseGauge<T> {
+        self.ellipse
+            .gauge_at(crate::mid_param(self.window.lo, self.window.hi))
     }
 
     /// Each of the four pieces' chord, end to end, and its bulge

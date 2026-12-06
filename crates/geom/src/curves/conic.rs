@@ -1235,16 +1235,28 @@ impl<T: Real> Ellipse<T> {
     }
 
     /// **A bound from below on the distance to the ellipse**
-    /// ([`EllipseGauge`]), read off its own points at `0`, `π/2` and `π`:
-    /// the centre the midpoint of the first and last, never a stored
-    /// centre, so an ellipse held on its arc is read where its points
-    /// stand.
+    /// ([`EllipseGauge`]), read off its own points at `0`, `π/2` and `π`
+    /// (the centre the midpoint of the first and last, never a stored
+    /// centre) and read from its point at `theta`: a site beside that
+    /// point is read at its own scale, wherever the centre lies.
     #[must_use]
-    pub fn gauge(&self) -> EllipseGauge<T> {
+    pub fn gauge_at(&self, theta: T) -> EllipseGauge<T> {
         let (x0, x1) = (self.point_at(T::zero()), self.point_at(T::pi()));
         let centre = x0.mid(x1);
         let quarter = self.point_at(T::pi() * T::from_f64(0.5));
-        EllipseGauge::new(centre, x0 - centre, quarter - centre)
+        let (sin, cos) = theta.sin_cos();
+        EllipseGauge::through(
+            self.point_at(theta),
+            (cos, sin),
+            x0 - centre,
+            quarter - centre,
+        )
+    }
+
+    /// [`Self::gauge_at`] read from the point at `0`.
+    #[must_use]
+    pub fn gauge(&self) -> EllipseGauge<T> {
+        self.gauge_at(T::zero())
     }
 
     /// The ellipse placed by `frame`, at its centre, with `semi_u` along

@@ -7,9 +7,10 @@
 //! each piece's whole cover, bit for bit at `f64` and end for end, with
 //! the certification flag, at `Interval` from a point and from a box.
 //!
-//! Both readers join an ellipse's reading with its gauge by the one
-//! join (`Gauge::joined`), so this compares the pieces against the
-//! covers and not the gauge: the rows that read the gauge are
+//! Both read an ellipse's gauge inside its pieces' covers
+//! (`geom::cover::EllipseGauge`), so this compares the pieces against
+//! the covers and not the gauge: the rows that read the gauge are
+//! `geom::cover`'s `gauge_rows` and
 //! `extent::tests::the_gauge_reads_its_closed_form`,
 //! `the_gauge_stays_under_the_distance_from_an_ellipse`,
 //! `the_gauges_sigma_is_the_least_semi_axis_on_a_near_circle_and_a_thin_ellipse`,

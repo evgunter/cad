@@ -36,14 +36,24 @@ pub fn semi_axes<T: Real>(x: Vec3<T>, y: Vec3<T>) -> (T, T) {
 /// ellipse's point `c + (foot − c)/g` stands `|1 − g|·|foot − c|/g ≤
 /// σ_max·|1 − g|` from the foot.
 ///
+/// The gauge is read from a point of the ellipse, `x = c + A·cos θ +
+/// B·sin θ`, and not from its centre: `p − x` gives the foot's offsets
+/// `(δs, δt)` from `(cos θ, sin θ)`, and `1 − g` is
+/// `−(2·(cos θ·δs + sin θ·δt) + δs² + δt²)/(1 + g)`, which no term
+/// cancels. So a site beside `x` is read at the scale of its offset from
+/// `x`, however far the centre lies, and the ellipse the reading is
+/// about passes through `x` exactly.
+///
 /// At `f64` the reading is computed as if exact; at a box scalar every
 /// step is enclosed, so the low end is a bound from below for every
-/// point, `A`, `B` and `c` in the boxes. Where `A` and `B` are not
+/// point, `A`, `B` and `x` in the boxes. Where `A` and `B` are not
 /// decided independent (a degenerate ellipse, a segment or a point) it
 /// reads zero, which bounds every distance.
 #[derive(Clone, Copy, Debug)]
 pub struct EllipseGauge<T: Real> {
-    centre: Point3<T>,
+    at: Point3<T>,
+    /// `(cos θ, sin θ)` of the point `at`.
+    phase: (T, T),
     a: Vec3<T>,
     b: Vec3<T>,
     /// `A × B`, and its squared length, the Gram determinant.
@@ -54,11 +64,19 @@ pub struct EllipseGauge<T: Real> {
 }
 
 impl<T: Real> EllipseGauge<T> {
-    /// The gauge of `c + A·cos t + B·sin t`.
+    /// The gauge of `c + A·cos t + B·sin t`, read from its point at `0`.
     pub fn new(centre: Point3<T>, a: Vec3<T>, b: Vec3<T>) -> Self {
+        Self::through(centre + a, (T::one(), T::zero()), a, b)
+    }
+
+    /// The gauge of the ellipse `x + A·(cos t − cos θ) + B·(sin t − sin θ)`
+    /// through `x` at the parameter whose `(cos θ, sin θ)` is `phase`,
+    /// read from `x`.
+    pub fn through(x: Point3<T>, phase: (T, T), a: Vec3<T>, b: Vec3<T>) -> Self {
         let normal = a.cross(b);
         Self {
-            centre,
+            at: x,
+            phase,
             a,
             b,
             normal,
@@ -72,17 +90,26 @@ impl<T: Real> EllipseGauge<T> {
         self.sigma
     }
 
+    /// `p`'s foot offsets `(δs, δt)` on `A` and `B` from the point the
+    /// gauge is read from, and its signed height off the plane along
+    /// `A × B`: Cramer's rule on the plane, `δs = (w × B)·n / |n|²` and
+    /// `δt = (A × w)·n / |n|²` with `w = p − x` and `n = A × B`.
+    fn offsets(&self, p: Point3<T>, det: T) -> (T, T, T) {
+        let w = p - self.at;
+        let n = self.normal;
+        (
+            w.cross(self.b).dot(n) / det,
+            self.a.cross(w).dot(n) / det,
+            w.dot(n) / det.sqrt(),
+        )
+    }
+
     /// **`p`'s foot coordinates `(s, t)` on `A` and `B`, and its signed
-    /// height off the ellipse's plane** along `A × B`: Cramer's rule on
-    /// the plane, `s = ((p − c) × B)·n / |n|²` and
-    /// `t = (A × (p − c))·n / |n|²` with `n = A × B`. Each is affine in
+    /// height off the ellipse's plane** along `A × B`. Each is affine in
     /// `p`. Not a number where `A` and `B` are dependent.
     pub fn coords(&self, p: Point3<T>) -> (T, T, T) {
-        let w = p - self.centre;
-        let n = self.normal;
-        let s = w.cross(self.b).dot(n) / self.det;
-        let t = self.a.cross(w).dot(n) / self.det;
-        (s, t, w.dot(n) / self.det.sqrt())
+        let (ds, dt, h) = self.offsets(p, self.det);
+        (self.phase.0 + ds, self.phase.1 + dt, h)
     }
 
     /// **How far `p` stands from the ellipse, from below**,
@@ -91,17 +118,14 @@ impl<T: Real> EllipseGauge<T> {
     /// enclosed, so its low end is zero where the box straddles the
     /// ellipse.
     pub fn distance_below(&self, p: Point3<T>) -> T {
-        let zero = T::zero();
         // A determinant not decided positive reads zero; the other arm
         // reads a stand-in that keeps it a number.
         let det = self.det;
-        let held = Self {
-            det: det.max(T::from_f64(f64::MIN_POSITIVE)),
-            ..*self
-        };
-        let (s, t, h) = held.coords(p);
-        let g = (s.powi(2) + t.powi(2)).sqrt();
-        let across = self.sigma * (T::one() - g).abs();
-        det.select_le_zero(zero, (h.powi(2) + across.powi(2)).sqrt())
+        let (ds, dt, h) = self.offsets(p, det.max(T::from_f64(f64::MIN_POSITIVE)));
+        let (c, s) = self.phase;
+        let g = ((c + ds).powi(2) + (s + dt).powi(2)).sqrt();
+        let lift = (c * ds + s * dt) * T::from_f64(2.0) + ds.powi(2) + dt.powi(2);
+        let across = self.sigma * lift.abs() / (g + T::one());
+        det.select_le_zero(T::zero(), (h.powi(2) + across.powi(2)).sqrt())
     }
 }

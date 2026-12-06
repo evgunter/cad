@@ -3475,7 +3475,11 @@ mod tests {
     /// reading and the enclosure's two ends.
     fn gauge_both(carrier: &Curve3<f64>, at: Point3<f64>) -> (f64, (f64, f64)) {
         use geom_core::{Bounds, Interval};
-        let float = carrier.as_ellipse().expect("an ellipse").gauge().distance_below(at);
+        let float = carrier
+            .as_ellipse()
+            .expect("an ellipse")
+            .gauge()
+            .distance_below(at);
         let lifted = carrier.map_scalar(geom_core::lift::Stated(Interval::from_f64));
         let boxed = lifted
             .as_ellipse()
