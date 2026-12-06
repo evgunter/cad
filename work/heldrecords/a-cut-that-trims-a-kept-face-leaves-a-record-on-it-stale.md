@@ -2,10 +2,11 @@
 id: a-cut-that-trims-a-kept-face-leaves-a-record-on-it-stale
 kind: issue
 title: A cut whose apex is zipped onto a face's boundary at a vertex recorded as resting on that face carries the record on, and the gate refuses the result stale
-status: open
+status: dispatched
 opened: 2026-11-22
 priority: P0
 cost: M
+branch: heldrecords/zip-stale
 ---
 
 

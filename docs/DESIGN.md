@@ -441,8 +441,9 @@ curve pairs.
   `CertifiedEnclosure` is the certification half, which `Dual` does not
   implement (DUAL-DESIGN: a dual may not certify — it carries a bracket
   in its value channel, but tangent transport is not enclosure),
-  so a dual's finished body is a replay's, tier 2 alone, with no
-  verdict to read ([topology.tiers]);
+  so nothing at a dual is finished: a finish there copies the body's
+  base values out as a body at the base scalar and gates that
+  (DUAL-DESIGN DL3; [topology.tiers]);
   poison-visible NaN brackets for empty AND NaI; tight `pown`
   (containment of the true value is the interval contract). Its roles
   are the arithmetic every certified enclosure is computed in, the
@@ -1036,9 +1037,12 @@ tiers".
   door names only its subject (import names the file). A door that returns a body returns the
   scalar's finished type, named in its at-rest policy, and the
   evaluator keeps it with the value, so no consumer gates an operand.
-  At a scalar without certification rights the finished type is a
-  replay's: tier 2 alone, carrying no verdict, and nothing that reads
-  a verdict accepts it. The finished type bundles the body with its
+  A scalar without certification rights has no finished body of its
+  own. A finish there copies the body's base values out as a body at
+  the base scalar and runs that scalar's gate on it; a door there takes
+  and returns that finished base body with the body it was copied from
+  beside it, and a reading of a verdict or a fact takes the base body.
+  The finished type bundles the body with its
   records and its verdict, the gate its one constructor; the verdict keeps tier 3's
   per-entity facts beside its certificate, and a reading of such a
   fact takes the bundle, never the bare body. The validity class rides the finished
@@ -1442,12 +1446,26 @@ suits the slot.
 - *2-D poses:* `Point2`, `Direction2`, in one profile's coordinates
   ([variables.poses]).
 - *Shapes:* `Body`; `Bodies`, an ordered list of bodies whose length
-  is a `Count`; and `Profile`. An operation defines a shape; a
+  is a `Count`; `Profile`; and `Path`. An operation defines a shape; a
   **source** or a pick reads one ([placement.placement]). A
   `Profile` is 2-D shape whose numbers are read only against each
   other; a sweep reads a profile and, at most, a heading and a tilt in
   the profile's own axes (an extrude's signed depth, above or below the
-  profile's plane, and its slant) or a point and a heading (a revolve's axis line). A
+  profile's plane, and its slant) or a point and a heading (a revolve's axis line),
+  or a path and a heading (a path sweep). A `Path` is a planar open
+  chain of line and arc legs whose numbers are read only against each
+  other, written in the PATHS steps with no closing step. A path sweep
+  places the path's own start frame on the profile: its start at the
+  profile's origin, its start tangent along the profile's +z, and the
+  side it bends toward along the direction `heading` names in the
+  profile's plane. The body is the exact swept solid: the section
+  carried rigidly along the path without turning about it, so a line
+  leg is an extrude along the section's normal and an arc leg a
+  revolve about the axis through its centre along the path's plane
+  normal, the slabs one body across their shared joint faces. A
+  corner is an arc of radius zero, the limit of its fillet: the section
+  pivots about the axis through the corner, and a section that reaches
+  across that axis does not build. A
   profile drawn on a `Frame` may read traces in its plane
   ("Constructing a coincidence"). A profile drawn on a face's chart
   may also hold that face's boundary loops as loops of its own: the
