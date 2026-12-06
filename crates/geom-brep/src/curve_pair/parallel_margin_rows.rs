@@ -1,7 +1,8 @@
-//! **The router's parallel margin is read without a quotient** (the
-//! pose's module docs, "The router"): two lines' rate is `s/c`, and the
-//! margin is read multiplied through by `c`, so two lines at right angles
-//! (`c` zero) read a finite margin that says nothing, at every scalar.
+//! **The router's parallel margin is read at the offset's own rate** (the
+//! pose's module docs, "The router"): two lines' offset moves `s` per
+//! metre along the first, so the margin holds no quotient and two lines
+//! at right angles read a finite margin that says nothing, at every
+//! scalar.
 //! The rows read the parallel verdicts and every escalation off the
 //! recorder, at `f64`, `Interval` and `Sym<Interval>`.
 
@@ -163,10 +164,9 @@ fn square_to_a_plane() -> Pair {
 /// **Two square edges meeting at one point route alike at every scalar,
 /// with no escalation left**: each lane reads the crossing, decides the
 /// parallel margin Negative, and logs nothing undecided. Red where the
-/// margin divides by the directions' dot (the box scalars read `1/[0,0]`,
-/// `Invalid`, on the axes), and where the pad is `e` rather than `2e`
-/// (the turned corners' margin, `−s·e` with `s` at `1 ± ulp`, straddles
-/// the escalation edge).
+/// rate is `s/c` (the box scalars read `1/[0,0]`, `Invalid`, on the
+/// axes), and where the pad is `e` rather than `2e` (the turned corners'
+/// margin, `−s·e` with `s` at `1 ± ulp`, straddles the escalation edge).
 #[test]
 fn square_edges_meeting_at_a_point_route_alike_with_nothing_escalated() {
     for (label, pair) in square_corners() {
@@ -223,15 +223,17 @@ fn f64_decides_no_square_corner_through_an_infinity() {
     }
 }
 
-/// **The parallel argument's own ground is unmoved**: pairs it certifies
-/// apart by the quotient form `offset − (s/c)·(L/2 + e)` are certified
-/// apart by this one, at every scalar. Two near-parallel unit spans a micrometre apart, tilted
-/// `10⁻⁷`; and two spans at 45° a metre apart across. Red where the
-/// margin drops `rise`, reading `run·offset − half`, or where `rise` and
-/// `run` trade places.
+/// **Pairs apart past the offset's variation read Parallel at every
+/// scalar, with nothing escalated**: two near-parallel unit spans a
+/// micrometre apart, tilted `10⁻⁷`; two spans at 45° a metre apart
+/// across; and two at 70° half a metre apart across, over a metre of
+/// overlap, whose offset at the middle (0.69) is past `s·L/2` (0.47) and
+/// short of `(s/c)·L/2` (1.37). Red where the rate is `s/c` (the 70°
+/// pair), and where the rate is `1` for every pair.
 #[test]
-fn near_parallel_and_far_skew_pairs_stay_parallel() {
-    let pairs: [(&str, Pair); 2] = [
+fn near_parallel_and_far_skew_pairs_read_parallel() {
+    let (c, s70) = (70f64.to_radians().cos(), 70f64.to_radians().sin());
+    let pairs: [(&str, Pair); 3] = [
         (
             "near-parallel, a micrometre apart",
             (
@@ -244,6 +246,13 @@ fn near_parallel_and_far_skew_pairs_stay_parallel() {
             (
                 (line([0.0; 3], [1.0, 0.0, 0.0]), (0.0, 1.0)),
                 (line([0.0, 0.0, 1.0], [1.0, 1.0, 0.0]), (0.0, 0.5)),
+            ),
+        ),
+        (
+            "at 70°, half a metre apart across",
+            (
+                (line([0.0; 3], [1.0, 0.0, 0.0]), (0.0, 1.0)),
+                (line([0.0, 0.0, 0.5], [c, s70, 0.0]), (0.0, 1.0 / c)),
             ),
         ),
     ];
@@ -259,5 +268,29 @@ fn near_parallel_and_far_skew_pairs_stay_parallel() {
                 "{label} at {lane}"
             );
         }
+    }
+}
+
+/// **A steep pair that meets near the overlap's end is not read
+/// Parallel**: a unit span along `x̂` and one at 70° crossing it at 0.95,
+/// long enough that its projection covers the whole unit span. The
+/// offset at the overlap's middle is `0.45·sin 70°` (0.42), short of
+/// `s·L/2` (0.47) by the meeting, so the parallel margin is Negative and
+/// the crossing is read, at every scalar. Red where the rate is taken
+/// below `s` (at `s/2` the margin reads 0.19, Positive, and the meeting
+/// is lost): the row that the parallel argument's soundness rests on.
+#[test]
+fn a_steep_pair_meeting_near_the_overlaps_end_reads_its_crossing() {
+    let (c, s70) = (70f64.to_radians().cos(), 70f64.to_radians().sin());
+    let pair: Pair = (
+        (line([0.0; 3], [1.0, 0.0, 0.0]), (0.0, 1.0)),
+        (line([0.95, 0.0, 0.0], [c, s70, 0.0]), (-1.0 / c, 0.1 / c)),
+    );
+    for (lane, read) in three_lanes(&pair) {
+        assert_eq!(
+            (read.pose, read.parallel),
+            (Ok("Generic"), vec![Sign::Negative]),
+            "at {lane}"
+        );
     }
 }
