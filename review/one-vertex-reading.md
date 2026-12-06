@@ -44,8 +44,7 @@ The PR's rows cannot see this: every crease fixture leaves square to the ray (`d
 `f·r ≡ 0`). That is likely also true of the census walls. No mutant covers it, because there is no
 guard to mutate.
 
-**Reach (likely).** The order flips wherever the lean excess is under `|f·r|·Δbend·s` over the cell,
-for example a cone's generators. A nearly equal lean suffices.
+**Reach (likely):** wherever the lean excess is under `|f·r|·Δbend·s` over the cell (a cone's generators).
 
 ## Claims
 
@@ -111,8 +110,7 @@ for example a cone's generators. A nearly equal lean suffices.
   The kernel job at this head does not run it, and the body reds of `mjoin`, `msameoff` and
   `mnocurve` rest on it.
 - **N-2** (likely): the census "before" is the head under three mutants, not the base.
-- **N-3** (sure): the base moved past the merge base (`194a2967f`, `0dc0e9e`, `85de772`); CI is
-  not of the merging tree.
+- **N-3** (sure): the base moved on (`194a2967f`, `0dc0e9e`, `85de772`); CI is not the merged tree.
 
 ## Style
 
