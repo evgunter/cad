@@ -6736,7 +6736,7 @@ impl<'a> Held<'a> {
 /// locus owes two cusp edges no op builds, so the finish is handed the
 /// records without it and the gate refuses
 /// [`ValidationError::CuspEdgesMissing`](crate::ValidationError::CuspEdgesMissing)
-/// beside the finish's findings ([`crate::census::material_crescents`]).
+/// beside the finish's findings ([`material_crescents`]).
 /// The edges on every line where two or more lie are then read for
 /// disjoint material
 /// ([`coincident_wedges_disjoint`]), at every scalar. Two that overlap
@@ -6796,7 +6796,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     let from = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
     let kinds = refused_faces::kinds(&body);
-    let crescents = crate::census::material_crescents(&body, held.contacts, band);
+    let crescents = material_crescents(&body, held.contacts, band);
     let pairs: BTreeSet<[FaceKey; 2]> = crescents.iter().filter_map(cusp_pair).collect();
     let contacts: ContactRecords = held
         .contacts
@@ -6842,6 +6842,60 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     };
     line?;
     Ok(finished)
+}
+
+/// **The face–face records of `body` that run through a material
+/// crescent** (D1 tier 3, C7): two faces of one solid on distinct
+/// carriers, touching along the closed-form tangent locus inside both,
+/// whose table reads the crescent between them as material
+/// ([`TangentRow::Overlap`](crate::contact::TangentRow::Overlap)). Such a
+/// locus owes two coincident cusp edges and no record, so each is
+/// [`crate::ValidationError::CuspEdgesMissing`]. A pair this lane does not
+/// read through to its table is not one: the confirm reports what
+/// stopped it.
+fn material_crescents<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    records: &ContactRecords,
+    band: Band,
+) -> Vec<crate::ValidationError> {
+    use crate::contact::{TangentRow, TangentRuling, TangentVerdict};
+    records
+        .face_face()
+        .filter(|&(a, b)| {
+            body.solid_of_face(a).is_some() && body.solid_of_face(a) == body.solid_of_face(b)
+        })
+        .filter(|&(a, b)| {
+            matches!(
+                super::carrier_pair_relation(body, a, body, b, band),
+                Ok(Ok(geom_brep::CarrierRelation::Distinct))
+            )
+        })
+        .filter_map(|(a, b)| {
+            let Ok(super::RestTangent::Locus { carrier, overlap }) =
+                super::tangent_pair_at_rest(body, a, b, band)
+            else {
+                return None;
+            };
+            let at = crate::census::witness(carrier.eval(geom::mid_param(overlap.0, overlap.1)));
+            let line = super::rest_line_in_both_faces(
+                body,
+                [a, b],
+                carrier,
+                overlap,
+                band,
+                |_, _, _: &mut Vec<()>| {},
+            )
+            .ok()??;
+            matches!(
+                super::tangent_table_at_rest(&line, band),
+                TangentVerdict::Ruled(TangentRuling::Row {
+                    row: TangentRow::Overlap,
+                    ..
+                })
+            )
+            .then_some(crate::ValidationError::CuspEdgesMissing { a, b, witness: at })
+        })
+        .collect()
 }
 
 /// The pair a [`crate::ValidationError::CuspEdgesMissing`] names, in

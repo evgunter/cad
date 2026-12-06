@@ -105,7 +105,7 @@ Still owed:
 
 The boolean's result gate now withholds a face–face record whose
 crescent the result makes material, read on the census's own lane
-(`census::material_crescents`), and refuses `ResultInvalid` with
+(`boolean::ops::material_crescents`), and refuses `ResultInvalid` with
 `CuspEdgesMissing` on the pair, beside the finish's other findings.
 That covers a glued tangency and a record an operand carried in alike
 (`face_face_touch::a_cut_reads_the_records_its_tools_solids_hold`:

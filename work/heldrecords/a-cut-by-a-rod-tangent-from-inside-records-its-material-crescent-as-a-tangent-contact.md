@@ -76,7 +76,7 @@ record the carry landed: the glue's tangency
 pushed as a row by `boolean_reduce_declared_strategy` and landed by
 lineage, unread. The gate now reads each face–face record of one
 solid on two carriers along its tangent locus under the result's
-sides (`census::material_crescents`, the lane the census confirms on)
+sides (`boolean::ops::material_crescents`, on the lane the census confirms on)
 and withholds one whose crescent is material from the finish; the cut
 refuses `ResultInvalid` with `CuspEdgesMissing` on the pair beside the
 finish's own findings. D1 tier 3 and C7 decide the form (two cusp
