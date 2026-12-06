@@ -26,8 +26,6 @@ use crate::validate::decide;
 /// for, decided at `site`. The depth in metres where it is decided within
 /// the band (`Zero`); `None` where it is not, or where an input is not
 /// finite.
-// No caller on this branch yet: the first reader to land removes this.
-#[cfg_attr(not(test), expect(dead_code))]
 pub(crate) fn depth_within(
     site: &'static str,
     first: Interval,
