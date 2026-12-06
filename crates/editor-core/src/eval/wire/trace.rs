@@ -5,7 +5,7 @@
 //!
 //! The profile's first pass resolves at `f64` over the nominal, where
 //! its structure is chosen, so it reads its traces off the nominal
-//! document's bodies ([`super::LaneEnv::nominal_results`]); the lane's
+//! document's bodies (its node's reads of the nominal's results); the lane's
 //! own pass reads them off this run's and replays guided by the first.
 
 use std::sync::Arc;

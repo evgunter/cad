@@ -267,7 +267,7 @@ pub(super) fn selection_read<T: Decide>(
     }
 }
 
-/// [`Stand::whole`]'s read: in a member's view, the family the member
+/// **`stands` read whole**: in a member's view, the family the member
 /// stands for ([`NodeValue::family`]); the entry itself otherwise.
 fn whole<T: topo::AtRestPolicy + Decide>(stands: Stand<'_, T>) -> Stand<'_, T> {
     match stands {

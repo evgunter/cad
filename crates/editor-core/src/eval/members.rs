@@ -9,7 +9,8 @@
 //! operation it reads as a member replaced by that member
 //! ([`overlay`]). A read of a family whole — a list entry spliced in,
 //! `…xs`, a product — reads the family the member stands for
-//! ([`super::NodeValue::whole`]) through the one door,
+//! ([`super::NodeValue::family`], as the node's list of reads sees it)
+//! through the one door,
 //! [`super::FamilyResult::bodies`]: the family of bodies its read
 //! gathers at a port, one place per member in index order, `None` at a
 //! member that holds no body there. An indexed read `xs[i]`, a
@@ -249,7 +250,7 @@ pub(super) fn listing_steps(
 
 /// **`results` at one member**: each family a member of whose stands
 /// at `bound` replaced by that member, which keeps the family for the
-/// seats that read it whole ([`super::NodeValue::whole`]).
+/// seats that read it whole ([`super::NodeValue::family`]).
 fn overlay<T: topo::AtRestPolicy + Decide>(
     results: &BTreeMap<RecipeNodeId, NodeResult<T>>,
     bound: &BTreeMap<VarId, u32>,

@@ -4128,8 +4128,8 @@ pub trait ProfileLane: profile_lane::Sealed {
     /// lane is the first pass ([`Self::pass_one`]'s condition): what a
     /// profile reading a trace resolves its first pass off
     /// (`wire::trace`). `None` on every other scalar, which reads an
-    /// `f64` evaluation of the nominal built beside it
-    /// ([`wire::LaneEnv::nominal_results`]).
+    /// `f64` evaluation of the nominal built beside it, which
+    /// `eval_node` is handed apart from what its op is.
     fn nominal_results<'r>(
         _results: &'r BTreeMap<RecipeNodeId, NodeResult<Self>>,
         _params: &crate::expr::VarEnv<Self>,

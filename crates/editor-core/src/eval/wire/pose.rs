@@ -259,7 +259,7 @@ pub(crate) fn datum_charts<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                     let placement = super::super::read_at(doc, OperandSlot::Frame, *copy)
                         .unwrap_or_else(|_| unreachable!("{evaluated}"));
                     // A family of placements carries no one motion
-                    // (`placed_family`); in a member's view the placement
+                    // (`View::stands_as_family`); in a member's view the placement
                     // is that member's, with its motion.
                     if results.stands_as_family(placement) {
                         None
@@ -713,7 +713,7 @@ fn read_off<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     band: geom_core::Band,
 ) -> Result<Posed<T>, NodeErrorKind> {
     // The body a selection reads is projected here, for the pose's own
-    // reads: `results` are its reader's, unprojected.
+    // reads: `results` is its seat's view, unprojected.
     let projected = super::project_selection(doc, slot, of, results, params)?;
     let results = projected.as_ref().unwrap_or(results);
     let (at, ent) = select_one(doc, results, slot, of, params)?;
@@ -885,6 +885,13 @@ pub(crate) enum PoseWord<T> {
 
 /// **The words a node's content key reads off its pose definitions**,
 /// `None` for a node reading none, so its key is the stream it was.
+///
+/// A walk of the recipe beside the node's list of reads
+/// ([`super::seen_reads`]), not of the list: it keys what each read does
+/// with what it sees (a definition's arms, roles and scalars, a
+/// selection's names, a member read's index values), which the list,
+/// one view per operation read, does not hold; and it is handed no
+/// value of any operation, so it reads none.
 ///
 /// # Errors
 ///

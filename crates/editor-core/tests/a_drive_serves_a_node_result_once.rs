@@ -877,9 +877,12 @@ fn a_traced_boss_over_its_depth() -> (
                 dim: Dimension::Length,
                 value: s6::BOSS_H,
                 display_unit: UnitSym::canonical_for(Dimension::Length),
+                // Narrow enough that every decision the boss's validation
+                // makes across it lands inside the band, as the trace's
+                // own box row has it.
                 distribution: Some(Distribution::Uniform {
-                    lo: -0.05,
-                    hi: 0.05,
+                    lo: -Tol::witness().eps() / 4096.0,
+                    hi: Tol::witness().eps() / 4096.0,
                 }),
             }),
         },

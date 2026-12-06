@@ -3610,16 +3610,17 @@ fn member_read<T: Decide>(
 /// part count: a half with its own output's table (N1, the scope), a
 /// member with the family's table projected onto it
 /// ([`NameTable::project`]), so an indexed read and the `Part` spelling
-/// of it give one value. `results` with each such operation's entry
-/// replaced, or `None` when no read in `rows` is either.
+/// of it give one value. The view `results` with each such operation's
+/// value replaced, or `None` when no read in `rows` is either. A member
+/// is the one the read's list entry picks ([`View::projected_member`]).
 ///
 /// Every body seat resolves through here. A node in `run_op`'s
 /// `per_operand` (a boolean, a union, an assemble, a measure, an
 /// assertion, a placement, a mirror, a split, a datum, an instance) is
-/// projected read by read, or its body seat alone: two reads of one
-/// operation are two bodies, which one map keyed by the operation cannot
-/// hold. Every other one-body node is projected over all its reads at
-/// once.
+/// projected read by read, each in its seat's view, or its body seat
+/// alone: two reads of one operation are two bodies, which one view
+/// keyed by the operation cannot hold. Every other one-body node is
+/// projected over all its reads at once, in one view of them all.
 fn reads_projected<'r, T: topo::AtRestPolicy + Decide>(
     node: &Node<ProfileProgram>,
     rows: &[(crate::OperandSlot, crate::VarId)],
