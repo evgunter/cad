@@ -599,7 +599,7 @@ fn wild_refusals_are_typed_and_name_their_class() {
             class
         };
         assert!(
-            crate::tier_gate::refusal_reads(&message, class),
+            test_utils::pinned_text::reads(&message, class),
             "{name}: refusal must name {class:?}, got: {message}"
         );
         // Typed and entity-named: every variant here points at

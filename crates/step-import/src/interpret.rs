@@ -281,7 +281,8 @@ impl FileBand {
     }
 
     /// **A length a construction takes only positive** (a radius, a
-    /// semi-axis), as the file states it at `id`: minted as a size
+    /// semi-axis, or a length the import derives, such as a minted seam
+    /// generator's), in metres, read at `id`: minted as a size
     /// ([`geom_core::Size::given`]) and refused as an invalid root where
     /// it is none, and refused as a length the band cannot tell from zero
     /// where it does not read apart.
@@ -311,8 +312,8 @@ impl FileBand {
         }
     }
 
-    /// **A cylinder's or a sphere's radius as the file states it** at
-    /// `id`, minted as the witness its surface holds ([`geom::Radius`])
+    /// **A cylinder's or a sphere's radius**, the file's number at `id`
+    /// in metres, minted as the witness its surface holds ([`geom::Radius`])
     /// on the file's band: the one decision of its sign, here, where the
     /// imported surface comes to exist. The file's band is the run's
     /// widened to the file's ε_in ([`file_band`]), so the witness holds
@@ -348,7 +349,7 @@ impl FileBand {
         })
     }
 
-    /// **A torus's radii as the file states them** at `id`, minted as the
+    /// **A torus's radii**, the file's numbers at `id` in metres, minted as the
     /// ring its surface holds ([`geom::RingTorus`]) on the file's band:
     /// the one decision of the tube's sign and of the ring half `R − r`,
     /// here, where the imported torus comes to exist, as [`Self::radius`]
@@ -558,9 +559,10 @@ pub enum Refusal {
         unit: &'static str,
     },
     /// **A cone's semi-angle no surface holds**, whatever ε_in is: the
-    /// file's number read by [`geom::HalfAngle`]'s mint, whose refusal
-    /// tells it exactly as stated and says which end of the range it
-    /// fails, so the range is the type's and is stated nowhere else.
+    /// file's number in radians (its plane-angle unit applied), read by
+    /// [`geom::HalfAngle`]'s mint, whose refusal tells that value exactly
+    /// and says which end of the range it fails, so the range is the
+    /// type's and is stated nowhere else.
     HalfAngle {
         /// The mint's refusal.
         refusal: geom::HalfAngleRefusal,
@@ -691,8 +693,8 @@ impl Refusal {
                 "{what}: it reads {value} {unit}, which no kernel construction takes at any ε_in"
             ),
             Self::HalfAngle { ref refusal } => format!(
-                "the file states a cone whose {refusal}, which no kernel construction takes at \
-                 any ε_in"
+                "a cone whose {refusal}, as read in radians, which no kernel construction takes \
+                 at any ε_in"
             ),
             Self::LengthUnread {
                 what,

@@ -104,7 +104,7 @@ enum Disposition {
     /// Refuses typed; the string is a distinctive fragment of the
     /// refusal's own message, so the ROW says why, not just that. A
     /// number the import computes is pinned as a range, not as digits
-    /// ([`refusal_reads`]).
+    /// ([`test_utils::pinned_text`]).
     Refused(&'static str),
     /// This file's disposition genuinely MOVES with the ambient ε, and
     /// its cells are pinned one by one in [`EPS_ROWS`] — a marker, not
@@ -410,7 +410,9 @@ const NEARPOLAR_RIM_IN_BAND: &str =
 const DM1: &str = "tests/fixtures/wild/stepcode/dm1-id-214.stp";
 const HOLE_GRAZING_THE_POLE: &str = "tests/fixtures/wrap-tip-review/hole_grazing_the_pole.step";
 /// The grazing hole's refusal at ambient 1e-6: the at-rest gate's
-/// verdict on the 1e-6 m wrap edge's pcurve.
+/// verdict on the 1e-6 m wrap edge's pcurve. That edge is minted, so the
+/// message names it by no file entity, only by its arena key, which
+/// allocation order sets and the pin does not read.
 const HOLE_GRAZE_MAP_RESIDUAL: &str = "Escalated { check: MapResidual";
 const POLEBAND: &str = "tests/fixtures/poleguard/poleband.step";
 const POLEBAND12: &str = "tests/fixtures/poleguard/poleband_eps12.step";
@@ -440,15 +442,19 @@ const HALFCAP_EPS7: &str = "tests/fixtures/halfcap/halfcap_eps7.step";
 /// of the face is undecided, and the import door ends the sized
 /// decision with its margin and the tolerance that decides it. Pinned
 /// as the whole message. The margin is the split vertex's offset from
-/// the pole (1e-8 m by construction), pinned within a tenth of it, as
-/// is the recourse, which is a tenth of the margin.
+/// the pole, 1e-8 m by construction, at the band's top edge: it is
+/// pinned from a tenth below that edge up to it, so the headroom is
+/// one-sided and the upper bound is the band's own. The recourse, a
+/// tenth of the margin, is pinned the same way.
 const HALFCAP_EPS6_POLE: &str = "step import: face #56: whether a sphere pole or cone apex, \
      or where a meridian minted from one meets a face's boundary, lies on that boundary or at \
      one of its vertices is undecided: margin ⟨9e-9..1e-8⟩ \
      lies inside the ambiguity band (1e-9, 1e-8). Recourse: move the face's boundary, or its \
      vertex, onto that point or clear of it, or, if this distance is intended, tighten \
      the tolerance below ⟨9e-10..1e-9⟩ m";
-/// As [`HALFCAP_EPS6_POLE`], for the twin a decade nearer the pole.
+/// As [`HALFCAP_EPS6_POLE`], for the twin a decade nearer the pole:
+/// its offset, 1e-9 m, sits at the band's bottom edge, so the margin is
+/// pinned from that edge up to a tenth above it.
 const HALFCAP_EPS7_POLE: &str = "step import: face #56: whether a sphere pole or cone apex, \
      or where a meridian minted from one meets a face's boundary, lies on that boundary or at \
      one of its vertices is undecided: margin ⟨1e-9..1.1e-9⟩ \
@@ -1215,98 +1221,6 @@ pub(crate) fn refusal_at_run_eps(rel: &str) -> Option<&'static str> {
     }
 }
 
-/// **Whether the refusal message `msg` reads as the pin `pin`.** The pin
-/// is literal text found anywhere in `msg`, except that each `⟨lo..hi⟩`
-/// in it stands for a number the import computes (a margin, a distance,
-/// a length read in metres), which must print inside `[lo, hi)`. A
-/// computed number is pinned by its place in the band or its decade,
-/// never by the last digits of its printing, which an ulp moves; the
-/// text around it still pins the door, the entity and the reading.
-pub(crate) fn refusal_reads(msg: &str, pin: &str) -> bool {
-    let pieces = pin_pieces(pin);
-    msg.char_indices()
-        .any(|(at, _)| reads_from(&msg[at..], &pieces))
-}
-
-/// A pin's literal text and its number ranges, in order.
-enum Piece<'a> {
-    Text(&'a str),
-    Within(f64, f64),
-}
-
-fn pin_pieces(pin: &str) -> Vec<Piece<'_>> {
-    let mut pieces = Vec::new();
-    let mut rest = pin;
-    while let Some(open) = rest.find('⟨') {
-        let close = rest[open..]
-            .find('⟩')
-            .unwrap_or_else(|| panic!("pin {pin:?}: a `⟨` with no `⟩`"))
-            + open;
-        let (lo, hi) = rest[open + '⟨'.len_utf8()..close]
-            .split_once("..")
-            .and_then(|(lo, hi)| Some((lo.parse::<f64>().ok()?, hi.parse::<f64>().ok()?)))
-            .filter(|(lo, hi)| lo < hi)
-            .unwrap_or_else(|| panic!("pin {pin:?}: a range must read `⟨lo..hi⟩`, lo < hi"));
-        if open > 0 {
-            pieces.push(Piece::Text(&rest[..open]));
-        }
-        pieces.push(Piece::Within(lo, hi));
-        rest = &rest[close + '⟩'.len_utf8()..];
-    }
-    if !rest.is_empty() {
-        pieces.push(Piece::Text(rest));
-    }
-    pieces
-}
-
-/// Whether `msg` starts with `pieces`.
-fn reads_from(msg: &str, pieces: &[Piece<'_>]) -> bool {
-    match pieces.split_first() {
-        None => true,
-        Some((Piece::Text(text), rest)) => msg
-            .strip_prefix(text)
-            .is_some_and(|tail| reads_from(tail, rest)),
-        Some((&Piece::Within(lo, hi), rest)) => {
-            let token = msg
-                .find(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '-' | '+')))
-                .unwrap_or(msg.len());
-            (1..=token).rev().any(|end| {
-                msg[..end]
-                    .parse::<f64>()
-                    .is_ok_and(|x| (lo..hi).contains(&x))
-                    && reads_from(&msg[end..], rest)
-            })
-        }
-    }
-}
-
-/// A pinned number reads by its range: either printing of a margin an
-/// ulp moves reads as the pin, and a margin a decade off, or the same
-/// range after different text, does not. A brace is literal text, as a
-/// verdict's `Debug` prints it.
-#[test]
-fn a_pinned_number_reads_by_its_range_not_its_digits() {
-    let pin = "#56: margin ⟨9e-9..1e-8⟩ lies inside";
-    for msg in [
-        "face #56: margin 9.999999999789241e-9 lies inside the band",
-        "face #56: margin 9.99999999978924e-9 lies inside the band",
-    ] {
-        assert!(refusal_reads(msg, pin), "{msg:?} must read as {pin:?}");
-    }
-    for msg in [
-        "face #56: margin 9.99999999978924e-10 lies inside the band",
-        "face #56: margin 1.0000000000000001e-8 lies inside the band",
-        "face #57: margin 9.99999999978924e-9 lies inside the band",
-        "face #56: margin 9.99999999978924e-9 lies outside the band",
-    ] {
-        assert!(!refusal_reads(msg, pin), "{msg:?} must not read as {pin:?}");
-    }
-    assert!(refusal_reads(
-        "error: Escalated { check: MapResidual, sample: 0 }",
-        HOLE_GRAZE_MAP_RESIDUAL
-    ));
-}
-
 /// Every corpus file's disposition, and the positive tier-validity of
 /// every body that ships — at each tolerance in the sweep.
 #[test]
@@ -1357,7 +1271,7 @@ fn every_corpus_import_passes_the_shared_gate() {
                     let msg = e.render();
                     assert_adoption_reading(&who, &e, &mut exposure);
                     assert!(
-                        refusal_reads(&msg, fragment),
+                        test_utils::pinned_text::reads(&msg, fragment),
                         "{who}: refused for a DIFFERENT reason than the table records \
                          (want a message reading as {fragment:?}): {msg}"
                     );
