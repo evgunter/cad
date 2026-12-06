@@ -1849,3 +1849,10 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - I accept the resolutions. On the plate row, 8188's half-0 Budget pin is taken, with 8195's alone-asks assertion kept. The nextest comment and the EMBED vertex-spelling row keep both sections.
   - 573 topo rows and the bore-rim sweep rows pass.
   - 8195 waits only on 8188 (Ev's merge). 8191's lane now merges `be40acb1ef` and re-runs its rows and the plate row: does the one vertex reading move half 0?
+- 2026-12-06 19:00Z (EMBEDCHART): **contract note, `Psi::gradient_norm` graph arm** (PR 8575, merged). It now reads √(|m|² − a²/c + c(γ′ − a/c)²), with a = m·t and c = |t|². The radicand is clamped at 0, falls back to the per-component reading where uncertified, and is MET with (m − t·slope).norm(), so it is never wider than before and often certifiably > 0 where it read 0. Readers: `sign_on` (`departs`) and `lipschitz` → `parts`, for every graph separator (`graph_of`). Consequence: `parts` can now open on graph separators where lipschitz read 0. That was measured by EMBEDCHART's posed census only (37/53 → 42/48, no Embedded→Refused).
+
+- 2026-12-06 19:20Z — **8191 is re-stacked on 8195 `be40acb1ef`**, head `72a7b687af`, and CI run 47688260412 is all green.
+  - I checked the merge against `git merge-tree` of its parents: `injective.rs` gains only four test `Boundary` literals (main's `closes`/`loops`), so no census re-run is needed.
+  - **The plate row's half 0 moves from main's pin `Budget{Depth 40, 4v1, 7v1}` to Embedded in every pose.** That walk was the cut face × bore wall crease at 7v3, which the one vertex reading's same-side case now reads. With that case switched off, half 0 falls back exactly to the budget. The row is re-pinned stronger: both halves are Embedded. It is the unit's first gain at body level outside the alone asks.
+  - The 508 `injective::` rows pass at all three ε, and the 359 presentation/margin rows pass.
+  - 8191 still waits on 8188 (Ev's merge) and then 8195. At the final merge with main, the lane re-checks against EMBEDCHART's PR 8575, which tightens `gradient_norm` on graph separators.

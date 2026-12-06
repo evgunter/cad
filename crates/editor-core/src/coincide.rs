@@ -1122,7 +1122,9 @@ fn leaves_along_a_trace(
         .iter()
         .enumerate()
         .find_map(|(l, ids)| ids.iter().position(|s| s == step).map(|i| (l, i)))?;
-    let LoopProgram::Chain(steps) = program.loops.get(loop_)? else {
+    // A block's steps are its body's, drawn once per member alike.
+    let lp = program.loops.get(loop_)?;
+    let LoopProgram::Chain(steps) = lp.block().map_or(lp, |(_, body)| body) else {
         return None;
     };
     // The two steps drawn before it, read where the kernel draws them
@@ -1343,9 +1345,10 @@ fn lies_on<P: crate::ProfilePayload>(
             else {
                 return false;
             };
+            // Its blocks' members are the document's to list.
             program
-                .pieces(&doc.var_env::<f64>(), tol)
-                .is_ok_and(|pieces| pieces.bounds(run, v))
+                .pieces_listed(&doc.var_env::<f64>(), tol, doc)
+                .is_some_and(|pieces| pieces.bounds(run, v))
         };
     on_face(cell_name, face_name, &bounds)
 }

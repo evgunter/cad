@@ -83,3 +83,14 @@ divides by plane:
 
 The title above is the re-scoped one; the sections before this one are
 the finding as filed.
+
+## `klein` flipped (PYDOOR py-sweep lane, 2026-12-06)
+
+`python-authors-a-path-and-a-sweep` bound `Node.path` and `Node.sweep`.
+`TestKlein` (`crates/pncad-py/tests/test_north_star.py`) builds the loop
+as the annulus swept along two `tangent_arc_to` legs and places it on
+the bulb's neck; the audit's row 15 is YES. The 270° tangent arc replays
+and sweeps as one leg: the row asserts the two-arc loop has exactly
+twice the leg walls of the 270° arc swept alone. `s_duct` (row 20), a
+planar S, flipped with it (`TestSDuct`). What this row still holds is
+`projectbox`'s helix, and G2 holds `lily` and the twisted duct beside it.
