@@ -4330,6 +4330,23 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         // The outer loop's half-edges in the walk's order; `None` once a
         // ring has edges.
         let mut outer: Option<Vec<HalfEdgeKey>> = Some(Vec::new());
+        // The face's chart: its periodic axes, how its corners are met,
+        // and whether it has a singular set.
+        let chart = f.surface().ok().map(|surface| {
+            let singular = !geom_brep::chart_singularity::singular_points(surface).is_empty();
+            let meet = if surface.spline_chart().is_some() {
+                Meet::Not
+            } else if T::WITNESS != geom_core::Witness::Inexact && !singular {
+                Meet::Enclosed
+            } else {
+                Meet::Recorded
+            };
+            let periodic = [Axis::U, Axis::V].map(|axis| injective::periodic(surface, axis));
+            (periodic, meet, singular)
+        });
+        let mut loops = chart
+            .filter(|&(.., singular)| !singular)
+            .map(|_| [(f64::INFINITY, f64::NEG_INFINITY); 2]);
         for (lk, members, role) in f.boundary_by_loop() {
             let mut cycle = false;
             for member in &members {
@@ -4350,34 +4367,41 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     }
                 }
             }
-            if cycle && let Ok(rows) = crate::pcurves::Lift::read(body, lk) {
-                if role.is_outer() {
-                    let surface = f.surface().ok()?;
-                    let periodic =
-                        [Axis::U, Axis::V].map(|axis| injective::periodic(surface, axis));
-                    let meet = if surface.spline_chart().is_some() {
-                        Meet::Not
-                    } else if T::WITNESS != geom_core::Witness::Inexact
-                        && geom_brep::chart_singularity::singular_points(surface).is_empty()
-                    {
-                        Meet::Enclosed
+            let rows = if cycle {
+                crate::pcurves::Lift::read(body, lk).ok()
+            } else {
+                None
+            };
+            if cycle && rows.is_none() {
+                loops = None;
+            }
+            if let Some(rows) = rows {
+                let lifted = || {
+                    lifted_rows(
+                        &rows,
+                        lift,
+                        |he| starts.get(&he).copied(),
+                        |p, t| {
+                            let q = p.eval(t);
+                            [lift.of(q.x), lift.of(q.y)]
+                        },
+                    )
+                    .into_iter()
+                };
+                // Read on an axis with no period only, so a loop that
+                // wraps the other is taken whole.
+                let each = chart.and_then(|(_, meet, _)| extent_of([false; 2], meet, lifted()));
+                loops = loops.zip(each).map(|(all, h)| {
+                    let read = if h.corners.iter().all(Option::is_some) {
+                        h.met
                     } else {
-                        Meet::Recorded
+                        h.unmet
                     };
-                    let hull = extent_of(
-                        periodic,
-                        meet,
-                        lifted_rows(
-                            &rows,
-                            lift,
-                            |he| starts.get(&he).copied(),
-                            |p, t| {
-                                let q = p.eval(t);
-                                [lift.of(q.x), lift.of(q.y)]
-                            },
-                        )
-                        .into_iter(),
-                    );
+                    [0, 1].map(|k| (all[k].0.min(read[k].0), all[k].1.max(read[k].1)))
+                });
+                if role.is_outer() {
+                    let (periodic, meet, _) = chart?;
+                    let hull = extent_of(periodic, meet, lifted());
                     out.extent = hull.as_ref().map(|h| h.met);
                     out.unmet = hull.as_ref().map(|h| h.unmet);
                     out.corners = hull.map(|h| h.corners).unwrap_or_default();
@@ -4402,6 +4426,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 }
             }
         }
+        out.loops = loops.filter(|h| h.iter().all(|(lo, hi)| lo <= hi));
         let edge_of: BTreeMap<HalfEdgeKey, EdgeKey> = halves
             .iter()
             .flat_map(|(&ek, hes)| hes.iter().map(move |&he| (he, ek)))
