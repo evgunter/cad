@@ -7,6 +7,7 @@ opened: 2026-12-06
 priority: P1
 cost: M
 branch: embed/straight-corner
+refs: [8624]
 ---
 
 
