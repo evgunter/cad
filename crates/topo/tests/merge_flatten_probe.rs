@@ -428,3 +428,323 @@ fn merge_flatten_probe_c_bump() {
     let eps = tol.eps();
     scene("c bump t=3 d=0.1", M, &bump(3, 0.1 * eps, 2, 2.0), tol);
 }
+
+// ---- Follow-up: the class's spread over its own records. ----
+//
+// For a glued class (a run of faces), each record r the class wears and
+// D(r) = the farthest any stored cell of any class face (every vertex
+// on its loops, scaffold-chord ends included; the edges are straight,
+// so the vertices bound them) lies from r's plane. min_r D(r) is "some
+// record holds every cell", max_r D(r) "every record holds every cell".
+
+/// The stored points of every vertex on `f`'s loops.
+fn face_cells(body: &Body<f64>, f: FaceKey) -> Vec<Point3<f64>> {
+    let face = body.get_face(f).unwrap();
+    let mut out = Vec::new();
+    for lp in core::iter::once(face.outer).chain(face.rings.iter().copied()) {
+        let topo::LoopBoundary::Cycle { first } = body.get_loop(lp).unwrap().boundary else {
+            continue;
+        };
+        for he in body.loop_cycle(first).unwrap() {
+            let v = body.get_half_edge(he).unwrap().start;
+            out.push(*body.get_point(body.get_vertex(v).unwrap().point).unwrap());
+        }
+    }
+    out
+}
+
+/// D(r) for every record the faces `class` of `body` wear, and D of the
+/// arena-first face's record: (min, its face, max, its face, D(first)).
+fn class_spread(body: &Body<f64>, class: &[FaceKey], eps: f64) -> String {
+    let mut cells: Vec<Point3<f64>> = class.iter().flat_map(|&f| face_cells(body, f)).collect();
+    cells.sort_by(|a, b| (a.x, a.y, a.z).partial_cmp(&(b.x, b.y, b.z)).unwrap());
+    cells.dedup_by(|a, b| (a.x, a.y, a.z) == (b.x, b.y, b.z));
+    let mut records: BTreeMap<topo::SurfaceKey, FaceKey> = BTreeMap::new();
+    for &f in class {
+        records
+            .entry(body.get_face(f).unwrap().surface)
+            .or_insert(f);
+    }
+    let d = |f: FaceKey| {
+        let pl = face_plane(body, f);
+        cells.iter().map(|p| dist(*p, pl)).fold(0.0, f64::max) / eps
+    };
+    let all: Vec<(f64, FaceKey)> = records.values().map(|&f| (d(f), f)).collect();
+    let min = all.iter().copied().fold(
+        (f64::INFINITY, class[0]),
+        |a, b| if b.0 < a.0 { b } else { a },
+    );
+    let max = all
+        .iter()
+        .copied()
+        .fold((0.0, class[0]), |a, b| if b.0 > a.0 { b } else { a });
+    let first = *class.iter().min().unwrap();
+    format!(
+        "records {} cells {}: min D {:.3}eps at {:?} (corner0 {:?}); max D {:.3}eps at {:?} \
+         (corner0 {:?}); D(arena-first {:?}) {:.3}eps",
+        all.len(),
+        cells.len(),
+        min.0,
+        min.1,
+        face_cells(body, min.1)
+            .first()
+            .map(|p| (p.x, p.y, p.z / eps)),
+        max.0,
+        max.1,
+        face_cells(body, max.1)
+            .first()
+            .map(|p| (p.x, p.y, p.z / eps)),
+        first,
+        d(first),
+    )
+}
+
+/// Every scene of the probe, the class taken as every top face (the
+/// merge's run was every top face wherever it merged: group size ==
+/// top faces in every row of `probes/merge-flatten`).
+#[test]
+#[ignore = "probe: reports measurements, run by hand (module docs)"]
+fn merge_flatten_class_spread() {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let mut scenes: Vec<(String, Vec<(f64, f64)>)> = Vec::new();
+    for &(t, d) in &[(5usize, 0.05f64), (5, 0.1), (12, 0.05)] {
+        scenes.push((format!("a dome t={t} d={d}"), dome(t, d * eps, 1, 4.0)));
+    }
+    for &(t, d) in &[(3usize, 0.1f64), (4, 0.1), (7, 0.1), (10, 0.05), (11, 0.1)] {
+        scenes.push((format!("b/c bump t={t} d={d}"), bump(t, d * eps, 2, 2.0)));
+    }
+    for (name, levels) in &scenes {
+        let t = terrace(M, levels, tol);
+        let class: Vec<FaceKey> = t.top.keys().copied().collect();
+        let crest = levels.iter().map(|l| l.1).fold(0.0, f64::max) / eps;
+        eprintln!(
+            "SPREAD [{name}] crest {crest:.2}eps {}",
+            class_spread(&t.body, &class, eps)
+        );
+    }
+}
+
+/// The input tops of `blocks` (faces whose plane normal is within ~25°
+/// of `up`) as records with their cells, the result's tops with their
+/// planes, and the distances that follow.
+fn fold_report(
+    name: &str,
+    blocks: &[&Body<f64>],
+    result: Option<&Body<f64>>,
+    up: [f64; 3],
+    eps: f64,
+) {
+    let is_top = |body: &Body<f64>, f: FaceKey| {
+        let (_, n) = face_plane(body, f);
+        n[0] * up[0] + n[1] * up[1] + n[2] * up[2] > 0.9
+    };
+    // Each member's top records and cells, member by member.
+    let mut records: Vec<(usize, Plane)> = Vec::new();
+    let mut cells: Vec<(usize, Point3<f64>)> = Vec::new();
+    for (i, b) in blocks.iter().enumerate() {
+        for (f, _) in b.faces() {
+            if is_top(b, f) {
+                records.push((i, face_plane(b, f)));
+                cells.extend(face_cells(b, f).into_iter().map(|p| (i, p)));
+            }
+        }
+    }
+    for &(i, r) in &records {
+        let d = cells.iter().map(|(_, p)| dist(*p, r)).fold(0.0, f64::max);
+        eprintln!(
+            "FOLD [{name}] input record of member {i}: D over every member's top cells {:.3}eps",
+            d / eps
+        );
+    }
+    let Some(result) = result else {
+        eprintln!("FOLD [{name}] no result body");
+        return;
+    };
+    let tops: Vec<FaceKey> = result
+        .faces()
+        .map(|(f, _)| f)
+        .filter(|&f| is_top(result, f))
+        .collect();
+    eprintln!("FOLD [{name}] result top faces {}", tops.len());
+    let along = |p: Point3<f64>| [p.x, p.y, p.z];
+    for &f in &tops {
+        let pl = face_plane(result, f);
+        let fc = face_cells(result, f);
+        // The face's extent across the up axis, to say which input cells it covers.
+        let (lo, hi) = fc
+            .iter()
+            .fold(([f64::MAX; 3], [f64::MIN; 3]), |(lo, hi), p| {
+                let a = along(*p);
+                (
+                    [lo[0].min(a[0]), lo[1].min(a[1]), lo[2].min(a[2])],
+                    [hi[0].max(a[0]), hi[1].max(a[1]), hi[2].max(a[2])],
+                )
+            });
+        let covered = |p: Point3<f64>| {
+            let a = along(p);
+            (0..3).all(|k| up[k] != 0.0 || (a[k] >= lo[k] - 1e-9 && a[k] <= hi[k] + 1e-9))
+        };
+        let mut per: BTreeMap<usize, f64> = BTreeMap::new();
+        for &(i, p) in &cells {
+            if covered(p) {
+                let e = per.entry(i).or_default();
+                *e = e.max(dist(p, pl) / eps);
+            }
+        }
+        let own = fc.iter().map(|p| dist(*p, pl)).fold(0.0, f64::max) / eps;
+        // Did any surviving vertex move from where a member stored it?
+        let moved = fc
+            .iter()
+            .map(|p| {
+                cells
+                    .iter()
+                    .map(|(_, q)| len(sub(arr(*p), arr(*q))))
+                    .fold(f64::MAX, f64::min)
+            })
+            .fold(0.0, f64::max)
+            / eps;
+        eprintln!(
+            "FOLD [{name}] result top {f:?} n={:?}: max dist of each member's covered top cells \
+             from its plane {per:.3?} (eps); its own vertices {own:.3}eps; surviving vertices \
+             moved from the nearest stored cell by {moved:.3}eps",
+            pl.1
+        );
+    }
+}
+
+fn nary3(blocks: &[topo::AtRestBody<f64>], tol: Tol) -> topo::NaryRun<f64> {
+    let inputs: Vec<topo::MemberInputs> = (0..blocks.len())
+        .map(|r| topo::MemberInputs {
+            rank: r as u32,
+            ..topo::MemberInputs::default()
+        })
+        .collect();
+    let members: Vec<topo::NaryMember<'_, f64>> = blocks
+        .iter()
+        .zip(&inputs)
+        .map(|(body, inputs)| topo::NaryMember { body, inputs })
+        .collect();
+    topo::nary_boolean(
+        topo::NaryOp::Union,
+        &members,
+        topo::SweepStrategy::Realized,
+        tol,
+    )
+}
+
+fn fold_scene(name: &str, blocks: &[topo::AtRestBody<f64>], up: [f64; 3], tol: Tol) {
+    let eps = tol.eps();
+    let refs: Vec<&Body<f64>> = blocks.iter().map(|b| &**b).collect();
+    let run = nary3(blocks, tol);
+    eprintln!(
+        "FOLD [{name}] n-ary end: {}",
+        match &run.end {
+            topo::NaryEnd::Built => "Built".to_string(),
+            other => format!("{other:?}"),
+        }
+    );
+    fold_report(
+        &format!("{name} n-ary"),
+        &refs,
+        run.result().map(|b| &*b.body),
+        up,
+        eps,
+    );
+    let mut acc = blocks[0].clone();
+    for (k, b) in blocks.iter().enumerate().skip(1) {
+        match topo::union(&acc, b, tol) {
+            Ok(topo::BooleanResult::Body(bb)) => acc = bb.body,
+            Ok(_) => {
+                eprintln!("FOLD [{name}] binary: empty at {k}");
+                return;
+            }
+            Err(e) => {
+                eprintln!("FOLD [{name}] binary: refused at member {k}: {e}");
+                return;
+            }
+        }
+    }
+    fold_report(&format!("{name} binary"), &refs, Some(&acc), up, eps);
+}
+
+/// The fold row's two scenes and the chain probe's lever.
+#[test]
+#[ignore = "probe: reports measurements, run by hand (module docs)"]
+fn fold_class_spread() {
+    use topo::test_support::finished;
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    // (1) The tilt across y (`glued_pair_rows.rs`,
+    // `a_fold_step_glues_a_pair_its_door_reads_in_band_today`).
+    let s = 0.4 * eps;
+    let block = |x0: f64, x1: f64, fall: f64| {
+        let profile = [(x0, 0.0), (x1, 0.0), (x1, 1.0), (x0, 1.0)];
+        let mut body = Body::<f64>::new();
+        prism_ops(
+            &mut body,
+            &profile,
+            (-1.0, 0.0),
+            |u, v, w| Point3::new(u, -w, if v > 0.5 { v + fall * w } else { v }),
+            FaceGeometry::Certified,
+            tol,
+        );
+        describe_as_intersections(&mut body, tol);
+        finished("a block", body, tol)
+    };
+    let blocks = [
+        block(-10.0, 1.0, 0.0),
+        block(1.0, 2.0, 0.0),
+        block(2.0, 3.0, s),
+    ];
+    fold_scene("tilt across y s=0.4eps", &blocks, [0.0, 0.0, 1.0], tol);
+    // (2) The fall along x (`review/contacthold-6079-R1-fold-probe` @ 1217ceeb).
+    let s = -0.48 * eps;
+    let block = |x0: f64, top: &dyn Fn(f64) -> f64| {
+        let profile = [
+            (x0, 0.0),
+            (x0 + 1.0, 0.0),
+            (x0 + 1.0, top(x0 + 1.0)),
+            (x0, top(x0)),
+        ];
+        let mut body = Body::<f64>::new();
+        prism_ops(
+            &mut body,
+            &profile,
+            (-1.0, 0.0),
+            |u, v, w| Point3::new(u, -w, v),
+            FaceGeometry::Certified,
+            tol,
+        );
+        describe_as_intersections(&mut body, tol);
+        finished("a block", body, tol)
+    };
+    let falling = |x: f64| 1.0 + s * (x - 1.0);
+    let blocks = [
+        block(0.0, &|_| 1.0),
+        block(1.0, &falling),
+        block(2.0, &falling),
+    ];
+    fold_scene("fall along x s=-0.48eps", &blocks, [0.0, 0.0, 1.0], tol);
+    // (3) The chain probe's lever (`reads/chain-drift-probe`): A flat,
+    // B falling s per unit from A's edge, C continuing B's plane.
+    for &(len, s_eps) in &[(1.0f64, -0.4f64), (3.0, -0.4), (100.0, -0.4)] {
+        let s = s_eps * eps;
+        let z = |x: f64| if x <= 1.0 { 1.0 } else { 1.0 - s * (x - 1.0) };
+        let slab = |x0: f64, x1: f64| {
+            let prof = [(x0, 0.0), (x1, 0.0), (x1, z(x1)), (x0, z(x0))];
+            finished(
+                "slab",
+                topo::test_support::prism_z::<f64>(&prof, 0.0, 1.0, tol).body,
+                tol,
+            )
+        };
+        let blocks = [slab(0.0, 1.0), slab(1.0, 2.0), slab(2.0, 2.0 + len)];
+        fold_scene(
+            &format!("lever len={len} s={s_eps}eps"),
+            &blocks,
+            [0.0, 1.0, 0.0],
+            tol,
+        );
+    }
+}

@@ -1,0 +1,54 @@
+FOLD [tilt across y s=0.4eps] n-ary end: Built
+FOLD [tilt across y s=0.4eps n-ary] input record of member 0: D over every member's top cells 0.400eps
+FOLD [tilt across y s=0.4eps n-ary] input record of member 1: D over every member's top cells 0.400eps
+FOLD [tilt across y s=0.4eps n-ary] input record of member 2: D over every member's top cells 0.400eps
+FOLD [tilt across y s=0.4eps n-ary] result top faces 1
+FOLD [tilt across y s=0.4eps n-ary] result top FaceKey(5v1) n=[0.0, 0.0, 1.0]: max dist of each member's covered top cells from its plane {0: 0.000, 1: 0.000, 2: 0.400} (eps); its own vertices 0.400eps; surviving vertices moved from the nearest stored cell by 0.000eps
+FOLD [tilt across y s=0.4eps] binary: refused at member 2: coplanar-merge output stage refused: whether the two faces either side of an edge lie on one plane is undecided: margin 3.708319222586142e-9 lies inside the ambiguity band (1e-9, 1e-8)
+FOLD [fall along x s=-0.48eps] n-ary end: Built
+FOLD [fall along x s=-0.48eps n-ary] input record of member 0: D over every member's top cells 0.960eps
+FOLD [fall along x s=-0.48eps n-ary] input record of member 1: D over every member's top cells 0.480eps
+FOLD [fall along x s=-0.48eps n-ary] input record of member 2: D over every member's top cells 0.480eps
+FOLD [fall along x s=-0.48eps n-ary] result top faces 1
+FOLD [fall along x s=-0.48eps n-ary] result top FaceKey(5v1) n=[0.0, 0.0, 1.0]: max dist of each member's covered top cells from its plane {0: 0.000, 1: 0.480, 2: 0.960} (eps); its own vertices 0.960eps; surviving vertices moved from the nearest stored cell by 0.000eps
+FOLD [fall along x s=-0.48eps binary] input record of member 0: D over every member's top cells 0.960eps
+FOLD [fall along x s=-0.48eps binary] input record of member 1: D over every member's top cells 0.480eps
+FOLD [fall along x s=-0.48eps binary] input record of member 2: D over every member's top cells 0.480eps
+FOLD [fall along x s=-0.48eps binary] result top faces 1
+FOLD [fall along x s=-0.48eps binary] result top FaceKey(5v1) n=[0.0, 0.0, 1.0]: max dist of each member's covered top cells from its plane {0: 0.000, 1: 0.480, 2: 0.960} (eps); its own vertices 0.960eps; surviving vertices moved from the nearest stored cell by 0.000eps
+FOLD [lever len=1 s=-0.4eps] n-ary end: Built
+FOLD [lever len=1 s=-0.4eps n-ary] input record of member 0: D over every member's top cells 0.800eps
+FOLD [lever len=1 s=-0.4eps n-ary] input record of member 1: D over every member's top cells 0.400eps
+FOLD [lever len=1 s=-0.4eps n-ary] input record of member 2: D over every member's top cells 0.400eps
+FOLD [lever len=1 s=-0.4eps n-ary] result top faces 1
+FOLD [lever len=1 s=-0.4eps n-ary] result top FaceKey(5v1) n=[0.0, 1.0, 0.0]: max dist of each member's covered top cells from its plane {0: 0.000, 1: 0.400, 2: 0.800} (eps); its own vertices 0.800eps; surviving vertices moved from the nearest stored cell by 0.000eps
+FOLD [lever len=1 s=-0.4eps binary] input record of member 0: D over every member's top cells 0.800eps
+FOLD [lever len=1 s=-0.4eps binary] input record of member 1: D over every member's top cells 0.400eps
+FOLD [lever len=1 s=-0.4eps binary] input record of member 2: D over every member's top cells 0.400eps
+FOLD [lever len=1 s=-0.4eps binary] result top faces 1
+FOLD [lever len=1 s=-0.4eps binary] result top FaceKey(5v1) n=[0.0, 1.0, 0.0]: max dist of each member's covered top cells from its plane {0: 0.000, 1: 0.400, 2: 0.800} (eps); its own vertices 0.800eps; surviving vertices moved from the nearest stored cell by 0.000eps
+FOLD [lever len=3 s=-0.4eps] n-ary end: Refused(Step { member: 2, error: Escalated { decision: Coincidence(VertexOnFace, Spent(Continuation)), diag: Indeterminate { margin: MarginDiag(Value(1.5999999103399887e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("bool_vertex_face_side") } } })
+FOLD [lever len=3 s=-0.4eps n-ary] input record of member 0: D over every member's top cells 1.600eps
+FOLD [lever len=3 s=-0.4eps n-ary] input record of member 1: D over every member's top cells 0.400eps
+FOLD [lever len=3 s=-0.4eps n-ary] input record of member 2: D over every member's top cells 0.400eps
+FOLD [lever len=3 s=-0.4eps n-ary] no result body
+FOLD [lever len=3 s=-0.4eps] binary: refused at member 2: whether a vertex of one solid lies on a face of the other is undecided: margin 1.5999999103399887e-9 lies inside the ambiguity band (1e-9, 1e-8)
+FOLD [lever len=100 s=-0.4eps] n-ary end: Refused(Step { member: 2, error: OneRecordUncertified { source: DescriptionUncertified { edge: Keyed(EdgeKey(7v7)), error: ResidualExceeded { check: SurfaceResidual { surface: SurfaceKey(1v5) }, sample: 0, margin: MarginDiag(Value(4.0400000012041914e-8, None, ZeroWord(0))) } } } })
+FOLD [lever len=100 s=-0.4eps n-ary] input record of member 0: D over every member's top cells 40.400eps
+FOLD [lever len=100 s=-0.4eps n-ary] input record of member 1: D over every member's top cells 0.400eps
+FOLD [lever len=100 s=-0.4eps n-ary] input record of member 2: D over every member's top cells 0.400eps
+FOLD [lever len=100 s=-0.4eps n-ary] no result body
+FOLD [lever len=100 s=-0.4eps binary] input record of member 0: D over every member's top cells 40.400eps
+FOLD [lever len=100 s=-0.4eps binary] input record of member 1: D over every member's top cells 0.400eps
+FOLD [lever len=100 s=-0.4eps binary] input record of member 2: D over every member's top cells 0.400eps
+FOLD [lever len=100 s=-0.4eps binary] result top faces 2
+FOLD [lever len=100 s=-0.4eps binary] result top FaceKey(5v1) n=[0.0, 1.0, 0.0]: max dist of each member's covered top cells from its plane {0: 0.000, 1: 0.400, 2: 0.400} (eps); its own vertices 0.400eps; surviving vertices moved from the nearest stored cell by 0.000eps
+FOLD [lever len=100 s=-0.4eps binary] result top FaceKey(7v9) n=[-3.999999997894577e-10, 1.0, 0.0]: max dist of each member's covered top cells from its plane {1: 0.000, 2: 0.000} (eps); its own vertices 0.000eps; surviving vertices moved from the nearest stored cell by 0.000eps
+SPREAD [a dome t=5 d=0.05] crest 0.75eps records 577 cells 672: min D 0.750eps at FaceKey(99v1) (corner0 Some((8.98073030914743, 0.5886281630712875, 0.0))); max D 4.750eps at FaceKey(220v1) (corner0 Some((-1.0442095377604128, 7.931558890990483, 0.25000000000000006))); D(arena-first FaceKey(1v1)) 0.750eps
+SPREAD [a dome t=5 d=0.1] crest 1.50eps records 577 cells 672: min D 1.500eps at FaceKey(99v1) (corner0 Some((8.98073030914743, 0.5886281630712875, 0.0))); max D 9.500eps at FaceKey(220v1) (corner0 Some((-1.0442095377604128, 7.931558890990483, 0.5000000000000001))); D(arena-first FaceKey(1v1)) 1.500eps
+SPREAD [a dome t=12 d=0.05] crest 3.90eps records 1249 cells 1344: min D 3.900eps at FaceKey(1v1) (corner0 Some((3.991435692954414, -0.2616125169205712, 3.900000000000001))); max D 19.800eps at FaceKey(276v1) (corner0 Some((9.131421435130799, -11.900300104368537, 0.6000000000000001))); D(arena-first FaceKey(1v1)) 3.900eps
+SPREAD [b/c bump t=3 d=0.1] crest 0.90eps records 1153 cells 1248: min D 0.900eps at FaceKey(99v1) (corner0 Some((12.972166002101845, 0.8502406799918598, 0.0))); max D 7.800eps at FaceKey(443v1) (corner0 Some((-8.314696123025454, -5.55570233019602, 0.6000000000000001))); D(arena-first FaceKey(1v1)) 0.900eps
+SPREAD [b/c bump t=4 d=0.1] crest 1.60eps records 1537 cells 1632: min D 1.600eps at FaceKey(99v1) (corner0 Some((16.96360169505626, 1.1118531969124321, 0.0))); max D 13.400eps at FaceKey(519v1) (corner0 Some((-9.773917497226705, 8.571495596300897, 1.0000000000000002))); D(arena-first FaceKey(1v1)) 1.600eps
+SPREAD [b/c bump t=7 d=0.1] crest 4.90eps records 2689 cells 2784: min D 4.900eps at FaceKey(99v1) (corner0 Some((28.9379087739195, 1.8966907476741488, 0.0))); max D 39.200eps at FaceKey(792v1) (corner0 Some((2.8715762288411377, 21.81178695022383, 2.8000000000000007))); D(arena-first FaceKey(1v1)) 4.900eps
+SPREAD [b/c bump t=10 d=0.05] crest 5.00eps records 3841 cells 3936: min D 4.150eps at FaceKey(228v1) (corner0 Some((-24.350457160348824, 31.734133611649405, 0.05))); max D 39.250eps at FaceKey(1120v1) (corner0 Some((-18.87160429927035, -24.593953549028285, 2.7500000000000004))); D(arena-first FaceKey(1v1)) 5.000eps
+SPREAD [b/c bump t=11 d=0.1] crest 12.10eps records 4225 cells 4320: min D 10.000eps at FaceKey(234v1) (corner0 Some((-38.105117766515306, 21.999999999999996, 0.1))); max D 94.600eps at FaceKey(1229v1) (corner0 Some((6.6330709485483625, -33.34669953370984, 6.6000000000000005))); D(arena-first FaceKey(1v1)) 12.100eps
