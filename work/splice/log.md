@@ -2031,3 +2031,8 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Not an `[ev]` fork.** It applies the ratified `[one-way.readings]` and the ratified end rule (PR 7887) and changes neither. One designer proposed a C5 sentence and the other found none needed, so none is added. This is a faithful elaboration, so it self-merges with its writeup, and Ev reviews it retroactively. No design-fork log row (none goes to Ev).
   - **Tier raised to dual** (two Opus 5.5 reviewers; outage rule 12, so no draw and no row): it changes a reading under every boolean vertex pair. Lane A is told to build it.
 - 2026-12-06 06:45Z — **The designers corrected the brief**: rθ²/2 < ε is necessary, not sufficient. Unpinned legs that meet it refuse earlier, on in-band contact margins.
+- 2026-12-06 06:58Z — **Unit A WIP (`5da327dddb`) stopped on a divider.** On the pose's z = −0.3 pair, the cylinder's ±x dividers read their side by the jet and misread the same crescent. An experiment read them along the face's section and fixed it: ∩ empty, ∖ sound at volume, ∪ refuses typed `LineWedges{Overlap}`, and the germ-plane invariant is gone.
+  - **Orchestrator's call: option (a).** A divider on a curved face has its plane section behind it, so it reads that curve through the same departure, from the sanctioned section door.
+  - Where no departure can be read (a torus or spline divider; a cone or spline carrier), the pierce lane's charged reading stands only where it clears the band. Otherwise a typed refusal; never the uncharged jet.
+  - It is the ruled principle applied, not a new fork.
+  - If the typed refusals cost rows that built correctly, the lane stops and the list goes to Ev.
