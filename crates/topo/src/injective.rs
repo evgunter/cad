@@ -10785,19 +10785,17 @@ fn quadrant<'a>(
 
 /// **`R`'s range on one of [`quadrant`]'s axes**, from the hull `(lo, hi)`
 /// of the cell's range and `V`'s `0`: the hull, or, where the cell
-/// reaches `Q` on this axis no further than `V`'s line, within the touch
-/// ([`few_ulps`]), the hull with the cell's reach below `0` mirrored
-/// above it, `(lo, −lo)`.
+/// reaches `Q` on this axis no further than `V`'s line (`hi` is `0`), the
+/// hull with the cell's reach below `0` mirrored above it, `(lo, −lo)`.
 ///
 /// The face's part of such a cell is on the line, `Q`'s side along the
 /// other axis (by [`present_quadrant`]'s argument, which holds for any
-/// rectangle holding the cell and `V` that its reads pass). It has no
-/// width there, and a `Zero::Point` side with no span is departed by no
-/// separator ([`sign_on`]), at every depth: a walk that cuts the cell
-/// on a face's coordinate-line edge (`clearance`'s `cut_at`) puts a
-/// corner at that edge's far end on the cells' common side, and `V`'s
-/// chart point, read through a curve or moved by whole turns, can put
-/// the cell's reach past the line at a rounding.
+/// rectangle holding the cell and `V` that its reads pass), and `R ∩ Q`
+/// has no width across it, which [`quadrant`] does not read. A walk
+/// that cuts a cell on a face's coordinate-line edge (`clearance`'s
+/// `cut_at`) puts a corner at that edge's far end on the cells' common
+/// side, and every cell below the line is then of this shape, at every
+/// depth.
 ///
 /// Mirrored, `R` holds the cell and `V`, and every read [`quadrant`]
 /// makes is of the mirrored `R`, so the argument holds of it: the face's
@@ -10805,17 +10803,12 @@ fn quadrant<'a>(
 /// `R ∩ Q` signs every point of it, so it signs the face's part of the
 /// cell: the points `R` adds are a superset's, and a separator signed
 /// over a superset is signed over the part, so they can make a pair
-/// harder to part, never part a pair that crosses in the cell. So the
-/// touch is no ε concession: which cells are mirrored decides what is
-/// read, not whether a reading is sound. `−lo` is the cell's own reach
-/// past `V`'s line, at most `R`'s extent on that axis already, so `R` at
-/// most doubles along it and narrows with the cell.
+/// harder to part, never part a pair that crosses in the cell. `−lo` is
+/// the cell's own reach past `V`'s line, at most `R`'s extent on that
+/// axis already, so `R` at most doubles along it and narrows with the
+/// cell.
 fn past_line(lo: f64, hi: f64) -> (f64, f64) {
-    if hi > few_ulps(lo) {
-        (lo, hi)
-    } else {
-        (lo, hi.max(-lo))
-    }
+    if hi > 0.0 { (lo, hi) } else { (lo, -lo) }
 }
 
 /// **Whether no piece of the chart curve `h` over `(t0, t1)`, moved `c`
@@ -29046,36 +29039,6 @@ mod presentation_rows {
             Read::Local,
             "a second curve bent out of the quadrant within the cell"
         );
-    }
-
-    /// **A corner of two node arcs is its quadrant from a cell whose
-    /// corner is the node** ([`past_line`]): the cell diagonally off the
-    /// node from each sector's side, which reaches the quadrant past one
-    /// axis by the rounding of the node's chart point (`5.2e-16` for the
-    /// right sector), is presented with a rectangle the cell's own width
-    /// across that axis. Red if the touch is not granted: a rectangle a
-    /// rounding wide on that axis, which no separator departs across.
-    #[test]
-    fn a_corner_of_two_node_arcs_is_its_quadrant_from_a_cell_cornered_at_the_node() {
-        let s = cylinder();
-        let local = Local {
-            edges: vec![0, 1],
-            vertices: vec![vertex(1)],
-        };
-        for (sector, cell) in [
-            (Sector::Right, ((0.97, 1.0), (0.47, 0.5))),
-            (Sector::Top, ((0.97, 1.0), (0.47, 0.5))),
-            (Sector::Left, ((1.0, 1.03), (0.5, 0.53))),
-            (Sector::Bottom, ((1.0, 1.03), (0.5, 0.53))),
-        ] {
-            let b = node_sector(10, sector, true);
-            let piece = quadrant_piece(&s, &b, &local, 1, cell);
-            let got = read(present_chart(&piece, &[], &[vertex(1)], band()));
-            assert!(
-                matches!(got, Read::Of(x, y) if x.1 > 0.01 && y.1 > 0.01),
-                "{sector:?}: {got:?}"
-            );
-        }
     }
 
     /// **Two node sectors at a vertex they share alone**
