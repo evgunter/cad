@@ -528,10 +528,13 @@ curve pairs.
   terminal.
 - **Closeness is not identity.** `[verdicts.closeness]` Margined
   comparison is not transitive, so no decision is inferred from two
-  others. Cells are one only by topology (a Zero verdict glued them,
-  and from then on they are one cell) or by structure
+  others. Cells are one only by topology or by structure
   ([coincidence.structural]); both are transitive because neither is
-  a comparison of values. A body is valid when every question its
+  a comparison of values. A verdict glues the cells it read, as they
+  stand: pair verdicts propose which cells may be one and never
+  compose, and an act that makes several cells one keeps one
+  description that holds every cell it moves, read where each cell
+  is. Once glued, the cell is one, and later questions read it whole. A body is valid when every question its
   topology poses decides definite, or Zero and recorded.
 - At `T = Interval` an indeterminate predicate aborts the operation:
   predicates return `Result<Sign, Indeterminate>` (the trichotomy is
@@ -590,7 +593,10 @@ glue, a vertex fusion, an edge join, a split's ON verdict, a section
 trilean that decides how many curves meet and where. Zero acts and is
 recorded ([coincidence]), in band refuses with the decision's own lever ([tolerance.recourse]),
 at the reading or at the result's finished-body gate, and definite
-keeps apart. At rest, only a definite contradiction of what is stored
+keeps apart. An act on a class of cells whose links each read Zero but
+which no one description holds refuses, in band or definite alike,
+with the class's lever, naming the worst cell: keeping the cells apart
+would leave a pair the act itself glues. At rest, only a definite contradiction of what is stored
 is a defect.
 
 ### Tolerance `[tolerance]`
@@ -2076,7 +2082,10 @@ a cell's form (a lane choice, [verdicts.consumers]) infers no
 coincidence and records nothing; a door that makes cells one on a
 class it read (the boolean's edge join) records it. A verdict that faces lie on one carrier
 leaves them on one surface record, and the row records why; a verdict
-decided from values moves only the faces it was read over. Two distinct
+decided from values moves a face only onto a description it read that
+face against. Several faces become one only where some record they
+wear holds every cell the act moves within ε, read at the cells; the
+kept record is one that holds, and none is fitted to them. Two distinct
 records at rest are two surfaces.
 
 **Booleans.** `[coincidence.booleans]` The booleans are the four
