@@ -2162,7 +2162,12 @@ enum Locus<T: Real> {
     /// [`LOCUS_HALVINGS`] pieces: the nearest any piece's cover stands
     /// to the station. A cover holds its piece, so that is never past
     /// the distance from the curve. A piece with no cover reads zero.
-    Pieces { over: (T, T), pieces: Pieced<T> },
+    Pieces {
+        // Read only by `run_from_edge_by_covers`, a test-support reference.
+        #[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
+        over: (T, T),
+        pieces: Pieced<T>,
+    },
 }
 
 /// One turn of a closed conic's or a spiric oval's parameter.

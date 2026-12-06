@@ -2,11 +2,11 @@
 id: the-near-run-reads-from-the-shared-edges-own-span-where-the-far-run-reads-its-whole-carrier
 kind: issue
 title: the near run reads from the shared edge's own span where the far run reads its whole carrier
-status: open
+status: closed
 opened: 2026-12-05
 priority: P1
-design: true
 refs: [a-run-behind-a-verdict-is-a-bound-read-at-a-resolution-chosen-ahead-of-the-decision]
+closed: 2026-12-06
 ---
 
 
@@ -42,3 +42,14 @@ Coupling: the far run's public doors (`EdgeLocus::of`,
 `WedgeReach::run_from_edge` / `runs_from_edge`) still take the shared
 edge's span, and it is unread there. The argument is narrowed once the
 near-run unit settles which locus both readings take.
+
+## Closed
+
+Answered by Ev's ruling on PR 8452 (2026-12-06): beside what two faces
+share nothing is levered at a run, near or far, so there is no near
+run whose locus needs choosing. The near run comes out as a lever on
+the asks' unit (`the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs`,
+PR 8408), and the far run with tier 3's kept runs on
+`no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question`,
+which now carries the coupling above (the far run's doors that take an
+unread span).
