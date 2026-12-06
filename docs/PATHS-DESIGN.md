@@ -425,15 +425,29 @@ seam fillet reads exactly like the interior ones.
 **Composition**: there is no path-concatenation operator. A counted
 motif is a run over an index (DESIGN `[repetition]`): `each k { steps }`
 inside the one chain, each copy starting where the last ended, and in
-the loop list `each k { loop }` is one loop per value. The steps of a
-run leave the pen in the lattice state they entered in, which the door
-checks once with the count unknown. A ring, a loop that is nothing but
+the loop list `each k { loop }` is one loop per value. The door checks
+a run once, with the count unknown. It walks the run's steps from the
+state the chain enters it in, then again from the state that walk
+leaves, and admits the run when both walks leave the pen in the same
+carried state: the lattice state, any corner left open, and a pending
+run-out. Every count from one up is then legal. A count of zero draws
+no copy, and what stands outside the braces is judged as written:
+- a block of loops at zero is no loop;
+- a run at zero is absent from its chain, judged by a walk with the run
+  removed;
+- a ring at zero refuses, its read of `P[0]` naming the index.
+
+A ring, a loop that is nothing but
 the copies of a run, is `at(P[0]); each k from P[k] { steps …, to Next }`
 with `Next` meaning `P[(k + 1) mod N]`: at the last copy that is the
 value the chain starts from, so it lowers to `Start` and the ring
-closes with nothing compared. The braces
+closes with nothing compared. Its copies meet at the sharp points
+`P[k]`. A ring whose joints are rounded is a run closed by the seam
+fillet, `each k { at(a_k).angle(θ_k), …, fillet(r) }.to(Start)`. A
+corner between two copies is the fillet step's, at the earlier copy's
+member. The braces
 say which steps repeat because those steps need not read `k` (a tooth
-drawn by `line(s)`, `turn(a)`, `fillet(r)` reads nothing), and a
+drawn by `line(s)`, `turn(a)`, `line(t)` reads nothing), and a
 profile whose steps read `k` with no braces is a definition that reads
 `k`: one profile per value inside a binder over `k`, read as
 containment allows (DESIGN `[repetition]`); a read of `k` outside the
