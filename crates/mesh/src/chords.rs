@@ -456,6 +456,10 @@ fn rule_sides<'a>(
     Ok((sides, joints))
 }
 
+/// What a side asks of a piece ([`Side::asked`]): its chords and its
+/// floor, or the refusal of a step or a speed that is not a length.
+type SideAsk = Result<(f64, f64), TessellateError>;
+
 /// One side of an edge as the rule reads it: its face's lattice steps,
 /// the edge's span and its image's per-axis speed over all of it, and the
 /// image with its speed reader where the bound reads a piece of it
@@ -471,7 +475,7 @@ struct Side<'a> {
 impl Side<'_> {
     /// What this side asks of the whole span, at the speeds read over all
     /// of it.
-    fn whole(&self) -> Result<(f64, f64), TessellateError> {
+    fn whole(&self) -> SideAsk {
         let (t0, t1) = self.span;
         self.asked(self.speeds, t0, t1)
     }
@@ -479,7 +483,7 @@ impl Side<'_> {
     /// What this side asks of a piece `[a, b]` of the span, from its
     /// image's speed bound over that piece: `(∞, 0)` where the bound does
     /// not read it.
-    fn over(&self, a: f64, b: f64) -> Result<(f64, f64), TessellateError> {
+    fn over(&self, a: f64, b: f64) -> SideAsk {
         let speeds = match &self.image {
             Some((_, reader)) => match reader.bound(a, b) {
                 Ok(speeds) => speeds,
@@ -493,7 +497,7 @@ impl Side<'_> {
     /// The chords `[a, b]` asks at per-axis speeds `(s_u, s_v)` at this
     /// side's steps, and a floor no partition of the piece asks below
     /// ([`crate::schedule::PieceAsk::floor`]).
-    fn asked(&self, (su, sv): (f64, f64), a: f64, b: f64) -> Result<(f64, f64), TessellateError> {
+    fn asked(&self, (su, sv): (f64, f64), a: f64, b: f64) -> SideAsk {
         let (hu, hv) = self.steps;
         let ask = axis_count(su * (b - a), hu)?.max(axis_count(sv * (b - a), hv)?);
         // An image whose bound is the same over every piece asks at least
@@ -584,20 +588,19 @@ impl Schedule {
         let own = n as f64;
         // A piece's ask: the carrier's share `share` of `n`, and what every
         // side asks (`of`).
-        let asked = |share: f64,
-                     of: &dyn Fn(&Side<'_>) -> Result<(f64, f64), TessellateError>|
-         -> Result<PieceAsk, TessellateError> {
-            let mut piece = PieceAsk {
-                count: share.ceil().max(1.0),
-                floor: share,
+        let asked =
+            |share: f64, of: &dyn Fn(&Side<'_>) -> SideAsk| -> Result<PieceAsk, TessellateError> {
+                let mut piece = PieceAsk {
+                    count: share.ceil().max(1.0),
+                    floor: share,
+                };
+                for side in sides {
+                    let (count, floor) = of(side)?;
+                    piece.count = piece.count.max(count);
+                    piece.floor = piece.floor.max(floor);
+                }
+                Ok(piece)
             };
-            for side in sides {
-                let (count, floor) = of(side)?;
-                piece.count = piece.count.max(count);
-                piece.floor = piece.floor.max(floor);
-            }
-            Ok(piece)
-        };
         let mut piece = |a: f64, b: f64| asked((b - a) * own / span, &|s| s.over(a, b));
         // The roots: the whole span, whose share is `n` itself (`Δt·n/Δt`
         // may round above it) and whose sides read their speeds over all
