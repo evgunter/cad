@@ -481,7 +481,10 @@ fn face_through(ev: &Evaluation<f64>, node: RecipeNodeId, p: [f64; 3], n: [f64; 
 /// **A split's ON row is quiet under a `Gap = 0` between its tool's
 /// plane and the vertex** (`[assertions.quiet]`: a vertex on a split's
 /// plane, read off the split's tool). The notched prism split through
-/// its tip edge by a turned plane, and by `y = 1`: the row's cells are
+/// its tip edge by a turned plane, and by `y = 1`: the split's rows are
+/// the two tip vertices' and the tip line's, each over the tool, and
+/// the law quiets each under its `Gap = 0` (the line's read by its two
+/// ends). The first row's cells are
 /// the operand's tip vertex and the split's tool, and a `Gap` from the
 /// tool read as a plane to the vertex says it, as a `Distance = 0`
 /// between them does (DESIGN's spelling). A `Gap = 0` from the
@@ -516,7 +519,29 @@ fn a_splits_on_row_is_quiet_under_its_tool_gap() {
         assert!(offers >= 1, "the document offers an assertion: {offers}");
         let ev = run(&doc);
         let got = rows(&ev, split);
-        assert_eq!(got.len(), 2, "{id}: one row per tip vertex: {got:?}");
+        // One row per tip vertex, and the tip line's own, which the
+        // record of the line's two copies on each side cites.
+        assert_eq!(
+            got.len(),
+            3,
+            "{id}: two tip vertices and the tip line: {got:?}"
+        );
+        let kinds: Vec<_> = got
+            .iter()
+            .map(|r| match &r.cells[0] {
+                NamedCell::Entity { name, .. } => Some(name.kind),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                Some(editor_core::EntityKind::Vertex),
+                Some(editor_core::EntityKind::Vertex),
+                Some(editor_core::EntityKind::Edge)
+            ],
+            "{id}: the rows' operand cells: {got:?}"
+        );
         let row = &got[0];
         assert_eq!(
             (row.relation, row.site),

@@ -974,6 +974,33 @@ fn gap<T: geom_brep::ScalarLanes>(
                 ..
             },
         ) => Ok(normal.dot(*at - *through)),
+        // A plane pose (a split's tool) and a line edge: the farther of
+        // the line's two ends from the plane, unsigned, so a line lies on
+        // the plane where the gap is zero. A plane has no side a line
+        // could straddle it from.
+        (
+            Carrier::Pose {
+                pose: Pose::Plane { through, normal },
+                ..
+            },
+            Carrier::Line {
+                ends: Some([start, end]),
+                ..
+            },
+        )
+        | (
+            Carrier::Line {
+                ends: Some([start, end]),
+                ..
+            },
+            Carrier::Pose {
+                pose: Pose::Plane { through, normal },
+                ..
+            },
+        ) => {
+            let [s, e] = [*start, *end].map(|p| normal.dot(p - *through));
+            Ok(s.max(-s).max(e).max(-e))
+        }
         // An edge whose ends do not read is a body this evaluation
         // built wrong; no cell arm reads it.
         (Carrier::Line { ends: None, .. }, other) | (other, Carrier::Line { ends: None, .. }) => {
@@ -1561,6 +1588,32 @@ mod tests {
     /// arms read no cell's link.
     fn nobody() -> &'static Body<f64> {
         Box::leak(Box::new(Body::new()))
+    }
+
+    /// **A split's tool reads a line edge by its farther end**: the line
+    /// lying in the plane reads zero in either seat, and one end off it
+    /// reads that end's distance, whichever side, so a `Gap = 0` says
+    /// the whole line lies on the plane. *Breaks if* the tool reads one
+    /// end, the nearer, or a signed offset that cancels across it.
+    #[test]
+    fn a_tool_plane_reads_a_line_edge_by_its_farther_end() {
+        let tool = Carrier::Pose {
+            pose: Pose::Plane {
+                through: p(4.0, 1.0, 0.0),
+                normal: v(0.0, 1.0, 0.0),
+            },
+            reach: None,
+        };
+        let on = line(p(4.0, 1.0, 0.0), p(4.0, 1.0, 1.0));
+        for (what, a, b) in [("tool first", &tool, &on), ("line first", &on, &tool)] {
+            let got = gap(a, b, band()).expect("the tool reads a line");
+            assert_eq!(got, 0.0, "{what}: the line in the plane");
+        }
+        for (what, end, want) in [("above", 1.5, 0.5), ("below", 0.25, 0.75)] {
+            let off = line(p(4.0, 1.0, 0.0), p(4.0, end, 1.0));
+            let got = gap(&tool, &off, band()).expect("the tool reads a line");
+            assert!((got - want).abs() < 1e-12, "{what}: {got}, not {want}");
+        }
     }
 
     fn line(start: Point3<f64>, end: Point3<f64>) -> Carrier<'static, f64> {
