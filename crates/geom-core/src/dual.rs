@@ -955,7 +955,7 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
     }
 
     /// `(copysign(a, s), σ(s)·abs′(a)·a′)` via
-    /// [`KinkJacobian::copysign_deriv`] (the module-doc convention: the
+    /// [`KinkJacobian::copysign_kink`] (the module-doc convention: the
     /// `s` tangent is discarded — σ is locally constant in `s`; an
     /// interval `s` straddling zero poisons the tangent to the entire
     /// line). The value channel is `T::copysign` verbatim, poison guard
@@ -970,10 +970,10 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
-    /// `(select_le_zero(d, a, b), select_le_zero_deriv(d, a', b'))` —
+    /// `(select_le_zero(d, a, b), select_le_zero_kink(d) applied to (a', b'))` —
     /// the value channel is `T::select_le_zero` verbatim, poison rule
     /// included, and the tangent is the read arm's via
-    /// [`KinkJacobian::select_le_zero_deriv`]. The DECISION's own
+    /// [`KinkJacobian::select_le_zero_kink`]. The DECISION's own
     /// tangent is discarded (it is locally constant in it), and where
     /// the value channel hulls both candidates the tangent hulls both
     /// tangents.
@@ -1152,7 +1152,7 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
 
     /// Value channel: `T::min` verbatim (f64 ties keep `self` and NaN
     /// propagates; intervals take the envelope). Derivative channel:
-    /// [`KinkJacobian::min_deriv`] — follows the chosen argument at `f64`,
+    /// [`KinkJacobian::min_kink`] — follows the chosen argument at `f64`,
     /// hulls both tangents in an interval tie region (module-doc kink
     /// conventions).
     fn min(self, other: Self) -> Self {
@@ -1166,7 +1166,7 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
     }
 
     /// Value channel: `T::max` verbatim; derivative channel:
-    /// [`KinkJacobian::max_deriv`]. Same contract as [`Real::min`],
+    /// [`KinkJacobian::max_kink`]. Same contract as [`Real::min`],
     /// mirrored.
     fn max(self, other: Self) -> Self {
         Self {
@@ -2524,7 +2524,7 @@ mod tests {
         /// The decision door's tangent at `Dual<Interval>`: the read
         /// arm's tangent when the decision is decided, the HULL of both
         /// when it is not — the tie-region subgradient convention, not
-        /// `copysign_deriv`'s entire line.
+        /// `copysign_kink`'s entire line.
         #[test]
         fn select_le_zero_tangent_decides_or_hulls() {
             let (a, b) = (di(2.0, 3.0, 7.0, 7.0), di(-9.0, -8.0, -1.0, -1.0));
@@ -2946,13 +2946,14 @@ mod tests {
             let many = |j: usize| Dual::new(values[j], Slots(tangents[j]));
             for ((name, f1), (_, fk)) in ops::<T, T>().into_iter().zip(ops::<T, Slots<T, K>>()) {
                 let got = fk(many(0), many(1), many(2));
-                for i in 0..K {
-                    let one = |j: usize| Dual::new(values[j], tangents[j][i]);
+                for slot in (0..K).map(Slot) {
+                    let one = |j: usize| Dual::new(values[j], tangents[j][slot.0]);
                     let want = f1(one(0), one(1), one(2));
                     assert_eq!(
-                        (bits(got.value), bits(got.slot(Slot(i)).unwrap())),
+                        (bits(got.value), bits(got.slot(slot).unwrap())),
                         (bits(want.value), bits(want.deriv)),
-                        "{name} at {at}, slot {i} of {K}"
+                        "{name} at {at}, slot {} of {K}",
+                        slot.0
                     );
                 }
             }

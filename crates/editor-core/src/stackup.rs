@@ -6,7 +6,7 @@
 //!
 //! - [`sensitivities`] — the n-pass forward driver: one `Dual64`
 //!   evaluation per continuous document parameter with that parameter
-//!   seeded ([`crate::eval::EvalOptions::seed`]), ∂m/∂pᵢ read off the
+//!   seeded ([`crate::eval::EvalOptions::seeding`]), ∂m/∂pᵢ read off the
 //!   measure payload's PUBLIC tangent field — never off `Bounds` (E9).
 //! - [`stackup()`] — the E5 typed report over a driven box:
 //!   `worst_case` gates, everything else is advisory and forfeits

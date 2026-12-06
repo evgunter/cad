@@ -562,7 +562,7 @@ where
 
 /// **A scalar that can carry a derivative seed** — the [`AxisScalar`]
 /// seam's twin (E4): a compile-time, per-scalar capability behind a
-/// scalar-free option ([`crate::eval::EvalOptions::seed`]).
+/// scalar-free option ([`crate::eval::EvalOptions::seeding`]).
 ///
 /// [`Self::seed`] answers the ALREADY-LIFTED parameter value with a
 /// unit tangent attached in the slot asked for — exactly `1.0` there

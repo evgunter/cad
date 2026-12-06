@@ -2463,7 +2463,7 @@ mod tests {
         assert!(empty.abs_sign_factor().0.is_empty());
         assert!(!empty.abs_sign_factor().0.is_nai());
 
-        // min_deriv: a Trv value on either side caps the selected tangent.
+        // min_kink: a Trv value on either side caps the selected tangent.
         let selected = trv_value
             .min_kink(iv(10.0, 11.0))
             .apply(tangent, iv(9.0, 9.0));
@@ -2507,7 +2507,7 @@ mod tests {
                 .is_nai()
         );
 
-        // max_deriv mirrors: certainly-greater selects.
+        // max_kink mirrors: certainly-greater selects.
         let selected = iv(5.0, 6.0).max_kink(clean).apply(tangent, iv(9.0, 9.0));
         assert_eq!((selected.lo(), selected.hi()), (3.0, 3.0));
         let other_selected = clean.max_kink(iv(5.0, 6.0)).apply(tangent, iv(9.0, 9.0));
@@ -2710,7 +2710,7 @@ mod tests {
         );
         assert!(iv(-4.0, -1.0).sqrt().floor_jacobian_factor().0.is_empty());
 
-        // copysign_deriv: definite sign selects ±abs′·tangent…
+        // copysign_kink: definite sign selects ±abs′·tangent…
         let t = iv(2.0, 3.0)
             .copysign_kink(iv(1.0, 2.0))
             .apply(iv(7.0, 7.0), iv(7.0, 7.0));
