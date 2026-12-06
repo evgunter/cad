@@ -205,12 +205,11 @@ impl PairRoute {
 pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
     use SurfaceKind::{Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Spindle, Torus};
     match (a, b) {
-        // ---- Rung 1, implemented: the M2 pair, executed by the
-        // existing splitting/boolean seam bit-identically. ----
         (Plane, Plane) => PairRoute {
             rung: Rung::Closed,
             implemented: true,
-            note: "the planar seam (lines; splitting + boolean execute it)",
+            note: "two planes whose normals are decided apart cut in the closed-form line \
+                   (plane_plane_section); parallel planes hold none",
         },
         // ---- Rung 2, implemented HERE (M5 PR 5 §3.1): tilted ⇒
         // Ellipse; the rim case stays the rung-1 Circle; axis-parallel
@@ -502,16 +501,20 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 /// admit what it cannot classify. `note` is then the guard's own text,
 /// or this function's statement where the arm's refusal carries none.
 ///
-/// Every other implemented pair serves every pose: plane×plane,
-/// plane×cylinder, plane×sphere, sphere×sphere, and the general-rung
-/// arms that march (cylinder×sphere and sphere×torus on their decided
-/// poses, plane×NURBS with plane×Approx over its fit, and NURBS×NURBS
-/// with every Approx pairing over its fits). Cylinder×torus,
+/// Plane×plane, plane×cylinder, plane×sphere and sphere×sphere read
+/// their closed forms, which classify every pose they do not escalate
+/// (plane×plane's parallelism levered at the reach's ball); cylinder×sphere
+/// and sphere×torus read their decided poses. Plane×NURBS with
+/// plane×Approx over its fit, and NURBS×NURBS with every Approx pairing
+/// over its fits, serve every pose: their section is read whole through
+/// the march door, which no pose decides ahead of. Cylinder×torus,
 /// torus×torus, cone×torus, cone×cone and cone×sphere read the section
 /// value ([`crate::pair_section()`]), which serves every pose its pose
-/// decision classifies (a pose it reads elsewhere is a closed form's), a
-/// general one through its march; one the value cannot account for is
-/// not served. Cone×cylinder reads its coaxial closed form
+/// decision classifies, a general one through its march; one the value
+/// cannot account for is not served. A pose it reads elsewhere is served
+/// where a closed form serves it (a sphere on a cone's axis, through
+/// [`cone_sphere_section`]) and not served otherwise (two cones through
+/// one apex). Cone×cylinder reads its coaxial closed form
 /// ([`cone_cylinder_section`]), so an oblique pose is not served here
 /// though the section value marches it
 /// (`work/sectcone/route-pose-reads-oblique-cone-cylinder-on-its-closed-form.md`);
@@ -578,13 +581,36 @@ pub fn route_pose<T: Decide>(
     let (ka, kb) = (a.kind(), b.kind());
     let arm = route(ka, kb);
     let verdict = match (ka, kb) {
+        (Plane, Plane) => {
+            let ball = reach.ball();
+            plane_plane_section(a, b, ball.lever(), ball.center(), band).map(drop)
+        }
+        (Plane, Cylinder) => plane_cylinder_section(a, b, reach, band).map(drop),
+        (Cylinder, Plane) => plane_cylinder_section(b, a, reach, band).map(drop),
+        (Plane, Sphere) => plane_sphere_section(a, b, band).map(drop),
+        (Sphere, Plane) => plane_sphere_section(b, a, band).map(drop),
+        (Sphere, Sphere) => sphere_sphere_section(a, b, band).map(drop),
         (Plane, Cone) => plane_cone_section(a, b, reach, band).map(drop),
         (Cone, Plane) => plane_cone_section(b, a, reach, band).map(drop),
         (Plane, Torus) | (Torus, Plane) => torus_pose(crate::PlaneTorusPose::decide(a, b, band)),
         (Cone, Cylinder) => cone_cylinder_section(a, b, extent(), band).map(drop),
         (Cylinder, Cone) => cone_cylinder_section(b, a, extent(), band).map(drop),
+        // A pose the value reads elsewhere is a closed form's where one
+        // serves it (a sphere on the cone's axis), and no reading's else.
         (Cone, Cone | Sphere) | (Sphere, Cone) => {
-            crate::pair_section(a, b, Some(reach.ball()), None::<geom_core::NoLane>, band).map(drop)
+            crate::pair_section(a, b, Some(reach.ball()), None::<geom_core::NoLane>, band).and_then(
+                |read| match read {
+                    crate::SectionRead::Built(_) => Ok(()),
+                    crate::SectionRead::Elsewhere(_) => match (ka, kb) {
+                        (Cone, Sphere) => cone_sphere_section(a, b, extent(), band).map(drop),
+                        (Sphere, Cone) => cone_sphere_section(b, a, extent(), band).map(drop),
+                        _ => Err(SectionError::RoutesToGeneralRung {
+                            pair: "cone×cone",
+                            why: CONES_UNCLASSIFIED,
+                        }),
+                    },
+                },
+            )
         }
         (Sphere, Torus) | (Torus, Sphere) => torus_pose(crate::SphereTorusPose::decide(a, b, band)),
         (Cylinder, Torus) | (Torus, Cylinder) | (Torus, Torus) | (Cone, Torus) | (Torus, Cone) => {
@@ -604,12 +630,11 @@ pub fn route_pose<T: Decide>(
                 expected: "two cylinders",
             }),
         },
-        // Every pose served, by a closed form or by a general-rung arm
-        // that marches.
-        (Plane, Plane | Cylinder | Sphere | Nurbs | Approx)
-        | (Cylinder | Sphere | Nurbs | Approx, Plane)
-        | (Sphere, Sphere)
-        | (Nurbs | Approx, Nurbs | Approx) => Ok(()),
+        // Every pose served: the spline arms read their section whole
+        // through the march door, which no pose decides ahead of.
+        (Plane, Nurbs | Approx) | (Nurbs | Approx, Plane) | (Nurbs | Approx, Nurbs | Approx) => {
+            Ok(())
+        }
         // Unimplemented at the kind level: `route`'s answer stands.
         (Cylinder, Nurbs)
         | (Torus, Nurbs)
@@ -662,6 +687,10 @@ pub fn route_pose<T: Decide>(
         ) => Err(e),
     }
 }
+
+/// Why two cones the section value reads elsewhere are not served.
+const CONES_UNCLASSIFIED: &str = "two cones through one apex, or of one aperture on parallel \
+                                  axes, are classified by no reading of the section value";
 
 /// A torus pair's pose, decided ([`crate::pair_section::torus`]): any
 /// decided pose is classified, and its refusal is the value's.
@@ -1432,6 +1461,66 @@ impl<T: Real> SectionPlane<T> for PlaneSite<T> {
 // ---------------------------------------------------------------------
 // plane × sphere (M5 S13: the die-pips join lane's C5 row)
 // ---------------------------------------------------------------------
+
+/// The classified plane×plane section.
+#[derive(Clone, Debug)]
+pub enum PlanePlaneSection<T: Real> {
+    /// The normals definitely apart: the line both planes hold, through
+    /// the point of it nearest the caller's `at`, along `n₁ × n₂`.
+    Line(Curve3<T>),
+    /// The normals decided parallel: no line. Whether the two planes are
+    /// one is the coincidence reading's question, not this one's.
+    Parallel,
+}
+
+/// Classifies and constructs the plane×plane section (C5 rung 1).
+///
+/// One trilean, the pair's pose: whether the normals are parallel over
+/// `arm` ([`crate::carrier_pose::directions_parallel`], the one reading
+/// of two planes' parallelism). Zero ⇒ [`PlanePlaneSection::Parallel`];
+/// definite ⇒ [`PlanePlaneSection::Line`]. `arm` is the extent the
+/// section is consumed over: a crossing is claimed on the definite sign,
+/// so a caller that acts on the line reads it from below. The line is
+/// placed at its point nearest `at`, solved from the three planes (the
+/// two given and the one across the line through `at`), so a point read
+/// near `at` carries no lever from a far origin.
+///
+/// # Errors
+///
+/// [`SectionError`] — wrong-lane kinds or the in-band escalation.
+pub fn plane_plane_section<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    arm: geom_core::Lever<T>,
+    at: Point3<T>,
+    band: Band,
+) -> Result<PlanePlaneSection<T>, SectionError> {
+    let (&Surface::Plane { frame: fa, .. }, &Surface::Plane { frame: fb, .. }) = (a, b) else {
+        return Err(SectionError::WrongLane {
+            expected: "plane×plane",
+        });
+    };
+    let (q1, n1) = (fa.origin(), fa.axis());
+    let (q2, n2) = (fb.origin(), fb.axis());
+    if crate::carrier_pose::directions_parallel(
+        crate::carrier_pose::Directions::PlaneNormals,
+        n1,
+        n2,
+        arm,
+        band,
+    )
+    .map_err(SectionError::Escalated)?
+    {
+        return Ok(PlanePlaneSection::Parallel);
+    }
+    let dir = UnitVec3::squared(n1.cross(n2));
+    let o = Point3::origin();
+    let d = dir.get();
+    let (d1, d2, d3) = (n1.dot(q1 - o), n2.dot(q2 - o), d.dot(at - o));
+    let det = n1.dot(n2.cross(d));
+    let x = (n2.cross(d) * d1 + d.cross(n1) * d2 + n1.cross(n2) * d3) / det;
+    Ok(PlanePlaneSection::Line(Curve3::line(o + x, dir)))
+}
 
 /// The classified plane×sphere section — every configuration's closed
 /// form (rung 1: the trileans run before any rung, C5; **no fitted
@@ -4313,5 +4402,200 @@ mod frame_seam_rows {
             matches!(off, Ok(PlaneSphereSection::Empty)),
             "two radii off: {off:?}"
         );
+    }
+}
+
+/// **The plane × plane door and the gate's sphere and plane arms read
+/// the pose**: the line two planes hold, placed at a given point's foot, two parallel planes holding none, a tilt in band
+/// escalating; and `route_pose` asking the closed forms rather than
+/// answering every pose served.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod plane_pair_rows {
+    use super::{
+        PlanePlaneSection, SectionError, Surface, plane_plane_section, route_pose,
+        sphere_sphere_section,
+    };
+    use crate::extent::Reach;
+    use geom::Curve3;
+    use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn plane(at: Point3<f64>, n: Vec3<f64>) -> Surface<f64> {
+        let u = n.cross(Vec3::new(0.3, 0.5, 0.7)).normalize();
+        Surface::Plane {
+            frame: geom::Frame::new(at, n, u),
+        }
+    }
+
+    fn sphere(at: Point3<f64>, r: f64) -> Surface<f64> {
+        Surface::Sphere {
+            frame: geom::Frame::new(at, Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        }
+    }
+
+    /// A unit segment along `z` from the origin: its extent and its
+    /// region, the lever and reach the rows read at.
+    fn segment() -> Curve3<f64> {
+        Curve3::line(Point3::origin(), UnitVec3::exact_z())
+    }
+
+    /// A tilt read in band at the unit segment's extent: the geometric
+    /// mean of the band's edges.
+    fn in_band_tilt() -> f64 {
+        (band().zero() * band().escalate()).sqrt()
+    }
+
+    /// **Two planes cut in their line, placed at a given point's foot;
+    /// parallel planes hold none; a tilt in band escalates.** The floor
+    /// `z = 0` against the wall `x = 1`, placed at `(2, 3, 7)`: the line
+    /// along `y` through `(1, 3, 0)`. Red where the line leaves either
+    /// plane, is placed elsewhere, or a parallel or in-band pair mints
+    /// one.
+    #[test]
+    fn two_planes_cut_in_their_line_or_hold_none() {
+        let arm = crate::edge_extent_inf(&segment(), 0.0, 1.0);
+        let floor = plane(Point3::new(2.0, 3.0, 0.0), Vec3::unit_z());
+        let wall = plane(Point3::new(1.0, -4.0, 5.0), Vec3::unit_x());
+        let Ok(PlanePlaneSection::Line(Curve3::Line(line))) =
+            plane_plane_section(&floor, &wall, arm, Point3::new(2.0, 3.0, 7.0), band())
+        else {
+            panic!("two crossing planes hold a line")
+        };
+        let at = line.origin;
+        assert!(
+            (at - Point3::new(1.0, 3.0, 0.0)).norm() < 1e-15,
+            "the line stands at the floor's origin's foot, got {at:?}"
+        );
+        assert!(
+            line.dir.get().cross(Vec3::unit_y()).norm() < 1e-15,
+            "the line runs along y, got {:?}",
+            line.dir
+        );
+        let lifted = plane(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z());
+        assert!(
+            matches!(
+                plane_plane_section(&floor, &lifted, arm, Point3::origin(), band()),
+                Ok(PlanePlaneSection::Parallel)
+            ),
+            "parallel planes hold no line"
+        );
+        let t = in_band_tilt();
+        let tilted = plane(Point3::origin(), Vec3::new(t, 0.0, 1.0).normalize());
+        let got = plane_plane_section(&floor, &tilted, arm, Point3::origin(), band());
+        assert!(
+            matches!(&got, Err(SectionError::Escalated(d)) if d.predicate
+                == Some(crate::carrier_pose::POSE_PLANES_PARALLEL)),
+            "a tilt in band escalates on the pose's parallelism, got {got:?}"
+        );
+    }
+
+    /// **The gate reads the sphere pair's and the plane pair's poses**: a
+    /// sphere pair whose external touch is in band, and a plane pair whose
+    /// tilt is, escalate at `route_pose` as the closed form does, and their
+    /// decided neighbours are served. Red against an arm that answers
+    /// every pose served.
+    #[test]
+    fn the_gate_reads_sphere_pair_and_plane_pair_poses() {
+        let reach = Reach::of_span(&segment(), (0.0, 1.0)).unwrap();
+        let unit = sphere(Point3::origin(), 1.0);
+        let touching = sphere(Point3::new(2.0 + in_band_tilt(), 0.0, 0.0), 1.0);
+        assert!(
+            matches!(
+                sphere_sphere_section(&unit, &touching, band()),
+                Err(SectionError::Escalated(_))
+            ),
+            "the touch is in band at the door"
+        );
+        for (what, a, b) in [
+            ("sphere, sphere", &unit, &touching),
+            ("sphere, sphere reversed", &touching, &unit),
+        ] {
+            let got = route_pose(a, b, &reach, band());
+            assert!(
+                matches!(got, Err(SectionError::Escalated(_))),
+                "{what}: in band at the gate, got {got:?}"
+            );
+        }
+        let crossing = sphere(Point3::new(1.0, 0.0, 0.0), 1.0);
+        assert!(
+            route_pose(&unit, &crossing, &reach, band()).is_ok_and(|r| r.implemented),
+            "a crossing sphere pair is served"
+        );
+        let floor = plane(Point3::origin(), Vec3::unit_z());
+        let lever = reach.ball().lever().length();
+        let t = in_band_tilt() / lever;
+        let tilted = plane(Point3::origin(), Vec3::new(t, 0.0, 1.0).normalize());
+        let got = route_pose(&floor, &tilted, &reach, band());
+        assert!(
+            matches!(got, Err(SectionError::Escalated(_))),
+            "a plane pair tilted in band escalates at the gate, got {got:?}"
+        );
+        let wall = plane(Point3::origin(), Vec3::unit_x());
+        assert!(
+            route_pose(&floor, &wall, &reach, band()).is_ok_and(|r| r.implemented),
+            "a crossing plane pair is served"
+        );
+    }
+
+    /// **The plane pair's line stands at `at`'s foot, not at an origin's**:
+    /// the floor `z = 0` (origin `(2, 3, 0)`) and the wall `x = 1` (origin
+    /// `(1, −4, 5)`), placed at `(7, −1, 2)`, in both orders: the line
+    /// through `(1, −1, 0)`. Red where the line is placed at either
+    /// plane's origin's foot.
+    #[test]
+    fn the_plane_line_stands_at_ats_foot_not_an_origins() {
+        let arm = crate::edge_extent_inf(&segment(), 0.0, 1.0);
+        let floor = plane(Point3::new(2.0, 3.0, 0.0), Vec3::unit_z());
+        let wall = plane(Point3::new(1.0, -4.0, 5.0), Vec3::unit_x());
+        let at = Point3::new(7.0, -1.0, 2.0);
+        for (label, a, b) in [
+            ("floor, wall", &floor, &wall),
+            ("wall, floor", &wall, &floor),
+        ] {
+            let Ok(PlanePlaneSection::Line(Curve3::Line(line))) =
+                plane_plane_section(a, b, arm, at, band())
+            else {
+                panic!("({label}): two crossing planes hold a line")
+            };
+            assert!(
+                (line.origin - Point3::new(1.0, -1.0, 0.0)).norm() < 1e-15,
+                "({label}): the line stands at at's foot, got {:?}",
+                line.origin
+            );
+        }
+    }
+
+    /// **The gate escalates a plane × sphere and a plane × cylinder pose in
+    /// band**, in both orders: a unit sphere whose centre stands its radius
+    /// plus an in-band gap off the floor, and a unit cylinder whose axis
+    /// lies parallel to the floor as far off. Red against either blanket
+    /// "every pose served" arm.
+    #[test]
+    fn the_gate_escalates_plane_sphere_and_plane_cylinder_in_band() {
+        let reach = Reach::of_span(&segment(), (0.0, 1.0)).unwrap();
+        let floor = plane(Point3::origin(), Vec3::unit_z());
+        let off = 1.0 + in_band_tilt();
+        let ball = sphere(Point3::new(0.0, 0.0, off), 1.0);
+        let rod = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, off), Vec3::unit_x(), Vec3::unit_y()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        for (label, a, b) in [
+            ("plane, sphere", &floor, &ball),
+            ("sphere, plane", &ball, &floor),
+            ("plane, cylinder", &floor, &rod),
+            ("cylinder, plane", &rod, &floor),
+        ] {
+            let got = route_pose(a, b, &reach, band());
+            assert!(
+                matches!(got, Err(SectionError::Escalated(_))),
+                "({label}): in band at the gate, got {got:?}"
+            );
+        }
     }
 }
