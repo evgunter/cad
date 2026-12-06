@@ -1915,6 +1915,8 @@ fn the_persist_doors_nested_arms_carry_their_own_word() {
         verb: None,
     };
     assert_eq!(program_refusal_tag(&program), "transition");
+    let not_a_path = ProgramRefusal::NotAPath(pncad::document::PathFault::LoopCount { loops: 2 });
+    assert_eq!(program_refusal_tag(&not_a_path), "not_a_path");
 
     let distribution = DistributionFault::NonFinite {
         field: DistributionField::Sigma,
@@ -2276,6 +2278,7 @@ fn node_error_tags_are_the_published_words() {
     published! {
         Expr => "expr",
         Profile => "profile",
+        RepeatedProfile => "repeated_profile",
         ProfileReplay => "profile_replay",
         Trace => "trace",
         ProfileLaneReplay => "profile_lane_replay",
@@ -3082,6 +3085,17 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         },
         &["node"],
     );
+    // A program that is no path's: the fault is the one field of the
+    // nested refusal the carrier publishes, `inner_variant` beside it
+    // still the program refusal's own `not_a_path`.
+    let not_a_path = E::ProfileProgramRefused {
+        node: sp(1),
+        refusal: Box::new(pncad::document::ProgramRefusal::NotAPath(
+            pncad::document::PathFault::Closes,
+        )),
+    };
+    carries(&not_a_path, &["node", "path_fault"]);
+    assert_eq!(edit_payload(&not_a_path).path_fault, Some("closes"));
     carries(
         &E::Dimension(DimensionError::Mismatch {
             op: "+",
@@ -5615,6 +5629,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "profile_replay",
             "record_mispaired",
             "record_refused",
+            "repeated_profile",
             "revolve",
             "seed",
             "select_resolve",
@@ -5667,6 +5682,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "param_box_error_tag",
             "path_sweep_refusal_tag",
             "pose_read_fault_tag",
+            "profile_error_tag",
             "profile_error_tag",
             "replay_error_tag",
             "resolve_error_tag",
@@ -5822,6 +5838,23 @@ const TAG_INVENTORY: &[TagEntry] = &[
         delegates: &[],
     },
     TagEntry {
+        function: "path_fault_tag",
+        values: &[
+            "block",
+            "closes",
+            "complete_loop",
+            "drawn_on",
+            "lattice",
+            "loop_count",
+        ],
+        delegates: &[],
+    },
+    TagEntry {
+        function: "path_place_tag",
+        values: &["corner_after", "leg"],
+        delegates: &[],
+    },
+    TagEntry {
         function: "path_sweep_error_tag",
         values: &[
             "band",
@@ -5963,12 +5996,16 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "program_refusal_tag",
         values: &[
             "geometry",
+            "nested_block",
             "not_a_path",
+            "not_an_index",
             "order",
             "resolve",
             "step_ids",
+            "stray_index_read",
             "trace",
             "transition",
+            "unlisted",
             "unminted",
             "validate",
         ],
@@ -6439,7 +6476,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "step_handle_refusal_tag",
         values: &[
             "handle_off_program",
-            "member_not_one",
+            "repeated_loop",
             "role_not_drawn",
             "step_ids",
             "unminted",
@@ -6938,6 +6975,11 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // can be. The edit door publishes its fault on `inner_variant`;
     // the load door says it in the message alone.
     ("loft_shape", 2),
+    // A coincidence, on two attributes: a path's program holding other
+    // than one loop (`path_fault_tag`, on `EditError.path_fault`), and
+    // a profile's ids not one list per loop (`step_id_fault_tag`, on
+    // `inner_variant`).
+    ("loop_count", 2),
     // One fact at the edit and load doors: a constraint the per-mate
     // admission refuses, its fault carried whole.
     ("mate_refused", 2),

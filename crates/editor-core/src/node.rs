@@ -306,6 +306,9 @@ pub enum StepArg {
     Width,
     /// A `rectangle`'s extent along y.
     Height,
+    /// A block's index ([`crate::LoopProgram::Each`]): the count of
+    /// copies it draws, read as the index it repeats over.
+    Index,
 }
 
 impl StepArg {
@@ -351,6 +354,7 @@ impl StepArg {
             Self::Bulge2 => "arrival bulge",
             Self::Width => "width",
             Self::Height => "height",
+            Self::Index => "index",
         }
     }
 
@@ -385,6 +389,7 @@ impl StepArg {
                 Dimension::Angle
             }
             Self::DirX | Self::DirY | Self::Bulge | Self::Bulge2 => Dimension::Scalar,
+            Self::Index => Dimension::Count,
         }
     }
 
@@ -433,7 +438,8 @@ impl StepArg {
             | Self::ArcLenVal2
             | Self::Bulge2
             | Self::Width
-            | Self::Height => false,
+            | Self::Height
+            | Self::Index => false,
         }
     }
 }
@@ -681,9 +687,11 @@ impl SlotId {
             Self::StationSpin { .. } => Dimension::Angle,
             Self::ValueSlide { .. } | Self::ClearanceBound(_) => Dimension::Length,
             Self::ValueSpin { .. } => Dimension::Angle,
-            // Profile-program roles carry V2's per-role table; none is
-            // Count, so `is_structural` stays false for every StepArg:
-            // program structure is the STEP LIST, which no slot
+            // Profile-program roles carry V2's per-role table. One is
+            // Count, a block's index, which is structural as every
+            // count slot is: which index a block repeats over is how
+            // many copies it draws. Every other is not: program
+            // structure is otherwise the STEP LIST, which no slot
             // addresses — it changes by `DocEdit::SetProgram`, which
             // rewrites no name and reports every one whose piece the
             // new program does not draw, unless the old one under the
