@@ -95,3 +95,54 @@ Tour, arm off: 89 ms in `take` (key + lookup) over 11,253 lookups (7.9 µs each,
 lookups; the largest store 8,192 entries. Bytes: not separable at process level. The whole arm-off tour command's peak RSS
 is 886 MB with the store on and 892 MB off. The row that holds the store's memory is
 `a-drives-node-store-holds-every-result-to-the-drives-end` (open).
+
+## M24b — the tier-3 row's table, box arm off against switch on (main `c3b07ca163`, store on as shipped)
+nextest `-j 1`, `--ignore-default-filter`, one run each, the box otherwise idle. Bar: fast set = the 1.0 s budget; slow set =
+in `.config/nextest.toml`'s default-filter (nightly), line given. M10 figures are read from `probe/M10-REPORT.md`.
+| row | switch on | box arm off | bar | M10 off (read) |
+|---|---|---|---|---|
+| slab `m10_3::a_macroscopic_box_certifies_at_the_shipped_depth_budget` | pass 0.031 s, 1 leaf, 440/496/0 | **pass 0.073 s**, 1 leaf, 788/1007/0 | fast | pass 33.8 ms, 792/971 |
+| a0 plate `m10_8::m10_8_the_a0_set_is_a0_alone` | pass 0.431 s, 2 drives × 1 leaf, 975/1077/8 | **pass 0.744 s**, 1847/2276/8 each | slow (l.1069) | 1.72 s |
+| two-parameter `m10_3::the_two_parameter_drive_certifies_after_bisection_and_accounts_for_all_of_it` | pass 1.90 s, 31 replays, 9 cert / 7 ref | **FAIL 6.10 s**, 31 replays, 0 cert / 16 ref | slow (l.902) | FAIL 27.1 s |
+| band-parameter `m10_3::a_band_parameter_certifies_normally_and_prices_nothing` | pass 3.62 s, 2 drives, 62 replays | **FAIL 6.22 s**, 31 replays, 0 / 16 | slow (l.902) | FAIL 27.3 s |
+| `m10_3::the_certification_width_is_no_longer_bounded_by_epsilon` | pass 3.36 s, 55 drives | **FAIL 6.03 s**, settles at **0.468896** | slow (l.1036) | FAIL 9.27 s, settles 0.21516 |
+| `m10_3::driving_writes_nothing` | pass 0.062 s | pass 0.165 s | fast | 0.17 s |
+| m10_8 plain pin `m10_8_the_shipped_set_is_inert_on_straight_geometry` | pass 0.073 s, 440/496/0 | **FAIL 0.176 s**, 788/1007/0 against 440/496/0 | fast | FAIL, 2376/3135/24 |
+| sweep `a_revolved_circles_latitude_over_a_centre_box_is_exact` | pass 0.117 s | pass 0.956 s (0.923 s store off) | fast | 2.30 s (1.01 s `--exact`) |
+| docm9 `a_parameter_field_boxes_directly` | 0.052 s | 0.088 s | fast | 0.127 s |
+| docm9 `the_query_does_not_touch_the_input_document` | 0.035 s | 0.092 s | fast | 0.110 s |
+| docm9 `a_side_with_nothing_to_find_reaches_the_seeds_end` | 0.035 s | 0.124 s | fast | 0.104 s |
+| docm9 `one_side_does_not_starve_the_other` | 1.71 s | 9.00 s | slow (l.1054) | 7.26 s |
+| docm9 `the_search_finishes_soon_after_its_answer_stops_moving` | 1.34 s | 6.02 s | slow | 4.72 s |
+| docm9 `every_value_inside_the_proof_decides_as_the_witness_did` | 1.19 s | 5.34 s | slow | 4.36 s |
+| docm9 `the_first_boundary_stops_the_proof_and_a_search_on_the_island_proves_it` | 1.02 s | 4.87 s | slow | 3.51 s |
+| docm9 `a_gap_between_two_lines_is_proven_different_below_the_crossing` | 0.53 s | 2.55 s | slow | 1.98 s |
+| docm9 `a_boundary_past_undecided_ground_is_proven_different` | 0.22 s | 0.95 s | slow | 1.87 s |
+| docm9 `the_directed_search_proves_ground_on_the_plate_the_level_drive_cannot` | **pass 71.0 s**, 51 replays, 0 cert / 26 ref | pass 68.9 s | slow | FAIL 21.9 s (both) |
+(Decision triples are the drive total, symbolic/numeric/frozen.)
+
+The refusals, as printed (each failing finish's error, `BOXFINISH_P4_FAILED`):
+- **Two-parameter and band-parameter plates**: the 16 refused leaves are the depth budget on the plate's Extrude (node 21);
+  its finish refuses `Extrude(NotFinished { VolumeUncomputable { solid 1v1, Face { face 7v1, Escalated { Indeterminate {
+  MarginDiag(Invalid), band (1e-9, 1e-8), "props_chart_junction_closed" }, check: Inventory } } } })` in 21 of 31 failing
+  finishes, and `.. Enclosure .., "props_meridian_on_surface" }, check: Exact` in 10 (M10's refusal). Test text: "the box
+  should certify SOMETHING: Receipt { certified: 0, refused: 16, splits: 15 }" / "a band must not stop certification: ..".
+  **Held:** `the-two-parameter-plates-volume-refuses-on-a-junction-margin-that-is-not-a-number` (parked on the read door,
+  `[ev]` PR 7852). The 27 s → 6 s is the store and the closed foot-gap row, not a fix of the refusal.
+- **The width row** now settles at 0.468896 (1 − lo = 0.531); the refusal past it is `OrientationUndecided { solid 1v1,
+  reading: Volume { Indeterminate { Enclosure .., "positive_volume_exact" }, aimed: 6, set_aside: [..] } }` (31 finishes),
+  besides the zero-depth side's `ExtrusionEscalated "extrusion_normal_component"` (25; that side fails on the switch too,
+  425 there). **Held:** `check-7s-volume-reading-is-loose-over-a-box` (open). The rays' part (M10's 0.2152) is gone.
+- **The m10_8 pin**: 788/1007/0 against the pinned 440/496/0 (1.79× / 2.03×; M10 5.4× / 6.3×). The slab carries the same
+  788/1007: the finish's own decisions, no refusal. **Held:** this row (tier 3 at every box leaf); with the box arm deleted
+  it re-pins or the finish stops repeating the door's decisions.
+- **docm9's directed search** passes on main now (M10: main's own red) and costs 71 s on either arm: its Union refuses in
+  every one of 51 replays at `Naming(Escalated { Indeterminate { Enclosure [0, w] }, "name_frag_on_member_edge" })` after a
+  ~420 ms finish (M24a). **New**: no `work/` row names that predicate (searched `name_frag_on_member_edge`); its store's
+  memory is `a-drives-node-store-holds-every-result-to-the-drives-end`. The row is in the slow set, so no bar is crossed.
+- **docm9's seven search rows**: 4.3× to 5.3× with the box arm off, all slow-set; no refusing finish counted at M10. Not
+  decomposed today: they run a `RangeSearch`, which this probe's node lines (drive leaves only) do not see.
+- **The revolved circle**: 0.956 s, inside its 1.0 s bar by 4%; not decomposed today (M10 read it as SYM's torus row).
+
+Not taken: `a_boxed_rectangle_certifies_over_its_box` (M10's out-of-memory row; not in this row's sections); the docm9
+search rows' and the revolved circle's per-node split; a second run of any row (each time is one run).
