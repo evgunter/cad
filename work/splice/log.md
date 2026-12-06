@@ -2184,3 +2184,15 @@ re-pinned the two lines. **Please check these dispositions:**
   - **Render cost:** the scene-inputs job takes about 70 → 160 min, so lane C set its timeout 75 → 200. I accepted the timeout and raised `a-unions-fold-re-runs-…` to P1, since the cost is paid on every render run.
   - **Also filed:** P2 `the-joined-teapots-spout-bore-is-plugged-by-the-belly-wall`.
   - **Review:** a single STYLE review on Opus (`session_01BJC3B4oJv2KfjTPqiJd8dk`, 8 claims) was dispatched on the frozen head.
+- 2026-12-06 18:40Z — **PR 8540: STYLE review returned APPROVE-WITH-FIXES** (`session_01BJC3B4oJv2KfjTPqiJd8dk`).
+  - **Spot check:** the merge head `e03a508c7a` adds only main's content.
+  - **Findings:** MINOR-1 to MINOR-5 (stale or false prose: the tier-3 claim, the render "160", tess-lint's "does not move", the shipped-body banners, genus 1); NIT-1 to NIT-3; S1 to S6.
+  - **Adjudication.**
+    - Taken: all the MINORs and NITs.
+    - Taken: the claim-3 `why` correction (the handle's share of the coincidence count).
+    - Taken: S4, pinning the coincidence count.
+    - Taken: S1, one home for "the spout joins except at 1e-12".
+    - Taken: S3, use `seamed` if cheap, otherwise file a P3.
+    - Declined: S2, drawing (handle∪vessel) at 1e-12 instead of four bodies; one line is noted on the umbrella row.
+    - Declined: S6, the timeout guard; the comment names the row.
+  - The fix pass was sent to lane C.
