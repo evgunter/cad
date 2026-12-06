@@ -67,20 +67,39 @@ One of, and it is a design choice between two units:
 
 ## Closed by PR 8186 (2026-12-06)
 
-The first option. `offset_axial::supports_scope` decides the support
-on the greatest of the scope's faces' `cover::face_support_along`: each
-face's boundary (its edges' carriers over their own spans, hulled with
-their ends) and each critical point of its carrier along the normal
-that `contain::curved_face_placement` does not place `Out` of the face
-(a sphere's two poles, a torus's two extremes off its axis, a cone's
-apex; none on a plane or a cylinder). A face whose carrier has no
-closed-form critical set (a spindle, a spline, a torus along its own
-axis), and a margin in the indeterminate zone, prove nothing: the plane
-does not support, the line is read, and the door refuses typed where it
-crosses a wall, never escalates. The region's cover is read only as the
-bound from above of the scope's reach (`ScopeRegion::reach_from`).
-Pins: `topo` `cover::face_support_rows`, and PR 8525's own
-`sweep` `axial_meeting_line` rows on the fat and thin elbows, eight of
-which escalated on this support with the widened window and the old
-reading (probe 47690560859) and pass with the new (probe 47690563451).
+The first option. `offset_axial::supports_scope` decides the support on
+the greatest of the scope's faces' `cover::face_support_along`, an
+upper bound on each face's extent along the plane's normal. The bound
+is each face's boundary (its edges' carriers over their own spans,
+hulled with their ends), raised to its carrier's crest (a sphere's
+pole, a torus's outer extreme, a cone's apex; none on a plane or a
+cylinder) unless `contain::curved_face_placement` places that crest
+definitely `Out` of the face.
 
+These prove nothing, and the plane reads as no support, so the line is
+read and the door refuses typed where it crosses a wall:
+- a face with no outline;
+- a crest not read (a spindle, a spline, a torus along its own axis);
+- a margin in the indeterminate zone.
+
+The support is read lazily, for the pairs whose cut asks. Its
+escalation stays on the log only where that pair then refuses or
+escalates. The region's cover is read only as the bound from above of
+the scope's reach (`ScopeRegion::reach_from`).
+Pins:
+- `topo` `cover::face_support_rows`: each crest arm (torus, sphere,
+  cone) and a face with no outline, which reads no support.
+- `offset_axial::support_rows`: on a sphere cap, the crest decides
+  which planes support it; an indeterminate margin and an unread face
+  each read "not proven".
+
+PR 8525's elbow rows pin that the door does not escalate here. They do
+not pin the decision: with the old cover's value and the new mapping
+they stay green, because an elbow has two caps and no third plane to
+read a support. A `sweep` row shelling the sectioned vessel was
+dropped. On that body the cover's margin is 3.46e-8, decided
+`Positive`, so the decision is reached and reads "not supporting"
+under either reading, and the row tells them apart nowhere. No fixture
+has three axis-parallel planes and a curved face, so the skip on a
+curved scope is pinned at unit level only (filed as a dated section of
+`work/shell/offset-doors-read-no-global-topology-change-beyond-the-axial-caps-meeting-line.md`).
