@@ -1717,3 +1717,83 @@ fn a_deep_flush_block_leaves_the_rods_touch_on_the_plates_piece() {
 fn a_short_flush_block_leaves_the_rods_touch_on_the_plates_piece() {
     rod_flush_plate("short flush (z 0..0.5)", (0.0, 0.5));
 }
+
+fn probe_tag<T>(r: &Result<T, topo::BooleanError>) -> String {
+    match r {
+        Ok(_) => "BUILT".into(),
+        Err(topo::BooleanError::ResultInvalid { findings }) => {
+            let mut v: Vec<String> = findings
+                .as_slice()
+                .iter()
+                .map(|f| {
+                    let d = format!("{f:?}");
+                    d.split(|c: char| c == ' ' || c == '{' || c == '(').next().unwrap_or("").to_string()
+                })
+                .collect();
+            v.sort();
+            format!("ResultInvalid[{}]", v.join(","))
+        }
+        Err(e) => {
+            let d = format!("{e:?}");
+            d.chars().take(60).collect()
+        }
+    }
+}
+
+fn probe_note(line: String) {
+    use std::io::Write as _;
+    let p = std::env::var("PROBE_LOG").unwrap_or_else(|_| "/dev/null".into());
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(p).unwrap();
+    writeln!(f, "{line}").unwrap();
+}
+
+#[test]
+fn review_crescent_probe_rods() {
+    let plate = finished(
+        "plate",
+        brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0), tol()),
+        tol(),
+    );
+    for d in [0.0, 1e-13, -1e-13, 1e-10, -1e-10, 1e-7, -1e-7, 1e-4, -1e-4] {
+        // a bore tangent from inside (material crescent under ∖), d>0 pokes out
+        let rod = ext("rod", vec![circle(0.0, 1.5 + d, 0.5, 0.0)], 0.25, 0.5);
+        probe_note(format!("in d={d:e} sub {}", probe_tag(&topo::subtract(&plate, &rod, tol()))));
+        probe_note(format!("in d={d:e} uni {}", probe_tag(&topo::union(&plate, &rod, tol()))));
+        probe_note(format!("in d={d:e} int {}", probe_tag(&topo::intersect(&plate, &rod, tol()))));
+        probe_note(format!("in d={d:e} rsub {}", probe_tag(&topo::subtract(&rod, &plate, tol()))));
+        // a rod tangent from outside, d<0 overlaps
+        let out = ext("rod", vec![circle(0.0, 2.5 + d, 0.5, 0.0)], 0.25, 0.5);
+        probe_note(format!("out d={d:e} uni {}", probe_tag(&topo::union(&plate, &out, tol()))));
+        probe_note(format!("out d={d:e} sub {}", probe_tag(&topo::subtract(&plate, &out, tol()))));
+        probe_note(format!("out d={d:e} int {}", probe_tag(&topo::intersect(&plate, &out, tol()))));
+        // full-height rod outside on the top face along a ruling (rod along x, lying on z=1)
+        let rod_x = |y: f64| {
+            let plane = SketchPlane::from_frame(RigidMotion::turned(
+                geom_core::Point3::new(-1.0, 0.0, 0.0),
+                UnitVec3::exact_y(),
+                Turns::quarters(1),
+            ));
+            finished("rodx", sweep::test_support::extruded(plane, vec![circle(-0.5, y, 0.4, 0.3)], 2.0, tol()), tol())
+        };
+        let lying = rod_x(2.4 + d);
+        probe_note(format!("lie d={d:e} uni {}", probe_tag(&topo::union(&plate, &lying, tol()))));
+        probe_note(format!("lie d={d:e} sub {}", probe_tag(&topo::subtract(&plate, &lying, tol()))));
+        // a lying rod sunk into the top face from inside: tangent from below
+        let sunk = rod_x(1.6 + d);
+        probe_note(format!("sunk d={d:e} sub {}", probe_tag(&topo::subtract(&plate, &sunk, tol()))));
+        probe_note(format!("sunk d={d:e} uni {}", probe_tag(&topo::union(&plate, &sunk, tol()))));
+        // a ball on the top face, and a ball inside touching it
+        let ball = finished(
+            "ball",
+            sweep::test_support::ball_poled_z(0.5, geom_core::Vec3::new(0.0, 0.0, 1.5 + d), tol()),
+            tol(),
+        );
+        probe_note(format!("ball d={d:e} uni {}", probe_tag(&topo::union(&plate, &ball, tol()))));
+        let inball = finished(
+            "ball",
+            sweep::test_support::ball_poled_z(0.4, geom_core::Vec3::new(0.0, 0.0, 0.6 + d), tol()),
+            tol(),
+        );
+        probe_note(format!("inball d={d:e} sub {}", probe_tag(&topo::subtract(&plate, &inball, tol()))));
+    }
+}

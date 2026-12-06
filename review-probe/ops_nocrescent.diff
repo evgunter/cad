@@ -1,0 +1,11 @@
+--- crates/topo/src/boolean/ops.rs	2026-12-06 10:40:02.641995467 +0000
++++ ../muts/ops_nocrescent.rs	2026-12-06 09:01:21.108164423 +0000
+@@ -6796,7 +6796,7 @@
+     let from = std::time::Instant::now();
+     #[cfg(any(test, feature = "test-support"))]
+     let kinds = refused_faces::kinds(&body);
+-    let crescents = material_crescents(&body, held.contacts, band);
++    let crescents: Vec<crate::ValidationError> = Vec::new();
+     let pairs: BTreeSet<[FaceKey; 2]> = crescents.iter().filter_map(cusp_pair).collect();
+     let contacts: ContactRecords = held
+         .contacts

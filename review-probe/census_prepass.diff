@@ -1,0 +1,18 @@
+diff --git a/crates/topo/src/census.rs b/crates/topo/src/census.rs
+index 78564368d..b7c764c43 100644
+--- a/crates/topo/src/census.rs
++++ b/crates/topo/src/census.rs
+@@ -1017,6 +1017,13 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
+     );
+     declared.add_unread(&found.unread);
+     let mut pass = UnreadPass::default();
++    {
++        let mut pre = Vec::new();
++        sweep_same_solid_tangent_lines(body, &declared, band, &cands, &mut pre);
++        if pre.iter().any(|e| matches!(e, ValidationError::CuspEdgesMissing { .. })) {
++            return pre;
++        }
++    }
+     sweep_vertex_vertex(
+         body,
+         &geo,

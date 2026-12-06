@@ -1,0 +1,11 @@
+--- crates/topo/src/boolean/ops.rs	2026-12-06 10:40:02.684516419 +0000
++++ ../muts/ops_withholdall.rs	2026-12-06 09:01:21.120164424 +0000
+@@ -6803,7 +6803,7 @@
+         .rows()
+         .iter()
+         .filter(|r| match r.cells() {
+-            [Cell::Face(a), Cell::Face(b)] => !pairs.contains(&sorted_pair(a, b)),
++            [Cell::Face(_), Cell::Face(_)] => false,
+             _ => true,
+         })
+         .cloned()

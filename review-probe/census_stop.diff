@@ -1,0 +1,12 @@
+--- crates/topo/src/census.rs	2026-12-06 10:40:02.692516420 +0000
++++ ../muts/census_stop.rs	2026-12-06 09:01:21.096164423 +0000
+@@ -1092,6 +1092,9 @@
+     report_found_pairs(&found.opposed, &declared, &mut errors);
+     sweep_conformal_patches(body, &geo, &declared, band, region, &mut errors);
+     sweep_same_solid_tangent_lines(body, &declared, band, &cands, &mut errors);
++    if errors.iter().any(|e| matches!(e, ValidationError::CuspEdgesMissing { .. })) {
++        return errors;
++    }
+     sweep_self_touch_points(body, &geo, &declared, band, &mut errors);
+     sweep_cross_solid_backstop(
+         body,
