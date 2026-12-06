@@ -217,12 +217,12 @@ fn grid() -> Vec<Point3<f64>> {
 
 /// Opposed normals, SHARED crescent: a bore (r 1 about (1, 0)) in a
 /// 6 × 6 plate, touching a solid disc (r 2 about the origin) from inside,
-/// the disc's caps coplanar with the plate's. The pair glues `Tangent`,
-/// and every op refuses `Join`: at the line's end vertices the disc's cap
-/// sector (a coplanar lump) and its wall sector (a tangent lump) share the
-/// cap's circle edge as a bound, the vertex shape of
-/// `work/tang/a-dipping-round-refuses-at-a-run-boundary-on-its-coplanar-bottom-sector.md`.
-/// The same pair with a taller disc answers every op
+/// the disc's caps coplanar with the plate's. The pair glues `Tangent`;
+/// at the line's end vertices the disc's cap sector (a coplanar lump) and
+/// its wall sector (a tangent lump) share the cap's circle edge as a
+/// bound. Each bound read where it goes past the vertex, against the
+/// face across it in the coplanar sector, every op answers at its closed
+/// form, as the same pair with a taller disc does
 /// ([`p1_a_bore_inside_a_tall_disc_touching_its_wall`]).
 #[test]
 fn p1_a_bore_inside_a_disc_touching_its_wall() {
@@ -244,8 +244,8 @@ fn p1_a_bore_inside_a_disc_touching_its_wall() {
         &grid(),
     );
     assert!(
-        got.iter().all(|r| r.starts_with("REFUSED Join")),
-        "p1: the dip row's refusal at every op: {got:#?}"
+        got.iter().all(|r| r.starts_with("OK body")),
+        "p1: every op at its closed form: {got:#?}"
     );
 }
 
