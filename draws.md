@@ -18,3 +18,7 @@ Drawn 2026-12-06T03:31Z, two `/dev/urandom` bytes (`od -An -N2 -tu1 /dev/urandom
 
 Models as dispatched (Agent tool, model override): A = fable, B = opus.
 Exact versions to be confirmed from each agent's result.
+
+## First reports
+
+- **B** delivered 2026-12-06T03:46Z: 220,117 tokens, 31 tool uses, 898 s (as the harness reports). Recommends: a stranger (a part of one face's boundary that does not meet what the two share) is asked by its own distance to the other face, which convicts as well as clears; the angle answers only that neither face lies wholly within the band of the other, levered at the narrower face's far side from the shared edge's whole carrier (main's reading); the near run goes away; likely. Second, defensible: keep the angle, measure from each reading's own zero curve (the span plus the overhang inside the cell). Rejected the framing: yes (each reading proves its inequality from the separator's zero curve over the cell, neither the span nor the whole carrier; the two requirements are one clause read through two proxies, and only distance to the face meets both). Proposes changing ratified text: yes (`[topology.tiers]`'s "It reads both through the angle … answers for every such part in it"; and PR 7994's rule narrowed so a stranger's distance convicts). Says the span escape is likely reachable at the pair level once wedge-clears' strip lands (read, not run).
