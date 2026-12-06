@@ -1,13 +1,13 @@
 ---
 id: a-tube-touching-a-ball-from-inside-along-its-rim-refuses-the-extent-scan
 kind: issue
-title: A tube inside a ball whose rim lies on the sphere: ball minus tube refuses at the parting (EdgeInFace Curved, then CurvedFace), where it is two or three solids touching along the rims
+title: "A tube inside a ball whose rim lies on the sphere: ball minus tube refuses at the parting (EndOnBoundary upright, an exhausted region ray tilted), where it is two or three solids touching along the rims"
 status: parked
 priority: P1
 cost: M
 opened: 2026-10-09
 refs: [4399, 7602, 7481]
-blocked_on: [the-partings-curved-face-gate-refuses-a-division-its-reason-does-not-cover, a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs]
+blocked_on: [a-rim-whose-vertex-lies-on-a-wrap-edge-refuses-shared, region-ray-exhausted-folds-an-arcs-unsettled-reading]
 ---
 
 Found by JOIN's tube-on-a-ball lane (branch `join/tube-ending-on-a-ball`),
@@ -102,7 +102,8 @@ and `tube ∖ ball` is empty. `ball ∖ tube` still refuses at the parting:
 - upright poses: `EdgeInFace { gap: EndOnBoundary }`, the rim's vertex
   on the sphere's seam meridian, the class of
   `work/heldrecords/a-rim-whose-vertex-lies-on-a-wrap-edge-refuses-shared.md`;
-- tilted poses: `EdgeInFace { gap: Unread(Curved(RegionRayExhausted)) }`.
+- tilted poses: `EdgeInFace { gap: Unread(Curved(RegionRayExhausted)) }`,
+  `work/inside/region-ray-exhausted-folds-an-arcs-unsettled-reading.md`.
 
 Pinned by
 `a_tube_ending_on_a_ball::a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube`.

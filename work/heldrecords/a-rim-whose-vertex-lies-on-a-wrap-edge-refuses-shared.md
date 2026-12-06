@@ -4,7 +4,7 @@ kind: issue
 title: A rim lying in a curved face whose vertex lies on the face's wrap edge refuses Shared: its end joins a vertex the face's loop passes twice, which the parting reads as two ends
 status: open
 opened: 2026-11-25
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -67,3 +67,10 @@ meridian. Against main they were refused before (`Curved`) and are
 refused still. Pinned in
 `a_closed_rider_lying_in_a_face::a_rim_whose_vertex_lies_on_a_wrap_edge_refuses_there`
 and `::a_rim_on_a_sphere_divides_its_face`.
+
+## 2026-12-06 — re-banded P1 (HELDRECORDS `stack-land`, PR 7481)
+
+The P1 row `work/inside/a-tube-touching-a-ball-from-inside-along-its-rim-refuses-the-extent-scan.md`
+is now parked on this one: its `ball ∖ tube` refuses here (pinned in
+`a_tube_ending_on_a_ball::a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube`).
+A blocker takes the band of what waits on it.

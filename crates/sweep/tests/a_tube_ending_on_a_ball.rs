@@ -307,7 +307,10 @@ fn the_probe_family_ships_no_wrong_body() {
 /// and the tube less the ball is empty. The ball less the tube, whose
 /// rims part the sphere face along curves, refuses typed at the parting:
 /// `EndOnBoundary` upright (the rim's vertex on the sphere's seam
-/// meridian), and an unread curved region tilted.
+/// meridian, `work/heldrecords/a-rim-whose-vertex-lies-on-a-wrap-edge-refuses-shared.md`),
+/// and tilted, an unread curved region whose ray walk exhausts
+/// (`Unread(Curved(RegionRayExhausted))`,
+/// `work/inside/region-ray-exhausted-folds-an-arcs-unsettled-reading.md`).
 ///
 /// *Breaks if* the extent scan refuses again (an op that built
 /// refuses), or the ball less the tube ships a body: it then wants its
@@ -335,7 +338,9 @@ fn a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tu
                     ) || matches!(
                         &r,
                         Err(BooleanError::EdgeInFace {
-                            gap: topo::EdgeInFaceGap::Unread(_),
+                            gap: topo::EdgeInFaceGap::Unread(Some(topo::ContainError::Curved(
+                                topo::PointInSolidError::RegionRayExhausted { .. }
+                            ))),
                             ..
                         }) if !upright
                     ),
