@@ -2584,6 +2584,19 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
             predicate,
         },
     })?;
+    // PROBE (M26): the reported value's affine enclosure, read while the
+    // node's session is open.
+    if geom_core::k_stats::m20::on() {
+        let text = format!("{value:?}");
+        if let Some(n) = geom_core::k_stats::probe_tally::sym_ids(&text).last() {
+            geom_core::k_stats::m20::line(&format!(
+                "MEASA\t{}\t{}\t{}",
+                geom_core::sym::m16::context_now(),
+                text.chars().take(300).collect::<String>(),
+                geom_core::sym::m16::m26_measure(*n)
+            ));
+        }
+    }
     Ok(OpOut::plain(
         ValuePayload::Measure { value, dim },
         names::empty(),
