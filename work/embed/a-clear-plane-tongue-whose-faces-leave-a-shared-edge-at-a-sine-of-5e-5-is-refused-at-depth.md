@@ -40,3 +40,13 @@ Not traced further. The raising site is the depth floor, not a
 
 Reproduction: `cargo test -p topo --lib the_clear_tongues_pair_is_read
 -- --ignored --nocapture` on `embed/near-locus-probe`.
+
+## 2026-12-06: not the shallow dome's root (EMBEDCHART)
+
+The curved shallow-angle neighbour
+(`work/embedchart/a-sphere-meeting-a-cylinder-at-a-shallow-angle-splits-to-the-depth-floor-at-the-circles-seam-vertex.md`)
+was traced to a sphere cell wholly off its face that the face's extent
+did not read missed (`Extent::Wraps` dropped `v` on a chart with
+poles), not to a separator at a shallow crease. A plane face takes no
+`Wraps` arm, so that fix does not reach this row, and its trace stays
+to be done.

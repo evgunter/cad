@@ -534,11 +534,12 @@ pub(crate) struct Boundary {
     /// of the joint, so the hull ends on the face's line; where such a
     /// corner may be on the chart's singular set, [`Boundary::corners`]
     /// says which hull is read. It is the
-    /// FACE's extent only where the loop does not wrap a periodic axis;
-    /// where it wraps one, on a chart with no singular set, the face's
-    /// extent on the axis with no period is [`Self::loops`]'s, and on a
-    /// chart with one (a sphere cap, a cone face) nothing bounds that
-    /// axis here.
+    /// FACE's extent only where the loop does not wrap a periodic axis
+    /// or closes in the chart ([`Self::closes`]); where it wraps one, on
+    /// a chart with no singular set, the face's extent on the axis with
+    /// no period is [`Self::loops`]'s, and on a chart with one (a sphere
+    /// cap, a cone face) it is this hull's where the loop closes, and
+    /// nothing bounds that axis here where it winds.
     /// `None` where the loop has no lift, a row's box or end does not
     /// certify, or a superset spans a whole turn on a periodic axis
     /// (`clearance::extent_of`). Read only through
@@ -580,6 +581,13 @@ pub(crate) struct Boundary {
     /// point may stand for a whole latitude of the chart (a sphere's
     /// pole, a cone's apex), and a polar cap reaches past its one loop.
     pub(crate) loops: [Option<(f64, f64)>; 2],
+    /// **Whether the outer loop's lift closes in the chart**
+    /// ([`crate::pcurves::Lift::closes_in_chart`]): it winds no period, so
+    /// the face is the lift's bounded side there and [`Self::extent`]
+    /// holds it on every axis, as it does for a loop whose hull spans no
+    /// turn. A seamed face's loop closes while its hull spans a whole
+    /// turn. `false` where the loop winds, has no lift, or in a pose.
+    pub(crate) closes: bool,
     /// The vertex of each corner `extent` was met at on a chart with a
     /// singular set (`None` where it is not known).
     pub(crate) corners: Vec<Option<Point3<Interval>>>,
@@ -3319,9 +3327,12 @@ enum Extent {
     /// it and the pole. On an axis with no period, on a chart with no
     /// singular set, the face lies within every loop's hull
     /// ([`Boundary::loops`], which says why: that coordinate's extremes
-    /// over the face lie on its boundary), `[u, v]`; `None` on the
-    /// periodic axis, on a chart with a singular set, and where that hull
-    /// is not known.
+    /// over the face lie on its boundary), `[u, v]`; on a chart with a
+    /// singular set, within the outer loop's hull where that loop closes
+    /// in the chart ([`Boundary::closes`]), the singular latitudes it
+    /// holds a vertex at put in; `None` on the periodic axis, on a chart
+    /// with a singular set whose outer loop winds, and where the hull is
+    /// not known.
     Wraps([Option<(f64, f64)>; 2]),
     /// The face's extent, `[u, v]`, read against its lines and nappe.
     Known([(f64, f64); 2]),
@@ -3358,7 +3369,9 @@ enum Extent {
 /// **Where the outer loop wraps a periodic axis** the extent is
 /// [`Extent::Wraps`], and the lines held on an axis with no period are
 /// read the same way against every loop's hull there
-/// ([`Boundary::loops`]); a contradiction refuses `Structural` as above.
+/// ([`Boundary::loops`]), or on a chart with a singular set against the
+/// outer loop's where it closes in the chart ([`Boundary::closes`]); a
+/// contradiction refuses `Structural` as above.
 ///
 /// **What this does not read**: a line whose face side or value does not
 /// certify, every row that is not a coordinate line, a line held on the
@@ -3377,7 +3390,15 @@ fn face_extent(
     let periodic = periodic_axes(surface);
     if wraps(periodic, extent) {
         let regular = chart_has_no_singular_set(surface);
-        let within = [0, 1].map(|k| b.loops[k].filter(|_| regular && !periodic[k]));
+        let closed = b
+            .closes
+            .then(|| reaching_its_singular_points(surface, b, band, extent))
+            .flatten();
+        let within = [0, 1].map(|k| match () {
+            () if periodic[k] => None,
+            () if regular => b.loops[k],
+            () => closed.map(|e| e[k]),
+        });
         return if lines_within(surface, b, within) {
             Ok(Extent::Wraps(within))
         } else {
@@ -4826,6 +4847,7 @@ fn posed_boundary(
         extent: posed_extent(frame, radius, b),
         unmet: None,
         loops: [None; 2],
+        closes: false,
         corners: Vec::new(),
         outer: b.outer.clone(),
         facts: b.facts.clone(),
@@ -16305,6 +16327,7 @@ mod presentation_rows {
             edges.reverse();
         }
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -16475,6 +16498,7 @@ mod presentation_rows {
     fn half_band(extent: (f64, f64)) -> Boundary {
         let half = core::f64::consts::PI;
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -16543,6 +16567,7 @@ mod presentation_rows {
     /// `v = 0`; `loops` is every loop's hull ([`Boundary::loops`]).
     fn rimmed_band(v: Option<(f64, f64)>) -> Boundary {
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None, v],
             corners: Vec::new(),
@@ -16570,6 +16595,86 @@ mod presentation_rows {
             Ok(Sheets::Missed) => Ok(None),
             Err(_) => Err(()),
         }
+    }
+
+    /// **A sphere cap above the latitude `v_c`**, its outer loop's hull
+    /// `v` given: the circle, and where the loop closes in the chart
+    /// (`closes`) the seam's two uses and the run along the pole between
+    /// them, which lie on the periodic axis or the pole and hold no line
+    /// read here. `v_c` is the nearly domed vessel's at `gap = 1e-12`.
+    fn polar_cap(v: (f64, f64), closes: bool) -> Boundary {
+        Boundary {
+            unmet: None,
+            loops: [None, Some(v)],
+            closes,
+            corners: Vec::new(),
+            sense: true,
+            edges: vec![rim(1, [1, 1], Axis::V, CAP_V, (0.0, CAP_V), (TURN, CAP_V))],
+            vertices: BTreeMap::new(),
+            extent: Some([(0.0, TURN), v]),
+            outer: None,
+            facts: None,
+        }
+        .with_runs()
+    }
+
+    const CAP_V: f64 = 2.108185194067498e-6;
+
+    fn unit_sphere() -> Surface<Interval> {
+        Surface::Sphere {
+            frame: geom::Frame::new(
+                origin(),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+            radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
+        }
+    }
+
+    /// **A seamed cap's sheet on a chart with poles is its closed loop's
+    /// hull**: its outer loop's lift closes in the chart, so the cap is the
+    /// lift's bounded side and lies in `v ∈ [v_c, π/2]`, though the hull
+    /// spans a turn of `u`. A cell wholly below the circle by `v_c`, a
+    /// shallow crease's few micro-radians, holds none of it; a cell
+    /// reaching across the circle is on the sheet `[v_c, π/2]`. Red if the
+    /// pole's chart leaves `v` free (the cell below reads on the cap, is
+    /// read by no presentation, and splits to the depth floor).
+    ///
+    /// **A seamless cap's loop winds**: a tilted circle, no coordinate
+    /// line, its hull `v ∈ [0.2, 0.4]` while the cap reaches the pole. A
+    /// cell between the hull and the pole is on the cap, `v` free. Red if
+    /// a winding loop's hull is read as the face's: that cell would read
+    /// missed, and its pairs vacuous.
+    #[test]
+    fn a_seamed_caps_sheet_is_its_closed_loops_hull() {
+        let s = unit_sphere();
+        let pole = core::f64::consts::FRAC_PI_2;
+        let below = ((0.0, 3.0e-3), (-1.5e-3, 0.0));
+        assert_eq!(
+            sheet_of(&s, &polar_cap((CAP_V, pole), true), below),
+            Ok(None),
+            "a seamed cap, a cell below its circle by v_c"
+        );
+        assert_eq!(
+            sheet_of(
+                &s,
+                &polar_cap((CAP_V, pole), true),
+                ((0.0, 3.0e-3), (-1.5e-3, 1.5e-3))
+            ),
+            Ok(Some([Sheet::Free, Sheet::Within(CAP_V, pole)])),
+            "a seamed cap, a cell across its circle"
+        );
+        let mut tilted = polar_cap((0.2, 0.4), false);
+        for e in &mut tilted.edges {
+            for u in &mut e.uses {
+                u.iso = None;
+            }
+        }
+        assert_eq!(
+            sheet_of(&s, &tilted, ((0.0, 3.0e-3), (1.0, 1.2))),
+            Ok(Some([Sheet::Free; 2])),
+            "a seamless cap, a cell past its loop's hull toward the pole"
+        );
     }
 
     /// **A band's sheet on its axis with no period is its rims', though
@@ -16678,6 +16783,7 @@ mod presentation_rows {
             (cone, 1.0, (0.2, 0.8), "the cone face toward the apex"),
         ] {
             let b = Boundary {
+                closes: false,
                 unmet: None,
                 loops: [None, Some((rim_v, rim_v))],
                 corners: Vec::new(),
@@ -16701,6 +16807,7 @@ mod presentation_rows {
     /// its loop counter-clockwise; its extent `[0, 2]×[0, 1]` is known.
     fn l_shape() -> Boundary {
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -16758,6 +16865,7 @@ mod presentation_rows {
     fn a_rectangle_its_own_clips_leave_no_width_refuses() {
         let s = cylinder();
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -16794,6 +16902,7 @@ mod presentation_rows {
         let s = cylinder();
         let (q, h) = (core::f64::consts::FRAC_PI_2, core::f64::consts::PI);
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -16831,6 +16940,7 @@ mod presentation_rows {
         };
         let up = |x: f64| Point3::new(iv0(x), iv0(0.0), iv0(1.0));
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -16917,6 +17027,7 @@ mod presentation_rows {
     fn a_line_apart_from_the_faces_extent_contradicts_it() {
         let s = cylinder();
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -17017,6 +17128,7 @@ mod presentation_rows {
             read(present_chart(&piece, &[], &[], band()))
         };
         let wrapping = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -17040,6 +17152,7 @@ mod presentation_rows {
             at(&wrapping, (0.2, 0.8))
         );
         let sector = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -17079,6 +17192,7 @@ mod presentation_rows {
             half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
         };
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -17134,6 +17248,7 @@ mod presentation_rows {
         };
         for z in [1.0, -1.0] {
             let b = Boundary {
+                closes: false,
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
@@ -17163,6 +17278,7 @@ mod presentation_rows {
     fn a_wrapping_band_places_its_lines_on_a_periodic_axis() {
         let s = ring(2.0);
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -17205,6 +17321,7 @@ mod presentation_rows {
     fn a_wrapping_outer_loop_bounds_nothing() {
         let s = cylinder();
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -17231,6 +17348,7 @@ mod presentation_rows {
     fn slot() -> Boundary {
         // The hole's loop runs clockwise about the outward normal.
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -17285,6 +17403,7 @@ mod presentation_rows {
         let s = cylinder();
         let w = 1.0 + 1e-13;
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -17317,6 +17436,7 @@ mod presentation_rows {
     fn every_copy_a_cell_can_meet_is_tried() {
         let s = cylinder();
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -17415,6 +17535,7 @@ mod presentation_rows {
     /// `v ∈ [0, 1]`.
     fn unit_face(edges: Vec<Rim>) -> Boundary {
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -17737,6 +17858,7 @@ mod presentation_rows {
     fn a_cell_in_a_joints_bridged_range_is_reached_by_the_line() {
         let s = cylinder();
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -17819,6 +17941,7 @@ mod presentation_rows {
     /// extent.
     fn stepped(ends: [f64; 2], keys: [u64; 2], line: f64) -> Boundary {
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -17974,6 +18097,7 @@ mod presentation_rows {
             half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
         };
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -18145,6 +18269,7 @@ mod presentation_rows {
     #[test]
     fn an_open_side_makes_a_corner_point() {
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -18193,6 +18318,7 @@ mod presentation_rows {
     #[test]
     fn a_line_a_rounding_inside_the_cell_is_no_side_of_it() {
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -18330,6 +18456,7 @@ mod presentation_rows {
         // `u = 0`, one vertex by key, and the line has no edge over
         // `(0.3, 0.5)`.
         let closed = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -18363,6 +18490,7 @@ mod presentation_rows {
     fn a_lines_edges_joined_across_the_seam_cover_a_side_together() {
         let s = cylinder();
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -18484,6 +18612,7 @@ mod presentation_rows {
     /// whose carriers contradict their chart lines.
     fn joined_rulings() -> Boundary {
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -18837,6 +18966,7 @@ mod presentation_rows {
         };
         // The edge from (0, 0) to (4, 0), run forward: the face above it.
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -18927,6 +19057,7 @@ mod presentation_rows {
         // first quadrant on its left.
         let corner = |forward: bool, sense: bool| {
             Boundary {
+                closes: false,
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
@@ -19027,6 +19158,7 @@ mod presentation_rows {
                 frame: geom::Frame::new(origin(), v3(normal), v3(d1)),
             },
             Boundary {
+                closes: false,
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
@@ -19333,6 +19465,7 @@ mod presentation_rows {
             let g = (
                 cone.clone(),
                 Boundary {
+                    closes: false,
                     unmet: None,
                     loops: [None; 2],
                     corners: Vec::new(),
@@ -20160,6 +20293,7 @@ mod presentation_rows {
             }],
         };
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -21256,6 +21390,7 @@ mod presentation_rows {
     /// A face whose boundary near vertex 1, at the origin, is `rims`.
     fn at_vertex_1(rims: Vec<Rim>) -> Boundary {
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -21373,6 +21508,7 @@ mod presentation_rows {
             ],
         };
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -21857,6 +21993,7 @@ mod presentation_rows {
             for below in [true, false] {
                 let (lo, hi) = if below { (-0.5, 0.0) } else { (0.0, 0.5) };
                 let wall = Boundary {
+                    closes: false,
                     unmet: None,
                     loops: [None; 2],
                     corners: Vec::new(),
@@ -22249,6 +22386,7 @@ mod presentation_rows {
             }],
         };
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -22438,6 +22576,7 @@ mod presentation_rows {
     /// the face's.
     fn disk(r: f64, start: Vec3<Interval>, plus: bool, sense: bool) -> Boundary {
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -22884,6 +23023,7 @@ mod presentation_rows {
             };
         // One line edge, the cell across it.
         let one = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -22906,6 +23046,7 @@ mod presentation_rows {
         );
         // A corner of two lines at the origin, one of them poison.
         let two = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -23102,6 +23243,7 @@ mod presentation_rows {
             }
         }
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -24437,6 +24579,7 @@ mod presentation_rows {
             }],
         };
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -24944,6 +25087,7 @@ mod presentation_rows {
         };
         let p = |x: f64| Point3::new(iv0(x), iv0(0.0), iv0(0.0));
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -25645,6 +25789,7 @@ mod presentation_rows {
         );
         let at = |t: f64, p: f64, a: f64| on_cyl(1.0 + t, p + a * t.cos());
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -25977,6 +26122,7 @@ mod presentation_rows {
         let w = (theta.cos(), theta.sin());
         let p = |x: f64, y: f64| Point3::new(iv0(x), iv0(y), iv0(0.0));
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -26434,6 +26580,7 @@ mod presentation_rows {
         };
         let p = |x: f64| Point3::new(iv0(x), iv0(0.0), iv0(0.0));
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -26549,6 +26696,7 @@ mod presentation_rows {
         let q = core::f64::consts::FRAC_PI_2;
         let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -26872,6 +27020,7 @@ mod presentation_rows {
         let top = pole_latitude(true).lo();
         let cap = |end: f64| {
             Boundary {
+                closes: false,
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
@@ -26944,6 +27093,7 @@ mod presentation_rows {
     fn a_rectangle_wholly_past_the_pole_is_not_presented() {
         let (s, _) = octant();
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -27289,6 +27439,7 @@ mod presentation_rows {
         let s = cone_at(0.0);
         let sector = |lo: f64| {
             Boundary {
+                closes: false,
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
@@ -27560,6 +27711,7 @@ mod presentation_rows {
             }
         }
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -29050,6 +29202,7 @@ mod presentation_rows {
         cell: ((f64, f64), (f64, f64)),
     ) -> Read {
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -29446,6 +29599,7 @@ mod presentation_rows {
             (0.0, 2.0),
         );
         let bd = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -29618,6 +29772,7 @@ mod presentation_rows {
             rim
         });
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -29963,6 +30118,7 @@ mod presentation_rows {
         };
         let at = |u: f64, s: f64| on_cyl(u, 0.5 + s * (u.sin() - 1f64.sin()));
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -30001,6 +30157,7 @@ mod presentation_rows {
         let k = 1.0 / 1f64.cos();
         let far = core::f64::consts::PI - 1.0;
         let lune = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -30441,6 +30598,7 @@ mod presentation_rows {
             }],
         };
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -30858,6 +31016,7 @@ mod presentation_rows {
             }],
         };
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -31013,6 +31172,7 @@ mod presentation_rows {
             }],
         };
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -31105,6 +31265,7 @@ mod presentation_rows {
             }],
         };
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -31179,6 +31340,7 @@ mod presentation_rows {
             (-2.5, 0.0),
         );
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -31245,6 +31407,7 @@ mod presentation_rows {
         let far = ChartCurve::harmonic_for_tests(next).at(at(t0));
         let next = harmonic_rim(11, [3, 1], next, (t0, 0.0));
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -31549,6 +31712,7 @@ mod presentation_rows {
             }],
         };
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -31861,6 +32025,7 @@ mod presentation_rows {
     fn oval(a: f64, b: f64, angle: f64) -> Boundary {
         let (s, c) = angle.sin_cos();
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -31937,6 +32102,7 @@ mod presentation_rows {
         let norm = 1.25f64.sqrt();
         let on = |t: f64| Point3::new(iv0(t.cos()), iv0(t.sin()), iv0(0.5 * t.sin()));
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -32316,6 +32482,7 @@ mod presentation_rows {
         let line = Curve3::line(origin(), geom_core::UnitVec3::chord(d).0);
         let face = |sense: bool| {
             Boundary {
+                closes: false,
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
@@ -33550,6 +33717,7 @@ mod presentation_rows {
     /// The torus face of `rims`, its vertices at `points`.
     fn walled(rims: Vec<Rim>, points: &[(u64, Point3<Interval>)], sense: bool) -> Boundary {
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -35007,6 +35175,7 @@ mod presentation_rows {
             let (u1, v1) = self.chart(TURN);
             let p = self.carrier().eval(iv0(0.0));
             Boundary {
+                closes: false,
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
@@ -35346,6 +35515,7 @@ mod presentation_rows {
         };
         let along = |end: Interval| {
             Boundary {
+                closes: false,
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
@@ -35662,6 +35832,7 @@ mod presentation_rows {
             }],
         };
         let by = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -35840,6 +36011,7 @@ mod presentation_rows {
     fn a_plane_side_is_zero_under_the_graph_only_within_its_piece() {
         let s = floor();
         let mut b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -35899,6 +36071,7 @@ mod presentation_rows {
         // quadrant: the shared one along `+x` (traversed toward the
         // vertex, its parameter falling to it), the other up `+y`.
         let mut corner = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -35997,6 +36170,7 @@ mod presentation_rows {
         let back = segment(20, [3, 2], end, (-1.0, 0.0));
         let p = |x: f64, y: f64| Point3::new(iv0(x), iv0(y), iv0(0.0));
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -36186,6 +36360,7 @@ mod presentation_rows {
         let upper_at = |t: f64| (1.0 - re + re * t.cos(), re * t.sin());
         let (end, far) = (o.at(o.sweep), upper_at(core::f64::consts::PI));
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -36733,6 +36908,7 @@ mod presentation_rows {
             uses: one(false),
         };
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -37609,6 +37785,7 @@ mod presentation_rows {
             }],
         };
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -37905,6 +38082,7 @@ mod presentation_rows {
             ),
         };
         let mut c = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -37955,6 +38133,7 @@ mod presentation_rows {
             }],
         };
         let w = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -38081,6 +38260,7 @@ mod presentation_rows {
         ));
         ring.uses[0].plus = false;
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -38187,6 +38367,7 @@ mod presentation_rows {
         let (u_sh, u_far) = (ch(0.0, 0.0).0, ch(1.5 * pi, 0.0).0);
         let vr = if recone { -1.0 } else { 1.0 };
         let mut c = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -38231,6 +38412,7 @@ mod presentation_rows {
             }],
         };
         let w = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -38329,6 +38511,7 @@ mod presentation_rows {
             })
             .collect();
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -39171,6 +39354,7 @@ mod posed_rows {
         let (e1, e2, top) = (lon(A, s), lon(s, A), (h.asin(), lon(A, A)));
         let t_top = h.atan2(A);
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -39497,6 +39681,7 @@ mod posed_rows {
     fn cap() -> Boundary {
         let e1 = across(A).atan2(A);
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -39621,6 +39806,7 @@ mod posed_rows {
             iso_v(curve_use(true, (-t_top, far), (0.0, far)), far),
         );
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -40005,6 +40191,7 @@ mod posed_rows {
         let s = across(A);
         let e = s.atan2(A);
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -40056,6 +40243,7 @@ mod posed_rows {
         let (t0, t1) = (A.atan2(z0), A.atan2(-z0));
         let flat = curve_use(forward, (0.0, 0.0), (0.0, 0.0));
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -40224,6 +40412,7 @@ mod posed_rows {
             ..flat(plus)
         };
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -40326,6 +40515,7 @@ mod posed_rows {
         let s = across(A);
         let e = s.atan2(A);
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -40436,6 +40626,7 @@ mod posed_rows {
         let (e1, e2) = (lon(A, s), lon(s, A));
         let (low, t_low) = ((-h).asin(), -h.atan2(A));
         let b = charted(Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -40508,6 +40699,7 @@ mod posed_rows {
         let s = (1.0 - B * B).sqrt();
         let te = z.atan2(y);
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -40766,6 +40958,7 @@ mod posed_rows {
         let at3 = |q: [f64; 3]| pt(q[0], q[1], q[2]);
         let to3 = |q: [f64; 3]| v3(q[0], q[1], q[2]);
         charted(Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -40887,6 +41080,7 @@ mod posed_rows {
             (c.map(|x| x / l), ang)
         };
         let b = charted(Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -41249,6 +41443,7 @@ mod margin_rows {
     /// A boundary of line edges over the vertices `vertices`.
     fn boundary(edges: &[LineEdge], vertices: &[(u64, [f64; 3])]) -> Boundary {
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -41415,6 +41610,7 @@ mod margin_reach_rows {
 
     fn boundary(edges: Vec<Rim>, vertices: &[(u64, [f64; 3])]) -> Boundary {
         Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -43285,6 +43481,7 @@ mod focal_rows {
         let (corner, far) = (stored(&image, ta), stored(&image, tb));
         let top = (corner.0, corner.1 + 1.0);
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -43449,6 +43646,7 @@ mod focal_rows {
         // The rim's far end and the arc's lie past the wide cell.
         let end = (-1.3, corner.1);
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -43522,6 +43720,7 @@ mod focal_rows {
         assert!(far.1 > corner.1, "the arc leaves above the rim");
         let end = (0.3, corner.1);
         let wall = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -43568,6 +43767,7 @@ mod focal_rows {
         let outward = Point3::new(out.x, out.y, iv0(h));
         let (dir, len) = geom_core::UnitVec3::chord(outward - at_vertex);
         let disc = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -43647,6 +43847,7 @@ mod focal_rows {
         let (far, corner) = (stored(&image, ta), stored(&image, tb));
         let end = (0.3, corner.1);
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -43712,6 +43913,7 @@ mod focal_rows {
         let (corner, far) = (stored(&image, ta), stored(&image, tb));
         let start = (corner.0 - 0.5, corner.1);
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -43777,6 +43979,7 @@ mod focal_rows {
             }],
         };
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
