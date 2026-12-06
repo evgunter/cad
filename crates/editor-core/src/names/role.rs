@@ -2226,10 +2226,6 @@ impl<'s, W: SegRewrite> Deep<'_, 's, W> {
     fn read(&mut self, r: VarId) -> Result<VarId, Stopped<'s, W::Error>> {
         self.w.read(r).map_err(Stopped::Refused)
     }
-
-    fn index(&mut self, index: VarId) -> Result<VarId, Stopped<'s, W::Error>> {
-        self.w.index(index).map_err(Stopped::Refused)
-    }
 }
 
 /// [`StableName::rewrite_path`] as a [`Descent`]: a level is its path
