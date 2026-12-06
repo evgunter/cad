@@ -1512,6 +1512,7 @@ fn line_unread_of<T: Decide>(
     use super::LineUnread;
     use crate::link::Unread;
     match cause {
+        _ if cause.contradicted() => Some(LineUnread::Contradicted),
         // No reference no band gives: a limit, not a sliver.
         Unread::NoReference => Some(LineUnread::NoReference),
         // A reference a tighter band may give: the faces too close.
@@ -1818,6 +1819,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         // against its reference, the held face as the touch reads it.
         let rd = cone.reading(band);
         let mut given = Vec::with_capacity(from.len());
+        let mut departed = Vec::new();
         let mut on = vec![None; from.len()];
         for (k, sheet) in from.iter().enumerate() {
             let side = match sheet {
@@ -1825,7 +1827,10 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                     let sheet = &secs_of(other)[*oi];
                     let own_sec = &secs_of(own)[own_idx];
                     match super::sectors::departure_side(own_sec, which, sheet, band)? {
-                        Some(code) if code != SideCode::On => Some(code.plane_side()),
+                        Some(code) if code != SideCode::On => {
+                            departed.push(k);
+                            Some(code.plane_side())
+                        }
                         _ => {
                             super::sectors::charge_clears(own_sec, which, sheet, rd)?;
                             let (side, read) = sheet_side((dir, reach), sheet, rd);
@@ -1866,7 +1871,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 (_, _, None) => unreachable!("`line_unread_of` takes every unescalated cause"),
             }
         };
-        match cone.reads_tied(reach.point(points[own], dir), &given, band) {
+        match cone.reads_tied_departed(reach.point(points[own], dir), &given, &departed, band) {
             Ok(Material::In) => Ok(true),
             Ok(Material::Out) => Ok(false),
             Ok(Material::Boundary) => Err(unread(super::LineUnread::Along)),
@@ -1875,8 +1880,9 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 // put it there. A sheet that reading decided off the
                 // face at first order was given its nonzero side, and
                 // the cone reads `On` only a sheet given Zero or given
-                // nothing (`link::Cone::reads_given` takes a given
-                // side).
+                // nothing (`link::Cone::reads_given`: a given side the
+                // cone agrees with, or a departure's, is that side; one
+                // it decides against is `Unsettled::Contradicted`).
                 Sheet::Sector(oi) => match on[k] {
                     Some(read) => coplanar(own, own_idx, oi, read.corner_on(band)),
                     None => Err(BooleanError::ClassificationInvariant {
@@ -2527,12 +2533,21 @@ mod tests {
             ),
             Some(LineUnread::Unplaced)
         );
-        // An escalated cause is the caller's coincidence.
+        // An escalated cause is the caller's coincidence, and a side the
+        // cone contradicted is that contradiction, escalated or not.
         let arc = Unread::<f64>::Arc {
             sector: None,
             why: crate::link::Unsettled::Unplaced,
         };
         assert_eq!(line_unread_of(&arc, true), None);
+        let contradicted = Unread::<f64>::Side {
+            sector: 0,
+            why: crate::link::Unsettled::Contradicted,
+        };
+        assert_eq!(
+            line_unread_of(&contradicted, true),
+            Some(LineUnread::Contradicted)
+        );
     }
 
     /// **A milliradian wedge's unread reading carries a cause** (review

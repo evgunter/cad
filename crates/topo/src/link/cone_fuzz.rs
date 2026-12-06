@@ -2053,8 +2053,8 @@ fn check_corners(
 /// touching the plane only at the vertex. The boolean reads each probe
 /// edge's side of the face itself ([`cone_classes`]' `touched`), and the
 /// cone is given the side of its far point. Where the far point stands
-/// decidedly off the plane, the cone given the other side takes it, and
-/// reads the far point as its mirror across the plane.
+/// decidedly off the plane, the cone given the other side refuses it
+/// (`Unsettled::Contradicted`).
 fn check_touched(what: &str, band: Band, rng: &mut Rng, family: &mut Family) -> Vec<String> {
     let o = Point3::new(0.0, 0.0, 0.0);
     let n = norm3([
@@ -2177,22 +2177,11 @@ fn check_touched(what: &str, band: Band, rng: &mut Rng, family: &mut Family) -> 
         )
         .expect("a cone of faces");
         let disc = cone.inside(0).expect("the touched disc");
-        // The given side is taken: the far point reads as its mirror
-        // across the disc's plane, which the partner stands clear of.
-        let class = union.class(mirror, rng);
-        let want = if class == side(-1.0) {
-            Some(Material::In)
-        } else if class == side(1.0) {
-            Some(Material::Out)
-        } else {
-            None
-        };
-        let got = cone.reads_tied(Point3::from_array(far), &[(disc, against)], band);
-        if want.is_some() && got.as_ref().ok() != want.as_ref() {
-            contradicted.push(format!(
-                "{label}: a side given against the cone's decided one reads {got:?}, its \
-                 mirror {want:?}"
-            ));
+        match cone.reads_tied(Point3::from_array(far), &[(disc, against)], band) {
+            Err(why) if why.contradicted() => {}
+            got => contradicted.push(format!(
+                "{label}: a side given against the cone's decided one reads {got:?}"
+            )),
         }
         // The boolean reads the edge's side of the face itself, the far
         // point's own, and is judged there.
@@ -2830,7 +2819,8 @@ fn a_line_cone_never_contradicts_the_exact_oracle() {
 /// as the point mirrored across `k`'s plane, where the other sectors
 /// stand clear of both. Each reading is checked
 /// against the exact class of the displaced point, the other sectors'
-/// flips judged over the slack. It prints, per ε, the
+/// flips judged over the slack; a given side refused as `Contradicted`
+/// is wrong, since the oracle's side is exact. It prints, per ε, the
 /// readings, those whose side was taken, and how many read nothing with
 /// the side given and how many without it.
 #[test]
@@ -2966,7 +2956,12 @@ fn a_given_side_never_contradicts_the_exact_oracle() {
             let what = format!("{what}, sector {k}, δ {delta:.3e}, tie {tie_len:.3e}, at {far:?}");
             let got = match cone.reads_tied(q, &[(k, given)], band) {
                 Ok(got) => got,
-                Err(_) => {
+                Err(why) => {
+                    if why.contradicted() {
+                        wrong.push(format!(
+                            "{what}: a given side within the tie refused as contradicted"
+                        ));
+                    }
                     unread += 1;
                     continue;
                 }
@@ -3200,7 +3195,10 @@ fn a_curved_bound_tied_with_a_sheet_reads_its_bend_against_the_exact_oracle() {
             let what = format!("{what}, sector {k}, κ {kappa:.3e}, tie {tie_len:.3e}, at {qa:?}");
             let got = match cone.reads_tied(q, &sides, band) {
                 Ok(got) => got,
-                Err(_) => {
+                Err(why) => {
+                    if why.contradicted() {
+                        wrong.push(format!("{what}: the exact side refused as contradicted"));
+                    }
                     unread += 1;
                     continue;
                 }
@@ -3302,7 +3300,10 @@ fn a_curved_bound_tied_with_a_sheet_reads_its_bend_against_the_exact_oracle() {
                         wrong.push(format!("{what}: reads {got:?}, exactly {truth:?}"));
                     }
                 }
-                Err(_) => {
+                Err(why) => {
+                    if why.contradicted() {
+                        wrong.push(format!("{what}: refused as contradicted"));
+                    }
                     flat_unread += 1;
                 }
             }

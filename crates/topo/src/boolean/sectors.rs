@@ -1504,18 +1504,21 @@ pub(super) fn within_curve<T: geom_brep::ScalarLanes>(
     (dir, reach, curve): (Vec3<T>, BoundSupport<T>, Option<&BoundCurve<T>>),
     band: Band,
 ) -> Result<bool, BooleanError> {
-    let (mut t1, mut t2) = within_signs(s, (dir, Some(reach.lever())), DeclarationRead::Moot, band)?;
+    let (mut t1, mut t2) =
+        within_signs(s, (dir, Some(reach.lever())), DeclarationRead::Moot, band)?;
     if let (Some(curve), Some(carried), StarFace::Tangent(n)) =
         (curve, s.carried.as_deref(), s.at_vertex)
     {
         let at = carried.at;
         if let Some(bound) = &carried.start
-            && let Some(left) = curve_side(curve, (dir, reach), bound, s.start_reach, n.vec(), at, band)?
+            && let Some(left) =
+                curve_side(curve, (dir, reach), bound, s.start_reach, n.vec(), at, band)?
         {
             t1 = left;
         }
         if let Some(bound) = &carried.end
-            && let Some(left) = curve_side(curve, (dir, reach), bound, s.end_reach, n.vec(), at, band)?
+            && let Some(left) =
+                curve_side(curve, (dir, reach), bound, s.end_reach, n.vec(), at, band)?
         {
             t2 = match left {
                 Sign::Positive => Sign::Negative,
@@ -1653,8 +1656,9 @@ fn charged_side<T: Decide>(
     n: Vec3<T>,
     band: Band,
 ) -> Result<Sign, BooleanError> {
-    let kappa = geom::carrier_speed::curvature_hi_over(&curve.carrier, curve.params)
-        .max(geom::carrier_speed::curvature_hi_over(&bound.carrier, bound.params));
+    let kappa = geom::carrier_speed::curvature_hi_over(&curve.carrier, curve.params).max(
+        geom::carrier_speed::curvature_hi_over(&bound.carrier, bound.params),
+    );
     let lever = if geom_core::is_finite_length(kappa) {
         T::one() / kappa
     } else {

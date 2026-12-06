@@ -3074,6 +3074,10 @@ pub enum LineUnread {
     /// other or to the face for its side of them to be placed: a sliver
     /// or a thin wedge, within the input tolerance.
     Unplaced,
+    /// A face's edge reads on one side of a face of the other operand
+    /// along its own extent and on the other at its point there: the two
+    /// stand within the input tolerance of each other near the line.
+    Contradicted,
     /// The other operand's faces about the line give no reference to read
     /// the face's side by: they are whole planes about it, or every arc
     /// to a reference decidedly meets the line, whatever the band
@@ -5527,7 +5531,7 @@ impl BooleanError {
             },
             Self::LineMaterialUnread { why, .. } => Ok(match why {
                 LineUnread::Along | LineUnread::NoReference => Refusal::Limit,
-                LineUnread::Unplaced => Refusal::InBand,
+                LineUnread::Unplaced | LineUnread::Contradicted => Refusal::InBand,
             }),
             Self::VertexReadTwice { in_band, .. } => Ok(if in_band.is_some() {
                 Refusal::InBand
@@ -6324,6 +6328,10 @@ impl BooleanError {
                     LineUnread::Unplaced => {
                         "the other solid's faces about it lie within ε_input of each other or \
                          of a face of the first"
+                    }
+                    LineUnread::Contradicted => {
+                        "a face's edge reads on one side of a face of the other solid along \
+                         itself and on the other at its end"
                     }
                     LineUnread::NoReference => {
                         "the other solid's faces about it give no direction to read that side \
