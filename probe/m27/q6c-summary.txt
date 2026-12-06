@@ -1,0 +1,17 @@
+runs 124 from_computed calls 82691 in runs 103 ; decide_admit calls 0 in runs 0 ; stored numbers 316574
+runs with a Measure node 26 of which with an entry upstream (any step) 26
+  Subtract       from_computed=   22848 admit=      0 steps_with_entry=33
+  Extrude        from_computed=   22500 admit=      0 steps_with_entry=153
+  Union          from_computed=   12942 admit=      0 steps_with_entry=23
+  Assemble       from_computed=   11600 admit=      0 steps_with_entry=30
+  Fillet         from_computed=    4740 admit=      0 steps_with_entry=11
+  Loft           from_computed=    1645 admit=      0 steps_with_entry=4
+  Intersect      from_computed=    1080 admit=      0 steps_with_entry=2
+  Split          from_computed=     834 admit=      0 steps_with_entry=7
+  Shell          from_computed=     576 admit=      0 steps_with_entry=2
+  Chamfer        from_computed=     576 admit=      0 steps_with_entry=1
+  Place          from_computed=     196 admit=      0 steps_with_entry=98
+  Mirror         from_computed=     108 admit=      0 steps_with_entry=1
+  Revolve        from_computed=      96 admit=      0 steps_with_entry=1
+  InstantiatePart from_computed=      42 admit=      0 steps_with_entry=21
+  Measure        from_computed=       3 admit=      0 steps_with_entry=3
