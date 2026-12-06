@@ -38,8 +38,9 @@ fn main() {
                     let d = d * (1.0 / d.norm());
                     let g = pncad::geom_brep::implicit::implicit_gradient(s, p);
                     let n = g * (1.0 / g.norm());
-                    for k in [2.0, 5.0, 20.0, 100.0] {
-                        for sign in [1.0, -1.0] {
+                    let ks: Vec<f64> = std::env::var("M5C_KS").map_or(vec![2.0, 5.0, 20.0, 100.0], |s| s.split(',').map(|k| k.parse().unwrap()).collect());
+                    for &k in &ks {
+                        for sign in [1.0] {
                             let off = n * (sign * k * band.escalate());
                             let c = p + off;
                             let a: Point3<f64> = c - d * (0.5 * len);
