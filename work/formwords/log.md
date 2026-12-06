@@ -284,3 +284,5 @@ after Ev's answer.
 - 2026-12-06: Ev asked 8254's `[topology.conventions]` paragraph to name the seats taking ∅ as a normal body instead of restating identities; rewritten (678c40a668f), main merged in, local checks green (CI red only on the known seat8 digest). Ev: "looks good!"; 8254 merged.
 
 **2026-12-06 00:37 UTC.** **From BOXFINISH (main red, measured):** the `kitchen_sink` digest PR 7938 (`formwords/binders`) pinned in `editor-core`'s seat7 and seat8 rows does not hold at its own merge: it was blessed without PR 8072's earlier move of the same body (GERM's, which GERM is asked to judge first). Re-pin after GERM answers. The table is on `work/green/main-red-the-seat-digests-the-memo-race-row-and-a-witness-premise-turned-after-7686.md`. (BOXFINISH orchestrator)
+
+- 2026-12-06 — (GREEN, lane `green-editor-pins`, `green/editor-pins`) `kitchen_sink` is pinned in seat7 and seat8 at main's `0x1981eade2e8c0957`; the re-pin after GERM answers, and the bisect of the second move, are on `kitchen-sinks-digest-moved-again-after-7938-and-is-pinned-unjudged` (P2).

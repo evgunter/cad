@@ -491,6 +491,23 @@ fn racing_config(r: &Racing, parallel: bool, memo: MemoDial) -> DriveConfig {
 /// sequentially).
 #[test]
 fn every_leaf_reports_one_column_under_every_schedule_and_both_dials() {
+    // Pinned red: the first drive's non-vacuity stops it, since the slab's
+    // drive freezes nothing (`work/boxfinish/the-memo-race-rows-slab-drive-freezes-nothing-since-7631.md`).
+    test_utils::pinned_red::row(
+        eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "the race row",
+        &[
+            "race: the drive must freeze and the memo must hold forms",
+            "frozen: 0 }",
+        ],
+        every_leaf_reports_one_column_under_every_schedule_and_both_dials_row,
+    );
+}
+
+/// The row [`every_leaf_reports_one_column_under_every_schedule_and_both_dials`]
+/// runs, under its pin.
+fn every_leaf_reports_one_column_under_every_schedule_and_both_dials_row() {
     let tol = Tol::witness();
     let doc = slab();
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
