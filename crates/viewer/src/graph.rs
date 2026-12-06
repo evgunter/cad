@@ -119,6 +119,10 @@ impl ArrowClass {
 /// it. What does not fit is elided where it is drawn.
 pub const BOX: Size = Size { w: 184, h: 46 };
 
+/// **How opaque a box nothing uses is drawn** ([`GraphBox::unused`]),
+/// its frame and any mark on it included.
+pub const UNUSED_OPACITY: f32 = 0.45;
+
 /// **What [`graph_layout::layout`] reads of a graph**: each box's size,
 /// in box order, and each arrow between two boxes, keyed by its place
 /// among its reader's reads, with the arrow it is in `drawn`.
@@ -414,8 +418,11 @@ impl Around {
 
     /// **The cone `arrow` lies within**: an arrow into the centre or an
     /// upstream box is upstream, one out of the centre, a reader or a
-    /// downstream box downstream. Any other arrow is in neither, even
-    /// one between two boxes the neighbourhood holds.
+    /// downstream box downstream. Any other arrow is in neither. That
+    /// includes an arrow from an upstream box straight to a downstream
+    /// one: it is a read the centre is not on, so it belongs to no cone,
+    /// though both its boxes are in the neighbourhood and it is drawn
+    /// between them, unmarked.
     #[must_use]
     pub fn cone_of_arrow(&self, arrow: &Arrow) -> Option<Cone> {
         let from_centre = self.centre == Some(arrow.from);
@@ -537,4 +544,78 @@ fn cone(
         }
     }
     seen
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use pncad::document::RecipeNodeId;
+
+    use super::{Around, Arrow, ArrowRead, Cone};
+
+    /// An arrow from `from` to `to`, read through the reader's
+    /// expressions.
+    fn arrow(from: RecipeNodeId, to: RecipeNodeId) -> Arrow {
+        Arrow {
+            from,
+            to,
+            read: ArrowRead::Observed,
+        }
+    }
+
+    /// **Where the arrow rule draws its lines**: an arrow that skips the
+    /// centre is in neither cone; around a variable, one reader read by
+    /// another, and a reader read by a downstream box, are downstream,
+    /// and an arrow into a reader from outside is in neither.
+    ///
+    /// *Breaks if* a skip arrow is counted to a cone (both its ends are
+    /// in one), or an arrow out of a reader or a downstream box that
+    /// lands on a reader is not downstream.
+    #[test]
+    fn the_arrow_rule_at_its_edges() {
+        let [profile, extrude, placed, tip] = [1, 2, 3, 4].map(|n| RecipeNodeId::new(0, n));
+        let node = Around {
+            anchored: true,
+            centre: Some(extrude),
+            upstream: BTreeSet::from([profile]),
+            downstream: BTreeSet::from([placed]),
+            readers: BTreeSet::new(),
+        };
+        assert_eq!(
+            node.cone_of_arrow(&arrow(profile, extrude)),
+            Some(Cone::Upstream)
+        );
+        assert_eq!(
+            node.cone_of_arrow(&arrow(extrude, placed)),
+            Some(Cone::Downstream)
+        );
+        assert_eq!(
+            node.cone_of_arrow(&arrow(profile, placed)),
+            None,
+            "a skip arrow"
+        );
+        let var = Around {
+            anchored: true,
+            centre: None,
+            upstream: BTreeSet::new(),
+            downstream: BTreeSet::from([placed]),
+            readers: BTreeSet::from([extrude, tip]),
+        };
+        assert_eq!(
+            var.cone_of_arrow(&arrow(extrude, tip)),
+            Some(Cone::Downstream),
+            "reader to reader"
+        );
+        assert_eq!(
+            var.cone_of_arrow(&arrow(placed, tip)),
+            Some(Cone::Downstream),
+            "downstream to reader"
+        );
+        assert_eq!(
+            var.cone_of_arrow(&arrow(profile, extrude)),
+            None,
+            "outside to reader"
+        );
+    }
 }

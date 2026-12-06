@@ -479,8 +479,7 @@ const LIGHT_CONES: ConeMarks = ConeMarks {
 
 /// **The colourblind-safe palette's cones**, on a lightness ladder as
 /// its marks are: a light sky blue upstream, a vivid magenta
-/// downstream and a near-black reader. The binding pair is upstream
-/// against downstream under deuteranopia.
+/// downstream and a near-black reader.
 const CB_CONES: ConeMarks = ConeMarks {
     upstream: Rgba8::opaque(96, 208, 255),
     downstream: Rgba8::opaque(240, 0, 255),

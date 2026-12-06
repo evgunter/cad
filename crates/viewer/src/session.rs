@@ -2072,6 +2072,17 @@ impl DocSession {
         }
     }
 
+    /// **The document [`Self::recipe_graph`] is drawn from**: the landed
+    /// run's, or the shown document while nothing has landed. What the
+    /// graph reads of a document beside its boxes (a variable's readers)
+    /// is read here, so it agrees with the arrows drawn.
+    pub fn graph_doc(&self) -> &Doc<ProfileProgram> {
+        self.derived
+            .landed
+            .as_ref()
+            .map_or_else(|| self.doc(), |run| &run.doc)
+    }
+
     /// **What a landed run's rows read beside the evaluation**: a
     /// clearance's certified answer, the acts a row offers and an
     /// instance's standing.
