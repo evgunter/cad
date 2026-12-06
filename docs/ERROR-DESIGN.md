@@ -598,20 +598,27 @@ a selection's arm, the range a measure reports, and any bracket taken
 of the value. The door reads on the intersection of two enclosures:
 the value's own, and any certified enclosure of the value's
 expression over the box's brackets. Where the expression gives none,
-it reads on the value's own. A zero read this way is measured, not
-proven. The interval computed operation by operation is the cheapest
-enclosure of the expression and has no other standing: it may settle
-a read, never leave one unsettled.
+it reads on the value's own. It gives none where the expression
+contains a value found by iteration in a box of real width. A zero
+read this way is measured, not proven. Where the expression contains
+no value found by iteration, the interval computed operation by
+operation is the cheapest enclosure of the expression and has no
+other standing: it may settle a read, never leave one unsettled.
+Where it contains one, that interval is the only reading: it encloses
+the expression with the admitted number in place of the quantity, and
+a read of it concludes only what the admission states.
 
 **A value that does not move is read on its interval alone.** Every
 parameter its expression contains is bracketed at a point, and a
 replay at a point records what the build it replays recorded (E6).
-Such a value is one real, with one exception: an expression that
-contains a value found by iteration in a box of real width. A value
-found that way has no expression in the parameters, so it does not
-move in this sense, but it is an unknown function of them and its
-interval encloses that function's whole range (the frontier, named
-below).
+Such a value is one real. A value found by iteration in a box of
+real width is one number too, though the quantity it stands for moves
+with the parameters and has no expression in them: one number for the
+whole box, admitted by a check that every member's residual at that
+number reads within the band, with a bound beside it on how far
+another admissible number could lie (the geom-core README, DL5.2). It
+is not an enclosure of that quantity over the box, and a read of it
+concludes only what its admission states (the frontier, named below).
 
 **The defect it closes** (measured by M10-3, pinned by
 `m10_3_driver_interval::a_macroscopic_box_refuses_all_of_its_mass_as_budget_today`).
