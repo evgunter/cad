@@ -18175,6 +18175,7 @@ mod presentation_rows {
         let s = cylinder();
         let short = 2.0 * few_ulps(1.0);
         let b = Boundary {
+            closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
@@ -26363,6 +26364,7 @@ mod presentation_rows {
         let p = |x: f64, y: f64| Point3::new(iv0(x), iv0(y), iv0(0.0));
         let two_lines = |far: (f64, f64)| {
             Boundary {
+                closes: false,
                 unmet: None,
                 corners: Vec::new(),
                 sense: true,
@@ -26448,6 +26450,7 @@ mod presentation_rows {
         };
         let on_chart = |edges: Vec<Rim>, far: [(f64, f64); 2]| {
             Boundary {
+                closes: false,
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
@@ -40491,6 +40494,7 @@ mod posed_rows {
         }
         let pad = 1e-5;
         Boundary {
+            closes: false,
             unmet: None,
             corners: Vec::new(),
             sense: true,
