@@ -23,7 +23,10 @@ fn pv(x: f64, y: f64, bulge: f64) -> (Point2<f64>, f64) {
     (Point2::new(x, y), bulge)
 }
 
-fn bodies() -> [(&'static str, Vec<(Point2<f64>, f64)>); 3] {
+/// A named bulge loop in the sketch.
+type Profile = (&'static str, Vec<(Point2<f64>, f64)>);
+
+fn bodies() -> [Profile; 3] {
     let t8 = (core::f64::consts::PI / 8.0).tan();
     [
         ("the apple", vec![pv(0.0, -200.0, 1.6), pv(0.0, 200.0, 0.0)]),
