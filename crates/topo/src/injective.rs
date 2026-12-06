@@ -4185,7 +4185,13 @@ fn on_cell_side(c: &Clip, cell: ChartRect) -> bool {
 fn line_on_side(line: Interval, side: Side, cell: ChartRect) -> bool {
     let (lo, hi) = side.axis().of(cell);
     let at = if side.into() > 0.0 { lo } else { hi };
-    within_touch(line, at, -side.into(), (0.0, few_ulps(at)))
+    // PROBE_O2: no beyond-bound for a line wholly at or outside the cell.
+    let beyond = if std::env::var_os("PROBE_O2").is_some() {
+        f64::INFINITY
+    } else {
+        few_ulps(at)
+    };
+    within_touch(line, at, -side.into(), (0.0, beyond))
 }
 
 /// **A rectangle's side moved to a line**, its bound outward: where a
@@ -4499,7 +4505,13 @@ fn present_chart_in<'a>(
             // A cell past the line on its face side by no more than
             // [`few_ulps`] lies outside it: the touch's ε concession.
             let (far, out) = if sigma > 0.0 { (hi, 1.0) } else { (lo, -1.0) };
-            if within_touch(line, far, out, (few_ulps(far), f64::INFINITY)) {
+            // PROBE_O1: the touch against the enclosure's far bound.
+            let probe_w = if std::env::var_os("PROBE_O1").is_some() {
+                line.hi() - line.lo()
+            } else {
+                0.0
+            };
+            if within_touch(line, far, out, (few_ulps(far) + probe_w, f64::INFINITY)) {
                 outside.push((side, line, ei));
                 continue;
             }

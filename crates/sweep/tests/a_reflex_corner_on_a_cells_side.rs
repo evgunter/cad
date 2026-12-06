@@ -348,6 +348,15 @@ fn embedded_in_every_pose<T: Scalar>(
     for (op, body) in &ops {
         for (pose, body) in poses(body) {
             let what = format!("{witness}, {op}, {pose}, at {scalar}");
+            if std::env::var_os("PROBE_COUNT").is_some() {
+                let v = verdict(&what, &body);
+                let short = match &v {
+                    Embedding::Embedded => "Embedded".to_string(),
+                    other => format!("{other:?}").chars().take(160).collect(),
+                };
+                eprintln!("PROBEROW pinned={} :: {what} :: {short}", pinned(op, pose).is_some());
+                continue;
+            }
             match pinned(op, pose) {
                 Some(kinds) => refuses(&what, &body, kinds),
                 None => assert_eq!(verdict(&what, &body), Embedding::Embedded, "{what}"),
