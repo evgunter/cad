@@ -1,0 +1,34 @@
+== A-quarter_turn-other-way: Summary [   3.704s] 1346 tests run: 1344 passed, 2 failed, 57 skipped
+geom-core arc::tests::register_tangent_at_refuses_a_planted_lie_at_the_exact_witness
+geom-core linalg::unit_vec2::tests::each_maker_points_where_its_name_says
+== B-of_angle-swapped: Summary [   4.827s] 1346 tests run: 1345 passed, 1 failed, 57 skipped
+geom-core linalg::unit_vec2::tests::each_maker_points_where_its_name_says
+== C-exact_y-returns-x: Summary [   5.071s] 1346 tests run: 1343 passed, 3 failed, 57 skipped
+geom-core arc::tests::register_radials_refuses_a_planted_lie_at_the_exact_witness
+geom-core arc::tests::register_tangent_at_refuses_a_planted_lie_at_the_exact_witness
+geom-core linalg::unit_vec2::tests::each_maker_points_where_its_name_says
+== D-sensed-ignores-sense: Summary [   5.317s] 1346 tests run: 1345 passed, 1 failed, 57 skipped
+geom-core linalg::unit_vec2::tests::each_maker_points_where_its_name_says
+== E-neg-a-no-op: Summary [   5.114s] 1346 tests run: 1345 passed, 1 failed, 57 skipped
+geom-core linalg::unit_vec2::tests::each_maker_points_where_its_name_says
+== F-turned_by-other-way: Summary [   3.673s] 1346 tests run: 1345 passed, 1 failed, 57 skipped
+geom-core linalg::unit_vec2::tests::each_maker_points_where_its_name_says
+== G-enclose_unit-widened: Summary [   2.947s] 1346 tests run: 1344 passed, 2 failed, 57 skipped
+geom-core linalg::rigid_motion::crossing_and_turn_rows::near_opposed_the_turn_is_rigid_and_carries_a_onto_b_to_rounding
+geom-core linalg::unit_vec2::tests::each_crossing_is_its_sentence
+== H-reflected-across-the-normal: Summary [   5.003s] 1346 tests run: 1344 passed, 2 failed, 57 skipped
+geom-core linalg::unit_vec2::tests::a_maker_at_the_formats_edges_is_a_unit_or_poison_whole
+geom-core linalg::unit_vec2::tests::each_maker_points_where_its_name_says
+== I-exact_x_sensed-ignores-sense: Summary [   5.529s] 1346 tests run: 1344 passed, 2 failed, 57 skipped
+geom-core arc::tests::a_vertex_on_a_radial_reads_on_its_carrier_through_the_tier
+geom-core linalg::unit_vec2::tests::each_maker_points_where_its_name_says
+== J-lift-to-interval-as-points: Summary [   5.331s] 1346 tests run: 1345 passed, 1 failed, 57 skipped
+geom-core linalg::unit_vec2::tests::each_crossing_is_its_sentence
+== K-whole-a-no-op: Summary [   4.933s] 1346 tests run: 1345 passed, 1 failed, 57 skipped
+geom-core linalg::unit_vec2::tests::a_maker_at_the_formats_edges_is_a_unit_or_poison_whole
+== L-reflection-without-prescale: Summary [   5.097s] 1346 tests run: 1345 passed, 1 failed, 57 skipped
+geom-core linalg::unit_vec2::tests::a_maker_at_the_formats_edges_is_a_unit_or_poison_whole
+== M-dual-jet-tangent-one: Summary [   3.823s] 1346 tests run: 1345 passed, 1 failed, 57 skipped
+geom-core linalg::unit_vec2::tests::each_crossing_is_its_sentence
+== N-chord-radials-without-prescale: Summary [   2.916s] 1346 tests run: 1345 passed, 1 failed, 57 skipped
+geom-core arc::tests::from_chord_radials_at_the_formats_edges_is_a_unit_or_poison_whole
