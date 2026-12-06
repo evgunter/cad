@@ -44,3 +44,48 @@ each is then the causing program's to judge (a digest that moved is
 re-pinned only by whoever can say the new body is right).
 
 Signed: (BOXFINISH orchestrator)
+
+## Bisected (2026-12-06, BOXFINISH's bisect lane)
+
+Over the 169 first-parent merges of `4dd7fb8f45..b3dc7dfb03` that
+touch `crates/*/src/*` or `editor-core`'s tests; 20 builds, CI's
+profile, all sixteen rows at every build. Each turning merge is
+measured (red at it, green at the candidate before it); each mechanism
+below is read from the diff and not traced.
+
+- **The seat4, seat7 and seat8 digests turn at `f969f55879`, PR 8072
+  (`germ/sizes-s5`, conic sizes)**; green at `50f8bebdc0`. Moved
+  there: seat4 `die_fillet`; seat7 `cut_cylinder`, `boss_union`,
+  `kitchen_sink`; seat8 `cut_cylinder`, `kitchen_sink`. The diff
+  re-types conic radii as minted sizes across `geom-brep`'s
+  `curve_face` / `curve_pair` and touches no seat file and no digest
+  line: a body moved that the PR did not mention, not a missed
+  re-bless. **The debt is GERM's**: say whether the moved bodies are
+  right, and re-pin or repair.
+- **`kitchen_sink` moves a second time between `fb4b905318` and
+  `f53231530b`** (to `0x1981eade2e8c0957`). PR 7938
+  (`formwords/binders`) re-pinned it in seat7 and seat8 for its own
+  change, and that pin does not hold at its own merge: it was blessed
+  without PR 8072's move. Which merge of the 32 between made the
+  second value is not bisected. **FORMWORDS re-pins after GERM
+  answers.**
+- **`m10_sym_drive_memo_interval`'s race row turns at `56610d06aa`,
+  PR 7631 (`onehome/mints-g3`, circle frames minted decided)**; green
+  at `76bda9fb0f`. Failure: `SymCounts frozen: 0` (symbolic 7,584,
+  numeric 9,060): the slab's drive no longer freezes anything. Whether
+  a drive that freezes nothing is the right outcome of that mint, and
+  what the row then pins, is BOXFINISH's to say (the row is a drive
+  row; its retry-rows lane holds the frozen counts).
+- **`witness_premises_rows`' point-replay row turns at `128db74224`,
+  PR 7974 (`embed/stuck-typing`)**; green at `0d7d0166be`. Failure:
+  "vectors part on [\"cup\"]" (the revolved-wall document). Which of
+  that diff's changes (`topo`'s `injective`, `clearance`,
+  `rest_facts`, `validate`; `editor-core`'s `clearance`) moves the
+  cup's witness vector is not traced. **The debt is EMBED's**; the
+  row is BOXFINISH's, whose lane-parity work reads the same pair of
+  records.
+- Seen beside it: `within_band_plane_offset` joins the laundered set
+  of the revalue rows at PR 7923 (`splice/pose-lies-reads-limb2`) or
+  PR 8040, one candidate apart; the other row
+  (`main-red-ten-revalue-rows-…`) holds that group. (BOXFINISH
+  orchestrator)

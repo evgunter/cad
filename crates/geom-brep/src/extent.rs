@@ -2139,9 +2139,9 @@ impl<T: SpanLocate> EdgeLocus<T> {
 }
 
 /// Each station is read as its own one-point cover about the locus, or
-/// against the locus's pieces' covers, so every distance is a cover's
-/// reading ([`Cover::range_about`], [`Pieced::nearest_from`]) and none
-/// is spelled here.
+/// against the locus's pieces' covers ([`Cover::range_about`],
+/// [`Pieced::nearest_from`]); an ellipse's is also read by its
+/// [`Gauge`], the one distance spelled here.
 #[derive(Clone, Debug)]
 enum Locus<T: Real> {
     /// A line or a circle, whole: the station's distance about it,
@@ -2207,9 +2207,9 @@ impl<T: SpanLocate> Gauge<T> {
         let a = start - centre;
         let b = carrier.eval(T::pi() * T::from_f64(0.5)) - centre;
         let (aa, ab, bb) = (a.dot(a), a.dot(b), b.dot(b));
-        let det = aa * bb - ab * ab;
+        let det = aa * bb - ab.powi(2);
         let trace = aa + bb;
-        let spread = (trace * trace - det * T::from_f64(4.0))
+        let spread = (trace.powi(2) - det * T::from_f64(4.0))
             .max(T::zero())
             .sqrt();
         // The least root of `x² − trace·x + det`, as `det` over the
@@ -2236,11 +2236,11 @@ impl<T: SpanLocate> Gauge<T> {
         // The foot's coordinates `(s, t)` on `A`, `B`: the Gram system.
         let s = (bb * wa - ab * wb) / self.det;
         let t = (aa * wb - ab * wa) / self.det;
-        let gauge = (s * s + t * t).sqrt();
+        let gauge = (s.powi(2) + t.powi(2)).sqrt();
         let foot = self.a * s + self.b * t;
         let height = (w - foot).norm();
         let across = self.least.sqrt() * (T::one() - gauge).abs();
-        (height * height + across * across).sqrt()
+        (height.powi(2) + across.powi(2)).sqrt()
     }
 }
 
@@ -3733,7 +3733,8 @@ mod tests {
     }
 
     /// **The gauge is under the distance it bounds**, over random
-    /// ellipses (`a = b`, `a ≥ b`, `a ≫ b`) in random frames, and points
+    /// ellipses (`a = b`, `a ≥ b`, `a ≫ b`) in random frames, held at
+    /// their centres and on their arcs, and points
     /// inside, outside, on the axes, near a vertex and off the plane,
     /// at `f64` and at `Interval`. The distance is the least over 20 000
     /// points of the curve: never under the true one, and over it by no
@@ -3774,7 +3775,18 @@ mod tests {
                 rng.range(-50.0, 50.0),
                 rng.range(-50.0, 50.0),
             );
-            let carrier = ellipse_at(centre, axis, (a, b), u_ref);
+            // Every other case held on its arc, its centre derived.
+            let carrier = if case % 2 == 0 {
+                ellipse_at(centre, axis, (a, b), u_ref)
+            } else {
+                Curve3::ellipse_anchored(
+                    centre + u_ref * a,
+                    axis,
+                    u_ref,
+                    (geom_core::Size::fixture(a), geom_core::Size::fixture(b)),
+                )
+                .unwrap()
+            };
             let curve: Vec<Point3<f64>> = (0..samples)
                 .map(|k| carrier.eval(core::f64::consts::TAU * f64::from(k) / f64::from(samples)))
                 .collect();

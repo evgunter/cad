@@ -200,3 +200,36 @@ unit should bring back to at least 1,329 proved and at most 53 frozen).
 `boxfinish/probe-fillet-radials`, no PR), which decides whether it is
 the whole answer; then the unit, after PRs 8364 and 8365 (the radials
 are that unit's `UnitVec2`).
+
+## The six the trace left unexplained (2026-12-05, measured by knock-out at `39e0`)
+
+Indices 177, 1277, 1339 and 346 (`carrier_endpoint_end`) and 186, 355
+(`carrier_matches_mapped_source`) on leaf 0, each closed by the door at
+its first attempt. With every registration site behind a switch and one
+family knocked out per run:
+
+- all six are lost without `Arc2::register_endpoints`' "the carrier's
+  end" (`carrier_end(a) = b`), and all six without the sweep's
+  `register_placed_carrier_end` (the placed circle's end against
+  `place(arc.carrier_end(start))`); "the landing" also loses 186 and
+  355; the rim pair, the radials, rigidity and the tangent lose none of
+  them.
+- So they were closed by a **chain**: the placed carrier end is the
+  sketch carrier end, which is the far vertex. At `39e0` profile and
+  the sweep registered the same node, `arc.carrier_end(start)`.
+- On main profile registers `on_turned_radial((a−c)/radius)` and the
+  sweep registers against `place(arc.on_turned_radial(radial))`, where
+  `radial` is the spec's unit radial, recorded or minted
+  (`seg::mint_radial`). Two nodes; the chain is cut. Inferred, to be
+  checked in the fillet probe: on this fixture the radial is the minted
+  one, so the two nodes differ by exactly the rim against `r`.
+
+This is the same loss as the nineteen, by a second route: a fillet that
+recorded its radials would give both registrants one node. The fillet
+unit therefore owes that the carrier's end is spelled from the recorded
+radial at both registrants.
+
+PR 7850's on/off row (`a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many`)
+at its head: `retried 0`, red at "the ladder closed a decision in the
+retrying drive"; with the rim pair re-registered, `retried 42` and
+green. It is red for this row's reason and no other.

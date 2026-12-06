@@ -2011,8 +2011,9 @@ pub enum Node<P, S: Slot = crate::VarId> {
         constraints: Vec<crate::mate::Constraint<S>>,
     },
     /// **A measurement** (ERROR-DESIGN E3): an operation holding one
-    /// closed-form [`crate::MeasurePrimitive`] over two sited
-    /// references, defining one scalar output of the primitive's
+    /// [`crate::MeasurePrimitive`], a closed form over two sited
+    /// references or the count of one body's solids, defining one
+    /// scalar output of the primitive's
     /// dimension. That output is **observed** (D10): a function of the
     /// built geometry, read only by an [`Node::Assertion`], directly or
     /// through a definition. Arithmetic over measured values is a
@@ -2029,7 +2030,7 @@ pub enum Node<P, S: Slot = crate::VarId> {
     /// (`Maintenance::Strand`); a name that stops resolving is the
     /// selection's typed refusal, repaired by `Rebind`.
     Measure {
-        /// The measurement, over its two references in argument order:
+        /// The measurement, over its references in argument order:
         /// each a `Body`, `Face` or `Edge` read
         /// ([`crate::OperandSlot::Measured`]).
         primitive: crate::measure::MeasurePrimitive<S::Read>,
@@ -2444,8 +2445,10 @@ impl<P> Node<P> {
             Node::Shell { thickness: _, open } => vec![(O::Open, *open)],
             Node::Measure { primitive } => {
                 let verb = primitive.kind();
-                let [a, b] = primitive.refs();
-                vec![(O::Measured(verb, 0), *a), (O::Measured(verb, 1), *b)]
+                (0u8..)
+                    .zip(primitive.refs())
+                    .map(|(i, r)| (O::Measured(verb, i), *r))
+                    .collect()
             }
             Node::Split { target, tool } => vec![(O::Target, target.read), (O::Tool, tool.read)],
             Node::Mirror { body, plane } => vec![(O::Body, body.read), (O::Plane, plane.read)],
@@ -2549,8 +2552,10 @@ impl<P> Node<P> {
             Node::Shell { thickness: _, open } => vec![(O::Open, open)],
             Node::Measure { primitive } => {
                 let verb = primitive.kind();
-                let [a, b] = primitive.refs_mut();
-                vec![(O::Measured(verb, 0), a), (O::Measured(verb, 1), b)]
+                (0u8..)
+                    .zip(primitive.refs_mut())
+                    .map(|(i, r)| (O::Measured(verb, i), r))
+                    .collect()
             }
             Node::Split { target, tool } => {
                 vec![(O::Target, &mut target.read), (O::Tool, &mut tool.read)]
@@ -3675,7 +3680,7 @@ impl<P> Node<P, crate::Formula> {
         let seats: Vec<&crate::Operand> = match self {
             Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => vec![selection],
             Node::Shell { open, .. } => vec![open],
-            Node::Measure { primitive } => primitive.refs().to_vec(),
+            Node::Measure { primitive } => primitive.refs(),
             Node::Assertion(crate::measure::Claim::Clearance { a, b, .. }) => vec![a, b],
             // A drawn profile's traced faces.
             Node::Profile(p) => p.read_rows().into_iter().map(|(_, read)| read).collect(),
