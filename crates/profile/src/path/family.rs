@@ -1522,9 +1522,16 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
             self.core
                 .record_radius(step, crate::structure::RadiusRole::Carrier)?;
         }
+        // The centre is the start moved `σ·r` along the departure's left
+        // normal, and the end is the start turned through the sweep, so
+        // the radial at each end is that end's tangent turned a quarter
+        // away from the centre.
+        let away = |u: UnitVec2<T>| u.quarter_turn().sensed(leg.winding.reversed());
         self.core.push_arc(
             leg.end,
-            crate::BuiltArc::new(leg.arc, crate::Facts::Registered).sensed(leg.winding),
+            crate::BuiltArc::new(leg.arc, crate::Facts::Registered)
+                .sensed(leg.winding)
+                .radial([away(ang), away(leg.end_dir)]),
         )?;
         let arm = leg.arc.radius.min(leg.chord);
         Ok(in_state(self.core, leg_end_tip(leg.end, leg.end_dir, arm)))

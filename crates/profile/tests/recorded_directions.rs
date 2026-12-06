@@ -2107,3 +2107,83 @@ fn a_line_line_fillets_radials_are_its_legs_directors_turned() {
         }
     });
 }
+
+/// A swept leg of radius `r` through `angle` to the left, departing
+/// at `DEPARTURE`, then home.
+fn swept_leg<T: profile::ArcCarrierScalar>(r: T, angle: T) -> Result<ConstructedLoop<T>, profile::PathError<T>> {
+    let t = tol();
+    let z = T::from_f64(0.0);
+    Ok(Open
+        .at(Point2::new(z, z))
+        .angle(T::from_f64(DEPARTURE), t)?
+        .arc_to(
+            profile::Sweep {
+                r,
+                side: profile::ArcSide::Left,
+                angle,
+            },
+            t,
+        )?
+        .line_to(Start, t)?
+        .loop_)
+}
+
+/// The swept leg's departure angle, off every axis.
+const DEPARTURE: f64 = 0.3;
+
+/// **An endpoint-free leg's radials are its tangents turned.** A
+/// `Sweep` leg's centre is its start moved `r` along the departure's
+/// left normal and its end is the start turned through the sweep, so
+/// the radial at the start is the departure turned a quarter away from
+/// the centre, and each radial points at its vertex. At `Sym<Interval>`,
+/// over a box on the radius and the angle, the start radial is the very
+/// node the turn builds and neither radial's form takes a root.
+///
+/// Mutant: radials minted from the vertices, `(v − c)/‖v − c‖`, are
+/// not the turned departure (red at both scalars) and take a root (red
+/// at `Sym<Interval>`).
+#[test]
+fn an_endpoint_free_legs_radials_are_its_tangents_turned() {
+    fn leg<T: Real>(lp: &ConstructedLoop<T>) -> (Arc2<T>, [geom_core::UnitVec2<T>; 2]) {
+        match lp.segments()[0] {
+            ConstructedSegment::Arc {
+                arc,
+                radials: Some(radials),
+            } => (arc, radials),
+            other => panic!("the leg records its radials: {other:?}"),
+        }
+    }
+    let away = |u: geom_core::UnitVec2<f64>| u.quarter_turn().sensed(ArcSweep::Cw);
+    let lp = swept_leg(1.5, 1.0).expect("the swept leg builds");
+    let (arc, [start, end]) = leg(&lp);
+    assert_eq!(
+        bits(start.get()),
+        bits(away(geom_core::UnitVec2::of_angle(DEPARTURE)).get()),
+        "f64: the start radial is the departure turned"
+    );
+    for (r, v) in [(start, lp.vertices()[0]), (end, lp.vertices()[1])] {
+        let want = (v - arc.centre) / arc.radius;
+        assert!(
+            (r.get() - want).norm() < 1e-15,
+            "f64: {r:?} points at {v:?}"
+        );
+    }
+    in_session(|| {
+        let lp = swept_leg(param("r", 1.5, 1e-3), param("angle", 1.0, 1e-3))
+            .expect("the boxed swept leg builds");
+        let (_, [start, end]) = leg(&lp);
+        let departure = geom_core::UnitVec2::of_angle(Lane::from_f64(DEPARTURE));
+        let nodes = |v: Vec2<Lane>| [v.x.node(), v.y.node()];
+        assert_eq!(
+            nodes(start.get()),
+            nodes(departure.quarter_turn().sensed(ArcSweep::Cw).get()),
+            "Sym<Interval>: the start radial is the node the departure turns to"
+        );
+        for r in [start, end] {
+            for c in [r.get().x, r.get().y] {
+                let form = geom_core::sym::report::render_of(c.node()).unwrap_or_default();
+                assert!(!form.contains("sqrt"), "a radial takes a root: {form}");
+            }
+        }
+    });
+}
