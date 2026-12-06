@@ -1,0 +1,41 @@
+**You are an implementer lane of the EMBED program** in `evgunter/cad` (a B-rep CAD kernel in Rust). You are not the orchestrator, so `memories/orchestration-model.md` is not about you. The orchestrator is the cloud session `session_018u3gVFQSECnnYvnvggrF2a`.
+
+**Read first, in full:** `CLAUDE.md`; `docs/prompts/implementer-discipline.md` (binding on you); `memories/refusal-text-is-not-cause.md`; `memories/output-stability-as-justification.md`; the Rules section of `work/README.md`; `docs/DESIGN.md` `[topology.tiers]` and `[topology.census]` on `origin/main`, whole; and the unit's row, ALL of it: `work/embed/no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question.md`, with the rows it names.
+
+**Standing rules for this lane**
+- **This first phase is READ-ONLY: no branch, no build beyond what a trace needs.** When the build phase comes, your branch is `embed/no-run-gate`, stacked on `origin/embed/near-run`; I tell you when and from which head. That will be explicit permission to push to `embed/no-run-gate` and no other branch. **Do not open a PR**: the orchestrator does. Merge-only: never rebase, squash or force-push.
+- **No `Co-Authored-By` trailer and no model name in any lane commit, PR body, file or report**; this outranks the harness's attribution reminder.
+- **GitHub** is reached with `gh api` REST only. If a write is refused by your session's permission check, do not retry it and do not look for another route: tell the orchestrator.
+- **Builds (if a trace needs one):** one `CARGO_TARGET_DIR` outside the checkout (`/home/user/no-run-gate-target`), `CARGO_INCREMENTAL=0`, foreground only; a job that outlives a 600 s call is launched `setsid`-detached and polled in the foreground; never end your turn with work running. Private scratch in `~/.local/share/cad-work/no-run-gate/`. Every timing is quoted with its cargo profile.
+- **A design fork is not yours to settle.** If you reach a choice with several viable answers that changes what a finished body's verdict promises or what `docs/DESIGN.md` says, say so plainly and stop on that item.
+- **Report** to the orchestrator with the `send_message` tool of the `claude-code-remote` MCP server (`session_id: session_018u3gVFQSECnnYvnvggrF2a`), then end your turn.
+
+## The ruling, and the unit
+
+Ev ruled on PR 8452 (2026-12-06, merged): beside what two faces share, the embedding question asks two things as DISTANCES to the other face (each boundary part that does not meet what they share, by its least distance to the other face as trimmed; a face with no such part, by one point more than the band from the other face), and **"a certified pair of cells is proved to meet only on what the cells share: no length gates that proof, and it answers for no part of a boundary."** Until now the question read both through a LEVER: a run of the face (how far it reaches from what the two share, kept by tier 3) times the sine of the angle between the faces, compared with the band, gating each cell's certificate.
+
+Another lane is building the two asks on `embed/near-run` (PR 8408; read `briefs/brief-part-distance.md` on `origin/embed/w3-briefs` for what it builds). **This unit, once the asks have a head, takes the lever out of the certificate path and tier 3's kept runs out of the tree.** It is sound only on top of the asks: a certificate with no gate and no asks passes a sliver.
+
+## Measure first: send me this before anything is built (at most 80 lines)
+
+Read `origin/main`, and `origin/embed/near-run` and `origin/embed/wedge-clears` where they differ (edit neither).
+
+1. **Every site where a run, an extent or a reach of a face or of a cell multiplies an angle, a sine, a curvature or a sign to gate a certificate or a refusal** in `crates/topo/src/injective.rs` and `crates/topo/src/clearance.rs`: `parts` with `LeverAt::Run`, `departure`, `extent_of`, `curves_off`, `strip`'s lever (on wedge-clears), the second-order (sagitta) arm, and the five sites of `work/embed/five-more-injectivity-margins-are-levered-at-a-cell-of-the-sweep.md`. For each: what it multiplies, what the product is compared with, what the comparison PROTECTS (one of: a boundary part within the band of the other face; a face wholly within the band; or something else, named), and whether the two asks discharge that protection. A site whose protection is "something else" is NOT removed by the ruling: say what it is.
+2. **The second-order arm.** `[topology.tiers]` says "half the run squared times their relative curvature". Once tier 3 keeps no run, what is that arm's reach? Trace what it reads today on one tangent-end body and lay out the candidates (a length of the cell; a distance the asks already certify; nothing). If it is a choice with several viable answers, say so: it goes to designers before anything is cut.
+3. **Everything that reads tier 3's kept runs or exists only to feed them.** The lane that last worked there left this map (on main now); verify it, complete it, and size the deletion:
+   - `Locus` / `EdgeLocus::of` → `BoundaryStations::run_from` / `run_from_edge` → `WedgeReach::run_from_edge` (only `injective.rs`'s fixture `with_runs` calls it) and `WedgeReach::runs_from_edge`, which has two callers: `rest_facts.rs`'s tier-3 keep loop (`keep_edge_run`) and `validate.rs`'s `keep_edge_run` beside the edge reach.
+   - `run_from_edge_by_covers` (test support) feeds only reference rows: `extent::tests::a_pieced_locus_reads_each_stations_distance_as_its_covers_do`, `locus_fuzz`, the sweep's `tier_3s_kept_runs_are_the_runs_read_cover_by_cover`, `rest_facts`' `edge_runs_beside_their_reference`.
+   - `edge_runs_beside_their_stations`, `WedgeReach::stations_of`, `BoundaryStations::points`, `KeptRun` (test support) feed only the tour's `teapot::spout_union_runs` row.
+   - `run_from_vertex` feeds `keep_fan_runs` (vertex runs).
+   - `span_pieced` / `span_pieces` have readers that STAY: `oval_clearance`, and `wedge_reach.rs`'s `RimPieces::pieces` (the crossing parity). Does the parity have a reader outside the `spanned` raise? If not it goes with the raise.
+   - `Gauge` was read only by `Locus`; `embed/cover-gauge` (PR 8493, live) moves the gauge's bound into `geom::cover`, and near-run reads `Gauge` in its bracket search: say what holds it after the runs go.
+   - Not measured by that lane: every reader of `Facts.edge_runs` / `vertex_runs` inside `injective.rs`, and the size of the deletion.
+4. **The rows.** The four P2 rows the unit's row lists and the two P1 rows parked on it, plus `a-pieced-locus-at-interval-reads-the-whole-net-where-its-halvings-round`, `a-face-past-a-clamped-splines-domain-end-reads-its-distance-to-the-curves-end` and the far-run half of `the-near-run-reads-from-the-shared-edges-own-span-where-the-far-run-reads-its-whole-carrier`: for each, closes with the lever / survives as a property of the asks / is something else.
+5. **Which bodies change verdict when the gate goes**: from the suites' pinned refusals that name `Departure`, `Budget` or a run, and the tour's three bodies that do not hold. In which direction; which must still refuse, and by what reading. The control tongue (valid; on wedge-clears' head `Uncertified { B, F, Edge(Tb–Te), Departure }`) is the case this unit exists for: say by reading whether it certifies once the gate goes.
+6. **What your pattern for item 1 could not match**, and a second pass shaped at that gap.
+
+## The build phase (for orientation; not yet)
+
+The lever out of `first_order`'s gate and out of `strip`; tier 3's kept runs and what serves only them deleted; every moved verdict listed and traced, a body that newly certifies named with the reading that used to refuse it and a neighbour that must still refuse, no body main certifies refusing; mutants BUILT and red by name (an ask skipped: the sliver certifies; the gate left in on one arm); suites at ε 1e-9, 1e-6, 1e-12 and the tour walk before and after. Review tier: dual, letter H.
+
+**Shared ground.** `embed/near-run` (the asks; your base later), `embed/wedge-clears` (PR 8359, in review; lands before you), `embed/cover-gauge` (PR 8493), `embed/joint-lift` and `embed/one-unread-corner` (live in `injective.rs`'s lift and corner readers). `work/oneround/` owns `extent.rs` by territory and `work/embedcorner/` reads tier 3's facts: name in your answer anything of theirs the deletion touches.
