@@ -12,7 +12,7 @@ cost: M
 ## Finding
 
 `sweep::path_sweep` refuses with `PathSweepError::FullTurnLoop`
-(`crates/sweep/src/path_sweep.rs:561`) when a profile loop is a single
+(`crates/sweep/src/path_sweep.rs`, `path_sweep`'s full-turn check before the slabs) when a profile loop is a single
 closed segment, such as a circle section. Such a loop has no vertex to
 strut from, so the lamina has to be laid as a full-turn seam
 (`swept::lay_lamina`'s `full_turn` hook, which extrude uses). The chain

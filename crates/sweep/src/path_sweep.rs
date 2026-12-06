@@ -73,9 +73,16 @@
 //! that carries the section backward refuses
 //! ([`PathSweepError::TurnsBack`]); a section that touches a turn's
 //! axis ([`PathSweepError::TouchesAxis`]) and a one-segment loop
-//! ([`PathSweepError::FullTurnLoop`]) are not built yet. A body whose
-//! distant legs meet is refused by its scalar's finish
-//! ([`PathSweepError::NotFinished`]), never returned.
+//! ([`PathSweepError::FullTurnLoop`]) are not built yet; a turn whose
+//! axis is not parallel to the first turn's leaves the plane a path
+//! lies in ([`PathSweepError::NotPlanar`]).
+//!
+//! **A body whose distant legs meet builds.** No tier of the finish
+//! reads one solid's walls crossing each other, so a chain that comes
+//! back through itself returns a body that overlaps itself, as a loft
+//! along a spine past a full turn does
+//! (`work/lathe/self-overlapping-spines-build-and-validate.md` owns the
+//! gap); the suite's row of such a chain is pinned at that.
 
 use geom_brep::WedgeRefusal;
 use geom_core::{Band, BandError, Decide, Indeterminate, Point3, Real, RigidMotion, Tol};
@@ -84,7 +91,7 @@ use topo::construction::{Construct, FaceSurface, MevCreated};
 use topo::{Body, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, ShellKey, SolidKey};
 
 use crate::extrude::{self, ExtrudeError, LineLeg, WallSeg};
-use crate::revolve::leg::TurnLeg;
+use crate::revolve::leg::{Heading, TurnLeg};
 use crate::revolve::{self, RevolveAxis, RevolveError};
 use crate::swept::{self, CapEnd, Collapsed, cap_plane};
 
@@ -224,6 +231,21 @@ pub enum PathSweepError {
         /// The vertex on the axis.
         vertex_index: usize,
     },
+    /// A turn's axis is not parallel to the chain's first turn's, so
+    /// the path leaves the plane its first turn set: a path here is
+    /// planar.
+    NotPlanar {
+        /// The authored leg.
+        leg: usize,
+    },
+    /// Whether a turn's axis is parallel to the chain's first turn's is
+    /// undecided.
+    PlanarUndecided {
+        /// The authored leg.
+        leg: usize,
+        /// The decision's escalation.
+        source: Indeterminate,
+    },
     /// Whether two consecutive turns turn about one axis is undecided.
     CoaxialUndecided {
         /// The later turn.
@@ -264,8 +286,7 @@ pub enum PathSweepError {
         /// The two neighbouring stations that disagree.
         mixed: geom_brep::MixedStations,
     },
-    /// The built body is not a finished body at its scalar: among the
-    /// findings, a body whose distant legs meet.
+    /// The built body is not a finished body at its scalar.
     NotFinished {
         /// The finish's findings.
         findings: topo::NotFinished,
@@ -317,6 +338,20 @@ impl PathSweepError {
                 "leg {leg}'s axis passes through loop {loop_index} vertex {vertex_index}, which \
                  the turn holds fixed; a section touching a turn's axis is not swept along a \
                  path yet. Recourse: move the axis clear of the section"
+            ),
+            Self::NotPlanar { leg } => write!(
+                f,
+                "leg {leg} turns about an axis not parallel to the first turn's, so the path \
+                 leaves its plane; a path is planar. Recourse: give every turn an axis \
+                 parallel to the first turn's"
+            ),
+            Self::PlanarUndecided { leg, source } => write!(
+                f,
+                "{}",
+                source.undecided(
+                    format_args!("whether leg {leg}'s axis is parallel to the first turn's"),
+                    source.lever_ending(geom_core::COINCIDENCE_RECOURSE),
+                )
             ),
             Self::CoaxialUndecided { leg, source } => write!(
                 f,
@@ -436,6 +471,7 @@ fn slabs_of<T: Decide + topo::AtRestPolicy>(
 ) -> Result<Vec<Slab<T>>, PathSweepError> {
     let mut slabs: Vec<Slab<T>> = Vec::with_capacity(legs.len());
     let mut station = profile.plane().frame();
+    let mut plane: Option<Heading<T>> = None;
     for (leg, &authored) in legs.iter().enumerate() {
         match authored {
             PathLeg::Line { length } => {
@@ -481,6 +517,17 @@ fn slabs_of<T: Decide + topo::AtRestPolicy>(
                         loop_index,
                         vertex_index,
                     });
+                }
+                match plane {
+                    None => plane = Some(own.heading()),
+                    Some(first) => {
+                        if !first
+                            .parallel(&own, band)
+                            .map_err(|source| PathSweepError::PlanarUndecided { leg, source })?
+                        {
+                            return Err(PathSweepError::NotPlanar { leg });
+                        }
+                    }
                 }
                 match slabs.last_mut() {
                     Some(Slab {

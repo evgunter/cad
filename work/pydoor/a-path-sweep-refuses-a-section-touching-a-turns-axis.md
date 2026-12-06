@@ -12,8 +12,8 @@ cost: M
 ## Finding
 
 `sweep::path_sweep` refuses with `PathSweepError::TouchesAxis`
-(`crates/sweep/src/path_sweep.rs:485`, from
-`revolve::leg::TurnLeg::pinned`, `crates/sweep/src/revolve/leg.rs:144`)
+(`crates/sweep/src/path_sweep.rs`, `slabs_of`, from
+`revolve::leg::TurnLeg::pinned` in `crates/sweep/src/revolve/leg.rs`)
 when a profile vertex lies on a turn leg's axis. The partial revolve
 builds that case on its own: the vertex is pinned, and there is no strut
 there. In a chain, though, the pinned vertex would have to be carried

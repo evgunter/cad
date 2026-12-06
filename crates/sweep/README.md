@@ -2,9 +2,9 @@
 
 `sweep` turns a `profile::ValidatedProfile` into a closed B-rep solid
 (faces on stored surfaces, edges on stored curves, glued by half-edges)
-and blends the edges of one. The sweep verbs are extrude, revolve, loft
-and path sweep, all driving `topo`'s certified Euler operators over one
-shared lowering. The blend family is the constant-radius rolling-ball
+and blends the edges of one. The sweep verbs are extrude, revolve, loft,
+station sweep and path sweep, all driving `topo`'s certified Euler
+operators over one shared lowering. The blend family is the constant-radius rolling-ball
 fillet and the equal-setback chamfer: one validity battery run over the
 inputs before any surface is minted, one table of analytic arms, one
 in-place composition surgery that splits the supports along stored
@@ -25,7 +25,7 @@ other curved supports) is registered in `docs/KERNEL-VERBS.md`; the canal blend 
 | Extrude: translational sweep along the sketch normal; caps, walls, hole rings, rim upgrades | `crates/sweep/src/extrude.rs` |
 | Revolve: axis and angle conventions, partial wedge and full ring, seam meridians, the `tube_along_arc` torus door, a path sweep's turn leg | `crates/sweep/src/revolve/` (`mod.rs`, `axis.rs`, `partial.rs`, `full.rs`, `leg.rs`, `surfaces.rs`, `upgrade.rs`, `tube.rs`) |
 | The exact path sweep: a profile carried along a planar chain of line and turn legs, one body of extrude and revolve walls | `crates/sweep/src/path_sweep.rs` |
-| Loft and path sweep bodies: extrude's topology over NURBS walls, slab by slab at v-degree 1 | `crates/sweep/src/loft.rs` (`loft_body`, `loft_profiles`, `sweep_body`), `crates/sweep/src/skin.rs` (`body_walls`) |
+| Loft and station sweep bodies (`sweep_body`): extrude's topology over NURBS walls, slab by slab at v-degree 1 | `crates/sweep/src/loft.rs` (`loft_body`, `loft_profiles`, `sweep_body`), `crates/sweep/src/skin.rs` (`body_walls`) |
 | Skinned and swept NURBS surfaces (the definitional geometry, not an approximation) | `crates/sweep/src/skin.rs` |
 | The lowering every profile sweep shares: traversal order, carriers, cosurface decisions, the start lamina, the wall builder, the strut, joint and cap-rim descriptions | `crates/sweep/src/swept.rs` |
 | The two blend doors, one per verb; each attaches its `BlendKind` once | `crates/sweep/src/fillet.rs`, `crates/sweep/src/chamfer.rs` |
@@ -346,10 +346,10 @@ whose certificate reads the contact class over the whole row. The
 module docs (`crates/sweep/src/path_sweep.rs`) give the construction
 step by step and what it refuses.
 
-## The path sweep's frame `[sweep.frame]`
+## The station sweep's frame `[sweep.frame]`
 
-A path sweep places the same section at `n` stations sampled at
-uniform shares of the path's parameter, and the frame each station
+A station sweep (`sweep_body`) places the same section at `n` stations
+sampled at uniform shares of the path's parameter, and the frame each station
 takes is the author's start frame carried along the path by parallel
 transport: the rotation-minimizing frame, which turns about no tangent.
 The author owns the start placement and nothing else; the carry is the

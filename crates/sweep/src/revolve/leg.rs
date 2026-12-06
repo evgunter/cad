@@ -27,6 +27,38 @@ pub(crate) struct TurnLeg<T: geom_core::Real> {
     /// The profile's widest radius about the axis, the lever its angle
     /// and its axis are read at.
     r_max: T,
+    /// The profile's least and greatest axial coordinates along the
+    /// axis, from its origin: where along the axis the section stands.
+    axial: (T, T),
+}
+
+/// **A turn's axis direction and the lever it is read at**, kept from
+/// the chain's first turn so every later turn is read against it
+/// ([`Heading::parallel`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Heading<T: geom_core::Real> {
+    dir: geom_core::Vec2<T>,
+    lever: T,
+}
+
+impl<T: Decide> Heading<T> {
+    /// **Whether `next` turns about an axis parallel to this one**, as a
+    /// planar path's turns all do: the sine between the two directions,
+    /// read at the section's whole reach about and along the first
+    /// turn's axis, decided zero (`path_sweep_planar_turns`).
+    ///
+    /// # Errors
+    ///
+    /// The decision's escalation, in band.
+    pub(crate) fn parallel(self, next: &TurnLeg<T>, band: Band) -> Result<bool, Indeterminate> {
+        let sine = self.dir.perp_dot(next.frame.dir_sk).abs();
+        let decided = crate::swept::decide(
+            "path_sweep_planar_turns",
+            Margin::of(sine * self.lever),
+            band,
+        )?;
+        Ok(decided == Sign::Zero)
+    }
 }
 
 impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
@@ -55,6 +87,7 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
             (authored, angle)
         };
         let r_max = reach.extent();
+        let axial = axial_reach(profile, &frame);
         let reverse = partial_angle_reverses(theta, r_max, band)?;
         let mut cols = Vec::with_capacity(profile.loops().len());
         for (li, lp) in profile.loops().iter().enumerate() {
@@ -71,24 +104,40 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
             far,
             backward: reverse,
             r_max,
+            axial,
         })
     }
 
+    /// This turn's axis direction and the section's whole reach about
+    /// and along it, for the planarity of the turns after it.
+    pub(crate) fn heading(&self) -> Heading<T> {
+        let (lo, hi) = self.axial;
+        Heading {
+            dir: self.frame.dir_sk,
+            lever: self.r_max + lo.abs() + hi.abs(),
+        }
+    }
+
     /// **Whether `next`, the turn after this one, turns about the same
-    /// axis line**: `next`'s axis point off this axis, and the sine
-    /// between the two directions read at the profile's widest radius
-    /// about this axis, together decided zero
-    /// (`path_sweep_coaxial_turns`). The section coordinates of a
-    /// turn's axis are the same at both its ends, since the turn fixes
-    /// its axis and carries the section, so the two axes are read where
-    /// the legs were written.
+    /// axis line**: `next`'s axis read off this one at both ends of the
+    /// section's reach along this axis, where the turns carry it, plus
+    /// the sine between the two directions read at the profile's widest
+    /// radius about this axis, together decided zero
+    /// (`path_sweep_coaxial_turns`). The distance between two lines is
+    /// linear along either, so the two ends bound it over the whole
+    /// section; an axis point authored far from the section levers its
+    /// tilt over that distance, not at the point. The section
+    /// coordinates of a turn's axis are the same at both its ends, since
+    /// the turn fixes its axis and carries the section, so the two axes
+    /// are read where the legs were written.
     ///
     /// # Errors
     ///
     /// The decision's escalation, in band.
     pub(crate) fn coaxial(&self, next: &Self, band: Band) -> Result<bool, Indeterminate> {
         let (a, b) = (&self.frame, &next.frame);
-        let off = (b.origin_sk - a.origin_sk).perp_dot(a.dir_sk).abs();
+        let (lo, hi) = self.axial;
+        let off = b.r(a.origin_sk + a.dir_sk * lo).abs() + b.r(a.origin_sk + a.dir_sk * hi).abs();
         let tilt = a.dir_sk.perp_dot(b.dir_sk).abs() * self.r_max;
         let decided =
             crate::swept::decide("path_sweep_coaxial_turns", Margin::of(off + tilt), band)?;
@@ -205,4 +254,25 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
             walled,
         )
     }
+}
+
+/// **The section's least and greatest axial coordinates** along
+/// `frame`'s axis: every segment's start, and an arc's whole circle
+/// (its centre's coordinate, widened by its radius), which bounds the
+/// arc whichever way it turns.
+fn axial_reach<T: Decide>(profile: &ValidatedProfile<T>, frame: &AxisFrame<T>) -> (T, T) {
+    let mut reach: Option<(T, T)> = None;
+    for lp in profile.loops() {
+        for s in lp.segments() {
+            let at = frame.axial(s.start);
+            let (mut lo, mut hi) = reach.map_or((at, at), |(lo, hi)| (lo.min(at), hi.max(at)));
+            if let profile::SegmentKind::Arc { arc, .. } = s.kind {
+                let c = frame.axial(arc.centre);
+                lo = lo.min(c - arc.radius);
+                hi = hi.max(c + arc.radius);
+            }
+            reach = Some((lo, hi));
+        }
+    }
+    reach.unwrap_or((T::zero(), T::zero()))
 }
