@@ -222,36 +222,35 @@ What the Spec expected and what was measured, where they differ:
   slow sets were not run whole (orchestrator's ruling): the suite
   file's slow rows were.
 
-## 2026-12-06: the question measures the near run (Ev on PR 8367)
+## 2026-12-06: the two asks, built before the walk
 
-What landed on `embed/near-run`, against the brief on `embed/w3-briefs`
-(`briefs/brief-near-search.md`) and the orchestrator's answer to the
-design note:
+What landed on `embed/near-run` against `briefs/brief-part-distance.md`
+(the lever this section described before the re-aim is gone; main's
+gate, tier 3's kept far run, is unchanged on this head):
 
-- **The bracket** is `geom_brep::NearRun`: one shared cell
-  (`RunFrom::Span`, the edge's own span, or `RunFrom::Point`) against one
-  face's strangers (`RunPart`). Its low end is the least live pair's
-  reading from below, never past its high end, each pair's reading the
-  greatest of every closed form the old reader had (both chords off each
-  other's lines with the clamped foot, a curved edge's whole cover about
-  the other's whole circle, a segment or point about a whole circle, the
-  gauge's point and piece forms) and its parent's low. Its high end is
-  the least distance found between points ON the two curves. One step
-  cuts the pair holding the least low through its longer piece; pairs at
-  or past the high end are pruned. A piece at its rounding's floor is not
-  cut. The start, `NEAR_RUN_START_HALVINGS`, is two halvings.
-- **The question reads it** (`injective::near_run`): `PairRun` holds,
-  for each face and each shared cell the pair is near (today's cells),
-  the bracket and tier 3's far run; `settle` refines the side holding
-  the low end until each margin of one decision passes at the low end or
-  fails at the high end. `parts`, `curves_off` and the second-order arms
-  read the run through it; the tie keeps its arm.
-- **Refusals.** A stranger whose high end is within the band refuses
-  `Sliver { near: Some(NearPart { shared, of, stranger, length }) }` at
-  once, before the separators and again after. A bracket at
-  `RUN_CUTS` (4096, per face and shared cell) refuses
-  `Budget { RunCuts }` where the pair would split or wait on a cusp.
-- **Tier 3 keeps no near run**: `geom_brep::Run`, `Chords`,
-  `Strangers` and the four fixed counts are gone; `Tier3Facts`' slots,
-  `WedgeReach`'s run readers and `Facts::of` are main's far-run shape
-  again.
+- **The parts** (`injective::near_run::Keyed::parts_beside`): what two
+  faces share is every edge and vertex on both; a part is an edge with
+  no vertex among them, or a vertex off them.
+- **The part reading** (`clearance::part_distance::distance_to_face`):
+  first `geom_brep::NearRun` from the part to every edge and vertex of
+  the other face's boundary (points on the face, so its high end is a
+  distance to the face), stepped up to `RUN_CUTS / 4` until it decides;
+  then best-first over pairs of a piece of the part and a cell of the
+  other face's window, each cell its region decides `Outside` dropped,
+  `Undecided` kept, `Inside` adding to the high end a point certainly on
+  the face (a chart point near the foot, never an undecided cell's
+  station). The low end of a pair is the greatest of the enclosures'
+  box separation, the parent's low and, where the face's carrier has a
+  closed form (plane, sphere, cylinder, torus, spindle sheet), the
+  piece's distance to the whole carrier. Past the band it clears;
+  inside it it refuses `Sliver { near: Some(NearPart) }`; at
+  `RUN_CUTS` or at the rounding's floor it refuses
+  `Budget { RunCuts }`.
+- **Wholeness** (`a_point_clear_of`), for a face with no part: its
+  vertices, edge middles and the centre stations of the cells of a
+  three-halving grid on its own window decided `Inside`, farthest from
+  what the two share first, each read as a part until one clears; none
+  clear refuses `Budget { RunCuts }`.
+- **Where**: `Engine::run` asks both of each pair of distinct faces that
+  share a cell, under the injectivity question, before the pair's first
+  task.
