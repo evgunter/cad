@@ -1561,3 +1561,12 @@ Ev said go.
 - The focused re-check approved the quarter-point walk: 0 bad in 9,720 plans (six sweeps, both orientations), and both new rows go red under the old hint.
 - One NOTE is recorded in the row's Closed section: a heavily skewed old NURBS whole circle reads a zero span. It is unreachable, since analytic×analytic edges carry closed forms.
 - Seams were announced on IMPORTGATE's log (the `analytic_pair` rewrite) and CIW's (the `germ_pose_gate` re-pin).
+
+## 2026-12-06 17:56Z — PR 8527 merged; elsewhere-dispatch lane dispatched
+
+- PR 8527 merged at d49e02bf once its CI gate passed. Row `replace-face-trusts-route-pose-for-pairs-section-closed-refuses` is closed.
+- P1 `the-elsewhere-pairs-are-spelled-three-times` is dispatched to cloud lane `session_01BJC3B5QeBTeJirt9zKxTBi` on branch `shell/elsewhere-one-dispatch`. Tier: single FULL review.
+  - Checked at dispatch: no other program holds the row.
+  - SECTARMS is active on `pair_section.rs`; that seam is announced in the brief.
+  - The cone×cylinder split (SECTCONE P2 `route-pose-reads-oblique-cone-cylinder-on-its-closed-form`) comes back to me as a fork before it is built.
+- Main brought EMBEDCHART's second witness to the P2 `a-turned-lunes-shell-refuses-at-interval-on-its-offsets-axial-pole`: a shallow dome refuses `offset_axial_pole` at Interval as built. This is out of this sitting's P0/P1 scope.
