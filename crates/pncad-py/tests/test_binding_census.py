@@ -2670,6 +2670,10 @@ NOT_BOUND = {
     # `FreeVar.__repr__` prints.
     "UnitSym": SHAPE,
     "PartialPath": SHAPE,
+    # An ended path's result (`crate::profile`): Python reads a path's
+    # chain through the sweep and profile doors that consume it, never as
+    # a value of its own, as `PartialPath`.
+    "OpenPath": SHAPE,
     # The fillet refusal envelope's entry types. A Python caller reads
     # the same content off `PathError.corners` — one `(x, y, reason)`
     # row per refusing corner, the reason its stable tag — so the Rust
