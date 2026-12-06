@@ -510,9 +510,11 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 /// the march door, which no pose decides ahead of. Cylinder×torus,
 /// torus×torus, cone×torus, cone×cone and cone×sphere read the section
 /// value ([`crate::pair_section()`]), which serves every pose its pose
-/// decision classifies (a pose it reads elsewhere is a closed form's), a
-/// general one through its march; one the value cannot account for is
-/// not served. Cone×cylinder reads its coaxial closed form
+/// decision classifies, a general one through its march; one the value
+/// cannot account for is not served. A pose it reads elsewhere is served
+/// where a closed form serves it (a sphere on a cone's axis, through
+/// [`cone_sphere_section`]) and not served otherwise (two cones through
+/// one apex). Cone×cylinder reads its coaxial closed form
 /// ([`cone_cylinder_section`]), so an oblique pose is not served here
 /// though the section value marches it
 /// (`work/sectcone/route-pose-reads-oblique-cone-cylinder-on-its-closed-form.md`);
