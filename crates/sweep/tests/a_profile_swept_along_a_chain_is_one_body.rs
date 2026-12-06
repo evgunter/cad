@@ -57,12 +57,7 @@ fn turn<T: Real>(c: f64, angle: f64) -> PathLeg<T> {
 
 /// The square `[x0, x0 + 1] × [−½, ½]`.
 fn square<T: Real>(x0: f64) -> ProfileLoop<T> {
-    ProfileLoop::polygon([
-        p(x0, -0.5),
-        p(x0 + 1.0, -0.5),
-        p(x0 + 1.0, 0.5),
-        p(x0, 0.5),
-    ])
+    ProfileLoop::polygon([p(x0, -0.5), p(x0 + 1.0, -0.5), p(x0 + 1.0, 0.5), p(x0, 0.5)])
 }
 
 /// The D: the unit square about the origin with a half disc of radius

@@ -454,7 +454,11 @@ fn slabs_of<T: Decide + topo::AtRestPolicy>(
                     Some(Slab {
                         legs,
                         station: from,
-                        sweep: SlabSweep::Line { leg: run, length: run_length },
+                        sweep:
+                            SlabSweep::Line {
+                                leg: run,
+                                length: run_length,
+                            },
                     }) => {
                         let total = *run_length + length;
                         *run = line(*from, total)?;
@@ -572,7 +576,8 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
     let plane = plane_walls(&slabs, &runs);
     let last = slabs.len() - 1;
     // A wall that continues into the next slab's is not split off.
-    let walled = |s: usize, li: usize, j: usize| s == last || !(plane[s][li][j] && plane[s + 1][li][j]);
+    let walled =
+        |s: usize, li: usize, j: usize| s == last || !(plane[s][li][j] && plane[s + 1][li][j]);
 
     // ---- The start lamina (module docs, step 3). ----
     let start = profile.plane().frame();

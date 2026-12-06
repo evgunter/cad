@@ -1818,7 +1818,9 @@ where
                 continue;
             };
             for edge in core::iter::once(near).chain(far) {
-                rest_by_wedge(body, edge, band, tol, |refusal| refuse(li, j, edge, refusal))?;
+                rest_by_wedge(body, edge, band, tol, |refusal| {
+                    refuse(li, j, edge, refusal)
+                })?;
             }
         }
     }

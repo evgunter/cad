@@ -902,7 +902,6 @@ impl<T: Decide> LineLeg<T> {
     pub(crate) fn offset(self) -> Vec3<T> {
         self.0.sweep.w
     }
-
 }
 
 impl<T: Decide + topo::AtRestPolicy> LineLeg<T> {
@@ -1128,7 +1127,14 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
         |li| points[li][0] + ctx.sweep.w,
         bottom_cap,
         |b, li, ring, near_cap| {
-            let turn = sweep_full_turn(b, ctx, (li, &runs[li].segs[0]), ring, points[li][0], near_cap)?;
+            let turn = sweep_full_turn(
+                b,
+                ctx,
+                (li, &runs[li].segs[0]),
+                ring,
+                points[li][0],
+                near_cap,
+            )?;
             let swept = LoopSwept::from(&turn);
             Ok::<_, ExtrudeError>((turn, swept))
         },
@@ -1186,7 +1192,9 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
         &rims,
         ctx.band,
         ctx.tol,
-        |li, j, edge, refusal| rim_refused(edge, li, runs[li].segs[j].chord.canonical_segment, refusal),
+        |li, j, edge, refusal| {
+            rim_refused(edge, li, runs[li].segs[j].chord.canonical_segment, refusal)
+        },
         |_, _, _| unreachable!("every extruded segment sweeps a wall"),
     )?;
 
