@@ -58,10 +58,8 @@ class DatumReviewTest(unittest.TestCase):
         datum = doc.insert(Node.datum(doc.world))
         frame = doc.output(datum)
         copy = doc.place(body, doc.world)
-        start = plane_on(doc, body, (0.0, 0.0, 0.0), (0.0, 0.0, -1.0))
-        doc.set_constraints(
-            copy, Placed.of(doc, [Mate(start, RoleRead(frame, "xy"), sense=Sense.Opposed)], [])
-        )
+        start = plane_on(doc, body, (0.0, 0.0, 0.0), (0.0, 0.0, 1.0))
+        doc.set_constraints(copy, Placed.of(doc, [Mate(start, RoleRead(frame, "xy"), sense=Sense.Same)], []))
         [mate] = [c for _, c in doc.bundle(copy) if isinstance(c, Mate)]
         self.assertIsInstance(mate.to, RoleRead)
         self.assertEqual(mate.to.role, "xy")

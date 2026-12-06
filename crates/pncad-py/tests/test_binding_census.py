@@ -2726,9 +2726,6 @@ NOT_BOUND = {
     "RunLine": SHAPE,
     "ASSERT_BOUND": SHAPE,
     "SEL_PLANE_DISTANCE": SHAPE,
-    # A crossing's sense: a field of a `RoleSeg`, the inside of a name,
-    # for `RoleSeg`'s reason.
-    "Sense": SHAPE,
     "Side": SHAPE,
     # Where a name door reads a table: a node at its one output or a
     # read, which Python spells as the `NodeId | Var` argument itself.
@@ -4016,6 +4013,11 @@ MEMBERS_BOUND_AS = {
     "MateFault::NoChart": "MateFault.variant",
     "MateFault::Backwards": "MateFault.variant",
     "MateFault::Unoriented": "MateFault.variant",
+    "MateFault::Reversed": "MateFault.variant",
+    # A mate's sense and orientation, held together where its kind
+    # fixes a direction: Python's `Mate` reads them as its own `sense`
+    # and `orient`.
+    "Mate::sensed": "Mate.sense",
     "MateFault::SideUnevaluated": "MateFault.variant",
     "MateFault::ReadUnevaluated": "MateFault.variant",
     "MateFault::Unleverable": "MateFault.variant",
@@ -4477,6 +4479,15 @@ ARMS_SPELLED_BY_A_PROPERTY = {
 #: gone from this table. The remaining entry cites `G2`, the audit's,
 #: beside `sweep_body` above.
 MEMBERS_NOT_BOUND = {
+    # A crossing's sense (`editor_core::Sense`): a field of a `RoleSeg`,
+    # the inside of a name, for `RoleSeg`'s reason. It shares its word
+    # with Python's `Sense`, which is a mate's (`editor_core::MateSense`)
+    # and nothing else.
+    "Sense::Enters": SHAPE,
+    "Sense::Inside": SHAPE,
+    "Sense::Leaves": SHAPE,
+    "Sense::Outside": SHAPE,
+    "Sense::Through": SHAPE,
     # A `⊔`'s piece as an evaluation holds it (`editor_core::Piece`),
     # which shares its name with Python's profile `Piece` and nothing
     # else: Python reads a `⊔`'s pieces as the bodies its value holds,

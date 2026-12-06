@@ -3905,10 +3905,9 @@ impl PlacementEditor {
         });
         if let (Some(k), Some(orient)) = (chart, seated.as_ref().and_then(|s| s.orient))
             && !chart_kept
+            && let Some(sensed) = &mut mates[k].mate.sensed
         {
-            if let Some(sensed) = &mut mates[k].mate.sensed {
-                sensed.orient = orient;
-            }
+            sensed.orient = orient;
         }
         let written: Vec<Mate<Formula>> = mates.iter().map(|m| m.mate.clone()).collect();
         let loaded_slides = || {

@@ -811,7 +811,7 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// row's old pin holds, and every solved pose, placement and fault is
 /// unchanged.
 const PINNED_CORPUS_DIGEST: [(f64, u64); 3] = [
-    (1e-9, 0xa5cd_ae53_8d8f_14c8),
+    (1e-9, 0x139d_8700_56e0_248d),
     (1e-6, 0x5f89_3d2b_3929_24d0),
     (1e-12, 0xf833_353a_8336_4479),
 ];
@@ -910,6 +910,13 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 /// defect 2.54u → 2.29u, its rigidity defect 6u → 3u over the spelling
 /// probe's draws), so the digest's bits moved; a pair one direction keeps
 /// the identity bit for bit.
+///
+/// RE-PINNED when a plane, axis or direction mate came to hold its sense:
+/// every rest the corpus writes is an opposed plane mate where it was a
+/// flip on a side, so each placement's mint preimage moved and with it
+/// every id the documents the digest feeds hold. The seats' positions
+/// are held by `each_seat_stands_on_what_it_is_seated_on`'s rows, green
+/// on the change; the solved maps were not dumped on both trees.
 ///
 /// In the slow set: the key-free evaluation digest reads every cell of
 /// every body the corpus builds (2.8 s on the hosted gate).
