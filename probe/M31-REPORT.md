@@ -40,8 +40,8 @@ that refuses, so the command stops there. Per pin at `Sym<Interval>`, `body_in_s
 | 3, 4 | … θ₄ | `[-0.120, 0.120]`, same at 4 | refused as pin 2 (pin 3 also `bool_ring_run_winding` undecided) | none reached |
 **Which edge, which faces** (measured): the four refusing edges are the four cap circles' halves: `1v1` (cylinder half
 `3v1` / cap plane `2v1`), `2v1` (`4v1` / `2v1`), `5v1` (plane `1v1` / `3v1`), `6v1` (`1v1` / `4v1`); the two seam edges
-`3v1`, `4v1` (cylinder half to half) do not refuse. Each refusing edge is decided definite at one station and undecided
-at the next.
+`3v1`, `4v1` (cylinder half to half) do not refuse. The pin's eight `dihedral_sign` decisions alternate definite,
+undecided; I did not map each to its edge and station.
 **The call path** (traced, `P6_BT=dihedral_sign`, frames innermost last): `chaintol::certified_pin_boxes` →
 `pncad::export::body_in_space` (`export.rs:243`) → `Held::moved` (`framed.rs:228`) → `Held::moved_by`, its `Leaf` arm
 (`framed.rs:215`) → `LeafBody::moved_by` for `AtRestBody` (`topo/finish.rs:1297`: `moved_body`, then `T::leaf` of the
@@ -97,7 +97,7 @@ take is logged; a "leaf move" is `LeafBody::moved_by` (with the arm off at the b
 |---|---|---|---|---|
 | certified, `certified_pin_boxes` pin 0 | `body_in_space` (`export.rs:243`) ← `chaintol.rs:452` | `Sym<Interval>` | 1 | yes |
 | certified, `certified_pin_boxes` pin 1 | same | `Sym<Interval>` | 1 | **no** (`dihedral_sign`, §2); the command panics, pins 2–4 are not reached (they refuse too, §2) |
-| certified, everything else (the plate's five drives, the chain table's 8 rows, the 1-link drive) | — | all | 0 | — |
+| certified, everything else (the plate study's drives, the chain table's 8 rows, the 1-link drive) | — | all | 0 | — |
 | `m4_pr8_corpus_interval::every_document_evaluates_green_at_interval` | `wire_mirror` (`wire.rs:3438`) | `Interval` | 1 | yes |
 | `e6_split_reads_interval::moving_a_variable_moves_no_key_outside_its_readers` | `wire_mirror` | `f64` | 14 | yes |
 | `m10_4_r2_probes_interval::the_guided_dual_pass_…` | `wire_mirror` | `f64` 2, `Dual<f64>` 1 (a `Replay`) | 3 | yes |
