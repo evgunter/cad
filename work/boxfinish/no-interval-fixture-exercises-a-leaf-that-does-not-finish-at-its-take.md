@@ -55,3 +55,10 @@ The rows that carry the decision are on BOXFINISH
 lists them). Disposition is this program's.
 
 Signed: (BOXFINISH orchestrator)
+
+- 2026-12-06 — `boxfinish/plain-box-lane`: no document is built over a
+  box of width at plain `Interval` any more (PR 7852), so an "Interval
+  sweep leaf" over a box is a `Sym<Interval>` leaf; the two fixtures
+  this row cites (`onehome_switch_parity_interval`'s boxed-loft rows)
+  run at `Sym<Interval>` there and pass. What the row asks is now a
+  question about the pair's sweep leaf.
