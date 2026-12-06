@@ -56,8 +56,8 @@ body is wrong ([topology.body]). What follows from holding this from
 day one:
 
 - **Error propagation** is "evaluate the same function with a
-  different scalar type" (duals; the expression enclosed in
-  intervals) instead of a rewrite ([scalars]).
+  different scalar type" (`Sym<Interval>`, an interval with its
+  expression; duals) instead of a rewrite ([scalars]).
 - **Undo, caching and diffing** are free — models are values.
 - **Testing** is property-based testing over parameter space.
 
