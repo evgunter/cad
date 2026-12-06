@@ -172,3 +172,133 @@ fn a_cut_by_resting_parts_carves_and_grafts_asking_nothing() {
         "the fold's and the cut's pairs alone"
     );
 }
+
+/// A ⊔ graft of `parts`, finished.
+fn grafted(parts: &[AtRestBody<f64>], tol: Tol) -> AtRestBody<f64> {
+    let mut asm = Assembled::<f64>::new();
+    for p in parts {
+        asm.graft_finished(p, None, tol).expect("a part grafts");
+    }
+    topo::finish_assembled(asm, tol)
+        .expect("the parts finish")
+        .body
+}
+
+/// `a ∪ b`, a body, and the face pairs its finishes asked.
+fn joined(a: &AtRestBody<f64>, b: &AtRestBody<f64>, tol: Tol) -> (AtRestBody<f64>, usize) {
+    asking(|| match topo::union(a, b, tol) {
+        Ok(BooleanResult::Body(r)) => r.body,
+        other => panic!("the union builds: {other:?}"),
+    })
+}
+
+/// **A pair from two operands is asked** (row point 3): a brick and a
+/// brick poking out of its side, united. Five faces of the first and
+/// the far end of the second are kept; each kept face's own pair is
+/// carried, and so is every pair of the first's five, but no pair of a
+/// face of the first with the second's end, though each matches.
+#[test]
+fn a_pair_of_two_operands_faces_is_asked() {
+    let tol = Tol::witness();
+    let a = fin((0.0, 2.0), (0.0, 2.0), (0.0, 2.0), tol);
+    let b = fin((1.0, 3.0), (0.5, 1.5), (0.5, 1.5), tol);
+    let (u, asked) = joined(&a, &b, tol);
+    let n = u.faces().count();
+    assert_eq!(n, 11, "the brick and its five-faced stub");
+    assert_eq!(
+        asked,
+        pairs(n) - pairs(5) - 1,
+        "the first's five and the stub's end"
+    );
+}
+
+/// **A pair of two solids of one operand is asked**: two blocks grafted
+/// apart, then joined by a bar into one solid. Each block keeps five
+/// faces and carries their pairs; no pair of one block's face with the
+/// other's is carried, though both are faces of one operand.
+#[test]
+fn a_pair_of_two_solids_of_one_operand_is_asked() {
+    let tol = Tol::witness();
+    let blocks = grafted(
+        &[
+            fin((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol),
+            fin((3.0, 4.0), (0.0, 1.0), (0.0, 1.0), tol),
+        ],
+        tol,
+    );
+    let bar = fin((0.5, 3.5), (0.25, 0.75), (0.25, 0.75), tol);
+    let (u, asked) = joined(&blocks, &bar, tol);
+    assert_eq!(u.solids().count(), 1, "the bar joins the blocks");
+    let n = u.faces().count();
+    assert_eq!(n, 16, "two blocks and the bar's four walls");
+    assert_eq!(asked, pairs(n) - 2 * pairs(5), "each block's five, apart");
+}
+
+/// **A ⊔ of leaf arrivals asks nothing where the leaf is finished** (the
+/// point scalars): the leaf is the finished body, its every fact held.
+#[test]
+fn a_graft_of_leaf_arrivals_asks_nothing() {
+    let tol = Tol::witness();
+    let a = fin((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+    let b = fin((2.0, 3.0), (0.0, 1.0), (0.0, 1.0), tol);
+    let (graft, asked) = asking(|| {
+        let mut asm = Assembled::<f64>::new();
+        asm.graft_leaf(&a, None, tol).expect("a grafts");
+        asm.graft_leaf(&b, None, tol).expect("b grafts");
+        topo::finish_assembled(asm, tol)
+            .expect("the graft finishes")
+            .body
+    });
+    assert_eq!(graft.solids().count(), 2, "two arrivals");
+    assert_eq!(asked, 0, "the graft carries every pair");
+}
+
+/// **A split carries each side's untouched cap**: a brick cut across its
+/// middle; each side's four walls are trimmed and its section is new, and
+/// its far cap's own pair is carried.
+#[test]
+fn a_split_carries_each_sides_untouched_cap() {
+    let tol = Tol::witness();
+    let brick = fin((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+    let plane = topo::test_support::split_plane(
+        geom_core::Point3::new(0.0, 0.0, 0.5),
+        geom_core::Vec3::new(0.0, 0.0, 1.0),
+        tol,
+    );
+    let (split, asked) = asking(|| topo::split(&brick, &plane, tol).expect("the brick splits"));
+    for side in [&split.above, &split.below] {
+        assert_eq!(side.body().expect("material").faces().count(), 6, "a brick");
+    }
+    assert_eq!(
+        asked,
+        2 * (pairs(6) - 1),
+        "each side but its cap's own pair"
+    );
+}
+
+/// **A shell's outer faces carry** (the row's "Not verified"): a brick
+/// opened at its top and shelled inward keeps its five outer faces as
+/// they were, and every pair of them is carried; the inner faces and the
+/// rim are new.
+#[test]
+fn a_shells_outer_faces_carry() {
+    let tol = Tol::witness();
+    let brick = fin((0.0, 2.0), (0.0, 2.0), (0.0, 2.0), tol);
+    let top = brick
+        .faces()
+        .map(|(f, _)| f)
+        .find(|&f| {
+            matches!(brick.face_surface(f), Ok(topo::Surface::Plane { frame })
+                if frame.origin().z == 2.0 && frame.axis().z.abs() == 1.0)
+        })
+        .expect("a top face");
+    let (shelled, asked) =
+        asking(|| topo::shell_open(&brick, 0.25, &[top], tol).expect("the brick shells"));
+    let n = shelled.body.faces().count();
+    assert_eq!(n, 11, "five outer faces, five inner and the rim");
+    assert_eq!(
+        asked,
+        pairs(n) - pairs(5),
+        "every pair of the outer five carried"
+    );
+}

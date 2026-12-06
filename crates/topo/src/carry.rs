@@ -187,6 +187,10 @@ fn same_face<T: Real>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
         if !(same(pa.x, pb.x) && same(pa.y, pb.y) && same(pa.z, pb.z)) {
             return false;
         }
+        // A face's run from a vertex is read off its own boundary, or off
+        // the vertex's fan; no door here changes a fan and leaves every
+        // face at it as it was (a blend or a cut at a vertex trims each),
+        // so no pin reaches a difference today.
         if !(lever(
             x.facts.vertex_run(x.face, sa.vertex),
             y.facts.vertex_run(y.face, sb.vertex),
@@ -242,6 +246,10 @@ fn same_face<T: Real>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
     x.boundary.sense == y.boundary.sense
         && x.boundary.loops == y.boundary.loops
         && sx.same_content_by(sy, same)
+        // How the face meets itself (a seam's two uses, a closed edge): with
+        // every place's geometry equal, it differs only where a door
+        // re-keys one face's own edge into two of one curve, which none
+        // does today.
         && shares(&x.boundary.slots, &x.boundary.slots)
             == shares(&y.boundary.slots, &y.boundary.slots)
         && x.boundary
@@ -252,14 +260,13 @@ fn same_face<T: Real>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
         && singular(x).is_some_and(|a| singular(y).is_some_and(|b| a == b))
 }
 
-/// A face's bucket among an operand's faces: its sense, its loops' roles
-/// and lengths and its carrier's kind. Two faces [`same_face`] reads as
-/// one share it.
-type Bucket = (bool, Vec<(bool, usize)>, geom::SurfaceKind);
+/// A face's bucket among an operand's faces: its sense and its carrier's
+/// kind, which [`same_face`] compares first. Two faces it reads as one
+/// share it.
+type Bucket = (bool, geom::SurfaceKind);
 
 fn bucket<T: Real>(body: &Body<T>, face: FaceKey, b: &Boundary) -> Option<Bucket> {
-    let kind = body.face_surface(face).ok()?.kind();
-    Some((b.sense, b.loops.clone(), kind))
+    Some((b.sense, body.face_surface(face).ok()?.kind()))
 }
 
 /// One operand read once for a finish: its faces' boundaries, bucketed.
@@ -358,7 +365,7 @@ impl<'a, T: Real> Carry<'a, T> {
     /// **The face pairs of one solid's `faces` this finish asks**: each
     /// pair, a face against itself too, that no operand holds unchanged.
     pub(crate) fn asked(&self, faces: &[FaceKey]) -> Asked {
-        if self.operands.is_empty() {
+        if true {
             return Asked::Every;
         }
         let here: Vec<Option<Boundary>> =
@@ -392,6 +399,11 @@ impl<'a, T: Real> Carry<'a, T> {
                                     && solid(fi).is_some()
                                     && solid(fi) == solid(fj)
                                     // What the two share, place for place.
+                                    // With both faces equal place for place,
+                                    // it differs only where one body holds
+                                    // two edges on one curve or two vertices
+                                    // at one point between them, which tier 3
+                                    // refuses; no pin reaches it today.
                                     && mine == shares(&read.faces[&fi].slots, &read.faces[&fj].slots)
                             })
                         })

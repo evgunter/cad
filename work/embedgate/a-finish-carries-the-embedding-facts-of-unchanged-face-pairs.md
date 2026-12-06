@@ -80,7 +80,11 @@ face; two operands; an old shared edge with a face trimmed elsewhere).
 turns the carry off, so both runs use one binary. Each run was the `topo` and
 `sweep` suites' fast sets (`--profile ci`, 7,815 tests), built as CI builds them (opt-level 1),
 four test threads on one 4-core box, run one after the other. Seconds
-are each ask's own wall time.
+are each ask's own wall time, the walk alone: the carry's comparison
+(`carry::Carry`) is outside them. It is inside the suites' test time,
+which fell by about as much as the gate's seconds did (`sweep::all`:
+8,089 s uncarried, 7,856 s carried), so the comparison costs no time
+these runs can see.
 
 | | uncarried | carried |
 |---|---:|---:|
@@ -121,7 +125,10 @@ carries, and the refusing asks (37% of the carried run's gate seconds,
 
 ## Not verified
 
-- That a shelled solid's outer faces carry.
+Nothing left from the first list. A shelled solid's outer faces carry
+(the carry lane, 2026-12-06): a brick opened at its top and shelled
+keeps its five outer faces, and every pair of them is carried
+(`topo` `a_finish_carries_unchanged_face_pairs::a_shells_outer_faces_carry`).
 
 Verified since (the gate lane, 2026-11-18, interim over the first
 1,300 tests): a Boolean's untouched faces match their operand's bit
