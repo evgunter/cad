@@ -1327,10 +1327,8 @@ impl ViewerBehavior<'_> {
             .zip(landed)
             .and_then(|(index, doc)| marks::stand_in_said(index, doc, self.session.hover()))
         {
-            let site = self
-                .session
-                .landed_pair()
-                .and_then(|(doc, run)| marks::site_said(self.site, run, doc, self.session.hover()));
+            let site =
+                landed.and_then(|doc| marks::site_said(self.site, doc, self.session.hover()));
             response.clone().on_hover_text(match site {
                 Some(site) => format!("{said}; {site}"),
                 None => said,
