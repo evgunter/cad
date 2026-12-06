@@ -2,7 +2,7 @@
 id: records-ride-beside-the-operand-at-the-boolean-doors
 kind: issue
 title: boolean_op_with, boolean_placed and nary_boolean take records beside the operand, and a caller can hand fewer than the operand holds
-status: dispatched
+status: review
 opened: 2026-11-23
 priority: P1
 cost: M

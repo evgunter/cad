@@ -716,6 +716,42 @@ where
 /// ([`boolean_placed`]) over two operands already in the computing
 /// frame, so the two are one implementation.
 ///
+/// # The records are the operands'
+///
+/// No caller hands the op a record: the door takes none, and the type
+/// the op carries them in is the boolean engine's own.
+///
+/// ```compile_fail,E0603
+/// let _: Option<topo::boolean::BooleanInputs> = None;
+/// ```
+///
+/// ```compile_fail,E0061
+/// fn op(a: &topo::AtRestBody<f64>, records: &topo::OperandRecords) {
+///     let _ = topo::boolean_op_with(
+///         topo::BooleanOp::Union,
+///         a,
+///         a,
+///         records,
+///         topo::SweepStrategy::Realized,
+///         geom_core::Tol::witness(),
+///     );
+/// }
+/// ```
+///
+/// The same call without the records compiles:
+///
+/// ```
+/// fn op(a: &topo::AtRestBody<f64>) {
+///     let _ = topo::boolean_op_with(
+///         topo::BooleanOp::Union,
+///         a,
+///         a,
+///         topo::SweepStrategy::Realized,
+///         geom_core::Tol::witness(),
+///     );
+/// }
+/// ```
+///
 /// # Panics
 ///
 /// On a kernel bug: an edge the body stores, re-minted or restated on its

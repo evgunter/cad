@@ -5229,11 +5229,13 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     };
     // Each member where it stands in the computing frame; the door moves
     // each one not in it.
-    let bodies = members
+    let placed = members
         .iter()
-        .map(|m| {
+        .zip(ranks)
+        .map(|(m, rank)| {
             m.framed
                 .placed_in(&computing, &m.body)
+                .map(|placed| topo::NaryPlaced::<T> { placed, rank })
                 .map_err(NodeErrorKind::Motion)
         })
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
@@ -5251,9 +5253,9 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         },
         taken,
     ) = {
-        let mut run = (verb.members)(nary, ranks);
+        let mut run = (verb.members)(nary);
         run.apart = apart;
-        run.run_members(&bodies, boolean_sweep, tol)
+        run.run_members(&placed, boolean_sweep, tol)
             .map_err(|(i, findings)| {
                 NodeErrorKind::unfinished_in(nodes[i], Some(frame_of))(findings)
             })?

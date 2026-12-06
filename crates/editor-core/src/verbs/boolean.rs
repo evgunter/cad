@@ -10,10 +10,10 @@
 //! - **Two operand inputs** (`a`, `b`), each a node whose evaluated
 //!   body AND name table the lowering reads — the arity the kernel
 //!   kernel door takes (`verbs::Boolean::run_pair`).
-//! - **The kernel inputs**: a union's or an intersect's, each member's
-//!   rank, for the kernel's n-ary door (`verbs::Members::run_members`);
-//!   each operand's and member's contact records are its own, read off
-//!   its finished body at the kernel door.
+//! - **The kernel inputs**: none beyond the op; each operand's and
+//!   member's contact records are its own, read off its finished body at
+//!   the kernel door, and a member's rank comes with its body to the
+//!   n-ary door (`verbs::Members::run_members`).
 //! - **The contact-record carry**: the surviving contacts come back
 //!   in the verb's record channel and the lowering carries them into
 //!   the boolean VALUE (`BooleanValue::Body { contacts, .. }`), the
@@ -60,9 +60,9 @@ pub(crate) struct PairVerb<T: topo::AtRestPolicy + Decide> {
     /// **Op selector → the kernel verb.** The one place a document's
     /// op selector becomes a [`verbs::Boolean`] payload, per instance.
     pub(crate) build: fn(BooleanOp) -> Boolean,
-    /// **Operation + each member's rank → the kernel's n-ary verb**,
-    /// the union's and the intersect's over their members.
-    pub(crate) members: fn(NaryOp, Vec<u32>) -> Members,
+    /// **Operation → the kernel's n-ary verb**, the union's and the
+    /// intersect's over their members.
+    pub(crate) members: fn(NaryOp) -> Members,
     /// This verb's naming emitter.
     pub(crate) emitter: PairEmitter<T>,
     /// **This family's arm of the closed record channel**, as a
@@ -96,10 +96,9 @@ fn build_boolean(op: BooleanOp) -> Boolean {
 }
 
 /// The n-ary kernel payload.
-fn build_members(op: NaryOp, ranks: Vec<u32>) -> Members {
+fn build_members(op: NaryOp) -> Members {
     Members {
         op,
-        ranks,
         apart: topo::Apart::default(),
     }
 }
@@ -162,7 +161,7 @@ mod tests {
             );
         }
         for op in [NaryOp::Union, NaryOp::Intersect] {
-            let v = (boolean::<f64>().members)(op, Vec::new());
+            let v = (boolean::<f64>().members)(op);
             assert_eq!(
                 v.kind(),
                 VerbKind::Boolean(op.op()),

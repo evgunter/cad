@@ -87,18 +87,17 @@ pub struct Boolean {
 /// (`topo::nary_boolean`), whose judgements and fold steps are the
 /// boolean's own.
 ///
-/// The payload is that door's parameter list with the member bodies
-/// and the run witnesses removed: which operation, and each member's
-/// rank (`topo::NaryMember::rank`), in list order; each member's records
-/// are its own, read off its finished body.
+/// The payload is that door's parameter list with the members and the
+/// run witnesses removed: which operation, and the member pairs
+/// certified apart. Each member comes to [`Members::run_members`] as its
+/// body with its rank (`topo::NaryPlaced`); its records are its own,
+/// read off its finished body.
 /// Its kind is the boolean's ([`VerbKind::Boolean`]): a union of a list
 /// is the union verb, answered at a door of its own.
 #[derive(Clone, Debug)]
 pub struct Members {
     /// The operation.
     pub op: NaryOp,
-    /// Each member's rank, in list order.
-    pub ranks: Vec<u32>,
     /// The member pairs certified apart, which are not judged.
     pub apart: topo::Apart,
 }

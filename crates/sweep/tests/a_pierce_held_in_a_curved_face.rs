@@ -698,11 +698,16 @@ fn a_plane_face_holding_the_pierce_over_a_cylinder_builds_in_every_op_and_order(
 /// wall's region reads the ring with the outer loop, so the point is
 /// placed: the plate against the pocketed pair builds, either operand
 /// first, and so does pocketing last, each sound against the closed
-/// forms less the pocket's part of the rod and at tier 3′ on the records
-/// it holds: the pair's line contact along the ruling survives the
-/// pocketing cut and the plate's union recorded. Red where an op drops
-/// that record, which tier 3′ then reads as a crossing of the rod's wall
-/// and the square's face.
+/// forms less the pocket's part of the rod. Each holds one record, the
+/// ruling's top end: the square's corner at `SQ_Z.1` on the rod's wall,
+/// vertex–face, which the pair recorded and the pocketing cut and the
+/// plate's union carry. Red where an op drops it. The square's edge
+/// lying in the wall along the ruling holds no record of its own: the
+/// union that joins the rod and the square records only the ruling's
+/// two ends, and the plate takes the lower one (the ringed wall's row in
+/// `work/heldrecords/`). Tier 3′ on
+/// the held record confirms it where it lies; it searches the body for
+/// no meeting the records do not state, so it reads no dropped record.
 #[test]
 fn a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_last() {
     let plate = finished(
@@ -734,11 +739,19 @@ fn a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_las
     // The pocket stands clear of the plate and the square: it takes the
     // rod alone.
     let pocketed_volume = box_in_disc(pocket_x, pocket_y) * (pocket_z.1 - pocket_z.0);
-    let three_prime = |what: &str, body: &AtRestBody<f64>| {
+    let three_prime = |what: &str, body: &AtRestBody<f64>, turn: f64| {
         let records = topo::FinishedBody::records(body);
+        let (x, y) = turned(turn, (R, 0.0));
+        let top = records.vertex_face().any(|(v, f)| {
+            let p = topo::readback::vertex_point(body, v).unwrap();
+            (p.x - x).abs() < 1e-9
+                && (p.y - y).abs() < 1e-9
+                && (p.z - SQ_Z.1).abs() < 1e-9
+                && body.face_surface(f).unwrap().kind() == geom::SurfaceKind::Cylinder
+        });
         assert!(
-            !records.is_empty(),
-            "{what}: the ruling's contact is recorded"
+            records.len() == 1 && top,
+            "{what}: the ruling's top end on the rod's wall, alone: {records:?}"
         );
         assert_eq!(
             topo::validate_pseudomanifold(body, records, tol()),
@@ -760,13 +773,13 @@ fn a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_las
             let what = format!("turn {turn}: {what}");
             let body = joined(&what, a, b);
             sound(&what, &body, &holds, volume, 99);
-            three_prime(&what, &body);
+            three_prime(&what, &body, turn);
         }
         let whole = joined(&format!("turn {turn}: the pair ∪ the plate"), &pair, &plate);
         let what = format!("turn {turn}: pocketed last");
         let body = cut(&whole, &format!("turn {turn}: the pair and the plate"));
         sound(&what, &body, &holds, volume, 99);
-        three_prime(&what, &body);
+        three_prime(&what, &body, turn);
     }
 }
 

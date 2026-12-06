@@ -282,13 +282,16 @@ fn members_both_ways(
     );
     let via = Members {
         op: topo::NaryOp::Union,
-        ranks: ranks.to_vec(),
         apart: topo::Apart::default(),
     }
     .run_members(
         &bodies
             .iter()
-            .map(|&body| topo::Placed::own(body))
+            .zip(ranks)
+            .map(|(&body, rank)| topo::NaryPlaced {
+                placed: topo::Placed::own(body),
+                rank,
+            })
             .collect::<Vec<_>>(),
         SweepStrategy::Realized,
         tol(),

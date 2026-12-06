@@ -88,6 +88,23 @@ impl NaryOp {
 /// two operands: the member of the lesser rank is operand A, the
 /// earlier listed on a tie. With two members no rank is read: their one
 /// step is `m0 ∘ m1`, in list order.
+///
+/// A member has no records beside its body:
+///
+/// ```compile_fail,E0560
+/// fn member<'a>(
+///     body: &'a topo::AtRestBody<f64>,
+///     records: topo::OperandRecords,
+/// ) -> topo::NaryMember<'a, f64> {
+///     topo::NaryMember { body, rank: 0, records }
+/// }
+/// ```
+///
+/// ```
+/// fn member(body: &topo::AtRestBody<f64>) -> topo::NaryMember<'_, f64> {
+///     topo::NaryMember { body, rank: 0 }
+/// }
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct NaryMember<'m, T: crate::props::AtRestPolicy> {
     /// The member's finished body.
