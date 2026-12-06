@@ -1,4 +1,5 @@
-//! **`ValidatedProfile::lift_onto` is total over the canonical form on a finite plane, and
+//! **`ValidatedProfile::lift_onto` is total over the canonical form on a finite plane, at
+//! every scalar a recorded direction crosses into (`geom_core::PlaneUnitTarget`), and
 //! decides nothing.** Over the crate's own fixtures — a hole, a hole
 //! listed before its outer, arcs, tangent joints, a fillet, the
 //! two-vertex lens, an outer loop the author wound the wrong way, a
@@ -135,7 +136,9 @@ fn blends<T: Real>(arcs: Vec<profile::BlendArc<T>>) -> Vec<(usize, char)> {
 /// lifted raw profile: every value channel the same bits (`channels`
 /// projects each of them to `f64`), and every canonical-form accessor
 /// answering as the `f64` form does.
-fn lift_equals_revalidation<U: Real + Decide>(channels: &[Channel<U>]) {
+fn lift_equals_revalidation<U: Real + Decide + geom_core::PlaneUnitTarget>(
+    channels: &[Channel<U>],
+) {
     let scalar = U::NAME;
     for (name, raw) in fixtures() {
         let at_f64 = raw.validate(tol()).expect(name);
