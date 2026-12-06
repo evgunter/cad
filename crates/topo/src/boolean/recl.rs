@@ -1801,8 +1801,11 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
     };
     // Membership of one flanker's representative in the other solid's
     // material, read through its line cone.
-    let membership =
-        |own_is_a: bool, own_idx: usize, (dir, reach): Rep<T>| -> Result<bool, BooleanError> {
+    let membership = |own_is_a: bool,
+                      own_idx: usize,
+                      which: super::sectors::Which,
+                      (dir, reach): Rep<T>|
+     -> Result<bool, BooleanError> {
             let (own, other) = if own_is_a { (0, 1) } else { (1, 0) };
             let (cone, from) = &cones[other];
             // The representative's side of every face of the cone, read
@@ -1815,9 +1818,20 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
             for (k, sheet) in from.iter().enumerate() {
                 let side = match sheet {
                     Sheet::Sector(oi) => {
-                        let (side, read) = sheet_side((dir, reach), &secs_of(other)[*oi], rd);
-                        on[k] = read;
-                        side
+                        let sheet = &secs_of(other)[*oi];
+                        match super::sectors::departure_side(
+                            &secs_of(own)[own_idx],
+                            which,
+                            sheet,
+                            band,
+                        )? {
+                            Some(code) if code != SideCode::On => Some(code.plane_side()),
+                            _ => {
+                                let (side, read) = sheet_side((dir, reach), sheet, rd);
+                                on[k] = read;
+                                side
+                            }
+                        }
                     }
                     Sheet::Held(face) => face.datum.given(dir, reach, rd),
                 };
@@ -1875,13 +1889,14 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 Err(cause) => Err(unread_of(cause)),
             }
         };
+    let (end, start) = (super::sectors::Which::End, super::sectors::Which::Start);
     let a_in = [
-        membership(true, a_fl[0].0, a_fl[0].1)?,
-        membership(true, a_fl[1].0, a_fl[1].1)?,
+        membership(true, a_fl[0].0, end, a_fl[0].1)?,
+        membership(true, a_fl[1].0, start, a_fl[1].1)?,
     ];
     let b_in = [
-        membership(false, b_fl[0].0, b_fl[0].1)?,
-        membership(false, b_fl[1].0, b_fl[1].1)?,
+        membership(false, b_fl[0].0, end, b_fl[0].1)?,
+        membership(false, b_fl[1].0, start, b_fl[1].1)?,
     ];
     // Each solid's boundary about the line that crosses the other's
     // material: its wedge's flanks, and each face of its own folded in.
@@ -1898,8 +1913,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         for face in faces[usize::from(!own_is_a)] {
             let fl = flanks(secs_of(usize::from(!own_is_a)), face.wedge);
             let rays = [
-                membership(own_is_a, fl[0].0, fl[0].1)?,
-                membership(own_is_a, fl[1].0, fl[1].1)?,
+                membership(own_is_a, fl[0].0, end, fl[0].1)?,
+                membership(own_is_a, fl[1].0, start, fl[1].1)?,
             ];
             if rays[0] != rays[1] {
                 crossing.push((fl, rays));
@@ -2280,6 +2295,7 @@ mod tests {
             far: o + d * len,
         };
         let sector = |start: Vec3<f64>, end: Vec3<f64>| BoolSector {
+            carried: None,
             he: crate::entity::HalfEdgeKey::default(),
             start,
             end,
@@ -2547,6 +2563,7 @@ mod tests {
             far: o + far,
         };
         let sector = |start: Vec3<f64>, end: Vec3<f64>, sr, er| BoolSector {
+            carried: None,
             he: Default::default(),
             start,
             end,
@@ -2629,6 +2646,7 @@ mod tests {
         // about its outward normal, and the orbit's order: each sector's
         // start the next one's end.
         let sector = |k: u64, start: Vec3<f64>, end: Vec3<f64>| BoolSector {
+            carried: None,
             he: he(k),
             start,
             end,
@@ -2686,6 +2704,7 @@ mod tests {
             far: Point3::from_array(v),
         };
         let twin = |start: Vec3<f64>, sr, end: Vec3<f64>, er| BoolSector {
+            carried: None,
             he: crate::entity::HalfEdgeKey::default(),
             start,
             end,
@@ -2717,6 +2736,7 @@ mod tests {
             ]
         };
         let reference = [BoolSector {
+            carried: None,
             at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                 Vec3::new(0.0, 0.0, 1.0),
                 true,
@@ -2791,6 +2811,7 @@ mod tests {
         let z = Vec3::new(0.0, 0.0, 1.0);
         let ray = |deg: f64| Vec3::new(deg.to_radians().cos(), deg.to_radians().sin(), 0.0);
         let sector = |start: Vec3<f64>, end: Vec3<f64>, normal: Vec3<f64>| BoolSector {
+            carried: None,
             he: crate::entity::HalfEdgeKey::default(),
             start,
             end,
@@ -2942,6 +2963,7 @@ mod tests {
         // its bounds at `reach`.
         let sector =
             |start: Vec3<f64>, end: Vec3<f64>, reach: f64, arm: f64, face: FaceKey| BoolSector {
+                carried: None,
                 he: crate::entity::HalfEdgeKey::default(),
                 start,
                 end,
@@ -3151,6 +3173,7 @@ mod tests {
         );
         let arm = (band.zero() + band.escalate()) / 2.0;
         let sector = |start: Vec3<f64>, end: Vec3<f64>| BoolSector {
+            carried: None,
             he: crate::entity::HalfEdgeKey::default(),
             start,
             end,
@@ -3273,6 +3296,7 @@ mod tests {
                       (end, end_reach): (Vec3<f64>, BoundSupport<f64>),
                       face,
                       bend| BoolSector {
+            carried: None,
             he: crate::entity::HalfEdgeKey::default(),
             start,
             end,
@@ -3370,6 +3394,7 @@ mod tests {
         let (pa, fa) = face_on(crate::test_support_fixtures::plane(&[o, o + x, o + z], tol));
         let (pb, fb) = face_on(crate::test_support_fixtures::plane(&[o, o + z, o + x], tol));
         let sector = |base: Point3<f64>, start: Vec3<f64>, end: Vec3<f64>, face| BoolSector {
+            carried: None,
             he: crate::entity::HalfEdgeKey::default(),
             start,
             end,
@@ -3488,6 +3513,7 @@ mod tests {
         let h = std::f64::consts::FRAC_1_SQRT_2;
         let sector =
             |o: Point3<f64>, start: Vec3<f64>, end: Vec3<f64>, normal: Vec3<f64>| BoolSector {
+                carried: None,
                 he: crate::entity::HalfEdgeKey::default(),
                 start,
                 end,
@@ -3626,6 +3652,7 @@ mod tests {
         let h = std::f64::consts::FRAC_1_SQRT_2;
         let (u, v) = (1.0 / 5f64.sqrt(), 2.0 / 5f64.sqrt());
         let sector = |start: Vec3<f64>, end: Vec3<f64>, normal: Vec3<f64>| BoolSector {
+            carried: None,
             he: crate::entity::HalfEdgeKey::default(),
             start,
             end,
@@ -3773,6 +3800,7 @@ mod tests {
             Tol::witness(),
         ));
         let half = |start: Vec3<f64>, end: Vec3<f64>, bisector_first: bool| BoolSector {
+            carried: None,
             start_reach: if bisector_first {
                 BoundSupport::straight_bisector(geom_core::test_support::fixture_lever(1.0))
             } else {
@@ -3947,6 +3975,7 @@ mod tests {
             far: o + d,
         };
         let sector = |he, start: Vec3<f64>, end: Vec3<f64>, normal: Vec3<f64>, face| BoolSector {
+            carried: None,
             he,
             start,
             end,
@@ -3969,12 +3998,14 @@ mod tests {
             sector(ha, z, at(lo), at(lo - 90.0), none),
             sector(ha, at(hi), z, at(hi + 90.0), none),
             BoolSector {
+                carried: None,
                 start_reach: BoundSupport::straight_bisector(
                     geom_core::test_support::fixture_lever(1.0),
                 ),
                 ..sector(ha, z, x, y, top)
             },
             BoolSector {
+                carried: None,
                 end_reach: BoundSupport::straight_bisector(geom_core::test_support::fixture_lever(
                     1.0,
                 )),
@@ -4145,6 +4176,7 @@ mod tests {
                 }
             };
             BoolSector {
+                carried: None,
                 he: crate::entity::HalfEdgeKey::default(),
                 start: Vec3::new(1.0, 0.0, 0.0),
                 end: Vec3::new(0.0, 1.0, 0.0),

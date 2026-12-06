@@ -1022,6 +1022,7 @@ fn curved_flank_membership(arm: f64) -> Result<(), BooleanError> {
     // bounds at `reach`: A's quarter-turn under `y = 0`, B's over it,
     // each with a flank along `x`, B's bounds at the short arm.
     let sector = |start: Vec3<f64>, end: Vec3<f64>, reach: f64, face| BoolSector {
+        carried: None,
         he: crate::entity::HalfEdgeKey::default(),
         start,
         end,
@@ -1068,6 +1069,7 @@ fn pierce_germ_line() -> Result<(), BooleanError> {
     let o = Point3::new(0.0, 0.0, 0.0);
     let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
     let s = BoolSector {
+        carried: None,
         he: crate::entity::HalfEdgeKey::default(),
         start: x,
         end: y,
@@ -1120,6 +1122,7 @@ fn within_a_quarter(dir: Vec3<f64>) -> Result<(), BooleanError> {
     let o = Point3::new(0.0, 0.0, 0.0);
     let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
     let s = BoolSector {
+        carried: None,
         he: crate::entity::HalfEdgeKey::default(),
         start: x,
         end: y,
@@ -1485,6 +1488,7 @@ fn planar_flank_membership_at(against: bool, rest: bool, arm: f64) -> Result<(),
     // Each corner's face counterclockwise about its outward normal, its
     // bounds at `reach`.
     let sector = |start: Vec3<f64>, end: Vec3<f64>, reach: f64, face| BoolSector {
+        carried: None,
         he: crate::entity::HalfEdgeKey::default(),
         start,
         end,

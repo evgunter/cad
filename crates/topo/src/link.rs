@@ -2318,7 +2318,7 @@ impl<T: Decide> Cone<T> {
                 let (side, own) = match (given.iter().find(|&&(j, _)| j == k), read) {
                     (None, read) => (read, true),
                     (Some(&(_, side)), Ok(sign)) if sign == side => (Ok(side), true),
-                    (Some(&(_, side)), read @ (Ok(Sign::Zero) | Err(_))) => {
+                    (Some(&(_, side)), read) => {
                         let place = s.place(p, q, rd).ok();
                         let behind = match side {
                             Sign::Negative => Some(true),
@@ -2333,12 +2333,6 @@ impl<T: Decide> Cone<T> {
                         let against = self.against_on(k, q, Ok(side), rd)?;
                         let off = decided_off || place == Some(Place::Outside);
                         return Ok(((against, false), off));
-                    }
-                    (Some(_), Ok(_)) => {
-                        return Err(Unread::Side {
-                            sector: k,
-                            why: Unsettled::Contradicted,
-                        });
                     }
                 };
                 let against = self.against_on(k, q, side, rd)?;

@@ -126,6 +126,37 @@ pub(crate) struct BoolSector<T: geom_core::Real> {
     pub bend: FaceBend<T>,
     /// The metering arm: the shorter of its bounds' reaches, in metres.
     pub arm: Lever<T>,
+    /// What stands behind the bounds and the face on the body: the
+    /// bounds' edges and the face's carrier, which a bound's departure
+    /// is read on ([`bound_code`]). `None` on a sector built by hand.
+    pub carried: Option<std::sync::Arc<Carried<T>>>,
+}
+
+/// **A sector's bounds' edges and its face's carrier**
+/// ([`BoolSector::carried`]).
+#[derive(Clone, Debug)]
+pub(crate) struct Carried<T: geom_core::Real> {
+    /// The start bound's edge, out of the base vertex; `None` for a
+    /// divider.
+    pub start: Option<EdgeSpan<T>>,
+    /// The end bound's edge.
+    pub end: Option<EdgeSpan<T>>,
+    /// The face's carrier, where the face has a tangent plane at the
+    /// vertex.
+    pub face: Option<geom::Surface<T>>,
+}
+
+/// **An edge out of a vertex, as its departure is read**: its carrier,
+/// its parameters, and the end at the vertex.
+#[derive(Clone, Debug)]
+pub(crate) struct EdgeSpan<T: geom_core::Real> {
+    /// The edge's carrier.
+    pub carrier: geom::Curve3<T>,
+    /// Its parameters.
+    pub params: (T, T),
+    /// The end at the vertex: `Start` where the bound's half-edge walks
+    /// `t₀ → t₁`.
+    pub from: geom_brep::curve_pair::SpanEnd,
 }
 
 impl<T: geom_core::Real> BoolSector<T> {
@@ -134,13 +165,68 @@ impl<T: geom_core::Real> BoolSector<T> {
     /// and the sector's lever are read through the star's seam
     /// ([`crate::star::Bound::support`], the sector's `seam`),
     /// which the bound-side unit retires.
-    pub(super) fn of_star(star: &Star<T>) -> Vec<Self> {
+    pub(super) fn of_star(star: &Star<T>, body: &Body<T>) -> Vec<Self> {
+        let at = body.resolve_vertex_point(star.vertex, Proven);
+        let section = |bound: &crate::star::Bound<T>, face: FaceKey| {
+            let BoundSupport::Bisector { arm, bend: Some(k) } = bound.support() else {
+                return None;
+            };
+            let kind = body.face_surface(face).ok()?.kind();
+            if !matches!(kind, geom::SurfaceKind::Cylinder | geom::SurfaceKind::Sphere) {
+                return None;
+            }
+            let kappa = k.norm();
+            let radius = T::one() / kappa;
+            let u = -(k / kappa);
+            let dir = bound.dir.get();
+            let centre = at - u * radius;
+            #[allow(clippy::disallowed_methods)]
+            let carrier = geom::Curve3::circle(
+                centre,
+                u.cross(dir),
+                geom_core::Size::new(radius).ok()?,
+                u,
+            );
+            let sweep = (arm.length() / radius).min(T::from_f64(3.0));
+            Some(EdgeSpan {
+                carrier,
+                params: (T::zero(), sweep),
+                from: geom_brep::curve_pair::SpanEnd::Start,
+            })
+        };
+        let span = |bound: &crate::star::Bound<T>| {
+            if !bound.real() {
+                return None;
+            }
+            let he = proven(&body.half_edges, bound.he, EntityId::HalfEdge);
+            let edge = body.linked_edge(he.edge, EntityId::HalfEdge(bound.he), "edge");
+            let curve = edge.certified()?;
+            let from = if bound.he == edge.record().he_plus {
+                geom_brep::curve_pair::SpanEnd::Start
+            } else {
+                geom_brep::curve_pair::SpanEnd::Stop
+            };
+            Some(EdgeSpan {
+                carrier: curve.carrier().clone(),
+                params: curve.params(),
+                from,
+            })
+        };
         star.sectors
             .iter()
             .enumerate()
             .map(|(k, sector)| {
                 let (end, start) = (&star.bounds[k], star.start(k));
+                let face = match sector.at {
+                    StarFace::Tangent(_) => body.face_surface(sector.face).ok().cloned(),
+                    StarFace::Apex(_) => None,
+                };
                 Self {
+                    carried: Some(std::sync::Arc::new(Carried {
+                        start: span(start).or_else(|| section(start, sector.face)),
+                        end: span(end).or_else(|| section(end, sector.face)),
+                        face,
+                    })),
                     he: end.he,
                     start: start.dir.get(),
                     end: end.dir.get(),
@@ -300,7 +386,7 @@ pub(super) fn build_sectors<T: Decide>(
     let refused = |fault| star_fault(fault, operand, vertex, band);
     let mut star = Star::walk(body, vertex, tips, band).map_err(refused)?;
     star.refine(datums, band).map_err(refused)?;
-    Ok(BoolSector::of_star(&star))
+    Ok(BoolSector::of_star(&star, body))
 }
 
 /// **A vertex–vertex pair's sectors**: each vertex's star refined against
@@ -324,7 +410,10 @@ pub(super) fn pair_sectors<T: Decide>(
         star.refine(datums, band)
             .map_err(|fault| star_fault(fault, operand, vertex, band))?;
     }
-    Ok([BoolSector::of_star(&a), BoolSector::of_star(&b)])
+    Ok([
+        BoolSector::of_star(&a, sites[0].0),
+        BoolSector::of_star(&b, sites[1].0),
+    ])
 }
 
 /// Each of a partner vertex's faces as a datum its sectors are refined
@@ -1190,6 +1279,7 @@ pub(super) fn hand_sector(
         far: o + d * arm,
     };
     BoolSector {
+        carried: None,
         he: HalfEdgeKey::from(key),
         start,
         end,
@@ -2602,23 +2692,133 @@ pub(super) fn one_side(codes: SidePair) -> bool {
     codes.0 == codes.1 && codes.0 != SideCode::On
 }
 
+/// One of a sector's two bounds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Which {
+    /// Its CCW-first bound.
+    Start,
+    /// Its CCW-last bound.
+    End,
+}
+
+/// **A bound's side code against another sector's face**: where the
+/// bound is an edge and the face has a carrier the departure reads, the
+/// side the edge leaves the vertex to past its meeting with the carrier
+/// ([`departure_code`]); else the bound's direction read against the
+/// face at the vertex ([`super::fan::face_side_code`]).
+pub(super) fn bound_code<T: geom_brep::ScalarLanes>(
+    s: &BoolSector<T>,
+    which: Which,
+    other: &BoolSector<T>,
+    band: Band,
+) -> Result<SideCode, BooleanError> {
+    if let Some(code) = departure_side(s, which, other, band)? {
+        return Ok(code);
+    }
+    let (dir, reach) = match which {
+        Which::Start => (s.start, s.start_reach),
+        Which::End => (s.end, s.end_reach),
+    };
+    super::fan::face_side_code(dir, reach, other, band)
+}
+
+/// **A bound's departure against another sector's face**
+/// ([`departure_code`]): `None` where the bound is no edge, the face is
+/// at a cone's apex or has no carrier the departure reads.
+pub(super) fn departure_side<T: geom_brep::ScalarLanes>(
+    s: &BoolSector<T>,
+    which: Which,
+    other: &BoolSector<T>,
+    band: Band,
+) -> Result<Option<SideCode>, BooleanError> {
+    let edge = s.carried.as_deref().and_then(|c| match which {
+        Which::Start => c.start.as_ref(),
+        Which::End => c.end.as_ref(),
+    });
+    let face = other.carried.as_deref().and_then(|c| c.face.as_ref());
+    match (edge, face, other.at_vertex) {
+        (Some(edge), Some(surface), StarFace::Tangent(normal)) => {
+            departure_code(edge, surface, normal, band)
+        }
+        _ => Ok(None),
+    }
+}
+
+/// **The side code of an edge leaving a vertex against a face through
+/// it** ([`geom_brep::curve_face::carrier_distance::departure`]): the
+/// side of the face's carrier the edge leaves to past its meeting with
+/// it, against the face's outward normal there. `None` where the
+/// carrier has no distance the departure reads.
+fn departure_code<T: geom_brep::ScalarLanes>(
+    edge: &EdgeSpan<T>,
+    surface: &geom::Surface<T>,
+    normal: OutwardNormal<T>,
+    band: Band,
+) -> Result<Option<SideCode>, BooleanError> {
+    use geom_brep::curve_face::carrier_distance::{DepartureRefusal, Leaves, departure, distance};
+    let span = geom_brep::curve_pair::Span::new(&edge.carrier, edge.params);
+    let leaves = match departure(&span, edge.from, surface, band) {
+        Ok(leaves) => leaves,
+        Err(DepartureRefusal::Unread) => return Ok(None),
+        Err(DepartureRefusal::InBand(Some(diag))) => {
+            return Err(BooleanError::coincidence(
+                Coincide::Sectors,
+                DeclarationRead::Moot,
+                diag,
+            ));
+        }
+        Err(DepartureRefusal::Cross(why)) => {
+            return Err(match why.diag() {
+                Some(diag) => {
+                    BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
+                }
+                None => BooleanError::ClassificationInvariant {
+                    what: "DEPARTURE-TODO cross",
+                },
+            });
+        }
+        Err(DepartureRefusal::InBand(None)) => {
+            return Err(BooleanError::ClassificationInvariant {
+                what: "DEPARTURE-TODO zero",
+            });
+        }
+    };
+    let at = edge.carrier.eval(match edge.from {
+        geom_brep::curve_pair::SpanEnd::Start => edge.params.0,
+        geom_brep::curve_pair::SpanEnd::Stop => edge.params.1,
+    });
+    let Some((_, _, along)) = distance(surface, at) else {
+        return Ok(None);
+    };
+    let sense = decide("bool_departure_sense", Margin::of(along.dot(normal.vec())), band)
+        .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag))?;
+    let outward = match sense {
+        Sign::Positive => true,
+        Sign::Negative => false,
+        Sign::Zero => {
+            return Err(BooleanError::ClassificationInvariant {
+                what: "a face's carrier normal at a vertex on it is across its outward normal",
+            });
+        }
+    };
+    Ok(Some(match (leaves, outward) {
+        (Leaves::On, _) => SideCode::On,
+        (Leaves::Above, true) | (Leaves::Below, false) => SideCode::Out,
+        (Leaves::Above, false) | (Leaves::Below, true) => SideCode::In,
+    }))
+}
+
 /// The four side codes of a sector pair: each sector's bounds against
-/// the other's face.
-pub(super) fn pair_codes<T: Decide>(
+/// the other's face ([`bound_code`]).
+pub(super) fn pair_codes<T: geom_brep::ScalarLanes>(
     sa: &BoolSector<T>,
     sb: &BoolSector<T>,
     band: Band,
 ) -> Result<(SidePair, SidePair), BooleanError> {
-    let code = |dir, reach, other| super::fan::face_side_code(dir, reach, other, band);
+    let code = |s, which, other| bound_code(s, which, other, band);
     Ok((
-        (
-            code(sa.start, sa.start_reach, sb)?,
-            code(sa.end, sa.end_reach, sb)?,
-        ),
-        (
-            code(sb.start, sb.start_reach, sa)?,
-            code(sb.end, sb.end_reach, sa)?,
-        ),
+        (code(sa, Which::Start, sb)?, code(sa, Which::End, sb)?),
+        (code(sb, Which::Start, sa)?, code(sb, Which::End, sa)?),
     ))
 }
 
@@ -3173,6 +3373,7 @@ mod tests {
             let azimuth = turn * core::f64::consts::TAU;
             let end = apex.ruling_from(start, azimuth);
             let s = BoolSector {
+                carried: None,
                 he: HalfEdgeKey::from(key(1)),
                 start,
                 end,
@@ -3215,6 +3416,7 @@ mod tests {
         let o = Point3::new(0.0, 0.0, 0.0);
         let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
         let s = BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: x,
             end: y,
@@ -3539,6 +3741,7 @@ mod tests {
 
     fn sector(start: [f64; 3], end: [f64; 3], normal: [f64; 3]) -> BoolSector<f64> {
         BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: Vec3::from_array(start),
             end: Vec3::from_array(end),
@@ -3565,6 +3768,7 @@ mod tests {
         let theta = b.zero() / (10.0 * arm);
         let reach = 100.0 * b.escalate() / theta;
         let floor = BoolSector {
+            carried: None,
             start: Vec3::new(-theta.sin(), -theta.cos(), 0.0),
             end: Vec3::new(-1.0, 0.0, 0.0),
             start_reach: BoundSupport::Extent(geom_core::test_support::fixture_lever(reach)),
@@ -3573,6 +3777,7 @@ mod tests {
             ..sector([0.0; 3], [0.0; 3], [0.0, 0.0, -1.0])
         };
         let wall = BoolSector {
+            carried: None,
             start: Vec3::new(0.0, 0.0, -1.0),
             end: Vec3::new(0.0, -1.0, 0.0),
             start_reach: BoundSupport::Extent(geom_core::test_support::fixture_lever(reach)),
@@ -3612,6 +3817,7 @@ mod tests {
         let down = Vec3::new(0.0, 0.0, -1.0);
         let n_a = at(20.0) + Vec3::new(0.0, 0.0, -tilt);
         let a = BoolSector {
+            carried: None,
             start: at(290.0),
             end: down,
             start_reach: BoundSupport::Extent(geom_core::test_support::fixture_lever(0.11)),
@@ -3620,6 +3826,7 @@ mod tests {
             ..sector([0.0; 3], [0.0; 3], n_a.normalize().to_array())
         };
         let b = BoolSector {
+            carried: None,
             start: down,
             end: at(120.0),
             start_reach: BoundSupport::Extent(geom_core::test_support::fixture_lever(1.23)),
@@ -3672,6 +3879,7 @@ mod tests {
         let x = Vec3::new(1.0, 0.0, 0.0);
         let at = |t: f64| x * t.cos() + w * t.sin();
         let a = BoolSector {
+            carried: None,
             start: at(t0),
             end: at(t1),
             ..sector([0.0; 3], [0.0; 3], [0.0, -sp, cp])
@@ -4784,6 +4992,7 @@ mod tests {
         let (a, b) = ([10.0, 1.0, -dip], [0.2e-3, 1e-3, 0.0]);
         let (va, vb) = (Vec3::from_array(a), Vec3::from_array(b));
         let tilted = BoolSector {
+            carried: None,
             start: vb.normalize(),
             end: va.normalize(),
             start_reach: chord(b),
@@ -4796,6 +5005,7 @@ mod tests {
             ..sector([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
         };
         let top = BoolSector {
+            carried: None,
             start_reach: chord([10.0, 0.0, 0.0]),
             end_reach: chord([0.0, 10.0, 0.0]),
             arm: geom_core::test_support::fixture_lever(10.0),

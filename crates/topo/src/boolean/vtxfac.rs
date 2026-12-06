@@ -4202,6 +4202,7 @@ mod tests {
         let l = (4.0 * radius * zero).sqrt();
         let tied = Vec3::new(l, 0.0, 0.5 * zero);
         let partner = [BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: z,
             end: tied.normalize(),
@@ -4293,6 +4294,7 @@ mod tests {
         let extent = geom_brep::edge_extent_inf(&arc, 0.0, span);
         let bend = ConicBend::of(&arc, arc.deriv(0.0), arc.deriv2(0.0), span);
         let partner = [BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: z,
             end: x,
@@ -4354,6 +4356,7 @@ mod tests {
         let o = Point3::new(0.0, 0.0, 0.0);
         let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
         let s = BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: x,
             end: y,
@@ -4429,6 +4432,7 @@ mod tests {
             .map(|k| {
                 let (end, start) = (rays[k], rays[(k + 1) % 3]);
                 BoolSector {
+                    carried: None,
                     he: HalfEdgeKey::from(key(first + k as u64)),
                     start: start.normalize(),
                     end: end.normalize(),
@@ -4471,6 +4475,7 @@ mod tests {
         let face = &corner[0];
         let d = face.middle() * 0.5 + face.tangent().vec() * (1.5 * zero);
         let own = [BoolSector {
+            carried: None,
             he: HalfEdgeKey::from(key(1)),
             start: Vec3::new(0.0, 0.0, -1.0),
             end: d.normalize(),
@@ -4538,6 +4543,7 @@ mod tests {
         let normal = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
         let d = Vec3::new(-1.0, 0.2, 1.5 * zero);
         let own = [BoolSector {
+            carried: None,
             he: HalfEdgeKey::from(key(1)),
             start: Vec3::new(0.0, -1.0, 0.0),
             end: d.normalize(),
@@ -4603,6 +4609,7 @@ mod tests {
         let key = |n: u64| slotmap::KeyData::from_ffi((1 << 32) | n);
         let o = Point3::new(0.0, 0.0, 0.0);
         let edge = |n: u64, d: Vec3<f64>| BoolSector {
+            carried: None,
             he: HalfEdgeKey::from(key(n)),
             start: Vec3::new(0.0, 0.0, 1.0),
             end: d.normalize(),
@@ -4726,6 +4733,7 @@ mod tests {
                     let [a, b] =
                         [rays[k], rays[(k + 1) % rays.len()]].map(|r| Vec3::new(r[0], r[1], r[2]));
                     BoolSector {
+                        carried: None,
                         he: HalfEdgeKey::default(),
                         start: b,
                         end: a,
@@ -4937,6 +4945,7 @@ mod tests {
                 far: o + d,
             };
             let s = BoolSector {
+                carried: None,
                 he: HalfEdgeKey::default(),
                 start,
                 end,

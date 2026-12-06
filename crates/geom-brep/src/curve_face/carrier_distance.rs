@@ -254,3 +254,113 @@ pub fn run_within<T: Decide>(
     }
     on
 }
+
+/// **Which side of a surface a span leaves one of its ends to**
+/// ([`departure`]), by the surface's [`distance`]: along its normal, or
+/// against it, or on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Leaves {
+    /// Along the normal at the foot: `distance` positive.
+    Above,
+    /// Against it.
+    Below,
+    /// Within the band of the surface from the end to the next meeting.
+    On,
+}
+
+/// Why [`departure`] read no side.
+#[derive(Clone, Copy, Debug)]
+pub enum DepartureRefusal {
+    /// The surface has no [`distance`] here (a cone, a spline).
+    Unread,
+    /// The crossing reading refused: its leading window's why
+    /// ([`super::CrossRefusal::leading`]).
+    Cross(super::CrossWhy),
+    /// The stretch's middle reads in the band (with its diagnosis), or
+    /// within its zero where the stretch is not certified on the surface
+    /// (`None`).
+    InBand(Option<geom_core::Indeterminate>),
+}
+
+/// **The side of `surface` a span leaves its end `from` to, past that
+/// end's meeting**: the one reading of where an edge goes past a vertex
+/// it shares with a face.
+///
+/// The span is read against the surface by the crossing reading
+/// ([`super::cross()`]), end rule included. The end's meeting is its
+/// chord's or its run's ([`super::OnSpan::Joined`]); the stretch read is
+/// the span's from the far end of that run (or the end itself) to the
+/// next meeting along the span (or the other end), and the side is that
+/// stretch's middle's [`distance`], decided (`curve_face_departure`). A
+/// span the pose reads lying on the surface leaves [`Leaves::On`], and
+/// so does a stretch whose middle reads within the band where the run
+/// reading certifies the whole stretch on the surface.
+///
+/// # Errors
+///
+/// [`DepartureRefusal`].
+pub fn departure<T: crate::ScalarLanes>(
+    span: &crate::curve_pair::Span<'_, T>,
+    from: crate::curve_pair::SpanEnd,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Result<Leaves, DepartureRefusal> {
+    use super::OnSpan;
+    use crate::curve_pair::SpanEnd;
+    if reach(surface).is_none() {
+        return Err(DepartureRefusal::Unread);
+    }
+    let crossings = super::cross(span, surface, band)
+        .map_err(|refused| DepartureRefusal::Cross(refused.leading().why))?;
+    if matches!(crossings.pose, super::Pose::Lies) {
+        return Ok(Leaves::On);
+    }
+    let (t0, t1) = span.params();
+    let (t0, t1) = (t0.without_tangent(), t1.without_tangent());
+    let forward = from == SpanEnd::Start;
+    // Each meeting as the stretch of parameters it holds, ordered from
+    // `from`: its near and far parameter as the span is walked from there.
+    let mut held: Vec<(T::Value, T::Value, bool)> = crossings
+        .meetings
+        .iter()
+        .map(|m| {
+            let (lo, hi) = match m.on_span {
+                OnSpan::Joined { run, .. } => run,
+                OnSpan::End(SpanEnd::Start) => (t0, t0),
+                OnSpan::End(SpanEnd::Stop) => (t1, t1),
+                OnSpan::Inside => (m.place.value(), m.place.value()),
+            };
+            let own = m.on_span.end() == Some(from);
+            if forward { (lo, hi, own) } else { (hi, lo, own) }
+        })
+        .collect();
+    if !forward {
+        held.reverse();
+    }
+    let (end, other) = if forward { (t0, t1) } else { (t1, t0) };
+    // The stretch: past the end's own meeting, to the next one.
+    let start = held
+        .iter()
+        .filter(|(_, _, own)| *own)
+        .map(|&(_, far, _)| far)
+        .last()
+        .unwrap_or(end);
+    let stop = held
+        .iter()
+        .filter(|(_, _, own)| !*own)
+        .map(|&(near, _, _)| near)
+        .next()
+        .unwrap_or(other);
+    let (carrier, on) = (span.carrier().value_view(), surface.value_view());
+    let mid = geom::mid_param(start, stop);
+    let Some((dist, _, _)) = distance(&on, carrier.eval(mid)) else {
+        return Err(DepartureRefusal::Unread);
+    };
+    match decide("curve_face_departure", Margin::of(dist), band) {
+        Ok(Sign::Positive) => Ok(Leaves::Above),
+        Ok(Sign::Negative) => Ok(Leaves::Below),
+        Ok(Sign::Zero) if run_on(&on, &carrier, (start, stop), band) => Ok(Leaves::On),
+        Ok(Sign::Zero) => Err(DepartureRefusal::InBand(None)),
+        Err(diag) => Err(DepartureRefusal::InBand(Some(diag))),
+    }
+}
