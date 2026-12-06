@@ -384,15 +384,18 @@ fn tight() -> bool {
     Tol::witness().eps() <= 1e-12
 }
 
-/// Every pose.
-fn every(_: &str, _: &str) -> bool {
-    true
-}
-
-/// The coaxial seam's poses that refuse at 1e-12: every pose of `B − A`,
-/// and `A ∪ B` turned, moved out or mirrored.
-fn seam_refuses(op: &str, pose: &str) -> bool {
-    op == "B − A" || !matches!(pose, "as built" | "on non-dyadic coordinates")
+/// The coaxial seam's pins at `Interval`: at 1e-12 every pose of `B − A`
+/// and `A ∪ B` turned, moved out or mirrored refuse, mirrored on its two
+/// tori and otherwise on a plane and a torus, the torus pair parted by
+/// one torus's carrier; at the default ε and 1e-6, none.
+fn seam_at_interval(op: &str, pose: &str) -> Option<Kinds> {
+    let refuses = op == "B − A" || !matches!(pose, "as built" | "on non-dyadic coordinates");
+    let kinds = if pose == "mirrored across a generic plane" {
+        TORI
+    } else {
+        PLANE_TORUS
+    };
+    (tight() && refuses).then_some(kinds)
 }
 
 /// The mirrored pose alone.
@@ -427,7 +430,7 @@ fn the_coaxial_seam_is_embedded_at_f64() {
 
 /// [`the_coaxial_seam_is_embedded_at_f64`], at `Interval`: embedded,
 /// the torus pairs parted by one torus's carrier; at 1e-12 `B − A` and
-/// the moved `A ∪ B` refuse on two tori ([`at_interval`]).
+/// the moved `A ∪ B` refuse ([`seam_at_interval`]).
 #[test]
 fn the_coaxial_seam_at_interval() {
     let turn = core::f64::consts::FRAC_PI_4;
@@ -435,7 +438,7 @@ fn the_coaxial_seam_at_interval() {
         "the coaxial seam",
         "Interval",
         coaxial_ops::<Interval>(turn),
-        at_interval(&["A ∪ B", "B − A"], TORI, seam_refuses),
+        seam_at_interval,
     );
 }
 
@@ -508,7 +511,7 @@ fn the_vertex_on_the_box_face_at_interval() {
 /// halving makes, and the walk cuts such a cell at the vertex's line, so
 /// each half holds it on its side. In the five poses, and at `Interval`,
 /// where at 1e-12 the poses the seam's refuse in refuse
-/// ([`at_interval`]). Red if a cell holding the corner is halved.
+/// ([`seam_at_interval`]). Red if a cell holding the corner is halved.
 #[test]
 fn the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex() {
     for turn in [0.7, 0.9] {
@@ -518,7 +521,7 @@ fn the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex() {
             &witness,
             "Interval",
             coaxial_ops::<Interval>(turn),
-            at_interval(&["A ∪ B", "B − A"], TORI, seam_refuses),
+            seam_at_interval,
         );
     }
 }
