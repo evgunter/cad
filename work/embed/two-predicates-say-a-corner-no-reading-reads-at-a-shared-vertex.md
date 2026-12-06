@@ -2,11 +2,13 @@
 id: two-predicates-say-a-corner-no-reading-reads-at-a-shared-vertex
 kind: issue
 title: Two predicates say a corner no reading reads at a shared vertex: the posed path's unread_corner and beside_curve's
-status: dispatched
+status: closed
 opened: 2026-12-01
 priority: P1
 cost: M
 branch: embed/one-unread-corner
+closed: 2026-12-06
+pr: 8404
 ---
 
 
