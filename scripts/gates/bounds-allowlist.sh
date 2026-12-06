@@ -904,7 +904,17 @@ BOUNDS_ALLOWLIST=(
   # `corner_at`'s own mint, and its body only delegated to
   # `corner_independence`, which takes `Decide` alone, so it read no
   # bracket of its own; no bound was added.
-  'crates/sweep/src/blend/battery.rs 22 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
+  # 22 -> 23 (spine-token, the fillet's token as the band's only holder
+  # of its radii): predicate 3's refusal of a circular spine is told by
+  # `spine_miss`, split out of `spine_regularity` so the record's own
+  # regulation (`regulate`, `Decide` alone) and the bare-spine door share
+  # it. It reads the brackets of numbers already decided (the margin's
+  # `classified`/`measured`, the ball's `lo()`) into the refusal's payload,
+  # as `spine_regularity` did in place; it decides nothing. No other bound
+  # was added: the record path and the per-chain map take `Decide` or
+  # `Real` alone, and the steps that read a regulated link are generic
+  # over `Banded` beside the bounds they already wrote.
+  'crates/sweep/src/blend/battery.rs 23 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
   # build.rs 5 -> 3 (ONEHOME, finished-body doors): `fillet_edges` and
   # `chamfer_edges` take the scalar's finished body (`F: FinishedBody`),
   # so their `T: Decide + Bounds` is now `F::Scalar: Bounds` in a

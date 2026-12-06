@@ -297,43 +297,6 @@ pub(crate) type RecordChain<T> = Chain<T, ArmRecord<T>>;
 /// tangent joints it read where they do not break.
 pub(crate) type BrokenChains<T, B> = (Vec<Chain<T, B>>, Vec<topo::Coincidence>);
 
-impl<T: Decide + Bounds> Link<T, ArmRecord<T>> {
-    /// **The link once predicate 3 has decided it**: a rolling ball's
-    /// band decided on its own spine and ball on `band`
-    /// ([`ArmRecord::regulated`], under [`spine_regularity`]'s name and
-    /// refusals), a chamfer's asked nothing ([`ArmRecord::ruled`]).
-    ///
-    /// # Errors
-    ///
-    /// [`spine_regularity`]'s; a band asked the wrong question breaks an
-    /// invariant ([`Unregulated::Defect`]).
-    pub(crate) fn regulated(
-        self,
-        rolling_ball: bool,
-        band: Band,
-    ) -> Result<Link<T, Regulated<T>>, BlendError> {
-        let edge = self.edge;
-        self.try_map_blend(|record| {
-            let ball = record.band.ball();
-            let decided = if rolling_ball {
-                record.regulated(BlendDecision::SpineRegularity.predicate(), band, |radius| {
-                    straight_spine_regularity(radius, band)
-                })
-            } else {
-                record.ruled()
-            };
-            decided.map_err(|miss| match (miss, ball) {
-                (Unregulated::Refused(refusal), _) => refusal,
-                (Unregulated::Spine(miss), Some(ball)) => spine_miss(miss, ball, (edge, band)),
-                (Unregulated::Spine(_), None) => {
-                    invariant_broken(EntityId::Edge(edge), super::arms::NO_BALL_ASKED)
-                }
-                (Unregulated::Defect(what), _) => invariant_broken(EntityId::Edge(edge), what),
-            })
-        })
-    }
-}
-
 impl<T: Decide> Link<T, Regulated<T>> {
     /// **The link with its band minted** ([`Regulated::mint`]).
     fn minted(self, band: Band) -> Result<Link<T>, BlendError> {
@@ -350,22 +313,44 @@ impl<T: Decide> Link<T, Regulated<T>> {
     }
 }
 
-/// **Predicate 3 over every link of every chain**
-/// ([`Link::regulated`]), in walk order: the chains as the rest of the
+/// **Predicate 3 over every link of every chain**, in walk order:
+/// each link's record as `each` regulates it ([`spine_regularity`] for
+/// a fillet, [`ruled`] for a chamfer), the chains as the rest of the
 /// battery and the mint hold them.
 ///
 /// # Errors
 ///
-/// [`Link::regulated`]'s, the first in walk order.
-pub(crate) fn regulated<T: Decide + Bounds>(
+/// `each`'s, the first in walk order.
+pub(crate) fn regulated<T: Real>(
     chains: Vec<RecordChain<T>>,
-    rolling_ball: bool,
-    band: Band,
+    each: impl Fn(ArmRecord<T>, EdgeKey) -> Result<Regulated<T>, BlendError>,
 ) -> Result<Vec<Chain<T, Regulated<T>>>, BlendError> {
     chains
         .into_iter()
-        .map(|chain| chain.try_map(|link| link.regulated(rolling_ball, band)))
+        .map(|chain| {
+            chain.try_map(|link| {
+                let edge = link.edge;
+                link.try_map_blend(|record| each(record, edge))
+            })
+        })
         .collect()
+}
+
+/// **A chamfer's record, which predicate 3 asks nothing**
+/// ([`ArmRecord::ruled`]), at `edge`.
+///
+/// # Errors
+///
+/// A rolling ball's band breaks an invariant ([`Unregulated::Defect`]).
+pub(crate) fn ruled<T: Real>(
+    record: ArmRecord<T>,
+    edge: EdgeKey,
+) -> Result<Regulated<T>, BlendError> {
+    record.ruled().map_err(|miss| match miss {
+        Unregulated::Refused(refusal) => refusal,
+        Unregulated::Spine(_) => invariant_broken(EntityId::Edge(edge), super::arms::NO_BALL_ASKED),
+        Unregulated::Defect(what) => invariant_broken(EntityId::Edge(edge), what),
+    })
 }
 
 /// **The one post-battery mint, over every chain** ([`Link::minted`]).
@@ -723,62 +708,49 @@ pub(crate) fn face_clearance_margin<T: Decide + Bounds>(
 ///
 /// [`BlendError::SpineIrregular`] / [`BlendError::Escalated`].
 ///
-/// Returns, on a circular spine whose margin and ring half both decide
+/// Returns `record` as predicate 3 decided it ([`ArmRecord::regulated`]):
+/// on a circular spine whose margin and ring half both decide
 /// `Positive`, the token its torus's ring is minted from
-/// ([`geom::RingTorus::of_regular_spine`]): both decisions are
-/// [`geom::SpineRegular::regular_as`]'s, the margin under this
-/// predicate's name and the ring half under `ring_torus_convention`, so
-/// the token's only mint is both of them `Positive`.
+/// ([`geom::RingTorus::of_regular_spine`]) held in place of the spine
+/// and tube. Both decisions are [`geom::SpineRegular::regular_as`]'s, on
+/// the record's own spine and ball, the margin under this predicate's
+/// name and the ring half under `ring_torus_convention`, so the token's
+/// only mint is both of them `Positive`. A band with no rolling ball
+/// breaks an invariant: a chamfer is asked nothing ([`ruled`]).
 pub fn spine_regularity<T: Decide + Bounds>(
     spine: Spine<T>,
     radius: Size<T>,
     (edge, band): (EdgeKey, Band),
 ) -> Result<Option<geom::SpineRegular<T>>, BlendError> {
-    match spine {
-        Spine::Straight => straight_spine_regularity(radius, band).map(|()| None),
-        Spine::Circle(s) => geom::SpineRegular::regular_as(
-            BlendDecision::SpineRegularity.predicate(),
-            s,
-            radius,
-            band,
-        )
-        .map(Some)
-        .map_err(|miss| spine_miss(miss, radius, (edge, band))),
-    }
-}
-
-/// [`spine_regularity`] on a straight spine: the margin `r − r²·0`,
-/// the ball's radius, decided `Positive`.
-///
-/// # Errors
-///
-/// [`BlendError::SpineIrregular`] / [`BlendError::Escalated`].
-fn straight_spine_regularity<T: Decide + Bounds>(
-    radius: Size<T>,
-    band: Band,
-) -> Result<(), BlendError> {
     let decision = BlendDecision::SpineRegularity;
     let r = radius.get();
-    let margin = r - r.powi(2) * Spine::<T>::Straight.curvature();
-    match classify(BlendSite::Chain, decision, Margin::of(margin), band)? {
-        Sign::Positive => Ok(()),
-        sign => Err(BlendError::SpineIrregular {
-            margin: classified(decision, margin, band, sign),
-            radius: r.lo(),
-        }),
+    match spine {
+        Spine::Straight => {
+            let margin = r - r.powi(2) * spine.curvature();
+            match classify(BlendSite::Chain, decision, Margin::of(margin), band)? {
+                Sign::Positive => Ok(None),
+                sign => Err(BlendError::SpineIrregular {
+                    margin: classified(decision, margin, band, sign),
+                    radius: r.lo(),
+                }),
+            }
+        }
+        Spine::Circle(s) => geom::SpineRegular::regular_as(decision.predicate(), s, radius, band)
+            .map(Some)
+            .map_err(|miss| spine_miss(miss, radius, (edge, band))),
     }
 }
 
 /// **A circular spine the token's mint refused**
 /// ([`geom::SpineRegular::regular_as`]), as [`spine_regularity`]'s
-/// refusal at `edge`, the ball's radius `radius`.
-fn spine_miss<T: Decide + Bounds>(
+/// refusal at `edge`, the ball's radius `radius`: a refusal's payload,
+/// read off the brackets of numbers already decided.
+pub(crate) fn spine_miss<T: Decide + Bounds>(
     miss: geom::SpineMiss<T>,
     radius: Size<T>,
     (edge, band): (EdgeKey, Band),
 ) -> BlendError {
     let decision = BlendDecision::SpineRegularity;
-    let r = radius.get();
     let escalated = |source| BlendError::Escalated {
         site: BlendSite::Chain,
         decision,
@@ -794,7 +766,7 @@ fn spine_miss<T: Decide + Bounds>(
             Err(source) => escalated(source),
             Ok(sign) => BlendError::SpineIrregular {
                 margin: classified(decision, margin, band, sign),
-                radius: r.lo(),
+                radius: radius.get().lo(),
             },
         },
         // The margin cleared the band and the ring half `s − r`
@@ -813,10 +785,39 @@ fn spine_miss<T: Decide + Bounds>(
                     band,
                     sign,
                 },
-                radius: r.lo(),
+                radius: radius.get().lo(),
             },
         },
     }
+}
+
+/// **Predicate 3 on a fillet link's record**, at `edge` on `band`
+/// ([`ArmRecord::regulated`]): a circular spine decided by the token's
+/// one mint on the record's own spine and ball, a refusal of it told by
+/// `circle` ([`spine_miss`], with the ball's radius); a straight spine
+/// decided by `straight` ([`spine_regularity`] on [`Spine::Straight`]).
+/// Neither closure can hand the record a token.
+///
+/// # Errors
+///
+/// `straight`'s and `circle`'s refusals; a band with no rolling ball
+/// breaks an invariant.
+pub(crate) fn regulate<T: Decide>(
+    record: ArmRecord<T>,
+    (edge, band): (EdgeKey, Band),
+    straight: impl FnOnce(Size<T>) -> Result<(), BlendError>,
+    circle: impl FnOnce(geom::SpineMiss<T>, Size<T>) -> BlendError,
+) -> Result<Regulated<T>, BlendError> {
+    let at = EntityId::Edge(edge);
+    let ball = record.band.ball();
+    record
+        .regulated(BlendDecision::SpineRegularity.predicate(), band, straight)
+        .map_err(|miss| match (miss, ball) {
+            (Unregulated::Refused(refusal), _) => refusal,
+            (Unregulated::Defect(what), _) => invariant_broken(at, what),
+            (Unregulated::Spine(miss), Some(ball)) => circle(miss, ball),
+            (Unregulated::Spine(_), None) => invariant_broken(at, super::arms::NO_BALL_ASKED),
+        })
 }
 
 // ---------------------------------------------------------------
@@ -2137,7 +2138,18 @@ pub fn run_battery_for<T: geom_brep::ScalarLanes + Bounds>(
     // the link's spine and tube: from here the battery holds each link
     // as predicate 3 decided it (`Regulated`), and the post-battery mint
     // makes its ring from nothing else.
-    let chains = regulated(chains, rolling_ball, band)?;
+    let chains = regulated(chains, |record, edge| {
+        if rolling_ball {
+            regulate(
+                record,
+                (edge, band),
+                |radius| spine_regularity(Spine::Straight, radius, (edge, band)).map(|_| ()),
+                |miss, ball| spine_miss(miss, ball, (edge, band)),
+            )
+        } else {
+            ruled(record, edge)
+        }
+    })?;
 
     // --- 4. chain G1 closure (closed) / termination (open). The
     // junctions the walk recorded are exactly the vertices where two

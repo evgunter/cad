@@ -2817,7 +2817,7 @@ pub fn minted_arm<E: core::fmt::Debug>(
 
 /// **`record` as predicate 3 decides it on `band`**
 /// ([`ArmRecord::regulated`]): a rolling ball's band asked
-/// [`crate::blend::battery::spine_regularity`] of its own spine and ball,
+/// [`crate::blend::battery::spine_regularity`] on its own spine and ball,
 /// any other band asked nothing.
 ///
 /// # Panics
@@ -2826,9 +2826,9 @@ pub fn minted_arm<E: core::fmt::Debug>(
 #[must_use]
 pub fn regulated(record: ArmRecord<f64>, band: Band) -> crate::blend::arms::Regulated<f64> {
     let decided = if record.band.ball().is_some() {
-        record.regulated(
-            crate::blend::BlendDecision::SpineRegularity.predicate(),
-            band,
+        crate::blend::battery::regulate(
+            record,
+            (EdgeKey::default(), band),
             |radius| {
                 crate::blend::battery::spine_regularity(
                     crate::blend::arms::Spine::Straight,
@@ -2837,11 +2837,12 @@ pub fn regulated(record: ArmRecord<f64>, band: Band) -> crate::blend::arms::Regu
                 )
                 .map(|_| ())
             },
+            |miss, ball| crate::blend::battery::spine_miss(miss, ball, (EdgeKey::default(), band)),
         )
     } else {
-        record.ruled::<crate::blend::BlendError>()
+        crate::blend::battery::ruled(record, EdgeKey::default())
     };
-    decided.unwrap_or_else(|e| panic!("predicate 3 passes the spine, got {e:?}"))
+    decided.unwrap_or_else(|e| panic!("predicate 3 passes the spine, got {e}"))
 }
 
 /// **[`minted_arm`] as a method**: a bare arm's record minted as the
