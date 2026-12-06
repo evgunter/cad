@@ -8,7 +8,7 @@ priority: P1
 cost: M
 parent: the-viewer-has-no-graph-view-of-the-document
 refs: [8380]
-blocked_on: [graph-pane, graph-status-in-properties]
+blocked_on: [graph-pane]
 ---
 
 
