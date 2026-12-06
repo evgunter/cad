@@ -2,7 +2,8 @@
 id: a-material-crescent-face-face-record-refuses-typed-at-the-op-and-the-carry
 kind: issue
 title: Until the cusp-edge arm exists, an op or carry that would land a face–face record whose crescent reads material refuses typed, not ContactContradicted
-status: open
+status: closed
+closed: 2026-12-06
 opened: 2026-10-20
 priority: P2
 cost: M
