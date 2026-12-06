@@ -31,7 +31,7 @@ use sweep::chamfer::chamfer_edges;
 use sweep::test_support::{
     assert_naming_totality, at_rest, corners, cylinder_of_arcs_at, prism_at, realized,
 };
-use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
+use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::{Body, EdgeKey, validate_geometric};
 
 pub(crate) fn tol() -> Tol {
@@ -105,7 +105,6 @@ pub(crate) fn realized_at<T: Scalar>(op: BooleanOp, a: &Body<T>, b: &Body<T>) ->
         op,
         &finished("the fixture's operand A", a),
         &finished("the fixture's operand B", b),
-        &BooleanInputs::default(),
         SweepStrategy::Realized,
         tol(),
     )
@@ -359,7 +358,7 @@ fn off(s: &Surface<f64>, p: Point3<f64>) -> f64 {
 /// (the arcs where each band meets a patch and the patch's arcs on `E`),
 /// from either face it joins, and how many such edges it read.
 fn corner_residual(out: &Blended<f64>) -> (f64, usize) {
-    let rec = out.naming.as_ref().expect("the carve records its births");
+    let rec = &out.naming;
     let mut worst = 0.0f64;
     let mut read = 0;
     for e in rec
@@ -447,7 +446,7 @@ fn builds(
         "{what} ({verb:?}): ΔV {dv} ± {pad} vs the closed form {truth}"
     );
     let (stray, read) = corner_residual(&out);
-    let rec = out.naming.as_ref().expect("births");
+    let rec = &out.naming;
     let mixed = rec.host_feet.len() / 2;
     assert!(
         read == rec.arcs.len() + rec.trims.len() && read >= 4 * mixed && mixed > 0,
@@ -464,7 +463,7 @@ fn builds(
 /// Each mixed corner leaves one patch, three arcs where the bands meet
 /// it, the link's arc on `E` and two host feet on `E`, one per pair edge.
 fn assert_corner_rows(out: &Blended<f64>, corners: usize, what: &str) {
-    let rec = out.naming.as_ref().expect("births");
+    let rec = &out.naming;
     assert_eq!(
         rec.host_feet.len(),
         2 * corners,

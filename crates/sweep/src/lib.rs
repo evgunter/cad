@@ -130,6 +130,7 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 pub mod extrude;
 pub mod loft;
+pub mod path_sweep;
 pub mod revolve;
 pub mod rows;
 pub mod skin;
@@ -159,6 +160,7 @@ pub use loft::{
     LoftError, Lofted, LoftedFace, LoftedMeeting, LoopSegment, PinnedSite, loft_body,
     loft_profiles, sweep_body,
 };
+pub use path_sweep::{PathLeg, PathSlab, PathSweepError, PathSwept, PathWall, path_sweep};
 pub use revolve::tube::{
     TubeDecision, TubeError, TubeWindow, tube_along_arc, tube_along_arc_hollow,
 };

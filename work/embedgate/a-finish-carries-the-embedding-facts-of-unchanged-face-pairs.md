@@ -2,11 +2,13 @@
 id: a-finish-carries-the-embedding-facts-of-unchanged-face-pairs
 kind: issue
 title: A finish reuses the embedding answers of face pairs it finds unchanged in a finished operand and asks only the rest; the budget stays a backstop on one ask and a carried answer keeps no count (Ev, PR 7101)
-status: open
+status: dispatched
 opened: 2026-11-18
 priority: P0
 cost: H
 refs: [the-at-rest-gate-certifies-embedding, a-refusing-ask-runs-on-to-its-whole-budget-looking-for-a-verified-crossing]
+branch: embedgate/carry
+pr: 8519
 ---
 
 

@@ -116,7 +116,6 @@ pub struct Assembled<T: Real> {
     pub(crate) body: Body<T>,
     pub(crate) carried: ContactRecords,
     pub(crate) arrivals: Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
-    pub(crate) first_row: u32,
 }
 
 /// **A `⊔`'s graft whose pcurve rows are complete**: the argument of a
@@ -159,7 +158,6 @@ impl<T: Real> Assembled<T> {
             body: Body::new(),
             carried: ContactRecords::default(),
             arrivals: Arc::default(),
-            first_row: 0,
         }
     }
 
@@ -172,7 +170,6 @@ impl<T: Real> Assembled<T> {
             body,
             carried: ContactRecords::default(),
             arrivals: Arc::new(arrivals),
-            first_row: 0,
         }
     }
 
@@ -186,14 +183,6 @@ impl<T: Real> Assembled<T> {
     #[must_use]
     pub fn arrival_of(&self, solid: crate::SolidKey) -> Option<u32> {
         self.arrivals.get(&solid).copied()
-    }
-
-    /// This, its census's rows numbered from `first_row` in the door's
-    /// own list ([`crate::Backing::Decided`]): the rows the door's value
-    /// holds ahead of them.
-    #[must_use]
-    pub fn numbering_from(self, first_row: u32) -> Self {
-        Self { first_row, ..self }
     }
 }
 
@@ -311,7 +300,10 @@ pub struct Censused<T: AtRestPolicy> {
     /// each touch the census recorded between two of them.
     pub body: T::Finished,
     /// The census's decisions those new records cite, in the order it
-    /// made them ([`crate::DecisionSite::CensusAtRest`]).
+    /// made them ([`crate::DecisionSite::CensusAtRest`]): a record's
+    /// [`crate::Backing::Decided`]`(k)` is row `k`, and the gate refuses
+    /// a body any of whose records cites past them. A holder that lists
+    /// them after rows of its own renumbers the citations with them.
     pub rows: Vec<crate::Coincidence>,
     /// What the census reports and does not record
     /// ([`crate::RecordedAtRest::findings`]).
@@ -717,7 +709,7 @@ pub struct Replay<T: Real> {
     records: ContactRecords,
     /// A `⊔`'s leaf at a box scalar: the arrivals its taker's census
     /// decides between ([`AtRestPolicy::take`]).
-    assembled: Option<(Arc<std::collections::BTreeMap<crate::SolidKey, u32>>, u32)>,
+    assembled: Option<Arc<std::collections::BTreeMap<crate::SolidKey, u32>>>,
 }
 
 impl<T: Real> fmt::Debug for Replay<T> {
@@ -766,14 +758,13 @@ impl<T: Real> Replay<T> {
             body,
             carried,
             arrivals,
-            first_row,
         } = assembled;
         geom_core::k_stats::checking(|| crate::validate::validate_closed(&body))
             .map_err(NotFinished::new)?;
         Ok(Self {
             body,
             records: carried,
-            assembled: Some((arrivals, first_row)),
+            assembled: Some(arrivals),
         })
     }
 
@@ -801,12 +792,11 @@ impl<T: Real> Replay<T> {
     /// A `⊔`'s leaf as its door hands it to a gate; `None` for any
     /// other leaf.
     pub(crate) fn assembled(&self) -> Option<Assembled<T>> {
-        let (arrivals, first_row) = self.assembled.as_ref()?;
+        let arrivals = self.assembled.as_ref()?;
         Some(Assembled {
             body: self.body.clone(),
             carried: self.records.clone(),
             arrivals: Arc::clone(arrivals),
-            first_row: *first_row,
         })
     }
 }
@@ -994,14 +984,7 @@ pub fn points_in_session_box(
 ) -> Result<(), NotFinished> {
     let band = geom_core::Band::linear(tol)
         .map_err(|error| NotFinished::new(vec![ValidationError::Band { error }]))?;
-    // A NaN coordinate reads as past the box, never as no reach.
-    let reach = points
-        .into_iter()
-        .flat_map(|p| [p.x, p.y, p.z])
-        .map(|c| if c.is_nan() { f64::INFINITY } else { c.abs() })
-        .fold(0.0, f64::max)
-        + slack;
-    crate::session_box::reach_in_session_box(reach, band)
+    crate::session_box::points_reach_in_session_box(points, slack, band)
         .map_err(|finding| NotFinished::new(vec![finding]))
 }
 

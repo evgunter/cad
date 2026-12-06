@@ -2,13 +2,15 @@
 id: graph-retire-the-features-pane
 kind: unit
 title: graph: retire the Features pane; the graph takes its dock slot; re-point drivers, tests and docs
-status: parked
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: M
 parent: the-viewer-has-no-graph-view-of-the-document
 refs: [8380]
-blocked_on: [graph-pane]
+branch: graph/retire-the-tree
+closed: 2026-12-06
+pr: 8538
 ---
 
 
@@ -37,3 +39,13 @@ rather than building every row. Also note that "accept updated version"
 used to be a one-click control on a behind instance's row, and now
 needs a select first. The graph box keeps the instance's
 version-standing tone, so the box shows that an action is waiting.
+
+**From the PR 8462 dual review (orchestrator).** The graph pane landed
+beside the tree with two things written twice, which go with the tree:
+- the selection-follow rule, in `pane/graph.rs` and in the tree's
+  `TreeSaw` (the two copies already differ, and live in different
+  stores);
+- `DocSession::recipe_graph` repeating `tree_rows`' landed and none
+  arms.
+
+Once the tree is gone, the graph is the only reader of each.
