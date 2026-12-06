@@ -979,21 +979,23 @@ tiers".
   wholly within the band of the other. It reads both as distances to the
   other face itself, never to the surface or the curve a cell lies on
   continued past it ([topology.census]). Each such part is asked its
-  least distance to the other face as trimmed, bounded from below over
-  the whole of that face with the surface outside its trim left out, so
-  nothing asks where on the face the least is attained. More
+  least distance to the other face as trimmed, read on the part's own
+  pieces: bounded from below over that face's surface less what is
+  decided outside its trim, and from above by points decided on the
+  face, so nothing asks where on the face the least is attained. More
   than the band clears it, and a reading inside the band refuses, naming
-  the part, the face and the gap; between two faces that meet this is
-  the one distance that refuses, since between their cells a distance
-  only clears. A face with no such part is asked the distance to the
+  the part, the face and the gap. This is a distance between pieces that
+  do not meet, and it may refuse; between cells of the two faces
+  themselves a distance only clears. A face with no such part is asked the distance to the
   other face of its point farthest from what they share, which between
   flat faces is its run, how far it reaches from what they share, times
   the sine of the angle between them (across an edge, the wedge or what
   is left of the turn, whichever is less; that it is an angle at all is
   the edge's class, tier 3's), taken as one from a right angle on. Both
-  are enclosures the question measures from the faces' whole boundaries,
-  never from a cell of its own subdivision, and refines until each
-  resolves against the band ([tolerance.measure]). A certified pair of
+  are facts of the two faces, enclosed over the faces themselves
+  whatever cells the reading refines, never read off a cell the walk
+  holds, and refined until each resolves against the band
+  ([tolerance.measure]). A certified pair of
   cells is proved to meet only on what the cells share: no length gates
   that proof, and it answers for no part of a boundary. Where the two
   leave what they
