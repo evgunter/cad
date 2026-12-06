@@ -528,8 +528,10 @@ pub(crate) struct Boundary {
     /// corner may be on the chart's singular set, [`Boundary::corners`]
     /// says which hull is read. It is the
     /// FACE's extent only where the loop does not wrap a periodic axis;
-    /// where it wraps one, the face's extent on the axis with no period
-    /// is [`Self::loops`]'s.
+    /// where it wraps one, on a chart with no singular set, the face's
+    /// extent on the axis with no period is [`Self::loops`]'s, and on a
+    /// chart with one (a sphere cap, a cone face) nothing bounds that
+    /// axis here.
     /// `None` where the loop has no lift, a row's box or end does not
     /// certify, or a superset spans a whole turn on a periodic axis
     /// (`clearance::extent_of`). Read only through
@@ -554,11 +556,13 @@ pub(crate) struct Boundary {
     /// The same hull with no corner met: what [`Boundary::chart_extent`]
     /// reads where a met corner is not decided off the singular set.
     pub(crate) unmet: Option<[(f64, f64); 2]>,
-    /// **The hull of every loop's lifted rows**, `[u, v]`, each loop's
-    /// corners met as [`Self::extent`]'s are (its hull with none met
-    /// where a met corner's vertex is not known). [`face_extent`] reads it
-    /// only on an axis with no period, on a chart with no singular set.
-    /// There it holds the face: the chart is a local diffeomorphism, so
+    /// **The hull of every loop's lifted rows**, `[u, v]`: each loop's
+    /// met hull (`clearance::extent_of` on that loop alone, read with no
+    /// axis periodic, so a loop that winds is taken whole), unioned.
+    /// [`face_extent`] reads it only on an axis with no period, on a chart
+    /// with no singular set ([`chart_has_no_singular_set`]), where every
+    /// met corner is one chart point of its vertex. There it holds the
+    /// face: the chart is a local diffeomorphism, so
     /// the face is a closed region of its chart whose interior is open,
     /// and a chart coordinate takes its extremes over the face on the
     /// face's boundary, every loop of it (a band's two rims). On a
@@ -1912,6 +1916,15 @@ pub(crate) fn periodic<T: Real>(surface: &Surface<T>, axis: Axis) -> bool {
 
 /// One turn of a periodic axis.
 pub(crate) const TURN: f64 = core::f64::consts::TAU;
+
+/// **Whether a chart has no singular set** (no sphere's pole or cone's
+/// apex, where one surface point is a whole latitude of the chart): the
+/// chart is then a local diffeomorphism everywhere, so two rows' ends at
+/// a joint are one chart point and a face's every-loop hull holds it
+/// ([`Boundary::loops`]).
+pub(crate) fn chart_has_no_singular_set<T: Real>(surface: &Surface<T>) -> bool {
+    geom_brep::chart_singularity::singular_points(surface).is_empty()
+}
 
 /// **The widest extent a periodic window may carry**: one whole turn,
 /// one ulp wider, so the rounding of `TAU` itself can never make a band
@@ -3346,7 +3359,7 @@ fn face_extent(
     };
     let periodic = periodic_axes(surface);
     if wraps(periodic, extent) {
-        let regular = geom_brep::chart_singularity::singular_points(surface).is_empty();
+        let regular = chart_has_no_singular_set(surface);
         let within = [0, 1].map(|k| b.loops.filter(|_| regular && !periodic[k]).map(|h| h[k]));
         return if lines_within(surface, b, within) {
             Ok(Extent::Wraps(within))
@@ -3660,7 +3673,7 @@ fn sheets(
     let within = |(lo, hi): (f64, f64), axis: Axis| {
         let (clo, chi) = axis.of(cell);
         let slack = chart_slack(&[lo, hi, clo, chi]);
-        (hi.min(chi) - lo.max(clo) > slack).then_some(Sheet::Within(lo, hi))
+        overlaps((lo, hi), (clo, chi), slack).then_some(Sheet::Within(lo, hi))
     };
     let extent = match face_extent(surface, b, band)? {
         Extent::Known(extent) => extent,
@@ -3688,7 +3701,7 @@ fn sheets(
         let (lo, hi) = extent[axis.index()];
         let (clo, chi) = axis.of(cell);
         let slack = chart_slack(&[lo, hi, clo, chi]);
-        let meets = |(a, b): (f64, f64)| b.min(chi) - a.max(clo) > slack;
+        let meets = |copy: (f64, f64)| overlaps(copy, (clo, chi), slack);
         if !periodic(surface, axis) {
             let Some(sheet) = within((lo, hi), axis) else {
                 return Ok(Sheets::Missed);
@@ -3713,6 +3726,12 @@ fn sheets(
         }
     }
     Ok(Sheets::On(on))
+}
+
+/// **Whether a span of the face's sheet meets a cell's span on one
+/// axis**: their overlap is wider than `slack` ([`sheets`]' concession).
+fn overlaps((a, b): (f64, f64), (clo, chi): (f64, f64), slack: f64) -> bool {
+    b.min(chi) - a.max(clo) > slack
 }
 
 /// Why an edge use's line has no place in a chart span ([`placed_line`]).
@@ -3786,7 +3805,11 @@ fn placed(
 /// ([`sheets`]): the face's part of the cell lies in it, so a cell
 /// reaching past the face's extent (a window overhanging a rim by a
 /// rounding) is read by the rectangle the face can be in, not by a strip
-/// no edge bounds.
+/// no edge bounds. The clip takes the extent's concession with it: the
+/// extent's met corners are the lift's joints, its rows the stored
+/// pcurves, so a face point outside them by the body's tolerance goes
+/// unread here, as it does where [`sheets`] reads the cell
+/// [`Sheets::Missed`].
 ///
 /// A line within [`few_ulps`] of the cell's side touches it, as a line
 /// placed by whole turns is rounded. **That is an ε concession**: a

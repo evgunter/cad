@@ -4344,10 +4344,11 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         let mut outer: Option<Vec<HalfEdgeKey>> = Some(Vec::new());
         // The face's chart: its periodic axes and how its corners are met.
         let chart = f.surface().ok().map(|surface| {
-            let singular = !geom_brep::chart_singularity::singular_points(surface).is_empty();
             let meet = if surface.spline_chart().is_some() {
                 Meet::Not
-            } else if T::WITNESS != geom_core::Witness::Inexact && !singular {
+            } else if T::WITNESS != geom_core::Witness::Inexact
+                && injective::chart_has_no_singular_set(surface)
+            {
                 Meet::Enclosed
             } else {
                 Meet::Recorded
@@ -4397,16 +4398,13 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     )
                     .into_iter()
                 };
-                // Read on an axis with no period only, so a loop that
-                // wraps the other is taken whole.
+                // Read on an axis with no period, on a chart with no
+                // singular set, only (`face_extent`), where a met corner
+                // is one chart point: so a loop that winds is taken whole
+                // and its met hull read.
                 let each = chart.and_then(|(_, meet)| extent_of([false; 2], meet, lifted()));
                 loops = loops.zip(each).map(|(all, h)| {
-                    let read = if h.corners.iter().all(Option::is_some) {
-                        h.met
-                    } else {
-                        h.unmet
-                    };
-                    [0, 1].map(|k| (all[k].0.min(read[k].0), all[k].1.max(read[k].1)))
+                    [0, 1].map(|k| (all[k].0.min(h.met[k].0), all[k].1.max(h.met[k].1)))
                 });
                 if role.is_outer() {
                     let (periodic, meet) = chart?;
@@ -9687,5 +9685,54 @@ mod lens_pencil_rows {
         refuses_at_the_node("moved past the band", &ask(&done, r, past, None));
         let straddle = Band::new(delta, 4.0 * delta).unwrap();
         refuses_at_the_node("moved into the band", &ask(&done, r, straddle, None));
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod loop_hull_rows {
+    use super::boundary_of;
+    use crate::live::BoundaryMember;
+    use geom_core::{Interval, Tol};
+
+    /// **The seamless drum's wall lies between both its rims**: its two
+    /// loops are its rims, each a whole turn at one height, so its hull
+    /// of every loop is `v` exactly `[0, 2]`; its outer loop alone says
+    /// `v = 0` or `v = 2`. With one rim's rows dropped, that loop has no
+    /// lift, and no hull of every loop is claimed. Red if the hull reads
+    /// the outer loop only, or a loop with no lift is passed over.
+    #[test]
+    fn the_drums_wall_hull_is_both_rims_and_none_with_a_rim_unlifted() {
+        let mut drum =
+            crate::test_support_fixtures::seamless_drum::<Interval>(1.0, 2.0, Tol::witness());
+        let wall = drum
+            .faces()
+            .map(|(k, _)| k)
+            .find(|&k| {
+                matches!(
+                    drum.proven_face(k).surface(),
+                    Ok(geom::Surface::Cylinder { .. })
+                )
+            })
+            .expect("the drum has a wall");
+        let loops =
+            |drum: &crate::Body<Interval>| boundary_of(drum, wall).expect("the wall lifts").1.loops;
+        assert_eq!(loops(&drum).map(|h| h[1]), Some((0.0, 2.0)), "both rims");
+        let ring: Vec<_> = drum
+            .face(wall)
+            .unwrap()
+            .boundary_by_loop()
+            .filter(|(.., role)| !role.is_outer())
+            .flat_map(|(_, members, _)| members)
+            .filter_map(|m| match m {
+                BoundaryMember::Edge { he, .. } => Some(he),
+                _ => None,
+            })
+            .collect();
+        assert!(!ring.is_empty(), "the wall has a ring");
+        drum.drop_rows(ring);
+        let (_, b) = boundary_of(&drum, wall).expect("the wall still lifts");
+        assert!(b.extent.is_some(), "the outer loop still lifts");
+        assert_eq!(b.loops, None, "a ring with no lift");
     }
 }
