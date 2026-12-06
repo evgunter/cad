@@ -28802,7 +28802,10 @@ mod presentation_rows {
                     if q.x.1 > 0.01 && q.y.1 > 0.01
                         && matches!(q.zero, Zero::Point(Side::XLo, Side::YLo, v) if v == vertex(1)))
                 {
-                    bad.push(format!("up {up}, left {left}, sense {sense}, {what}: {:?}", read(got)));
+                    bad.push(format!(
+                        "up {up}, left {left}, sense {sense}, {what}: {:?}",
+                        read(got)
+                    ));
                 }
             }
         }
@@ -28983,7 +28986,6 @@ mod presentation_rows {
     }
 
     /// **A corner of two node arcs at a vertex the pair shares alone is
-
     /// its quadrant** ([`present_curves_corner`]): each of the four
     /// sectors about the node, two curves crossing at a right angle of
     /// the chart, is presented by its corner. Each sector's reflex
