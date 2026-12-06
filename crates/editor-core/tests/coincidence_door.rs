@@ -1441,12 +1441,14 @@ fn a_profile_junction_on_one_carrier_refuses_at_evaluation() {
     match ev.node_error(id).map(|e| &e.kind) {
         Some(editor_core::NodeErrorKind::ProfileReplay {
             loop_: 0,
+            member,
             error:
                 error @ profile::ReplayError {
                     kind: profile::ReplayErrorKind::Path(e),
                     ..
                 },
-        }) if error.step() == 2
+        }) if member.is_empty()
+            && error.step() == 2
             && e.kind() == profile::PathErrorKind::JunctionTurnWithinTolerance => {}
         other => panic!("the junction refuses as tangent at step 2, got {other:?}"),
     }

@@ -736,7 +736,8 @@ compare the result against anything passes that comparison as its
 predicate instead, so a decision is never made on a bracket sized by a
 guess. The same holds of any bound a kernel decision stands on: it is
 refined against that decision, never to a resolution chosen ahead of
-it.
+it. A reading that only builds such a bound keeps or drops what it
+reads on certified error, and asks no band of its own.
 The model defines its measures only to ε of boundary displacement, so no
 finer resolution is offered. There is no default: every caller states
 its predicate, a resolution included, and its budget at the call, so the
@@ -942,16 +943,28 @@ tiers".
   A **finished body** (`AtRestBody`) holds its contact records, none
   for a body that touches nothing, and passes tier 3′ against them
   inside the gate, which confirms each record it reads. Each solid's
-  boundary is **embedded** off the records between its own cells (it
-  meets itself only along its own edges and those recorded contacts),
+  boundary is **embedded** off its ties, below (it meets itself only
+  at its own edges and vertices, its shared point keys and its recorded
+  contacts),
   certified by the clearance engine's injectivity question, asked of
   each solid against itself and never of two solids' faces, at every
   scalar with certification rights (`f64`, `Probe`, `Interval` and
   `Sym`; a scalar without them, such as a dual, cannot reach the
-  gate). A solid that holds a recorded contact between two of its
-  own cells refuses typed at the gate: how the question reads such a
-  place is open ([open.self-contact]). Between two solids that descend from
-  different pieces of one operand, the cells a door carried unchanged
+  gate). Where a solid meets itself away from its shared edges and
+  vertices, the op that made the meeting says so: two vertices it knows
+  to be one point share a point key, and any other touch is its contact
+  record ([topology.records]); the gate never infers one. These, with
+  the shared edges and vertices, are the solid's **ties**. At the gate
+  tier 3′ confirms each record and reads the sides at every tie, point
+  keys included, and the verdict keeps where the tie lies and how the
+  sheets leave it; the injectivity question reads each tie as it reads
+  a shared edge or vertex, from those facts, and examines everything
+  else of both faces. A meeting no tie states is a crossing, and the
+  defect of the op that made it. A tie the census cannot read (a record
+  held on its citation alone), or of a kind the question has no reading
+  for yet, refuses typed at the gate, naming it; an area contact inside
+  one shell refuses already (`TouchesItself`). Between two solids that
+  descend from different pieces of one operand, the cells a door carried unchanged
   keep the meeting they arrived with, a record carried through the
   door's lineage or an overlap a `⊔` reported, and the door's gate
   does not read them again ([operations.operators]). The cells a door
@@ -974,42 +987,53 @@ tiers".
   band of each other whatever their angle ([topology.census]), and so
   are the edges that meet there, so there the question cannot ask for
   distance between what meets. It asks what it asks of pieces that do
-  not meet: each part of either face's boundary that does not meet
-  what they share (an edge with no vertex on it, a vertex off it) is
-  more than the band from the other face, and neither face lies
-  wholly within the band of the other. It reads both as distances to the
-  other face itself, never to the surface or the curve a cell lies on
-  continued past it ([topology.census]). Each such part is asked its
-  least distance to the other face as trimmed, read on the part's own
-  pieces: bounded from below over that face's surface less what is
-  decided outside its trim, and from above by points decided on the
-  face, so nothing asks where on the face the least is attained. More
-  than the band clears it, and a reading inside the band refuses, naming
-  the part, the face and the gap. This is a distance between pieces that
-  do not meet, and it may refuse; between cells of the two faces
-  themselves a distance only clears. A face with no such part is asked the distance to the
-  other face of its point farthest from what they share, which between
-  flat faces is its run, how far it reaches from what they share, times
-  the sine of the angle between them (across an edge, the wedge or what
-  is left of the turn, whichever is less; that it is an angle at all is
-  the edge's class, tier 3's), taken as one from a right angle on. Both
+  not meet: each part of either face's boundary that does not meet what
+  they share (an edge with no vertex on it, a vertex off it) is more
+  than the band from the other face, and so is the rest of each unshared
+  edge that does meet it, past where the edge, followed from each of its
+  ends on what they share, first leaves the band of that face (an edge
+  that never leaves it refuses); and neither face lies wholly within the
+  band of the other. It reads both as distances to the other face
+  itself, never to the surface or the curve a cell lies on continued
+  past it ([topology.census]). Each such part, and each such rest of an
+  edge, is asked its least distance to the other face as trimmed, read
+  on its own pieces: bounded from below over that face's surface less
+  what is decided outside its trim, and from above by points decided on
+  the face, so nothing asks where on the face the least is attained.
+  More than the band clears it, and a reading inside the band refuses,
+  naming the part, the face and the gap. This is a distance between
+  pieces that do not meet, and it may refuse; between cells of the two
+  faces themselves a distance only clears. A face is shown not to lie
+  wholly within the band of the other by one point of it decided more
+  than the band from the other face, and a part or a rest that cleared
+  is such a point; a face refuses as within the band only where every
+  point of it is decided so. Both
   are facts of the two faces, enclosed over the faces themselves
   whatever cells the reading refines, never read off a cell the walk
   holds, and refined until each resolves against the band
   ([tolerance.measure]). A certified pair of
   cells is proved to meet only on what the cells share: no length gates
-  that proof, and it answers for no part of a boundary. Where the two
+  that proof, and it answers for no part of a boundary. Each reading it
+  stands on is a sign, read off its enclosure and held against no band,
+  or a distance, decided within ε where the proof concedes it beside
+  what the cells share and past the band where it stands a piece clear
+  of a separator; no rate in it is multiplied by a length. Where the two
   leave what they
   share along one tangent ray (an edge's end, a cusp or a knife slit; at a
   vertex, two faces' corners sharing a ray, or one face's two edges
-  leaving it along one), the angle is zero and the parting is read
-  one order up: half the run squared times their relative curvature
-  passes by more than the band, the two curvatures decided apart. A
-  cell holding such a contact is read by that reading and never cut
-  down to the walk's floor; where the curvatures are not decided
-  apart it refuses at once as ambiguous, naming the contact, its
-  recourse the relative curvature's reciprocal ([tolerance.epsilon]). Where tier 3
-  holds no fact, that reading is the only one. A cell holds none of a
+  leaving it along one), the angle between them is zero and the parting
+  is read one order up, by two readings over each cell: their relative
+  curvature across the contact is decided one sign, as the first order
+  decides each face's side; and how deep the two could cross beside the
+  contact, for the angle the first order leaves there, is bounded as a
+  distance and decided within ε, a crossing the proof concedes. That
+  the two curvatures are apart is tier 3's fact where it holds one (an
+  end, a tied vertex), and how far the faces part is asked by the
+  distances above; neither is decided again over a cell. A cell where
+  either reading does not resolve is split, and where no smaller cell
+  can resolve it the question refuses naming the contact, its recourse
+  the relative curvature's reciprocal ([tolerance.epsilon]). Where tier 3
+  holds no fact, these readings are the only ones. A cell holds none of a
   face only where it lies off the face. A
   reading inside the band refuses as ambiguous, never as Holds or
   Violated. An exact
@@ -2780,24 +2804,6 @@ some (a merge's glue, a split's ON verdict) back no record, and the
 `unproven-coincidence` lint is their only reader. Whether that record is
 part of the model's output, or lint evidence the pipeline should not be
 producing, is the question.
-
-### How does the embedding question read a contact recorded inside one solid? `[open.self-contact]`
-
-A solid may touch itself where an op decided it does: a pinch at a
-point, a slit or a keel along a line. The op records the contact
-([topology.records]), and both cells of the record belong to the one
-solid. The embedding question ([topology.tiers]) reads a solid's faces
-against each other, and at such a place two of them meet off any shared
-edge or vertex, so asked as it stands it reads a crossing. Two readings
-were weighed. The recorded cells could be read as a place the solid
-meets itself, as a shared edge or vertex is, with the rest of both
-faces still examined; the gate would first confirm the record. Or the
-recorded face pair could be left out of the question, which examines
-nothing of those two faces anywhere. Neither is built, and which is
-right in the long run is not decided. Until it is, such a solid refuses
-typed at the gate, so the gate never reads Ok on something unread (Ev,
-PR 7068). An area contact inside one shell refuses already
-(`TouchesItself`).
 
 ### The sketch constraint solver: build or bind `[open.sketch-solver]`
 

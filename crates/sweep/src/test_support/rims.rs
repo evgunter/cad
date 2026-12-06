@@ -756,8 +756,6 @@ pub fn rim_trim_on(
     let on = circle_edges_on(&out.body, at, within);
     let named: Vec<EdgeKey> = out
         .naming
-        .as_ref()
-        .unwrap_or_else(|| panic!("{what}: the fillet wrote its birth records"))
         .rim_trims
         .iter()
         .map(|&(trim, _, _)| trim)
