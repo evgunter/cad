@@ -11988,6 +11988,16 @@ impl PastVertex {
         }
         let new = (self.within(reading) && self.leaves(face)) || (self.leaves(step) && self.short_of(reading));
         let old = if step.lo() == 0.0 && step.hi() == 0.0 { self.within(reading) } else { self.leaves(step) && self.short_of(reading) };
+        if std::env::var_os("REVA_ALL").is_some() {
+            // REVIEW-A: every plane-line placement, with the reading's slack
+            // to vc on the strip side (positive = inside) and on the other.
+            let (strip_slack, other_slack) = if self.high {
+                (self.vc.hi() - reading.hi(), reading.lo() - self.vc.lo())
+            } else {
+                (reading.lo() - self.vc.lo(), self.vc.hi() - reading.hi())
+            };
+            eprintln!("REVA high={} step=[{:e},{:e}] face=[{:e},{:e}] vcw={:e} strip_slack={:e} other_slack={:e} within={} leavesface={} leavesstep={} short={} new={new} old={old}", self.high, step.lo(), step.hi(), face.lo(), face.hi(), self.vc.hi()-self.vc.lo(), strip_slack, other_slack, self.within(reading), self.leaves(face), self.leaves(step), self.short_of(reading));
+        }
         if new != old && std::env::var_os("SRP_NEWSTOP").is_some() {
             eprintln!("SRP-NEWSTOP high={} step=[{:e},{:e}] face=[{:e},{:e}] p=[{:e},{:e}] q=[{:e},{:e}] vc=[{:e},{:e}] new={new}", self.high, step.lo(), step.hi(), face.lo(), face.hi(), p.lo(), p.hi(), q.lo(), q.hi(), self.vc.lo(), self.vc.hi());
         }
