@@ -135,7 +135,7 @@ impl<T: Decide> Posed<T> {
 /// As [`eval_posed`].
 pub(crate) fn eval_pose<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
-    results: &Results<T>,
+    results: &Results<'_, T>,
     slot: OperandSlot,
     read: RoleRead<VarId>,
     env: &VarEnv<T>,
@@ -158,7 +158,7 @@ pub(crate) fn eval_pose<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 /// direction door refuses; a scalar that does not evaluate.
 pub(crate) fn eval_posed<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
-    results: &Results<T>,
+    results: &Results<'_, T>,
     slot: OperandSlot,
     read: RoleRead<VarId>,
     env: &VarEnv<T>,
@@ -179,7 +179,7 @@ pub(crate) fn eval_posed<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 /// As [`eval_pose`].
 pub(crate) fn on_frame<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
-    results: &Results<T>,
+    results: &Results<'_, T>,
     read: VarId,
     env: &VarEnv<T>,
     tol: Tol,
@@ -233,7 +233,7 @@ pub(crate) fn on_frame<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 /// has its datum's value, and its copies' motion, in `results`.
 pub(crate) fn datum_charts<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
-    results: &Results<T>,
+    results: &Results<'_, T>,
     read: RoleRead<VarId>,
 ) -> Vec<crate::mate::value::Pending<T>> {
     use crate::pose::{PoseRead, PoseRole};
@@ -300,7 +300,7 @@ pub(crate) fn datum_charts<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 /// holds, so it is for reports, never for an op.
 pub(crate) fn read_pose<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
-    results: &Results<T>,
+    results: &Results<'_, T>,
     read: RoleRead<VarId>,
     env: &VarEnv<T>,
     tol: Tol,
@@ -343,7 +343,7 @@ fn through<T: Decide>(value: PoseValue<T>, role: Option<crate::pose::PoseRole>) 
 /// door checked it against what the definition admits there.
 fn eval_pose_as<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
-    results: &Results<T>,
+    results: &Results<'_, T>,
     slot: OperandSlot,
     admits: crate::SlotKind,
     var: VarId,
@@ -376,7 +376,7 @@ fn eval_pose_as<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 /// **An operation's pose output**: a revolve's axis, the lift of its 2-D axis line through its profile's plane.
 fn output<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
-    results: &Results<T>,
+    results: &Results<'_, T>,
     admits: crate::SlotKind,
     node: crate::RecipeNodeId,
     port: u8,
@@ -443,7 +443,7 @@ fn output<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 /// **A pose definition, bound** at the lane scalar.
 fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
-    results: &Results<T>,
+    results: &Results<'_, T>,
     slot: OperandSlot,
     def: &PoseDef,
     env: &VarEnv<T>,
@@ -706,7 +706,7 @@ fn degenerate(error: UnitVec3Error, construction: PoseConstruction) -> NodeError
 /// carrier without the pose refuses typed.
 fn read_off<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
-    (results, params): (&Results<T>, &VarEnv<T>),
+    (results, params): (&Results<'_, T>, &VarEnv<T>),
     slot: OperandSlot,
     of: VarId,
     pose: VarKind,

@@ -2175,7 +2175,7 @@ class TestCrosslapExploded(unittest.TestCase):
     it is what makes it the scene's own statement.
 
     The scene's oracle, per beam: BEAM_VOL - NOTCH_VOL = 0.9375,
-    exactly (crates/topo/tests/crosslap_rest.rs asserts equality)."""
+    exactly (crates/stl/tests/crosslap_rest.rs asserts equality)."""
 
     def test_the_lift_is_a_placement_and_preserves_the_beam(self):
         doc = Doc()

@@ -991,11 +991,26 @@ pub fn assemble_gathers<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
                     .filter(|census| census.node == id)
                     .cloned()
             };
+            // A census a door ran over a piece's pieces is the door's
+            // too, which neither the product nor the door's own reads.
             let censuses: Vec<Arc<Census<T>>> = match &carry.members {
-                Some(members) => members.iter().filter_map(own).collect(),
+                Some(members) => members
+                    .iter()
+                    .filter_map(own)
+                    .flat_map(|census| {
+                        let nested = census.nested();
+                        core::iter::once(census).chain(nested)
+                    })
+                    .collect(),
                 None => own(carry)
-                    .filter(|_| Some(var) != product)
                     .into_iter()
+                    .flat_map(|census| {
+                        let nested = census.nested();
+                        (Some(var) != product)
+                            .then_some(census)
+                            .into_iter()
+                            .chain(nested)
+                    })
                     .collect(),
             };
             censuses.into_iter().map(move |census| (var, census))
@@ -1038,9 +1053,17 @@ pub struct AssembleGather<T: topo::AtRestPolicy + Decide> {
 /// censused one group per arrival ([`topo::record_at_rest`],
 /// `flush_at_rest`), each piece's records carried and each touch
 /// between two arrivals recorded. A copy or a pick of the door's body
-/// carries the same census, so every reader of the door's meetings
-/// reads one verdict ([`Self::verdict`]): the product's gather, the
-/// at-rest check, a boolean reading the body, an outer `⊔`.
+/// carries the same census, so every reader of one census reads one
+/// verdict ([`Self::verdict`]): the product's gather, the at-rest
+/// check, a boolean reading the body, an outer `⊔`.
+///
+/// One door can hold several. A cut or a meet over a piece that holds
+/// pieces assembles what it made of that piece's pieces and censuses
+/// it at the same door, so the door's own census reads that piece as
+/// one arrival and the census over its pieces rides in the piece
+/// ([`Self::nested`]). The at-rest check reads every one of them
+/// ([`assemble_gathers`]); the product's gather, a boolean and an
+/// outer `⊔` read the door's own.
 ///
 /// The census is the door's, but it does not run at the door: the
 /// wire only sets it on the value, and it runs lazily, once, the first
@@ -1061,6 +1084,8 @@ pub struct Census<T: topo::AtRestPolicy + Decide> {
     /// What the door's finish decided, where it finished its graft: the
     /// verdict reads it, and runs no census of its own.
     decided: Option<Decided<T>>,
+    /// How many census rows its body's records may cite ([`Self::span`]).
+    span: usize,
     verdict: std::sync::OnceLock<Product<T>>,
 }
 
@@ -1099,6 +1124,7 @@ impl<T: topo::AtRestPolicy + Decide> std::fmt::Debug for Census<T> {
             node,
             pieces: _,
             decided: _,
+            span: _,
             verdict,
         } = self;
         f.debug_struct("Census")
@@ -1118,12 +1144,50 @@ impl<T: Decide + AtRestPolicy> Census<T> {
         pieces: Arc<crate::eval::Pieces<T>>,
         decided: Option<Decided<T>>,
     ) -> Self {
+        let own = decided.as_ref().map_or(0, |decided| decided.rows.len());
+        let span = Self::within(node, &pieces)
+            .map(|census| census.span)
+            .sum::<usize>()
+            + own;
         Self {
             node,
             pieces,
             decided,
+            span,
             verdict: std::sync::OnceLock::new(),
         }
+    }
+
+    /// The censuses at `node`'s door that its pieces hold: a door that
+    /// cut or met a piece holding pieces assembled what it made of
+    /// that piece's pieces, and censused it, at this door.
+    fn within(
+        node: RecipeNodeId,
+        pieces: &crate::eval::Pieces<T>,
+    ) -> impl Iterator<Item = &Arc<Self>> {
+        pieces
+            .pieces
+            .iter()
+            .filter_map(move |piece| piece.carry.census.as_ref().filter(|c| c.node == node))
+    }
+
+    /// **How many census rows its body's records may cite**, numbered
+    /// after the value's own rows: each census it holds in its pieces
+    /// ([`Self::nested`]), in piece order, each spanning its own, then
+    /// its own rows.
+    #[must_use]
+    pub fn span(&self) -> usize {
+        self.span
+    }
+
+    /// **Every census at this door held inside its pieces**, at any
+    /// depth, depth first in piece order: each is reported where this
+    /// one is ([`assemble_gathers`]).
+    #[must_use]
+    pub fn nested(&self) -> Vec<Arc<Self>> {
+        Self::within(self.node, &self.pieces)
+            .flat_map(|census| core::iter::once(Arc::clone(census)).chain(census.nested()))
+            .collect()
     }
 
     /// **The door's verdict**: run the first time it is asked for and
