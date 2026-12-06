@@ -2,11 +2,10 @@
 id: a-ringed-walls-pocketed-pair-against-the-plate-holds-its-line-contact-unrecorded
 kind: issue
 title: The rod and square joined along a ruling, pocketed, then joined to the plate come out one solid whose rod wall and square face touch along the ruling with no contact record, which the at-rest gate reads as a crossing
-status: review
+status: open
 opened: 2026-11-22
 priority: P1
 cost: M
-branch: heldrecords/records-on-operand
 refs: [a-carried-line-contact-an-op-cuts-is-dropped, a-finished-body-holds-its-contact-records-at-every-door]
 ---
 

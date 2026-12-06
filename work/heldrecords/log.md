@@ -510,3 +510,11 @@
   - otherwise the same 20 inherited reds.
   **Dual review dispatched** (two Opus reviewers, A session_01BJC3B5mKPg9PSpwmZKwdcW and B session_01BJC3B4CGWLm4odPV8HdLiG; no experiment row). The OpenPath red is closed: PYDOOR's PR 8503 listed it. (HELDRECORDS orchestrator)
 - 2026-12-06 — **Main red, closure:** pncad's `guide::selecting` doctests miss `ProfileEdgeRef::Piece`'s new `member` field, which PR 8505 added. Filed on REPEAT as `main-red-the-guides-selecting-doctests-lack-a-pieces-member` (P1); the debt is PR 8505's. (HELDRECORDS orchestrator)
+- 2026-12-06 — **PR 8483 (records-on-operand) merged**, closing `records-ride-beside-the-operand-at-the-boolean-doors`. Fix pass at 88a44409a (`gate ok` green):
+  - The ringed-wall pin now asserts the one record held (the ruling's top end on the rod's wall) and goes red under the review's mutant.
+  - Re-measuring showed the join never records the ruling's edge lying in the rod's wall. So `a-ringed-walls-pocketed-pair-…-unrecorded` goes back to open, owing that edge–face record or an out-of-scope ruling.
+  - `compile_fail` doctests pin `BooleanInputs` private and the doors record-free.
+  - verbs `Members` carries placed bodies with their ranks: no parallel vector, no `unreachable!`.
+  - wire.rs's `acc_records` is left, with a dated line on ONECOPY's row.
+  - The stripped-operand bar promotion is added to the gate-flip row.
+  (HELDRECORDS orchestrator)
