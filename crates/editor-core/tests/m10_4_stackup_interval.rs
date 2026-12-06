@@ -39,7 +39,7 @@ use std::time::Instant;
 
 use editor_core::UnitSym;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
-use editor_core::drive::{DriveConfig, SymbolicDials, drive};
+use editor_core::drive::{DriveConfig, drive};
 use editor_core::stackup::{
     BindingViolation, Chamber, DivergedAt, LiftRefusal, RecordReading, Rss, Sensitivity,
     SensitivityOutcome, SensitivityRefusal, StackupRefusal, Unavailable, sensitivities, stackup,
@@ -1194,19 +1194,16 @@ fn no_drive_or_a_refused_nominal_marks_local_only_and_gates_nothing() {
         }
         other => panic!("{other:?}"),
     }
-    // The tier OFF, deliberately: this row is about what a report says
-    // when the drive certified NOTHING, and since E12 this fixture's
-    // box certifies. `SymbolicDials::off()` is the honest way to ask
-    // for a drive that does not — the alternative would be tuning the
-    // fixture until the driver failed again, which is a worse pin on
-    // the same claim.
+    // A budget of ZERO leaves, deliberately: this row is about what a
+    // report says when the drive certified NOTHING, and this fixture's
+    // box certifies. A drive may not certify a leaf it was never
+    // allowed to open, so the whole box refuses unexamined and the
+    // receipt still balances — the same empty-certified state, from a
+    // configuration the driver runs.
     let verdict = drive(
         &doc,
         &analyzed,
-        &DriveConfig {
-            symbolic: SymbolicDials::off(),
-            ..config(32)
-        },
+        &config(0),
         &editor_core::Stop::default(),
         Tol::witness(),
     )
@@ -1253,7 +1250,7 @@ fn no_drive_or_a_refused_nominal_marks_local_only_and_gates_nothing() {
             assert_eq!(receipt, verdict.receipt());
             assert!(receipt.holds() && receipt.certified == 0);
         }
-        other => panic!("a macroscopic box certifies nothing today: {other:?}"),
+        other => panic!("a drive that opened no leaf certifies nothing: {other:?}"),
     }
     // The control: a box the drive certifies marks the same parameter
     // chamber-certified by a leaf holding the nominal.

@@ -140,7 +140,7 @@ pub fn projected_table<T: topo::AtRestPolicy + geom_core::Decide>(
     crate::eval::projected_table(family, port, at)
 }
 
-/// **The per-node content keys a numeric leaf replay reads**
+/// **The per-node content keys a leaf replay reads**
 /// (`eval::replay_leaf` asked for its keys), in evaluation order: what a
 /// stack-up records of a leaf, and what the drive's certified leaf keys
 /// (`drive::LeafResults::node_keys`) are read alongside.
@@ -148,8 +148,7 @@ pub fn leaf_keys(doc: &ProfileDoc, tol: geom_core::Tol) -> Vec<(RecipeNodeId, cr
     crate::eval::replay_leaf(
         doc,
         &crate::EvalOptions::default(),
-        crate::eval::LeafLane::Numeric,
-        &crate::eval::LeafPrior::None,
+        crate::drive::SymbolicDials::default().lane(),
         &crate::CancelToken::new(),
         crate::eval::LeafRequest {
             keys: true,

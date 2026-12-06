@@ -5187,6 +5187,7 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                     editor_core::VarId::new(0, tagged(7)),
                     Some(VarName::from_static("width")),
                 ),
+                scalar: "Interval".to_owned(),
                 lo: 1.0,
                 hi: 0.0,
             },

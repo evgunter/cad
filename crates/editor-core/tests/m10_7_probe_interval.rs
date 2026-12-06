@@ -26,7 +26,10 @@ fn probe_the_tier_on_the_slab() {
     for half in [Tol::witness().eps() / 16.0, 0.05] {
         let doc = slab(1.0, half);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-        for dials in [SymbolicDials::default(), SymbolicDials::off()] {
+        for (lane, dials) in [
+            ("on", SymbolicDials::default()),
+            ("rules off", crate::m10_8_harness::rules_off()),
+        ] {
             let v = drive(
                 &doc,
                 &analyzed,
@@ -40,8 +43,7 @@ fn probe_the_tier_on_the_slab() {
             )
             .unwrap();
             println!(
-                "half={half:e} enabled={} certified={} refused={} decisions={:?}",
-                dials.enabled,
+                "half={half:e} tier={lane} certified={} refused={} decisions={:?}",
                 v.receipt().certified,
                 v.receipt().refused,
                 v.decisions()
@@ -54,14 +56,13 @@ fn probe_the_tier_on_the_slab() {
 #[test]
 #[ignore = "evidence-only probe: names the surviving indeterminacies"]
 fn probe_which_predicate_still_widens() {
-    use editor_core::analysis::{ParamBox, var_env_over};
+    use editor_core::analysis::ParamBox;
     use editor_core::{CancelToken, EvalOptions, NodeResult, evaluate};
     use std::sync::Arc;
 
     let doc = slab(1.0, 0.05);
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let box_ = ParamBox::of(&analyzed);
-    let _ = var_env_over::<geom_core::Interval, _>(&doc, &box_);
     let opts = EvalOptions {
         param_box: Some(Arc::new(box_)),
         ..EvalOptions::default()
@@ -126,53 +127,11 @@ fn probe_the_budget_the_slab_needs() {
     }
 }
 
-/// Does a `Sym<Interval>` replay produce the same per-node content keys
-/// as a plain `Interval` replay over the same box?
-#[test]
-#[ignore = "evidence-only probe: key differential across the tier"]
-fn probe_key_differential() {
-    use editor_core::analysis::ParamBox;
-    use editor_core::{CancelToken, EvalOptions, evaluate};
-    use std::sync::Arc;
-
-    for half in [Tol::witness().eps() / 8.0, 0.05] {
-        let doc = slab(1.0, half);
-        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-        let box_ = ParamBox::of(&analyzed);
-        let opts = EvalOptions {
-            param_box: Some(Arc::new(box_)),
-            ..EvalOptions::default()
-        };
-        let plain: editor_core::Evaluation<geom_core::Interval> =
-            evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
-        let (symb, _) = geom_core::sym::with_session(
-            geom_core::SymBudget {
-                max_terms: 4096,
-                max_degree: 128,
-            },
-            || {
-                let ev: editor_core::Evaluation<geom_core::Sym<geom_core::Interval>> =
-                    evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
-                ev
-            },
-        );
-        for id in &plain.order {
-            let a = plain.value(*id).map(|v| v.content_key);
-            let b = symb.value(*id).map(|v| v.content_key);
-            println!(
-                "half={half:e} node {id:?} plain={} sym={} same={}",
-                a.is_some(),
-                b.is_some(),
-                a == b
-            );
-        }
-    }
-}
-
 // ------------------------------------------- what the tier COSTS (D12)
 
 /// EVIDENCE-ONLY, and the source of deviation D12's numbers: what one
-/// leaf replay and one drive cost with the tier on against with it off,
+/// leaf replay and one drive cost with the tier on against the pair
+/// with every symbolic rule off ([`crate::m10_8_harness::rules_off`]),
 /// and how many forms freeze on CURVED geometry.
 ///
 /// Run it, do not read it: the numbers move with the machine. What the
@@ -188,7 +147,7 @@ fn m10_7_what_the_tier_costs() {
         let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
         for (lane, dials) in [
             ("on", SymbolicDials::default()),
-            ("off", SymbolicDials::off()),
+            ("rules off", crate::m10_8_harness::rules_off()),
         ] {
             let cfg = DriveConfig {
                 max_leaves: leaves,

@@ -37,9 +37,10 @@
 //! collinear ([`notch`]), at the scale of the part. Only the rows whose
 //! subject WAS the widening moved.
 //!
-//! `the_tier_off_reproduces_the_pre_e12_refusal` keeps the old answer
-//! visible: the same document and box with `SymbolicDials::off()` comes
-//! back exactly as this unit pinned it.
+//! `the_pair_with_its_rules_off_decides_every_decision_numerically`
+//! keeps the old answer visible: the same document and box at the pair
+//! with every symbolic rule off comes back exactly as this unit pinned
+//! it.
 //!
 //! The `[0, c·w]` widening class is issue #1191's, observed on a
 //! different family of predicates; that issue is the class's home and
@@ -67,7 +68,7 @@ use editor_core::{
     LoopProgram, Node, NodeErrorKind, NodeResult, ParamValue, ProfileDoc, ProfileProgram, VarName,
     evaluate,
 };
-use geom_core::{Bounds, Interval, Tol};
+use geom_core::{Bounds, Interval, Sym, Tol};
 
 use fixture::{Recorder, len};
 
@@ -296,49 +297,102 @@ fn the_parameter_door_widens_exactly_the_declared_axes() {
     let doc = two_param_plate(uniform(0.01), uniform(0.0));
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let box_ = ParamBox::of(&analyzed);
-    let env = var_env_over::<Interval, _>(&doc, &box_).expect("the box binds at Interval");
-    let ParamValue::Continuous { value: radius, .. } =
-        env.bindings[&doc.var_named("hole_r").expect("declared")]
-    else {
-        panic!("hole_r is continuous")
+    let env =
+        var_env_over::<Sym<Interval>, _>(&doc, &box_).expect("the box binds at Sym<Interval>");
+    let value = |name: &str| match env.bindings[&doc.var_named(name).expect("declared")] {
+        ParamValue::Continuous { value, .. } => value.value(),
+        ParamValue::Count(_) => panic!("{name} is continuous"),
     };
+    let radius = value("hole_r");
     // The nominal is added in the scalar's own arithmetic, so the
     // enclosure rounds OUTWARD: it contains the true span and is at
     // most an ulp wider on each side, never narrower.
     assert!(radius.lo() <= 0.24 && 0.26 <= radius.hi());
     assert!(radius.hi() - radius.lo() <= 0.02 + 1e-12);
-    let ParamValue::Continuous { value: depth, .. } =
-        env.bindings[&doc.var_named("depth").expect("declared")]
-    else {
-        panic!("depth is continuous")
-    };
+    let depth = value("depth");
     // A zero-width uniform is a FIXED axis and reaches the lane as the
     // nominal, not as a hair-wide interval.
     assert_eq!((depth.lo(), depth.hi()), (0.5, 0.5));
 }
 
-/// A point scalar cannot carry a widened axis, and says so on every
-/// node rather than quietly answering the nominal build's question.
+/// **A point scalar cannot carry a widened axis** — `f64`, and
+/// `Interval`, which over a span of width would be an enclosure with no
+/// expression (ERROR-DESIGN E1, E12) — and says so on every node,
+/// naming the scalar and the parameter, rather than quietly answering
+/// the nominal build's question. Red while `Interval`'s axis door
+/// admitted a span of width.
 #[test]
-fn a_widened_box_at_f64_refuses_loudly() {
+fn a_widened_box_at_a_point_scalar_refuses_naming_the_scalar() {
+    fn refused<T: editor_core::OwnRecord + editor_core::analysis::AxisScalar>(
+        doc: &ProfileDoc,
+        box_: &Arc<ParamBox>,
+        scalar: &str,
+    ) {
+        let Err(err) = var_env_over::<T, _>(doc, box_) else {
+            panic!("{scalar}: the box binds");
+        };
+        let editor_core::analysis::ParamBoxError::AxisUnrepresentable { scalar: named, .. } = &err
+        else {
+            panic!("{scalar}: refused as {err:?}");
+        };
+        assert_eq!(named, scalar, "the finding names the scalar");
+        let said = err.to_string();
+        assert!(
+            said.contains(&format!("the scalar {scalar} cannot represent")),
+            "{scalar}: {said}"
+        );
+        let opts = EvalOptions {
+            param_box: Some(Arc::clone(box_)),
+            ..EvalOptions::default()
+        };
+        let ev = evaluate::<T>(doc, None, &CancelToken::new(), &opts, Tol::witness());
+        assert!(!ev.order.is_empty());
+        for id in &ev.order {
+            assert!(
+                matches!(
+                    ev.result(*id),
+                    Some(NodeResult::Failed(e)) if matches!(e.kind, NodeErrorKind::ParamBox { .. })
+                ),
+                "{scalar}: node {} did not refuse the box",
+                id.0
+            );
+        }
+    }
     let doc = two_param_plate(uniform(0.01), uniform(0.01));
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let box_ = Arc::new(ParamBox::of(&analyzed));
-    assert!(var_env_over::<f64, _>(&doc, &box_).is_err());
+    refused::<f64>(&doc, &box_, "f64");
+    refused::<Interval>(&doc, &box_, "Interval");
+}
+
+/// **`Interval` at a point builds**: one real at a point is a role the
+/// scalar keeps (DESIGN `[scalars]`), so a box whose every axis has no
+/// width binds there and the document evaluates.
+#[test]
+fn a_box_of_no_width_builds_at_interval() {
+    let doc = two_param_plate(uniform(0.01), uniform(0.01));
+    let mut axes = BTreeMap::new();
+    for name in ["hole_r", "depth"] {
+        axes.insert(
+            doc.var_named(name).expect("declared"),
+            BoxAxis::Varying {
+                lo: 0.005,
+                hi: 0.005,
+            },
+        );
+    }
     let opts = EvalOptions {
-        param_box: Some(box_),
+        param_box: Some(Arc::new(ParamBox::from_axes(axes))),
         ..EvalOptions::default()
     };
-    let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &opts, Tol::witness());
+    let ev = evaluate::<Interval>(&doc, None, &CancelToken::new(), &opts, Tol::witness());
     assert!(!ev.order.is_empty());
     for id in &ev.order {
         assert!(
-            matches!(
-                ev.result(*id),
-                Some(NodeResult::Failed(e)) if matches!(e.kind, NodeErrorKind::ParamBox { .. })
-            ),
-            "node {} did not refuse the box",
-            id.0
+            matches!(ev.result(*id), Some(NodeResult::Ok(_))),
+            "node {} builds at a point: {:?}",
+            id.0,
+            ev.result(*id)
         );
     }
 }
@@ -630,46 +684,80 @@ fn a_macroscopic_box_certifies_at_the_shipped_depth_budget() {
     );
 }
 
-/// **The tier off reproduces the pre-E12 driver, bit for bit** — the
-/// differential behind review claim 1, on the row that moved most.
+/// **The pair with every symbolic rule off decides every decision
+/// numerically** ([`crate::m10_8_harness::rules_off`]): the licence of
+/// the "what does the expression buy" rows, which take their baseline
+/// at those dials, on the M10-3 pins' documents.
 ///
-/// Same document, same box, same budgets, `symbolic.enabled = false`:
-/// the macroscopic box comes back exactly as M10-3 pinned it — nothing
-/// certified, every refusal `Budget`, the whole mass priced — and the
-/// verdict's serialization carries no symbolic line at all, so a
-/// consumer keying on it sees the pre-E12 text.
+/// A `Sym<Interval>` run computes every value at `Interval`, so with no
+/// decision answered by an expression its decisions are `Interval`'s;
+/// measured once against plain `Interval` over the whole `editor-core`
+/// suite, bit for bit, in the change that retired the plain-`Interval`
+/// box. On the macroscopic box that is the pre-E12 answer: nothing
+/// certified, every refusal `Budget`, the whole mass priced. Red with
+/// the dials' budget at the shipped one (an identity discharges).
 #[test]
-fn the_tier_off_reproduces_the_pre_e12_refusal() {
-    let doc = slab(1.0, 0.05);
-    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-    let v = drive(
-        &doc,
-        &analyzed,
-        &DriveConfig {
-            max_leaves: 32,
-            symbolic: SymbolicDials::off(),
-            ..DriveConfig::default()
-        },
-        &editor_core::Stop::default(),
-        Tol::witness(),
-    )
-    .unwrap();
-    assert!(v.receipt().holds());
-    assert!(v.certified().is_empty());
-    assert!(
-        v.refused()
-            .iter()
-            .all(|l| matches!(l.reason, RefusalReason::Budget(_)))
-    );
-    let budget = v.accounting().refused[&ReasonClass::Budget]
-        .clone()
-        .unwrap();
-    assert!((budget - 1.0).abs() <= 1e-9, "budget mass {budget}");
-    assert_eq!(v.decisions(), geom_core::SymCounts::default());
-    assert!(
-        !v.serialize().contains("decisions "),
-        "the tier-off serialization is the pre-E12 text"
-    );
+fn the_pair_with_its_rules_off_decides_every_decision_numerically() {
+    let eps = eps();
+    for (label, doc, leaves) in [
+        ("macroscopic slab", slab(1.0, 0.05), 32),
+        ("narrow slab", slab(1.0, eps / 16.0), 32),
+        ("planted flip", notch(-0.25, 0.3), 32),
+        (
+            "two-parameter plate",
+            two_param_plate(uniform(0.16), uniform(0.16)),
+            16,
+        ),
+    ] {
+        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+        let v = drive(
+            &doc,
+            &analyzed,
+            &DriveConfig {
+                max_leaves: leaves,
+                symbolic: crate::m10_8_harness::rules_off(),
+                ..DriveConfig::default()
+            },
+            &editor_core::Stop::default(),
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("{label}: the drive runs: {e:?}"));
+        assert!(v.receipt().holds(), "{label}: {:?}", v.receipt());
+        let d = v.decisions();
+        assert_eq!(
+            d.symbolic, 0,
+            "{label}: no decision is the expression's: {d:?}"
+        );
+        assert!(d.numeric > 0, "{label}: the drive decided something: {d:?}");
+        for leaf in v.certified() {
+            assert_eq!(
+                leaf.decisions.symbolic, 0,
+                "{label}: a certified leaf's receipt"
+            );
+        }
+        for leaf in v.refused() {
+            assert_eq!(
+                leaf.decisions.symbolic, 0,
+                "{label}: a refused leaf's receipt"
+            );
+        }
+        if label == "macroscopic slab" {
+            assert!(v.certified().is_empty(), "{label}: certifies nothing");
+            assert!(
+                v.refused()
+                    .iter()
+                    .all(|l| matches!(l.reason, RefusalReason::Budget(_))),
+                "{label}: every refusal is the budget's"
+            );
+            let budget = v.accounting().refused[&ReasonClass::Budget]
+                .clone()
+                .unwrap();
+            assert!(
+                (budget - 1.0).abs() <= 1e-9,
+                "{label}: budget mass {budget}"
+            );
+        }
+    }
 }
 
 /// **Evidence: the two-parameter fixture's whole-certifying half-width

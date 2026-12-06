@@ -3513,61 +3513,21 @@ pub(crate) mod leaf {
     // A leaf replays at the certified scalar, the one `crate::drive`
     // certified it at.
 
-    /// **Which lane a certified leaf is replayed on** (ERROR-DESIGN E12).
-    ///
-    /// A leaf certified with the symbolic tier on can carry a node a
-    /// numeric-only replay refuses — that is the whole point of the tier —
-    /// so every consumer that replays a leaf has to replay it the way the
-    /// driver certified it. The lane rides `ParamBoxVerdict::symbolic` from
-    /// the drive to the consumer; this is the type it arrives as.
+    /// **The lane a certified leaf is replayed on** (ERROR-DESIGN E12):
+    /// `Sym<Interval>` inside a fresh session at this budget, with
+    /// these atom-algebra rules and this retry ladder
+    /// (`geom_core::SymRetry`) — the three dials `drive::SymbolicDials`
+    /// carries, so a leaf read back here runs the tier the drive
+    /// certified at and not a narrower one. The lane rides
+    /// `ParamBoxVerdict::symbolic` from the drive to the consumer.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub(crate) enum LeafLane {
-        /// Plain `Interval`, the pre-E12 replay.
-        Numeric,
-        /// `Sym<Interval>` inside a fresh session at this budget, with
-        /// these atom-algebra rules and this retry ladder
-        /// (`geom_core::SymRetry`) — the three dials
-        /// `drive::SymbolicDials` carries, so a leaf read back here
-        /// runs the tier the drive certified at and not a narrower one.
-        Symbolic(
-            geom_core::SymBudget,
-            geom_core::SymRules,
-            geom_core::SymRetry,
-        ),
-    }
-
-    /// A shared memo prior over the nominal box, for the numeric lane.
-    ///
-    /// **The symbolic lane has none.** A `Sym` value names nodes of
-    /// the expression table it was built under
-    /// (`geom_core::sym::table`): a prior built under the same drive's
-    /// table would be read, and one built under another is not
-    /// (`PriorRefusal::Table`). No caller hands a symbolic leaf a
-    /// prior of its own drive yet; a leaf with none costs evaluation
-    /// time and claims nothing false.
-    pub(crate) enum LeafPrior {
-        /// No prior — every leaf evaluates standalone.
-        None,
-        /// The numeric lane's shared prior.
-        Numeric(Box<Evaluation<geom_core::Interval>>),
-    }
-
-    impl LeafPrior {
-        /// The prior for `lane` over `nominal_box`.
-        pub(crate) fn of(
-            doc: &crate::doc::Doc<crate::program::ProfileProgram>,
-            opts: &EvalOptions,
-            lane: LeafLane,
-            cancel: &CancelToken,
-            tol: geom_core::Tol,
-        ) -> Self {
-            match lane {
-                LeafLane::Numeric => {
-                    Self::Numeric(Box::new(evaluate(doc, None, cancel, opts, tol)))
-                }
-                LeafLane::Symbolic(..) => Self::None,
-            }
-        }
+    pub(crate) struct LeafLane {
+        /// The freezing budget.
+        pub budget: geom_core::SymBudget,
+        /// The atom-algebra rules.
+        pub rules: geom_core::SymRules,
+        /// The retry ladder.
+        pub retry: geom_core::SymRetry,
     }
 
     /// What a consumer wants read off a leaf's replay.
@@ -3615,41 +3575,27 @@ pub(crate) mod leaf {
     /// ([`LeafLane`]).
     ///
     /// It lives here rather than at each consumer because the lane is the
-    /// evaluation service's own fact and because its two arms, and
-    /// [`read_leaf_with`]'s, are the only place in the tree that names both
-    /// leaf scalars. A consumer that
-    /// picked its own scalar would be deciding, per file, which build it is
-    /// reading — which is exactly the drift that made a perfectly good
-    /// verdict report as "not of this build".
+    /// evaluation service's own fact: a consumer that set up its own
+    /// session would be deciding, per file, which build it is reading —
+    /// which is exactly the drift that made a perfectly good verdict
+    /// report as "not of this build".
     pub(crate) fn replay_leaf(
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
         opts: &EvalOptions,
         lane: LeafLane,
-        prior: &LeafPrior,
         cancel: &CancelToken,
         want: LeafRequest,
         tol: geom_core::Tol,
     ) -> LeafReadback {
-        match lane {
-            LeafLane::Numeric => {
-                let prior = match prior {
-                    LeafPrior::Numeric(p) => Some(&**p),
-                    LeafPrior::None => None,
-                };
-                let ev: Evaluation<geom_core::Interval> = evaluate(doc, prior, cancel, opts, tol);
-                read_leaf(doc, &ev, want, |v| v)
-            }
-            LeafLane::Symbolic(budget, rules, retry) => {
-                let (out, _) = geom_core::sym::with_session_retry(budget, rules, retry, || {
-                    let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
-                        evaluate(doc, None, cancel, opts, tol);
-                    read_leaf(doc, &ev, want, |v: geom_core::Sym<geom_core::Interval>| {
-                        v.value()
-                    })
-                });
-                out
-            }
-        }
+        let (out, _) =
+            geom_core::sym::with_session_retry(lane.budget, lane.rules, lane.retry, || {
+                let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
+                    evaluate(doc, None, cancel, opts, tol);
+                read_leaf(doc, &ev, want, |v: geom_core::Sym<geom_core::Interval>| {
+                    v.value()
+                })
+            });
+        out
     }
 
     /// **A consumer that reads a leaf's replay at the scalar its lane
@@ -3670,8 +3616,8 @@ pub(crate) mod leaf {
     }
 
     /// **Replays one leaf on `lane` and hands the replay to `read`**:
-    /// [`replay_leaf`]'s two arms, with no prior, for a read that has to
-    /// run inside the symbolic session the replay ran in.
+    /// [`replay_leaf`]'s replay, for a read that has to run inside the
+    /// symbolic session the replay ran in.
     ///
     /// # Errors
     ///
@@ -3684,26 +3630,16 @@ pub(crate) mod leaf {
         tol: geom_core::Tol,
         read: A,
     ) -> Result<A::Out, super::Stopped> {
-        match lane {
-            LeafLane::Numeric => {
-                let ev: Evaluation<geom_core::Interval> = evaluate(doc, None, cancel, opts, tol);
+        let (out, _) =
+            geom_core::sym::with_session_retry(lane.budget, lane.rules, lane.retry, || {
+                let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
+                    evaluate(doc, None, cancel, opts, tol);
                 match super::Stopped::of(ev.outcome) {
                     Some(stopped) => Err(stopped),
                     None => Ok(read.at(&ev, topo::ClearanceLane::certified())),
                 }
-            }
-            LeafLane::Symbolic(budget, rules, retry) => {
-                let (out, _) = geom_core::sym::with_session_retry(budget, rules, retry, || {
-                    let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
-                        evaluate(doc, None, cancel, opts, tol);
-                    match super::Stopped::of(ev.outcome) {
-                        Some(stopped) => Err(stopped),
-                        None => Ok(read.at(&ev, topo::ClearanceLane::certified())),
-                    }
-                });
-                out
-            }
-        }
+            });
+        out
     }
 
     /// The reads themselves, at whatever scalar the lane ran — `project`
@@ -3742,7 +3678,7 @@ pub(crate) mod leaf {
     }
 }
 
-pub(crate) use leaf::{AtLeaf, LeafLane, LeafPrior, LeafRequest, read_leaf_with, replay_leaf};
+pub(crate) use leaf::{AtLeaf, LeafLane, LeafRequest, read_leaf_with, replay_leaf};
 
 /// Evaluation options (spec D5/D6).
 #[derive(Debug, Clone)]
