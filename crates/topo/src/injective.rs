@@ -6570,6 +6570,53 @@ fn square3(w0: Vec3<Interval>, w1: Vec3<Interval>, w2: Vec3<Interval>) -> [Inter
     core::array::from_fn(|i| x[i] + y[i] + z[i])
 }
 
+/// **The product of two of [`trig`]'s polynomials**, as [`trig4`]'s
+/// coefficients, each formed before any `t` is read.
+fn harmonic_product(p: [Interval; 5], q: [Interval; 5]) -> [Interval; 9] {
+    // Term `i` of `p`: (cos coefficient, sin coefficient, harmonic).
+    let terms = |k: [Interval; 5]| {
+        let zero = at(0.0);
+        [(k[0], zero, 0_i32), (k[1], k[2], 1), (k[3], k[4], 2)]
+    };
+    let mut out = [at(0.0); 9];
+    let mut add = |n: i32, cos: Interval, sin: Interval| {
+        // cos(−n) = cos n, sin(−n) = −sin n.
+        let (m, sin) = if n < 0 { (-n, at(0.0) - sin) } else { (n, sin) };
+        if m == 0 {
+            out[0] = out[0] + cos;
+        } else {
+            let i = usize::try_from(2 * m - 1).unwrap_or(0);
+            out[i] = out[i] + cos;
+            out[i + 1] = out[i + 1] + sin;
+        }
+    };
+    let half = at(0.5);
+    for (pc, ps, m) in terms(p) {
+        for (qc, qs, n) in terms(q) {
+            add(
+                m - n,
+                (pc * qc + ps * qs) * half,
+                (ps * qc - pc * qs) * half,
+            );
+            add(
+                m + n,
+                (pc * qc - ps * qs) * half,
+                (ps * qc + pc * qs) * half,
+            );
+        }
+    }
+    out
+}
+
+/// `k0 + Σ (k(2n−1)·cos nt + k(2n)·sin nt)`, `n = 1..4`, over `t`.
+fn trig4(k: [Interval; 9], t: Interval) -> Interval {
+    (1..5_u32).fold(k[0], |sum, n| {
+        let (s, c) = (t * at(f64::from(n))).sin_cos();
+        let i = usize::try_from(2 * n - 1).unwrap_or(0);
+        sum + k[i] * c + k[i + 1] * s
+    })
+}
+
 impl Trig {
     /// **The image of a harmonic chart curve on `surface`**, where it is
     /// a curve of this form: on a plane, any image with no linear term;
@@ -6617,7 +6664,8 @@ impl Trig {
     /// **`ψ` along the curve over `t`**, bounded: for a separator that
     /// is a signed distance, its value is formed as [`trig`]'s
     /// coefficients (a squared distance's where the separator is not
-    /// linear, divided by a lower bound of the factor it carries), so a
+    /// linear, a torus's quartic as [`trig4`]'s, divided by a lower bound
+    /// of the factor it carries), so a
     /// curve lying on the separator's zero set reads rounding, at any
     /// width of `t`. `None` for the graph separator, which vanishes on
     /// its edge's own carrier, not on a face's image of it.
@@ -6671,6 +6719,27 @@ impl Trig {
                 // positive.
                 let lever = trig([h0, h1, h2, zero, zero], t) * nappe * sin;
                 over(trig(k, t), lever)
+            }
+            Psi::Carrier(Implicit::Torus {
+                c,
+                axis,
+                major,
+                minor,
+            }) => {
+                let (w0, w1, w2) = radial(c, axis.get());
+                let mut whole = square3(self.c - c, self.a, self.b);
+                whole[0] = whole[0] + major.powi(2) - minor.powi(2);
+                let mut k = harmonic_product(whole, whole);
+                let rho = square3(w0, w1, w2);
+                let four = major.powi(2) * at(4.0);
+                for i in 0..5 {
+                    k[i] = k[i] - rho[i] * four;
+                }
+                // Q = (|w|² + R² − r²)² − 4R²ρ² = (d² − r²)(d̄² − r²), `d`
+                // the distance to the spine and d̄² = (ρ + R)² + h² ≥ R²,
+                // so Q = ψ·(d + r)(d̄² − r²), the factor at least r(R² − r²)
+                // on a ring.
+                over(trig4(k, t), minor * (major - minor) * (major + minor))
             }
             Psi::Graph { .. } => None,
         }
@@ -8057,7 +8126,13 @@ impl WallImage {
         let (n, q) = match *psi {
             Psi::Linear { n, q } => (n, q),
             Psi::Carrier(Implicit::Plane { o, n }) => (n, o),
-            _ => return None,
+            Psi::Carrier(
+                Implicit::Cylinder { .. }
+                | Implicit::Sphere { .. }
+                | Implicit::Cone { .. }
+                | Implicit::Torus { .. },
+            )
+            | Psi::Graph { .. } => return None,
         };
         let (s, c) = t.sin_cos();
         let (rho, f) = self.wall.radial(c);
@@ -12783,7 +12858,10 @@ fn left_is_above(forward: bool, column: Axis) -> bool {
 // --------------------------------------------------------- separators
 
 /// A face's analytic carrier as a function of space, in metres, zero on
-/// the carrier (the face's nappe, on a cone).
+/// the carrier (the face's nappe, on a cone). Each is a distance from the
+/// carrier's axis, centre, nappe or spine, less a radius, so a reading
+/// of it is a length (`geom_core`'s polynomial `ImplicitSurface` has no
+/// such worth: its torus is the quartic, whose value is no distance).
 #[derive(Clone, Copy, Debug)]
 enum Implicit {
     Plane {
@@ -12805,6 +12883,14 @@ enum Implicit {
         cos: Interval,
         sin: Interval,
         nappe: Interval,
+    },
+    /// A ring torus: `ψ` the distance to the spine circle (radius
+    /// `major` about `axis` through `c`), less `minor`.
+    Torus {
+        c: Point3<Interval>,
+        axis: UnitVec3<Interval>,
+        major: Interval,
+        minor: Interval,
     },
 }
 
@@ -12860,6 +12946,19 @@ impl Psi {
                 .height_and_distance(p);
                 rho * cos - nappe * h * sin
             }
+            Self::Carrier(Implicit::Torus {
+                c,
+                axis,
+                major,
+                minor,
+            }) => {
+                let (h, rho) = geom::Line {
+                    origin: c,
+                    dir: axis,
+                }
+                .height_and_distance(p);
+                ((rho - major).powi(2) + h.powi(2)).sqrt() - minor
+            }
             Self::Graph { .. } => return None,
         })
     }
@@ -12882,6 +12981,11 @@ impl Psi {
     ///   reads the height (a stored axis is unit only to its convention);
     /// - sphere: `(w·v)/|w|`, `w = p − c`, naming each component of `w`
     ///   once in the dot where `w/|w|` names it with the norm;
+    /// - torus: in the meridian half-plane through the point, the unit
+    ///   from the spine, `(ρ − R, h)/d`, against `v`'s two parts there:
+    ///   the cylinder's radial term across and the axis's along. On the
+    ///   axis the radial unit, and on the spine `1/d`, is unbounded, so
+    ///   a box reaching either reads no sign;
     /// - graph: `m·v − (t·v)·γ′`, the slope named once: one real slope
     ///   makes the two equal, and `(m − t·γ′)·v` names it per component.
     fn rate(&self, p: Point3<Interval>, v: Vec3<Interval>) -> Interval {
@@ -12913,12 +13017,22 @@ impl Psi {
                 radial(line.offset(p)).dot(square_to(axis.get(), v)) * cos
                     - axis.get().dot(v) / axis.get().norm() * (nappe * sin)
             }
+            Self::Carrier(Implicit::Torus { c, axis, major, .. }) => {
+                let line = geom::Line {
+                    origin: c,
+                    dir: axis,
+                };
+                let (h, rho) = line.height_and_distance(p);
+                let across = radial(line.offset(p)).dot(square_to(axis.get(), v));
+                let up = axis.get().dot(v) / axis.get().norm();
+                ((rho - major) * across + h * up) / ((rho - major).powi(2) + h.powi(2)).sqrt()
+            }
             Self::Graph { m, t, slope, .. } => m.dot(v) - t.dot(v) * slope,
         }
     }
 
-    /// **`|∇ψ|` over a box**: 1 for a cylinder's and a sphere's carrier
-    /// (a distance less a radius), `√(cos² + sin²)` for a cone's (its
+    /// **`|∇ψ|` over a box**: 1 for a cylinder's, a sphere's and a
+    /// torus's carrier (a distance less a radius), `√(cos² + sin²)` for a cone's (its
     /// gradient is `cos` times a unit square to the unit axis, less
     /// `nappe·sin` times that axis), `|n|` for a plane and a linear
     /// separator, and the graph's `|m − t·γ′|` over its slope. A reader of
@@ -12928,7 +13042,9 @@ impl Psi {
     fn gradient_norm(&self) -> Interval {
         match *self {
             Self::Linear { n, .. } | Self::Carrier(Implicit::Plane { n, .. }) => n.norm(),
-            Self::Carrier(Implicit::Cylinder { .. } | Implicit::Sphere { .. }) => at(1.0),
+            Self::Carrier(
+                Implicit::Cylinder { .. } | Implicit::Sphere { .. } | Implicit::Torus { .. },
+            ) => at(1.0),
             Self::Carrier(Implicit::Cone { cos, sin, .. }) => (cos.powi(2) + sin.powi(2)).sqrt(),
             Self::Graph { m, t, slope, .. } => (m - t * slope).norm(),
         }
@@ -12941,7 +13057,11 @@ impl Psi {
     /// distance from an axis or a centre is `(|v⊥|² − (ŵ·v⊥)²)/|w|`,
     /// `w` the offset from it and `v⊥` the part of `v` square to the
     /// axis (all of `v`, about a centre); a cone's is a cylinder's about
-    /// its axis times `cos`, its height term being linear. `None` for the
+    /// its axis times `cos`, its height term being linear. A torus's `ψ`
+    /// is the distance from the spine's point in the meridian half-plane
+    /// of coordinates `(ρ, h)`, so its term is the cylinder's about the
+    /// axis weighted by `∂d/∂ρ = (ρ − R)/d`, plus the half-plane's own,
+    /// `w = (ρ − R, h)` against `v`'s parts there. `None` for the
     /// graph separator, whose second derivative is not read.
     fn second(
         &self,
@@ -12972,20 +13092,43 @@ impl Psi {
                 };
                 self.rate(p, a) + bend(line.offset(p), square_to(axis.get(), v)) * cos
             }
+            Self::Carrier(Implicit::Torus { c, axis, major, .. }) => {
+                let line = geom::Line {
+                    origin: c,
+                    dir: axis,
+                };
+                let (h, rho) = line.height_and_distance(p);
+                let offset = line.offset(p);
+                let across = square_to(axis.get(), v);
+                let half_plane = |x: Interval, y: Interval| Vec3::new(x, y, at(0.0));
+                let foot = half_plane(rho - major, h);
+                let moved = half_plane(
+                    offset.dot(across) / offset.norm(),
+                    axis.get().dot(v) / axis.get().norm(),
+                );
+                self.rate(p, a) + bend(offset, across) * (foot.x / foot.norm()) + bend(foot, moved)
+            }
             Self::Graph { .. } => return None,
         })
     }
 
     /// **`inf|∇ψ| / sup|∇ψ|`, from below**: what a difference in `ψ`
     /// between two points is worth in metres, against `ψ`'s own rate. A
-    /// plane's gradient is one vector; a cylinder's, a sphere's and a
-    /// cone's `ψ` is a distance from an axis, a centre or a nappe, of
-    /// unit gradient: one. The graph's is `|m − t·γ′|` over its slopes,
+    /// plane's gradient is one vector; a cylinder's, a sphere's, a cone's
+    /// and a torus's `ψ` is a distance from an axis, a centre, a nappe or
+    /// a spine circle, of unit gradient: one. The graph's is `|m − t·γ′|` over its slopes,
     /// its least over its greatest; `None` where that enclosure does not
     /// certify, since its ends are then no bounds.
     fn lipschitz(&self) -> Option<Interval> {
         match *self {
-            Self::Linear { .. } | Self::Carrier(_) => Some(at(1.0)),
+            Self::Linear { .. }
+            | Self::Carrier(
+                Implicit::Plane { .. }
+                | Implicit::Cylinder { .. }
+                | Implicit::Sphere { .. }
+                | Implicit::Cone { .. }
+                | Implicit::Torus { .. },
+            ) => Some(at(1.0)),
             Self::Graph { .. } => {
                 let norm = self.gradient_norm();
                 norm.is_certified().then(|| at(norm.lo()) / at(norm.hi()))
@@ -12997,7 +13140,13 @@ impl Psi {
     fn linear(&self) -> Option<Vec3<Interval>> {
         match *self {
             Self::Linear { n, .. } | Self::Carrier(Implicit::Plane { n, .. }) => Some(n),
-            _ => None,
+            Self::Carrier(
+                Implicit::Cylinder { .. }
+                | Implicit::Sphere { .. }
+                | Implicit::Cone { .. }
+                | Implicit::Torus { .. },
+            )
+            | Self::Graph { .. } => None,
         }
     }
 }
@@ -13592,7 +13741,20 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
                 nappe: at(if positive { 1.0 } else { -1.0 }),
             }
         }
-        _ => return None,
+        // A ring: `R − r` was decided past the band where the torus was
+        // minted ([`geom::RingTorus::of`]), and every lift keeps it so.
+        Surface::Torus { frame, ring } => {
+            let (c, axis) = (frame.origin(), frame.axis_unit());
+            Implicit::Torus {
+                c,
+                axis,
+                major: ring.major_radius(),
+                minor: ring.minor_radius(),
+            }
+        }
+        // The distance to the spine less `r` vanishes on the whole
+        // meridian circle, the sheet the face is not on included.
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
     })
 }
 
