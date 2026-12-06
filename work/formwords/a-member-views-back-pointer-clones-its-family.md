@@ -2,10 +2,11 @@
 id: a-member-views-back-pointer-clones-its-family
 kind: issue
 title: A member view's back-pointer clones the whole FamilyResult once per overlaid read
-status: open
+status: dispatched
 opened: 2026-11-30
 priority: P2
 cost: M
+branch: formwords/member-view-shares-its-family
 ---
 
 Found while unifying every per-member node on `NodeResult::Members`
