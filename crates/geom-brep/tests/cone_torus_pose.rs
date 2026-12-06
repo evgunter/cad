@@ -527,3 +527,89 @@ fn the_table_routes_cone_torus_to_its_door() {
     assert!(arm.implemented, "{}", arm.note);
     assert!(arm.note.contains("cone_torus_ssi"), "{}", arm.note);
 }
+
+/// **The coaxial door names the cone's side in either order**: the value
+/// answers `ConeTorusCoaxial` with the cone first, then second, and the
+/// door reads the cone × torus closed form both ways. A door that names
+/// the first operand the cone whatever the order (it then hands the torus
+/// to the cone's seat and refuses `WrongLane`): red.
+#[test]
+fn a_coaxial_cone_torus_names_the_cone_side_in_either_order() {
+    use geom_brep::{ClosedDoor, ClosedSection, DoorReach, PairSide, Reach};
+    let t = torus(p(0.0, 0.0, 1.0), Vec3::unit_z(), 2.0, 0.5);
+    let k = cone(Point3::origin(), Vec3::unit_z(), FRAC_PI_4);
+    let reach = Reach::fixture(Point3::origin(), 10.0);
+    for (a, b, side) in [(&k, &t, PairSide::First), (&t, &k, PairSide::Second)] {
+        let read = geom_brep::pair_section(a, b, None, None::<geom_core::NoLane>, band());
+        let Ok(SectionRead::Elsewhere(door @ ClosedDoor::ConeTorusCoaxial { cone })) = read else {
+            panic!("the coaxial door: {read:?}")
+        };
+        assert_eq!(cone, side, "the cone's side");
+        let got = door.read(a, b, DoorReach::Region(&reach), band());
+        assert!(
+            matches!(got, Ok(ClosedSection::ConeTorus(_))),
+            "{side:?}: the closed form reads it, got {got:?}"
+        );
+    }
+}
+
+/// **A coaxial tube in band of tangency escalates at the gate**: a ring
+/// torus `(2, r)` about the cone's axis at height `2.5`, `r` midway
+/// between the band's zero and its escalation past the tube centre's
+/// distance `|R cos α − z sin α|` from the near generator, read both ways
+/// round. The value reads the pose
+/// coaxial and the gate reads the door, whose tangency row is in band. A
+/// gate that serves a coaxial cone × torus without reading its door:
+/// red.
+#[test]
+fn a_coaxial_tube_in_band_of_tangency_escalates_at_the_gate() {
+    let (s, c) = FRAC_PI_4.sin_cos();
+    let touch = (2.0 * c - 2.5 * s).abs();
+    let t = torus(
+        p(0.0, 0.0, 2.5),
+        Vec3::unit_z(),
+        2.0,
+        touch + 0.5 * (band().zero() + band().escalate()),
+    );
+    let k = cone(Point3::origin(), Vec3::unit_z(), FRAC_PI_4);
+    let reach = geom_brep::Reach::fixture(Point3::origin(), 10.0);
+    for (a, b) in [(&k, &t), (&t, &k)] {
+        let got = geom_brep::intersect::route_pose(a, b, &reach, band());
+        assert!(
+            matches!(got, Err(geom_brep::SectionError::Escalated(_))),
+            "in band of tangency, escalated: {got:?}"
+        );
+    }
+}
+
+/// **The gate levers a coaxial door at the farther anchor**: a torus
+/// `(2, ½)` on the cone's axis 400 up, tilted by `θ`, read over a ball
+/// about the torus's centre of radius `2.5`. The value reads the pose
+/// coaxial over the torus's ball. The door's tilt row, levered at the
+/// ball's far side from the apex (about `402.5`), reads `θ` definitely
+/// tilted and routes the pose to the general rung: refused. Levered from
+/// the torus's centre (`2.5`), it would read coaxial and serve it. A
+/// lever taken at the nearer anchor: red.
+#[test]
+fn the_gate_levers_a_coaxial_door_at_the_farther_anchor() {
+    let theta = 3.0 * band().escalate() / 402.5;
+    let t = torus(
+        p(0.0, 0.0, 400.0),
+        Vec3::new(theta.sin(), 0.0, theta.cos()),
+        2.0,
+        0.5,
+    );
+    let k = cone(Point3::origin(), Vec3::unit_z(), FRAC_PI_4);
+    assert!(
+        matches!(decided(&k, &t).stance(), KtStance::Coaxial { .. }),
+        "the value reads the pose coaxial"
+    );
+    let reach = geom_brep::Reach::Ball(geom_brep::ExtentBall::fixture(p(0.0, 0.0, 400.0), 2.5));
+    for (a, b) in [(&k, &t), (&t, &k)] {
+        let got = geom_brep::intersect::route_pose(a, b, &reach, band());
+        assert!(
+            matches!(got, Ok(ref r) if !r.implemented),
+            "definitely tilted at the apex's lever, refused: {got:?}"
+        );
+    }
+}

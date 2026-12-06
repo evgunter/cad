@@ -1644,7 +1644,7 @@ fn arm(ka: SurfaceKind, kb: SurfaceKind) -> Arm {
         (Cone, Nurbs | Approx) | (Nurbs | Approx, Cone) => Arm::Unlaned("cone×spline"),
         (Spindle, Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx)
         | (Plane | Cylinder | Cone | Sphere | Torus | Nurbs | Approx, Spindle) => {
-            Arm::Unlaned("a spindle sheet pair")
+            Arm::Unlaned("spindle×any")
         }
     }
 }

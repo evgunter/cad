@@ -522,7 +522,13 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 /// plane×torus reads the section value's pose, whose
 /// closed-form question is asked over the torus's ball and not at
 /// `reach`, so the gate and every other reader of the pose read it one
-/// way ([`crate::PlaneTorusPose::closed_form`]). Every unimplemented pair answers
+/// way ([`crate::PlaneTorusPose::closed_form`]). A coaxial cone×torus is
+/// the exception: the value decides it coaxial over the torus's ball, and
+/// its door ([`cone_torus_section`]) reads `kot_axes_parallel` again at
+/// the reach from the farther anchor, so an in-band tilt the value read
+/// coaxial can escalate or refuse here, not monotonically in the tilt
+/// (`work/sectcone/the-cone-torus-coaxial-pose-is-decided-twice-and-counted-three-times.md`).
+/// Every unimplemented pair answers
 /// [`route`] unchanged. The match is
 /// exhaustive with no wildcard, as [`route`]'s is, so a kind added to
 /// the table is a compile-time visit here too.
@@ -560,25 +566,7 @@ pub fn route_pose<T: Decide>(
     band: Band,
 ) -> Result<PairRoute, SectionError> {
     use SurfaceKind::{Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Spindle, Torus};
-    let extent = || {
-        [a, b]
-            .into_iter()
-            .filter_map(|s| match *s {
-                Surface::Cone { frame, .. }
-                | Surface::Sphere { frame, .. }
-                | Surface::Torus { frame, .. }
-                | Surface::Spindle { frame, .. } => {
-                    let anchor = frame.origin();
-                    Some(reach.lever_from(anchor))
-                }
-                Surface::Plane { .. }
-                | Surface::Cylinder { .. }
-                | Surface::Nurbs(_)
-                | Surface::Approx(_) => None,
-            })
-            .reduce(geom_core::Lever::max)
-            .unwrap_or_else(|| unreachable!("a pair with a cone or a torus has an anchor"))
-    };
+    let extent = || crate::pair_section::closed_door::at_the_farther_anchor(reach, a, b);
     let (ka, kb) = (a.kind(), b.kind());
     let arm = route(ka, kb);
     // The value's answer: its section, or the door it reads the pose
