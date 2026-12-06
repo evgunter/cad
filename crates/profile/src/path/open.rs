@@ -27,7 +27,7 @@ pub struct PlanarChain<T: Real> {
     start: Point2<T>,
     heading: UnitVec2<T>,
     first: Stored<T>,
-    rest: Vec<(JointKind, Stored<T>)>,
+    rest: Vec<(JointKind<T>, Stored<T>)>,
 }
 
 /// One leg as the chain stores it: where it ends, its segment, and the
@@ -89,17 +89,19 @@ pub enum JointKind<T: Real> {
 }
 
 impl<T: Real> JointKind<T> {
-    /// The signed turn from the arriving tangent to the leaving one, in
-    /// (−π, π], positive counterclockwise: zero at a tangent joint, and
-    /// `None` at a cusp, whose half turn has no sign.
+    /// The signed turn from the arriving tangent to the leaving one, as
+    /// its sine and cosine (positive sine counterclockwise): `(0, 1)` at
+    /// a tangent joint, and `None` at a cusp, whose half turn has no
+    /// sign. An angle is read off the pair through the kernel's angle
+    /// door, not here.
     #[must_use]
-    pub fn turn(&self) -> Option<T> {
+    pub fn turn(&self) -> Option<(T, T)> {
         match self {
-            Self::Tangent => Some(T::from_f64(0.0)),
+            Self::Tangent => Some((T::from_f64(0.0), T::from_f64(1.0))),
             Self::Cusp => None,
             Self::Corner { arriving, leaving } => {
                 let (a, l) = (arriving.get(), leaving.get());
-                Some(a.perp_dot(l).atan2(a.dot(l)))
+                Some((a.perp_dot(l), a.dot(l)))
             }
         }
     }

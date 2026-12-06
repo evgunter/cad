@@ -191,7 +191,7 @@ fn an_authored_turn_is_a_corner() {
     assert_eq!(kinds(&c), ["corner"]);
     let turn = c.joints().next().and_then(|j| j.kind.turn());
     assert!(
-        turn.is_some_and(|t| (t - FRAC_PI_2).abs() < 1e-15),
+        turn.is_some_and(|(sin, cos)| sin == 1.0 && cos.abs() < 1e-15),
         "the corner turns left a quarter, as the junction check read it: {turn:?}"
     );
 }
@@ -218,7 +218,7 @@ fn a_zero_fit_fillet_leaves_the_leg_end_tangent() {
     );
     assert_eq!(kinds(&c), ["tangent", "tangent"]);
     assert!(
-        c.joints().all(|j| j.kind.turn() == Some(0.0)),
+        c.joints().all(|j| j.kind.turn() == Some((0.0, 1.0))),
         "a tangent joint turns by nothing"
     );
 }
@@ -500,7 +500,10 @@ fn an_interval_lane_replays_the_f64_path_under_its_record() {
     );
     for (k, (a, b)) in lane.joints().zip(f64_chain.joints()).enumerate() {
         match (a.kind.turn(), b.kind.turn()) {
-            (Some(x), Some(v)) => assert!(holds(x, v), "joint {k}'s turn: {x:?} holds {v}"),
+            (Some(x), Some(v)) => assert!(
+                holds(x.0, v.0) && holds(x.1, v.1),
+                "joint {k}'s turn: {x:?} holds {v:?}"
+            ),
             (x, v) => assert!(x.is_none() && v.is_none(), "joint {k}'s turn"),
         }
     }
