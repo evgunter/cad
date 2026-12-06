@@ -4430,6 +4430,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     out.extent = hull.as_ref().map(|h| h.met);
                     out.unmet = hull.as_ref().map(|h| h.unmet);
                     out.corners = hull.map(|h| h.corners).unwrap_or_default();
+                    out.closes = rows.closes_in_chart();
                 }
                 let ends = image_ends(&rows);
                 for (row, ends) in rows.into_iter().zip(ends) {

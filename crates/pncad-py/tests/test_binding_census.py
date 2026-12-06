@@ -1165,6 +1165,14 @@ BOUND_AS = {
     # A mate as a gesture takes it, its orientation unwritten where
     # `Mate(on, to)` is given no `orient=`: `Mate` is it.
     "Mating": "Mate",
+    # What a plane, axis or direction mate holds beside its poses, its
+    # sense and its orientation, are `Mate`'s own `sense=` and
+    # `orient=`.
+    "Sensed": "Mate.sense",
+    # A gesture's sense with the orientation written beside it, where
+    # one is: `Mate`'s own `sense=` and `orient=`, an orientation
+    # refused where no sense is written.
+    "SenseWritten": "Mate.sense",
     # A body's own frame at a corner it has, as a pose to read; a frame
     # it cannot read raises `EditError` under the pin refusal's own
     # word.
@@ -4013,6 +4021,11 @@ MEMBERS_BOUND_AS = {
     "MateFault::NoChart": "MateFault.variant",
     "MateFault::Backwards": "MateFault.variant",
     "MateFault::Unoriented": "MateFault.variant",
+    "MateFault::Reversed": "MateFault.variant",
+    # A mate's sense and orientation, held together where its kind
+    # fixes a direction: Python's `Mate` reads them as its own `sense`
+    # and `orient`.
+    "Mate::sensed": "Mate.sense",
     "MateFault::SideUnevaluated": "MateFault.variant",
     "MateFault::ReadUnevaluated": "MateFault.variant",
     "MateFault::Unleverable": "MateFault.variant",
