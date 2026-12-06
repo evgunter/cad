@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-22
 priority: P1
 cost: M
-blocked_on: [the-lift-states-one-held-line-breaks-its-runs-and-gives-a-joint-whole]
+blocked_on: [the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs, no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question]
 ---
 
 
@@ -231,3 +231,43 @@ ends, and the vertex's own reading `vc` it is compared with, which
 `graph_read` takes from the curve's chart curve). Not consolidated
 there; listed here so a single door for the plane chart reading takes
 them too.
+
+## 2026-12-06: The lift's half is built and waits here
+
+Branch `embed/joint-lift` @ `42a1aecdf4` (PR 8362, reviewed twice) holds
+the lift's half of this row, which no reader but this one reads, so it
+lands with this row's unit; what of it a reader on main needed landed
+from `embed/harmonic-corner` (the unit row
+`the-lift-states-one-held-line-breaks-its-runs-and-gives-a-joint-whole`).
+It holds: `Lift::joints` → `LiftJoints`, each joint a
+`JointWhole { point, arriving, entering, kind }` decided once, its
+`topo::pcurves::JointKind` (`InRun`, `Corner`, `Reverses`, `Singular`,
+`Unheld`, `Unjoined`) with its incidence on the chart's singular set at
+the caller's band, on the chart the lift was lifted on (`Lift.surface`);
+`Lift::runs(&LiftJoints)`, which goes on only across `InRun`;
+`props::quad_lane`'s `trim_rectangle` grouping its rows itself; and its
+rows (`pcurves::joint_kind_rows`, `sweep`
+`the_lift_reads_one_held_line`). Two pieces of "The final state" above
+are not built there, since no reader in that unit read them: the
+joint's one enclosure of its point and both values, and a run's line as
+one enclosure of its members' stated lines.
+
+Owed before it lands:
+
+- `Lift::joints` reads its surface by `.expect()`
+  (`clippy::expect_used`, red on hosted run 47666530504), reachable
+  through `Lift::read` of an `Empty`-boundary loop on a chart still
+  pending.
+- Two mutants survive its rows: `joints` reading the face's stored
+  chart in place of the lift's own, and the structural shortcut
+  widened.
+- `runs`' check that the joints are the lift's own passes another
+  loop's joints of equal length.
+- Two point conventions: `JointWhole::point` beside `Lift::joint_point`,
+  and `joints_on`'s `Corner` arm asks `corner` again, with a fallback
+  that cannot be reached.
+- `topo::pcurves::JointKind` beside `profile::JointKind`: one name, two
+  meanings.
+- The surface is cloned on every call.
+- Its mutant a1 is wider than its name.
+- `runs` and `trim_rectangle` disagree on a side that doubles back.

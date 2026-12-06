@@ -7,6 +7,7 @@ opened: 2026-12-05
 priority: P1
 cost: H
 branch: embed/joint-lift
+rides_with: a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it
 ---
 
 
@@ -82,3 +83,32 @@ to `injective.rs` or `clearance.rs` beyond `iso_of` becoming a call.
 Letter H. Tier: dual (the lift is read by the volume certificate, the
 region reader, the spline trim and the boolean, so a change to what a
 coordinate line is reaches all of them and is hard to take back).
+
+## 2026-12-06: what landed with `embed/harmonic-corner`; the rest travels with the certificate
+
+The unit was built whole on `embed/joint-lift` (PR 8362) and split at
+the orchestrator's ruling (2026-12-06). Its reader-bearing part landed
+from `embed/harmonic-corner`:
+
+- **One held line** is EMBEDCHART's `geom_brep::Pcurve::coordinate_line`
+  (`clip-end-k`, PR 8328), landed while this unit was in flight, read
+  unchanged. Where a definition admitting a constant channel beside a
+  non-linear one would differ: 82 stored images (a probe at
+  `PcurveCache::certify` only), every one a cylinder ruling at the
+  symbolic scalar, none in the tour (0 of 5827); filed on PCERT. The
+  certified zero this unit first added left it, filed whole on SCALAR
+  (`a-structural-zero-is-read-off-an-intervals-bounds-with-its-decoration-unasked`).
+- **`chart_region`** reads the joint for every image on a coordinate
+  line (`pcurve_entry`, through `Lift::joint_point`'s meet).
+  VERTEXMOVE Two pinned verdicts turned, at 6 and at 10 periods: the
+  pole-slit row's face that refused `TouchingBoundary` on a seat corner
+  read ulps off `π` through the image's map now reads as its principal
+  twin.
+
+The joint record (each joint decided once with its incidence, its kind,
+its point and both images' values) and the run breaks at a singular
+joint and at a reversal stay on `embed/joint-lift` @ `42a1aecdf4` and
+travel with the certificate's half
+(`a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it`,
+"The lift's half is built and waits here"), the one reader of them.
+MOVEDLINE
