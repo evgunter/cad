@@ -930,10 +930,9 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    can read (the lane says so where it declines:
    `ContactReach::NoLane`) is held on its citation only where no
    reading decides its two cells apart. The tangent locus reads a face
-   pair's carriers across both faces, and where that reads no line,
-   again where both can meet (what their covers share): a plane and a
-   cylinder, or two cylinders, along a line where they are tangent
-   within the band there, a plane across a cylinder's
+   pair's carriers over the two faces' meet (what their covers share):
+   a plane and a cylinder, or two cylinders, along a line where they are
+   tangent within the band there, a plane across a cylinder's
    axis tangent to it nowhere, and two cylinders on skew axes as a point
    touch; an edge lying on a face's carrier is read outside the face
    where no edge of its boundary meets it. The body names the bar it paid (`AtRestBody::bar`): tier 3′ over its records where the

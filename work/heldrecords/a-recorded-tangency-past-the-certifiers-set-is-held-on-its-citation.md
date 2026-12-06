@@ -133,18 +133,14 @@ kind for good. Neither reviewer could construct a record at either.
 
 `heldrecords/held-tangency` reads the kinds the pinned rows reach:
 
-- **The true record over the merged face** confirms. Where a face
-  pair's carriers read no line across both faces, the census reads them
-  again across what the two faces' covers meet (`boolean::common_reach`),
-  where every point the record can stand on lies, and takes that reading
-  where it decides: the 298-long neighbour does not lengthen the lever, so the tangency the fold step
-  decided over the pair's extent confirms over the merged face, and the
-  union is tier 3′
+- **The true record over the merged face** confirms. The census reads a
+  face pair's carriers once, over the two faces' meet, what their covers
+  share (`boolean::common_reach`): the extent a touch is used over, as
+  `[ev]` PR 8582 rules (the topo README's tier 3′ clause: a pair's number
+  is read over the extent its verdict is used over; a touch over the
+  faces' meet, a coincidence over their union). The 298-long neighbour
+  does not lengthen that lever, so the union is tier 3′
   (`union_fold_face_face_touch::a_tangency_recorded_over_a_merged_face_confirms_at_tier_3_prime`).
-  This is neither of the row's options: it confirms at a shorter lever
-  than the minting door read, where `[ev]` PR 4951 has a record "read
-  where it is minted and carried by lineage". Which reading the census
-  owes here is a design fork, out for designers (PR 8476).
 - **A plane across a cylinder's axis** (a cap against a wall, in a
   bore, in a notch, at a ruling's end) is tangent to it nowhere: the
   lane's own tilt row decided nonzero (`geom_brep::carriers_crossed`)

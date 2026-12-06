@@ -11765,8 +11765,8 @@ enum Reading {
 ///   contradicts the record; inside one solid, a ruling the body's
 ///   sides make a defect ([`sides_defect`]: a material crescent, or
 ///   material on both sides of a face) is that defect, which no record
-///   answers for. A pair that reads no line across both faces is read
-///   again where the record can stand, what their covers share. A plane
+///   answers for. The carriers are read over the two faces' meet, what
+///   their covers share, where the record stands. A plane
 ///   across a cylinder's axis is tangent to it nowhere, which
 ///   contradicts the record; two cylinders on skew axes are read as a
 ///   point touch ([`point::skew_cylinders`]). Refused typed where no
