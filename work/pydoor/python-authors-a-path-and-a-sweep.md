@@ -2,8 +2,7 @@
 id: python-authors-a-path-and-a-sweep
 kind: unit
 title: Python writes doc.path(...) and doc.sweep(profile, path, heading)
-status: parked
-blocked_on: [node-sweep-evaluates-along-its-path]
+status: open
 opened: 2026-12-05
 priority: P1
 cost: M
