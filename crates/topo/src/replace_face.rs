@@ -819,12 +819,13 @@ pub enum ReplaceFaceError<T: Real> {
     /// **An offset that changes the body's topology where no corner or
     /// edge reads it.** Two moved planes parallel to the axis that share
     /// no edge meet in a line parallel to it, and the offset carries
-    /// that line across a coaxial curved wall's moved surface — the fat
-    /// klein elbow offset outward past `d√2 = R − r − d`, its two caps
-    /// meeting inside the grown tube. The true offset gains an edge along
-    /// that line and a second region on each plane, while every corner
-    /// and edge still solves locally; refused rather than built with the
-    /// operand's topology, which is a strict subset of the offset.
+    /// that line into another region of a coaxial curved wall — across
+    /// one of the radii at which a line parallel to the axis touches the
+    /// wall's surface, as the fat klein elbow's caps come to meet inside
+    /// its grown tube. The true offset gains an edge along that line and
+    /// a second region on each plane, while every corner and edge still
+    /// solves locally; refused rather than built with the operand's
+    /// topology, which is a strict subset of the offset.
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     TogetherAxialMeetingLine {
@@ -832,10 +833,13 @@ pub enum ReplaceFaceError<T: Real> {
         caps: [FaceKey; 2],
         /// A face of the wall the line crosses.
         wall: FaceKey,
-        /// The moved line's clearance from the wall's moved surface, in
-        /// meters: positive where it misses the wall's profile, negative
-        /// where it crosses it, and of the other sign (or in band) in
-        /// the operand.
+        /// The moved line's distance from the axis less the wall's
+        /// boundary radius it crossed (or reads in band against), in
+        /// meters, for every wall kind alike: positive where the line
+        /// stands farther from the axis than that radius. A cylinder or a
+        /// sphere centred on the axis has one boundary radius, its own; a
+        /// torus has two, `R − r` and `R + r`, and a line that crossed
+        /// both names the one nearer it.
         clearance: T,
     },
     /// **An edge the axial door carries along an open conic that does not
@@ -1239,7 +1243,8 @@ impl<T: Real> ReplaceFaceError<T> {
                 f,
                 "the offset carries the line where two flat faces meet across a curved face, \
                  which gives the body a new edge and splits those faces, and this offset keeps \
-                 the body's faces and edges as they were. Recourse: use a smaller offset"
+                 the body's faces and edges as they were. Recourse: choose an offset that \
+                 leaves that line on the side of the curved face it started on"
             ),
             Self::TogetherConicArc { conic, .. } => write!(
                 f,

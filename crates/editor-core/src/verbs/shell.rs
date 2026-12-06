@@ -426,7 +426,7 @@ fn fold_replace_face_error<T: Real>(
         },
         R::TogetherAxialEdge { edge, what } => R::TogetherAxialEdge { edge, what },
         R::TogetherConicArc { edge, conic } => R::TogetherConicArc { edge, conic },
-        // The clearance at its deepest crossing reading.
+        // The clearance at the bracket's lower end.
         R::TogetherAxialMeetingLine {
             caps,
             wall,

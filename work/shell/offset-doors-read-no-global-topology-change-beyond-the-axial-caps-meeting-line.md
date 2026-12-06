@@ -13,12 +13,14 @@ priority: P2
 The axial door, `topo::offset_charts_together`, now refuses one global
 topology change that no corner or edge solve sees. `meeting_lines_hold`
 in `crates/topo/src/offset_axial.rs` catches two planes parallel to the
-axis, sharing no edge, whose meeting line the offset carries across a
-coaxial cylinder, sphere or torus. It refuses that as
+axis, sharing no edge, whose meeting line the offset carries into
+another region of a coaxial cylinder, sphere or torus. It reads the
+region by the wall's boundary radii, so it also catches a line that
+crosses a torus's whole tube in one offset. It refuses that as
 `ReplaceFaceError::TogetherAxialMeetingLine`. Every other change of the
-same kind still goes unread. None of the cases below has been measured
-to build a wrong body. This row records where the detector does not
-look.
+same kind still goes unread. As of this filing, no fixture has been
+built for the cases below, so none is known to build a wrong body.
+This row records where the detector does not look.
 
 **Not read by the axial detector** (its doc lists the same cases):
 
@@ -32,6 +34,11 @@ look.
 - a line that a third axis-parallel plane cuts away in the operand
   but not after the offset, or the reverse. Only the moved pose's cut
   is read;
+- a cut by a third plane that is not proven to support the operand.
+  The proof reads the scope's cover, which over-reaches around curved
+  faces. Where that cover pokes past the plane, the line is read
+  anyway, so the miss is a refusal, not a wrong body. A tighter
+  support would let more convex bodies through;
 - the wall's own face extent. The whole surface of revolution is read,
   which matches the extend-and-trim offset but can refuse a line that
   crosses the surface only where no face of the wall stands.

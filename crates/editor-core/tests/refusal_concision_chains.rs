@@ -6465,7 +6465,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 R::TogetherAxialMeetingLine {
                     caps: [face, face],
                     wall: face,
-                    clearance: -0.07,
+                    clearance: 0.07,
                 },
             ),
             ("Escalated", R::Escalated { source: diag() }),
