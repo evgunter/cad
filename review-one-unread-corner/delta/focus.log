@@ -1,0 +1,68 @@
+    --> crates/topo/src/injective.rs:7019:19
+     |
+     |                   ^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.16s
+    Starting 2 tests across 2 binaries (5274 tests skipped)
+       START [         ] (1/2) topo injective::posed_rows::uc_review::the_pole_rule_off_the_exact_pole
+POLE axis x, exact: poses [edges [0] places false lines true corner false | edges [1] places true lines false corner false | edges [2] places true lines false corner false]; ladder 1.2..1e-6: SSSSSSSSSS
+POLE axis (0.6, 0.8, 0): poses [edges [0] places false lines true corner false | edges [1] places true lines false corner false | edges [2] places true lines false corner false]; ladder 1.2..1e-6: SSSSSSSSSS
+POLE axis (1, 1, 0): poses [edges [0] places false lines true corner false | edges [1] places true lines false corner false | edges [2] places true lines false corner false]; ladder 1.2..1e-6: SSSSSSSSSS
+POLE axis (3, 1, 0.5): poses [edges [0] places false lines true corner false | edges [1] places true lines false corner false | edges [2] places true lines false corner false]; ladder 1.2..1e-6: SSSSSSSSSS
+POLE axis (0.3, 0.2, 0.1): poses [edges [0] places false lines true corner false | edges [1] places true lines false corner false | edges [2] places true lines false corner false]; ladder 1.2..1e-6: SSSSSSSSSS
+POLE cap about x, walls about x turned 1e-15: poses [edges [0] places true lines true corner false | edges [1] places true lines false corner false | edges [2] places true lines false corner false]; ladder 1.2..1e-6: LLLLLLLLLL
+POLE cap about x, walls about x turned 1e-13: poses [edges [0] places true lines true corner false | edges [1] places true lines false corner false | edges [2] places true lines false corner false]; ladder 1.2..1e-6: LLLLLLLLLL
+POLE cap about x, walls about x turned 1e-11: poses [edges [0] places true lines true corner false | edges [1] places true lines false corner false | edges [2] places true lines false corner false]; ladder 1.2..1e-6: LLLLLLLLLL
+POLE cap about x, walls about x turned 1e-9: poses [edges [0] places true lines true corner false | edges [1] places true lines false corner false | edges [2] places true lines false corner false]; ladder 1.2..1e-6: LLLLLLLLLL
+POLE cap about x, walls about x turned 1e-6: poses [edges [0] places true lines false corner false | edges [1] places true lines false corner false | edges [2] places true lines false corner false]; ladder 1.2..1e-6: SSSSSSSSSS
+        PASS [   1.216s] (1/2) topo injective::posed_rows::uc_review::the_pole_rule_off_the_exact_pole
+       START [         ] (2/2) topo injective::posed_rows::uc_review::the_scan_again
+        SLOW [> 60.000s] (───) topo injective::posed_rows::uc_review::the_scan_again
+        SLOW [>120.000s] (───) topo injective::posed_rows::uc_review::the_scan_again
+SCAN AGAIN: 13362 asks
+  great circles: x>=0 meridian, tilt .35, and a great circle about (1,1,0): Local: 74
+  great circles: x>=0 meridian, tilt .35, and a great circle about (1,1,0): Read: 373
+  great circles: x>=0 meridian, tilt .35, and a great circle about (1,1,0): Stuck: 237
+  great circles: x>=0 meridian, tilt .35, and a great circle about (1,1,0): Vacuous: 426
+  pie at the x pole, one wall the equator: Local: 49
+  pie at the x pole, one wall the equator: Read: 728
+  pie at the x pole, one wall the equator: Stuck: 231
+  pie at the x pole, one wall the equator: Vacuous: 180
+  pie at the x pole, perpendicular walls: Local: 88
+  pie at the x pole, perpendicular walls: Read: 980
+  pie at the x pole, perpendicular walls: Vacuous: 120
+  pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3: Local: 41
+  pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3: Read: 796
+  pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3: Stuck: 231
+  pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3: Vacuous: 120
+  the meridian x>=0, cap y>=.25, great circle tilt .35: Local: 82
+  the meridian x>=0, cap y>=.25, great circle tilt .35: Read: 656
+  the meridian x>=0, cap y>=.25, great circle tilt .35: Stuck: 228
+  the meridian x>=0, cap y>=.25, great circle tilt .35: Vacuous: 198
+  three small circles: Local: 20
+  three small circles: Read: 354
+  three small circles: Stuck: 748
+  three small circles: Vacuous: 66
+  triangle x,y,equator: Local: 39
+  triangle x,y,equator: Read: 685
+  triangle x,y,equator: Stuck: 270
+  triangle x,y,equator: Vacuous: 194
+  x, the parallel z<=.8, y, equator: Local: 64
+  x, the parallel z<=.8, y, equator: Read: 788
+  x, the parallel z<=.8, y, equator: Stuck: 538
+  x, the parallel z<=.8, y, equator: Vacuous: 194
+  x, y(.4) and a small circle about the tilted axis: Local: 22
+  x, y(.4) and a small circle about the tilted axis: Read: 332
+  x, y(.4) and a small circle about the tilted axis: Stuck: 712
+  x, y(.4) and a small circle about the tilted axis: Vacuous: 122
+  x,y and a great circle through the x axis (tilt -.3): Local: 34
+  x,y and a great circle through the x axis (tilt -.3): Read: 497
+  x,y and a great circle through the x axis (tilt -.3): Stuck: 531
+  x,y and a great circle through the x axis (tilt -.3): Vacuous: 126
+  x,y and a great circle through the x axis (tilt .2): Local: 67
+  x,y and a great circle through the x axis (tilt .2): Read: 497
+  x,y and a great circle through the x axis (tilt .2): Stuck: 493
+  x,y and a great circle through the x axis (tilt .2): Vacuous: 131
+        PASS [ 120.145s] (2/2) topo injective::posed_rows::uc_review::the_scan_again
+     Summary [ 121.386s] 2 tests run: 2 passed (1 slow), 5274 skipped
