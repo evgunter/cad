@@ -15,11 +15,18 @@ A profile piece's name now carries the member of the block that drew it
 (`crates/pncad-py/src/py/step.rs`, `struct Piece`) holds only `step` and
 `role`, so `Piece::of_edge` refuses a piece with a non-empty member with
 a `ValueError`. Two doors are affected once a block exists:
-- `Doc.pieces` (`py/doc.rs` `fn pieces`) maps every piece through
-  `of_edge`, so it raises for a profile with any repeated loop.
+- `Doc.pieces` (`py/doc.rs:1179`, `fn pieces`) asks
+  `ProfileProgram::pieces`, which resolves the program with no
+  document. A block's members only a document lists, so a profile
+  holding one refuses there, `ProgramRefusal::Unlisted`, raised as a
+  `ValueError` "has no pieces under the current values", before any
+  piece reaches `of_edge`. Past that, `of_edge` refuses every piece a
+  member drew. The read side needs the pieces read with the document
+  listing the members: editor-core's `ProfileProgram::pieces_listed`
+  (`program.rs`, crate-private, what `coincide`'s `bounds` reads) is
+  that reading, with its refusal dropped.
 - `Doc.piece` (`fn piece`) goes through `ProfileProgram::piece`. That
-  refuses with `StepHandleError` `member_not_one` when the loop is drawn
-  under several members.
+  refuses with `StepHandleError` `repeated_loop` for a block's loop.
 
 The write side is scheduled (`python-writes-each-k-around-a-loop-or-a-run`).
 No row schedules the read side, which needs:

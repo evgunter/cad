@@ -26,7 +26,7 @@ use crate::band_planar_cut_off::{D, Verb, carve, edge, the_box, tol};
 /// `cos θ = |n̂ · τ̂|` read off the stored carrier's own frame; and at
 /// least `oblique` of them are not circles.
 fn ends_are_sections(out: &Blended<f64>, oblique: usize, what: &str) {
-    let rec = out.naming.as_ref().expect("births");
+    let rec = &out.naming;
     let mut ellipses = 0;
     for (arc, _, _) in &rec.arcs {
         let c = out
