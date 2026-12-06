@@ -2,10 +2,12 @@
 id: the-join-splits-a-side-through-a-pole-at-the-pole-vertex
 kind: issue
 title: the join splits a side whose straight midpoint lies on a sphere's pole axis at a foot on the pole vertex itself, and the patch holds a triangle on two copies of the pole
-status: open
+status: closed
 opened: 2026-12-06
 priority: P2
 cost: M
+closed: 2026-12-06
+pr: 8331
 ---
 
 
@@ -24,6 +26,16 @@ Found by PR 8331 (TESSLANE, `tesslane/near-pole-circle`) on its ε 1e-12 leg.
 
 A split whose foot coincides with a vertex the face already holds (within the rounding the winding check reads) should use that vertex, or not split the side. As it stands, the split mints a second copy of a point the patch already has.
 
+## Measured at every refusing cell
+
+At ε 10⁻¹², the ball less the rod refuses at δ 2·10⁻¹, 10⁻¹ and 7·10⁻² as well as 2·10⁻², and meshes at δ 5·10⁻², 3·10⁻², 10⁻², 5·10⁻³, 2·10⁻³, 10⁻³, 5·10⁻⁴ and 2·10⁻⁴. The three coarse cells are the 2·10⁻² cell's mechanism: the cap holds the same two chord points across the axis (12 and 18 there), the census splits the side between them (overused, the rod wall having it inside too, and paired), its straight midpoint `(−4.8e-16, 0.29, −6.9e-18)` has its foot `(−4.8e-16, 0.3, −7.0e-18)` 4.8·10⁻¹⁶ from the pole vertex, the apex of one of the side's two triangles, and the piece (12, split point, pole) is unresolved. At δ 5·10⁻² and 3·10⁻² the cap's triangulation lays no side across the axis.
+
+At ε 10⁻⁹ the same side is laid at the same three coarse δ and at 2·10⁻², and split the same way: the chord points are 2.65·10⁻⁹ off the axis there, the foot lands 1.45·10⁻¹³ from the pole vertex, and the piece's height clears the winding allowance (5·10⁻¹⁶), so the face meshes holding a second copy of the pole 10⁴ times inside ε of the first. At ε 10⁻⁶ the side is not laid.
+
 ## Pinned
 
-`a_thin_rod_by_a_balls_pole_meshes` pins that one cell to the refusal at ε 10⁻¹² and stands it down, saying so (`spline_section_trims::every_op_meshes_but`). The pin goes red once the cell meshes.
+Nothing. The pin and its stand-down in `spline_section_trims` are gone: the 2·10⁻² cell meshes at ε 10⁻¹² and is read with the row's other cells, and so are the three coarse δ.
+
+## Closed
+
+PR 8331. The split asks, before it mints, whether the band finds its point coincident with a vertex the patch holds (`join::landing`); where it is that of the apex of one of the side's two triangles, it splits the side there and mints nothing (`join::flip`): the other triangle's two halves are the split's pieces with the apex for the split point, and the apex triangle's halves, on two copies of the apex, are no triangles. A point coincident with an end of the side, with two held vertices, or with one that is no apex refuses `Triangulation`. The rod by the pole meshes at every δ at ε 10⁻¹², the three coarse δ read there too (`spline_section_trims::a_thin_rod_by_a_balls_pole_meshes`); the unit row is `join::tests::a_split_at_a_held_vertex_mints_no_second_copy`, at the pole and at a regular vertex.
