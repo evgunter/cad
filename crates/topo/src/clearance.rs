@@ -9741,3 +9741,54 @@ mod loop_hull_rows {
         assert_eq!(b.loops, [None; 2], "a ring with no lift");
     }
 }
+
+/// MEASUREMENT ONLY (review probe): the embedding question asked of every
+/// solid of a finished body, printed, never acted on.
+pub(crate) fn tmp_gate<T: crate::props::AtRestPolicy>(
+    body: &crate::AtRestBody<T>,
+    band: Band,
+    door: &str,
+) {
+    use std::any::Any;
+    let scalar = std::any::type_name::<T>().rsplit("::").next().unwrap_or("?");
+    let test = std::thread::current().name().unwrap_or("?").to_string();
+    let any: &dyn Any = body;
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 1 << 16,
+    };
+    let b: &Body<T> = body;
+    for (solid, _) in b.solids() {
+        let faces = b.faces_of_solid(solid).unwrap_or_default();
+        if faces.is_empty() {
+            continue;
+        }
+        let kinds = {
+            let mut c = BTreeMap::<String, usize>::new();
+            for f in &faces {
+                if let Some(face) = b.face(*f) {
+                    *c.entry(format!("{:?}", face.surface()).chars().take(5).collect())
+                        .or_default() += 1;
+                }
+            }
+            format!("{c:?}")
+        };
+        let started = std::time::Instant::now();
+        let report = if let Some(x) = any.downcast_ref::<crate::AtRestBody<f64>>() {
+            Some(embedded(&x.geometric(), faces.clone(), band, budgets))
+        } else if let Some(x) = any.downcast_ref::<crate::AtRestBody<Interval>>() {
+            Some(embedded(&x.geometric(), faces.clone(), band, budgets))
+        } else {
+            None
+        };
+        if let Some(r) = report {
+            eprintln!(
+                "TMPGATE test={test} door={door} {scalar} solid={solid:?} faces={} {kinds} verdict={:?} discharged={} ms={}",
+                faces.len(),
+                r.verdict,
+                r.receipt.discharged,
+                started.elapsed().as_millis()
+            );
+        }
+    }
+}

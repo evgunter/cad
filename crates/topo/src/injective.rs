@@ -3390,8 +3390,7 @@ fn face_extent(
     let periodic = periodic_axes(surface);
     if wraps(periodic, extent) {
         let regular = chart_has_no_singular_set(surface);
-        let closed = b
-            .closes
+        let closed = (b.closes && std::env::var_os("TMP_OLD").is_none())
             .then(|| reaching_its_singular_points(surface, b, band, extent))
             .flatten();
         let within = [0, 1].map(|k| match () {
