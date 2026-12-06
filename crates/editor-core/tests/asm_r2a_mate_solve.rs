@@ -95,7 +95,7 @@ impl Kit {
         self.name(
             EntityKind::Edge,
             instance,
-            RoleSeg::LateralEdge(self.corners[v]),
+            RoleSeg::LateralEdge(self.corners[v].clone()),
         )
     }
 
@@ -104,7 +104,7 @@ impl Kit {
         self.name(
             EntityKind::Vertex,
             instance,
-            RoleSeg::CapVertex(end, self.corners[v]),
+            RoleSeg::CapVertex(end, self.corners[v].clone()),
         )
     }
 }

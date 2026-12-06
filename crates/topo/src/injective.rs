@@ -1356,9 +1356,15 @@ fn bisector(hx: Vec3<f64>, hy: Vec3<f64>, t: Vec3<f64>) -> Option<Vec3<f64>> {
         t.cross(sum)
     };
     // Oriented once, after choosing: toward `a`'s side.
-    match m.dot(a).partial_cmp(&0.0)? {
-        core::cmp::Ordering::Greater => unit(m),
-        core::cmp::Ordering::Less => unit(-m),
+    oriented(m, a)
+}
+
+/// `v` as a unit vector on `toward`'s side of the plane square to it;
+/// `None` where `v` is square to `toward`, or either is no number.
+fn oriented(v: Vec3<f64>, toward: Vec3<f64>) -> Option<Vec3<f64>> {
+    match v.dot(toward).partial_cmp(&0.0)? {
+        core::cmp::Ordering::Greater => unit(v),
+        core::cmp::Ordering::Less => unit(-v),
         core::cmp::Ordering::Equal => None,
     }
 }
@@ -15213,10 +15219,13 @@ fn edge_piece(
 }
 
 /// **The shared edge's graph**: one shared edge, projected onto the
-/// plane of `t`, its direction over the piece both images can reach,
-/// and `m`, bisecting the faces' headings about `t` ([`bisector`]).
-/// Where `t·c′` is decided positive over the piece, the projected piece
-/// is the graph of `γ` over `s`. It lists the edge: `ψ` vanishes on the
+/// plane of `t`, and `m`, bisecting the faces' headings about `t`
+/// ([`bisector`]). `t` is a choice: the edge's direction over the piece
+/// both images can reach, or, at a run, a direction square to both
+/// faces' leaving directions ([`square_to_both`]), so that neither
+/// face's rate across the graph turns on its slope. Where `t·c′` is
+/// decided positive over the piece, the projected piece is the graph of
+/// `γ` over `s`, whichever `t` was chosen. It lists the edge: `ψ` vanishes on the
 /// carrier over the piece. A curved side on a conic edge, and a side
 /// whose chart line is its edge's own line or circle, is the carrier
 /// past the edge's span too (through its join, a corner, or the
@@ -15342,38 +15351,95 @@ fn graph_of<'a>(
         })
         .fold(reached, |(a, b), (c, d)| (a.min(c), b.max(d)));
     let middle = at(geom::mid_param(piece.0, piece.1));
-    let t = unit(vmid(carrier.deriv(middle)))?;
     let q0 = pmid(carrier.eval(middle));
     let (hx, hy) = (heading(px, q0)?, heading(py, q0)?);
-    let m = bisector(hx, hy, t)?;
-    let (t, m) = (lift(t), lift(m));
     let d = arc_deriv(carrier, piece);
-    let advance = t.dot(d);
-    // `t` is the carrier's direction at the piece's middle, so the edge
-    // advances along it as its parameter grows.
-    let slope = graph_slope(advance, m.dot(d))?;
-    let run_of = |p: &Presented<'_>, b: &'a Boundary| {
-        running(p)
-            .zip(end)
-            .map(|(_, end)| graph_run(piece, b, end, p.whole(), (t, m)))
+    // The graph over `t`: `t` is a choice, not a premise. Whichever it
+    // is, the edge's advance along it over the piece is decided here, the
+    // run's in [`graph_run`], and every sign is read against it by
+    // [`sign_on`].
+    let over = |t: Vec3<f64>| {
+        let m = bisector(hx, hy, t)?;
+        let (t, m) = (lift(t), lift(m));
+        let slope = graph_slope(t.dot(d), m.dot(d))?;
+        let run_of = |p: &Presented<'_>, b: &'a Boundary| {
+            running(p)
+                .zip(end)
+                .map(|(_, end)| graph_run(piece, b, end, p.whole(), (t, m)))
+        };
+        // Each running face's reach of the next edge: the graph runs on
+        // over both where both run on along it.
+        let slope = [run_of(px, x.boundary), run_of(py, y.boundary)]
+            .into_iter()
+            .flatten()
+            .try_fold(slope, |slope, s| Some(hull(slope, s?)))?;
+        Some(Psi::Graph { m, t, slope, piece })
     };
-    // Each running face's reach of the next edge: the graph runs on over
-    // both where both run on along it.
-    let slope = [run_of(px, x.boundary), run_of(py, y.boundary)]
-        .into_iter()
-        .flatten()
-        .try_fold(slope, |slope, s| Some(hull(slope, s?)))?;
-    let run = end;
+    // At a run, first `t` square to both faces' leaving directions, so
+    // neither face's rate across the graph turns on its slope; then, and
+    // everywhere else, the carrier's direction at the piece's middle, so
+    // a graph that reads over that direction is kept on it.
+    let square = end
+        .as_ref()
+        .and_then(|end| square_to_both(px, py, unit(vmid(carrier.deriv(at(end.at))))?));
+    let psi = over_first(square, || unit(vmid(carrier.deriv(middle))), over)?;
     Some((
-        Psi::Graph { m, t, slope, piece },
+        psi,
         On {
             edges: vec![e.key],
             vertices,
             whole: false,
-            run,
+            run: end,
         },
     ))
 }
+
+/// **The graph over the first direction it reads over**: `first`, and
+/// where there is none or the graph over it refuses, `then`'s
+/// ([`graph_of`]: square to both faces, then the carrier's direction).
+fn over_first<T>(
+    first: Option<Vec3<f64>>,
+    then: impl FnOnce() -> Option<Vec3<f64>>,
+    over: impl Fn(Vec3<f64>) -> Option<T>,
+) -> Option<T> {
+    first.and_then(&over).or_else(|| over(then()?))
+}
+
+/// **A direction square to both faces' leaving directions** at a run
+/// ([`graph_of`]), oriented along the shared edge's tangent `along` at
+/// the vertex: the cross of the chart derivatives across each
+/// presentation's zero side or curve side ([`Presented::leaving`]). For
+/// a zero side that is the direction [`sign_on`] reads the face leaving
+/// it in ([`Zero::leaving`], [`heading`]); for a curve side it is the
+/// chart axis's derivative across the curve's side, not the face's
+/// heading. Read here rather than by [`Zero::leaving`] because the
+/// graph reads curves too, and no past or through side
+/// ([`graph_of`]'s piece). `None` where either presentation has no such
+/// side, or where the two are parallel or the result square to `along`
+/// within [`SQUARE_TO_BOTH_MIN`] of a unit: there the cross is the
+/// rounding's. A heuristic: it chooses `t` and certifies nothing, and
+/// [`graph_of`] falls back to the carrier's direction wherever the graph
+/// over it refuses.
+fn square_to_both(px: &Presented<'_>, py: &Presented<'_>, along: Vec3<f64>) -> Option<Vec3<f64>> {
+    let leaving = |q: &Presented<'_>| match &q.zero {
+        Zero::Curve(s, _) | Zero::Side(s, _) => unit(vmid(q.leaving(*s))),
+        _ => None,
+    };
+    let clear = |x: f64| x.abs() >= SQUARE_TO_BOTH_MIN;
+    let cross = Some(leaving(px)?.cross(leaving(py)?)).filter(|c| clear(c.norm()))?;
+    let n = unit(cross)?;
+    if !clear(n.dot(along)) {
+        return None;
+    }
+    oriented(n, along)
+}
+
+/// **How far from parallel [`square_to_both`]'s two leaving directions,
+/// and from square its result and the shared edge, must stand**, as the
+/// sine or cosine of two unit vectors: below it the cross, or its
+/// orientation, is the rounding's. A heuristic's threshold: it chooses
+/// a direction and certifies nothing, so no tolerance is read from it.
+const SQUARE_TO_BOTH_MIN: f64 = 1e-6;
 
 /// **The graph run on along a corner's other edge** ([`graph_of`]): the
 /// slopes of `γ` over that edge. `piece` is what the graph holds of its
@@ -36933,8 +36999,13 @@ mod presentation_rows {
     /// vertex from up-right at 45°: a reflex corner that is one run over
     /// `u` (the arc falls to the vertex, the line rises from it), while
     /// along the arc's tangent the line comes back the way the arc went:
-    /// `γ` would be two-valued over `s`. Red if [`graph_run`] does not
-    /// decide the other edge's advance along `t`.
+    /// `γ` would be two-valued over `s`, and [`graph_run`] refuses it
+    /// along that `t`. Along `−u`, square to both faces' leaving
+    /// directions ([`square_to_both`]), it is one graph and runs on, and
+    /// that is the `t` [`graph_of`] takes at the run, under which
+    /// [`sign_on`] signs the reflex corner's face. Red if [`graph_run`]
+    /// does not decide the other edge's advance along `t`, if the run is
+    /// not read square to both, or if the face is not signed.
     #[test]
     fn the_graph_does_not_run_on_along_an_edge_that_turns_back_along_t() {
         let a = core::f64::consts::FRAC_PI_6;
@@ -36994,7 +37065,176 @@ mod presentation_rows {
             vertices: Vec::new(),
         };
         let g = graph_of(&x, &x, &near, &p, &wall);
-        assert!(g.is_none(), "a graph two-valued over s is no separator");
+        let Some((psi @ Psi::Graph { t, .. }, on)) = &g else {
+            panic!("square to both faces' leaving directions the run is one graph: {g:?}");
+        };
+        let t = *t;
+        assert!(
+            sign_on(psi, Some(on), &p, Some(&wall), band()).is_some(),
+            "the reflex corner's face is signed under the graph"
+        );
+        assert!(
+            t.x.hi() < -0.99 && t.y.lo() > -1e-9 && t.y.hi() < 1e-9,
+            "t is along −u, square to both faces' leaving: {t:?}"
+        );
+        let tangent = Vec3::new(-vy, vx, 0.0);
+        let end = RunEnd {
+            edge: edge(20),
+            vertex: vertex(1),
+            at: a,
+            end: End::Start,
+        };
+        let piece = (a, a + 0.02);
+        let m = Vec3::new(0.0, 0.0, 1.0);
+        assert!(
+            graph_run(piece, &b, end, p.whole(), (lift(tangent), lift(m))).is_none(),
+            "along the arc's tangent the line comes back: two-valued over s"
+        );
+        assert!(
+            graph_run(
+                piece,
+                &b,
+                end,
+                p.whole(),
+                (lift(Vec3::new(-1.0, 0.0, 0.0)), lift(m))
+            )
+            .is_some(),
+            "along −u it runs on"
+        );
+    }
+
+    /// **Away from a run the graph keeps the carrier's direction**
+    /// ([`graph_of`]): the quarter arc presented in a cell at 60°, read
+    /// along its own edge with no run through a vertex, against a
+    /// cylinder wall's side over the same parameters. Square to both
+    /// faces' leaving directions there is the floor's `u` axis; the
+    /// graph's `t` is the arc's tangent at the piece's middle. Red if
+    /// [`square_to_both`] is taken at a piece that does not run on.
+    #[test]
+    fn away_from_a_run_the_graph_keeps_the_carriers_direction() {
+        let b = quarter(segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)), Vec::new());
+        let s = floor();
+        let local = Local {
+            edges: vec![0],
+            vertices: Vec::new(),
+        };
+        let at = core::f64::consts::FRAC_PI_3;
+        let (cx, cy) = (at.cos(), at.sin());
+        let x = Piece {
+            u: (cx - 0.01, cx + 0.01),
+            v: (cy - 0.01, cy + 0.01),
+            ..piece_on(&s, &b, &local, 1)
+        };
+        let presented = present_plane(&x, &[0], &[], band());
+        let Ok(Presentation::Of(p)) = presented else {
+            panic!("the arc is not presented: {:?}", read(presented));
+        };
+        let Zero::Curve(_, c) = &p.zero else {
+            panic!("not a curve");
+        };
+        assert!(c.run.is_none(), "no run through a vertex here");
+        let cyl = cylinder();
+        let wall = Presented {
+            surface: &cyl,
+            map: Map::Chart,
+            x: (at - 0.01, at + 0.01),
+            y: (0.0, 0.02),
+            zero: Zero::Side(
+                Side::YLo,
+                Along {
+                    edges: vec![edge(10)],
+                    vertex: None,
+                    whole: true,
+                    params: Some(Params {
+                        t: (at - 0.01, at + 0.01),
+                        periodic: true,
+                    }),
+                    on_edges: true,
+                    stops: Vec::new(),
+                    open: false,
+                },
+            ),
+            corner: false,
+            cache: Cache::default(),
+        };
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: Vec::new(),
+        };
+        let g = graph_of(&x, &x, &near, &p, &wall);
+        let Some((Psi::Graph { t, .. }, _)) = g else {
+            panic!("the arc is one graph along its tangent: {g:?}");
+        };
+        let tangent = Vec3::new(-cy, cx, 0.0);
+        let along = t.x * iv0(tangent.x) + t.y * iv0(tangent.y) + t.z * iv0(tangent.z);
+        assert!(along.lo().abs() > 0.999, "t is the arc's tangent: {t:?}");
+    }
+
+    /// **The graph keeps the carrier's direction where the graph square
+    /// to both faces refuses** ([`over_first`]): a graph that reads over
+    /// `y` only, offered `x` first, is read over `y`; offered `y` first,
+    /// over `y` without asking the second; offered nothing first, over
+    /// the second. Red if a refusal under the first direction is final.
+    #[test]
+    fn a_graph_refused_square_to_both_is_read_over_the_carriers_direction() {
+        let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
+        let over = |t: Vec3<f64>| (t.y > 0.5).then_some(t.y);
+        assert_eq!(
+            over_first(Some(x), || Some(y), over),
+            Some(1.0),
+            "refused, then the carrier's"
+        );
+        assert_eq!(
+            over_first(Some(y), || panic!("not asked"), over),
+            Some(1.0),
+            "read over the first"
+        );
+        assert_eq!(over_first(None, || Some(y), over), Some(1.0), "none first");
+        assert_eq!(over_first(Some(x), || Some(x), over), None, "both refused");
+    }
+
+    /// A plane presented by its side `v = 0`
+    /// over a unit rectangle: its face leaves that side along the
+    /// frame's `v` reference.
+    fn floor_side(s: &Surface<Interval>) -> Presented<'_> {
+        Presented {
+            surface: s,
+            map: Map::Chart,
+            x: (0.0, 1.0),
+            y: (0.0, 1.0),
+            zero: Zero::Side(Side::YLo, Along::default()),
+            corner: false,
+            cache: Cache::default(),
+        }
+    }
+
+    /// **[`square_to_both`] keeps the carrier's direction where the cross
+    /// is the rounding's**: two planes' sides, their leaving directions
+    /// apart by `1e-16` of angle (about an ulp), give none; a clear angle gives the
+    /// common normal oriented along the edge; a result square to the edge
+    /// gives none. Red if the threshold [`SQUARE_TO_BOTH_MIN`] is
+    /// dropped.
+    #[test]
+    fn square_to_both_gives_none_where_the_cross_is_the_roundings() {
+        let turned = |a: f64| Surface::Plane {
+            frame: geom::Frame::new(
+                origin(),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(a.cos()), iv0(a.sin()), iv0(0.0)),
+            ),
+        };
+        let (flat, ulp, clear) = (turned(0.0), turned(1e-16), turned(0.5));
+        let z = Vec3::new(0.0, 0.0, 1.0);
+        let got = square_to_both(&floor_side(&flat), &floor_side(&ulp), z);
+        assert!(got.is_none(), "one ulp off parallel: {got:?}");
+        let n = square_to_both(&floor_side(&flat), &floor_side(&clear), -z).expect("a clear angle");
+        assert!(n.z < -0.999, "the common normal, along the edge: {n:?}");
+        let got = square_to_both(
+            &floor_side(&flat),
+            &floor_side(&clear),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        assert!(got.is_none(), "square to the edge: {got:?}");
     }
 
     /// **A wall on the line `x = 1`**, its face below the floor (`z < 0`),

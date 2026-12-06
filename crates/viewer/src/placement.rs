@@ -9,7 +9,7 @@
 //! The editor is the **Place tool** ([`crate::tools::ToolKind::Place`]).
 //! It edits a placement ([`PlaceDoor`]), opened from its tree row, its
 //! constraint rows, a held target change, a new datum, or a pick on its
-//! copy in the picture or in the tree, each by one rule ([`door_on`]): a
+//! copy in the picture or in the graph, each by one rule ([`door_on`]): a
 //! pattern's member opens the pattern's placement, and a split picked
 //! whole asks which half is the body ([`PlacementEditor::awaiting_half`]).
 //! A pick on a body picked as itself — one nothing places, or one the
@@ -1694,7 +1694,7 @@ pub enum PlacementEvent {
         /// made.
         row: usize,
     },
-    /// A tree pick while a placement is open is on no datum: the tree
+    /// A graph pick while a placement is open is on no datum: the graph
     /// seats only a datum, as a mate's far side.
     NotADatum {
         /// The node picked.
@@ -1746,7 +1746,7 @@ impl Say for PlacementEvent {
             Self::NotADatum { node } => say!(
                 f,
                 by.mention(node),
-                " is no datum: with a placement open, a tree pick seats only a datum; \
+                " is no datum: with a placement open, a box picked in the graph seats only a datum; \
                  pick its faces or edges in the picture"
             ),
         }
@@ -1904,7 +1904,7 @@ enum Purpose {
 
 /// **The one rule for what a pick on `node` opens** (`body` the output a
 /// viewport pick hit, `name` the entity it named), shared by every door
-/// that opens the editor by a pick — the viewport and the tree — and by
+/// that opens the editor by a pick — the viewport and the graph — and by
 /// its `on`/`to` routing:
 ///
 /// - a placement or an instance, or a member A11's walk reaches through
@@ -2383,7 +2383,7 @@ impl PlacementEditor {
         }
     }
 
-    /// **A node picked whole**, in the tree. With nothing open it opens
+    /// **A node picked whole**, in the graph. With nothing open it opens
     /// the editor by [`door_on`]'s rule, as a pick in the picture does:
     /// a copy's placement, a pattern's for a member of it, Place on a
     /// body, the wait for a half on a split. With the editor open, a
@@ -2817,12 +2817,12 @@ impl PlacementEditor {
         None
     }
 
-    /// **A datum picked whole** (D10 `[placement.datums]`, in the tree or
+    /// **A datum picked whole** (D10 `[placement.datums]`, in the graph or
     /// on its drawing): the open draft's active row reads it on its far
     /// side, through the role of the row's kind — its xy plane for a
     /// plane mate, its z axis for an axis, its origin for a point, its
     /// frame for a frame. With no draft open it opens nothing: a datum
-    /// is opened by a tree pick ([`Self::pick_node`]). The datum being
+    /// is opened by a graph pick ([`Self::pick_node`]). The datum being
     /// edited is no far side of its own.
     pub fn pick_datum(&mut self, doc: &Doc<ProfileProgram>, datum: RecipeNodeId) {
         if self.draft.is_none() || !doc.node(datum).is_some_and(Node::is_datum) {

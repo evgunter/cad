@@ -8795,6 +8795,17 @@ impl<'a> SegFeed<'a> {
     }
 }
 
+/// **Where a member stands in its family**, as a name's key feeds it
+/// wherever a name holds one (a [`crate::names::RoleSeg::Member`], a piece's
+/// member): the count, then each index's id and its value.
+fn feed_member_at(h: &mut SegFeed<'_>, at: &crate::names::MemberAt) {
+    h.write_u64(at.len() as u64);
+    for &(index, value) in at {
+        h.write_id(index.0);
+        h.write_u64(u64::from(value));
+    }
+}
+
 /// A crossing sense's key: its tag, and a `Through`'s things after it.
 fn feed_sense<'a>(h: &mut SegFeed<'a>, sense: &'a crate::names::Sense) {
     use crate::names::Sense;
@@ -8916,41 +8927,60 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         crate::names::SectionCircle::Outer => 1u8,
         crate::names::SectionCircle::Bore => 2,
     };
-    let pe = |h: &mut SegFeed<'a>, e: crate::names::ProfileEdgeRef| match e {
-        crate::names::ProfileEdgeRef::Piece { step, role: r } => {
+    // A piece's member, where it has one: under a word no locator
+    // starts with, so a piece outside any block digests as it did
+    // before members existed.
+    let member = |h: &mut SegFeed<'a>, at: &crate::names::MemberAt| {
+        if !at.is_empty() {
+            h.write_tag(4);
+            feed_member_at(h, at);
+        }
+    };
+    let pe = |h: &mut SegFeed<'a>, e: &crate::names::ProfileEdgeRef| match e {
+        crate::names::ProfileEdgeRef::Piece {
+            step,
+            role: r,
+            member: at,
+        } => {
+            member(h, at);
             h.write_tag(1);
             h.write_id(step.0);
-            role(h, r);
+            role(h, *r);
         }
         crate::names::ProfileEdgeRef::Section { circle: c, role: r } => {
             h.write_tag(2);
-            h.write_tag(circle(c));
-            role(h, r);
+            h.write_tag(circle(*c));
+            role(h, *r);
         }
     };
     // A run of pieces: one piece feeds as that piece, so a one-piece
     // run digests as the bare locator did; several feed under a tag no
     // locator starts with, then the count and the pieces.
-    let run = |h: &mut SegFeed<'a>, r: &crate::names::PieceRun| match r.single() {
-        Some(e) => pe(h, e),
-        None => {
+    let run = |h: &mut SegFeed<'a>, r: &crate::names::PieceRun| match r.pieces() {
+        [e] => pe(h, e),
+        pieces => {
             h.write_tag(3);
-            h.write_u64(r.pieces().len() as u64);
-            for e in r.pieces() {
-                pe(h, *e);
+            h.write_u64(pieces.len() as u64);
+            for e in pieces {
+                pe(h, e);
             }
         }
     };
-    let pv = |h: &mut SegFeed<'a>, v: crate::names::ProfileVertexRef| match v {
-        crate::names::ProfileVertexRef::Piece { step, role: r } => {
+    let pv = |h: &mut SegFeed<'a>, v: &crate::names::ProfileVertexRef| match v {
+        crate::names::ProfileVertexRef::Piece {
+            step,
+            role: r,
+            member: at,
+        } => {
+            member(h, at);
             h.write_tag(1);
             h.write_id(step.0);
-            role(h, r);
+            role(h, *r);
         }
         crate::names::ProfileVertexRef::Section { circle: c, role: r } => {
             h.write_tag(2);
-            h.write_tag(circle(c));
-            role(h, r);
+            h.write_tag(circle(*c));
+            role(h, *r);
         }
     };
     let qual = |h: &mut SegFeed<'a>, q: &'a Qualifier| {
@@ -8986,33 +9016,33 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             run(h, r);
         }
         RoleSeg::LateralEdge(v) => {
-            pv(h, *v);
+            pv(h, v);
         }
         RoleSeg::CapVertex(c, v) => {
             h.write_tag(cap(*c));
-            pv(h, *v);
+            pv(h, v);
         }
         RoleSeg::LoftWall(es) => {
             h.write_u64(es.len() as u64);
             for (s, e) in es {
                 h.write_id(s.0);
-                pe(h, *e);
+                pe(h, e);
             }
         }
         RoleSeg::LoftSeam(vs) => {
             h.write_u64(vs.len() as u64);
             for (s, v) in vs {
                 h.write_id(s.0);
-                pv(h, *v);
+                pv(h, v);
             }
         }
         RoleSeg::LoftSectionEdge(s, e) => {
             h.write_id(s.0);
-            pe(h, *e);
+            pe(h, e);
         }
         RoleSeg::LoftSectionVertex(s, v) => {
             h.write_id(s.0);
-            pv(h, *v);
+            pv(h, v);
         }
         RoleSeg::SubArc(q) | RoleSeg::SubArcJoint(q) => {
             h.write_u64(u64::from(*q));
@@ -9021,7 +9051,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             run(h, r);
         }
         RoleSeg::BandRim(v) => {
-            pv(h, *v);
+            pv(h, v);
         }
         RoleSeg::Meridian(m, r) => {
             h.write_tag(mer(*m));
@@ -9029,13 +9059,13 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         }
         RoleSeg::MeridianVertex(m, v) => {
             h.write_tag(mer(*m));
-            pv(h, *v);
+            pv(h, v);
         }
         RoleSeg::RevolveCap(m) => {
             h.write_tag(mer(*m));
         }
         RoleSeg::Pole(v) => {
-            pv(h, *v);
+            pv(h, v);
         }
         RoleSeg::AxisEdge(r) => {
             run(h, r);
@@ -9090,12 +9120,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.name(of);
         }
         RoleSeg::Member { at, of } => {
-            h.write_u64(at.len() as u64);
-            for &(index, value) in at {
-                h.write_u64(u64::from(index.0.ordinal()));
-                h.write_u64(index.0.digest());
-                h.write_u64(u64::from(value));
-            }
+            feed_member_at(h, at);
             h.name(of);
         }
         RoleSeg::BlendFace(n) => {
@@ -9825,6 +9850,45 @@ mod name_feed_tests {
             node: RecipeNodeId::new(0, level as u64 + 10),
             path: vec![seg, RoleSeg::Fragment(Qualifier::Borders(Vec::new()))],
         }
+    }
+
+    /// **A piece outside any block keys as its bare locator did**; a
+    /// member's piece keys apart from it and from every other member's.
+    #[test]
+    fn a_pieces_member_keys_only_where_it_has_one() {
+        use crate::names::{PieceRole, ProfileEdgeRef};
+        use crate::node::StepId;
+        let step = StepId::new(0, 4);
+        let wall = |member| StableName {
+            kind: EntityKind::Face,
+            node: RecipeNodeId::new(0, 1),
+            path: vec![RoleSeg::Lateral(
+                ProfileEdgeRef::Piece {
+                    step,
+                    role: PieceRole::Leg,
+                    member,
+                }
+                .into(),
+            )],
+        };
+        let bare = wall(Vec::new());
+        let mut h = KeyHasher::new();
+        h.write_tag(2);
+        h.write_id(bare.node.0);
+        h.write_u64(1);
+        h.write_tag(super::seg_content_tag(super::SegTag::of(&bare.path[0])));
+        h.write_tag(1);
+        h.write_id(step.0);
+        h.write_tag(1);
+        assert_eq!(
+            key(&bare),
+            h.finish(),
+            "no member, the bare locator's stream"
+        );
+        let index = crate::VarId::new(1, 9);
+        let (zero, one) = (wall(vec![(index, 0)]), wall(vec![(index, 1)]));
+        assert_ne!(key(&bare), key(&zero), "a member moves the key");
+        assert_ne!(key(&zero), key(&one), "each member keys apart");
     }
 
     #[test]

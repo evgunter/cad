@@ -655,7 +655,7 @@ pub fn seat_picks(session: &DocSession, bench: &Bench) -> (FaceSelection, FaceSe
     (post_top, shelf_bottom)
 }
 
-/// **The feature tree's instance rows**: the rows of `InstantiatePart`
+/// **The instance rows**: the rows of `InstantiatePart`
 /// nodes, without the rows of the bodies' own placements (A10) — what
 /// a row about resolving instances reads.
 pub fn instance_rows(session: &DocSession) -> Vec<viewer::tree::TreeRow> {

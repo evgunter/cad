@@ -613,7 +613,7 @@ fn corpus() -> Vec<(&'static str, ProfileDoc, EvalOptions)> {
                 body,
                 CapEnd::Start,
                 match names.corner[1].path.as_slice() {
-                    [RoleSeg::CapVertex(_, v)] => *v,
+                    [RoleSeg::CapVertex(_, v)] => v.clone(),
                     other => panic!("a cap vertex, not {other:?}"),
                 },
             ),
