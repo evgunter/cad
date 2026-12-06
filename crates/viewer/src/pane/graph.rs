@@ -1152,7 +1152,12 @@ mod tests {
         let graph = RecipeGraph::of(&doc, None, &PartFiles::Unscanned);
         let held = graph.node_box(space).expect("the space is a box");
         let drawn = painted(&graph, 1, &Selection::None);
-        at(&drawn, &format!("{} nodes", doc.ids().len() - 1));
+        let rows = doc
+            .ids()
+            .into_iter()
+            .filter(|&id| doc.node(id).is_some_and(tree::has_row))
+            .count();
+        at(&drawn, &format!("{rows} nodes"));
         let name = label(&held.row);
         let mut view = GraphView::default();
         let ops = ops_after_clicking_at(at(&drawn, &name), |ui| {
