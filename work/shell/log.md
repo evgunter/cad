@@ -1514,3 +1514,9 @@ Ev said go.
     - `replace-face-trusts-route-pose-for-pairs-section-closed-refuses` (P1) → `shell/section-reads-route`. Tier **single FULL** (Opus 5.5): a D3 one-reading restructure of the offset door's section lane.
   - Where the lanes run: the P0 lane is a subagent in the orchestrator's container (its geom-core rebuilds want the machine); the three P1 lanes run in their own cloud sessions (cavity `session_01BJC3B5WgpKVyD2GU9ebF8z`, axial `session_01BJC3B2iqE2brbmE9FKvvYq`, section `session_01BJC3B1Ake4zv7rmV3nrP2t`), so four builds do not queue on one 4-vCPU mutex.
   - Ruled for the axial row's owed decision: the door refuses, typed, where the offset changes the body's global topology (a moved meeting locus entering another moved face's reach); building that topology is not this unit. A silent wrong body becomes a named refusal, which is the fail-loud convention, not a fork.
+- 2026-12-06 — **Section lane's forks ruled** (`shell/section-reads-route`). Premise check: `route_pose`'s cylinder×sphere arm already reads `CylinderSpherePose`; the blanket arms left are plane×{plane, cylinder, sphere, spline}, sphere×sphere and spline pairs; there is no C5 plane×plane door. The orchestrator approved the lane's leans as faithful elaborations of D3:
+  - a geom-brep `plane_plane_section` door that decides on the one two-plane pose reading;
+  - the offset lane reads `pair_section` except where its arm takes a ball lever, where it reads the same closed-form door over the edge's region (lever differs, method does not);
+  - a marched (`General`) component nearest the edge refuses typed from the reading;
+  - `route_pose`'s blanket arms become pose decisions, with every consumer checked.
+  The lane must also settle whether `derive_edge`'s pre-`read_ends` witness is wrong for every canonically placed line carrier, and fix it or file it.
