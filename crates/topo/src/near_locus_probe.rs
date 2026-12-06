@@ -355,14 +355,17 @@ impl<T: Decide + Bounds> WedgeReach<'_, T> {
         let to_span = |q: [f64; 3]| span_pts.iter().map(|&p| d(p, q)).fold(f64::INFINITY, f64::min);
         let pi = core::f64::consts::PI;
         let at = |t: f64| f(carrier.eval(T::from_f64(t)));
-        let whole_pts: Vec<[f64; 3]> = match carrier {
-            Curve3::Line(_) | Curve3::Circle(_) => Vec::new(),
+        let whole_span = match carrier {
             Curve3::Nurbs(s) => {
                 let (a, b) = s.knot_values().domain();
-                sample(mid(a), mid(b), 16384)
+                (mid(a), mid(b))
             }
-            Curve3::Periodic(s) => sample(t0, t0 + mid(s.period()), 16384),
-            _ => sample(0.0, 2.0 * pi, 16384),
+            Curve3::Periodic(s) => (t0, t0 + mid(s.period())),
+            _ => (0.0, 2.0 * pi),
+        };
+        let whole_pts: Vec<[f64; 3]> = match carrier {
+            Curve3::Line(_) | Curve3::Circle(_) => Vec::new(),
+            _ => sample(whole_span.0, whole_span.1, 16384),
         };
         let to_whole = |q: [f64; 3]| -> f64 {
             let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -392,7 +395,32 @@ impl<T: Decide + Bounds> WedgeReach<'_, T> {
                     let rho = norm(sub(w, [n[0] * h, n[1] * h, n[2] * h]));
                     (h * h + (rho - r).powi(2)).sqrt()
                 }
-                _ => whole_pts.iter().map(|&p| d(p, q)).fold(f64::INFINITY, f64::min),
+                _ => {
+                    // The nearest sample, refined by a golden-section
+                    // search over the carrier's parameter beside it.
+                    let (mut best, mut at_i) = (f64::INFINITY, 0);
+                    for (i, &p) in whole_pts.iter().enumerate() {
+                        let e = d(p, q);
+                        if e < best {
+                            (best, at_i) = (e, i);
+                        }
+                    }
+                    let (w0, w1) = whole_span;
+                    let n = (whole_pts.len() - 1) as f64;
+                    let par = |i: f64| w0 + (w1 - w0) * i / n;
+                    let i = at_i as f64;
+                    let (mut lo, mut hi) = (par((i - 1.0).max(0.0)), par((i + 1.0).min(n)));
+                    let g = 0.5 * (5.0_f64.sqrt() - 1.0);
+                    for _ in 0..60 {
+                        let (m1, m2) = (hi - g * (hi - lo), lo + g * (hi - lo));
+                        if d(at(m1), q) < d(at(m2), q) {
+                            hi = m2;
+                        } else {
+                            lo = m1;
+                        }
+                    }
+                    best.min(d(at(0.5 * (lo + hi)), q))
+                }
             }
         };
         let mut ts = f64::INFINITY;
