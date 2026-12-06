@@ -1,0 +1,25 @@
+nodes 7568 equal numbers 3140790 mismatched (kind,label) cells 53
+  MISMATCH ('Measure', 'Measure.value') 53 ('m10_4_stackup_interval::a_drift_on_every_parameter_refuses_the_same_in_either_schedule', 'RecipeNodeId(MintId { ordinal: 55, digest: 23060064841832230', '1/1')
+RECORD_ONLY labels 2
+  R AtRestBody.SignCertificate 5421
+  R Certificate.max_residual 5421
+DUAL_ONLY labels 0
+lower us total 40315092 step us total (timed nodes) 15004991 n 7429
+  Subtract       n=  472 step_us=   5478313 lower_us= 19843806 ratio=3.62
+  Union          n=  380 step_us=   4675201 lower_us=  7174888 ratio=1.53
+  Extrude        n= 1484 step_us=   1013632 lower_us=  2158332 ratio=2.13
+  Intersect      n=   30 step_us=   1011568 lower_us=   834089 ratio=0.82
+  Place          n= 2091 step_us=    890328 lower_us=  4377430 ratio=4.92
+  Fillet         n=   94 step_us=    766249 lower_us=  2562194 ratio=3.34
+  Profile        n= 1713 step_us=    371083 lower_us=   397084 ratio=1.07
+  Assemble       n=  186 step_us=    227521 lower_us=  1543451 ratio=6.78
+  InstantiatePart n=  200 step_us=    155662 lower_us=   183724 ratio=1.18
+  Split          n=   51 step_us=    109628 lower_us=   223935 ratio=2.04
+  Revolve        n=  182 step_us=    106401 lower_us=   208999 ratio=1.96
+  Measure        n=  293 step_us=     50988 lower_us=    11386 ratio=0.22
+  Chamfer        n=   15 step_us=     39888 lower_us=   147773 ratio=3.70
+  HollowTube     n=   30 step_us=     35763 lower_us=    58314 ratio=1.63
+  Loft           n=   22 step_us=     33178 lower_us=    84517 ratio=2.55
+  Tube           n=   30 step_us=     21791 lower_us=    33560 ratio=1.54
+  Assertion      n=  141 step_us=     14473 lower_us=     3483 ratio=0.24
+  Mirror         n=   15 step_us=      3324 lower_us=    17825 ratio=5.36
