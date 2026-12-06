@@ -5721,7 +5721,7 @@ mod pose_reach_rows {
         let old = Curve3::circle(
             Point3::origin(),
             Vec3::unit_z(),
-            geom_core::Size::new(1.0).unwrap(),
+            geom_core::Size::new(1.0).expect("a unit radius"),
             Vec3::unit_y(),
         );
         let lift = |p: Point3<f64>| Point3::new(p.x, p.y, 0.1);
