@@ -2056,6 +2056,14 @@ pub fn spout_union_volumes(tol: Tol) -> Option<[f64; 3]> {
     ])
 }
 
+/// **The spout's union**, in its space; `None` where it refuses, as
+/// [`spout_union_volumes`] reads it.
+pub fn spout_union_body(tol: Tol) -> Option<Body<f64>> {
+    let (r, ev) = evaluated(tol);
+    join_outcome(&ev, r.spout_union).ok()?;
+    Some(body_at(&ev, r.spout_union, tol))
+}
+
 /// The scene's recipe, built and evaluated. Both the render walk and
 /// the wall-probe test (`tests/teapot.rs`) go through here, so the probes are pinned
 /// against the evaluation the scene actually draws from rather than a

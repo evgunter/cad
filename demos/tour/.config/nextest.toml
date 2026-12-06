@@ -25,6 +25,7 @@ not (
     test(=teapot::wall_probes_run_here::wall_3_stops_where_it_does_with_the_spout_first) |
     test(=teapot::wall_probes_run_here::the_spout_union_measures_between_its_operands) |
     test(=teapot::wall_probes_run_here::wall_4_the_joined_teapot_spelled_spout_first_stops_where_it_does) |
+    test(=teapot::spout_union_runs::the_spout_unions_seams_run_from_their_whole_carriers) |
     test(=wall_jets::the_klein_loops_walls_hold_against_themselves)
   )
 )
