@@ -19,3 +19,56 @@ Found by the r2 review of PR 7225 (`oneround/box-region`, NOTE 11) and reproduce
 The volume enclosure is symmetric about zero and as wide as the face's whole volume term, so the spindle face's quadrature is not reading the turned frame. The sheet-apex check reads the apex reached where the unturned body's check does not.
 
 r2's differential (756 placements of 14 revolved profiles under random turns): 32 such refusals at PR 7225's merge base, 17 at its head (where the box's refusal now comes first on the rest).
+
+## Measured on main `533ea02208` (2026-12-05, branch `boxfinish/spindle-turn`)
+
+**The reproduction above is right, at the origin too, but only before
+PR 7414.** At `1abeb839d6` (the parent of PR 7414's merge):
+- the three bodies refuse at the origin under the three off-axis turns,
+  with the payloads above;
+- the turn about `z` finishes;
+- shifts of 1 to 500 m along any axis change nothing.
+
+**r2's differential with its own seed (756 placements), counting
+refusals other than the session box's:**
+
+| tree | refusals |
+|---|---|
+| main `a3d5ce89c1` | 32 |
+| PR 7225's head `1e81f303` | 17 |
+| `1abeb839d6` | 32 |
+| `8b164f8e9c` (PR 7414's merge) | 0 |
+| main `533ea02208` | 0 |
+
+A first-parent bisect of main names **PR 7414** (a full revolve's curved
+wall is one band) as the cure.
+
+**The reading.** Before PR 7414 a full revolve's spindle wall was two
+half-turn bands meeting at each apex.
+`geom_brep::props::curved::sheet_apex_jumps` read the turn between the
+two meridians' half-planes there as `turn_about(axis, d_in, d_out)`.
+That turn is exactly ±π, the branch cut of the `atan2` inside it.
+- At home, and turned about `z`, the meridians and the axis stay in the
+  sketch plane, so the cross term is an exact zero and the read is π.
+- Any other turn leaves rounding in the cross term on either side of
+  zero. At the interval scalar the enclosure is then [−π, π]·lever:
+  π·320 = 1005.31 for the apple and π·150 = 471.24 for the lemon,
+  under `props_sheet_apex_turn`.
+
+The one band has no such junction, and `props_sheet_apex_turn` is gone
+from main. The frustum's `SheetApexReached` went at the same merge; its
+reading was not traced.
+
+**For whoever adds a door that builds a two-band or trimmed spindle
+face.** No door on main builds one: PR 7414's wrap tip replaces the
+half-turn pair, and booleans and splits refuse spindles
+(`work/tesslane/no-door-builds-a-trimmed-spindle-face.md`).
+- A spindle face whose loop meets the other band at an apex across a
+  half-plane turn of π meets this reading's shape again.
+- Start from `1abeb839d6`, the three profiles above, turned 0.5 rad
+  about `x` through the origin.
+- The rows that pin it are `crates/sweep/tests/a_turned_spindle_body_stays_finished.rs`
+  (the static table) and
+  `a_finished_revolved_body_moved_rigidly_stays_finished.rs` (the
+  seeded search, in the slow set). Both are red at `1abeb839d6` and
+  green on main.

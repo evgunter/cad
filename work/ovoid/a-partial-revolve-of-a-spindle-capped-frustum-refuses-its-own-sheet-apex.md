@@ -4,6 +4,8 @@ kind: issue
 title: A frustum capped by a spindle sheet, revolved through a part turn, is refused at home: SheetApexReached, the cap loop's walk through the sheet chart unread
 status: open
 opened: 2026-12-05
+priority: P1
+cost: M
 ---
 
 
@@ -26,6 +28,26 @@ axis at `(0, 320)`. Revolved about the sketch `y` axis
 
 So the revolve door refuses its own output, at home, with no motion.
 
+## The smallest reproducing call
+
+```rust
+let t8 = (core::f64::consts::PI / 8.0).tan();
+let v = |x: f64, y: f64, b: f64| (Point2::new(x, y), b);
+sweep::test_support::try_revolved_about_y_at(
+    vec![v(0.0, -100.0, 0.0), v(300.0, -100.0, 0.0), v(200.0, 200.0, 0.8 * t8), v(0.0, 320.0, 0.0)],
+    Revolution::Partial(1.1),
+    Tol::witness(),
+)
+// Err(NotFinished [SheetApexReached { face: 3v1, point: SheetApexDown }])
+```
+
+## Band
+
+P1. Revolve is an everyday verb, but a cap arc whose circle crosses
+the axis (a spindle sheet), revolved through a part turn, is beyond
+the everyday shapes: verb breadth. It is not a wrong answer, because
+the door refuses typed rather than building a wrong body.
+
 ## The reading
 
 The finding is raised by the chart-singularity arm of tier 3's check 6
@@ -45,7 +67,8 @@ runs through the upper apex at a vertex.
 
 At main `a3d5ce89c1` (2026-11-22) these partial revolves finish. At
 `1abeb839d6` (2026-11-26, the parent of PR 7414's merge) they refuse as
-above. Nothing between those two commits was bisected.
+above. The 577 first-parent commits between them were not bisected
+(about ten builds of ten minutes each).
 
 ## What closes it
 
