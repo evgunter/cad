@@ -436,8 +436,9 @@ pub fn analyzed_box<P>(doc: &Doc<P>, policy: &AnalysisPolicy) -> AnalyzedBox {
 ///   `T`'s enclosure of the span ([`AxisValue`]); the unnamed door
 ///   ([`Self::axis`]) has no variable to name the symbol by, so it binds
 ///   what `T` binds;
-/// - `Dual<T>`: `T`'s enclosure of the span with a zero tangent
-///   ([`AxisValue`]).
+/// - `Dual<T>`: what `T` binds, with a zero tangent; so `Dual<Interval>`
+///   binds a span of no width alone, since its build of record is an
+///   `Interval` evaluation over the same box.
 ///
 /// A scalar that answers `None` refuses the whole evaluation through
 /// [`ParamBoxError::AxisUnrepresentable`] rather than silently
@@ -486,15 +487,14 @@ pub trait AxisScalar: geom_core::Real {
 /// this scalar has none.
 ///
 /// It is not a door into the lane: no evaluation binds a parameter
-/// through it. A carrier that holds more than a value — the parameter
-/// symbol of `Sym<T>`'s named doors, the tangent of `Dual<T>` — builds
-/// its value half here, so that what `T` encloses and what `T` may bind
-/// as a parameter on its own ([`AxisScalar`]) are two claims:
+/// through it. The pair's named doors ([`AxisScalar::axis_of`] at
+/// `Sym<T>`) build the parameter symbol's value half here, so that what
+/// `T` encloses and what `T` may bind as a parameter on its own
+/// ([`AxisScalar`]) are two claims:
 ///
 /// - `f64` and `Probe`: one real, so a span of no width alone;
 /// - `Interval`: every span, rounded outward: the arithmetic a
-///   carrier's value channel is computed in;
-/// - `Dual<T>`: `T`'s span, with a zero tangent.
+///   carrier's value channel is computed in.
 pub trait AxisValue: geom_core::Real {
     /// The tightest enclosure of the offset span `[lo, hi]`, or `None`.
     fn span(lo: f64, hi: f64) -> Option<Self>;
@@ -616,34 +616,24 @@ where
     }
 }
 
-/// A dual's value channel is `T`'s enclosure of the span, with a ZERO
-/// tangent: a box axis is an enclosure, not a seed.
-impl<T: AxisValue> AxisValue for geom_core::Dual<T>
-where
-    geom_core::Dual<T>: geom_core::Real,
-{
-    fn span(lo: f64, hi: f64) -> Option<Self> {
-        T::span(lo, hi).map(geom_core::Dual::constant)
-    }
-}
-
-/// A dual carries `T`'s enclosure of the span ([`AxisValue`]) with a
-/// ZERO tangent. Seeding a parameter is a separate act on the same
-/// environment and stays that way — a box that silently seeded would
-/// make "the derivative with respect to what" a property of the
-/// analysis box.
+/// **A dual carries what `T` carries** ([`AxisScalar`] at `T`), with a
+/// ZERO tangent: a box axis is an enclosure, not a seed. Seeding a
+/// parameter is a separate act on the same environment and stays that
+/// way — a box that silently seeded would make "the derivative with
+/// respect to what" a property of the analysis box.
 ///
-/// `Dual<Interval>` over a span of width is the one build over a
-/// parameter box below `Sym<Interval>` that binds: ERROR-DESIGN E4 and
-/// E7 specify it as the derivative's enclosure over a leaf, and what a
-/// derivative over a box is read at is open
+/// So `Dual<Interval>` binds a span of no width alone: over a span of
+/// width its build of record would be a plain-`Interval` evaluation
+/// over that box (DUAL-DESIGN DL3, [`crate::eval::BoundToRecord`]),
+/// which `Interval` cannot represent. What a derivative over a box is
+/// read at is open
 /// (`work/boxfinish/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`).
-impl<T: AxisScalar + AxisValue> AxisScalar for geom_core::Dual<T>
+impl<T: AxisScalar> AxisScalar for geom_core::Dual<T>
 where
     geom_core::Dual<T>: geom_core::Real,
 {
     fn axis(lo: f64, hi: f64) -> Option<Self> {
-        Self::span(lo, hi)
+        T::axis(lo, hi).map(geom_core::Dual::constant)
     }
 
     fn scalar_name() -> String {

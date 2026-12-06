@@ -554,10 +554,10 @@ fn the_truncated_normal_sigma_is_finite_and_the_variance_floor_is_measured() {
 // ---------------------------------------------------- composition
 
 /// `seed` and `param_box` together are legal exactly at
-/// `Dual<Interval>`: the value channel carries the leaf's enclosure,
-/// the tangent channel the seed. `Interval` plus a seed refuses on
-/// every node; `Dual64` plus a widened box keeps the degenerate-only
-/// rule and refuses through the box door.
+/// `Dual<Interval>`, over a box of no width: the value channel carries
+/// the box's point, the tangent channel the seed. `Interval` plus a
+/// seed refuses on every node; `Dual64` plus a widened box keeps the
+/// degenerate-only rule and refuses through the box door.
 #[test]
 fn seed_and_box_compose_exactly_at_dual_interval() {
     use std::sync::Arc;
@@ -566,32 +566,22 @@ fn seed_and_box_compose_exactly_at_dual_interval() {
     use geom_core::{Bounds, DualInterval, Interval};
     let doc = two_param_web();
     let m = measure_node(&doc);
-    let mut axes = std::collections::BTreeMap::new();
-    axes.insert(var(&doc, "hole_r"), BoxAxis::Fixed);
-    axes.insert(
-        var(&doc, "depth"),
-        BoxAxis::Varying {
-            lo: -0.01,
-            hi: 0.01,
-        },
-    );
-    let box_ = Arc::new(ParamBox::from_axes(axes));
-    let both = EvalOptions {
-        param_box: Some(Arc::clone(&box_)),
-        ..opts(&doc, Some("depth"))
+    let boxed = |lo: f64, hi: f64| {
+        let mut axes = std::collections::BTreeMap::new();
+        axes.insert(var(&doc, "hole_r"), BoxAxis::Fixed);
+        axes.insert(var(&doc, "depth"), BoxAxis::Varying { lo, hi });
+        EvalOptions {
+            param_box: Some(Arc::new(ParamBox::from_axes(axes))),
+            ..opts(&doc, Some("depth"))
+        }
     };
+    let both = boxed(0.01, 0.01);
     let ev = run::<DualInterval>(&doc, None, &both);
-    let value = ev.reading(&doc, m).unwrap_or_else(|e| {
-        let failed: Vec<String> = ev
-            .order
-            .iter()
-            .filter_map(|id| ev.node_error(*id).map(|f| format!("{id:?}: {}", f.kind)))
-            .collect();
-        panic!("the measured value reads: {e:?} {failed:?}")
-    });
-    // The value channel encloses the web over the box (0.2 + depth
-    // over depth ∈ 0.1 ± 0.01); the tangent channel is the seed.
-    assert!(value.value.lo() <= 0.29 && 0.31 <= value.value.hi());
+    let value = crate::fixture::reading(&doc, &ev, m).expect("the measured value reads");
+    // The value channel is the web at the box's point (0.2 + depth at
+    // depth = 0.1 + 0.01); the tangent channel is the seed.
+    assert!(value.value.lo() <= 0.31 && 0.31 <= value.value.hi());
+    assert!(value.value.hi() - value.value.lo() < 1e-12, "{value:?}");
     assert_eq!(value.deriv.lo(), 1.0);
     assert_eq!(value.deriv.hi(), 1.0);
 
@@ -605,7 +595,7 @@ fn seed_and_box_compose_exactly_at_dual_interval() {
         );
     });
 
-    let dual64 = run::<Dual64>(&doc, None, &both);
+    let dual64 = run::<Dual64>(&doc, None, &boxed(-0.01, 0.01));
     for id in &dual64.order {
         assert!(
             matches!(
@@ -614,6 +604,56 @@ fn seed_and_box_compose_exactly_at_dual_interval() {
             ),
             "node {} did not refuse the widened box at Dual64",
             id.0
+        );
+    }
+}
+
+/// **`Dual<Interval>` over a box of width refuses at its axis door,
+/// naming itself**: a dual binds what its base scalar binds, and its run
+/// is bound to a build of record at that scalar (DUAL-DESIGN DL3), here
+/// a plain-`Interval` evaluation over the same box, which `Interval`
+/// cannot represent (ERROR-DESIGN E1). Red while `Interval`'s axis door
+/// admitted a span of width (the dual then built its value channel over
+/// the box).
+#[test]
+fn a_dual_interval_over_a_box_of_width_refuses_at_its_axis_door() {
+    use std::sync::Arc;
+
+    use editor_core::analysis::{BoxAxis, ParamBox, ParamBoxError};
+    use geom_core::DualInterval;
+    let doc = two_param_web();
+    let mut axes = std::collections::BTreeMap::new();
+    axes.insert(var(&doc, "hole_r"), BoxAxis::Fixed);
+    axes.insert(
+        var(&doc, "depth"),
+        BoxAxis::Varying {
+            lo: -0.01,
+            hi: 0.01,
+        },
+    );
+    let ev = run::<DualInterval>(
+        &doc,
+        None,
+        &EvalOptions {
+            param_box: Some(Arc::new(ParamBox::from_axes(axes))),
+            ..opts(&doc, Some("depth"))
+        },
+    );
+    assert!(!ev.order.is_empty());
+    for id in &ev.order {
+        assert!(
+            matches!(
+                ev.result(*id),
+                Some(NodeResult::Failed(e)) if matches!(
+                    &e.kind,
+                    NodeErrorKind::ParamBox {
+                        source: ParamBoxError::AxisUnrepresentable { scalar, .. }
+                    } if scalar == "Dual<Interval>"
+                )
+            ),
+            "node {} refuses at the axis door, naming the scalar: {:?}",
+            id.0,
+            ev.result(*id)
         );
     }
 }

@@ -59,3 +59,13 @@ builds at `f64` and at `Interval`, and refuses at `Sym<f64>`
 probe (`review/6528-full` at `5a1b5e4b88`,
 `crates/sweep/tests/rev6528_probes.rs::probe_refined_loft_at_each_scalar`).
 It is not pinned as a row: the `Sym` loft costs about five minutes.
+
+- 2026-12-06 — `boxfinish/plain-box-lane` dropped the numeric lane from
+  `m10_5_clearance_interval`'s `a_lofts_walls_have_windows_and_its_clearance_holds`
+  (no document is built over a box of width at plain `Interval` any
+  more): the row now asks at the drive's default dials, at
+  `Sym<Interval>`, and holds there (measured on that branch). The
+  three-section loft of the first witness builds at the pair; the
+  second witness (the refined degree-1 loft at `Sym<f64>`) was not
+  re-run.
+
