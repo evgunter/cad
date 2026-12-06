@@ -5008,6 +5008,75 @@ pub(super) mod tests {
         );
     }
 
+    /// **A pole's fan triangle through the axis is a fold, and the fold
+    /// cure meshes the face that lays it.** A pole and two corners exactly
+    /// π apart in azimuth span a meridian plane, so the triangle's normal
+    /// is square to the face's outward normal at all three corners: every
+    /// dot is exactly zero, and it points no way with its face, a fold under
+    /// either sense (`crate::validate::folded`). The tilted pair of balls
+    /// at `δ = 10⁻²` with the sphere arm's steps doubled
+    /// (`correction::tests::forced`) lays it: its lattice columns land on
+    /// `±π/2`. With no fold rebuild (`LAST_ATTEMPT` at zero) the face
+    /// refuses `FoldedTriangle`; with the shipped budgets the cure meshes
+    /// the body, closed, at 1656 triangles.
+    #[test]
+    fn a_pole_triangle_through_the_axis_is_a_fold_the_cure_meshes() {
+        use geom::Surface;
+        use geom_core::{Point3, Tol, Vec3};
+        let lat = 1.178_272_400_451_276_8f64;
+        let (c, s) = (lat.cos(), lat.sin());
+        let tri = [
+            Point3::new(0.0, c, s),
+            Point3::new(0.0, -c, s),
+            Point3::new(0.0, 0.0, 1.0),
+        ];
+        let sphere = Surface::Sphere {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        let normal = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
+        for corner in tri {
+            let n = geom_brep::implicit_outward_normal(&sphere, true, corner).vec();
+            assert!(
+                normal.dot(n) == 0.0,
+                "the dot at {corner:?} is exactly zero"
+            );
+        }
+        for sense in [true, false] {
+            assert!(
+                crate::validate::folded(&sphere, sense, normal, tri, [false, false, true]),
+                "through the axis: folded under sense {sense}"
+            );
+        }
+        let body = tilted_sphere_pair();
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .build()
+            .expect("a one-thread pool");
+        let run = |last: Option<usize>| {
+            pool.install(|| {
+                LAST_ATTEMPT.with(|a| a.set(last));
+                let answer = crate::correction::tests::forced(2.0, None, || {
+                    crate::tessellate(&body, 1e-2, Tol::witness())
+                });
+                LAST_ATTEMPT.with(|a| a.set(None));
+                answer.0
+            })
+        };
+        assert!(
+            matches!(run(Some(0)), Err(TessellateError::FoldedTriangle { .. })),
+            "no fold rebuild: the face refuses FoldedTriangle"
+        );
+        let mesh = run(None).expect("the shipped budgets: the cure meshes the body");
+        crate::validate::check_mesh(&mesh).expect("and the mesh checks");
+        let count: usize = mesh.patches.iter().map(|p| p.triangles.len()).sum();
+        assert_eq!(count, 1656, "the body's triangles");
+    }
+
     /// **A face that takes both cures takes the fold first, on two
     /// counts.** The pair of unit balls whose section circle passes
     /// `10⁻³` from a pole (`sweep`'s
