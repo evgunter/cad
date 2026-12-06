@@ -291,7 +291,7 @@ pub(crate) fn draw_graph(
         .filter(|at| canvas.contains(*at))
     {
         let (scroll, pinch) = ui.input(|input| (input.smooth_scroll_delta.y, input.zoom_delta()));
-        let factor = pinch * (scroll * 0.002).exp();
+        let factor = pinch * libm::expf(scroll * 0.002);
         if factor != 1.0 {
             cam = cam.zoomed(factor, pointer - canvas.min);
         }

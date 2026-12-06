@@ -8690,7 +8690,15 @@ mod properties_pane_tests {
     /// **The clip the feature tree is drawn under**: its pane's, read
     /// off its heading while the tree is scrolled to its top.
     fn tree_clip(driven: &mut Driven) -> egui::Rect {
-        crate::pane::headless::find(&driven.landed(), "Features").clip
+        // The pane's heading, not its tab's title: the tallest clip
+        // painting the word is the tree's scroll area.
+        driven
+            .landed()
+            .into_iter()
+            .filter(|landed| landed.text == "Features")
+            .map(|landed| landed.clip)
+            .max_by(|a, b| a.height().total_cmp(&b.height()))
+            .expect("the tree's heading is painted")
     }
 
     /// **Where the tree drew `node`'s row on screen**, if it is on
