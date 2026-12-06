@@ -1359,7 +1359,7 @@ spline span against an analytic face) decides by `Decide` signs on
 Bernstein coefficients computed at the scalar, reals at `f64` with no
 rounding charged and enclosures at `Interval` (DESIGN
 `[simple.conditioned]`), so it decides on the value channel and
-answers at every deciding scalar, a dual the meetings its base build
+answers at every deciding scalar, a dual the meetings its value
 finds. The spline-face arm reads by enclosures. A meeting's place on
 the span is *solved* or *proposed* (`curve_face::Place`): a closed
 form's root is a `T`; a searched root (the ring composite's, a line's
@@ -1382,9 +1382,9 @@ proposal's other candidates. A proposal becomes a stored
 certifies, the candidate is admitted by its check, its point read ON
 the surface within the band's zero, a line's candidate against a chart
 first moved toward the chart inside its bracket, a search step ahead of
-the check and never in place of it; at a dual the base
-build's bits are kept and the tangent is the one the equation the root
-solves determines, `−(∂F/∂p)/F′` for a residual `F` along the carrier;
+the check and never in place of it; at a dual the value the
+base scalar's side admitted is kept, bit for bit, and the tangent is
+the one the equation the root solves determines, `−(∂F/∂p)/F′` for a residual `F` along the carrier;
 a line's crossing of a spline chart at a dual is not built and refuses
 typed as such (`StoreRefusal::NotBuilt`). The storing door hands the
 parameter back with what bounds its other candidates
@@ -1392,8 +1392,8 @@ parameter back with what bounds its other candidates
 states how far along the carrier another candidate its check would
 admit lies (`curve_face::Along`), and its crossing is admitted with
 that reach (`geom_core::solved::Reach`), a reach with no finite bound
-refusing at the door; at a dual the base build's reach is stated beside
-the lifted value. A conic's bisected root and a line's cell on a spline
+refusing at the door; at a dual the reach the base scalar's side
+stated when it admitted the value is kept beside the lifted value. A conic's bisected root and a line's cell on a spline
 chart state no reach, and are stored as unbounded
 (`curve_face::Candidates::Unbounded`): their readers read the candidate
 alone. A searched crossing with a reach is placed on its span

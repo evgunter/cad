@@ -55,8 +55,8 @@ use geom_brep::{
     SketchSegment, WedgeRefusal,
 };
 use geom_core::{
-    Affine3, Arc2, Band, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion,
-    RigidMotionError, Sign, Tol, UnitVec2, UnitVec3, Vec2, Vec3,
+    Affine3, Arc2, ArcSweep, Band, Decide, Indeterminate, Margin, Point2, Point3, Real,
+    RigidMotion, RigidMotionError, Sign, Tol, UnitVec2, UnitVec3, Vec2, Vec3,
 };
 use profile::SegmentKind;
 use topo::construction::Construct;
@@ -267,25 +267,19 @@ pub(crate) fn decide_reported<T: Decide>(
 }
 
 /// Whether an arc's carrier centre lies on the material side of its
-/// chord, from the segment's CANONICAL turn: `true` unless the turn is
-/// `Negative`.
+/// chord, from the segment's CANONICAL turn: `true` exactly when it is
+/// counterclockwise.
 ///
 /// The profile's canonical winding is material-left (outers
 /// counterclockwise, holes clockwise) and a counterclockwise arc curves
 /// around its centre, so the centre is left of the chord — the material
-/// side — exactly when the canonical turn is `Positive`. Concavity is a
+/// side — exactly when the canonical turn is counterclockwise. Concavity is a
 /// property of the 2-D region against the carrier alone, so the sweep
 /// direction never enters; callers pass a canonical turn, never a swept
-/// one.
-///
-/// Total by design: the turn is read through [`turn_negates`], so a
-/// `Zero` turn (unreachable for a classified arc) takes the convex arm
-/// exactly when a carrier keeps the plane's normal as its axis (its frame
-/// not run back). Decided here once
-/// rather than at each consumer, which is the reason this is a
-/// function and not a rule each verb spells for itself.
-pub(crate) fn centre_on_material_side(canonical_turn: Sign) -> bool {
-    !turn_negates(canonical_turn)
+/// one. Decided here once rather than at each consumer, which is the
+/// reason this is a function and not a rule each verb spells for itself.
+pub(crate) fn centre_on_material_side(canonical_turn: ArcSweep) -> bool {
+    matches!(canonical_turn, ArcSweep::Ccw)
 }
 
 /// A sliver join's or rim's sentence, `what` naming the edge, by the
@@ -362,7 +356,7 @@ impl<T: Real> Traversed<T> {
                 radials: [start, end],
             } => SegmentKind::Arc {
                 arc: arc.reversed(),
-                turn: turn.flip(),
+                turn: turn.reversed(),
                 radials: [end, start],
             },
             SegmentKind::Line { director } => SegmentKind::Line {
@@ -400,16 +394,20 @@ impl<T: Real> Traversed<T> {
     /// it at fractions `i/8`, and the symbolic tier folds the trig of
     /// `q·atan 1` in closed form (rule D) where a fraction of `π` other
     /// than a half-multiple stays an atom.
-    pub(crate) fn half_turn(centre: Point2<T>, radius: T, turn: Sign, radial: UnitVec2<T>) -> Self {
+    pub(crate) fn half_turn(
+        centre: Point2<T>,
+        radius: T,
+        turn: ArcSweep,
+        radial: UnitVec2<T>,
+    ) -> Self {
         let half = Arc2 {
             centre,
             radius,
             sweep: T::from_f64(4.0) * T::one().atan(),
         };
-        let arc = if turn_negates(turn) {
-            half.reversed()
-        } else {
-            half
+        let arc = match turn {
+            ArcSweep::Cw => half.reversed(),
+            ArcSweep::Ccw => half,
         };
         Self(SegmentKind::Arc {
             arc,
@@ -734,36 +732,6 @@ pub(crate) fn sketch_chord<T: Real, S: SweptChord<T>>(seg: &S) -> (UnitVec2<T>, 
     UnitVec2::chord(seg.b() - seg.a())
 }
 
-/// The arc parameter span |Δθ|: the sweep signed by the segment's
-/// decided turn, read by [`turn_negates`] — a clockwise arc's span is
-/// its reversal's sweep ([`Arc2::reversed`]), as a carrier's frame is run
-/// back for it.
-///
-/// The turn is the profile's certified sign of the sweep, so this is
-/// `|sweep|` to the bit at `f64` and `|sweep|`'s enclosure at
-/// `Interval`. It is spelled through the turn, not `abs`, so that at
-/// `Sym` it is `±sweep`, the node [`SketchSegment::eval`] turns
-/// through, which rule D folds (`geom_core::sym::trig`); `abs(sweep)`
-/// would be an opaque atom.
-pub(crate) fn arc_span<T: Real>(turn: Sign, arc: Arc2<T>) -> T {
-    if turn_negates(turn) {
-        arc.reversed().sweep
-    } else {
-        arc.sweep
-    }
-}
-
-/// **The crate's one reading of a turn**: `true` for a clockwise
-/// (`Negative`) turn. A carrier's run-back frame, [`arc_span`],
-/// [`centre_on_material_side`] and [`Traversed::half_turn`]
-/// (`revolve::tube`'s circle traversal) all read it here, so `Zero` — unreachable for a classified arc, whose
-/// turn is a certified non-zero sign — takes the positive arm in every
-/// one of them at once. Total rather than loud for that reason: no
-/// consumer can part from another on it.
-pub(crate) fn turn_negates(turn: Sign) -> bool {
-    matches!(turn, Sign::Negative)
-}
-
 /// **A placed arc's carrier ends ARE its sketch carrier's ends, placed**:
 /// the one fact the sweep registers about a profile arc, rigidity,
 /// stated where it is guaranteed
@@ -838,7 +806,7 @@ fn register_placed_carrier_ends<T: Real>(
 /// placement: `PlacedSegment` description, line or circle carrier per
 /// the crate docs' carrier conventions (arc axis = turn-signed plane
 /// normal, span |Δθ| from the segment's sweep and turn — see
-/// [`arc_span`]).
+/// [`Arc2::angle_swept`]).
 ///
 /// `place` and `normal` are the placement the segment is lowered
 /// through and its plane normal — the sketch placement for a base
@@ -850,7 +818,7 @@ fn register_placed_carrier_ends<T: Real>(
 /// carried through to the rigidity the arc arm states at its carrier's
 /// two ends ([`register_placed_carrier_ends`]) and used for nothing
 /// else here.
-pub(crate) fn placed_segment_spec<T: Real, S: SweptChord<T>>(
+pub(crate) fn placed_segment_spec<T: geom_core::SpanLocate, S: SweptChord<T>>(
     seg: &S,
     place: impl Into<Placing<T>>,
     q_from: Point3<T>,
@@ -875,7 +843,7 @@ pub(crate) fn placed_segment_spec<T: Real, S: SweptChord<T>>(
 /// plane's normal over and keeps the radial: its carrier is the fixed
 /// copy's frame, read off `radial` the same way, with its axis run back
 /// (`0 − w`, so the two axes are each other's negation bit for bit).
-pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
+pub(crate) fn placed_segment_spec_about<T: geom_core::SpanLocate, S: SweptChord<T>>(
     seg: &S,
     place: Placing<T>,
     centre: impl FnOnce(Point2<T>) -> Point3<T>,
@@ -910,10 +878,9 @@ pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
             let carrier = match radial {
                 None => {
                     let turned = place.frame_onto(sketch_direction(seg));
-                    let signed = if turn_negates(turn) {
-                        turned.reversed_as_difference()
-                    } else {
-                        turned
+                    let signed = match turn {
+                        ArcSweep::Cw => turned.reversed_as_difference(),
+                        ArcSweep::Ccw => turned,
                     };
                     Curve3::Circle(geom::Circle::new(
                         geom::Frame::of_motion(&signed.with_origin(c_world)),
@@ -922,10 +889,9 @@ pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
                 }
                 Some(radial) => {
                     let turned = radial.frame_onto(sketch_direction(seg));
-                    let fixed = if turn_negates(turn) {
-                        turned.reversed_as_difference()
-                    } else {
-                        turned
+                    let fixed = match turn {
+                        ArcSweep::Cw => turned.reversed_as_difference(),
+                        ArcSweep::Ccw => turned,
                     };
                     Curve3::Circle(geom::Circle::new(
                         geom::Frame::of_motion(
@@ -935,7 +901,7 @@ pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
                     ))
                 }
             };
-            let param_end = arc_span(turn, arc);
+            let param_end = arc.angle_swept(turn);
             // The carrier end, stated where it is guaranteed
             // (`register_placed_carrier_ends` carries the proof), about the
             // very carrier and span the spec carries.
@@ -1707,7 +1673,7 @@ mod tests {
     /// [`line_from`] gives.
     pub(super) fn arc_from<T: Real>(
         arc: Arc2<T>,
-        turn: Sign,
+        turn: ArcSweep,
         a: Point2<T>,
         b: Point2<T>,
     ) -> SegmentKind<T> {
@@ -1872,7 +1838,7 @@ mod tests {
                     let (a, e) = (lp.vertices()[0], lp.vertices()[1]);
                     let kind = SegmentKind::Arc {
                         arc,
-                        turn: Sign::Negative,
+                        turn: ArcSweep::Cw,
                         radials: [start, end],
                     };
                     (a, e, kind)
@@ -1909,7 +1875,7 @@ mod tests {
                     ];
                     let kind = SegmentKind::Arc {
                         arc,
-                        turn: Sign::Positive,
+                        turn: ArcSweep::Ccw,
                         radials,
                     };
                     (a, e, kind)
@@ -2131,13 +2097,8 @@ mod tests {
     /// the chord `(0, 0) → (2, 0)`, lowered from the chord
     /// ([`Arc2::from_chord`], its radius signed by the turn) and through
     /// [`placed_segment_spec`] at the identity placement.
-    fn lowered<T: Real>(bulge: T, turn: Sign) -> EdgeCurveSpec<T> {
+    fn lowered<T: geom_core::SpanLocate>(bulge: T, turn: ArcSweep) -> EdgeCurveSpec<T> {
         let lit = T::from_f64;
-        let sigma = if turn_negates(turn) {
-            geom_core::ArcSweep::Cw
-        } else {
-            geom_core::ArcSweep::Ccw
-        };
         let (a, b) = (
             Point2::new(lit(0.0), lit(0.0)),
             Point2::new(lit(2.0), lit(0.0)),
@@ -2145,7 +2106,7 @@ mod tests {
         let seg = SweptSeg {
             a,
             b,
-            kind: Traversed::forward(arc_from(Arc2::from_chord(a, b, bulge, sigma), turn, a, b)),
+            kind: Traversed::forward(arc_from(Arc2::from_chord(a, b, bulge, turn), turn, a, b)),
             canonical_vertex: 0,
             canonical_segment: 0,
         };
@@ -2161,7 +2122,7 @@ mod tests {
     /// sample, how the tier answers the cosine and the sine.
     fn samples<T: Decide>(
         spec: &EdgeCurveSpec<T>,
-        turn: Sign,
+        turn: ArcSweep,
     ) -> Vec<(&'static str, &'static str)> {
         let lit = T::from_f64;
         let EdgeDescriptionSpec::Scaffold(MappedCurve {
@@ -2176,7 +2137,10 @@ mod tests {
             panic!("an arc lowers to a placed arc segment");
         };
         let theta = arc.sweep;
-        let sigma = lit(if turn_negates(turn) { -1.0 } else { 1.0 });
+        let sigma = lit(match turn {
+            ArcSweep::Cw => -1.0,
+            ArcSweep::Ccw => 1.0,
+        });
         (0..=8)
             .map(|i| {
                 let s = lit(f64::from(i) / 8.0);
@@ -2192,7 +2156,7 @@ mod tests {
     /// **The carrier's span meets the pushforward's as a THEOREM at a
     /// parameter bulge of either sign**, at `Sym<f64>` (a point) and at
     /// `Sym<Interval>` (a box that keeps the sign). The span is the
-    /// stored sweep signed by the decided turn ([`arc_span`]), so the
+    /// stored sweep signed by the decided turn ([`Arc2::angle_swept`]), so the
     /// carrier and the pushforward read the one `atan b` atom and rule D
     /// folds both. Spelled through `abs` (`|sweep|`), the carrier mints
     /// an atom related to `atan b` only through the sign of `b`, and the
@@ -2202,10 +2166,10 @@ mod tests {
     /// bulge `0 − b`, the turn flipped: `swept_segments`' involution).
     #[test]
     fn the_carriers_span_meets_the_pushforwards_at_a_parameter_bulge_of_either_sign() {
-        let cases: [(&str, bool, bool, Sign); 3] = [
-            ("b > 0", false, false, Sign::Positive),
-            ("b < 0", true, false, Sign::Negative),
-            ("0 − b, b > 0 (reversed)", false, true, Sign::Negative),
+        let cases: [(&str, bool, bool, ArcSweep); 3] = [
+            ("b > 0", false, false, ArcSweep::Ccw),
+            ("b < 0", true, false, ArcSweep::Cw),
+            ("0 − b, b > 0 (reversed)", false, true, ArcSweep::Cw),
         ];
         // The registry shut, so a sample the door alone would answer
         // reads `numeric`: these meet in the tier's own algebra.
