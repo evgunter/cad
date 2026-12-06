@@ -2,8 +2,10 @@
 id: the-gauge-squares-a-zero-straddling-coordinate-by-a-product-so-a-box-station-near-an-ellipses-centre-reads-trv
 kind: issue
 title: the ellipse gauge squares its foot coordinates by a product, so at a box scalar a station whose foot is near the centre reads a Trv distance and a face's far run is dropped
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-06
+pr: 8394
 ---
 
 
@@ -37,3 +39,12 @@ Measured, gate profile, ε `1e-9`:
 The fix is `s.powi(2) + t.powi(2)`. The near run's own piece form
 (`Gauge::piece_below`) squares by `powi` already. No `Interval` row of
 the gauge reads a station near the centre.
+
+## Closed
+
+2026-12-06: fixed on `embed/conic-run` (`a75793b806`, the gauge squares
+by `powi(2)`) before PR 8394 landed; pinned by
+`extent::tests::a_box_about_the_ellipses_centre_reads_a_certified_enclosure`
+(red under the `x * x` mutant). On `embed/near-run` merged with main the
+rounded cylinder passes at `Interval`, every pose, in 5.96 s (gate
+profile).
