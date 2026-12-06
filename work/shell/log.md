@@ -1520,3 +1520,4 @@ Ev said go.
   - a marched (`General`) component nearest the edge refuses typed from the reading;
   - `route_pose`'s blanket arms become pose decisions, with every consumer checked.
   The lane must also settle whether `derive_edge`'s pre-`read_ends` witness is wrong for every canonically placed line carrier, and fix it or file it.
+- 2026-12-06 — **Cavity unit up**: PR 8511 @6f145c6, gate ok green. The lane's premise correction: f64 never asks the cavity question (`CavityGate::WaitsOnTheEngineRows`), so the two scalars disagreed by asking against not asking. Review dispatched (single FULL, Opus 5.5, cloud session `session_01BJC3B3dn9pj9jvR1nT7sUn`) on the frozen head.
