@@ -1482,7 +1482,7 @@ pub fn band() -> geom_core::Band {
 /// imports them from here beside the rest of its authoring doors.
 // Not every suite that mounts the fixture reads each one.
 #[allow(unused_imports)]
-pub use editor_core::test_support::{ang, axes_at, every_body, len, len2, scl};
+pub use editor_core::test_support::{ang, axes_at, every_body, gathered, len, len2, scl};
 
 /// [`editor_core::test_support::in_world`] at the witness tolerance,
 /// the copy in the product ([`assemble_world_copies`]).
@@ -1713,6 +1713,12 @@ pub fn next_mint(doc: &ProfileDoc) -> RecipeNodeId {
 /// If `doc` holds no live node.
 pub fn newest(doc: &ProfileDoc) -> RecipeNodeId {
     *doc.ids().last().expect("the document holds a node")
+}
+
+/// **Whether `id` evaluated to ∅**, the empty value
+/// ([`editor_core::ValuePayload::is_empty`]).
+pub fn is_empty(ev: &Evaluation<f64>, id: RecipeNodeId) -> bool {
+    ev.value(id).is_some_and(|v| v.payload.is_empty())
 }
 
 pub fn insert(doc: ProfileDoc, node: AuthoredNode) -> (ProfileDoc, RecipeNodeId) {

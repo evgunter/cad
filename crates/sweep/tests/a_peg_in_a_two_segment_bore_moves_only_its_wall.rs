@@ -56,7 +56,7 @@ fn walls(body: &Body<f64>) -> Vec<topo::FaceKey> {
         .filter(|&(f, _)| {
             matches!(
                 body.face_surface(f),
-                Ok(geom::Surface::Cylinder { radius, .. }) if (radius - R).abs() < 1e-9
+                Ok(geom::Surface::Cylinder { radius, .. }) if (radius.get() - R).abs() < 1e-9
             )
         })
         .map(|(f, _)| f)

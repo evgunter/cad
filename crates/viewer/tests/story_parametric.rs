@@ -407,7 +407,7 @@ fn the_parametric_living_walk() {
     );
     drive_lift(&mut session, lamp_up, 0.08, "height * 3.0 - embed * 2.0");
     assert_eq!(
-        viewer::world::drawn_nodes(session.committed_doc()),
+        viewer::world::drawn_nodes(session.committed_doc(), &session.run_standing()),
         [lighthouse],
         "the picture is one body: the finished part, unplaced"
     );
@@ -648,7 +648,7 @@ fn the_parametric_living_walk() {
     assert_eq!(history.entry(fork).children().len(), 2, "a real branch");
     assert!(history.entry(fork).children().contains(&abandoned));
     assert_eq!(
-        variable_value(history.entry(abandoned).doc(), &taper),
+        variable_value(history.doc_at(abandoned).expect("held"), &taper),
         SlotValue::Continuous(0.7),
         "nothing destroyed: the abandoned branch still holds its edit"
     );

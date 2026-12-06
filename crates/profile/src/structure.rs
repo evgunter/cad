@@ -41,7 +41,7 @@
 //! here is a cache of numbers — every field is a decision, and the
 //! coordinates the decision was made about live in the loop.
 
-use geom_core::{Indeterminate, Real, Sign};
+use geom_core::{ArcSweep, Indeterminate, Real, Sign};
 
 use crate::gate::{Escalation, Gate};
 
@@ -594,10 +594,10 @@ impl ReplayStructure {
 pub enum SegmentShape {
     /// A straight segment.
     Line,
-    /// A circular arc with this turn sense.
+    /// A circular arc winding this way about its centre.
     Arc {
-        /// Counterclockwise is `Positive`.
-        turn: Sign,
+        /// Which way the arc winds.
+        turn: ArcSweep,
     },
 }
 
@@ -605,14 +605,14 @@ impl core::fmt::Display for SegmentShape {
     /// The shape as prose — the one spelling a user-facing message
     /// uses, so a rendered shape never leans on `Debug`. The arc
     /// carries its turn, since which way it turns is half of what
-    /// distinguishes two arcs a record disagrees about; it renders in
-    /// `Sign`'s vocabulary ("an arc turning positive"), which names the
-    /// sign and not the handedness — positive is counterclockwise, as
-    /// the `turn` field states.
+    /// distinguishes two arcs a record disagrees about.
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Line => f.write_str("a line"),
-            Self::Arc { turn } => write!(f, "an arc turning {turn}"),
+            Self::Arc {
+                turn: ArcSweep::Ccw,
+            } => f.write_str("an arc turning counterclockwise"),
+            Self::Arc { turn: ArcSweep::Cw } => f.write_str("an arc turning clockwise"),
         }
     }
 }
@@ -660,6 +660,61 @@ pub struct LoopCanonical {
 pub struct CanonicalStructure {
     /// Per input loop, in input order.
     pub loops: Vec<LoopCanonical>,
+}
+
+impl CanonicalStructure {
+    /// **Which canonical loop input loop `loop_` became**: the outer
+    /// loop first, then the holes in input order
+    /// ([`crate::ValidatedProfile`]'s canonical form), so the outer loop
+    /// is canonical loop 0 and a hole is one past the holes input before
+    /// it. The loop half of [`Self::canonical_vertex`].
+    ///
+    /// `None` where `loop_` is past what was input.
+    #[must_use]
+    pub fn canonical_loop(&self, loop_: usize) -> Option<usize> {
+        let rec = self.loops.get(loop_)?;
+        Some(match rec.role {
+            LoopRole::Outer => 0,
+            LoopRole::Hole => {
+                1 + self.loops[..loop_]
+                    .iter()
+                    .filter(|l| l.role == LoopRole::Hole)
+                    .count()
+            }
+        })
+    }
+
+    /// **Where the author's vertex `vertex` of input loop `loop_` sits
+    /// in the canonical profile**, as `(canonical loop, canonical
+    /// vertex)`: the index a sweep's per-loop, per-vertex records (a
+    /// revolve's rims and poles, an extrusion's struts) are read at.
+    ///
+    /// "Authored" means validation's input: the loops handed to it and
+    /// the vertices of each. For a profile written as a path program
+    /// with fillets, that is the program's replayed loop, whose
+    /// vertices include each fillet's tangent points, so it is not the
+    /// corner the author wrote.
+    ///
+    /// The loop is [`Self::canonical_loop`]'s. Within a loop the
+    /// canonical start is the authored vertex 0, and the one permutation
+    /// is the recorded reversal ([`crate::ProfileLoop::reversed`]),
+    /// which takes vertex `k` of `n` to [`crate::reversed_joint`]`(k, n)`.
+    ///
+    /// `None` where `loop_` or `vertex` is past what was input.
+    #[must_use]
+    pub fn canonical_vertex(&self, loop_: usize, vertex: usize) -> Option<(usize, usize)> {
+        let rec = self.loops.get(loop_)?;
+        let n = rec.segments.len();
+        if vertex >= n {
+            return None;
+        }
+        let k = if rec.reversed {
+            crate::reversed_joint(vertex, n)
+        } else {
+            vertex
+        };
+        Some((self.canonical_loop(loop_)?, k))
+    }
 }
 
 /// A whole profile's structure record: what its replays selected, per

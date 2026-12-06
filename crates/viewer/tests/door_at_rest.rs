@@ -100,7 +100,7 @@ fn a_landings_door_reads_pending_until_its_own_answer_settles() {
     );
     let badge = checks_badge(Some(report)).expect("a pending report badges");
     assert_eq!(
-        (badge.label(), badge.tone()),
+        (badge.label().as_str(), badge.tone()),
         ("checks: pending", Tone::Advisory),
         "pending alone is advisory"
     );

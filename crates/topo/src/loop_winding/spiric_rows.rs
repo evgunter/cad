@@ -26,8 +26,7 @@ fn oval(
 ) -> Curve3<f64> {
     Curve3::Spiric {
         frame: geom::Frame::new(c, axis, u_ref),
-        major_radius: big_r,
-        minor_radius: r,
+        ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
         offset,
     }
 }
@@ -81,7 +80,7 @@ fn carriers() -> Vec<(String, Curve3<f64>)> {
 /// `carrier`'s arc `(t0, t1)` lifted to the interval scalar.
 fn lifted(carrier: &Curve3<f64>, (t0, t1): (f64, f64)) -> (Curve3<Interval>, (Interval, Interval)) {
     (
-        carrier.map_scalar(Interval::from_certified),
+        carrier.map_scalar(geom_core::lift::Stated(Interval::from_certified)),
         (Interval::from_certified(t0), Interval::from_certified(t1)),
     )
 }
@@ -170,8 +169,7 @@ fn oval_faces(d: f64) -> (Body<f64>, [LoopKey; 2]) {
         .unwrap();
     let torus = body.add_surface(geom::Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     });
     let spec = |(t0, t1): (f64, f64)| geom_brep::EdgeCurveSpec {
         description: geom_brep::EdgeDescriptionSpec::Intersection {

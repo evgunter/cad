@@ -81,3 +81,33 @@ fails at ε `1e-6`, cone 31, split and conic ("the drawn cone bounds no one mate
 defect)"), on `lathe/full-revolve-one-band` at `03e5b2264` and on `lathe/mesh-budget-one-band`
 alike; not replayed on main.
 - 2026-11-23 — **another seed** (EMBED, lane strip, `embed/strip` at `fb97c19836`, topo's slow set under `--profile ci`): `CAD_FUZZ_SEED=0x4374899374838d3a CAD_FUZZ_EFFORT=1` reads "ε 1e-12, cone 18, split: the drawn cone bounds no one material (a fixture defect)" at `crates/topo/src/link/cone_fuzz.rs:2377`.
+
+
+## The fuzz draw changed under this row's seeds (2026-12-05)
+
+From ONEROUND's system-libm unit (PR 8258). `test_utils::fuzz::Rng::log_uniform`
+reads `libm::pow(10, range(libm::log10(lo), libm::log10(hi)))` from that PR
+on, where it read std's `powf`/`log10` (the system libm); about one draw in
+ten changes in its last bit, so a recorded seed can draw another input than
+it did. Each seed this row records was replayed with the row's test on main
+at `f7619cccd` (before) and on PR 8258's fix head (after), at the default ε,
+1e-6 and 1e-12 (a test that sets its own band reads it at every row), on
+glibc 2.39; red/green before → after, and whether the output is the same:
+
+- `the_consumers_paths_never_contradict_the_exact_oracle`, `CAD_FUZZ_SEED=0xb33c662ce7b49b24` (effort 1): default: green → green, 1e-6: green → green, 1e-12: green → green.
+- `the_consumers_paths_never_contradict_the_exact_oracle`, `CAD_FUZZ_SEED=0xc104fc1eeda44d90` (effort 1): default: green → green, 1e-6: green → green, 1e-12: green → green.
+- `the_consumers_paths_never_contradict_the_exact_oracle`, `CAD_FUZZ_SEED=0xbdef491a30087e7a` (effort 1): default: green → green, 1e-6: green → green, 1e-12: green → green.
+- `the_consumers_paths_never_contradict_the_exact_oracle`, `CAD_FUZZ_SEED=0xea18fcee647dcd12` (effort 1): default: green → green, 1e-6: green → green, 1e-12: green → green.
+- `the_consumers_paths_never_contradict_the_exact_oracle`, `CAD_FUZZ_SEED=0x6c4c058888f82e3b` (effort 1): default: green → green, 1e-6: green → green, 1e-12: green → green.
+- `the_consumers_paths_never_contradict_the_exact_oracle`, `CAD_FUZZ_SEED=0xa194f9d0b0758284` (effort 1): default: green → green, 1e-6: green → green, 1e-12: green → green.
+- `the_consumers_paths_never_contradict_the_exact_oracle`, `CAD_FUZZ_SEED=0x5a8a9d9e82406bc6` (effort 1): default: green → green, 1e-6: green → green, 1e-12: green → green.
+- `the_consumers_paths_never_contradict_the_exact_oracle`, `CAD_FUZZ_SEED=0xec7d0a99c56b41cc` (effort 1): default: green → green, 1e-6: green → green, 1e-12: green → green.
+- `the_consumers_paths_never_contradict_the_exact_oracle`, `CAD_FUZZ_SEED=0x85b149a16ec6139e` (effort 30): default: green → green, 1e-6: green → green, 1e-12: green → green.
+- `the_consumers_paths_never_contradict_the_exact_oracle`, `CAD_FUZZ_SEED=0x18045dcd4522ddd8` (effort 1): default: green → green, 1e-6: green → green, 1e-12: green → green.
+- `the_consumers_paths_never_contradict_the_exact_oracle`, `CAD_FUZZ_SEED=0xce1d0edd5fbb1372` (effort 1): default: red → red, 1e-6: red → red, 1e-12: red → red.
+- `the_consumers_paths_never_contradict_the_exact_oracle`, `CAD_FUZZ_SEED=0xb699506f073b8f0f` (effort 1): default: red → red, 1e-6: red → red, 1e-12: red → red.
+- `the_consumers_paths_never_contradict_the_exact_oracle`, `CAD_FUZZ_SEED=0x1b29dd259aa2977b` (effort 1): default: green → green, 1e-6: green → green, 1e-12: green → green.
+- `the_consumers_paths_never_contradict_the_exact_oracle`, `CAD_FUZZ_SEED=0x1b8581440f2a68bb` (effort 1): default: red → red, 1e-6: red → red, 1e-12: red → red.
+- `the_consumers_paths_never_contradict_the_exact_oracle`, `CAD_FUZZ_SEED=0x4374899374838d3a` (effort 1): default: red → red, 1e-6: red → red, 1e-12: red → red.
+
+No seed of this row draws a different input that is red: every red above has the same text on both sides, so its recorded input stands as written.

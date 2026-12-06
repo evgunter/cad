@@ -176,15 +176,15 @@ raw `cargo` invocations yourself.
   home) — more than every idle lane combined. Check
   `~/.mngr/worktrees/<yours>/target` BEFORE sweeping another program's
   live lane, which costs them a rebuild mid-unit.
-- **A red CI run's failure COUNT is not the failure surface** (#1128).
-  Hosted CI passes neither fail-fast flag to `cargo nextest run` and
-  nextest stops at the first failure, so a run reports ~1 failure per
-  shard however many exist — measured, hosted 1-2 against local
-  `--no-fail-fast` 22, nineteen of them one family. The workflow's
-  `fail-fast: false` is the MATRIX setting (one shard not cancelling
-  the other), which makes this read as handled. A systematic breakage
-  and a lone stale assertion look identical; before concluding a red is
-  small, run it locally with `--no-fail-fast`.
+- **A hosted red step lists every failure it ran; nextest's FAIL lines
+  are not the job.** The `ci` nextest profile sets `fail-fast = false`
+  and the gate's nextest steps pass `--no-fail-fast`, so a red step's
+  log names all of its failures. The `test` job is several steps (the
+  default eps, the other eps rows, the slow set, `doc-tests`), and
+  doc-tests run under `cargo test`, outside nextest: list the job's
+  steps and open each red one. Locally, `cargo nextest run` without
+  `--profile ci` or `--no-fail-fast` stops at the first failure, so a
+  local count of one is not a count.
 - An OOM-killed test shows as a bare "Terminated" single-row FAIL —
   check what else was running and rerun quiet before diagnosing a bug.
 
@@ -204,9 +204,9 @@ be green having EXECUTED nothing: `cargo clippy --all-targets` and
 `cargo check --all-targets` compile the test targets and run none of
 them, so a root whose only gate row is one of those has its assertions
 type-checked and never evaluated — read a row for what it *runs*, not
-for what it names. So: merge
-origin/main immediately before opening a PR and whenever main moves;
-after any push, confirm jobs are actually RUNNING by reading the
+for what it names. Every push cancels the run
+in flight, so hold tracker and log commits until it concludes, then push them
+together. After any push, confirm jobs are actually RUNNING by reading the
 workflow **runs** list, not the PR's checks list; re-roll with a real
 code commit (an empty commit classifies docs-only); and verify coverage
 at the STEP level (`gh api .../jobs`, step conclusions). **The run record is

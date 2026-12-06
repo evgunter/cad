@@ -325,10 +325,11 @@ fn die(tol: Tol) -> Die {
     // The corpus keeps a fillet of the cube nothing reads, which the
     // picture draws in the cube's own space: deleted, so the index holds
     // the die's faces alone.
-    let others: Vec<RecipeNodeId> = viewer::world::drawn_nodes(&doc)
-        .into_iter()
-        .filter(|&node| node != copy)
-        .collect();
+    let others: Vec<RecipeNodeId> =
+        viewer::world::drawn_nodes(&doc, &viewer::world::RunStanding::healthy())
+            .into_iter()
+            .filter(|&node| node != copy)
+            .collect();
     let mut session = crate::common::inline_without_door(doc, tol);
     for node in others {
         let deleted = session.perform(SessionOp::DeleteNode { node });

@@ -156,12 +156,11 @@ mod tests {
         let (big, small, r) = (3.0, 0.5, 2.0);
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(o, z, x),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let torus = Surface::Torus {
             frame: geom::Frame::new(o, z, x),
-            major_radius: big,
-            minor_radius: small,
+            ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
         };
         let empty: &[LoopEdge<f64>] = &[];
         for (what, s, flux, area) in [
@@ -197,11 +196,11 @@ mod tests {
             },
             Surface::Cylinder {
                 frame: geom::Frame::new(o, z, x),
-                radius: r,
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
             Surface::Cone {
                 frame: geom::Frame::new(o, z, x),
-                half_angle: 0.5,
+                half_angle: geom::HalfAngle::fixture(0.5),
             },
         ];
         for s in &open {

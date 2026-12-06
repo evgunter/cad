@@ -48,7 +48,7 @@ fn probe_crossing_cylinder_through_plane_contradicts() {
             Vec3::new(1.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
     // The intersection line y = 1, z = 0: on the plane and on the
@@ -93,7 +93,7 @@ fn probe_separated_pair_contradicts() {
             Vec3::new(1.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
     let locus = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
@@ -191,11 +191,11 @@ fn probe_replay_partial_eq_bites_on_mutation() {
     let BooleanResult::Body(x) = union(&a, &b, Tol::witness()).unwrap() else {
         panic!("overlapping union cannot be empty");
     };
-    let mut mutated = x.contacts.clone();
-    assert_eq!(mutated, x.contacts, "clone is bit-identical");
-    if let Some((_, kept)) = x.contacts.rows().split_last() {
+    let mut mutated = x.contacts().clone();
+    assert_eq!(&mutated, x.contacts(), "clone is bit-identical");
+    if let Some((_, kept)) = x.contacts().rows().split_last() {
         let dropped: topo::ContactRecords = kept.iter().cloned().collect();
-        assert_ne!(dropped, x.contacts, "a dropped row must show");
+        assert_ne!(&dropped, x.contacts(), "a dropped row must show");
     }
     let mut faces = x.body.faces().map(|(k, _)| k);
     let (fa, fb) = (faces.next().unwrap(), faces.next().unwrap());
@@ -203,7 +203,7 @@ fn probe_replay_partial_eq_bites_on_mutation() {
         topo::Contact::new(&x.body, topo::Cell::Face(fa), topo::Cell::Face(fb)).unwrap(),
         topo::Cites::decided(0),
     )]);
-    assert_ne!(mutated, x.contacts, "an added row must show");
+    assert_ne!(&mutated, x.contacts(), "an added row must show");
 }
 
 /// PROBE 7 (claim 6): the AT-REST gate executes. A fabricated
@@ -263,7 +263,7 @@ fn probe_in_band_gap_escalates() {
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         tangent_locus_relation(&cyl, true, &flat, true, &locus, -1.0, 1.0, band())
     };

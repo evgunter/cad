@@ -153,6 +153,8 @@ pub(crate) fn walk<T: editor_core::test_support::AnyEvaluate>(mut seen: impl FnM
                 NodeResult::Ok(v) => Outcome::Ok {
                     kind: v.payload.kind_name(),
                 },
+                // As its `Family` value was seen: the family word.
+                NodeResult::Members(_) => Outcome::Ok { kind: "family" },
             };
             seen(Seen::Node {
                 doc: doc.name,
@@ -395,7 +397,16 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
 /// unjudged, and SECTCONE owes the judgement
 /// (`work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section.md`).
 /// Once that row closes, this pin goes and the row above carries the
-/// fence.
+/// fence. GERM U4c (the planar lane reads `cross`) re-took it: 152
+/// points of eight documents (`heat_sink`, the `nested_islands`
+/// trio, `crossing_slots`, `corner_table`, `boss_union`,
+/// `plate_param`) moved, each to an enclosure inside the one it had,
+/// with no outcome moving. Measured against main at `0bc2bfd6e2`, where
+/// this pin is itself red: since the last re-take, main moved 28 points
+/// of the die documents (`die_pips`, `die_tool`, `die_composed_tour`)
+/// and then 8 of `cut_cylinder`'s, each inside the enclosure it had, and
+/// its digest there reads `(0x845d_efdd_ea44_1993, 0x3b4c_27c5_83be_0477)`.
+/// The 152 points are this lane's move on top.
 #[test]
 fn the_interval_corpus_holds_sectcones_move_unjudged() {
     use geom_core::{Bounds, Interval};
@@ -411,7 +422,11 @@ fn the_interval_corpus_holds_sectcones_move_unjudged() {
     println!("m10-p fence interval id-free: {got:016x?}");
     assert_eq!(
         got,
-        (0x2117_b45f_75c9_f3a9, 0x7136_869f_d6e7_95bd),
+        // Re-pinned: a family of bodies' outcome is the word `family`, where
+        // its `Instances` value's was `instances` (every per-member node is
+        // `NodeResult::Members`); seen as `instances`, main's pin
+        // (0x5658_15cd_2062_3a69, 0xd7d9_e083_61a1_f5b5) holds.
+        (0x5ebc_2745_350b_a749, 0x2229_cca4_662d_75b5),
         "the corpus's Interval geometry moved"
     );
 }
@@ -525,7 +540,10 @@ fn the_corpus_geometry_is_bit_identical_with_ids_masked() {
         // Re-taken when the first lane became `fixture::digest::Fnv`,
         // whose multiplier differs from this file's old one; no outcome
         // or point moved (main's tree read this file's old pin).
-        (0xa8fe_0fa9_1406_3c3a, 0xcd53_1eef_76ec_3e96),
+        // Re-pinned: a family of bodies' outcome is the word `family`, where
+        // its `Instances` value's was `instances` (every per-member node is
+        // `NodeResult::Members`); seen as `instances`, the old pin holds.
+        (0xf6f5_5eda_71d2_c54a, 0x4140_2a28_09d7_2706),
         "an outcome or a point of the corpus moved — every other row here also \
          moves with ids, and this one does not"
     );

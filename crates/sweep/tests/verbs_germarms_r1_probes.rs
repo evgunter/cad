@@ -50,7 +50,7 @@ fn r1_the_steinmetz_seam_residual_is_a_nonnegative_parabola() {
             Vec3::new(0.0, -1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     for k in -20i32..=20 {
         let z = f64::from(k) * 0.1;
@@ -204,9 +204,19 @@ fn r1_the_planar_cap_pierce_and_the_curved_wall_pierce_both_join() {
 #[test]
 fn r1_the_grazing_red_refuses_on_a_line_carrier() {
     let tol = Tol::witness();
+    // The bar's long edge at `y = 1`, `z = 0.3` grazes the wall at one
+    // point, the bar turned about it so that neither face beside it is
+    // tangent to the wall: no glue decides the touch.
+    let about = geom_core::Affine3::translation(Vec3::new(0.0, 1.0, 0.3))
+        * geom_core::Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), 0.2)
+        * geom_core::Affine3::translation(Vec3::new(0.0, -1.0, -0.3));
     let bar = finished(
         "the bar",
-        brick::<f64>((-3.0, 3.0), (-1.0, 1.0), (-0.3, 0.3), tol),
+        topo::transform_rigid(
+            &brick::<f64>((-3.0, 3.0), (-1.0, 1.0), (-0.3, 0.3), tol),
+            &geom_core::test_support::rigid(&about, tol),
+        )
+        .unwrap(),
         tol,
     );
     let pipe = cyl(0.0, 0.0, 1.0, -2.0, 2.0);

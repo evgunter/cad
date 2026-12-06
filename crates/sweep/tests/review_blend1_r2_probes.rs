@@ -56,7 +56,14 @@ use geom_core::{Point2, Tol};
 use sweep::Revolution;
 use sweep::blend::FILLET3_SEAM_VERTEX_RECOURSE;
 use sweep::blend::build::fillet_edges;
-use sweep::test_support::{assert_promises_either_side, revolved_about_y, rim_arcs_at, waisted};
+use sweep::test_support::lantern_rims::{LIP, NECK, SHOULDER as SHOULDER_RIM};
+use sweep::test_support::waisted_rims::{BASE, TOP as TOP_RIM, WAIST};
+use sweep::test_support::{RevolvedBody, assert_promises_either_side, keyed};
+
+/// The capped cylinder `(0,0) (1,0) (1,1) (0,1)`'s rims, by profile
+/// vertex: `(1, 0)` its base, `(1, 1)` its top.
+const CAPPED_BASE: usize = 1;
+const CAPPED_TOP: usize = 2;
 use topo::{Body, EdgeKey, validate_geometric};
 
 fn tol() -> Tol {
@@ -77,13 +84,14 @@ fn sphere_bulge() -> f64 {
 }
 
 /// The PR's lantern, re-authored here from the same profile.
-fn lantern() -> Body<f64> {
-    sweep::test_support::lantern(tol())
+fn lantern() -> RevolvedBody<f64> {
+    sweep::test_support::keyed::lantern(tol())
 }
 
-/// The bored twin — every rim ONE closed edge.
-fn bored_lantern() -> Body<f64> {
-    revolved_about_y(
+/// The bored twin — every rim ONE closed edge, each at the lantern's
+/// own vertex (`lantern_rims`).
+fn bored_lantern() -> RevolvedBody<f64> {
+    keyed::revolved_about_y(
         vec![
             v(BORE, 0.0, 0.0),
             v(1.0, 0.0, sphere_bulge()),
@@ -195,10 +203,11 @@ fn lip_geometry(r: f64) -> (Meridian2, Meridian2, Meridian2, Meridian2) {
 /// the profile alone.
 #[test]
 fn the_lip_bands_removed_volume_matches_a_hand_quadrature() {
-    let source = sweep::test_support::finished("source", lantern(), tol());
+    let lantern = lantern();
+    let source = sweep::test_support::finished("source", lantern.body.clone(), tol());
     let before = volume(&source);
     for r in [0.02, 0.05, 0.08] {
-        let arcs = rim_arcs_at(&source, LIP_R, TOP);
+        let arcs = lantern.rim(0, LIP);
         assert_eq!(arcs.len(), 1, "the lip rim is one closed edge");
         let out = fillet_edges(&source, &arcs, r, tol())
             .unwrap_or_else(|e| panic!("the lip fillets at r={r}, got {e:?}"));
@@ -222,10 +231,11 @@ fn the_lip_bands_removed_volume_matches_a_hand_quadrature() {
 /// differential's trusted side is measured rather than assumed.
 #[test]
 fn the_same_hand_quadrature_holds_for_the_one_edge_twin() {
-    let source = sweep::test_support::finished("source", bored_lantern(), tol());
+    let bored = bored_lantern();
+    let source = sweep::test_support::finished("source", bored.body.clone(), tol());
     let before = volume(&source);
     for r in [0.02, 0.05, 0.08] {
-        let arcs = rim_arcs_at(&source, LIP_R, TOP);
+        let arcs = bored.rim(0, LIP);
         assert_eq!(arcs.len(), 1, "the twin's lip rim is one closed edge");
         let out = fillet_edges(&source, &arcs, r, tol())
             .unwrap_or_else(|e| panic!("the twin's lip fillets at r={r}, got {e:?}"));
@@ -253,12 +263,13 @@ fn the_same_hand_quadrature_holds_for_the_one_edge_twin() {
 /// totality, the colliding-band boundary) live in `blend_tworims.rs`.
 #[test]
 fn two_rims_sharing_a_wall_in_one_call_carve_both_bands() {
-    let source = lantern();
-    let mut both = rim_arcs_at(&source, 1.0, 0.0);
-    both.extend(rim_arcs_at(&source, SHOULDER.0, SHOULDER.1));
+    let lantern = lantern();
+    let source = &lantern.body;
+    let mut both = lantern.rim(0, NECK);
+    both.extend(lantern.rim(0, SHOULDER_RIM));
     assert_eq!(both.len(), 2, "two rims, one edge each");
     let out = fillet_edges(
-        &sweep::test_support::at_rest(&source, tol()),
+        &sweep::test_support::at_rest(source, tol()),
         &both,
         0.05,
         tol(),
@@ -278,13 +289,10 @@ fn two_rims_sharing_a_wall_in_one_call_carve_both_bands() {
 /// Measured on every rim of the lantern rather than on one.
 #[test]
 fn a_seam_split_bands_birth_rows_key_uniquely() {
-    let source = sweep::test_support::finished("source", lantern(), tol());
-    for (name, rr, ry) in [
-        ("neck", 1.0, 0.0),
-        ("shoulder", SHOULDER.0, SHOULDER.1),
-        ("lip", LIP_R, TOP),
-    ] {
-        let arcs = rim_arcs_at(&source, rr, ry);
+    let lantern = lantern();
+    let source = sweep::test_support::finished("source", lantern.body.clone(), tol());
+    for (name, v) in [("neck", NECK), ("shoulder", SHOULDER_RIM), ("lip", LIP)] {
+        let arcs = lantern.rim(0, v);
         let out = fillet_edges(&source, &arcs, 0.05, tol())
             .unwrap_or_else(|e| panic!("{name} fillets, got {e:?}"));
         let rec = out.naming.as_ref().expect("birth records");
@@ -407,16 +415,13 @@ fn fingerprint(source: &Body<f64>, arcs: &[EdgeKey], r: f64) -> String {
 /// pasted here, so this row goes red if the head moved any of them.
 #[test]
 fn the_one_edge_annulus_fingerprint_is_stable() {
-    let source = bored_lantern();
+    let bored = bored_lantern();
+    let source = &bored.body;
     let mut lines = Vec::new();
-    for (name, rr, ry) in [
-        ("neck", 1.0, 0.0),
-        ("shoulder", SHOULDER.0, SHOULDER.1),
-        ("lip", LIP_R, TOP),
-    ] {
-        let arcs = rim_arcs_at(&source, rr, ry);
+    for (name, v) in [("neck", NECK), ("shoulder", SHOULDER_RIM), ("lip", LIP)] {
+        let arcs = bored.rim(0, v);
         assert_eq!(arcs.len(), 1, "{name} is one closed edge on the twin");
-        let fp = fingerprint(&source, &arcs, 0.05);
+        let fp = fingerprint(source, &arcs, 0.05);
         println!("FINGERPRINT {name}: {fp}");
         lines.push(format!("{name}: {fp}"));
     }
@@ -448,7 +453,7 @@ fn the_one_edge_annulus_fingerprint_is_stable() {
 /// so they go in separate calls.
 #[test]
 fn a_cylinder_capped_both_ends_carves_both_seam_split_rims() {
-    let source = revolved_about_y(
+    let capped = keyed::revolved_about_y(
         vec![
             v(0.0, 0.0, 0.0),
             v(1.0, 0.0, 0.0),
@@ -458,12 +463,13 @@ fn a_cylinder_capped_both_ends_carves_both_seam_split_rims() {
         Revolution::Full,
         tol(),
     );
+    let source = capped.body.clone();
     let before = volume(&source);
     let r = 0.1;
     let mut body = source.clone();
     let mut bands = 0;
-    for (name, ry) in [("base", 0.0), ("top", 1.0)] {
-        let arcs = rim_arcs_at(&body, 1.0, ry);
+    for (name, vertex) in [("base", CAPPED_BASE), ("top", CAPPED_TOP)] {
+        let arcs = capped.rim_in(&body, 0, vertex);
         assert_eq!(arcs.len(), 1, "{name} rim is one closed edge");
         let out = fillet_edges(&sweep::test_support::at_rest(&body, tol()), &arcs, r, tol())
             .unwrap_or_else(|e| panic!("{name} rim fillets, got {e:?}"));
@@ -491,21 +497,18 @@ fn a_cylinder_capped_both_ends_carves_both_seam_split_rims() {
 /// closed edge, so it is the whole request as built.
 #[test]
 fn a_capped_cylinders_base_rim_carves_whole() {
-    let source = sweep::test_support::finished(
-        "source",
-        revolved_about_y(
-            vec![
-                v(0.0, 0.0, 0.0),
-                v(1.0, 0.0, 0.0),
-                v(1.0, 1.0, 0.0),
-                v(0.0, 1.0, 0.0),
-            ],
-            Revolution::Full,
-            tol(),
-        ),
+    let capped = keyed::revolved_about_y(
+        vec![
+            v(0.0, 0.0, 0.0),
+            v(1.0, 0.0, 0.0),
+            v(1.0, 1.0, 0.0),
+            v(0.0, 1.0, 0.0),
+        ],
+        Revolution::Full,
         tol(),
     );
-    let arcs = rim_arcs_at(&source, 1.0, 0.0);
+    let arcs = capped.rim(0, CAPPED_BASE);
+    let source = sweep::test_support::finished("source", capped.body, tol());
     assert_eq!(arcs.len(), 1, "a full revolve's rim is one closed edge");
     let out = fillet_edges(&source, &arcs, 0.1, tol()).expect("the whole rim carves");
     assert_eq!(out.band_faces.len(), 1);
@@ -523,9 +526,10 @@ fn a_capped_cylinders_base_rim_carves_whole() {
 /// unreachable for some upstream reason.
 #[test]
 fn the_waisted_bodys_convex_rims_carve_so_its_concave_row_is_not_vacuous() {
-    let source = sweep::test_support::finished("source", waisted(tol()), tol());
-    for (name, ry) in [("base", 0.0), ("top", 1.0)] {
-        let arcs = rim_arcs_at(&source, 1.0, ry);
+    let waisted = keyed::waisted(tol());
+    let source = sweep::test_support::finished("source", waisted.body.clone(), tol());
+    for (name, v) in [("base", BASE), ("top", TOP_RIM)] {
+        let arcs = waisted.rim(0, v);
         assert_eq!(arcs.len(), 1, "{name} rim is one closed edge");
         let out = fillet_edges(&source, &arcs, 0.05, tol())
             .unwrap_or_else(|e| panic!("{name} rim of the waisted body carves, got {e:?}"));
@@ -559,18 +563,19 @@ fn the_waisted_bodys_convex_rims_carve_so_its_concave_row_is_not_vacuous() {
 /// carving.
 #[test]
 fn the_seam_vertex_recourse_is_true_at_every_site_the_tag_fires() {
-    let source = sweep::test_support::finished("source", waisted(tol()), tol());
+    let waisted = keyed::waisted(tol());
+    let source = sweep::test_support::finished("source", waisted.body.clone(), tol());
     // The sentence conditions on nothing — the one home of that pin
     // names what a hedge WOULD be, not a substring of one phrasing.
     assert_promises_either_side(FILLET3_SEAM_VERTEX_RECOURSE);
     let v0 = volume(&source);
 
-    for (name, rim_r, rim_y, convex) in [
-        ("the concave waist", 0.5, 0.5, false),
-        ("the convex base", 1.0, 0.0, true),
-        ("the convex top", 1.0, 1.0, true),
+    for (name, vertex, convex) in [
+        ("the concave waist", WAIST, false),
+        ("the convex base", BASE, true),
+        ("the convex top", TOP_RIM, true),
     ] {
-        let arcs = rim_arcs_at(&source, rim_r, rim_y);
+        let arcs = waisted.rim(0, vertex);
         assert_eq!(arcs.len(), 1, "{name} is one closed edge");
 
         // The request the sentence names, made the way it says to make

@@ -1,6 +1,6 @@
 # GUI design — the ratified plan
 
-The viewer's design plan: clauses `G1`–`G5` and the GUI questions
+The viewer's design plan: clauses `G1`–`G6` and the GUI questions
 `GQ1`–`GQ7`, ratified with GUI v1 and listed in `docs/DESIGN.md`'s
 companion table. **Changing what a clause here decides is a design
 decision and waits for Ev** (`CLAUDE.md`, *Git workflow*); re-wording
@@ -137,6 +137,23 @@ config directory there is no file and the store keeps nothing, which
 the toolbar says beside the picker rather than discovering silently at
 the end of the session (the badge paragraph above).
 
+## The recipe graph (G6)
+
+The viewer shows a document as its recipe graph; there is no feature
+tree. A box is one recipe node and an arrow is one read: the arrows
+are exactly the edges evaluation schedules by, and the result DAG
+(GQ2) is this graph with each box wearing its node's result. The
+layout is a pure function of the recipe's structure, never of values
+or results, and is never stored. A box says which node it is, by its
+name and, where its value has a shape, by a picture of it, and wears
+a status. Which box a failure belongs to is one answer every surface
+reads; it is wider than the DAG where a mate solve refuses across
+placements (GQ2). A failure is said in words once, in its node's
+status, which a click on the box's status opens with the node's
+properties; every other surface points at that box (G4). A box
+selects as a viewport pick does, and seats an open tool the same
+way. The graph holds no edit doors: edits stay in the forms.
+
 ## The GUI questions
 
 - **GQ1, the solver/replay boundary.** Solver output is demoted to a
@@ -152,7 +169,10 @@ the end of the session (the badge paragraph above).
   The picture is partial the same way. The pick index and the scene
   draw every drawn body whose node has a value, and hold a body
   without one as undrawn, with its reason: a failure takes away its
-  own picture and no other. A body that has a value and still cannot
+  own picture and no other. A body is left out as an input only while
+  every node that builds from it has a value; one that a node with no
+  value reads as a body is drawn, marked as standing in for that node,
+  with the places the failure names marked on it. A body that has a value and still cannot
   be drawn (not a body, or a tessellation the kernel refused) is held
   undrawn the same way, and said loudly, naming its node, because no
   row of the tree reports it. The index refuses as a whole only
@@ -161,10 +181,12 @@ the end of the session (the badge paragraph above).
   Progress reporting and in-op yield points are absent; v1 shows a busy
   indicator over the shipped `CancelToken`.
 - **GQ3, persistence.** A save file holds the document's state: its
-  id and its current snapshot. Undo is session state and ends at a
-  reopen; history that outlives a session is a separate history store
-  of retrievable earlier states (GUI-6), which the document file never
-  depends on. The format carries no schema version
+  id and its current snapshot, and never depends on its own past.
+  Undo reaches every state the folder's store holds, across a reopen:
+  the store keeps the document's history apart from its file
+  (`crates/editor-core/ASSEMBLY.md` AQ1). Resolving a file's
+  references needs its folder's store to hold what they pin, as a
+  lockfile needs its registry. The format carries no schema version
   before release; a file a build cannot read refuses typed with the
   regenerate recourse.
 - **GQ4, document scope.** One document is one part's recipe, which
@@ -337,8 +359,9 @@ declared here so the flag is all a builder has to remember
 
 ## Banked post-v1
 
-GUI-5, the threaded web lane, and GUI-6, the history graph: a
-branch-picker UI and a separable history sidecar over the tree-shaped
-undo `src/history.rs` already keeps (an edit after undo mints a
-sibling; nothing is destroyed). Both are in `docs/LONGTERM-IDEAS.md`'s
-GUI section until dispatched.
+GUI-5, the threaded web lane, and GUI-6, the history graph's
+branch-picker UI over the tree-shaped undo `src/history.rs` keeps (an
+edit after undo mints a sibling; nothing is destroyed), which the
+folder's store persists across reopens (`crates/editor-core/ASSEMBLY.md`
+AQ1). Both are in `docs/LONGTERM-IDEAS.md`'s GUI section until
+dispatched.

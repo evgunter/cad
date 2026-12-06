@@ -34,7 +34,12 @@ wasm32. The `change filter` job's log prints what this run selected, and
   not a hoop: if a slow test, another eps row or a demo is directly relevant
   to your change and you think it has a good chance of catching a bug, you
   can run it (`cargo nextest run -p <crate>` includes the slow set;
-  `CAD_TOLERANCE_EPS=1e-12` picks a row). Otherwise let the nightly have it.
+  `CAD_TOLERANCE_EPS=1e-12` picks a row). To run it on hosted CI instead,
+  dispatch the one-job `probe.yml` (`gh workflow run probe.yml --ref <branch>
+  -f package=<pkg> [-f filter='<nextest expr>'] [-f eps=1e-12] [-f
+  slow=true]`), not `ci.yml`: a `ci.yml` dispatch scopes from the diff rather
+  than the question and takes 8+ of the account's 20 concurrent jobs.
+  Otherwise let the nightly have it.
 - **A red nightly is a red main, and the orchestrator owns it.** An
   implementer that notices one reports it to its orchestrator rather than
   fixing it; the orchestrator assigns the fix.

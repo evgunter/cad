@@ -103,11 +103,11 @@ fn the_same_blocks_a_sliver_apart_refuse_in_band() {
     let eps = Tol::witness().get().eps;
     let (doc, _, _, union) = plate_on_a_block(2.0 * eps);
     let ev = run(&doc);
-    let Some(NodeErrorKind::Boolean(e)) = failure(&ev, union) else {
+    let Some(NodeErrorKind::Boolean { error: e, .. }) = failure(&ev, union) else {
         panic!("the sliver refuses: {:?}", failure(&ev, union));
     };
     assert!(
-        matches!(e, topo::BooleanError::Escalated { .. }),
+        matches!(**e, topo::BooleanError::Escalated { .. }),
         "an in-band refusal: {e:?}"
     );
 }
@@ -122,7 +122,7 @@ fn a_zero_glued_union_passes_tier_three_prime() {
     let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
         panic!("the union is a body");
     };
-    let contacts = &value.carry.contacts;
+    let contacts = &value.contacts();
     assert_eq!(
         topo::validate_pseudomanifold(body.body(), contacts, Tol::witness()),
         Ok(()),

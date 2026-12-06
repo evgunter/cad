@@ -31,9 +31,9 @@
 //! and the crossing before it is the table's (`cross::place`).
 //!
 //! The walk is `geom_core::bisect::bisect_within`, with its piece budget
-//! past the knot spans it starts from. A crossing the body stores is a
-//! proposal, admitted at the storing site
-//! ([`crate::NurbsLane::admit_crossing`]).
+//! past the knot spans it starts from. Each crossing is a proposal
+//! ([`super::Proposal`]): a body stores it through the storing door
+//! ([`super::StoresCrossing`]).
 
 use geom::Surface;
 use geom_core::spline::compose::CanonicalSurface;
@@ -62,8 +62,8 @@ pub enum CompositeRefusal {
     /// chart frame does not read (a reference direction along its axis, a
     /// zero or non-finite direction), or the form's distance divisor is
     /// not shown positive over the net's hull. A surface tier 3 refuses
-    /// ([`geom::Surface::representability_margins`]), read here because
-    /// the arm does not re-validate its inputs.
+    /// (a poisoned datum), read here because the arm does not re-validate
+    /// its inputs.
     FaceDegenerate(&'static str),
     /// The composite could not be formed: the face has no canonical form
     /// (a spline face), a weight of the carrier is not shown positive, or
@@ -178,3 +178,6 @@ mod crossing_parameter_rows;
 
 #[cfg(test)]
 mod fuzz_rows;
+
+#[cfg(test)]
+mod window_rows;

@@ -59,7 +59,7 @@ use crate::validate::ValidationError;
 /// **Every region finding on `body`'s curved faces**, in face-arena
 /// order (module docs), past `inverted`, the faces check 6 refused for
 /// their orientation.
-pub(crate) fn region_errors<T: Decide>(
+pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
     inverted: &[FaceKey],
@@ -193,7 +193,7 @@ enum Read {
 /// On an answer the cut reading does not give: an edge or a vertex (it
 /// reads the region alone, whose boundary reading answers `None`), a
 /// carrier, or a door refusal other than those above.
-pub(crate) fn door_side<T: Decide>(
+pub(crate) fn door_side<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     cut: &[usize],
@@ -234,7 +234,7 @@ pub(crate) fn door_side<T: Decide>(
 /// 9's corner arm's (`validate::pinch_corner_errors`), which reads each
 /// corner there as a slice of the face. A cycle on the cut at every
 /// vertex meets it only at such pinches.
-fn read_cycle<T: Decide>(
+fn read_cycle<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     cycle: &[HalfEdgeKey],
@@ -309,7 +309,7 @@ mod tests {
                 s,
                 t,
                 |_| Err(crate::SurfaceMiss::Stale),
-                geom_core::test_support::fixture_lever(1.0),
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 geom_core::Band::linear(tol).expect("the witness band"),
                 geom_brep::NurbsLane::certified(),
             )
@@ -597,7 +597,7 @@ mod tests {
                 FaceSurface::New {
                     surface: geom::Surface::Cone {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        half_angle: alpha,
+                        half_angle: geom::HalfAngle::fixture(alpha),
                     },
                     sense: true,
                 },
@@ -623,7 +623,7 @@ mod tests {
             carrier: geom::Curve3::circle(
                 Point3::new(0.0, 0.0, 1.0),
                 Vec3::unit_z(),
-                alpha.tan(),
+                geom_core::Size::fixture(alpha.tan()),
                 Vec3::unit_x(),
             ),
             param_start: 0.0,

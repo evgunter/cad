@@ -93,8 +93,7 @@ fn vol(b: &Body<f64>, t: Tol) -> f64 {
 /// The hand-split prism is construction state — the at-rest gate
 /// refuses its joints (tier 3's check 11), so no blend door takes it —
 /// and joined, it is the plain box, which builds both verbs: tier 3,
-/// closed-form volume, one band per box edge and no joined band, naming
-/// totality. `joints` is how many joints the gate names.
+/// closed-form volume, one band per box edge, naming totality. `joints` is how many joints the gate names.
 fn builds(label: &str, w: f64, bottom: &[f64], top: &[f64], r: f64, joints: usize) {
     let t = Tol::witness();
     let body = prism(w, bottom, top, t);
@@ -118,8 +117,6 @@ fn builds(label: &str, w: f64, bottom: &[f64], top: &[f64], r: f64, joints: usiz
         "{label}: fillet tier 3"
     );
     assert_eq!(f.body.faces().count(), 26, "{label}: one band per box edge");
-    let rec = f.naming.as_ref().unwrap();
-    assert!(rec.joined_blends.is_empty(), "{label}: no joined band");
     let want = rounded(w, 2.0, 2.0, r);
     assert!(
         (vol(&f.body, t) - want).abs() <= 1e-12 * want,

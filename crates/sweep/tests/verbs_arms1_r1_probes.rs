@@ -30,14 +30,10 @@
 //!   `FaceClearanceUncertified` (predicate 2 — the pairs deviation 2
 //!   says it meters). Red if any turns into a panic, silent geometry,
 //!   or success.
-//! - **`DegenerateTorusEscalated` is reachable**: a torus whose
-//!   `R − r` margin lands inside the band is reported ESCALATED, not
-//!   silently classified — red if the escalation arm is dead code.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
-use topo::construction::Construct;
 
 use geom::Surface;
 use geom::SurfaceKind;
@@ -45,10 +41,10 @@ use geom_core::{Point2, Tol};
 use sweep::Revolution;
 use sweep::blend::BlendError;
 use sweep::blend::build::fillet_edges;
-use sweep::test_support::{one_edge_rim_at, revolved_about_y};
-use topo::construction::FaceSurface;
+use sweep::test_support::sphere_zone_rims::{SPHERE_HI, SPHERE_LO};
+use sweep::test_support::{RevolvedBody, keyed, revolved_about_y};
 use topo::query::{self, SurfaceKindSet};
-use topo::{Body, EdgeKey, ValidationError, validate_geometric};
+use topo::{Body, EdgeKey, validate_geometric};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -62,12 +58,12 @@ fn revolved(verts: Vec<(Point2<f64>, f64)>, rev: Revolution<f64>) -> Body<f64> {
 /// `y = 0.8`, bored at `x = 0.3` — annular profile, so the full
 /// revolve mints one wall per segment and CLOSED latitude rims. Not
 /// the PR's 45° fixture.
-fn bored_dome() -> Body<f64> {
+fn bored_dome() -> RevolvedBody<f64> {
     let y_hi = 0.8f64;
     let x_hi = (1.0 - y_hi * y_hi).sqrt();
     let th = (y_hi).asin();
     let bulge = (th / 4.0).tan();
-    revolved(
+    keyed::revolved_about_y(
         vec![
             (Point2::new(0.3, 0.0), 0.0),
             (Point2::new(1.0, 0.0), bulge),
@@ -75,6 +71,7 @@ fn bored_dome() -> Body<f64> {
             (Point2::new(0.3, y_hi), 0.0),
         ],
         Revolution::Full,
+        tol(),
     )
 }
 
@@ -96,20 +93,22 @@ fn hemisphere() -> Body<f64> {
 /// in the #935 fix pass): sphere `R = 2` about the origin, sliced at
 /// `y = −0.5` and `y = 1`, bored at `x = bore`. Both rims are
 /// plane–sphere circles at NONZERO plane depth, of opposite signs.
-fn zone(bore: f64, rev: Revolution<f64>) -> Body<f64> {
-    sweep::test_support::sphere_zone(bore, rev, tol())
+fn zone(bore: f64, rev: Revolution<f64>) -> RevolvedBody<f64> {
+    keyed::sphere_zone(bore, rev, tol())
 }
 
-/// The bored dome's equator: the unit sphere meets the base plane at
-/// radius 1, station 0.
-fn bored_dome_equator(body: &Body<f64>) -> EdgeKey {
-    one_edge_rim_at(body, 1.0, 0.0)
+/// The bored dome's equator in `body` (the dome or a body derived from
+/// it): its profile vertex `(1, 0)`, where the unit sphere meets the
+/// base plane.
+fn bored_dome_equator(dome: &RevolvedBody<f64>, body: &Body<f64>) -> EdgeKey {
+    dome.one_edge_rim_in(body, 0, 1)
 }
 
-/// A [`zone`] rim at station `y`: the sphere of radius 2 about the
-/// origin carries its latitude circle at radius √(4 − y²).
-fn zone_rim(body: &Body<f64>, y: f64) -> EdgeKey {
-    one_edge_rim_at(body, (4.0 - y * y).sqrt(), y)
+/// The [`zone`] rim at profile vertex `v` ([`SPHERE_LO`] at `y = −0.5`,
+/// [`SPHERE_HI`] at `y = 1`), in `body`, the zone or a body derived
+/// from it.
+fn zone_rim(zone: &RevolvedBody<f64>, body: &Body<f64>, v: usize) -> EdgeKey {
+    zone.one_edge_rim_in(body, 0, v)
 }
 
 // --- the corner-cut washer integral, derived independently ----------
@@ -167,9 +166,9 @@ fn the_bored_dome_equator_fillets_at_three_radii() {
                 "a full revolve's curved walls carry no rings, its plane annuli one"
             );
         }
-        let rim = bored_dome_equator(&body);
+        let rim = bored_dome_equator(&body, &body);
         let out = fillet_edges(
-            &sweep::test_support::at_rest(&body, tol()),
+            &sweep::test_support::at_rest(&body.body, tol()),
             &[rim],
             r,
             tol(),
@@ -215,15 +214,15 @@ fn both_zone_rims_fillet_sequentially_and_match_the_closed_form() {
         "the zone is four revolution walls, its two plane annuli unslit"
     );
     let first = fillet_edges(
-        &sweep::test_support::at_rest(&body, tol()),
-        &[zone_rim(&body, -0.5)],
+        &sweep::test_support::at_rest(&body.body, tol()),
+        &[zone_rim(&body, &body, SPHERE_LO)],
         r,
         tol(),
     )
     .unwrap_or_else(|e| panic!("the bottom rim fillets, got {e:?}"));
     let second = fillet_edges(
         &sweep::test_support::at_rest(&first.body, tol()),
-        &[zone_rim(&first.body, 1.0)],
+        &[zone_rim(&body, &first.body, SPHERE_HI)],
         r,
         tol(),
     )
@@ -277,8 +276,12 @@ fn both_zone_rims_fillet_sequentially_and_match_the_closed_form() {
 #[test]
 fn both_zone_rims_in_one_call_match_the_sequential_composition() {
     let r = 0.08;
-    let body = sweep::test_support::finished("body", zone(0.6, Revolution::Full), tol());
-    let rims = [zone_rim(&body, -0.5), zone_rim(&body, 1.0)];
+    let zone = zone(0.6, Revolution::Full);
+    let body = sweep::test_support::finished("body", zone.body.clone(), tol());
+    let rims = [
+        zone_rim(&zone, &body, SPHERE_LO),
+        zone_rim(&zone, &body, SPHERE_HI),
+    ];
     let one = fillet_edges(&body, &rims, r, tol())
         .unwrap_or_else(|e| panic!("the one-call shared-wall pair builds (#935), got {e:?}"));
     validate_geometric(&one.body, tol()).unwrap_or_else(|e| panic!("tier 3, got {e:?}"));
@@ -291,12 +294,12 @@ fn both_zone_rims_in_one_call_match_the_sequential_composition() {
     .expect("mass properties");
     assert_eq!(props.enclosure.volume_pad, 0.0);
 
-    let seq = |first: f64, second: f64| {
-        let a = fillet_edges(&body, &[zone_rim(&body, first)], r, tol())
+    let seq = |first: usize, second: usize| {
+        let a = fillet_edges(&body, &[zone_rim(&zone, &body, first)], r, tol())
             .expect("the first sequential call");
         let b = fillet_edges(
             &sweep::test_support::at_rest(&a.body, tol()),
-            &[zone_rim(&a.body, second)],
+            &[zone_rim(&zone, &a.body, second)],
             r,
             tol(),
         )
@@ -308,7 +311,7 @@ fn both_zone_rims_in_one_call_match_the_sequential_composition() {
         )
         .volume
     };
-    let (v_lo_hi, v_hi_lo) = (seq(-0.5, 1.0), seq(1.0, -0.5));
+    let (v_lo_hi, v_hi_lo) = (seq(SPHERE_LO, SPHERE_HI), seq(SPHERE_HI, SPHERE_LO));
     assert!(
         props.enclosure.volume == v_lo_hi && props.enclosure.volume == v_hi_lo,
         "one call is the sequential composition to the bit, both orders: \
@@ -380,8 +383,9 @@ fn near_limit_radii_refuse_typed() {
     // huge setbacks such a radius implies (the battery's own stated
     // ordering); predicate 3 is the backstop. Either is the honest
     // typed refusal.
-    let body = sweep::test_support::finished("body", bored_dome(), tol());
-    let rim = bored_dome_equator(&body);
+    let dome = bored_dome();
+    let body = sweep::test_support::finished("body", dome.body.clone(), tol());
+    let rim = bored_dome_equator(&dome, &body);
     match fillet_edges(&body, &[rim], 0.45, tol()).map_err(|r| r.error) {
         Err(BlendError::SpineIrregular { .. } | BlendError::FaceClearanceUncertified { .. }) => {}
         other => panic!("s < r must refuse typed, got {other:?}"),
@@ -408,8 +412,9 @@ fn near_limit_radii_refuse_typed() {
     }
     // The narrow-bore zone: at r = 0.35 the bottom trim circle's
     // setback (≈ 0.29) exceeds the ≈ 0.24 gap to the bore rim.
-    let narrow = sweep::test_support::finished("narrow", zone(1.7, Revolution::Full), tol());
-    let bottom = zone_rim(&narrow, -0.5);
+    let narrow_zone = zone(1.7, Revolution::Full);
+    let narrow = sweep::test_support::finished("narrow", narrow_zone.body.clone(), tol());
+    let bottom = zone_rim(&narrow_zone, &narrow, SPHERE_LO);
     match fillet_edges(&narrow, &[bottom], 0.35, tol()).map_err(|r| r.error) {
         Err(BlendError::FaceClearanceUncertified { .. }) => {}
         other => panic!("a trim circle at the bore must refuse clearance, got {other:?}"),
@@ -441,7 +446,7 @@ fn the_partial_zone_refuses_through_its_own_gates() {
         })
         .expect("an open plane–sphere arc");
     match fillet_edges(
-        &sweep::test_support::at_rest(&body, tol()),
+        &sweep::test_support::at_rest(&body.body, tol()),
         &[open_arc],
         0.08,
         tol(),
@@ -451,59 +456,4 @@ fn the_partial_zone_refuses_through_its_own_gates() {
         Err(BlendError::UnsupportedChain { .. } | BlendError::UnbuiltEnd(_)) => {}
         other => panic!("the open arc refuses through its own gates, got {other:?}"),
     }
-}
-
-/// **The `DegenerateTorusEscalated` arm is reachable.** A torus whose
-/// `R − r` margin lands INSIDE the decision band cannot be classified
-/// at this tolerance; tier 3 must say so (escalate), not silently pick
-/// a side. Red if the escalation arm of the new net is dead code.
-#[test]
-fn a_torus_on_the_ring_convention_boundary_escalates_at_tier_3() {
-    let body = bored_dome();
-    let rim = bored_dome_equator(&body);
-    let out = fillet_edges(
-        &sweep::test_support::at_rest(&body, tol()),
-        &[rim],
-        0.1,
-        tol(),
-    )
-    .unwrap();
-    validate_geometric(&out.body, tol()).expect("tier-3 valid before the plant");
-    let band_face = out.band_faces[0];
-    let surface = out.body.face_surface(band_face).unwrap().clone();
-    let Surface::Torus {
-        frame: carrier_frame,
-        major_radius,
-        ..
-    } = surface
-    else {
-        panic!("the band is a torus");
-    };
-    // Lifts RechartStrandsDescriptions: the in-band torus is what tier 3 must escalate.
-    let mut body = out.body.clone().into_body();
-    body.set_face_surface_unvouched_for_tests(
-        band_face,
-        FaceSurface::New {
-            surface: Surface::Torus {
-                frame: carrier_frame,
-                major_radius,
-                minor_radius: major_radius - tol().eps() * tol().k().sqrt(),
-            },
-            sense: true,
-        },
-    )
-    .unwrap();
-    let errors = validate_geometric(&body, tol()).expect_err("the boundary cannot pass");
-    assert!(
-        errors
-            .iter()
-            .any(|e| matches!(e, ValidationError::DegenerateTorusEscalated { .. })),
-        "R − r in-band must escalate, got {errors:?}"
-    );
-    assert!(
-        !errors
-            .iter()
-            .any(|e| matches!(e, ValidationError::DegenerateTorus { .. })),
-        "an in-band margin must not be silently classified, got {errors:?}"
-    );
 }

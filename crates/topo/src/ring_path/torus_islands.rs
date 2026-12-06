@@ -16,8 +16,7 @@ pub(crate) const RADII: (f64, f64) = (2.0, 0.8);
 pub(crate) fn torus(f: Frame, mirror: bool) -> geom::Surface<f64> {
     geom::Surface::Torus {
         frame: geom::Frame::new(f.o, if mirror { -f.z } else { f.z }, f.x),
-        major_radius: RADII.0 * f.s,
-        minor_radius: RADII.1 * f.s,
+        ring: geom::RingTorus::fixture(RADII.0 * f.s, RADII.1 * f.s, geom_core::Tol::witness()),
     }
 }
 
@@ -52,7 +51,7 @@ pub(crate) fn meridian(f: Frame, u: f64, (v0, v1): (f64, f64)) -> IslandEdge {
     let centre = f.o + out * (RADII.0 * f.s);
     let axis = out.cross(f.z);
     IslandEdge {
-        carrier: geom::Curve3::circle(centre, axis, RADII.1 * f.s, out),
+        carrier: geom::Curve3::circle(centre, axis, geom_core::Size::fixture(RADII.1 * f.s), out),
         params: (v0, v1),
         plane: (centre, axis),
     }
@@ -64,7 +63,12 @@ pub(crate) fn parallel(f: Frame, v: f64, (u0, u1): (f64, f64)) -> IslandEdge {
     let (big, small) = RADII;
     let centre = f.at(0.0, 0.0, small * v.sin());
     IslandEdge {
-        carrier: geom::Curve3::circle(centre, f.z, (big + small * v.cos()) * f.s, f.x),
+        carrier: geom::Curve3::circle(
+            centre,
+            f.z,
+            geom_core::Size::fixture((big + small * v.cos()) * f.s),
+            f.x,
+        ),
         params: (u0, u1),
         plane: (centre, f.z),
     }
@@ -164,8 +168,7 @@ pub(crate) fn oval(f: Frame, d: f64, side: bool, (v0, v1): (f64, f64)) -> Island
     IslandEdge {
         carrier: geom::Curve3::Spiric {
             frame: geom::Frame::new(f.o, f.z, u_ref),
-            major_radius: big * f.s,
-            minor_radius: small * f.s,
+            ring: geom::RingTorus::fixture(big * f.s, small * f.s, geom_core::Tol::witness()),
             offset: offset * f.s,
         },
         params: (v0, v1),

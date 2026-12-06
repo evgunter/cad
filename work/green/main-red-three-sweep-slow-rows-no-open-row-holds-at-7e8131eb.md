@@ -1,0 +1,42 @@
+---
+id: main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb
+kind: issue
+title: Main red (slow set) at 7e8131eb: three sweep rows no open row holds (a straddle answered with no crossing, the coplanar conic's containment, the near-node poses)
+status: open
+opened: 2026-12-02
+---
+
+
+Found by GERM U4d's slow-set run (PR 8019, head `6231e533`, ε unset)
+and each confirmed red on clean main at `7e8131eb` with the same
+message (`cargo nextest run -p sweep --profile ci --ignore-default-filter
+--test all -E 'test(=<name>)'`). The open rows that name these tests
+state other failures, so each is filed here.
+
+## What
+
+1. `a_vertex_on_a_grazing_plane::the_boolean_reads_a_grazing_vertex_against_its_section`
+   (`crates/sweep/tests/a_vertex_on_a_grazing_plane.rs`, line 396): at
+   ψ 3°, δ +0.900ε the boolean refuses `ClassificationInvariant { what:
+   "a line whose ends straddle a plane face's plane was answered with no
+   crossing strictly inside it and no window" }`, the planar lane's
+   straddle guard (`crates/topo/src/boolean/reduce.rs`, the
+   `SpanVerdict::NoInterior | …` arm after `span_verdict`). Both ends read
+   past the band on opposite sides while `cross` answers no inside
+   crossing; a root joined to an end by the end rule's run (SPLICE PR
+   7920) is one way that happens, not yet confirmed as this one.
+2. `germ_coplanar_conic::every_op_refuses_or_answers_its_closed_form`
+   (`crates/sweep/tests/germ_coplanar_conic.rs`, line 328): "outer
+   equator arc in the box top": `point_in_solid` at `(0, ±0.2, 2.5)`
+   answers `Ok(Out)` against the closed form, for `A ∪ B`, `A ∩ B` and
+   `A ∖ B`.
+3. `bisector_nodes::the_near_node_poses_at_the_witness_band`
+   (`crates/sweep/tests/bisector_nodes.rs`, line 1255): pinned to stop on
+   `RebasedCarrier … TransversalityArm … dihedral_arm_wedge` at A's cap
+   δ = 1e-8, direct (B, A), ∪; it now stops on `Join(BooleanJoin(Euler(
+   DescriptionUncertified { edge: Minted, … TransversalityArm …
+   dihedral_arm_wedge })))`, margin `1e-8` in band. The closed
+   `main-red-the-near-node-poses-at-the-witness-band-again` was this row
+   before.
+
+Signed: (GERM U4d implementer)

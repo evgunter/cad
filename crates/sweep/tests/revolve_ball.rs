@@ -30,6 +30,41 @@ fn half_disc() -> ProfileLoop<f64> {
     ])
 }
 
+/// **A revolved sphere mints its radius under the convention's row**,
+/// through the door: the half-disc's arc is centred on the axis, its
+/// radius the sphere's, decided as a stated radius
+/// (`surface_radius_positive`) and under no other producer's row. The
+/// arc's ends are on the axis, pinned, so no vertex mints a radius.
+///
+/// Mutant: `classify_segment` minting the sphere under the vertex's row
+/// (`RadiusMint::RevolveVertex`) logs `axis_vertex_radius` Positive.
+#[test]
+fn a_revolved_sphere_mints_its_radius_under_the_conventions_row() {
+    let vp = validated(vec![half_disc()]);
+    let log = geom_core::k_stats::Bracket::open();
+    let t = revolve(&vp, axis_y(), Revolution::Full, Tol::witness()).unwrap();
+    let recorded = log.finish();
+    assert!(
+        t.body
+            .described_surfaces()
+            .any(|(_, s)| matches!(s, Surface::Sphere { .. })),
+        "the wall is a sphere"
+    );
+    let minted: Vec<&str> = recorded
+        .verdicts
+        .iter()
+        .filter(|v| {
+            geom::rows::RADIUS_ROWS.contains(&v.predicate) && v.sign == geom_core::Sign::Positive
+        })
+        .map(|v| v.predicate)
+        .collect();
+    assert_eq!(
+        minted,
+        ["surface_radius_positive"],
+        "one radius is minted, the sphere's, as a stated one"
+    );
+}
+
 #[test]
 fn ball_full_revolve_omits_the_axis_edge_and_certifies() {
     let vp = validated(vec![half_disc()]);
@@ -45,7 +80,7 @@ fn ball_full_revolve_omits_the_axis_edge_and_certifies() {
     };
     let center = frame.origin();
     assert!(center.distance(geom_core::Point3::origin()).abs() < 1e-12);
-    assert!((radius - 1.0).abs() < 1e-12);
+    assert!((radius.get() - 1.0).abs() < 1e-12);
     // The two vertices are the poles (0, ±1, 0).
     let mut ys: Vec<f64> = t.body.vertex_points().map(|(_, p)| p.y).collect();
     ys.sort_by(f64::total_cmp);

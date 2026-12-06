@@ -81,8 +81,8 @@ fn cases(rng: &mut Rng, n: usize) -> Vec<Case> {
                 let e = seam.map_or(e, |t| e.seamed_near(iv(t)));
                 if rev { e.reversed() } else { e }
             };
-            let e = turn(Ellipse::anchored(anchor, axis, toward, a, b));
-            let ie = iturn(Ellipse::anchored(ipt(anchor), ivec(axis), ivec(toward), iv(a), iv(b)));
+            let e = turn(Ellipse::anchored(anchor, axis, toward, geom_core::Size::fixture(a), geom_core::Size::fixture(b)));
+            let ie = iturn(Ellipse::anchored(ipt(anchor), ivec(axis), ivec(toward), geom_core::Size::fixture(iv(a)), geom_core::Size::fixture(iv(b))));
             Case {
                 e,
                 ie,
@@ -319,7 +319,13 @@ fn the_interval_support_along_the_arcs_own_normal_is_a_rounding_of_its_semi_axis
     let w = |x: Interval| Bounds::hi(x) - Bounds::lo(x);
     for (n, toward) in frames {
         for a in [2.0, 2.2e1, 2.2e4, 2.2e7] {
-            let ie = Ellipse::anchored(ipt(anchor), ivec(n), ivec(toward), iv(a), iv(0.8 * a));
+            let ie = Ellipse::anchored(
+                ipt(anchor),
+                ivec(n),
+                ivec(toward),
+                geom_core::Size::fixture(iv(a)),
+                geom_core::Size::fixture(iv(0.8 * a)),
+            );
             for (lo, hi) in [(-1e-3, 1e-3), (0.0, 1.0), (0.0, TAU)] {
                 let win = ParamWindow::new(iv(lo), iv(hi));
                 let cover = Curve3::Ellipse(ie).cover_over(win).unwrap();

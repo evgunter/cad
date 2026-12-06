@@ -112,3 +112,58 @@ fn full_wire_holed_revolve_names_totally() {
         "the outer cylinder's seam"
     );
 }
+
+/// **A half turn names its one cap once, by its start role**: the
+/// axis-touching square revolved through π ends with the merge that makes
+/// its two caps one face (`sweep::RevolvedKind::Partial`'s `closing_merge`).
+/// `check_total` runs inside `name_revolve`, so a table at all means
+/// every entity of the merged body is named; the one cap answers to
+/// `RevolveCap(Start)` and `RevolveCap(End)` binds nothing, and the
+/// axis side, inside the cap, names no edge
+/// (`work/refs/a-half-revolves-end-roles-name-nothing-once-its-caps-are-one.md`).
+#[test]
+fn a_half_turn_names_its_one_cap_by_its_start_role() {
+    let doc = ProfileDoc::empty_derived("ring_r1_names_probe_half", Tol::witness());
+    let (doc, p) = on_frame(
+        doc,
+        [0.0; 3],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        vec![vec![(0.0, 0.0), (2.0, 0.0), (2.0, 3.0), (0.0, 3.0)]],
+    );
+    let (doc, rev) = insert(
+        doc,
+        revolve_about(
+            p,
+            (0.0, 0.0),
+            crate::fixture::along_y(),
+            ang(std::f64::consts::PI),
+        ),
+    );
+    let ev = run(&doc);
+    let t = table(&ev, rev);
+    let cap = |m| t.lookup(&minted(EntityKind::Face, rev, RoleSeg::RevolveCap(m)));
+    assert!(
+        cap(MeridianEnd::Start).is_some(),
+        "the one cap, by its start role"
+    );
+    assert!(
+        cap(MeridianEnd::End).is_none(),
+        "the end role names nothing"
+    );
+    for s in 0..3 {
+        assert!(
+            t.lookup(&band(rev, pe(&doc, rev, 0, s))).is_some(),
+            "side {s}'s wall"
+        );
+    }
+    assert!(
+        t.lookup(&minted(
+            EntityKind::Edge,
+            rev,
+            RoleSeg::AxisEdge(pe(&doc, rev, 0, 3).into()),
+        ))
+        .is_none(),
+        "the axis side lies inside the one cap"
+    );
+}

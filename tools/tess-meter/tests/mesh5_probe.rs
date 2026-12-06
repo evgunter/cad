@@ -116,24 +116,21 @@ fn dist_to_surface(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             let w = p - origin;
-            ((w - axis * w.dot(axis)).norm() - radius).abs()
+            ((w - axis * w.dot(axis)).norm() - radius.get()).abs()
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            ((p - center).norm() - radius).abs()
+            ((p - center).norm() - radius.get()).abs()
         }
         Surface::Cone {
             frame, half_angle, ..
         } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            dist_to_cone(apex, axis, half_angle, p)
+            dist_to_cone(apex, axis, half_angle.get(), p)
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let w = p - center;
             let h = w.dot(axis);
@@ -326,7 +323,7 @@ fn mesh5_cone_wedge_sweep() {
                             + (a - Point3::origin()) * li
                             + (b - Point3::origin()) * lj
                             + (c - Point3::origin()) * lk;
-                        max_dev = max_dev.max(dist_to_cone(apex, axis, half_angle, p));
+                        max_dev = max_dev.max(dist_to_cone(apex, axis, half_angle.get(), p));
                     }
                 }
             }

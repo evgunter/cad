@@ -297,7 +297,7 @@ fn an_unnamed_entity_names_the_lookup_and_no_hit_test() {
 
 test_utils::f6_variants! {
     /// `NodeStanding`'s census — see [`NODE_PICK_ERROR`].
-    const NODE_STANDING: NodeStanding = [NotEvaluated, NotInDocument, Failed, Poisoned];
+    const NODE_STANDING: NodeStanding = [NotEvaluated, NotInDocument, Members, Failed, Poisoned];
 }
 
 /// The standing names itself — the node, its state, where the repair
@@ -314,6 +314,15 @@ fn node_standing_display_names_its_content_and_no_door() {
         (
             NodeStanding::NotInDocument { node },
             vec!["node 000000000006", "not a node of the document"],
+        ),
+        (
+            NodeStanding::Members { node },
+            vec![
+                "node 000000000006",
+                "once per member",
+                "no one value",
+                "read its members",
+            ],
         ),
         (
             NodeStanding::Failed { node },
@@ -595,15 +604,15 @@ fn select_refusal_display_names_its_content_not_its_struct() {
 
 test_utils::f6_variants! {
     /// `ResolveFault`'s census — see [`NODE_PICK_ERROR`].
-    const RESOLVE_FAULT: ResolveFault = [PinMismatch, EpsilonSeam, Unresolved];
+    const RESOLVE_FAULT: ResolveFault = [NotHeld, EpsilonSeam, Unresolved];
 }
 
 #[test]
 fn resolve_fault_display_names_its_content_not_its_struct() {
     let cases = [
         (
-            ResolveFault::PinMismatch,
-            vec!["pin does not hold", "never retargeted silently"],
+            ResolveFault::NotHeld,
+            vec!["version is not held", "never retargeted silently"],
         ),
         (
             ResolveFault::EpsilonSeam,
@@ -2874,6 +2883,7 @@ test_utils::f6_variants! {
         ValueDropped,
         AnonymousVarRemoved,
         YieldRemoved,
+        BoundDropped,
     ];
 }
 
@@ -3025,6 +3035,26 @@ fn maintenance_display_says_what_the_edit_did() {
                 var: editor_core::SpokenVar::new(editor_core::VarId::new(0, tagged(7)), None),
             },
             vec!["yields #0:0000000000070000 no more", "the edit removed it"],
+        ),
+        (
+            Maintenance::BoundDropped {
+                assertion: held(5, "Assertion"),
+                end: editor_core::BoundEnd::Low,
+                reads: vec![
+                    editor_core::SpokenVar::new(
+                        editor_core::VarId::new(0, tagged(3)),
+                        Some(editor_core::VarName::from_static("wall")),
+                    ),
+                    editor_core::SpokenVar::new(
+                        editor_core::VarId::new(0, tagged(7)),
+                        Some(editor_core::VarName::from_static("gap")),
+                    ),
+                ],
+            },
+            vec![
+                "Assertion 000000000005's low bound read wall and gap",
+                "the shape written holds no such end, so this edit dropped the bound",
+            ],
         ),
     ];
     assert_f6_every_variant(&cases, &MAINTENANCE, &[]);

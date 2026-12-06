@@ -15,6 +15,7 @@ use sweep::blend::BlendError;
 use sweep::blend::arms::chamfer_strip;
 use sweep::blend::build::fillet_edges;
 use sweep::chamfer::chamfer_edges;
+use sweep::test_support::Minted;
 use sweep::test_support::cube;
 use sweep::{Extrusion, extrude};
 use topo::query;
@@ -425,7 +426,15 @@ fn the_strip_mints_an_outward_normal_on_a_concave_edge() {
     let tau = Vec3::new(0.0, 0.0, 1.0);
     let n_a = Vec3::new(0.0, 1.0, 0.0);
     let n_b = Vec3::new(1.0, 0.0, 0.0);
-    let strip = chamfer_strip(p, geom::stated_direction(tau), n_a, n_b, D);
+    let strip = chamfer_strip(
+        p,
+        geom::stated_direction(tau),
+        n_a,
+        n_b,
+        D,
+        geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
+    )
+    .minted(geom_core::Tol::witness());
     let Surface::Plane { frame, .. } = strip.surface else {
         panic!("a chamfer strip is a plane");
     };
@@ -440,7 +449,11 @@ fn the_strip_mints_an_outward_normal_on_a_concave_edge() {
     assert!(origin.x > 0.0, "the first trimline is inside its support");
     assert_eq!(strip.trim_a.1, D, "the setback is the request's, exactly");
     assert_eq!(strip.trim_b.1, D);
-    assert_eq!(strip.spine_curvature, 0.0, "a ruled strip has no spine");
+    assert_eq!(
+        strip.record.band.spine().curvature(),
+        0.0,
+        "a ruled strip has no spine"
+    );
 }
 
 // ------------------------------------------------------------------

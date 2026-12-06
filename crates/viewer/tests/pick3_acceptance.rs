@@ -1,30 +1,20 @@
-//! The `t`-interval door over the corpus, through the REAL door.
+//! The band-ordered door over the corpus, through the REAL door.
 //!
 //! Two claims are pinned here, in ONE pass over every landing of the
 //! parametric corpus and the gallery ring:
 //!
 //! - **`Pruned == Every`.** `PickIndex::pick` — `pick_face` over the
 //!   picture's parts — answers what an EXHAUSTIVE walk of every
-//!   candidate box the ray meets answers — the one hit, the miss, or
-//!   the whole LIST of a refusal. The exhaustive walk calls
-//!   `ray_triangle` and `TSpan::survivors`, the door's own two doors,
-//!   so it restates neither the traversal nor the order: what it does
-//!   not have is the early-out, which is exactly what is under test.
-//!   With the certified tie refused rather than broken, the margin is
-//!   what makes a refusal COMPLETE as well as what makes a hit right:
-//!   a pruned candidate is a tied face that would have gone unlisted.
-//! - **The closed acceptance loses no aimed vertex** that `main`'s
-//!   rounded-`t` order answered, and gains some.
-//!
-//! **The acceptance question is CLOSED and no longer measured here.**
-//! The ruling left "closed ∧ INFORM stays, or MEET ∧ INFORM returns"
-//! to the unit; the unit measured it (2026-09-16, the PR body and the
-//! unit's row carry the numbers: MEET reaches `0 Pruned ≠ Every` under
-//! the clamp but loses 513 of the wide aim's aimed vertices against
-//! `main`'s 141 106 and gains none, so closed stays). A measurement
-//! that has been made is not a permanent gate, and keeping MEET here
-//! cost this file a second copy of `t_span` and of the acceptance —
-//! the two things a reviewer greps for. Both are gone.
+//!   candidate box the ray meets answers: the one hit, the miss, or the
+//!   whole LIST of a refusal, face for face, at the same parameter and
+//!   point. The exhaustive walk calls `ray_triangle_from` and `answer_of`,
+//!   the door's own leaves, so it restates neither the crossing nor the
+//!   band order: what it does not have is the box cull, which is
+//!   exactly what is under test. A culled candidate is a face the front
+//!   would have listed, or a face it would have answered instead.
+//! - **The door loses no aimed vertex** that the least-`t` crossing of
+//!   the same candidates names: the front always holds the least
+//!   crossing.
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
@@ -34,22 +24,22 @@ use editor_core::{Evaluation, RecipeNodeId, UnnamedEntity};
 use viewer::pickindex::PickIndex;
 
 use crate::common::corpus_pick::{
-    FlatHit, FlatReference, over_every_landing, tie_rays_for, too_wide, wide_aim,
+    FlatHit, FlatReference, over_every_landing, tie_rays_for, wide_aim,
 };
 use editor_core::test_support::listed;
 
 // ---------------------------------------------------------------
 // The exhaustive walk is `common::corpus_pick`'s `FlatReference`: every
-// candidate box the ray meets, through `ray_triangle` and the door's
-// own `answer_of`. No early-out, no order of its own.
+// candidate box the ray meets, through `ray_triangle_from` and the door's
+// own `answer_of`. No cull, no order of its own.
 // ---------------------------------------------------------------
 
-/// `main`'s order: the rounded `t`, then position. The OLD door, kept
-/// as the oracle the wide aim's `aim_lost` column is measured against
-/// — not a second spelling of this one.
-fn by_rounded_t(seen: &[FlatHit]) -> Option<FlatHit> {
+/// The least-`t` crossing, then position: the oracle the wide aim's
+/// `aim_lost` column is measured against — the crossing the front
+/// must hold.
+fn by_least_t(seen: &[FlatHit]) -> Option<FlatHit> {
     seen.iter().copied().reduce(|b, c| {
-        if c.span.t < b.span.t || (c.span.t == b.span.t && (c.part, c.item) < (b.part, b.item)) {
+        if c.t < b.t || (c.t == b.t && (c.part, c.item) < (b.part, b.item)) {
             c
         } else {
             b
@@ -66,11 +56,11 @@ fn by_rounded_t(seen: &[FlatHit]) -> Option<FlatHit> {
 struct TieTable {
     rays: usize,
     /// The door's answer differs from the exhaustive walk's — the
-    /// hit, the miss, or the refusal's whole list. The early-out is
-    /// the only difference between them, so any count here is the
-    /// early-out pruning a candidate the set rule keeps.
+    /// hit, the miss, or the refusal's whole list. The box cull is the
+    /// only difference between them, so any count here is the cull
+    /// skipping a candidate the band rule keeps.
     pruned_differs: usize,
-    /// The door refused: the survivors named more than one face. The
+    /// The door refused: the front named more than one face. The
     /// tie-break aim points at shared edges and vertices by
     /// construction, so this is most of it.
     ///
@@ -87,15 +77,10 @@ struct TieTable {
     /// the row above it is
     /// `work/edit/pick-closed-acceptance-loses-a-graze-to-rounding`.
     beyond_or_miss: usize,
-    /// The winner carries a barycentric bound of `1` or more.
-    /// **Structurally 0**: `admits` refuses `err >= 1` outright, so
-    /// this column cannot red while INFORM stands. It is here as the
-    /// statement of that, and it would red the day INFORM moved.
-    wide_winners: usize,
     examples: Vec<String>,
 }
 
-/// The wide aim against `main`'s order over the same candidates.
+/// The wide aim against the least-`t` crossing of the same candidates.
 #[derive(Default, Debug)]
 struct WideTable {
     rays: usize,
@@ -122,8 +107,8 @@ struct WideTable {
     wide_arity_examples: BTreeMap<usize, String>,
     moved: usize,
     moved_farther: usize,
-    aimed_main: usize,
-    aimed_interval: usize,
+    aimed_least: usize,
+    aimed_door: usize,
     aim_lost: usize,
     aim_gained: usize,
     aim_lost_examples: Vec<String>,
@@ -137,7 +122,8 @@ fn tie_sweep(
     eval: &Evaluation<f64>,
     table: &mut TieTable,
 ) {
-    let reference = FlatReference::of(index);
+    let reference = FlatReference::of(index, eval.tolerance());
+    let names = patch_names(index, eval);
     for (ray, reach) in tie_rays_for(index) {
         table.rays += 1;
         let (exhaustive, _) = reference.pick(&ray);
@@ -146,15 +132,16 @@ fn tie_sweep(
             table.refused += 1;
         }
         // `Pruned == Every` over hit AND refusal: the two lists agree
-        // face for face, in order, on all three numbers.
+        // face for face, in order, at the same parameter and point.
         let same = door.len() == exhaustive.len()
             && door.iter().zip(&exhaustive).all(|(d, e)| {
-                (d.t.to_bits(), d.t_lo.to_bits(), d.t_hi.to_bits())
-                    == (
-                        e.span.t.to_bits(),
-                        e.span.t_lo.to_bits(),
-                        e.span.t_hi.to_bits(),
-                    )
+                let part = &index.parts()[e.part];
+                names[e.part][e.patch]
+                    .as_ref()
+                    .is_ok_and(|name| *name == d.name)
+                    && (part.node(), part.body()) == (d.node, d.body)
+                    && d.t.to_bits() == e.t.to_bits()
+                    && d.point.same_bits(e.point)
             });
         if !same {
             table.pruned_differs += 1;
@@ -163,7 +150,7 @@ fn tie_sweep(
                     "{name}/{step}: PRUNED DIFFERS {:?} reach {reach}: door {:?} exhaustive {:?}",
                     ray.dir,
                     door.iter().map(|d| d.t).collect::<Vec<_>>(),
-                    exhaustive.iter().map(|e| e.span.t).collect::<Vec<_>>()
+                    exhaustive.iter().map(|e| e.t).collect::<Vec<_>>()
                 ));
             }
         }
@@ -173,26 +160,32 @@ fn tie_sweep(
         // smallest parameter the answer holds.
         let nearest = exhaustive
             .iter()
-            .min_by(|left, right| left.span.t.total_cmp(&right.span.t));
+            .min_by(|left, right| left.t.total_cmp(&right.t));
         match nearest {
             None => table.beyond_or_miss += 1,
-            Some(win) => {
-                if win.span.t > reach + 1e-9 {
-                    table.beyond_or_miss += 1;
-                }
-                for win in &exhaustive {
-                    let flat = &reference.parts[win.part];
-                    if too_wide(&flat.local(&ray), &flat.corners[win.item]).is_some() {
-                        table.wide_winners += 1;
-                    }
-                }
-            }
+            Some(win) if win.t > reach + 1e-9 => table.beyond_or_miss += 1,
+            Some(_) => {}
         }
     }
 }
 
-/// The wide aim: the door against `main`'s rounded-`t` order over the
-/// same candidates.
+/// Each part's patch names, in the index's part order.
+fn patch_names(
+    index: &PickIndex,
+    eval: &Evaluation<f64>,
+) -> Vec<Vec<Result<pncad::prelude::StableName, UnnamedEntity>>> {
+    index
+        .parts()
+        .iter()
+        .map(|part| {
+            part.patch_names(eval)
+                .expect("the parts are of this evaluation")
+        })
+        .collect()
+}
+
+/// The wide aim: the door against the least-`t` crossing of the same
+/// candidates.
 fn wide_sweep(
     name: &str,
     step: &str,
@@ -200,18 +193,11 @@ fn wide_sweep(
     eval: &Evaluation<f64>,
     table: &mut WideTable,
 ) {
-    let reference = FlatReference::of(index);
+    let reference = FlatReference::of(index, eval.tolerance());
     // Each part's patch names, and which patches each of its positions
     // belongs to: the aim knows WHICH FACE it aimed at, and a hit on
     // another face at the same depth is not that aim kept.
-    let names: Vec<Vec<Result<pncad::prelude::StableName, UnnamedEntity>>> = index
-        .parts()
-        .iter()
-        .map(|part| {
-            part.patch_names(eval)
-                .expect("the parts are of this evaluation")
-        })
-        .collect();
+    let names = patch_names(index, eval);
     let faces_at: Vec<BTreeMap<u32, BTreeSet<usize>>> = index
         .parts()
         .iter()
@@ -251,7 +237,7 @@ fn wide_sweep(
         };
         let ray = aim.ray();
         table.rays += 1;
-        let main = by_rounded_t(&reference.every(&ray));
+        let least = by_least_t(&reference.every(&ray));
         let here = listed(index.pick(eval, &ray));
         // The aim is ANSWERED FOR when the door names the
         // aimed vertex's OWN face at the aimed parameter —
@@ -261,8 +247,8 @@ fn wide_sweep(
         // and not by depth alone: a different face at the
         // same parameter is a different answer.
         let at_reach = |t: f64| (t - reach).abs() < 1e-9;
-        let aimed_main = main.is_some_and(|s| {
-            at_reach(s.span.t)
+        let aimed_least = least.is_some_and(|s| {
+            at_reach(s.t)
                 && names[s.part][s.patch].as_ref().is_ok_and(|name| {
                     is_aimed(
                         index.parts()[s.part].node(),
@@ -305,16 +291,16 @@ fn wide_sweep(
                 table.refused_naming_the_aim += usize::from(aimed_here);
             }
         }
-        table.aimed_main += usize::from(aimed_main);
-        table.aimed_interval += usize::from(aimed_here);
-        table.aim_gained += usize::from(aimed_here && !aimed_main);
-        if aimed_main && !aimed_here {
+        table.aimed_least += usize::from(aimed_least);
+        table.aimed_door += usize::from(aimed_here);
+        table.aim_gained += usize::from(aimed_here && !aimed_least);
+        if aimed_least && !aimed_here {
             table.aim_lost += 1;
             if table.aim_lost_examples.len() < 8 {
                 table.aim_lost_examples.push(format!(
                     "{name}/{step}: AIM LOST {dir:?} through {v:?} reach {reach}: \
-                     main {:?} door {:?}",
-                    main.map(|s| s.span.t),
+                     least {:?} door {:?}",
+                    least.map(|s| s.t),
                     here.iter().map(|h| h.t).collect::<Vec<_>>()
                 ));
             }
@@ -323,46 +309,43 @@ fn wide_sweep(
         // not the first entry of a list whose order decides
         // nothing.
         let front = here.iter().min_by(|left, right| left.t.total_cmp(&right.t));
-        if let (Some(m), Some(h)) = (main, front)
-            && m.span.t.to_bits() != h.t.to_bits()
+        if let (Some(m), Some(h)) = (least, front)
+            && m.t.to_bits() != h.t.to_bits()
         {
             table.moved += 1;
-            if h.t > m.span.t {
+            if h.t > m.t {
                 table.moved_farther += 1;
             }
         }
     }
 }
 
-/// **The door answers what an exhaustive walk answers, and the closed
-/// acceptance loses no aimed vertex.**
+/// **The door answers what an exhaustive walk answers, and loses no
+/// aimed vertex.**
 ///
 /// One pass over every landing, both aims.
 ///
-/// `pruned_differs` is the property the early-out's proof claims:
-/// `PickIndex::pick` runs `pick_face`, whose traversal skips a
-/// candidate when the running bound is below its box entry by the
-/// derived margin, and the exhaustive walk here runs the same two
-/// doors over EVERY candidate box the ray meets. The two answers agree
-/// on every ray or the margin is wrong.
+/// `pruned_differs` is the property the box cull's argument claims:
+/// `PickIndex::pick` runs `pick_face`, whose walk skips a candidate
+/// whose box is entered beyond the least crossing's reach, and the
+/// exhaustive walk here runs the same leaves over EVERY candidate box
+/// the ray meets. The two answers agree on every ray or the cull is
+/// wrong.
 ///
-/// `aim_lost` is the column the ruling read for the acceptance. An aim
-/// is kept when the door names the aimed vertex's OWN face at the
-/// aimed parameter — the refusal that LISTS that face has not lost it,
-/// and a different face at the same depth is not it — and it can red:
-/// a door that reordered the candidates in a way that answered a
-/// nearer face alone would lose aims here.
+/// `aim_lost` counts aims whose least crossing is the aimed vertex's
+/// OWN face at the aimed parameter and which the door does not name —
+/// the refusal that LISTS that face has not lost it, and a different
+/// face at the same depth is not it. The front always holds the least
+/// crossing, so a count here is the door dropping it.
 ///
 /// `refused` is a LIVENESS guard on the tie-break aim, not a
 /// measurement of the refusal: the aim points at shared edges and
 /// vertices by construction, so a zero there would mean the corpus
-/// stopped producing the case and the two claims above were passing
-/// over nothing. The refusal itself is measured by `pruned_differs`
-/// over the whole list and by `aim_lost`'s identity reading.
+/// stopped producing the case and the claims above were passing over
+/// nothing.
 ///
 /// The counts are printed. The asserted ones are named below; the
-/// rest are the corpus's shape, and `wide_winners` is disclosed above
-/// as structurally zero.
+/// rest are the corpus's shape.
 #[test]
 fn the_door_answers_the_exhaustive_walk_and_keeps_every_aimed_vertex() {
     let mut tie = TieTable::default();
@@ -385,8 +368,8 @@ fn the_door_answers_the_exhaustive_walk_and_keeps_every_aimed_vertex() {
     );
     assert_eq!(
         tie.pruned_differs, 0,
-        "the door's answer differs from the exhaustive walk's on {} of {} rays — the early-out \
-         is pruning a candidate the certified tie keeps, which costs a hit its answer or a \
+        "the door's answer differs from the exhaustive walk's on {} of {} rays — the box cull \
+         is skipping a candidate the band rule keeps, which costs a hit its answer or a \
          refusal an entry",
         tie.pruned_differs, tie.rays
     );
@@ -396,18 +379,8 @@ fn the_door_answers_the_exhaustive_walk_and_keeps_every_aimed_vertex() {
          list ran over no refusal: the corpus, not the door, is what this says moved: {tie:#?}"
     );
     assert_eq!(
-        tie.wide_winners, 0,
-        "{} winners carry a barycentric bound of 1 or more, which INFORM refuses",
-        tie.wide_winners
-    );
-    assert_eq!(
         wide.aim_lost, 0,
-        "the door names none of {} aimed vertices main's rounded-t order answered",
+        "the door names none of {} aimed vertices the least crossing answered",
         wide.aim_lost
-    );
-    assert!(
-        wide.aim_gained > 0,
-        "the interval order gains no aimed vertex over main's, which is what makes it more than \
-         a re-spelling: {wide:#?}"
     );
 }

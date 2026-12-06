@@ -233,7 +233,7 @@ fn a_cone_and_a_ball_off_its_axis_build_in_every_order() {
             let r = r.unwrap_or_else(|e| panic!("{name}, {op}: builds: {e:?}"));
             let out = r.body().unwrap_or_else(|| panic!("{name}, {op}: a body"));
             assert_eq!(
-                topo::validate_pseudomanifold(&out.body, &out.contacts, tol),
+                topo::validate_pseudomanifold(&out.body, out.contacts(), tol),
                 Ok(()),
                 "{name}, {op}: tier 3′"
             );

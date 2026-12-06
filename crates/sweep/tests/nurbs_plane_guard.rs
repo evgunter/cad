@@ -300,7 +300,10 @@ fn the_sweep_against_the_whole_reading_it_skips() {
                 Ok(s) => format!("{:?}", s.components()).chars().take(60).collect(),
                 Err(e) => format!(
                     "refused: {e_at}",
-                    e_at = e.render(geom_brep::recourse::Reading::Build)
+                    e_at = geom_brep::recourse::Ended::ended(
+                        e,
+                        geom_brep::recourse::Reading::Build.into()
+                    )
                 ),
             },
             t.elapsed()

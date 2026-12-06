@@ -153,10 +153,12 @@ FROM_COMPUTED_CLASS_RE='^(door|scalar|place-step|owed[(][A-Za-z0-9_.-]+[)])$'
 FROM_COMPUTED_DOOR_RE='^crates/geom-core/src/solved([.]rs$|/)'
 FROM_COMPUTED_PLACE_STEPS=(
   crates/geom/src/places.rs:at_place
+  crates/geom-brep/src/dihedral_side.rs:at_place
   crates/geom-brep/src/edge_nurbs.rs:station
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:split_at
   crates/topo/src/spline_trim.rs:split
   crates/topo/src/spline_trim.rs:refined
+  crates/topo/src/ring_path/spline_wall.rs:at_place
 )
 
 gate() {
@@ -291,6 +293,9 @@ gate_plant_clean() {
 plant_unlisted() { printf 'pub fn h<T: Real>(r: R) -> T {\n    T::from_computed(r.root)\n}\n' >> "$1/$fixture_file"; }
 plant_unlisted_qualified() { printf 'pub fn h(r: R) -> Interval {\n    <Interval as Real>::from_computed(r.root)\n}\n' >> "$1/$fixture_file"; }
 plant_unlisted_literal() { printf 'pub fn h<T: Real>() -> T {\n    T::from_computed(0.5)\n}\n' >> "$1/$fixture_file"; }
+# A number read on a value view and entered again as the build's own
+# (`crates/geom-core/README.md`, DL5.3: no `T` comes back).
+plant_unlisted_value_view() { printf 'pub fn h<T: Decide>(c: &C<T>) -> T {\n    T::from_computed(c.value_view().eval_at(0.5).x.value_channel())\n}\n' >> "$1/$fixture_file"; }
 plant_one_more_listed() { printf 'pub fn h<T: Real>(foot: P) -> T {\n    T::from_computed(foot.x)\n}\n' >> "$1/$fixture_file"; }
 plant_one_more_in_listed_fn() { sed -i 's/^pub fn f<T: Real>(foot: P) -> T {$/&\n    let _ = T::from_computed(foot.x);/' "$1/$fixture_file"; }
 plant_unlisted_demo() {
@@ -336,6 +341,7 @@ gate_selftest() {
   from_computed_case UNLISTED plant_unlisted
   from_computed_case UNLISTED plant_unlisted_qualified
   from_computed_case UNLISTED plant_unlisted_literal
+  from_computed_case UNLISTED plant_unlisted_value_view
   from_computed_case UNLISTED plant_one_more_listed
   from_computed_case UNLISTED plant_one_more_in_listed_fn
   from_computed_case UNLISTED plant_unlisted_demo
@@ -353,7 +359,7 @@ gate_selftest() {
   gate_selftest_passes "a parked work item still owns its site" plant_parked_row
   gate_selftest_passes "a comment, a string literal, a longer name and a definition in a listed file" \
     plant_near_misses
-  printf '%s selftest OK: passes a clean fixture (a door, a place step, a scalar impl, a wrapped and a point-free owed call, a cfg(test) site) and a parked owner; fires UNLISTED on a computed call, a qualified call, a literal, a site in another fn with a listed argument, one site more than a fn lists, a demo site and a site in another crate; WHERE on a new site labelled door, place-step or scalar and on a public place step; STALE on a listed site that went away; CLASS on an unknown class, an empty reason, and a missing, closed or statusless work item; passes every near miss; and stays RED when awk cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture (a door, a place step, a scalar impl, a wrapped and a point-free owed call, a cfg(test) site) and a parked owner; fires UNLISTED on a computed call, a qualified call, a literal, a value read on a value view and entered again, a site in another fn with a listed argument, one site more than a fn lists, a demo site and a site in another crate; WHERE on a new site labelled door, place-step or scalar and on a public place step; STALE on a listed site that went away; CLASS on an unknown class, an empty reason, and a missing, closed or statusless work item; passes every near miss; and stays RED when awk cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

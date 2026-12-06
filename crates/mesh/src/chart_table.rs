@@ -242,7 +242,7 @@ impl<'a> AnalyticRow<'a> {
                 });
             }
             Surface::Cone { half_angle, .. } => {
-                crate::sizing::cone_face_rho_max(body, fk, half_angle)?
+                crate::sizing::cone_face_rho_max(body, fk, half_angle.get())?
             }
             Surface::Sphere { .. } => crate::sizing::sphere_face_widest_cos(body, fk, surface)?,
             Surface::Cylinder { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => f64::NAN,
@@ -296,40 +296,36 @@ impl<'a> AnalyticRow<'a> {
         })
     }
 
-    /// The surface the row charts.
-    pub(crate) fn surface(&self) -> &Surface<f64> {
-        self.surface
-    }
-
     /// **The chart's kind, with what its steps and certificate read**,
     /// from the surface's own data and the face's window.
     pub(crate) fn kind(&self) -> Analytic {
         match *self.surface {
-            Surface::Cylinder { radius, .. } => Analytic::Cylinder { radius },
+            Surface::Cylinder { radius, .. } => Analytic::Cylinder {
+                radius: radius.get(),
+            },
             Surface::Cone { half_angle, .. } => Analytic::Cone {
-                half_angle,
+                half_angle: half_angle.get(),
                 rho_max: self.window,
             },
             Surface::Sphere { radius, .. } => Analytic::Sphere {
-                radius,
+                radius: radius.get(),
                 widest: self.window,
             },
-            Surface::Torus {
-                major_radius,
-                minor_radius,
-                ..
-            } => Analytic::Torus {
-                major: major_radius,
-                minor: minor_radius,
-            },
-            Surface::Spindle {
-                major_radius,
-                minor_radius,
-                ..
-            } => Analytic::Spindle {
-                major: major_radius,
-                minor: minor_radius,
-            },
+            Surface::Torus { ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                Analytic::Torus {
+                    major: major_radius,
+                    minor: minor_radius,
+                }
+            }
+            Surface::Spindle { sheet, .. } => {
+                let (major_radius, minor_radius) = sheet.radii();
+                Analytic::Spindle {
+                    major: major_radius,
+                    minor: minor_radius,
+                }
+            }
             Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
                 unreachable!("AnalyticRow::new holds an analytic curved surface")
             }
@@ -385,9 +381,9 @@ impl<'a> AnalyticRow<'a> {
     /// bounds a triangle's span but where those points lie: a triangle
     /// joining two boundary features across free wall can be wider than
     /// the target's column, its certificate refuses, and the lane's
-    /// correction (`trimmed::TrimmedFace::attempt`) puts a point inside it
+    /// correction (`crate::correction`) puts a point on one of its sides
     /// and triangulates again; `mesh`'s
-    /// `rowless_cylinders::two_holes_across_a_column_and_a_half_mesh_by_the_correction`
+    /// `rowless_cylinders::two_holes_some_columns_apart_mesh_and_the_wider_gaps_by_the_correction`
     /// holds that. Measured, debug, against the rows this replaced: over
     /// the `mesh` suite (ε 10⁻⁹, 10⁻⁶ and 10⁻¹²) and `sweep`'s meshing
     /// modules (the default ε) no cylinder face newly refuses, and 1,751
@@ -420,8 +416,9 @@ impl<'a> AnalyticRow<'a> {
     /// target allows along the surface at the gap's own radius, is laid
     /// between rows. Nothing proves a triangle beside the boundary has no
     /// side longer than a gap, or none far round the axis: the rows shape
-    /// the triangulation, the certificate is the guarantee, and the arm
-    /// keeps `trimmed::UNPROVED_HEADROOM`. Rows uniform in `v` lay that
+    /// the triangulation, and the certificate decides, adding a point
+    /// where a triangle reads over δ (`crate::correction`). Rows
+    /// uniform in `v` lay that
     /// gap at the widest radius alone; beside a small end the first row
     /// then stands many such chords from the boundary, the triangulation
     /// joins it to boundary points far round the axis, and a face ending
@@ -449,7 +446,7 @@ impl<'a> AnalyticRow<'a> {
                 // (a face lies on one, and its window may end at the apex).
                 let root = |v: f64| v.signum() * v.abs().sqrt();
                 let (s0, s1) = (root(v0), root(v1));
-                let widest = hv / (hu * half_angle.sin());
+                let widest = hv / (hu * geom_core::Real::sin(half_angle));
                 let n = ceil_count(2.0 * (s1 - s0) * widest.sqrt(), hv)?;
                 // `2·cos α·ρ ≤ cos α·ρ_max·(1 − cos(hu/2))`, in slants.
                 let certified = 0.5 * cert::cone_chord_sag(1.0, widest, widest, hu);
@@ -498,8 +495,8 @@ impl<'a> AnalyticRow<'a> {
     /// boundary circle is near round, so a triangle on its points alone
     /// (an ear, or a side across several chord steps) usually has the
     /// face's interior points in its circumcircle and the CDT does not
-    /// make it, which leaves the trimmed lane's shared-side cure less to
-    /// split.
+    /// make it, which leaves the join fewer sides two faces both make
+    /// (`crate::join`).
     ///
     /// **On a cylinder** the lane lays no row ([`Self::lattice_rows`]), so
     /// it reads this at `nv = 1`: the aspect is the column step over the
@@ -535,9 +532,9 @@ impl<'a> AnalyticRow<'a> {
         (nu, nv): (usize, usize),
     ) -> f64 {
         match self.kind() {
-            Analytic::Sphere { .. } => {
-                lattice_metric(std::iter::once(1.0 / geom::mid_param(v0, v1).cos()))
-            }
+            Analytic::Sphere { .. } => lattice_metric(std::iter::once(
+                1.0 / geom_core::Real::cos(geom::mid_param(v0, v1)),
+            )),
             Analytic::Cylinder { .. }
             | Analytic::Cone { .. }
             | Analytic::Torus { .. }
@@ -556,34 +553,29 @@ impl<'a> AnalyticRow<'a> {
             Surface::Cylinder { frame, radius, .. } => {
                 let (origin, axis) = (frame.origin(), frame.axis());
                 (
-                    cert::cert_cylinder(origin, axis, radius, tri),
+                    cert::cert_cylinder(origin, axis, radius.get(), tri),
                     cert::position_scale(origin, tri),
                 )
             }
             Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
                 (
-                    cert::cert_sphere(center, radius, tri),
+                    cert::cert_sphere(center, radius.get(), tri),
                     cert::position_scale(center, tri),
                 )
             }
             Surface::Cone { half_angle, .. } => (
-                cert::cert_cone(half_angle, uv, singular),
-                cert::cone_scale(half_angle, uv),
+                cert::cert_cone(half_angle.get(), uv, singular),
+                cert::cone_scale(half_angle.get(), uv),
             ),
-            Surface::Torus {
-                major_radius,
-                minor_radius,
-                ..
-            } => {
+            Surface::Torus { ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let bound = cert::cert_torus(major_radius, minor_radius, uv);
                 (bound, cert::uv_scale(bound, uv))
             }
-            Surface::Spindle {
-                major_radius,
-                minor_radius,
-                ..
-            } => {
+            Surface::Spindle { sheet, .. } => {
+                let (major_radius, minor_radius) = sheet.radii();
                 let bound = cert::cert_spindle(major_radius, minor_radius, uv, singular);
                 (bound, cert::uv_scale(bound, uv))
             }
@@ -750,12 +742,11 @@ mod tests {
         let u_ref = Vec3::new(2.0, -1.0, 0.0) * (1.0 / 5f64.sqrt());
         let cone = Surface::Cone {
             frame: geom::Frame::new(origin, axis, u_ref),
-            half_angle: 0.4,
+            half_angle: geom::HalfAngle::fixture(0.4),
         };
         let torus = Surface::Torus {
             frame: geom::Frame::new(origin, axis, u_ref),
-            major_radius: 2.0,
-            minor_radius: 0.6,
+            ring: geom::RingTorus::fixture(2.0, 0.6, geom_core::Tol::witness()),
         };
         let distance = |surface: &Surface<f64>, p: Point3<f64>| -> f64 {
             let split = |w: Vec3<f64>| {
@@ -774,11 +765,9 @@ mod tests {
                         .into_iter()
                         .fold(f64::INFINITY, f64::min)
                 }
-                Surface::Torus {
-                    major_radius,
-                    minor_radius,
-                    ..
-                } => {
+                Surface::Torus { ring, .. } => {
+                    let major_radius = ring.major_radius();
+                    let minor_radius = ring.minor_radius();
                     let (h, rho) = split(p - origin);
                     ((rho - major_radius).hypot(h) - minor_radius).abs()
                 }
@@ -897,7 +886,7 @@ mod tests {
         for half_angle in [0.002, 0.4, core::f64::consts::FRAC_PI_4, 1.4] {
             let cone = Surface::Cone {
                 frame: geom::Frame::new(frame.0, frame.1, frame.2),
-                half_angle,
+                half_angle: geom::HalfAngle::fixture(half_angle),
             };
             for (widest, low, target) in [
                 (2.0_f64, 1.0, 1e-3),
@@ -1007,7 +996,7 @@ mod tests {
         );
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(frame.0, frame.1, frame.2),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let row = AnalyticRow::new(&cylinder, f64::NAN).unwrap();
         assert_eq!(
@@ -1040,7 +1029,7 @@ mod tests {
                 "cylinder",
                 Surface::Cylinder {
                     frame: geom::Frame::new(o, z, x),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 Analytic::Cylinder { radius: 1.0 },
                 foot,
@@ -1050,7 +1039,7 @@ mod tests {
                 "sphere",
                 Surface::Sphere {
                     frame: geom::Frame::new(o, z, x),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 Analytic::Sphere {
                     radius: 1.0,
@@ -1063,7 +1052,7 @@ mod tests {
                 "cone",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: core::f64::consts::FRAC_PI_4,
+                    half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
                 },
                 Analytic::Cone {
                     half_angle: core::f64::consts::FRAC_PI_4,
@@ -1076,8 +1065,7 @@ mod tests {
                 "torus",
                 Surface::Torus {
                     frame: geom::Frame::new(o, z, x),
-                    major_radius: 1.0,
-                    minor_radius: 0.5,
+                    ring: geom::RingTorus::fixture(1.0, 0.5, geom_core::Tol::witness()),
                 },
                 Analytic::Torus {
                     major: 1.0,

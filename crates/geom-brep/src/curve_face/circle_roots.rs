@@ -42,9 +42,12 @@
 //! The roots of a crossing the pose read are this core's
 //! ([`harmonic_roots_as`]):
 //!
-//! - **root slack** — at either root the extremes' errors move the
-//!   residual by `δR = (hi·δlo − lo·δhi)/(hi − lo)` — the NEAR extreme's
-//!   error, plus only a share `|near|/(hi − lo)` of the far one's — so
+//! - **root slack** — at either root the residual is the extremes'
+//!   blend with weights `hi/(hi − lo)` and `−lo/(hi − lo)`, so their
+//!   errors move it by `δR = |hi/(hi − lo)|·δlo + |lo/(hi − lo)|·δhi`
+//!   (`(hi·δlo − lo·δhi)/(hi − lo)` where the extremes straddle zero, the
+//!   pose's crossing, and larger off it) — the NEAR extreme's error, plus
+//!   only a share `|near|/(hi − lo)` of the far one's — so
 //!   the root moves by `δR / |R′|`, `|R′| = √(−lo·hi)` at both roots;
 //!   the phase's error moves it by itself, and the angle arithmetic
 //!   rounds by [`geom_core::SHORT_CHAIN_ULPS`] half-ulps of a turn. That
@@ -81,45 +84,15 @@ use geom_core::Indeterminate;
 use geom_core::k_stats::decide;
 
 /// **Why a conic root door refused**, in the door's own words: the
-/// caller names the decision an escalation is. `X` is what a torus door
-/// refuses its torus with ([`Self::Torus`]): a door that reads no torus
-/// leaves it [`core::convert::Infallible`], so the arm cannot be built, and
-/// a reader of that door's refusal need not, and cannot, end a torus.
+/// caller names the decision an escalation is.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum DoorRefusal<X = core::convert::Infallible> {
+pub enum DoorRefusal {
     /// A classifying sign the door needed, or a touch it read, fell in
     /// the band's escalation gap.
     Escalated(Indeterminate),
     /// The door's readings contradict, or it was handed a carrier or a
     /// surface of a kind it does not read: a kernel defect.
     Invariant(&'static str),
-    /// **A torus outside the ring convention**, the convention's refusal
-    /// carried whole ([`crate::TorusRefusal`]), as the plane × torus
-    /// section carries it. A torus door reads only a ring: its harmonics
-    /// take the convention's witness ([`crate::conic_torus_harmonics`]),
-    /// and the door asks for it before any pose. The standing is the
-    /// convention's own ([`crate::TorusRefusal::standing`]): an undecided
-    /// half is ranked by its margin, and a torus decided outside it is
-    /// invalid input.
-    Torus(X),
-}
-
-impl<X> DoorRefusal<X> {
-    /// **This refusal with its torus arm split off**: the torus's own
-    /// refusal, or the refusal of a door that reads no torus, which every
-    /// other arm is. A reader of a torus door ends the first its own way
-    /// and hands the second to the reader of every door.
-    ///
-    /// # Errors
-    ///
-    /// The torus arm's `X`.
-    pub fn without_torus(self) -> Result<DoorRefusal, X> {
-        match self {
-            Self::Escalated(diag) => Ok(DoorRefusal::Escalated(diag)),
-            Self::Invariant(what) => Ok(DoorRefusal::Invariant(what)),
-            Self::Torus(torus) => Err(torus),
-        }
-    }
 }
 
 /// What the certified roots of a circle against a surface say about the
@@ -143,11 +116,11 @@ pub type CircleRoots<T> = Roots<T, { 2 * MAX_DEGREE }, OnCarrier>;
 /// [`DoorRefusal::Escalated`] for a sign in the band's gap, and
 /// [`DoorRefusal::Invariant`] for a fault or a count past the degree.
 #[cfg(test)]
-pub(super) fn door_shape<T: Decide, X>(
+pub(super) fn door_shape<T: Decide>(
     span: &crate::curve_pair::Span<'_, T>,
     walked: &super::cross::Walked<T>,
     band: Band,
-) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal<X>> {
+) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal> {
     use crate::curve_pair::MeetFault;
     match walked.on_span(span, band).first() {
         None => Roots::of(&walked.roots)
@@ -206,6 +179,13 @@ impl<T: Decide> FirstHarmonic<T> {
     pub fn most(&self) -> T {
         self.lo.magnitude().max(self.hi.magnitude())
     }
+
+    /// The noise the pose's meter reads (`curve_face_pose_noise`): the
+    /// larger of the extremes' error bounds, a bound on the residual's
+    /// error at every `θ`.
+    pub fn noise(&self) -> T {
+        geom_core::running::widest_bound([self.lo, self.hi])
+    }
 }
 
 /// **The two roots of a first harmonic the pose read crossing**
@@ -236,12 +216,15 @@ pub fn harmonic_roots_as<T: Decide>(
     } = *h;
     let (lo_value, hi_value) = (lo.value, hi.value);
     // At either root `R = lo·(1 − cos ψ)/2 + hi·(1 + cos ψ)/2` with
-    // `(1 + cos ψ)/2 = −lo/(hi − lo)`, so the extremes' errors move the
-    // residual there by `(hi·δlo − lo·δhi)/(hi − lo)`, and the phase's
-    // moves the root itself; `|R′| = √(−lo·hi)` at both roots.
+    // `(1 + cos ψ)/2 = −lo/(hi − lo)`: the extremes' errors move the
+    // residual there by their shares under those two weights' magnitudes,
+    // which is `(hi·δlo − lo·δhi)/(hi − lo)` where the extremes straddle
+    // zero; the phase's moves the root itself; `|R′| = √(−lo·hi)` at both
+    // roots.
     let swing = hi_value - lo_value;
     let slope = ((T::zero() - lo_value) * hi_value).max(T::zero()).sqrt();
-    let at_root = (hi_value * lo.error - lo_value * hi.error) / swing;
+    let at_root =
+        geom_core::running::weighted_bound([(hi_value / swing, lo), (lo_value / swing, hi)]);
     let phase = phase_noise / (cos_part.powi(2) + sin_part.powi(2)).sqrt();
     let angle = at_root / slope + phase + geom_core::rounding_charge(T::tau());
     let held = matches!(
@@ -292,8 +275,8 @@ pub struct SlackRefused<T> {
 /// On any other refusal.
 #[cfg(test)]
 #[allow(clippy::panic)]
-pub fn door_answer<T: geom_core::Real, X: core::fmt::Debug>(
-    got: Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal<X>>,
+pub fn door_answer<T: geom_core::Real>(
+    got: Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal>,
 ) -> Result<CircleRoots<T>, Option<Unsettled>> {
     match got {
         Ok(found) => found.map_err(Some),
@@ -327,5 +310,27 @@ mod tests {
             phase_noise: 0.0,
         };
         assert_eq!(h.most(), 0.75, "the larger magnitude, bound included");
+    }
+
+    /// **The noise is the larger extreme's bound, on either side.** With
+    /// the wider bound on the lower extreme and then on the upper, the
+    /// noise is that wider one each time.
+    #[test]
+    fn the_noise_is_the_wider_extremes_bound() {
+        let harmonic = |lo_error: f64, hi_error: f64| FirstHarmonic {
+            lo: Rounded {
+                value: -0.5,
+                error: lo_error,
+            },
+            hi: Rounded {
+                value: 0.6,
+                error: hi_error,
+            },
+            cos_part: 1.0,
+            sin_part: 0.0,
+            phase_noise: 0.0,
+        };
+        assert_eq!(harmonic(0.25, 0.1).noise(), 0.25, "the lower's wider");
+        assert_eq!(harmonic(0.1, 0.25).noise(), 0.25, "the upper's wider");
     }
 }

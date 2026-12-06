@@ -48,3 +48,7 @@ pinched.
 back. Read as tier 3's surface boundary does: the wrap edges dropped,
 each tip kept as the datum of the face's side. Then the cover census
 counts it, and the pinned row passes and has its pin removed.
+
+## Seam note: the witness moves to the meridian file (STRUT U2, PR 7941, 2026-12-02)
+
+Import now ends with `merge_coplanar_faces` (Ev's PR 7891 ruling 1). It glues `side_cut_equator_split.step`'s two sphere halves into one face, recorded as `MergedFaces`. That region is claimed once when flipped and has no over-cover to read. The pinned-red row `poles_inside_a_seam_region::the_cover_census_reads_a_seam_region_holding_a_wrap_tip` now stops on `side_cut_meridian_split.step`, whose three faces the merge leaves standing. Its census reads no over-cover either (measured on the PR branch), so the defect keeps a witness.

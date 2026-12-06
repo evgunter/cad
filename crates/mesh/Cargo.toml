@@ -43,12 +43,15 @@ probe = [
 # (via pncad's forward of the same name).
 #
 # Its own CI row (`mesh budget meter`, ci.yml) runs
-# clippy and the suite here, because the default rows exercise the
+# clippy and the suite here (less the slow set, which the nightly's
+# `dev-budget` row runs), because the default rows exercise the
 # INERT half. That row also carries the per-triangle certificate
 # falsifier, whose measurements this feature is what produces.
 budget = []
 
 [dependencies]
+# D9: the kernel's transcendentals are the pure-Rust libm (clippy.toml's system-libm entries).
+libm = { workspace = true }
 geom-brep = { path = "../geom-brep" }
 geom-core = { path = "../geom-core" }
 geom = { path = "../geom" }

@@ -174,7 +174,7 @@ fn a_ball_touching_its_cavity_from_inside_is_read_at_its_touch_point() {
 #[test]
 fn a_ball_touching_a_slab_face_at_its_boundary_is_read_there() {
     let band = geom_core::Band::linear(tol()).unwrap();
-    let (eps, k) = (band.zero(), band.escalate() / band.zero());
+    let (eps, k) = (band.zero(), band.k());
     let near = if k > 3.0 { "Escalated" } else { "Confirmed" };
     for (what, (x, y), want) in [
         ("on the face's edge", (0.0, 2.0), ["Stale"]),

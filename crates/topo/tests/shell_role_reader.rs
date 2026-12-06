@@ -46,7 +46,8 @@ fn stood_down(tol: Tol) -> bool {
 }
 
 fn brick(x: (f64, f64), y: (f64, f64), z: (f64, f64), tol: Tol) -> AtRestBody<f64> {
-    topo::finish(common::brick::<f64>(x, y, z, tol), tol).expect("the brick is at rest")
+    topo::finish(topo::Built::of(common::brick::<f64>(x, y, z, tol)), tol)
+        .expect("the brick is at rest")
 }
 
 fn slab(t: f64, tol: Tol) -> Body<f64> {
@@ -115,7 +116,8 @@ fn a_brick_less_a_thin_slab_holds_it_as_a_cavity() {
     let big = brick((-1.0, 2.0), (-1.0, 2.0), (-1.0, 2.0), tol);
     for m in ABOVE_K {
         let what = format!("brick ∖ slab {m}ε");
-        let s = topo::finish(slab(m * tol.eps(), tol), tol).expect("the slab is at rest");
+        let s = topo::finish(topo::Built::of(slab(m * tol.eps(), tol)), tol)
+            .expect("the slab is at rest");
         let body = built(&what, topo::subtract(&big, &s, tol));
         assert_eq!(shells_per_solid(&body), [2], "{what}: one solid");
         assert_eq!(
@@ -190,7 +192,8 @@ fn a_thin_slab_and_a_far_brick_are_two_solids() {
         );
     }
     for m in ABOVE_K {
-        let s = topo::finish(slab(m * tol.eps(), tol), tol).expect("the slab is at rest");
+        let s = topo::finish(topo::Built::of(slab(m * tol.eps(), tol)), tol)
+            .expect("the slab is at rest");
         for (order, a, b) in [("slab ∪ far", &s, &far), ("far ∪ slab", &far, &s)] {
             let what = format!("{order} {m}ε");
             let body = built(&what, topo::union(a, b, tol));
@@ -224,7 +227,7 @@ fn a_lone_slab_is_outer_and_inside_out_refuses_at_rest() {
         let inverted = body.revert().expect("the slab reverts");
         let solid = inverted.solids().next().expect("one solid").0;
         assert_eq!(
-            topo::finish(inverted, tol)
+            topo::finish(topo::Built::of(inverted), tol)
                 .map(|_| ())
                 .map_err(topo::NotFinished::into_findings),
             Err(vec![ValidationError::NegativeVolume { solid }]),
@@ -256,13 +259,13 @@ fn a_slab_in_the_plane_x_equals_y_reads_its_role() {
         let inverted = raw.revert().expect("the slab reverts");
         let solid = inverted.solids().next().expect("one solid").0;
         assert_eq!(
-            topo::finish(inverted, tol)
+            topo::finish(topo::Built::of(inverted), tol)
                 .map(|_| ())
                 .map_err(topo::NotFinished::into_findings),
             Err(vec![ValidationError::NegativeVolume { solid }]),
             "{m}ε: the inside-out slab refuses at rest"
         );
-        let s = topo::finish(raw, tol).expect("the slab is at rest");
+        let s = topo::finish(topo::Built::of(raw), tol).expect("the slab is at rest");
         let what = format!("brick ∖ x=y slab {m}ε");
         let body = built(&what, topo::subtract(&big, &s, tol));
         assert_eq!(
@@ -331,7 +334,7 @@ fn reads_its_orientation(what: &str, raw: Body<f64>, inverted: bool, tol: Tol) {
         raw
     };
     let solid = raw.solids().next().expect("one solid").0;
-    match (topo::finish(raw, tol), inverted) {
+    match (topo::finish(topo::Built::of(raw), tol), inverted) {
         (Ok(_), false) => {}
         (Err(errors), true) => assert_eq!(
             errors,
@@ -438,14 +441,14 @@ fn a_boolean_leaving_a_turned_needle_builds_it_in_every_pose() {
                 Point3::new(at(0), at(1), at(2))
             };
             let at_rest = |body| topo::finish(body, tol).expect("an operand at rest");
-            let a = at_rest(common::mapped_cube::<f64>(
+            let a = at_rest(topo::Built::of(common::mapped_cube::<f64>(
                 move |x, y, z| place([x, y, z]),
                 tol,
-            ));
-            let b = at_rest(common::mapped_cube::<f64>(
+            )));
+            let b = at_rest(topo::Built::of(common::mapped_cube::<f64>(
                 move |x, y, z| place([x, 1.0 - w + y * (1.0 + w), 1.0 - w + z * (1.0 + w)]),
                 tol,
-            ));
+            )));
             let what = format!("brick ∩ brick leaving a {across}Kε needle, pose {i}");
             let body = built(&what, topo::intersect(&a, &b, tol));
             assert_eq!(shells_per_solid(&body), [1], "{what}: one needle");
@@ -524,7 +527,7 @@ fn channel(pose: Pose, w: f64, s: f64, tol: Tol) -> Channel {
         } else {
             body
         };
-        topo::finish(body, tol).expect("an operand at rest")
+        topo::finish(topo::Built::of(body), tol).expect("an operand at rest")
     };
     let corner = |p: [f64; 3]| {
         if pose == Pose::Aligned {
@@ -611,7 +614,7 @@ fn assert_corners(what: &str, points: &[[f64; 3]], corners: &[[f64; 3]], w: f64)
 /// The shell volumes four runs of the moved upright channel `10.5ε`
 /// across read at ε 1e-9
 /// (`a_needle_cavity_builds_at_every_definite_width_and_holds_it_as_a_void`),
-/// 8.0% to 8.6% short of its `w²` = 1.1025e-16, its corners where they
+/// 6.5% to 8.6% short of its `w²` = 1.1025e-16, its corners where they
 /// belong: a pin of what is read, held to 1%. The shortfall is the
 /// rounding of the `f64` sum, the far end of what [`channel_rows`]
 /// measures on every turned and moved row, so the digits past the third
@@ -619,9 +622,9 @@ fn assert_corners(what: &str, points: &[[f64; 3]], corners: &[[f64; 3]], w: f64)
 /// within the 5% every other row holds
 /// (`work/onedoor/a-needle-channels-f64-shell-volume-rounds-by-up-to-8-6-percent-at-eps-1e-9-since-pr-6505.md`).
 const MOVED_THIN_READS: [(&str, f64); 4] = [
-    ("brick ∖ slab ∪ fill", -1.0141836835207821e-16),
-    ("slab ∖ fill", 1.0080466258290497e-16),
-    ("slab ∩ (brick ∖ fill)", 1.0080466258290497e-16),
+    ("brick ∖ slab ∪ fill", -1.030803901344934e-16),
+    ("slab ∖ fill", 1.0202112228759754e-16),
+    ("slab ∩ (brick ∖ fill)", 1.0202112228759754e-16),
     ("(brick ∖ fill) ∩ slab", 1.0081101210732788e-16),
 ];
 
@@ -636,7 +639,7 @@ const MOVED_THIN_READS: [(&str, f64); 4] = [
 /// bar thins. Measured, the largest per pose and width: aligned under
 /// 1% throughout; turned 4.8% at 10.5ε, 3.6% at 15ε, 1.1% at 21ε and
 /// under 1% at 30ε, leaning or upright; moved 3.1% at 12ε, 1.6% at 15ε
-/// and under 1% from 21ε, and at 10.5ε 2.7% in one run and 8.0% to 8.6%
+/// and under 1% from 21ε, and at 10.5ε 2.7% in one run and 6.5% to 8.6%
 /// in the four [`MOVED_THIN_READS`] pins. So the 5% bar stands 0.2
 /// points clear of the turned 10.5ε runs.
 fn channel_rows(pose: Pose, m: f64, s: f64, tol: Tol, want: impl Fn(&str) -> Want) {

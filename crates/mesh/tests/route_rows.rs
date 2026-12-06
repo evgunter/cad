@@ -232,18 +232,23 @@ fn no_non_iso_form(body: &Body<f64>, fk: topo::FaceKey) -> bool {
 /// bytes pinned here. The four `x0 = 0.3` cells' bytes are read with
 /// the body's vertices as the boolean rounds them on unit carrier
 /// directions (a few ulps from the rounding before them, the mesh's
-/// counts the same).
+/// counts the same). PR 7543's conic readers moved the four `x0 = 0.3`
+/// cells (from `0xfe73_0cfb_6f43_27ad`, `0x5e6b_f545_8933_1d7c`,
+/// `0x3291_1c0a_47a1_aeaa` and `0x018d_08e3_72f2_6f85`, measured against
+/// main with nothing else changed): in each, one vertex by 2.2e-16 m, and
+/// in three of them three to eight triangles of the slab face's fan
+/// turned, the same 185 vertices, 366 triangles and volume.
 #[test]
 fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
     const PINNED: [(f64, f64, u64); 8] = [
-        (0.3, 2e-9, 0xfe73_0cfb_6f43_27ad),
-        (0.3, 3e-9, 0x5e6b_f545_8933_1d7c),
-        (0.3, 5e-9, 0x3291_1c0a_47a1_aeaa),
-        (0.3, 8e-9, 0x018d_08e3_72f2_6f85),
-        (0.6, 2e-9, 0x992a_1dd8_5fac_89cc),
-        (0.6, 3e-9, 0x0a0f_3a92_b511_90c8),
-        (0.6, 5e-9, 0xe13e_b4ca_24a6_f2f2),
-        (0.6, 8e-9, 0xda7f_9b6b_d4b3_4a4a),
+        (0.3, 2e-9, 0x1ca5_e8f5_8fa7_0021),
+        (0.3, 3e-9, 0x335c_ddf2_7d3d_222f),
+        (0.3, 5e-9, 0xd2d2_25d0_bfce_e0a8),
+        (0.3, 8e-9, 0xba07_6588_2d96_f092),
+        (0.6, 2e-9, 0xc343_e71b_c639_267c),
+        (0.6, 3e-9, 0x2394_9130_d927_b25f),
+        (0.6, 5e-9, 0xb758_56a8_ff6e_db43),
+        (0.6, 8e-9, 0x72b4_90c9_38b6_4232),
     ];
     for (x0, theta, want) in PINNED {
         let body = ball_less_a_tilted_slab(x0, theta);
@@ -308,6 +313,14 @@ fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
 /// before main's merge (unit carrier directions), with the same
 /// topology and the same 185 positions and 62 + 304 triangles, so its
 /// bytes are that branch's measured on the merge.
+/// PR 7543's conic readers moved them again
+/// ([`a_section_tilted_within_the_band_meshes_to_its_pinned_bytes`]).
+/// PR 7573 moved them once more: the trimmed lane's shared-side insert,
+/// retired there, put one point on the ball's sphere (4204 positions;
+/// with it switched off main refused the face `FoldedTriangle`), and
+/// the sphere now meshes without it (4203, 4368 sphere triangles for
+/// 4370); the join splits nothing on this body, nor does the foot move
+/// anything (the bytes are the same with either switched off).
 #[test]
 fn a_body_that_meshes_records_mains_k_stream() {
     const MAIN: [(&str, u64, u64, u64); 9] = [
@@ -345,25 +358,25 @@ fn a_body_that_meshes_records_mains_k_stream() {
             "ball less a slab turned 0.3",
             0x1587_ba3b_91f0_f3a5,
             0xcbf2_9ce4_8422_2325,
-            0x64f4_4265_6ecd_b1f0,
+            0xf24f_715c_540d_01bf,
         ),
         (
             "pipe cut on a tilt",
             0xcbf2_9ce4_8422_2325,
             0xcbf2_9ce4_8422_2325,
-            0xcdc8_47b7_d422_010b,
+            0x8f77_3aac_ed26_1997,
         ),
         (
             "ball less a slab at 0.3 turned 2e-9",
             0x1587_ba3b_91f0_f3a5,
             0xcbf2_9ce4_8422_2325,
-            0xfe73_0cfb_6f43_27ad,
+            0x1ca5_e8f5_8fa7_0021,
         ),
         (
             "ball less a slab at 0.6 turned 8e-9",
             0x1587_ba3b_91f0_f3a5,
             0xcbf2_9ce4_8422_2325,
-            0xda7f_9b6b_d4b3_4a4a,
+            0x72b4_90c9_38b6_4232,
         ),
     ];
     let corpus = k_corpus();
@@ -410,7 +423,7 @@ fn wider_in_band(s: &Surface<f64>) -> Surface<f64> {
             );
             Surface::Cylinder {
                 frame: geom::Frame::new(origin, axis, u_ref),
-                radius: radius + in_band(),
+                radius: geom::Radius::fixture(radius.get() + in_band(), geom_core::Tol::witness()),
             }
         }
         _ => unreachable!("the poisoned face is a cylinder wall"),
@@ -538,7 +551,7 @@ fn an_edge_off_its_surface_refuses_with_that_cause() {
             Vec3::new(0.0, 0.0, -1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: 0.5,
+        half_angle: geom::HalfAngle::fixture(0.5),
     });
     assert_eq!(
         mesh::tessellate(&body, 5e-2, Tol::witness()).map(|_| ()),
@@ -581,7 +594,7 @@ fn poisoned_ellipse_wall() -> (Body<f64>, topo::FaceKey) {
         topo::construction::FaceSurface::New {
             surface: Surface::Cylinder {
                 frame: geom::Frame::new(origin, axis, u_ref),
-                radius: radius + in_band(),
+                radius: geom::Radius::fixture(radius.get() + in_band(), geom_core::Tol::witness()),
             },
             sense,
         },
@@ -662,15 +675,15 @@ fn an_obliquely_placed_rectangle_meshes_on_the_rectangle_lane_to_mains_bytes() {
 /// two bodies the route walks: a frustum wall turned a full turn (two cone
 /// faces), every line edge split at its middle, at δ 5e-2; the bored ball
 /// of `split_rulings` with its seam split at its middle, at δ 0.1, where
-/// the walk cuts. The walk adds one kind of decision to a run:
+/// the join splits the bore's sides. The walk adds one kind of decision to a run:
 /// **`chart_singularity_at_vertex`**, inside the route, once per singular
 /// point of the face's chart per vertex of its outer loop
 /// (`trimmed::walkable`, `chart_table::at_a_pole`). A cone has one, its
 /// apex, so the frustum's two faces of six vertices each add 12 of the
 /// run's 36 (the other 24 are the trimmed lane's own reads of its
 /// vertices, `trimmed::singular_vertices`); a cylinder has none, so the
-/// bore adds none. Its cuts record nothing: whether a face across can
-/// reach a side (`trimmed::may_make`) reads no band.
+/// bore adds none. The split where the patches join records nothing: it
+/// reads shared ids, the face's chart and its certificate, and no band.
 ///
 /// A memo hit records none of it: the route's decisions are spliced only
 /// where the lane runs. Each body's count, and its whole run's stream, are

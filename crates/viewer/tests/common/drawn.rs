@@ -114,20 +114,22 @@ pub fn assert_drawn(
 }
 
 /// **The copy `on` is a face of, rested on the plane of `to`** through
-/// the mate tool's own flow: a plane mate, flipped so the two faces
-/// meet, committed and landed.
+/// the Place tool's own flow: a plane mate, flipped so the two faces
+/// meet, committed and landed. The first pick on the copy only opens
+/// its placement; the next starts the mate.
 pub fn rest_on(
     session: &mut DocSession,
     on: viewer::session::FaceSelection,
     to: viewer::session::FaceSelection,
 ) {
-    let mut mate = viewer::matetool::MateTool::new();
+    let mut mate = viewer::placement::PlacementEditor::new();
+    mate.pick(session.doc(), on.clone());
     mate.pick(session.doc(), on);
     mate.pick(session.doc(), to);
     let proposal = super::proposed(
         session,
         &mate,
-        viewer::matetool::MateChoice {
+        viewer::placement::PlacementChoice {
             kind: pncad::document::VarKind::Plane,
             flip: true,
             values: Vec::new(),

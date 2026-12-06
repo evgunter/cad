@@ -74,7 +74,7 @@ fn the_masquerade_lifts_to_the_interval_scalar_channel_by_channel() {
     )
     .unwrap();
     let e = Curve3::Nurbs(Arc::new(c));
-    let ei: Curve3<Interval> = e.map_scalar(Interval::from_f64);
+    let ei: Curve3<Interval> = e.map_scalar(geom_core::lift::Embed);
     let p = ei.eval(Interval::from_f64(0.5));
     assert!(p.x.is_poison(), "the poisoned channel encloses no real");
     assert!(

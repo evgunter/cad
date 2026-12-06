@@ -78,7 +78,7 @@ fn params(body: &Body<f64>, edge: EdgeKey) -> (f64, f64) {
 
 /// The body's volume through the at-rest door.
 fn volume(body: &Body<f64>) -> Result<f64, topo::Stop> {
-    let at = topo::finish(body.clone(), tol()).expect("the body is at rest");
+    let at = topo::finish(topo::Built::of(body.clone()), tol()).expect("the body is at rest");
     let measured = topo::mass_properties(&at, tol(), topo::test_support::pinned_resolution(tol()))
         .unwrap_or_else(|e| panic!("the body measures: {e:?}"));
     match measured.stop {
@@ -287,7 +287,7 @@ fn a_rim_against_the_charts_u_re_mints_its_pieces() {
     body.set_face_surface_unvouched_for_tests(
         wall,
         FaceSurface::New {
-            surface: Surface::Nurbs(std::sync::Arc::new(net.reversed_u().unwrap())),
+            surface: Surface::Nurbs(std::sync::Arc::new(net.reversed_u())),
             sense: !face.sense,
         },
     )
@@ -307,8 +307,8 @@ fn a_rim_against_the_charts_u_re_mints_its_pieces() {
     };
     assert_eq!(
         (p0.x, pd.x),
-        (1.0, -1.0),
-        "the rim runs against the chart's u"
+        (0.0, -1.0),
+        "the rim runs against the chart's u, from its u₁ = 0 to its u₀ = −1"
     );
     let pieces = split_at(&mut body, edge, &[0.3, 0.6]);
     re_mint_pieces(&mut body, wall, &pieces, &parent, false);

@@ -233,7 +233,10 @@ fn curved_revert_reverts_the_ball_instead_of_refusing() {
         let Ok(geom::Surface::Sphere { radius, .. }) = rev.get_surface(k) else {
             panic!("still a sphere");
         };
-        assert!(*radius > 0.0, "the radius > 0 convention survives revert");
+        assert!(
+            radius.get() > 0.0,
+            "the radius > 0 convention survives revert"
+        );
     }
     // Complement currency: tier-2 valid, tier 3 exactly NegativeVolume,
     // volume bit-negated, and a bitwise involution.
@@ -395,7 +398,7 @@ fn the_die_slab_cutting_the_ball_in_its_top_builds_where_its_closing_reads_a_pol
             other => panic!("{op}: a body, got {:?}", other.map(|_| ())),
         };
         assert_eq!(
-            topo::validate_pseudomanifold(&out.body, &out.contacts, Tol::witness()),
+            topo::validate_pseudomanifold(&out.body, out.contacts(), Tol::witness()),
             Ok(()),
             "{op}: tier 3′"
         );

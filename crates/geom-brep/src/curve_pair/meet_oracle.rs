@@ -81,9 +81,13 @@ fn through(rng: &mut fuzz::Rng, kind: usize, x: Point3<f64>) -> (Curve3<f64>, f6
     let t = rng.range(-PI, PI);
     let center = x - u * (a * t.cos()) - v * (b * t.sin());
     let carrier = if kind == 1 {
-        Curve3::circle(center, axis, a, u)
+        Curve3::circle(center, axis, geom_core::Size::fixture(a), u)
     } else {
-        Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(center, axis, u), a, b))
+        Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(center, axis, u),
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
+        ))
     };
     (carrier, t)
 }
@@ -211,9 +215,13 @@ fn along(
     let v = n.cross(u);
     let center = x - u * (a * theta.cos()) - v * (b * theta.sin());
     let carrier = if kind == 1 {
-        Curve3::circle(center, n, a, u)
+        Curve3::circle(center, n, geom_core::Size::fixture(a), u)
     } else {
-        Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(center, n, u), a, b))
+        Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(center, n, u),
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
+        ))
     };
     (carrier, theta)
 }
@@ -267,7 +275,9 @@ fn grazing(rng: &mut fuzz::Rng) -> Drawn {
     let d = rng.log_uniform(3e-8, 1e-4);
     let sign = if rng.below(2) == 0 { 1.0 } else { -1.0 };
     let r2 = r + sign * d + rng.range(-0.5, 0.5) * ZERO;
-    let mk = |center: Point3<f64>, radius: f64| Curve3::circle(center, axis, radius, u);
+    let mk = |center: Point3<f64>, radius: f64| {
+        Curve3::circle(center, axis, geom_core::Size::fixture(radius), u)
+    };
     let start = rng.range(-PI, PI);
     let (run_a, run_b) = (rng.range(PI, TAU - 0.1), rng.range(PI, TAU - 0.1));
     let (sa, sb) = ((start, start + run_a), (start - 1.0, start - 1.0 + run_b));
@@ -302,7 +312,9 @@ fn tilted(rng: &mut fuzz::Rng) -> Drawn {
         (centre + n * d, (radius * radius - d * d).sqrt())
     };
     let ((c1, r1), (c2, r2)) = (foot(n1), foot(n2));
-    let mk = |center, axis: Vec3<f64>, radius| Curve3::circle(center, axis, radius, u_for(axis));
+    let mk = |center, axis: Vec3<f64>, radius| {
+        Curve3::circle(center, axis, geom_core::Size::fixture(radius), u_for(axis))
+    };
     let start = rng.range(-PI, PI);
     let (a, b) = (mk(c1, n1, r1), mk(c2, n2, r2));
     let (sa, sb) = (

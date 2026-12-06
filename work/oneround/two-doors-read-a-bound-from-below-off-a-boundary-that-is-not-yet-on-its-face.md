@@ -12,7 +12,7 @@ refs: [a-turns-lever-is-read-from-below-for-every-caller]
 
 Found by the turn-lever lane's unfolded recount (2026-11-23, sweep suite at ε 1e-9; its message of 19:33Z, the notes on `oneround/turn-lever` under `analysis/oneround/turn-lever/`) and named as a row by one of the fork's designers (round 15, on `analysis/design-fork/turn-lever-composite-verdicts`). Measured by the lane, not by me.
 
-A lever's bound from below is read "off points known to lie on the region" (`crates/geom-core/README.md`, "Float rounding", the session-box bullet's phrase and the lever passage in front of Ev on PR 7619). At four doors a face is read mid-construction, with its surface or its boundary not yet its own. At two of them the stale side is the surface or the faces (a rebased run before its move lands; an edge certified onto a face still on its seed surface): the points are what the door holds, and the bound from below is good. **At the other two the stale side is the boundary, so the points the bound from below is read off are not on the face:**
+A lever's bound from below is read "off points known to lie on the region" (`crates/geom-core/README.md`, "Float rounding", the session-box bullet's phrase and the lever passage in front of Ev on PR 7619). At four doors a face is read mid-construction, with its surface or its boundary not yet its own. At two of them the stale side is the surface or the faces (a rebased run before its move lands; an edge certified onto a face still on its seed surface): the bound from below is read off the points the door holds, which are not all the finished face's either (the third and fourth doors, below). **At the other two the stale side is the boundary, so the points the bound from below is read off are not on the face:**
 
 - `attach::set_face_surfaces_certifying` (offset and shell): the surface is set before the boundary moves, and the boundary stands exactly the offset distance (0.02 or 0.05 in the suites) off the new surface.
 - the boolean's graft (`boolean/combine.rs`, `graft_solids_impl`, reading its working source body): a working face's boundary 0.16 to 0.56 off its own radius-0.2 cylinder. **560 `tangent_second_order` verdicts are served Positive there**, each a definite sign levered from below off such points.
@@ -24,3 +24,37 @@ Owed, with the turn-lever unit's first step (the typed missing bound from above,
 ## Added 2026-11-23: `set_face_surfaces_certifying` does not re-certify after the move
 
 Read in `crates/topo/src/attach.rs` by the turn-lever lane (its message of 23:04Z). The door makes its `WedgeReach` on the body BEFORE the move (`WedgeReach::new(self, band)`), certifies each listed edge's new spec against the PLANNED surfaces at that reach's bound from below (`certify_stated`), has every moved face's boundary vouched for on its new chart by residuals (`unvouched`, refusing any not vouched), then mutates, with only `assert_tier1_postcondition` after it. So the lever its certificates read is the pre-move body's, and what stands at rest afterwards rests on the residual vouching and on tier 3, not on a certification of the moved body.
+
+## Added 2026-12-01: a third and a fourth door of the same shape
+
+PR 7262's reviews found that the sentence above was wrong, and that the
+PR body contradicted it. The two other doors also read their bound from
+below off points the finished face does not hold. Each reads the same
+number on main and on PR 7262, since the PR's bound from below is main's
+lever.
+
+- **The rebased run** (`euler::certify_rebased_run`, `crates/topo/src/euler.rs`)
+  reads its faces' vertices as the body stands before the move, with the
+  moving vertex at its old point. In a fan `mev` (`euler.rs`'s `mev`), a
+  face strictly inside the fan loses the old vertex, and the old point is
+  still read into that face's bound from below.
+- **`certify_edge_spec`** (`euler.rs`) reads the two faces as the body
+  stands before the door. In a Boolean those are an operand's untrimmed
+  faces, and a trimmed face does not hold its untrimmed face's far
+  vertices. Likewise a chord or strut dividing a face reads the undivided
+  face's vertices for the faces the door is about to cut.
+
+Neither reviewer built an over-levered sign through a public door at
+either. Reviewer r1 argues that none of size exists at the rebased run
+(`oneround/turn-lever-review-r1`, M8):
+- a run of one edge moves its vertex along that edge's own carrier, and
+  the old point stays a vertex of both faces, the new edge's other end;
+- a run of two or more edges has to pass through the new point on every
+  carrier, so the vertex moves by about the band.
+
+At `certify_edge_spec` the size is the trim's: the untrimmed face's far
+vertices against the trimmed face's.
+
+Owed with the first two: each door reads its bound from below off the
+points of the faces as it leaves them.
+

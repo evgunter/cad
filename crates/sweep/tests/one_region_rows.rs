@@ -107,27 +107,40 @@ impl Frame {
         let (origin, axis, e1, kind) = match *surface {
             Surface::Cylinder { frame, radius } => {
                 let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                (origin, axis, u_ref, Kind::Cylinder { radius })
+                (
+                    origin,
+                    axis,
+                    u_ref,
+                    Kind::Cylinder {
+                        radius: radius.get(),
+                    },
+                )
             }
             Surface::Cone { frame, half_angle } => {
                 let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                (apex, axis, u_ref, Kind::Cone { half_angle })
+                (
+                    apex,
+                    axis,
+                    u_ref,
+                    Kind::Cone {
+                        half_angle: half_angle.get(),
+                    },
+                )
             }
             Surface::Sphere { frame, radius } => {
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                (center, axis, u_ref, Kind::Sphere { radius })
+                (
+                    center,
+                    axis,
+                    u_ref,
+                    Kind::Sphere {
+                        radius: radius.get(),
+                    },
+                )
             }
             // A spindle sheet's chart is the torus's with `R` signed.
-            Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-            }
-            | Surface::Spindle {
-                frame,
-                major_radius,
-                minor_radius,
-            } => {
+            Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
+                let (major_radius, minor_radius) = surface.revolved_radii();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 (
                     center,
@@ -220,7 +233,12 @@ fn circle_arc<T: Scalar>(
     u_ref: Vec3<f64>,
     (t0, t1): (f64, f64),
 ) -> EdgeCurveSpec<T> {
-    let carrier = Curve3::circle(pt(center), vc(axis), T::from_f64(radius), vc(u_ref));
+    let carrier = Curve3::circle(
+        pt(center),
+        vc(axis),
+        geom_core::Size::fixture(T::from_f64(radius)),
+        vc(u_ref),
+    );
     EdgeCurveSpec::arc_of_circle(carrier, T::from_f64(t0), T::from_f64(t1)).expect("an arc")
 }
 

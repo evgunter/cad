@@ -79,24 +79,25 @@ fn my_dist(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
         }
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
-            my_dist_cylinder(origin, axis, radius, p)
+            my_dist_cylinder(origin, axis, radius.get(), p)
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            my_dist_sphere(center, radius, p)
+            my_dist_sphere(center, radius.get(), p)
         }
         Surface::Cone {
             frame, half_angle, ..
         } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            my_dist_cone(apex, axis, half_angle, p)
+            my_dist_cone(apex, axis, half_angle.get(), p)
         }
         Surface::Torus {
             frame,
-            major_radius,
-            minor_radius,
+            ring: torus_ring,
             ..
         } => {
+            let major_radius = torus_ring.major_radius();
+            let minor_radius = torus_ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             my_dist_torus(center, axis, major_radius, minor_radius, p)
         }

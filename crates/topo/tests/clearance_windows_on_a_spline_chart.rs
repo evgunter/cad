@@ -308,12 +308,28 @@ fn standing_through(at: f64) -> (Embedding, [FaceKey; 2]) {
         1.0,
         &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
     )[0];
-    let side = Side {
-        body: &body,
-        faces: vec![lying, standing],
-    };
+    // Two laminae are construction state tier 3 refuses (first with a
+    // scaffold edge at rest), asked on fixture facts: it is the walk's
+    // window on a trimmed free-form face that is under test here, not
+    // the laminae's validity.
+    match topo::geometric(&body, Tol::witness()) {
+        Ok(_) => panic!("tier 3 passes the laminae: ask them on its verdict"),
+        Err(findings) => {
+            let first = format!("{:?}", findings.first());
+            assert!(
+                first.contains("ScaffoldAtRest"),
+                "tier 3 refuses the laminae first with {first}"
+            );
+        }
+    }
     (
-        embedded(&side, band(), budgets()).verdict,
+        embedded(
+            &topo::Geometric::fixture(&body),
+            vec![lying, standing],
+            band(),
+            budgets(),
+        )
+        .verdict,
         [lying, standing],
     )
 }

@@ -481,12 +481,34 @@ impl<T: KinkJacobian> Real for Dual<T> {
     fn view<F: crate::value_view::OverScalar>(
         x: &F::At<Self>,
     ) -> crate::value_view::ValueView<'_, F::At<T>> {
-        crate::value_view::ValueView::Stripped(F::map(x, |d: Self| d.value))
+        crate::value_view::ValueView::Stripped(F::map(
+            x,
+            crate::lift::Tangentless(|d: Self| d.value),
+        ))
     }
 
     /// **Nothing**: a dual never certifies (DL1), so a dual body
     /// carries no certificate (DL3).
     type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = crate::real::Uncertified;
+
+    /// **Runs nothing** (DL5.3): the half's checks are the base
+    /// evaluation's finding, and a dual pass does not make it again.
+    /// This is a dual's side of every certify half.
+    fn certified<D: crate::CertifyHalf<Self>>(
+        _half: D,
+    ) -> Result<crate::real::Uncertified, D::Finding> {
+        Ok(crate::real::Uncertified)
+    }
+
+    /// **No values**: a proposal is admitted by its check, and a dual
+    /// runs none.
+    type Admits<C: Clone + core::fmt::Debug + Send + Sync + 'static> = crate::real::Unadmitted;
+
+    fn admitted<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
+        held: &crate::real::Unadmitted,
+    ) -> &C {
+        match *held {}
+    }
 
     type Expression = crate::real::NoExpression;
 
@@ -698,7 +720,7 @@ impl<T: KinkJacobian> Real for Dual<T> {
             } else {
                 self.value.powi(n - 1)
             };
-            T::from_f64(f64::from(n)) * power * self.deriv
+            T::count(n) * power * self.deriv
         };
         Self { value, deriv }
     }
@@ -1050,6 +1072,28 @@ pub type Dual64 = Dual<f64>;
 /// *enclosures* riding on enclosure values (the instantiation that never
 /// existed off the shelf — see the module-doc deviation note).
 pub type DualInterval = Dual<Interval>;
+
+/// **The derivatives of [`RigidMotion::squared`](crate::RigidMotion::squared)'s
+/// columns over a box**, one per input entry: `x` is `[w, u]` flattened,
+/// and entry `k` of the answer encloses `∂S/∂xₖ` at every point of the
+/// box, each column's entries, by forward-mode duals at
+/// [`Interval`] (each evaluation's tangent the `k`th
+/// unit vector). The centered form of the squaring
+/// ([`Real::square_frame`]) reads them.
+pub(crate) fn squared_columns_derivatives(x: [Interval; 6]) -> [[[Interval; 3]; 3]; 6] {
+    core::array::from_fn(|k| {
+        let d: [Dual<Interval>; 6] = core::array::from_fn(|i| {
+            let tangent = if i == k {
+                Interval::one()
+            } else {
+                Interval::zero()
+            };
+            Dual::new(x[i], tangent)
+        });
+        let cols = crate::linalg::squared_columns([d[0], d[1], d[2]], [d[3], d[4], d[5]]);
+        core::array::from_fn(|c| core::array::from_fn(|r| cols[c][r].deriv))
+    })
+}
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

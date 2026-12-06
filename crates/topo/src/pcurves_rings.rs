@@ -917,7 +917,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let outer = sphere_half_band(&sphere);
         let band = Band::linear(Tol::witness()).unwrap();
@@ -978,7 +978,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -1085,7 +1085,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: 0.4,
+            half_angle: geom::HalfAngle::fixture(0.4),
         };
         let wedge = chain(
             &cone,
@@ -1142,8 +1142,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 3.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         };
         let square = chain(
             &torus,
@@ -1232,7 +1231,7 @@ mod tests {
                 Vec3::new(x(0.0), x(0.0), x(1.0)),
                 Vec3::new(x(1.0), x(0.0), x(0.0)),
             ),
-            radius: x(1.0),
+            radius: geom::Radius::fixture(x(1.0), geom_core::Tol::witness()),
         }
     }
 
@@ -1358,8 +1357,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         let reader = Outer::from_pieces(Vec::new(), &torus, Some(Period::new(TAU)));
         let ring = chart_circle::<f64>(1.0, 0.3, 0.1);

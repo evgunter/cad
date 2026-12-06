@@ -31,7 +31,7 @@ fn band() -> Band {
 fn cone_seam(half_angle: f64, d: f64) -> (Surface<f64>, Curve3<f64>, f64, f64) {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     let (s, c) = half_angle.sin_cos();
     let generator = Vec3::new(s, 0.0, c);
@@ -68,7 +68,7 @@ fn a_cone_edge_inside_the_band_certifies_at_its_perpendicular_drift() {
         p0,
         p1,
         &lookup,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -126,7 +126,7 @@ fn the_collapsed_meter_never_understates_the_distance_to_the_surface() {
             "cylinder",
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 2.0,
+                radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
             },
             Curve3::line(
                 Point3::new(2.0 + d, 0.0, 0.0),
@@ -149,7 +149,7 @@ fn the_collapsed_meter_never_understates_the_distance_to_the_surface() {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified(),
         )
@@ -175,13 +175,13 @@ fn a_carrier_with_no_chart_image_names_the_pair_it_could_not_state() {
     // mint's incidence read refuses it, naming the pair.
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let (keys, lookup) = table(vec![sphere]);
     let carrier = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        1.0,
-        0.5,
+        geom_core::Size::fixture(1.0),
+        geom_core::Size::fixture(0.5),
     ));
     let (p0, p1) = (carrier.eval(0.0), carrier.eval(1.0));
     let err = EdgeCurve::certify(
@@ -194,7 +194,7 @@ fn a_carrier_with_no_chart_image_names_the_pair_it_could_not_state() {
         p0,
         p1,
         &lookup,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -246,7 +246,7 @@ mod at_intervals {
                 Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
                 Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
             ),
-            radius: iv(r),
+            radius: geom::Radius::fixture(iv(r), geom_core::Tol::witness()),
         }]);
         let carrier = Curve3::line(
             Point3::new(iv(r + d), iv(0.0), iv(0.0)),
@@ -264,7 +264,7 @@ mod at_intervals {
             p0,
             p1,
             &lookup,
-            fixture_lever(geom_core::Real::from_f64(1.0)),
+            geom_brep::ReachBounds::exact(fixture_lever(geom_core::Real::from_f64(1.0))),
             band(),
             geom_brep::NurbsLane::certified(),
         )
@@ -302,7 +302,7 @@ mod at_intervals {
                 Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
                 Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
             ),
-            half_angle: iv(alpha),
+            half_angle: geom::HalfAngle::fixture(iv(alpha)),
         }]);
         let carrier = Curve3::line(
             Point3::new(iv(c * d), iv(0.0), iv(-s * d)),
@@ -320,7 +320,7 @@ mod at_intervals {
             p0,
             p1,
             &lookup,
-            fixture_lever(geom_core::Real::from_f64(1.0)),
+            geom_brep::ReachBounds::exact(fixture_lever(geom_core::Real::from_f64(1.0))),
             band(),
             geom_brep::NurbsLane::certified(),
         )

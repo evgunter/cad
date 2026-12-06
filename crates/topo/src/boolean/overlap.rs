@@ -45,11 +45,12 @@ use geom_brep::ladder::{Answering, Climb, Evidence, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
 
 use super::BooleanError;
-use super::fate::{Holds, Leaving, corner_holds, departure};
+use super::fate::{corner_holds, departure};
 use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment, placement_on_carrier};
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::face_normal::NormalAtError;
+use crate::star::corner::{Holds, Leaving};
 
 /// **Why [`overlap`] gave no answer.**
 #[derive(Clone, Debug)]
@@ -258,9 +259,6 @@ impl OverlapRefusal {
                 NormalAtError::Escalated { diag, .. } => {
                     write!(f, "a face's normal at a point read in band: {diag}")
                 }
-                NormalAtError::DegenerateTorus { .. } => {
-                    write!(f, "a face's torus has no regular normal on its tube")
-                }
                 NormalAtError::OffSurface => write!(f, "a point lies off the face's surface"),
                 NormalAtError::AtConeApex { .. } => {
                     write!(f, "a point at a cone's apex, where the face has no normal")
@@ -288,7 +286,7 @@ impl core::error::Error for OverlapRefusal {}
 /// carrier, a key that does not resolve, or, where no witness decides, a
 /// decision in band or a reading with no verdict.
 ///
-pub fn overlap<T: Decide>(
+pub fn overlap<T: geom_brep::ScalarLanes>(
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
     band: Band,
@@ -304,7 +302,7 @@ pub fn overlap<T: Decide>(
 /// # Errors
 ///
 /// As [`overlap`].
-pub(crate) fn overlap_as<T: Decide>(
+pub(crate) fn overlap_as<T: geom_brep::ScalarLanes>(
     a: (&Body<T>, FaceKey),
     (b, reversed): ((&Body<T>, FaceKey), bool),
     band: Band,
@@ -396,7 +394,7 @@ fn normal_at<T: Decide>(
 /// margin again, and a reading definitely off a curved face's carrier (a
 /// planar face's placement never says so) contradicts the verdict
 /// ([`OverlapUnread::OffCarrier`], an abort).
-fn place<T: Decide>(
+fn place<T: geom_brep::ScalarLanes>(
     (body, face): (&Body<T>, FaceKey),
     q: Point3<T>,
     band: Band,
@@ -536,7 +534,7 @@ fn half_plane<T: Decide>(
         .ok_or(OverlapRefusal::Unread(OverlapUnread::UnplacedParameter))?;
     let d = carrier.deriv(t);
     let (u, speed) = (d.normalize(), geom::carrier_speed::speed_at_any(carrier, t));
-    let unit = if forward { u } else { -u };
+    let unit = geom_core::UnitVec3::squared(if forward { d } else { -d });
     let bend = match carrier {
         geom::Curve3::Line(_) => Some(Vec3::new(T::zero(), T::zero(), T::zero())),
         geom::Curve3::Circle { .. } | geom::Curve3::Ellipse { .. } => {
@@ -557,27 +555,9 @@ fn half_plane<T: Decide>(
             .copied()
             .ok_or_else(torn)
     };
-    let (at_t0, at_t1) = (vertex(v0)?, vertex(v1)?);
-    let reach = |ta: T, (tb, end): (T, Point3<T>)| {
-        crate::cover::piece_reach_bounds(carrier, (ta, tb), (p, end), p)
-    };
-    let (ahead, behind) = if forward {
-        ((t1, at_t1), (t0, at_t0))
-    } else {
-        ((t0, at_t0), (t1, at_t1))
-    };
-    Ok((
-        Leaving {
-            dir: unit,
-            reach: reach(t, ahead),
-            bend,
-        },
-        Leaving {
-            dir: -unit,
-            reach: reach(t, behind),
-            bend,
-        },
-    ))
+    let ends = (vertex(v0)?, vertex(v1)?);
+    let reaches = crate::cover::halves_reach(carrier, (t, (t0, t1)), p, ends);
+    Ok(Leaving::halves(unit, bend, reaches, forward))
 }
 
 /// The corners of face `y` at `q`, where `at` places `q` on its
@@ -612,8 +592,14 @@ fn corners_meet<T: Decide>(
         (x.0, true, y),
         (x.1, false, y),
     ] {
-        match corner_holds(d.ray(), corner, || Ok(false), n, band)
-            .map_err(|e| OverlapRefusal::Corner(Arc::new(e)))?
+        match corner_holds(
+            d.ray().placed_at(corner.0.reach().from()),
+            corner,
+            || Ok(false),
+            n,
+            band,
+        )
+        .map_err(|e| OverlapRefusal::Corner(Arc::new(e)))?
         {
             Holds::In => return Ok(true),
             Holds::Tied { along_out } if along_out == first => return Ok(true),
@@ -630,7 +616,7 @@ fn corners_meet<T: Decide>(
 /// inside it that no cut of `y`'s boundary reaches, is a witness in face
 /// `y`: strictly inside it, or along its boundary with the two faces on
 /// one side.
-fn piece_witness<T: Decide>(
+fn piece_witness<T: geom_brep::ScalarLanes>(
     (x, x_rev): ((&Body<T>, FaceKey), bool),
     he: HalfEdgeKey,
     (y, y_rev): ((&Body<T>, FaceKey), bool),
@@ -687,7 +673,7 @@ fn keep_piece_refusal(
 /// refusal kept in `kept` by its standing ([`OverlapRefusal::refusal`]),
 /// and one of the whole query refuses at once, as does a boundary of `x`
 /// or `y` that cannot be read.
-fn edge_witness<T: Decide>(
+fn edge_witness<T: geom_brep::ScalarLanes>(
     (x, x_rev): ((&Body<T>, FaceKey), bool),
     (y, y_rev): ((&Body<T>, FaceKey), bool),
     band: Band,

@@ -160,6 +160,31 @@ pub fn vented_cavity() -> Body<f64> {
     cut("cavity", &cut("vent", &block, &vent), &cavity)
 }
 
+/// **A round void sealed in a block**: `ρ ≤ 1.5` over `y ∈ [1, 3]`
+/// about the `y` axis, cut from the block `[−3, 3] × [0, 4] × [−3, 3]`.
+/// With it comes the void's floor rim, the void's vertex `(1.5, 1)`
+/// as the cut keeps it — concave, its band adding material.
+pub fn sealed_round_void() -> (sweep::test_support::RealizedBody, Vec<EdgeKey>) {
+    let tol = Tol::witness();
+    let block = brick(Point3::new(-3.0, 0.0, -3.0), Point3::new(3.0, 4.0, 3.0));
+    let void = sweep::test_support::keyed::revolved_about_y(
+        sweep::test_support::corners(&[(0.0, 1.0), (1.5, 1.0), (1.5, 3.0), (0.0, 3.0)]),
+        sweep::Revolution::Full,
+        tol,
+    );
+    let sealed = sweep::test_support::keyed::realized(
+        topo::boolean::BooleanOp::Subtract,
+        &block,
+        &void,
+        tol,
+    );
+    let floor = sealed.b_rim(&void.rim(0, ROUND_VOID_FLOOR));
+    (sealed, floor)
+}
+
+/// [`sealed_round_void`]'s void profile's floor vertex, `(1.5, 1)`.
+const ROUND_VOID_FLOOR: usize = 1;
+
 /// Every edge both of whose endpoints satisfy `on` — found by
 /// POSITION, never by index, so a row cannot silently address a
 /// different edge. The result is sorted, so it is a set with a

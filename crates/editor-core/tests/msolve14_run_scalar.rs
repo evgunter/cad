@@ -804,10 +804,16 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// documents carry `SetYields`, so the ids this digest feeds move; every
 /// solved pose, placement, fault and refusal kind is unchanged (the
 /// id-free rows beside it hold).
+///
+/// RE-PINNED for the one family door: the digest it feeds
+/// (`fixture::digest`) feeds a family the word `family`, where its
+/// `Instances` value fed `instances`; fed `instances` instead, the 1e-9
+/// row's old pin holds, and every solved pose, placement and fault is
+/// unchanged.
 const PINNED_CORPUS_DIGEST: [(f64, u64); 3] = [
-    (1e-9, 0xb86d_0600_d939_c347),
-    (1e-6, 0xbf0b_441e_c788_25df),
-    (1e-12, 0xa9b0_d925_b676_bf4a),
+    (1e-9, 0xa5cd_ae53_8d8f_14c8),
+    (1e-6, 0x5f89_3d2b_3929_24d0),
+    (1e-12, 0xf833_353a_8336_4479),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -1305,7 +1311,7 @@ fn a2_over_a_wide_box_the_bolt_builds_its_copy_unbuilt() {
         ev.node_error(b.bolt)
     );
     assert!(
-        matches!(ev.result(b.pattern), Some(NodeResult::Ok(_))),
+        matches!(ev.result(b.pattern), Some(NodeResult::Members(_))),
         "the family builds over the box: {:?}",
         ev.node_error(b.pattern)
     );
@@ -1875,6 +1881,9 @@ fn structure<T: editor_core::EvalScalar>(
                 Some(NodeResult::Ok(v)) => {
                     format!("{} in {:?}", v.payload.kind_name(), doc.node_space(id))
                 }
+                Some(NodeResult::Members(family)) => {
+                    format!("{} in {:?}", family.kind_name(), doc.node_space(id))
+                }
                 Some(other) => format!("failed: {}", fault_class(other)),
                 None => "absent".to_string(),
             };
@@ -1935,7 +1944,9 @@ fn fault_class<T: topo::AtRestPolicy + geom_core::Decide>(r: &NodeResult<T>) -> 
             other => variant(format!("{other:?}")),
         },
         NodeResult::Poisoned { .. } => "Poisoned".to_string(),
-        NodeResult::Ok(_) => unreachable!("an Ok result has a value, not a fault class"),
+        NodeResult::Ok(_) | NodeResult::Members(_) => {
+            unreachable!("an evaluated result has no fault class")
+        }
     }
 }
 

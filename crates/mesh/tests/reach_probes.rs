@@ -52,10 +52,6 @@ pub(super) enum Got {
     Kink(CurveKind),
     /// `UnsupportedCurve` from `trimmed::trim_polygon`'s crease check.
     Crease,
-    /// `UnsupportedCurve` from `chords::chart_image`: a trimmed analytic
-    /// face's edge of this carrier stores a projected image, which the
-    /// chord pass bounds for a conic's image only.
-    ConicImageOnly(CurveKind),
     /// `DomainUnread` on a face of this chart, from
     /// `trimmed::tessellate_trimmed`'s read of `topo::Body::face_lift`,
     /// with the door's cause by its name (`RingPlacementError::name`).
@@ -152,11 +148,6 @@ pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> 
             if note.contains("crosses a C⁰ crease of the face between two chord points") =>
         {
             Got::Crease
-        }
-        Err(E::UnsupportedCurve { edge, note })
-            if note.contains("bounds the UV speed of a conic's image only") =>
-        {
-            Got::ConicImageOnly(carrier_of(body, edge))
         }
         Err(E::DomainUnread { face, cause }) => Got::Unread(kind_of(body, face), cause.name()),
         Err(E::Triangulation { face }) => Got::Triangulation(kind_of(body, face)),
@@ -321,16 +312,8 @@ fn outward(surface: &geom::Surface<f64>, sense: bool, p: Point3<f64>) -> Option<
             let center = frame.origin();
             p - center
         }
-        S::Torus {
-            frame,
-            major_radius,
-            ..
-        }
-        | S::Spindle {
-            frame,
-            major_radius,
-            ..
-        } => {
+        S::Torus { frame, .. } | S::Spindle { frame, .. } => {
+            let (major_radius, _) = surface.revolved_radii();
             let (center, axis) = (frame.origin(), frame.axis());
             let w = p - center;
             let r = radial(w, axis);
@@ -356,7 +339,7 @@ fn distance(surface: &geom::Surface<f64>, p: Point3<f64>) -> Option<f64> {
     Some(match *surface {
         S::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
-            (split(p - origin, axis).1 - radius).abs()
+            (split(p - origin, axis).1 - radius.get()).abs()
         }
         S::Cone {
             frame, half_angle, ..
@@ -376,20 +359,10 @@ fn distance(surface: &geom::Surface<f64>, p: Point3<f64>) -> Option<f64> {
         }
         S::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            ((p - center).norm() - radius).abs()
+            ((p - center).norm() - radius.get()).abs()
         }
-        S::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        }
-        | S::Spindle {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        S::Torus { frame, .. } | S::Spindle { frame, .. } => {
+            let (major_radius, minor_radius) = surface.revolved_radii();
             let (center, axis) = (frame.origin(), frame.axis());
             let (h, rho) = split(p - center, axis);
             ((rho - major_radius).hypot(h) - minor_radius).abs()
@@ -445,6 +418,18 @@ pub(super) fn posed(what: &str, raw: Body<f64>, pose: Affine3<f64>) -> AtRestBod
         tol(),
     )
 }
+
+/// The ball of radius `r` about the origin, poled along `y`.
+pub(super) fn ball(r: f64) -> Body<f64> {
+    revolved_about_y(
+        vec![(Point2::new(0.0, -r), 1.0), (Point2::new(0.0, r), 0.0)],
+        Revolution::Full,
+        tol(),
+    )
+}
+
+/// The δ of a row whose bodies a spline section's projected image bounds.
+pub(super) const SECTION_DELTAS: [f64; 4] = [2e-2, 5e-3, 1e-3, 2e-4];
 
 /// A disc of radius `r` about `(0, 0, z0)` extruded `depth` along `z`.
 pub(super) fn rod(r: f64, z0: f64, depth: f64) -> Body<f64> {
@@ -959,30 +944,21 @@ fn the_unit_funnel_cut_near_its_apex_meshes_at_every_delta() {
     }
 }
 
-/// **A ball across a cylinder's wall refuses in the chord pass.** The
-/// first pose of `sweep`'s `cylinder_sphere_frame` rows: the section is
-/// one closed fitted loop, a periodic cubic, on a cylinder face and a
-/// sphere face that store its edges' `Pcurve::Projected` images (the
-/// union's one-band ball face holds it as a ring). The
-/// sphere face is the trimmed lane's sphere row's, and the first section
-/// edge the chord pass reaches refuses there: the chord pass bounds a
-/// projected image's speed for a conic's image only
-/// (`chords::chart_image`). No section edge reads an interior knot past
-/// multiplicity one, so `chords::nurbs_chord_count` takes every carrier
-/// (`quadric_pair_sections` holds the pairs that then mesh). The bound
-/// the conic-only rule keeps unread is eleven orders loose on this image
-/// (`work/tesslane/a-projected-spline-images-speed-bound-on-a-sphere-is-eleven-orders-loose.md`).
+/// **A ball across a cylinder's wall meshes.** The first pose of
+/// `sweep`'s `cylinder_sphere_frame` rows: the section is one closed
+/// fitted loop, a periodic cubic, on a cylinder face and a sphere face
+/// that store its edges' `Pcurve::Projected` images (the union's one-band
+/// ball face holds it as a ring). The sphere face is the trimmed lane's
+/// sphere row's, and the chord pass sizes the section edge from its
+/// image's speed bound (`chords::chart_image` admits a spline's projected
+/// image). No section edge reads an interior knot past multiplicity one,
+/// so `chords::nurbs_chord_count` takes every carrier.
 #[test]
-fn a_sphere_face_bounded_by_a_spline_section_refuses_in_the_chord_pass() {
+fn a_sphere_face_bounded_by_a_spline_section_meshes() {
     let cylinder = finished("the cylinder", rod(0.5, -1.0, 2.0), tol());
-    let r = 0.3;
     let ball = posed(
         "the ball",
-        revolved_about_y(
-            vec![(Point2::new(0.0, -r), 1.0), (Point2::new(0.0, r), 0.0)],
-            Revolution::Full,
-            tol(),
-        ),
+        ball(0.3),
         Affine3::translation(Vec3::new(0.5, 0.0, 0.0)),
     );
     for (op, run) in [
@@ -1024,13 +1000,68 @@ fn a_sphere_face_bounded_by_a_spline_section_refuses_in_the_chord_pass() {
                 );
             }
         }
-        assert_at_every(
-            op,
-            body,
-            &[2e-2, 5e-3, 1e-3],
-            &Got::ConicImageOnly(CurveKind::Nurbs),
-        );
+        let bounded = section_images_are_bounded_near_their_speed(op, body);
+        assert!(bounded > 0, "{op}: a sphere face's section image was read");
+        assert_at_every(op, body, &SECTION_DELTAS, &Got::Meshed);
     }
+}
+
+/// How far above its sampled speed a section image's bound may read on
+/// a sphere face, per axis. The ball's loop winds round its pole axis
+/// 0.09 from it; part by part the azimuth bound reads 1.00004 of the
+/// sampled speed and the latitude's 1.003, where the whole net's control
+/// box reaches the axis and read `2.5·10¹³` or nothing.
+const SECTION_SPEED_SLACK: f64 = 1.1;
+
+/// Every spline section half-edge on a sphere face of `body` has a speed
+/// bound at or above its image's sampled speed and within
+/// [`SECTION_SPEED_SLACK`] of it on both axes. Answers how many it read.
+///
+/// *Breaks if* the bound reads the whole net's control box (it refuses,
+/// or reads orders above the image), or one span's for the whole edge.
+fn section_images_are_bounded_near_their_speed(what: &str, body: &Body<f64>) -> usize {
+    let mut read = 0;
+    for (fk, _) in body.faces() {
+        if kind_of(body, fk) != SurfaceKind::Sphere {
+            continue;
+        }
+        for (lk, _, _) in body.face(fk).expect("a live face").loops() {
+            let topo::LoopBoundary::Cycle { first } = body.get_loop(lk).expect("a loop").boundary
+            else {
+                continue;
+            };
+            for hek in body.loop_cycle(first).expect("a loop cycle") {
+                let he = body.get_half_edge(hek).expect("a half-edge");
+                let curve = body
+                    .get_curve_geom(body.get_edge(he.edge).expect("an edge").curve)
+                    .and_then(|g| g.certified())
+                    .expect("a certified edge");
+                if curve.carrier().kind() != CurveKind::Nurbs {
+                    continue;
+                }
+                let image = body.pcurve(hek).expect("a stored image").pcurve();
+                let (t0, t1) = curve.params();
+                let bound = image
+                    .speed_bound(t0, t1)
+                    .unwrap_or_else(|e| panic!("{what}: a section image's bound, got {e:?}"));
+                let at = |t: f64| {
+                    let p = image.eval(t);
+                    (p.x, p.y)
+                };
+                // A sphere's azimuth is an angle; its latitude is not.
+                let turn = Some(core::f64::consts::TAU);
+                let moved = test_utils::rates::sampled(at, (t0, t1), 20_000, (turn, None));
+                for (axis, m, b) in [("u", moved.0, bound.0), ("v", moved.1, bound.1)] {
+                    assert!(
+                        m <= b * (1.0 + 1e-9) && b <= SECTION_SPEED_SLACK * m,
+                        "{what}: along {axis} the image moves at {m} and its bound reads {b}"
+                    );
+                }
+                read += 1;
+            }
+        }
+    }
+    read
 }
 
 // ---------------------------------------------------------------- rings
@@ -1388,9 +1419,12 @@ fn a_needle_funnel_cut_at_its_apex_meshes_at_every_delta() {
 /// quarter turn and cut at `h = 10⁻³` by the same plane: its cone faces
 /// span a quarter turn, where no triangle reaches past one, so the
 /// trimmed lane grades none of their gaps (`trimmed::reach_graded`), and
-/// each half meshes to the triangle count it had before the grading
-/// existed. The count is held at the default ε; off it each half meshes,
-/// and a split that refuses is printed and skipped.
+/// each half meshes to the triangle count its ungraded lattice gives.
+/// That count is the lattice's at δ: 544 triangles above and 420 below.
+/// What the row is for is that the grading leaves a quarter-turn face
+/// alone: with the quarter-turn exemption taken out of `reach_graded` the
+/// half above holds 576. The count is held at the default ε; off
+/// it each half meshes, and a split that refuses is printed and skipped.
 #[test]
 fn a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice() {
     let n = Vec3::new(0.3f64.sin(), 0.3f64.cos(), 0.0);
@@ -1434,13 +1468,13 @@ fn a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice() {
     if tol().eps() == geom_core::tolerance::DEFAULT_EPS {
         assert_eq!(
             counts,
-            vec![1226, 420],
+            vec![544, 420],
             "the halves' triangles, above and below"
         );
     }
 }
 
-/// **A cone face keeps no side its plane neighbour can make too.** The
+/// **A cone sliver between two plane faces meshes manifold.** The
 /// cone of [`a_cone_wall_holding_a_ring_meshes_on_the_cone_row`]
 /// met by the same box, its edge scaled toward the apex by `s` (and
 /// shifted `xf·s` across the axis): the intersection is a sliver of
@@ -1448,13 +1482,13 @@ fn a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice() {
 /// plane faces those arcs bound. Each plane face's triangulation has no
 /// interior point, so it joins the points of its arc to one another; the
 /// cone face is one or two lattice cells across, so its triangulation
-/// joins boundary points too. A side both make is an edge of four
-/// triangles, which `tessellate` returns and only `check_mesh` sees: the
-/// trimmed lane's shared-side cure (`mesh::trimmed`, `attempt`) keeps the
-/// cone face off every such side. Each cell meshes, passes `check_mesh`
-/// and is the body's ([`geometry`]).
+/// joins boundary points too. A side both make would be an edge of four
+/// triangles, which only `check_mesh` sees; the
+/// join splits, in each face that has it inside, every side two patches both make, and every side of a triangle all of whose corners are points two faces share where both lay such a triangle (`mesh::join`). Each cell meshes, passes
+/// `check_mesh` and is the body's ([`geometry`]).
 ///
-/// With the cone arm reading the ear alone, `xf = 0`, `s = 10⁻³` is
+/// Before any of that, with the cone arm reading the ear alone, `xf = 0`,
+/// `s = 10⁻³` was
 /// non-manifold at every δ here in both orders, on the edge between mesh
 /// points five chord steps apart on one arc, under rows uniform in `v`
 /// and under the arm's graded rows alike; `xf = 0`, `s = 0.03`, `A ∩ B` at
@@ -1469,7 +1503,7 @@ fn a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice() {
 /// pierce), each printed and skipped, and the built ones mesh: the row
 /// prints how many.
 #[test]
-fn a_cone_face_keeps_no_side_its_plane_neighbour_can_make() {
+fn a_cone_sliver_between_two_plane_faces_meshes_manifold() {
     use core::f64::consts::FRAC_PI_6;
     let height = 1.2 / FRAC_PI_6.tan();
     let cone = posed(
@@ -1973,9 +2007,10 @@ fn a_ring_stored_a_period_away_meshes_where_the_door_moves_it() {
 /// - **A sphere ring passing near a pole**
 ///   (`work/tesslane/a-tilted-circle-near-a-sphere-pole-refuses-at-the-sphere-arm.md`):
 ///   a tube of radius 0.3 tilted 0.22 about `x` and turned 3 about `z`
-///   rings the ball's face about 0.006 rad from its pole, and at
-///   `δ = 2·10⁻²` a triangle folds over the ring's chord there; finer δ
-///   mesh.
+///   rings the ball's face about 0.006 rad from its pole: at
+///   `δ = 2·10⁻²` a triangle folds over the ring's chord there and the
+///   lane splits it (`mesh::trimmed`'s winding census), and every δ
+///   meshes.
 ///
 /// **At each ε.** Where the boolean builds, every answer is the same at
 /// ε `10⁻⁶` and `10⁻¹²` as at the default. Some poses are past what the
@@ -2045,7 +2080,7 @@ fn ringed_curved_faces_that_still_refuse_answer_by_cause() {
             * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), 0.22),
     );
     let ball = finished("the ball", ball_poled_z(SQRT_2, Vec3::zero(), tol()), tol());
-    let sphere = [Got::Folded(SurfaceKind::Sphere), Got::Meshed, Got::Meshed];
+    let sphere = [Got::Meshed, Got::Meshed, Got::Meshed];
     let want: Vec<_> = ["A ∪ B", "B ∪ A", "B ∖ A"]
         .into_iter()
         .flat_map(|op| {
@@ -2072,9 +2107,9 @@ fn ringed_curved_faces_that_still_refuse_answer_by_cause() {
 /// `check_mesh` and is the body's. With the cone arm reading the ear
 /// alone, the cone face and the plane face across one section arc both
 /// made the chord between two points of that arc four steps apart, an
-/// edge of four triangles in a mesh `tessellate` returned; the arm's
-/// shared-side cure keeps the cone face off it
-/// ([`a_cone_face_keeps_no_side_its_plane_neighbour_can_make`] holds the
+/// edge of four triangles in a mesh `tessellate` returned; the join splits
+/// that side in each (`mesh::join`;
+/// [`a_cone_sliver_between_two_plane_faces_meshes_manifold`] holds the
 /// family). The same at ε `10⁻⁶` and `10⁻¹²`.
 #[test]
 fn a_ringless_cone_face_near_its_apex_meshes_sound() {
@@ -2136,7 +2171,7 @@ fn a_cone_face_met_on_its_axis_meshes_at_every_delta() {
     }
 }
 
-/// **A rod's sliver keeps no side its plane neighbours can make.** The
+/// **A rod's sliver between two plane faces meshes manifold.** The
 /// rod `rod(r, 0, 2)` met by `brick((0, 6), (−3, 3), (−0.4, 0.4))` turned
 /// `0.05` about `y` and moved to `(r·(1 − s), 0, 1)`: the intersection's
 /// cylinder face is a strip a lattice cell or two across between two
@@ -2145,10 +2180,10 @@ fn a_cone_face_met_on_its_axis_meshes_at_every_delta() {
 /// reading the ear alone, each cell here meshed with an edge of four
 /// triangles (`check_mesh`'s `NonManifoldEdge { count: 4 }`), one plane
 /// face and the cylinder face each using one chord of an arc as an
-/// interior edge; the trimmed lane's shared-side cure (`mesh::trimmed`,
-/// `attempt`) keeps the cylinder face off every such side.
+/// interior edge; now the
+/// join splits, in each face that has it inside, every side two patches both make, and every side of a triangle all of whose corners are points two faces share where both lay such a triangle (`mesh::join`).
 #[test]
-fn a_rod_sliver_keeps_no_side_its_plane_neighbour_can_make() {
+fn a_rod_sliver_between_two_plane_faces_meshes_manifold() {
     let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), 0.05);
     for (r, s, deltas) in [
         (1.0, 1e-2, &[2e-2, 5e-3][..]),
@@ -2180,15 +2215,15 @@ fn a_rod_sliver_keeps_no_side_its_plane_neighbour_can_make() {
     }
 }
 
-/// **A ball less a half-space a hair under its pole keeps no side its
-/// plane face can make.** The unit ball less `brick((−3, 3), (−3, 3),
+/// **A ball less a half-space a hair under its pole meshes manifold.** The unit ball less `brick((−3, 3), (−3, 3),
 /// (−6, 0))` moved to `z = 1 − 3·10⁻³` and then turned `0.8` about `y`:
 /// the cap's sphere face is a cell or two across under one circle, whose
 /// plane face joins the circle's points freely. With the sphere arm
 /// reading the ear alone it meshed at δ `2·10⁻²` with an edge of four
-/// triangles.
+/// triangles; now the
+/// join splits, in each face that has it inside, every side two patches both make, and every side of a triangle all of whose corners are points two faces share where both lay such a triangle (`mesh::join`).
 #[test]
-fn a_ball_less_a_half_space_under_its_pole_keeps_no_shared_side() {
+fn a_ball_less_a_half_space_under_its_pole_meshes_manifold() {
     let ball = posed(
         "the ball",
         ball_poled_z(1.0, Vec3::zero(), tol()),
@@ -2217,34 +2252,32 @@ fn a_ball_less_a_half_space_under_its_pole_keeps_no_shared_side() {
     }
 }
 
-/// **Two crossing rods keep no side a neighbour can make.** A rod
+/// **Two crossing rods mesh manifold.** A rod
 /// `rod(r, −2, 4)` met by a second `rod(r′, −2, 4)` turned `θ` about `y`:
 /// each cylinder face of the result is bounded by arcs of the two rods'
 /// intersection curve, and the face across each arc joins its points
 /// freely at a coarse δ. With the cylinder arm reading the ear alone each
-/// cell here meshed with an edge of four triangles; the shared-side cure
-/// (`mesh::trimmed`, `attempt`) keeps every face off such a side.
+/// cell here meshed with an edge of four triangles; now the join splits,
+/// in each face that has it inside, every side two patches both make, and
+/// every side of a triangle all of whose corners are points two faces
+/// share where both lay such a triangle (`mesh::join`).
 ///
 /// **What this row holds, and what it does not.** Each cylinder face is
 /// held to `n − 2 + 2h + 2p` triangles (`common::rowless::Count`), `p`
 /// read off the patch. The equality is true of any triangulation of the
 /// face's points, whatever inserted them — rows laid again pass it too —
 /// so it holds that the patch is a triangulation of its points, and
-/// neither that the face lays no row nor what the cure costs. "No rows"
-/// is held by the rowless rows (`rowless_cylinders`): `p = 0` on the
-/// walls, `p = 4` on the two-hole cells.
+/// neither that the face lays no row nor what the join's split costs.
+/// "No rows" is held by the rowless rows (`rowless_cylinders`): `p = 0`
+/// on the walls, `p = 4` on the two-hole cells.
 ///
-/// **What the cure costs here: measured, pinned by nothing.** On these
-/// faces nearly every triangle of the first triangulation holds a side
-/// the face across can make, and the cure puts a point inside each.
-/// Measured on the first pair: `n = 28` at δ 0.5, 26 sides cured then 4,
-/// 86 triangles; `n = 60` at δ 0.1, 58 then 4, 182; `n = 130` at δ 0.02,
-/// 128 then 10 then 2, 408; up to 2.2 times what the face took when it
-/// laid rows, whose nodes kept most of its triangles off the arcs. The
-/// cure itself retires with PR 7573's unit; the rule that decides such a
-/// side is `work/tesslane/the-mesh-cures-a-side-two-faces-can-both-make-three-ways.md`.
+/// **Before the join split them**, the trimmed lane's shared-side cure put
+/// a point inside nearly every triangle of the first triangulation here
+/// (measured on the first pair: 86 triangles at δ 0.5, 182 at 0.1, 408 at
+/// 0.02, up to 2.2 times what the face took when it laid rows); that cure
+/// retired with `work/tesslane/the-mesh-cures-a-side-two-faces-can-both-make-three-ways.md`.
 #[test]
-fn crossing_rods_keep_no_side_a_neighbour_can_make() {
+fn crossing_rods_mesh_manifold() {
     for (r, r2, theta, op, deltas) in [
         (1.0, 0.999, FRAC_PI_2, "A ∖ B", &[0.5, 0.1, 2e-2][..]),
         (1.0, 0.999, 1.2, "A ∖ B", &[0.5, 0.1, 2e-2][..]),

@@ -86,17 +86,18 @@
 // arm can name what it caught; `LoftFault` is the same for
 // `EditError::LoftShape`. `SectionId` and `SectionIdFault` are the same
 // pair for `DocEdit::SetLoftSections` and
-// `EditError::SectionIdsRefused`.
+// `EditError::SectionIdsRefused`; `BoundShapeFault` for
+// `EditError::BoundShape`.
 // `AuthoredStep` is how an author who recorded a step reaches its id
 // and its pieces (`ProfileProgram::step`, `ProfileProgram::piece`) and
 // keeps it across a reshaping (`keep_grid`); `StepHandleRefusal` is
 // what those doors refuse with, and the shape types are what an
 // `AuthoredStep` is made of.
 pub use editor_core::{
-    Applied, AttrKind, CarryForwardDoor, Doc, DocEdit, EditError, EditRecord, LoftFault,
-    Maintenance, MaintenanceNet, MetaVersionError, NameCarrier, ProductReadFault, ProgramRefusal,
-    Recorded, Recording, SectionId, SectionIdFault, SlotValue, StepId, StepIdFault, Took, apply,
-    apply_replayed, slot_admits,
+    Applied, AttrKind, BoundShapeFault, CarryForwardDoor, Doc, DocEdit, EditError, EditRecord,
+    LoftFault, Maintenance, MaintenanceNet, MetaVersionError, NameCarrier, ProductReadFault,
+    ProgramRefusal, Recorded, Recording, SectionId, SectionIdFault, SlotValue, StepId, StepIdFault,
+    Took, apply, apply_replayed, slot_admits,
 };
 // `OperandRead` is the element of `Doc::operand_reads`, and `ReadIndex`
 // what `Doc::read_index` answers: what a node reads, and what reads it.
@@ -173,7 +174,9 @@ pub use editor_core::{Label, LabelFault};
 // `Claim` and `ClearanceBounds` are what `Node::Assertion` holds: a
 // value against a bound, or a clearance between two seats within its
 // bounds; `BoundEnd` addresses a clearance's bound slot
-// (`SlotId::ClearanceBound`).
+// (`SlotId::ClearanceBound`), `BoundShape` is how a claim bounds
+// (`DocEdit::SetBoundShape`), and `ReshapedEnd` is what each end holds
+// when `ClearanceBounds::reshaped` changes that shape.
 // `SitedFace` is a mate's head — a `SitedRef` whose name is a
 // `FaceName`, so a mate whose head names an edge does not compile —
 // and `FaceName`/`NotAFaceName` are the type that makes that true and
@@ -181,9 +184,10 @@ pub use editor_core::{Label, LabelFault};
 // mate needs all three: the constructor is the door, and its refusal
 // is what a caller who read a name out of a file has to handle.
 pub use editor_core::{
-    ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, Claim, ClearanceBounds, FaceName,
-    MeasureOutcome, MeasurePrimitive, MeasureVerb, Measured, NotAFaceName, ObservedRefusal,
-    SitedFace, SitedRef, UnevaluatedReason, measure,
+    ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
+    ClearanceBounds, FaceName, MeasureOutcome, MeasurePrimitive, MeasureReads, MeasureVerb,
+    Measured, NotAFaceName, ObservedRefusal, PairMeasure, ReshapedEnd, SitedFace, SitedRef,
+    UnevaluatedReason, measure,
 };
 
 // Expressions and their text door.
@@ -308,7 +312,10 @@ pub use editor_core::DocParamField;
 // undeclared-coincidence
 // REFUSAL is the detect/declare protocol's trigger, and
 // `NodeError`/`NodeErrorKind` were unreachable without the result
-// enum that carries them.
+// enum that carries them. `FamilyResult` is `NodeResult::Members`' payload,
+// a family of members, which is no one value; `FamilyBodies` is the family
+// of bodies a port of it yields (`FamilyResult::bodies`), one
+// `FamilyPlace` per member.
 // `PoseValue`'s direction fields are `geom_core::UnitVec3`, reached
 // through the re-exported `geom_core` crate rather than curated here:
 // a consumer cannot read a pose's normal, or build a pose at all,
@@ -331,6 +338,8 @@ pub use editor_core::DocParamField;
 // it is the one payload every pairing door carries (DI3; which doors
 // those are is `editor-core`'s `ASSEMBLY.md` A2a), which is why it is
 // spelled for the QUESTION rather than for any one door.
+// `HeldVersion` rides with `Evaluation` by the same rule: it is
+// `Evaluation::held_version`'s answer.
 // `NodeStanding` rides with `Evaluation` by the same rule: it is
 // `Evaluation::usable`'s refusal and the payload every door that
 // needs a node's value refuses with, so a consumer can match those
@@ -340,6 +349,10 @@ pub use editor_core::DocParamField;
 // the refusal itself cannot be.
 // `StepTurns` rides with `NodeErrorKind`: it is `FullRangeStep`'s
 // `turns`, how the copies of a step a turn or more would land.
+// `Site`, `SiteEntry`, `SiteOn`, `SiteOperand`, `SiteName`, `NotNamed` and `NaryAt`
+// ride with `NodeErrorKind`: they are the `Blend` and `Boolean` arms'
+// `site` and `NodeErrorKind::site`'s answer, where a refusal stands in its
+// operands' names.
 // `Framed` is a body value: its body in its own coordinates and the
 // frame it computed in, which a payload holds wherever it holds a body;
 // `EvalCounters` counts what an evaluation built (a copy builds
@@ -350,10 +363,11 @@ pub use editor_core::DocParamField;
 pub use editor_core::{
     BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, ComputingTwist,
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
-    Framed, Held, Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult,
-    NodeStanding, NodeValue, PoseValue, PriorRefusal, SplitSide, Stop, Stopped, ValuePayload,
-    evaluate,
+    FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, HeldVersion, Mispaired, NodeError,
+    NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, PoseValue,
+    PriorRefusal, SplitSide, Stop, Stopped, ValuePayload, evaluate,
 };
+pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 // A dual evaluates bound to its build of record (DUAL-DESIGN DL3):
 // `evaluate_recorded` takes the base-scalar evaluation and refuses every
 // node it refused; `evaluate` is the door of a scalar that is its own
@@ -361,8 +375,9 @@ pub use editor_core::{
 pub use editor_core::{BoundToRecord, OwnRecord, RecordMispairing, evaluate_recorded};
 // What a body value carries from its source (`NodeValue::carry`), and
 // the pieces it holds: what a `⊔` grafted, each by its read, which a
-// pick reads one of.
-pub use editor_core::{Carry, Piece, Pieces};
+// pick reads one of. `Citing` is how the value's body's contact records
+// cite at that value (`Carry::citing`).
+pub use editor_core::{Carry, Citing, Piece, Pieces};
 
 // Persistence: the doors, verbatim.
 // `save`/`load` speak `ProfileDoc` — this module's vocabulary — and

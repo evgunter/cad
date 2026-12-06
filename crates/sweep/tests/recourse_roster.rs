@@ -62,6 +62,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SWEEP_PATH_TURN"),
     NameCarrier::Const("SWEEP_STATION_ROLL"),
     NameCarrier::Const("SWEEP_STATION_STILL"),
+    NameCarrier::Const("EXTRUSION_WALL_FRAME"),
     // The loft's pinned rim is an identity over its control rows, read
     // by `geom_brep::ladder::read_identity` under this constant's name.
     NameCarrier::Const("LOFT_RIM_PINNED"),
@@ -131,13 +132,13 @@ const INDIRECT: &[(&str, &str)] = &[
 /// escalation's path.
 const OTHER_DOORS: &[(&str, &str)] = &[
     ("axis_gap", AXIS),
-    ("axis_vertex_radius", AXIS),
     ("revolve_profile_side", SIDE),
     ("revolve_axis_direction", AXIS),
     ("revolve_angle", REVOLVE),
     ("revolve_angle_headroom", REVOLVE),
     ("extrusion_normal_component", EXTRUDE),
     ("extrusion_obliquity", EXTRUDE),
+    ("extrusion_wall_frame", EXTRUDE),
     ("loft_corner_pinned", LOFT),
     ("loft_rim_pinned", LOFT),
     ("loft_stacking", LOFT),
@@ -256,6 +257,10 @@ const PAIRING: &[(BlendDecision, &str)] = &[
     (
         BlendDecision::MitreSection,
         sweep::blend::FILLET3_TURN_RECOURSE,
+    ),
+    (
+        BlendDecision::CarrierFrame,
+        sweep::blend::FILLET3_CARRIER_FRAME_RECOURSE,
     ),
 ];
 
@@ -602,7 +607,7 @@ fn an_in_band_reading_is_offered_the_tolerance_exactly_where_its_sign_passes() {
 fn a_decided_zero_chain_arm_ends_as_its_in_band_sibling_does() {
     use sweep::blend::battery::chain_g1;
     let b = Band::linear(Tol::witness()).expect("the run's band forms");
-    let k = b.escalate() / b.zero();
+    let k = b.k();
     let v = topo::VertexKey::default();
     let x = geom_core::Vec3::new(1.0, 0.0, 0.0);
     let mid = (b.zero() + b.escalate()) / 2.0;
@@ -668,7 +673,7 @@ fn the_convexity_sign_offer_names_the_wedge_opening() {
         text.contains(&format!(
             "Recourse: {}, or, if this wedge opening is intended, tighten the tolerance below ",
             sweep::blend::FILLET3_WEDGE_RECOURSE,
-        )) && offers(&text, mid / (b.escalate() / b.zero())),
+        )) && offers(&text, mid / b.k()),
         "{text}"
     );
 }
@@ -682,7 +687,7 @@ fn the_convexity_sign_offer_names_the_wedge_opening() {
 fn the_material_side_offer_names_the_margin_it_carries() {
     let b = Band::linear(Tol::witness()).expect("the run's band forms");
     let mid = (b.zero() + b.escalate()) / 2.0;
-    let below = mid / (b.escalate() / b.zero());
+    let below = mid / b.k();
     for (name, size) in [
         (BlendDecision::MaterialSide.predicate(), "length"),
         ("material_pairing_wedge", "wedge opening"),
@@ -738,7 +743,7 @@ fn the_split_param_escalation_reads_whole_through_the_blend_door() {
     assert!(subjectless_escalations(&text).is_empty(), "{text}");
     assert!(stage_prefixes(&text, &[]).is_empty(), "{text}");
     let band = Band::linear(Tol::witness()).expect("the run's band forms");
-    let below = (band.zero() + band.escalate()) / 2.0 / (band.escalate() / band.zero());
+    let below = (band.zero() + band.escalate()) / 2.0 / band.k();
     assert!(
         text.contains("whether a crossing lands strictly inside its edge is undecided: margin ")
             && text.contains(

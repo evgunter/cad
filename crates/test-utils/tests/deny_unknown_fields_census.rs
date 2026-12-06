@@ -335,46 +335,14 @@ fn offence(site: &str, verdict: &Governed) -> Option<String> {
     }
 }
 
-/// The files whose one inert site is pinned red: each may hold at most
-/// one site read as having nothing to deny, and a repair that leaves it
-/// none is no red.
-const PINNED_INERT: [&str; 2] = [
-    "crates/editor-core/src/names/nest_reference.rs",
-    "crates/editor-core/src/names/role.rs",
-];
-
 /// **The invariant.** An attribute with nothing to deny is a guarantee
 /// the code does not make, and the prose that reasons from one is the
 /// cost.
 #[test]
 fn every_deny_unknown_fields_attribute_has_a_named_field_to_deny() {
     let root = repo_root(env!("CARGO_MANIFEST_DIR"));
-    // Pinned red: the two `Qualifier` enums lost their one named variant
-    // and still carry the attribute
-    // (`work/bind/main-red-inert-deny-on-the-qualifier-enums`). Each
-    // named file may hold one site read as having nothing to deny; an
-    // unreadable site is never pinned.
-    let found = sites(&root);
-    for file in PINNED_INERT {
-        let inert = found
-            .iter()
-            .filter(|(site, verdict)| {
-                site.starts_with(&format!("{file}:")) && *verdict == Governed::NothingToDeny
-            })
-            .count();
-        assert!(
-            inert <= 1,
-            "{file}: a second inert site beside the pinned one"
-        );
-    }
-    let offenders: Vec<String> = found
+    let offenders: Vec<String> = sites(&root)
         .into_iter()
-        .filter(|(site, verdict)| {
-            !(*verdict == Governed::NothingToDeny
-                && PINNED_INERT
-                    .iter()
-                    .any(|file| site.starts_with(&format!("{file}:"))))
-        })
         .filter_map(|(site, verdict)| offence(&site, &verdict))
         .collect();
     assert!(

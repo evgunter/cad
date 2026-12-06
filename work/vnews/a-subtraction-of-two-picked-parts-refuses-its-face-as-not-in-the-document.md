@@ -2,7 +2,8 @@
 id: a-subtraction-of-two-picked-parts-refuses-its-face-as-not-in-the-document
 kind: issue
 title: A boolean that fails shows a downstream face-resolution sentence in red at the tool, while its own refusal shows grey elsewhere
-status: open
+status: closed
+closed: 2026-12-04
 opened: 2026-11-02
 priority: P1
 cost: M
@@ -123,3 +124,11 @@ current selection is invalid'".
    - Check it against the tone rules the frame already has
      (`frame::frame_status`, the Loud/Advisory/Weak split) rather than
      inventing a new one.
+
+## Closed (2026-12-04)
+
+Built to [ev] PR 8200's plan, on `vnews/failed-node-news`.
+
+- **Defect 1**: the failed node is named on the toolbar (`frame::failed_badge`), loud, as a link to its tree row, for as long as the landed run holds the failure.
+- **Defect 3**: `Standing::tone` is gone; the selection's verdict (`session::Standing::said`, drawn by `pane::properties::standing_verdict`) is quiet in every arm. A pick waiting on a failed or poisoned-through node says `this face waits on "Intersect 1", which failed`, the node a link. The pick is kept. Its modal-tool item (an open tool drops the held face the selection keeps) went to chrome's `a-modal-tool-drops-a-held-face-the-selection-keeps`.
+- **Defect 2, the mechanism** (measured by the VNEWS measuring lane, `vnews/subtraction-measure`): not a wrong evaluation. Subtracting two bodies in separate spaces writes a `Place` (`add_boolean` → `in_one_space`) and then the subtract, which refused. The person picked a face on the `Place`, drawn as the failed node's stand-in, then undid the commit. The held pick's node was then gone from the document; `tree::pick_resolution`'s stranded-copy arm (`select::stranded_at` → `NodeNotHeld`) answers `Indeterminate(NotInDocument)`, which `Standing::tone` drew red and `app::indeterminate_wording` spoke in the kernel's pairing words. Now the verdict is said against the landed document: a node it does not hold (deleted, undone, or a part's own node) reads `this face was on Place … , which is not in this document`; a node it holds (the `read_of_body` fallback: no such body) reads as a body the node no longer defines. `tree_badges::a_held_pick_on_a_node_an_undo_took_away_reads_as_gone` reproduces the undo and asserts the new words. The sibling, a face picked on an extrude and the extrude undone (the undo rolls the mint back, so the kernel's `NodeGone` reads `ForeignNode`, "never minted"), now reads the same way; `tree_badges::a_held_pick_on_a_feature_an_undo_took_away_reads_as_gone` holds it.

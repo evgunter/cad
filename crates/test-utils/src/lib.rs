@@ -19,6 +19,8 @@
 //!   approximation limit at the tolerance rows it cannot certify at.
 //! - [`pinned_red`], a red row pinned to stop where main stops it, at
 //!   the ε rows it is red at, while the row that owns its fix is open.
+//! - [`pinned_text`], a message pinned by its text, each number it
+//!   computes pinned by a range rather than by its printed digits.
 //! - [`fuzz`], the harness every randomized falsification sweep draws
 //!   its RNG, its per-run seed and its EFFORT dial from.
 //! - [`offer`], an offered tolerance executed: the refusal re-raised
@@ -63,7 +65,9 @@
 //! nothing should: a crate that no production manifest names cannot be
 //! reached from a production build path.
 //!
-//! Being a LEAF with ZERO dependencies is the other half of the point.
+//! Being a LEAF of the tree — no dependency on any crate of it; its one
+//! dependency is the external leaf `libm`, for D9 — is the other half
+//! of the point.
 //! `interval-transcendentals/` is its own workspace root and is
 //! path-depended on by `geom-core` (the interval scalar's backend),
 //! so its tests could never have used a harness living in `geom-core`
@@ -81,6 +85,8 @@ pub mod offer;
 pub mod own_thread;
 pub mod panic_capture;
 pub mod pinned_red;
+pub mod pinned_text;
+pub mod rates;
 pub mod refusal;
 pub mod roster;
 pub mod seam_census;

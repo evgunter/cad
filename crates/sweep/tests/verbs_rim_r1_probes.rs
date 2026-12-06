@@ -59,7 +59,8 @@ use sweep::Revolution;
 use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{BlendError, ChainClosure, Convexity};
-use sweep::test_support::{cube, revolved_about_y};
+use sweep::test_support::dome_rims::EQUATOR;
+use sweep::test_support::{RevolvedBody, cube, keyed, revolved_about_y};
 use test_utils::fuzz;
 use topo::query::{self, SurfaceKindSet};
 use topo::{Body, EdgeKey};
@@ -130,21 +131,22 @@ fn neck_flare(a: f64, rev: Revolution<f64>) -> Body<f64> {
 /// annular. Its equator rim is ONE closed plane–sphere edge of radius
 /// `r`, and the battery PASSES it (Convex) — the fixture that reads
 /// `Link::arm_len` back out of a verdict.
-fn dome(r: f64) -> Body<f64> {
-    sweep::test_support::dome(r, tol())
+fn dome(r: f64) -> RevolvedBody<f64> {
+    keyed::dome(r, tol())
 }
 
 /// A spherical boss of radius `r` rising out of a plate's top face —
 /// the concave closed-rim fixture (plate top y = r/2 cuts the sphere
 /// at rim radius r·√3/2; bored on-axis so the profile stays annular).
-fn boss(r: f64) -> Body<f64> {
+/// Its root ring is [`BOSS_ROOT`]'s rim.
+fn boss(r: f64) -> RevolvedBody<f64> {
     let c = 0.5 * r;
     let rim_r = r * (3.0f64).sqrt() / 2.0;
     let b = 0.2 * r;
     let bore_y = (r * r - b * b).sqrt();
     let sweep = (0.2f64).acos() - core::f64::consts::FRAC_PI_6;
     let bulge = (sweep / 4.0).tan();
-    revolved(
+    keyed::revolved_about_y(
         vec![
             (Point2::new(b, 0.0), 0.0),
             (Point2::new(2.0 * r, 0.0), 0.0),
@@ -153,8 +155,13 @@ fn boss(r: f64) -> Body<f64> {
             (Point2::new(b, bore_y), 0.0),
         ],
         Revolution::Full,
+        tol(),
     )
 }
+
+/// [`boss`]'s profile vertex `(r·√3/2, r/2)`, where the plate meets
+/// the sphere.
+const BOSS_ROOT: usize = 3;
 
 fn just(kind: SurfaceKind) -> SurfaceKindSet {
     SurfaceKindSet::just(kind)
@@ -178,7 +185,7 @@ fn straight_edges_meter_bit_identically_to_the_endpoint_chord() {
         let req = BlendRequest {
             body: &body,
             edges: edges.clone(),
-            size: 0.1 * l,
+            size: geom_core::Size::fixture(0.1 * l),
         };
         let verdict = run_battery(&req, band())
             .unwrap_or_else(|e| panic!("a box passes the battery, got {e:?}; {}", fuzz::replay()));
@@ -212,20 +219,20 @@ fn closed_rims_meter_their_diameter_and_never_exceed_arc_length() {
     let mut rng = fuzz::start("rim-r1 closed-rim honesty");
     for _ in 0..fuzz::scaled(4) {
         let r = rng.range(0.7, 1.6);
-        for (body, expect_convexity, rim_r, rim_y) in [
-            (dome(r), Convexity::Convex, r, 0.0),
+        for (body, expect_convexity, rim_v, rim_r) in [
+            (dome(r), Convexity::Convex, EQUATOR, r),
             (
                 boss(r),
                 Convexity::Concave,
+                BOSS_ROOT,
                 r * (3.0f64).sqrt() / 2.0,
-                0.5 * r,
             ),
         ] {
-            let rim = sweep::test_support::one_edge_rim_at(&body, rim_r, rim_y);
+            let rim = body.one_edge_rim(0, rim_v);
             let req = BlendRequest {
                 body: &body,
                 edges: vec![rim],
-                size: 0.05 * r,
+                size: geom_core::Size::fixture(0.05 * r),
             };
             let verdict = run_battery(&req, band()).unwrap_or_else(|e| {
                 panic!(
@@ -355,11 +362,11 @@ fn a_co_surface_seam_reads_smooth_at_exactly_zero_margin() {
 #[test]
 fn a_closed_one_edge_chain_has_no_junctions_to_fold_the_arm_at() {
     let body = dome(1.0);
-    let rim = sweep::test_support::one_edge_rim_at(&body, 1.0, 0.0);
+    let rim = body.one_edge_rim(0, EQUATOR);
     let req = BlendRequest {
         body: &body,
         edges: vec![rim],
-        size: 0.05,
+        size: geom_core::Size::fixture(0.05),
     };
     let verdict = run_battery(&req, band()).expect("the dome rim resolves");
     assert_eq!(verdict.chains.len(), 1);
@@ -386,9 +393,9 @@ fn a_closed_one_edge_chain_has_no_junctions_to_fold_the_arm_at() {
 #[test]
 fn a_passing_closed_rim_reaches_the_surgery_and_builds_its_annulus_band() {
     let body = dome(1.0);
-    let rims = [sweep::test_support::one_edge_rim_at(&body, 1.0, 0.0)];
+    let rims = [body.one_edge_rim(0, EQUATOR)];
     let out = fillet_edges(
-        &sweep::test_support::at_rest(&body, tol()),
+        &sweep::test_support::at_rest(&body.body, tol()),
         &rims[..1],
         0.05,
         tol(),

@@ -56,7 +56,7 @@ pub fn keyway() -> (Body<f64>, FaceKey) {
         Curve3::circle(
             Point3::new(0.0, 0.0, v),
             Vec3::new(0.0, 0.0, -1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         )
     };
@@ -64,7 +64,7 @@ pub fn keyway() -> (Body<f64>, FaceKey) {
         Curve3::circle(
             Point3::new(0.0, 0.0, v),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         )
     };
@@ -90,7 +90,7 @@ pub fn keyway() -> (Body<f64>, FaceKey) {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             sense: true,
         },
@@ -148,10 +148,10 @@ pub fn oblique_lens() -> (Body<f64>, FaceKey) {
     let section = |n: Vec3<f64>, from: Point3<f64>, to: Point3<f64>| {
         let center = Point3::new(0.0, 0.0, 0.0) + n * d;
         let u_ref = (from - center) * (1.0 / r);
-        let mut circle = Curve3::circle(center, n, r, u_ref);
+        let mut circle = Curve3::circle(center, n, geom_core::Size::fixture(r), u_ref);
         let mut t1 = circle.param_near(to, 0.0).unwrap();
         if t1 < 0.0 {
-            circle = Curve3::circle(center, n * -1.0, r, u_ref);
+            circle = Curve3::circle(center, n * -1.0, geom_core::Size::fixture(r), u_ref);
             t1 = -t1;
         }
         arc(circle, 0.0, t1)
@@ -169,7 +169,7 @@ pub fn oblique_lens() -> (Body<f64>, FaceKey) {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             sense: true,
         },
@@ -213,7 +213,7 @@ pub fn slit() -> (Body<f64>, FaceKey) {
         Curve3::circle(
             Point3::new(0.0, 0.0, v),
             Vec3::new(0.0, 0.0, axis_z),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         )
     };
@@ -237,7 +237,7 @@ pub fn slit() -> (Body<f64>, FaceKey) {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             sense: true,
         },
@@ -300,13 +300,18 @@ pub fn pole_crossing_half_cap() -> (Body<f64>, FaceKey, FaceKey) {
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, z),
         Vec3::new(0.0, 0.0, 1.0),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::new(1.0, 0.0, 0.0),
     );
     // The great circle in the plane y = 0 anchored at `b`, oriented so
     // the arc `b → a` climbs over the north pole.
     let great = |axis: Vec3<f64>| {
-        Curve3::circle(Point3::new(0.0, 0.0, 0.0), axis, 1.0, Vec3::new(-r, 0.0, z))
+        Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            axis,
+            geom_core::Size::fixture(1.0),
+            Vec3::new(-r, 0.0, z),
+        )
     };
     let mut g = great(Vec3::new(0.0, 1.0, 0.0));
     if g.eval(core::f64::consts::FRAC_PI_2).z < z {
@@ -330,7 +335,7 @@ pub fn pole_crossing_half_cap() -> (Body<f64>, FaceKey, FaceKey) {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             sense: true,
         },
@@ -383,7 +388,7 @@ pub fn apex_crossing_bowtie() -> (Body<f64>, FaceKey, FaceKey) {
         Curve3::circle(
             Point3::new(0.0, 0.0, z),
             Vec3::new(0.0, 0.0, 1.0),
-            s,
+            geom_core::Size::fixture(s),
             Vec3::new(1.0, 0.0, 0.0),
         )
     };
@@ -399,7 +404,7 @@ pub fn apex_crossing_bowtie() -> (Body<f64>, FaceKey, FaceKey) {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: core::f64::consts::FRAC_PI_4,
+                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
             },
             sense: true,
         },

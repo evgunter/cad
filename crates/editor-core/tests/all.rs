@@ -69,6 +69,8 @@ mod a_check_carries_the_assertion_that_quiets_it;
 mod a_dual_is_bound_to_its_build_of_record;
 #[path = "a_keel_on_the_floor_names_its_two_edges.rs"]
 mod a_keel_on_the_floor_names_its_two_edges;
+#[path = "a_node_failure_carries_its_site.rs"]
+mod a_node_failure_carries_its_site;
 #[path = "a_pipes_end_loops_revolve_into_an_elbow.rs"]
 mod a_pipes_end_loops_revolve_into_an_elbow;
 #[path = "a_symbolic_nodes_key_is_its_expression_and_its_number.rs"]
@@ -139,6 +141,8 @@ mod bool13r2_probes;
 mod boolean_op_wire;
 #[path = "boss_flush_offer.rs"]
 mod boss_flush_offer;
+#[path = "bound_shape_door.rs"]
+mod bound_shape_door;
 #[path = "cascade_delete.rs"]
 mod cascade_delete;
 #[path = "cert3r1_dump.rs"]
@@ -239,6 +243,8 @@ mod emit_ball_cut_by_brick;
 mod emit_boolean_vertex_keys;
 #[path = "emit_union_member_order.rs"]
 mod emit_union_member_order;
+#[path = "empty_is_a_body.rs"]
+mod empty_is_a_body;
 #[path = "eval10_section_reads_the_nominal.rs"]
 mod eval10_section_reads_the_nominal;
 #[path = "eval4_accept_funnel.rs"]
@@ -631,6 +637,8 @@ mod product_finishes_once;
 #[path = "props_verdict_shapes.rs"]
 mod props_verdict_shapes;
 
+#[path = "ops_over_an_overlapping_assemble.rs"]
+mod ops_over_an_overlapping_assemble;
 #[path = "peg_in_bore_union.rs"]
 mod peg_in_bore_union;
 #[path = "r1_bool11_ec_probe.rs"]
@@ -671,12 +679,6 @@ mod review_m5_pr1_e2e_interval;
 mod review_m5_pr9_doc_probe;
 #[path = "review_m6_5_pr2_probes.rs"]
 mod review_m6_5_pr2_probes;
-#[path = "review_pick3_r1_probes.rs"]
-mod review_pick3_r1_probes;
-#[path = "review_pick3_r2_probes.rs"]
-mod review_pick3_r2_probes;
-#[path = "review_pick_r2_probes.rs"]
-mod review_pick_r2_probes;
 #[path = "ring_r1_names_probe.rs"]
 mod ring_r1_names_probe;
 #[path = "rv_onepred3_probes.rs"]
@@ -778,6 +780,8 @@ mod kstats_bracket_rows;
 #[path = "m10_9_r1_probes_interval.rs"]
 mod m10_9_r1_probes_interval;
 
+#[path = "a_drive_serves_a_node_result_once.rs"]
+mod a_drive_serves_a_node_result_once;
 #[path = "a_nodes_result_at_the_symbolic_scalar_is_its_keys.rs"]
 mod a_nodes_result_at_the_symbolic_scalar_is_its_keys;
 #[path = "sym_9_retry_interval.rs"]
@@ -826,6 +830,8 @@ mod witness_premises_rows;
 mod a_cut_through_a_conventional_vertex_reads_its_edge;
 #[path = "a_datum_is_a_placed_frame.rs"]
 mod a_datum_is_a_placed_frame;
+#[path = "a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band.rs"]
+mod a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band;
 #[path = "a_keel_ring_names_its_two_edges.rs"]
 mod a_keel_ring_names_its_two_edges;
 #[path = "a_mate_on_a_full_turn_bore_names.rs"]
@@ -836,6 +842,8 @@ mod a_mirror_is_a_construction;
 mod a_subtract_cuts_by_every_tool;
 #[path = "a_subtract_of_tools_meeting_on_a_rim.rs"]
 mod a_subtract_of_tools_meeting_on_a_rim;
+#[path = "datum_carriage.rs"]
+mod datum_carriage;
 #[path = "datum_review_a.rs"]
 mod datum_review_a;
 #[path = "decide_1_self_dot_interval.rs"]

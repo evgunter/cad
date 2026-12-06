@@ -7,7 +7,7 @@
 //! in-plane gaps ([`super::depth_gap`], [`super::in_plane`]) and the
 //! narrow phase's directions ([`crate::separating`]).
 
-use geom_core::{Band, Decide};
+use geom_core::Band;
 
 use super::{depth_gap, in_plane};
 use crate::body::Body;
@@ -63,7 +63,7 @@ use crate::entity::FaceKey;
 ///
 /// As [`crate::cover::face_cover`]: each face is one the caller read
 /// out of its body.
-pub(crate) fn faces_apart<T: Decide>(
+pub(crate) fn faces_apart<T: geom_brep::ScalarLanes>(
     (x, fa): (&Body<T>, FaceKey),
     (y, fb): (&Body<T>, FaceKey),
     axes: &[geom_core::UnitVec3<T>],

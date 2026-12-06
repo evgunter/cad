@@ -316,28 +316,32 @@ pub fn truth(carrier: &geom::Curve3<f64>, surface: &geom::Surface<f64>) -> Truth
     let (anchor, form) = match *surface {
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            (center, Form::Sphere { r: Dd::of(radius) })
+            (
+                center,
+                Form::Sphere {
+                    r: Dd::of(radius.get()),
+                },
+            )
         }
         geom::Surface::Cylinder { frame, radius, .. } => (
             frame.origin(),
             Form::Wall {
                 axis: polar(&frame)[2],
-                r: Dd::of(radius),
+                r: Dd::of(radius.get()),
             },
         ),
-        geom::Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => (
-            frame.origin(),
-            Form::Torus {
-                axis: polar(&frame)[2],
-                big: Dd::of(major_radius),
-                small: Dd::of(minor_radius),
-            },
-        ),
+        geom::Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            (
+                frame.origin(),
+                Form::Torus {
+                    axis: polar(&frame)[2],
+                    big: Dd::of(major_radius),
+                    small: Dd::of(minor_radius),
+                },
+            )
+        }
         geom::Surface::Cone {
             frame, half_angle, ..
         } => (
@@ -442,7 +446,7 @@ pub fn truth(carrier: &geom::Curve3<f64>, surface: &geom::Surface<f64>) -> Truth
         })
         .unwrap_or_else(|| unreachable!());
     let phi0 = FRAC_PI_2 * k as f64;
-    let theta = |t: Dd| (phi0 + 2.0 * t.to_f64().atan()).rem_euclid(TAU);
+    let theta = |t: Dd| (phi0 + 2.0 * geom_core::Real::atan(t.to_f64())).rem_euclid(TAU);
     let mut roots: Vec<f64> = sign_change_roots(&g).into_iter().map(theta).collect();
     roots.sort_by(f64::total_cmp);
     // The signed distance and the linearized residual `d + d²/2r`.

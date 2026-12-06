@@ -37,7 +37,7 @@ fn wall<T: Real>(x: f64, y: f64, r: f64) -> geom::Surface<T> {
             Vec3::new(T::zero(), T::zero(), T::one()),
             Vec3::new(T::one(), T::zero(), T::zero()),
         ),
-        radius: T::from_f64(r),
+        radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
     }
 }
 
@@ -61,7 +61,7 @@ impl Pose {
                 T::from_f64(self.c[2]),
             ),
             v(self.n),
-            T::from_f64(self.rho),
+            geom_core::Size::fixture(T::from_f64(self.rho)),
             v(self.u),
         )
     }

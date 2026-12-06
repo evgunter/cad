@@ -111,7 +111,7 @@ fn box_with_void<T: Decide + topo::AtRestPolicy>() -> Body<T> {
 /// `cavity` inserted into `dst`'s solid as a void, with the carried
 /// evidence the shell verb itself hands the door: the fixture puts it
 /// strictly inside.
-fn with_void<T: Decide>(mut dst: Body<T>, cavity: Body<T>) -> Body<T> {
+fn with_void<T: geom_brep::ScalarLanes>(mut dst: Body<T>, cavity: Body<T>) -> Body<T> {
     let (solid, _) = dst.solids().next().expect("one solid");
     let evidence = VoidEvidence {
         shells: cavity
@@ -338,13 +338,10 @@ fn holds(what: &str, operand: Body<Interval>, t: f64) {
     );
 
     let faces: Vec<FaceKey> = shelled.naming.inner.iter().map(|&(twin, _)| twin).collect();
-    let side = Side {
-        body: &shelled.body,
-        faces,
-    };
-    let windows = side
-        .windows(Which::First)
-        .expect("every cavity face has a window");
+    let geometric = topo::geometric(&shelled.body, tol())
+        .expect("tier 3's local battery passes the body the question is asked of");
+    let windows =
+        Side::windows_of(&geometric, faces, Which::First).expect("every cavity face has a window");
     let sweep = Sweep {
         bound: ClearanceBound::StrictlyPositive,
         band: geom_core::Band::linear(tol()).unwrap(),

@@ -121,7 +121,7 @@ fn run(
             .as_ref()
             .ok()
             .and_then(|built| built.body())
-            .and_then(|bb| topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol()).err())
+            .and_then(|bb| topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol()).err())
             .map(|e| {
                 let e = format!("{e:?}");
                 let name = e.split("predicate: Some(\"").nth(1);
@@ -221,6 +221,63 @@ fn review_lengths() {
 /// (`−r`, bending away), as a slab beside the boss's slab.
 #[test]
 fn review_curved() {
+    // Pinned red at ε default and 1e-6: at the poses `GERM_PLANE_LEGS`
+    // names, `A ∪ B`, `B ∩ A` and `B ∖ A` refuse the sector reading's
+    // invariant that a closed edge along a germ lies in its face's plane
+    // only inside its trim
+    // (`work/splice/review-curved-refuses-the-germ-plane-invariant-since-7920.md`).
+    let eps = tol().eps();
+    let legs: Vec<String> = GERM_PLANE_LEGS
+        .iter()
+        .filter(|(at, _)| test_utils::kernel_limit::at_row(eps, &[*at]))
+        .flat_map(|(_, poses)| poses.iter())
+        .flat_map(|pose| {
+            ["A ∪ B", "B ∩ A", "B ∖ A"].map(|op| {
+                format!("{pose}: {op}: ERR ClassificationInvariant {{ what: \"{GERM_PLANE}")
+            })
+        })
+        .collect();
+    let count = format!("{} legs refuse on the germ-plane invariant", legs.len());
+    let says: Vec<&str> = core::iter::once(count.as_str())
+        .chain(legs.iter().map(String::as_str))
+        .collect();
+    test_utils::pinned_red::row(
+        eps,
+        &GERM_PLANE_LEGS.map(|(at, _)| at),
+        "review_curved's germ-plane legs",
+        &says,
+        || review_curved_row(&legs),
+    );
+}
+
+/// The invariant `topo::boolean::sectors::germ_locus` refuses on, copied
+/// from its `ClassificationInvariant` text in `sectors.rs`.
+const GERM_PLANE: &str =
+    "a closed edge along a germ lies in the plane of the face the germ runs in";
+
+/// The poses [`review_curved`] pins to refuse on [`GERM_PLANE`], per ε row.
+const GERM_PLANE_LEGS: [(f64, &[&str]); 2] = [
+    (
+        1e-9,
+        &[
+            "r=0.05 c=-0.05 lb=0.04 θ=0.0001",
+            "r=0.05 c=-0.05 lb=0.4 θ=0.0001",
+        ],
+    ),
+    (
+        1e-6,
+        &[
+            "r=0.5 c=-0.5 lb=0.4 θ=0.0001",
+            "r=0.5 c=-0.5 lb=0.4 θ=0.001",
+            "r=0.05 c=-0.05 lb=0.04 θ=0.001",
+            "r=0.05 c=-0.05 lb=0.4 θ=0.001",
+        ],
+    ),
+];
+
+/// The row [`review_curved`] runs, under its pin: every failure but the
+/// pinned `legs` is read as written, and those stop it last.
+fn review_curved_row(legs: &[String]) {
     let s = 300.0 * tol().eps();
     let mut bad = Vec::new();
     for (r, lb) in [(0.5, 0.4), (0.05, 0.04), (0.05, 0.4), (2.0, 0.01)] {
@@ -259,8 +316,7 @@ fn review_curved() {
     }
     // On main too: the two-lump union touching along a line fails tier
     // 3′ on `CensusUndecidable { MayOverlap }` (curved faces of two lumps
-    // in reach), as it does at θ = −0.1; and the disc below with the
-    // boss dipping 1e-4 into it refuses an invariant (main as here).
+    // in reach), as it does at θ = −0.1.
     // Not on main: the small disc above, its arc crossing the boss's edge
     // at the shared vertex at θ = 1e-4, and below at θ = −1e-4 (there
     // beside main's `MayOverlap`), fails tier 3′ on the census's
@@ -268,6 +324,9 @@ fn review_curved() {
     // edge on one stretch with the vertex
     // (`work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`).
     let straddle = " census=curve_pair_span_past_reach_straddle";
+    let (pinned, bad): (Vec<_>, Vec<_>) = bad
+        .into_iter()
+        .partition(|b| legs.iter().any(|leg| b.starts_with(leg.as_str())));
     report(bad, |b| {
         let main = b.contains(" c=-")
             && b.contains("∪")
@@ -302,6 +361,12 @@ fn review_curved() {
         );
         main || srec || shared || coarse
     });
+    assert!(
+        pinned.is_empty(),
+        "{} legs refuse on the germ-plane invariant:\n{}",
+        pinned.len(),
+        pinned.join("\n")
+    );
 }
 
 /// A holed plate with the disc's hole and the boss standing on it.

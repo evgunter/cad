@@ -102,10 +102,12 @@ re-posing that empties a file lowers or drops its row in the same change.
 
 ## The gate's other production rows (each a charge or a pose read at rounding)
 
-- `editor-core::resolve::pick` (`t_span`, `early_out_margin`,
+- ~~`editor-core::resolve::pick` (`t_span`, `early_out_margin`,
   `crossing`, `quotient`, `triple_bound`): a ray–triangle crossing's
   error bounds, Shewchuk-style; owed the crossing posed as an orientation
-  decided at the band.
+  decided at the band.~~ Re-posed by PR 7928 (`vgeom/pick-band`): the
+  graze decided at the band, the edges' orientations as if exact, the
+  order a margined verdict at `K·ε`; the rows are gone from the gate.
 - `editor-core::mate::value::chain_turns` (`pose`): gimbal lock read as
   `cos β > √u`; owed a decision at the band.
 - `mesh::chart_table` (`SingularPoint::passed_by`) (`pose`): a point
@@ -134,6 +136,21 @@ re-posing that empties a file lowers or drops its row in the same change.
   the nesting reads `curve_pair::meet`).
 - `topo::injective::few_ulps`, `topo::separation::image`'s slop,
   `topo::props::rounding_bound`, `topo::props::quad_lane::end_slack`.
+- `topo::cover::holds_points` (`re-pose`): whether a face's cover holds
+  its stored vertices, decided on the nearest distance moved toward zero
+  by a short chain's charge at the point's distance from the origin plus
+  the cover's far distance (`geom_core::running::distance_toward_zero`).
+  Added by PR 7262 (the turn lever) at its delta review's ruling V2,
+  after a brick 1e6 from the origin at ε 1e-12 read a plane face's cover
+  as missing a vertex by rounding, and the reader panicked. So charged,
+  a vertex is held when the cover stands off it by up to the band plus
+  the charge (16 half-ulps of `|p| + far`, about `1.8e-15 · (|p| + far)`:
+  at ε 1e-12 it passes ε from about 560 units out, and is about 3ε at the
+  session box's corner), and the bound from above may be short by as
+  much. Owed: the
+  cover read in a frame at the face (its balls' centres and its boxes
+  relative to a point of it), so the distance is posed well-conditioned
+  and the charge can go.
 
 ## Not this row
 
@@ -172,8 +189,9 @@ re-posing that empties a file lowers or drops its row in the same change.
   `Rounded` difference is now `geom::frame::plane_offset_rounded`.
   **New on main since the gate was seeded**, each a `re-pose` row, owed
   the same re-posing as the squared and cancelling forms above:
-  `topo::spline_trim` (`floor`, `blend`, `point_rounding`,
-  `bezier_cells`: a spline enclosure's per-control rounding),
+  `topo::spline_trim` (`floor`, `blend`, `bezier_cells`, `Piece`: a
+  spline enclosure's per-control rounding, carried by
+  `geom_core::running::Tracked` and its doors),
   `geom_brep::pcurve_cache::spline_incidence`, `pcurve_cache` itself and
   `pcurve_cache::projected`, and one more site each in
   `curve_pair::pose`, `implicit` and `pair_section::spline_implicit`.
@@ -243,3 +261,8 @@ The rest are windows, brackets, pads and additive stand-offs. Not seen by
 this pattern: a threshold that reaches a reading through a record field
 or a helper's return (`ruling`'s `before`), and `f64`-typed arithmetic
 that never passes `from_f64`.
+
+Correction (2026-12-01, PR 7928's review): the struck pick bullet's
+"graze decided at the band" is superseded; the pick decides no graze
+(a ray meets a face at every slope, at a point of its triangle), and
+the gate rows are gone all the same.

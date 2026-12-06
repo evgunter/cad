@@ -26,14 +26,23 @@ fn budget() -> SymBudget {
     }
 }
 
-/// A document whose replays run the retry ladder: R2's filleted
-/// bracket, at ten ε.
-fn retrying(tol: Tol) -> ProfileDoc {
+/// A document whose replays close decisions on the retry ladder: R2's
+/// rounded pad with its first leg spelled as an angle, at `scale`. Its
+/// tangent gaps freeze on the coefficient bound under the shipped rules,
+/// and the ladder's attempt with rule A's `sqrt(X)² = X` shut decides
+/// them. From `1e5·ε` up nothing retries.
+fn retrying(scale: f64, tol: Tol) -> ProfileDoc {
+    crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0
+}
+
+/// A document with neither family, part nor product gather: R2's
+/// filleted bracket, at ten ε.
+fn bracket(tol: Tol) -> ProfileDoc {
     crate::m10_7_r2_probes_interval::bracket(1.0e1 * tol.eps(), tol).0
 }
 
 /// A document whose constructors register identities: the two-hole
-/// plate, whose arcs state their rims.
+/// plate, whose arcs register their endpoint and radial facts.
 fn registering(tol: Tol) -> ProfileDoc {
     crate::m10_7_plate::plate(5.0e-5, 1.0e-5, tol).0
 }
@@ -107,6 +116,19 @@ fn read(doc: &ProfileDoc, tol: Tol) -> Read {
                     seen.insert(text);
                     &v.sym
                 }
+                // A family that is no one value, keyed and recorded as a
+                // value is.
+                Some(NodeResult::Members(f)) => {
+                    let key = format!("{id:?} {:?} {:?}", f.content_key, f.naming_key);
+                    let text = format!(
+                        "{:?} | {:?} | {:?} | {:?}",
+                        f.verdicts, f.escalations, f.marks, f.sym
+                    );
+                    let seen = out.results.entry(key).or_default();
+                    out.repeats += usize::from(!seen.is_empty());
+                    seen.insert(text);
+                    &f.sym
+                }
                 Some(NodeResult::Failed(e)) => &e.sym,
                 Some(NodeResult::Poisoned { .. }) | None => continue,
             };
@@ -141,7 +163,7 @@ fn assert_one_result_per_key(label: &str, read: &Read) {
 }
 
 /// **One key, one result across leaves, where the retry ladder runs.**
-/// Every node of the bracket that has one content key in two leaves
+/// Every node of the pad that has one content key in two leaves
 /// has one result in them: the same verdict rows, escalations and
 /// marks, and the same symbolic record, its retried decisions among
 /// them.
@@ -153,7 +175,7 @@ fn assert_one_result_per_key(label: &str, read: &Read) {
 #[test]
 fn one_key_one_result_across_leaves_in_a_drive_that_retries() {
     let tol = Tol::witness();
-    let read = read(&retrying(tol), tol);
+    let read = read(&retrying(1.0e1, tol), tol);
     println!(
         "retrying: {} keys, {} repeats, retried {}, registrations {}",
         read.results.len(),
@@ -161,7 +183,10 @@ fn one_key_one_result_across_leaves_in_a_drive_that_retries() {
         read.retried,
         read.registrations
     );
-    assert!(read.retried > 0, "the ladder closed a decision");
+    assert!(
+        read.retried > 0,
+        "premise: the fixture's replays retry; re-cut the fixture if they stop"
+    );
     assert_one_result_per_key("retrying", &read);
 }
 
@@ -195,10 +220,7 @@ fn one_key_one_result_across_leaves_in_a_drive_that_registers() {
 #[test]
 fn a_plain_documents_receipt_is_the_sum_of_its_nodes_records() {
     let tol = Tol::witness();
-    for (label, doc) in [
-        ("retrying", retrying(tol)),
-        ("registering", registering(tol)),
-    ] {
+    for (label, doc) in [("bracket", bracket(tol)), ("registering", registering(tol))] {
         for (i, (session, nodes)) in read(&doc, tol).receipts.iter().enumerate() {
             assert!(session.decisions() > 0, "{label} leaf {i} decided");
             assert_eq!(session, nodes, "{label} leaf {i}");
@@ -206,14 +228,20 @@ fn a_plain_documents_receipt_is_the_sum_of_its_nodes_records() {
     }
 }
 
-fn driven(doc: &ProfileDoc, parallel: bool, plain_memo: bool, tol: Tol) -> ParamBoxVerdict {
+fn driven(
+    doc: &ProfileDoc,
+    max_leaves: usize,
+    parallel: bool,
+    memo: editor_core::MemoDial,
+    tol: Tol,
+) -> ParamBoxVerdict {
     drive(
         doc,
         &analyzed_box(doc, &AnalysisPolicy::default()),
         &DriveConfig {
-            max_leaves: 8,
+            max_leaves,
             parallel,
-            plain_memo,
+            memo,
             ..DriveConfig::default()
         },
         &editor_core::Stop::default(),
@@ -233,24 +261,28 @@ fn driven(doc: &ProfileDoc, parallel: bool, plain_memo: bool, tol: Tol) -> Param
 #[test]
 fn two_drives_are_the_same_on_one_thread_or_many_and_with_the_table_or_without() {
     let tol = Tol::witness();
-    // The bracket past the box it certifies whole, so the drive splits.
-    let wide_bracket = crate::m10_7_r2_probes_interval::bracket(1.0e3 * tol.eps(), tol).0;
-    for (label, doc) in [
-        ("retrying", wide_bracket),
-        ("registering", registering(tol)),
+    // The pad past the box it certifies whole, so the drive splits; its
+    // leaves are the costliest here, so three of them.
+    for (label, doc, max_leaves) in [
+        ("retrying", retrying(1.0e4, tol), 3),
+        ("registering", registering(tol), 8),
     ] {
-        let reference = driven(&doc, false, true, tol);
+        let reference = driven(&doc, max_leaves, false, editor_core::MemoDial::Table, tol);
         assert!(
             reference.certified().len() + reference.refused().len() > 1,
             "{label}: the drive has more than one leaf"
         );
         assert!(
             label != "retrying" || reference.decisions().retried > 0,
-            "the ladder closed a decision in the retrying drive"
+            "premise: the retrying drive retries; re-cut the fixture if it stops"
         );
-        for (parallel, plain_memo) in [(true, true), (false, false), (true, false)] {
-            let other = driven(&doc, parallel, plain_memo, tol);
-            let what = format!("{label}: parallel {parallel}, the table serving {plain_memo}");
+        for (parallel, memo) in [
+            (true, editor_core::MemoDial::Table),
+            (false, editor_core::MemoDial::Off),
+            (true, editor_core::MemoDial::Off),
+        ] {
+            let other = driven(&doc, max_leaves, parallel, memo, tol);
+            let what = format!("{label}: parallel {parallel}, {memo:?}");
             assert_eq!(reference.serialize(), other.serialize(), "{what}");
             assert_eq!(reference.certified(), other.certified(), "{what}");
             assert_eq!(reference.refused(), other.refused(), "{what}");
@@ -268,6 +300,7 @@ fn carried(ev: &Evaluation<Sym<Interval>>) -> (SymCounts, usize) {
     for id in &ev.order {
         let record = match ev.result(*id) {
             Some(NodeResult::Ok(v)) => &v.sym,
+            Some(NodeResult::Members(f)) => &f.sym,
             Some(NodeResult::Failed(e)) => &e.sym,
             Some(NodeResult::Poisoned { .. }) | None => continue,
         };
@@ -332,10 +365,10 @@ fn a_familys_value_carries_its_members_records() {
         5.0e-3,
     );
     let (ev, session) = one_leaf(&doc, None, None, &table(), tol);
-    let Some(NodeResult::Ok(family)) = ev.result(row) else {
+    let Some(NodeResult::Members(family)) = ev.result(row) else {
         panic!("the row builds");
     };
-    let members = family.members.as_ref().expect("the row is a family");
+    let members = &family.members;
     let mut of_members = SymCounts::default();
     let mut identities = 0;
     for (_, member) in &members.members {
@@ -593,10 +626,10 @@ fn a_family_whose_members_register_carries_their_identities() {
     let tol = Tol::witness();
     let (doc, family) = family_of_cylinders(tol);
     let (ev, session) = one_leaf(&doc, None, None, &table(), tol);
-    let Some(NodeResult::Ok(value)) = ev.result(family) else {
+    let Some(NodeResult::Members(value)) = ev.result(family) else {
         panic!("the family builds: {:?}", ev.result(family).map(|_| ()));
     };
-    let members = value.members.as_ref().expect("the extrude is a family");
+    let members = &value.members;
     let of_members: usize = members
         .members
         .iter()
@@ -627,10 +660,10 @@ fn a_reader_of_a_member_reads_that_members_record_and_a_reader_of_the_family_all
     let (doc, one) = crate::fixture::member(doc, family, 1);
     let (doc, all) = crate::fixture::union_of_families(doc, &[family]);
     let (ev, _) = one_leaf(&doc, None, None, &table(), tol);
-    let Some(NodeResult::Ok(value)) = ev.result(family) else {
+    let Some(NodeResult::Members(value)) = ev.result(family) else {
         panic!("the family builds");
     };
-    let members = value.members.as_ref().expect("the extrude is a family");
+    let members = &value.members;
     let of: Vec<usize> = members
         .members
         .iter()
@@ -770,8 +803,9 @@ fn a_family_with_a_member_taken_from_an_earlier_leaf_carries_that_members_record
     let served = over(&half, Some(&parent), &shared);
     let fresh = over(&half, None, &table());
     let members = |ev: &Evaluation<Sym<Interval>>| {
-        ev.value(row)
-            .and_then(|v| v.members.clone())
+        ev.result(row)
+            .and_then(NodeResult::members)
+            .cloned()
             .expect("the row is a family")
     };
     let taken: Vec<bool> = members(&served)
@@ -785,7 +819,9 @@ fn a_family_with_a_member_taken_from_an_earlier_leaf_carries_that_members_record
         "some members are taken and some rebuilt: {taken:?}"
     );
     let record = |ev: &Evaluation<Sym<Interval>>| {
-        let v = ev.value(row).expect("the row built");
+        let Some(NodeResult::Members(v)) = ev.result(row) else {
+            panic!("the row built: {:?}", ev.result(row).map(|_| ()))
+        };
         (v.sym.counts(), v.sym.registrations(), v.sym.read())
     };
     assert!(record(&fresh).0.decisions() > 0, "the family decided");

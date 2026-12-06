@@ -158,6 +158,27 @@ const ROSTER: &[Site] = &[
         ),
     },
     Site {
+        path: "crates/geom-brep/src/curve_face/cross.rs",
+        subject: "impl<T: geom_core::Bounds> Along<T>",
+        why: Payload(
+            "`metres` reads a searched crossing's reach along its carrier, `arc + zero · \
+             lever`, each term at its bracket's upper end, into the f64 a reader moves a band \
+             by (`solved::Reach`) and stops; nothing branches on it here. A poisoned term is a \
+             NaN, which the storing door refuses (`Unadmitted::Unbounded`) and of which \
+             `Reach::bands` makes no band",
+        ),
+    },
+    Site {
+        path: "crates/geom-brep/src/curve_face/store.rs",
+        subject: "impl<T: geom_core::Bounds> Bounded<T>",
+        why: Payload(
+            "`candidates` hands a stored crossing's reach to the reader that decides its place \
+             (`contain::placed_within_reach`): the door's own where a check admitted it, and at \
+             a dual, which runs no check, `Along::metres` beside the band's zero \
+             (`solved::Reach::restated`): the same payload, branched on nowhere here",
+        ),
+    },
+    Site {
         path: "crates/geom-brep/src/edge_nurbs.rs",
         subject: "impl<T: Bounds> FeetRefusal<T>",
         why: Payload(
@@ -178,11 +199,39 @@ const ROSTER: &[Site] = &[
         ),
     },
     Site {
+        path: "crates/geom-brep/src/pcurve_cache.rs",
+        subject: "limb2_twin",
+        why: Selection(
+            "limb 2's twin frame takes its reference direction as the coordinate axis \
+             least along the surface's axis, compared on the axis's bracket midpoints: \
+             a selection of a basis, no decision, and the frame it builds reads only \
+             the chart's canonical form, so which axis is chosen moves the frame's \
+             rounding, never what the chart is",
+        ),
+    },
+    Site {
         path: "crates/geom-core/src/dual.rs",
         subject: "impl<T> Bounds for Dual<T>",
         why: Impl(
             "the D1 impl itself, written with a where-clause so the obligation reads \
              directly; the gate's KNOWN GAP 2 sanctions this exact spelling",
+        ),
+    },
+    Site {
+        path: "crates/geom-core/src/lift.rs",
+        subject: "impl<T: Bounds> Lift<T, Interval> for Bracket",
+        why: Impl(
+            "a sealed lift whose bound is the door itself: the bracket's two ends become \
+             the enclosure's, the driver's spelling beside `Certified`'s certified one",
+        ),
+    },
+    Site {
+        path: "crates/geom-core/src/lift.rs",
+        subject: "impl<T: Bounds> TryLift<T, f64> for LowerEnd",
+        why: Selection(
+            "a sealed fallible lift: it reads a bracket's ends to SELECT whether the value \
+             holds one side of zero, and answers with the lower end there; a size, whose \
+             upper end is positive, crosses only as a size, and a straddle has no image",
         ),
     },
     Site {
@@ -341,20 +390,6 @@ const ROSTER: &[Site] = &[
         ),
     },
     Site {
-        path: "crates/sweep/src/blend/build.rs",
-        subject: "nonpositive_size_gate",
-        why: Selection(
-            "both blend doors' size gate: the read decides whether the REQUEST is \
-             admissible at all — `lo() > 0` refuses, anything else proceeds — and that \
-             classification is value-channel-decided (a dual's bracket is its value \
-             channel's, so the door answers exactly what the f64 lane answers). The \
-             selected quantity is locally constant in the choice: on either side of the \
-             boundary the whole neighbourhood takes the same branch, and the branch it \
-             takes when refusing carries no geometry, only the low end as an f64 payload \
-             in `BlendError::NonpositiveSize`",
-        ),
-    },
-    Site {
         path: "crates/sweep/src/blend/reach.rs",
         subject: "sure",
         why: Selection(
@@ -466,6 +501,17 @@ const ROSTER: &[Site] = &[
         ),
     },
     Site {
+        path: "crates/sweep/src/blend/reach.rs",
+        subject: "crossing",
+        why: Selection(
+            "`n·τ` is kept only where its bracket's magnitude clears zero, so the plane \
+             certainly crosses the line; `None` otherwise. The classification is the \
+             value channel's at a dual, and the answer it selects is constant on the \
+             open set where the product is nonzero; the product itself is returned in \
+             the scalar",
+        ),
+    },
+    Site {
         path: "crates/sweep/src/blend/open/end_face.rs",
         subject: "impl<T: Bounds> SectionFrame<T>",
         why: Selection(
@@ -551,57 +597,21 @@ const ROSTER: &[Site] = &[
         why: Selection("the C6 inventory gate's `is the trig channel exactly 0.0` read"),
     },
     Site {
-        path: "crates/topo/src/validate.rs",
-        subject: "curve_datum_errors",
-        why: Selection(
-            "check 1's carrier datum findings: reads no bracket itself, and carries the \
-             bound only to hand the carrier's margins to `analytic_datum_verdicts`, whose \
-             line is this file's one representability read",
+        path: "crates/topo/src/clearance.rs",
+        subject: "stated_conic",
+        why: Payload(
+            "a conic carrier as the body stores it, each scalar its bracket's lower end, for \
+             `injective`'s stated-conic equality: an `f64` payload compared bit for bit, and \
+             `None` where a size's bracket straddles zero (`geom_core::lift::LowerEnd`)",
         ),
     },
     Site {
-        path: "crates/topo/src/validate.rs",
-        subject: "surface_datum_errors",
-        why: Selection(
-            "check 1's surface datum findings: reads no bracket itself, and carries the \
-             bound only to hand the surface's margins to `analytic_datum_verdicts`, whose \
-             line is this file's one representability read",
-        ),
-    },
-    Site {
-        path: "crates/topo/src/validate.rs",
-        subject: "analytic_datum_verdicts",
-        why: Selection(
-            "tier-3 check 1's representability read: `Bounds::lo` of each STORED datum's \
-             convention margin (`geom::Surface::representability_margins`, \
-             `geom::Curve3::representability_margins`) compared with \
-             zero — whether a datum lies inside the convention its variant states, a \
-             locally constant fact about data, not a geometric quantity of the body. It \
-             selects the refusal and never crosses into a certificate; the argument is \
-             the `bounds_allowlist` 2026-09-02 certified at-rest entry in `real.rs`, which \
-             discloses this as the file's one bracket read",
-        ),
-    },
-    Site {
-        path: "crates/sweep/src/test_support.rs",
-        subject: "arcs_at",
-        why: Selection(
-            "the raw radius-and-station scan `rim_arcs_at` seeds from, and the fixture \
-             selector for the one row whose subject is a set of arcs that is NOT a rim; \
-             same reads and same disposition as `rim_arcs_at` below",
-        ),
-    },
-    Site {
-        path: "crates/sweep/src/test_support.rs",
-        subject: "rim_arcs_at",
-        why: Selection(
-            "a test-side fixture SELECTOR, generic so the interval lane picks its rims \
-             through the same door as f64: which stored circle edge sits at a named \
-             radius and station, both enclosure ends compared against a fixed 1e-9 — a \
-             fixture-selection tolerance, not a kernel predicate. It chooses ONE seed \
-             edge for a request and decides nothing about it (`topo::query::rim_of` \
-             hands back the rim that seed belongs to); at a dual it reads the value \
-             channel's bracket and selects the edge the f64 lane selects",
+        path: "crates/topo/src/separation.rs",
+        subject: "misses",
+        why: Payload(
+            "a point's bracket becomes an f64 `Aabb` through `Aabb::from_points` and is \
+             tested against the f64 hull of the prototype's padded face boxes; the \
+             endpoints stop in that box, as the `bvh` constructor's do",
         ),
     },
 ];

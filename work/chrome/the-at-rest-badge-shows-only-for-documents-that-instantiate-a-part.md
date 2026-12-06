@@ -2,10 +2,13 @@
 id: the-at-rest-badge-shows-only-for-documents-that-instantiate-a-part
 kind: issue
 title: the viewer shows the at-rest badge only for a document that instantiates a part; a ⊔ of the document's own bodies gets none though its census runs
-status: open
+status: closed
 opened: 2026-11-02
 priority: P1
 cost: M
+closed: 2026-12-03
+pr: 8171
+branch: chrome/badge-every-union
 ---
 
 

@@ -34,7 +34,7 @@ use sweep::Revolution;
 use sweep::blend::FILLET3_SEAM_VERTEX_RECOURSE;
 use sweep::blend::build::fillet_edges;
 use sweep::test_support::{
-    assert_promises_either_side, cube, revolved_about_y, rim_arcs_at, waisted,
+    RevolvedBody, assert_promises_either_side, cube, keyed, lantern_rims, waisted_rims,
 };
 use topo::{Body, EdgeKey, FaceKey, validate_geometric};
 
@@ -56,24 +56,15 @@ const TOP: f64 = 1.2;
 const LIP_R: f64 = 0.2;
 const BORE: f64 = 0.1;
 
-fn lantern() -> Body<f64> {
-    let bulge = (0.6f64.asin() / 4.0).tan();
-    revolved_about_y(
-        vec![
-            v(0.0, 0.0, 0.0),
-            v(1.0, 0.0, bulge),
-            v(SHOULDER.0, SHOULDER.1, 0.0),
-            v(LIP_R, TOP, 0.0),
-            v(0.0, TOP, 0.0),
-        ],
-        Revolution::Full,
-        tol(),
-    )
+fn lantern() -> RevolvedBody<f64> {
+    keyed::lantern(tol())
 }
 
-fn bored_lantern() -> Body<f64> {
+/// The lantern bored on-axis: its rims are [`lantern_rims`]' vertices,
+/// as on the lantern.
+fn bored_lantern() -> RevolvedBody<f64> {
     let bulge = (0.6f64.asin() / 4.0).tan();
-    revolved_about_y(
+    keyed::revolved_about_y(
         vec![
             v(BORE, 0.0, 0.0),
             v(1.0, 0.0, bulge),
@@ -130,12 +121,13 @@ fn p1_the_seam_vertex_tag_fires_without_reading_convexity() {
     // A CONCAVE rim and a CONVEX one on the same body: each is one closed
     // edge on a full revolve, and the whole-rim request the tag's
     // recourse names carves on both material sides.
-    let body = sweep::test_support::finished("body", waisted(tol()), tol());
-    for (name, rim_r, rim_y) in [
-        ("the concave waist", 0.5, 0.5),
-        ("the convex base", 1.0, 0.0),
+    let made = keyed::waisted(tol());
+    let body = sweep::test_support::finished("body", made.body.clone(), tol());
+    for (name, vertex) in [
+        ("the concave waist", waisted_rims::WAIST),
+        ("the convex base", waisted_rims::BASE),
     ] {
-        let arcs = rim_arcs_at(&body, rim_r, rim_y);
+        let arcs = made.rim_in(&body, 0, vertex);
         assert_eq!(arcs.len(), 1, "{name} is one closed edge");
         fillet_edges(&body, &arcs, 0.05, tol())
             .unwrap_or_else(|e| panic!("{name}: the whole rim carves, got {e:?}"));
@@ -165,7 +157,7 @@ fn p1_the_seam_vertex_tag_fires_without_reading_convexity() {
 fn p2_the_lip_rim_removal_matches_a_hand_pappus_closed_form() {
     let r = 0.05;
     let source = lantern();
-    let arcs = rim_arcs_at(&source, LIP_R, TOP);
+    let arcs = source.rim(0, lantern_rims::LIP);
     assert_eq!(arcs.len(), 1, "the lip rim is one closed edge");
     let out = fillet_edges(
         &sweep::test_support::at_rest(&source, tol()),
@@ -315,8 +307,9 @@ fn p3_a_petrie_hexagon_cycle_never_assembles_into_a_closed_chain() {
 /// the ladder's strut.
 #[test]
 fn p4_the_lantern_neck_rim_carves() {
-    let source = sweep::test_support::finished("source", lantern(), tol());
-    let arcs = rim_arcs_at(&source, 1.0, 0.0);
+    let made = lantern();
+    let source = sweep::test_support::finished("source", made.body.clone(), tol());
+    let arcs = made.rim_in(&source, 0, lantern_rims::NECK);
     assert_eq!(arcs.len(), 1, "the neck rim is one closed edge");
     let (a, b) = faces_of(&source, arcs[0]);
     let planes = [a, b]
@@ -367,7 +360,7 @@ fn p4_the_lantern_neck_rim_carves() {
 #[test]
 fn p5_the_rim_arcs_plus_a_seam_meridian_carve_the_rim_and_leave_the_seam() {
     let body = lantern();
-    let mut req = rim_arcs_at(&body, SHOULDER.0, SHOULDER.1);
+    let mut req = body.rim(0, lantern_rims::SHOULDER);
     assert_eq!(req.len(), 1);
     // A seam: one curved face on both sides.
     let seam = body
@@ -411,14 +404,15 @@ fn p5_the_rim_arcs_plus_a_seam_meridian_carve_the_rim_and_leave_the_seam() {
 
 #[test]
 fn p6_one_edge_rims_bit_dump_for_the_merge_base_differential() {
-    let source = sweep::test_support::finished("source", bored_lantern(), tol());
+    let made = bored_lantern();
+    let source = sweep::test_support::finished("source", made.body.clone(), tol());
     let rims = [
-        ("neck", 1.0, 0.0),
-        ("shoulder", SHOULDER.0, SHOULDER.1),
-        ("lip", LIP_R, TOP),
+        ("neck", lantern_rims::NECK),
+        ("shoulder", lantern_rims::SHOULDER),
+        ("lip", lantern_rims::LIP),
     ];
-    for (name, r, y) in rims {
-        let arcs = rim_arcs_at(&source, r, y);
+    for (name, vertex) in rims {
+        let arcs = made.rim_in(&source, 0, vertex);
         assert_eq!(arcs.len(), 1, "{name} is one closed edge on the twin");
         let out = fillet_edges(&source, &arcs, 0.05, tol())
             .unwrap_or_else(|e| panic!("{name} carves on the twin, got {e:?}"));

@@ -91,7 +91,7 @@ fn oblique_circle_through(p: Point3<f64>) -> Curve3<f64> {
     let helper = Vec3::unit_x();
     let u = unit(helper - axis * helper.dot(axis));
     let radius = 0.3;
-    Curve3::circle(p - u * radius, axis, radius, u)
+    Curve3::circle(p - u * radius, axis, geom_core::Size::fixture(radius), u)
 }
 
 /// A circle ⊥ the torus's axis through `p` on its crest, centred
@@ -104,7 +104,7 @@ fn crest_circle_through(p: Point3<f64>) -> Curve3<f64> {
     Curve3::circle(
         center,
         Vec3::unit_y(),
-        radius,
+        geom_core::Size::fixture(radius),
         (p - center) * (1.0 / radius),
     )
 }
@@ -292,7 +292,7 @@ fn tilted_parallel_through(p: Point3<f64>, tilt: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, p.y, 0.0),
         unit(Vec3::new(tilt, 1.0, 0.0)),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::new(p.x / r, 0.0, p.z / r),
     )
 }
@@ -584,7 +584,7 @@ fn a_torus_face_bounded_by_a_villarceau_arc_mints_on_either_family() {
         let villarceau = Curve3::circle(
             Point3::new(r, 0.0, 0.0),
             Vec3::unit_x().cross(side),
-            big,
+            geom_core::Size::fixture(big),
             Vec3::unit_x(),
         );
         assert!(villarceau.eval(0.0).distance(outer) < 1e-12);

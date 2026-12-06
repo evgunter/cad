@@ -15,8 +15,7 @@ fn the_sheet_has_a_singular_set_its_tips_are_read_against() {
     );
     let sheet = |major_radius: f64| Surface::Spindle {
         frame: geom::Frame::new(o, z, x),
-        major_radius,
-        minor_radius: 1.0,
+        sheet: geom::SpindleSheet::fixture(major_radius, 1.0, geom_core::Tol::witness()),
     };
     for (surface, has) in [
         (sheet(-0.4), true),
@@ -25,14 +24,14 @@ fn the_sheet_has_a_singular_set_its_tips_are_read_against() {
         (
             Surface::Sphere {
                 frame: geom::Frame::new(o, z, x),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             true,
         ),
         (
             Surface::Cone {
                 frame: geom::Frame::new(o, z, x),
-                half_angle: 0.4,
+                half_angle: geom::HalfAngle::fixture(0.4),
             },
             true,
         ),
@@ -45,15 +44,14 @@ fn the_sheet_has_a_singular_set_its_tips_are_read_against() {
         (
             Surface::Cylinder {
                 frame: geom::Frame::new(o, z, x),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             false,
         ),
         (
             Surface::Torus {
                 frame: geom::Frame::new(o, z, x),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
             false,
         ),

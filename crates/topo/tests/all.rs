@@ -71,16 +71,22 @@ mod a_block_resting_in_the_zero_band_unions;
 mod a_callers_interval_is_refused_at_its_door;
 #[path = "a_circle_no_row_holds_ends_alike_in_every_form.rs"]
 mod a_circle_no_row_holds_ends_alike_in_every_form;
+#[path = "a_conic_torus_whole_and_as_tiles_spend_alike.rs"]
+mod a_conic_torus_whole_and_as_tiles_spend_alike;
 #[path = "a_corner_reads_only_its_own_sectors.rs"]
 mod a_corner_reads_only_its_own_sectors;
 #[path = "a_corrupted_row_is_never_read_as_its_carrier_off_the_face.rs"]
 mod a_corrupted_row_is_never_read_as_its_carrier_off_the_face;
-#[path = "a_crossings_containment_turns_on_its_admitted_parameter.rs"]
-mod a_crossings_containment_turns_on_its_admitted_parameter;
 #[path = "a_decided_overlap_decides_its_pair.rs"]
 mod a_decided_overlap_decides_its_pair;
+#[path = "a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs"]
+mod a_definite_sign_over_a_face_is_levered_past_its_displacement_arm;
 #[path = "a_doubled_line_does_not_revert.rs"]
 mod a_doubled_line_does_not_revert;
+#[path = "a_dual_runs_no_row_certification_at_rest.rs"]
+mod a_dual_runs_no_row_certification_at_rest;
+#[path = "a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat.rs"]
+mod a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat;
 #[path = "a_face_inside_an_edges_wedge_refuses_at_tier_3_prime.rs"]
 mod a_face_inside_an_edges_wedge_refuses_at_tier_3_prime;
 #[path = "a_figure_eight_hole_cut_through_its_pinch.rs"]
@@ -480,6 +486,8 @@ mod a_widened_rotation_moves_a_body;
 mod an_all_pending_cube_at_public_doors;
 #[path = "certified_enclosure_impl_census.rs"]
 mod certified_enclosure_impl_census;
+#[path = "check_12_is_what_the_merge_leaves.rs"]
+mod check_12_is_what_the_merge_leaves;
 #[path = "cleave_mint_doors.rs"]
 mod cleave_mint_doors;
 #[path = "divided_cell_carry.rs"]
@@ -510,10 +518,12 @@ mod split_tangent_edge;
 mod split_through_a_union_pinch;
 #[path = "split_through_an_apex.rs"]
 mod split_through_an_apex;
-#[path = "tangent_touch_charges_both_sags.rs"]
-mod tangent_touch_charges_both_sags;
+#[path = "tangent_touch_reads_the_signed_separation.rs"]
+mod tangent_touch_reads_the_signed_separation;
 #[path = "the_fin_crown_winds_as_a_solid.rs"]
 mod the_fin_crown_winds_as_a_solid;
+#[path = "the_gate_confirms_every_record.rs"]
+mod the_gate_confirms_every_record;
 #[path = "the_offset_door_sections_a_cone_with_a_coaxial_sphere_or_torus.rs"]
 mod the_offset_door_sections_a_cone_with_a_coaxial_sphere_or_torus;
 #[path = "the_placed_boolean_door_is_the_pair_door.rs"]

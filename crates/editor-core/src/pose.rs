@@ -1234,9 +1234,13 @@ pub enum PoseConstruction {
     },
     /// [`PoseDef::FaceChart`]: no lever is formed for what the chart
     /// carries: its reach is not in hand
-    /// ([`crate::mate::LeverRefusal::Shape`]), or it, the slides and the
+    /// ([`crate::mate::LeverRefusal::Carried`]); it, the slides and the
     /// face stand too far from the space's origin for the least turn to
-    /// be decided over them ([`crate::mate::LeverRefusal::OutOfRange`]).
+    /// be decided over them ([`crate::mate::LeverRefusal::OutOfRange`]),
+    /// or for its rounding under any orientation
+    /// ([`crate::mate::LeverRefusal::PastRoundingReach`]); or they are
+    /// smaller than the band can see
+    /// ([`crate::mate::LeverRefusal::BelowZeroBand`]).
     FaceChartUnleverable {
         /// Why.
         refusal: Box<crate::mate::LeverRefusal>,

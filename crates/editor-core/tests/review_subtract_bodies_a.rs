@@ -8,7 +8,7 @@ use crate::blocks::{block, block_on, census_of};
 use crate::fixture::{self, insert, step};
 use editor_core::{
     Bodies, BodyRead, BooleanValue, CitedInput, DocEdit, Evaluation, Formula, NamedCell, Node,
-    NodeErrorKind, NodeResult, Operand, ProfileDoc, RecipeNodeId, TargetAxis, ValuePayload,
+    NodeResult, Operand, ProfileDoc, RecipeNodeId, TargetAxis, ValuePayload,
 };
 use geom_core::Tol;
 
@@ -157,8 +157,7 @@ fn said(ev: &Evaluation<f64>, id: RecipeNodeId) -> Said {
     rows.sort();
     let inputs = value.carry.cited_inputs.as_ref();
     let mut records: Vec<String> = value
-        .carry
-        .contacts
+        .contacts()
         .rows()
         .iter()
         .map(|r| {
@@ -416,8 +415,7 @@ fn carried_inputs(ev: &Evaluation<f64>, id: RecipeNodeId) -> Vec<String> {
         .value(id)
         .unwrap_or_else(|| panic!("{id:?} evaluated: {:?}", ev.result(id)));
     let mut out: Vec<String> = value
-        .carry
-        .contacts
+        .contacts()
         .rows()
         .iter()
         .flat_map(|r| r.cites.iter().collect::<Vec<_>>())
@@ -464,7 +462,7 @@ fn a_fold_cites_its_plate_and_each_tool_by_its_read_in_every_order() {
         want.contains(&plate_read),
         "the pair cut carries the plate's kiss and the punches': {:?}",
         ev.value(lone_cut)
-            .map(|v| (&v.carry.contacts, &v.carry.cited_inputs))
+            .map(|v| (v.contacts(), &v.carry.cited_inputs))
     );
     for order in [
         vec![hole, punches],
@@ -478,8 +476,7 @@ fn a_fold_cites_its_plate_and_each_tool_by_its_read_in_every_order() {
             carried_inputs(&ev, cut),
             want,
             "{order:?}: {:?}",
-            ev.value(cut)
-                .map(|v| (&v.carry.contacts, &v.carry.cited_inputs))
+            ev.value(cut).map(|v| (v.contacts(), &v.carry.cited_inputs))
         );
         census_of(&ev, cut).unwrap_or_else(|e| panic!("{order:?}: {e:?}"));
         let listed: Vec<String> = core::iter::once(p)
@@ -525,7 +522,7 @@ fn a_fold_cites_its_plate_and_each_tool_by_its_read_in_every_order() {
             "{order:?} less its first: {:?}",
             later
                 .value(survivor)
-                .map(|v| (&v.carry.contacts, &v.carry.cited_inputs))
+                .map(|v| (v.contacts(), &v.carry.cited_inputs))
         );
         // The undo: the document before, over the evaluation after.
         let undone = fixture::run_with_prior(&doc, &later);
@@ -607,14 +604,15 @@ fn deleting_a_tool_keeps_the_cut_by_the_rest_in_order() {
     assert!((v - 0.6).abs() < 1e-9, "the reader reads the plate: {v}");
 }
 
-/// **A family with an empty member refuses at the tool seat, typed**:
+/// **A family with an empty member at the tool seat cuts with its other
+/// members** (`a − ∅ = a`, `docs/DESIGN.md` `[topology.conventions]`):
 /// `F[k] − F[1]` over a row of three blocks has member 1 empty, and a
 /// subtract whose tool reads that family whole — spelled as one read,
-/// read as the family, or beside another tool — refuses `EmptyMember`
-/// naming the family and member 1. Red if the cut skips the empty
-/// member, panics, or refuses untyped.
+/// read as the family, or beside another tool that misses the plate —
+/// is the plate (45) less members 0 and 2 (0.75 each). Red if the cut
+/// refuses the empty member or panics.
 #[test]
-fn a_family_with_an_empty_member_at_the_tool_seat_refuses_typed() {
+fn a_family_with_an_empty_member_at_the_tool_seat_cuts_with_the_others() {
     let base = std::cell::Cell::new(None);
     let (doc, _, cut) = crate::g_family_of_booleans::cut_row(|doc, b, row| {
         base.set(Some(b));
@@ -648,22 +646,15 @@ fn a_family_with_an_empty_member_at_the_tool_seat_refuses_typed() {
         },
     );
     let ev = run(&doc);
-    let k = doc.var_named("k").unwrap();
     for (what, id) in [
         ("spelled as one read", spelled),
         ("read whole", whole),
         ("beside another tool", beside),
     ] {
+        let v = volume(the_body(&ev, id));
         assert!(
-            matches!(
-                ev.result(id),
-                Some(NodeResult::Failed(e)) if matches!(
-                    &e.kind,
-                    NodeErrorKind::EmptyMember { input, at } if *input == cut && at == &[(k, 1)]
-                )
-            ),
-            "the family {what} at the tool: {:?}",
-            ev.result(id)
+            (v - 43.5).abs() < 1e-9,
+            "the family {what} at the tool cuts members 0 and 2: {v}"
         );
     }
 }

@@ -465,11 +465,11 @@ fn the_bite_rides_the_carried_cone_cylinder_section() {
     let band = geom_core::Band::linear(tol).unwrap();
     let wall = geom::Surface::Cone {
         frame: geom::Frame::new(p(0.0, 1.0, 0.0), -Vec3::unit_y(), Vec3::unit_x()),
-        half_angle: PI / 4.0,
+        half_angle: geom::HalfAngle::fixture(PI / 4.0),
     };
     let rod = geom::Surface::Cylinder {
         frame: geom::Frame::new(p(0.0, 0.45, 0.8), Vec3::unit_x(), Vec3::unit_y()),
-        radius: 0.3,
+        radius: geom::Radius::fixture(0.3, geom_core::Tol::witness()),
     };
     let region = geom_brep::ExtentBall::of_box(p(-2.0, 0.0, -1.2), p(2.0, 1.2, 1.2));
     let carried = match geom_brep::pair_section(
@@ -580,7 +580,7 @@ fn a_tangent_plane_refuses_and_a_sector_on_the_cone_face_builds_where_it_certifi
             "{label}: tier 3"
         );
         assert_eq!(
-            topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol),
+            topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol),
             Ok(()),
             "{label}: tier 3′"
         );

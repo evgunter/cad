@@ -18,8 +18,10 @@
 //! the four poses that bend away from the pipe union at the closed form,
 //! sound at tier 3 and 3′. The four that
 //! bend back into the pipe are no junction (their walls leave the rim on
-//! one side) and refuse their rims at the glue door
-//! (`work/tang/an-elbow-bent-back-into-its-pipe-meets-it-along-a-rim-and-a-crossing.md`).
+//! one side, a nested touch) and their bend changes sign round the rim,
+//! so the walls cross beside it: the glue door refuses the overlap as an
+//! arm not built
+//! (`work/tang/a-nested-rim-whose-bend-changes-sign-has-no-overlap-arm.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -246,7 +248,7 @@ fn refusal<'j>(j: &'j Joined, what: &str) -> &'j topo::BooleanError {
         j.ev.node_error(j.union)
             .unwrap_or_else(|| panic!("{what}: the union refuses"));
     match &refusal.kind {
-        editor_core::NodeErrorKind::Boolean(e) => e,
+        editor_core::NodeErrorKind::Boolean { error: e, .. } => e,
         other => panic!("{what}: a Boolean refusal: {other:?}"),
     }
 }
@@ -303,39 +305,55 @@ fn an_elbow_bent_away_from_its_pipe_glues_a_junction_on_both_rims() {
     }
 }
 
-/// **The four elbows bent back into the pipe refuse at the glue door,
-/// as before the junction**: the two walls leave each rim on one side, so
-/// no junction glues, and the door reads the rim as it always has, the
-/// tangency table along its turn, where the bend's relative curvature
-/// passes through zero and lands in the band. What these poses owe is
-/// TANG's (`work/tang/an-elbow-bent-back-into-its-pipe-meets-it-along-a-rim-and-a-crossing.md`).
+/// **The four elbows bent back into the pipe refuse their rims as an
+/// overlap the Boolean does not build**, the pipe's and the rod's: each
+/// wall pair leaves its rim on one side, and the bend's relative
+/// curvature reads both signs round the rim, so the walls cross beside
+/// it. That is a decided pose, not an in-band one, and the refusal names
+/// the arm and its recourse, which the poses bent away follow
+/// ([`an_elbow_bent_away_from_its_pipe_glues_a_junction_on_both_rims`]).
 #[test]
-fn an_elbow_bent_back_into_its_pipe_refuses_its_rims_at_the_glue_door() {
-    for (end, off) in the_eight_poses()
-        .into_iter()
-        .filter(|&(_, off)| !bends_away(off))
-    {
-        let what = format!("pipe, {end:?} cap, {off:?}");
-        let j = join(true, end, off);
-        let (walls, _) = door(&j);
-        assert!(
-            walls.iter().all(|d| matches!(
-                d,
-                topo::boolean::RimDoor::Refused(topo::BooleanErrorKind::Escalated)
-            )),
-            "{what}: each wall pair refuses in band at the table: {walls:?}"
-        );
-        let refusal =
-            j.ev.node_error(j.union)
-                .unwrap_or_else(|| panic!("{what}: the union refuses"));
-        assert!(
-            matches!(
-                &refusal.kind,
-                editor_core::NodeErrorKind::Boolean(topo::BooleanError::Escalated { .. })
-            ),
-            "{what}: the door's in-band refusal: {:?}",
-            refusal.kind
-        );
+fn an_elbow_bent_back_into_its_pipe_refuses_its_rims_as_an_unbuilt_overlap() {
+    use topo::boolean::RimDoor;
+    for hollow in [true, false] {
+        for (end, off) in the_eight_poses()
+            .into_iter()
+            .filter(|&(_, off)| !bends_away(off))
+        {
+            let what = format!("hollow {hollow}, {end:?} cap, {off:?}");
+            let j = join(hollow, end, off);
+            let (walls, rest) = door(&j);
+            assert!(
+                !walls.is_empty()
+                    && walls.iter().all(|d| matches!(
+                        d,
+                        RimDoor::Refused(topo::BooleanErrorKind::RimOverlapArmUnbuilt)
+                    )),
+                "{what}: each wall pair refuses as the overlap arm: {walls:?}"
+            );
+            assert!(
+                rest.iter().all(|d| *d == RimDoor::NotTangent),
+                "{what}: every other pair meets at a corner: {rest:?}"
+            );
+            assert!(
+                matches!(
+                    refusal(&j, &what),
+                    topo::BooleanError::RimOverlapArmUnbuilt {
+                        faces: [
+                            (_, geom::SurfaceKind::Cylinder),
+                            (_, geom::SurfaceKind::Torus)
+                        ]
+                    }
+                ),
+                "{what}: the union refuses as the overlap arm, the pipe's wall first: {:?}",
+                refusal(&j, &what)
+            );
+            let text = j.ev.node_error(j.union).unwrap().kind.to_string();
+            assert!(
+                text.contains("Recourse: bend one part the other way"),
+                "{what}: the refusal ends on its recourse: {text}"
+            );
+        }
     }
 }
 
@@ -507,8 +525,9 @@ fn built(j: &Joined) -> Built {
     let body = crate::corpus::body_of(&j.ev, j.union);
     let none = ContactRecords::default();
     let value = j.ev.value(j.union).expect("a value");
+    let held = value.contacts();
     let contacts = match &value.payload {
-        ValuePayload::Boolean(BooleanValue::Body { .. }) => &*value.carry.contacts,
+        ValuePayload::Boolean(BooleanValue::Body { .. }) => &held,
         _ => &none,
     };
     let finished = topo::test_support::finished("the union", body.clone(), Tol::witness());

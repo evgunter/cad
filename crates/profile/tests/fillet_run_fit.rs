@@ -265,7 +265,7 @@ fn a_run_out_below_the_band_is_a_zero_fit() {
 /// The band's multiplier `K`: the band is `(ε, Kε)`.
 fn k() -> f64 {
     let band = geom_core::Band::linear(Tol::witness()).expect("the run's band");
-    band.escalate() / band.zero()
+    band.k()
 }
 
 /// **A run just past the band builds and then escalates a span check.**

@@ -81,3 +81,11 @@ both limits on their own lever. Row 17's open sign moved to SECTTORUS
 SHELL's `a-moved-rims-radius-is-positive-by-agreement-not-by-a-decision`
 is closed by this PR; the finiteness row is ruled by `[sizes]` and
 lists the guards its build retires.
+
+## 2026-12-01 — names this file cites that GERM S3a retired (PR 7998)
+
+`pc_cylinder_radius`: retired with the section arms' radius guards on a cylinder
+and a sphere. Such a radius is decided once, where its surface is
+minted (`geom::Radius`, under a row of `geom::rows::RadiusMint`), and
+no section arm reads its sign. What this file says of those names is
+the state before that; what it says of a torus's tube or ring stands.

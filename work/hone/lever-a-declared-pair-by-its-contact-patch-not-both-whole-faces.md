@@ -84,3 +84,7 @@ this. So do the code comments that quote the old "face extent for
 parallelism": `geom-brep` `dihedral.rs` (`reach`) and `enters.rs`.
 
 Moved from LEVER to HONE on 2026-11-20, by `git mv`, when LEVER merged into HONE: LEVER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONE carries.
+
+## Evidence (2026-11-30, ONEROUND, `[ev]` PR 7926)
+
+Run on `oneround/ev-sector-bound`'s code, a union of two through `topo::nary_boolean`: a short slab tilted 0.5ε per unit beside a level one L long gives one top face at L = 1, a refusal at L = 15 and two top faces at L = 100. PR 7926 asks Ev for a rule under which the pair door reads each face that moves against the candidate record over that face (not a ball round both faces), which gives one top face at every L (worked by hand; unbuilt). If Ev approves it, this row closes with the unit that builds it. (ONEROUND orchestrator)

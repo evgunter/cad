@@ -551,7 +551,7 @@ fn a_sphere_cutting_a_spline_wall_in_one_open_branch_is_cleared() {
     let s = read(
         &Surface::Sphere {
             frame: geom::Frame::new(p(0.5, -0.3, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            radius: 0.5,
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         },
         &square(),
     );
@@ -572,7 +572,7 @@ fn a_cylinder_cutting_a_spline_wall_in_one_open_branch_is_cleared() {
         &square(),
         &Surface::Cylinder {
             frame: geom::Frame::new(p(0.5, -0.1, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            radius: 0.3,
+            radius: geom::Radius::fixture(0.3, geom_core::Tol::witness()),
         },
     );
     assert_eq!(lone(&s).reaches, Some(Side::F), "{s:?}");
@@ -595,7 +595,7 @@ fn a_spline_wall_touching_a_sphere_is_read_as_a_touch() {
         &dome(),
         &Surface::Sphere {
             frame: geom::Frame::new(p(0.5, 0.5, 1.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
     );
     let Section::Touch(t) = &s else {

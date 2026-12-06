@@ -24,8 +24,8 @@ use sweep::ExtrudeSide;
 use sweep::blend::BlendError;
 use sweep::blend::build::fillet_edges;
 use sweep::test_support::{
-    arc_polygon, arc_run, bored_block_of_arcs, circle_arcs_at_z, disc_of_arcs, finished,
-    pocket_of_arcs,
+    Cap, arc_polygon, arc_run, assert_z_rim_census, bored_block_of_arcs, disc_of_arcs, finished,
+    keyed, pocket_of_arcs,
 };
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use topo::{
@@ -899,10 +899,17 @@ fn seam_vertex_fires_only_where_rim_of_lists_the_rim() {
     // one-seam reading read incidence alone: one arc of a disc of
     // arcs. `rim_of` reads structure, so it lists the disc's arcs as
     // one rim, and the tag's recourse holds there too.
-    let disc = disc_of_arcs(2, 1.0, 1.0, t);
-    let arcs = circle_arcs_at_z(&disc, 1.0);
-    assert_eq!(arcs.len(), 2);
-    let rim = topo::query::rim_of(&disc, arcs[0]).expect("rim_of lists a disc of arcs");
+    let disc = keyed::disc_of_arcs(2, 1.0, 1.0, t);
+    let arcs = disc.cap_edges(0, Cap::Top);
+    assert_z_rim_census(
+        &disc,
+        &arcs,
+        Point3::new(0.0, 0.0, 1.0),
+        1.0,
+        2,
+        "the disc's top",
+    );
+    let rim = topo::query::rim_of(&disc.body, arcs[0]).expect("rim_of lists a disc of arcs");
     assert!(
         arcs.iter().all(|a| rim.contains(a)),
         "the rim holds both arcs"

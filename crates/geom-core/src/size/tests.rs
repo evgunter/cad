@@ -263,17 +263,63 @@ fn the_unit_size_is_one_at_every_scalar() {
     );
 }
 
-/// The refusal names its kind and tells the value.
+/// The refusal names its kind and tells the value. A zero refuses as
+/// not positive, so an enclosure reaching zero from below does not read
+/// as zero.
 #[test]
 fn a_refusal_says_its_kind_and_its_value() {
     let text = |x: f64| Size::new(x).unwrap_err().to_string();
-    assert_eq!(text(0.0), "size 0 m is zero");
+    assert_eq!(text(0.0), "size 0 m is not positive");
     assert_eq!(text(-2.5), "size -2.5 m is negative");
     assert_eq!(text(f64::NAN), "size is not a number");
     assert!(
         text(INF).ends_with("is not a finite length"),
         "{}",
         text(INF)
+    );
+    let below = Size::new(iv(-1.0, 0.0)).unwrap_err().to_string();
+    assert!(
+        below.ends_with("is not positive") && !below.contains("is zero"),
+        "[-1, 0] reaches zero from below: {below}"
+    );
+}
+
+/// **A refusal tells the value in the role its mint named**: the given
+/// door tells the caller's number back as received, the computed door
+/// tells a derived one on the grid. The oracle is the number's own
+/// spelling: `0.1 − 0.3` is `-0.19999999999999998` exactly, and `-0.2`
+/// on the grid.
+#[test]
+fn a_refusal_tells_the_value_in_its_role() {
+    let x = 0.1 - 0.3;
+    assert_eq!(x.to_string(), "-0.19999999999999998");
+    let given = Size::given(x).unwrap_err();
+    let computed = Size::new(x).unwrap_err();
+    let held = |r: &SizeRefusal| match r {
+        SizeRefusal::Negative { size } => size.as_given(),
+        other => panic!("{other:?} is not the negative refusal"),
+    };
+    assert_eq!(
+        held(&given),
+        Some(x),
+        "the given door holds the given number"
+    );
+    assert_eq!(
+        held(&computed),
+        None,
+        "the computed door holds no given number"
+    );
+    assert_eq!(given.to_string(), "size -0.19999999999999998 m is negative");
+    assert_eq!(computed.to_string(), "size -0.2 m is negative");
+    assert_eq!(
+        Size::of(x, SizeRole::Given).unwrap_err(),
+        given,
+        "the mint at the given role is the given door"
+    );
+    assert_eq!(
+        Size::of(x, SizeRole::Computed).unwrap_err(),
+        computed,
+        "the mint at the computed role is the computed door"
     );
 }
 

@@ -196,7 +196,7 @@ fn bar_walls<T: Real + Bounds>(body: &Body<T>, section: Section, k: f64) -> Vec<
     body.faces()
         .filter(|(fk, _)| match (body.face_surface(*fk), section) {
             (Ok(geom::Surface::Cylinder { radius, .. }), Section::Round(a)) => {
-                (mid(*radius) - a).abs() < 1e-9 * k
+                (mid(radius.get()) - a).abs() < 1e-9 * k
             }
             (Ok(geom::Surface::Plane { frame, .. }), Section::Square(_)) => {
                 let (origin, normal) = (frame.origin(), frame.axis());

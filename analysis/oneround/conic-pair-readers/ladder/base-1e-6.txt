@@ -1,0 +1,13 @@
+circle	f64	apart	right	318
+circle	f64	meets	refused:curve_pair_pose_basin	24
+circle	f64	meets	right	135
+circle	interval	apart	right	318
+circle	interval	meets	WRONG	1
+circle	interval	meets	refused:curve_pair_pose_basin	39
+circle	interval	meets	right	119
+line	f64	apart	right	318
+line	f64	meets	right	159
+line	interval	apart	right	318
+line	interval	meets	refused:curve_pair_walk_pair_gap	35
+line	interval	meets	right	124
+WRONG {"door": "circle", "lane": "interval", "fat": true, "target": 1000000000.0, "case": 4, "place": "far", "theta": 2.0, "gamma": 1.5707963267948966, "shift": 0.0, "kind": "ok", "fault": null, "row": null, "in_box": false, "seam_at_anchor": true, "gap": 1.1363940671355516e-08, "truth": "meets", "said": "apart", "wrong": true, "off": []}

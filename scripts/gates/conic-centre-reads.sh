@@ -62,17 +62,20 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 PINS=scripts/gates/conic-centre-reads.counts
+MINT_PINS=scripts/gates/frame-mint-doors.counts
 CENSUS=scripts/conic_centre_census.py
 WORKFLOW=.github/workflows/ci.yml
 ARMING='#![cfg_attr(not(test), deny(clippy::disallowed_methods))]'
 FORCE='--force-warn clippy::disallowed_methods'
 DOORS=(geom::Conic::frame geom::Conic::center geom::Circle::frame geom::Ellipse::frame geom::Curve3::frame geom::Conic::unit_in_plane geom::Curve3::circle_at geom::cover::Cover::arc)
+# The frame mints, whose library uses the census holds at $MINT_PINS.
+MINTS=(geom::Frame::new geom::Curve3::circle geom::Ellipse::anchored geom_core::RigidMotion::squared geom_core::RigidMotion::squared_about)
 
 gate() {
   local f
-  for f in "$PINS" "$CENSUS" "$WORKFLOW" clippy.toml Cargo.toml; do gate_require_file "$f"; done
+  for f in "$PINS" "$MINT_PINS" "$CENSUS" "$WORKFLOW" clippy.toml Cargo.toml; do gate_require_file "$f"; done
   local bad=0 door root
-  for door in "${DOORS[@]}"; do
+  for door in "${DOORS[@]}" "${MINTS[@]}"; do
     if ! grep -qF "path = \"$door\"" clippy.toml; then
       printf 'clippy.toml: disallowed-methods does not name %s\n' "$door"
       bad=1
@@ -111,6 +114,10 @@ gate() {
     printf '%s: a line that is neither a comment nor "<file> <count>"\n' "$PINS"
     bad=1
   fi
+  if grep -vE '^(#.*|crates/[^ ]+\.rs [a-z_:]+::[A-Za-z0-9_:]+ [1-9][0-9]*)$' "$MINT_PINS" | grep -q .; then
+    printf '%s: a line that is neither a comment nor "<file> <mint> <count>"\n' "$MINT_PINS"
+    bad=1
+  fi
   if [ "$bad" -ne 0 ]; then
     gate_error "the census of a conic's centre reads is not wired (above): clippy counts the reads under $FORCE and $CENSUS holds them at $PINS; without the doors, the flag, the census step or a root's deny line a new read of a derived centre lands unseen"
     exit 1
@@ -124,7 +131,7 @@ gate_plant_clean() {
   {
     printf 'disallowed-methods = [\n'
     local door
-    for door in "${DOORS[@]}"; do printf '    { path = "%s", reason = "r" },\n' "$door"; done
+    for door in "${DOORS[@]}" "${MINTS[@]}"; do printf '    { path = "%s", reason = "r" },\n' "$door"; done
     printf ']\n'
   } > "$1/clippy.toml"
   printf '[workspace.lints.clippy]\ndisallowed_methods = "allow"\n' > "$1/Cargo.toml"
@@ -134,6 +141,7 @@ gate_plant_clean() {
   done < <(find "$1/crates" -path '*/src/lib.rs' -type f)
   printf '%s\n' "$ARMING" > "$1/crates/geom/src/lib.rs"
   printf '# pins\ncrates/geom/src/reader.rs 1\n' > "$1/$PINS"
+  printf '# pins\ncrates/geom/src/frame.rs geom_core::RigidMotion::squared 1\n' > "$1/$MINT_PINS"
   printf '# census\n' > "$1/$CENSUS"
   {
     printf '          cargo clippy $SCOPE --all-targets -- -D warnings %s\n' "$FORCE"
@@ -169,6 +177,15 @@ plant_pin_malformed() {
   printf 'crates/geom/src/reader.rs one\n' >> "$1/$PINS"
 }
 
+plant_mint_dropped() {
+  grep -v 'geom_core::RigidMotion::squared_about"' "$1/clippy.toml" > "$1/clippy.toml.new"
+  mv "$1/clippy.toml.new" "$1/clippy.toml"
+}
+
+plant_mint_pin_malformed() {
+  printf 'crates/geom/src/frame.rs 1\n' >> "$1/$MINT_PINS"
+}
+
 gate_selftest() {
   local want="the census of a conic's centre reads is not wired"
   gate_selftest_clean
@@ -178,8 +195,10 @@ gate_selftest() {
   gate_selftest_case "$want" plant_unarmed_bin
   gate_selftest_case "$want" plant_door_dropped
   gate_selftest_case "$want" plant_pin_malformed
+  gate_selftest_case "$want" plant_mint_dropped
+  gate_selftest_case "$want" plant_mint_pin_malformed
   python3 "$GATE_REPO_ROOT/$CENSUS" --selftest
-  printf '%s selftest OK: passes a clean fixture; fires on a clippy invocation without the forced lint, a missing census step, a library and a binary root without the deny line, a door dropped from clippy.toml and a malformed pin; the census script passed its own\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture; fires on a clippy invocation without the forced lint, a missing census step, a library and a binary root without the deny line, a door or a frame mint dropped from clippy.toml, and a malformed pin of either census; the census script passed its own\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

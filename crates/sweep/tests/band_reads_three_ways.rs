@@ -267,7 +267,7 @@ fn the_three_way_reading_replays_at_interval() {
             &BlendRequest {
                 body: &f,
                 edges: vec![the_edge(&f)],
-                size: R,
+                size: geom_core::Size::fixture(R),
             },
             band(),
         );
@@ -275,7 +275,7 @@ fn the_three_way_reading_replays_at_interval() {
             &BlendRequest {
                 body: &i,
                 edges: vec![the_edge(&i)],
-                size: iv(R),
+                size: geom_core::Size::fixture(iv(R)),
             },
             band(),
         );
@@ -459,31 +459,28 @@ fn a_tilted_through_slot_crossing_the_band_refuses_as_a_crossing() {
 #[test]
 fn a_whole_rims_band_reads_a_void_three_ways() {
     use sweep::Revolution;
-    use sweep::test_support::{ball_poled_y, corners, one_edge_rim_at, revolved_about_y};
+    use sweep::test_support::{RealizedBody, ball_poled_y, corners, keyed};
     let t = tol();
-    let tube = sweep::test_support::finished(
-        "tube",
-        revolved_about_y(
-            corners(&[(0.3, 0.0), (1.0, 0.0), (1.0, 1.0), (0.3, 1.0)]),
-            Revolution::Full,
-            t,
-        ),
+    let made = keyed::revolved_about_y(
+        corners(&[(0.3, 0.0), (1.0, 0.0), (1.0, 1.0), (0.3, 1.0)]),
+        Revolution::Full,
         t,
     );
+    /// The tube's outer top rim, its vertex `(1, 1)`.
+    const OUTER_TOP: usize = 2;
+    let top = made.one_edge_rim(0, OUTER_TOP);
+    let tube = sweep::test_support::finished("tube", made.into_body(), t);
     let read = |c: f64| {
         let ball = sweep::test_support::finished(
             "ball",
             ball_poled_y::<f64>(0.01, Vec3::new(c, c, 0.0), t),
             t,
         );
-        let body = topo::subtract(&tube, &ball, t)
-            .expect("the cut")
-            .body()
-            .expect("material")
-            .body
-            .clone();
-        let rim = one_edge_rim_at(&body, 1.0, 1.0);
-        Verb::Fillet.run(&body, &[rim], 0.3)
+        let cut =
+            RealizedBody::of(topo::subtract(&tube, &ball, t).expect("the cut")).expect("material");
+        let rim = cut.a_rim(&[top]);
+        let body = sweep::test_support::finished("the cut tube", cut.into_body(), t);
+        Verb::Fillet.run(&body, &rim, 0.3)
     };
     let (_, chain, margin) = wholly_inside("inside", read(0.97));
     assert_eq!(chain, Convexity::Convex, "inside: the convex rim");

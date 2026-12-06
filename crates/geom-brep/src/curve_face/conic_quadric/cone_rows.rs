@@ -23,7 +23,7 @@ fn cone(apex: [f64; 3], axis: [f64; 3], half_angle: f64) -> geom::Surface<f64> {
     let axis = Vec3::from_array(axis).normalize();
     geom::Surface::Cone {
         frame: geom::Frame::new(Point3::from_array(apex), axis, axis.orthonormal_basis().0),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     }
 }
 
@@ -36,7 +36,7 @@ fn parts(s: &geom::Surface<f64>) -> (Point3<f64>, Vec3<f64>, f64) {
         unreachable!("the rows build cones")
     };
     let (apex, axis) = (frame.origin(), frame.axis());
-    (apex, axis, half_angle)
+    (apex, axis, half_angle.get())
 }
 
 /// The cone's quadric form at `p`, from `p`: positive outside both
@@ -82,7 +82,12 @@ fn door(
 
 fn circle(c: [f64; 3], n: [f64; 3], r: f64) -> geom::Curve3<f64> {
     let n = Vec3::from_array(n).normalize();
-    geom::Curve3::circle(Point3::from_array(c), n, r, n.orthonormal_basis().0)
+    geom::Curve3::circle(
+        Point3::from_array(c),
+        n,
+        geom_core::Size::fixture(r),
+        n.orthonormal_basis().0,
+    )
 }
 
 /// The door's certified roots on `[t0, t0 + 1]` match the oracle's sign
@@ -445,7 +450,7 @@ fn a_root_the_slack_meter_cannot_place_refuses() {
         geom::Curve3::circle(
             on + Vec3::new(0.0, 0.0, rho),
             Vec3::new(0.0, 1.0, 0.0),
-            rho,
+            geom_core::Size::fixture(rho),
             Vec3::new(0.0, 0.0, -1.0),
         )
     };
@@ -531,14 +536,14 @@ fn certified_answers_hold_against_the_quadric_form() {
             let w = unit(|lo, hi| rng.range(lo, hi));
             let uref = (w - n * w.dot(n)).normalize();
             let e = if i % 3 == 0 {
-                geom::Curve3::circle(on - uref * big, n, big, uref)
+                geom::Curve3::circle(on - uref * big, n, geom_core::Size::fixture(big), uref)
             } else {
                 // The other sense is the frame's: `−n` and `−uref`.
                 let (n, uref) = if i % 4 == 1 { (-n, -uref) } else { (n, uref) };
                 geom::Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(on - uref * big, n, uref),
-                    big,
-                    small,
+                    geom_core::Size::fixture(big),
+                    geom_core::Size::fixture(small),
                 ))
             };
             let t0 = rng.range(0.0, TAU);
@@ -631,13 +636,18 @@ fn grazes_and_apex_passes_never_certify_what_they_cannot() {
                 geom::Curve3::circle(
                     p + normal * (r + k),
                     along.cross(normal).normalize(),
-                    r,
+                    geom_core::Size::fixture(r),
                     normal * -1.0,
                 )
             } else {
                 // Through the apex, in a plane holding the axis.
                 let side = axis.cross(radial).normalize();
-                geom::Curve3::circle(tip + radial * r + axis * k, side, r, radial * -1.0)
+                geom::Curve3::circle(
+                    tip + radial * r + axis * k,
+                    side,
+                    geom_core::Size::fixture(r),
+                    radial * -1.0,
+                )
             };
             let t0 = rng.range(0.0, TAU);
             let t1 = t0 + rng.range(0.1, TAU);
@@ -709,7 +719,7 @@ fn a_crossing_beside_the_apex_is_never_the_apex_double_root() {
                 Vec3::from_array(axis),
                 Vec3::from_array(u_ref),
             ),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         };
     let cases = [
         (
@@ -724,7 +734,7 @@ fn a_crossing_beside_the_apex_is_never_the_apex_double_root() {
                     ],
                     [-0.19606156387255988, 0.9805915883648227, 0.0],
                 ),
-                1.6277963338351105,
+                geom_core::Size::fixture(1.6277963338351105),
             )),
             cone_at(
                 [0.3636073164749831, -0.3467551218854421, 1.5519461902326226],
@@ -750,8 +760,8 @@ fn a_crossing_beside_the_apex_is_never_the_apex_double_root() {
                     [-0.9386889114025205, 0.12566415864540245, 0.3210477329648881],
                     [-0.204223320486114, 0.5475812165719661, -0.8114478705543514],
                 ),
-                1.1507354785010555,
-                0.7460761506568013,
+                geom_core::Size::fixture(1.1507354785010555),
+                geom_core::Size::fixture(0.7460761506568013),
             )),
             cone_at(
                 [
@@ -781,7 +791,7 @@ fn a_crossing_beside_the_apex_is_never_the_apex_double_root() {
                     ],
                     [0.9995241661618604, 0.0, 0.030845441453121267],
                 ),
-                1.8490826456950697,
+                geom_core::Size::fixture(1.8490826456950697),
             )),
             cone_at(
                 [-0.7237669286148725, 1.8600212669128329, -1.2464255426747348],
@@ -853,7 +863,7 @@ fn a_small_carrier_through_the_apex_refuses_at_the_rung_that_cannot_read_it() {
         let e = geom::Curve3::circle(
             Point3::new(1.0, -0.7, 0.3) + u * rad,
             Vec3::new(0.0, 1.0, 0.0),
-            rad,
+            geom_core::Size::fixture(rad),
             u * -1.0,
         );
         let got = conic_quadric_roots(&e, -PI, PI, &s, band);
@@ -913,8 +923,8 @@ fn the_nightly_1115_ellipse_in_contract_is_refused_on_its_root_slack() {
     let (printed_u, semi_v) = (-0.0026403939123773564, 0.00046833656424564605);
     let e = geom::Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(center, -axis, -u_ref),
-        -printed_u,
-        semi_v,
+        geom_core::Size::fixture(-printed_u),
+        geom_core::Size::fixture(semi_v),
     ));
     let printed = |t: f64| {
         let (s, c) = t.sin_cos();
@@ -938,7 +948,7 @@ fn the_nightly_1115_ellipse_in_contract_is_refused_on_its_root_slack() {
             ]),
             Vec3::from_array([0.9854212451578827, 0.17013221209250257, 0.0]),
         ),
-        half_angle: 1.1109037283720684,
+        half_angle: geom::HalfAngle::fixture(1.1109037283720684),
     };
     let (t0, t1) = (5.709087228385727, 10.08162235503239);
     let band = Band::new(1e-6, 1e-5).unwrap();

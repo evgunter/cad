@@ -5,7 +5,7 @@
 //! spline walls whose vertical seams are each described as an `IsoLine`
 //! image on the NEIGHBOURING wall's chart. Re-charting the arc wall onto
 //! the same surface reversed in `v` (and, for the second row, in `u`
-//! too) leaves every seam on it running against the neighbour's `v`
+//! too), each reversed direction on `[−1, 0]`, leaves every seam on it running against the neighbour's `v`
 //! map: the column that carries the stated map verbatim does not hold
 //! the carrier, and the one that runs the other way does.
 
@@ -55,8 +55,8 @@ fn stored_rows(body: &Body<f64>, wall: FaceKey) -> Vec<Row> {
 
 /// **A wall reversed in `v`: each seam takes the column that runs
 /// against the neighbour's `v`.** The mint stores every wall row: the
-/// two seams on columns `u = 0` and `u = 1` running from `v = 1` down
-/// to `v = 0`, and the two rims each on the other row, running with
+/// two seams on columns `u = 0` and `u = 1` running from `v = 0` down
+/// to `v = −1`, and the two rims each on its row negated, running with
 /// `u`. The native wall is the control, with every row forward.
 #[test]
 fn a_wall_reversed_in_v_takes_its_seams_reversed() {
@@ -81,7 +81,7 @@ fn a_wall_reversed_in_v_takes_its_seams_reversed() {
         "the control: each seam lies on its boundary column, running with v"
     );
 
-    let mut reversed = recharted(&body, wall, |n| n.reversed_v().unwrap(), true);
+    let mut reversed = recharted(&body, wall, |n| n.reversed_v(), true);
     assert_eq!(
         topo::mint_pcurves(&mut reversed, tol()),
         Ok(()),
@@ -92,8 +92,8 @@ fn a_wall_reversed_in_v_takes_its_seams_reversed() {
     assert_eq!(
         columns,
         [
-            &("column", (0.0, 1.0), (0.0, -1.0)),
-            &("column", (1.0, 1.0), (0.0, -1.0))
+            &("column", (0.0, 0.0), (0.0, -1.0)),
+            &("column", (1.0, 0.0), (0.0, -1.0))
         ],
         "each seam runs down its column, against the neighbour's v"
     );
@@ -105,28 +105,23 @@ fn a_wall_reversed_in_v_takes_its_seams_reversed() {
     let mut rims_forward: Vec<_> = forward
         .iter()
         .filter(|r| r.0 == "rim")
-        .map(|r| ((r.1.0, 1.0 - r.1.1), r.2))
+        .map(|r| ((r.1.0, 0.0 - r.1.1), r.2))
         .collect();
     rims_forward.sort_by(|a, b| a.partial_cmp(b).unwrap());
     assert_eq!(
         rims, rims_forward,
-        "each rim moves to the other row, still with u"
+        "each rim keeps its row, at v negated, still with u"
     );
 }
 
-/// **A wall reversed in `u` and `v`: the seams swap columns and run
-/// reversed.** Every row of the wall is the native one mirrored in both
-/// channels, and the mint stores them all.
+/// **A wall reversed in `u` and `v`: every row runs reversed.** Each
+/// row of the wall is the native one negated in both channels, on
+/// `[−1, 0]²`, and the mint stores them all.
 #[test]
 fn a_wall_reversed_in_u_and_v_takes_its_seams_reversed() {
     let body = semicircle_prism::<f64>();
     let wall = arc_wall(&body);
-    let mut reversed = recharted(
-        &body,
-        wall,
-        |n| n.reversed_u().unwrap().reversed_v().unwrap(),
-        false,
-    );
+    let mut reversed = recharted(&body, wall, |n| n.reversed_u().reversed_v(), false);
     assert_eq!(
         topo::mint_pcurves(&mut reversed, tol()),
         Ok(()),
@@ -136,12 +131,12 @@ fn a_wall_reversed_in_u_and_v_takes_its_seams_reversed() {
     assert_eq!(
         got,
         [
-            ("column", (0.0, 1.0), (0.0, -1.0)),
-            ("column", (1.0, 1.0), (0.0, -1.0)),
-            ("rim", (1.0, 0.0), (-1.0, 0.0)),
-            ("rim", (1.0, 1.0), (-1.0, 0.0)),
+            ("column", (-1.0, 0.0), (0.0, -1.0)),
+            ("column", (0.0, 0.0), (0.0, -1.0)),
+            ("rim", (0.0, -1.0), (-1.0, 0.0)),
+            ("rim", (0.0, 0.0), (-1.0, 0.0)),
         ],
-        "every row is the native one mirrored in u and v"
+        "every row is the native one negated in u and v"
     );
 }
 

@@ -217,7 +217,7 @@ fn every_op_meets_once(ops: &[Op], o: &AtRestBody<f64>, b: &AtRestBody<f64>) {
         };
         let (v, pad) = bracket(op, &body.body);
         implied.push((*op, keep.meet(vo, vb, v), pad));
-        let t3p = topo::validate_pseudomanifold(&body.body, &body.contacts, tol);
+        let t3p = topo::validate_pseudomanifold(&body.body, body.contacts(), tol);
         let held = t3p.as_ref().map_or_else(
             |es| {
                 es.iter()

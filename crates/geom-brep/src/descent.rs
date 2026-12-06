@@ -8,7 +8,7 @@
 //! (`ssi::certify`, its bound the widest box still to halve, the one
 //! of the three whose stall is a backstop no row reaches). The
 //! quadrature lanes in `props::quad` take the cumulative budget
-//! ([`Work`]) as their work wall. None of those lanes takes the stall
+//! ([`Work`]) as their budget stop. None of those lanes takes the stall
 //! today: each splits a round's width into the
 //! part a later round removes and the part none does, so refinement
 //! stopping paying is a reading of the round itself
