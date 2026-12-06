@@ -37,3 +37,14 @@ What was not done: no bisect, and the other ε rows were not run.
 
 Done when: the case passes at default ε, the sign fixed at whichever
 end is wrong, or it is pinned beside the two root cases with its row.
+
+## 2026-12-06 — still red; any diff editing `boolean/mod.rs` runs it at the gate
+
+Still red, same false offer. Seen on main `a6cba2045` (probe run
+47619316388, `topo editor-core`, slow set), on `heldrecords/zip-stale`
+in that probe, and at that branch's PR gate (PR 8487). The gate selects
+it for any diff that edits `crates/topo/src/boolean/mod.rs`
+(`slow_set: … 60 more in a file the diff edits`): `offer_rows` is a
+module declared there. So every PR touching the Boolean's module root
+goes `gate ok` red on this row until it is fixed or pinned. (HELDRECORDS
+`zip-stale` lane)
