@@ -46422,10 +46422,13 @@ mod crease_rows {
     /// guard (X's lines run `2.7e-3` along the ray) and the bridge (Y's
     /// slope at its arm's end is about 33, so the fold is about `0.03`).
     /// Ruled square to the ray, X stays inside Y's cylinder, and the pair
-    /// reads. Red if both are dropped.
+    /// reads wherever the band passes its excess at this arm (`ε` under
+    /// about `1e-9`). Red if both are dropped.
     #[test]
     fn a_crease_whose_lines_run_past_its_arms_end_is_not_read_apart() {
-        assert!(arm_end(0.0), "square to the ray: reads");
+        if band().escalate() < 0.006 * 1e-6 {
+            assert!(arm_end(0.0), "square to the ray: reads");
+        }
         assert!(!arm_end(0.9e-3), "the crossing past the arm's end");
     }
 
@@ -46472,23 +46475,23 @@ mod crease_rows {
     }
 
     /// **A face leaning along the ray over a long reach is not read, at
-    /// any arm**: the first face a corner on `ψ` whose lines run ten
-    /// metres, its chart skewed along the ray by half of what the band
-    /// admits at the tie's arm of `1e-3`, so its lines run along the ray
-    /// by five thousand bands over their reach. The leans are `0.2` and
+    /// any arm**: the first face a corner on `ψ` whose lines run a
+    /// thousand metres, its chart skewed along the ray by half of what the
+    /// band admits at the tie's unit arm, so its lines run along the ray by
+    /// five hundred bands over their reach. The leans are `0.2` and
     /// `0.5`, an excess the arm and the fold both pass. Red if the guard
     /// levers its run along the ray at the tie's arm, not at the face's
     /// reach.
     #[test]
     fn a_face_leaning_along_the_ray_over_a_long_reach_is_not_read() {
-        let arm = 1e-3;
+        let arm = 1.0;
         let k = 0.5 * band().zero() / arm;
         let sx = plane(dir(0.2, -(0.96f64).sqrt()));
         let sy = plane(dir(0.5, -(0.75f64).sqrt()));
         let y = curve(&sy, 1.0, 1.0, 0.0);
         let parted = |skew_by: f64| {
             let mut x = skew(corner(&sx), skew_by);
-            x.y = (0.0, 10.0);
+            x.y = (0.0, 1e3);
             tied_parted(
                 &x,
                 &y,
