@@ -293,3 +293,43 @@ fn the_fat_rings_wide_bar_differences_are_pinned_in_every_pose() {
         }
     }
 }
+
+/// MEASUREMENT ONLY: the tie bar's and the fat torus's corner bars' six
+/// ops, each result in the five poses, through the door at f64.
+#[test]
+fn tmp_srp_posed_census() {
+    use crate::germ_plane_torus_frame::{SIX, corner_bar, donut, run, torus};
+    let only = std::env::var("SRP_BAR").ok();
+    let (x, w) = (0.0053, 0.277);
+    let mut cases: Vec<(String, AtRestBody<f64>, AtRestBody<f64>)> = vec![(
+        "tie bar".into(),
+        donut(),
+        crate::common::operands::bar((x - w, x + w), (-w, w), (-2.0, 2.0)),
+    )];
+    for (pose, w) in [("B5", 0.1), ("B5′", 0.3)] {
+        cases.push((format!("fat torus {pose}"), torus(1.0, 0.6), corner_bar(1.0, 0.6, w)));
+    }
+    for (name, t, p) in &cases {
+        if only.as_deref().is_some_and(|o| !name.contains(o)) {
+            continue;
+        }
+        for &(label, op, swap) in &SIX {
+            let (a, b) = if swap { (p, t) } else { (t, p) };
+            let Ok(topo::BooleanResult::Body(r)) = run(op, a, b) else {
+                eprintln!("SRPCENSUS {name} | {label} | - | builds no body");
+                continue;
+            };
+            for (pose, body) in poses(&r.body) {
+                let v = verdict(pose, &body);
+                let short = match &v {
+                    Embedding::Embedded => "Embedded".to_string(),
+                    Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) => {
+                        format!("Refused {arm:?} {}x{}", kind(&body, *a), kind(&body, *b))
+                    }
+                    other => format!("{other:?}"),
+                };
+                eprintln!("SRPCENSUS {name} | {label} | {pose} | {short}");
+            }
+        }
+    }
+}
