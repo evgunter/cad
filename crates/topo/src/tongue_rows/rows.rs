@@ -486,7 +486,9 @@ fn a_face_through_its_neighbour_past_their_edge_is_never_embedded() {
 
 /// **A far corner back within the band of its neighbour is refused, and
 /// one past the band is `Embedded`** (the split-wall tongue with `B`'s far
-/// corner `Te` standing `gap` over `A`'s inside, three metres from `S`).
+/// corner `Te` standing `gap` over `A`'s inside, three metres from `S`):
+/// a face that curls back toward the neighbour it shares an edge with,
+/// touching it within the band, or standing clear.
 /// At `gap` 0.5ε and 9ε the corner is within the band of `A`: not a
 /// valid body, refused. At 11ε and 50ε it is past it: valid, `Embedded`.
 /// Red when the reading degrades either way: a routed pair certified
