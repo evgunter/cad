@@ -3659,10 +3659,13 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
         // A pair the walk cannot split — at the depth floor, past the
         // pair budget, or on the `f64` grid — is REFUSED: it was
         // examined, and its own `separation_lo` floors the bracket.
-        if walk
-            .split(task, || split(pair, x, y).map(|(lo, hi)| [lo, hi]))
-            .is_err()
-        {
+        if let Err(stop) = walk.split(task, || split(pair, x, y).map(|(lo, hi)| [lo, hi])) {
+            if std::env::var_os("CR_MINSEP").is_some() {
+                eprintln!(
+                    "CR-MINSEP-REFUSE {stop:?} {:?}/{:?} depth {} | a u {:?} v {:?} enc {:?} | b u {:?} v {:?} enc {:?} | sep [{:e},{:e}]",
+                    x.face, y.face, pair.depth, pair.a.u, pair.a.v, pair.a.enc, pair.b.u, pair.b.v, pair.b.enc, sep.lo(), sep.hi()
+                );
+            }
             self.floor = self.floor.min(sep.lo());
         }
         ControlFlow::Continue(())
@@ -5968,6 +5971,10 @@ pub fn embedded<
             distance: distance.hi(),
         })
     });
+    if std::env::var_os("CR_COUNT").is_some() {
+        let v = format!("{:?}", report.verdict);
+        cr_count(&lane, of, &side.faces, &sweep, &v);
+    }
     let verdict = match report.verdict {
         BoundVerdict::Holds => Embedding::Embedded,
         BoundVerdict::Violated(crossing) => Embedding::Crosses(crossing),
@@ -5980,6 +5987,129 @@ pub fn embedded<
         verdict,
         receipt: report.receipt,
     }
+}
+
+/// PROBE (corner-run count): every pair of `faces` sharing no vertex,
+/// asked alone through the same sweep; a pair that does not hold is
+/// logged with the shortest edge chain between the two boundaries and
+/// the least vertex-to-vertex distance (`f64` lower ends).
+fn cr_count<
+    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+>(
+    lane: &ClearanceLane<T>,
+    of: &crate::Geometric<'_, T>,
+    faces: &[FaceKey],
+    sweep: &Sweep,
+    verdict: &str,
+) {
+    use std::collections::{BTreeMap, BTreeSet, VecDeque};
+    let body = of.body();
+    let mut verts: BTreeMap<FaceKey, BTreeSet<VertexKey>> = BTreeMap::new();
+    let mut adj: BTreeMap<VertexKey, BTreeSet<VertexKey>> = BTreeMap::new();
+    for (he, h) in body.half_edges() {
+        if let Some(f) = body.face_of_half_edge(he) {
+            verts.entry(f).or_default().insert(h.start);
+        }
+        if let Some(e) = body.half_edge_end(he) {
+            adj.entry(h.start).or_default().insert(e);
+            adj.entry(e).or_default().insert(h.start);
+        }
+    }
+    let points: BTreeMap<VertexKey, [f64; 3]> = body
+        .vertex_points()
+        .map(|(v, p)| (v, [Bounds::lo(p.x), Bounds::lo(p.y), Bounds::lo(p.z)]))
+        .collect();
+    let fp = format!(
+        "faces {} first {:?}",
+        faces.len(),
+        points.values().next().map(|p| [p[0], p[1], p[2]])
+    );
+    eprintln!("CR-EMB {fp} | {}", verdict.chars().take(300).collect::<String>());
+    let empty = BTreeSet::new();
+    let (mut asked, mut held) = (0usize, 0usize);
+    for (n, &a) in faces.iter().enumerate() {
+        for &b in &faces[n + 1..] {
+            let (va, vb) = (verts.get(&a).unwrap_or(&empty), verts.get(&b).unwrap_or(&empty));
+            if !va.is_disjoint(vb) {
+                continue;
+            }
+            asked += 1;
+            let win = |f: FaceKey| {
+                let side = Side { body, faces: vec![f] };
+                lane.windows(&side, Which::First).map(|w| lane.reading(w, of))
+            };
+            let (Ok(wa), Ok(wb)) = (win(a), win(b)) else {
+                eprintln!("CR-COUNT {fp} | {a:?}/{b:?} windows refused");
+                continue;
+            };
+            let t0 = std::time::Instant::now();
+            // The door's own verifier (`embedded`'s closure).
+            let report = lane.sweep(sweep, &wa, &wb, true, |candidate| {
+                let (faces, ask, over) = (candidate.faces(), candidate.ask(), candidate.enclosure());
+                let (la, lb) = lane.on_face_stations(candidate);
+                let mut best: Option<([(f64, f64); 2], Interval)> = None;
+                for &a in &la {
+                    for &b in &lb {
+                        let d = over.separation(a, b);
+                        if best.is_none_or(|(_, w)| d.hi() < w.hi()) {
+                            best = Some(([a, b], d));
+                        }
+                    }
+                }
+                let (stations, distance) = best.ok_or("no station of either cell is on its face")?;
+                ask.confirms(distance, sweep.band).map(|()| Crossing {
+                    faces,
+                    stations,
+                    distance: distance.hi(),
+                })
+            });
+            let ms = t0.elapsed().as_secs_f64() * 1e3;
+            if matches!(report.verdict, BoundVerdict::Holds) {
+                held += 1;
+                continue;
+            }
+            // Shortest chain of edges from a's boundary to b's.
+            let mut dist: BTreeMap<VertexKey, usize> = va.iter().map(|&v| (v, 0)).collect();
+            let mut q: VecDeque<VertexKey> = va.iter().copied().collect();
+            let mut chain = None;
+            while let Some(v) = q.pop_front() {
+                let d = dist[&v];
+                if vb.contains(&v) {
+                    chain = Some(d);
+                    break;
+                }
+                for &w in adj.get(&v).unwrap_or(&empty) {
+                    if !dist.contains_key(&w) {
+                        dist.insert(w, d + 1);
+                        q.push_back(w);
+                    }
+                }
+            }
+            let mut best = (f64::INFINITY, None, None);
+            for x in va {
+                for y in vb {
+                    if let (Some(p), Some(r)) = (points.get(x), points.get(y)) {
+                        let d = ((p[0] - r[0]).powi(2) + (p[1] - r[1]).powi(2) + (p[2] - r[2]).powi(2)).sqrt();
+                        if d < best.0 {
+                            best = (d, Some(*x), Some(*y));
+                        }
+                    }
+                }
+            }
+            let kind = |f: FaceKey| body.face_surface(f).map(|s| format!("{:?}", s.kind())).unwrap_or_default();
+            eprintln!(
+                "CR-COUNT {fp} | {a:?} {} / {b:?} {} | {:?} | {:?} | chain {chain:?} | least vertex pair {:e} {:?} {:?} | {ms:.1} ms",
+                kind(a),
+                kind(b),
+                report.verdict,
+                report.receipt,
+                best.0,
+                best.1,
+                best.2
+            );
+        }
+    }
+    eprintln!("CR-COUNT-SUM {fp} | non-sharing pairs asked {asked} held {held}");
 }
 
 /// **The door's WIRING**: which function each field of

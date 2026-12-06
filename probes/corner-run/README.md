@@ -118,3 +118,43 @@ Deepest cell pair, depth 40:
   box x [-4.71238885e-7, 9.76e-4] y [-7.5e-6, 0] z [0.89877285, 0.9];
 - box separation [0, 2.146e-3].
 The boxes overlap on all three axes: each cell is about 1 mm, against a 5.2e-8 m gap.
+
+## Second measurement: pairs that share nothing and end on the depth budget
+
+### The count (`CR_COUNT=1`; `count-hook-on-main-5891164cbd.patch`, the same `cr_count` in this branch's clearance.rs)
+
+The hook sits in `clearance::embedded`. After the door's own sweep, it asks every pair of the
+scope's faces that share no vertex through `lane.sweep` over the two single-face windows. That is
+the door's sweep, with `same_body` set and the door's own verifier. It logs each pair that does not
+hold, with the shortest edge chain between the two boundaries (BFS over the vertex-edge graph) and
+the least vertex-to-vertex distance (an upper bound on the gap).
+
+Main @5891164cbd, worktree /home/user/corner-count-main, gate test env:
+- **Sweep embedding rows:** every test in the 16 files that call `embedded`, 297 tests, 1725 s serial.
+  - 6 fail on main with or without the hook: a red main, not this probe.
+  - 49 non-sharing pairs end on `Depth{40}` (`count-main-depth40-pairs.txt`), in 8 tests. Every one
+    has chain None (the faces are in different components) and every body is built to cross or to
+    refuse.
+- **Tour walk** (`embed_walk`, dev profile at opt 1): 82 of 85 hold. Its non-holding non-sharing
+  pairs are bench, bench60 and bench90's box copies, Violated (crossings), chain None. No depth-budget pair.
+- **Census:** not run. On main, finish does not ask the embedding door; the per-finish ask lives on
+  `embed/gate`, and a run over the whole suite costs hours.
+
+This branch (witness test, 7 bodies x 2 orders): the only non-holding non-sharing pair is the
+square's 6v1 x 9v1, `Depth{40}`, chain 1 (edge 20v1), least vertex pair 5.236e-8 m, in 4.8 ms.
+It is the same under S0 and under S1+CR_M.
+
+### Near-run's part reading (`part-reading-on-near-run-f12a6bef93.patch`, `CR_PARTS=1`)
+
+`part_distance::ask` returns at `sh.cell(&x.boundary)?` (`None`) for a pair that shares nothing.
+The probe `cr_parts_apart` therefore calls `distance_to_face` for every part from `parts_beside`
+(all parts, since nothing is shared). All 16 parts of 6v1 and 9v1 read Clear, in about 50 ms per
+order (gate test env). 25v1, 13v1, 21v1 and 14v1 take 2.3, 1.7, 0.06 and 0.03 ms. A reading stops
+once its low end passes the band, so it reports no value of the gap.
+
+### min_separation (`CR_MINSEP=1`)
+
+All 13 refused pairs per call are `Depth{40}`. The 6v1 cells are 0.88 x 1.46 mm and the 9v1 cells
+6.1e-3 rad (0.6 mm) x 1.95 mm. The box separation low ends run from 0 to 1.5e-3. Three read 0; one
+reads 5.236e-8. Two of the zero pairs hold a 9v1 cell wholly past u = pi/2 (u0 1.57693), off the
+face, which the region reader did not decide outside. `lo` is the minimum of those floors, so it is 0.

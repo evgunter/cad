@@ -1,0 +1,93 @@
+diff --git a/crates/sweep/tests/band_turn_overrun_fillet_model.rs b/crates/sweep/tests/band_turn_overrun_fillet_model.rs
+index 58fd90e5f4..6cc913cb34 100644
+--- a/crates/sweep/tests/band_turn_overrun_fillet_model.rs
++++ b/crates/sweep/tests/band_turn_overrun_fillet_model.rs
+@@ -502,6 +502,25 @@ fn the_model_reads_the_box_corner_by_hand_and_every_witness() {
+                     e_at = e.render(geom_brep::recourse::Reading::Build)
+                 )
+             });
++            // PROBE (corner-run): the part reading on 6v1 x 9v1.
++            if std::env::var_os("CR_PARTS").is_some() && what == "the box corner leaning square" {
++                let g = out.body.geometric();
++                let pick = |name: &str| {
++                    g.body()
++                        .faces()
++                        .map(|(k, _)| k)
++                        .find(|k| format!("{k:?}").contains(name))
++                        .expect("face")
++                };
++                let t0 = std::time::Instant::now();
++                topo::clearance::cr_parts_apart(
++                    &g,
++                    pick("(6v1)"),
++                    pick("(9v1)"),
++                    geom_core::Band::linear(tol()).expect("band"),
++                );
++                eprintln!("CR-PARTS {order:?} total {:.1} ms", t0.elapsed().as_secs_f64() * 1e3);
++            }
+             assert_eq!(
+                 non_trivalent(&out.body),
+                 0,
+diff --git a/crates/topo/src/clearance.rs b/crates/topo/src/clearance.rs
+index 7e357b9b98..2792b38ecf 100644
+--- a/crates/topo/src/clearance.rs
++++ b/crates/topo/src/clearance.rs
+@@ -5891,6 +5891,58 @@ pub struct EmbeddingReport {
+     pub receipt: CellReceipt,
+ }
+ 
++/// PROBE (corner-run, not for merge): the part reading's
++/// [`part_distance::distance_to_face`] asked of every boundary part of
++/// each of two faces against the other face, as `part_distance::ask`
++/// asks the parts beside what two faces share; here the faces share
++/// nothing, so every part is beside. One line per part: its key, the
++/// reading, the time.
++pub fn cr_parts_apart<
++    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
++>(
++    of: &crate::Geometric<'_, T>,
++    a: FaceKey,
++    b: FaceKey,
++    band: Band,
++) {
++    let lane = ClearanceLane::<T>::certified();
++    let win = |f: FaceKey| {
++        let side = Side {
++            body: of.body(),
++            faces: vec![f],
++        };
++        lane.windows(&side, Which::First).map(|w| lane.reading(w, of))
++    };
++    let (Ok(wa), Ok(wb)) = (win(a), win(b)) else {
++        eprintln!("CR-PARTS windows refused");
++        return;
++    };
++    let (Some(x), Some(y)) = (wa.of.first(), wb.of.first()) else {
++        eprintln!("CR-PARTS no window");
++        return;
++    };
++    let mut region = RegionMemo::at(band);
++    let (kx, ky) = (
++        crate::injective::near_run::Keyed::of(&x.boundary),
++        crate::injective::near_run::Keyed::of(&y.boundary),
++    );
++    let sides = [
++        (&kx, x.face, (y, true, 0usize), &ky),
++        (&ky, y.face, (x, false, 0usize), &kx),
++    ];
++    for (mine, from, face, theirs) in sides {
++        for (stranger, at) in mine.parts_beside(theirs) {
++            let t0 = std::time::Instant::now();
++            let got = part_distance::distance_to_face(&at, face, theirs, &mut region, band);
++            eprintln!(
++                "CR-PARTS {from:?} part {stranger:?} against {:?} -> {got:?} | {:.2} ms",
++                face.0.face,
++                t0.elapsed().as_secs_f64() * 1e3
++            );
++        }
++    }
++}
++
+ /// **The verdict door**: whether `side`'s faces, one body's, are
+ /// embedded off what they share — E7's self-intersection question, every
+ /// face against every face and itself, at the strict bound.
