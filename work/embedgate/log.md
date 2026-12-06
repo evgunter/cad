@@ -31,3 +31,8 @@
   - `three_solids_on_one_line` ×11 is vertex-on-face or vertex-on-edge (a record's case);
   - the figure-eight is a fixture that gives its lobes' meeting line two point keys and no record. Filed as `the-figure-eight-fixture-mints-two-point-keys-and-no-record-at-its-pinch` (P1, E).
 - 2026-12-06 (orchestrator): dispatched `the-gate-reads-a-confirmed-contact-record-as-a-tie` (Opus lane session_01BJC3B4qAnTZMVyC6VgEJyy, `embedgate/record-ties` stacked on `embedgate/point-key-ties`) without waiting for 8618's review: most remaining refusals wait on it. Dual review when it reports.
+- 2026-12-06 (orchestrator): HELDRECORDS's reviewer, on the 19 rows, on `embedgate/point-key-ties`:
+  - the keel rows refuse in the split's finish after `subtract` is Ok, so they are PR 7481's;
+  - `three_solids_on_one_line` ×11 witness two vertices about 2e-16 apart on different keys, and HELDRECORDS files its own P0 (the Boolean leaves near-coincident vertices unrecorded);
+  - the figure-eight is ours (filed).
+  PR 8628 is approve-with-fixes, in its fix pass.
