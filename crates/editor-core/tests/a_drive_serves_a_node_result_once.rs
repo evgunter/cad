@@ -37,11 +37,12 @@ fn retrying(scale: f64, tol: Tol) -> ProfileDoc {
     crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0
 }
 
-/// R2's filleted bracket past the box it certifies whole, so a drive
-/// splits it: its assertion (node 87) keys alike over boxes whose
-/// records differ in what they were built over.
+/// R2's filleted bracket past the box it certifies whole (at `1e3·ε`
+/// the read door certifies it whole), so a drive splits it: its
+/// assertion (node 87) keys alike over boxes whose records differ in
+/// what they were built over.
 fn bracket(tol: Tol) -> ProfileDoc {
-    crate::m10_7_r2_probes_interval::bracket(1.0e3 * tol.eps(), tol).0
+    crate::m10_7_r2_probes_interval::bracket(1.0e4 * tol.eps(), tol).0
 }
 
 /// A document whose constructors register identities, with two

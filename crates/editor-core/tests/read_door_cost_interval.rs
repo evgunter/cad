@@ -212,7 +212,17 @@ fn read_door_plate_seeds() {
         doc.var_named(crate::corpus::plate_param::HOLE_R)
             .expect("the fixture declares it"),
     );
-    for hi in [32.0 * tol.eps(), 1.0e-6, 1.0e-4, 1.0e-2, 0.05, 0.1, 0.2] {
+    for hi in [32.0 * tol.eps(), 1.0e-4, 2.0e-4, 5.0e-4, 1.0e-3, 3.0e-3, 1.0e-2] {
+        let stop = editor_core::Stop::default();
+        let budget = editor_core::range::RangeBudget::new(12, 26);
+        let mut search = editor_core::range::RangeSearch::new(
+            &doc, &field, RangeSeed { lo: 0.0, hi }, &budget, None, &stop, tol,
+        )
+        .expect("admitted");
+        while search.answer().nothing_proven()
+            && search.step(&stop) == editor_core::range::Step::Advanced
+        {}
+        println!("SEARCH {hi:e}: {} replays, {:?}", search.steps(), search.answer().hi());
         let derived = derive(&doc, &field, RangeSeed { lo: 0.0, hi }, tol).expect("admitted");
         let analyzed = analyzed_box(&derived.doc, &AnalysisPolicy::default());
         let v = drive(
