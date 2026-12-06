@@ -6092,20 +6092,19 @@ impl<T: Decide> Sym<T> {
         // **The read door**, for a margin the value and the identity test
         // leave unsettled, or whose value is invalid, over a box
         // ([`read`]). A value's in-band zero stands, as a definite sign does.
-        if answered.is_none() && numeric.is_err() {
-            if let Some(over) = self.value.over_a_box() {
-                let climbed = !(domain_violation || refuted);
-                if let Some(read) = read::read(self.node, over, band, climbed) {
-                    #[cfg(feature = "sym-profile-testing")]
-                    read::tally::path(match &read {
-                        Ok(_) => read::tally::Path::FirstOrder,
-                        Err(_) => read::tally::Path::Unsettled,
-                    });
-                    count_decision(false);
-                    report::record(&read, false, None, self.value.enclosure_probe());
-                    return read;
-                }
-            }
+        if answered.is_none()
+            && numeric.is_err()
+            && let Some(over) = self.value.over_a_box()
+            && let Some(read) = read::read(self.node, over, band, !(domain_violation || refuted))
+        {
+            #[cfg(feature = "sym-profile-testing")]
+            read::tally::path(match &read {
+                Ok(_) => read::tally::Path::FirstOrder,
+                Err(_) => read::tally::Path::Unsettled,
+            });
+            count_decision(false);
+            report::record(&read, false, None, self.value.enclosure_probe());
+            return read;
         }
         count_decision(answered.is_some());
         if answered.is_some() {

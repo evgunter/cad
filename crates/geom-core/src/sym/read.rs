@@ -110,15 +110,19 @@ impl<T: LaneBox> LaneBox for super::Sym<T> {
 
 /// **What the leaf has read**: the moving parameters, in order, whether
 /// each node read reaches one, and the first-order form of each node
-/// read, under each domain rule (`None` where it declined). A function of the nodes and the leaf's brackets,
-/// so the session clears it where a bracket is recorded or moved.
+/// read, under each domain rule (`None` where it declined). A function
+/// of the nodes and the leaf's brackets, so the session clears it where
+/// a bracket is recorded or moved.
 #[derive(Default)]
 pub(super) struct Memo {
-    axes: Option<Arc<[(u128, (f64, f64))]>>,
+    axes: Option<Arc<[Axis]>>,
     moving: IdMap<bool>,
     held: IdMap<Option<Arc<Affine>>>,
     checked: IdMap<Option<Arc<Affine>>>,
 }
+
+/// One moving parameter: its indeterminate and its bracket.
+type Axis = (u128, (f64, f64));
 
 /// **Which domain rule a read is under.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -360,18 +364,18 @@ pub(super) struct Affine {
 
 /// The moving parameters (brackets of non-zero width), by indeterminate,
 /// in a fixed order: the axes every form of the leaf is written over.
-fn axes(sess: &mut Session) -> Arc<[(u128, (f64, f64))]> {
+fn axes(sess: &mut Session) -> Arc<[Axis]> {
     if let Some(a) = &sess.reads.axes {
         return Arc::clone(a);
     }
-    let mut out: Vec<(u128, (f64, f64))> = sess
+    let mut out: Vec<Axis> = sess
         .params
         .iter()
         .filter(|(_, b)| b.0 < b.1)
         .map(|(k, b)| (*k, *b))
         .collect();
     out.sort_unstable_by_key(|(k, _)| *k);
-    let a: Arc<[(u128, (f64, f64))]> = out.into();
+    let a: Arc<[Axis]> = out.into();
     sess.reads.axes = Some(Arc::clone(&a));
     a
 }
@@ -534,7 +538,7 @@ fn walk(
     sess: &Session,
     memo: &mut IdMap<Option<Arc<Affine>>>,
     root: SymId,
-    axes: &[(u128, (f64, f64))],
+    axes: &[Axis],
     domain: Domain,
 ) -> Option<Arc<Affine>> {
     let np = axes.len();
@@ -589,7 +593,7 @@ fn select_arms(d: Option<&Affine>) -> &'static [usize] {
 fn node(
     n: &SymNode,
     memo: &IdMap<Option<Arc<Affine>>>,
-    (axes, params): (&[(u128, (f64, f64))], &super::IndetMap<(f64, f64)>),
+    (axes, params): (&[Axis], &super::IndetMap<(f64, f64)>),
     np: usize,
     domain: Domain,
 ) -> Option<Affine> {
@@ -703,7 +707,9 @@ fn node(
         SymOp::Tan => unary(&*kid(0)?, np, &|x| Real::tan(x), &|x| {
             one + Real::powi(Real::tan(x), 2)
         }),
-        SymOp::Atan => unary(&*kid(0)?, np, &|x| Real::atan(x), &|x| one / (one + Real::powi(x, 2))),
+        SymOp::Atan => unary(&*kid(0)?, np, &|x| Real::atan(x), &|x| {
+            one / (one + Real::powi(x, 2))
+        }),
         SymOp::Asin => unary(&*kid(0)?, np, &|x| Real::asin(x), &|x| {
             one / Real::sqrt(one - Real::powi(x, 2))
         }),
@@ -833,6 +839,7 @@ pub mod tally {
         Unsettled,
     }
 
+    /// What the door's instrument has counted since it was last taken.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
     pub struct Tally {
         /// Every decision of a `Sym` lane by the path that settled it:
@@ -1193,7 +1200,8 @@ mod tests {
     #[test]
     fn the_first_order_enclosure_holds_every_member() {
         type Expr = fn(S, S) -> S;
-        let rows: [(&str, Expr, (f64, f64), (f64, f64)); 10] = [
+        type Row = (&'static str, Expr, (f64, f64), (f64, f64));
+        let rows: [Row; 10] = [
             ("x·y − x", |x, y| x * y - x, (0.5, 1.5), (-1.0, 1.0)),
             ("(x − y)²", |x, y| (x - y) * (x - y), (0.0, 1.0), (0.2, 0.9)),
             (

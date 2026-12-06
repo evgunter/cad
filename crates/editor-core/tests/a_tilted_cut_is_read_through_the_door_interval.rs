@@ -155,11 +155,15 @@ fn the_tilted_cut_certifies_whole_through_the_door() {
     }
 }
 
-/// **Its certified set ends short of the real change**: the cut's `f64`
-/// build takes the witness's decisions up to the offset `BEFORE` and
-/// other decisions from the next `f64` on (bisected), so no certified
-/// leaf of the ± 0.4 drive reaches `CHANGE`, and the members of every
-/// one rebuild the witness's decisions.
+/// **Its certified set ends short of the real change, and no turn is
+/// named before it**: the cut's `f64` build takes the witness's
+/// decisions up to the offset `BEFORE` and other decisions from the next
+/// `f64` on (bisected), so no certified leaf of the ± 0.4 drive reaches
+/// `CHANGE`, the members of every one rebuild the witness's decisions,
+/// and a leaf refused with a decision named as turned lies past
+/// `BEFORE`. Red where the door reads an opaque value's number as an
+/// enclosure: 25 leaves in `[-0.1, 0.16]` were refused naming a turn at
+/// node 57, where every member builds the witness's decisions.
 #[test]
 fn the_tilted_cuts_certified_set_ends_short_of_its_real_change() {
     const BEFORE: f64 = 0.399_575_735_929_044_66;
@@ -172,6 +176,15 @@ fn the_tilted_cuts_certified_set_ends_short_of_its_real_change() {
     assert_eq!(at(BEFORE), witness, "the build before the change");
     assert_ne!(at(CHANGE), witness, "the build at it");
     let v = driven(0.4, 256);
+    for l in v.refused() {
+        if let editor_core::drive::RefusalReason::FlipCrossing { flipped } = &l.reason {
+            let (lo, hi) = span(&l.box_);
+            assert!(
+                flipped.verdicts.is_empty() || hi > BEFORE,
+                "[{lo}, {hi}] is refused naming a turn before the real change: {flipped:?}"
+            );
+        }
+    }
     let reach = v
         .certified()
         .iter()
