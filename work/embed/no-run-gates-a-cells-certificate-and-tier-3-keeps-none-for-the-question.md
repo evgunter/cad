@@ -1,0 +1,61 @@
+---
+id: no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question
+kind: unit
+title: no run gates a cell's certificate, and tier 3 keeps no run for the embedding question
+status: parked
+opened: 2026-12-06
+priority: P1
+cost: H
+blocked_on: [the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs]
+---
+
+
+## Ruling
+
+Ev on PR 8452 (2026-12-06), `docs/DESIGN.md` `[topology.tiers]`: "A
+certified pair of cells is proved to meet only on what the cells
+share: no length gates that proof, and it answers for no part of a
+boundary." The two things the lever stood in for are asked as
+distances to the other face, by the unit this row waits on.
+
+## What the unit does
+
+Once the two asks are on main (they are what makes this sound: a
+certificate with no gate and no asks would pass a sliver), the lever
+comes out of the certificate path and tier 3 stops keeping runs for
+the question:
+
+- `parts` with `LeverAt::Run` stops gating `first_order`
+  (`crates/topo/src/injective.rs`); `strip`'s lever at `extent_of`
+  goes with it. `LeverAt::Arm` (ties, second order) is not this
+  lever. **The second-order (sagitta) arm at tangent ends also levers
+  at the run**: what replaces its reach is traced before it is cut;
+  neither designer showed that the two distances cover it.
+- Tier 3's kept far runs and what serves only them: `Locus`,
+  `EdgeLocus`, `locus_span`, `BoundaryStations::run_from*`
+  (`crates/geom-brep/src/extent.rs`), `Facts.edge_runs` /
+  `vertex_runs`, the `spanned` raise. `wedge_reach.rs` is tier 3's own
+  reading and stays; check its `spanned` before anything it reads is
+  dropped. `Gauge` stays where another reader holds it (the cover's
+  near reading, `embed/cover-gauge`).
+- Every body whose verdict moves is listed. One that newly certifies
+  is named with the reading that used to refuse it and a neighbour
+  that must still refuse; no body main certifies may refuse.
+
+## Rows this unit settles or makes moot, to be re-read at its measure-first
+
+- `a-run-behind-a-verdict-is-a-bound-read-at-a-resolution-chosen-ahead-of-the-decision`
+  (parked here): no run is kept ahead of the decision once tier 3
+  keeps none.
+- `five-more-injectivity-margins-are-levered-at-a-cell-of-the-sweep`
+  (parked here): for each of its five sites, whether "no length gates
+  that proof" removes the lever or the site is a different reading.
+- `one-run-per-pair-is-levered-at-the-least-sine-in-a-cell`,
+  `a-spanning-faces-run-is-raised-by-the-question-and-not-kept-by-tier-3`,
+  `no-negative-body-row-reaches-a-run-read-twice-too-long`,
+  `the-angle-between-two-faces-at-a-vertex-shared-alone-is-not-stated`:
+  each names a property of the lever; say for each whether it closes
+  with the lever or survives as a property of the asks.
+
+**Review tier: dual, letter H** (it removes a gate from the verdict
+path, and every verdict that moves has to be shown sound).
