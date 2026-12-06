@@ -23,10 +23,11 @@ other curved supports) is registered in `docs/KERNEL-VERBS.md`; the canal blend 
 | Concern | Module |
 |---|---|
 | Extrude: translational sweep along the sketch normal; caps, walls, hole rings, rim upgrades | `crates/sweep/src/extrude.rs` |
-| Revolve: axis and angle conventions, partial wedge and full ring, seam meridians, the `tube_along_arc` torus door | `crates/sweep/src/revolve/` (`mod.rs`, `axis.rs`, `partial.rs`, `full.rs`, `chain.rs`, `surfaces.rs`, `upgrade.rs`, `tube.rs`) |
+| Revolve: axis and angle conventions, partial wedge and full ring, seam meridians, the `tube_along_arc` torus door, a path sweep's turn leg | `crates/sweep/src/revolve/` (`mod.rs`, `axis.rs`, `partial.rs`, `full.rs`, `leg.rs`, `surfaces.rs`, `upgrade.rs`, `tube.rs`) |
+| The exact path sweep: a profile carried along a planar chain of line and turn legs, one body of extrude and revolve walls | `crates/sweep/src/path_sweep.rs` |
 | Loft and path sweep bodies: extrude's topology over NURBS walls, slab by slab at v-degree 1 | `crates/sweep/src/loft.rs` (`loft_body`, `loft_profiles`, `sweep_body`), `crates/sweep/src/skin.rs` (`body_walls`) |
 | Skinned and swept NURBS surfaces (the definitional geometry, not an approximation) | `crates/sweep/src/skin.rs` |
-| The lowering every profile sweep shares: traversal order, carriers, cosurface decisions | `crates/sweep/src/swept.rs` |
+| The lowering every profile sweep shares: traversal order, carriers, cosurface decisions, the start lamina, the wall builder, the strut, joint and cap-rim descriptions | `crates/sweep/src/swept.rs` |
 | The two blend doors, one per verb; each attaches its `BlendKind` once | `crates/sweep/src/fillet.rs`, `crates/sweep/src/chamfer.rs` |
 | Shared blend vocabulary: `BlendKind`, `BlendRefusal`, `BlendError`, `UnbuiltEnd`, `OddEdge`, recourse sentences | `crates/sweep/src/blend/mod.rs` |
 | Validity battery, per-verb predicate gating, arm dispatch (`coaxial_arm`), `is_seam_vertex`, the verdict (`BatteryVerdict`) | `crates/sweep/src/blend/battery.rs` |
@@ -315,6 +316,35 @@ Slab walls lie on distinct spline surfaces, which no merge glues (a spline pair 
 outside the carrier ladder's inventory), so a translated polygon's slab
 walls stay distinct though coplanar. At v-degree 2 or more one wall
 spans every section, its sections interior knots of a smooth net.
+
+## The exact path sweep
+
+`path_sweep` carries a profile rigidly along a planar chain of legs
+written in the section's own coordinates: a line leg is an extrude
+along the station's normal, and a turn a partial revolve about an axis
+in the station's plane (an arc leg's axis through its centre; a
+corner's through the path, an arc of radius zero). The body is one
+Euler construction: one start lamina, then per slab an extrude's or a
+partial revolve's struts and walls swept from the ring the previous
+slab left, and one end cap. No joint face is minted and nothing is
+glued. Consecutive line legs are one slab, and so are consecutive turns
+about one axis, so no two walls of consecutive slabs share a curved
+surface.
+
+Walls collapse into runs along the path as they do around the section.
+A line segment sweeps a plane on a line leg and, perpendicular to a
+turn's axis, a plane annulus on the turn; two such walls of consecutive
+slabs both hold the segment and the station's normal, so they are one
+plane, and the sweep never splits the first off: the next slab's wall
+closes the stretch it left in the seed face. Every other joint between
+slabs is G1, the two walls sharing the station's normal as a tangent.
+On a turn the joint is a meridian of its wall, off the axis of a torus
+or a cone, where the tangent jet certificate's drift has no argument;
+the joint is the near row of the later wall's chart and the far row of
+the earlier one's by construction, and is stated as that shared row,
+whose certificate reads the contact class over the whole row. The
+module docs (`crates/sweep/src/path_sweep.rs`) give the construction
+step by step and what it refuses.
 
 ## The path sweep's frame `[sweep.frame]`
 
