@@ -59,9 +59,17 @@ over `crates/*/src`:
   piece's distance through the gauge (`Gauge::distance_below` takes a
   box at a box scalar).
 
-Not searched: readers that reach a conic's cover through a generic
-`Curve3::cover_over` call with no name above in the line; the pattern
-cannot see a `distance_range` call on a cover built three calls away.
+- `topo::boolean::glue` (`crossed`, `curve_beside_a_torus`): an edge
+  cover's `range_about(circle).0`, the same zero, read as a possible
+  crossing (conservative).
+- `sweep::blend::surgery::boxed_reach`: a cover's `distance_range`,
+  a bound whose near end has the same zero; its consumer's direction
+  was not traced.
+
+Those two came from a second pass over every production file calling
+`edge_cover(`, `arc_cover(` or `cover_over(` (31 files), each read
+for a distance, `range_about` or `nearest_from`; the rest read
+supports, far distances or azimuths.
 
 ## What a fix needs
 
