@@ -172,3 +172,24 @@ The row's point: semi-axes 5.88 and 1, `(0, 1.836)`, reads `0.836`
 The reading is within `σ/σ_max` of the distance everywhere
 (`an_arcs_near_reading_is_under_the_distance_and_within_its_factor`).
 
+
+## Review fix pass (2026-12-06, PR 8493)
+
+The review (single, full, on `161d091996`) found the arithmetic sound and
+one gate red (the bare-rounding census, fixed first). Taken:
+- The arc-held gauge reads the stored `u_ref·a` and `v_ref·b`, not
+  differences of three points: σ was `6.6·10⁻⁸` relative over at
+  `|o|` `3.7·10⁴`, `a` 20, `b` `2·10⁻⁵`, and is now within 2 ulps of `b`.
+- `EllipseGauge::through` takes an angle; `new` reads from the centre;
+  each holds its own `k`. The reading is capped by a distance from
+  above, so an undecided determinant at `Interval` certifies with a
+  finite high end.
+- No part of the gauge is public on main (`pub(crate)`): `embed/near-run`
+  adds back what it reads, with its rows.
+- A topo reader row each for the two balls the cover alone now clears;
+  `topo::cover::holds_points` traced (a large reading drops the cover;
+  an ellipse arc reaches it only inside a hull that holds every stored
+  vertex as a point, so it cannot move a verdict).
+- Filed: `a-cones-surface-is-covered-as-its-solid-frustum-so-a-point-inside-reads-zero-near-distance`
+  (P2) and `injectives-monotone-reads-a-least-eigenvalue-as-the-mean-less-the-root`
+  (P4), both on EMBED.
