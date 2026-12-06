@@ -2097,3 +2097,14 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Minors:** all taken, including correcting the L-plate evidence on BAND's row.
   - The fix pass is the orchestrator's read; no third round unless something structural moves.
   - R2's scratch branch `splice/review-8520-nAJ-1` cannot be deleted through the proxy (refused, as R2 found). It points at main's `5a89f1a` and is harmless.
+- 2026-12-06 11:20Z — **Unit A (`aad71b914a`) stopped as ruled: option (i) moved the contradiction.**
+  - **What is in:**
+    - every edge reader, the dividers, the curve-pair certificate, the across-face reading and `germ_section`;
+    - the leftovers: mate7a and germarms2 pass; the mitred rim's absence assertion is deleted;
+    - `review_4831`'s bore-in-disc turns around.
+  - **What it measures:**
+    - the fast set has 1 failure: tilted_sphere, genuinely in band (the whole arc stays within 0 to 9.61e-9 of the sphere); filed for Ev;
+    - `review_curved` passes at default ε.
+  - **What broke:** with `germ_section`, four `a_closed_conic_in_the_partners_face` crescent-tip rows refuse; without it, the mirror's 12 legs do. Traced: at a crescent's tip the germ's section IS the wall sector's bound edge, so its departure reads On and the germ lies within the sector along the bound, where germ pairing expects the jet's off-bound answer.
+  - **The question for design:** a germ whose curve coincides with a sector's bound edge: is it on the edge or within the sector, and what do the germ readers do with it?
+- 2026-12-06 11:25Z — **Second fork to two designers** (both Opus 5.5, as before; same problem statement, no candidates), with the tilted-sphere refusal as a second question. Lane A holds and does housekeeping only.
