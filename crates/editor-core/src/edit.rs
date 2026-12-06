@@ -8060,17 +8060,30 @@ impl Recording<'_, crate::ProfileProgram> {
     }
 
     /// **Add `mate` to `placement`'s bundle, as a gesture**: the edit
-    /// [`DocEdit::AddConstraint`] writes, with the slides it leaves read
-    /// off the copy's geometry rather than filled in axis order. The
-    /// structural door's bundle is tried first; where its slides do not
-    /// span what the mate leaves, the bundle is written again
-    /// ([`DocEdit::SetConstraints`], every kept constraint under its own
-    /// id) with the slides that solve's refusal names
-    /// ([`crate::NoChartWhy::SlidesDoNotSpan`], the slides
-    /// [`crate::mate::turn::slides_left_along`] picks), each value along
-    /// them kept and the rest reported dropped. The evaluation reads the
-    /// copy under `opts`. Answers the constraints it minted, the mate's
-    /// first.
+    /// [`DocEdit::AddConstraint`] writes, read off the copy's geometry
+    /// where the copy stands (D10 `[placement.values]`, "the gesture
+    /// writes the one nearest where the copy stands"):
+    ///
+    /// - a mate fixing a direction whose orientation is unwritten
+    ///   ([`crate::mate::Mating::orient`] `None`) is written the seat's
+    ///   ([`crate::mate::seat::seated`]); a written one is kept;
+    /// - its slides are the ones it leaves read off the geometry: the
+    ///   structural door's bundle is tried first, and where its slides do
+    ///   not span what the mate leaves, the bundle is written again
+    ///   ([`DocEdit::SetConstraints`], every kept constraint under its own
+    ///   id) with the slides that solve's refusal names
+    ///   ([`crate::NoChartWhy::SlidesDoNotSpan`], the slides
+    ///   [`crate::mate::turn::slides_left_along`] picks), each value along
+    ///   them kept and the rest reported dropped;
+    /// - each constant on a freedom new to the bundle, or read through a
+    ///   chart the mate changes, is written the number it reads where the
+    ///   copy stands seated ([`crate::mate::seat::Seat::read`]), so the
+    ///   copy moves the least way that makes the mate hold; a named
+    ///   variable or an expression is kept as written
+    ///   ([`crate::mate::seat::keeps_as_written`]).
+    ///
+    /// The evaluation reads the copy under `opts`. Answers the
+    /// constraints it minted, the mate's first.
     ///
     /// # Errors
     ///
@@ -8078,11 +8091,11 @@ impl Recording<'_, crate::ProfileProgram> {
     pub fn constrain(
         &mut self,
         placement: RecipeNodeId,
-        mate: crate::mate::Mate<Formula>,
+        mate: impl Into<crate::mate::Mating>,
         opts: &crate::EvalOptions,
         cancel: &crate::CancelToken,
     ) -> Result<Vec<crate::node::ConstraintId>, EditError> {
-        self.rebundle_by_geometry(placement, Some(mate), None, (opts, cancel))
+        self.rebundle_by_geometry(placement, Some(mate.into()), None, (opts, cancel))
     }
 
     /// **Take `constraint` out of `placement`'s bundle, as a gesture**:
@@ -8103,17 +8116,109 @@ impl Recording<'_, crate::ProfileProgram> {
         self.rebundle_by_geometry(placement, None, Some(constraint), (opts, cancel))
     }
 
+    /// **Place a fresh copy of `source` into `target` on `mates`, as a
+    /// gesture** (D10 `[placement.values]`): the copy stands where its
+    /// source's own coordinates put it, at the identity, so the mate
+    /// fixing a direction whose orientation is unwritten is written the
+    /// seat's there ([`crate::mate::seat::seated`], as
+    /// [`nearest_to_face`] is), its slides are read off the geometry
+    /// ([`crate::mate::seat::Seat::along`]), and every freedom is the
+    /// constant `0` ([`crate::mate::Placed::of_along`]): the copy stands
+    /// at the chart's zero, as a profile drawn on a face at
+    /// [`OnFace::nearest`] does. The evaluation reads the copy under
+    /// `opts`. Answers the placement.
+    ///
+    /// # Errors
+    ///
+    /// The insert door's refusals, and [`DocEdit::SetConstraints`]'s.
+    pub fn place_mated(
+        &mut self,
+        source: impl Into<crate::BodyRead<Formula>>,
+        target: impl Into<crate::Operand>,
+        mates: Vec<crate::mate::Mating>,
+        (opts, cancel): (&crate::EvalOptions, &crate::CancelToken),
+    ) -> Result<RecipeNodeId, EditError> {
+        use crate::mate::{Placed, seat};
+        let placement = self.insert(Node::place(source, target, crate::mate::stand().bundle()))?;
+        let identity: Vec<crate::mate::Mate<Formula>> = mates
+            .iter()
+            .map(|m| m.clone().oriented(crate::Orientation::IDENTITY))
+            .collect();
+        let ev = self.evaluated(opts, cancel);
+        let seated = seat::seat(self.doc(), &ev, placement, &identity, self.tol);
+        let (orient, along) = seated.map_or((None, None), |s| (s.orient, s.along));
+        let doc = self.doc();
+        let chart = identity
+            .iter()
+            .position(|m| fixes_one_direction(crate::mate::pin::side_kind(doc, &m.on)));
+        let mates: Vec<crate::mate::Mate<Formula>> = mates
+            .into_iter()
+            .enumerate()
+            .map(|(k, m)| match orient {
+                Some(o) if chart == Some(k) => m.oriented(o),
+                _ => m.oriented(crate::Orientation::IDENTITY),
+            })
+            .collect();
+        let constraints = Placed::of_along(doc, mates, Vec::new(), along).bundle();
+        self.apply(DocEdit::SetConstraints {
+            placement,
+            constraints,
+            fresh: Vec::new(),
+        })?;
+        Ok(placement)
+    }
+
     /// [`Self::constrain`] and [`Self::remove_mate`]: the structural
     /// door's bundle where its slides span, and otherwise the bundle
-    /// with the slides the solve names.
+    /// with the slides the solve names; an added mate's orientation and
+    /// constants read off the seat ([`Self::constrain`]).
     fn rebundle_by_geometry(
         &mut self,
         placement: RecipeNodeId,
-        added: Option<crate::mate::Mate<Formula>>,
+        added: Option<crate::mate::Mating>,
         removed: Option<crate::node::ConstraintId>,
         (opts, cancel): (&crate::EvalOptions, &crate::CancelToken),
     ) -> Result<Vec<crate::node::ConstraintId>, EditError> {
+        use crate::mate::{ConstraintKind, Mate, pin, seat};
         self.open()?;
+        let held = held_bundle(self.doc(), self.doc(), placement);
+        let held = held.map_err(|e| self.end(e))?;
+        let held_chart = held
+            .iter()
+            .find(|c| {
+                c.mate()
+                    .is_some_and(|m| fixes_one_direction(crate::mate::side_kind(self.doc(), m.on)))
+            })
+            .map(|c| c.id);
+        let held_mates = || {
+            held.iter().filter_map(|c| {
+                c.mate().map(|m| Mate {
+                    on: m.on.map(|&v| crate::Operand::Var(v)),
+                    to: m.to.map(|&v| crate::Operand::Var(v)),
+                    orient: m.orient,
+                })
+            })
+        };
+        // The copy where it stands now, read once and only where the seat
+        // is asked.
+        let mut ev: Option<crate::Evaluation<f64>> = None;
+        let added = match added {
+            Some(mating)
+                if mating.orient.is_none()
+                    && held_chart.is_none()
+                    && fixes_one_direction(pin::side_kind(self.doc(), &mating.on)) =>
+            {
+                let mates: Vec<Mate<Formula>> = held_mates()
+                    .chain([mating.clone().oriented(crate::Orientation::IDENTITY)])
+                    .collect();
+                let ev: &crate::Evaluation<f64> =
+                    ev.get_or_insert_with(|| self.evaluated(opts, cancel));
+                let orient =
+                    seat::seat(self.doc(), ev, placement, &mates, self.tol).and_then(|s| s.orient);
+                Some(mating.oriented(orient.unwrap_or(crate::Orientation::IDENTITY)))
+            }
+            other => other.map(|m| m.oriented(crate::Orientation::IDENTITY)),
+        };
         let raw = match (&added, removed) {
             (Some(mate), _) => DocEdit::AddConstraint {
                 placement,
@@ -8134,29 +8239,68 @@ impl Recording<'_, crate::ProfileProgram> {
             Some(crate::MateFault::NoChart {
                 why: crate::NoChartWhy::SlidesDoNotSpan { write, .. },
                 ..
-            }) => *write,
-            _ => {
-                let minted = tried.record.minted_constraints.clone();
-                self.take(raw, tried);
-                return Ok(minted);
-            }
+            }) => Some(*write),
+            _ => None,
         };
+        let adding = added.is_some();
         let doc = self.doc();
         let mut reported = Vec::new();
-        let rewritten = held_bundle(doc, doc, placement).and_then(|held| {
-            let removed: Vec<_> = removed.into_iter().collect();
-            rebundled(
-                doc,
-                doc,
-                &mut reported,
-                placement,
-                added,
-                &removed,
-                Some(along),
-            )
-            .map(|whole| (held, whole))
+        let removed: Vec<_> = removed.into_iter().collect();
+        let whole = rebundled(doc, doc, &mut reported, placement, added, &removed, along);
+        let mut whole = whole.map_err(|e| self.end(e))?;
+        // An added mate's constants: each on a freedom new to the bundle,
+        // or read through a chart the mate changes, is read where the
+        // copy stands seated.
+        let doc = self.doc();
+        let chart = whole.iter().find(|c| {
+            c.mate()
+                .is_some_and(|m| fixes_one_direction(pin::side_kind(doc, &m.on)))
         });
-        let (held, whole) = rewritten.map_err(|e| self.end(e))?;
+        let chart_kept = chart.map(|c| c.id) == held_chart;
+        let chart_orient = chart.and_then(|c| c.mate()).map(|m| m.orient);
+        let reread: Vec<bool> = whole
+            .iter()
+            .map(|c| {
+                adding
+                    && c.value().is_some()
+                    && (!held.iter().any(|h| h.id == c.id)
+                        || !seat::keeps_as_written(doc, placement, c.id, chart_kept))
+            })
+            .collect();
+        let mut moved = false;
+        if reread.contains(&true) {
+            let mates: Vec<Mate<Formula>> =
+                whole.iter().filter_map(|c| c.mate().cloned()).collect();
+            let ev: &crate::Evaluation<f64> =
+                ev.get_or_insert_with(|| self.evaluated(opts, cancel));
+            if let Some(seated) = seat::seat(self.doc(), ev, placement, &mates, self.tol) {
+                // The slides are read together, so every value's freedom
+                // is read, and the ones re-read are written.
+                let coords: Vec<crate::mate::Coord<crate::Operand>> = whole
+                    .iter()
+                    .filter_map(|c| c.value().map(|v| v.coord.clone()))
+                    .collect();
+                let mut numbers = seated.read(chart_orient, &coords, self.tol).into_iter();
+                for (c, reread) in whole.iter_mut().zip(&reread) {
+                    let ConstraintKind::Value(v) = &mut c.kind else {
+                        continue;
+                    };
+                    let number = numbers.next().flatten();
+                    let by = number.and_then(|n| seat::number(n, v.coord.dimension()));
+                    if let (true, Some(by)) = (*reread, by)
+                        && by != v.by
+                    {
+                        v.by = by;
+                        moved = true;
+                    }
+                }
+            }
+        }
+        if along.is_none() && !moved {
+            let minted = tried.record.minted_constraints.clone();
+            self.take(raw, tried);
+            return Ok(minted);
+        }
         let edit = DocEdit::SetConstraints {
             placement,
             constraints: whole,
@@ -8247,9 +8391,10 @@ impl core::fmt::Display for FaceUnread {
 impl core::error::Error for FaceUnread {}
 
 /// **The orientation nearest where a profile on `face` of `body`
-/// stands**: the profile's `z` along the face's outward normal, read off
-/// the face in `ev`, an evaluation of `doc`. The one home of a
-/// drawn-on-face gesture's orientation ([`chart_on_face`]).
+/// stands**: the seat's ([`crate::mate::seat::seated`]) of the
+/// profile's `z` onto the face's outward normal, read off the face in
+/// `ev`, an evaluation of `doc`, the profile standing at the identity.
+/// The drawn-on-face gesture's orientation ([`chart_on_face`]).
 ///
 /// # Errors
 ///
@@ -8282,7 +8427,11 @@ pub fn nearest_to_face(
     };
     let pose = crate::names::interrogate::face_frame(ev, at, face).map_err(FaceUnread::Face)?;
     let outward = geom_brep::OutwardNormal::from_chart(pose.axis, pose.sense).vec();
-    Ok(crate::Orientation::IDENTITY.toward(geom_core::linalg::Vec3::new(0.0, 0.0, 1.0), outward))
+    Ok(crate::mate::seat::seated(
+        &geom_core::linalg::Mat3::identity(),
+        geom_core::linalg::Vec3::new(0.0, 0.0, 1.0),
+        outward,
+    ))
 }
 
 /// **Where a profile drawn on a face stands on it**
@@ -8974,6 +9123,14 @@ fn rebundle<P: Clone + crate::ProfilePayload>(
         .filter(|id| !bundle.iter().any(|c| c.id == *id))
         .collect();
     Ok((minted, fresh))
+}
+
+/// **Whether a mate whose `on` reads `kind` fixes one direction** (a
+/// plane, an axis, a direction): the mate a bundle's chart is read
+/// through.
+fn fixes_one_direction(kind: Option<crate::VarKind>) -> bool {
+    kind.and_then(crate::VarKind::symmetry)
+        .is_some_and(crate::SubgroupFamily::fixes_one_direction)
 }
 
 /// `placement`'s bundle in `new`, as [`rebundle`] reads it.

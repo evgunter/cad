@@ -1,9 +1,9 @@
 //! **A turn onto a direction, and a direction across one**: what the
-//! viewer's snap reads beside the value chart ([`super::value`]), whose
+//! seat reads beside the value chart ([`super::seat`], [`super::value`]), whose
 //! least turn, and this one, are geom-core's one decided mint
 //! ([`RigidMotion::least_turn`]). Outside the mint's band the turn a
 //! gesture writes and the turn the chart reads it back by are the same
-//! arithmetic. Inside it the chart refuses and the snap does not: it
+//! arithmetic. Inside it the chart refuses and the seat does not: it
 //! turns by a half turn and then a second least turn ([`turn_onto`]),
 //! an arithmetic of its own.
 

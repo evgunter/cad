@@ -1149,6 +1149,9 @@ BOUND_AS = {
     "SlideAxes": "MateFault.slides",
     # An orientation's axes are the words `Orientation` takes.
     "SignedAxis": "Orientation",
+    # A mate as a gesture takes it, its orientation unwritten where
+    # `Mate(on, to)` is given no `orient=`: `Mate` is it.
+    "Mating": "Mate",
     # A body's own frame at a corner it has, as a pose to read; a frame
     # it cannot read raises `EditError` under the pin refusal's own
     # word.

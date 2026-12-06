@@ -2682,12 +2682,15 @@ rule.
 The **value rows** are derived, never held: exactly the freedoms the
 live mates leave, by the kernel's rule (`Placed::freedoms`), the slides
 those the copy's geometry leaves (`editor_core::mate::slides_left_along`).
-Each is prefilled where the copy stands snapped onto the mates
-(`session/snap.rs`): the mate fixing a direction turns the copy's mated
-direction the least way onto the target's and moves its mated point the
-shortest way onto the target's plane or line, a point mate beside it
-carries the point onto the target's, and the orientation written is the
-one nearest the snapped turn. The numbers are read back where the snap
+Each is prefilled where the copy stands seated on the mates
+(`editor_core::mate::seat`, the step `Recording::constrain` and
+`Recording::place_mated` read too): the mate fixing a direction turns
+the copy's mated direction the least way onto the target's and moves
+its mated point the shortest way onto the target's plane or line, a
+point mate beside it carries the point onto the target's, and the
+orientation written is the one nearest where the copy stands turned
+toward the target's direction (`seat::seated`, the one a refusal at the
+least turn's pole names). The numbers are read back where the seat
 stands the copy through the chart that will place it
 (`editor_core::mate::read_back`). A number the person typed on a
 surviving freedom is kept, and so is a loaded value reading a named

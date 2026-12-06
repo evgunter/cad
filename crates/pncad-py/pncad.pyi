@@ -4354,17 +4354,45 @@ class Doc:
     def constrain(self, placement: NodeId, mate: Mate) -> MateRef:
         """Add `mate` to `placement`'s bundle and answer the
         constraint's address: the gesture over `DocEdit.add_constraint`,
-        which writes the bundle whole again with the mate — each value
-        the mates then still leave kept, each freedom they leave that no
-        value sets written `0` — the id minted by the edit. The gesture
-        reads the copy's geometry for which slides those are; the raw
-        edit, which reads none, writes them in axis order, and the solve
-        refuses `slides_do_not_span` where they do not span, naming the
-        slides to write. Refuses typed on `EditError`:
+        which writes the bundle whole again with the mate, read off the
+        copy where it stands — a mate fixing a direction with no
+        `orient` written the orientation nearest where the copy stands,
+        turned toward the mated direction; each value the mates then
+        still leave kept; each number on a freedom new to the bundle, or
+        read through the chart the mate changes, written the number it
+        reads where the copy stands seated on the mates, a named
+        variable or an expression kept — the id minted by the edit. The
+        gesture reads the copy's geometry for which slides those are;
+        the raw edit, which reads none, writes them in axis order and
+        the identity orientation, and the solve refuses
+        `slides_do_not_span` where they do not span, naming the slides
+        to write. Refuses typed on `EditError`:
         `constraint_on_non_placement`, `mate_refused` (the door's
         fault — `mate_not_on_the_copy`, `mate_kinds_differ`,
         `mate_overconstrained` where the other mates already fix what it
         fixes), and the slot doors' refusals."""
+
+    def place_mated(
+        self,
+        source: _BodyArg,
+        target: _SpaceArg,
+        mates: list[Mate],
+        *,
+        label: Optional[str] = None,
+        resolver: Optional[Workspace] = None,
+    ) -> NodeId:
+        """Place a fresh copy of `source` into `target` on `mates` and
+        answer the placement: the gesture over `Doc.place` with mates.
+        The copy stands where its body's own coordinates put it, so a
+        mate fixing a direction with no `orient` is written the
+        orientation nearest the identity turned toward the mated
+        direction, as `Doc.draw_on_face` writes a profile's; the slides
+        are the ones the mates leave read off the copy's geometry; and
+        every freedom is the constant `0`, so the copy stands at its
+        chart's zero. `resolver=` reads an instance's part. One action;
+        `label=` labels the placement. Refuses typed on `EditError`: the
+        insert door's refusals, and `mate_refused` with the door's
+        fault."""
 
     def remove_mate(self, mate: MateRef) -> list[MateRef]:
         """Remove the constraint `mate` addresses: the gesture over
@@ -6720,16 +6748,21 @@ class Mate:
     placed or built there, never the world's frame. The kind is the primitive: plane to
     plane rests, axis to axis is coaxial, frame to frame coincides,
     point to point is a ball, direction to direction is parallel. A
-    plain plane mate equates outward normals, so two faces resting
-    against each other carry a flip on the target
-    (`PoseDef.flip(PoseDef.plane(...))`). A mate holds no number: what
+    plain plane mate equates outward normals; a flip
+    (`PoseDef.flip(PoseDef.plane(...))`) on either side turns one round,
+    so two faces resting against each other are a plane mate with one
+    side flipped, either side, the one contact. A mate holds no number: what
     it leaves free is set by a `MateValue`, and a standoff is a slide of the
     target plane along its own normal.
 
-    `orient=` is the mate's `Orientation` (the identity when `None`):
-    where the copy's axes lie along the target space's, read beside a
-    mate fixing a direction (a plane, an axis, a direction); a point or
-    a frame mate written with any other refuses `mate_unoriented`.
+    `orient=` is the mate's `Orientation`: where the copy's axes lie
+    along the target space's, read beside a mate fixing a direction (a
+    plane, an axis, a direction); a point or a frame mate written with
+    any other refuses `mate_unoriented`. Unwritten (`None`), the
+    gestures `Doc.constrain` and `Doc.place_mated` write the one nearest
+    where the copy stands, turned toward the mated direction; every
+    other door (`Doc.place`, `Placed.of`, `DocEdit.add_constraint`)
+    reads no geometry and writes the identity.
 
     Where it is added, the door refuses an `on` that does not read the
     copy (`mate_not_on_the_copy`) and poses of two kinds
@@ -6753,11 +6786,11 @@ class Mate:
         """The pose the copy's is equated with: a `RoleRead` where it
         reads through a role."""
     @property
-    def orient(self) -> Orientation:
-        """The orientation, as written."""
+    def orient(self) -> Optional[Orientation]:
+        """The orientation, as written: `None` where none is."""
     def __eq__(self, other: object) -> bool:
         """BIT-exact: the same poses, the same class, the same
-        orientation."""
+        orientation, both unwritten or both written alike."""
 
 _SignedAxis = Literal["+x", "-x", "+y", "-y", "+z", "-z"]
 

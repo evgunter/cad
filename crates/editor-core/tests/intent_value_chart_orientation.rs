@@ -386,6 +386,19 @@ fn wall_and_box(
     RecipeNodeId,
     editor_core::Mate<editor_core::Formula>,
 ) {
+    wall_and_box_on(orient, [0.0, -1.0])
+}
+
+/// [`wall_and_box`], the box's face resting on the wall the one at
+/// `x = at` with outward normal `nx` along `x`.
+fn wall_and_box_on(
+    orient: Orientation,
+    [at, nx]: [f64; 2],
+) -> (
+    ProfileDoc,
+    RecipeNodeId,
+    editor_core::Mate<editor_core::Formula>,
+) {
     let doc = ProfileDoc::empty(DocumentId::derive("value-chart-wall"), Tol::witness());
     let (doc, body) = block(doc, 1.0, 1.0, 1.0);
     let (doc, wall) = block(doc, 2.0, 10.0, 10.0);
@@ -395,7 +408,7 @@ fn wall_and_box(
         doc,
         fixture::stood(editor_core::BodyRead::plain(Operand::from(body))),
     );
-    let side = face(&doc, body, [0.0, 0.5, 0.5], [-1.0, 0.0, 0.0]);
+    let side = face(&doc, body, [at, 0.5, 0.5], [nx, 0.0, 0.0]);
     let mut mate = fixture::rest(head(side), head_at(w, wall_face));
     mate.orient = orient;
     (doc, placement, mate)
@@ -570,4 +583,61 @@ fn taking_a_slide_out_as_a_gesture_writes_the_slides_the_bundle_leaves() {
     );
     let placed = standing(&done.doc, placement).unwrap_or_else(|f| panic!("placed: {f}"));
     assert_eq!(placed.translation[0], 2.0, "flush on the wall: {placed:?}");
+}
+
+/// **The gesture writes the orientation the pole refusal names.** The
+/// box's `+x` face rests on the wall's `+x`, so the identity stands the
+/// box's mated direction opposite the mated one. Written with the
+/// slides `y` and `z`, which span what the plane leaves, the bundle
+/// refuses `Backwards`, naming the orientation to write. The gesture
+/// (`Recording::constrain`, the orientation unwritten) writes the seat's
+/// for the box where it stands, at the identity: the one named. The box
+/// then stands turned over, its `+x` face flush on the wall at `x = 2`.
+///
+/// *Breaks if* the seat's nearest rule and the refusal's part ways, or
+/// the gesture writes the identity for an unwritten orientation.
+#[test]
+fn the_gesture_writes_the_orientation_the_pole_refusal_names() {
+    let (doc, placement, mate) = wall_and_box_on(Orientation::IDENTITY, [1.0, 1.0]);
+    let raw = Placed {
+        mates: vec![mate.clone()],
+        values: [TargetAxis::Y, TargetAxis::Z]
+            .into_iter()
+            .map(|a| (Coord::slide(a), Formula::zero(Dimension::Length)))
+            .chain([(Coord::SPIN, Formula::zero(Dimension::Angle))])
+            .collect(),
+    };
+    let (raw, _) = fixture::write_bundle(doc.clone(), placement, raw.bundle());
+    let named = match standing(&raw, placement) {
+        Err(MateFault::Backwards { write, .. }) => write,
+        other => panic!("the identity stands the box backwards: {other:?}"),
+    };
+    let unwritten = editor_core::Mating {
+        orient: None,
+        ..editor_core::Mating::from(mate)
+    };
+    let mut action = editor_core::Recording::start(&doc, Tol::witness());
+    let minted = action
+        .constrain(
+            placement,
+            unwritten,
+            &EvalOptions::default(),
+            &editor_core::CancelToken::new(),
+        )
+        .expect("the gesture lands");
+    let doc = action.finish().expect("one action").doc;
+    let written = fixture::bundle(&doc, placement)
+        .iter()
+        .find(|c| c.id == minted[0])
+        .and_then(|c| c.mate().map(|m| m.orient))
+        .expect("the gesture's mate is held");
+    assert_eq!(
+        written, named,
+        "the gesture writes the orientation the refusal names"
+    );
+    let placed = standing(&doc, placement).unwrap_or_else(|f| panic!("the gesture places: {f}"));
+    assert!(
+        (placed.translation[0] - 3.0).abs() < 1e-12,
+        "the box's +x face flush on the wall, the box turned over: {placed:?}"
+    );
 }

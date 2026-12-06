@@ -40,7 +40,7 @@ impl Placed {
     /// nothing, so it is the same for every copy.
     #[must_use]
     pub fn identity() -> Self {
-        Self::with_families(Vec::new(), &[], Vec::new())
+        Self::with_families(Vec::new(), &[], Vec::new(), None)
     }
 
     /// **The bundle its caller wrote** (the helpers ruling): `mates`,
@@ -60,11 +60,25 @@ impl Placed {
         mates: Vec<Mate<Formula>>,
         moves: Vec<(Coord<Operand>, Formula)>,
     ) -> Self {
+        Self::of_along(doc, mates, moves, None)
+    }
+
+    /// **[`Self::of`], its other slides along `along`**: the constant
+    /// `0` written on the slides along the target axes of `along` that
+    /// no move names, where a gesture read them off the copy's geometry
+    /// ([`super::seat::Seat::along`]); `None` is [`Self::of`].
+    #[must_use]
+    pub fn of_along<P>(
+        doc: &crate::doc::Doc<P>,
+        mates: Vec<Mate<Formula>>,
+        moves: Vec<(Coord<Operand>, Formula)>,
+        along: Option<super::SlideAxes>,
+    ) -> Self {
         let families: Vec<SubgroupFamily> = mates
             .iter()
             .filter_map(|m| side_kind(doc, &m.on).and_then(crate::VarKind::symmetry))
             .collect();
-        Self::with_families(mates, &families, moves)
+        Self::with_families(mates, &families, moves, along)
     }
 
     /// **A bundle with no mate**: `moves` in the order written, then the
@@ -73,7 +87,7 @@ impl Placed {
     /// document.
     #[must_use]
     pub fn unmated(moves: Vec<(Coord<Operand>, Formula)>) -> Self {
-        Self::with_families(Vec::new(), &[], moves)
+        Self::with_families(Vec::new(), &[], moves, None)
     }
 
     /// **A bundle with no mate whose other slides run along `across`**:
@@ -102,16 +116,17 @@ impl Placed {
         }
     }
 
-    /// [`Self::of`], the mates' families given.
+    /// [`Self::of_along`], the mates' families given.
     fn with_families(
         mates: Vec<Mate<Formula>>,
         families: &[SubgroupFamily],
         moves: Vec<(Coord<Operand>, Formula)>,
+        along: Option<super::SlideAxes>,
     ) -> Self {
         let left = residual(families.iter().copied());
         let written: Vec<Coord<Operand>> = moves.iter().map(|(c, _)| c.clone()).collect();
         let mut values = moves;
-        values.extend(unnamed(left, &written, None).into_iter().map(|coord| {
+        values.extend(unnamed(left, &written, along).into_iter().map(|coord| {
             let zero = Formula::zero(coord.dimension());
             (coord, zero)
         }));

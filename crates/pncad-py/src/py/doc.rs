@@ -1534,7 +1534,7 @@ impl Doc {
                     let at = super::mate::MateRef(d::MateRef::new(placement.0, c.id));
                     let held = match c.kind {
                         d::ConstraintKind::Mate(mate) => {
-                            Py::new(py, super::mate::Mate(mate))?.into_any()
+                            Py::new(py, super::mate::Mate(mate.into()))?.into_any()
                         }
                         d::ConstraintKind::Value(value) => {
                             Py::new(py, super::mate::MateValue(value))?.into_any()
@@ -1610,13 +1610,19 @@ impl Doc {
 
     /// **Add `mate` to `placement`'s bundle**, and return the
     /// constraint's address: the gesture over `DocEdit.add_constraint`,
-    /// which writes the bundle whole again with the mate: each value the
-    /// mates then still leave is kept, and each freedom they leave that
-    /// no value sets is written the constant `0`, so the copy stays
-    /// pinned. The gesture reads the copy's geometry for which slides
-    /// those are (the two a plane leaves, the one an axis leaves); the
-    /// raw edit, which reads none, writes them in axis order. The
-    /// constraint's id is minted by the edit.
+    /// which writes the bundle whole again with the mate, read off the
+    /// copy where it stands. A mate fixing a direction written with no
+    /// `orient` is written the orientation nearest where the copy
+    /// stands, turned toward the mated direction. Each value the mates
+    /// then still leave is kept; each number on a freedom new to the
+    /// bundle, or read through the chart the mate changes, is written
+    /// the number it reads where the copy stands seated on the mates,
+    /// so the copy moves the least way that makes the mate hold; a
+    /// named variable or an expression is kept as written. The gesture
+    /// reads the copy's geometry for which slides those are (the two a
+    /// plane leaves, the one an axis leaves); the raw edit, which reads
+    /// none, writes them in axis order, and the identity orientation.
+    /// The constraint's id is minted by the edit.
     ///
     /// Refuses typed on `EditError`: `constraint_on_non_placement`,
     /// `mate_refused` (the solve's own admission of the datum, with
@@ -1645,6 +1651,46 @@ impl Doc {
             .first()
             .unwrap_or_else(|| unreachable!("an accepted constraint mints its id"));
         Ok(super::mate::MateRef(d::MateRef::new(placement.0, id)))
+    }
+
+    /// **Place a fresh copy of `source` into `target` on `mates`**, and
+    /// return the placement: the gesture over `Doc.place` with mates.
+    /// The copy stands where its body's own coordinates put it, so a mate
+    /// fixing a direction written with no `orient` is written the
+    /// orientation nearest the identity turned toward the mated
+    /// direction, as `Doc.draw_on_face` writes a profile's; the slides
+    /// are the ones the mates leave read off the copy's geometry; and
+    /// every freedom is the constant `0`, so the copy stands at its
+    /// chart's zero. `resolver=` reads an instance's part. One action;
+    /// `label=` labels the placement.
+    ///
+    /// Refuses typed on `EditError`: the insert door's refusals, and
+    /// `mate_refused` with the door's fault.
+    #[pyo3(signature = (source, target, mates, *, label=None, resolver=None))]
+    fn place_mated(
+        &mut self,
+        py: Python<'_>,
+        source: BodyArg,
+        target: SpaceArg,
+        mates: Vec<super::mate::Mate>,
+        label: Option<&str>,
+        resolver: Option<&super::store::Workspace>,
+    ) -> PyResult<NodeId> {
+        let label = label.map(|text| label_from_text(py, text)).transpose()?;
+        let opts = d::EvalOptions {
+            resolver: seam(resolver),
+            ..d::EvalOptions::default()
+        };
+        let mates = mates.into_iter().map(|m| m.0).collect();
+        self.minting(label, |action| {
+            action.place_mated(
+                source.read(),
+                target.read(),
+                mates,
+                (&opts, &d::CancelToken::new()),
+            )
+        })
+        .map_err(|err| edit_err(py, &err))
     }
 
     /// The `(id, pin)` reference an instantiate node carries, or
@@ -5276,7 +5322,7 @@ impl DocEdit {
         Self {
             inner: d::DocEdit::AddConstraint {
                 placement: placement.0,
-                mate: Box::new(mate.0.clone()),
+                mate: Box::new(mate.raw()),
                 fresh: Vec::new(),
             },
         }
