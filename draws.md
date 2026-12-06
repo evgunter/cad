@@ -54,3 +54,9 @@ Each shown the other's round-2 report in full; asked whether the wholeness readi
 - **Reconciliation ends: AGREED** (2026-12-06T04:20Z). Recommended final state: beside what two faces share, the embedding question asks its two things as distances to the other face itself: each part of a boundary that does not meet what they share by its least distance to the other face (to its boundary, and to its surface where the foot lies in the face), which clears or refuses by name; a face with no such part by the distance of its farthest point from what they share (far reach times sine on flat faces); no run gates a cell's certificate; the near run goes; PR 7994's rule gains the one case. Rounds: first reports disagreed; round 1 crossed; round 2 met on the main point; closing met on wholeness.
 - **Model versions as the harness reports them** (each agent's transcript, every turn's `model` field, read 2026-12-06T04:20Z): A = Fable 5.2 (`claude-fable-5-2`), B = Opus 5.5 (`claude-opus-5-5`).
 - `[ev]` PR 8452 opened 2026-12-06 (branch `embed/ev-near-locus`); the fork-log row's recommendation half committed there.
+
+## After the PR opened (2026-12-06 06:10Z)
+
+- 05:5xZ: a measurement that finished after the PR opened (M3) posted on PR 8452 as a comment, then edited once to remove an overclaim on curved faces.
+- 06:07Z: the owner commented: "this broadly makes sense", and asked whether the nearest point on a curved, trimmed face is needed at all if only a distance bound is being proved.
+- 06:09Z: the orchestrator answered on the PR as its own reading (no nearest point; a bound from below over a cover of the face with cells outside its trim dropped), rewrote the `[topology.tiers]` sentence (`6c39f52586`) and the body's first unsettled item, and sent both designers the same follow-up asking them to check that answer (identical text; A and B as before). This is a follow-up round after AGREED, not a new fork: no draw.
