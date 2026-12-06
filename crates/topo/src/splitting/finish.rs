@@ -3810,3 +3810,166 @@ mod parted_on_the_cut {
         );
     }
 }
+
+/// **Each side holds only cells in its closed half-space**
+/// ([`held_in_half_spaces`]), read on each arm.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod half_space_rows {
+    use geom_core::{Point3, Tol, Vec3};
+    use slotmap::SecondaryMap;
+
+    use super::{HalfSpaceReading, RawPart, SplitFinishError, held_in_half_spaces};
+    use crate::body::Body;
+    use crate::carve::carve;
+    use crate::entity::{EntityId, VertexKey};
+    use crate::splitting::PlaneSide;
+    use crate::test_support_fixtures::{
+        CylFrame, cube_into, cyl_wall_sheet, sphere_cap, split_plane,
+    };
+
+    /// Each vertex's verdict by its height against `z = 0`, as the
+    /// reduce would read it at a clear offset; `on` for every vertex at
+    /// `z = 0`.
+    fn verdicts(body: &Body<f64>) -> SecondaryMap<VertexKey, PlaneSide> {
+        body.vertex_points()
+            .map(|(v, p)| {
+                let side = match p.z {
+                    z if z > 0.0 => PlaneSide::Above,
+                    z if z < 0.0 => PlaneSide::Below,
+                    _ => PlaneSide::On,
+                };
+                (v, side)
+            })
+            .collect()
+    }
+
+    fn the_refusal(got: Result<(), SplitFinishError>) -> (PlaneSide, EntityId, HalfSpaceReading) {
+        match got {
+            Err(SplitFinishError::CellOffItsSide {
+                side,
+                cell,
+                reading,
+            }) => (side, cell, reading),
+            other => panic!("the side's cell refuses as CellOffItsSide: {other:?}"),
+        }
+    }
+
+    /// **The mutant: a shell binned on the wrong side.** Two unit cubes
+    /// in one solid, one over `z ∈ [1, 2]` and one under `z ∈ [−2, −1]`,
+    /// the plane `z = 0` between them. Binned honestly, each side holds;
+    /// with the lower cube's shell sent above (the classification's
+    /// verdict flipped for that one shell), the above side refuses at a
+    /// vertex of it, by the verdict that put it below. Red where the
+    /// postcondition is not read: nothing before the side's gate measures
+    /// the sorted shells against the plane.
+    #[test]
+    fn a_shell_sent_to_the_wrong_side_refuses_at_its_vertex() {
+        let tol = Tol::witness();
+        let mut body = Body::<f64>::new();
+        cube_into(&mut body, |x, y, z| Point3::new(x, y, z + 1.0), tol);
+        cube_into(&mut body, |x, y, z| Point3::new(x, y, z - 2.0), tol);
+        let solid = body.merge_all_solids().unwrap().expect("one solid");
+        let sides = verdicts(&body);
+        let plane = split_plane(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), tol);
+        let shells: Vec<_> = body.shells_of_solid(solid).unwrap().to_vec();
+        let below_of = |shell| {
+            let face = body.get_shell(shell).unwrap().faces[0];
+            body.linked_face(face, EntityId::Shell(shell), "faces")
+                .boundary()
+                .all(|m| sides.get(m.vertex()) == Some(&PlaneSide::Below))
+        };
+        let (lower, upper): (Vec<_>, Vec<_>) = shells.iter().partition(|&&s| below_of(s));
+        assert_eq!((lower.len(), upper.len()), (1, 1), "one cube each side");
+        let honest = (
+            RawPart::Body(carve(&body, solid, &upper).unwrap()),
+            RawPart::Body(carve(&body, solid, &lower).unwrap()),
+        );
+        assert!(
+            held_in_half_spaces(&honest, &sides, &plane, tol).is_ok(),
+            "each cube holds on its own side"
+        );
+        let flipped = (
+            RawPart::Body(carve(&body, solid, &shells).unwrap()),
+            RawPart::Empty,
+        );
+        let (side, cell, reading) = the_refusal(held_in_half_spaces(&flipped, &sides, &plane, tol));
+        assert_eq!(side, PlaneSide::Above, "the side holding the lower cube");
+        let EntityId::Vertex(v) = cell else {
+            panic!("a vertex of the lower cube names the refusal: {cell:?}")
+        };
+        assert_eq!(sides.get(v), Some(&PlaneSide::Below), "{v:?}");
+        assert!(
+            matches!(reading, HalfSpaceReading::Verdict(PlaneSide::Below)),
+            "{reading:?}"
+        );
+    }
+
+    /// **A curved edge is read where its vertices say nothing**: a
+    /// half-cylinder wall whose four vertices lie on the plane `y = 0`
+    /// and whose two arcs bulge to `y = 1`. It holds above, and below it
+    /// refuses at an arc, decided across. Red where an edge is read by
+    /// its ends alone.
+    #[test]
+    fn an_arc_across_the_plane_refuses_where_its_ends_are_on() {
+        let tol = Tol::witness();
+        let mut body = Body::new();
+        cyl_wall_sheet(
+            &mut body,
+            CylFrame::canonical(1.0),
+            (0.0, core::f64::consts::PI),
+            (0.0, 1.0),
+            tol,
+        );
+        let sides = body
+            .vertex_points()
+            .map(|(v, _)| (v, PlaneSide::On))
+            .collect();
+        let plane = split_plane(Point3::new(0.0, 0.0, 0.0), Vec3::unit_y(), tol);
+        let above = (RawPart::Body(body.clone()), RawPart::Empty);
+        assert!(
+            held_in_half_spaces(&above, &sides, &plane, tol).is_ok(),
+            "the wall holds above"
+        );
+        let below = (RawPart::Empty, RawPart::Body(body));
+        let (side, cell, reading) = the_refusal(held_in_half_spaces(&below, &sides, &plane, tol));
+        assert_eq!(side, PlaneSide::Below);
+        assert!(matches!(cell, EntityId::Edge(_)), "an arc: {cell:?}");
+        assert!(
+            matches!(reading, HalfSpaceReading::Point(Ok(_))),
+            "{reading:?}"
+        );
+    }
+
+    /// **A face neither planar nor ruled is read by its reach**: the
+    /// unit ball's cap below the rim `z = 0.5` holds below the plane
+    /// `z = 0.75`; sent above the rim's own plane, where its vertices and
+    /// rim arcs lie, it refuses at the cap, the one cell left to read.
+    /// Red where such a face is read by its boundary alone.
+    #[test]
+    fn a_sphere_face_across_the_plane_refuses_by_its_reach() {
+        let tol = Tol::witness();
+        let (body, cap) = sphere_cap(0.5, tol);
+        let plane = split_plane(Point3::new(0.0, 0.0, 0.75), Vec3::unit_z(), tol);
+        let below: SecondaryMap<VertexKey, PlaneSide> = body
+            .vertex_points()
+            .map(|(v, _)| (v, PlaneSide::Below))
+            .collect();
+        let part = (RawPart::Empty, RawPart::Body(body.clone()));
+        assert!(
+            held_in_half_spaces(&part, &below, &plane, tol).is_ok(),
+            "the cap holds below"
+        );
+        // The rim, lifted onto the plane: the cap still bulges below it.
+        let rim = split_plane(Point3::new(0.0, 0.0, 0.5), Vec3::unit_z(), tol);
+        let on = body
+            .vertex_points()
+            .map(|(v, _)| (v, PlaneSide::On))
+            .collect();
+        let part = (RawPart::Body(body), RawPart::Empty);
+        let (side, cell, reading) = the_refusal(held_in_half_spaces(&part, &on, &rim, tol));
+        assert_eq!(side, PlaneSide::Above);
+        assert_eq!(cell, EntityId::Face(cap), "the cap, past its rim plane");
+        assert!(matches!(reading, HalfSpaceReading::Reach), "{reading:?}");
+    }
+}
