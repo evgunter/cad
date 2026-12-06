@@ -17703,6 +17703,50 @@ mod presentation_rows {
         }
     }
 
+    /// REVIEW PROBE (PR 8554, reviewer A): the touching edge `u = 1`
+    /// ends two [`few_ulps`] short of `(1, 1)` at a REFLEX corner: the
+    /// next edge leaves along `v = 1` toward `u > 1` (the cell's side)
+    /// with the face above it, and turns up at `u = 1.2`, inside the
+    /// cell's `u` span, so no edge covers the top. The face is
+    /// `u < 1 ∪ ({v > 1} ∩ {u < 1.2})`. Past the touching edge's end is
+    /// the partner's FACE side: if the edge's own reading of the vertex
+    /// is the true one, the face is in the cell along its top. The
+    /// `convex` filter keeps that `Local`; dropping it reads `Vacuous`.
+    #[test]
+    fn review_a_reflex_partner_is_not_run_on_past() {
+        let s = cylinder();
+        let short = 2.0 * few_ulps(1.0);
+        let b = Boundary {
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: true,
+            edges: vec![
+                rim(1, [1, 2], Axis::V, 0.0, (0.0, 0.0), (2.0, 0.0)),
+                rim(2, [2, 3], Axis::U, 2.0, (2.0, 0.0), (2.0, 0.5)),
+                rim(3, [3, 4], Axis::V, 0.5, (2.0, 0.5), (1.0, 0.5)),
+                rim(4, [4, 5], Axis::U, 1.0, (1.0, 0.5), (1.0, 1.0 - short)),
+                rim(5, [5, 6], Axis::V, 1.0, (1.0, 1.0), (1.2, 1.0)),
+                rim(6, [6, 7], Axis::U, 1.2, (1.2, 1.0), (1.2, 2.0)),
+                rim(7, [7, 8], Axis::V, 2.0, (1.2, 2.0), (0.0, 2.0)),
+                rim(8, [8, 1], Axis::U, 0.0, (0.0, 2.0), (0.0, 0.0)),
+            ],
+            vertices: BTreeMap::new(),
+            extent: Some([(0.0, 2.0), (0.0, 2.0)]),
+            outer: None,
+            facts: None,
+        }
+        .with_runs();
+        for turn in [0.0, TURN] {
+            let (u, v) = turned(((1.0, 1.5), (0.75, 1.0)), turn);
+            assert_eq!(
+                chart(&s, &b, &[2, 3, 4, 5], u, v),
+                Read::Local,
+                "{turn} round: a reflex partner is run on past"
+            );
+        }
+    }
+
     /// **A cell an edge runs into is never read empty, however little of
     /// it the edge runs in** ([`meets`]): a lobe's corner at
     /// `(1.75, 1.2)`, its edges `u = 1.75` (the lobe to its left) and
