@@ -1211,7 +1211,9 @@ pub fn canonical_composite(
 /// torus's centre carries and cancels never enters. `k` is a point:
 /// the span's middle control ratio pushed out to radius `R` in its
 /// meridian plane (`(R, 0, 0)` on the axis), read in `f64`, so any
-/// point serves and only `C` carries its distance from the core.
+/// point serves and only `C` carries its distance from the core. A span
+/// whose terms about the centre are the smaller there, near the axis, is
+/// posed about the centre ([`about_the_core_is_smaller`]).
 fn torus_about_the_core(
     g: &[BernsteinSpans; 3],
     w: &BernsteinSpans,
@@ -1226,7 +1228,33 @@ fn torus_about_the_core(
     let (mut num, mut den) = (Vec::new(), Vec::new());
     for (j, wj) in w.spans.iter().enumerate() {
         let (gx, gy, gz) = (&g[0].spans[j], &g[1].spans[j], &g[2].spans[j]);
-        let k = core_anchor([gx[degree / 2], gy[degree / 2]], wj[degree / 2], mid(major));
+        let middle = [gx, gy, gz].map(|g| mid(g[degree / 2]) / mid(wj[degree / 2]));
+        let k = core_anchor(middle, mid(major));
+        if !about_the_core_is_smaller(middle, k, (mid(major), mid(minor))) {
+            let squares = sx_of(gx, gy, gz, &lin);
+            let radial = bern_mul_row_with(gx, gx, &lin)
+                .iter()
+                .zip(bern_mul_row_with(gy, gy, &lin))
+                .map(|(x, y)| *x + y)
+                .collect::<Vec<_>>();
+            let w2 = bern_mul_row_with(wj, wj, &lin);
+            let shifted: Vec<Interval> = squares
+                .iter()
+                .zip(&w2)
+                .map(|(s, w)| *s + (major.sqr() - r2) * *w)
+                .collect();
+            let first = bern_mul_row_with(&shifted, &shifted, &quad);
+            let second = bern_mul_row_with(&radial, &w2, &quad);
+            num.push(
+                first
+                    .iter()
+                    .zip(&second)
+                    .map(|(a, b)| *a - four_r2 * *b)
+                    .collect(),
+            );
+            den.push(bern_mul_row_with(&w2, &w2, &quad));
+            continue;
+        }
         let c = Interval::point(k[0]).sqr() + Interval::point(k[1]).sqr() - major.sqr() - r2;
         let shift = |gd: &[Interval], kd: f64| -> Vec<Interval> {
             let kd = Interval::point(kd);
@@ -1267,6 +1295,36 @@ fn torus_about_the_core(
     }
 }
 
+/// `x² + y² + z²` of three Bernstein rows.
+fn sx_of(x: &[Interval], y: &[Interval], z: &[Interval], w: &BernWeights) -> Vec<Interval> {
+    let (a, b, c) = (
+        bern_mul_row_with(x, x, w),
+        bern_mul_row_with(y, y, w),
+        bern_mul_row_with(z, z, w),
+    );
+    (0..a.len()).map(|i| a[i] + b[i] + c[i]).collect()
+}
+
+/// Whether the torus form about the core point `k` has smaller terms at
+/// the point `q` than the form about the centre, each read as the sum of
+/// its terms' magnitudes there: about the core
+/// `(|C| + 2|k·p| + |p|²)² + 4R²(p_z² + r²)`, about the centre
+/// `(|q|² + |R² − r²|)² + 4R²ρ²`. On a thin tube far from the axis the
+/// core's are of size `R²r²` against the centre's `R⁴`; near the axis,
+/// where `q` is small (a horn's or a spindle's apex), the centre's are.
+/// A schedule's reading: both are the same polynomial.
+fn about_the_core_is_smaller(q: [f64; 3], k: [f64; 2], (major, minor): (f64, f64)) -> bool {
+    let p = [q[0] - k[0], q[1] - k[1], q[2]];
+    let (r2, big2) = (minor.powi(2), major.powi(2));
+    let p2 = p[0].powi(2) + p[1].powi(2) + p[2].powi(2);
+    let c = k[0].powi(2) + k[1].powi(2) - big2 - r2;
+    let dot = 2.0 * (k[0] * p[0] + k[1] * p[1]);
+    let core = (c.abs() + dot.abs() + p2).powi(2) + 4.0 * big2 * (p[2].powi(2) + r2);
+    let rho2 = q[0].powi(2) + q[1].powi(2);
+    let centre = (rho2 + q[2].powi(2) + (big2 - r2).abs()).powi(2) + 4.0 * big2 * rho2;
+    core <= centre
+}
+
 /// A bracket's middle, a schedule's reading: no value is decided on it.
 fn mid(x: Interval) -> f64 {
     use crate::real::Bounds;
@@ -1274,10 +1332,9 @@ fn mid(x: Interval) -> f64 {
 }
 
 /// A point of the core circle `ρ = R, z = 0` in the meridian plane of
-/// the homogeneous point `(x, y)/w`, read at its midpoints; `(R, 0)` where
-/// that plane is not defined.
-fn core_anchor(xy: [Interval; 2], w: Interval, major: f64) -> [f64; 2] {
-    let (x, y) = (mid(xy[0]) / mid(w), mid(xy[1]) / mid(w));
+/// the point `q`; `(R, 0)` where that plane is not defined.
+fn core_anchor(q: [f64; 3], major: f64) -> [f64; 2] {
+    let [x, y, _] = q;
     let rho = (x.powi(2) + y.powi(2)).sqrt();
     if rho.is_finite() && rho > 0.0 {
         [major * x / rho, major * y / rho]
