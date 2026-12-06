@@ -28,3 +28,19 @@ and its band stands; if not, it is a wrong number shown to a user and
 is re-banded.
 
 Signed: (BOXFINISH orchestrator)
+
+## Sites (2026-12-06), from the reach census (`probe/reach-census.md` on `boxfinish/reach-census` at `365a6b5bc8`; read at the sites unless marked swept), appendix B-editor and B-topo
+
+- **One funnel**: `read_leaf` (`editor-core/src/eval/mod.rs`) reports
+  `certified_bracket(value)` and `(value.lo(), value.hi())` of the
+  `Sym<Interval>` in hand: the value channel, the expression dropped.
+  Inherited by `stackup::worst_case`, `report::leaf_histogram` (which
+  tabulates the stored bracket even where a domain violation leaves
+  `certified_bracket` empty, by its doc), `drive::assertion_at`
+  (`pncad`) and the tour's `certified_pin_boxes`.
+- **Kernel**: `topo`'s mass properties (`from_computed` of a midpoint
+  plus a pad), the quadrature lane's `FaceCutBounds`, the closed-form
+  props lane. Bounding boxes prune only: loose, never wrong, not hits.
+- `pncad-py` has no box measure door.
+The census prices this P1 H; the band here stands on M26 part 2's
+number (how far a reported range is from its members' spread).

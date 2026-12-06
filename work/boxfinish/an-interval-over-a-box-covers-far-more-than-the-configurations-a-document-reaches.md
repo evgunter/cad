@@ -110,7 +110,9 @@ row and moves to the pair with it; `Real::chosen_point` is PR 7835's.
 Ev took both decisions (PR 7852, 2026-12-06). The one answer this row
 asked for is ERROR-DESIGN E12's Decision: over a box a value is its
 expression and every read encloses it; no site is re-spelled for the
-box's sake. What it replaces is scheduled row by row:
+box's sake. What it replaces is scheduled row by row (the kinds from the three
+designers' lists, the sites and five further classes from the reach
+census, `probe/reach-census.md` on `boxfinish/reach-census`):
 
 | what is replaced | row |
 |---|---|
@@ -123,6 +125,11 @@ box's sake. What it replaces is scheduled row by row:
 | a derivative's enclosure over a box (`Dual<Interval>`) | `a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters` |
 | the Boolean's census between carried members, run at plain `Interval` over a joint box | `the-census-between-carried-members-at-plain-interval-reads-undecided-for-copies-apart`, filed in PR 7723 |
 | a point picked out of an enclosure (`Real::chosen_point`) | `[ev]` PR 7835 |
+| tier 3's certified lanes, which lift a box value to plain `Interval` before reading it (the largest class; a design question) | `tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it` |
+| bracket reads that decide outside the decision door (about 65 sites) | `bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand` |
+| a selection's value as the hull of its arms (a design question) | `a-selections-value-over-a-box-is-the-hull-of-its-arms` |
+| about twenty kin of `chosen_point` | `points-are-chosen-out-of-a-box-values-enclosure` |
+| exact-structure reads; chart windows bounded by box values (loose, never wrong) | `exact-structure-reads-answer-not-exact-over-a-box`, `chart-windows-are-bounded-by-box-values-read-operation-by-operation` |
 | text that still says a box is read at its interval | `code-docs-and-design-pages-off-pr-7852s-diff-still-say-a-box-is-read-at-its-interval` |
 | what stops a new reader | `nothing-stops-a-new-reader-from-consulting-a-box-values-bracket-outside-the-read-door` |
 

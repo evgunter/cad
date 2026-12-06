@@ -29,3 +29,25 @@ interval alone before each was found. The decision of PR 7852 (Ev,
 - Say what shape of read the gate cannot see, and look for it by hand.
 
 Signed: (BOXFINISH orchestrator)
+
+## What exists today (2026-12-06), from the reach census (`probe/reach-census.md` on `boxfinish/reach-census` at `365a6b5bc8`; read at the sites unless marked swept), section D
+
+Every gate keys on a spelling; none knows a value is over a parameter
+box.
+- `no-extra-real-bounds.sh`: a generic raw comparison. Cannot see a
+  comparison after the value is taken out (`lo()`, `told_reading()`,
+  a lift to `Interval`).
+- `bounds-allowlist.sh`, `evalscalar-allowlist.sh`: a new file that
+  both decides and holds a bracket door. Blind inside an allowlisted
+  file (most of the census's hits), to a sole `T: Bounds` door and to
+  concrete `Interval` code.
+- `geom-core/tests/bounds_census.rs`: the sole-`Bounds` roster; every
+  disposition argues soundness at a dual, none over a box.
+- `raw-sign-within.sh`, `MarginDiag` with the reporting-margin door,
+  `certification-doors`, `dual-doors-only-through-the-record`.
+- **Nothing sees**: a new `AxisScalar::axis` caller at `Interval` or
+  `Dual<Interval>`; a lift of a box value to `Interval`
+  (`tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it`);
+  a reported bracket; a selection's hull.
+The existing sites the gate is pinned at:
+`bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand`.

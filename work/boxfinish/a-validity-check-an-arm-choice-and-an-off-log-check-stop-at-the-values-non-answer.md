@@ -37,3 +37,18 @@ the count of asks each kind makes per leaf and what each costs (M28
 measures the kinds not yet prototyped).
 
 Signed: (BOXFINISH orchestrator)
+
+## Sites (2026-12-06), from the reach census (`probe/reach-census.md` on `boxfinish/reach-census` at `365a6b5bc8`; read at the sites unless marked swept)
+
+- **Validity outside the decision door** (swept, a class): about 30
+  finiteness and domain gates (`is_bounded`, `is_poison`, NaN reads,
+  a root's premise spelled as poison), `expr::refuse_non_finite`,
+  `cover::chord_slack`, `certified_chart_arm`, `exact_certified`,
+  `chart_partner_form`, the `CertifiedPoint` lifts: a value valid as
+  an expression over the box is refused. Invalid-margin consumers in
+  `sweep` (`settle.rs`, `validate.rs`) ride the read door itself.
+- **Arms**: the mechanism is
+  `a-selections-value-over-a-box-is-the-hull-of-its-arms` (a design
+  question); this row takes the sites once it is decided.
+- Sign reads on a bracket outside the door are
+  `bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand`.

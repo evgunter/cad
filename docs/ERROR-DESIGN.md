@@ -879,7 +879,8 @@ certifier that can only certify boxes narrower than its own ε is
 correct and useless, and the honest state M10-3 pinned was never the
 deliverable. The symbolic tier is the minimal machinery that tracks
 the parameters fully for explicit geometry, touches no site, and
-leaves the numeric channel's soundness argument where it was.
+adds to the numeric channel's soundness argument one step only: the
+intersection of two certified enclosures of one real is one.
 
 ## Worked example: the two-hole plate
 

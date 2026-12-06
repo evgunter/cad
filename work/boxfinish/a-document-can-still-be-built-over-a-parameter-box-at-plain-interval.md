@@ -53,3 +53,41 @@ Signed: (BOXFINISH orchestrator)
 anything is deleted. Tier: single FULL review on Fable 5.2 (a removal
 whose risk is a test re-cut that stops testing; believing it takes more
 than reading it).
+
+## Sites (2026-12-06), from the reach census (`probe/reach-census.md` on `boxfinish/reach-census` at `365a6b5bc8`; read at the sites unless marked swept), appendix A
+
+- **One production lane, the off mode**: `drive.rs`'s `classify`
+  replays a leaf at plain `Interval` from the plain node store and
+  classifies it certifiable; `LeafLane::Numeric`; `LeafPrior::Numeric`
+  (no consumer at zero width beyond the numeric lane's own replay in
+  `stackup.rs`: it dies with the lane). No production code sets the
+  mode, but four public fields reach it: `DriveConfig::symbolic`
+  (re-exported by `pncad`), `SymbolicDials::enabled`,
+  `RangeBudget::symbolic`, `ClearanceQuery::symbolic`.
+- **A second public door**: `mate::solve_document_at::<Interval>`
+  (tests only over a box).
+- `AtRestPolicy for Interval` treats plain `Interval` as a box scalar
+  (`topo`'s `props.rs`): in effect
+  `delete-the-box-scalar-sweep-leaf-switch`.
+- The tour's chain cell (`demos/tour/src/chaintol.rs`).
+- **The axis door**: `AxisScalar::axis` admits width at `Interval` and
+  at `Dual<Interval>`, and `Sym<T>::axis` builds its interval through
+  `T::axis` (`analysis.rs`), so `Interval::axis` cannot refuse width
+  until `Sym` builds its interval itself.
+- **Tests**: about 13 off-mode drive rows (among them the cost table's
+  source `m10_7_what_the_tier_costs`, and
+  `r2_a_zero_term_budget_reproduces_the_tier_off_verdict`, a
+  verdict-text half of the differential); about 25 `editor-core` sites
+  at plain `Interval` over a box; about 35 kernel-crate sites that
+  build a parameter as a wide plain `Interval` (swept) and about 40
+  borderline (a straddling value fed to pin an escalate contract):
+  each owes a disposition. No box evaluation in `pncad-py`, benches
+  or tools.
+- A defect found on the way: `m10_8_arc_family_interval.rs` prints
+  "tier OFF" while its harness drives with the tier on (an ignored
+  evidence probe): fixed or deleted here.
+- Rows whose premise this unit changes, each given a line when it
+  lands: `work/pydoor/the-drivers-symbolic-dials-have-no-name-on-the-facade`
+  (would name the off mode), `work/tier/symbolic-tier-costs-95-percent-…`
+  (the off mode as its baseline), `no-interval-fixture-exercises-a-leaf-…`,
+  `work/pcert/loft-builds-at-interval-and-refuses-a-rational-column-at-sym`.

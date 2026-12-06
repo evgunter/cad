@@ -29,3 +29,26 @@ causes, not a second decision):
   PR 7852 decided.
 
 Signed: (BOXFINISH orchestrator)
+
+## Sites (2026-12-06), from the reach census (`probe/reach-census.md` on `boxfinish/reach-census` at `365a6b5bc8`; read at the sites unless marked swept), appendix C
+
+PR 7852's diff changes nine sentences, and E12's Rationale where it
+contradicted the new Soundness bullet. Not changed there:
+- ERROR-DESIGN E4, E5 (`worst_case` as a "hull of interval
+  evaluations"), E7, E8, E9, E11.6, and the rest of E12.
+- DESIGN `[verdicts]` ("At `T = Interval` … splits the parameter box";
+  "decides only whether a Zero is structural"; sliver terminality).
+- DUAL-DESIGN DL1.
+- READMEs: `geom-brep` C8 and its scalar section, `geom-core` DL5.1,
+  `profile`'s scalar note, `editor-core` W2, W6 and its driver note.
+- Doc comments: `AxisScalar` and its impls, `LeafLane` and
+  `LeafPrior`, `SymbolicDials` with its ON/OFF cost table,
+  `MonotoneOracle`, stale prose in `stackup.rs`.
+- `memories/` and `docs/prompts/`: none.
+- A gap: validity over a box is named in E12's Decision and nowhere
+  says how a domain gate outside a decision reads it
+  (`a-validity-check-an-arm-choice-and-an-off-log-check-stop-at-the-values-non-answer`).
+- Not searched by the census: non-companion READMEs, `docs/guide`,
+  goldens.
+A sentence whose re-wording changes what a clause decides goes to Ev;
+the rest land with the unit that makes each false.

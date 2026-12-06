@@ -44,3 +44,14 @@ tier-2 valid and refused by tier 3 when the connectedness walk takes it.
 ## Lost again with placed members (fork 288, stage 1)
 
 The turned-disc union no longer reaches `UnfinishedLeaf`: its fold finishes each member in its own frame, where the clear copy finishes, and it refuses in the Boolean instead (`crates/editor-core/tests/a_turned_discs_union_refuses_on_the_widened_copy.rs`). No executed row now reaches a union's `UnfinishedLeaf` at a box scalar.
+
+## PR 7852 changes this row's premise (2026-12-06, a note from BOXFINISH)
+
+Ev decided on `[ev]` PR 7852 that over a parameter box a value is its
+expression and every read encloses it, and that no document is built
+over a box at plain `Interval` (ERROR-DESIGN E1, E6, E12). This row asks for a fixture at plain `Interval` over a box; such a fixture is at `Sym<Interval>` now.
+The rows that carry the decision are on BOXFINISH
+(`work/boxfinish/a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice.md`
+lists them). Disposition is this program's.
+
+Signed: (BOXFINISH orchestrator)
