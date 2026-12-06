@@ -1,0 +1,10 @@
+... TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name door=validate f64
+door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded
+door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified
+door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified
+door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded
+door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded
+door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded
+door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded
+door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified
+door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded

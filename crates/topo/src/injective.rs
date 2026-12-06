@@ -4453,6 +4453,7 @@ fn present_chart_in<'a>(
                     // A line on a periodic axis whose sheet is unknown has
                     // no place, at any depth.
                     Err(Unplaced::NoSheet) => {
+                        tmp_stamp("chart:no-sheet");
                         return Err(Unpresented::Structural(Stuck::Edge(ei)));
                     }
                     // Every read below, and the merge's folds, see only a
@@ -7026,6 +7027,7 @@ fn beside_curve(
         })
         .collect();
     if !unread_at.is_empty() {
+        tmp_stamp("beside_curve:unread-corner");
         return Unpresented::Structural(Stuck::Vertices(unread_at));
     }
     match curved.iter().find(|&&i| {
@@ -8276,6 +8278,7 @@ fn present_walls<'a>(
     let (e_start, o_start) = (e.ends[0] == c.vertex, o.ends[0] == c.vertex);
     let (te, to) = (if e_start { e0 } else { e1 }, if o_start { o0 } else { o1 });
     let Some(rising) = along_v((e, &we), (o, &wo), c.vertex) else {
+        tmp_stamp("walls-wedge");
         return Err(Unpresented::Structural(Stuck::at(c.vertex)));
     };
     // `V` on the copy nearest the cell, and `O`'s copy through it.
@@ -8358,6 +8361,7 @@ fn present_walls<'a>(
     };
     let above = side(&we, ue);
     if above != side(&wo, uo) {
+        tmp_stamp("walls-sides");
         return Err(Unpresented::Structural(Stuck::at(c.vertex)));
     }
     let zero = if shared {
@@ -8816,10 +8820,13 @@ fn present_corner<'a>(
             )
         }
         Reading::Walls(we, wo) => {
+            tmp_stamp("reading-walls");
             present_walls(piece, c, (we, wo), near_edges, near_vertices, band)
         }
         Reading::Wedge => {
+            tmp_stamp("reading-wedge");
             if wedge_advances(piece, c, band) == Some(false) {
+                tmp_stamp("wedge-turns");
                 return Some(Err(Unpresented::Structural(Stuck::at(c.vertex))));
             }
             present_curved(piece, c.read, Some(c), near_edges, near_vertices, band)
@@ -8957,7 +8964,13 @@ fn reading_in(
         return Some(Reading::Conic);
     }
     if c.on == OnShared::Alone {
-        return alone_run(s, b, e, o, c.vertex, band).then_some(Reading::Curve);
+        let r = alone_run(s, b, e, o, c.vertex, band);
+        if !r && wall_image(s, e).is_some() && wall_image(s, o).is_some() {
+            tmp_stamp("reading:alone-walls");
+        } else if !r && matches!(s, Surface::Torus { .. }) {
+            tmp_stamp("reading:alone-torus-other");
+        }
+        return r.then_some(Reading::Curve);
     }
     let lean = || corner_lean(s, b, c.vertex, e, o, band);
     // Both walls shared: the partner holds both arcs too, so where they
@@ -8972,6 +8985,9 @@ fn reading_in(
     // walls are left to [`present_wall`]'s readings, none of which takes
     // them (the fat corner bar's, `work/embedchart/a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run.md`).
     if c.on == OnShared::Both {
+        if wall_image(s, e).is_some() {
+            tmp_stamp("reading:both-walls");
+        }
         let run = curved(e)
             && reads_curve(s, e, band)
             && wall_image(s, e).is_none()
@@ -9933,7 +9949,10 @@ fn curve_onward(
     for (i, member) in run.iter().enumerate() {
         match advance(&p, p.params(member), speed[column.index()], band) {
             Some(s) if s == wanted => {}
-            Some(_) if i == 0 => return Err(Unpresented::Structural(Stuck::at(th.corner.vertex))),
+            Some(_) if i == 0 => {
+                tmp_stamp("onward-back");
+                return Err(Unpresented::Structural(Stuck::at(th.corner.vertex)));
+            }
             _ => return Err(Unpresented::Local),
         }
     }
@@ -10011,7 +10030,10 @@ fn present_line_corner<'a>(
     let (held, moving) = (iso.held, iso.held.other());
     let (sigma, line) = placed_line(surface, ue, iso, b.orientation(), sheet, held.of(cell))
         .map_err(|why| match why {
-            Unplaced::NoSheet => Unpresented::Structural(Stuck::Edge(c.read)),
+            Unplaced::NoSheet => {
+                tmp_stamp("corner:no-sheet");
+                Unpresented::Structural(Stuck::Edge(c.read))
+            }
             Unplaced::NoSide | Unplaced::Uncertified => Unpresented::Local,
         })?;
     let [i0, i1] = ue.image.ok_or(Unpresented::Local)?;
@@ -11780,6 +11802,7 @@ fn graph_read(
                 if leaves == Some(Leaves::Face) && !th.stops && th.corner.on != OnShared::Alone {
                     None
                 } else if !runs_on {
+                    tmp_stamp("curve-periodic");
                     return match leaves {
                         Some(Leaves::Reflex) => {
                             Some(Err(Unpresented::Structural(Stuck::at(th.corner.vertex))))
@@ -11819,6 +11842,15 @@ fn graph_read(
     // vertex, which the curve read does not cross.
     if through.is_some_and(|th| th.stops) {
         return None;
+    }
+    if std::env::var_os("TMP_ULP").is_some()
+        && let (Some(th), Some((vc, _))) = (through, vertex)
+        && !th.conic
+    {
+        eprintln!(
+            "TMPULP alone cols=({a0:e},{a1:e}) own={:?} vc=({:e},{:e}) rising={rising} end={:?} t=({ta},{tb}) tv={} column={column:?}",
+            column.of(own), vc.lo(), vc.hi(), th.end, th.t
+        );
     }
     // The curve stops at the vertex where `R` past its reading holds no
     // point of the face ([`stops_at_vertex`]), read over `R` as widened.
@@ -11912,7 +11944,7 @@ impl PastVertex {
     /// meet it where the column axis is `periodic`. A reading that does
     /// not certify places nothing.
     fn off_strip(self, x: Interval, periodic: bool) -> bool {
-        if !x.is_certified() {
+        if !x.is_certified() && std::env::var_os("TMP_REPIN_OFF").is_none() {
             return false;
         }
         if !periodic {
@@ -11930,7 +11962,9 @@ impl PastVertex {
     /// its ends nowhere past the reading. A step or an end that does not
     /// certify places nothing.
     fn places_line(self, step: Interval, (p, q): (Interval, Interval)) -> bool {
-        if !(step.is_certified() && p.is_certified() && q.is_certified()) {
+        if !(step.is_certified() && p.is_certified() && q.is_certified())
+            && std::env::var_os("TMP_REPIN_OFF").is_none()
+        {
             return false;
         }
         let reading = hull(p, q);
@@ -12006,9 +12040,22 @@ fn stops_by(
     past: PastVertex,
     local: &Local,
 ) -> bool {
-    !th.conic
-        && strip_empty(piece, ei, th.corner.other, past, local)
-        && (past.at_reading() || corner_extreme(piece, th, away, past))
+    // MEASUREMENT ONLY: TMP_CES_OFF reads main's rule (the exact reading,
+    // no strip check); TMP_CES prints each decision.
+    if std::env::var_os("TMP_CES_OFF").is_some() {
+        return !th.conic && past.at_reading();
+    }
+    let clear = strip_empty(piece, ei, th.corner.other, past, local);
+    let reading = past.at_reading();
+    let extreme = corner_extreme(piece, th, away, past);
+    if std::env::var_os("TMP_CES").is_some() && !th.conic {
+        eprintln!(
+            "TMPCES surface={} clear={clear} reading={reading} extreme={extreme} past={:e}",
+            match piece.surface { Surface::Plane { .. } => "plane", Surface::Torus { .. } => "torus", _ => "other" },
+            if past.high { past.end - past.vc.hi() } else { past.vc.lo() - past.end }
+        );
+    }
+    !th.conic && clear && (reading || extreme)
 }
 
 /// **The corner is the face's extreme on the column axis** toward the
@@ -12057,7 +12104,15 @@ fn corner_extreme(piece: &Piece<'_>, th: &Through, away: [Interval; 2], past: Pa
         let d = [dir.dot(frame.u_ref()), dir.dot(frame.v_ref())];
         let step = d[column.index()] * at(end.away());
         let on = |x: Point3<Interval>| (x - frame.origin()).dot(reference);
-        if !past.places_line(step, (on(carrier.eval(*t0)), on(carrier.eval(*t1)))) {
+        let (p, q) = (on(carrier.eval(*t0)), on(carrier.eval(*t1)));
+        let placed = past.places_line(step, (p, q));
+        if std::env::var_os("TMP_CES").is_some() {
+            eprintln!(
+                "TMPCEO plane placed={placed} high={} p=({:e},{:e}) q=({:e},{:e}) vc=({:e},{:e})",
+                past.high, p.lo(), p.hi(), q.lo(), q.hi(), past.vc.lo(), past.vc.hi(),
+            );
+        }
+        if !placed {
             return false;
         }
         let tau = if u.plus { d } else { d.map(|x| -x) };
@@ -12066,7 +12121,7 @@ fn corner_extreme(piece: &Piece<'_>, th: &Through, away: [Interval; 2], past: Pa
     } else {
         let Some(iso) = u
             .iso
-            .filter(|i| i.held == column && !i.full && i.at.is_certified())
+            .filter(|i| i.held == column && !i.full && (i.at.is_certified() || std::env::var_os("TMP_REPIN_OFF").is_some()))
         else {
             return false;
         };
@@ -12075,6 +12130,12 @@ fn corner_extreme(piece: &Piece<'_>, th: &Through, away: [Interval; 2], past: Pa
         } else {
             iso.at
         };
+        if std::env::var_os("TMP_CES").is_some() {
+            eprintln!(
+                "TMPCEO iso within={} held=({:e},{:e}) vc=({:e},{:e})",
+                past.within(held), held.lo(), held.hi(), past.vc.lo(), past.vc.hi()
+            );
+        }
         past.within(held)
             && face_side(u, iso, b.orientation()) == Some(if past.high { -1.0 } else { 1.0 })
     }
@@ -12142,6 +12203,9 @@ fn plane_reading(
     };
     let o = (frame.origin() - Point3::origin()).dot(reference);
     let (lo, hi) = cover.range_along(reference);
+    if std::env::var_os("TMP_REPIN_OFF").is_some() {
+        return Some(Interval::from_bounds((lo - o).lo(), (hi - o).hi()));
+    }
     bounds(lo - o, hi - o)
 }
 
@@ -13600,8 +13664,18 @@ fn first_order(
         });
     }
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
+    tmp_take();
     let px = present(x, &ex, &near.vertices, band, &sx);
+    let tx = tmp_take();
     let py = present(y, &ey, &near.vertices, band, &sy);
+    let ty = tmp_take();
+    tmp_note(format!(
+        "x={}:{} {tx:?} y={}:{} {ty:?}",
+        tmp_kind(x.surface),
+        tmp_res(&px),
+        tmp_kind(y.surface),
+        tmp_res(&py)
+    ));
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -13831,10 +13905,26 @@ fn first_order(
         planes_through(x, y, near, qx, qy)
             .into_iter()
             .any(|sep| apart(qx, qy, sep))
-            || graph_of(x, y, near, qx, qy).is_some_and(|sep| apart(qx, qy, sep))
+            || match graph_of(x, y, near, qx, qy) {
+                Some(sep) => {
+                    let ok = apart(qx, qy, sep);
+                    if !ok {
+                        tmp_stamp("graph_of:unsigned");
+                    }
+                    ok
+                }
+                None => {
+                    tmp_stamp("graph_of:none");
+                    false
+                }
+            }
             || tied_apart(x, y, near, qx, qy, band)
     };
-    if every_piece_pair(&qxs, &qys, parted) {
+    tmp_take();
+    let every = every_piece_pair(&qxs, &qys, parted);
+    let sep = tmp_take();
+    tmp_note(format!("{} sep={sep:?}", tmp_last_note()));
+    if every {
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
         };
@@ -15343,7 +15433,10 @@ fn graph_of<'a>(
     };
     let end = match (running(px), running(py)) {
         (None, None) => None,
-        (Some(a), Some(b)) if a != b => return None,
+        (Some(a), Some(b)) if a != b => {
+            tmp_stamp("graph_of:two-runs");
+            return None;
+        }
         (Some(r), _) | (None, Some(r)) => Some(RunEnd {
             edge: r.edge,
             vertex: r.end.pick((e.ends[0], e.ends[1])),
@@ -15367,11 +15460,40 @@ fn graph_of<'a>(
                 | Zero::Point(..)
                 | Zero::Through(..) => return None,
             };
-            (along.whole && along.edges == [e.key]).then(|| along.ending(reached, end.as_ref()))?
+            let r = (along.whole && along.edges == [e.key]).then(|| along.ending(reached, end.as_ref()))?;
+            if std::env::var_os("TMP_ULP").is_some() && end.is_some() {
+                eprintln!(
+                    "TMPULP zero curve={} past={:?} params={:?} stops={:?} reached={reached:?} ending={r:?} span=({:?},{:?}) end={end:?}",
+                    matches!(&p.zero, Zero::Curve(..)),
+                    match &p.zero { Zero::Curve(_, c) => c.past.map(|_| ()), _ => None },
+                    along.params,
+                    along.stops.len(),
+                    span.0, span.1,
+                );
+            }
+            r
         })
         .fold(reached, |(a, b), (c, d)| (a.min(c), b.max(d)));
     let middle = at(geom::mid_param(piece.0, piece.1));
     let t = unit(vmid(carrier.deriv(middle)))?;
+    // MEASUREMENT ONLY (TMP_G3, ported from embedchart/design-square-run-A):
+    // at a run, `t` square to both faces' leaving directions, oriented
+    // along the shared edge at the vertex.
+    let t = match end.as_ref().filter(|_| std::env::var_os("TMP_G3").is_some()) {
+        Some(end) => {
+            let ce = unit(vmid(carrier.deriv(at(end.at))))?;
+            let lv = |q: &Presented<'_>| match &q.zero {
+                Zero::Curve(sd, _) | Zero::Side(sd, _) => unit(vmid(q.leaving(*sd))),
+                _ => None,
+            };
+            let t3 = lv(px)
+                .zip(lv(py))
+                .and_then(|(a, b)| unit(a.cross(b)))
+                .map(|n| if n.dot(ce) < 0.0 { -n } else { n });
+            t3?
+        }
+        None => t,
+    };
     let q0 = pmid(carrier.eval(middle));
     let (hx, hy) = (heading(px, q0)?, heading(py, q0)?);
     let m = bisector(hx, hy, t)?;
@@ -15380,7 +15502,10 @@ fn graph_of<'a>(
     let advance = t.dot(d);
     // `t` is the carrier's direction at the piece's middle, so the edge
     // advances along it as its parameter grows.
-    let slope = graph_slope(advance, m.dot(d))?;
+    let Some(slope) = graph_slope(advance, m.dot(d)) else {
+        tmp_stamp("graph_of:slope");
+        return None;
+    };
     let run_of = |p: &Presented<'_>, b: &'a Boundary| {
         running(p)
             .zip(end)
@@ -15391,7 +15516,11 @@ fn graph_of<'a>(
     let slope = [run_of(px, x.boundary), run_of(py, y.boundary)]
         .into_iter()
         .flatten()
-        .try_fold(slope, |slope, s| Some(hull(slope, s?)))?;
+        .try_fold(slope, |slope, s| Some(hull(slope, s?)));
+    let Some(slope) = slope else {
+        tmp_stamp("graph_of:graph_run");
+        return None;
+    };
     let run = end;
     Some((
         Psi::Graph { m, t, slope, piece },
@@ -15435,6 +15564,16 @@ fn graph_run(
         past.partial_cmp(&0.0),
         Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
     ) {
+        tmp_stamp("graph_run:past-v");
+        if std::env::var_os("TMP_ULP").is_some() {
+            let ulps = |x: f64, y: f64| (x.to_bits() as i64 - y.to_bits() as i64).abs();
+            eprintln!(
+                "TMPULP past-v piece={piece:?} at={} end={:?} past={past:e} ulps={}",
+                end.at,
+                end.end,
+                end.end.pick((ulps(piece.0, end.at), ulps(piece.1, end.at)))
+            );
+        }
         return None;
     }
     // Defence, unreachable while every run end comes from a corner
@@ -15457,7 +15596,11 @@ fn graph_run(
     let onward = -end.end.away();
     let advance = t.dot(d);
     let turn = at(away * onward);
-    graph_slope(advance * turn, m.dot(d) * turn)
+    let r = graph_slope(advance * turn, m.dot(d) * turn);
+    if r.is_none() {
+        tmp_stamp("graph_run:advance");
+    }
+    r
 }
 
 /// **A graph's edge's slope over the parameters it is read over, where
@@ -45279,5 +45422,56 @@ mod tied_rows {
                 }
             }
         }
+    }
+}
+
+// ------------------------------------------- MEASUREMENT ONLY (TMP_GATE)
+
+thread_local! {
+    static TMP_NOTE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    static TMP_STAMPS: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// MEASUREMENT ONLY.
+pub(crate) fn tmp_last_note() -> String {
+    TMP_NOTE.with(|n| n.borrow().clone())
+}
+
+fn tmp_note(s: String) {
+    TMP_NOTE.with(|n| *n.borrow_mut() = s);
+}
+
+/// MEASUREMENT ONLY: a site reached while presenting one face.
+fn tmp_stamp(site: &'static str) {
+    TMP_STAMPS.with(|n| {
+        let mut v = n.borrow_mut();
+        if !v.contains(&site) {
+            v.push(site);
+        }
+    });
+}
+
+fn tmp_take() -> Vec<&'static str> {
+    TMP_STAMPS.with(|n| std::mem::take(&mut *n.borrow_mut()))
+}
+
+fn tmp_kind(s: &Surface<Interval>) -> &'static str {
+    match s {
+        Surface::Plane { .. } => "Plane",
+        Surface::Torus { .. } => "Torus",
+        Surface::Cylinder { .. } => "Cylinder",
+        Surface::Sphere { .. } => "Sphere",
+        Surface::Cone { .. } => "Cone",
+        _ => "Other",
+    }
+}
+
+fn tmp_res(p: &Result<Presentation<'_>, Unpresented>) -> String {
+    match p {
+        Ok(Presentation::Vacuous) => "Vacuous".into(),
+        Ok(_) => "Of".into(),
+        Err(Unpresented::Structural(s)) => format!("Structural({s:?})"),
+        Err(Unpresented::Local) => "Local".into(),
+        Err(_) => "Other".into(),
     }
 }
