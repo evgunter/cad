@@ -545,6 +545,52 @@ else:
     raise AssertionError("degree 3 through three sections evaluated")
 ```
 
+**A profile carried along a path is a sweep.** A path is a PATHS
+chain that ends OPEN: `.end()` on a leg end gives the chain, and
+`Node.path` makes it a node, drawn on its own xy and read only against
+itself. `Node.sweep(profile, path, heading)` carries the profile along
+it rigidly. The path's start stands on the profile: its start at the
+profile's origin, its start tangent along the profile's +z, and its
+left — the side a counterclockwise turn bends toward — along
+`heading`, an angle in the profile's plane from its x axis. Each line
+leg extrudes the section, each arc revolves it, and a corner turns it
+about the corner. The S below is the tour's `s_duct`: a square through
+two opposed quarter arcs, whose centroid rides the path, so its volume
+is the section's area times the path's length.
+
+```python
+import math
+
+from pncad import Doc, EvaluationError, Node, Open, Settle, deg, evaluate, m
+
+doc = Doc()
+h, r = 0.25, 2.0
+square = doc.insert(Node.polygon([(x * m, y * m) for x, y in ((-h, -h), (h, -h), (h, h), (-h, h))]))
+s = (
+    Open.at((0 * m, 0 * m))
+    .angle(0 * deg)
+    .tangent_arc_to((r * m, r * m))          # a quarter turn left
+    .tangent()
+    .tangent_arc_to((2 * r * m, 2 * r * m))  # and a quarter turn right
+    .end()
+)
+duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), 0 * deg))
+props = evaluate(doc).value(duct).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met()
+assert abs(props.volume - (2 * h) ** 2 * math.pi * r) <= props.volume_pad + 1e-9
+
+# A section centred on a sharp corner reaches across the axis the corner
+# turns it about, and the refusal names the corner and the fix.
+corner = Open.at((0 * m, 0 * m)).angle(0 * deg).line(2 * m).turn(90 * deg).line(2 * m).end()
+bent = doc.insert(Node.sweep(square, doc.insert(Node.path(corner)), 0 * deg))
+try:
+    evaluate(doc).value(bent)
+except EvaluationError as refused:
+    assert (refused.kind, refused.inner_kind) == ("path_sweep", "corner")
+    assert refused.place.corner_after == 0
+else:
+    raise AssertionError("a section across a corner swept")
+```
+
 A profile becomes usable by turning it into a body. `validated` is
 the one two-call wrapper the façade adds (`ConstructedProfile::new`
 then its `validate`, over the loops the algebra constructed); `extrude`

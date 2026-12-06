@@ -31,11 +31,11 @@ that introduced `Node::Path` left it alone.
 
 Two more things were recorded at that unit's review, for later:
 
-- **`PathFault` crosses to Python only as prose.** pncad-py tags
-  `ProgramRefusal::NotAPath` as `not_a_path` (`tags::program_refusal_tag`)
-  and carries which fault only in the message. The unit that binds a
-  path in Python (`python-authors-a-path-and-a-sweep`) must bind
-  `PathFault`'s arms as words.
+- **`PathFault` crossed to Python only as prose.** Done by
+  `python-authors-a-path-and-a-sweep`: `tags::program_refusal_tag` hands
+  `NotAPath` to `tags::path_fault_tag`, so `EditError.inner_variant` is
+  the fault's own word (`closes`, `lattice`, `loop_count`,
+  `complete_loop`, `drawn_on`).
 - **The viewer has no path picture.** It draws a path node with the
   profile glyph (`graph::kind_glyph`) and draws no wire for it
   (`world::outline_kind` answers no outline).
