@@ -2,11 +2,13 @@
 id: the-add-parameter-create-button-drops-a-count-it-cannot-carry
 kind: issue
 title: The add-parameter form's Create button drops a Count draft SlotValue::of refuses, with no word
-status: open
+status: closed
 opened: 2026-09-25
 refs: [a-refused-typed-value-reaches-no-word, a-disabled-control-says-why-in-four-shapes]
 priority: P3
 cost: E
+closed: 2026-12-04
+pr: 8183
 ---
 
 ## Finding
@@ -39,3 +41,13 @@ text is a second reason the same button carries, so the fix has to
 decide how the two compose.
 
 **Re-read 2026-10-29 (INTENT, D10 hold):** released. Stage 1 is built and the chain is unchanged on the variable form: `SlotValue::of(dimension, self.drafts.new_variable_value)` behind a live `Create`, which ends in `SessionOp::DeclareVar` (`crates/viewer/src/pane/properties.rs:344-350`).
+
+## Closed
+
+2026-12-04, by #8183 (CHROME `variable-rows`). The add-variable form
+no longer holds a value: it asks a name and a dimension, and its
+commit declares the variable at zero (`SlotValue::of(dimension, 0.0)`,
+which every dimension carries), so no draft value reaches the
+`SlotValue::of` door through the form. A value is typed on the
+variable's own row, whose field refuses a number its dimension cannot
+carry onto the frame's notices (`widgets::value_field_ops`).

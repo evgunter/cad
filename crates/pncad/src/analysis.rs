@@ -57,8 +57,15 @@ pub use editor_core::{
 /// The E6 driver and the box it drives over.
 pub use editor_core::{
     BoxAxis, BudgetKind, CertifiedLeaf, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LEAVES, DriveConfig,
-    DriveRefusal, LeafResults, MeasureAccounting, ParamBox, ParamBoxVerdict, ReasonClass, Receipt,
-    RefusalReason, RefusedLeaf, Unsettled, drive,
+    DriveRefusal, LeafResults, MeasureAccounting, MemoDial, NodeStoreSize, ParamBox,
+    ParamBoxVerdict, ReasonClass, Receipt, RefusalReason, RefusedLeaf, Unsettled, drive,
+};
+
+/// The driver's symbolic tier ([`DriveConfig::symbolic`]) and its
+/// shipped dials: a cell that replays one leaf at `Sym<Interval>` hands
+/// the session these, or it measures a tier the driver does not run.
+pub use editor_core::drive::{
+    DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS, DEFAULT_SYM_RETRY, SymbolicDials,
 };
 
 /// The E4/E5 sensitivity and stackup report — the answer to "does this

@@ -420,17 +420,6 @@ impl ClearanceVerdict {
             Self::Refused(_) => None,
         }
     }
-
-    /// **The parameter point the verdict stands at**, where it cites a
-    /// pair the `f64` rebuild verified: that rebuild's point. `None`
-    /// for a verdict that cites no pair, which says nothing of where
-    /// the rebuild stood.
-    pub fn point(&self) -> Option<&ParamWitness> {
-        match self {
-            Self::Within(witness) | Self::Violated(witness) => Some(&witness.param),
-            Self::Holds | Self::Exceeded | Self::Refused(_) => None,
-        }
-    }
 }
 
 /// A verified pair: where in the parameter box, and where on the two
@@ -1063,6 +1052,34 @@ pub struct ClearanceReport {
     receipt: CellReceipt,
     widths: DischargeWidths,
     decided: usize,
+    /// What the verdict read of the `f64` rebuild, where it read it
+    /// ([`RebuildHold`]): serving state, which a memo holds a prior
+    /// report to, and no reader of the report sees.
+    read: Option<RebuildHold>,
+}
+
+/// **What a verdict that read the `f64` rebuild stands on.**
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum RebuildHold {
+    /// The rebuild built a keyed result at both sides ([`RebuildRead`]).
+    Stood(RebuildRead),
+    /// The verifier read a side the rebuild built no keyed result at (a
+    /// node that failed there): nothing holds the verdict to what it
+    /// read, and it is decided again.
+    Unkeyed,
+}
+
+/// **What a clearance's verdict read of the `f64` rebuild**: the point
+/// the rebuild stood at, the two sides the verifier read there, and the
+/// rebuild's content key at each. A verdict that read the rebuild (a
+/// pair it verified, or a refusal its verifier raised) is the document
+/// at that point; the point alone fixes it only while the document's
+/// expressions are the ones it read, and the keys fix what was built.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RebuildRead {
+    pub(crate) param: ParamWitness,
+    pub(crate) sides: [(RecipeNodeId, u32); 2],
+    pub(crate) keys: [crate::ContentKey; 2],
 }
 
 impl ClearanceReport {
@@ -1240,7 +1257,18 @@ impl ClearanceReport {
             receipt: report.receipt,
             widths: report.widths,
             decided: report.decided,
+            read: None,
         }
+    }
+
+    /// This report, standing on what its verdict read of the rebuild.
+    pub(crate) fn having_read(self, read: Option<RebuildHold>) -> Self {
+        Self { read, ..self }
+    }
+
+    /// What the verdict read of the rebuild, where it read it.
+    pub(crate) fn rebuild_read(&self) -> Option<&RebuildHold> {
+        self.read.as_ref()
     }
 
     /// A report that never got as far as a subdivision.
@@ -1250,6 +1278,7 @@ impl ClearanceReport {
             receipt: CellReceipt::default(),
             widths: DischargeWidths::empty(),
             decided: 0,
+            read: None,
         }
     }
 }
@@ -1539,6 +1568,7 @@ impl crate::eval::AtLeaf for Replayed<'_> {
             receipt: report.receipt,
             widths: report.widths,
             decided: report.decided,
+            read: None,
         }
     }
 }
@@ -1753,6 +1783,7 @@ impl LeafFold {
                 receipt: self.receipt,
                 widths: self.widths,
                 decided: self.decided,
+                read: None,
             }
             .serialize()
         );
@@ -1787,6 +1818,7 @@ impl LeafFold {
             receipt: self.receipt,
             widths: self.widths,
             decided: self.decided,
+            read: None,
         }
         .rendered();
         let mut s = String::new();
@@ -1877,16 +1909,8 @@ fn framed_of<'e, T: topo::AtRestPolicy + geom_core::Decide>(
     sel: &Selection,
 ) -> Result<&'e crate::eval::Framed<T>, ClearanceRefusal> {
     let refuse = ClearanceRefusal::Selection;
-    let value = ev.usable(sel.at).map_err(|standing| match standing {
-        // A family evaluated once per member built, and is no one value:
-        // it carries no body a selection's index reads.
-        NodeStanding::Members { node } => refuse(SelectionRefusal::NoBodies {
-            node,
-            payload: crate::eval::family::FAMILY,
-        }),
-        standing => refuse(SelectionRefusal::NodeDidNotBuild(standing)),
-    })?;
-    crate::names::interrogate::output_body(&value.payload, sel.body)
+    crate::names::interrogate::node_output_body(ev, sel.at, sel.body)
+        .map_err(|standing| refuse(SelectionRefusal::NodeDidNotBuild(standing)))?
         .map_err(|e| refuse(SelectionRefusal::no_body(sel, e)))
 }
 
@@ -2092,15 +2116,16 @@ fn verify_witness(
     // replay of the same node mints the same frame, so reading them
     // needs nothing carried across from the interval pass.
     let framed_at = |sel: &Selection| -> Result<&crate::eval::Framed<f64>, String> {
-        let value = ev.usable(sel.at).map_err(|standing| {
-            format!("the f64 rebuild has no value for a face of the violating pair: {standing}")
-        })?;
-        crate::names::interrogate::output_body(&value.payload, sel.body).map_err(|e| {
-            format!(
-                "the f64 rebuild has no body for a face of the violating pair: {}",
-                SelectionRefusal::no_body(sel, e)
-            )
-        })
+        crate::names::interrogate::node_output_body(&ev, sel.at, sel.body)
+            .map_err(|standing| {
+                format!("the f64 rebuild has no value for a face of the violating pair: {standing}")
+            })?
+            .map_err(|e| {
+                format!(
+                    "the f64 rebuild has no body for a face of the violating pair: {}",
+                    SelectionRefusal::no_body(sel, e)
+                )
+            })
     };
     let (fx, fy) = (framed_at(sel_a)?, framed_at(sel_b)?);
     // In the frame the interval pass asked it in: the same structural

@@ -357,6 +357,21 @@ pub struct Geometric<'b, T: geom_core::Real> {
     facts: Arc<Tier3Facts<T>>,
 }
 
+/// One run tier 3 kept, beside what it is read from
+/// ([`Geometric::edge_runs_beside_their_stations`]).
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Debug)]
+pub struct KeptRun<T: geom_core::Real> {
+    /// The edge's carrier.
+    pub carrier: geom::Curve3<T>,
+    /// The edge's span on it.
+    pub span: (T, T),
+    /// The run kept.
+    pub kept: Lever<T>,
+    /// The face's stations.
+    pub stations: Vec<geom_core::Point3<T>>,
+}
+
 impl<'b, T: geom_core::Real> Geometric<'b, T> {
     pub(crate) fn new(body: &'b Body<T>, facts: Arc<Tier3Facts<T>>) -> Self {
         Self { body, facts }
@@ -383,7 +398,7 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
     where
         T: geom_core::Decide,
     {
-        let wedges = crate::WedgeReach::new(body);
+        let wedges = crate::WedgeReach::for_runs(body);
         let mut facts = Tier3Facts::default();
         for (edge, record) in body.edges() {
             let Some(curve) = body
@@ -416,7 +431,7 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
         T: geom_core::Decide,
     {
         let body = self.body;
-        let wedges = crate::WedgeReach::new(body);
+        let wedges = crate::WedgeReach::for_runs(body);
         let mut runs = Vec::new();
         for (edge, record) in body.edges() {
             let Some(curve) = body
@@ -431,6 +446,42 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
                     let reference =
                         wedges.run_from_edge_by_covers(face, curve.carrier(), curve.params());
                     runs.push((curve.carrier().kind(), kept, reference));
+                }
+            }
+        }
+        runs
+    }
+
+    /// **Every kept edge run beside what it is read from**: for each
+    /// face beside each certified edge, the edge's carrier and span, the
+    /// run tier 3 kept, and the face's stations
+    /// ([`crate::WedgeReach::stations_of`]). A slot tier 3 kept no run
+    /// on is not listed.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn edge_runs_beside_their_stations(&self) -> Vec<KeptRun<T>>
+    where
+        T: geom_core::Decide,
+    {
+        let body = self.body;
+        let wedges = crate::WedgeReach::for_runs(body);
+        let mut runs = Vec::new();
+        for (edge, record) in body.edges() {
+            let Some(curve) = body
+                .curves
+                .get(record.curve)
+                .and_then(crate::null::CurveGeom::certified)
+            else {
+                continue;
+            };
+            for face in crate::edge_faces(body, edge) {
+                if let Some(kept) = self.facts.edge_run(face, edge) {
+                    runs.push(KeptRun {
+                        carrier: curve.carrier().clone(),
+                        span: curve.params(),
+                        kept,
+                        stations: wedges.stations_of(face),
+                    });
                 }
             }
         }

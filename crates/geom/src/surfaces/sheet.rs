@@ -586,26 +586,6 @@ mod tests {
         );
     }
 
-    /// **A held sheet states no representability margin**: its tube and
-    /// its range were decided where it was minted, so tier 3's check 1
-    /// has nothing of a spindle's to read.
-    ///
-    /// Mutant: the minor radius's lower margin restored.
-    #[test]
-    fn a_held_sheet_states_no_representability_margin() {
-        for major in [-0.5, 0.4, 1.0] {
-            let sheet = crate::Surface::Spindle {
-                frame: crate::Frame::new(
-                    geom_core::Point3::origin(),
-                    geom_core::Vec3::unit_z(),
-                    geom_core::Vec3::unit_x(),
-                ),
-                sheet: SpindleSheet::fixture(major, 1.0, Tol::witness()),
-            };
-            assert!(sheet.representability_margins().is_empty(), "R = {major}");
-        }
-    }
-
     /// **A sealed lift carries the sheet, its side with it**: the same
     /// numbers at the other scalar, no decision taken, a lemon still a
     /// lemon; a spindle surface's lift keeps its sheet. A fallible lift

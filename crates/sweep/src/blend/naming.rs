@@ -209,10 +209,26 @@ pub struct BlendNaming {
     /// corner, one face, so the pair edge tells them apart.
     pub host_feet: Vec<(VertexKey, VertexKey, EdgeKey)>,
 
-    // ---- The rim phase (closed chains). ----
-    /// Torus band face ← the band's identity: its closed chain's
-    /// source edges, a SET in chain order (`surgery::band_identity`).
-    /// The seam-split and slit rows below carry the same value.
+    // ---- The rim phase (closed chains), and runs across a cut. ----
+    /// Band face over several source edges ← the source edges it covers,
+    /// a SET in chain order:
+    ///
+    /// - a closed rim on one support pair (a ladder's or an annulus's
+    ///   torus or cone band): its whole chain, the band's identity
+    ///   (`surgery::band_identity`), which its seam-split and slit rows
+    ///   below carry too;
+    /// - a mixed chain's (closed or open) run of links carried across a
+    ///   cut as one face (`junction::carry_through`): the run's edges
+    ///   alone, a lone link's face being a `blends` row
+    ///   (`junction::name_run`).
+    ///
+    /// A mixed chain's split rows (`meridian_splits`, at a section and
+    /// at a cut alike) carry the whole chain's edges, not the run's: the
+    /// band there only has to tell apart the two rims at the two ends
+    /// of one edge running off them (the two rims of an extruded wall),
+    /// which the whole chain does at every junction, while a run's face
+    /// names what it covers. So on a mixed chain a split's band need
+    /// not be any face's set.
     pub bands: Vec<(FaceKey, Vec<EdgeKey>)>,
     /// Rim trim arc ← (the source rim edge it replaces, which support
     /// it lies on).

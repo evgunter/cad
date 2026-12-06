@@ -520,7 +520,7 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::TubeWindowEnd => "tube_window_end",
         SlotId::TubeWall => "tube_wall",
         SlotId::VDegree => "v_degree",
-        SlotId::Stations => "stations",
+        SlotId::Heading => "heading",
         SlotId::Profile { .. } => "program",
         SlotId::Operand(operand) => operand_slot_tag(operand),
         SlotId::Index { .. } => "index",
@@ -714,6 +714,8 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::UpdateOnNonInstance { .. } => "update_on_non_instance",
         EditError::PinUnchanged { .. } => "pin_unchanged",
         EditError::LabelUnchanged { .. } => "label_unchanged",
+        EditError::BoundShape { .. } => "bound_shape",
+        EditError::SeatUnread { .. } => "seat_unread",
         // The solve's own per-mate admission, met at the door: the
         // word is the door's, the fault's word rides `inner_variant`.
         EditError::MateRefused { .. } => "mate_refused",
@@ -1019,8 +1021,14 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         // A selection a node reads: a name the ladder refused.
         C::SelectResolve => "select_resolve",
         C::EmptyOperand => "empty_operand",
-        C::EmptyMember => "empty_member",
         C::NotFinished => "not_finished",
+        // A door that moved a body stood it past the session box: which
+        // door, so a caller knows what to edit.
+        C::PastSessionBoxPlacement => "past_session_box_placement",
+        C::PastSessionBoxProfileFrame => "past_session_box_profile_frame",
+        C::PastSessionBoxLift => "past_session_box_lift",
+        C::PastSessionBoxReflection => "past_session_box_reflection",
+        C::PastSessionBoxComputingFrame => "past_session_box_computing_frame",
         C::UnfinishedLeaf => "unfinished_leaf",
         C::DegenerateDirection => "degenerate_direction",
         C::NonFiniteDirection => "non_finite_direction",
@@ -1050,8 +1058,6 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         // are prose in the message), and the lane refusal.
         C::Shell => "shell",
         C::ShellLaneUnsupported => "shell_lane_unsupported",
-        // A read of a split's half with no material (DOCM-2).
-        C::EmptyHalf => "empty_half",
         // A read of a half of a split whose target is a family.
         C::WitnessBifurcation => "witness_bifurcation",
         // The seam faults stay separable at the tag level:
@@ -1059,7 +1065,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         // different recourses, so they are different tags — the
         // seam's own words, which `inline` speaks too.
         C::PartNoResolver => "part_no_resolver",
-        C::PartPinMismatch => resolve_fault_tag(&ResolveFault::PinMismatch),
+        C::PartNotHeld => resolve_fault_tag(&ResolveFault::NotHeld),
         C::PartEpsilonSeam => resolve_fault_tag(&ResolveFault::EpsilonSeam),
         C::PartUnresolved => resolve_fault_tag(&ResolveFault::Unresolved),
         C::PartProductFailed => "part_product_failed",
@@ -1085,6 +1091,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         C::MateNoChart => "mate_no_chart",
         C::MateBackwards => "mate_backwards",
         C::MateUnoriented => "mate_unoriented",
+        C::MateReversed => "mate_reversed",
         C::CrossingUnverified => "crossing_unverified",
         // A node reading two spaces: its reads, or a placement's mate
         // outside its target.
@@ -1166,12 +1173,11 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::UnresolvedRead { .. } => None,
         NodeErrorKind::SelectResolve { error, .. } => Some(resolve_error_tag(error)),
         NodeErrorKind::EmptyOperand { .. } => None,
-        NodeErrorKind::EmptyMember { .. } => None,
         NodeErrorKind::NotFinished { .. } => None,
+        // Which door stood it is the class; the finding crosses in the
+        // message.
+        NodeErrorKind::PastSessionBox { .. } => None,
         NodeErrorKind::UnfinishedLeaf { .. } => None,
-        // `half` is WHICH side was empty, a value the caller asked
-        // for — the payload question, not the fault one.
-        NodeErrorKind::EmptyHalf { .. } => None,
         NodeErrorKind::MemberOutOfRange { .. } => None,
         // The member's own refusal crosses in the message.
         NodeErrorKind::MemberRefused { .. } => None,
@@ -1366,6 +1372,12 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::UpdateOnNonInstance { .. } => None,
         EditError::PinUnchanged { .. } => None,
         EditError::LabelUnchanged { .. } => None,
+        EditError::SeatUnread { .. } => None,
+        EditError::BoundShape { fault, .. } => Some(match fault {
+            pncad::document::BoundShapeFault::NotAnAssertion => "not_an_assertion",
+            pncad::document::BoundShapeFault::BandOverValue => "band_over_value",
+            pncad::document::BoundShapeFault::Unchanged { .. } => "unchanged",
+        }),
     }
 }
 
@@ -1402,8 +1414,6 @@ pub fn profile_error_tag(err: &ProfileError) -> &'static str {
         ProfileError::NearFullArc(_) => "near_full_arc",
         ProfileError::InconsistentArc { .. } => "inconsistent_arc",
         ProfileError::ArcBelowSceneResolution { .. } => "arc_below_scene_resolution",
-        ProfileError::InconsistentDirection { .. } => "inconsistent_direction",
-        ProfileError::DirectionBelowSceneResolution { .. } => "direction_below_scene_resolution",
         ProfileError::NonSimple { .. } => "non_simple",
         ProfileError::TangentialContact { .. } => "tangential_contact",
         ProfileError::TangentJointOutOfRange { .. } => "tangent_joint_out_of_range",
@@ -1584,11 +1594,9 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::WedgeUnsettled { .. } => "wedge_unsettled",
         BlendError::Escalated { .. } => "escalated",
         BlendError::RepeatedEdge { .. } => "repeated_edge",
-        BlendError::NonpositiveSize { .. } => "nonpositive_size",
-        BlendError::SizeBeyondRange { .. } => "size_beyond_range",
+        BlendError::Size { .. } => "size",
         BlendError::ComputedSize { .. } => "computed_size",
         BlendError::UnsupportedChain { .. } => "unsupported_chain",
-        BlendError::SeamCrossing { .. } => "seam_crossing",
         BlendError::UnsupportedGeometry { .. } => "unsupported_geometry",
         BlendError::BodyNotIntact { .. } => "body_not_intact",
         BlendError::NotFinished { .. } => "not_finished",
@@ -2015,6 +2023,7 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
         ProgramRefusal::Unminted => "unminted",
         ProgramRefusal::StepIds(_) => "step_ids",
         ProgramRefusal::Trace(_) => "trace",
+        ProgramRefusal::NotAPath(_) => "not_a_path",
     }
 }
 
@@ -2142,6 +2151,7 @@ pub fn lever_refusal_tag(refusal: &LeverRefusal) -> &'static str {
         | LeverRefusal::Carried { refusal, .. } => reach_refusal_tag(refusal),
         LeverRefusal::OutOfRange { .. } => "out_of_range",
         LeverRefusal::BelowZeroBand { .. } => "below_zero_band",
+        LeverRefusal::PastRoundingReach { .. } => "past_rounding_reach",
     }
 }
 
@@ -2163,13 +2173,13 @@ pub fn reach_refusal_tag(refusal: &ReachRefusal) -> &'static str {
 ///
 /// Two doors cross it: evaluation, through [`node_error_tag`]'s
 /// instantiation-seam classes, and `inline`, which resolves the referenced
-/// document in order to splice it. A stale pin is the same fact at
+/// document in order to splice it. A version not held is the same fact at
 /// both, so it carries the same tag at both; the `part_` prefix names
 /// the SEAM, not evaluation.
 pub fn resolve_fault_tag(fault: &pncad::document::ResolveFault) -> &'static str {
     use pncad::document::ResolveFault as R;
     match fault {
-        R::PinMismatch => "part_pin_mismatch",
+        R::NotHeld => "part_not_held",
         R::EpsilonSeam => "part_epsilon_seam",
         R::Unresolved => "part_unresolved",
     }
@@ -2290,7 +2300,11 @@ pub fn workspace_error_tag(err: &WorkspaceError) -> &'static str {
         WorkspaceError::UnknownId { .. } => "unknown_id",
         WorkspaceError::Load { .. } => "load",
         WorkspaceError::Pin { .. } => "pin",
-        WorkspaceError::PinMismatch { .. } => "pin_mismatch",
+        WorkspaceError::NotHeld { .. } => "not_held",
+        WorkspaceError::VersionHash { .. } => "version_hash",
+        WorkspaceError::StoreFormat { .. } => "store_format",
+        WorkspaceError::WouldDropHead { .. } => "would_drop_head",
+        WorkspaceError::HeadMoved { .. } => "head_moved",
         WorkspaceError::Save { .. } => "save",
         WorkspaceError::SaveWouldDuplicateId { .. } => "save_would_duplicate_id",
         WorkspaceError::SaveWouldReplaceDocument { .. } => "save_would_replace_document",
@@ -2666,8 +2680,6 @@ pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
         TessellateError::TrimLoopOrientation { .. } => "trim_loop_orientation",
         TessellateError::FoldedTriangle { .. } => "folded_triangle",
         TessellateError::UnresolvedWinding { .. } => "unresolved_winding",
-        TessellateError::UnclearedSharedSide { .. } => "uncleared_shared_side",
-        TessellateError::OverusedSide { .. } => "overused_side",
         TessellateError::SphereTrimShape { .. } => "sphere_trim_shape",
         TessellateError::WrapStripTurn { .. } => "wrap_strip_turn",
         TessellateError::LiftedColumnOff { .. } => "lifted_column_off",
@@ -2762,9 +2774,9 @@ pub fn split_error_tag(err: &SplitError) -> &'static str {
 ///
 /// `Unresolved` delegates to the seam vocabulary [`node_error_tag`] reads
 /// through [`resolve_fault_tag`]: inline crosses the SAME document
-/// seam evaluation does, and a stale pin refused here is the stale
-/// pin refused there. One vocabulary, so a caller who learned to read
-/// `part_pin_mismatch` off an evaluation reads it here too.
+/// seam evaluation does, and a pin not held refused here is the pin
+/// not held refused there. One vocabulary, so a caller who learned to
+/// read `part_not_held` off an evaluation reads it here too.
 pub fn inline_error_tag(err: &InlineError) -> &'static str {
     match err {
         InlineError::UnknownNode { .. } => "unknown_node",
@@ -3272,19 +3284,17 @@ pub fn shell_classify_error_tag(err: &ShellClassifyError) -> &'static str {
 pub fn validation_error_tag(err: &ValidationError) -> &'static str {
     match err {
         ValidationError::OutsideSessionBox { .. } => "outside_session_box",
+        ValidationError::SessionBoxUnshown { .. } => "session_box_unshown",
+        ValidationError::SessionBoxUncovered { .. } => "session_box_uncovered",
         ValidationError::Band { .. } => "band",
         ValidationError::DanglingDescription { .. } => "dangling_description",
         ValidationError::UncertifiableSurface { .. } => "uncertifiable_surface",
         ValidationError::PoisonedSurfaceDescription { .. } => "poisoned_surface_description",
         ValidationError::ApproxCertification { .. } => "approx_certification",
         ValidationError::ApproxLaneUnsupported { .. } => "approx_lane_unsupported",
-        ValidationError::DegenerateTorus { .. } => "degenerate_torus",
-        ValidationError::DegenerateTorusEscalated { .. } => "degenerate_torus_escalated",
         ValidationError::SheetApexReached { .. } => "sheet_apex_reached",
         ValidationError::PoisonedSurfaceDatum { .. } => "poisoned_surface_datum",
-        ValidationError::UnrepresentableSurfaceDatum { .. } => "unrepresentable_surface_datum",
         ValidationError::PoisonedCurveDatum { .. } => "poisoned_curve_datum",
-        ValidationError::SurfaceDatumUndecided { .. } => "surface_datum_undecided",
         ValidationError::EdgeCertification { .. } => "edge_certification",
         ValidationError::DescriptionNotAdjacent { .. } => "description_not_adjacent",
         ValidationError::PlanarFaceResidual { .. } => "planar_face_residual",
@@ -3558,8 +3568,10 @@ pub fn maintenance_tag(maintenance: &Maintenance) -> &'static str {
         Maintenance::StrandedSpace { .. } => "stranded_space",
         Maintenance::ProductOutsideWorld { .. } => "product_outside_world",
         Maintenance::ValueDropped { .. } => "value_dropped",
+        Maintenance::ValueRemeasured { .. } => "value_remeasured",
         Maintenance::AnonymousVarRemoved { .. } => "anonymous_var_removed",
         Maintenance::YieldRemoved { .. } => "yield_removed",
+        Maintenance::BoundDropped { .. } => "bound_dropped",
     }
 }
 
@@ -3610,6 +3622,7 @@ pub fn step_handle_refusal_tag(refusal: &StepHandleRefusal) -> &'static str {
         StepHandleRefusal::Unminted => "unminted",
         StepHandleRefusal::StepIds(_) => "step_ids",
         StepHandleRefusal::RoleNotDrawn { .. } => "role_not_drawn",
+        StepHandleRefusal::MemberNotOne { .. } => "member_not_one",
     }
 }
 

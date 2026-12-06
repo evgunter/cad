@@ -194,8 +194,29 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
         None => d.u64(0),
         Some(NodeResult::Failed(_)) => d.u64(1),
         Some(NodeResult::Poisoned { .. }) => d.u64(2),
-        // A family of no bodies, as its `Family` value was digested: its
-        // members are its own nodes' values, digested where each is read.
+        // A family of bodies: the bodies its read gathers at port 0
+        // (`FamilyResult::bodies`), each place in member order, a word
+        // of its own at an empty member — as its `Instances` value was.
+        Some(NodeResult::Members(family)) if family.of_bodies() => {
+            d.u64(3);
+            d.u64(18);
+            let bodies = family
+                .bodies_of_family()
+                .expect("a family of bodies gathers");
+            d.u64(bodies.places.len() as u64);
+            for place in &bodies.places {
+                match &place.body {
+                    None => d.u64(0),
+                    Some(b) => {
+                        d.u64(1);
+                        d.body(b.body());
+                    }
+                }
+            }
+        }
+        // A family of anything else, as its `Family` value was digested:
+        // its members are its own nodes' values, digested where each is
+        // read.
         Some(NodeResult::Members(_)) => {
             d.u64(3);
             d.u64(25);
@@ -214,8 +235,8 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
                                 profile::SegmentKind::Line { .. } => d.u64(0),
                                 profile::SegmentKind::Arc { arc, turn, .. } => {
                                     d.u64(match turn {
-                                        geom_core::Sign::Negative => 2,
-                                        geom_core::Sign::Zero | geom_core::Sign::Positive => 1,
+                                        geom_core::ArcSweep::Cw => 2,
+                                        geom_core::ArcSweep::Ccw => 1,
                                     });
                                     d.scalar(arc.centre.x);
                                     d.scalar(arc.centre.y);
@@ -241,19 +262,6 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
                         match side {
                             SplitSide::Empty => d.u64(0),
                             SplitSide::Body(b) => {
-                                d.u64(1);
-                                d.body(b.body());
-                            }
-                        }
-                    }
-                }
-                ValuePayload::Instances(bodies) => {
-                    d.u64(18);
-                    d.u64(bodies.len() as u64);
-                    for b in bodies {
-                        match b {
-                            None => d.u64(0),
-                            Some(b) => {
                                 d.u64(1);
                                 d.body(b.body());
                             }
@@ -297,6 +305,16 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
                     }
                 }
                 ValuePayload::Datum(_) => d.u64(26),
+                ValuePayload::Path(chain) => {
+                    d.u64(27);
+                    for leg in chain.legs() {
+                        d.scalar(leg.from.x);
+                        d.scalar(leg.from.y);
+                        d.scalar(leg.to.x);
+                        d.scalar(leg.to.y);
+                        d.scalar(leg.length());
+                    }
+                }
             }
         }
     }
@@ -381,29 +399,32 @@ pub fn value_digest_nodes<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
 /// `[placement.frame]`), so the plain word digests the source's
 /// coordinates; this one digests where the copy stands.
 pub fn placed_body_digest(ev: &Evaluation<f64>, id: RecipeNodeId) -> Option<(u64, usize)> {
-    let Some(NodeResult::Ok(v)) = ev.result(id) else {
-        return None;
-    };
     let mut d = Digest::new();
     d.u64(u64::from(id.0.ordinal()));
     d.u64(id.0.digest());
     d.u64(3);
-    match &v.payload {
-        ValuePayload::Body(b) => {
-            d.u64(14);
-            d.body(&crate::fixture::in_space(b));
-        }
-        // A family: each member's body, in member order, and a word of
-        // its own at an empty member.
-        ValuePayload::Instances(members) => {
+    let v = match ev.result(id) {
+        Some(NodeResult::Ok(v)) => v,
+        // A family of bodies: each member's body, in member order, and a
+        // word of its own at an empty member.
+        Some(NodeResult::Members(family)) if family.of_bodies() => {
+            let bodies = family.bodies_of_family().ok()?;
             d.u64(15);
-            d.u64(members.len() as u64);
-            for b in members {
-                match b {
+            d.u64(bodies.places.len() as u64);
+            for place in &bodies.places {
+                match &place.body {
                     None => d.u64(0),
                     Some(b) => d.body(&crate::fixture::in_space(b)),
                 }
             }
+            return Some((d.hash(), d.fed()));
+        }
+        _ => return None,
+    };
+    match &v.payload {
+        ValuePayload::Body(b) => {
+            d.u64(14);
+            d.body(&crate::fixture::in_space(b));
         }
         _ => return None,
     }

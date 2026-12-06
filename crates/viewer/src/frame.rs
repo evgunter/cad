@@ -114,7 +114,7 @@
 //! work spelled as an assignment about the SEAM instead of a verdict
 //! about the chrome. [`index_badge`] needs none, because the
 //! pick cache was already holding its refusal and its index; what it
-//! reads beside them — the landed evaluation, through the tree's blame —
+//! reads beside them — the landed evaluation, through the node rows' blame —
 //! is held by the session and ends with the same landing. What the split buys is that
 //! no writer has to decide the fate of anyone else's sentence.
 //!
@@ -184,7 +184,8 @@
 //!
 //! **The exception is the startup initializer**, `ViewerApp::new`'s
 //! `status: startup_notices(&notices)` — the preferences file's
-//! complaints rendered into the field before any frame has run, where
+//! complaints, and the launch directory's when it cannot be read,
+//! rendered into the field before any frame has run, where
 //! the session's first accepted act silently deletes them. It cannot
 //! simply join the notices: a complaint about the file as it stands is
 //! a read of held state, so under this module's own rule it wants a
@@ -241,10 +242,10 @@ use crate::camera::Folded;
 use crate::display::{PruneReport, Withdrawn};
 use crate::idpass::IdStep;
 use crate::layout::LayoutReport;
-use crate::matetool::MateToolEvent;
 use crate::pickcache::{IndexSeam, NotIndexed};
 use crate::pickindex::{EdgeNamesRefused, PickError, PickIndex, PickIndexError, UndrawnBody};
-use crate::prefs::{StoreError, Unusable};
+use crate::placement::PlacementEvent;
+use crate::prefs::{Notice, PrefsError, StoreError, Unusable};
 use crate::recourse::Failure;
 use crate::scene::FittedDelta;
 use crate::scene::SceneError;
@@ -722,7 +723,8 @@ pub enum RankedVerdict {
 /// apply(&mut status, cursor_status(IdStep::Void));
 /// ```
 ///
-/// and the same call through this door does:
+/// and the same call through this door does, which is what holds the
+/// claim (stable rustdoc does not check the error code above):
 ///
 /// ```
 /// use viewer::frame::{cursor_status, deliver, Message};
@@ -783,11 +785,21 @@ pub fn apply(status: &mut Option<Message>, verdict: RankedVerdict) {
 /// every frame the cursor changes what it is over, refuses nothing by
 /// construction, and left unfiltered it wipes the ratified
 /// expression-driven affordance (G4) off the screen the instant the mouse
-/// drifts over the viewport.
+/// drifts over the viewport. Nor does re-reading the folder.
 pub fn acts(op: &SessionOp) -> bool {
     match op {
         SessionOp::Hover(_) => false,
+        // Re-reading the folder (opening Add part, Rescan) asks the
+        // folder a question; it does nothing to the document, so the
+        // last complaint still stands.
+        SessionOp::ReadFolder => false,
+        // The picture standing before a node follows the re-pick tool
+        // being open (`app::ViewerApp`'s sync); opening the tool was
+        // the act, and closing it after a refusal must not wipe the
+        // refusal it closed on.
+        SessionOp::ShowBefore { .. } => false,
         SessionOp::Select(_)
+        | SessionOp::Follow(_)
         | SessionOp::DeleteNode { .. }
         | SessionOp::RemoveConstraint { .. }
         | SessionOp::IntoOwnSpace { .. }
@@ -817,7 +829,9 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::Reevaluate
         | SessionOp::Open(_)
         | SessionOp::Save(_)
+        | SessionOp::Overwrite(_)
         | SessionOp::SaveAsNewDocument(_)
+        | SessionOp::SaveAnyway(..)
         | SessionOp::SetBodyOn { .. }
         | SessionOp::SetSpaceHidden { .. }
         | SessionOp::BeginFreeMove { .. }
@@ -833,20 +847,28 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::EditProfile { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }
+        | SessionOp::AddTube { .. }
+        | SessionOp::AddHollowTube { .. }
+        | SessionOp::AddLoft { .. }
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }
+        | SessionOp::EachMember(_)
         | SessionOp::AddAssertion { .. }
         | SessionOp::AssertQuieting { .. }
+        | SessionOp::AssertSolids { .. }
         | SessionOp::Place { .. }
         | SessionOp::AddPattern { .. }
         | SessionOp::AddFusedPattern { .. }
         | SessionOp::AddFillet { .. }
+        | SessionOp::AddShell { .. }
         | SessionOp::AddChamfer { .. }
         | SessionOp::AddPart { .. }
         | SessionOp::AddInstance { .. }
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
+        | SessionOp::SetBoundShape { .. }
+        | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
         | SessionOp::RepointPlacements { .. } => true,
@@ -1278,7 +1300,7 @@ pub const LIST_SEPARATOR: &str = "; ";
 /// why it is no longer shown (`NotShown`: *every body in it is read by
 /// an operation*), and a deleted node says the document does not hold
 /// it — which is the delete arm's whole point, since the id alone names
-/// something the tree no longer draws without saying that is why.
+/// something the graph no longer draws without saying that is why.
 ///
 /// The frame around the faults counts where there is anything to count,
 /// and never names: every [`crate::display::AdmissionFault`] names its own SUBJECT, so
@@ -1499,11 +1521,17 @@ pub fn outcome_notices(outcome: &OpOutcome) -> impl Iterator<Item = Message> + '
         withdrawn,
         maintenance,
         layout,
+        history,
     } = outcome;
     Withdrawal::all(withdrawn)
         .map(|withdrawal| withdrawal.notice())
         .chain(maintenance_notices(maintenance))
         .chain(layout_notices(layout))
+        .chain(history.iter().map(|notice| {
+            // Retold at every action the folder refuses, but the open's
+            // is said once.
+            Message::new(Subject::Document, notice.to_string(), Retold::Never)
+        }))
 }
 
 /// **What of a document's saved layout an open or a save did not
@@ -1608,6 +1636,9 @@ fn maintenance_notice(row: &Maintenance) -> Option<Message> {
         // Said once per placement, with the edit's other dropped
         // values ([`maintenance_notices`]).
         Maintenance::ValueDropped { .. } => return None,
+        // The copy stands where it stood; the value it reads there is
+        // new, which nothing else says.
+        Maintenance::ValueRemeasured { .. } => Retold::Never,
         // An anonymous variable's removal is what rewriting or deleting
         // the slot it was written at means, and a typed value retires
         // one on almost every edit: one that carried no tolerance took
@@ -1620,6 +1651,9 @@ fn maintenance_notice(row: &Maintenance) -> Option<Message> {
         // A yield that went with its variable strands its readers
         // outside the binder, which say so where they read it.
         Maintenance::YieldRemoved { .. } => Retold::Never,
+        // The variables a dropped bound read stand; nothing reads them
+        // there to say so again.
+        Maintenance::BoundDropped { .. } => Retold::Never,
     };
     Some(Message::new(Subject::Document, row.to_string(), retold))
 }
@@ -1762,8 +1796,8 @@ pub fn cursor_status(step: IdStep) -> StatusUpdate {
 ///
 /// The toolbar's badges are drawn in two colours and the split is a
 /// real rule: `weak` for a report a reader need not act on, the
-/// theme's `actionable` for a verdict they may. The feature tree's
-/// rows follow the same rule, stated by [`crate::tree::RowStatus::tone`]
+/// theme's `actionable` for a verdict they may. The node rows follow
+/// the same rule, stated by [`crate::tree::RowStatus::tone`]
 /// — a poisoned row is [`Tone::Advisory`], deliberately QUIET, so the
 /// eye goes to the failed row a reader can do something about. A
 /// badge, a row, and a pane message drawn through
@@ -1868,7 +1902,7 @@ pub enum Affordance {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Badge {
     subject: Subject,
-    label: String,
+    said: Sentence,
     tone: Tone,
     detail: Option<String>,
     affordance: Affordance,
@@ -1887,9 +1921,15 @@ impl Badge {
         self.subject
     }
 
-    /// The words, carrying their own subject.
-    pub fn label(&self) -> &str {
-        &self.label
+    /// The words, carrying their own subject: a sentence, so a node it
+    /// names is a link where it is drawn (`app::draw_badge`).
+    pub fn said(&self) -> &Sentence {
+        &self.said
+    }
+
+    /// [`Badge::said`] spelled as text.
+    pub fn label(&self) -> String {
+        self.said.to_string()
     }
 
     /// Whether a reader may need to act on it.
@@ -1908,10 +1948,10 @@ impl Badge {
     }
 
     /// A badge that only reports.
-    fn read(subject: Subject, label: String, tone: Tone) -> Self {
+    fn read(subject: Subject, said: impl Into<Sentence>, tone: Tone) -> Self {
         Self {
             subject,
-            label,
+            said: said.into(),
             tone,
             detail: None,
             affordance: Affordance::Read,
@@ -1950,7 +1990,7 @@ impl Badge {
 ///
 /// **What it does not buy.** It covers a seam's own refusal TYPE, so
 /// a door whose input is not one — [`tool_news`]'s panel refusal,
-/// [`startup_notices`]' text — spells its subject at the door. And a shared
+/// [`startup_notices`]' notices — spells its subject at the door. And a shared
 /// [`Subject`] is not a shared seam: the scene (which the δ field's
 /// doors share, [`SCENE_SEAM`]) and the pick index
 /// ([`PICK_INDEX_SEAM`]) are separate seams under
@@ -2032,9 +2072,7 @@ impl SeamSubject for EdgeNamesRefused {
 // So each door below answers the subject from the TYPED refusal it is
 // handed, and the writer hands its refusal over rather than picking.
 // Most are pinned twice over: the door takes one error type, so
-// calling the wrong door does not compile. A door whose input is text
-// rather than a typed refusal, such as `startup_notices`, is not
-// pinned, and says so at its own doc.
+// calling the wrong door does not compile.
 
 /// **What a pick against a missing index says** — the one seam
 /// refusal that stays on the line, and the boundary the channel test
@@ -2109,21 +2147,66 @@ pub fn store_refusal(error: &StoreError) -> Message {
     Message::new(Subject::Preferences, error.to_string(), Retold::Never)
 }
 
-/// **What the preferences file had to say at startup**, and `None`
-/// when it had nothing.
+/// **Something startup has to say before the first frame**: what
+/// `app::ViewerApp::new` collects from the preferences store and the
+/// launch directory, each as the type its source produced it.
 ///
-/// [`Subject::Preferences`]. **Not type-pinned**: the notices arrive
-/// already rendered, as whatever `app::ViewerApp::new` collected before
-/// the first frame — at this writing the preferences file's
-/// [`crate::prefs::Notice`]s (its own complaints AND the theme and
-/// preset resolutions), a [`crate::prefs::PrefsError`] when the
-/// document is not TOML at all, a [`crate::prefs::StoreError`] when the
-/// store could not be read, and a sentence `ViewerApp::new` writes
-/// itself when the launch directory cannot be read. The door takes
-/// `&[String]`, so nothing here bounds that list and a new startup
-/// complaint joins it without touching this function. What this door
-/// buys is one place the decision is made rather than a type that
-/// forbids the other answer.
+/// The arms are the sources, so a new startup complaint is a new arm
+/// here and [`startup_notices`] reads every one of them the same way.
+#[derive(Debug)]
+pub enum StartupNotice {
+    /// What the preferences file said while still loading: its own
+    /// complaints and the theme, preset and unit resolutions.
+    Preferences(Notice),
+    /// A preferences document that is not a TOML table at all.
+    PrefsUnparsed(PrefsError),
+    /// A preferences store that could not be read.
+    PrefsUnread(StoreError),
+    /// A launch directory that could not be read, so a file dialog
+    /// falls through it ([`dialog_dir`]).
+    LaunchDirUnreadable(std::io::Error),
+}
+
+impl std::fmt::Display for StartupNotice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Preferences(notice) => write!(f, "{notice}"),
+            Self::PrefsUnparsed(error) => write!(f, "{error}"),
+            Self::PrefsUnread(error) => write!(f, "{error}"),
+            Self::LaunchDirUnreadable(error) => write!(
+                f,
+                "launch directory unreadable ({error}); a file dialog opens where its \
+                 backend chooses until one is used"
+            ),
+        }
+    }
+}
+
+/// **What startup had to say**, and `None` when it had nothing.
+///
+/// [`Subject::Preferences`]. **Typed by source, not by sentence**: the
+/// door takes [`StartupNotice`]s, so every sentence through it arrives
+/// as one of startup's source types, rendered by that type's own
+/// `Display`, and gets this subject and this [`Retold`]. The arms are
+/// public over public types, so the type bounds where a sentence came
+/// from and how it is spelled, not who may build one —
+/// `Notice::UnknownKey` takes any text. Bare text does not build:
+///
+/// ```compile_fail,E0308
+/// use viewer::frame::startup_notices;
+///
+/// startup_notices(&["preferences: unknown setting `x`".to_string()]);
+/// ```
+///
+/// where a preferences notice does, which is what holds the claim
+/// (stable rustdoc does not check the error code above):
+///
+/// ```
+/// use viewer::frame::{startup_notices, StartupNotice};
+/// use viewer::prefs::Notice;
+///
+/// startup_notices(&[StartupNotice::Preferences(Notice::UnknownKey("x".into()))]);
+/// ```
 ///
 /// # Several notices, not the items of one notice's list
 ///
@@ -2137,21 +2220,20 @@ pub fn store_refusal(error: &StoreError) -> Message {
 /// and [`LIST_SEPARATOR`] between them was its rendering.
 ///
 /// **So the guarantee is the one the outer level already holds**, and
-/// it is needed here rather than merely available. A
-/// [`crate::prefs::Notice`] arm may write a [`LIST_SEPARATOR`] inside
-/// one sentence — `WrongType`, `UnknownTheme` and `UnknownPreset` do,
-/// and so does the launch-directory sentence — so a flat join on that
-/// mark made a two-notice line read as four items, reachable with no
-/// error path at all from a file naming a theme and a preset the
-/// registries no longer hold. No second mark could have been chosen
-/// instead: `UnknownKey` and `WrongType` echo a key straight out of
-/// the user's file, and a TOML quoted key may hold any character, so
-/// nothing is out of band here. Nor can the guarantee rest on the list
-/// of sources, which nothing bounds. What holds the line is
-/// [`Message::new`] taking the boundary mark out of every text that
-/// reaches it and [`Message::joined`] being the only thing that writes
-/// one — a claim about the door rather than about anybody's sentences.
-pub fn startup_notices(notices: &[String]) -> Option<Message> {
+/// it is needed here rather than merely available. A notice may write
+/// a [`LIST_SEPARATOR`] inside one sentence — `Notice::UnknownTheme`
+/// and [`StartupNotice::LaunchDirUnreadable`] among them — so a flat
+/// join on that mark made a two-notice line read as four items,
+/// reachable with no error path at all from a file naming a theme and
+/// a preset the registries no longer hold. No second mark could have
+/// been chosen instead: a [`Notice`] echoes what the user's file said
+/// — a key, a theme or preset name, a unit symbol — and a TOML key or
+/// string may hold any character, so nothing is out of band here. Nor
+/// can the guarantee rest on the arms' sentences, for the same reason. What holds the line is [`Message::new`] taking
+/// the boundary mark out of every text that reaches it and
+/// [`Message::joined`] being the only thing that writes one — a claim
+/// about the door rather than about anybody's sentences.
+pub fn startup_notices(notices: &[StartupNotice]) -> Option<Message> {
     let notices: Vec<Message> = notices
         .iter()
         // Never ranked — it is the field's initial value, set before any
@@ -2159,7 +2241,7 @@ pub fn startup_notices(notices: &[String]) -> Option<Message> {
         // because nothing is sure to say it again: these are the file's
         // complaints and the launch directory's, and neither is
         // promised at the next launch.
-        .map(|text| Message::new(Subject::Preferences, text.as_str(), Retold::Never))
+        .map(|notice| Message::new(Subject::Preferences, notice.to_string(), Retold::Never))
         .collect();
     (!notices.is_empty()).then(|| Message::joined(Subject::Preferences, &notices))
 }
@@ -2259,34 +2341,26 @@ pub fn tool_notice(
     // A miss is about the open tool, so it retires with it.
     let subject = match notice {
         ToolNotice::Missed { .. } => Subject::Tool,
-        ToolNotice::Mate(_)
+        ToolNotice::Place(_)
         | ToolNotice::Blend(_)
+        | ToolNotice::Shell(_)
         | ToolNotice::Mirror(_)
         | ToolNotice::Split(_)
         | ToolNotice::Assertion(_)
+        | ToolNotice::Repick(_)
         | ToolNotice::Seated { .. } => Subject::Document,
     };
     let retold = match notice {
-        ToolNotice::Mate(
-            MateToolEvent::PickLost { .. }
-            | MateToolEvent::Reloaded { .. }
-            | MateToolEvent::PlacementGone { .. }
-            | MateToolEvent::NotPlaceable { .. }
-            | MateToolEvent::HalfUnchosen { .. }
-            | MateToolEvent::PatternFamily { .. },
+        ToolNotice::Place(
+            PlacementEvent::PickLost { .. }
+            | PlacementEvent::Reloaded { .. }
+            | PlacementEvent::PlacementGone { .. }
+            | PlacementEvent::NotPlaceable { .. }
+            | PlacementEvent::ChangeDropped { .. },
         ) => Retold::Never,
-        ToolNotice::Mirror(
-            crate::combine::PlaneEvent::PlaneLost { .. }
-            | crate::combine::PlaneEvent::DefinedLost { .. },
-        )
-        | ToolNotice::Split(
-            crate::combine::PlaneEvent::PlaneLost { .. }
-            | crate::combine::PlaneEvent::DefinedLost { .. },
-        ) => Retold::Never,
+        ToolNotice::Place(PlacementEvent::NotADatum { .. }) => Retold::Again,
+        ToolNotice::Mirror(event) | ToolNotice::Split(event) => plane_retold(event),
         ToolNotice::Assertion(crate::combine::AssertionEvent::FaceLost { .. }) => Retold::Never,
-        // A declined pick: the same pick says it again.
-        ToolNotice::Mirror(crate::combine::PlaneEvent::NotAPlane { .. })
-        | ToolNotice::Split(crate::combine::PlaneEvent::NotAPlane { .. }) => Retold::Again,
         ToolNotice::Assertion(crate::combine::AssertionEvent::SeveralCopies { .. }) => {
             Retold::Again
         }
@@ -2294,25 +2368,63 @@ pub fn tool_notice(
             event: SeatEvent::PickLost { .. },
             ..
         } => Retold::Never,
-        ToolNotice::Blend(BlendEvent::TargetLost { .. }) => Retold::Never,
-        ToolNotice::Blend(BlendEvent::EdgesLost { .. }) => Retold::Never,
-        ToolNotice::Blend(BlendEvent::OtherTarget { .. }) => Retold::Again,
+        ToolNotice::Blend(event) => blend_retold(event),
+        ToolNotice::Shell(event) => shell_retold(event),
         // A declined click, like the blend tool's other-target pick:
         // the same miss says it again.
         ToolNotice::Missed { .. } => Retold::Again,
-        ToolNotice::Blend(
-            BlendEvent::NoEdgesOnTarget { .. }
-            | BlendEvent::EdgesUnnamed { .. }
-            | BlendEvent::TargetHasNoValue { .. }
-            | BlendEvent::Unindexed { .. }
-            | BlendEvent::RimUnanswered { .. },
-        ) => Retold::Again,
+        // Each holder's event, retold as its own tool's is.
+        ToolNotice::Repick(event) => match event {
+            crate::combine::RepickEvent::Seat(SeatEvent::PickLost { .. })
+            | crate::combine::RepickEvent::FaceLost { .. }
+            | crate::combine::RepickEvent::NodeGone { .. } => Retold::Never,
+            // A declined pick: the same pick says it again.
+            crate::combine::RepickEvent::Refused(_) => Retold::Again,
+            crate::combine::RepickEvent::Plane(event) => plane_retold(event),
+            crate::combine::RepickEvent::Blend(event) => blend_retold(event),
+            crate::combine::RepickEvent::Shell(event) => shell_retold(event),
+        },
     };
     Message::new(
         subject,
         Said(notice, landed_speaker(landed)).sentence(),
         retold,
     )
+}
+
+/// A held plane's event, retold: a drop never, a declined variable
+/// again, by the same pick.
+fn plane_retold(event: &crate::combine::PlaneEvent) -> Retold {
+    match event {
+        crate::combine::PlaneEvent::PlaneLost { .. }
+        | crate::combine::PlaneEvent::DefinedLost { .. } => Retold::Never,
+        crate::combine::PlaneEvent::NotAPlane { .. } => Retold::Again,
+    }
+}
+
+/// A held edge set's event, retold: a drop never, a declined pick
+/// again.
+fn blend_retold(event: &BlendEvent) -> Retold {
+    match event {
+        BlendEvent::TargetLost { .. } | BlendEvent::EdgesLost { .. } => Retold::Never,
+        BlendEvent::OtherTarget { .. }
+        | BlendEvent::NoEdgesOnTarget { .. }
+        | BlendEvent::EdgesUnnamed { .. }
+        | BlendEvent::TargetHasNoValue { .. }
+        | BlendEvent::Unindexed { .. }
+        | BlendEvent::RimUnanswered { .. } => Retold::Again,
+    }
+}
+
+/// A held face list's event, retold: a drop never, a declined pick
+/// again.
+fn shell_retold(event: &crate::shelltool::ShellEvent) -> Retold {
+    match event {
+        crate::shelltool::ShellEvent::TargetLost { .. }
+        | crate::shelltool::ShellEvent::FacesLost { .. } => Retold::Never,
+        crate::shelltool::ShellEvent::OtherTarget { .. }
+        | crate::shelltool::ShellEvent::FacesHeld { .. } => Retold::Again,
+    }
 }
 
 /// **What a change of the open tool retires**: the line's
@@ -2350,13 +2462,14 @@ pub fn tool_status(before: Option<ToolKind>, now: Option<ToolKind>) -> StatusUpd
 /// tool_news(&"the camera has no finite projection".to_string());
 /// ```
 ///
-/// where a panel's refusal does:
+/// where a panel's refusal does, which is what holds the claim (stable
+/// rustdoc does not check the error code above):
 ///
 /// ```
 /// use viewer::frame::tool_news;
 /// use viewer::tools::ToolKind;
 ///
-/// tool_news(&ToolKind::Mate.refuses(&"no landed evaluation to derive frames from"));
+/// tool_news(&ToolKind::Place.refuses(&"no landed evaluation to derive frames from"));
 /// ```
 pub fn tool_news(refusal: &PanelRefusal) -> Message {
     Message::new(Subject::Document, refusal.to_string(), Retold::Again)
@@ -2696,7 +2809,7 @@ pub fn placement_offers(
                     "Go to the original body, {}",
                     pncad::document::sentence!(by.node(original))
                 ),
-                op: SessionOp::Select(crate::session::Selection::Node(original)),
+                op: SessionOp::Follow(crate::session::Selection::Node(original)),
             }];
         }
     };
@@ -2866,9 +2979,9 @@ enum BadgeSite {
     /// refused, a validity verdict on the assembled product, an
     /// evaluation of the wrong document.
     Frame,
-    /// The Features pane badges it AT the node, with the typed cause,
+    /// The node's status carries it AT the node, with the typed cause,
     /// so the frame stays silent.
-    FeatureTree,
+    NodeStatus,
     /// No channel at all, because the class is one
     /// [`ProductErrorKind::means_no_body`] claims. What that means
     /// about the document is stated there and nowhere else.
@@ -2879,7 +2992,7 @@ enum BadgeSite {
 /// badge ([`at_rest_badge`]) is not one: it reads the at-rest check, which
 /// never runs on a product that did not gather.
 ///
-/// **The local policy is the three the feature tree owns.**
+/// **The local policy is the three the node rows own.**
 /// [`crate::tree::RowStatus`] has exactly three non-`Ok` states —
 /// `Failed`, `Poisoned`, `Unevaluated` — and
 /// [`ProductErrorKind::ReadFailed`], [`ProductErrorKind::ReadPoisoned`]
@@ -2888,17 +3001,19 @@ enum BadgeSite {
 /// three states seen from the gather.
 /// [`ProductErrorKind::StrandedProduct`] is the first of them seen
 /// from the recipe: a product read whose body is gone reads nothing,
-/// and the tree draws its row `Failed` on that unresolved read. That count is a MEASUREMENT of another module's enum,
+/// and its node's row is `Failed` on that unresolved read. That count is a MEASUREMENT of another module's enum,
 /// so it does not stand on this `match` being exhaustive:
 /// `the_tree_still_has_exactly_the_three_states_this_policy_pairs_with`
-/// is its guard, and a fourth non-`Ok` state reds there. The tree
-/// badges each AT the node and carries the typed cause with it, so a
-/// frame badge would say strictly less, in a
-/// louder colour, one row above a status line already reporting the
-/// same placement's tessellation refusal. The tree's own tone goes further:
+/// is its guard, and a fourth non-`Ok` state reds there. A node's
+/// status badges each AT the node and carries the typed cause with it, and a
+/// node that failed on its own account is already named on the toolbar
+/// by [`failed_badge`], as a link to that node; a product badge would
+/// be a second, wordier copy of the same failure, and its words are the
+/// node's status's. The rows' own tone goes further:
 /// [`crate::tree::RowStatus::tone`] makes a poisoned row
 /// [`Tone::Advisory`], reserving [`Tone::Actionable`] for the row a
-/// reader can act on, and the Features pane draws that value; a badge
+/// reader can act on, and the graph and the node's status draw that
+/// value; a badge
 /// shouting about the same poisoning would have the chrome saying both
 /// things at once. That is a decision about THIS chrome and not a
 /// classification of the refusal, which is why it is decided here.
@@ -2912,8 +3027,8 @@ enum BadgeSite {
 ///
 /// They are asked in that order because they are independent, which
 /// is what [`ProductErrorKind::means_no_body`]'s contract says a
-/// `false` does and does not appoint: a class the tree already badges
-/// is the tree's, whichever way the cited rule answers it.
+/// `false` does and does not appoint: a class a node's status already badges
+/// is the status's, whichever way the cited rule answers it.
 ///
 /// **The match does not hold the citation live.** Moving
 /// [`ProductErrorKind::EmptyProduct`] into the first arm would leave a
@@ -2925,14 +3040,14 @@ fn badge_site(kind: ProductErrorKind) -> BadgeSite {
     match kind {
         ProductErrorKind::ReadFailed
         | ProductErrorKind::ReadPoisoned
-        | ProductErrorKind::UnknownNode => BadgeSite::FeatureTree,
+        | ProductErrorKind::UnknownNode => BadgeSite::NodeStatus,
         ProductErrorKind::EvaluationOfAnotherDocument
         | ProductErrorKind::EmptyProduct
         | ProductErrorKind::StrandedProduct
         | ProductErrorKind::ProductOutsideWorld
         // The node the slot reads evaluated (a split whose yielded half
         // holds an empty member's half, or a family that is no one
-        // value); the read alone refuses, so the tree has no row to badge.
+        // value); the read alone refuses, so no node's status has it to badge.
         | ProductErrorKind::ReadRefused
         | ProductErrorKind::Frame
         | ProductErrorKind::Graft
@@ -2984,13 +3099,41 @@ fn badge_site(kind: ProductErrorKind) -> BadgeSite {
 pub fn product_badge(fault: Option<&ProductError>, doc: &Doc<ProfileProgram>) -> Option<Badge> {
     fault
         .filter(|fault| badge_site(fault.kind()) == BadgeSite::Frame)
-        .map(|fault| {
-            Badge::read(
-                Subject::Document,
-                fault.spoken(doc).to_string(),
-                Tone::Actionable,
-            )
-        })
+        .map(|fault| Badge::read(Subject::Document, fault.spoken(doc), Tone::Actionable))
+}
+
+/// **What the chrome badges about the nodes that failed on their own
+/// account**: each row drawn `Failed`
+/// ([`crate::tree::failed_rows`], the tree's own reading, not a second
+/// one), named as a link to its node, every one of them; `None` while
+/// the landed run failed nothing, or before a run has landed.
+///
+/// It says WHERE, never what: the failure's words are its node's
+/// status (`crate::pane::status`), and following a name selects the
+/// node, which opens that status and brings its row on screen.
+/// A row a failure merely reached (`Poisoned`) is not named — it points
+/// at a named one. Every failure is named rather than the first and a
+/// count, because a tooltip cannot hold a link.
+///
+/// [`Tone::Actionable`]: the row can be scrolled out of sight while the
+/// failure takes geometry out of the picture, and this is the part of a
+/// failure that is always on screen. A read of the landed run, so it
+/// stands until a run lands without the failure, on Open included.
+pub fn failed_badge(landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>) -> Option<Badge> {
+    let (doc, evaluation) = landed?;
+    let failed = crate::tree::failed_rows(doc, evaluation);
+    if failed.is_empty() {
+        return None;
+    }
+    let by = landed_speaker(landed);
+    let names = failed
+        .into_iter()
+        .map(|node| pncad::document::sentence!(by.node(node)));
+    Some(Badge::read(
+        Subject::Document,
+        pncad::document::sentence!("failed: ", Sentence::joined(names, ", ")),
+        Tone::Actionable,
+    ))
 }
 
 /// **What the chrome badges about the scene the picture is drawn
@@ -3038,12 +3181,12 @@ pub fn scene_badge(error: Option<&SceneError>) -> Option<Badge> {
 /// picked until an index builds, and the label says so.
 ///
 /// **An undrawn copy is badged only when no tree row reports it.** A
-/// copy whose node the feature tree draws `Failed` or `Poisoned`
+/// copy whose node's row is `Failed` or `Poisoned`
 /// ([`crate::tree::cause_row`]) has no value, so nothing of it can be
 /// drawn, and that row is the notice; this badge adds nothing to it. A
 /// copy with a value that could not be drawn — not a body, no such
 /// body, a tessellation or indexing refusal — and a copy with no value
-/// whose standing the tree names no failed row for (a run that never
+/// whose standing names no failed row (a run that never
 /// reached it) are on screen nowhere else, so each is said here, naming
 /// the copy. The label carries the first; the tooltip carries every one.
 pub fn index_badge(
@@ -3056,14 +3199,15 @@ pub fn index_badge(
         let said = Said(error, by);
         return Some(Badge::read(
             PickIndexError::SUBJECT,
-            format!(
-                "pick index: {said} — nothing is drawn or picked until the index builds",
-                said = said.sentence()
+            pncad::document::sentence!(
+                "pick index: ",
+                said,
+                " — nothing is drawn or picked until the index builds"
             ),
             Tone::Actionable,
         ));
     }
-    let unreported: Vec<String> = index?
+    let unreported: Vec<Sentence> = index?
         .undrawn()
         .iter()
         .filter(|copy| {
@@ -3071,14 +3215,23 @@ pub fn index_badge(
                 crate::tree::cause_row(copy.node(), evaluation).is_none()
             })
         })
-        .map(|copy| Said(copy, by).sentence().to_string())
+        .map(|copy| Said(copy, by).sentence())
         .collect();
     let first = unreported.first()?;
     let label = match unreported.len() {
-        1 => format!("picture: {first}"),
-        n => format!("picture: {first} (and {} more copies not drawn)", n - 1),
+        1 => pncad::document::sentence!("picture: ", first),
+        n => pncad::document::sentence!(
+            "picture: ",
+            first,
+            format_args!(" (and {} more copies not drawn)", n - 1)
+        ),
     };
-    Some(Badge::read(UndrawnBody::SUBJECT, label, Tone::Actionable).detailed(unreported.join("\n")))
+    let detail = unreported
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n");
+    Some(Badge::read(UndrawnBody::SUBJECT, label, Tone::Actionable).detailed(detail))
 }
 
 /// **The speaker for a value built from the landed run**: each node as
@@ -3214,9 +3367,9 @@ pub fn held_edges_badge(
     refused.map(|refused| {
         Badge::read(
             EdgeNamesRefused::SUBJECT,
-            format!(
-                "held edges: the mark may leave some out — {}",
-                Said(&refused.value, refused.speaker(landed)).sentence()
+            pncad::document::sentence!(
+                "held edges: the mark may leave some out — ",
+                Said(&refused.value, refused.speaker(landed))
             ),
             Tone::Advisory,
         )
@@ -3809,18 +3962,18 @@ mod tests {
             (ProductError::EmptyProduct, BadgeSite::NotAFault),
             (
                 ProductError::Read(NodeStanding::Failed { node }),
-                BadgeSite::FeatureTree,
+                BadgeSite::NodeStatus,
             ),
             (
                 ProductError::Read(NodeStanding::Poisoned {
                     node,
                     through: RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
                 }),
-                BadgeSite::FeatureTree,
+                BadgeSite::NodeStatus,
             ),
             (
                 ProductError::Read(NodeStanding::NotEvaluated { node }),
-                BadgeSite::FeatureTree,
+                BadgeSite::NodeStatus,
             ),
         ] {
             assert_eq!(
@@ -3856,8 +4009,8 @@ mod tests {
     /// **The guard for the count [`badge_site`]'s doc states about
     /// another module's enum.**
     ///
-    /// That policy leaves a class to the Features pane because the
-    /// pane has a row status to carry it, one for one. A fourth
+    /// That policy leaves a class to the node rows because a row has a
+    /// status to carry it, one for one. A fourth
     /// non-`Ok` [`RowStatus`] would be a state nothing here pairs
     /// with, and the count in the prose would be silently wrong — so
     /// the `match` below is exhaustive over `RowStatus` and reds on a
@@ -3903,19 +4056,19 @@ mod tests {
             ProductErrorKind::ContactLineage,
         ]
         .into_iter()
-        .filter(|kind| badge_site(*kind) == BadgeSite::FeatureTree)
+        .filter(|kind| badge_site(*kind) == BadgeSite::NodeStatus)
         // The row state each class reaches the pane as.
         .map(|kind| match kind {
             ProductErrorKind::ReadFailed => 0,
             ProductErrorKind::ReadPoisoned => 1,
             ProductErrorKind::UnknownNode => 2,
-            other => unreachable!("{other:?} is not a class the tree draws"),
+            other => unreachable!("{other:?} is not a class a node's status draws"),
         })
         .collect::<std::collections::BTreeSet<_>>()
         .len();
         assert_eq!(
             left_to_the_tree, states,
-            "every class this policy leaves to the Features pane is left to a row the pane draws"
+            "every class this policy leaves to the node rows is left to a row status"
         );
     }
 
@@ -4035,7 +4188,7 @@ mod tests {
 
         // The delete arm, which is the other thing the bare id could
         // not say: an instance that is GONE says so, rather than being
-        // named as if the tree still drew it.
+        // named as if the graph still drew it.
         let gone = superseded_text(&[Withdrawn {
             held: Held::Node(RecipeNodeId::new(0, test_utils::refusal::tagged(4))),
             cause: AdmissionFault::NoSuchNode {

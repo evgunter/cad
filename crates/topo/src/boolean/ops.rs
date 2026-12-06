@@ -659,14 +659,7 @@ pub fn union<F: crate::FinishedBody>(
 where
     F::Scalar: Decide + Bounds,
 {
-    boolean_op_with(
-        BooleanOp::Union,
-        a,
-        b,
-        &BooleanInputs::of(a, b),
-        SweepStrategy::Realized,
-        tol,
-    )
+    boolean_op_with(BooleanOp::Union, a, b, SweepStrategy::Realized, tol)
 }
 
 /// A ∩* B (module docs).
@@ -688,14 +681,7 @@ pub fn intersect<F: crate::FinishedBody>(
 where
     F::Scalar: Decide + Bounds,
 {
-    boolean_op_with(
-        BooleanOp::Intersect,
-        a,
-        b,
-        &BooleanInputs::of(a, b),
-        SweepStrategy::Realized,
-        tol,
-    )
+    boolean_op_with(BooleanOp::Intersect, a, b, SweepStrategy::Realized, tol)
 }
 
 /// A ∖* B (module docs).
@@ -717,24 +703,54 @@ pub fn subtract<F: crate::FinishedBody>(
 where
     F::Scalar: Decide + Bounds,
 {
-    boolean_op_with(
-        BooleanOp::Subtract,
-        a,
-        b,
-        &BooleanInputs::of(a, b),
-        SweepStrategy::Realized,
-        tol,
-    )
+    boolean_op_with(BooleanOp::Subtract, a, b, SweepStrategy::Realized, tol)
 }
 
-/// The shared pipeline (module docs), with an explicit
-/// [`SweepStrategy`] — the idealized/realized door (PERF-PLAN §4.4):
+/// The shared pipeline (module docs), each operand's own records
+/// ([`crate::FinishedBody::records`]) carried into the result, with an
+/// explicit [`SweepStrategy`] — the idealized/realized door (PERF-PLAN §4.4):
 /// the tree only changes candidate GENERATION, so both strategies
 /// produce bit-identical results; the differential suite runs full
 /// ops through both and pins exactly that. Production wrappers pass
 /// [`SweepStrategy::Realized`]. It is the placed door
 /// ([`boolean_placed`]) over two operands already in the computing
 /// frame, so the two are one implementation.
+///
+/// # The records are the operands'
+///
+/// No caller hands the op a record: the door takes none, and the type
+/// the op carries them in is the boolean engine's own.
+///
+/// ```compile_fail,E0603
+/// let _: Option<topo::boolean::BooleanInputs> = None;
+/// ```
+///
+/// ```compile_fail,E0061
+/// fn op(a: &topo::AtRestBody<f64>, records: &topo::OperandRecords) {
+///     let _ = topo::boolean_op_with(
+///         topo::BooleanOp::Union,
+///         a,
+///         a,
+///         records,
+///         topo::SweepStrategy::Realized,
+///         geom_core::Tol::witness(),
+///     );
+/// }
+/// ```
+///
+/// The same call without the records compiles:
+///
+/// ```
+/// fn op(a: &topo::AtRestBody<f64>) {
+///     let _ = topo::boolean_op_with(
+///         topo::BooleanOp::Union,
+///         a,
+///         a,
+///         topo::SweepStrategy::Realized,
+///         geom_core::Tol::witness(),
+///     );
+/// }
+/// ```
 ///
 /// # Panics
 ///
@@ -749,14 +765,13 @@ pub fn boolean_op_with<F: crate::FinishedBody>(
     op: BooleanOp,
     a: &F,
     b: &F,
-    inputs: &BooleanInputs,
     strategy: SweepStrategy,
     tol: Tol,
 ) -> Result<BooleanResult<F::Scalar>, BooleanError>
 where
     F::Scalar: Decide + Bounds,
 {
-    boolean_placed(op, (Placed::own(a), Placed::own(b)), inputs, strategy, tol)
+    boolean_placed(op, (Placed::own(a), Placed::own(b)), strategy, tol)
         .map(|(result, _)| result)
         .map_err(|refusal| match refusal {
             PlacedBooleanError::Boolean(error) => error,
@@ -872,7 +887,8 @@ pub enum PlacedBooleanError {
 
 /// **The pair Boolean over two placed operands**: each taken into the
 /// computing frame by its placement ([`Placed::taken`], `a` first), then
-/// the shared pipeline over the two (module docs; a subtract whose tool
+/// the shared pipeline over the two, each one's own records carried
+/// (module docs; a subtract whose tool
 /// is cut by material first, `nary::cut_by_material`), returned with the
 /// two it read ([`PairTaken`]). The moves are the
 /// door's, so an operand's data is read into another's frame here and
@@ -892,7 +908,6 @@ pub enum PlacedBooleanError {
 pub fn boolean_placed<'p, F: crate::FinishedBody>(
     op: BooleanOp,
     (a, b): (Placed<'p, F>, Placed<'p, F>),
-    inputs: &BooleanInputs,
     strategy: SweepStrategy,
     tol: Tol,
 ) -> Result<(BooleanResult<F::Scalar>, PairTaken<'p, F>), PlacedBooleanError>
@@ -909,6 +924,7 @@ where
         b: taken(b, super::Operand::B)?,
     };
     let (a, b) = (&*read.a, &*read.b);
+    let inputs = &BooleanInputs::of(a, b);
     let result = match op {
         BooleanOp::Subtract => super::nary::cut_by_material(a, b, inputs, strategy, tol)
             .map_err(PlacedBooleanError::Boolean)?,
@@ -1027,24 +1043,40 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// **∖'s check on an operand part it reverts and nothing joins
 /// afterwards**: the single-operand fallback's B whole, and the
 /// containment fallback's cavity. Each line where two of its edges lie
-/// ([`crate::census::collinear_overlaps`]) reaches the result as the
-/// reversal leaves it, so each is refused: where four or more sheets
-/// meet on a line, reversing each face's side always mis-pairs them.
+/// ([`crate::census::collinear_overlaps`]), and each curve two of its
+/// curved edges overlap along ([`crate::census::curved_overlaps`]),
+/// reaches the result as the reversal leaves it, so each is refused:
+/// where four or more sheets meet along one carrier, reversing each
+/// face's side always mis-pairs them. A curved pair whose one-curve
+/// reading escalates in band is not read as one here, so it is reverted;
+/// tier 3 refuses it where the two tie at a vertex (`CurveAlike`), and
+/// nothing else does.
 ///
 /// # Errors
 ///
-/// [`BooleanError::Revert`]: such a line. [`BooleanError::Escalated`]
+/// [`BooleanError::Revert`]: such a line or curve. [`BooleanError::Escalated`]
 /// ([`BooleanDecision::LineEdges`]): a pair the band cannot read, an
 /// in-band reading of the input.
-fn no_unjoined_line<T: Decide + Bounds>(
+fn no_unjoined_coincidence<T: Decide + Bounds>(
     body: &crate::body::Body<T>,
     band: Band,
 ) -> Result<(), BooleanError> {
     let lines = crate::census::collinear_overlaps(body, band).map_err(collinear_escalated)?;
-    match lines.first() {
-        Some(line) => Err(BooleanError::Revert {
+    if let Some(line) = lines.first() {
+        return Err(BooleanError::Revert {
             operand: Operand::B,
             source: line.refusal(),
+        });
+    }
+    let pad = crate::boxes::sweep_pad(band);
+    let boxed = |e| crate::boxes::edge_box(body, e, pad);
+    match crate::census::curved_overlaps(body, band, boxed).first() {
+        Some(&(edges, at)) => Err(BooleanError::Revert {
+            operand: Operand::B,
+            source: crate::revert::RevertError::CoincidentArcs {
+                edges,
+                at: crate::census::witness(at),
+            },
         }),
         None => Ok(()),
     }
@@ -1366,7 +1398,12 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // Each parted edge now bounds a face of each operand, as a seam does.
     seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
     body.sweep_and_close();
-    let body = gate(finished, &Held::of(&contacts, decls), band, tol)?;
+    let body = gate(
+        finished,
+        &Held::of((&contacts, &coincidences), decls),
+        band,
+        tol,
+    )?;
     interior_loops?;
     let (graft_vertices, graft_edges, graft_dead_edges, mut graft_faces) = graft_rows(&fin.graft);
     // The naming's face divisions: the cut-ins', then the join's.
@@ -3643,8 +3680,14 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         let existing = body.proven_edge(edge).certified().cloned();
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
-        let reach =
-            crate::wedge_reach(body, [sides.plus.face, sides.minus.face], carrier, interval);
+        let reach_read = crate::wedge_reach(
+            body,
+            [sides.plus.face, sides.minus.face],
+            carrier,
+            interval,
+            band,
+        );
+        let reach = reach_read.bounds();
         let witness = draft.witness;
         let face = |side: crate::readback::EdgeSide, surface| {
             crate::pcurves::seam_face(body, side.half_edge, surface, existing.as_ref(), band)
@@ -3797,12 +3840,13 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
             .unwrap_or_else(|| unreachable!("seam_class reads analytic pairs: {s:?}"))
     });
     let reach = geom_core::test_support::fixture_lever(reach);
-    crate::pcurves::seam_reading(faces, witness, reach, band).map_err(|refusal| match refusal {
-        crate::pcurves::SeamUnread::Lever(e) => seam_refusal(e.into()),
-        crate::pcurves::SeamUnread::Crease(_) => {
-            unreachable!("seam_class reads analytic pairs: {surf1:?} {surf2:?}")
-        }
-    })
+    crate::pcurves::seam_reading(faces, witness, geom_brep::ReachBounds::exact(reach), band)
+        .map_err(|refusal| match refusal {
+            crate::pcurves::SeamUnread::Lever(e) => seam_refusal(e.into()),
+            crate::pcurves::SeamUnread::Crease(_) => {
+                unreachable!("seam_class reads analytic pairs: {surf1:?} {surf2:?}")
+            }
+        })
 }
 
 /// The boolean's refusal for an undecided seam reading: the seam's
@@ -3869,7 +3913,15 @@ pub(super) fn seam_must_carry<T: Decide>(
     band: Band,
 ) -> Result<SeamReading, SeamRefusal> {
     let reach = geom_core::test_support::fixture_lever(reach);
-    must_carry_reading(surf1, surf2, carrier, t0, t1, reach, band)
+    must_carry_reading(
+        surf1,
+        surf2,
+        carrier,
+        t0,
+        t1,
+        geom_brep::ReachBounds::exact(reach),
+        band,
+    )
 }
 
 /// Why a seam smooth at its witness has no description: a station
@@ -3897,7 +3949,7 @@ fn must_carry_reading<T: Decide>(
     carrier: &geom::Curve3<T>,
     t0: T,
     t1: T,
-    reach: geom_core::Lever<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<SeamReading, SeamRefusal> {
     use geom_brep::MustCarryVerdict;
@@ -4917,7 +4969,7 @@ struct Clones<'b, T: Real> {
     joint: &'b std::cell::OnceCell<(Body<T>, GraftMap)>,
 }
 
-impl<'b, T: Decide> Clones<'b, T> {
+impl<'b, T: geom_brep::ScalarLanes> Clones<'b, T> {
     /// The two clones in one body, and B's keys there.
     ///
     /// # Errors
@@ -6429,6 +6481,41 @@ fn record<T: Real>(body: &Body<T>, out: &mut ContactRecords, x: End, y: End, cit
     }
 }
 
+/// **A pair's one-carrier glue, used on every operand face its census
+/// moves**, each against the kept side's decided face: a read verdict was
+/// read over every one ([`super::glue::decided_glue`] reads it again over
+/// the faces it moves), and each wears the record read.
+///
+/// # Panics
+///
+/// Where the glue is no use on a face its census moves: the glue's census
+/// and the one-record act's are one computation on one pair of bodies, so
+/// a miss is a kernel defect.
+pub(super) fn used_on_every_moved_face<T: geom_brep::ScalarLanes>(
+    glue: &super::OneCarrierGlue<T>,
+    (a, b): (&Body<T>, &Body<T>),
+    (fa, fb): (FaceKey, FaceKey),
+    census: &super::glue::GlueCensus,
+) {
+    for &f in &census.moved {
+        let (x, y) = match census.moving() {
+            Operand::A => ((a, f), (b, fb)),
+            Operand::B => ((a, fa), (b, f)),
+        };
+        let used = match glue.verdict() {
+            Some(verdict) => verdict.used_on(x, y),
+            None => glue.unread_use_on(x, y),
+        };
+        if used.is_none() {
+            unreachable!(
+                "the one-carrier glue of {:?} is no use on {f:?}, a face its census moves: the \
+                 glue reads a verdict over every face it moves",
+                (fa, fb)
+            );
+        }
+    }
+}
+
 /// **The one-record tokens a Boolean's glue minted**, lowered to its
 /// result's faces, which its output stage acts on before the merge
 /// ([`Self::act`]). Only the Boolean's result lowering builds them
@@ -6471,7 +6558,7 @@ impl OneRecordTokens {
     /// the other record to a moved face is no lowered face: the lineage
     /// lost a fragment of a face the verdict was read over, a kernel
     /// defect.
-    pub(super) fn of_result<T: Real>(
+    pub(super) fn of_result<T: geom_brep::ScalarLanes>(
         op: BooleanOp,
         result: &Body<T>,
         (a, b): (&Body<T>, &Body<T>),
@@ -6485,7 +6572,7 @@ impl OneRecordTokens {
             .iter()
             .map(|pair| {
                 (|| {
-                    let relation = pair.class().carrier_relation()?;
+                    let glue = pair.one_carrier_glue()?;
                     let (fa, fb) = (a.get_face(pair.a)?, b.face(pair.b)?);
                     // A-clone surface keys ARE result keys (carve/clone
                     // preserve them); B bridges through the graft.
@@ -6505,10 +6592,11 @@ impl OneRecordTokens {
                         fb.sense()
                     };
                     let charts_agree = crate::one_record::charts_agree(
-                        (relation == geom_brep::CarrierRelation::SameOriented) != subtracts,
+                        glue.aligned() != subtracts,
                         [fa.sense, b_sense],
                     );
                     let side = census.moving();
+                    used_on_every_moved_face(&glue, (a, b), (pair.a, pair.b), &census);
                     let view = &views[side.index()];
                     let moved: BTreeSet<FaceKey> = census
                         .moved
@@ -6516,17 +6604,16 @@ impl OneRecordTokens {
                         .flat_map(|&f| lowered_faces(result, desc, (side, view), f))
                         .filter(|&f| result.get_face(f).is_some_and(|g| g.surface == other))
                         .collect();
-                    Some(crate::one_record::OneRecord::minted(
-                        (kept, other),
-                        charts_agree,
-                        moved,
+                    Some(crate::one_record::OneRecord::retiring(
+                        kept,
+                        vec![crate::one_record::Retired::new(other, charts_agree, moved)],
                     ))
                 })()
             })
             .collect();
         let tokens: Vec<crate::one_record::OneRecord> = tokens.into_iter().flatten().collect();
         for token in &tokens {
-            let moved: Vec<FaceKey> = token.moved.iter().copied().collect();
+            let moved: Vec<FaceKey> = token.moved().into_iter().collect();
             if crate::one_record::moved_closure(result, &moved).len() != moved.len() {
                 return Err(BooleanError::JoinDesync {
                     what: "a result face an edge joins on the other record to a face a \
@@ -6591,6 +6678,9 @@ fn lowered_faces<T: Real>(
 /// ([`gate`]): each record's two faces, carried, must lie in two shells.
 pub(super) struct Held<'a> {
     contacts: &'a ContactRecords,
+    /// How many rows the op returns beside the body, which `contacts`
+    /// cite ([`crate::Backing::Decided`]).
+    rows: usize,
     records: [&'a OperandRecords; 2],
 }
 
@@ -6600,16 +6690,22 @@ impl Held<'static> {
     fn nothing() -> Self {
         Self {
             contacts: Box::leak(Box::default()),
+            rows: 0,
             records: [Box::leak(Box::default()), Box::leak(Box::default())],
         }
     }
 }
 
 impl<'a> Held<'a> {
-    /// The records `contacts` carries from `decls`' operands.
-    pub(super) fn of<T: Real>(contacts: &'a ContactRecords, decls: &'a Glue<T>) -> Self {
+    /// The records `contacts` carries from `decls`' operands, citing
+    /// `rows`, the rows the op returns.
+    pub(super) fn of<T: geom_brep::ScalarLanes>(
+        (contacts, rows): (&'a ContactRecords, &[crate::Coincidence]),
+        decls: &'a Glue<T>,
+    ) -> Self {
         Self {
             contacts,
+            rows: rows.len(),
             records: [&decls.records_a, &decls.records_b],
         }
     }
@@ -6662,26 +6758,38 @@ impl<'a> Held<'a> {
 /// **The result gate every [`BooleanBody`] passes**, at the site that
 /// built it: the body is sorted one solid per piece of material
 /// ([`crate::pieces`]), and no shell holds both faces of a face–face
-/// record an operand carried in ([`Held::apart`]), then finished
-/// ([`AtRestPolicy::finish`]) holding the records the op decided, each
-/// confirmed there, so the finish rides the result and is taken on the
-/// bits the caller receives. A solid whose only shell check 7 certified
-/// in band passes: how thin a result is gets judged by its pairs alone
-/// (D10, Booleans). Last, the edges on every line where two or more lie
-/// are read for disjoint material ([`coincident_wedges_disjoint`]), at
-/// every scalar.
+/// record an operand carried in ([`Held::apart`]). The edges on every
+/// line where two or more lie are then read for disjoint material
+/// ([`coincident_wedges_disjoint`]), at every scalar. Two that overlap
+/// are a re-pairing the door does not build, and refuse as that limit
+/// at once, whether or not a record backs them. A reading that did not
+/// decide waits for the finish: a body tier 3 refuses (a lamina's
+/// degenerate wedge) answers with tier 3's finding. The body is then
+/// finished ([`AtRestPolicy::finish`]) holding the records the op
+/// decided, each confirmed there, so the finish rides the result and is
+/// taken on the bits the caller receives. A solid whose only shell
+/// check 7 certified in band passes: how thin a result is gets judged by
+/// its pairs alone (D10, Booleans).
 ///
 /// # Errors
 ///
 /// [`BooleanError::Pieces`] where the body's pieces cannot be read;
-/// [`BooleanError::ResultInvalid`] carrying the gate's findings;
-/// [`coincident_wedges_disjoint`]'s.
+/// [`coincident_wedges_disjoint`]'s overlap; [`BooleanError::ResultInvalid`]
+/// carrying the gate's findings; [`coincident_wedges_disjoint`]'s other
+/// refusals.
 pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     body: Body<T>,
     held: &Held<'_>,
     band: Band,
     tol: Tol,
 ) -> Result<T::Finished, BooleanError> {
+    // A record cites a row the op hands back beside the body, which the
+    // carry renumbered it onto.
+    if held.contacts.cites_past(held.rows).is_some() {
+        return Err(BooleanError::JoinDesync {
+            what: "a contact record cites a row the op does not return",
+        });
+    }
     let mut body = body;
     // The sort reads stored rows on a spline face, which no closed-form
     // lift derives, so it reads them completed. A face completion leaves
@@ -6699,6 +6807,19 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
         crate::finish::Fed::Read(e) => BooleanError::Pieces(e),
     })?;
     held.apart(&body)?;
+    // A wrong-side pair the line read finds refuses as the limit it is
+    // (`LineWedges`) ahead of the finish, which would read the same pair
+    // where it is recorded and report only a body it refuses.
+    let line = coincident_wedges_disjoint(&body, band);
+    if let Err(
+        overlap @ BooleanError::LineWedges {
+            fault: LineWedgeFault::Overlap { .. },
+            ..
+        },
+    ) = line
+    {
+        return Err(overlap);
+    }
     #[cfg(feature = "door-tier3-meter")]
     let from = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
@@ -6717,7 +6838,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
             .map_err(crate::NotFinished::as_slice),
     ));
     let finished = finished.map_err(|findings| BooleanError::ResultInvalid { findings })?;
-    coincident_wedges_disjoint(&finished, band)?;
+    line?;
     Ok(finished)
 }
 
@@ -8466,7 +8587,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             if op == BooleanOp::Subtract {
                 // Read here: the void door decides nothing, so its own
                 // reading is structural.
-                no_unjoined_line(&b_body, band)?;
+                no_unjoined_coincidence(&b_body, band)?;
             }
             let solid = single_solid(&body).map_err(|e| super::CarveStep::Fallback.refused(e))?;
             let graft = if op == BooleanOp::Subtract {
@@ -8572,7 +8693,12 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             ));
             share_recorded_points(&mut body, (&contacts, &coincidences), views, band)?;
             let (parted, contacts) = super::slit::part_riders(&mut body, &contacts, band, tol)?;
-            let body = gate(body, &Held::of(&contacts, decls), band, tol)?;
+            let body = gate(
+                body,
+                &Held::of((&contacts, &coincidences), decls),
+                band,
+                tol,
+            )?;
             let FallbackFates {
                 substituted,
                 uncut,
@@ -8861,7 +8987,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
     let reduction_contacts = contacts.clone();
     let mut body = body;
     if kind == BooleanResultKind::OperandB && op == BooleanOp::Subtract {
-        no_unjoined_line(&body, band)?;
+        no_unjoined_coincidence(&body, band)?;
         body = body.revert().map_err(|source| BooleanError::Revert {
             operand: Operand::B,
             source,
@@ -8927,7 +9053,12 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         [&a_view, &b_view],
         band,
     )?;
-    let body = gate(body, &Held::of(&contacts, decls), band, tol)?;
+    let body = gate(
+        body,
+        &Held::of((&contacts, &coincidences), decls),
+        band,
+        tol,
+    )?;
     let own = |v: VertexKey| carved.contains(&v).then_some(v);
     let absent = |_: VertexKey| None;
     let kept: [super::discard::InResult<'_>; 2] = match kind {
@@ -9538,8 +9669,8 @@ mod tests {
     /// the S12 finding executed. That re-gate is pinned here at the
     /// mechanism, on a finite NURBS face. A body whose faces are still
     /// pending cannot reach the boolean at all: it is not a finished
-    /// body, and the at-rest gate refuses each of its faces as
-    /// uncertifiable. Both are pinned below; what neither may become is
+    /// body, and the at-rest gate refuses each of its faces, by the
+    /// session box, as having no surface described yet. Both are pinned below; what neither may become is
     /// a silent assembly.
     #[test]
     fn nurbs_faces_refuse_typed_at_both_doors() {
@@ -9567,21 +9698,29 @@ mod tests {
         let b = far_cube(10.0, FaceGeometry::Declined);
         // Door 1 — a body with pending faces is not a finished body: the
         // at-rest gate that would hand it to the boolean refuses each of
-        // its faces as uncertifiable, so no pending face reaches a pair.
+        // its faces, by the session box, which bounds no face with no
+        // surface described yet, so no pending face reaches a pair.
         for (what, body) in [("the declined cube", &a), ("the far declined cube", &b)] {
             let errors = crate::finish(crate::Built::of(body.clone()), Tol::witness())
                 .expect_err("a body with pending faces is not a finished body");
-            let mut uncertifiable: Vec<_> = errors
+            let mut named: Vec<_> = errors
                 .iter()
                 .filter_map(|e| match e {
-                    crate::ValidationError::UncertifiableSurface { face } => Some(*face),
+                    crate::ValidationError::SessionBoxUncovered {
+                        face,
+                        cause: crate::UncoveredCause::NotDescribed,
+                        ..
+                    } => Some(*face),
                     _ => None,
                 })
                 .collect();
-            uncertifiable.sort();
+            named.sort();
             let mut faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
             faces.sort();
-            assert_eq!(uncertifiable, faces, "{what}: every face named: {errors:?}");
+            assert!(
+                named == faces && errors.len() == faces.len(),
+                "{what}: every face named as not described, alone: {errors:?}"
+            );
         }
 
         // Door 2 — the fallback's own re-gate, at the mechanism: a
@@ -10463,7 +10602,7 @@ mod tests {
                     &arc,
                     span.0,
                     span.1,
-                    geom_core::test_support::fixture_lever(1.0),
+                    geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band()
                 ),
                 geom_brep::MustCarryVerdict::Mixed(geom_brep::MixedStations::Class {
@@ -10511,7 +10650,7 @@ mod tests {
             let p = arc.eval(t);
             let n = |s: &geom::Surface<f64>| geom_brep::implicit_gradient(s, p).normalize();
             n(&torus).cross(n(&bitangent)).norm()
-                * geom_brep::folded_lever_arm(&torus, &bitangent, p, extent).length()
+                * geom_brep::folded_lever(&torus, &bitangent, p, extent).length()
         };
         let slope = wedge(1e-4) / 1e-4;
         // The stations sit a quarter of the half-span apart: the inner
@@ -10521,7 +10660,13 @@ mod tests {
         let classes: Vec<_> = (1..geom_brep::CERT_SAMPLES - 1)
             .map(|i| {
                 let p = arc.eval(geom_brep::sample_param(span.0, span.1, i));
-                match geom_brep::classify_dihedral(&torus, &bitangent, p, extent, band()) {
+                match geom_brep::classify_dihedral(
+                    &torus,
+                    &bitangent,
+                    p,
+                    geom_brep::ReachBounds::exact(extent),
+                    band(),
+                ) {
                     Ok(geom_brep::Dihedral::Corner(_)) => 'T',
                     Ok(geom_brep::Dihedral::Tangent(_)) => 'S',
                     Err(_) => 'E',
@@ -10534,8 +10679,15 @@ mod tests {
             "the fixture's stations (half-span {half:e})"
         );
         for (a, b) in [(&torus, &bitangent), (&bitangent, &torus)] {
-            let verdict =
-                geom_brep::must_carry_over_edge(a, b, &arc, span.0, span.1, extent, band());
+            let verdict = geom_brep::must_carry_over_edge(
+                a,
+                b,
+                &arc,
+                span.0,
+                span.1,
+                geom_brep::ReachBounds::exact(extent),
+                band(),
+            );
             assert!(
                 matches!(
                     verdict,
@@ -11612,7 +11764,7 @@ mod spline_seam_rows {
         crate::pcurves::seam_reading(
             [face(sides.plus), face(sides.minus)],
             curve.mid_point(),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
         )
     }
@@ -11635,7 +11787,7 @@ mod spline_seam_rows {
             surface(sides.plus),
             surface(sides.minus),
             body.stored_curve(edge).unwrap().mid_point(),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
         );
         assert!(

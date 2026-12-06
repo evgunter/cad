@@ -380,7 +380,6 @@ fn r1_diag_cylinder_pierces() {
             BooleanOp::Subtract,
             &finished(name, a.clone(), tol()),
             &finished(name, ball, tol()),
-            &topo::BooleanInputs::default(),
             SweepStrategy::Realized,
             tol(),
         );

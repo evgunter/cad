@@ -432,12 +432,16 @@ impl PartFault {
                 Recourse(PASS_A_RESOLVER)
             ),
             // The resolver knows what went wrong in its store, so its
-            // message states the recourse of a pin or a lookup. The ε
-            // seam's is the same whatever the store.
+            // message states the recourse of a lookup. A version not
+            // held and the ε seam have one recourse whatever the store,
+            // said here after the resolver's diagnosis.
             Self::Unresolved { fault, message } => match fault {
-                ResolveFault::PinMismatch => {
-                    say!(f, "the reference's pin does not hold: ", message)
-                }
+                ResolveFault::NotHeld => say!(
+                    f,
+                    "the referenced version is not held: ",
+                    message,
+                    format_args!(". {}", Recourse(crate::part::NOT_HELD_RECOURSE))
+                ),
                 ResolveFault::EpsilonSeam => say!(
                     f,
                     "the referenced document's recorded tolerance disagrees with this process's: ",
@@ -1329,6 +1333,29 @@ impl<T: topo::AtRestPolicy + Decide> Carried<T> {
     /// The carried rows' keys, in order.
     pub(crate) fn keys(&self) -> impl Iterator<Item = (DocRef, u64)> + '_ {
         self.rows.keys().copied()
+    }
+
+    /// The document a carried row's build read for `doc_ref`: a carried
+    /// row's own, or one its build entered at any depth below it
+    /// ([`Refusals::parts`]).
+    pub(crate) fn held(&self, doc_ref: &DocRef) -> Option<&Arc<ProfileDoc>> {
+        let mut seen = BTreeSet::new();
+        let mut stack: Vec<((DocRef, u64), &Refusals)> = self
+            .rows
+            .iter()
+            .map(|(&key, value)| (key, value.refused.as_ref()))
+            .collect();
+        while let Some((key, refused)) = stack.pop() {
+            if key.0 == *doc_ref {
+                return Some(&refused.doc);
+            }
+            if seen.insert(key) {
+                stack.extend(refused.parts.iter().filter_map(|(&key, row)| {
+                    row.as_ref().ok().map(|refused| (key, refused.as_ref()))
+                }));
+            }
+        }
+        None
     }
 
     /// `node` of the part `key` names, refused in this row's build of

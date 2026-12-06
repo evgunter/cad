@@ -15,7 +15,7 @@ mod pair;
 
 pub use pair::{Circles, Circles2, CirclesAt};
 
-use crate::linalg::{Point2, Vec2};
+use crate::linalg::{Point2, UnitVec2, Vec2};
 use crate::real::SymRegistration;
 use crate::{Real, Tol};
 
@@ -128,10 +128,12 @@ impl<T: Real> Arc2<T> {
         b: Point2<T>,
         x: T,
         turn: ArcSweep,
-    ) -> (Self, [Vec2<T>; 2]) {
+    ) -> (Self, [UnitVec2<T>; 2]) {
         let sign: T = turn.sign();
-        let len = a.distance(b);
-        let unit = (b - a) / len;
+        // The chord read as a direction is read (`Vec2::direction_and_length`'s
+        // prescale): a chord far past or below the squares' range keeps
+        // its direction and its length.
+        let (unit, len) = (b - a).direction_and_length();
         let mid = a.mid(b);
         let normal = Vec2::new(-unit.y, unit.x);
         let x2 = x.powi(2);
@@ -146,15 +148,33 @@ impl<T: Real> Arc2<T> {
         let along = unit * (x + x);
         let across = normal * (T::one() - x2);
         let radials = [(-along - across) * scale, (along - across) * scale];
-        (arc, radials)
+        (arc, radials.map(UnitVec2::by_identity))
     }
 
     /// **The carrier point along the unit `radial`**: `centre +
     /// radial·radius`, the one spelling of "the centre plus the radius
     /// along a direction". At a radial its construction recorded it is
     /// the vertex that radial points at, as a form.
-    pub fn on_radial(self, radial: Vec2<T>) -> Point2<T> {
-        self.centre + radial * self.radius
+    pub fn on_radial(self, radial: UnitVec2<T>) -> Point2<T> {
+        self.centre + radial.get() * self.radius
+    }
+
+    /// **The unit radial at fraction `s` of this arc's sweep**, from the
+    /// unit `radial` at its start: `radial` turned by `s·sweep` in
+    /// [`Arc2::point_from`]'s half-angle form about the unit circle at the
+    /// origin, `r + (R − I)·r`. A rotation of a unit, so a unit over the
+    /// reals at every value of `radial`, `sweep` and `s`; at `s = 0` it is
+    /// `radial` itself, and nothing divides.
+    #[must_use]
+    pub fn radial_from(self, radial: UnitVec2<T>, s: T) -> UnitVec2<T> {
+        let origin = Point2::new(T::zero(), T::zero());
+        let unit = Self {
+            centre: origin,
+            radius: T::one(),
+            ..self
+        };
+        let r = radial.get();
+        UnitVec2::by_identity(unit.point_from(Point2::new(r.x, r.y), s) - origin)
     }
 
     /// The same arc read at another scalar: `f` applied to the centre's
@@ -342,11 +362,11 @@ impl<T: Real> Arc2<T> {
     pub fn register_tangent_at(
         self,
         foot: Point2<T>,
-        dir: Vec2<T>,
+        dir: UnitVec2<T>,
         offset: T,
         tol: Tol,
     ) -> [(&'static str, SymRegistration); 2] {
-        let other = foot + Vec2::new(-dir.y, dir.x) * offset;
+        let other = foot + dir.quarter_turn().get() * offset;
         [
             (
                 "the centre's x from the tangent foot",
@@ -458,13 +478,13 @@ impl<T: Real> Arc2<T> {
         self,
         a: Point2<T>,
         b: Point2<T>,
-        [start, end]: [Vec2<T>; 2],
+        [start, end]: [UnitVec2<T>; 2],
         tol: Tol,
     ) -> [(&'static str, SymRegistration); 8] {
         let (from, to) = (self.on_radial(start), self.on_radial(end));
         let (turned, back) = (
-            self.on_turned_radial(start),
-            self.reversed().on_turned_radial(end),
+            self.on_turned_radial(start.get()),
+            self.reversed().on_turned_radial(end.get()),
         );
         [
             ("the start radial's x", from.x.register_equal(a.x, tol)),
@@ -491,6 +511,49 @@ impl<T: Real> Arc2<T> {
     }
 }
 
+impl<T: crate::SpanLocate> Arc2<T> {
+    /// **The angle the arc sweeps, |Δθ|**: the sweep turned by `turn`,
+    /// the decided sense of its sign — a clockwise arc's is its
+    /// reversal's sweep. `turn` must be that sense, a precondition
+    /// [`Arc2::debug_assert_turn`] checks in a debug build. Then this is
+    /// `|sweep|` to the bit at `f64`, its enclosure at `Interval`, and at
+    /// `Dual` `|sweep|` with the derivative the sweep's turned by the same
+    /// literal ±1. It is spelled through the turn, not `abs`, so that at
+    /// `Sym` it is `±sweep`, the node an evaluation turns through, which
+    /// the symbolic tier's trig folds (rule D); `abs(sweep)` would be an
+    /// opaque atom, and no sign is read off the number.
+    #[must_use]
+    pub fn angle_swept(self, turn: ArcSweep) -> T {
+        self.debug_assert_turn(turn);
+        match turn {
+            ArcSweep::Cw => self.reversed().sweep,
+            ArcSweep::Ccw => self.sweep,
+        }
+    }
+
+    /// **A debug build's check that `turn` is this sweep's sense**: it
+    /// fails only where the sweep's bracket lies strictly on the side
+    /// opposite to `turn`, so a zero, poisoned or straddling sweep
+    /// passes; nothing in a release build. No decided input can trip it:
+    /// a turn decided off the band as the sign of a margin that is the
+    /// sweep's own sign over the whole box (`tan(Δθ/4)` over a positive
+    /// chord for |Δθ| < 2π, Δθ over a positive radius) leaves the
+    /// sweep's bracket on the turn's side or across zero, so only a pair
+    /// whose turn came from elsewhere fails it, a kernel defect.
+    pub fn debug_assert_turn(self, turn: ArcSweep) {
+        debug_assert!(
+            self.sweep
+                .structure_bracket()
+                .is_none_or(|(lo, hi)| match turn {
+                    ArcSweep::Ccw => hi >= 0.0,
+                    ArcSweep::Cw => lo <= 0.0,
+                }),
+            "an arc's turn {turn:?} is against its sweep's bracket {:?}",
+            self.sweep.structure_bracket()
+        );
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
@@ -503,6 +566,108 @@ mod tests {
             radius: 1.5,
             sweep: 0.75,
         }
+    }
+
+    /// **The angle swept reads the turn, and a debug build checks it**:
+    /// a turn agreeing with the sweep's sign gives |Δθ| either way; a
+    /// zero sweep and an `Interval` sweep straddling zero pass the check
+    /// at either turn (neither is strictly on one side).
+    #[test]
+    fn the_angle_swept_reads_the_turn_and_passes_every_unsided_sweep() {
+        let ccw = quarter();
+        assert_eq!(ccw.angle_swept(ArcSweep::Ccw), 0.75, "counterclockwise");
+        assert_eq!(ccw.reversed().angle_swept(ArcSweep::Cw), 0.75, "clockwise");
+        let flat = Arc2 {
+            sweep: 0.0,
+            ..quarter()
+        };
+        for turn in [ArcSweep::Ccw, ArcSweep::Cw] {
+            flat.debug_assert_turn(turn);
+            Arc2 {
+                centre: Point2::new(Interval::from_f64(0.0), Interval::from_f64(0.0)),
+                radius: Interval::from_f64(1.0),
+                sweep: Interval::from_bounds(-0.25, 0.5),
+            }
+            .debug_assert_turn(turn);
+        }
+    }
+
+    /// **A turn against its sweep's sign fails the debug check**: the
+    /// pair a public field write can make (a positive sweep held as
+    /// clockwise), read by the one reader of an angle swept. Debug
+    /// builds only: the check is a `debug_assert!`.
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "is against its sweep's bracket")]
+    fn a_turn_against_its_sweep_fails_the_debug_check() {
+        let _ = quarter().angle_swept(ArcSweep::Cw);
+    }
+
+    /// **The chord lowering's radials at the format's edges**: a chord
+    /// of `1e160` (whose squares overflow) and one of `1e-170` (whose
+    /// squares underflow) each give unit radials pointing at their
+    /// vertices; a non-finite end gives radials poison in both
+    /// components.
+    #[test]
+    fn from_chord_radials_at_the_formats_edges_is_a_unit_or_poison_whole() {
+        for scale in [1e160, 1e-170] {
+            let (a, b) = (Point2::new(0.0, 0.0), Point2::new(scale, 0.0));
+            let (_, [ra, rb]) = Arc2::from_chord_radials(a, b, 0.5, ArcSweep::Ccw);
+            for (what, r, want) in [("start", ra, -0.8), ("end", rb, 0.8)] {
+                let r = r.get();
+                assert!(
+                    (r.x - want).abs() <= 4.0 * f64::EPSILON
+                        && (r.y + 0.6).abs() <= 4.0 * f64::EPSILON,
+                    "chord {scale:e}: the {what} radial {r:?}"
+                );
+            }
+        }
+        let (_, [ra, rb]) = Arc2::from_chord_radials(
+            Point2::new(0.0, 0.0),
+            Point2::new(f64::INFINITY, 0.0),
+            0.5,
+            ArcSweep::Ccw,
+        );
+        for r in [ra, rb] {
+            assert!(r.get().x.is_nan() && r.get().y.is_nan(), "{:?}", r.get());
+        }
+    }
+
+    /// **The radial at a fraction of the sweep is the start radial
+    /// turned that far**: at `s = 0` the start radial bit for bit, at
+    /// `s = 1` the radial at the arc's end, and between them the radial
+    /// at [`Arc2::point_from`]'s point, each a unit; over a box on the
+    /// fraction the enclosure holds a unit at every member.
+    #[test]
+    fn the_radial_from_a_start_radial_is_the_radial_at_the_arcs_point() {
+        let arc = quarter();
+        let a = Point2::new(arc.centre.x + arc.radius, arc.centre.y);
+        let start = UnitVec2::<f64>::exact_x();
+        let at0 = arc.radial_from(start, 0.0).get();
+        assert_eq!(
+            [at0.x.to_bits(), at0.y.to_bits()],
+            [1.0f64.to_bits(), 0.0f64.to_bits()],
+            "s = 0 is the start radial"
+        );
+        for s in [0.25, 0.5, 1.0] {
+            let r = arc.radial_from(start, s).get();
+            let want = (arc.point_from(a, s) - arc.centre) / arc.radius;
+            assert!((r - want).norm() < 1e-15, "s = {s}: {r:?} against {want:?}");
+            assert!((r.norm() - 1.0).abs() < 1e-15, "s = {s}: a unit");
+        }
+        let boxed = Arc2 {
+            centre: arc.centre.map(Interval::from_f64),
+            radius: Interval::from_f64(arc.radius),
+            sweep: Interval::from_f64(arc.sweep),
+        };
+        let r = boxed
+            .radial_from(UnitVec2::exact_x(), Interval::from_bounds(0.4, 0.6))
+            .get();
+        let gram = r.x.powi(2) + r.y.powi(2);
+        assert!(
+            gram.lo() <= 1.0 && 1.0 <= gram.hi(),
+            "over a box the enclosure holds a unit: {gram:?}"
+        );
     }
 
     #[test]
@@ -650,7 +815,8 @@ mod tests {
                 "x = {x}: the arc is from_chord's"
             );
             assert!(arc.radius > 0.0, "x = {x}: the radius {}", arc.radius);
-            for (end, radial, what) in [(a, ra, "start"), (b, rb, "end")] {
+            for (end, unit, what) in [(a, ra, "start"), (b, rb, "end")] {
+                let radial = unit.get();
                 let want = (end - arc.centre) / arc.radius;
                 assert!(
                     (radial - want).norm() < 1e-12,
@@ -661,7 +827,7 @@ mod tests {
                     "x = {x}: the {what} radial is unit"
                 );
                 assert!(
-                    arc.on_radial(radial).distance(end) < 1e-12,
+                    arc.on_radial(unit).distance(end) < 1e-12,
                     "x = {x}: on_radial lands on the {what}"
                 );
             }
@@ -676,8 +842,8 @@ mod tests {
     fn register_radials_refuses_a_planted_lie_at_the_exact_witness() {
         let (arc, a, b) = quarter_circle::<Interval>();
         let (x, y) = (
-            Vec2::new(Interval::from_f64(1.0), Interval::from_f64(0.0)),
-            Vec2::new(Interval::from_f64(0.0), Interval::from_f64(1.0)),
+            UnitVec2::<Interval>::exact_x(),
+            UnitVec2::<Interval>::exact_y(),
         );
         let answers = |radials| {
             arc.register_radials(a, b, radials, Tol::witness())
@@ -705,7 +871,7 @@ mod tests {
     fn register_tangent_at_refuses_a_planted_lie_at_the_exact_witness() {
         let (arc, _, _) = quarter_circle::<Interval>();
         let foot = Point2::new(Interval::from_f64(1.0), Interval::from_f64(0.0));
-        let up = Vec2::new(Interval::from_f64(0.0), Interval::from_f64(1.0));
+        let up = UnitVec2::<Interval>::exact_y();
         let answers = |offset: f64| {
             arc.register_tangent_at(foot, up, Interval::from_f64(offset), Tol::witness())
                 .map(|(_, a)| a)
@@ -751,7 +917,7 @@ mod tests {
                 radius: rho,
                 sweep: <Sym<Interval> as Real>::pi(),
             };
-            let x = Vec2::new(zero - one, zero);
+            let x = UnitVec2::<Sym<Interval>>::exact_x_sensed(ArcSweep::Cw);
             let a = Point2::new(arc.centre.x - rho, arc.centre.y);
             let sign = |m: Sym<Interval>| m.sign_within(band).map(|d| d.sign).ok();
             (

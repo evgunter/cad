@@ -2,7 +2,7 @@
 id: a-profile-director-holds-one-direction2-and-reads-a-straight-pieces-heading
 kind: unit
 title: A profile director holds one Direction2, can read a straight piece's heading, and AlongTrace becomes that read off a traced face
-status: open
+status: parked
 opened: 2026-11-02
 priority: P1
 cost: H

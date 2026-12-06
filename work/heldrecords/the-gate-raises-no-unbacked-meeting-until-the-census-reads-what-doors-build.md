@@ -87,3 +87,20 @@ this row; when the gate is flipped, that call refuses
 `UnrecordedContact`, and until then it rests on every door spelling
 what it hands (`Built::of` is greppable) and on the mutants in PR
 7124's body.
+
+## 2026-12-06 — a dropped record passes the Boolean's gate (PR 8487's review)
+
+PR 8487's reviewer showed, under a mutant that drops every record `part_riders`' re-read lands, a Boolean result missing three real contact records (a vertex on the top at the lying end, the lying edge in the top, an apex resting on the top away from the slit) passing `boolean::ops::gate` and returning `BooleanResult::Body`; only tier 3′ (`validate_pseudomanifold`) reported them `UnrecordedContact`. README tier 3 (iii): such a contact inside one op's result is that op's defect, refused typed. This is the flip's population, not a new class: until the gate raises an unbacked meeting, a carry that drops a record is caught only by a row that asserts 3′. Probe: `heldrecords/review-zip-stale-dbec14` @ `71f05b9b7`, mutant M5.
+
+## 2026-12-06 — an operand finished again with no record carries none (PR 8483's review)
+
+PR 8483's reviewer showed, the same on main as on that branch: a body
+that holds records, finished again holding none
+(`topo::finish(Built::of(body.into_body()))`), reads `Bar::Tier3`, and
+`subtract(stripped, plate)` then builds at bar `Tier3Prime` while
+`validate_pseudomanifold` on the result reads `UnrecordedContact` for
+the contact the stripped operand no longer records. A result's bar
+ignores its operands' bars: the op's gate confirms the records it is
+handed and searches for no meeting they do not state. Same population
+as the section above. Probes: `heldrecords/review-records-on-operand-4577bf`
+@ `c6b1973d1`.

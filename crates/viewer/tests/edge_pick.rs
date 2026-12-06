@@ -1003,7 +1003,7 @@ fn a_hidden_copy_offers_no_edge_and_a_probed_one_picks_where_it_is_drawn() {
 
 /// **A faces-only tool gets its face inside the edge radius.**
 ///
-/// Without the filter the mate tool could not take a face wherever the
+/// Without the filter the placement editor could not take a face wherever the
 /// cursor came within `EDGE_PICK_RADIUS_PX` of that face's own
 /// boundary — which on a narrow face is everywhere. The row drives the
 /// same op door the application drives, at one cursor, under both
@@ -1049,7 +1049,7 @@ fn a_faces_only_pick_answers_the_face_where_an_unfiltered_one_answers_the_edge()
         panic!("a faces-only pick answers a face or nothing, got {faces_only:?}");
     };
     assert_eq!(face.node, copy, "and it is the face the ray hit");
-    // The mate tool's feed matches exactly this shape, which is what
+    // The placement editor's feed matches exactly this shape, which is what
     // the filter exists to keep reachable.
     assert_eq!(
         index

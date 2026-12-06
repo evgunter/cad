@@ -232,7 +232,10 @@ impl Angle {
         // its remainder read from its own half-width below, so this
         // division cannot under-read a bound, only cost a piece.
         let half_at = |p: usize| {
-            (target * factorial(p + 1) / arm.max(f64::MIN_POSITIVE)).powf(1.0 / (p + 1) as f64)
+            libm::pow(
+                target * factorial(p + 1) / arm.max(f64::MIN_POSITIVE),
+                1.0 / (p + 1) as f64,
+            )
         };
         let pieces_at = |p: usize| ((hi - lo) / (2.0 * half_at(p))).ceil();
         let p = (1..DEGREE)
