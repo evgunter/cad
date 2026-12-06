@@ -3146,10 +3146,12 @@ pub enum RefusedRow {
     RingTie(Operand),
     /// A record the reduction found: the index is its working set's.
     Found,
-    /// A record of the result read again on a face where the material
-    /// parted an edge lying in it: the index is the result's record
-    /// list's as the carry left it.
-    Parted,
+    /// A record of the result the parting read again on a face it parted
+    /// an edge in, and refused (stale where it meets none of the face's
+    /// cells after the parting): the index is the result's record list's
+    /// as the parting's divisions rewrote it. No row reaches it with a
+    /// valid input.
+    PartingReread,
 }
 
 /// **Which construction a slit's line lacks**
@@ -6429,8 +6431,8 @@ impl BooleanError {
                         format!("a ring tie on the {} operand", operand_word(*operand))
                     }
                     RefusedRow::Found => "a contact record the Boolean found".to_owned(),
-                    RefusedRow::Parted => {
-                        "a contact record on a face an edge was parted in".to_owned()
+                    RefusedRow::PartingReread => {
+                        "a contact record the parting read again on its face".to_owned()
                     }
                 };
                 write!(

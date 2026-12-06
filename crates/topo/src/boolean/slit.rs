@@ -52,7 +52,9 @@
 //! rested on the face at an end's point rests on that end now. So every
 //! record naming such a face is read again once the parting is built,
 //! the face divided into itself and those cells, and lands on each pair
-//! whose interiors meet (`[topology.records]`'s carry).
+//! whose interiors meet (`[topology.records]`'s carry), except a record
+//! naming a parted edge or a divided end, which its twin holds too, by
+//! hand ([`part_riders`]).
 //!
 //! Where it reads an edge whose material parts it and the parting is not
 //! built, the Boolean refuses ([`EdgeInFaceGap`]) rather than leave the
@@ -614,6 +616,10 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
                 gap: EdgeInFaceGap::Recorded,
             });
         }
+        // A record naming a parting's own edge or divided end goes to its
+        // twin below, by hand, not through the re-read: one parting's
+        // cell on another's face is that path's
+        // (`work/heldrecords/the-parting-carries-its-twins-and-joined-ends-by-hand.md`).
         if cells
             .iter()
             .any(|c| matches!(c, Cell::Face(f) if rode.contains(f)))
@@ -660,7 +666,7 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
 ///
 /// # Errors
 ///
-/// [`BooleanError::CarryRefused`] ([`super::RefusedRow::Parted`]) for a
+/// [`BooleanError::CarryRefused`] ([`super::RefusedRow::PartingReread`]) for a
 /// record the carry refuses, a stale one among them;
 /// [`BooleanError::JoinDesync`] where a landing pairs two of the
 /// parting's own cells, which no record here names.
@@ -673,30 +679,26 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
     if rows.is_empty() {
         return Ok(Vec::new());
     }
-    let mut divisions: BTreeMap<FaceKey, Vec<Cell>> = BTreeMap::new();
+    let mut divisions: BTreeMap<FaceKey, BTreeSet<Cell>> = BTreeMap::new();
     for p in parted.iter().filter(|p| p.divided.is_none()) {
-        let on = divisions.entry(p.face).or_default();
         let (start, end) = p.ends;
         let copies = p.copies.iter().map(|&(copy, _)| Cell::Vertex(copy));
-        for c in [
-            Cell::Edge(p.kept),
-            Cell::Edge(p.minted),
-            Cell::Vertex(start),
-            Cell::Vertex(end),
-        ]
-        .into_iter()
-        .chain(copies)
-        {
-            if !on.contains(&c) {
-                on.push(c);
-            }
-        }
+        divisions.entry(p.face).or_default().extend(
+            [
+                Cell::Edge(p.kept),
+                Cell::Edge(p.minted),
+                Cell::Vertex(start),
+                Cell::Vertex(end),
+            ]
+            .into_iter()
+            .chain(copies),
+        );
     }
-    let mut lineage = crate::Lineage::new().glued();
+    let mut lineage = crate::Lineage::new();
     for (face, minted) in divisions {
         let division = crate::lineage::Division {
             pieces: vec![Cell::Face(face)],
-            minted,
+            minted: minted.into_iter().collect(),
             removed: Vec::new(),
         };
         lineage = lineage
@@ -716,7 +718,7 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
     .map_err(|refusal| {
         let index = rows[refusal.record() as usize].1;
         BooleanError::CarryRefused {
-            row: super::RefusedRow::Parted,
+            row: super::RefusedRow::PartingReread,
             refusal: refusal.renumbered(super::reduce::index(index)),
         }
     })?;

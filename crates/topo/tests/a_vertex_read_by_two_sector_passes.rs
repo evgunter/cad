@@ -447,46 +447,84 @@ const REFUSING: &[(&str, BooleanErrorKind)] = &[
     ),
 ];
 
-/// **A cut whose parting puts its apex on the top's boundary lands the
-/// record of the vertex resting there on the vertex pair**: the plate
-/// and a lying pyramid, less a pyramid hanging under the lying one's ray
-/// with its apex at the lying one's resting vertex, at rest. The
-/// cutter's edge along the ray parts into a ring of the top, so its apex
-/// bounds the top; the lying pyramid's vertex on its point rests on that
-/// apex, not in the top. Red on a carry that keeps the record of that
-/// vertex on the top (the result gate refuses it stale) or drops the
-/// touch (no vertex pair at the point).
+/// **A cut whose parting puts its edge on the top carries every record
+/// on the top through it**: the plate and a lying pyramid (or a pyramid
+/// standing on its apex on the top), less a pyramid hanging under the
+/// lying one's ray with its apex at the lying one's resting vertex, at
+/// rest. The cutter's edge along the ray parts into a ring of the top,
+/// so the edge, its twin and their ends bound the top now. In each scene
+/// the result builds and passes tier 3′ against its own records, and:
+///
+/// - the cut under the ray: the lying pyramid's vertex on the apex's
+///   point rests on the apex, a vertex pair, not on the top;
+/// - the cutter's edge reaching past the ray's far end: that end rests
+///   on the parted edges, not on the top;
+/// - a pyramid standing on its apex on the top away from the ring: its
+///   record on the top is read again there and lands as it was;
+/// - a pyramid standing on its apex inside the ring, with no lying one:
+///   the apex rests on the parted edges, not on the top.
+///
+/// Red on a carry that keeps a record on the top the ring made false (the
+/// result gate refuses it stale), or that drops a record the re-read
+/// should land (tier 3′ finds the touch unrecorded).
 #[test]
-fn a_cut_parted_onto_the_top_at_a_resting_vertex_lands_the_vertex_pair() {
+fn a_cut_parted_into_the_top_carries_the_records_on_it() {
     let pose = Pose::rest();
     let plate = posed_box("the plate", PLATE, &pose, t());
     let y = built(
         "the plate and a lying pyramid",
         union(&plate, &tet(lying(0.0), &pose), t()),
     );
-    let (_, under) = along_lying_ray()
-        .into_iter()
-        .find(|(label, _)| *label == "under the lying pyramid's ray")
-        .expect("the scene names the cut under the ray");
-    let r = built(
-        "the cut under the ray",
-        subtract(&y, &tet(under, &pose), t()),
+    let under = |reach: f64| {
+        [
+            bearing(60.0, reach, 0.0),
+            bearing(100.0, 0.4, -0.3),
+            bearing(20.0, 0.4, -0.3),
+        ]
+    };
+    let away = Pose::turn("away", [0.0, 0.0, 1.0], 0.0, [-0.8, -0.5, 0.0]);
+    let standing_away = built(
+        "the plate, a lying pyramid and one standing away",
+        union(&y, &tet(corners(200.0, 0.5, 0.3), &away), t()),
     );
-    let meet = at(pose.at(MEET));
-    let point = |v| at(readback::vertex_point(&r, v).unwrap());
-    let records = r.records();
-    assert!(
-        records.vertex_face().all(|(v, _)| point(v) != meet),
-        "no vertex at the meeting point rests on a face: {:?}",
-        records.rows()
+    let in_ring = Pose::turn(
+        "in the ring",
+        [0.0, 0.0, 1.0],
+        0.0,
+        bearing(60.0, 0.15, 0.0),
     );
-    assert!(
-        records
-            .vertex_vertex()
-            .any(|(v, w)| point(v) == meet && point(w) == meet),
-        "the two vertices at the meeting point are recorded: {:?}",
-        records.rows()
+    let standing_in = built(
+        "the plate and a pyramid standing in the ring",
+        union(&plate, &tet(corners(200.0, 0.5, 0.3), &in_ring), t()),
     );
+    let point = |p: [f64; 3]| at(pose.at(p));
+    let [dx, dy, dz] = bearing(60.0, 0.5, 0.0);
+    let lying_end = point([MEET[0] + dx, MEET[1] + dy, MEET[2] + dz]);
+    for (label, y, reach, resting) in [
+        ("under the ray", &y, 0.3, point(MEET)),
+        ("past the ray's end", &y, 0.7, lying_end),
+        ("a pyramid standing away", &standing_away, 0.3, point(MEET)),
+        (
+            "a pyramid standing in the ring",
+            &standing_in,
+            0.3,
+            at(in_ring.at(MEET)),
+        ),
+    ] {
+        let r = built(label, subtract(y, &tet(under(reach), &pose), t()));
+        let records = r.records();
+        assert_eq!(
+            validate_pseudomanifold(&r, records, t()),
+            Ok(()),
+            "{label}: tier 3′ against the result's records"
+        );
+        let at_point = |v| at(readback::vertex_point(&r, v).unwrap());
+        assert!(
+            records.vertex_face().all(|(v, _)| at_point(v) != resting),
+            "{label}: no vertex at {resting:?} rests on a face: {:?}",
+            records.rows()
+        );
+    }
 }
 
 /// Whether `e` is the refusal [`REFUSING`] names for the cell.
