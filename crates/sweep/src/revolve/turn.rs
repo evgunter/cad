@@ -7,7 +7,7 @@
 //! as well (`full::build_turn_lamina`).
 
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, MappedCurve, MappedSource};
-use geom_core::{Decide, Point3, Sign, Tol};
+use geom_core::{ArcSweep, Decide, Point3, Tol};
 use topo::construction::FaceSurface;
 use topo::{Body, LoopKey};
 
@@ -44,7 +44,7 @@ pub(super) fn sweep_turn<T: Decide + topo::AtRestPolicy>(
     r#loop: LoopKey,
     ends: &TurnEnds<T>,
     theta: T,
-    axis_c: Sign,
+    axis_c: ArcSweep,
     near_cap: FaceSurface<T>,
     tol: Tol,
 ) -> Result<(FullTurn, LoopSwept), RevolveError> {
@@ -59,7 +59,9 @@ pub(super) fn sweep_turn<T: Decide + topo::AtRestPolicy>(
         sense,
     };
     let center = frame.foot3(seg.a);
-    let radius = cls.verts[0].r;
+    let Some(radius) = cls.verts[0].latitude() else {
+        unreachable!("a one-segment loop clear of the axis has its vertex off it")
+    };
     // The strut runs far to near. A turned far end is the sketch point
     // turned through `theta`, so the strut is that turn's own range run
     // back, on the sketch placement: no turned placement is evaluated.
@@ -79,7 +81,7 @@ pub(super) fn sweep_turn<T: Decide + topo::AtRestPolicy>(
         }),
         // `u_ref` points at the far end: the seam direction `u₃` (the
         // vertex lies at `r > 0`), turned with it.
-        carrier: frame.latitude(center, radius, axis_c.flip(), ends.place_far),
+        carrier: frame.latitude(center, radius, axis_c.reversed(), ends.place_far),
         param_start: T::zero(),
         param_end: theta.abs(),
     };

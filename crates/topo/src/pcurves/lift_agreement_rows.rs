@@ -28,7 +28,7 @@ fn great_xz() -> Curve3<f64> {
     Curve3::circle(
         Point3::origin(),
         Vec3::new(0.0, -1.0, 0.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -38,7 +38,7 @@ fn equator_from_b() -> Curve3<f64> {
     Curve3::circle(
         Point3::origin(),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(-1.0, 0.0, 0.0),
     )
 }
@@ -58,7 +58,7 @@ fn quarter(vertex_at_pole: bool) -> Body<f64> {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             sense: true,
         },
@@ -450,7 +450,12 @@ fn pole_circle(tilt: f64, turn: f64) -> Curve3<f64> {
     let (sp, cp) = turn.sin_cos();
     let normal = Vec3::new(s * cp, s * sp, c);
     let u_ref = Vec3::new(c * cp, c * sp, -s);
-    Curve3::circle(Point3::origin() + normal * c, normal, s, u_ref)
+    Curve3::circle(
+        Point3::origin() + normal * c,
+        normal,
+        geom_core::Size::fixture(s),
+        u_ref,
+    )
 }
 
 /// **A sphere cut by one circle through its pole, as a cap does.** The
@@ -471,7 +476,7 @@ fn pole_cap() -> Body<f64> {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             sense: true,
         },

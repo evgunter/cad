@@ -22,7 +22,7 @@ fn tilted() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(-0.5, 4.0, 1.25),
         Vec3::new(2.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0),
-        2.5,
+        geom_core::Size::fixture(2.5),
         Vec3::new(1.0 / 3.0, -2.0 / 3.0, 2.0 / 3.0),
     )
 }
@@ -31,7 +31,7 @@ fn axis_aligned() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(1.0, 2.0, 3.0),
         Vec3::unit_z(),
-        1.5,
+        geom_core::Size::fixture(1.5),
         Vec3::unit_x(),
     )
 }
@@ -43,7 +43,7 @@ fn wound_negative() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(1.0, 2.0, 3.0),
         -Vec3::unit_z(),
-        1.5,
+        geom_core::Size::fixture(1.5),
         Vec3::unit_x(),
     )
 }
@@ -388,8 +388,8 @@ fn the_line_arm_is_the_projection_and_ignores_the_anchor() {
 fn the_ellipse_arm_recovers_the_eccentric_anomaly() {
     let ellipse = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::new(0.5, -1.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
-        2.0,
-        1.0,
+        geom_core::Size::fixture(2.0),
+        geom_core::Size::fixture(1.0),
     ));
     for t in [0.7, -2.9, 3.1, 0.7 + TAU] {
         for near in [t - 1.0, t, t + 1.5] {

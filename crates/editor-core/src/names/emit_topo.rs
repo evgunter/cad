@@ -7085,15 +7085,16 @@ mod wavy_loft {
         }
         let refusal = ev.node_error(union).map(|e| &e.kind);
         let chord = match refusal {
-            Some(crate::eval::NodeErrorKind::Boolean(topo::BooleanError::Join(join))) => {
-                match join.error() {
+            Some(crate::eval::NodeErrorKind::Boolean { error, .. }) => match &**error {
+                topo::BooleanError::Join(join) => match join.error() {
                     topo::JoinError::Euler(topo::EulerOpError::DescriptionUncertified {
                         error,
                         ..
                     }) => Some(error),
                     _ => None,
-                }
-            }
+                },
+                _ => None,
+            },
             _ => None,
         };
         assert!(
@@ -7326,7 +7327,7 @@ mod track_cover {
         geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         )
     }
@@ -8164,7 +8165,7 @@ mod rim_holding_rows {
         geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         )
     }
@@ -8406,7 +8407,7 @@ mod rim_holding_rows {
         geom::Curve3::circle(
             Point3::new(center[0], center[1], 0.0),
             axis,
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::unit_x(),
         )
     }

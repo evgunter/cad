@@ -35,8 +35,8 @@ use geom::{Curve3, Surface};
 use geom_core::{Tol, Vec3};
 use sweep::blend::build::fillet_edges;
 use sweep::test_support::{
-    assert_naming_totality, ball_poled_z, cube, faces_around, realized, rim_arcs_at, waist_fill,
-    waisted,
+    assert_naming_totality, ball_poled_z, cube, faces_around, keyed, realized, waist_fill,
+    waisted_rims,
 };
 use topo::boolean::BooleanOp;
 use topo::{Body, EdgeKey, FaceKey, validate_geometric};
@@ -106,8 +106,8 @@ const WAIST_R: f64 = 0.05;
 /// fill above — `V₁ > V₀` is the point.
 #[test]
 fn the_waist_carves_one_annulus_band_and_adds_the_pappus_fill() {
-    let source = waisted(tol());
-    let arcs = rim_arcs_at(&source, 0.5, 0.5);
+    let source = keyed::waisted(tol());
+    let arcs = source.rim(0, waisted_rims::WAIST);
     assert_eq!(arcs.len(), 1, "the waist rim is one closed edge");
     let v0 = volume(&source);
     assert!(
@@ -150,10 +150,14 @@ fn the_waist_carves_one_annulus_band_and_adds_the_pappus_fill() {
 /// concave row's red a statement about the fold and not about the body.
 #[test]
 fn the_convex_twin_of_the_same_body_cuts() {
-    let source = sweep::test_support::finished("source", waisted(tol()), tol());
+    let made = keyed::waisted(tol());
+    let source = sweep::test_support::finished("source", made.body.clone(), tol());
     let v0 = volume(&source);
-    for (name, rim_y) in [("the base", 0.0), ("the top", 1.0)] {
-        let arcs = rim_arcs_at(&source, 1.0, rim_y);
+    for (name, vertex) in [
+        ("the base", waisted_rims::BASE),
+        ("the top", waisted_rims::TOP),
+    ] {
+        let arcs = made.rim_in(&source, 0, vertex);
         assert_eq!(arcs.len(), 1, "{name} rim is one closed edge");
         let out = fillet_edges(&source, &arcs, WAIST_R, tol())
             .unwrap_or_else(|e| panic!("{name} rim carves, got {e:?}"));
@@ -403,8 +407,8 @@ fn the_boss_carves_a_concave_ladder_band_and_adds_the_cap_fill() {
 /// that is checked rather than said.
 #[test]
 fn a_concave_band_records_every_birth_and_every_death() {
-    let source = waisted(tol());
-    let arcs = rim_arcs_at(&source, 0.5, 0.5);
+    let source = keyed::waisted(tol());
+    let arcs = source.rim(0, waisted_rims::WAIST);
     let out = fillet_edges(
         &sweep::test_support::at_rest(&source, tol()),
         &arcs,

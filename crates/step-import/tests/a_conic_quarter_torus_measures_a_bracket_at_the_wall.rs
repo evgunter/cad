@@ -432,7 +432,10 @@ fn faces_where(body: &topo::AtRestBody<f64>, kind: impl Fn(&geom::Surface<f64>) 
 /// face meets the resolution.
 fn measures_pappus(body: &topo::AtRestBody<f64>, pappus: f64, moved: f64, what: &str, tol: Tol) {
     let measured = body
-        .measure(topo::Settle::Resolution(Length::from_meters(1.024e-6)))
+        .measure(
+            topo::Settle::Resolution(Length::from_meters(1.024e-6))
+                .within(topo::test_support::pinned_budget()),
+        )
         .unwrap_or_else(|e| panic!("{what} measures, never refuses: {e:?}"));
     let e = measured.enclosure;
     let oracle = 8.0 * f64::EPSILON * pappus;

@@ -74,3 +74,11 @@ was stated at the stored radius, which `geom::Circle::new` panics on.
 radius of the wrong sign (their gap rows decide factors that imply it),
 so they still wait as filed. What an infinite radius does at every arm
 is `work/germ/no-sign-decision-gives-a-conic-a-finite-size.md`.
+
+## 2026-12-01 — names this file cites that GERM S3a retired (PR 7998)
+
+`pc_cylinder_radius`, `coc_cylinder_radius`, `cs_cylinder_radius`, `cs_sphere_radius`: retired with the section arms' radius guards on a cylinder
+and a sphere. Such a radius is decided once, where its surface is
+minted (`geom::Radius`, under a row of `geom::rows::RadiusMint`), and
+no section arm reads its sign. What this file says of those names is
+the state before that; what it says of a torus's tube or ring stands.

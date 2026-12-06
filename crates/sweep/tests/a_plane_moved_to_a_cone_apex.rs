@@ -209,7 +209,12 @@ fn cut(cone: &Surface<f64>, origin: Point3<f64>, normal: Vec3<f64>) -> ConeCut {
     let (apex, axis) = (frame.origin(), frame.axis());
     let p3 = |q: Point3<f64>| [q.x, q.y, q.z];
     let w3 = |v: Vec3<f64>| [v.x, v.y, v.z];
-    ConeCut::new(p3(apex), w3(axis), half_angle, (p3(origin), w3(normal)))
+    ConeCut::new(
+        p3(apex),
+        w3(axis),
+        half_angle.get(),
+        (p3(origin), w3(normal)),
+    )
 }
 
 /// Where the section of the plane `(origin, normal)` starts on `cone`'s

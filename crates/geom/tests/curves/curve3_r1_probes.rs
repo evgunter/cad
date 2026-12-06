@@ -246,7 +246,7 @@ fn probe_nurbs_ders1_is_the_pair_on_adversarial_curves_interval() {
 fn probe_ders1_is_total_and_poisons_like_its_evaluators() {
     let axis = Vec3::new(0.0, 0.0, 1.0);
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
-    let circle = Curve3::circle(Point3::origin(), axis, 2.0, u_ref);
+    let circle = Curve3::circle(Point3::origin(), axis, geom_core::Size::fixture(2.0), u_ref);
     let (p, d) = circle.ders1(f64::NAN);
     assert!(p.x.is_nan() && p.y.is_nan() && p.z.is_nan(), "point {p:?}");
     assert!(
@@ -295,22 +295,28 @@ fn probe_analytic_arms_at_extreme_parameters() {
                 geom::stated_direction(Vec3::new(3.0 / 13.0, -4.0 / 13.0, 12.0 / 13.0)),
             ),
         ),
-        ("circle", Curve3::circle(center, axis, 3.25, u_ref)),
-        ("circle_tiny", Curve3::circle(center, axis, 1e-300, u_ref)),
+        (
+            "circle",
+            Curve3::circle(center, axis, geom_core::Size::fixture(3.25), u_ref),
+        ),
+        (
+            "circle_tiny",
+            Curve3::circle(center, axis, geom_core::Size::fixture(1e-300), u_ref),
+        ),
         (
             "ellipse",
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(center, axis, u_ref),
-                4.5,
-                0.125,
+                geom_core::Size::fixture(4.5),
+                geom_core::Size::fixture(0.125),
             )),
         ),
         (
             "ellipse_degenerate",
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(center, axis, u_ref),
-                1e12,
-                1e-12,
+                geom_core::Size::fixture(1e12),
+                geom_core::Size::fixture(1e-12),
             )),
         ),
     ];

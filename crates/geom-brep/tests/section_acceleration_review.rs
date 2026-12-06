@@ -91,7 +91,7 @@ fn poses() -> Vec<Pose> {
     for &r in &[0.5, 1.0, 3.0] {
         let cyl = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), z, frame(z)),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let p = Point3::new(r * 0.6, r * 0.8, 0.3);
         for m in [
@@ -107,7 +107,7 @@ fn poses() -> Vec<Pose> {
     for &alpha in &[0.3, 0.5, 1.1] {
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), z, frame(z)),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let v = 1.7;
         let (s, c) = (alpha.sin(), alpha.cos());
@@ -123,7 +123,7 @@ fn poses() -> Vec<Pose> {
     // A sphere.
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.1, -0.2, 0.3), z, frame(z)),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     let p = Point3::new(0.1, -0.2, 0.3) + unit(Vec3::new(0.3, 0.5, 0.8)) * 2.0;
     for m in [Vec3::new(0.3, -0.2, 1.0), Vec3::new(-0.7, 0.4, 0.5)] {
@@ -133,7 +133,7 @@ fn poses() -> Vec<Pose> {
     // surface through p.
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), z, frame(z)),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let p = Point3::new(0.6, 0.8, 0.3);
     let axis = unit(Vec3::new(1.0, 0.2, 0.3));
@@ -141,7 +141,7 @@ fn poses() -> Vec<Pose> {
     let radial = unit(off - axis * off.dot(axis));
     let other = Surface::Cylinder {
         frame: geom::Frame::new(p - radial * 0.7, axis, frame(axis)),
-        radius: 0.7,
+        radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
     };
     out.push(("cylinder through a cylinder", cyl.clone(), other.clone(), p));
     out.push(("cylinder through a cylinder, swapped", other, cyl, p));
@@ -196,7 +196,7 @@ fn a_plane_through_a_sphere_bends_at_the_small_circles_geodesic_curvature() {
     let big_r = 2.0;
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), z, frame(z)),
-        radius: big_r,
+        radius: geom::Radius::fixture(big_r, geom_core::Tol::witness()),
     };
     for &h in &[0.0, 0.3, 1.0, 1.9, 1.999] {
         let r = (big_r * big_r - h * h).sqrt();
@@ -225,7 +225,7 @@ fn a_nearly_tangent_section_bends_without_bound_and_a_tangent_one_is_unbounded()
     let z = Vec3::new(0.0, 0.0, 1.0);
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), z, frame(z)),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let p = Point3::new(0.0, 0.0, 1.0);
     let d = Vec3::new(0.0, 1.0, 0.0);
@@ -272,7 +272,7 @@ fn tied_germs_in_a_sphere_turn_as_their_traced_sections_do() {
     let z = Vec3::new(0.0, 0.0, 1.0);
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), z, frame(z)),
-        radius: 1.5,
+        radius: geom::Radius::fixture(1.5, geom_core::Tol::witness()),
     };
     let p = Point3::new(0.0, 0.0, 1.5);
     let normal = z;

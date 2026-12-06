@@ -71,12 +71,11 @@ fn pr4_dry_run_rounded_rect_arc_frames_on_a_tilted_plane() {
         let start3 = vp.plane().to_world(seg.start);
         let end3 = vp.plane().to_world(seg.end);
         let axis = match turn {
-            geom_core::Sign::Positive => normal,
-            geom_core::Sign::Negative => normal * -1.0,
-            geom_core::Sign::Zero => panic!("Arc turn is never Zero"),
+            geom_core::ArcSweep::Ccw => normal,
+            geom_core::ArcSweep::Cw => normal * -1.0,
         };
         let u_ref = (start3 - center3) / radius;
-        let circle = Curve3::circle(center3, axis, radius, u_ref);
+        let circle = Curve3::circle(center3, axis, geom_core::Size::fixture(radius), u_ref);
         // t_start = 0 at the start vertex.
         assert!(close3(circle.eval(0.0), start3, 1e-12));
         // Span from the stored sweep: theta = |sweep|.
@@ -126,14 +125,14 @@ fn pr4_dry_run_hole_arcs_flip_axis() {
         else {
             panic!("hole is all arcs");
         };
-        assert_eq!(turn, geom_core::Sign::Negative, "hole canonicalized CW");
+        assert_eq!(turn, geom_core::ArcSweep::Cw, "hole canonicalized CW");
         assert!(stored_sweep(seg) < 0.0);
         let center3 = vp.plane().to_world(centre);
         let start3 = vp.plane().to_world(seg.start);
         let end3 = vp.plane().to_world(seg.end);
         let axis = Vec3::new(0.0, 0.0, -1.0); // -normal for CW turn
         let u_ref = (start3 - center3) / radius;
-        let circle = Curve3::circle(center3, axis, radius, u_ref);
+        let circle = Curve3::circle(center3, axis, geom_core::Size::fixture(radius), u_ref);
         let theta_end = stored_sweep(seg).abs();
         assert!(close3(circle.eval(0.0), start3, 1e-12));
         assert!(close3(circle.eval(theta_end), end3, 1e-12));

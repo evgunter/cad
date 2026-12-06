@@ -119,7 +119,7 @@ fn spiric_roots<T: Decide>(
     band: Band,
 ) -> Result<Vec<T>, MeetFault> {
     let found = on_the_oval(span, line, band)?;
-    let shift = T::from_f64(band.escalate()) / sine;
+    let shift = band.escalate_width().at::<T>() / sine;
     for shift in [shift, T::zero() - shift] {
         let moved = geom::Line {
             origin: line.origin + across * shift,
@@ -157,15 +157,11 @@ fn on_the_oval<T: Decide>(
     line: geom::Line<T>,
     band: Band,
 ) -> Result<Vec<Point3<T>>, MeetFault> {
-    let &geom::Curve3::Spiric {
-        frame,
-        major_radius,
-        minor_radius,
-        ..
-    } = span.carrier()
-    else {
+    let &geom::Curve3::Spiric { frame, ring, .. } = span.carrier() else {
         return Err(MeetFault::Desync);
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let (center, axis) = (frame.origin(), frame.axis());
     let m = axis.cross(frame.u_ref());
     let found = line_torus_roots(
@@ -248,8 +244,7 @@ mod tests {
             Point3::origin(),
             Vec3::unit_z(),
             Vec3::unit_x(),
-            R,
-            MINOR,
+            geom::RingTorus::fixture(R, MINOR, geom_core::Tol::witness()),
             OFFSET,
             band(),
         )
@@ -311,8 +306,11 @@ mod tests {
             .meetings
             .iter()
             .map(|m| match m.on_span {
-                crate::curve_face::OnSpan::Inside { t } => t,
-                crate::curve_face::OnSpan::End(end) => panic!("{label}: a root at {end:?}"),
+                crate::curve_face::OnSpan::Inside => m.place.value(),
+                crate::curve_face::OnSpan::End(end)
+                | crate::curve_face::OnSpan::Joined { end, .. } => {
+                    panic!("{label}: a root at {end:?}")
+                }
             })
             .collect();
         let want = oracle(&curve, origin, normal);
@@ -510,11 +508,11 @@ mod tests {
             ));
         }
         for (m, w) in got.meetings.iter().zip(want) {
-            let height = (m.point - origin).dot(normal.normalize());
+            let height = (m.place.point() - origin).dot(normal.normalize());
             if height.abs() > band().zero() {
                 return Err(format!("a meeting {height} off the plane"));
             }
-            let off = (m.point - at(*w)).norm();
+            let off = (m.place.point() - at(*w)).norm();
             if off > 100.0 * band().escalate() {
                 return Err(format!(
                     "a meeting {off} along the oval from the oracle's at {w}"
@@ -809,8 +807,7 @@ mod tests {
                 Point3::origin(),
                 Vec3::unit_z(),
                 Vec3::unit_x(),
-                major,
-                minor,
+                geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
                 offset,
                 band(),
             )
@@ -883,8 +880,7 @@ mod tests {
             Point3::origin(),
             Vec3::unit_z(),
             Vec3::unit_x(),
-            torus.0,
-            torus.1,
+            geom::RingTorus::fixture(torus.0, torus.1, geom_core::Tol::witness()),
             torus.2,
             band(),
         )
@@ -985,8 +981,7 @@ mod tests {
         for offset in [gap + 0.5, 0.0, gap - 5e-9, gap - 5e-10, gap - 1e-13] {
             let curve = Curve3::Spiric {
                 frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: R,
-                minor_radius: MINOR,
+                ring: geom::RingTorus::fixture(R, MINOR, geom_core::Tol::witness()),
                 offset,
             };
             let got = cross(

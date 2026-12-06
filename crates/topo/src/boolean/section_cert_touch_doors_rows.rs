@@ -48,7 +48,7 @@ fn read_cross(carrier: &Curve3<f64>, span: (f64, f64), s: &Surface<f64>) -> Read
             } else if got
                 .meetings
                 .iter()
-                .any(|m| matches!(m.on_span, OnSpan::Inside { .. }))
+                .any(|m| matches!(m.on_span, OnSpan::Inside))
             {
                 Read::Event
             } else {
@@ -64,8 +64,7 @@ fn read_cross(carrier: &Curve3<f64>, span: (f64, f64), s: &Surface<f64>) -> Read
 fn donut() -> Surface<f64> {
     Surface::Torus {
         frame: Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     }
 }
 
@@ -73,14 +72,14 @@ fn donut() -> Surface<f64> {
 fn sphere() -> Surface<f64> {
     Surface::Sphere {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
 fn wall() -> Surface<f64> {
     Surface::Cylinder {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -96,7 +95,7 @@ fn line_read(at: Point3<f64>, d: Vec3<f64>, half: f64, s: &Surface<f64>) -> Read
 /// A whole circle about `c`, normal `n`, of radius `rad`.
 fn circle(c: Point3<f64>, n: Vec3<f64>, rad: f64) -> Curve3<f64> {
     let (u, _) = n.orthonormal_basis();
-    Curve3::circle(c, n, rad, u)
+    Curve3::circle(c, n, geom_core::Size::fixture(rad), u)
 }
 
 /// Every door's reading of one pose, at gap `g`: `(door, read)`.

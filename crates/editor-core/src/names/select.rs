@@ -1054,7 +1054,7 @@ fn member_of<'e, T: topo::AtRestPolicy + Decide>(
     else {
         return Ok(None);
     };
-    if ev.value(node).is_none() {
+    if ev.built(node).is_err() {
         return Ok(None);
     }
     super::interrogate::member_table(ev, at, member)
@@ -1096,7 +1096,7 @@ pub fn one_body<T: topo::AtRestPolicy + Decide>(
     else {
         return Ok(());
     };
-    match ev.value(node).and_then(|value| value.members.as_ref()) {
+    match ev.result(node).and_then(crate::eval::NodeResult::members) {
         Some(_) => Err(SelectRefusal::Family { node }),
         None => Ok(()),
     }

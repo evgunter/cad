@@ -691,7 +691,7 @@ fn picking_refusal_tags_are_stable() {
         "evaluation_of_another_document"
     );
 
-    // The certified tie between faces, under the word the name-level
+    // The tie between faces, under the word the name-level
     // interrogation already answers with for "this denotes more than
     // one thing".
     assert_eq!(
@@ -1879,9 +1879,9 @@ fn persist_error_tags_are_stable() {
 ///   drives one), pinned here for the arms a tamper cannot select.
 ///
 /// What each pins is the tag the exhaustive map mints, which is what
-/// `inner_variant` carries; the projection itself is one positional
-/// tuple over the same arms, so an arm reaching Python unprojected is
-/// a compile error, not a missing test.
+/// `inner_variant` carries; the projection itself is
+/// `crate::persist_payload`'s exhaustive match, pinned arm by arm in
+/// `every_persist_arm_projects_the_payload_it_carries`.
 #[test]
 fn the_persist_doors_nested_arms_carry_their_own_word() {
     use crate::tags::{distribution_fault_tag, program_refusal_tag, snapshot_error_tag};
@@ -1906,6 +1906,219 @@ fn the_persist_doors_nested_arms_carry_their_own_word() {
         id: pncad::document::SpokenNode::absent(RecipeNodeId::new(0, 7)),
     };
     assert_eq!(snapshot_error_tag(&snapshot), "node_not_minted");
+}
+
+/// **Every `PersistError` arm's payload, constructed and read.**
+///
+/// The arm table, executable: the exact set of attributes each arm
+/// CARRIES, in publication order, and — on every arm that fills two
+/// attributes of one type — which value lands on which, so a swapped
+/// pair is a failure rather than a payload that reads plausibly. Built
+/// here because several arms have no Python door: the authoring doors
+/// refuse a non-finite first, the snapshot check refuses an
+/// inadmissible ε first, and the serializer writes into memory.
+#[test]
+fn every_persist_arm_projects_the_payload_it_carries() {
+    use crate::persist_payload::{PersistPayload, persist_payload};
+    use pncad::document::{
+        DimensionError, DistributionFault, DistributionField, DocumentId, NonFiniteSite,
+        PersistError as E, ProgramRefusal, RecipeNodeId, SnapshotError, SpokenNode, SpokenVar,
+        VarId, VarName,
+    };
+
+    let node = RecipeNodeId::new(0, 7);
+    let var = || SpokenVar::new(VarId::new(0, 9), Some(VarName::from_static("bore")));
+    let header = DocumentId(1);
+    let snapshot = DocumentId(2);
+    let none = PersistPayload::NONE;
+    let projects = |err: &E, want: &[&str], payload: PersistPayload<'_>| {
+        let tag = persist_error_tag(err);
+        let got = persist_payload(err);
+        assert_eq!(
+            got.present(),
+            want,
+            "the attributes `{tag}` carries have moved"
+        );
+        assert_eq!(
+            got, payload,
+            "`{tag}` projects its fields onto the wrong attributes"
+        );
+    };
+
+    let site = E::NonFinite {
+        site: NonFiniteSite::Epsilon,
+    };
+    projects(
+        &site,
+        &["site"],
+        PersistPayload {
+            site: Some("the recorded ε".to_owned()),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::ProfileProgram {
+            node: SpokenNode::absent(node),
+            refusal: Box::new(ProgramRefusal::Transition {
+                loop_: 0,
+                step: 1,
+                state: pncad::profile::TipState::Entry,
+                verb: None,
+            }),
+        },
+        &["inner_variant", "node"],
+        PersistPayload {
+            inner_variant: Some("transition"),
+            node: Some(node),
+            ..none.clone()
+        },
+    );
+    let spoken = pncad::document::sentence!(pncad::document::Speaker::TAG.var(&var())).to_string();
+    projects(
+        &E::Distribution {
+            var: var(),
+            fault: DistributionFault::NonFinite {
+                field: DistributionField::Sigma,
+            },
+        },
+        &["inner_variant", "name"],
+        PersistPayload {
+            inner_variant: Some("non_finite"),
+            name: Some(spoken.clone()),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::DisplayUnit {
+            var: var(),
+            unit: Dimension::Length,
+            declared: Dimension::Angle,
+        },
+        &["name", "unit", "declared"],
+        PersistPayload {
+            name: Some(spoken),
+            unit: Some("length"),
+            declared: Some("angle"),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::Serialize {
+            message: "the writer's words".to_owned(),
+        },
+        &["detail"],
+        PersistPayload {
+            detail: Some("the writer's words"),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::HeaderId {
+            found: "not a header".to_owned(),
+        },
+        &["found"],
+        PersistPayload {
+            found: Some("not a header"),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::IdMismatch { header, snapshot },
+        &["header", "snapshot"],
+        PersistPayload {
+            header: Some(header),
+            snapshot: Some(snapshot),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::Parse {
+            line: 3,
+            column: 5,
+            message: "the reader's words".to_owned(),
+        },
+        &["detail", "line", "column"],
+        PersistPayload {
+            detail: Some("the reader's words"),
+            line: Some(3),
+            column: Some(5),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::Unreadable {
+            line: 3,
+            column: 5,
+            detail: "the deserializer's words".to_owned(),
+        },
+        &["detail", "line", "column"],
+        PersistPayload {
+            detail: Some("the deserializer's words"),
+            line: Some(3),
+            column: Some(5),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::Dimension {
+            line: 3,
+            column: 5,
+            error: DimensionError::Mismatch {
+                op: "+",
+                left: Dimension::Length,
+                right: Dimension::Angle,
+            },
+        },
+        &["inner_variant", "line", "column"],
+        PersistPayload {
+            inner_variant: Some("mismatch"),
+            line: Some(3),
+            column: Some(5),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::IndexBeforeBinders { line: 3, column: 5 },
+        &["line", "column"],
+        PersistPayload {
+            line: Some(3),
+            column: Some(5),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::Snapshot(SnapshotError::NodeNotMinted {
+            id: SpokenNode::absent(node),
+        }),
+        &["inner_variant"],
+        PersistPayload {
+            inner_variant: Some("node_not_minted"),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::ToleranceConflict {
+            process: 1e-9,
+            document: 2e-9,
+        },
+        &["process", "document"],
+        PersistPayload {
+            process: Some(1e-9),
+            document: Some(2e-9),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::ToleranceInvalid {
+            value: -1.0,
+            k: 4.0,
+        },
+        &["document"],
+        PersistPayload {
+            document: Some(-1.0),
+            ..none
+        },
+    );
 }
 
 /// The frame door's `band` arm, by construction: it is the one arm no
@@ -1994,7 +2207,10 @@ fn shell_refusal_tags_are_stable() {
     use crate::tags::node_error_tag;
     use pncad::document::NodeErrorKind;
     use pncad::topo::ShellError;
-    let op = NodeErrorKind::Shell(Box::new(ShellError::Thickness { thickness: -0.5 }));
+    let op = NodeErrorKind::Shell(Box::new(ShellError::Thickness {
+        thickness: 1e-12,
+        refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
+    }));
     assert_eq!(node_error_tag(op.class()), "shell");
     let lane = NodeErrorKind::ShellLaneUnsupported { scalar: "dual" };
     assert_eq!(node_error_tag(lane.class()), "shell_lane_unsupported");
@@ -2070,10 +2286,8 @@ fn node_error_tags_are_the_published_words() {
         UnresolvedRead => "unresolved_read",
         SelectResolve => "select_resolve",
         EmptyOperand => "empty_operand",
-        EmptyMember => "empty_member",
         NotFinished => "not_finished",
         UnfinishedLeaf => "unfinished_leaf",
-        EmptyHalf => "empty_half",
         MemberOutOfRange => "member_out_of_range",
         MemberRefused => "member_refused",
         TwoBinders => "two_binders",
@@ -2097,7 +2311,7 @@ fn node_error_tags_are_the_published_words() {
         ShellLaneUnsupported => "shell_lane_unsupported",
         WitnessBifurcation => "witness_bifurcation",
         PartNoResolver => "part_no_resolver",
-        PartPinMismatch => "part_pin_mismatch",
+        PartNotHeld => "part_not_held",
         PartEpsilonSeam => "part_epsilon_seam",
         PartUnresolved => "part_unresolved",
         PartProductFailed => "part_product_failed",
@@ -2184,7 +2398,8 @@ fn inner_arm_tags_are_stable() {
     );
     assert_eq!(
         pair(&NodeErrorKind::Shell(Box::new(ShellError::Thickness {
-            thickness: -0.5
+            thickness: 1e-12,
+            refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
         }))),
         ("shell", Some("thickness"))
     );
@@ -2198,10 +2413,12 @@ fn inner_arm_tags_are_stable() {
     assert_eq!(
         pair(&NodeErrorKind::Blend {
             verb: BlendKind::Chamfer,
-            error: BlendError::NonpositiveSize { size: -1.0 },
-            edge: None,
+            error: BlendError::Size {
+                refusal: pncad::geom_core::Size::given(-1.0).expect_err("a negative size refuses"),
+            },
+            site: Box::default(),
         }),
-        ("chamfer", Some("nonpositive_size"))
+        ("chamfer", Some("size"))
     );
 
     // No inner refusal: the payload is a pair of numbers.
@@ -2988,6 +3205,7 @@ fn import_report_row_tags_are_stable() {
             "seamless_periodic_band",
         ),
         (NormalizationKind::JoinedEdges, "joined_edges"),
+        (NormalizationKind::MergedFaces, "merged_faces"),
         (
             NormalizationKind::EdgeSplitAtC0Knot,
             "edge_split_at_c0_knot",
@@ -3211,6 +3429,7 @@ fn a_blend_escalation_reads_as_prose_for_every_decision() {
         BlendDecision::TurnOverrunChord,
         BlendDecision::TurnFeet,
         BlendDecision::MitreSection,
+        BlendDecision::CarrierFrame,
     ] {
         let refused = BlendError::Escalated {
             site: BlendSite::Link {
@@ -3365,10 +3584,10 @@ fn two_python_authored_documents_are_two_parts_in_one_workspace() {
 
     let mut store = pncad::workspace::Workspace::open(&dir).expect("an empty workspace opens");
     let first = store
-        .create(&a, Tol::witness())
+        .create(&a, &[], pncad::workspace::Missing::Refuse, Tol::witness())
         .expect("the first document writes");
     let second = store
-        .create(&b, Tol::witness())
+        .create(&b, &[], pncad::workspace::Missing::Refuse, Tol::witness())
         .expect("the second document writes beside it");
     assert_ne!(first, second, "two parts, two files");
     assert_eq!(
@@ -3772,8 +3991,8 @@ fn the_census_findings_read_as_prose_by_this_crate_s_own_rule() {
 fn every_validation_finding_carries_every_word_its_arm_has() {
     use crate::validation::{Finding, project};
     use pncad::topo::{
-        CensusContact, CensusSubject, CensusUnsupportedCause, ContactRefusal, EntityId,
-        ValidationError,
+        CensusContact, CensusSubject, CensusUnsupportedCause, ContactReach, ContactRefusal,
+        EntityId, ValidationError,
     };
 
     // The arm whose subject is ONE entity: the recourse is that
@@ -3788,6 +4007,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             cause: CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
                 what: "a glued face's surface kind is outside the Rest ladder's \
                        inventory (plane, sphere, cylinder, torus, cone)",
+                reach: ContactReach::NoLane,
             }),
         }),
         Finding {
@@ -4456,22 +4676,23 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "ball_does_not_fit",
             "band",
             "body_not_intact",
+            "carry",
             "chain_not_connected",
             "chain_not_g1",
             "chamfer_arm_unsupported",
+            "computed_size",
             "convexity_sign_flip",
             "escalated",
             "face_clearance",
             "face_clearance_uncertified",
             "knife_edge",
-            "nonpositive_size",
             "not_finished",
             "oblique_mixed_corner",
             "op",
             "radius_headroom",
             "repeated_edge",
             "ring_clearance",
-            "size_beyond_range",
+            "size",
             "spine_irregular",
             "spine_unsupported",
             "surgery_invariant",
@@ -4496,6 +4717,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "coplanar_neighbours",
             "crossing_at_cone_apex",
             "crossing_insertion",
+            "crossing_not_stored",
             "crossings_along_a_contact_line",
             "curved_boolean_unsupported",
             "curved_face_closes_across_slit",
@@ -4504,7 +4726,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "curved_pierce_unsupported",
             "curved_sector_side_unsupported",
             "cut_outline_undecided",
-            "degenerate_torus",
             "edge_carrier_unsupported",
             "edge_in_face",
             "edge_undescribed",
@@ -4550,6 +4771,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "result_invalid",
             "revert",
             "rim_cusp_arm_unbuilt",
+            "rim_overlap_arm_unbuilt",
             "seam_orientation",
             "shared_vertex_crossings",
             "shell_witness_exhausted",
@@ -4707,13 +4929,13 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "battery_joint",
             "battery_support_axis",
             "battery_turn",
+            "carrier_join",
             "carrier_ladder",
             "census_at_rest",
             "coaxial_cylinder_torus",
             "coaxial_sphere",
             "coaxial_tori",
             "crossing_cylinders",
-            "iso_join",
             "plane_ladder",
             "profile_junction",
             "rim_junction",
@@ -4774,6 +4996,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "appearance_not_set",
             "appearance_wrong_kind",
             "assertion_dimension",
+            "bound_shape",
             "constraint_on_non_placement",
             "construction_reads_observed",
             "continuous_var_cannot_be_count",
@@ -4875,6 +5098,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         values: &[
             "after_no_index",
             "after_taken",
+            "band_over_value",
             "count_not_count",
             "fresh",
             "index_not_count",
@@ -4882,6 +5106,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "kind",
             "no_yields",
             "not_a_binder",
+            "not_an_assertion",
+            "unchanged",
             "unresolved",
             "written_in_place",
             "yield_elsewhere",
@@ -4949,6 +5175,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "empty_boolean",
             "node_failed",
             "not_a_body",
+            "not_a_body",
             "poisoned",
             "step_refused",
             "unknown_node",
@@ -4989,6 +5216,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "sliver_join",
             "sliver_rim",
             "smooth_join_refuted",
+            "wall_invariant",
         ],
         delegates: &[],
     },
@@ -5117,7 +5345,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "lever_refusal_tag",
-        values: &["below_zero_band", "out_of_range"],
+        values: &["below_zero_band", "out_of_range", "past_rounding_reach"],
         delegates: &["reach_refusal_tag"],
     },
     TagEntry {
@@ -5160,6 +5388,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "maintenance_tag",
         values: &[
             "anonymous_var_removed",
+            "bound_dropped",
             "product_outside_world",
             "strand",
             "stranded_appearance",
@@ -5175,6 +5404,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "mass_props_error_tag",
         values: &[
             "band",
+            "budget",
             "corrupt",
             "empty_contains",
             "face",
@@ -5279,8 +5509,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "crossing_unverified",
             "curved_solid_frontier",
             "degenerate_direction",
-            "empty_half",
-            "empty_member",
             "empty_operand",
             "escalated",
             "expr",
@@ -5407,7 +5635,12 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "node_standing_tag",
-        values: &["node_failed", "node_not_evaluated", "node_poisoned"],
+        values: &[
+            "node_failed",
+            "node_members",
+            "node_not_evaluated",
+            "node_poisoned",
+        ],
         delegates: &[],
     },
     TagEntry {
@@ -5421,6 +5654,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "edge_split_at_c0_knot",
             "face_split_at_c0_knot",
             "joined_edges",
+            "merged_faces",
             "one_record",
             "placement_re_minted",
             "seamless_periodic_band",
@@ -5595,6 +5829,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "product_outside_world",
             "read_failed",
             "read_poisoned",
+            "read_refused",
             "stranded_product",
             "unknown_node",
         ],
@@ -5618,11 +5853,9 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "arc_below_scene_resolution",
             "band",
             "degenerate_segment",
-            "direction_below_scene_resolution",
             "empty_loop",
             "escalated",
             "inconsistent_arc",
-            "inconsistent_direction",
             "multiple_outer_loops",
             "near_full_arc",
             "nesting_too_deep",
@@ -5637,6 +5870,11 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "tangential_contact",
         ],
         delegates: &[],
+    },
+    TagEntry {
+        function: "profile_refusal_tag",
+        values: &["empty_profile", "invalid_profile"],
+        delegates: &["segment_error_tag"],
     },
     TagEntry {
         function: "program_refusal_tag",
@@ -5744,12 +5982,17 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "resolve_fault_tag",
-        values: &["part_epsilon_seam", "part_pin_mismatch", "part_unresolved"],
+        values: &["part_epsilon_seam", "part_not_held", "part_unresolved"],
         delegates: &[],
     },
     TagEntry {
         function: "resolve_indeterminate_tag",
-        values: &["target_failed", "target_not_evaluated", "target_poisoned"],
+        values: &[
+            "target_failed",
+            "target_members",
+            "target_not_evaluated",
+            "target_poisoned",
+        ],
         delegates: &[],
     },
     TagEntry {
@@ -5772,6 +6015,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "empty_profile",
             "full_range_angle",
             "hole_touches_axis",
+            "merge_undecided",
             "non_finite_axis",
             "non_manifold_axis_contact",
             "not_finished",
@@ -5786,6 +6030,9 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "underflowed_axis",
             "vertex_crosses_axis",
             "void_insertion",
+            "wall_half_angle",
+            "wall_invariant",
+            "wall_radius",
         ],
         delegates: &[],
     },
@@ -5858,6 +6105,15 @@ const TAG_INVENTORY: &[TagEntry] = &[
         delegates: &[],
     },
     TagEntry {
+        function: "segment_error_tag",
+        values: &[
+            "arc_sweep_undecided",
+            "degenerate_segment",
+            "segment_structure",
+        ],
+        delegates: &[],
+    },
+    TagEntry {
         function: "select_refusal_tag",
         values: &[
             "bad_value",
@@ -5906,6 +6162,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "shell_error_tag",
         values: &[
             "band",
+            "carry",
             "cavity_crosses",
             "cavity_uncertified",
             "chart_sense_mixed",
@@ -5939,12 +6196,9 @@ const TAG_INVENTORY: &[TagEntry] = &[
     TagEntry {
         function: "skin_error_tag",
         values: &[
-            "arc_sweep_undecided",
             "bad_degree",
             "band",
-            "degenerate_section",
             "domain_not_unit",
-            "empty_profile",
             "fit",
             "knot_algebra",
             "no_parameter_step",
@@ -5955,13 +6209,12 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "path_tangent_vanishes",
             "path_undecided",
             "row_motion_undecided",
-            "section_profile",
             "section_shape_mismatch",
             "station_not_finite",
             "structure",
             "too_few_sections",
         ],
-        delegates: &[],
+        delegates: &["profile_refusal_tag"],
     },
     TagEntry {
         function: "slot_id_tag",
@@ -6083,7 +6336,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "split_op_error_tag",
-        values: &["finish", "join", "pieces", "reduce"],
+        values: &["carry", "finish", "join", "pieces", "reduce"],
         delegates: &["join_refusal_tag"],
     },
     TagEntry {
@@ -6134,6 +6387,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "join",
             "malformed_real",
             "malformed_record",
+            "merge",
             "missing_uncertainty",
             "not_yet_supported",
             "nothing_to_import",
@@ -6191,7 +6445,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "meridian_free_curved_face",
             "missing_entity",
             "null_scaffold_edge",
-            "overused_side",
             "pinch_wedge",
             "resolution_overflow",
             "rounding_unresolved",
@@ -6202,7 +6455,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "tolerance_band_unformable",
             "triangulation",
             "trim_loop_orientation",
-            "uncleared_shared_side",
             "unresolved_winding",
             "unsupported_curve",
             "unsupported_curved_domain",
@@ -6229,7 +6481,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "not_a_run",
             "off_trace",
             "on_carrier",
-            "torus",
             "unbounded_carrier",
             "uncovered",
             "undrawn",
@@ -6320,7 +6571,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "coincident_wedges_overlap",
             "coincident_wedges_overlap_undecided",
             "contact_contradicted",
-            "curve_datum_undecided",
             "curved_sense_inverted",
             "cusp_edges_missing",
             "cycle_off_face_side",
@@ -6328,9 +6578,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "dangling_description",
             "dangling_geometry",
             "dangling_topology",
-            "degenerate_spindle",
-            "degenerate_torus",
-            "degenerate_torus_escalated",
             "description_not_adjacent",
             "edge_across_shells",
             "edge_certification",
@@ -6354,6 +6601,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "loop_cycle_overrun",
             "loop_role_inverted",
             "material_on_both_sides",
+            "merge_undecided_at_rest",
+            "mergeable_faces_at_rest",
             "missing_provenance",
             "mixed_dihedral",
             "multiply_owned",
@@ -6392,6 +6641,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "scaffolding_strut_vertex",
             "seam_region_cover_unresolved",
             "seam_region_overcovered",
+            "session_box_uncovered",
+            "session_box_unshown",
             "sheet_apex_reached",
             "shell_disconnected",
             "shell_role_undecided",
@@ -6405,16 +6656,14 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "stale_contact_declaration",
             "stale_null_face_loop",
             "stale_null_face_ownership",
-            "surface_datum_undecided",
             "tangent_not_intrinsic",
+            "tied_vertex_unread",
             "touch_interference",
             "transverse_not_intrinsic",
             "uncertifiable_surface",
             "unmovable",
             "unreachable_half_edge",
             "unrecorded_contact",
-            "unrepresentable_curve_datum",
-            "unrepresentable_surface_datum",
             "vertex_orbit_overrun",
             "volume_sign_unresolved",
             "volume_uncomputable",
@@ -6444,18 +6693,22 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "workspace_error_tag",
         values: &[
             "duplicate_id",
+            "head_moved",
             "header",
             "io",
             "load",
+            "not_held",
             "pin",
-            "pin_mismatch",
             "randomness_unavailable",
             "save",
             "save_target_not_in_store",
             "save_would_duplicate_id",
             "save_would_replace_document",
+            "store_format",
             "unknown_id",
             "update",
+            "version_hash",
+            "would_drop_head",
         ],
         delegates: &[],
     },
@@ -6492,6 +6745,14 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     ("anonymous_var_unread", 2),
     ("assertion_dimension", 2),
     ("band", 17),
+    // A coincidence: an analysis refinement that ran out of its budget
+    // (`refusal_reason_tag`), and a measurement whose stated budget the
+    // door refuses as no budget, under one reading or not finite
+    // (`mass_props_error_tag`).
+    ("budget", 2),
+    // One fact: an operand's contact record a door's carry refuses, at
+    // the split's, the shell's and the blend's door.
+    ("carry", 3),
     // One fact: a ring meeting its outer loop and a ring meeting
     // another ring name the same shape (`ring_pair_contact_tag`);
     // `ring_pair_words_are_the_outer_contact_words` pins them.
@@ -6514,13 +6775,10 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // (`Doc::var_read_faults`): a definition reading a variable at
     // another kind.
     ("definition_var_kind", 2),
-    // Overlapping, not one fact: at rest the word is the ring half's
-    // decided refusal alone (a nonpositive tube is
-    // `unrepresentable_surface_datum` there); in the Boolean, wherever
-    // an operand's face normal is asked (the pierce, a section chord's
-    // region or holding face), it is either half's
-    // (`topo::TorusConvention`).
-    ("degenerate_torus", 2),
+    // One fact on two sides of one decision: the profile validator's
+    // segment degenerate under the band, and the skin's segment that
+    // does not convert, degenerate exactly; both name the same recourse.
+    ("degenerate_segment", 2),
     // Three, and ALL THREE are one fact: `parse_error_tag`,
     // `persist_error_tag` and `edit_error_tag` each mean "the document
     // layer's dimension checker refused", at the text door, the load
@@ -6592,6 +6850,9 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // Two vocabularies: a pose constructed where two others meet, and a
     // coincidence row whose cells share one point.
     ("meet", 2),
+    // One fact at two doors: the coplanar merge refused, at a Boolean's
+    // output stage and at the end of a STEP import.
+    ("merge", 2),
     // A split's and an inline's refusal of a name on a dropped section:
     // one fact (`editor_core::refactor::Unmapped::Section`), one word.
     ("name_on_dropped_section", 2),
@@ -6704,9 +6965,6 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // One fact at the edit door and in the skin: a loft through fewer
     // than two sections.
     ("too_few_sections", 2),
-    // A coincidence: the kind a NURBS patch was promoted to, and a trace
-    // step's fault on a torus carrier.
-    ("torus", 2),
     // One fact at two doors: a step reading a face's trace refused
     // (`TraceRefusal`), carried by the evaluation's node error and by
     // the program's own check alike.
@@ -6751,6 +7009,9 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // One fact, as `circle_circle`.
     ("vertex_on_ring_edge", 2),
     ("vertex_vertex", 4),
+    // One fact at the two sweeps: a wall whose mint contradicted the
+    // profile's validation.
+    ("wall_invariant", 2),
     ("wrong_kind", 2),
 ];
 
@@ -6799,13 +7060,16 @@ fn a_space_mismatch_has_one_word_at_the_door_and_at_evaluation() {
 #[test]
 fn an_empty_profile_is_one_word_at_every_sweep() {
     use crate::tags::{extrude_error_tag, revolve_error_tag, skin_error_tag};
-    use pncad::sweep::{ExtrudeError, RevolveError, SkinError};
+    use pncad::sweep::{ExtrudeError, ProfileRefusal, RevolveError, SkinError};
     let word = extrude_error_tag(&ExtrudeError::EmptyProfile);
     assert_eq!(word, revolve_error_tag(&RevolveError::EmptyProfile));
-    assert_eq!(
-        word,
-        skin_error_tag(&SkinError::EmptyProfile { section: Some(0) })
-    );
+    let loft = SkinError::Section {
+        section: 0,
+        source: ProfileRefusal::Empty,
+    };
+    assert_eq!(word, skin_error_tag(&loft), "a loft's section");
+    let sweep = SkinError::Profile(ProfileRefusal::Empty);
+    assert_eq!(word, skin_error_tag(&sweep), "a path sweep's profile");
 }
 
 #[test]

@@ -2,7 +2,7 @@
 id: a-spline-implicit-arc-is-carried-to-its-node
 kind: unit
 title: A NURBS x implicit arc is carried to its node, certified by limb 3's graded tube
-status: open
+status: parked
 opened: 2026-11-12
 priority: P1
 cost: H

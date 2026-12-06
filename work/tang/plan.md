@@ -169,3 +169,28 @@ The slate is the item files in `work/tangrim/`; `python3 scripts/work.py status 
 ### Exit criteria
 
 None set: the program closes when its slate is empty.
+
+## Hand-back, 2026-12-02 (the sitting of 2026-11-29 to 2026-12-02)
+
+The sitting's P1 slate is done, apart from two design rows held for the Fable reset. The log has the record; the outcome:
+
+- **Built and merged.** Each merged after reviews:
+  - the turned lens (7863);
+  - the elbow (7870);
+  - the capped tube (7865);
+  - the limb-2 tangent witness (7880);
+  - the strut source retired ([ev] 7883);
+  - the general tangent-locus text ([ev] 7882);
+  - U2b (7886);
+  - the point-touch door (7905);
+  - U2c (7906);
+  - the circle build: step 1 (7936), steps 2–4 (7987).
+- **The circle build (7987) is narrowed.** A coaxial circle is glued only where no other edge of either operand stands within one parting radius ρ of it (`glue.rs` `decided_glue`). Four checks in a row each found a wider fault class under a tighter reach. The last was at ε 1e-12, between the second-order strip and ρ (`tang/a-glued-circle-with-an-edge-a-strip-beyond-it-escalates-mapped-source-at-1e-12`, P2). Widening the reach back towards the strip waits on that row.
+- **Held for Fable** (Fable's weekly limit was reached 2026-11-30 ~19:50Z; it resets 2026-12-07):
+  - `a-rim-through-a-node-whose-cap-the-partner-wall-crosses-is-unbuilt` (P1, design): the square bore mouth and the rod's foot on a plate. It needs the designer pair, one Fable.
+  - `pinch-carrying-machinery-valence-4` (P1, design) has U2b and U2c built. What remains is that rim row and the retirement of `OnBoundary` and `GermOnNode`.
+- **Experiments.** No model-compare or fork rows were recorded for units started while Fable was out, as for the earlier outage. The reviews ran on Opus.
+- **Next sitting.**
+  - First, the rim-through-a-node fork with designers, once Fable is back.
+  - Then the P2 tail by the board's order. The circle residues filed by 7987 sit there; weigh them together, since they share `glue.rs` and the crossing layer.
+- **Load:** 14/30 at hand-back.

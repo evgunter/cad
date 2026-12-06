@@ -452,7 +452,7 @@ fn r1_per_chart_cone_offset_reachability_attack() {
             match &got {
                 Ok(_) => {
                     let v1 = volume(&work);
-                    let tier3 = match topo::finish(work.clone(), Tol::witness()) {
+                    let tier3 = match topo::finish(topo::Built::of(work.clone()), Tol::witness()) {
                         Ok(done) => topo::validate_geometric(&done, Tol::witness()),
                         Err(e) => panic!("{what} d={d}: the built body finishes: {e:?}"),
                     };

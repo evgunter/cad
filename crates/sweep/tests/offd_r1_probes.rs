@@ -134,7 +134,7 @@ fn assert_rims_on_cylinders(body: &Body<f64>, face: FaceKey) {
     let cylinders: Vec<f64> = body
         .faces()
         .filter_map(|(fk, _)| match body.face_surface(fk) {
-            Ok(geom::Surface::Cylinder { radius, .. }) => Some(*radius),
+            Ok(geom::Surface::Cylinder { radius, .. }) => Some(radius.get()),
             _ => None,
         })
         .collect();
@@ -344,7 +344,7 @@ fn every_err_path_leaves_the_body_bit_untouched() {
         .find(|(fk, _)| {
             matches!(
                 tube.face_surface(*fk),
-                Ok(geom::Surface::Cylinder { radius, .. }) if (radius - 0.4).abs() < 1e-9
+                Ok(geom::Surface::Cylinder { radius, .. }) if (radius.get() - 0.4).abs() < 1e-9
             )
         })
         .map(|(k, _)| k)

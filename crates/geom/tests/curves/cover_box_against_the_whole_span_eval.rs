@@ -23,7 +23,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 
 fn cover(c: &Curve3<f64>, t0: f64, t1: f64) -> Cover<Interval> {
-    c.map_scalar(Interval::from_f64)
+    c.map_scalar(geom_core::lift::Embed)
         .cover_over(ParamWindow::new(
             Interval::from_f64(t0),
             Interval::from_f64(t1),
@@ -54,11 +54,11 @@ fn a_closed_form_arcs_cover_box_is_its_whole_span_evaluation_and_aabb_steps_it_o
     });
     let circle = Curve3::Circle(Circle::new(
         Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        0.5,
+        geom_core::Size::fixture(0.5),
     ));
     let off = Curve3::Circle(Circle::new(
         Frame::new(Point3::new(-1.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        1.0,
+        geom_core::Size::fixture(1.0),
     ));
     for (what, c, t0, t1) in [
         ("the segment at y = 2", &line, -1.0, 1.0),
@@ -74,7 +74,7 @@ fn a_closed_form_arcs_cover_box_is_its_whole_span_evaluation_and_aabb_steps_it_o
         let (lo, hi) = cv.box_in(&BoxAxes::World);
         let got = brackets(lo, hi);
         let e = c
-            .map_scalar(Interval::from_f64)
+            .map_scalar(geom_core::lift::Embed)
             .eval(Interval::from_bounds(t0.min(t1), t0.max(t1)));
         let want = [e.x.lo(), e.x.hi(), e.y.lo(), e.y.hi(), e.z.lo(), e.z.hi()];
         assert_eq!(
@@ -123,7 +123,7 @@ fn a_rational_arcs_cover_box_is_finite_where_its_whole_span_evaluation_is_the_li
         let spline = NurbsCurve3::new(knots.clone(), control.clone(), weights.to_vec()).unwrap();
         let c = Curve3::Nurbs(Arc::new(spline.clone()));
         let whole = c
-            .map_scalar(Interval::from_f64)
+            .map_scalar(geom_core::lift::Embed)
             .eval(Interval::from_bounds(0.0, 1.0));
         assert!(
             !whole.x.hi().is_finite(),
@@ -163,7 +163,7 @@ fn a_spline_window_with_bracket_ends_reads_its_whole_net() {
         Point3::new(2.0, 0.0, 0.0),
     ];
     let spline = NurbsCurve3::new(knots, control, vec![1.0, 1.0722, 1.0]).unwrap();
-    let c = Curve3::Nurbs(Arc::new(spline)).map_scalar(Interval::from_f64);
+    let c = Curve3::Nurbs(Arc::new(spline)).map_scalar(geom_core::lift::Embed);
     let (lo, hi) = c
         .cover_over(ParamWindow::new(
             Interval::from_bounds(0.2, 0.3),
@@ -194,13 +194,13 @@ fn at_a_crest_of_an_inexact_square_the_cover_reads_at_most_two_ulps_out() {
     for r in [0.7f64, 0.9, 1.3] {
         let c = Curve3::Circle(Circle::new(
             Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            r,
+            geom_core::Size::fixture(r),
         ));
         for (t0, t1) in [(0.0, PI), (0.0, 2.0 * PI), (0.3, 2.0)] {
             let (lo, hi) = cover(&c, t0, t1).box_in(&BoxAxes::World);
             let got = brackets(lo, hi);
             let e = c
-                .map_scalar(Interval::from_f64)
+                .map_scalar(geom_core::lift::Embed)
                 .eval(Interval::from_bounds(t0, t1));
             let want = [e.x.lo(), e.x.hi(), e.y.lo(), e.y.hi()];
             for (k, w) in want.iter().enumerate() {
@@ -220,7 +220,7 @@ fn at_a_crest_of_an_inexact_square_the_cover_reads_at_most_two_ulps_out() {
     }
     let c = Curve3::Circle(Circle::new(
         Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        0.9,
+        geom_core::Size::fixture(0.9),
     ));
     let (_, hi) = cover(&c, 0.0, PI).box_in(&BoxAxes::World);
     assert!(

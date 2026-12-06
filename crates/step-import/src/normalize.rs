@@ -239,17 +239,15 @@ fn mint_band(
             let (origin, axis, u_ref) = (frame.origin(), frame.axis_unit(), frame.u_ref());
             (axis, u_ref, origin, None)
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-        } => {
+        Surface::Torus { frame, ring } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor();
             let (axis, u_ref, center) = (frame.axis_unit(), frame.u_ref(), frame.origin());
             (
                 axis,
                 u_ref,
                 center,
-                Some((center, major_radius, minor_radius)),
+                Some((frame, major_radius, minor_radius)),
             )
         }
         _ => {
@@ -406,12 +404,15 @@ fn mint_band(
             origin: p_start,
             dir: s_axis,
         }),
-        Some((center, major_radius, minor_radius)) => Curve3::circle(
-            crate::signed_zero::plus_zero_point(center + s_u_ref * major_radius),
-            crate::signed_zero::plus_zero(s_u_ref.cross(s_axis.get())),
+        // The tube circle at the seam: the torus frame rolled a quarter
+        // turn about its seam (its axes permuted, one reversed), standing
+        // at the tube's centre there, so nothing is decided or re-squared.
+        Some((frame, major_radius, minor_radius)) => Curve3::Circle(geom::Circle::new(
+            geom::Frame::of_motion(&frame.motion().rolled().with_origin(
+                crate::signed_zero::plus_zero_point(frame.origin() + s_u_ref * major_radius),
+            )),
             minor_radius,
-            s_u_ref,
-        ),
+        )),
     };
     let (t0, t1) = crate::geometry::endpoint_params(gen_id, &carrier, p_start, p_end, false)?;
     solid.edges.insert(
@@ -740,7 +741,7 @@ mod tests {
                 carrier: Curve3::circle(
                     Point3::new(0.0, 0.0, -1.0),
                     Vec3::new(0.0, 0.0, 1.0),
-                    1.0,
+                    geom_core::Size::fixture(1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
                 t0: 0.0,
@@ -778,7 +779,7 @@ mod tests {
                         Vec3::new(0.0, 0.0, -1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    half_angle: std::f64::consts::FRAC_PI_4,
+                    half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
                 },
             )]),
             band_seams: Default::default(),

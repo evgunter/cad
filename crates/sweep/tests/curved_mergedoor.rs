@@ -105,7 +105,7 @@ fn union_honest(label: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Boolea
         "{label}: tier 3"
     );
     assert_eq!(
-        validate_pseudomanifold(&bb.body, &bb.contacts, Tol::witness()),
+        validate_pseudomanifold(&bb.body, bb.contacts(), Tol::witness()),
         Ok(()),
         "{label}: tier 3′"
     );
@@ -764,7 +764,7 @@ fn sphere_torus_and_cone_pairs_record_their_period_closure() {
         let from = (a - centre) / (a - centre).norm();
         let normal = from.cross(out);
         (
-            geom::Curve3::circle(centre, normal, 0.3, from),
+            geom::Curve3::circle(centre, normal, geom_core::Size::fixture(0.3), from),
             0.0,
             core::f64::consts::PI,
         )
@@ -846,7 +846,11 @@ fn a_sphere_zone_halved_by_two_meridians_keeps_the_meridian_between_them() {
                 normal = normal * -1.0;
             }
             let angle = ((b - centre).dot(from) / (b - centre).norm()).acos();
-            (geom::Curve3::circle(centre, normal, 1.0, from), 0.0, angle)
+            (
+                geom::Curve3::circle(centre, normal, geom_core::Size::fixture(1.0), from),
+                0.0,
+                angle,
+            )
         },
     );
     assert_eq!(validate_closed(&zone), Ok(()), "the halved zone: tier 2");

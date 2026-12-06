@@ -1,6 +1,8 @@
-//! **Combining bodies**: the modal layer-3 tools that turn body picks
-//! into exactly one committed combining edit, and the lowering their
-//! ops go through (GAUTH-4, Phase B).
+//! **The seated creation tools**: the modal layer-3 tools that turn
+//! node picks into exactly one committed edit — the combining ones
+//! (boolean, part), the ones that cut, copy or repeat one body (split,
+//! mirror, pattern) and the loft, which skins picked profiles into a
+//! body — and the lowering their ops go through (GAUTH-4, Phase B).
 //!
 //! # Shape
 //!
@@ -421,7 +423,7 @@ impl BooleanTool {
 /// **A body seat and the plane read beside it** — what the split and
 /// the mirror tools hold, one value for both.
 ///
-/// The plane is a FACE pick, held as the mate tool holds its picks and
+/// The plane is a FACE pick, held as the placement editor holds its picks and
 /// marked as they are (`crate::marks::Held`): a face is a name, so it
 /// survives by resolving against the landed evaluation
 /// ([`Self::reconcile_plane`]) and is re-seated by a rename, where the
@@ -564,7 +566,7 @@ impl PlaneSeats {
     }
 
     /// **The plane's survival step**: a held face re-read against the
-    /// landed pair, as the mate tool re-reads its picks, and a held
+    /// landed pair, as the placement editor re-reads its picks, and a held
     /// variable looked up in the landed document; each dropped when it
     /// no longer resolves.
     fn reconcile_plane(
@@ -845,7 +847,7 @@ impl Say for PlaneEvent {
     fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::PlaneLost { role, plane, .. } => {
-                crate::matetool::pick_lost(f, role.name(), plane, by)
+                crate::placement::pick_lost(f, role.name(), plane, by)
             }
             Self::DefinedLost { role, var } => crate::seats::pick_gone(f, role.name(), by.var(var)),
             Self::NotAPlane { role, var } => say!(
@@ -875,58 +877,43 @@ impl core::fmt::Display for PlaneEvent {
     }
 }
 
-vocabulary! {
-    /// **How an assertion bounds its measure** — the assertion form's
-    /// one bound choice, for every measure: from below, from above, at
-    /// one value, or a band, which only a clearance's
-    /// [`ClearanceBounds`] has a shape for.
-    ///
-    /// [`ClearanceBounds`]: pncad::document::ClearanceBounds
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-    pub enum BoundChoice {
-        /// `m ≥ c`.
-        #[default]
-        AtLeast = "at least",
-        /// `m ≤ c`.
-        AtMost = "at most",
-        /// `m = c`.
-        Equal = "exactly",
-        /// `lo ≤ clearance(a, b) ≤ hi`.
-        Between = "between",
-    }
+/// **The bound shape row's choices** ([`BoundShape`]), in the row's
+/// order, each with its label: from below, from above, at one value, or
+/// a band, which only a clearance's bounds have
+/// ([`shape_choices`]).
+///
+/// [`BoundShape`]: pncad::document::BoundShape
+pub const BOUND_SHAPES: [(pncad::document::BoundShape, &str); 4] = {
+    use pncad::document::BoundShape as S;
+    [
+        (S::AtLeast, "at least"),
+        (S::AtMost, "at most"),
+        (S::Equal, "exactly"),
+        (S::Within, "between"),
+    ]
+};
 
-    /// Every choice with its button label — the form's radio row.
-    pub const ALL;
+/// **The shapes `claim` can take**, as the row offers them: every
+/// shape for a clearance, and for a claim over a value every one but
+/// the band.
+pub fn shape_choices(
+    claim: &pncad::document::Claim,
+) -> &'static [(pncad::document::BoundShape, &'static str)] {
+    match claim {
+        pncad::document::Claim::Clearance { .. } => &BOUND_SHAPES,
+        pncad::document::Claim::Value { .. } => &BOUND_SHAPES[..3],
+    }
 }
 
-impl BoundChoice {
-    /// **The clearance bounds this choice writes**: its shape, with
-    /// every end at `at`. The insert writes contact (`0`); each end is
-    /// then a slot row of the requirement (`SlotId::ClearanceBound`).
-    pub fn bounds<S: Clone>(self, at: S) -> pncad::document::ClearanceBounds<S> {
-        use pncad::document::ClearanceBounds as B;
-        match self {
-            Self::AtLeast => B::AtLeast(at),
-            Self::AtMost => B::AtMost(at),
-            Self::Equal => B::Equal(at),
-            Self::Between => B::Within {
-                lo: at.clone(),
-                hi: at,
-            },
-        }
-    }
-
-    /// **The relation this choice holds a value to**, `None` for a
-    /// band, which bounds no value.
-    pub fn relation(self) -> Option<pncad::document::AssertionRelation> {
-        use pncad::document::AssertionRelation as R;
-        match self {
-            Self::AtLeast => Some(R::AtLeast),
-            Self::AtMost => Some(R::AtMost),
-            Self::Equal => Some(R::Equal),
-            Self::Between => None,
-        }
-    }
+/// **A shape's label** ([`BOUND_SHAPES`]).
+pub fn shape_label(shape: pncad::document::BoundShape) -> &'static str {
+    BOUND_SHAPES
+        .iter()
+        .find(|(at, _)| *at == shape)
+        .map_or_else(
+            || unreachable!("every shape has a label"),
+            |(_, label)| label,
+        )
 }
 
 vocabulary! {
@@ -942,6 +929,9 @@ vocabulary! {
         Gap,
         /// The `Distance(a, b)`.
         Distance,
+        /// `solids(a)`, the count of a body's solids: `≥ 1` states that
+        /// the body exists.
+        Solids,
     }
 
     /// Every choice — the form's radio row.
@@ -957,6 +947,27 @@ impl AssertionMeasure {
             Self::Clearance => None,
             Self::Gap => Some(V::Gap),
             Self::Distance => Some(V::Distance),
+            Self::Solids => Some(V::Solids),
+        }
+    }
+
+    /// **How many seats this choice reads**: one body for a count of
+    /// solids, two for every other.
+    pub fn seats(self) -> usize {
+        match self {
+            Self::Solids => 1,
+            Self::Clearance | Self::Gap | Self::Distance => 2,
+        }
+    }
+
+    /// **The bound the form inserts**: contact (`0`, a length) for a
+    /// clearance or a measure between two seats, and existence (`1`, a
+    /// count) for a count of solids. Each is then a slot row of the
+    /// assertion.
+    pub fn at(self, contact: Formula) -> Formula {
+        match self {
+            Self::Solids => Formula::count(1),
+            Self::Clearance | Self::Gap | Self::Distance => contact,
         }
     }
 
@@ -966,20 +977,31 @@ impl AssertionMeasure {
             .map_or("clearance", pncad::document::MeasureVerb::verb)
     }
 
-    /// **The claim this choice writes**, every bound at `at`: a
-    /// clearance in the shape `bound` chooses, or the measure related
-    /// to `at` as `bound` relates; `None` for a band over a measure's
-    /// value. The insert writes contact (`0`); each bound is then a
-    /// slot row of the assertion.
-    pub fn claim(self, bound: BoundChoice, at: Formula) -> Option<AssertedClaim> {
-        Some(match self.verb() {
-            None => AssertedClaim::Clearance(bound.bounds(at)),
-            Some(measure) => AssertedClaim::Value {
-                measure,
-                relation: bound.relation()?,
+    /// **The claim this choice writes**, its bound at `at` and related
+    /// to it as `relation` relates: a clearance bounded so, a measure
+    /// between the two seats, or a count of the first seat's solids.
+    /// The insert writes contact (`0`), or existence for a count
+    /// ([`Self::at`]); the bound is then a slot row of the assertion,
+    /// and its shape the assertion's bound shape row.
+    pub fn claim(self, relation: pncad::document::AssertionRelation, at: Formula) -> Asserting {
+        use pncad::document::{ClearanceBounds as B, PairMeasure as P};
+        let between = |measure| AssertedClaim::Value {
+            measure,
+            relation,
+            bound: at.clone(),
+        };
+        match self {
+            Self::Clearance => Asserting::Between(AssertedClaim::Clearance(B::from_ends(
+                relation.into(),
+                |_| at.clone(),
+            ))),
+            Self::Gap => Asserting::Between(between(P::Gap)),
+            Self::Distance => Asserting::Between(between(P::Distance)),
+            Self::Solids => Asserting::Solids {
+                relation,
                 bound: at,
             },
-        })
+        }
     }
 }
 
@@ -1019,9 +1041,20 @@ enum AssertedPick {
 /// second, the seats' pick rule ([`Seats::pick`]). A face picked in the
 /// picture seats that face, on the body the picture draws it on; a node
 /// picked in the tree seats its body.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+///
+/// **The tool inserts at least** ([`Self::relation`]): how the claim
+/// bounds is the assertion's own row once it is inserted, and only a
+/// finding's lead says otherwise ([`Self::led`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssertionTool {
     picks: [Option<AssertedPick>; 2],
+    relation: pncad::document::AssertionRelation,
+}
+
+impl Default for AssertionTool {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// **Seat `i`'s role**, as a body and as a face: the first seat, then
@@ -1035,17 +1068,19 @@ fn asserted(i: usize) -> (Seat, FaceRole) {
 }
 
 impl AssertionTool {
-    /// A tool holding nothing.
+    /// A tool holding nothing, inserting at least.
     pub const fn new() -> Self {
         Self {
             picks: [None, None],
+            relation: pncad::document::AssertionRelation::AtLeast,
         }
     }
 
     /// **The tool a finding's opposed pair leads to**
     /// ([`crate::recourse::Lead::AssertGap`]): its two references
     /// seated, outer then inner, as the kernel minted them for the
-    /// `Gap` that would quiet the overlap. The bound is the person's.
+    /// `Gap` that would quiet the overlap, which bounds it from above.
+    /// The bound's value is the person's.
     pub fn led(pair: &pncad::document::OpposedPair) -> Self {
         let [outer, inner] = pair.references.clone();
         Self {
@@ -1053,7 +1088,14 @@ impl AssertionTool {
                 Some(AssertedPick::Minted(outer)),
                 Some(AssertedPick::Minted(inner)),
             ],
+            relation: pncad::document::AssertionRelation::AtMost,
         }
+    }
+
+    /// **How the inserted claim relates its measure to its bound**: at
+    /// least, or at most where a finding's lead opened the tool.
+    pub fn relation(&self) -> pncad::document::AssertionRelation {
+        self.relation
     }
 
     /// The seat the next pick lands in.
@@ -1104,9 +1146,18 @@ impl AssertionTool {
         }
     }
 
-    /// Empty both seats.
+    /// Empty both seats, and insert at least again: a lead's at most
+    /// belonged to the seats it led to.
     pub fn clear(&mut self) {
-        self.picks = [None, None];
+        *self = Self::new();
+    }
+
+    /// **At least again once no seat is held**: a lead's relation is
+    /// its seats', and the form has no row to change it by.
+    fn settle(&mut self) {
+        if self.picks.iter().all(Option::is_none) {
+            self.relation = Self::new().relation;
+        }
     }
 
     /// **The body seats' survival step** ([`crate::seats`]): a seat
@@ -1132,6 +1183,7 @@ impl AssertionTool {
                 events.push(SeatEvent::PickLost { seat, node });
             }
         }
+        self.settle();
         events
     }
 
@@ -1163,6 +1215,7 @@ impl AssertionTool {
                 resolution: Box::new(verdict),
             });
         }
+        self.settle();
         events
     }
 
@@ -1205,12 +1258,17 @@ impl AssertionTool {
         ])
     }
 
-    /// **The one committed edit**: `claim` between the two seats.
+    /// **The one committed edit**: `claim` between the two seats, or a
+    /// count of solids over the first ([`SessionOp::AssertSolids`]).
+    /// A count reads the first seat alone: a second seat still held,
+    /// picked before the form chose a count, is not read, and stays
+    /// held for a measure between two seats chosen again.
     ///
     /// # Errors
     ///
-    /// [`SeatError::Empty`] naming the first seat still open.
-    pub fn op(&self, claim: AssertedClaim) -> Result<SessionOp, SeatError> {
+    /// [`SeatError::Empty`] naming the first seat still open that the
+    /// claim reads.
+    pub fn op(&self, claim: impl Into<Asserting>) -> Result<SessionOp, SeatError> {
         let seat = |i: usize| match &self.picks[i] {
             Some(AssertedPick::Body(node)) => Ok(AssertedSeat::Body(Operand::Node(node.id()))),
             Some(AssertedPick::Face(held)) => Ok(AssertedSeat::Face(held.face().clone())),
@@ -1219,11 +1277,42 @@ impl AssertionTool {
                 seat: asserted(i).0,
             }),
         };
-        Ok(SessionOp::AddAssertion {
-            a: seat(0)?,
-            b: seat(1)?,
-            claim,
+        Ok(match claim.into() {
+            Asserting::Solids { relation, bound } => SessionOp::AssertSolids {
+                of: seat(0)?,
+                relation,
+                bound,
+            },
+            Asserting::Between(claim) => SessionOp::AddAssertion {
+                a: seat(0)?,
+                b: seat(1)?,
+                claim,
+            },
         })
+    }
+}
+
+/// **What the assertion form commits** ([`AssertionMeasure::claim`]):
+/// a claim between its two seats, or a count of its first seat's
+/// solids, each the session op that reads that many seats.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Asserting {
+    /// A clearance or a measure between the two seats
+    /// ([`SessionOp::AddAssertion`]).
+    Between(AssertedClaim),
+    /// `solids(first seat)` related to the bound
+    /// ([`SessionOp::AssertSolids`]).
+    Solids {
+        /// How the count must relate to the bound.
+        relation: pncad::document::AssertionRelation,
+        /// The bound, a count.
+        bound: Formula,
+    },
+}
+
+impl From<AssertedClaim> for Asserting {
+    fn from(claim: AssertedClaim) -> Self {
+        Self::Between(claim)
     }
 }
 
@@ -1265,7 +1354,7 @@ impl Say for AssertionEvent {
     fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::FaceLost { role, face, .. } => {
-                crate::matetool::pick_lost(f, role.name(), face, by)
+                crate::placement::pick_lost(f, role.name(), face, by)
             }
             Self::SeveralCopies { node, copies } => {
                 let held = HeldNodes::of_nodes(by.document(), [node.clone()]);
@@ -1294,47 +1383,6 @@ impl core::fmt::Display for AssertionEvent {
                 let held = HeldNodes::of_nodes(None, [node.clone()]);
                 pncad::document::display_said(self, Speaker::held(&held), f)
             }
-        }
-    }
-}
-
-/// **The Transform tool before its door opens**: a pick opens the
-/// placement editor in its place ([`crate::matetool::MateTool::moving`]),
-/// and a split picked whole waits here for the half that is the body.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct TransformTool {
-    split: Option<SpokenNode>,
-}
-
-impl TransformTool {
-    /// A tool waiting for its pick.
-    pub const fn new() -> Self {
-        Self { split: None }
-    }
-
-    /// The split picked whole, waiting for its half.
-    pub fn awaiting_half(&self) -> Option<&SpokenNode> {
-        self.split.as_ref()
-    }
-
-    /// Wait on `split` for its half.
-    pub(crate) fn await_half(&mut self, split: SpokenNode) {
-        self.split = Some(split);
-    }
-
-    /// The split, spoken again from `doc` ([`SpokenNode::respoken`]).
-    pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
-        self.split = self.split.take().map(|split| split.respoken(doc));
-    }
-
-    /// The survival step: a split `doc` no longer holds stops waiting.
-    pub fn reconcile(&mut self, doc: &Doc<ProfileProgram>) {
-        if self
-            .split
-            .as_ref()
-            .is_some_and(|split| doc.node(split.id()).is_none())
-        {
-            self.split = None;
         }
     }
 }
@@ -1740,6 +1788,12 @@ pub enum StepClearFault {
         /// The node picked, as the landed document held it.
         input: SpokenNode,
     },
+    /// The input is ∅, the empty value: a body of no solids, with no
+    /// material to step a copy clear of.
+    Empty {
+        /// The node picked, as the landed document held it.
+        input: SpokenNode,
+    },
     /// The input reads a split's half that holds no material: the
     /// split's plane misses the body on that side.
     EmptyHalf {
@@ -1786,6 +1840,11 @@ impl StepClearFault {
                 f,
                 "{input}'s value is several bodies; a step clears ONE — project the one you \
                  mean first",
+                input = crate::tree::spelled(input)
+            ),
+            Self::Empty { input } => write!(
+                f,
+                "{input} is the empty value, which holds no material to step a copy clear of",
                 input = crate::tree::spelled(input)
             ),
             Self::EmptyHalf { input, half } => write!(
@@ -1852,6 +1911,7 @@ impl core::error::Error for StepClearFault {}
 /// # Errors
 ///
 /// [`StepClearFault::NoValue`], [`StepClearFault::NotOneBody`],
+/// [`StepClearFault::Empty`], [`StepClearFault::EmptyHalf`],
 /// [`StepClearFault::Unmeasured`], [`StepClearFault::NoExtent`].
 pub fn step_clear_of(
     doc: &Doc<ProfileProgram>,
@@ -1863,12 +1923,16 @@ pub fn step_clear_of(
     // no output.
     let (node, port) = crate::world::read_output(doc, input)
         .unwrap_or_else(|| unreachable!("a body read the session admitted names an output"));
-    let value = eval.usable(node).map_err(|standing| {
+    eval.built(node).map_err(|standing| {
         let standing = crate::tree::standing_as_drawn(standing, eval);
         let held = held_by(&standing, doc);
         StepClearFault::NoValue { standing, held }
     })?;
     let spoken = || doc.spoken(node);
+    // A family built, and is no one body to step clear of.
+    let Ok(value) = eval.usable(node) else {
+        return Err(StepClearFault::NotOneBody { input: spoken() });
+    };
     let body = match port {
         Some(port) => match value.payload.output_body(u32::from(port)) {
             Ok(body) => Some(body),
@@ -1883,6 +1947,9 @@ pub fn step_clear_of(
                 _ => None,
             },
         },
+        None if value.payload.is_empty() => {
+            return Err(StepClearFault::Empty { input: spoken() });
+        }
         None => value.payload.one_body().flatten(),
     }
     .ok_or_else(|| StepClearFault::NotOneBody { input: spoken() })?;
@@ -1964,6 +2031,9 @@ impl StepClearFault {
             Self::NotOneBody { input } => Self::NotOneBody {
                 input: again(input),
             },
+            Self::Empty { input } => Self::Empty {
+                input: again(input),
+            },
             Self::EmptyHalf { input, half } => Self::EmptyHalf {
                 input: again(input),
                 half,
@@ -2023,4 +2093,136 @@ pub fn part_node(
 /// part form's and a boolean seat's (`seats::Port::body_read`).
 pub fn member_read(read: impl Into<Operand>, at: &[i64]) -> pncad::document::BodyRead<Formula> {
     pncad::document::BodyRead::indexed(read, at.iter().map(|&i| Formula::count(i)).collect())
+}
+
+/// **The loft tool**: the profiles a loft skins, in skin order,
+/// committing one [`SessionOp::AddLoft`].
+///
+/// A pick appends a section, so the pick order IS the skin order (a
+/// node picked twice is a section twice, which the loft's evaluation
+/// judges). The tool routes picks and does not judge them: a pick that
+/// is no profile, or loops that do not correspond, are the commit
+/// door's and the evaluation's refusals, as the boolean tool leaves a
+/// member's kind to its door.
+///
+/// **Each later section stands one step further along the first's own
+/// `z`** ([`LOFT_SECTION_STEP`] times its place), its station a single
+/// slide the Properties slot rows then edit, and the v degree is 1,
+/// which every count of sections admits. A station's SHAPE (which
+/// moves, along which axes) is not edited here: only
+/// `DocEdit::SetLoftSections` re-writes it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LoftTool {
+    sections: Vec<SpokenNode>,
+}
+
+/// How far each later loft section stands from the one before it, along
+/// the first section's own `z`, as the loft tool commits it, metres.
+pub const LOFT_SECTION_STEP: f64 = 0.01;
+
+impl LoftTool {
+    /// Feed one node pick: the next section, in skin order.
+    pub fn pick(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId) {
+        self.sections.push(doc.spoken(node));
+    }
+
+    /// The held sections' nodes, in skin order.
+    pub fn picks(&self) -> Vec<RecipeNodeId> {
+        self.sections.iter().map(SpokenNode::id).collect()
+    }
+
+    /// Drop every section.
+    pub fn clear(&mut self) {
+        self.sections.clear();
+    }
+
+    /// **The panel's held-picks line**: `section 1`, `section 2`, … in
+    /// skin order, one more said open while fewer than two are held,
+    /// each said by `by` as a seat says its pick.
+    pub fn line(&self, by: Speaker<'_>) -> String {
+        let shown = self.sections.len().max(2);
+        picks_line((0..shown).map(|i| {
+            (
+                format!("section {}", i + 1),
+                self.sections
+                    .get(i)
+                    .map(|node| pick_said(by, node, &Port::ALONE, Seat::LoftSection)),
+            )
+        }))
+    }
+
+    /// The survival step ([`crate::seats`]): a section whose node left
+    /// the document leaves the list, and the sections after it close up.
+    pub fn reconcile(&mut self, doc: &Doc<ProfileProgram>) -> Vec<SeatEvent> {
+        let (kept, gone): (Vec<_>, Vec<_>) = core::mem::take(&mut self.sections)
+            .into_iter()
+            .partition(|node| doc.node(node.id()).is_some());
+        self.sections = kept;
+        gone.into_iter()
+            .map(|node| SeatEvent::PickLost {
+                seat: Seat::LoftSection,
+                node,
+            })
+            .collect()
+    }
+
+    /// The held sections spoken again from `doc` ([`Seats::respeak`]).
+    pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
+        for node in &mut self.sections {
+            *node = node.respoken(doc);
+        }
+    }
+
+    /// **The sections the commit skins**: the first, and the later ones
+    /// in skin order.
+    ///
+    /// # Errors
+    ///
+    /// [`SeatError::Empty`] naming [`Seat::LoftSection`] while none is
+    /// held, and [`SeatError::OnlyOne`] while one is. Node kinds refuse
+    /// at the session door.
+    pub fn sections(&self) -> Result<(RecipeNodeId, Vec<RecipeNodeId>), SeatError> {
+        let seat = Seat::LoftSection;
+        match &self.sections[..] {
+            [] => Err(SeatError::Empty { seat }),
+            [_] => Err(SeatError::OnlyOne { seat }),
+            [first, then @ ..] => Ok((first.id(), then.iter().map(SpokenNode::id).collect())),
+        }
+    }
+}
+
+/// **The loft the loft tool commits** ([`SessionOp::AddLoft`]): through
+/// `first` and then `then` in skin order, each later section slid
+/// [`LOFT_SECTION_STEP`] further along the first's own `z` than the one
+/// before, written in `notation`'s length unit, at v degree 1.
+///
+/// # Errors
+///
+/// The notation's [`pncad::document::DimensionError`] where it cannot
+/// write a station.
+pub fn loft_op(
+    first: RecipeNodeId,
+    then: &[RecipeNodeId],
+    notation: crate::props::Notation,
+) -> Result<SessionOp, pncad::document::DimensionError> {
+    use crate::props::WorkingNotation as _;
+    let then = then
+        .iter()
+        .zip(1_u32..)
+        .map(|(&node, place)| {
+            let by = notation.length_literal(LOFT_SECTION_STEP * f64::from(place))?;
+            Ok((
+                node,
+                vec![pncad::document::StationMove::Slide {
+                    along: pncad::document::Axis3::Z,
+                    by,
+                }],
+            ))
+        })
+        .collect::<Result<_, pncad::document::DimensionError>>()?;
+    Ok(SessionOp::AddLoft {
+        first,
+        then,
+        v_degree: Formula::count(1),
+    })
 }

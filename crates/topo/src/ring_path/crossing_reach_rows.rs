@@ -24,7 +24,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3};
 
 use super::spline_wall::IsoPiece;
-use super::{Piece, SplineArc, spline_crossings};
+use super::{Piece, PieceSpan, SplineArc, spline_crossings};
 
 const ACROSS: &str = "split_ring_path_spline_across";
 
@@ -78,7 +78,7 @@ fn across_the_axis(s: f64) -> SplineArc<f64> {
 }
 
 /// What `spline_crossings` reads of `piece` against `arc`.
-fn crossings(piece: &Piece<f64>, arc: &SplineArc<f64>) -> String {
+fn crossings(piece: PieceSpan<f64>, arc: &SplineArc<f64>) -> String {
     match spline_crossings(piece, arc, false, 0.0, band()) {
         Ok(n) => format!("Ok({n:?})"),
         Err(d) => format!("Err({:?})", d.predicate),
@@ -87,26 +87,28 @@ fn crossings(piece: &Piece<f64>, arc: &SplineArc<f64>) -> String {
 
 /// The straight line along `x̂` from `x = −1` to `x = 3`: met at the
 /// origin it reaches 3, its chord 4.
-fn ruling() -> Piece<f64> {
+fn ruling() -> PieceSpan<f64> {
     Piece::Ruling {
         from: Point3::new(-1.0, 0.0, 0.0),
         to: Point3::new(3.0, 0.0, 0.0),
     }
+    .spanned(0.0)
 }
 
 /// The same line as an iso piece of a spline wall: a degree-one spline.
-fn iso_line() -> Piece<f64> {
+fn iso_line() -> PieceSpan<f64> {
     let net = geom::NurbsCurve3::new(
         KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
         vec![Point3::new(-1.0, 0.0, 0.0), Point3::new(3.0, 0.0, 0.0)],
         vec![1.0, 1.0],
     )
     .unwrap();
-    Piece::Iso(IsoPiece {
+    IsoPiece {
         curve: std::sync::Arc::new(net),
         span: (0.0, 1.0),
         forward: true,
-    })
+    }
+    .spanned()
 }
 
 /// `piece`, met at the origin by the spline at three sines, under the
@@ -119,14 +121,14 @@ fn iso_line() -> Piece<f64> {
 /// - At `s = 5·10⁻⁴` it is `1.5·10⁻³`, in band again. Over half the reach
 ///   it would read Zero, and the path would say nothing.
 /// - At `s = 6·10⁻³` it is `1.8·10⁻²`, definite: one crossing.
-fn reads_its_reach_from_the_meeting(what: &str, piece: &Piece<f64>) {
+fn reads_its_reach_from_the_meeting(what: &str, piece: fn() -> PieceSpan<f64>) {
     let escalated = format!("Err({:?})", Some(ACROSS));
     for (s, want) in [
         (3e-3, escalated.clone()),
         (5e-4, escalated),
         (6e-3, "Ok(Some(1))".to_owned()),
     ] {
-        let got = crossings(piece, &across_the_axis(s));
+        let got = crossings(piece(), &across_the_axis(s));
         assert_eq!(got, want, "{what} at the sine {s}");
     }
 }
@@ -136,7 +138,7 @@ fn reads_its_reach_from_the_meeting(what: &str, piece: &Piece<f64>) {
 /// its ends, as it was) or half the reach.
 #[test]
 fn a_ruling_crossed_away_from_its_ends_is_levered_at_its_reach() {
-    reads_its_reach_from_the_meeting("the ruling", &ruling());
+    reads_its_reach_from_the_meeting("the ruling", ruling);
 }
 
 /// **An iso piece of a spline wall is levered at its reach from the
@@ -144,5 +146,5 @@ fn a_ruling_crossed_away_from_its_ends_is_levered_at_its_reach() {
 /// the arm is the chord or half the reach.
 #[test]
 fn an_iso_piece_crossed_away_from_its_ends_is_levered_at_its_reach() {
-    reads_its_reach_from_the_meeting("the iso piece", &iso_line());
+    reads_its_reach_from_the_meeting("the iso piece", iso_line);
 }

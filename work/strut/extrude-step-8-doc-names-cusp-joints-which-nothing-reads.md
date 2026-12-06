@@ -2,10 +2,13 @@
 id: extrude-step-8-doc-names-cusp-joints-which-nothing-reads
 kind: issue
 title: extrude's step 8 doc says the sweep trusts ValidatedLoop::cusp_joints, which no sweep code reads
-status: open
+status: closed
 opened: 2026-10-19
 priority: P3
 cost: E
+closed: 2026-11-29
+pr: 7866
+branch: strut/extrude-strut-rule-one-home
 ---
 
 
@@ -32,3 +35,13 @@ The fix is the doc: say that a cusp joint, declared or decided, sweeps
 a strut at material wedge 0 because the walls meet there, and that the
 body, not the profile's record, is what makes it legal (the must-carry
 stations and tier 3's wedge-0 arm). Cost: one paragraph.
+
+## Closed
+
+2026-11-29, PR 7866. Step 8 is no longer a numbered step. A **Cusps**
+paragraph after the D9 order paragraph now says that a cusp joint,
+declared or raw-authored, is swept as any strut (step 4) at material
+wedge 0, that nothing reads `cusp_joints`, and that the strut's
+legality is read off the body (step 4's wedge, and tier 3). The sibling
+doc on `Revolved::body` (`crates/sweep/src/revolve/mod.rs`) is
+corrected the same way.

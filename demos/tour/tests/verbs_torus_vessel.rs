@@ -174,7 +174,7 @@ fn stored_minors(body: &Body<f64>) -> Vec<u64> {
     let mut out: Vec<f64> = body
         .faces()
         .filter_map(|(fk, _)| match body.face_surface(fk) {
-            Ok(Surface::Torus { minor_radius, .. }) => Some(*minor_radius),
+            Ok(Surface::Torus { ring, .. }) => Some(ring.minor_radius()),
             _ => None,
         })
         .collect();
@@ -221,7 +221,8 @@ fn sense_row(centre_rho: f64, winding: ArcSweep, scale: f64, what: &str) {
     for k in [1.0_f64, 2.0, 3.0, 4.0] {
         let t = scale * k / 128.0;
         let hollow = pncad::topo::shell(
-            &pncad::topo::finish(body.clone(), tol).expect("a finished operand"),
+            &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
+                .expect("a finished operand"),
             t,
             tol,
         )
@@ -320,7 +321,8 @@ fn one_body_carrying_both_senses_moves_each_chart_its_own_way() {
 
     let t = 1.0 / 128.0;
     let hollow = pncad::topo::shell(
-        &pncad::topo::finish(body.clone(), tol).expect("a finished operand"),
+        &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
+            .expect("a finished operand"),
         t,
         tol,
     )

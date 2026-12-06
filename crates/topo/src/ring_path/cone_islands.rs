@@ -108,7 +108,7 @@ pub(crate) fn frames() -> [Frame; 3] {
 pub(crate) fn cone(f: Frame, mirror: bool) -> geom::Surface<f64> {
     geom::Surface::Cone {
         frame: geom::Frame::new(f.o, if mirror { -f.z } else { f.z }, f.x),
-        half_angle: FRAC_PI_6,
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
     }
 }
 

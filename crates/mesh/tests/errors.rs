@@ -120,8 +120,6 @@ test_utils::f6_variants! {
         TrimLoopOrientation,
         FoldedTriangle,
         UnresolvedWinding,
-        UnclearedSharedSide,
-        OverusedSide,
         SphereTrimShape,
         WrapStripTurn,
         LiftedColumnOff,
@@ -354,17 +352,6 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
             ],
         ),
         (
-            TessellateError::UnclearedSharedSide { face },
-            vec!["boundary chord points", "four"],
-        ),
-        (
-            TessellateError::OverusedSide {
-                faces: vec![face, face],
-                uses: 4,
-            },
-            vec!["4 triangles", "2 faces", "not a closed manifold"],
-        ),
-        (
             TessellateError::SphereTrimShape {
                 face,
                 edge,
@@ -504,7 +491,7 @@ fn two_faces_refusing_differently_report_the_first_in_arena_order() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cone = || Surface::Cone {
         frame: geom::Frame::new(
@@ -512,7 +499,7 @@ fn two_faces_refusing_differently_report_the_first_in_arena_order() {
             Vec3::new(0.0, 0.0, -1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: 0.5,
+        half_angle: geom::HalfAngle::fixture(0.5),
     };
 
     let cylinder = || Surface::Cylinder {
@@ -521,7 +508,7 @@ fn two_faces_refusing_differently_report_the_first_in_arena_order() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 3.0,
+        radius: geom::Radius::fixture(3.0, geom_core::Tol::witness()),
     };
 
     let clean = washer();

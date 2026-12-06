@@ -22,7 +22,7 @@ that solve first and evaluate after pay twice.
 
 The sites, as of the PR:
 
-- `crates/viewer/src/matetool.rs` — `MateTool::proposal` builds
+- `crates/viewer/src/placement.rs` — `PlacementEditor::proposal` builds
   `mate_reach(opts, tol)` and calls `solve_document`, then the session
   evaluates the committed document through the seam.
 - `crates/pncad-py/src/py/mate.rs` — `solve_document(doc, resolver=)`

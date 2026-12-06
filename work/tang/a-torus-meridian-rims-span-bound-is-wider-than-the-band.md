@@ -2,7 +2,8 @@
 id: a-torus-meridian-rims-span-bound-is-wider-than-the-band
 kind: issue
 title: The jet schedule's span bound on a circle carrier off a torus's axis (the G1 tube chain's meridian rim) is ~1.2 m, so its declared Seam cannot verify
-status: open
+status: closed
+closed: 2026-11-29
 opened: 2026-10-10
 priority: P1
 cost: M
@@ -78,3 +79,38 @@ The lane's first build read the touch as the two operands' limb-2 bounds summed.
 - **The split between the designers.** One leaned at the end to the sum refined toward a target (simpler; it reuses limb 2's data unchanged; stricter by at most a factor of 2 on a witness's offset, and reachable only with a handed-in witness). It called the choice close and named the signed form exact. The other moved to the signed form for that reason. The orchestrator takes the signed form on final-state grounds (`docs/prompts/designer.md` §4).
 - **Sequencing.** The two C2-reader changes (the signed per-part output and the `u_ref`-free frame) land in this row's PR, on PCERT's ground; PCERT has no orchestrator on the track. Any 1e-12 row still red after them is the quartic's, pinned with that reason to the SHELL row.
 - **Rejected:** re-pinning the rows to refuse (a capability loss at an admitted ε, which would be Ev's call); one composite of `f₁ − σf₂` (mixed units: m² against m⁴); a coaxial rung in `tangent.rs` (the claim stated twice).
+
+## Closed (2026-11-29, TANG, `tang/tangent-witness-limb2`)
+
+Built as decided, with the 1e-12 fork's ruling:
+
+- **The witness** between samples is C2's limb 2 against each surface
+  (`edge_nurbs::tangent_witness_limb`, the lane's `tangent_witness`),
+  in the edge certifier and in `contact_verify`. It answers the claim
+  alone and hands on no bound. The sample-wise "definitely off" ruling
+  stays (`contact_verify::on_surface_at`).
+- **The touch** is one signed reading of the pair's separation
+  (`pcurve_cache::touch_enclosure`, the lane's `tangent_touch`). Per
+  part, on one partition both operands share, it reads `c₁d₁ + c₂d₂`,
+  each `dᵢ` the part's signed distance (`SpanHull::signed`: `f`'s
+  enclosure over `Meters::signed_divisor`). It is refined against its
+  own bound and decided at ε. The sides are one along the edge: σ in
+  the certifier (a flip refuses on the orientation's margin), the
+  faces' senses with the normals' agreement in `contact_verify`.
+- **Retired:** `TangentSpanBounds::residual_sag` and `gap_sag`, with
+  the circle arm's torus and cone residual algebra.
+- **Limb 2's twin** (`pcurve_cache::limb2_twin`) is framed by its
+  origin and axis alone, squared once.
+- **Limb 2's torus lever** is decided as the length `ρ + R − r`
+  (`work/pcert/limb-2s-torus-lever-is-an-area-decided-against-a-length.md`,
+  closed).
+- **Off-coaxial drift** on a torus or cone refuses typed:
+  `CertifyError::TangentDriftUnargued` and `Uncertified::DriftUnargued`.
+- **The meridian, Villarceau and coaxial circles' witnesses** clear
+  limb 2, and a meridian lifted 100ε is limb 2's measured miss
+  (`crates/geom-brep/tests/tangent_witness_reads_limb_2.rs`).
+
+The ball on a spine certifies once
+`the-off-coaxial-torus-and-cone-drift-bound-has-no-soundness-argument`
+derives the drift.
+

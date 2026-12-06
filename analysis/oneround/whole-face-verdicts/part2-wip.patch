@@ -1,0 +1,379 @@
+diff --git a/crates/topo/src/boolean/carrier_pair.rs b/crates/topo/src/boolean/carrier_pair.rs
+index e3bd8b599..8ead6633c 100644
+--- a/crates/topo/src/boolean/carrier_pair.rs
++++ b/crates/topo/src/boolean/carrier_pair.rs
+@@ -18,7 +18,7 @@ use crate::live::BoundaryMember;
+ 
+ mod verdict;
+ use verdict::Over;
+-pub use verdict::{PairVerdict, SameCarrier};
++pub use verdict::{CarrierUse, PairVerdict, SameCarrier};
+ 
+ /// **The one flush-pair door**: the carrier ladder for a single
+ /// cross-body PLANAR face pair — [`carrier_pair_relation`] restricted
+@@ -195,7 +195,7 @@ pub fn carrier_pair_relation<T: Decide>(
+     fb: FaceKey,
+     band: Band,
+ ) -> Result<Result<CarrierRelation, CarrierEqError>, PairUnread> {
+-    Ok(carrier_pair_decided(a, fa, b, fb, band)?.map(PairVerdict::relation))
++    Ok(carrier_pair_decided(a, fa, b, fb, band)?.map(|verdict| verdict.relation()))
+ }
+ 
+ /// [`carrier_pair_relation`] with the reading that decided it
+@@ -218,7 +218,7 @@ pub fn carrier_pair_decided<T: Decide>(
+     b: &Body<T>,
+     fb: FaceKey,
+     band: Band,
+-) -> Result<Result<PairVerdict, CarrierEqError>, PairUnread> {
++) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
+     seated_pair_decided((Seat::own(a), fa), (Seat::own(b), fb), band)
+ }
+ 
+@@ -238,7 +238,7 @@ pub fn seated_pair_decided<T: Decide>(
+     (a, fa): (Seat<'_, T>, FaceKey),
+     (b, fb): (Seat<'_, T>, FaceKey),
+     band: Band,
+-) -> Result<Result<PairVerdict, CarrierEqError>, PairUnread> {
++) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
+     verdict::read((a, fa), (b, fb), &Over::Pair, band)
+ }
+ 
+@@ -263,7 +263,7 @@ pub(super) fn carrier_pair_decided_over<T: Decide>(
+     fb: FaceKey,
+     moved: (super::Operand, &std::collections::BTreeSet<FaceKey>),
+     band: Band,
+-) -> Result<Result<PairVerdict, CarrierEqError>, PairUnread> {
++) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
+     let over = Over::Moved(moved.0, moved.1);
+     verdict::read((Seat::own(a), fa), (Seat::own(b), fb), &over, band)
+ }
+diff --git a/crates/topo/src/boolean/carrier_pair/verdict.rs b/crates/topo/src/boolean/carrier_pair/verdict.rs
+index 6b678972e..cfb4b737a 100644
+--- a/crates/topo/src/boolean/carrier_pair/verdict.rs
++++ b/crates/topo/src/boolean/carrier_pair/verdict.rs
+@@ -15,16 +15,23 @@
+ //! restates a verdict an earlier operation's reading minted).
+ 
+ use geom_brep::carrier_eq::PairDoorReading;
+-use geom_brep::{CarrierEqError, CarrierRelation, CarrierVerdict};
+-use geom_core::{Band, Decide, Decided, MarginDiag};
++use std::collections::BTreeSet;
++
++use geom_brep::{CarrierEqError, CarrierRelation, CarrierVerdict, ExtentBall};
++use geom_core::{Band, Decide, Decided, MarginDiag, Real};
+ 
+ use super::{PairExtent, PairUnread, glue_extent, seated_carriers, seated_extent};
+ use crate::Seat;
++use crate::body::Body;
+ use crate::entity::FaceKey;
++use crate::geometry::SurfaceKey;
+ 
+ /// **Two faces on one carrier over the whole of both**: the pair's
+-/// displacement bound decided Zero at every point of a ball enclosing
+-/// the two faces, with the orientation their senses make.
++/// displacement bound decided Zero at every point of a region enclosing
++/// the two faces, with the orientation their senses make. It holds what
++/// it is a verdict about: the two faces' surface records, the faces it
++/// was read over on each side (the two decided, and every face the glue
++/// moves), and the region it was read over, as read.
+ ///
+ /// Only the face-pair door makes one
+ /// ([`carrier_pair_decided`](super::carrier_pair_decided),
+@@ -32,27 +39,45 @@ use crate::entity::FaceKey;
+ /// faces, so no reading of a corner's neighbourhood is one:
+ ///
+ /// ```compile_fail,E0451
+-/// let _ = topo::boolean::SameCarrier { aligned: true };
++/// let _ = topo::boolean::SameCarrier::<f64> {
++///     aligned: true,
++///     records: unimplemented!(),
++///     faces: unimplemented!(),
++///     region: None,
++///     margin: None,
++/// };
+ /// ```
+-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+-pub struct SameCarrier {
++///
++/// What acts on faces takes a [`CarrierUse`], this verdict checked by
++/// keys against the faces acted on ([`Self::used_on`]).
++#[derive(Clone, Debug, PartialEq)]
++pub struct SameCarrier<T: Real> {
+     aligned: bool,
++    /// The two faces' surface records as read, each in its body's keys;
++    /// none for a row's stated verdict.
++    records: Option<[SurfaceKey; 2]>,
++    /// The faces the verdict was read over, on each side.
++    faces: [BTreeSet<FaceKey>; 2],
++    /// The region it was read over; none where nothing was read
++    /// ([`Self::carried`]).
++    region: Option<ExtentBall<T>>,
++    /// The margin the coincidence was decided on; none where nothing was
++    /// read.
++    margin: Option<MarginDiag>,
+ }
+ 
+-impl crate::one_record::OneCarrierVerdict for SameCarrier {}
+-
+-impl SameCarrier {
++impl<T: Real> SameCarrier<T> {
+     /// Whether the two faces' outward normals agree (a continuation);
+     /// opposed, they rest on each other.
+     #[must_use]
+-    pub const fn aligned(self) -> bool {
++    pub const fn aligned(&self) -> bool {
+         self.aligned
+     }
+ 
+     /// The orientation as the carrier ladder spells it: `SameOriented`
+     /// or `SameOpposite`, never `Distinct`.
+     #[must_use]
+-    pub const fn relation(self) -> CarrierRelation {
++    pub const fn relation(&self) -> CarrierRelation {
+         if self.aligned {
+             CarrierRelation::SameOriented
+         } else {
+@@ -60,20 +85,126 @@ impl SameCarrier {
+         }
+     }
+ 
++    /// The region the verdict was read over: a ball enclosing every face
++    /// it was read over. None for a verdict nothing was read for.
++    #[must_use]
++    pub const fn region(&self) -> Option<ExtentBall<T>> {
++        self.region
++    }
++
++    /// The margin the coincidence was decided on. None for a verdict
++    /// nothing was read for.
++    #[must_use]
++    pub const fn margin(&self) -> Option<MarginDiag> {
++        self.margin
++    }
++
++    /// **This verdict, for an act on `fa` of `a` and `fb` of `b`**: a use
++    /// where both are faces the verdict was read over and each wears, now,
++    /// the surface record the verdict read on its side. A check by keys:
++    /// it decides nothing and reads no carrier. None where a face was not
++    /// read over or wears another record, of which the verdict says
++    /// nothing.
++    #[must_use]
++    pub fn used_on(
++        &self,
++        (a, fa): (&Body<T>, FaceKey),
++        (b, fb): (&Body<T>, FaceKey),
++    ) -> Option<CarrierUse> {
++        let wears = |body: &Body<T>, face, side: usize| {
++            self.faces[side].contains(&face)
++                && body.get_face(face).is_some_and(|record| {
++                    self.records
++                        .is_none_or(|records| record.surface == records[side])
++                })
++        };
++        (wears(a, fa, 0) && wears(b, fb, 1)).then_some(CarrierUse {
++            aligned: self.aligned,
++            faces: (fa, fb),
++        })
++    }
++
+     /// **A verdict an earlier operation's reading minted, restated for a
+     /// pair a fold step is given** (`GivenDecision`): the step reads
+     /// nothing of the carriers, and acts on the deciding operation's
+-    /// verdict under the orientation its record carries.
++    /// verdict under the orientation its record carries, on its own two
++    /// faces and the records they wear.
+     ///
+     /// It is not a mint from the faces: nothing is read, and the step's
+     /// faces need not be the ones the deciding reading enclosed
+     /// (`work/oneround/a-given-one-carrier-verdict-is-used-over-faces-it-was-not-read-over.md`).
+     /// Its one caller is `GluedPair::verdict`.
+-    pub(in crate::boolean) const fn carried(aligned: bool) -> Self {
+-        Self { aligned }
++    pub(in crate::boolean) fn carried(
++        aligned: bool,
++        (a, fa): (&Body<T>, FaceKey),
++        (b, fb): (&Body<T>, FaceKey),
++    ) -> Option<Self> {
++        Some(Self {
++            aligned,
++            records: Some([a.get_face(fa)?.surface, b.get_face(fb)?.surface]),
++            faces: [[fa].into(), [fb].into()],
++            region: None,
++            margin: None,
++        })
+     }
+ 
+-    /// A row's stated verdict, with no reading behind it.
++    /// A row's stated verdict on `fa` and `fb`, with no reading and no
++    /// records behind it.
++    ///
++    /// # Panics
++    ///
++    /// On `Distinct`, which is no one carrier.
++    #[cfg(test)]
++    #[allow(clippy::panic)]
++    pub(in crate::boolean) fn fixture(
++        relation: CarrierRelation,
++        (fa, fb): (FaceKey, FaceKey),
++    ) -> Self {
++        Self {
++            aligned: CarrierUse::fixture(relation).aligned,
++            records: None,
++            faces: [[fa].into(), [fb].into()],
++            region: None,
++            margin: None,
++        }
++    }
++}
++
++/// **A one-carrier verdict in use on two faces**: a [`SameCarrier`]
++/// checked by keys against the faces acted on and the records they wear
++/// ([`SameCarrier::used_on`], its only mint). What keeps one of two
++/// coincident faces, lumps a sector with the other's material or moves a
++/// face onto another record takes one.
++///
++/// ```compile_fail,E0451
++/// let _ = topo::boolean::CarrierUse {
++///     aligned: true,
++///     faces: unimplemented!(),
++/// };
++/// ```
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct CarrierUse {
++    aligned: bool,
++    faces: (FaceKey, FaceKey),
++}
++
++impl crate::one_record::OneCarrierVerdict for CarrierUse {}
++
++impl CarrierUse {
++    /// Whether the two faces' outward normals agree (a continuation);
++    /// opposed, they rest on each other.
++    #[must_use]
++    pub const fn aligned(self) -> bool {
++        self.aligned
++    }
++
++    /// The two faces the verdict is used on.
++    #[must_use]
++    pub const fn faces(self) -> (FaceKey, FaceKey) {
++        self.faces
++    }
++
++    /// A row's stated use, with no verdict behind it.
+     ///
+     /// # Panics
+     ///
+@@ -81,9 +212,16 @@ impl SameCarrier {
+     #[cfg(test)]
+     #[allow(clippy::panic)]
+     pub(in crate::boolean) fn fixture(relation: CarrierRelation) -> Self {
++        let faces = (FaceKey::default(), FaceKey::default());
+         match relation {
+-            CarrierRelation::SameOriented => Self { aligned: true },
+-            CarrierRelation::SameOpposite => Self { aligned: false },
++            CarrierRelation::SameOriented => Self {
++                aligned: true,
++                faces,
++            },
++            CarrierRelation::SameOpposite => Self {
++                aligned: false,
++                faces,
++            },
+             CarrierRelation::Distinct => panic!("two carriers are not one"),
+         }
+     }
+@@ -91,12 +229,12 @@ impl SameCarrier {
+ 
+ /// **What the face-pair door decided of two faces**
+ /// ([`carrier_pair_decided`](super::carrier_pair_decided)).
+-#[derive(Clone, Copy, Debug, PartialEq)]
+-pub enum PairVerdict {
++#[derive(Clone, Debug, PartialEq)]
++pub enum PairVerdict<T: Real> {
+     /// One carrier over both faces, and the margin that decided it.
+     One {
+         /// The verdict.
+-        verdict: SameCarrier,
++        verdict: SameCarrier<T>,
+         /// The margin the coincidence was decided on.
+         margin: MarginDiag,
+     },
+@@ -106,11 +244,11 @@ pub enum PairVerdict {
+     TwoKinds,
+ }
+ 
+-impl PairVerdict {
++impl<T: Real> PairVerdict<T> {
+     /// The relation, as the carrier ladder spells it: `Distinct` for
+     /// two carriers.
+     #[must_use]
+-    pub const fn relation(self) -> CarrierRelation {
++    pub const fn relation(&self) -> CarrierRelation {
+         match self {
+             Self::One { verdict, .. } => verdict.relation(),
+             Self::Apart(_) | Self::TwoKinds => CarrierRelation::Distinct,
+@@ -119,7 +257,7 @@ impl PairVerdict {
+ 
+     /// The one-carrier verdict and its margin; none for two carriers.
+     #[must_use]
+-    pub const fn one(self) -> Option<(SameCarrier, MarginDiag)> {
++    pub fn one(self) -> Option<(SameCarrier<T>, MarginDiag)> {
+         match self {
+             Self::One { verdict, margin } => Some((verdict, margin)),
+             Self::Apart(_) | Self::TwoKinds => None,
+@@ -155,8 +293,15 @@ pub(super) fn read<T: Decide>(
+     (b, fb): (Seat<'_, T>, FaceKey),
+     over: &Over<'_>,
+     band: Band,
+-) -> Result<Result<PairVerdict, CarrierEqError>, PairUnread> {
++) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
+     let (ca, cb) = seated_carriers((a, fa), (b, fb))?;
++    // The carriers read, so both faces resolve.
++    let record = |seat: Seat<'_, T>, face| seat.body().proven_face(face).record().surface;
++    let records = [record(a, fa), record(b, fb)];
++    let mut faces: [BTreeSet<FaceKey>; 2] = [[fa].into(), [fb].into()];
++    if let Over::Moved(side, moved) = *over {
++        faces[side.index()].extend(moved.iter().copied());
++    }
+     let extent: PairExtent<T> = match *over {
+         Over::Pair => seated_extent((a, fa), (b, fb), band),
+         Over::Moved(side, moved) => glue_extent(a.body(), fa, b.body(), fb, (side, moved), band),
+@@ -172,12 +317,18 @@ pub(super) fn read<T: Decide>(
+     };
+     Ok(ladder.map(|verdict| match verdict {
+         CarrierVerdict::One { relation, margin } => PairVerdict::One {
+-            verdict: match relation {
+-                CarrierRelation::SameOriented => SameCarrier { aligned: true },
+-                CarrierRelation::SameOpposite => SameCarrier { aligned: false },
+-                CarrierRelation::Distinct => {
+-                    unreachable!("the ladder's one-carrier verdict holds an orientation")
+-                }
++            verdict: SameCarrier {
++                aligned: match relation {
++                    CarrierRelation::SameOriented => true,
++                    CarrierRelation::SameOpposite => false,
++                    CarrierRelation::Distinct => {
++                        unreachable!("the ladder's one-carrier verdict holds an orientation")
++                    }
++                },
++                records: Some(records),
++                faces: faces.clone(),
++                region: Some(extent.reach),
++                margin: Some(margin),
+             },
+             margin,
+         },
+diff --git a/crates/topo/src/boolean/mod.rs b/crates/topo/src/boolean/mod.rs
+index a30ac7efb..3f1aaa99e 100644
+--- a/crates/topo/src/boolean/mod.rs
++++ b/crates/topo/src/boolean/mod.rs
+@@ -279,7 +279,7 @@ pub use crate::solid_contain::{
+     point_in_solid_of,
+ };
+ pub use carrier_pair::{
+-    PairUnread, PairVerdict, SameCarrier, carrier_pair_arm, carrier_pair_decided,
++    CarrierUse, PairUnread, PairVerdict, SameCarrier, carrier_pair_arm, carrier_pair_decided,
+     carrier_pair_relation, cylinder_pair_data, flush_pair_relation, seated_pair_decided,
+ };
+ pub use contact_verify::{rest_pair_verdict, tangent_pair_relation};

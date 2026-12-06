@@ -111,7 +111,7 @@ fn a_point_built_on_a_cylinder_is_on_it_over_a_box_on_the_radius() {
             for (spelling, radius) in [("r", r), ("|r|", r.abs())] {
                 let cylinder = Surface::Cylinder {
                     frame: geom::Frame::new(point(c), lit3(axis), lit3(u_ref)),
-                    radius,
+                    radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
                 };
                 let p = point(c) + x * r + lit3(axis) * h;
                 assert_eq!(
@@ -145,7 +145,7 @@ fn a_point_built_on_a_sphere_is_on_it_over_a_box_on_the_radius() {
             for (spelling, radius) in [("r", r), ("|r|", r.abs())] {
                 let sphere = Surface::Sphere {
                     frame: geom::Frame::new(point(c), lit3(axis), lit3(u_ref)),
-                    radius,
+                    radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
                 };
                 assert_eq!(
                     reading(chart_distance(&sphere, point(c) + x * r)),
@@ -185,7 +185,7 @@ fn a_ruling_built_on_a_cylinder_is_placed_at_its_own_angle_over_a_box() {
         for (name, x, angle, folds) in directions {
             let cylinder = Surface::Cylinder {
                 frame: geom::Frame::new(point(c), lit3(axis), lit3(u_ref)),
-                radius: r,
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             };
             let line = geom::Line {
                 origin: point(c) + lit3(x) * r,
@@ -305,22 +305,34 @@ fn the_distance_is_the_measured_norm_less_the_radius_to_its_rounding() {
                             (
                                 Surface::Sphere {
                                     frame: geom::Frame::new(c, axis, u_ref),
-                                    radius: radius_f,
+                                    radius: geom::Radius::fixture(
+                                        radius_f,
+                                        geom_core::Tol::witness(),
+                                    ),
                                 },
                                 Surface::Sphere {
                                     frame: geom::Frame::new(ivp(c), iv3(axis), iv3(u_ref)),
-                                    radius: Interval::from_f64(radius_f),
+                                    radius: geom::Radius::fixture_at(
+                                        radius_f,
+                                        geom_core::Tol::witness(),
+                                    ),
                                 },
                             )
                         } else {
                             (
                                 Surface::Cylinder {
                                     frame: geom::Frame::new(c, axis, u_ref),
-                                    radius: radius_f,
+                                    radius: geom::Radius::fixture(
+                                        radius_f,
+                                        geom_core::Tol::witness(),
+                                    ),
                                 },
                                 Surface::Cylinder {
                                     frame: geom::Frame::new(ivp(c), iv3(axis), iv3(u_ref)),
-                                    radius: Interval::from_f64(radius_f),
+                                    radius: geom::Radius::fixture_at(
+                                        radius_f,
+                                        geom_core::Tol::witness(),
+                                    ),
                                 },
                             )
                         };
@@ -442,76 +454,6 @@ fn a_rulings_direction_reads_the_angle_of_its_offset_to_its_rounding() {
     assert_eq!(read, 4 * 11 * 64, "every row of the table read");
 }
 
-/// **Against a radius that is not positive no point reads on.** A
-/// radius is positive wherever its surface is at rest (check 1's
-/// `radius > 0`, `Surface`'s representability margin); this is what the
-/// reader does if one that is not reaches it all the same. Against a
-/// cylinder or a sphere of radius `−R` every point of the table off the
-/// mirror wall reads `‖w‖ + R`, as the direct spelling does: the gap's
-/// `abs` is taken of the whole quotient, whose denominator `‖w‖ − R`
-/// changes sign across that wall. On the mirror wall the gap's one
-/// precondition fails: the read is poison, which a decision refuses, or
-/// a finite quotient of two roundings, which decides off; it never
-/// decides on.
-///
-/// Red with [`super::wall_gap`] taking the `abs` of the numerator
-/// alone (run by hand: no site in `mutants`): a point inside the mirror
-/// wall reads a negative distance, which decides as on the chart.
-#[test]
-fn a_radius_that_is_not_positive_reads_no_point_on_it() {
-    let (axis, u_ref, cv, c) = tilted();
-    let mut read = 0_u32;
-    for radius in RADII {
-        for reach in REACHES {
-            for theta in table_angles().step_by(7) {
-                let (s, cs) = theta.sin_cos();
-                let x = u_ref * cs + cv * s;
-                let frame = geom::Frame::new(c, axis, u_ref);
-                let cases = [
-                    (
-                        "cylinder",
-                        Surface::Cylinder {
-                            frame,
-                            radius: -radius,
-                        },
-                        c + x * (radius * reach) + axis * 0.37,
-                    ),
-                    (
-                        "sphere",
-                        Surface::Sphere {
-                            frame,
-                            radius: -radius,
-                        },
-                        c + (x * 0.8 + axis * 0.6) * (radius * reach),
-                    ),
-                ];
-                for (name, surface, p) in cases {
-                    let got = chart_distance(&surface, p);
-                    let want = radius * (reach + 1.0);
-                    let label = format!("{name} R = -{radius}, reach {reach}, at {theta}");
-                    // On the mirror wall the gap's precondition fails
-                    // (`‖w‖ + radius = 0`): the quotient is its own
-                    // rounding, poison or a finite value of no meaning,
-                    // and the one thing that holds is that it is never
-                    // read as on.
-                    if reach == 1.0 {
-                        let on = decide_reported("radial_reader_row", Margin::of(got), band())
-                            .is_ok_and(|d| d.sign != Sign::Positive);
-                        assert!(!on, "{label}: {got} on the mirror wall reads on");
-                    } else {
-                        assert!(
-                            (got - want).abs() <= 1.0e-6 * want,
-                            "{label}: {got} against {want}"
-                        );
-                    }
-                    read += 1;
-                }
-            }
-        }
-    }
-    assert_eq!(read, 4 * 11 * 10 * 2, "every row of the table read");
-}
-
 /// **On a tilted frame whose axes are exactly orthonormal the point is
 /// on the wall as a theorem too.** The frame `(0.6, 0, 0.8)`,
 /// `(0, 1, 0)`: the chart's own `eval` at a literal angle, on the
@@ -529,8 +471,14 @@ fn a_point_built_on_an_exactly_orthonormal_tilt_is_on_it_over_a_box() {
             lit3(Vec3::new(0.6, 0.0, 0.8)),
             lit3(Vec3::new(0.0, 1.0, 0.0)),
         );
-        let cylinder = Surface::Cylinder { frame, radius: r };
-        let sphere = Surface::Sphere { frame, radius: r };
+        let cylinder = Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+        };
+        let sphere = Surface::Sphere {
+            frame,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+        };
         let built = frame.origin() + frame.u_ref() * r + frame.axis() * lit(0.9);
         for (name, d) in [
             (
@@ -567,7 +515,10 @@ fn a_point_built_on_a_normalized_tilt_is_not_proven_on_it_over_a_box() {
         with_session(budget(), || {
             let r = boxed("radial_reader_radius", (0.3 - half, 0.3 + half));
             let frame = geom::Frame::new(point(c), lit3(axis), lit3(u_ref));
-            let cylinder = Surface::Cylinder { frame, radius: r };
+            let cylinder = Surface::Cylinder {
+                frame,
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+            };
             let d = chart_distance(&cylinder, cylinder.eval(lit(0.7), lit(0.4)));
             let read = decide_reported("radial_reader_row", Margin::of(d), band())
                 .ok()
@@ -652,13 +603,13 @@ fn an_extruded_circles_wall_places_its_seam_and_rims_at_zero() {
         let wall = geom::Frame::new(point(c), lit3(axis), start - point(c));
         let cylinder = Surface::Cylinder {
             frame: wall,
-            radius: r.abs(),
+            radius: geom::Radius::fixture(r.abs(), geom_core::Tol::witness()),
         };
         let seam = Curve3::Line(geom::Line {
             origin: start,
             dir: geom_core::UnitVec3::exact_z(),
         });
-        let rim = Curve3::Circle(geom::Circle::new(wall, r.abs()));
+        let rim = Curve3::Circle(geom::Circle::new(wall, geom_core::Size::fixture(r.abs())));
         for (name, carrier) in [("the seam", seam), ("a rim", rim)] {
             let image = chart_pcurve(&carrier, &cylinder, band())
                 .unwrap_or_else(|e| panic!("{name}: no image: {e:?}"));

@@ -47,7 +47,7 @@ fn face_rows(body: &Body<f64>, f: FaceKey) -> Vec<String> {
 }
 
 fn verdict(label: &str, body: Body<f64>) -> Result<Body<f64>, String> {
-    match topo::finish(body, tol()) {
+    match topo::finish(topo::Built::of(body), tol()) {
         Ok(f) => {
             println!("[row] {label}: FINISHED");
             Ok((*f).clone())
@@ -220,8 +220,8 @@ fn a_fill_matches_the_whole_derivation() {
                     half.detach_joint(he);
                 }
             }
-            let w = topo::finish(whole, tol()).map(|x| face_rows(&x, f));
-            let h = topo::finish(half, tol()).map(|x| face_rows(&x, f));
+            let w = topo::finish(topo::Built::of(whole), tol()).map(|x| face_rows(&x, f));
+            let h = topo::finish(topo::Built::of(half), tol()).map(|x| face_rows(&x, f));
             match (&w, &h) {
                 (Ok(w), Ok(h)) => {
                     let same_w = *w == orig;

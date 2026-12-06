@@ -1666,7 +1666,7 @@ fn wall_radius(
         return None;
     };
     match body.body().face_surface(face).ok()? {
-        geom::Surface::Cylinder { radius, .. } => Some(*radius),
+        geom::Surface::Cylinder { radius, .. } => Some(radius.get()),
         _ => None,
     }
 }

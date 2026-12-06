@@ -23,7 +23,7 @@ fn arc(span: (f64, f64)) -> CircleArc<Interval> {
     CircleArc {
         circle: geom::Circle::new(
             geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            iv(1.0),
+            geom_core::Size::fixture(iv(1.0)),
         ),
         span: (iv(span.0), iv(span.1)),
     }

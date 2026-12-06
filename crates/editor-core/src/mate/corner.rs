@@ -107,27 +107,33 @@ pub(crate) fn read_of(
         Operand::Var(var) => doc.operation_of(*var).ok_or(PinRefusal::NoNode)?,
         _ => return Err(PinRefusal::NoNode),
     };
-    let Some(NodeResult::Ok(value)) = evaluation.result(node) else {
-        return Err(PinRefusal::Unevaluated { node });
+    let value = match evaluation.result(node) {
+        Some(NodeResult::Ok(value)) => value,
+        // A family is read through its first member that is a body, in
+        // that member's own names: the names a reader evaluated once per
+        // member reads at each (D10 `[repetition]`), which any member
+        // spells. An empty member is refused where that reader is
+        // evaluated at it; a family no member of which is a body holds
+        // no body to pin to.
+        Some(NodeResult::Members(family)) => {
+            let Some((first, solid)) = family
+                .members
+                .members
+                .iter()
+                .find_map(|(_, member)| Some((member, member.payload.one_body()??)))
+            else {
+                return Err(PinRefusal::NotABody { node });
+            };
+            let table = first
+                .output(0)
+                .ok_or(PinRefusal::NotABody { node })?
+                .table();
+            return Ok((node, solid.clone(), table.clone(), first.motion));
+        }
+        Some(NodeResult::Failed(_) | NodeResult::Poisoned { .. }) | None => {
+            return Err(PinRefusal::Unevaluated { node });
+        }
     };
-    // A family is read through its first member that is a body, in that
-    // member's own names: the names a reader evaluated once per member
-    // reads at each (D10 `[repetition]`), which any member spells. An
-    // empty member is refused where that reader is evaluated at it.
-    if let Some(members) = &value.members {
-        let Some((first, solid)) = members
-            .members
-            .iter()
-            .find_map(|(_, member)| Some((member, member.payload.one_body()??)))
-        else {
-            return Err(PinRefusal::NotABody { node });
-        };
-        let table = first
-            .output(0)
-            .ok_or(PinRefusal::NotABody { node })?
-            .table();
-        return Ok((node, solid.clone(), table.clone(), first.motion));
-    }
     let port = match body {
         Operand::Output { port, .. } => *port,
         Operand::Var(var) => match doc.var(*var).map(crate::Var::def) {
@@ -138,9 +144,6 @@ pub(crate) fn read_of(
     };
     let solid = match (value.payload.one_body(), &value.payload) {
         (Some(body), _) => body.cloned().ok_or(PinRefusal::NotABody { node })?,
-        (None, ValuePayload::Instances(_)) => {
-            unreachable!("family {node:?} keeps no members")
-        }
         (None, ValuePayload::Split { above, below }) => {
             let half = crate::names::SplitHalf::of_output_body(u32::from(port))
                 .ok_or(PinRefusal::NotABody { node })?;

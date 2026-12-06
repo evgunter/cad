@@ -329,7 +329,7 @@ enum Read<T: Real> {
 #[must_use]
 pub fn edge_wedge_over<T: Decide>(
     walk: &WedgeWalk<'_, T>,
-    reach: geom_core::Lever<T>,
+    reach: crate::ReachBounds<'_, T>,
     band: Band,
 ) -> WedgeVerdict {
     edge_wedge_over_as(walk, reach, band, Role::Choice)
@@ -349,7 +349,7 @@ pub fn edge_wedge_over<T: Decide>(
 #[must_use]
 pub fn edge_wedge_over_as<T: Decide>(
     walk: &WedgeWalk<'_, T>,
-    reach: geom_core::Lever<T>,
+    reach: crate::ReachBounds<'_, T>,
     band: Band,
     side: Role,
 ) -> WedgeVerdict {
@@ -366,7 +366,7 @@ pub fn edge_wedge_over_as<T: Decide>(
 #[must_use]
 pub fn rim_routing_wedge<T: Decide>(
     walk: &WedgeWalk<'_, T>,
-    reach: geom_core::Lever<T>,
+    reach: crate::ReachBounds<'_, T>,
     band: Band,
 ) -> WedgeVerdict {
     fold(walk, reach, band, Role::Check, BendInBand::SeamStands)
@@ -383,7 +383,7 @@ pub(crate) enum BendInBand {
 
 fn fold<T: Decide>(
     walk: &WedgeWalk<'_, T>,
-    reach: geom_core::Lever<T>,
+    reach: crate::ReachBounds<'_, T>,
     band: Band,
     side: Role,
     in_band: BendInBand,
@@ -479,7 +479,7 @@ pub(crate) fn class_pass<T: Decide>(
     s1: &geom::Surface<T>,
     s2: &geom::Surface<T>,
     stations: impl Iterator<Item = (u32, Station<T>)>,
-    reach: geom_core::Lever<T>,
+    reach: crate::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<Vec<ClassRead<T>>, (u32, crate::LeverEscalation)> {
     stations
@@ -650,6 +650,10 @@ impl Separation {
 #[cfg(any(test, feature = "test-support"))]
 #[must_use]
 #[allow(clippy::panic)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test fixture states its frame raw (clippy.toml, the frame mints)"
+)]
 pub fn zero_end_stop(band: Band) -> WedgeEscalation {
     let floor = geom::Surface::Plane {
         frame: geom::Frame::new(
@@ -663,7 +667,7 @@ pub fn zero_end_stop(band: Band) -> WedgeEscalation {
         &floor,
         &floor,
         geom_core::Point3::new(0.0, 0.0, 0.0),
-        arm,
+        crate::ReachBounds::exact(arm),
         band,
     ) else {
         panic!("a plane meets itself smoothly");
@@ -846,7 +850,7 @@ mod tests {
         carrier: &geom::Curve3<f64>,
     ) -> WedgeVerdict {
         let walk = WedgeWalk::along_edge(plus, minus, carrier, 0.0, 1.0);
-        edge_wedge_over(&walk, fixture_lever(1.0), band())
+        edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band())
     }
 
     /// A crease's sign, `None` for any other verdict.
@@ -934,7 +938,7 @@ mod tests {
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
         let n = core::num::NonZeroU32::new(5).unwrap();

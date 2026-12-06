@@ -9,6 +9,8 @@
 //!   witness, and the union BUILDS in both orders: the tube and the
 //!   half ball, the rim minted `TangentIntersection` — the same body as
 //!   the capsule revolved from one profile with its joint authored.
+//!   `∖` and `∩` part the two at the rim: the tube, the half ball, and
+//!   empty.
 //!   With the hemisphere turned about the axis it builds the same body;
 //!   a hair from aligned, the tube's seam ruling keeps the covered line
 //!   rung's door.
@@ -29,8 +31,9 @@
 //!   and builds. A cone frustum on the rim builds as the dome does: its
 //!   base rim lies on the cone and on the tube's wall at once, and the
 //!   carrier ladder decides the cone distinct from the wall.
-//! - **Tube ∪ ball** (overlapping, ball centred on the top cap) stops at
-//!   the crossing layer.
+//! - **Tube ∪ ball** (ball centred on the top cap) builds the capped
+//!   tube: the tube's wall ends on the circle the two carriers are
+//!   tangent along.
 //! - **The stadium** (a slab whose top and bottom are tangent to a
 //!   rod's wall along a ruling, the rod half inside it) answers every op.
 //!   The D-bar on the slab, whose half-rod wall ends at the line,
@@ -39,8 +42,9 @@
 //!   side and then reaches round to the other): the line seam is read
 //!   where the faces leave the line, not off the boundary.
 //! - **The kiss** (a ball seated in a bore of its own radius): the
-//!   equator touches the bore wall, wedge 2π, and it stops at the
-//!   crossing layer.
+//!   equator touches the bore wall with void crescents, and the union is
+//!   the two solids carrying the touch's records. A ball seated in a hemispherical cup, its equator on
+//!   the cup's rim annulus, answers every op.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -48,7 +52,7 @@ use core::f64::consts::PI;
 
 use geom::SurfaceKind;
 use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
-use sweep::test_support::{ball_poled_z, brick, finished, revolved_about_y};
+use sweep::test_support::{ball_poled_y, ball_poled_z, brick, finished, revolved_about_y};
 use sweep::{ExtrudeSide, Extrusion, Revolution, extrude};
 use topo::{AtRestBody, Body, BooleanError, BooleanResult, FaceKey};
 
@@ -73,16 +77,6 @@ fn planes_at_z(b: &Body<f64>, z: f64) -> Vec<FaceKey> {
         })
         .map(|(k, _)| k)
         .collect()
-}
-
-/// The union both ways round, and both refusals.
-fn union_both_orders(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> [BooleanError; 2] {
-    let run = |x: &AtRestBody<f64>, y: &AtRestBody<f64>| match topo::union(x, y, Tol::witness()) {
-        Err(e) => e,
-        Ok(BooleanResult::Body(_)) => panic!("the union built a body"),
-        Ok(BooleanResult::Empty) => panic!("the union came back empty"),
-    };
-    [run(a, b), run(b, a)]
 }
 
 /// A z-axis cylinder of radius `r` from `z0`, length `len`, through the
@@ -161,10 +155,6 @@ fn dome_on_the_cap() -> AtRestBody<f64> {
         (Point2::new(R, 0.0), bulge),
         (Point2::new(0.0, (2.0_f64.sqrt() - 1.0) * R), 0.0),
     ])
-}
-
-fn is_pierce(e: &BooleanError) -> bool {
-    matches!(e, BooleanError::CurvedPierceUnsupported { .. })
 }
 
 /// The tube and a cap, unioned both ways round.
@@ -278,17 +268,42 @@ fn the_sphere_capped_tube_builds_as_a_seam() {
             );
         }
     }
-    // ∖ and ∩ stop before any crossing, at the fallback's containment
-    // read of the sphere's section against the disc: filed as
-    // `a-declared-seam-subtract-and-intersect-stop-at-the-fallback-extent`.
+    tube_and_cap_part("aligned", &tube, &hemi);
+}
+
+/// **The tube and the half ball part at the rim**: they share only the
+/// disc and the rim, so `tube ∖ cap` is the tube, `cap ∖ tube` the half
+/// ball, and `∩` empty in both member orders. The walls' pair is the rim
+/// junction the glue door glued, and the no-crossings section pass
+/// answers its lone tangent circle by the junction.
+fn tube_and_cap_part(label: &str, tube: &AtRestBody<f64>, hemi: &AtRestBody<f64>) {
+    let tol = Tol::witness();
+    for (op, r, want) in [
+        (
+            "tube ∖ cap",
+            topo::subtract(tube, hemi, tol),
+            PI * R * R * H,
+        ),
+        (
+            "cap ∖ tube",
+            topo::subtract(hemi, tube, tol),
+            2.0 / 3.0 * PI * R.powi(3),
+        ),
+    ] {
+        let (v, _, _) = built(&format!("{label}, {op}"), r);
+        assert!(
+            (v - want).abs() <= 1e-12 * want,
+            "{label}, {op}: the operand whole: {v} vs {want}"
+        );
+    }
     for (op, r) in [
-        ("tube ∖ cap", topo::subtract(&tube, &hemi, tol)),
-        ("cap ∖ tube", topo::subtract(&hemi, &tube, tol)),
-        ("tube ∩ cap", topo::intersect(&tube, &hemi, tol)),
+        ("tube ∩ cap", topo::intersect(tube, hemi, tol)),
+        ("cap ∩ tube", topo::intersect(hemi, tube, tol)),
     ] {
         assert!(
-            matches!(r, Err(BooleanError::FallbackExtentUnsupported { .. })),
-            "{op}: {r:?}"
+            matches!(r, Ok(BooleanResult::Empty)),
+            "{label}, {op}: empty: {:?}",
+            r.map(|_| ())
         );
     }
 }
@@ -320,9 +335,8 @@ fn in_tube_and_half_ball(p: Point3<f64>) -> Option<bool> {
 /// Each tube seam ruling ends on the rim beside a sphere face it does
 /// not touch, and that face's reach over its azimuth window clears the
 /// pair. The body is the tube and the half ball at every turn, by
-/// volume and by point membership against the closed form. ∖ and ∩ stop
-/// at the fallback extent at every turn, as they do aligned
-/// (`a-declared-seam-subtract-and-intersect-stop-at-the-fallback-extent`).
+/// volume and by point membership against the closed form, and ∖ and ∩
+/// part the two at the rim at every turn, as they do aligned.
 #[test]
 fn the_sphere_capped_tube_builds_with_its_hemisphere_turned() {
     let tol = Tol::witness();
@@ -391,17 +405,7 @@ fn the_sphere_capped_tube_builds_with_its_hemisphere_turned() {
             }
             assert!(decided > 150, "{label}: the lattice reads {decided} points");
         }
-        for (op, r) in [
-            ("tube ∖ cap", topo::subtract(&tube, &hemi, tol)),
-            ("cap ∖ tube", topo::subtract(&hemi, &tube, tol)),
-            ("tube ∩ cap", topo::intersect(&tube, &hemi, tol)),
-            ("cap ∩ tube", topo::intersect(&hemi, &tube, tol)),
-        ] {
-            assert!(
-                matches!(r, Err(BooleanError::FallbackExtentUnsupported { .. })),
-                "spun {spin}°, turned {deg}°, {op}: {r:?}"
-            );
-        }
+        tube_and_cap_part(&format!("spun {spin}°, turned {deg}°"), &tube, &hemi);
     }
 }
 
@@ -409,9 +413,10 @@ fn the_sphere_capped_tube_builds_with_its_hemisphere_turned() {
 /// by how far its rim vertices sit apart. Inside the zero band it is the
 /// aligned body. Where the rim vertices sit in the sliver band apart,
 /// the glue door reads the shared rim and escalates the seam cover's
-/// order there, in both operand orders. Further apart it builds: the
-/// hemisphere is one sphere face, so the tube's seam ruling ends on that
-/// face's own rim rather than just outside a half-face beside it.
+/// order there, under every op and in both operand orders. Further apart it builds: the hemisphere is one sphere
+/// face, so the tube's seam ruling ends on that face's own rim rather
+/// than just outside a half-face beside it. Wherever ∪ builds, ∖ and ∩
+/// part the two at the rim ([`tube_and_cap_part`]).
 #[test]
 fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
     enum Expect {
@@ -458,6 +463,27 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                         diag.predicate,
                         Some("seam_cover_order"),
                         "{label}: the seam cover's order: {r:?}"
+                    );
+                }
+            }
+        }
+        let label = format!("turned {deg}°");
+        match expect {
+            Expect::Builds(_) => tube_and_cap_part(&label, &tube, &hemi),
+            Expect::RimDoor => {
+                for (op, r) in [
+                    ("tube ∖ cap", topo::subtract(&tube, &hemi, tol)),
+                    ("cap ∖ tube", topo::subtract(&hemi, &tube, tol)),
+                    ("tube ∩ cap", topo::intersect(&tube, &hemi, tol)),
+                    ("cap ∩ tube", topo::intersect(&hemi, &tube, tol)),
+                ] {
+                    let Err(BooleanError::Escalated { diag, .. }) = &r else {
+                        panic!("{label}, {op}: the rim routing escalates: {r:?}");
+                    };
+                    assert_eq!(
+                        diag.predicate,
+                        Some("seam_cover_order"),
+                        "{label}, {op}: the seam cover's order: {r:?}"
                     );
                 }
             }
@@ -962,29 +988,35 @@ fn a_cap_abutting_on_the_rim_glues_a_seam_or_a_continuation_undeclared() {
     }
 }
 
+/// **Tube ∪ ball, the ball centred on the top cap, builds the capped
+/// tube** in both orders: the tube's wall ends on the rim circle, which
+/// runs through the ball's face, the two carriers tangent along it
+/// (`geom_brep::coaxial_tangent`). The union is the tube and the half
+/// ball past its cap, one π seam on the rim and no record.
 #[test]
-fn the_tube_and_an_overlapping_ball_refuse_at_the_crossing_layer() {
+fn the_tube_and_a_ball_centred_on_its_cap_build_the_capped_tube() {
     let tube = rod_z(R, 0.0, H);
     let ball = finished(
         "the ball",
         ball_poled_z(R, Vec3::new(0.0, 0.0, H), Tol::witness()),
         Tol::witness(),
     );
-    for e in union_both_orders(&tube, &ball) {
-        // A ruling's touch of the ball, decided, keeps the pierce door; a
-        // meridian's touch of the wall, read in the band's gap, escalates
-        // on the circle × cylinder roots, at the edge and the wall.
-        assert!(
-            is_pierce(&e)
-                || matches!(
-                    e,
-                    BooleanError::CurvedPierceEscalated {
-                        decision: topo::BooleanDecision::ArcCylinderRoots,
-                        ..
-                    }
-                ),
-            "tube ∪ ball: {e:?}"
+    let want = PI * R * R * H + 2.0 * PI * R * R * R / 3.0;
+    for (order, x, y) in [(0, &tube, &ball), (1, &ball, &tube)] {
+        let (v, c, k) = built(
+            &format!("tube ∪ ball, order {order}"),
+            topo::union(x, y, Tol::witness()),
         );
+        assert!(
+            (v - want).abs() <= 1e-12 * want,
+            "tube ∪ ball, order {order}: {v} vs {want}"
+        );
+        assert_eq!(
+            c,
+            (4, 7, 5, 1),
+            "tube ∪ ball, order {order}: F, E, V, shells"
+        );
+        assert_eq!(k, [0; 6], "tube ∪ ball, order {order}: no contact records");
     }
 }
 
@@ -1230,20 +1262,32 @@ fn a_puck_and_its_rounding_ring_build_as_a_seam() {
     }
 }
 
-/// **A rod in a bore refuses at the crossing layer at all but two
-/// turns.** A rod of radius 0.5 seated in the bore of radius 1 of a
-/// revolved tube, touching along a ruling, at thirty turns of the
-/// touching ruling: pinned per outcome, and each union that builds is
-/// the tube and the rod, tier 3 clean. The two that build are the turns
-/// where a seam lies on the touching ruling (the tube's and the rod's at
-/// turn 0, the rod's at turn 15): the seam splits the other's rim circle
-/// where it touches, and nothing splits it at the other turns. Its covered ends
-/// lie on the certified side, so this row holds with or without the
-/// cover's side gate; the gate is carried by the unit row
+/// **A rod in a bore answers by the turn of its touching ruling.** A rod
+/// of radius 0.5 seated in the bore of radius 1 of a revolved tube,
+/// touching along a ruling, at thirty turns of that ruling.
+///
+/// - At turns 0 and 15 a seam lies on the ruling (the tube's and the
+///   rod's at turn 0, the rod's at turn 15). It splits the other's rim
+///   circle where it touches, and the union builds on the seam's
+///   records.
+/// - Elsewhere no vertex lies on the ruling, and the crossing layer
+///   reads the rims' touches off the line the glue decided. At turns 16
+///   to 29 every op answers at its closed form: the union is the two
+///   solids carrying the walls' face–face record and an edge–face record
+///   of each rim, each difference returns its operand, the common part
+///   is empty.
+/// - At turns 1 to 14 the union refuses `CurvedPierceUnsupported`: the
+///   bore's rim is split on the line in the rod's half-face read first,
+///   and the fragment's end then meets its sibling half-face's frontier
+///   (`work/tang/a-rim-split-on-a-glued-line-meets-its-sibling-half-faces-frontier-by-face-order.md`).
+///
+/// Every union that builds is the tube and the rod, tier 3 clean. Its
+/// covered ends lie on the certified side, so this row holds with or
+/// without the cover's side gate; the gate is carried by the unit row
 /// `a_cover_admits_an_off_point_only_on_its_certified_side`, which is
 /// the only place a certificate's wrong side is reachable.
 #[test]
-fn a_rod_in_a_bore_refuses_at_the_crossing_layer() {
+fn a_rod_in_a_bore_answers_by_the_turn_of_its_touching_ruling() {
     let tol = Tol::witness();
     let tube = revolved_about_y(
         vec![
@@ -1261,7 +1305,10 @@ fn a_rod_in_a_bore_refuses_at_the_crossing_layer() {
         topo::transform_rigid(&tube, &geom_core::test_support::rigid(&turn, tol)).unwrap(),
         tol,
     );
-    let mut kinds: std::collections::BTreeMap<String, usize> = Default::default();
+    let (vtube, vrod) = (6.0 * PI, PI / 4.0);
+    let volume = |r: &topo::BooleanBody<f64>| {
+        topo::test_support::pinned_volume("the measured body", &r.body, tol).volume
+    };
     for k in 0..30 {
         let th = f64::from(k) * core::f64::consts::TAU / 30.0;
         let at = Affine3::translation(Vec3::new(0.5 * th.cos(), 0.5 * th.sin(), 0.0));
@@ -1274,36 +1321,77 @@ fn a_rod_in_a_bore_refuses_at_the_crossing_layer() {
             .unwrap(),
             tol,
         );
-        let key = match topo::union(&tube, &rod, tol) {
-            Ok(BooleanResult::Body(r)) => {
-                assert_eq!(
-                    topo::validate_geometric(&r.body, tol),
-                    Ok(()),
-                    "turn {k}: tier 3"
-                );
-                let v = topo::test_support::pinned_volume("the measured body", &r.body, tol).volume;
-                let want = 6.0 * PI + PI / 4.0;
-                assert!((v - want).abs() < 1e-9, "turn {k}: volume {v} vs {want}");
-                "built".to_owned()
-            }
-            Ok(BooleanResult::Empty) => panic!("turn {k}: empty"),
-            Err(e) => format!("{:?}", e.kind()),
+        let union = topo::union(&tube, &rod, tol);
+        if (1..=14).contains(&k) {
+            assert!(
+                matches!(union, Err(BooleanError::CurvedPierceUnsupported { .. })),
+                "turn {k}: the sibling half-face's frontier, got {:?}",
+                union.map(|_| ())
+            );
+            continue;
+        }
+        let Ok(BooleanResult::Body(r)) = union else {
+            panic!("turn {k}: a body, got {:?}", union.map(|_| ()));
         };
-        *kinds.entry(key).or_default() += 1;
+        assert_eq!(
+            topo::validate_geometric(&r.body, tol),
+            Ok(()),
+            "turn {k}: tier 3"
+        );
+        let v = volume(&r);
+        assert!((v - vtube - vrod).abs() < 1e-9, "turn {k}: volume {v}");
+        if k == 0 || k == 15 {
+            continue;
+        }
+        let kinds: Vec<_> = r.contacts().kinds().collect();
+        let ff = kinds
+            .iter()
+            .filter(|c| matches!(c, topo::ContactKind::FaceFace(..)))
+            .count();
+        let ef = kinds
+            .iter()
+            .filter(|c| matches!(c, topo::ContactKind::EdgeFace(..)))
+            .count();
+        assert_eq!(
+            (ff, ef, kinds.len()),
+            (1, 2, 3),
+            "turn {k}: the walls' face–face record and each rim's edge–face record, got {kinds:?}"
+        );
+        for (op, got, want) in [
+            ("tube ∖ rod", topo::subtract(&tube, &rod, tol), vtube),
+            ("rod ∖ tube", topo::subtract(&rod, &tube, tol), vrod),
+        ] {
+            let Ok(BooleanResult::Body(d)) = got else {
+                panic!("turn {k}, {op}: a body, got {:?}", got.map(|_| ()));
+            };
+            assert_eq!(d.kind, topo::BooleanResultKind::OperandA, "turn {k}, {op}");
+            let v = volume(&d);
+            assert!(
+                (v - want).abs() < 1e-9,
+                "turn {k}, {op}: volume {v} vs {want}"
+            );
+        }
+        for (op, got) in [
+            ("tube ∩ rod", topo::intersect(&tube, &rod, tol)),
+            ("rod ∩ tube", topo::intersect(&rod, &tube, tol)),
+        ] {
+            assert!(
+                matches!(got, Ok(BooleanResult::Empty)),
+                "turn {k}, {op}: empty, got {:?}",
+                got.map(|_| ())
+            );
+        }
     }
-    assert_eq!(
-        kinds,
-        [
-            ("CurvedPierceUnsupported".to_owned(), 28),
-            ("built".to_owned(), 2)
-        ]
-        .into_iter()
-        .collect(),
-    );
 }
 
+/// **The kiss: a ball seated in a bore of its own radius.** The ball's
+/// equator touches the bore wall with the crescents beside it void
+/// (C7, read per piece). The union builds in both orders: the two
+/// solids, carrying the touch's records along the circle, a face–face
+/// record per wall face it runs through, bounded where a chart seam
+/// crosses it.
 #[test]
-fn a_ball_seated_in_its_own_bore_refuses_at_the_crossing_layer() {
+fn a_ball_seated_in_its_own_bore_touches_along_its_equator() {
     let tol = Tol::witness();
     let block: AtRestBody<f64> = finished(
         "the block",
@@ -1319,22 +1407,76 @@ fn a_ball_seated_in_its_own_bore_refuses_at_the_crossing_layer() {
         ball_poled_z(R, Vec3::new(0.0, 0.0, 0.0), tol),
         tol,
     );
-    for e in union_both_orders(&bored, &ball) {
-        // The ball's meridian circles touch the bore wall at their two
-        // equator points: a tangency, which the circle × cylinder lane's
-        // ladder escalates on its own decision, at the edge and the wall,
-        // when its margin lands in the band's gap, and which keeps the
-        // pierce door otherwise.
+    let want = 64.0 - 4.0 * PI * R * R + 4.0 * PI * R * R * R / 3.0;
+    for (order, x, y) in [(0, &bored, &ball), (1, &ball, &bored)] {
+        let (v, c, k) = built(&format!("the kiss, order {order}"), topo::union(x, y, tol));
         assert!(
-            is_pierce(&e)
-                || matches!(
-                    e,
-                    BooleanError::CurvedPierceEscalated {
-                        decision: topo::BooleanDecision::ArcCylinderRoots,
-                        ..
-                    }
-                ),
-            "the crossing layer's refusal: {e:?}"
+            (v - want).abs() <= 1e-12 * want,
+            "the kiss, order {order}: {v} vs {want}"
+        );
+        assert_eq!(
+            c,
+            (9, 19, 14, 2),
+            "the kiss, order {order}: F, E, V, shells"
+        );
+        assert_eq!(
+            k,
+            [0, 0, 0, 1, 1, 2],
+            "the kiss, order {order}: the touch's records, edge–edge, edge–face and face–face"
+        );
+    }
+}
+
+/// **A ball seated in a hemispherical cup answers every op**, in both
+/// member orders. The cup is the profile `(0, −1) → (1, 0)` arc,
+/// `→ (0.5, 0)`, `→ (0, −0.5)` arc, revolved a full turn about `y`: the
+/// outer half ball of radius 1 less the inner one of radius 0.5. The
+/// ball of radius 0.5 about the origin fills the cup's hollow and stands
+/// above its rim plane, its equator on the inner rim of the rim annulus,
+/// that annulus's boundary. The two share only the inner sphere's area
+/// and the rim, so `∪` is the cup and the ball, `∩` empty, and each `∖`
+/// its first operand whole.
+#[test]
+fn a_ball_seated_in_a_hemispherical_cup_answers_every_op() {
+    let tol = Tol::witness();
+    let quarter = (core::f64::consts::FRAC_PI_2 / 4.0).tan();
+    let mut cup = revolved_about_y(
+        vec![
+            (Point2::new(0.0, -1.0), quarter),
+            (Point2::new(1.0, 0.0), 0.0),
+            (Point2::new(0.5, 0.0), -quarter),
+            (Point2::new(0.0, -0.5), 0.0),
+        ],
+        Revolution::Full,
+        tol,
+    );
+    cup.merge_coplanar_faces(tol).unwrap();
+    let cup = finished("the cup", cup, tol);
+    let ball = finished(
+        "the ball",
+        ball_poled_y(0.5, Vec3::new(0.0, 0.0, 0.0), tol),
+        tol,
+    );
+    let (v_cup, v_ball) = (7.0 * PI / 12.0, PI / 6.0);
+    for (order, x, y, v_x) in [
+        ("cup, ball", &cup, &ball, v_cup),
+        ("ball, cup", &ball, &cup, v_ball),
+    ] {
+        for (op, r, want) in [
+            ("∪", topo::union(x, y, tol), v_cup + v_ball),
+            ("∖", topo::subtract(x, y, tol), v_x),
+        ] {
+            let (v, _, _) = built(&format!("{order}: {op}"), r);
+            assert!(
+                (v - want).abs() <= 1e-12 * want,
+                "{order}: {op}: {v} vs {want}"
+            );
+        }
+        let r = topo::intersect(x, y, tol);
+        assert!(
+            matches!(r, Ok(BooleanResult::Empty)),
+            "{order}: ∩ is empty: {:?}",
+            r.map(|_| ())
         );
     }
 }
@@ -1387,7 +1529,7 @@ fn built(label: &str, r: Result<BooleanResult<f64>, BooleanError>) -> Built {
     };
     let b = &bb.body;
     topo::validate_geometric(b, tol).unwrap_or_else(|e| panic!("{label}: tier 3: {e:?}"));
-    topo::validate_pseudomanifold(b, &bb.contacts, tol)
+    topo::validate_pseudomanifold(b, bb.contacts(), tol)
         .unwrap_or_else(|e| panic!("{label}: tier 3′: {e:?}"));
     let band = geom_core::Band::linear(tol).unwrap();
     assert_eq!(
@@ -1395,7 +1537,7 @@ fn built(label: &str, r: Result<BooleanResult<f64>, BooleanError>) -> Built {
         vec![],
         "{label}: maximal edges"
     );
-    let c = &bb.contacts;
+    let c = bb.contacts();
     (
         topo::test_support::pinned_volume("the measured body", b, tol).volume,
         census(b),
@@ -1915,7 +2057,7 @@ fn narrow_review_dome_battery() {
                                 builds += 1;
                                 let t2 = topo::validate_closed(&bb.body).is_ok();
                                 let t3p =
-                                    topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol)
+                                    topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol)
                                         .is_ok();
                                 let cert =
                                     topo::validate_geometric_certificate(&bb.body, tol).is_ok();
@@ -2044,7 +2186,7 @@ fn narrow_review_corner_on_ball_battery() {
                         builds += 1;
                         let t2 = topo::validate_closed(&bb.body).is_ok();
                         let t3p =
-                            topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol).is_ok();
+                            topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol).is_ok();
                         let cert = topo::validate_geometric_certificate(&bb.body, tol).is_ok();
                         let t3 = topo::validate_geometric(&bb.body, tol).is_ok();
                         let v = topo::mass_properties(

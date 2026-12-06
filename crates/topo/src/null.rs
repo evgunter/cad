@@ -903,7 +903,7 @@ mod tests {
         let circle = geom::Curve3::circle(
             frame.origin + frame.axis * p.z,
             frame.axis,
-            frame.radius,
+            geom_core::Size::fixture(frame.radius),
             frame.u_ref,
         );
         let spec = || {
@@ -1002,7 +1002,7 @@ mod tests {
         let circle = geom::Curve3::circle(
             frame.origin + frame.axis * p.z,
             frame.axis,
-            frame.radius,
+            geom_core::Size::fixture(frame.radius),
             frame.u_ref,
         );
         let spec = geom_brep::EdgeCurveSpec::arc_of_circle(circle, t0, t0 + core::f64::consts::TAU)

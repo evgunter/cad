@@ -26,8 +26,8 @@ use sweep::ExtrudeSide;
 use sweep::blend::BlendError;
 use sweep::blend::build::fillet_edges;
 use sweep::test_support::{
-    ball_poled_y, ball_poled_z, bored_cylinder, boss, finished, prism, realized, revolved_about_y,
-    rim_arcs_at, z_rim,
+    Cap, RevolvedBody, ball_poled_y, ball_poled_z, boss_rims, finished, keyed, prism,
+    revolved_about_y,
 };
 use sweep::{Extrusion, Revolution, extrude};
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
@@ -38,15 +38,16 @@ fn tol() -> Tol {
 }
 
 fn repaired(up: bool) -> Body<f64> {
-    let mut b = boss(up, tol());
-    b.merge_coplanar_faces(tol())
-        .expect("the pole-split caps repair");
-    b
+    repaired_keyed(up).body
 }
 
-/// `a ∖ b` through the public boolean door.
-fn subtract(a: &Body<f64>, b: &Body<f64>) -> Body<f64> {
-    realized(BooleanOp::Subtract, a, b, tol())
+/// [`repaired`] with the boss's rims, which the repair keeps.
+fn repaired_keyed(up: bool) -> RevolvedBody<f64> {
+    let mut b = keyed::boss(up, tol());
+    b.body
+        .merge_coplanar_faces(tol())
+        .expect("the pole-split caps repair");
+    b
 }
 
 /// The two faces of an edge.
@@ -103,8 +104,9 @@ fn refusal(err: BlendError) -> (&'static str, Sign, f64) {
 fn r1_the_dome_rims_material_side_is_read_off_the_body() {
     for up in [true, false] {
         let name = if up { "boss" } else { "dimple" };
-        let body = topo::test_support::finished("body", repaired(up), tol());
-        let arcs = rim_arcs_at(&body, 0.5, 1.0);
+        let boss = repaired_keyed(up);
+        let arcs = boss.rim(0, boss_rims::DOME);
+        let body = topo::test_support::finished("body", boss.body, tol());
         assert_eq!(arcs.len(), 1);
         let [fa, fb] = faces_of(&body, arcs[0]);
         let is_plane = |f: FaceKey| matches!(body.face_surface(f).unwrap(), Surface::Plane { .. });
@@ -167,7 +169,7 @@ fn r1_the_dome_rims_material_side_is_read_off_the_body() {
 /// A rounded-rectangle plate `[−1,1]² × [0, 0.4]` with corner radius
 /// `rho`, and a hemispherical dimple of radius `a` cut into its top at
 /// `(cx, cy)`.
-fn dimpled_plate(rho: f64, a: f64, cx: f64, cy: f64) -> Body<f64> {
+fn dimpled_plate(rho: f64, a: f64, cx: f64, cy: f64) -> (Body<f64>, Vec<EdgeKey>) {
     let q = (core::f64::consts::FRAC_PI_2 / 4.0).tan();
     let s = 1.0 - rho;
     let v = |x: f64, y: f64, b: f64| (Point2::new(x, y), b);
@@ -195,7 +197,14 @@ fn dimpled_plate(rho: f64, a: f64, cx: f64, cy: f64) -> Body<f64> {
     )
     .expect("the plate extrudes")
     .body;
-    subtract(&plate, &ball_poled_z(a, Vec3::new(cx, cy, 0.4), tol()))
+    let made = keyed::realized(
+        BooleanOp::Subtract,
+        &plate,
+        &ball_poled_z(a, Vec3::new(cx, cy, 0.4), tol()),
+        tol(),
+    );
+    let ring = made.seam_rim();
+    (made.body, ring)
 }
 
 /// **A LADDER rim inside a MIXED outer cycle clears its convex corner
@@ -210,9 +219,9 @@ fn dimpled_plate(rho: f64, a: f64, cx: f64, cy: f64) -> Body<f64> {
 /// full circle on the containment term refuses this body.
 #[test]
 fn r1_a_convex_corner_arc_of_a_mixed_outer_cycle_takes_the_external_term() {
-    let body = topo::test_support::finished("body", dimpled_plate(0.3, 0.15, 0.3, 0.0), tol());
+    let (plate, arcs) = dimpled_plate(0.3, 0.15, 0.3, 0.0);
+    let body = topo::test_support::finished("body", plate, tol());
     validate_geometric(&body, tol()).expect("the dimpled plate is tier-3 valid");
-    let arcs = z_rim(&body, 0.15, 0.4, true);
     let before = topo::test_support::pinned_volume("the measured body", &body, tol()).volume;
     let out = fillet_edges(
         &sweep::test_support::at_rest(&body, tol()),
@@ -251,9 +260,10 @@ fn r1_a_convex_corner_arc_of_a_mixed_outer_cycle_takes_the_external_term() {
 #[test]
 fn r1_a_bored_cylinders_off_axis_ring_reaches_the_annulus_backstop_at_the_front_door() {
     let phi = 11.25f64.to_radians();
-    let body = bored_cylinder(0.16, 0.75, phi, tol());
+    let made = keyed::bored_cylinder(0.16, 0.75, phi, tol());
+    let arcs = made.cap_rim(0, Cap::Top);
+    let body = made.body;
     validate_geometric(&body, tol()).expect("the bored cylinder is tier-3 valid");
-    let arcs = z_rim(&body, 1.0, 1.0, false);
     assert_eq!(arcs.len(), 2, "the top rim is two arcs");
     let err = fillet_edges(
         &sweep::test_support::at_rest(&body, tol()),
@@ -273,8 +283,9 @@ fn r1_a_bored_cylinders_off_axis_ring_reaches_the_annulus_backstop_at_the_front_
         (read - (0.9 - (0.75 + 0.16))).abs() < 1e-12,
         "the containment reading `si − (d + a)` (read {read})"
     );
-    let wide = bored_cylinder(0.14, 0.75, phi, tol());
-    let arcs = z_rim(&wide, 1.0, 1.0, false);
+    let wide = keyed::bored_cylinder(0.14, 0.75, phi, tol());
+    let arcs = wide.cap_rim(0, Cap::Top);
+    let wide = wide.body;
     let out = fillet_edges(
         &sweep::test_support::at_rest(&wide, tol()),
         &arcs,
@@ -309,9 +320,10 @@ fn r1_a_bored_cylinders_off_axis_ring_reaches_the_ladder_backstop_at_the_front_d
     let phi = 11.25f64.to_radians();
     let (a, r) = (0.16, 0.03);
     let d = 0.82;
-    let body = bored_cylinder(a, d, phi, tol());
+    let made = keyed::bored_cylinder(a, d, phi, tol());
+    let arcs = made.cap_rim(1, Cap::Top);
+    let body = made.body;
     validate_geometric(&body, tol()).expect("the bored cylinder is tier-3 valid");
-    let arcs = z_rim(&body, a, 1.0, true);
     assert_eq!(arcs.len(), 2, "the bore's top rim is two arcs");
     let err = fillet_edges(&sweep::test_support::at_rest(&body, tol()), &arcs, r, tol())
         .expect_err("a trim circle crossing its host's circular boundary refuses")
@@ -327,8 +339,9 @@ fn r1_a_bored_cylinders_off_axis_ring_reaches_the_ladder_backstop_at_the_front_d
         "the containment reading `R − (d + si)` (read {read}, want {})",
         1.0 - (d + a + r)
     );
-    let wide = bored_cylinder(a, 0.80, phi, tol());
-    let arcs = z_rim(&wide, a, 1.0, true);
+    let wide = keyed::bored_cylinder(a, 0.80, phi, tol());
+    let arcs = wide.cap_rim(1, Cap::Top);
+    let wide = wide.body;
     let out = fillet_edges(&sweep::test_support::at_rest(&wide, tol()), &arcs, r, tol())
         .expect("a contained trim circle carves");
     validate_geometric(&out.body, tol()).expect("tier-3 valid");
@@ -462,7 +475,7 @@ fn r1_diag_cylinder_pierces() {
 fn r1_print_the_coaxial_refusal_readings() {
     let q = (core::f64::consts::FRAC_PI_2 / 4.0).tan();
     let v = |x: f64, y: f64, b: f64| (Point2::new(x, y), b);
-    let mut narrowed = revolved_about_y(
+    let mut narrowed = keyed::revolved_about_y(
         vec![
             v(0.0, 0.0, 0.0),
             v(0.55, 0.0, 0.0),
@@ -473,8 +486,8 @@ fn r1_print_the_coaxial_refusal_readings() {
         Revolution::Full,
         tol(),
     );
-    narrowed.merge_coplanar_faces(tol()).unwrap();
-    let mut domed = revolved_about_y(
+    narrowed.body.merge_coplanar_faces(tol()).unwrap();
+    let mut domed = keyed::revolved_about_y(
         vec![
             v(0.0, 0.0, 0.0),
             v(1.0, 0.0, 0.0),
@@ -485,12 +498,14 @@ fn r1_print_the_coaxial_refusal_readings() {
         Revolution::Full,
         tol(),
     );
-    domed.merge_coplanar_faces(tol()).unwrap();
-    for (name, body, rim) in [
-        ("narrowed 0.55, dome rim", &narrowed, (0.5, 1.0)),
-        ("domed 0.92, top rim", &domed, (1.0, 1.0)),
+    domed.body.merge_coplanar_faces(tol()).unwrap();
+    // Each profile's vertex 3 is its dome rim, vertex 2 its top rim.
+    for (name, made, rim) in [
+        ("narrowed 0.55, dome rim", &narrowed, 3),
+        ("domed 0.92, top rim", &domed, 2),
     ] {
-        let arcs = rim_arcs_at(body, rim.0, rim.1);
+        let arcs = made.rim(0, rim);
+        let body = &made.body;
         let (p, s, v) = refusal(
             fillet_edges(
                 &sweep::test_support::at_rest(body, tol()),
@@ -521,13 +536,12 @@ mod recorded {
     use geom_core::k_stats::{self, Probe};
     use geom_core::{Point2, Tol};
     use sweep::blend::build::fillet_edges;
-    use sweep::test_support::{revolved_about_y_at, rim_arcs_at};
-    use topo::Body;
+    use sweep::test_support::{RevolvedBody, keyed};
 
-    fn boss() -> Body<Probe> {
+    fn boss() -> RevolvedBody<Probe> {
         let q = (core::f64::consts::FRAC_PI_2 / 4.0).tan();
         let p = |x: f64, y: f64, b: f64| (Point2::new(Probe(x), Probe(y)), Probe(b));
-        let mut b = revolved_about_y_at(
+        let mut b = keyed::revolved_about_y_at(
             vec![
                 p(0.0, 0.0, 0.0),
                 p(1.0, 0.0, 0.0),
@@ -538,7 +552,7 @@ mod recorded {
             sweep::Revolution::Full,
             Tol::witness(),
         );
-        b.merge_coplanar_faces(Tol::witness()).unwrap();
+        b.body.merge_coplanar_faces(Tol::witness()).unwrap();
         b
     }
 
@@ -567,11 +581,13 @@ mod recorded {
     /// read before the assertion, so a red names every rim that moved.
     #[test]
     fn r1_ring_clearance_decisions_per_carve() {
-        let readings: Vec<Vec<f64>> = [(1.0, 0.0), (1.0, 1.0), (0.5, 1.0)]
+        // The base, top-outer and dome rims: profile vertices 1, 2, 3.
+        let readings: Vec<Vec<f64>> = [1, 2, 3]
             .into_iter()
             .map(|rim| {
-                let body = boss();
-                let arcs = rim_arcs_at(&body, rim.0, rim.1);
+                let boss = boss();
+                let arcs = boss.rim(0, rim);
+                let body = boss.body;
                 k_stats::start_recording();
                 fillet_edges(
                     &sweep::test_support::at_rest(&body, Tol::witness()),

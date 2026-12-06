@@ -41,7 +41,7 @@ fn outcome(doc: &ProfileDoc, node: RecipeNodeId) -> Outcome {
         {
             Outcome::Seam
         }
-        Some(NodeErrorKind::Boolean(_)) => Outcome::Boolean,
+        Some(NodeErrorKind::Boolean { .. }) => Outcome::Boolean,
         Some(other) => Outcome::Other(format!("{other:?}")),
         None => match ev.value(node).map(|v| &v.payload) {
             Some(ValuePayload::Boolean(BooleanValue::Empty)) => Outcome::Empty,

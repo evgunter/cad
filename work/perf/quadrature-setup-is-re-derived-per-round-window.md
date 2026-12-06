@@ -136,3 +136,16 @@ if a caller then wants the number. Tier 3′ (every
 `validate_pseudomanifold*` and `contact_marks*` door) and `gate3` now
 carry it, so it is on the production import path; a body whose every
 face converges in round 0 pays one setup, as before.
+
+## Per walk step, since the widest-first walk (QUAD, `quad/widest-first`, 2026-11-29)
+
+`topo::props::walk_set` now re-enters a face's lane once per batch that
+holds one of its units, and a resolution is walked rather than run over
+each face's whole schedule, so a resolution measurement pays the setup
+once per step its faces are refined in, where it paid it once. The
+rectangle lanes skip their area pass on a read of some cells, which was
+most of it: a whole 9×9 conic half band (`R = 24`, `r = 6`, rational)
+reads one cell in 2.36 s with the pass and 0.60 s without, release, one
+thread. The whole-band walk to 1.024 µm takes 8 steps and 29 s, the
+same walk over its 162 tiles 38 s
+(`crates/topo/tests/a_conic_torus_whole_and_as_tiles_spend_alike.rs`).

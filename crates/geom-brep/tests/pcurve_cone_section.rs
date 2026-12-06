@@ -31,7 +31,7 @@ fn cone_at(axis_sign: f64, half_angle: f64) -> Surface<f64> {
             axis,
             (seed - axis * seed.dot(axis)).normalize(),
         ),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     }
 }
 
@@ -79,8 +79,8 @@ fn reversed(e: &Curve3<f64>) -> Curve3<f64> {
     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(center, -axis, u_ref),
-        semi_u,
-        semi_v,
+        geom_core::Size::fixture(semi_u),
+        geom_core::Size::fixture(semi_v),
     ))
 }
 
@@ -105,8 +105,8 @@ fn seamed(e: &Curve3<f64>, k: u32) -> Curve3<f64> {
     };
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(center, axis, u_ref),
-        semi_u,
-        semi_v,
+        geom_core::Size::fixture(semi_u),
+        geom_core::Size::fixture(semi_v),
     ))
 }
 
@@ -221,7 +221,7 @@ fn a_wrong_number_in_the_image_refuses() {
     };
     let other = Surface::Cone {
         frame: carrier_frame,
-        half_angle: half_angle + h,
+        half_angle: geom::HalfAngle::fixture(half_angle.get() + h),
     };
     assert!(
         PcurveCache::certify(image, 0.3, 4.0, &carrier, &other, band()).is_err(),
@@ -318,7 +318,7 @@ fn skew_section(alpha: f64, s: f64, f: f64) -> Result<(Curve3<f64>, Surface<f64>
             m.transform_vec(Vec3::new(0.0, -1.0, 0.0)),
             m.transform_vec(Vec3::unit_x()),
         ),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let phi = f * (core::f64::consts::FRAC_PI_2 - alpha);
     let plane = Surface::Plane {
@@ -427,7 +427,10 @@ fn a_skew_section_near_the_parabola_certifies() {
     );
 
     let lift = <Interval as Real>::from_f64;
-    let (lc, ls) = (carrier.map_scalar(lift), surface.map_scalar(lift));
+    let (lc, ls) = (
+        carrier.map_scalar(geom_core::lift::Stated(lift)),
+        surface.map_scalar(geom_core::lift::Stated(&lift)),
+    );
     let certify_lifted = |image: &Pcurve<f64>| {
         let &Pcurve::FocalSection(f) = image else {
             unreachable!()
@@ -534,8 +537,8 @@ fn skew_near_circle(alpha: f64, h: f64, phi: f64, off: f64) -> (Curve3<f64>, Sur
             m.transform_vec(u_ref.cross(Vec3::unit_y())),
             m.transform_vec(u_ref),
         ),
-        0.5 * (p1 - p2).norm(),
-        (ta * ta * cz * cz - cx * cx).sqrt(),
+        geom_core::Size::fixture(0.5 * (p1 - p2).norm()),
+        geom_core::Size::fixture((ta * ta * cz * cz - cx * cx).sqrt()),
     ));
     let surface = Surface::Cone {
         frame: geom::Frame::new(
@@ -543,7 +546,7 @@ fn skew_near_circle(alpha: f64, h: f64, phi: f64, off: f64) -> (Curve3<f64>, Sur
             m.transform_vec(Vec3::unit_z()),
             m.transform_vec(Vec3::unit_x()),
         ),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     (carrier, surface)
 }
@@ -591,7 +594,10 @@ fn a_skew_section_minted_at_interval_reads_a_tight_vertex_azimuth() {
     let mut certified = false;
     for f in [0.99, 0.9999, 0.999_999] {
         let reached = skew_section(0.5_f64.atan(), 0.1, f).and_then(|(c, s, _)| {
-            let (lc, ls) = (c.map_scalar(lift), s.map_scalar(lift));
+            let (lc, ls) = (
+                c.map_scalar(geom_core::lift::Stated(lift)),
+                s.map_scalar(geom_core::lift::Stated(&lift)),
+            );
             let image = chart_pcurve(&lc, &ls, band()).map_err(|e| {
                 format!(
                     "the chart answers {e_at}",
@@ -668,7 +674,10 @@ fn interval_mints(poses: &[(f64, f64)]) -> Vec<IntervalMint> {
     let mut reached = Vec::new();
     for &(scale, f) in poses {
         let minted = skew_section(0.5_f64.atan(), scale, f).and_then(|(carrier, surface, k)| {
-            let lifted = (carrier.map_scalar(lift), surface.map_scalar(lift));
+            let lifted = (
+                carrier.map_scalar(geom_core::lift::Stated(lift)),
+                surface.map_scalar(geom_core::lift::Stated(&lift)),
+            );
             match chart_pcurve(&lifted.0, &lifted.1, band()) {
                 Ok(Pcurve::FocalSection(image)) => Ok(IntervalMint {
                     scale,
@@ -753,7 +762,10 @@ fn a_near_parabola_section_minted_at_interval_certifies() {
         (0.1, 0.999_999),
     ];
     let certify = |image: Pcurve<Interval>, c: &Curve3<f64>, s: &Surface<f64>| {
-        let (lc, ls) = (c.map_scalar(lift), s.map_scalar(lift));
+        let (lc, ls) = (
+            c.map_scalar(geom_core::lift::Stated(lift)),
+            s.map_scalar(geom_core::lift::Stated(&lift)),
+        );
         PcurveCache::certify(image, lift(-1.0), lift(1.0), &lc, &ls, band())
             .map(|cache| cache.certificate().envelope.hi())
     };
@@ -858,8 +870,8 @@ fn an_off_section_carrier_is_imaged_to_its_own_distance_from_the_cone() {
     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
     let carrier = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(center + u_ref * (0.3 * eps()), axis, u_ref),
-        semi_u,
-        semi_v,
+        geom_core::Size::fixture(semi_u),
+        geom_core::Size::fixture(semi_v),
     ));
     let off = off_cone(&carrier, &surface);
     let image = match chart_pcurve(&carrier, &surface, band()) {

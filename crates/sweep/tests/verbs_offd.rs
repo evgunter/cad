@@ -97,7 +97,7 @@ fn cone_face_with_tan(body: &Body<f64>, tan_a: f64) -> FaceKey {
 fn cylinder_face(body: &Body<f64>, radius: f64) -> FaceKey {
     body.faces()
         .find(|(fk, _)| {
-            matches!(body.face_surface(*fk), Ok(Surface::Cylinder { radius: r, .. }) if (*r - radius).abs() < 1e-9)
+            matches!(body.face_surface(*fk), Ok(Surface::Cylinder { radius: r, .. }) if (r.get() - radius).abs() < 1e-9)
         })
         .map(|(k, _)| k)
         .unwrap_or_else(|| panic!("no cylinder face at r = {radius}"))
@@ -131,7 +131,7 @@ fn spline_walls(body: &Body<f64>) -> Vec<FaceKey> {
 
 fn radius_of(body: &Body<f64>, face: FaceKey) -> f64 {
     match body.face_surface(face) {
-        Ok(Surface::Cylinder { radius, .. }) => *radius,
+        Ok(Surface::Cylinder { radius, .. }) => radius.get(),
         other => panic!("expected a cylinder, got {other:?}"),
     }
 }
@@ -340,7 +340,7 @@ fn the_routed_cone_reaches_past_c5_and_its_rims_stay_on_the_cylinders() {
     let cylinders: Vec<f64> = body
         .faces()
         .filter_map(|(fk, _)| match body.face_surface(fk) {
-            Ok(geom::Surface::Cylinder { radius, .. }) => Some(*radius),
+            Ok(geom::Surface::Cylinder { radius, .. }) => Some(radius.get()),
             _ => None,
         })
         .collect();

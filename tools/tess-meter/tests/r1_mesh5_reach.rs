@@ -88,7 +88,7 @@ fn cone_faces(body: &Body<f64>) -> Vec<(f64, f64, f64)> {
         {
             let (apex, axis) = (frame.origin(), frame.axis());
             let _ = (apex, axis);
-            out.push((half_angle, f64::NAN, f64::NAN));
+            out.push((half_angle.get(), f64::NAN, f64::NAN));
         }
     }
     out

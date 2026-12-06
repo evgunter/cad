@@ -2,10 +2,13 @@
 id: segment-curve-takes-a-section-index-only-to-fill-an-error-payload
 kind: issue
 title: segment_curve's section index exists only to fill an error payload and is the first line a sweep caller writes
-status: open
+status: closed
 opened: 2026-09-15
 priority: P1
-cost: E
+cost: M
+closed: 2026-11-29
+pr: 7871
+branch: strut/skin-refusals-name-their-locus
 ---
 
 ## Finding
@@ -40,3 +43,39 @@ could take an `Option<usize>` and say so.
 **Confidence**: sure (the argument's only use is the payload).
 
 **Verdict:**
+
+## Decided
+
+`sweep::skin::segment_curve(seg, place)` takes no section index and
+refuses `SegmentError { Degenerate { what }, ArcSweepUndecided { which,
+margin }, Structure(..) }`, whose words name no loft. A refusal about
+one profile alone is a `SectionError { Profile(ProfileError), Empty,
+Segment(SegmentError) }`, naming no index. `SkinError` keeps its
+refusals across sections flat and wraps a profile's refusal in exactly
+one of two arms, each produced only by the door that knows the locus:
+`SkinError::Section { section, source }` by the loft doors
+(`loft_geometry`, `loft_body`, `loft_profiles`), and
+`SkinError::Profile(source)` by the path-sweep doors (`sweep_geometry`,
+`sweep_body`).
+
+Each door owns the stage that knows its locus. The loft validates and
+converts per section (`skin::loft_curves`). The path sweep validates its
+one profile once (validation is 2-D: `ValidatedProfile::on_plane`),
+converts each segment once in sketch coordinates and places the curves
+per station by an affine map of their control points
+(`skin::swept_curves`), because no decision of `segment_curve` reads its
+placement. Both hand converted curves to the shared compatibility and
+skinning stages, and no door relabels a refusal after the fact. Designed
+by two designers and adopted by the orchestrator; it contradicts no
+ratified text.
+
+## Closed
+
+Closed by PR 7871 (`strut/skin-refusals-name-their-locus`). The tour,
+`test_support::elbow_path` and the STEP elbow probe call
+`segment_curve(seg, place)`. The first real producer rows pin
+`SkinError::Section { section: 1, .. }` from a loft at `Interval` and
+`SkinError::Profile(..)` from a path sweep. Findings filed alongside:
+`work/pydoor/a-sweep-path-is-borrowed-from-a-closed-loop.md`,
+`work/inlane/segment-curve-refuses-a-line-whose-chord-only-reaches-zero-as-degenerate.md`,
+`work/carverest/a-sweeps-non-finite-profile-refuses-as-loft-section-0.md`.

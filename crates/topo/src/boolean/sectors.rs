@@ -130,7 +130,10 @@ pub(crate) struct BoolSector<T: geom_core::Real> {
 
 impl<T: geom_core::Real> BoolSector<T> {
     /// **The star's sectors, as the pair algebra reads them**: sector `k`
-    /// between bound `k`, its end, and bound `k + 1`, its start.
+    /// between bound `k`, its end, and bound `k + 1`, its start. Each bound
+    /// and the sector's lever are read through the star's seam
+    /// ([`crate::star::Bound::support`], the sector's `seam`),
+    /// which the bound-side unit retires.
     pub(super) fn of_star(star: &Star<T>) -> Vec<Self> {
         star.sectors
             .iter()
@@ -139,14 +142,14 @@ impl<T: geom_core::Real> BoolSector<T> {
                 let (end, start) = (&star.bounds[k], star.start(k));
                 Self {
                     he: end.he,
-                    start: start.dir,
-                    end: end.dir,
-                    start_reach: start.reach,
-                    end_reach: end.reach,
+                    start: start.dir.get(),
+                    end: end.dir.get(),
+                    start_reach: start.support(),
+                    end_reach: end.support(),
                     face: sector.face,
                     at_vertex: sector.at,
                     bend: sector.bend,
-                    arm: sector.arm,
+                    arm: sector.seam,
                 }
             })
             .collect()
@@ -859,7 +862,9 @@ fn at_departure<T: Decide>(
 /// tangent plane to show, is outvoted by any bound that does show it,
 /// and a bound riding the locus reads an exact `On`. The locus gates
 /// the descent: it exists exactly where the witness lane reaches, and
-/// nowhere else.
+/// for the coaxial circle the glue decided the pair tangent along
+/// (`glued`, [`geom_brep::coaxial_tangent`]), whose pairs are one-signed
+/// off it too, and nowhere else.
 ///
 /// The lump opens for every tangency the glue door decides, whichever
 /// side the two materials lie on (C7): an internal tangency reads `In`
@@ -886,12 +891,15 @@ pub(super) fn tangent_lump<T: Decide>(
     sector_face: FaceKey,
     bounds: [(Vec3<T>, Lever<T>); 2],
     arm: Lever<T>,
+    glued: Option<geom::Curve3<T>>,
     read: DeclarationRead,
     band: Band,
 ) -> Result<SideCode, BooleanError> {
     use geom_brep::{TangentLocus, TangentLocusError, tangent_locus};
     match tangent_locus(sector_surface, other_surface, reach, band) {
         Ok(TangentLocus::Line { .. }) => {}
+        Err(TangentLocusError::Unsupported { .. })
+            if matches!(glued, Some(geom::Curve3::Circle(_))) => {}
         Err(TangentLocusError::Escalated(diag)) => {
             return Err(BooleanError::coincidence(
                 Coincide::TangentLocus,
@@ -949,13 +957,13 @@ pub(super) fn tangent_lump<T: Decide>(
         // The exact-zero osculating residue (doc above): locally
         // conformal, so the pair's sense bit picks the Eq. 15.3 posture.
         Ok(Climb::Passed) => {
-            let relation = match crate::validate::decide(
+            let posture = match crate::validate::decide(
                 "tangent_lump_senses",
                 Margin::levered(sector_outward.vec().dot(n_ref), arm),
                 band,
             ) {
-                Ok(Sign::Positive) => geom_brep::CarrierRelation::SameOriented,
-                Ok(Sign::Negative) => geom_brep::CarrierRelation::SameOpposite,
+                Ok(Sign::Positive) => super::tables::LumpPosture::Aligned,
+                Ok(Sign::Negative) => super::tables::LumpPosture::Opposed,
                 Ok(Sign::Zero) => {
                     return Err(BooleanError::ClassificationInvariant {
                         what: "a tangent sector pair's outward normals are perpendicular",
@@ -965,7 +973,7 @@ pub(super) fn tangent_lump<T: Decide>(
                     return Err(BooleanError::coincidence(Coincide::TangentSide, read, diag));
                 }
             };
-            Ok(super::tables::eq15_3_lump(op, on_side, relation))
+            Ok(super::tables::posture_lump(op, on_side, posture))
         }
     }
 }
@@ -1227,9 +1235,12 @@ pub(super) struct PairRecord {
 }
 
 impl PairRecord {
-    /// The record of a coplanar pair that overlaps: every code `On`,
-    /// which sends it to the coincidence lump (`recl`), with why it is
-    /// one coincidence.
+    /// The record of a pair the meeting read one coincidence
+    /// ([`super::fan::Meeting::Coincident`]) whose sectors overlap: every
+    /// code `On`, which sends it to the coincidence lump (`recl`), with
+    /// why it is one coincidence. The codes say only that each sector's
+    /// bounds lie on the other's face near the vertex; that the two faces
+    /// are one carrier is `by`'s to say.
     pub(super) const fn coincident(a: usize, b: usize, by: super::fan::Coincident) -> Self {
         let on = (SideCode::On, SideCode::On);
         Self {
@@ -1242,8 +1253,12 @@ impl PairRecord {
         }
     }
 
-    /// Whether every code reads on: the pair lies in one plane.
-    pub(super) fn coplanar(&self) -> bool {
+    /// Whether every code reads on: each sector's two bounds lie on the
+    /// other's face near the vertex, to first order at the bounds' own
+    /// reaches. It is a reading of the corner's neighbourhood: that the
+    /// two faces are one carrier is the glue door's verdict
+    /// ([`Self::coincident`]'s `Glued`), which four On codes do not make.
+    pub(super) fn all_on(&self) -> bool {
         self.sa == (SideCode::On, SideCode::On) && self.sb == (SideCode::On, SideCode::On)
     }
 
@@ -1889,7 +1904,7 @@ enum PlaneRead {
 /// over the face's plane decided first (`bool_germ_tie_plane`), then its
 /// place in the face's trim ([`crate::solid_contain::point_in_face`]).
 /// A trim the walk cannot read is refused.
-fn on_planar_face<T: Decide>(
+fn on_planar_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -1911,7 +1926,7 @@ fn on_planar_face<T: Decide>(
 /// **Where `p`, on the plane of `face`, sits in its trim**
 /// ([`crate::solid_contain::point_in_face`]); `None` where the face is
 /// not a plane. A trim the walk cannot read is refused.
-fn in_trim<T: Decide>(
+fn in_trim<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -1924,7 +1939,7 @@ fn in_trim<T: Decide>(
 }
 
 /// [`in_trim`] on the face's plane normal `normal`.
-fn trim_read<T: Decide>(
+fn trim_read<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     normal: Vec3<T>,
@@ -1952,7 +1967,7 @@ fn trim_read<T: Decide>(
 /// in. `None`: undecided — a midpoint or a closed edge on the face's
 /// boundary, a face that is not a plane, or no single face across `pe`.
 /// A trim the walk cannot read is refused.
-fn runs_in<T: Decide>(
+fn runs_in<T: geom_brep::ScalarLanes>(
     (side, e, closed): (GermSide<'_, T>, Along, Option<ClosedTouch>),
     (partner, pe): (GermSide<'_, T>, Along),
     band: Band,
@@ -2625,11 +2640,11 @@ pub(super) type PairSites<'a, T> = ([&'a Body<T>; 2], [VertexKey; 2]);
 /// the two fans are one cone's. A pair meeting along a ray within both
 /// sectors is a crossing; a coincident pair overlaps or only touches
 /// ([`sector_overlap`], [`super::fan::fans_overlap`]).
-pub(super) fn pair_search<T: Decide>(
+pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
     (bodies, vertices): PairSites<'_, T>,
     sectors: [&[BoolSector<T>]; 2],
     contacts: &super::ReductionContacts,
-    glued: impl Fn(FaceKey, FaceKey) -> Option<geom_brep::CarrierRelation>,
+    glued: impl Fn(FaceKey, FaceKey) -> Option<super::CarrierUse>,
     band: Band,
 ) -> Result<Vec<PairRecord>, BooleanError> {
     let mut records = Vec::new();
@@ -3071,7 +3086,12 @@ mod tests {
             ([&body, &body], [vertex, vertex]),
             [a, b],
             &contacts,
-            |_, _| Some(geom_brep::CarrierRelation::SameOpposite),
+            |fa, fb| {
+                Some(super::super::CarrierUse::fixture_between(
+                    geom_brep::CarrierRelation::SameOpposite,
+                    [fa, fb],
+                ))
+            },
             band,
         )
     }
@@ -3781,13 +3801,13 @@ mod tests {
 
     /// A unit-radius quarter arc at the origin, leaving along `+x` in
     /// the plane `z = 0` and bending toward `bend` (unit, normal to
-    /// `+x`): its tangent, and its reach as `star::departure` mints it.
+    /// `+x`): its tangent, and its reach as the departure record's door mints it.
     fn quarter_arc(bend: Vec3<f64>) -> (Vec3<f64>, BoundSupport<f64>) {
         let span = core::f64::consts::FRAC_PI_2;
         let carrier = geom::Curve3::circle(
             geom_core::Point3::origin() + bend,
             Vec3::new(1.0, 0.0, 0.0).cross(bend),
-            1.0,
+            geom_core::Size::fixture(1.0),
             -bend,
         );
         let extent = geom_brep::edge_extent_inf(&carrier, 0.0, span);
@@ -3823,7 +3843,7 @@ mod tests {
             crate::star::Star::walk(&body, vertex, &crate::sector_shape::SlitTips::default(), b)
                 .unwrap();
         let k = (0..star.bounds.len())
-            .find(|&k| !star.bounds[k].real && star.sectors[k].face == wall)
+            .find(|&k| !star.bounds[k].real() && star.sectors[k].face == wall)
             .expect("the wall's straight corner holds a divider");
         let StarFace::Tangent(normal) = star.sectors[k].at else {
             panic!("the wall has a tangent plane at the rim")
@@ -3831,8 +3851,8 @@ mod tests {
         let divider = &star.bounds[k];
         for (n, want) in [(normal.vec(), SideCode::In), (-normal.vec(), SideCode::Out)] {
             let (code, tie) = pierce_side(
-                divider.dir,
-                divider.reach,
+                divider.dir.get(),
+                divider.support(),
                 OutwardNormal::from_chart(n, true),
                 FaceBend::Plane,
                 NO_CURVATURE(),
@@ -3863,7 +3883,7 @@ mod tests {
         for a in (0..12).map(|k| f64::from(k) * core::f64::consts::TAU / 12.0 + 0.05) {
             for lift in [0.0, 0.3, -0.3] {
                 let n = Vec3::new(a.cos(), lift, a.sin()).normalize();
-                for edge in star.bounds.iter().filter(|e| e.real) {
+                for edge in star.bounds.iter().filter(|e| e.real()) {
                     let split = crate::splitting::bound_side(
                         &body,
                         edge,
@@ -3872,10 +3892,10 @@ mod tests {
                         b,
                     )
                     .unwrap();
-                    let dir = edge.dir;
+                    let dir = edge.dir.get();
                     let boolean = pierce_side(
-                        edge.dir,
-                        edge.reach,
+                        dir,
+                        edge.support(),
                         OutwardNormal::from_chart(n, true),
                         FaceBend::Plane,
                         NO_CURVATURE(),
@@ -4011,12 +4031,17 @@ mod tests {
                             let big_n = Vec3::new(-beta.sin() * cg, sg, beta.cos() * cg);
                             let u = -big_n;
                             let carrier = if along_n == along_t {
-                                geom::Curve3::circle(base + big_n * along_n, u.cross(t), along_n, u)
+                                geom::Curve3::circle(
+                                    base + big_n * along_n,
+                                    u.cross(t),
+                                    geom_core::Size::fixture(along_n),
+                                    u,
+                                )
                             } else {
                                 geom::Curve3::Ellipse(geom::Ellipse::new(
                                     geom::Frame::new(base + big_n * along_n, u.cross(t), u),
-                                    along_n,
-                                    along_t,
+                                    geom_core::Size::fixture(along_n),
+                                    geom_core::Size::fixture(along_t),
                                 ))
                             };
                             (carrier, big_n)
@@ -4160,7 +4185,12 @@ mod tests {
         let span = (0.2 * b.zero() / r).sqrt();
         let z = Vec3::new(0.0, 0.0, 1.0);
         let x = Vec3::new(1.0, 0.0, 0.0);
-        let carrier = geom::Curve3::circle(geom_core::Point3::origin() + z * r, x.cross(z), r, -z);
+        let carrier = geom::Curve3::circle(
+            geom_core::Point3::origin() + z * r,
+            x.cross(z),
+            geom_core::Size::fixture(r),
+            -z,
+        );
         let chord = carrier.eval(span).distance(geom_core::Point3::origin());
         let far = (carrier.eval(span) - geom_core::Point3::origin()).z;
         assert!(
@@ -4538,7 +4568,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let floor = crate::test_support_fixtures::plane(
             &[p, Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0)],
@@ -4863,7 +4893,7 @@ mod tests {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
             ),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         }
     }
 
@@ -4889,6 +4919,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(0.5),
             geom_core::test_support::fixture_lever(0.5),
+            None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         )
@@ -4909,6 +4940,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(0.5),
             geom_core::test_support::fixture_lever(0.5),
+            None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         )
@@ -4939,6 +4971,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(0.25),
             geom_core::test_support::fixture_lever(0.25),
+            None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         )
@@ -4960,19 +4993,20 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(zero_arm),
             geom_core::test_support::fixture_lever(zero_arm),
+            None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         )
         .unwrap();
-        let aligned = super::super::tables::eq15_3_lump(
+        let aligned = super::super::tables::posture_lump(
             super::super::BooleanOp::Union,
             Operand::A,
-            geom_brep::CarrierRelation::SameOriented,
+            super::super::tables::LumpPosture::Aligned,
         );
-        let opposed = super::super::tables::eq15_3_lump(
+        let opposed = super::super::tables::posture_lump(
             super::super::BooleanOp::Union,
             Operand::A,
-            geom_brep::CarrierRelation::SameOpposite,
+            super::super::tables::LumpPosture::Opposed,
         );
         assert_ne!(
             aligned, opposed,
@@ -5007,6 +5041,7 @@ mod tests {
                 FaceKey::default(),
                 bounds,
                 geom_core::test_support::fixture_lever(arm),
+                None,
                 DeclarationRead::Spent(GlueClass::Tangent),
                 b,
             )
@@ -5077,6 +5112,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(0.5),
             geom_core::test_support::fixture_lever(0.5),
+            None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         ) {
@@ -5089,7 +5125,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         match tangent_lump(
             &sphere,
@@ -5103,6 +5139,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(0.5),
             geom_core::test_support::fixture_lever(0.5),
+            None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         ) {
@@ -5200,7 +5237,7 @@ mod tests {
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Cone {
                     frame: geom::Frame::new(apex, axis, edge.normalize()),
-                    half_angle: 0.5,
+                    half_angle: geom::HalfAngle::fixture(0.5),
                 },
                 sense: true,
             },
@@ -5238,7 +5275,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let (rho, reach) = (0.1, 0.08);
         let p = Point3::new(rho, 0.0, rho / alpha.tan());
@@ -5287,7 +5324,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 2.0,
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         assert_eq!(
             PierceLever::of(&sphere, p).within(1e9),
@@ -5349,10 +5386,11 @@ mod spline_departure_rows {
         let (body, edge) = bezier_arc_sheet(1.0, 1.0, geom_core::Tol::witness());
         let he = body.get_edge(edge).unwrap().he_plus;
         let vertex = body.get_half_edge(he).unwrap().start;
-        let (dir, reach) = crate::star::departure(&body, vertex, he).unwrap();
+        let departure = crate::star::Departure::of(&body, vertex, he).unwrap();
+        let (dir, reach) = (departure.dir().get(), departure.support());
         let tangent = Vec3::new(1.0, 2.0, 0.0).normalize();
         assert!(
-            (dir.normalize() - tangent).norm() < 1e-12,
+            (dir - tangent).norm() < 1e-12,
             "the arc leaves along its tangent (1, 2, 0)/√5, got {dir:?}"
         );
         assert!(

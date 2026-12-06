@@ -2,12 +2,13 @@
 id: spline-control-rounding-is-a-parallel-array-read-twice
 kind: unit
 title: A spline control point carries its rounding as a parallel f64 array, and its out-of-homogeneous read is written twice
-status: review
+status: closed
 opened: 2026-11-20
 priority: P1
 cost: M
 branch: oneround/spline-control-rounding
 pr: 7652
+closed: 2026-12-01
 ---
 
 
@@ -41,3 +42,11 @@ reads infinite and refuses.
 
 P1 by `work/README.md` Priority (two implementations of one underlying
 logic).
+
+## Closed (2026-12-01, PR 7652)
+
+A spline control channel carries its rounding in one home, `geom_core::running`: `Tracked<T>` holds the value beside a `Rounded<f64>` shadow, and every door on it is the shadow's (`step`, `dehomogenized`, `ratio`, `placed`, `at_middle`), so `blend` is no longer `Rounded`'s arithmetic written out and the read out of homogeneous form is written once for `geom_brep`'s spline incidence and `topo`'s spline trim. Whether a fraction is exact is said by how it was made (the caller hands a `Rounded`), not by its value. A reader that decides on values alone carries no shadow: the cut is generic over what its control carries (`Carry<T>`), with a row that the value-only walk equals the tracked walk bit for bit. A piece's box rounds outward through `Interval`'s own arithmetic; a weight that is not positive has no box.
+
+What is left, on its own row: hand arithmetic on a `Rounded`'s error field outside the home, at sites this unit's sweep could not match (`rounded-error-fields-are-read-by-hand-outside-the-home`).
+
+Decisions that moved against the base, none a test's verdict: in `spline_trim_clear`, clears that go from Positive to Indeterminate where a box now holds its outward widening, and the carrier floor's Zero to Indeterminate where a smaller cut no longer falls inside the band's zero; nine spline tests at 1e-12, each toward refusing by the sequence of its decisions.

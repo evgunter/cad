@@ -67,3 +67,33 @@ and 1e-12). The builder owes that reading in `ee_overlap_sides`, or a
 second-order arm in `line_wedges`.
 
 Moved from `work/contacthold/` to `work/tang/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+## 2026-11-30 — the vertex-free kiss reaches this form (tang/glued-locus-touch)
+
+With the crossing layer reading a touch on a glued line (`reduce.rs` `touch_on_glued_locus`), the vertex-free cylinder through a holed plate builds every op but this row's: the plate less the cylinder (the hole outside the wall) and the common part (the hole inside), in both orders, at rest and turned, at three ε. Each refuses `CarryRefused { row: Found, refusal: Unread }` on the two walls' face–face record, where the same pose with one rim's vertex on the ruling refuses `EdgeInFace { gap: Tangent }` and with both walls' struts on the ruling builds (the coincident edges are the operands' own). A plate against a brick tangent to its hole's wall, the hole's vertices off the ruling, refuses the same way at `plate ∖ brick` (measured, not pinned). The cylinder poses are pinned as refusing in `sweep/tests/a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs`; that pin turns when this row builds.
+
+The same reading reaches this form in four more poses, re-pinned there. A disc round a rod tangent inside it, the rod through both caps (`a_disc_round_a_rod_tangent_inside_answers_every_op_but_its_crescent`), and the internal kiss of `wedge_end_doors::a_boolean_that_would_kiss_a_curved_face_refuses_typed_at_the_op` refuse `CarryRefused` at disc ∖ rod. A bar whose face is tangent to a pipe's wall (`verbs_germarms::a_bar_tangent_to_the_wall_answers_at_its_closed_forms`) refuses `CarryRefused` at bar ∖ pipe. The nested disc with coplanar caps (`face_face_touch::a_nested_disc_with_its_vertices_off_the_line_answers_but_its_crescent`) does not refuse: `A ∖ B` builds at its closed form, tier 3 valid, carrying the walls' face–face record, and tier 3′ contradicts it (`ContactContradicted`, the `Overlap` row). That is the plate-less-rod defect this row's *What* names, reached by one more pose, where main refused `CurvedPierceUnsupported` at the crossing layer.
+
+## 2026-12-01 — after PR 7936's reviews
+
+The nested disc with coplanar caps no longer ships. Main's
+record-reading finish refuses it at the result gate,
+`ResultInvalid { ContactContradicted }` (the `Overlap` row). So does a
+disc `r = 0.8` inside a disc `r = 2`, tangent over part of its height, at
+rest and turned (`a_material_crescent_the_reading_reaches_refuses_typed`).
+A crescent across a divided wall still refuses `CarryRefused` first.
+Every material-crescent pose the vertex-free reading reaches refuses
+typed; none builds.
+
+## 2026-12-01 — the circle reaches the same refusal (`tang/circle-locus-arm`)
+
+The coaxial kisses along a circle now glue, and their material
+crescents meet this row's form along a closed locus: a unit ball inside
+a unit rod, rod less ball, and a torus sunk in a slab, slab less torus,
+each refuse at the finish on the walls' face–face record
+(`ResultInvalid { ContactContradicted }`, the tangent table's `Overlap`
+row), at rest and turned, at ε default, 1e-6 and 1e-12
+(`crates/sweep/tests/a_coaxial_kiss_along_a_circle.rs`). C7 and tier 3
+owe two coincident cusp edges along the circle, cutting the face they
+lie in in two (no ring, no slit). Whoever builds the line form builds
+the closed one beside it.

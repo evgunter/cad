@@ -75,7 +75,7 @@ fn nurbs_cylinder() -> NurbsSurface<f64> {
 fn analytic_cylinder() -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(origin(), axis(), u_ref()),
-        radius: RADIUS,
+        radius: geom::Radius::fixture(RADIUS, geom_core::Tol::witness()),
     }
 }
 

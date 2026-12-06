@@ -34,6 +34,7 @@ use sweep::test_support::{block, corners, prism, tube_frame};
 use sweep::{
     Extrusion, Revolution, RevolveAxis, TubeWindow, extrude, revolve, tube_along_arc_hollow,
 };
+use topo::ThicknessRefusal;
 use topo::construction::Construct;
 use topo::{Body, FaceKey, LoopBoundary, RimShell, ShellError, ShellKey, ShellRole};
 
@@ -1371,30 +1372,94 @@ fn shell_of_a_hollow_runs_no_intersection_machinery() {
 // The planted reds
 // ---------------------------------------------------------------------
 
-/// A non-positive wall is not a thin solid.
+/// **A wall that is no size refuses at the thickness's one mint, by its
+/// kind; a size the band cannot tell from zero refuses at the band.** A
+/// zero or negative wall is not a thin solid, and NaN is no wall: each
+/// is the mint's refusal, told as given. A positive wall under the band's
+/// zero passes the mint and refuses at `shell_thickness`, with no
+/// refusal of the mint's.
+///
+/// Mutant: the gate reading `is_finite_length` in place of the mint
+/// reds the zero and negative rows (the band's refusal in place of the
+/// mint's).
 #[test]
 fn a_nonpositive_thickness_refuses_typed() {
-    for t in [0.0_f64, -0.1] {
-        let e = topo::shell(
-            &finished(
-                "the operand",
-                block::<f64>(2.0, 3.0, 4.0, Tol::witness()),
-                Tol::witness(),
-            ),
-            t,
-            Tol::witness(),
-        )
-        .expect_err("a non-positive wall must not build");
-        assert!(
-            matches!(e, ShellError::Thickness { .. }),
-            "t = {t}: expected the thickness gate, got {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        );
+    use geom_core::SizeRefusal;
+    let body = finished(
+        "the operand",
+        block::<f64>(2.0, 3.0, 4.0, Tol::witness()),
+        Tol::witness(),
+    );
+    for t in [0.0_f64, -0.1, f64::NAN, 1e-12] {
+        let e = topo::shell(&body, t, Tol::witness()).expect_err("no wall at this thickness");
+        let ShellError::Thickness { refusal, .. } = &e else {
+            panic!(
+                "t = {t}: expected the thickness gate, got {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            )
+        };
+        let kind_is = match refusal {
+            ThicknessRefusal::Size(SizeRefusal::Zero { size }) => {
+                t == 0.0 && size.as_given() == Some(0.0)
+            }
+            ThicknessRefusal::Size(SizeRefusal::Negative { size }) => {
+                t < 0.0 && size.as_given() == Some(t)
+            }
+            ThicknessRefusal::Size(SizeRefusal::NaN) => t.is_nan(),
+            ThicknessRefusal::Size(SizeRefusal::Unbounded { .. }) => false,
+            ThicknessRefusal::Band(verdict) => {
+                t == 1e-12 && *verdict == topo::ThicknessVerdict::Zero
+            }
+        };
+        assert!(kind_is, "t = {t}: {refusal:?}");
     }
 }
 
-/// An infinite wall decides positive, so the gate asks finiteness
-/// first and says so: no offset door can move a face by it.
+/// **The thickness's finiteness is the mint's, at `Interval` too.** An
+/// enclosure whose upper end overflowed (`[MAX, ∞]`) still reads finite
+/// on the value channel (`geom_core::is_finite_length`), and decides
+/// positive on the band, so a finiteness read there passed it on; the
+/// mint refuses it unbounded. An enclosure reaching zero from below is
+/// the mint's zero, and one that straddles zero is a size the band does
+/// not decide positive.
+///
+/// Mutant: the gate reading `is_finite_length` in place of the mint reds
+/// the `[MAX, ∞]` row.
+#[test]
+fn an_overflowed_thickness_enclosure_refuses_at_the_mint() {
+    use geom_core::{Interval, SizeRefusal};
+    let body = finished(
+        "the operand",
+        block::<Interval>(2.0, 3.0, 4.0, Tol::witness()),
+        Tol::witness(),
+    );
+    for (what, t) in [
+        ("[MAX, inf]", Interval::from_bounds(f64::MAX, f64::INFINITY)),
+        ("[-1, 0]", Interval::from_bounds(-1.0, 0.0)),
+        ("straddling zero", Interval::from_bounds(-1e-3, 1e-3)),
+    ] {
+        let e = topo::shell(&body, t, Tol::witness()).expect_err("no wall at this thickness");
+        let ShellError::Thickness { refusal, .. } = &e else {
+            panic!("{what}: expected the thickness gate, got {e:?}")
+        };
+        let kind_is = match what {
+            "[MAX, inf]" => matches!(
+                refusal,
+                ThicknessRefusal::Size(SizeRefusal::Unbounded { .. })
+            ),
+            "[-1, 0]" => matches!(refusal, ThicknessRefusal::Size(SizeRefusal::Zero { .. })),
+            _ => matches!(
+                refusal,
+                ThicknessRefusal::Band(topo::ThicknessVerdict::Undecided(_))
+            ),
+        };
+        assert!(kind_is, "{what}: {refusal:?}");
+    }
+}
+
+/// An infinite wall decides positive, so the gate mints the thickness
+/// first and the mint refuses it unbounded: no offset door can move a
+/// face by it.
 #[test]
 fn an_infinite_thickness_refuses_at_the_gate() {
     let e = topo::shell(
@@ -1408,13 +1473,21 @@ fn an_infinite_thickness_refuses_at_the_gate() {
     )
     .expect_err("an infinite wall must not build");
     assert!(
-        matches!(e, ShellError::Thickness { thickness } if thickness == f64::INFINITY),
+        matches!(
+            e,
+            ShellError::Thickness {
+                thickness,
+                refusal: ThicknessRefusal::Size(geom_core::SizeRefusal::Unbounded { .. }),
+            } if thickness == f64::INFINITY
+        ),
         "expected the thickness gate, got {e_at}",
         e_at = e.render(geom_brep::recourse::Reading::Build)
     );
-    assert_eq!(
-        e.render(geom_brep::recourse::Reading::Build),
-        "the wall thickness (inf m) is not finite. Recourse: supply a finite thickness"
+    let text = e.render(geom_brep::recourse::Reading::Build);
+    assert!(
+        text.starts_with("the wall thickness is no size: ")
+            && text.ends_with("is not a finite length. Recourse: supply a finite thickness"),
+        "{text}"
     );
 }
 
@@ -1529,7 +1602,7 @@ fn a_mixed_sense_chart_built_from_outside_is_refused_at_the_gate() {
         b.faces()
             .find(|(fk, _)| {
                 matches!(b.face_surface(*fk), Ok(geom::Surface::Cylinder { radius, .. })
-                    if (*radius - r).abs() < 1e-9)
+                    if (radius.get() - r).abs() < 1e-9)
             })
             .map(|(k, _)| k)
             .unwrap_or_else(|| panic!("no r = {r} wall"))
@@ -1554,8 +1627,8 @@ fn a_mixed_sense_chart_built_from_outside_is_refused_at_the_gate() {
 
     // The inner wall now wears a carrier its edges do not lie on, so
     // the body is not finished and the verb is never handed it.
-    let errors =
-        topo::finish(body, Tol::witness()).expect_err("the re-charted tube is not a finished body");
+    let errors = topo::finish(topo::Built::of(body), Tol::witness())
+        .expect_err("the re-charted tube is not a finished body");
     assert!(
         errors
             .iter()
@@ -3600,7 +3673,7 @@ fn audit_cases() -> Vec<(&'static str, Body<f64>, Vec<FaceKey>, f64)> {
         body.faces()
             .filter(|(fk, _)| {
                 matches!(body.face_surface(*fk),
-                    Ok(geom::Surface::Cylinder { radius: r, .. }) if (*r - radius).abs() < 1e-12)
+                    Ok(geom::Surface::Cylinder { radius: r, .. }) if (r.get() - radius).abs() < 1e-12)
             })
             .map(|(k, _)| k)
             .collect()

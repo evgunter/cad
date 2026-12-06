@@ -16,10 +16,11 @@
 use geom_core::{Band, Point2, Point3, Tol};
 use sweep::Revolution;
 use sweep::blend::{BlendError, BlendRequest, fillet_edges};
-use sweep::test_support::{band_reach, corners, finished, revolved_about_y, rim_arcs_at};
-use topo::{AtRestBody, Body, validate_geometric};
+use sweep::test_support::{band_reach, corners, finished, keyed, revolved_about_y};
+use topo::boolean::BooleanOp;
+use topo::{AtRestBody, Body, EdgeKey, validate_geometric};
 
-use crate::common::cavity::{brick, cavity_edges, rod, vented_cavity};
+use crate::common::cavity::{brick, cavity_edges, rod, sealed_round_void, vented_cavity};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -156,7 +157,7 @@ fn the_reach_meters_an_island_that_is_a_second_solid() {
     let req = BlendRequest {
         body: &body,
         edges: edges.clone(),
-        size: 0.25,
+        size: geom_core::Size::fixture(0.25),
     };
     let err = band_reach(&req, band()).expect_err("the band reaches the island");
     assert!(reach_refusal(&err), "refused by the reach meter: {err:?}");
@@ -197,7 +198,7 @@ fn a_co_requested_band_replaces_only_its_own_strip() {
     let req = BlendRequest {
         body: &body,
         edges: req,
-        size: 0.25,
+        size: geom_core::Size::fixture(0.25),
     };
     let err =
         band_reach(&req, band()).expect_err("the island's lower faces stay in the void's band");
@@ -206,6 +207,7 @@ fn a_co_requested_band_replaces_only_its_own_strip() {
 
 /// A thin bent wall (`0.05`, a 150° convex inner corner): `(a, 1) → (a,
 /// 0)` down the bore, down-out along a 30° cone, back up the outer wall.
+/// The inner corner `(a, 0)` is vertex [`FLARE_CORNER`].
 fn thin_flare(a: f64) -> Vec<(f64, f64)> {
     let w = 0.05;
     let (s, c) = (0.5_f64, 0.75_f64.sqrt());
@@ -219,6 +221,9 @@ fn thin_flare(a: f64) -> Vec<(f64, f64)> {
     vec![(a, 1.0), k, e, eo, ko, (a + w, 1.0)]
 }
 
+/// [`thin_flare`]'s convex inner corner, the rim its rows fillet.
+const FLARE_CORNER: usize = 1;
+
 /// The convex witness (review of PR 4092): past `r ≈ 1.466` the band of
 /// the flare's convex inner corner leaves the material through the
 /// outer wall. Main refuses these radii at predicate 1 only because its
@@ -228,14 +233,13 @@ fn thin_flare(a: f64) -> Vec<(f64, f64)> {
 #[test]
 fn a_convex_band_through_a_thin_wall_is_refused_by_the_reach_meter() {
     let a = 0.225;
-    let body = revolved_about_y(corners(&thin_flare(a)), Revolution::Full, tol());
-    let edges = rim_arcs_at(&body, a, 0.0);
-    assert!(!edges.is_empty(), "the inner corner's rim");
+    let body = keyed::revolved_about_y(corners(&thin_flare(a)), Revolution::Full, tol());
+    let edges = body.rim(0, FLARE_CORNER);
     for r in [1.5, 1.6] {
         let req = BlendRequest {
             body: &body,
             edges: edges.clone(),
-            size: r,
+            size: geom_core::Size::fixture(r),
         };
         let err = band_reach(&req, band()).expect_err("the band leaves through the far wall");
         assert!(
@@ -247,7 +251,7 @@ fn a_convex_band_through_a_thin_wall_is_refused_by_the_reach_meter() {
         let req = BlendRequest {
             body: &body,
             edges: edges.clone(),
-            size: r,
+            size: geom_core::Size::fixture(r),
         };
         if let Err(e) = band_reach(&req, band()) {
             panic!("r {r}: the band stays inside the wall: {e:?}");
@@ -266,13 +270,12 @@ fn the_reach_replays_at_the_interval_scalar() {
         .into_iter()
         .map(|(x, y)| (Point2::new(iv(x), iv(y)), iv(0.0)))
         .collect();
-    let body = sweep::test_support::revolved_about_y_at::<Interval>(pts, Revolution::Full, tol());
-    let edges = rim_arcs_at(&body, a, 0.0);
-    assert!(!edges.is_empty(), "the inner corner's rim");
+    let body = keyed::revolved_about_y_at::<Interval>(pts, Revolution::Full, tol());
+    let edges = body.rim(0, FLARE_CORNER);
     let req = |r: f64| BlendRequest {
         body: &body,
         edges: edges.clone(),
-        size: iv(r),
+        size: geom_core::Size::fixture(iv(r)),
     };
     let err = band_reach(&req(1.6), band()).expect_err("the band leaves through the far wall");
     assert!(reach_refusal(&err), "refused by the reach meter: {err:?}");
@@ -302,15 +305,12 @@ fn a_sphere_zone_beside_a_band_is_metered_by_its_own_extent() {
         (Point2::new(5.0 * u, base + 18.0 * u), 0.0),
         (Point2::new(0.0, base + 18.0 * u), 0.0),
     ];
-    let body = revolved_about_y(lid, Revolution::Full, tol());
-    let rims = [
-        (14.0 * u, base),
-        (12.0 * u, base + 6.0 * u),
-        (5.0 * u, base + 18.0 * u),
-    ];
-    let edges: Vec<_> = rims
+    let body = keyed::revolved_about_y(lid, Revolution::Full, tol());
+    // The flange's outer corner, the dome's foot, the knob's top.
+    let (flange, dome_foot, knob) = (1, 2, 4);
+    let edges: Vec<_> = [flange, dome_foot, knob]
         .iter()
-        .flat_map(|&(r, y)| rim_arcs_at(&body, r, y))
+        .flat_map(|&v| body.rim(0, v))
         .collect();
     assert_eq!(edges.len(), 3, "three rims, one edge each");
     let f = fillet_edges(
@@ -364,15 +364,11 @@ fn a_band_cut_off_at_its_end_faces_refuses_an_island_in_its_reach() {
 /// as a second solid. `bore` cuts the washer's hole: `None` keeps the
 /// revolve's round bore, so each flat face is one plane annulus whose
 /// bore is a ring; `Some(h)` cuts a square hole of half-side `h` along
-/// the axis instead, so the ring is a polygon.
-fn washer_in_round_void(gap: f64, bore: Option<f64>) -> AtRestBody<f64> {
-    let block = brick(Point3::new(-3.0, 0.0, -3.0), Point3::new(3.0, 4.0, 3.0));
-    let void = revolved_about_y(
-        corners(&[(0.0, 1.0), (1.5, 1.0), (1.5, 3.0), (0.0, 3.0)]),
-        Revolution::Full,
-        tol(),
-    );
-    let sealed = crate::common::cavity::cut("void", &block, &void);
+/// the axis instead, so the ring is a polygon. With the body comes the
+/// void's floor rim, the void's vertex `(1.5, 1)` carried through both
+/// booleans.
+fn washer_in_round_void(gap: f64, bore: Option<f64>) -> (AtRestBody<f64>, Vec<EdgeKey>) {
+    let (sealed, floor) = sealed_round_void();
     let (y0, rho) = (1.0 + gap, 1.5 - gap);
     let washer = match bore {
         None => revolved_about_y(
@@ -390,13 +386,11 @@ fn washer_in_round_void(gap: f64, bore: Option<f64>) -> AtRestBody<f64> {
             crate::common::cavity::cut("bore", &disk, &hole)
         }
     };
-    let body = fuse(
-        "washer",
-        &finished("the sealed void", sealed, tol()),
-        &washer,
-    );
+    let made = keyed::realized(BooleanOp::Union, &sealed, &washer, tol());
+    let floor = made.a_rim(&floor);
+    let body = finished("the washer in its void", made.into_body(), tol());
     assert_eq!(body.solids().count(), 2, "the washer is a second solid");
-    body
+    (body, floor)
 }
 
 /// The void's floor rim, a circular spine, reaches the washer's flat
@@ -406,9 +400,7 @@ fn washer_in_round_void(gap: f64, bore: Option<f64>) -> AtRestBody<f64> {
 #[test]
 fn a_circular_band_meters_a_washer_through_its_ring_round_or_square() {
     for bore in [None, Some(0.35)] {
-        let body = washer_in_round_void(0.05, bore);
-        let edges = rim_arcs_at(&body, 1.5, 1.0);
-        assert!(!edges.is_empty(), "{bore:?}: the void's floor rim");
+        let (body, edges) = washer_in_round_void(0.05, bore);
         let err = fillet_edges(&body, &edges, 0.25, tol())
             .map(|f| format!("built: tier 3 {:?}", validate_geometric(&f.body, tol())))
             .expect_err("the void's band reaches the washer");
@@ -417,8 +409,7 @@ fn a_circular_band_meters_a_washer_through_its_ring_round_or_square() {
             "{bore:?}: refused by the reach meter: {:?}",
             err.error
         );
-        let clear = washer_in_round_void(0.15, bore);
-        let edges = rim_arcs_at(&clear, 1.5, 1.0);
+        let (clear, edges) = washer_in_round_void(0.15, bore);
         let f = fillet_edges(&clear, &edges, 0.25, tol())
             .unwrap_or_else(|e| panic!("{bore:?}: the washer is clear of the band: {:?}", e.error));
         assert_eq!(

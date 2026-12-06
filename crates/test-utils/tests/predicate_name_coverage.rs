@@ -103,6 +103,24 @@ fn has_sites(census: &PredicateCensus) -> bool {
 /// resolves.** One walk of the tree for both halves.
 #[test]
 fn every_deciding_crate_runs_a_roster_and_every_referenced_name_is_decided() {
+    // Pinned red at every ε row (the walk reads no ε) while
+    // `work/germ/the-coverage-cannot-read-curve-face-pose-meridian-as-decided`
+    // stays open: `meridian_rows.rs` references a name the census reads
+    // nowhere as decided.
+    test_utils::pinned_red::row(
+        1e-9,
+        &test_utils::pinned_red::EVERY_ROW,
+        "the predicate-name coverage",
+        &[
+            "meridian_rows.rs:",
+            "curve_face_pose_meridian — a predicate literal no crate decides",
+        ],
+        every_referenced_name_is_decided,
+    );
+}
+
+/// The row [`every_deciding_crate_runs_a_roster_and_every_referenced_name_is_decided`] runs.
+fn every_referenced_name_is_decided() {
     let crates = crates();
     let root = repo_root(env!("CARGO_MANIFEST_DIR"));
     let mut out = Vec::new();

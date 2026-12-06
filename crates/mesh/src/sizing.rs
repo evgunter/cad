@@ -14,13 +14,13 @@
 //!   δ itself ([`SizingTols::delta`]), spent through the lane's own
 //!   worst-triangle theorem (`crates/mesh/README.md` `[mesh.sizing]`).
 //!   The edge chords, the cylinder, cone, sphere and torus lanes take
-//!   the coarsest step whose worst admissible triangle lands at δ. Two
-//!   lanes do not land there: the NURBS lane spends its
-//!   `nurbs_cert::LATTICE_SHARE` of δ on its lattice (its sliver lands
-//!   at δ, its lattice cells at an eighth of it), and the trimmed
-//!   lane's analytic arms, which have no theorem, size at
-//!   `trimmed::UNPROVED_HEADROOM` of δ — but for a cylinder or cone face
-//!   it walks (`crate::ruled_walk`), which lands at δ by the theorems at
+//!   the coarsest step whose worst admissible triangle lands at δ. The
+//!   NURBS lane spends its `nurbs_cert::LATTICE_SHARE` of δ on its
+//!   lattice (its sliver lands at δ, its lattice cells at an eighth of
+//!   it). The trimmed lane's analytic arms size at δ from their charts'
+//!   cell bounds, a first guess its certificate corrects
+//!   (`crate::correction`); a cylinder or cone face it walks
+//!   (`crate::ruled_walk`) lands at δ by the theorems at
 //!   [`sagitta_step`] and [`cone_grid_step`].
 //! - a **step** — an increment in a *parameter* (a curve parameter, a
 //!   chart angle, a UV coordinate), always `f64`. Steps come from a
@@ -81,8 +81,9 @@
 //! `nurbs_cert::LATTICE_SHARE` for the NURBS lane's sliver, whose share
 //! of δ is a typed choice nothing has measured as the coarsest
 //! (`work/tesslane/the-nurbs-lattice-share-is-not-chosen-by-measurement.md`).
-//! The lanes without a theorem say so at their call sites: the trimmed
-//! lane's analytic arms size at `trimmed::UNPROVED_HEADROOM` of δ. A
+//! A triangle beside a trim chord has no theorem on any chart: the
+//! trimmed lane sizes at δ all the same and adds a point where one reads
+//! over δ (`crate::correction`). A
 //! cylinder or cone face whose straight side holds a point is the
 //! trimmed lane's (`walk::splits_a_straight_side`), which walks it
 //! (`crate::ruled_walk`) at δ, by the theorems at [`sagitta_step`] and
@@ -443,7 +444,7 @@ pub(crate) fn cap_angular(step: f64) -> f64 {
 /// walked triangle, a rim chord's, at δ.
 pub(crate) fn sagitta_step(target: f64, rho: f64) -> f64 {
     if target < rho {
-        cap_angular(2.0 * (1.0 - target / rho).acos())
+        cap_angular(2.0 * geom_core::Real::acos(1.0 - target / rho))
     } else {
         MAX_ANGULAR_STEP
     }
@@ -478,8 +479,8 @@ pub(crate) fn ellipse_step(target: f64, ellipse: &geom::Ellipse<f64>) -> f64 {
 }
 
 /// The per-chord parameter step for chord deviation ≤ `target` on a
-/// spiric `Curve3::Spiric { major_radius: R, minor_radius: r, offset:
-/// d, .. }`, capped at [`MAX_ANGULAR_STEP`].
+/// spiric `Curve3::Spiric { ring, offset: d, .. }` (its torus's ring
+/// `(R, r)`), capped at [`MAX_ANGULAR_STEP`].
 ///
 /// Certified-conservative from [`curvature_step`] with
 /// [`geom::spiric_curvature_sup`], the one spelling of the kind's
@@ -531,7 +532,7 @@ pub(crate) fn spiric_step(target: f64, major: f64, minor: f64, offset: f64) -> f
 /// walked triangle it divides, in its plane. The worst walked triangle is a chord of the largest rim against
 /// the next row, certifying at δ where that rim's chords span `h`.
 pub(crate) fn cone_grid_step(target: f64, half_angle: f64, rho_max: f64) -> f64 {
-    sagitta_step(target, rho_max * half_angle.cos())
+    sagitta_step(target, rho_max * geom_core::Real::cos(half_angle))
 }
 
 /// The sphere chart's two grid steps `(h_u, h_v)` — azimuth and
@@ -691,9 +692,10 @@ pub(crate) fn sphere_face_widest_cos(
                      face's latitude range is unread",
                 )?;
                 let lat = |v: f64| {
-                    radius
-                        * v.clamp(-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2)
-                            .sin()
+                    radius.get()
+                        * geom_core::Real::sin(
+                            v.clamp(-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2),
+                        )
                 };
                 (lat(w.v_min), lat(w.v_max))
             }
@@ -709,7 +711,7 @@ pub(crate) fn sphere_face_widest_cos(
     Ok(if lo <= 0.0 && hi >= 0.0 {
         1.0
     } else {
-        let s = (lo.abs().min(hi.abs()) / radius).min(1.0);
+        let s = (lo.abs().min(hi.abs()) / radius.get()).min(1.0);
         (1.0 - s.powi(2)).sqrt()
     })
 }
@@ -918,7 +920,7 @@ pub(crate) fn cone_face_rho_max(
                     "a cone face's edge that is neither a circle nor a ruling carries no \
                      stored chart image, so the face's radius range is unread",
                 )?;
-                w.v_min.abs().max(w.v_max.abs()) * half_angle.sin()
+                w.v_min.abs().max(w.v_max.abs()) * geom_core::Real::sin(half_angle)
             }
         };
         rho_max = Some(rho_max.map_or(rho, |m: f64| m.max(rho)));
@@ -997,8 +999,8 @@ pub(crate) mod tests {
                     geom_core::Vec3::unit_z(),
                     geom_core::Vec3::unit_x(),
                 ),
-                u,
-                v,
+                geom_core::Size::fixture(u),
+                geom_core::Size::fixture(v),
             )
         };
         let ordered = ellipse_step(target, &ellipse(a, b));
@@ -1322,9 +1324,10 @@ pub(crate) mod tests {
     ///
     /// **What it does not exercise.** The zip of a one-chord face to the
     /// apex with both sides split (`ruled_walk::Rows::zip_sides`) and a
-    /// side the walk cuts (`trimmed::walk_face`) are not walked here. Both
-    /// keep every triangle between two rulings one chord apart on each
-    /// row, which is what the theorem reads; their triangles are certified
+    /// side split where the patches join (`crate::join`) are not walked
+    /// here. Both keep every triangle between two rulings one chord apart
+    /// on each row, which is what the theorem reads; their triangles are
+    /// certified
     /// per triangle on bodies by `split_rulings`'
     /// `a_one_chord_face_through_the_apex_with_both_sides_split_meshes` and
     /// `a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge`.

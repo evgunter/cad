@@ -93,12 +93,29 @@ pub fn tube(ri: f64, ro: f64, h: f64) -> Body<f64> {
 
 /// [`tube`] at any scalar the revolve door takes.
 pub fn tube_at<T: Decide + topo::AtRestPolicy>(ri: f64, ro: f64, h: f64) -> Body<T> {
-    revolved_about_y_at(
+    tube_keyed_at(ri, ro, h).into_body()
+}
+
+/// [`tube`] with the revolve's record kept: its outer top rim is loop
+/// 0's [`TUBE_OUTER_TOP`].
+pub fn tube_keyed(ri: f64, ro: f64, h: f64) -> sweep::test_support::RevolvedBody<f64> {
+    tube_keyed_at(ri, ro, h)
+}
+
+fn tube_keyed_at<T: Decide + topo::AtRestPolicy>(
+    ri: f64,
+    ro: f64,
+    h: f64,
+) -> sweep::test_support::RevolvedBody<T> {
+    sweep::test_support::keyed::revolved_about_y_at(
         corners(&[(ri, 0.0), (ro, 0.0), (ro, h), (ri, h)]),
         Revolution::Full,
         Tol::witness(),
     )
 }
+
+/// [`tube`]'s outer top rim, at its vertex `(ro, h)`.
+pub const TUBE_OUTER_TOP: usize = 2;
 
 /// `lp` revolved a full turn about the `y` axis.
 fn revolved_full(lp: ProfileLoop<f64>) -> Body<f64> {
@@ -153,7 +170,7 @@ pub fn hollow_capped_vessel() -> (Body<f64>, Vec<topo::FaceKey>, f64) {
         .faces()
         .filter(|(fk, _)| {
             matches!(hollow.face_surface(*fk),
-                Ok(geom::Surface::Sphere { radius, .. }) if (*radius - (rho - 0.2)).abs() < 1e-12)
+                Ok(geom::Surface::Sphere { radius, .. }) if (radius.get() - (rho - 0.2)).abs() < 1e-12)
         })
         .map(|(k, _)| k)
         .collect();

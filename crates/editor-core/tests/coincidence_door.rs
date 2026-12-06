@@ -1602,7 +1602,7 @@ fn a_union_records_a_vertex_touch_once() {
         let ValuePayload::Boolean(editor_core::BooleanValue::Body { .. }) = &value.payload else {
             panic!("{what}: a boolean body")
         };
-        let contacts = &value.carry.contacts;
+        let contacts = &value.contacts();
         assert_eq!(contacts.len(), 1, "{what}: one record: {contacts:?}");
         all.push(got.len());
     }
@@ -1844,7 +1844,7 @@ fn census_the_door_per_row_over_the_corpus() {
         for (node, result) in &ev.nodes {
             if let editor_core::NodeResult::Failed(e) = result {
                 let kind = match &e.kind {
-                    editor_core::NodeErrorKind::Boolean(b) => {
+                    editor_core::NodeErrorKind::Boolean { error: b, .. } => {
                         format!(
                             "Boolean/{}",
                             crate::fixture::variant_name(&format!("{b:?}"))
@@ -2705,7 +2705,7 @@ fn certifies_at_interval(cd: &crate::corpus::CorpusDoc) {
             if Tol::witness().eps() != geom_core::tolerance::DEFAULT_EPS =>
         {
             assert!(
-                matches!(&e.kind, editor_core::NodeErrorKind::Boolean(b) if format!("{b:?}").contains("Escalated")),
+                matches!(&e.kind, editor_core::NodeErrorKind::Boolean { error: b, .. } if format!("{b:?}").contains("Escalated")),
                 "{}'s union certifies at Interval, or escalates off the default ε: {:?}",
                 cd.name,
                 e.kind
@@ -3132,7 +3132,7 @@ fn the_curved_stage6_scenes_refuse_at_their_unions() {
         let ev = run(&cd.doc);
         let union = cd.result.expect("a scene's head is its union");
         match failure(&ev, union) {
-            Some(Boolean(e)) => assert!(kind(e), "{}: {e:?}", cd.name),
+            Some(Boolean { error: e, .. }) => assert!(kind(e), "{}: {e:?}", cd.name),
             other => panic!("{}'s union refuses as a boolean: {other:?}", cd.name),
         }
     };

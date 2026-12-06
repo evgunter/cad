@@ -1,15 +1,18 @@
-//! `merge_coplanar_faces` — explicit opt-in maximal-faces normalization
-//! (M3 PR 1, fork F7): merge maximal runs of adjacent faces that are
-//! one carrier — by one key, or by the margins the ladder reads —
-//! killing the shared edges and re-homing rings.
+//! `merge_coplanar_faces` — the maximal-faces normalization (M3 PR 1,
+//! fork F7; Ev's PR 7891 ruling): merge maximal runs of adjacent faces
+//! that are one carrier — by one key, or by the margins the ladder
+//! reads — killing the shared edges and re-homing rings.
 //!
-//! Ch. 15's booleans require maximal-faced operands (no two adjacent
-//! coplanar faces), and the seam zip *manufactures* coplanar pairs by
-//! construction — so F7 ratified a fail-loud precondition on the
-//! boolean side plus this **public, explicit** normalization op (the
-//! M2 no-automatic-face-merging ratification: merging is never
-//! silent; boolean outputs run this op as a documented final stage of
-//! their own contract).
+//! **What it leaves is the definition of maximal faces.** Tier 3's
+//! check 12 refuses at rest exactly the pairs this merge would glue
+//! or cannot read ([`unmerged_pairs`]), read by its own test
+//! ([`Body::pair_continues`]) over its own enumeration
+//! ([`Body::adjacent_pairs`]). Every door that can leave such a pair
+//! ends with this merge, reported, never silent (the M2
+//! no-automatic-face-merging ratification): a Boolean's output stage,
+//! STEP import, the half revolve. The boolean's operand gate is the
+//! same reading, asked of raw bodies only, since a finished operand
+//! has passed check 12.
 //!
 //! **Coincidence discipline (D10, booleans glue on Zero)**: two
 //! adjacent faces merge iff they share a `sense` and one surface key,
@@ -34,8 +37,8 @@
 //! takes a census of them ([`MergeCoplanarOutcome::placeholders`]) and
 //! glues none.
 //!
-//! Serves the ch. 15 boolean pipeline's operand precondition and
-//! output stage (M3 PRs 4–5).
+//! Serves the ch. 15 boolean pipeline's output stage (M3 PRs 4–5) and
+//! tier 3's check 12.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -55,6 +58,21 @@ use crate::live::{BoundaryMember, linked, proven};
 use crate::loop_winding::{LoopWinding, WINDING_PREDICATE};
 use crate::validate::{ValidationError, validate_closed};
 use geom_brep::{CarrierEqError, CarrierRelation, PlaneRung, oriented_plane_eq};
+
+/// **Why a face's consumed extent does not read** (`boolean::carrier_pair::pair_extent`),
+/// after the words naming whose face it is (`$whose`, such as
+/// `"a glued face's"`): the one spelling every refusal of an unread
+/// extent states.
+macro_rules! extent_unread {
+    ($whose:literal) => {
+        concat!(
+            $whose,
+            " consumed extent cannot be read (its box has no claim to make, or its boundary \
+             cannot be walked)"
+        )
+    };
+}
+pub(crate) use extent_unread;
 
 /// Whether `surface` is one of the kinds whose sheet is simply connected,
 /// so that no closed curve on it winds: a sphere or a spindle sheet. A
@@ -220,8 +238,9 @@ struct HalfEdgeFacts {
 struct KindCensus<'a> {
     /// Each live face's kind.
     kinds: SecondaryMap<FaceKey, MergeKind>,
-    /// Each live face's record, which the adjacency test reads its
-    /// surface key and sense off.
+    /// Each live face's record: the adjacency scan hands the pair's two
+    /// to the merge test ([`Body::pair_continues`]), which reads their
+    /// surface keys and senses off them.
     records: FaceRecords<'a>,
     /// The faces on a placeholder, in face-arena order.
     placeholders: Vec<FaceKey>,
@@ -258,8 +277,8 @@ enum GroupRegime {
     /// An inventory refusal is recorded in
     /// [`MergeCoplanarOutcome::skipped`] and the remaining groups
     /// commit. Curved runs: a full-period closure keeps the operands'
-    /// cut-carrying canonical form, which the boolean's maximal-faces
-    /// gate accepts. The group is staged on its own clone and adopted
+    /// cut-carrying canonical form, which stands at rest (check 12 reads
+    /// a pair the merge records as skipped as maximal). The group is staged on its own clone and adopted
     /// only after its own tier-2 gate, so a recorded skip is never a
     /// partial commit.
     RecordsASkip,
@@ -475,17 +494,6 @@ pub enum MergeCoplanarError {
     PairExtentUnread {
         /// The face whose extent does not read.
         face: FaceKey,
-    },
-    /// A face either side of a shared edge is on a torus outside the
-    /// ring convention (a horn or spindle torus, or one with no tube),
-    /// which no carrier is compared on. Tier 3 refuses it at rest
-    /// (`ValidationError::DegenerateTorus`); the merge's entry gate is
-    /// tier 2, so it refuses the face here, in the convention's lever.
-    DegenerateTorus {
-        /// The face.
-        face: FaceKey,
-        /// The convention's refusal.
-        refusal: geom_brep::TorusRefusal,
     },
     /// After absorbing a group, the survivor's loops admit no unique
     /// positively-wound outline, so the outer/ring roles cannot be
@@ -936,31 +944,190 @@ impl MergeCoplanarError {
     }
 }
 
-/// What the merge does with the ladder's `verdict` on the unglued
-/// pair `faces` meeting at a shared edge: it glues one carrier facing
-/// the same way, leaves two carriers and a slit (one carrier, opposed)
-/// as they are, and refuses a reading the band does not decide.
-fn unglued_pair_verdict(
-    verdict: Result<CarrierRelation, CarrierEqError>,
-    faces: [FaceKey; 2],
-) -> Result<bool, MergeCoplanarError> {
+/// Why the merge test could not read the two faces either side of an
+/// edge ([`Body::faces_continue`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum ContinuationUnread {
+    /// The carrier ladder's refusal of the pair.
+    Carrier(CarrierEqError),
+    /// The face whose consumed extent does not read, so the pair has
+    /// no reach to settle its margins over.
+    Extent(FaceKey),
+}
+
+impl ContinuationUnread {
+    /// The merge's refusal of the pair: the one map from the
+    /// test's refusal to the door's, which check 12 carries too.
+    pub(crate) fn merge_refusal(self) -> MergeCoplanarError {
+        match self {
+            Self::Carrier(error) => carrier_refusal(error),
+            Self::Extent(face) => MergeCoplanarError::PairExtentUnread { face },
+        }
+    }
+}
+
+/// **The merge test's one verdict map**: the ladder's reading of two
+/// carriers is a continuation where it decides them one carrier facing
+/// the same way, and two carriers or a slit (one carrier, opposed) are
+/// not; a reading the band does not decide refuses.
+fn continues(verdict: Result<CarrierRelation, CarrierEqError>) -> Result<bool, ContinuationUnread> {
     match verdict {
         Ok(CarrierRelation::SameOriented) => Ok(true),
         Ok(CarrierRelation::SameOpposite | CarrierRelation::Distinct) => Ok(false),
-        Err(CarrierEqError::Undecided { coincidence, .. }) => Err(MergeCoplanarError::Escalated {
+        Err(error) => Err(ContinuationUnread::Carrier(error)),
+    }
+}
+
+/// The merge test on two planar faces `f1` and `f2` either side of an
+/// edge, whose records are `records`: `None` unless both are planes.
+/// They continue where they share one surface key and a `sense` (the
+/// one-key rung), or where the plane ladder decides their planes one,
+/// facing the same way, over a ball enclosing both faces (the margins).
+fn planes_continue<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    [f1, f2]: [FaceKey; 2],
+    [r1, r2]: [&crate::entity::Face; 2],
+    band: Band,
+) -> Option<Result<bool, ContinuationUnread>> {
+    let (p1, p2) = (face_plane(body, f1)?, face_plane(body, f2)?);
+    if r1.surface == r2.surface {
+        return Some(Ok(r1.sense == r2.sense));
+    }
+    let extent = match crate::boolean::carrier_pair::pair_extent(body, f1, body, f2, band) {
+        Ok(extent) => extent.consumed(),
+        Err(side) => return Some(Err(ContinuationUnread::Extent(side.of([f1, f2])))),
+    };
+    Some(continues(oriented_plane_eq(&p1, &p2, &extent, band)))
+}
+
+/// What check 12 reads of a pair the merge does not leave standing.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum UnmergedReading {
+    /// The merge glues the pair.
+    Glued,
+    /// The merge test does not read the pair.
+    Unread(ContinuationUnread),
+    /// The merge test continues a curved pair, and the merge, run on a
+    /// copy of the body to learn whether it glues or records it as
+    /// skipped, refuses the call.
+    Refused(MergeCoplanarError),
+}
+
+/// A pair the merge does not leave standing at rest.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct UnmergedPair {
+    /// The shared edge.
+    pub(crate) edge: EdgeKey,
+    /// The faces either side of it, `he_plus`'s first.
+    pub(crate) faces: [FaceKey; 2],
+    /// What the merge makes of it.
+    pub(crate) reading: UnmergedReading,
+}
+
+impl UnmergedPair {
+    /// The merge's refusal of the pair, where it has one.
+    pub(crate) fn refusal(&self) -> Option<MergeCoplanarError> {
+        match &self.reading {
+            UnmergedReading::Glued => None,
+            UnmergedReading::Unread(unread) => Some(unread.clone().merge_refusal()),
+            UnmergedReading::Refused(error) => Some(error.clone()),
+        }
+    }
+}
+
+/// **Maximal faces at rest** (`docs/DESIGN.md`, maximal faces; Ev's
+/// PR 7891 ruling): every pair either side of an edge, in edge-arena
+/// order, that [`Body::merge_coplanar_faces`] would glue or cannot
+/// read, so a body with none is exactly one the merge leaves as it is.
+///
+/// Every pair is read by the merge's own test ([`Body::faces_continue`])
+/// over the merge's own enumeration ([`Body::adjacent_pairs`]). A planar
+/// pair that continues is glued: a planar run's inventory refusal
+/// refuses the merge's call, never stands. A curved pair that continues
+/// stands at rest where the merge records its run as skipped (a period
+/// cut, a shape outside its inventory), and only there, so the merge is
+/// run on a copy of the body to learn which, where any curved pair
+/// continues; a curved pair it glues is reported, and where that run
+/// refuses its call, every continuing curved pair is reported with the
+/// refusal, except on a body that is not a closed solid, which tier 2
+/// names and the merge does not read.
+pub(crate) fn unmerged_pairs<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    band: Band,
+    tol: Tol,
+) -> Vec<UnmergedPair> {
+    let mut found = Vec::new();
+    let mut curved = Vec::new();
+    for (at, (edge, plus, minus)) in body.adjacent_pairs().enumerate() {
+        let faces = [plus.face, minus.face];
+        let records = faces.map(|f| body.proven_face(f).record());
+        let reading = match body.pair_continues(faces, records, band) {
+            Ok(false) => continue,
+            Ok(true) if faces.iter().all(|&f| face_plane(body, f).is_some()) => {
+                UnmergedReading::Glued
+            }
+            Ok(true) => {
+                curved.push((at, edge, faces));
+                continue;
+            }
+            Err(unread) => UnmergedReading::Unread(unread),
+        };
+        found.push((
+            at,
+            UnmergedPair {
+                edge,
+                faces,
+                reading,
+            },
+        ));
+    }
+    if !curved.is_empty() {
+        let mut trial = body.clone();
+        let outcome = trial.merge_coplanar_faces_unjoined(tol);
+        for (at, edge, faces) in curved {
+            let reading = match &outcome {
+                Ok(outcome) => {
+                    let glued = outcome.groups.iter().any(|g| {
+                        faces
+                            .iter()
+                            .all(|&f| g.kept == f || g.absorbed.contains(&f))
+                    });
+                    if !glued {
+                        continue;
+                    }
+                    UnmergedReading::Glued
+                }
+                // A body that is not a closed solid is named by tier 2's
+                // own findings; the merge, which runs on closed solids
+                // only, says nothing about its pairs.
+                Err(MergeCoplanarError::InputNotClosed { .. }) => continue,
+                Err(error) => UnmergedReading::Refused(error.clone()),
+            };
+            found.push((
+                at,
+                UnmergedPair {
+                    edge,
+                    faces,
+                    reading,
+                },
+            ));
+        }
+    }
+    found.sort_by_key(|&(at, _)| at);
+    found.into_iter().map(|(_, pair)| pair).collect()
+}
+
+/// The merge's refusal of the ladder's `error` on the pair `faces`.
+fn carrier_refusal(error: CarrierEqError) -> MergeCoplanarError {
+    match error {
+        CarrierEqError::Undecided { coincidence, .. } => MergeCoplanarError::Escalated {
             decision: MergeDecision::NeighbourCoincidence,
             diag: coincidence.reported(),
-        }),
-        Err(CarrierEqError::Escalated { rung, diag }) => Err(MergeCoplanarError::Escalated {
+        },
+        CarrierEqError::Escalated { rung, diag } => MergeCoplanarError::Escalated {
             decision: MergeDecision::Neighbours(rung),
             diag,
-        }),
-        Err(CarrierEqError::OffRing { torus, refusal }) => {
-            Err(MergeCoplanarError::DegenerateTorus {
-                face: torus.of(faces),
-                refusal,
-            })
-        }
+        },
     }
 }
 
@@ -1054,7 +1221,7 @@ const LOOP_WINDING: SizedDecision = SizedDecision {
 };
 
 impl MergeCoplanarError {
-    fn write(
+    pub(crate) fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
         at: Option<geom_brep::recourse::ReadAt>,
@@ -1130,22 +1297,18 @@ impl MergeCoplanarError {
             ),
             Self::PairExtentUnread { face } => write!(
                 f,
-                "merge_coplanar_faces: face {face:?} has no extent to compare its carrier with \
-                 its neighbour's over (its box has no claim to make, or its boundary cannot be \
-                 walked){}",
+                concat!(
+                    "merge_coplanar_faces: ",
+                    crate::merge_faces::extent_unread!("a face's"),
+                    ", so face {:?}'s carrier is not compared with its neighbour's{}"
+                ),
+                face,
                 at.map(|at| format!(
                     ". {}",
                     Unsized::Defect.recourse(RefusedArm::SignCertain(None), at)
                 ))
                 .unwrap_or_default()
             ),
-            Self::DegenerateTorus { face, refusal } => {
-                write!(
-                    f,
-                    "merge_coplanar_faces: face {face:?}: {}",
-                    read_at(refusal, at)
-                )
-            }
             Self::MergedFaceRoleAmbiguous { face, verdict } => match verdict {
                 OutlineVerdict::SeveralPositive { loops } => write!(
                     f,
@@ -1896,10 +2059,13 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 work.proven_face(kept).record(),
                 work.proven_face(other).record(),
             );
-            let token = crate::one_record::OneRecord::minted(
-                (k.surface, o.surface),
-                crate::one_record::charts_agree(true, [k.sense, o.sense]),
-                crate::one_record::moved_closure(&work, &[other]),
+            let token = crate::one_record::OneRecord::retiring(
+                k.surface,
+                vec![crate::one_record::Retired::new(
+                    o.surface,
+                    crate::one_record::charts_agree(true, [k.sense, o.sense]),
+                    crate::one_record::moved_closure(&work, &[other]),
+                )],
             );
             work.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)
                 .map_err(|error| MergeCoplanarError::OneRecordUncertified { error })?;
@@ -1957,10 +2123,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // ---- Mergeable adjacency (read-only, edge-arena order). ----
         let mut neighbors: BTreeMap<FaceKey, Vec<FaceKey>> = BTreeMap::new();
         let mut any = false;
-        for (edge_key, edge) in self.edges() {
-            let (hp, hm) = self.edge_halves(edge_key, edge);
+        for (_, hp, hm) in self.adjacent_pairs() {
             let (fp, fm) = (hp.face, hm.face);
-            if fp != fm && self.faces_continue(hp, hm, &records, &ctx)? {
+            if self.faces_continue(hp, hm, &records, &ctx)? {
                 neighbors.entry(fp).or_default().push(fm);
                 neighbors.entry(fm).or_default().push(fp);
                 any = true;
@@ -2499,7 +2664,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// carriers decide neither one nor two may not stand either side of
     /// an edge unread.
     ///
-    /// Planes are read by `oriented_plane_eq`, every other kind the
+    /// Planes are read by [`planes_continue`], every other kind the
     /// ladder holds by the carrier ladder ([`crate::boolean::carrier_pair_relation`]);
     /// a kind outside it (NURBS, `Approx`) glues on one key only.
     ///
@@ -2533,7 +2698,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         records: &FaceRecords<'_>,
         ctx: &MergeCtx,
     ) -> Result<bool, MergeCoplanarError> {
-        let (f1, f2) = (plus.face, minus.face);
+        let faces = [plus.face, minus.face];
         let resolved = |f: FaceKey| {
             let Some(&entry) = records.get(f) else {
                 unreachable!(
@@ -2543,61 +2708,55 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             };
             entry
         };
-        let (face1, face2) = (resolved(f1), resolved(f2));
-        let (k1, k2) = (face1.surface, face2.surface);
-        // The one-key rung, kind-agnostic: one surface continues where
-        // its two faces share a sense, and is a slit where they do not.
-        if k1 == k2 {
-            return Ok(face1.sense == face2.sense);
+        self.pair_continues(faces, faces.map(resolved), ctx.band)
+            .map_err(|unread| unread.merge_refusal())
+    }
+
+    /// [`Body::faces_continue`] on the pair `faces` whose records are
+    /// `records`: the test itself, which check 12 asks of a body at rest
+    /// ([`unmerged_pairs`]). Planes are read by [`planes_continue`];
+    /// otherwise one surface continues where its two faces share a sense
+    /// and is a slit where they do not, and two surfaces are read by the
+    /// carrier ladder where both kinds are in its inventory
+    /// ([`crate::boolean::carrier_pair_relation`]), and do not glue where
+    /// either is outside it.
+    fn pair_continues(
+        &self,
+        faces: [FaceKey; 2],
+        records: [&crate::entity::Face; 2],
+        band: Band,
+    ) -> Result<bool, ContinuationUnread> {
+        if let Some(read) = planes_continue(self, faces, records, band) {
+            return read;
         }
-        let band = ctx.band;
-        // Outward normals, not chart normals (S10): `PlaneDesc`'s
-        // contract, and the reason the SameOpposite verdict stands as
-        // the shared-sense refusal — an opposite-sense pair on one
-        // plane lands there by construction.
-        let (Some(p1), Some(p2)) = (face_plane(self, f1), face_plane(self, f2)) else {
-            return self.carriers_continue(f1, f2, band);
-        };
-        // The pair is read over a ball enclosing both faces: the glue
-        // holds at every point of both. A face whose extent does not
-        // read has no reach to settle, which the reach decision names.
-        let extent = self.pair_reach(f1, f2, band)?;
-        unglued_pair_verdict(oriented_plane_eq(&p1, &p2, &extent, band), [f1, f2])
-    }
-
-    /// The consumed extent of the face pair `(f1, f2)`, or the face
-    /// whose extent does not read ([`MergeCoplanarError::PairExtentUnread`]).
-    fn pair_reach(
-        &self,
-        f1: FaceKey,
-        f2: FaceKey,
-        band: Band,
-    ) -> Result<geom_brep::ConsumedExtent<T>, MergeCoplanarError> {
-        crate::boolean::carrier_pair::pair_extent(self, f1, self, f2, band)
-            .map(|extent| extent.consumed())
-            .map_err(|side| MergeCoplanarError::PairExtentUnread {
-                face: side.of([f1, f2]),
-            })
-    }
-
-    /// [`Body::faces_continue`] for an unglued pair that is not two
-    /// planes: the carrier ladder's reading, where both kinds are in its
-    /// inventory. Where either is outside it, the pair does not glue.
-    fn carriers_continue(
-        &self,
-        f1: FaceKey,
-        f2: FaceKey,
-        band: Band,
-    ) -> Result<bool, MergeCoplanarError> {
+        let [r1, r2] = records;
+        if r1.surface == r2.surface {
+            return Ok(r1.sense == r2.sense);
+        }
+        let [f1, f2] = faces;
         match crate::boolean::carrier_pair_relation(self, f1, self, f2, band) {
-            Ok(verdict) => unglued_pair_verdict(verdict, [f1, f2]),
+            Ok(verdict) => continues(verdict),
             Err(crate::boolean::PairUnread::OutsideInventory) => Ok(false),
             Err(crate::boolean::PairUnread::Extent(side)) => {
-                Err(MergeCoplanarError::PairExtentUnread {
-                    face: side.of([f1, f2]),
-                })
+                Err(ContinuationUnread::Extent(side.of(faces)))
             }
         }
+    }
+
+    /// **Every edge between two faces**, with its two halves resolved
+    /// (`he_plus`'s first), in edge-arena order: the one enumeration the
+    /// merge's adjacency scan and check 12 read. An edge whose two
+    /// halves lie on one face (a period cut, a slit's seam inside a
+    /// face) is no pair.
+    ///
+    /// # Panics
+    ///
+    /// As [`Body::edge_halves`].
+    fn adjacent_pairs(&self) -> impl Iterator<Item = (EdgeKey, HalfEdgeFacts, HalfEdgeFacts)> + '_ {
+        self.edges().filter_map(|(edge_key, edge)| {
+            let (hp, hm) = self.edge_halves(edge_key, edge);
+            (hp.face != hm.face).then_some((edge_key, hp, hm))
+        })
     }
 
     /// Refuses, before any write, a surgery that would leave `rep`'s
@@ -3388,7 +3547,7 @@ mod tests {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
         .into();
     }
@@ -4357,7 +4516,7 @@ mod tests {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         });
         body.faces
             .get_mut(rep)
@@ -4435,7 +4594,7 @@ mod tests {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -4732,39 +4891,26 @@ mod tests {
 
     /// **A pair the merge cannot compare refuses as the fact it is**: a
     /// face with no extent ends in the defect ending, on no margin (it
-    /// read none), and a torus off its ring convention ends in its
-    /// half's lever, never in an escalation's.
+    /// read none).
     #[test]
     fn an_unread_pair_refuses_on_its_structural_arm() {
         use geom_brep::recourse::{Reading, defect_ending};
         let face = FaceKey::default();
         let unread = MergeCoplanarError::PairExtentUnread { face }.render(Reading::Build);
         assert!(
-            unread.contains("has no extent") && unread.ends_with(defect_ending(Reading::Build)),
+            unread.contains("extent cannot be read")
+                && unread.ends_with(defect_ending(Reading::Build)),
             "the face with no extent, a kernel defect: {unread}"
         );
         assert!(!unread.contains("margin"), "no margin was read: {unread}");
-        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
-        let spindle = geom_brep::TorusRefusal::require(1.0, 2.0, band)
-            .expect_err("a spindle is off the ring convention");
-        let torus = MergeCoplanarError::DegenerateTorus {
-            face,
-            refusal: spindle,
-        }
-        .render(Reading::Build);
-        assert!(
-            torus.contains("make the tube radius clearly smaller than the ring radius"),
-            "the ring half's lever: {torus}"
-        );
     }
 
     /// **The merge names the face a pair's refusal is about, in either
     /// order.** Two faces of a brick whose surfaces are swapped for
     /// spheres, one with a centre that is not finite, so its extent does
-    /// not read (`PairExtentUnread`), then for two tori, one a spindle,
-    /// so the ladder refuses its convention (`DegenerateTorus`). Tier 2
-    /// reads neither, so the brick passes the merge's gate either way;
-    /// the rows read the two comparisons directly.
+    /// not read (`PairExtentUnread`). Tier 2 does not read it, so the
+    /// brick passes the merge's gate; the rows read the two comparisons
+    /// directly.
     #[test]
     fn the_merge_names_the_face_a_pair_refusal_is_about() {
         let tol = geom_core::Tol::witness();
@@ -4783,45 +4929,20 @@ mod tests {
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         set(bad, sphere(f64::NAN));
         set(good, sphere(0.0));
         for (f1, f2) in [(bad, good), (good, bad)] {
             assert_eq!(
-                body.pair_reach(f1, f2, band).err(),
-                Some(MergeCoplanarError::PairExtentUnread { face: bad }),
-                "the reach of ({f1:?}, {f2:?})"
-            );
-            assert_eq!(
-                body.carriers_continue(f1, f2, band),
+                body.pair_continues(
+                    [f1, f2],
+                    [f1, f2].map(|f| body.proven_face(f).record()),
+                    band
+                )
+                .map_err(|u| u.merge_refusal()),
                 Err(MergeCoplanarError::PairExtentUnread { face: bad }),
                 "the carriers of ({f1:?}, {f2:?})"
-            );
-        }
-        let torus = |major: f64, minor: f64| Surface::Torus {
-            frame: geom::Frame::new(
-                geom_core::Point3::origin(),
-                geom_core::Vec3::unit_z(),
-                geom_core::Vec3::unit_x(),
-            ),
-            major_radius: major,
-            minor_radius: minor,
-        };
-        let mut set = |f: FaceKey, surface: Surface<f64>| {
-            let key = body.faces[f].surface;
-            *body.surface_mut(key).unwrap() = surface;
-        };
-        set(bad, torus(1.0, 2.0));
-        set(good, torus(2.0, 0.5));
-        for (f1, f2) in [(bad, good), (good, bad)] {
-            assert!(
-                matches!(
-                    body.carriers_continue(f1, f2, band),
-                    Err(MergeCoplanarError::DegenerateTorus { face, .. }) if face == bad
-                ),
-                "the tori ({f1:?}, {f2:?}): {:?}",
-                body.carriers_continue(f1, f2, band)
             );
         }
     }
@@ -5103,7 +5224,12 @@ pub(crate) mod winding_arm_tests {
             .unwrap();
         let arc = |axis: Vec3<f64>| EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(surface),
-            carrier: geom::Curve3::circle(Point3::new(0.0, 0.0, 0.0), axis, 1.0, Vec3::unit_x()),
+            carrier: geom::Curve3::circle(
+                Point3::new(0.0, 0.0, 0.0),
+                axis,
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            ),
             param_start: 0.0,
             param_end: core::f64::consts::PI,
         };
@@ -5160,7 +5286,7 @@ pub(crate) mod winding_arm_tests {
                     carrier: geom::Curve3::circle(
                         Point3::new(0.0, 0.0, 0.0),
                         -Vec3::unit_z(),
-                        1.0,
+                        geom_core::Size::fixture(1.0),
                         Vec3::unit_x(),
                     ),
                     param_start: -core::f64::consts::FRAC_PI_2,
@@ -5306,7 +5432,7 @@ pub(crate) mod winding_arm_tests {
                     carrier: geom::Curve3::circle(
                         Point3::new(0.0, 0.0, 0.0),
                         -Vec3::unit_z(),
-                        1.0,
+                        geom_core::Size::fixture(1.0),
                         Vec3::unit_x(),
                     ),
                     param_start: -core::f64::consts::FRAC_PI_2,
@@ -5379,8 +5505,8 @@ pub(crate) mod winding_arm_tests {
                             -Vec3::unit_z(),
                             Vec3::unit_x(),
                         ),
-                        MAJOR,
-                        MINOR,
+                        geom_core::Size::fixture(MAJOR),
+                        geom_core::Size::fixture(MINOR),
                     )),
                     param_start: -core::f64::consts::FRAC_PI_2,
                     param_end: 0.0,

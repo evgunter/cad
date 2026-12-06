@@ -773,9 +773,8 @@ exist is the story, and a hand-picked list goes stale the first time
 the stop gains a part. The sheet reads as the assembly layer's arc:
 three leaf parts carrying their named parameters, each instantiated,
 patterned, flat-packed, and finally mated into the bench on its
-turntable with the crate on its shelf, with
-`at rest: certified (N declaration(s))` going from 0 to 3 as the mates
-arrive.
+turntable with the crate on its shelf, the at-rest badge reading
+the census at each stage.
 
 **Three things about it differ from the older lanes, each for a
 reason.**

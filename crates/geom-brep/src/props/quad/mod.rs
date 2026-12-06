@@ -22,11 +22,13 @@
 //! - [`patch`]: [`nurbs_patch_face_rounds`], the polynomial patch over a
 //!   whole UV rectangle — [`patch_flux_exact`](patch::patch_flux_exact)'s
 //!   per-span Newton–Cotes, with composite rounds behind it;
-//! - [`rational`]: `rational_patch_face`, the same rectangle through the
+//! - [`rational`]: `rational_patch`, the same rectangle through the
 //!   quotient statement;
 //! - [`trimmed`]: [`trimmed_patch_face_rounds`], whose region is what a
 //!   face's chart IMAGE bounds rather than a rectangle of its chart: a
-//!   second Green-form boundary integral, on the image's chord polygon.
+//!   second Green-form boundary integral, on the image's chord polygon,
+//!   on a polynomial chart or on a rational one whose weights are
+//!   constant along `v`.
 //!
 //! What they share has its own homes: [`run`] (the rounds, the stop and
 //! the answer, [`Run`]), [`net`] (the patch substrate, [`PatchNet`]),
@@ -43,21 +45,22 @@
 //! the width a later round removes (the rule's remainder) is at most
 //! [`FLOOR_SHARE`] of it, the rest being the part the rule does not
 //! remove (the honesty pads and the arithmetic),
-//! and the work WALL, [`FACE_WORK_WALL`], one bound in one unit for every
-//! lane, on the weighted cell evaluations a face spends over all its
-//! rounds. A call that ends unaccepted answers with its narrowest round
-//! and says why it stopped ([`LaneRun`]), never silently wide.
+//! and the WALL, where the next round would take the call past the work
+//! its caller gave it ([`RoundWindow::budget`]), in one unit for every
+//! lane: weighted cell evaluations. A call that ends unaccepted answers
+//! with its narrowest round and says why it stopped ([`LaneRun`]), never
+//! silently wide, and every call answers what it spent and what its next
+//! round would cost, so the caller that spends one budget over many faces
+//! (`topo`'s walk, one budget per question) admits each round itself.
 //!
-//! The rounds are independent recomputations, and a round's stop reads
-//! that round alone, so the windows of one face compose: running
-//! `0..=k` and then `k+1..=…` ([`RoundWindow`]) runs each round the
-//! uninterrupted run runs, once, and ends in the same place. Each entry
+//! The rounds are independent recomputations, so the windows of one
+//! face compose: running `0..=k` and then `k+1..=…` ([`RoundWindow`])
+//! runs each round the uninterrupted run runs, once. Each entry
 //! re-derives the face's setup (its hull blocks, its spans), which the
 //! uninterrupted run derives once.
-//! A caller deciding a SIGN can stop between rounds and resume.
 //!
 //! **One arm has no rounds to address and ignores the window's
-//! start**: [`nurbs_patch_face`]'s exact per-span rule, which answers
+//! start**: `nurbs_patch_face`'s exact per-span rule, which answers
 //! a whole patch in one Newton–Cotes pass, at its floor.
 
 mod area;
@@ -76,7 +79,9 @@ pub use area::boundary_chord_perimeter_lo;
 pub use super::trig::trig_at_limit;
 pub use green::bspline_green_integral;
 pub use net::{PatchNet, RVec3};
-pub use patch::{nurbs_patch_face, nurbs_patch_face_rounds};
+#[cfg(any(test, feature = "test-support"))]
+pub use patch::nurbs_patch_face;
+pub use patch::{nurbs_patch_face_cells, nurbs_patch_face_rounds};
 pub use rotational::{
     ChartTermQ, EdgeTermQ, FramedQ, HarmChan, ProjectedEdgeQ, RotationalChartQ, RotationalFaceQ,
     SpiricWallQ, TrimEdgeQ, rotational_cut_face_rounds, rotational_material_sign,
@@ -84,8 +89,9 @@ pub use rotational::{
 #[cfg(any(test, feature = "test-support"))]
 pub use run::rounds_run_by;
 pub use run::{
-    Accept, FACE_WORK_WALL, FLOOR_SHARE, FaceCutBounds, LaneEnd, LaneRun, LaneStop, RoundWindow,
-    mean_boundary_displacement, narrower,
+    Accept, CellRead, CellRounds, CellsRun, FLOOR_SHARE, FaceCutBounds, KERNEL_QUESTION_WORK,
+    LaneEnd, LaneRun, LaneStop, RoundWindow, batch_end, cell_face_extent,
+    mean_boundary_displacement, narrower, work_spent_by, yield_rank,
 };
 pub(super) use run::{EDGE_INIT_PIECES, Run, face_extent};
 pub use trimmed::{TrimChord, TrimPiece, trimmed_patch_face_rounds};
@@ -100,6 +106,15 @@ pub(super) mod test_target {
     use geom_core::Bounds;
     use geom_core::interval::Interval;
     use geom_core::spline::KnotVector;
+
+    /// **A budget the lane rows read the shape of a budget at**: the
+    /// cumulative work of the costliest face that converged under the
+    /// per-lane round caps a work bound first replaced, `demos/tour`'s
+    /// `lily_leaf_a`, whose knot-cut composite wall certifies at round 7 at
+    /// ε = 1e-9 after 14,243,680. A row whose subject is how a budget
+    /// stops a lane states this one, so its pins do not move with the
+    /// kernel's own constant.
+    pub(in crate::props) const CALIBRATING_FACE_WORK: usize = 14_250_000;
 
     /// The test-only reporting resolution, as a multiple of ε: 1024·ε,
     /// the resolution `topo`'s suites pin their numbers at. No lane

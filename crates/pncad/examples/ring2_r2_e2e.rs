@@ -30,7 +30,8 @@ fn main() {
         Ok(()) => println!("validate_geometric: Ok"),
         Err(errs) => println!("validate_geometric: {} error(s): {errs:?}", errs.len()),
     }
-    let body = pncad::topo::finish(body, tol).expect("the loft prism passes tier 3");
+    let body = pncad::topo::finish(pncad::topo::Built::of(body), tol)
+        .expect("the loft prism passes tier 3");
     // 1.024e-6 m is 1024·ε at the witness tolerance, the resolution the
     // suites' pinned numbers are stated at. A literal on purpose: this
     // program compares bits across heads, so its resolution is a number
@@ -38,7 +39,8 @@ fn main() {
     let m = mass_properties(
         &body,
         tol,
-        pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6)),
+        pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6))
+            .within(pncad::topo::Budget::readings(65536.0)),
     )
     .expect("mass properties certify")
     .met()

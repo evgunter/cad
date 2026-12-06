@@ -296,7 +296,7 @@ fn r2_e2e_axial_door_names_one_solid_while_the_other_is_unmintable() {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: 0.5,
+                radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
             },
             sense: true,
         },

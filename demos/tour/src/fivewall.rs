@@ -232,7 +232,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         want_solid,
         "the meridian mints every analytic kind once, the plane and the cylinder twice"
     );
-    let solid = pncad::topo::finish(solid, tol).expect("the operand: tier 3");
+    let solid =
+        pncad::topo::finish(pncad::topo::Built::of(solid), tol).expect("the operand: tier 3");
 
     // ---- the hollow ----
     let sealed = pncad::topo::shell(&solid, WALL, tol)
@@ -259,7 +260,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // …and each twin differs in exactly one number, bitwise.
     assert_eq!(
         stored(&sealed, |s| match s {
-            Surface::Cylinder { radius, .. } => Some(*radius),
+            Surface::Cylinder { radius, .. } => Some(radius.get()),
             _ => None,
         }),
         bits(&[R_RIM, R_RIM - WALL, R_BORE, R_BORE + WALL]),
@@ -277,7 +278,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // the GAP, and the gap is exact: two radii on one chart share an
     // exponent, so subtracting the same wall from each is lossless.
     let sphere = radii(&sealed, |s| match s {
-        Surface::Sphere { radius, .. } => Some(*radius),
+        Surface::Sphere { radius, .. } => Some(radius.get()),
         _ => None,
     });
     assert_eq!(sphere.len(), 2, "one sphere wall, one sphere cavity");
@@ -294,7 +295,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     );
 
     let minor = radii(&sealed, |s| match s {
-        Surface::Torus { minor_radius, .. } => Some(*minor_radius),
+        Surface::Torus { ring, .. } => Some(ring.minor_radius()),
         _ => None,
     });
     assert_eq!(minor.len(), 2, "one torus wall, one torus cavity");
@@ -310,7 +311,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         minor[1]
     );
     let major = radii(&sealed, |s| match s {
-        Surface::Torus { major_radius, .. } => Some(*major_radius),
+        Surface::Torus { ring, .. } => Some(ring.major_radius()),
         _ => None,
     });
     assert_eq!(
@@ -326,7 +327,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 
     assert_eq!(
         radii(&sealed, |s| match s {
-            Surface::Cone { half_angle, .. } => Some(*half_angle),
+            Surface::Cone { half_angle, .. } => Some(half_angle.get()),
             _ => None,
         })
         .len(),

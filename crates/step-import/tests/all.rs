@@ -73,6 +73,8 @@ mod a_relation_the_file_band_reads_zero_is_snapped;
 mod a_retimed_straight_rim_imports_on_its_wall;
 #[path = "a_revolved_pole_or_apex_imports_as_built.rs"]
 mod a_revolved_pole_or_apex_imports_as_built;
+#[path = "a_seamless_frustum_wall_stands_at_the_origin.rs"]
+mod a_seamless_frustum_wall_stands_at_the_origin;
 #[path = "a_smooth_join_imports_by_the_must_carry_rule.rs"]
 mod a_smooth_join_imports_by_the_must_carry_rule;
 #[path = "a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported.rs"]
@@ -83,6 +85,8 @@ mod a_straight_seam_on_a_retimed_column_imports;
 mod a_vertex_its_description_fixes_is_built_where_its_surfaces_meet;
 #[path = "a_wide_hole_reaches_each_pole_however_its_edges_split.rs"]
 mod a_wide_hole_reaches_each_pole_however_its_edges_split;
+#[path = "an_edge_against_a_decimal_knot_column_is_carried_on_the_column_run_back.rs"]
+mod an_edge_against_a_decimal_knot_column_is_carried_on_the_column_run_back;
 #[path = "an_edge_is_read_on_its_description_whatever_recognition_says.rs"]
 mod an_edge_is_read_on_its_description_whatever_recognition_says;
 #[path = "an_off_iso_line_on_a_spline_wall_imports_its_general_row.rs"]

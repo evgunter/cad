@@ -2,8 +2,10 @@
 id: degenerate-normal-rows-model-resolution-cites-a-deleted-helper
 kind: issue
 title: the degenerate-normal row's model resolution cites datums::unit, which no longer exists
-status: open
+status: closed
 opened: 2026-09-16
+closed: 2026-12-03
+pr: 8176
 rides_with: degenerate-triangle-normal-is-substituted
 priority: P4
 cost: E
@@ -45,3 +47,7 @@ the "Two candidate resolutions" section.
 ## Re-homed at S-MESH's exit (2026-09-16)
 
 Filed into `work/mesh/` by VIEW after the exit walk was cut; moved from `work/mesh/` to TESS (opened at this exit as S-MESH's successor for the tessellation kernel) beside the row it rides with, `degenerate-triangle-normal-is-substituted`, which moved in the same exit; the item's content, id and history are unchanged.
+
+## Closed
+
+Resolution 2 of `work/chord/degenerate-triangle-normal-is-substituted.md` no longer offers `datums::unit` as a model. It says the guarantee belongs in `mesh`'s contract, pinned there, rather than argued dead in prose, and that VIEW retired the prose shape when it deleted the helper. That row's legacy `cost: D` is re-priced `E` (the row already prefers resolution 2; what stays open is whether a `mesh` patch can hold a zero-area triangle).

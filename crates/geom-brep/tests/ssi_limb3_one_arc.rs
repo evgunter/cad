@@ -206,7 +206,7 @@ fn a_short_arc_in_a_long_arcs_end_box_is_traced() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(
@@ -214,7 +214,7 @@ fn a_short_arc_in_a_long_arcs_end_box_is_traced() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 3.0,
+        radius: geom::Radius::fixture(3.0, geom_core::Tol::witness()),
     };
     let (alpha, beta) = (5.0f64.to_radians(), 11.0f64.to_radians());
     let half = 2.0;

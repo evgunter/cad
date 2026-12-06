@@ -2,10 +2,13 @@
 id: the-profile-editor-spends-two-lines-per-driven-argument
 kind: issue
 title: viewer: the profile editor spends two sentences and a line of edit links on every driven step argument
-status: open
+status: closed
 opened: 2026-11-01
 priority: P1
 cost: M
+closed: 2026-12-04
+pr: 8174
+branch: chrome/driven-shape
 ---
 Reported by Ev (chat, 2026-11-01). Filed P1 at Ev's request. Under
 each argument an expression drives, the profile editor draws:

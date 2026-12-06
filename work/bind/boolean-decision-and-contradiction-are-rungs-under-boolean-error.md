@@ -132,3 +132,23 @@ choice of starts: none clear, or too many pairs to search), carried by
 (`crates/topo/src/boolean/mod.rs`). It is `AlongFace`'s shape, a
 sibling refusal's discriminant under the same carrier, so its
 disposition is this row.
+
+## 2026-12-01 — names this file cites that GERM S3a retired (PR 7998)
+
+`SectionRadius`: retired with the section arms' radius guards on a cylinder
+and a sphere. Such a radius is decided once, where its surface is
+minted (`geom::Radius`, under a row of `geom::rows::RadiusMint`), and
+no section arm reads its sign. What this file says of those names is
+the state before that; what it says of a torus's tube or ring stands.
+
+## Note (GERM `[sizes]` S7, PR 8230, 2026-12-05)
+
+`TorusConvention` (`geom_brep::torus_convention`, re-exported from
+`topo`), cited above, is deleted. Its two halves are now decided where a
+torus is minted: the ring half `R − r` under `ring_torus_convention`
+(`geom::RING_ROW`) by `geom::RingTorus::of`, whichever producer mints,
+and the tube half as a radius under its producer's row
+(`geom::RadiusMint`). A repair above that ends in
+`TorusConvention::{Tube, Ring}` ends in those mints' refusals
+(`geom::NotARingTorus`, the radius mint's) instead; the question this
+row asks is unchanged.

@@ -161,7 +161,7 @@ fn assert_consumed(body: &Body<f64>, a: f64, what: &str) {
         .filter(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Ok(geom::Surface::Cylinder { radius, .. }) if (radius - a).abs() < 1e-12
+                Ok(geom::Surface::Cylinder { radius, .. }) if (radius.get() - a).abs() < 1e-12
             )
         })
         .map(|(k, _)| k)

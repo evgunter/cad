@@ -35,15 +35,16 @@ use topo::{Body, BooleanError, BooleanOp, SweepStrategy};
 
 /// **A regression guard, not a soundness claim**: four times the widest
 /// volume half-width the tilted rod's ∖, ∩ and ∪ measured at ε `1e-9`
-/// (`1.89e-7`, PR 6478), which the resolution's sound ceiling
+/// (∖ `1.49e-6`; ∪ and ∩ `1.9e-7`), the pinned resolution read over the
+/// measured surface as a whole, which the resolution's sound ceiling
 /// ([`judged_at_resolution`], `1.28e-5` there) would let loosen
-/// fifty-fold unseen. Read at that ε only.
-const TILTED_ROD_PAD_GUARD: f64 = 7.6e-7;
+/// eightfold unseen. Read at that ε only.
+const TILTED_ROD_PAD_GUARD: f64 = 6.0e-6;
 
 /// **The tilted rod's stopped-short ceiling, a regression guard**: four
 /// times the widest volume half-width its ∖, ∩ and ∪ measured at ε
-/// `1e-12` (`1.49e-6`, ∖ and ∩; ∪ `1.26e-7`). Every op stops at the work
-/// wall there, short of the pinned resolution
+/// `1e-12` (`1.49e-6`, ∖ and ∩; ∪ `1.26e-7`). Every op stops at its
+/// budget there, short of the pinned resolution
 /// (`work/quad/chorded-walls-reach-the-work-wall-short-of-the-pinned-resolution-at-1e-12.md`).
 /// The resolution's ceiling (`1.28e-8` at 1e-12) does not bound a
 /// measurement that stopped short; this does ([`judged_at_resolution`]).
@@ -300,7 +301,7 @@ fn a_stop_short_of_the_resolution_is_held_to_its_guard() {
 /// spline-chorded walls measured by the rotational lane, at the crossed
 /// cylinders' sliced volume (`common::crossed_cylinders`). Every op is
 /// SOUND, or UNMET off the witness ε where the measurement stops at the
-/// work wall (every op at 1e-12, under `TILTED_ROD_WALL_GUARD`): ∪'s
+/// budget (every op at 1e-12, under `TILTED_ROD_WALL_GUARD`): ∪'s
 /// census reads the rod's ruling inside a chorded cylinder face through
 /// the ruled region, which reads its spline chords.
 ///
@@ -343,7 +344,7 @@ fn a_tilted_rod_through_a_rim_builds_at_its_sliced_volume() {
     // The operands' area together: the drum's `6π`, the rod's
     // `2π·0.3·3 + 2π·0.09`.
     let area = 6.0 * PI + 2.0 * PI * (0.9 + 0.09);
-    // Off ε 1e-9 the chorded walls may reach the work wall short of the
+    // Off ε 1e-9 the chorded walls may reach the budget short of the
     // pinned resolution (at 1e-12, every op): the enclosure still holds
     // the closed form, under `TILTED_ROD_WALL_GUARD`
     // ([`judged_at_resolution`]).

@@ -127,7 +127,7 @@ fn circle(z: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, z),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -156,8 +156,8 @@ fn ellipse() -> (Curve3<f64>, Surface<f64>) {
                 axis,
                 Vec3::new(1.0 / s, 0.0, k / s),
             ),
-            s,
-            1.0,
+            geom_core::Size::fixture(s),
+            geom_core::Size::fixture(1.0),
         )),
         Surface::Plane {
             frame: geom::Frame::new(
@@ -702,8 +702,7 @@ fn a_carrier_the_door_cannot_enclose_is_refused_by_kind_and_span() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         offset: 1.5,
     };
     let plane = Surface::Plane {
@@ -792,7 +791,7 @@ fn the_door_certifies_a_closed_form_carrier_on_a_spline_pair() {
             ends.0,
             ends.1,
             arena,
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             lane,
         )
@@ -819,7 +818,7 @@ fn the_door_certifies_a_closed_form_carrier_on_a_spline_pair() {
         arc.eval(t0),
         arc.eval(t1),
         arena,
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         lane,
     );
@@ -859,7 +858,7 @@ fn a_promoted_line_certifies_where_its_spline_did_on_the_same_image() {
             ends.0,
             ends.1,
             arena,
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             lane,
         )
@@ -937,9 +936,9 @@ fn the_closed_forms_reach_the_same_verdict_at_interval() {
                 band(),
             ),
             plane_nurbs_limbs(
-                &line.map_scalar(itv),
+                &line.map_scalar(geom_core::lift::Stated(itv)),
                 lifted((0.0, 1.0)),
-                &diagonal_plane().map_scalar(itv),
+                &diagonal_plane().map_scalar(geom_core::lift::Stated(&itv)),
                 &flat_wall().map_scalar(itv),
                 fixture_lever(one),
                 band(),
@@ -956,7 +955,7 @@ fn the_closed_forms_reach_the_same_verdict_at_interval() {
                 band(),
             ),
             nurbs_pair_limbs(
-                &line.map_scalar(itv),
+                &line.map_scalar(geom_core::lift::Stated(itv)),
                 lifted((0.0, 1.0)),
                 &flat_wall().map_scalar(itv),
                 &diagonal_wall().map_scalar(itv),
@@ -975,9 +974,9 @@ fn the_closed_forms_reach_the_same_verdict_at_interval() {
                 band(),
             ),
             plane_nurbs_limbs(
-                &circle(0.5).map_scalar(itv),
+                &circle(0.5).map_scalar(geom_core::lift::Stated(itv)),
                 lifted(short_arc),
-                &horizontal(0.5).map_scalar(itv),
+                &horizontal(0.5).map_scalar(geom_core::lift::Stated(&itv)),
                 &quarter_cylinder_wall().map_scalar(itv),
                 fixture_lever(one),
                 band(),
@@ -994,9 +993,9 @@ fn the_closed_forms_reach_the_same_verdict_at_interval() {
                 band(),
             ),
             plane_nurbs_limbs(
-                &circle(0.5).map_scalar(itv),
+                &circle(0.5).map_scalar(geom_core::lift::Stated(itv)),
                 lifted((0.1, 1.4)),
-                &horizontal(0.5).map_scalar(itv),
+                &horizontal(0.5).map_scalar(geom_core::lift::Stated(&itv)),
                 &quarter_cylinder_wall().map_scalar(itv),
                 fixture_lever(one),
                 band(),

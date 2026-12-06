@@ -149,7 +149,7 @@ fn mint<T: geom_core::Certifies>(
     wall: &NurbsSurface<f64>,
 ) -> Minted<T> {
     let lift = |x: f64| T::from_f64(x);
-    let carrier = carrier.map_scalar(lift);
+    let carrier = carrier.map_scalar(geom_core::lift::Stated(lift));
     let wall = wall.map_scalar(lift);
     let (t0, t1) = (lift(span.0), lift(span.1));
     let image = lane
@@ -290,7 +290,7 @@ fn straight_feet_keep_their_chain<T: geom_core::Certifies>(lane: FittedLane<T>) 
     );
     let image = lane
         .general_image(
-            &off.map_scalar(|x: f64| T::from_f64(x)),
+            &off.map_scalar(geom_core::lift::Stated(|x: f64| T::from_f64(x))),
             (T::from_f64(0.0), T::from_f64(1.0)),
             &flat_wall().map_scalar(|x: f64| T::from_f64(x)),
             band(),
@@ -375,7 +375,7 @@ fn the_threshold_is_the_images_share<T: geom_core::Certifies>(lane: FittedLane<T
         let lift = |x: f64| T::from_f64(x);
         let image = lane
             .general_image(
-                &uneven_line().map_scalar(lift),
+                &uneven_line().map_scalar(geom_core::lift::Stated(lift)),
                 (lift(0.0), lift(l)),
                 &uneven_wall().map_scalar(lift),
                 band(),
@@ -424,7 +424,7 @@ fn a_miss_beside_a_standoff_takes_a_knot<T: geom_core::Certifies>(lane: FittedLa
     let lift = |x: f64| T::from_f64(x);
     let image = lane
         .general_image(
-            &off.map_scalar(lift),
+            &off.map_scalar(geom_core::lift::Stated(lift)),
             (lift(0.0), lift(l)),
             &uneven_wall().map_scalar(lift),
             band(),
@@ -531,7 +531,7 @@ fn the_foot_path_reads_a_closed_walls_seam_from_the_side_it_runs_on() {
         Curve3::circle(
             Point3::new(0.0, 0.0, 0.5),
             Vec3::new(0.0, 0.0, axis),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         )
     };
@@ -717,7 +717,7 @@ fn a_foot_at_a_walls_knot_line_stands_on_the_line() {
     let carrier = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let minted = mint::<f64>(FittedLane::<f64>::certified(), &carrier, (0.0, 1.2), &wall);
@@ -760,7 +760,7 @@ fn a_crossing_at_any_fraction_stands_on_the_line() {
     let carrier = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let mut spans: Vec<(f64, f64)> = (0..40).map(|i| (0.0, 0.8 + 0.01 * f64::from(i))).collect();
@@ -1049,7 +1049,7 @@ fn the_image_at_each_scalar_is_one_curve_to_the_band() {
         let at_f64 = crate::carrier_image::carrier_image(&carrier, span, &wall, band()).unwrap();
         let lift = |x: f64| <Interval as geom_core::Real>::from_f64(x);
         let at_interval = crate::carrier_image::carrier_image(
-            &carrier.map_scalar(lift),
+            &carrier.map_scalar(geom_core::lift::Stated(lift)),
             (lift(span.0), lift(span.1)),
             &wall.map_scalar(lift),
             band(),
@@ -1093,7 +1093,7 @@ fn an_arc_starting_within_the_band_short_of_a_seam_is_imaged() {
     let circle = Curve3::circle(
         Point3::new(0.0, 0.0, 0.5),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let lane = FittedLane::<f64>::certified();

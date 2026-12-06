@@ -2962,7 +2962,7 @@ pub(crate) fn coverage(
                 v3(u),
                 v3(v),
             );
-            let rho = lift(rho);
+            let rho = lift(rho.get());
             Box::new(move |cell| {
                 let p = V3::at(o)
                     .plus(V3::along(u, cell.cos.scale(rho)))
@@ -2976,7 +2976,7 @@ pub(crate) fn coverage(
             };
             let (axis, n) = (square.axis, square.u_ref);
             let (apex, axis, n, m) = (p3(frame.origin()), v3(axis), v3(n), v3(axis.cross(n)));
-            let (s, c) = lift(half_angle).sin_cos();
+            let (s, c) = lift(half_angle.get()).sin_cos();
             Box::new(move |cell| {
                 let a = along(axis * c)
                     .plus(V3::along(n, cell.cos.scale(s)))
@@ -2992,7 +2992,7 @@ pub(crate) fn coverage(
         geom::Surface::Cylinder {
             frame, radius: r, ..
         } => {
-            let (q, b, r) = (p3(frame.origin()), v3(frame.axis()), lift(r));
+            let (q, b, r) = (p3(frame.origin()), v3(frame.axis()), lift(r.get()));
             Box::new(move |p, a| {
                 let (wb, ab) = (p.less(q).cross(b), a.cross(b));
                 let qc = wb.dot(wb).shift(Interval::zero() - r.powi(2));
@@ -3004,7 +3004,7 @@ pub(crate) fn coverage(
             radius: big_r,
             ..
         } => {
-            let (c, big_r) = (p3(frame.origin()), lift(big_r));
+            let (c, big_r) = (p3(frame.origin()), lift(big_r.get()));
             Box::new(move |p, a| {
                 let w = p.less(c);
                 let qc = w.dot(w).shift(Interval::zero() - big_r.powi(2));
@@ -3014,7 +3014,7 @@ pub(crate) fn coverage(
         // `q = (d·w)² − cos²α|w|²`.
         geom::Surface::Cone { frame, half_angle } => {
             let (k, d) = (p3(frame.origin()), v3(frame.axis()));
-            let c2 = lift(half_angle).cos().powi(2);
+            let c2 = lift(half_angle.get()).cos().powi(2);
             Box::new(move |p, a| {
                 let w = p.less(k);
                 let (dw, da) = (w.toward(d), a.toward(d));
@@ -3150,7 +3150,7 @@ mod tests {
                 axis,
                 axis.orthonormal_basis().0,
             ),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     }
 
@@ -3284,7 +3284,7 @@ mod tests {
         let c = wall((0.0, 0.0, 0.0), Vec3::unit_z(), r);
         let s = Surface::Sphere {
             frame: geom::Frame::new(Point3::new(d, 0.0, 0.2), Vec3::unit_z(), Vec3::unit_x()),
-            radius: big,
+            radius: geom::Radius::fixture(big, geom_core::Tol::witness()),
         };
         let ring = |sheet: f64| -> Vec<Box3> {
             (0..2048)
@@ -3325,7 +3325,7 @@ mod tests {
         use crate::ssi::enclose::Box3;
         let cone = |apex: f64, half_angle: f64| Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, apex), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle,
+            half_angle: geom::HalfAngle::fixture(half_angle),
         };
         let alpha = core::f64::consts::FRAC_PI_6;
         let ruled = cone(0.0, alpha);
@@ -3381,7 +3381,7 @@ mod tests {
     fn a_spheres_discriminant_extremes_are_the_poses_reaches() {
         let sphere = |c: (f64, f64, f64), radius: f64| Surface::Sphere {
             frame: geom::Frame::new(Point3::new(c.0, c.1, c.2), Vec3::unit_z(), Vec3::unit_x()),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let turned = Vec3::new(0.3, -0.2, 1.0);
         let poses = [
@@ -3471,7 +3471,7 @@ mod tests {
     fn a_loop_is_witnessed_at_the_near_ruling() {
         let sphere = |c: (f64, f64, f64), radius: f64| Surface::Sphere {
             frame: geom::Frame::new(Point3::new(c.0, c.1, c.2), Vec3::unit_z(), Vec3::unit_x()),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let upright = wall((0.0, 0.0, 0.0), Vec3::unit_z(), 0.5);
         let turned = wall((0.1, -0.2, 0.3), Vec3::new(0.3, -0.2, 1.0), 0.4);

@@ -95,7 +95,7 @@ fn the_authored_tangent_pair_certifies_with_the_full_jet_schedule() {
         p0,
         p1,
         |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -123,7 +123,7 @@ fn the_tangent_predicates_reach_the_k_funnel() {
         p0,
         p1,
         |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -134,7 +134,9 @@ fn the_tangent_predicates_reach_the_k_funnel() {
         "tangent_on_surface_2",
         "tangent_second_order",
         "tangent_normal_parallel",
-        "tangent_hull_sup",
+        // The witness between samples is the within-band reader (C2's
+        // limb 2 is its last stage), which logs its answer by its name.
+        "within_band",
         "tangent_tube_margin",
         "tangent_gap",
         "tangent_gap_orientation",
@@ -191,7 +193,7 @@ fn a_g2_flat_pair_refuses_second_order_definitely() {
         p0,
         p1,
         |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -238,7 +240,7 @@ fn an_in_band_second_order_margin_escalates_f6() {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         },
         tangent_plane(),
     );
@@ -263,7 +265,7 @@ fn an_in_band_second_order_margin_escalates_f6() {
         p0,
         p1,
         |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -303,7 +305,7 @@ fn a_skewed_carrier_fails_normal_parallelism() {
         p0,
         p1,
         |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -345,7 +347,7 @@ fn an_off_surface_carrier_fails_the_residual_schedule_at_band_scale() {
         p0,
         p1,
         |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -394,7 +396,7 @@ fn the_certificate_reads_the_pairs_gap_beside_the_carriers_residuals() {
                 p0,
                 p1,
                 |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-                fixture_lever(1.0),
+                geom_brep::ReachBounds::exact(fixture_lever(1.0)),
                 band(),
                 geom_brep::NurbsLane::certified(),
             ),
@@ -444,8 +446,7 @@ fn the_coaxial_circle_class_was_retired_into_the_lane_at_pr_12() {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 1.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(1.0, 0.5, geom_core::Tol::witness()),
         },
         Surface::Plane {
             frame: geom::Frame::new(
@@ -458,7 +459,7 @@ fn the_coaxial_circle_class_was_retired_into_the_lane_at_pr_12() {
     let carrier = Curve3::circle(
         Point3::new(0.0, 0.0, -0.5),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let spec = EdgeCurveSpec {
@@ -476,7 +477,7 @@ fn the_coaxial_circle_class_was_retired_into_the_lane_at_pr_12() {
         p0,
         p1,
         |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -498,7 +499,7 @@ fn a_coaxial_cone_sphere_contact_circle_certifies() {
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         },
         Surface::Sphere {
             frame: geom::Frame::new(
@@ -506,13 +507,16 @@ fn a_coaxial_cone_sphere_contact_circle_certifies() {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: core::f64::consts::FRAC_1_SQRT_2,
+            radius: geom::Radius::fixture(
+                core::f64::consts::FRAC_1_SQRT_2,
+                geom_core::Tol::witness(),
+            ),
         },
     );
     let carrier = Curve3::circle(
         Point3::new(0.0, 0.0, 0.5),
         Vec3::new(0.0, 0.0, 1.0),
-        0.5,
+        geom_core::Size::fixture(0.5),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let spec = EdgeCurveSpec {
@@ -530,7 +534,7 @@ fn a_coaxial_cone_sphere_contact_circle_certifies() {
         p0,
         p1,
         |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -552,7 +556,7 @@ fn outside_the_span_bound_lane_refuses_typed() {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         },
         // The tangent plane along the generator through (1, 0, 1): it
         // contains the apex and that whole ruling, so the contact locus
@@ -584,7 +588,7 @@ fn outside_the_span_bound_lane_refuses_typed() {
         p0,
         p1,
         |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -611,7 +615,7 @@ fn certify_ruling(
         p0,
         p1,
         |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -632,7 +636,7 @@ fn cylinder_through_the_ruling(radius: f64, tilt: f64, inward: bool) -> Surface<
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -680,7 +684,7 @@ fn a_curved_surface_against_itself_reads_kappa_rel_exactly_zero() {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: 0.4,
+            half_angle: geom::HalfAngle::fixture(0.4),
         },
     ];
     let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
@@ -785,7 +789,7 @@ fn certify_line_at(
         p0,
         p1,
         |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -814,12 +818,6 @@ fn plane_through_line(x: f64, tilt: f64) -> Surface<f64> {
 /// - `sin θ · L` inside the band: the first-order reading is no more
 ///   definite than the second-order one, which stands.
 /// - `sin θ · L` far past the band: the refusal is the parallelism
-///   defect.
-/// - A cylinder of radius `R = ε` through the line, against a plane
-///   tilted by 0.1 rad: `κ_rel = 1/R`, the folded arm is `R` (not the
-///   extent `L`), the sagitta `R/2` is on the zero side, and
-///   `sin θ · R = 0.1·ε` is too — so the second-order refusal stands,
-///   where levering at the extent (`0.1` m) would read a definite
 ///   defect.
 #[test]
 fn a_second_order_refusal_is_renamed_only_by_a_definite_defect_at_the_folded_arm() {
@@ -858,25 +856,6 @@ fn a_second_order_refusal_is_renamed_only_by_a_definite_defect_at_the_folded_arm
         ),
         "a definite first-order defect names the refusal: {refusal:?}"
     );
-
-    let radius = zero;
-    let tiny = Surface::Cylinder {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        radius,
-    };
-    let tilt: f64 = 0.1;
-    assert!(
-        tilt.sin() * length >= escalate && tilt.sin() * radius <= zero,
-        "the cell separates the folded arm from the extent"
-    );
-    assert!(
-        osculating(certify_line_at(radius, tiny, plane_through_line(radius, tilt)).unwrap_err()),
-        "the defect is levered at the folded arm R, not the extent L"
-    );
 }
 
 /// `certify_line_at` at `Interval`, inside a verdict-log bracket: the
@@ -891,12 +870,15 @@ fn certify_line_at_interval(
     geom_core::k_stats::Recorded,
 ) {
     let lift = Interval::from_f64;
-    let (k1, k2, map) = arena2(s1.map_scalar(lift), s2.map_scalar(lift));
+    let (k1, k2, map) = arena2(
+        s1.map_scalar(geom_core::lift::Stated(&lift)),
+        s2.map_scalar(geom_core::lift::Stated(&lift)),
+    );
     let carrier = Curve3::line(
         Point3::new(x, 0.0, 0.0),
         geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
     )
-    .map_scalar(lift);
+    .map_scalar(geom_core::lift::Stated(lift));
     let (t0, t1) = (lift(0.0), lift(1.0));
     let (p0, p1) = (carrier.eval(t0), carrier.eval(t1));
     let spec = EdgeCurveSpec {
@@ -914,7 +896,7 @@ fn certify_line_at_interval(
         p0,
         p1,
         |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        fixture_lever(geom_core::Real::from_f64(1.0)),
+        geom_brep::ReachBounds::exact(fixture_lever(geom_core::Real::from_f64(1.0))),
         band(),
         geom_brep::NurbsLane::certified(),
     );
@@ -930,7 +912,7 @@ fn cylinder_of(r: f64) -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -969,11 +951,11 @@ fn a_renamed_refusal_leaves_no_second_order_escalation_on_the_log() {
     let tilt = 0.9f64.asin();
     let lift = Interval::from_f64;
     let so = geom_brep::tangent_second_order(
-        &cylinder_of(r).map_scalar(lift),
-        &plane_through_line(r, tilt).map_scalar(lift),
+        &cylinder_of(r).map_scalar(geom_core::lift::Stated(&lift)),
+        &plane_through_line(r, tilt).map_scalar(geom_core::lift::Stated(&lift)),
         Point3::new(lift(r), lift(0.0), lift(0.5)),
         Vec3::new(lift(0.0), lift(0.0), lift(1.0)),
-        fixture_lever(lift(1.0)),
+        geom_brep::ReachBounds::exact(fixture_lever(lift(1.0))),
         band(),
     );
     let Err(cause) = so.verdict else {

@@ -67,9 +67,15 @@ on a material crescent.
   `a-material-crescent-tangent-line-builds-two-coincident-cusp-edges`'s
   item 1. In this pose there is no line to cut, only a pairing to choose.
 - **Pose dependence.** The same pair posed with no vertex on the line
-  (fat `(0, 2) r 2`, thin `(0, 1) r 1`, flush or protruding) refuses
-  `CurvedPierceUnsupported` at every op, which is
-  `a-cylinder-through-a-hole-tangent-along-a-ruling-with-no-vertex-there-refuses-curved-pierce`.
+  (fat `(0, 2) r 2`, thin `(0, 1) r 1`, flush or protruding) no longer
+  refuses at the crossing layer: PR 7936 reads the rims' touches off the
+  glued line. Its union, common part and thin ∖ fat build at their
+  closed forms with no record, and fat ∖ thin, the material crescent,
+  refuses typed: `CarryRefused` where the thin disc protrudes and the
+  join divides its wall, and the result gate's `ContactContradicted`
+  (the `Overlap` row) where the caps are flush
+  (`sweep/tests/face_face_touch.rs`
+  `a_nested_disc_with_its_vertices_off_the_line_answers_but_its_crescent`).
 
 ## Owed
 
@@ -80,3 +86,12 @@ here for an edge–edge record). The pin
 `a_nested_aligned_touch_answers_every_op` asserts tier 3 alone on the
 `fat ∖ thin` row, so it goes red, correctly, when the census learns the
 second-order side.
+
+## Evidence: the embedding question reads it `Crosses` (EMBEDCORNER, 2026-12-03)
+
+EMBEDCORNER's second-order spike (`measure/second-order-spike.md` on
+`embedcorner/second-order-spike`, `d05bbd1aea`, item 5) put the census door
+(`TMP_GATE`) on `wedge_end_doors::a_nested_aligned_touch_answers_every_op`. It
+reads that body's solid `Crosses` at 8.9e-16 between `3v1` and `7v5`. On 6 of
+the 8 contacts the shared ray is the tangent ruling, and κ_rel along it is 0.
+That is the embedding question's view of this row's invalid crescent.

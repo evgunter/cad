@@ -2,10 +2,12 @@
 id: main-red-the-window-oracle-fuzzer-is-red-at-random-seeds-at-every-eps-since-7131
 kind: issue
 title: Main red (slow set, fuzz): curve_pair's window oracle is contradicted at random seeds at every eps since PR 7131, so the nightly and any PR editing oracle.rs go red at random
-status: open
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: E
+closed: 2026-12-03
+pr: 8085
 ---
 
 
@@ -34,3 +36,14 @@ also hides any new red that lands in the same row.
 things: CPAIR's fix, or the sweep dropping the needle band's unringed
 reading the way its `_at_a_touch` sibling already does. The second
 needs CPAIR's agreement, because it narrows what the oracle checks.
+
+## Closed
+
+Left enabled per Ev's 20% rule (2026-12-02: "fuzzers that fail < 20%ish
+of the time can be left as-is"). Measured on hosted CI: over the
+nightlies of 11-23 to 12-02 the sweep reported on 25 legs and failed on
+2 (11-28 at 1e-6, seed `0x3ce4a83aae5e47ac`; 11-29 at 1e-12, seed
+`0xb2f5a516b6952492`), about 8%. No hold. The rate and this close are
+on the owner's row,
+`work/cpair/a-window-reading-at-f64-is-contradicted-by-the-dense-distance-since-7131s-squaring.md`,
+which keeps the fix (PR 8085, GREEN U27).

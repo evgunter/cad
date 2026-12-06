@@ -215,6 +215,47 @@ fn the_block_carries_the_keel_as_a_slit_of_the_bore() {
     assert_eq!(bores[0], bores[1], "both keel edges bound one bore face");
 }
 
+/// **The keel's two coincident edges at the tip are no tie, and the
+/// embedding question reads on past them.** Tier 3 passes two straight
+/// sides along one ray as coincident, the census's to read, and keeps no
+/// tie at the tip; so no solid refuses `SecondOrder` naming it. Red if
+/// two coincident lines are kept as a tie, or the question reads a tie
+/// from anything but a kept one.
+#[test]
+fn the_keel_at_the_tip_keeps_no_tie_and_refuses_nothing_there() {
+    let body = slit_block();
+    let tip: Vec<_> = body
+        .vertices()
+        .filter(|(_, v)| body.get_point(v.point).unwrap().distance(TIP) < 1e-12)
+        .map(|(k, _)| k)
+        .collect();
+    assert_eq!(tip.len(), 1, "one vertex at the tip");
+    let of = body.geometric();
+    assert!(of.facts().ties(tip[0]).is_empty(), "no tie kept at the tip");
+    for (solid, _) in body.solids() {
+        let got = topo::clearance::embedded(
+            &of,
+            body.faces_of_solid(solid).unwrap(),
+            geom_core::Band::linear(tol()).unwrap(),
+            topo::clearance::Budgets {
+                max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 1 << 16,
+            },
+        )
+        .verdict;
+        assert!(
+            !matches!(
+                got,
+                topo::clearance::Embedding::Refused(topo::clearance::EngineRefusal::Uncertified {
+                    arm: topo::clearance::CertificateArm::SecondOrder,
+                    ..
+                })
+            ),
+            "{solid:?}: {got:?}"
+        );
+    }
+}
+
 /// **Split through the tip**, under either normal: each side holds its
 /// closed form.
 #[test]

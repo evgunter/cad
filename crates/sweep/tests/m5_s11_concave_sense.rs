@@ -218,7 +218,7 @@ fn downward_extrusion_keeps_the_same_senses() {
             let d = geom_core::Point2::new(1.0, 0.75) - geom_core::Point2::new(origin.x, origin.y);
             assert_eq!(
                 sense_of(&t.body, fk),
-                d.norm() < radius,
+                d.norm() < radius.get(),
                 "sense must be true iff the material is inside the carrier"
             );
         }

@@ -59,7 +59,12 @@ fn out(phi: f64) -> Vec3<f64> {
 /// The meridian at azimuth `phi` from the pole `from` (`±ẑ`):
 /// `eval(t) = cos t · from + sin t · out(phi)`, the other pole at `π`.
 fn meridian(from: Vec3<f64>, phi: f64) -> Curve3<f64> {
-    Curve3::circle(Point3::origin(), from.cross(out(phi)), 1.0, from)
+    Curve3::circle(
+        Point3::origin(),
+        from.cross(out(phi)),
+        geom_core::Size::fixture(1.0),
+        from,
+    )
 }
 
 fn arc(curve: Curve3<f64>, to: f64) -> EdgeCurveSpec<f64> {
@@ -82,7 +87,7 @@ fn lune() -> Lune {
         FaceSurface::New {
             surface: Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), z(), Vec3::new(1.0, 0.0, 0.0)),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             sense: true,
         },

@@ -25,7 +25,7 @@ fn sphere(c: [f64; 3], r: f64) -> geom::Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -38,7 +38,7 @@ fn wall(o: [f64; 3], axis: [f64; 3], r: f64) -> geom::Surface<f64> {
             axis,
             (x - axis * x.dot(axis)).normalize(),
         ),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -334,8 +334,8 @@ fn the_subdivision_reads_its_pieces_at_the_top_speed() {
             ),
             Vec3::new(-0.8791819779574158, 0.360475481131658, 0.3116030762649587),
         ),
-        0.0011565902894188694,
-        0.00017995811133866398,
+        geom_core::Size::fixture(0.0011565902894188694),
+        geom_core::Size::fixture(0.00017995811133866398),
     ));
     let center = Point3::new(
         -0.0007969769311573957,
@@ -357,7 +357,7 @@ fn the_subdivision_reads_its_pieces_at_the_top_speed() {
                 -0.004739774897982686,
             ),
         ),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
     let got = conic_quadric_roots(&e, 3.511343352233997, 7.298353179068743, &s, band);
     let Ok(Ok(CircleRoots::Certified(found))) = got else {
@@ -497,8 +497,8 @@ mod fuzz_rows {
                         n,
                         (u - n * u.dot(n)).normalize(),
                     ),
-                    major,
-                    minor,
+                    geom_core::Size::fixture(major),
+                    geom_core::Size::fixture(minor),
                 ));
                 // A surface through a random point of the carrier, so the
                 // pose crosses or grazes it more often than not.
@@ -513,7 +513,7 @@ mod fuzz_rows {
                             w,
                             (x - w * x.dot(w)).normalize(),
                         ),
-                        radius: r,
+                        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                     }
                 } else {
                     geom::Surface::Sphere {
@@ -522,7 +522,7 @@ mod fuzz_rows {
                             w,
                             (x - w * x.dot(w)).normalize(),
                         ),
-                        radius: r,
+                        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                     }
                 };
                 let t0 = rng.range(0.0, TAU);
@@ -633,12 +633,12 @@ mod graze_rows {
                     rng.range(-far, far),
                 );
                 let e = if circle {
-                    geom::Curve3::circle(center, n, major, u_ref)
+                    geom::Curve3::circle(center, n, geom_core::Size::fixture(major), u_ref)
                 } else {
                     geom::Curve3::Ellipse(geom::Ellipse::new(
                         geom::Frame::new(center, n, u_ref),
-                        major,
-                        minor,
+                        geom_core::Size::fixture(major),
+                        geom_core::Size::fixture(minor),
                     ))
                 };
                 // A vertex: the ends of the stored axes.
@@ -681,12 +681,12 @@ mod graze_rows {
                 let s = if rng.below(2) == 0 {
                     geom::Surface::Sphere {
                         frame: geom::Frame::new(hub, n, (x - n * x.dot(n)).normalize()),
-                        radius: r,
+                        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                     }
                 } else {
                     geom::Surface::Cylinder {
                         frame: geom::Frame::new(hub, wall_axis, outward),
-                        radius: r,
+                        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                     }
                 };
                 let (t0, t1) = (vertex - 0.5, vertex + 0.5);

@@ -53,8 +53,7 @@ fn a_circle_grazing_a_torus_is_answered_truly_or_not_at_all() {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                major_radius: 1.0,
-                minor_radius: small,
+                ring: geom::RingTorus::fixture(1.0, small, geom_core::Tol::witness()),
             };
             let (phi, psi) = (rng.range(0.0, TAU), rng.range(0.0, TAU));
             let radial = Vec3::new(phi.cos(), phi.sin(), 0.0);

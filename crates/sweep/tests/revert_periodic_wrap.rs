@@ -33,7 +33,9 @@ use topo::joint::Winding;
 use topo::{Body, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, PcurveMintError, ValidationError};
 
 use super::common::approx::twisted_loft;
-use super::common::latitude_seam::{collinear_cap_drum, door_cavity, two_arc_sphere};
+use super::common::latitude_seam::{
+    but_check_12, collinear_cap_drum, split_cavity, two_arc_sphere,
+};
 use super::common::shell_operands::vessel;
 use super::revolve_common::donut_profile;
 use super::shell7_common::*;
@@ -137,14 +139,34 @@ fn winding_kinds(
 /// complement, `loop_windings` answers the same for every face,
 /// and the involution restores the bits.
 fn assert_reverted(label: &str, body: &Body<f64>) {
+    assert_reverted_beside(label, body, |_, found| found);
+}
+
+/// [`assert_reverted`] on a body split by hand into faces the merge glues
+/// (the collinear-cap drum, the two-arc sphere, their cavities): construction state,
+/// which `revert` takes, read beside check 12's findings on the cap
+/// ([`but_check_12`]).
+fn assert_reverted_split(label: &str, body: &Body<f64>) {
+    assert_reverted_beside(label, body, |body, found| {
+        let rest = but_check_12(body, found);
+        if rest.is_empty() { Ok(()) } else { Err(rest) }
+    });
+}
+
+/// [`assert_reverted`], tier 3's findings read through `beside`.
+fn assert_reverted_beside(
+    label: &str,
+    body: &Body<f64>,
+    beside: impl Fn(&Body<f64>, Result<(), Vec<ValidationError>>) -> Result<(), Vec<ValidationError>>,
+) {
     assert_eq!(
-        topo::validate_geometric(body, tol()),
+        beside(body, topo::validate_geometric(body, tol())),
         Ok(()),
         "{label}: the source is tier-3 valid"
     );
     let reverted = body.revert().unwrap();
     assert_eq!(
-        topo::validate_geometric(&reverted, tol()),
+        beside(&reverted, topo::validate_geometric(&reverted, tol())),
         Err(vec![ValidationError::NegativeVolume {
             solid: reverted.solids().next().expect("one solid").0
         }]),
@@ -185,8 +207,9 @@ fn assert_reverted(label: &str, body: &Body<f64>) {
 
 /// **The two-arc sphere and its door-built cavity.** Each sphere lune's
 /// loop turns at the pole, where its meridians meet; reversed, it reads
-/// the `NegativeVolume` alone, and its images are the cavity's bit for
-/// bit.
+/// the `NegativeVolume` alone beside check 12's hand-cut latitude (the
+/// sphere and its cavity are construction state, which `revert` takes),
+/// and its images are the cavity's bit for bit.
 #[test]
 fn reverted_sphere_and_its_cavity_report_only_the_complement() {
     let sphere = two_arc_sphere();
@@ -194,8 +217,8 @@ fn reverted_sphere_and_its_cavity_report_only_the_complement() {
         turns_somewhere(&sphere),
         "the sphere's lunes turn at the pole"
     );
-    assert_reverted("sphere", &sphere);
-    assert_reverted("cavity", &door_cavity(&sphere, 0.05));
+    assert_reverted_split("sphere", &sphere);
+    assert_reverted_split("cavity", &split_cavity(&sphere, 0.05));
 }
 
 /// **A cone through its apex, the same way.** The apex is the cone's
@@ -219,17 +242,25 @@ fn reverted_apex_cone_reports_only_the_complement() {
 /// moves, and tier 3 reports exactly the complement before and after.
 #[test]
 fn periodic_charts_whose_loops_wind_nothing_report_only_the_complement() {
-    for (label, body) in [
-        ("tube torus", tube_torus(2.0, 0.5)),
-        ("two-arc torus", two_arc_torus()),
-        ("drum", vessel(1.0, 2.0)),
-        ("collinear-cap drum", collinear_cap_drum()),
-        ("drum cavity", door_cavity(&collinear_cap_drum(), 0.05)),
-        ("half drum", half_drum()),
+    for (label, body, split) in [
+        ("tube torus", tube_torus(2.0, 0.5), false),
+        ("two-arc torus", two_arc_torus(), false),
+        ("drum", vessel(1.0, 2.0), false),
+        ("collinear-cap drum", collinear_cap_drum(), true),
+        (
+            "drum cavity",
+            split_cavity(&collinear_cap_drum(), 0.05),
+            true,
+        ),
+        ("half drum", half_drum(), false),
     ] {
         assert!(wrapping_loops(&body).is_empty(), "{label}: no loop winds");
         assert!(!rows(&body).is_empty(), "{label}: the fixture carries rows");
-        assert_reverted(label, &body);
+        if split {
+            assert_reverted_split(label, &body);
+        } else {
+            assert_reverted(label, &body);
+        }
     }
 }
 

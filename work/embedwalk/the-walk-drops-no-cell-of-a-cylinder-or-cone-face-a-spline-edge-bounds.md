@@ -44,3 +44,11 @@ and a parallel leg's is normal to it, so a spline is read across either
 (`on_surface::direction` already reads `Nurbs` edge over leg for both).
 Then a body whose cylinder and cone faces a spline bounds measured
 through the walk.
+
+## Measured on two bodies (EMBEDCHART, `embedchart/fold-back`, 2026-12-03)
+
+Once a cone cavity's cap and cone read across their hyperbola (a spline edge), each whole hollow refuses first at `Budget { stop: Depth { max_cell_depth: 40 } }` between an outer meridian cap (a plane, `1v1`) and the cavity's cone (`9v1`, bounded by the two hyperbolas): a pair that shares no cell, a shell thickness apart. It fits this row's shape (the cone face has no region, so the pair is halved to the depth floor); not traced to the walk's cells.
+- `sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges`: 12 asks Embedded, 4 refuse so;
+- `shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows`: 2 / 3.
+
+Pinned by `crates/sweep/tests/a_cone_cavitys_cap_holds_across_its_hyperbola.rs::the_hollows_refuse_whole_at_the_depth_budget_by_an_outer_plane_and_the_cavitys_cone`. Records on `embedchart/fold-back-measure` (`measure/embedchart-fold-back/`).

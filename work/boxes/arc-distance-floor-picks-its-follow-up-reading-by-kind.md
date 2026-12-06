@@ -1,7 +1,7 @@
 ---
 id: arc-distance-floor-picks-its-follow-up-reading-by-kind
 kind: issue
-title: arc_distance_floor picks its row name and its piece walk by the carrier's kind, where the cover could say whether its nearest distance is exact
+title: arc_distance_floor picks its row name by the carrier's kind, and its piece walk by geom-brep's kind match for an exact cover, where the cover could say whether its nearest distance is exact
 status: open
 priority: P3
 cost: M
@@ -23,3 +23,12 @@ bound on it, which the cover has no reading of. `geom_brep::extent`'s
 recorded verdict names, so merging or renaming them is its own move.
 `scripts/gates/cover-kind-match.sh` pins the match (`arm`,
 `splitting/containment.rs`). (boxes-cover7 lane)
+
+**The walk's half moved (2026-12-03, PR 8075, `embedcorner/past-corner`).**
+The piece walk now follows every cover whose nearest distance is not
+the arc's own, read from `geom_brep::extent::cover_is_exact` (made
+`pub` for it): an ellipse, a spiric and a spline, not a line or a
+circle. That is the one home of the split this row names, so the floor
+no longer spells its own; it is still a kind match, in geom-brep. The
+row-name half stays a match in `arc_distance_floor`
+(`FloorReading`, read once through `ArcFloor::clears_as`).

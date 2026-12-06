@@ -470,3 +470,57 @@ fn node_pick_door_is_prepaired_and_typed() {
         NodePickError::Standing(NodeStanding::NotInDocument { node: foreign })
     );
 }
+
+/// **A picked pattern member is hit through `pick_front`**: a family of
+/// two prisms a binder yields, each member's pick built at its place,
+/// is met on that member's own top cap at its own height, named as the
+/// family names it there. The family stands (`Evaluation::built`) though
+/// it is no one value. Red if the pick door asks a target for one value
+/// (`usable`), which refuses a family by its standing.
+#[test]
+fn a_pattern_members_pick_is_hit_on_its_own_body() {
+    use editor_core::{Dimension, Formula, NodePick, RoleSeg};
+    let doc = ProfileDoc::empty_derived("pick-pattern", Tol::witness());
+    let (doc, k) = fixture::index_of(doc, "k", Formula::count(2), None);
+    let (doc, profile) = on_frame(
+        doc,
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        vec![fixture::square(0.0, 0.0, 0.5)],
+    );
+    let by = Formula::count_to_scalar(Formula::var(k, Dimension::Count)).unwrap();
+    let distance = Formula::add(len(0.25), Formula::mul(by, len(0.25)).unwrap()).unwrap();
+    let (doc, tall) = insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance,
+        },
+    );
+    let doc = fixture::yielded(doc, tall);
+    let ev = run(&doc);
+    let from = 5.0;
+    for body in 0..2_u32 {
+        let pick =
+            NodePick::build(&ev, tall, body, 0.05, Tol::witness()).expect("a member's pick builds");
+        let hit = pick_face(
+            &ev,
+            &[pick.target()],
+            &editor_core::test_support::down_from(0.1, 0.1, from),
+        )
+        .expect("the pick door admits a family that built")
+        .expect("the ray meets the member");
+        assert_eq!((hit.node, hit.body), (tall, body), "member {body}");
+        let top = 0.25 * f64::from(body + 1);
+        assert!(
+            (hit.point.z - top).abs() < 1e-9,
+            "member {body}: met on its own top, z {} against {top}",
+            hit.point.z
+        );
+        let [RoleSeg::Member { at, .. }] = hit.name.path.as_slice() else {
+            panic!("member {body}: the family's name, {:?}", hit.name)
+        };
+        assert_eq!(at, &vec![(k, body)], "member {body}: named at its place");
+    }
+}

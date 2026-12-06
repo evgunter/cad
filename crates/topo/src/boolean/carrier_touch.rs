@@ -28,11 +28,28 @@
 //! decides alone (at `Interval`, a bound unbounded above leaves the
 //! second bound unbounded below, which the larger-of drops). Near a tangency the first
 //! clears nothing finer than the band, the second clears pieces in
-//! proportion to their distance from the touch. The pieces that do not
-//! clear, bisected down to [`geom_core::bisect::tangency_floor`] of ρ, run together
-//! into clusters. A cluster reaching `ℓ` about `m` meets the carrier, if
-//! at all, within `ℓ + |dist(m)|` of `m`'s foot on the carrier, and that
-//! radius, widened by `escalate`, is its ball's.
+//! proportion to their distance from the touch. A piece neither bound
+//! clears is also settled where its own ball (below) is certified off the
+//! face, so a stretch beside the carrier that runs off the face is read
+//! at its own scale rather than cut to the floor. The pieces that do not
+//! clear, bisected down to [`geom_core::bisect::tangency_floor`] of ρ, run
+//! together into clusters. A cluster reaching `ℓ` about `m` meets the
+//! carrier, if at all, within `ℓ + |dist(m)|` of `m`'s foot on the
+//! carrier, and that radius, widened by `escalate`, is its ball's.
+//!
+//! # A span's ends, and the face's boundary
+//!
+//! A piece every point of which lies within the band of an end of the
+//! span is that end's meeting (`bool_touch_end_chord`), which the caller
+//! reads by its vertex, as the span's own placement reads a meeting at an
+//! end ([`geom_brep::curve_pair::Span::place_param`]: the chord decided
+//! zero). A cluster whose ball the face's boundary reaches, a span ending
+//! on the face's edge among them, is read by the stretch reading
+//! ([`super::stretch_reading`]): at its meetings with the boundary and
+//! between them, the stretch of an end's meeting the end's.
+//!
+//! The face reading's windows are read by this one localization too
+//! ([`super::face_reading::window_off_face`]).
 //!
 //! # Reading a ball against the face
 //!
@@ -56,11 +73,14 @@
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Sign, SupSpeed};
 
 use super::BooleanError;
-use super::face_reading::{MedialDistance, ball_off_face, distance, reach};
+use super::face_reading::{MedialDistance, ball_off_face, cluster_off_face, distance, reach};
+use super::stretch_reading::{Class, RunOutcome, RunWalk};
 use crate::body::Body;
 use crate::boxes;
 use crate::entity::{EdgeKey, FaceKey};
 use crate::validate::decide;
+use geom_brep::curve_face::carrier_distance::{piece_curl, piece_range, slope_along};
+use geom_brep::curve_pair::Span;
 use geom_core::bisect::Step;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 
@@ -72,44 +92,78 @@ use geom_core::ladder::{Answering, Climb, Rung, climb};
 /// than that is not localized.
 const CLUSTER_BUDGET: usize = 8;
 
-/// **Whether every meeting of the span `carrier(t0..t1)` with
-/// `surface` is certified off `face`** (module docs). `false` keeps the
-/// caller's door.
+/// **Whether every meeting of the window `(t0, t1)` of `span` with
+/// `surface` is certified off `face`** (module docs), save one within the
+/// band of an end of the span, or in the stretch of an end's meeting with
+/// the face's boundary, which is the end's. `false` keeps the caller's
+/// door.
 ///
 /// # Errors
 ///
 /// The placement's escalation, a stale face, and an edge of the face
 /// with no certified carrier.
-pub(super) fn off_face<T: Decide + Bounds>(
+pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
     surface: &geom::Surface<T>,
-    carrier: &geom::Curve3<T>,
+    span: &Span<'_, T>,
     (t0, t1): (T, T),
     band: Band,
 ) -> Result<bool, BooleanError> {
     let Some(rho) = reach(surface) else {
         return Ok(false);
     };
+    let carrier = span.carrier();
     let speed = geom::carrier_speed::speed_range(carrier).1;
-    let bend = geom::carrier_speed::curvature_hi(carrier);
-    let Some(clusters) = clusters(surface, carrier, (speed, bend), rho, (t0, t1), band) else {
+    let half = T::from_f64(0.5);
+    let escalate = band.escalate_width().at::<T>();
+    // A piece's ball: about its middle's foot on the carrier, holding
+    // every meeting of the piece within the band (module docs). The radius
+    // is a bound: a meeting's foot lies within `ℓ` of the middle's foot,
+    // up to the normal's turn across a piece `|dist|` off a carrier of
+    // reach ρ (`ℓ·|dist|/(ρ − |dist|)`), and a touch in band moves its
+    // foot by its own distance, at most `escalate`. `|dist|` and
+    // `escalate` keep the bound exact there; no row resolves either from
+    // `ℓ`, the sup-speed reach overstating a piece's own.
+    let ball = |(a, b): (T, T)| {
+        let (dist, foot, _) = distance(surface, carrier.eval((a + b) * half))?;
+        Some((
+            foot,
+            geom_core::bisect::reach(speed, (a, b)) + dist.abs() + escalate,
+        ))
+    };
+    // A piece certified off the face by its ball as it is read. A refusal
+    // in band is no verdict, and leaves the piece to be read finer; a
+    // fault stops. No row reaches the refusal: the ball's foot is placed
+    // only once every boundary member is decided clear of it past its
+    // radius, itself at least `escalate`, so the placement's boundary
+    // reading is past the band, and what is left is a ray walk's in-band
+    // reading, which no fixture here builds.
+    let off = |(a, b): (T, T)| -> Result<bool, BooleanError> {
+        let Some((foot, radius)) = ball((a, b)) else {
+            return Ok(false);
+        };
+        match ball_off_face(y, face, foot, radius, rho, band) {
+            Ok(off) => Ok(off),
+            Err(e) if e.refusal().is_ok() => Ok(false),
+            Err(e) => Err(e),
+        }
+    };
+    let walk = Walk::over(span, surface, rho, band);
+    let Some(clusters) = walk.clusters((t0, t1), off)? else {
         return Ok(false);
     };
-    let half = T::from_f64(0.5);
     // Every cluster off the face, an identity: any cluster not certified
     // off answers `false`, whatever an earlier cluster read ([`climb`],
     // [`Answering::Any`]). A cluster in band is kept by its standing
     // ([`BooleanError::refusal`]), refusing only where every other is off.
     let not_off = climb(Answering::Any, clusters, |(a, b)| {
-        let m = carrier.eval((a + b) * half);
-        let Some((dist, foot, _)) = distance(surface, m) else {
+        let Some((foot, radius)) = ball((a, b)) else {
             return Rung::Answers(Ok(()));
         };
-        let radius =
-            geom_core::bisect::reach(speed, (a, b)) + dist.abs() + T::from_f64(band.escalate());
         Rung::holds(
-            ball_off_face(y, face, foot, radius, rho, band).map(|off| !off),
+            cluster_off_face(y, (face, surface), span, (a, b), (foot, radius, rho), band)
+                .map(|off| !off),
             (),
             BooleanError::refusal,
         )
@@ -121,88 +175,266 @@ pub(super) fn off_face<T: Decide + Bounds>(
     }
 }
 
-/// A localization that stopped with no clusters to answer: a piece
-/// with no distance, or more clusters than [`CLUSTER_BUDGET`].
-struct Unlocalized;
-
-/// The parameter runs of the span that may meet the carrier, in order
-/// (module docs), the curve's speed and curvature bounds and the
-/// carrier's reach given; `None` past the budgets.
-fn clusters<T: Decide + Bounds>(
-    surface: &geom::Surface<T>,
-    carrier: &geom::Curve3<T>,
-    (speed, bend): (SupSpeed<T>, T),
-    rho: MedialDistance<T>,
-    (t0, t1): (T, T),
-    band: Band,
-) -> Option<Vec<(T, T)>> {
-    // The radius the carrier's level sets part from a tangent curve over
-    // (module docs): its reach, or on a plane the curve's own radius of
-    // curvature. A bend with no finite bound sets no floor, and the walk
-    // runs to its budget.
-    let parting = match rho {
+/// The radius the carrier's level sets part from a tangent curve over
+/// (module docs): its reach, or on a plane the curve's own radius of
+/// curvature. A bend with no finite bound sets no floor, and the walk
+/// runs to its budget.
+fn parting<T: Decide>(rho: MedialDistance<T>, bend: T) -> T {
+    match rho {
         MedialDistance::Bounded(rho) => rho,
         MedialDistance::Unbounded if geom_core::is_finite_length(bend) => T::one() / bend,
         MedialDistance::Unbounded => T::zero(),
-    };
-    let floor = geom_core::bisect::tangency_floor(parting, band.escalate()).hi();
-    let mut out: Vec<(T, T)> = Vec::new();
-    // Whether a cleared piece came after the last open one: the next open
-    // piece starts a cluster.
-    let mut broken = true;
-    let half = T::from_f64(0.5);
-    let walk = geom_core::bisect::bisect([(t0, t1)], |(a, b)| {
-        let mid = (a + b) * half;
-        let ell = geom_core::bisect::reach(speed, (a, b));
-        let Some((dist, _, normal)) = distance(surface, carrier.eval(mid)) else {
-            return Step::Stop(Unlocalized);
-        };
-        let tangent = carrier.deriv(mid);
-        let slope = (normal.dot(tangent) / tangent.norm()).abs();
-        let lipschitz = dist.abs() - ell;
-        // A bend with no finite bound (a spline's crease or cusp) takes
-        // the first bound alone. At `Interval` a bend unbounded above (a
-        // speed floor straddling zero) passes here, and leaves the second
-        // bound's lower end unbounded below, so the `max` keeps the
-        // first's. A plane's level sets do not bend.
-        let curl = match rho {
-            _ if !geom_core::is_finite_length(bend) => None,
-            MedialDistance::Unbounded => Some(bend),
-            MedialDistance::Bounded(rho) => {
-                let axis_gap = rho - dist.abs() - ell;
+    }
+}
+
+/// Why the localization walk stopped before every piece settled.
+enum Stopped {
+    /// No clusters to answer: more clusters than [`CLUSTER_BUDGET`].
+    Unlocalized,
+    /// A fault a piece's ball read.
+    Fault(BooleanError),
+}
+
+/// **A piece as the one walk reads it** ([`Walk::walk`]): its parameters,
+/// middle and reach `ℓ` along the curve, the range of the carrier's
+/// distance `|dist|` over it (the one home of the bound,
+/// `geom_brep::curve_face::carrier_distance::piece_range`), whether that
+/// range is decided clear of the carrier past the band
+/// (`bool_touch_piece_clear`), and whether its reach is at the tangency
+/// floor, past which it is not halved.
+pub(super) struct Piece<T: geom_core::Real> {
+    pub(super) span: (T, T),
+    pub(super) mid: T,
+    pub(super) ell: T,
+    pub(super) range: (T, T),
+    pub(super) clear: bool,
+    pub(super) at_floor: bool,
+}
+
+/// What a reader makes of a piece the walk hands it.
+pub(super) enum Visit<R> {
+    /// Nothing more to read in it.
+    Settled,
+    /// Read its two halves; at the floor the walk stops unread.
+    Halve,
+    /// Stop the walk with this answer.
+    Stop(R),
+}
+
+/// The walk ended unread: a piece with no distance here, a halving asked
+/// past the floor, or the budget spent.
+pub(super) struct Unwalked;
+
+/// **The one walk** (module docs): the span's carrier, the face's, the
+/// curve's speed and curvature bounds, the carrier's reach, the piece
+/// floor, and the span's end points.
+pub(super) struct Walk<'a, T: geom_core::Real> {
+    carrier: &'a geom::Curve3<T>,
+    surface: &'a geom::Surface<T>,
+    speed: SupSpeed<T>,
+    bend: T,
+    rho: MedialDistance<T>,
+    floor: f64,
+    ends: Vec<Point3<T>>,
+    band: Band,
+}
+
+impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
+    /// The walk over `span`'s carrier against `surface`, of reach `rho`.
+    fn over(
+        span: &Span<'a, T>,
+        surface: &'a geom::Surface<T>,
+        rho: MedialDistance<T>,
+        band: Band,
+    ) -> Self {
+        let carrier = span.carrier();
+        let bend = geom::carrier_speed::curvature_hi(carrier);
+        Walk {
+            carrier,
+            surface,
+            speed: geom::carrier_speed::speed_range(carrier).1,
+            bend,
+            rho,
+            floor: geom_core::bisect::tangency_floor(parting(rho, bend), band.escalate_width())
+                .hi(),
+            ends: span.ends().map(|(_, p)| p).collect(),
+            band,
+        }
+    }
+
+    /// **Each piece of `roots` read once** (module docs), depth first and
+    /// in order, and handed to `visit`, which settles it, halves it, or
+    /// stops the walk.
+    ///
+    /// # Errors
+    ///
+    /// [`Unwalked`].
+    fn walk<R>(
+        &self,
+        roots: Vec<(T, T)>,
+        mut visit: impl FnMut(&Piece<T>) -> Visit<R>,
+    ) -> Result<Option<R>, Unwalked> {
+        let (carrier, band) = (self.carrier, self.band);
+        let half = T::from_f64(0.5);
+        let walk = geom_core::bisect::bisect(roots, |(a, b)| {
+            let mid = (a + b) * half;
+            let ell = geom_core::bisect::reach(self.speed, (a, b));
+            let Some((dist, _, normal)) = distance(self.surface, carrier.eval(mid)) else {
+                return Step::Stop(Err(Unwalked));
+            };
+            let curl = piece_curl(self.rho, self.bend, dist, ell, |axis_gap| {
                 matches!(
                     decide("bool_touch_piece_off_axis", Margin::of(axis_gap), band),
                     Ok(Sign::Positive)
                 )
-                .then(|| T::one() / axis_gap + bend)
+            });
+            let range = piece_range(dist, slope_along(normal, carrier.deriv(mid)), ell, curl);
+            let clear = matches!(
+                decide("bool_touch_piece_clear", Margin::of(range.0), band),
+                Ok(Sign::Positive)
+            );
+            let at_floor = ell.hi() <= self.floor;
+            let piece = Piece {
+                span: (a, b),
+                mid,
+                ell,
+                range,
+                clear,
+                at_floor,
+            };
+            match visit(&piece) {
+                Visit::Settled => Step::Settled,
+                Visit::Halve if at_floor => Step::Stop(Err(Unwalked)),
+                Visit::Halve => Step::Halve([(a, mid), (mid, b)]),
+                Visit::Stop(r) => Step::Stop(Ok(r)),
             }
-        };
-        let bound = match curl {
-            Some(curl) => lipschitz.max(dist.abs() - ell * slope - ell.powi(2) * curl * half),
-            None => lipschitz,
-        };
-        if let Ok(Sign::Positive) = decide("bool_touch_piece_clear", Margin::of(bound), band) {
-            broken = true;
-            return Step::Settled;
+        });
+        match walk {
+            Ok(None) => Ok(None),
+            Ok(Some(Ok(r))) => Ok(Some(r)),
+            Ok(Some(Err(u))) => Err(u),
+            Err(_) => Err(Unwalked),
         }
-        if ell.hi() > floor {
-            return Step::Halve([(a, mid), (mid, b)]);
-        }
-        match out.last_mut() {
-            Some(last) if !broken => last.1 = b,
-            _ => {
-                if out.len() == CLUSTER_BUDGET {
-                    return Step::Stop(Unlocalized);
+    }
+
+    /// The parameter runs of `(t0, t1)` that may meet the carrier on the
+    /// face, in order (module docs), each piece also settled where `off`
+    /// certifies it off the face; `None` past the budgets.
+    ///
+    /// # Errors
+    ///
+    /// `off`'s.
+    fn clusters(
+        &self,
+        (t0, t1): (T, T),
+        mut off: impl FnMut((T, T)) -> Result<bool, BooleanError>,
+    ) -> Result<Option<Vec<(T, T)>>, BooleanError> {
+        let (carrier, band) = (self.carrier, self.band);
+        let mut out: Vec<(T, T)> = Vec::new();
+        // Whether a cleared piece came after the last open one: the next
+        // open piece starts a cluster.
+        let mut broken = true;
+        let walk = self.walk(vec![(t0, t1)], |p| {
+            if p.clear {
+                broken = true;
+                return Visit::Settled;
+            }
+            // A piece every point of which lies within the band of an end
+            // of the span is that end's meeting (`bool_touch_end_chord`).
+            // A piece is cut no finer than the floor, far coarser than the
+            // band, so only a span, or a window of one, shorter than it
+            // is read here, about its middle from either end alike.
+            let m = carrier.eval(p.mid);
+            let at_end = self.ends.iter().any(|&end| {
+                matches!(
+                    decide(
+                        "bool_touch_end_chord",
+                        Margin::of((m - end).norm() + p.ell),
+                        band
+                    ),
+                    Ok(Sign::Zero)
+                )
+            });
+            if at_end {
+                broken = true;
+                return Visit::Settled;
+            }
+            match off(p.span) {
+                Ok(true) => {
+                    broken = true;
+                    return Visit::Settled;
                 }
-                out.push((a, b));
+                Ok(false) => {}
+                Err(e) => return Visit::Stop(Stopped::Fault(e)),
+            }
+            if !p.at_floor {
+                return Visit::Halve;
+            }
+            match out.last_mut() {
+                Some(last) if !broken => last.1 = p.span.1,
+                _ => {
+                    if out.len() == CLUSTER_BUDGET {
+                        return Visit::Stop(Stopped::Unlocalized);
+                    }
+                    out.push(p.span);
+                }
+            }
+            broken = false;
+            Visit::Settled
+        });
+        match walk {
+            Ok(None) => Ok(Some(out)),
+            Ok(Some(Stopped::Fault(e))) => Err(e),
+            Ok(Some(Stopped::Unlocalized)) | Err(Unwalked) => Ok(None),
+        }
+    }
+
+    /// **The run `window` of `span` read against `face`'s trim**
+    /// ([`super::stretch_reading`]), by this walk; held on a carrier with
+    /// no distance here.
+    ///
+    /// # Errors
+    ///
+    /// [`BooleanError::ClassificationInvariant`] for a kernel fault of the
+    /// boundary pass's, the face's boundary or the placement's, and no
+    /// other error: a stale face is a kernel bug, which the placement's
+    /// driver fails loud on ([`crate::contain::driver_face_stale`]).
+    /// [`super::face_reading`]'s `walk_joined` carries a fault out of a
+    /// searched root's door by its words alone, and is `unreachable!` on
+    /// any other error, so a new error here is a change there too.
+    pub(super) fn read_run(
+        y: &Body<T>,
+        face: FaceKey,
+        surface: &'a geom::Surface<T>,
+        span: &Span<'a, T>,
+        window: (T, T),
+        band: Band,
+    ) -> Result<RunOutcome<T>, BooleanError> {
+        let Some(rho) = reach(surface) else {
+            return Ok(RunOutcome::Held);
+        };
+        // Every `?` and `Err` below is a `ClassificationInvariant`:
+        // `face_reading::walk_joined`'s `unreachable!` depends on it.
+        let mut run = match RunWalk::new(y, face, span, window, rho, band)? {
+            Ok(run) => run,
+            Err(outcome) => return Ok(outcome),
+        };
+        let walk = Walk::over(span, surface, rho, band);
+        // Root by root, each in its class, in order: a run runs on across
+        // two free roots.
+        for (root, class) in run.roots() {
+            if class == Class::End {
+                run.settle_end(root);
+                continue;
+            }
+            let walked = walk.walk(vec![root], |p| run.visit(p, class));
+            match walked {
+                Ok(None) => {}
+                Ok(Some(Err(e))) => return Err(e),
+                Ok(Some(Ok(()))) | Err(Unwalked) => return Ok(RunOutcome::Held),
             }
         }
-        broken = false;
-        Step::Settled
-    });
-    match walk {
-        Ok(None) => Some(out),
-        Ok(Some(Unlocalized)) | Err(_) => None,
+        run.finish(y, face, surface, span.carrier())
     }
 }
 
@@ -219,8 +451,8 @@ pub(super) fn gap_clears<T: Decide>(gap: T, radius: T, band: Band) -> bool {
 /// `at`.** Its certified box, padded by the sweep's pad, clear of the
 /// ball's box answers at once. Otherwise a lower bound on the distance
 /// is decided against `radius`, read on the edge's own carrier
-/// ([`crate::splitting::containment::arc_distance_floor`]: a segment,
-/// any other carrier's cover, and then a spiric's or a spline's arc's
+/// ([`crate::splitting::containment::arc_distance_floor`]: a segment's
+/// or a circle arc's cover, any other carrier's cover and then its arc's
 /// pieces). A carrier with no cover over its span (a spline net carrying
 /// poison) is not clear.
 ///

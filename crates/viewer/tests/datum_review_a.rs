@@ -13,7 +13,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-use viewer::matetool::{MateTool, MateToolError};
+use viewer::placement::{PlacementEditor, PlacementError};
 use viewer::session::{DocSession, FaceSelection, SessionOp};
 
 fn copy_of(doc: &Doc<ProfileProgram>, block: RecipeNodeId) -> RecipeNodeId {
@@ -45,7 +45,7 @@ fn add_datum(session: &mut DocSession, space: VarId, _kind: VarKind) -> RecipeNo
     outcome.made.expect("the datum")
 }
 
-fn commit(session: &mut DocSession, tool: &MateTool, what: &str) {
+fn commit(session: &mut DocSession, tool: &PlacementEditor, what: &str) {
     session.pump();
     let mut tool = tool.clone();
     let tol = session.tol();
@@ -71,9 +71,10 @@ fn datum_frame(session: &DocSession, datum: RecipeNodeId) -> ([f64; 3], [f64; 3]
     let Some(pncad::document::NodeResult::Ok(value)) = ev.nodes.get(&datum) else {
         panic!("the datum evaluates: {:?}", ev.nodes.get(&datum))
     };
-    let pncad::document::ValuePayload::Datum(frame) = &value.payload else {
+    let pncad::document::ValuePayload::Datum(held) = &value.payload else {
         panic!("a frame")
     };
+    let frame = held.frame();
     let o = frame.origin();
     let z = frame.w().get();
     ([o.x, o.y, o.z], [z.x, z.y, z.z])
@@ -88,7 +89,7 @@ fn rested_on_datum(label: &str, gap: f64) -> (DocSession, RecipeNodeId, RecipeNo
     let datum = add_datum(&mut session, VarId::WORLD, VarKind::Plane);
     let doc = session.doc();
     let copy = copy_of(doc, block);
-    let mut tool = MateTool::moving(doc, copy, None).expect("opens");
+    let mut tool = crate::common::tree_picked(doc, copy).expect("opens");
     tool.add_mate(VarKind::Plane);
     assert!(tool.pick(doc, cap(block, copy, CapEnd::Start)).is_none());
     tool.pick_datum(doc, datum);
@@ -116,7 +117,7 @@ fn a_copy_offset_off_a_datum_stands_on_its_z_side() {
 fn a_datum_far_sides_offset_reloads_and_replaces() {
     let (mut session, copy, _) = rested_on_datum("review-a-reload", 0.005);
     let before = at(&session, copy)[2];
-    let mut tool = MateTool::edit(session.doc(), copy).expect("reopens");
+    let mut tool = PlacementEditor::edit(session.doc(), copy).expect("reopens");
     let loaded = tool.rows()[0].offset().cloned();
     tool.set_offset(0, Some(viewer::test_support::len(0.01)));
     commit(&mut session, &tool, "the new offset");
@@ -138,7 +139,7 @@ fn a_datum_offset_off_a_bottom_cap_stands_below_and_follows_edits() {
     let datum = add_datum(&mut session, VarId::WORLD, VarKind::Plane);
     let doc = session.doc();
     let copy = copy_of(doc, block);
-    let mut tool = MateTool::edit(doc, datum).expect("opens");
+    let mut tool = PlacementEditor::edit(doc, datum).expect("opens");
     tool.add_mate(VarKind::Plane);
     assert!(tool.pick(doc, cap(block, copy, CapEnd::Start)).is_none());
     tool.set_offset(0, Some(viewer::test_support::len(0.005)));
@@ -149,7 +150,7 @@ fn a_datum_offset_off_a_bottom_cap_stands_below_and_follows_edits() {
         "{o:?} {z:?}"
     );
     // The top cap, and the block grown: the datum follows.
-    let mut tool = MateTool::edit(session.doc(), datum).expect("opens");
+    let mut tool = PlacementEditor::edit(session.doc(), datum).expect("opens");
     let doc = session.doc();
     tool.add_mate(VarKind::Plane);
     tool.strike(0, true);
@@ -187,7 +188,7 @@ fn a_datum_picked_whole_reads_through_each_rows_role() {
         port: 0,
     };
     for (kind, want) in [(VarKind::Axis, Some(PoseRole::Z)), (VarKind::Frame, None)] {
-        let mut tool = MateTool::edit(session.doc(), datum).expect("opens");
+        let mut tool = PlacementEditor::edit(session.doc(), datum).expect("opens");
         tool.add_mate(kind);
         tool.pick_datum(session.doc(), other);
         let (doc, ev) = session.landed_pair().expect("landed");
@@ -209,7 +210,7 @@ fn a_point_rows_datum_side_is_never_a_flipped_origin() {
     let (doc, block, _) = viewer::test_support::boss_on_block("review-a-point", tol);
     let mut session = DocSession::inline(doc, tol);
     let datum = add_datum(&mut session, VarId::WORLD, VarKind::Point);
-    let mut tool = MateTool::edit(session.doc(), datum).expect("opens");
+    let mut tool = PlacementEditor::edit(session.doc(), datum).expect("opens");
     // A datum's own editor: a frame row on another datum, then a point.
     let other = add_datum(&mut session, VarId::WORLD, VarKind::Point);
     let doc = session.doc();
@@ -256,13 +257,13 @@ fn a_direction_row_on_a_datum_is_refused_typed() {
     let datum = add_datum(&mut session, VarId::WORLD, VarKind::Plane);
     let other = add_datum(&mut session, VarId::WORLD, VarKind::Plane);
     let _ = block;
-    let mut tool = MateTool::edit(session.doc(), datum).expect("opens");
+    let mut tool = PlacementEditor::edit(session.doc(), datum).expect("opens");
     tool.add_mate(VarKind::Direction);
     tool.pick_datum(session.doc(), other);
     let (doc, ev) = session.landed_pair().expect("landed");
     let e = tool.proposal(doc, ev, tol).err();
     assert!(
-        matches!(e, Some(MateToolError::DatumKind { row: 0 })),
+        matches!(e, Some(PlacementError::DatumKind { row: 0 })),
         "typed: {e:?}"
     );
 }
@@ -279,7 +280,7 @@ fn a_datum_in_the_blocks_space_picks_the_copys_face() {
     let datum = add_datum(&mut session, space, VarKind::Plane);
     let doc = session.doc();
     let copy = copy_of(doc, block);
-    let mut tool = MateTool::edit(doc, datum).expect("opens");
+    let mut tool = PlacementEditor::edit(doc, datum).expect("opens");
     tool.add_mate(VarKind::Plane);
     let event = tool.pick(doc, cap(block, copy, CapEnd::End));
     let (doc, ev) = session.landed_pair().expect("landed");
@@ -307,12 +308,12 @@ fn a_copy_rested_on_a_datum_built_on_it_is_refused() {
     let datum = add_datum(&mut session, VarId::WORLD, VarKind::Plane);
     let doc = session.doc();
     let copy = copy_of(doc, block);
-    let mut tool = MateTool::edit(doc, datum).expect("opens");
+    let mut tool = PlacementEditor::edit(doc, datum).expect("opens");
     tool.add_mate(VarKind::Plane);
     assert!(tool.pick(doc, cap(block, copy, CapEnd::End)).is_none());
     commit(&mut session, &tool, "the datum on the copy");
     let doc = session.doc();
-    let mut tool = MateTool::moving(doc, copy, None).expect("opens");
+    let mut tool = crate::common::tree_picked(doc, copy).expect("opens");
     tool.add_mate(VarKind::Plane);
     assert!(tool.pick(doc, cap(block, copy, CapEnd::Start)).is_none());
     tool.pick_datum(doc, datum);
@@ -354,7 +355,7 @@ fn new_axis_opens_its_editor_and_each_step_undoes_alone() {
     let mut tools = viewer::tools::Tools::new();
     tools.awaiting_datum(VarKind::Axis);
     tools.datum_made(&op, Some(datum), session.committed_doc());
-    let tool = tools.mate_mut().expect("the editor opened").clone();
+    let tool = tools.placement_mut().expect("the editor opened").clone();
     assert_eq!(tool.door().map(|d| d.placement), Some(datum));
     assert_eq!(tool.rows().len(), 1);
     assert_eq!(tool.rows()[0].kind(), VarKind::Axis);
@@ -392,7 +393,7 @@ fn a_datum_in_a_copied_space_is_drawn_with_the_copy() {
     let space = doc.node_space(boss).expect("the boss's space");
     let mut session = DocSession::inline(doc, tol);
     let datum = add_datum(&mut session, space, VarKind::Plane);
-    let shown = viewer::world::shown_spaces(session.doc());
+    let shown = viewer::world::shown_spaces(session.doc(), &session.run_standing());
     let (doc, ev) = session.landed_pair().expect("landed");
     let drawn = viewer::sketch::committed(doc, ev, 1e-4, None);
     let d = drawn.drawn.iter().find(|d| d.node == datum).expect("drawn");
@@ -409,7 +410,6 @@ fn a_datum_in_a_copied_space_is_drawn_with_the_copy() {
 /// Design: "a mate may read a datum at all-zero values". A datum mated
 /// on another datum at zero, through each kind, at each sense, lands.
 #[test]
-#[ignore = "work/formwords/a-datum-mated-on-a-datum-at-zero-levers-its-pole-over-nothing.md"]
 fn a_datum_mates_on_a_datum_at_zero_by_every_kind() {
     let tol = Tol::witness();
     let mut failed = Vec::new();
@@ -424,7 +424,7 @@ fn a_datum_mates_on_a_datum_at_zero_by_every_kind() {
             let mut session = DocSession::inline(doc, tol);
             let datum = add_datum(&mut session, VarId::WORLD, kind);
             let other = add_datum(&mut session, VarId::WORLD, VarKind::Frame);
-            let mut tool = MateTool::edit(session.doc(), datum).expect("opens");
+            let mut tool = PlacementEditor::edit(session.doc(), datum).expect("opens");
             tool.add_mate(kind);
             tool.pick_datum(session.doc(), other);
             tool.set_sense(0, flip);
@@ -441,6 +441,46 @@ fn a_datum_mates_on_a_datum_at_zero_by_every_kind() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// New plane on a part's bottom face, the part at its space's origin: a
+/// datum plane-mated flush on the copy's start cap (`z = 0`), with no
+/// offset, lands at each sense. Its own fold carries nothing, so it
+/// decides its pole over the session box alone (`[placement.datums]`).
+#[test]
+fn a_datum_flush_on_a_cap_through_its_spaces_origin_lands_at_each_sense() {
+    let tol = Tol::witness();
+    let mut failed = Vec::new();
+    for flip in [false, true] {
+        let (doc, block, _) = viewer::test_support::boss_on_block("review-a-flush", tol);
+        let mut session = DocSession::inline(doc, tol);
+        let datum = add_datum(&mut session, VarId::WORLD, VarKind::Plane);
+        let doc = session.doc();
+        let copy = copy_of(doc, block);
+        let mut tool = PlacementEditor::edit(doc, datum).expect("opens");
+        tool.add_mate(VarKind::Plane);
+        assert!(tool.pick(doc, cap(block, copy, CapEnd::Start)).is_none());
+        tool.set_sense(0, flip);
+        session.pump();
+        let (doc, ev) = session.landed_pair().expect("landed");
+        let Some(op) = tool.offer(doc, ev, tol, |op| session.bundle_door(op)) else {
+            failed.push(format!("flip {flip}: {:?}", tool.pending()));
+            continue;
+        };
+        let outcome = session.perform(op);
+        assert!(
+            outcome.refusal.is_none(),
+            "flip {flip}: {:?}",
+            outcome.refusal
+        );
+        session.pump();
+        let (o, z) = datum_frame(&session, datum);
+        assert!(
+            o.iter().all(|c| c.abs() < 1e-12) && (z[2].abs() - 1.0).abs() < 1e-12,
+            "flip {flip}: the datum stands on the cap, at the origin along ±z: {o:?} {z:?}"
+        );
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 /// Claim 3: a datum offset off the copy's top cap follows the block as
 /// it grows.
 #[test]
@@ -451,7 +491,7 @@ fn a_datum_offset_off_a_top_cap_follows_the_block() {
     let datum = add_datum(&mut session, VarId::WORLD, VarKind::Plane);
     let doc = session.doc();
     let copy = copy_of(doc, block);
-    let mut tool = MateTool::edit(doc, datum).expect("opens");
+    let mut tool = PlacementEditor::edit(doc, datum).expect("opens");
     tool.add_mate(VarKind::Plane);
     assert!(tool.pick(doc, cap(block, copy, CapEnd::End)).is_none());
     tool.set_offset(0, Some(viewer::test_support::len(0.005)));
