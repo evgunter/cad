@@ -466,6 +466,7 @@ where
                 bounds,
                 (&at, env.lane.params),
                 &ends,
+                // The rebuild's one reader (`super::reads_the_rebuild`).
                 env.lane.witness,
                 tol,
             )
