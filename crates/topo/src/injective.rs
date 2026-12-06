@@ -596,9 +596,12 @@ pub(crate) struct Boundary {
     /// **Whether the outer loop's lift closes in the chart**
     /// ([`crate::pcurves::Lift::closes_in_chart`]): it winds no period, so
     /// the face is the lift's bounded side there and [`Self::extent`]
-    /// holds it on every axis, as it does for a loop whose hull spans no
-    /// turn. A seamed face's loop closes while its hull spans a whole
-    /// turn. `false` where the loop winds, has no lift, or in a pose.
+    /// holds it on the axis with no period, as it does on both axes for a
+    /// loop whose hull spans no turn. A seamed face's loop closes while its
+    /// hull spans a whole turn. `false` where the loop winds, has no lift,
+    /// or in a pose. This is the outer loop's own winding; the cone
+    /// window's `clearance::winds_nowhere` composes every loop's joints
+    /// together, and asks whether the whole boundary winds.
     ///
     /// [`face_extent`] reads the hull it gives only where it is a bound on
     /// the canonical sheet the cells are read on: a lift that runs on
@@ -3344,8 +3347,9 @@ enum Extent {
     /// a periodic axis is placed.
     Unknown,
     /// The outer loop wraps a periodic axis, so on that axis it bounds
-    /// nothing: a band lies between it and a ring, a polar cap between
-    /// it and the pole. On an axis with no period, on a chart with no
+    /// nothing: a band lies between it and a ring, a seamless polar cap
+    /// between it and the pole, a seamed face within its seam's two uses.
+    /// On an axis with no period, on a chart with no
     /// singular set, the face lies within every loop's hull
     /// ([`Boundary::loops`], which says why: that coordinate's extremes
     /// over the face lie on its boundary), `[u, v]`; on a chart with a
@@ -16716,6 +16720,12 @@ mod presentation_rows {
     /// down to `v ≈ 0.64`, below its rim. A cell there is on the face's
     /// sheet, `v` free. Red if a hull off the canonical sheet is read.
     ///
+    /// **A closed hull reaches the pole it holds a vertex at**: one that
+    /// stops a rounding short of it is widened to the pole's latitude, so a
+    /// cell at the pole is on the cap; one that stops well short
+    /// contradicts the vertex and bounds nothing, so the strip below the
+    /// pole is not missed. Red if the closed hull is read unwidened.
+    ///
     /// **A seamless cap's loop winds**: a tilted circle, no coordinate
     /// line, its hull `v ∈ [0.2, 0.4]` while the cap reaches the pole. A
     /// cell between the hull and the pole is on the cap, `v` free. Red if
@@ -16757,6 +16767,23 @@ mod presentation_rows {
             Ok(Some([Sheet::Free; 2])),
             "a closed lift run on past the pole to v = 2.5, whose twin rows stand at canonical \
              v down to π − 2.5: a cell below its rim is not read missed"
+        );
+        let north = Point3::new(iv0(0.0), iv0(0.0), iv0(1.0));
+        let mut short = polar_cap((CAP_V, pole - 1e-11), true);
+        short.vertices.insert(vertex(9), north);
+        assert!(
+            matches!(
+                sheet_of(&s, &short, ((0.0, 3.0e-3), (pole - 1e-12, pole))),
+                Ok(Some(_))
+            ),
+            "a closed hull a rounding short of its pole vertex reaches the pole: a cell there is on the cap"
+        );
+        let mut contradicted = polar_cap((CAP_V, 1.5), true);
+        contradicted.vertices.insert(vertex(9), north);
+        assert_ne!(
+            sheet_of(&s, &contradicted, ((0.0, 3.0e-3), (1.52, 1.56))),
+            Ok(None),
+            "a closed hull well short of its pole vertex contradicts it: the strip below the pole is not missed"
         );
     }
 

@@ -1,7 +1,7 @@
 ---
 id: a-chart-with-a-singular-set-gets-no-every-loop-hull-though-its-face-holds-no-singular-point
 kind: issue
-title: The every-loop hull is gated chart-wide: a cone frustum or sphere zone holding no apex or pole, and a posed sphere band, never get it
+title: "The every-loop hull is gated chart-wide: a seamless cone frustum or sphere zone holding no apex or pole, and a posed sphere band, never get it (a seamed one is bounded by its closed outer hull)"
 status: open
 opened: 2026-12-06
 priority: P3

@@ -2,7 +2,7 @@
 id: a-sphere-meeting-a-cylinder-at-a-shallow-angle-splits-to-the-depth-floor-at-the-circles-seam-vertex
 kind: issue
 title: A sphere meeting a cylinder along a full-turn circle at a shallow angle (sine about 3e-4 or less) is split to the depth floor at the circle's seam vertex and refuses Uncertified Departure: the nearly domed vessel's cavity at f64
-status: dispatched
+status: review
 branch: embedchart/shallow-seam-vertex
 opened: 2026-12-06
 priority: P0

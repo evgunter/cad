@@ -198,7 +198,17 @@ fn assert_embedded<T: Scalar>(
         Embedding::Embedded,
         "{scalar} gap {gap:e} {pose}: {what} is embedded ({receipt:?})"
     );
+    assert!(
+        receipt.discharged <= DISCHARGED,
+        "{scalar} gap {gap:e} {pose}: {what} is decided in at most {DISCHARGED} cells, \
+         not split toward the circle ({receipt:?})"
+    );
 }
+
+/// **The cells a pose of the vessel or its hollow is decided in, at
+/// most**: about 52 and 520 here, where cells below the circle read on
+/// the sphere split toward it, to 18,429 at the shallowest gap.
+const DISCHARGED: usize = 2_000;
 
 /// **At `f64`, the vessel and its hollow are embedded at each gap, in
 /// the five poses.** Red if a sphere cell wholly below the circle is
@@ -261,7 +271,11 @@ fn a_shallow_dome_holds_along_its_circle_at_interval() {
         for v in [built, built.off_the_grid()] {
             let got = v.hollowed::<Interval>().map(|_| ());
             assert!(
-                matches!(got, Err(topo::ShellError::Face { .. })),
+                matches!(
+                    &got,
+                    Err(topo::ShellError::Face { error, .. })
+                        if format!("{error:?}").contains("offset_axial_pole")
+                ),
                 "{v:?} at Interval: the shell's inward offset refuses, so no hollow is read; \
                  it now answers {got:?}, so complete this row with the hollow at Interval"
             );
