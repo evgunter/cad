@@ -1,6 +1,6 @@
 //! **The marched windings against an independent oracle**: a fitted
 //! loop's essentiality about each operand (`geom_brep::pair_section::winds`,
-//! read over its uniqueness tube) checked against turns counted on dense
+//! read over its narrow chain) checked against turns counted on dense
 //! carrier samples carried onto the section by Newton.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

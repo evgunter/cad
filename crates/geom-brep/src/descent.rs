@@ -1,19 +1,22 @@
 //! **The stop rule of a certify-and-refine loop.** A loop that refines
 //! until a certified bound clears its target stops, short of that, on
 //! one of two questions: is refinement still paying, and is the work
-//! bounded? Two loops answer both here, each keeping its own body, its
+//! bounded? Three loops answer both here, each keeping its own body, its
 //! own units and its own action on an idle round: the offset fit
-//! ([`crate::offset_fit`]) and limb 2's hull subdivision
-//! (`ssi::certify::subdivide`). The quadrature lanes in `props::quad`
-//! take the cumulative budget ([`Work`]) as their budget stop. None of
-//! them takes the stall today: each splits a round's width into the
+//! ([`crate::offset_fit`]), limb 2's hull subdivision
+//! (`ssi::certify::subdivide`) and limb 3's cover of a carrier at a rung
+//! (`ssi::certify`, its bound the widest box still to halve, the one
+//! of the three whose stall is a backstop no row reaches). The
+//! quadrature lanes in `props::quad` take the cumulative budget
+//! ([`Work`]) as their budget stop. None of those lanes takes the stall
+//! today: each splits a round's width into the
 //! part a later round removes and the part none does, so refinement
 //! stopping paying is a reading of the round itself
 //! (`props::quad::Run`'s floor). The stall stays the backstop the
-//! measure door's R2 names, for a lane that cannot split the two. Not every such loop
-//! in the crate reads this home: `ssi::refine::refine_by_certificate`
-//! compares each round with the previous one and is bounded by the
-//! march's step wall.
+//! measure door's R2 names, for a lane that cannot split the two. Not
+//! every such loop in the crate reads this home:
+//! `ssi::refine::refine_by_certificate` compares each round with the
+//! previous one and is bounded by the march's step wall.
 //!
 //! - **Paying** is measured against the LOWEST certified bound any
 //!   round reached ([`Descent`]): a round that does not lower it is
@@ -25,8 +28,8 @@
 //!   cuts), and a cumulative budget on all rounds together
 //!   ([`Work`]), which bounds the wait where the cap bounds only the
 //!   size.
-//! - **Precedence** ([`Descent::stop`], which every stop of both loops
-//!   goes through): where a stall and a wall both end one round, the
+//! - **Precedence** ([`Descent::stop`], which every stop of the three
+//!   loops goes through): where a stall and a wall both end one round, the
 //!   stall speaks. It is the finding about the request; a wall says
 //!   only that the loop ran out before learning more.
 
