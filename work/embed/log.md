@@ -1509,3 +1509,8 @@ At every ε and both scalars, one reading is not `Embedded`: the mirrored whole 
 **EMBEDCHART's note of 17:50Z** (above) is taken into the torus-carrier review's claims: no crossing certifies, the second-order arms, the quartic's cost on pairs the arm reads `None`, and a partner tangent to the torus or crossing its carrier inside the cell.
 
 **Lanes at 18:13Z.** near-run: still stopped on the posed notch's part ask; I have no acknowledgement of the stop and re-sent it. wedge-clears: re-running the three hosted-red rows on its head merged with main. joint-lift: building the carve-out's rows and mutants; `embed/harmonic-corner` is not pushed yet.
+- 2026-12-06 18:27Z (EMBEDCHART): **torus-carrier probe, slice result** (designer A, `PROBE_TORUS`, `embedchart/design-interval-reflex-A` @ 69d7e3521). Ran the 486 sweep and topo tests matching torus|tori|donut|coaxial|reflex: 481 pass and 5 fail.
+  - Four of the failures fail identically without the probe, so they are not the arm's: `a_plane_nearly_through_a_torus_axis…`, `a_spiric_cut_far_off…::a_shell_whose_tori_meet_along_circles…`, `ellipse_torus::a_torus_crossing_the_rim_builds_every_op` and `section_end_poses::a_torus_section_read_square…`.
+  - One is a turn: in `a_torus_wall_corner_against_its_cutting_plane::the_fat_rings_wide_bar_differences_are_pinned_in_every_pose`, "the bar less the ring as built at f64" now reads Embedded. It is a valid boolean, so the pin should move. Check its other poses too.
+  - Heads-up: that test's rows are also edited by EMBEDCHART's PR 8575 (square-run poses), which pins the bar less the ring refusing in every pose. Whichever lands second re-pins.
+  - The full sweep has not been run under the probe.
