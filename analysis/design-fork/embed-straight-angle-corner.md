@@ -53,3 +53,18 @@ Each designer was resumed and shown the measurement lane's four messages verbati
 Tokens in total: A 216,973; B 224,642; C 321,975.
 
 **Closing round:** one assembled draft (`-draft-passage.md`) to all three, to sign or amend.
+
+## Closing round (all in by 2026-12-06T19:52Z)
+
+Each designer was resumed and shown the one assembled draft and four decisions beside it. Reports: `-A-closing.md`, `-B-closing.md`, `-C-closing.md`.
+
+| label | signs? | amendments |
+|---|---|---|
+| A | yes, with two | The first sentence ("can also need reading one order up"); the dip bullet names the rate that is zero only to rounding; "its dip within ε" on the sentence that reads from the shared edge. Decision 4 should say a bend-away corner on a cylinder, a cone or a sphere stays unread until EMBEDCHART's row lands. Agrees with all four decisions. |
+| B | yes, with two | "First" and "second" defined before use; the rate named, and the order-up reading entered where its enclosure at the vertex holds zero. The PR body could name the chart-curve kinds with no second-derivative enclosure. Agrees with all four decisions. |
+| C | yes, with five | "First" and "second" defined; the bend as a second derivative (not "turns"); the dip without "wrong side"; no "convex corner" (the clause does not define one); the refusal names the two faces and what they share and promises no split. Decisions: 1 with "the rate is its enclosure at the vertex's own parameter, at its larger end"; 3 with "tried only where the first order leaves the piece at the vertex unsigned, so no corner decided at first order changes"; 4 with the kinds that have no bend enclosure and "the unit claims the pair, not the body". |
+
+No amendment contradicts another, and none moves the final state. The orchestrator merged them into one passage (`-final-passage.md`, which says whose words each change is) and did not run a further round on the wording: agreement is judged on the final state (rule 4), and it has not moved since round three.
+
+Tokens in total, as the harness reports them: A 219,925; B 227,746; C 335,617 (first reports A 175,803; B 181,312; C 261,048).
+
