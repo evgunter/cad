@@ -340,21 +340,21 @@ fn carried_op(
     a: &BooleanBody<f64>,
     b: &AtRestBody<f64>,
 ) -> Result<BooleanResult<f64>, topo::BooleanError> {
-    carried_op_with(op, &a.body, a.contacts(), b)
+    topo::boolean_op_with(op, &a.body, b, topo::SweepStrategy::Realized, tol())
 }
 
-/// `op` of `a` and `b`, carrying `records` in as `a`'s.
+/// `op` of `a` and `b`, `a` finished holding `records` unconfirmed
+/// (`topo::test_support::unconfirmed`) in place of its own.
 fn carried_op_with(
     op: topo::BooleanOp,
     a: &AtRestBody<f64>,
     records: &ContactRecords,
     b: &AtRestBody<f64>,
 ) -> Result<BooleanResult<f64>, topo::BooleanError> {
-    let inputs = topo::BooleanInputs {
-        records_a: records.carried(),
-        ..topo::BooleanInputs::default()
-    };
-    topo::boolean_op_with(op, a, b, &inputs, topo::SweepStrategy::Realized, tol())
+    let bare = topo::finish(topo::Built::of(a.clone().into_body()), tol())
+        .unwrap_or_else(|e| panic!("the operand finishes with no record: {e}"));
+    let a = topo::test_support::unconfirmed::holding(&bare, records.clone());
+    topo::boolean_op_with(op, &a, b, topo::SweepStrategy::Realized, tol())
 }
 
 /// A unit cube turned off every axis, balanced on its corner at

@@ -1198,7 +1198,7 @@ fn rim_circle(
     vertex: u32,
 ) -> (f64, f64) {
     let start = vertex_at(doc, node, vertex, Tol::witness());
-    let names = rim_names(node, start);
+    let names = rim_names(node, start.clone());
     let seeds: Vec<_> = query::all_edges(body)
         .into_iter()
         .filter(|&k| edge_name(ev, node, 0, k).ok() == Some(&names[0]))
@@ -1908,6 +1908,14 @@ pub fn spout_union_volumes(tol: Tol) -> Option<[f64; 3]> {
         volume(r.cup, "the cup"),
         volume(r.spout, "the spout"),
     ])
+}
+
+/// **The spout's union**, in its space; `None` where it refuses, as
+/// [`spout_union_volumes`] reads it.
+pub fn spout_union_body(tol: Tol) -> Option<Body<f64>> {
+    let (r, ev) = evaluated(tol);
+    join_outcome(&ev, r.spout_union).ok()?;
+    Some(body_at(&ev, r.spout_union, tol))
 }
 
 /// The scene's recipe, built and evaluated. Both the render walk and

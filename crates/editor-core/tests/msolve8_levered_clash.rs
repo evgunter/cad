@@ -102,7 +102,7 @@ impl Rig {
         to: Operand,
         values: Vec<(Coord<editor_core::Operand>, Formula)>,
     ) {
-        self.doc = fixture::with_values(self.doc.clone(), self.copy, fixture::mate(on, to), values);
+        self.doc = fixture::with_values(self.doc.clone(), self.copy, fixture::same(on, to), values);
     }
 }
 
@@ -249,7 +249,7 @@ fn a_determined_bundle_and_a_v_block_keep_their_verdicts_under_the_witness() {
     let walls = [0, 1].map(|k| {
         editor_core::Constraint::of_mate(
             editor_core::ConstraintId::placeholder(k + 1),
-            fixture::mate(r.side(r.b, k as usize), r.side(r.t, k as usize)),
+            fixture::same(r.side(r.b, k as usize), r.side(r.t, k as usize)),
         )
     });
     let fault = fixture::bundle_refusal(&r.doc, r.copy, walls.to_vec());

@@ -397,7 +397,6 @@ pub fn parallelepiped_at<T: Decide + Bounds + topo::AtRestPolicy>(s: f64) -> Bod
         topo::boolean::BooleanOp::Intersect,
         &finished("the parallelepiped's y prism", along_y),
         &finished("the parallelepiped's x prism", along_x),
-        &topo::boolean::BooleanInputs::default(),
         topo::boolean::SweepStrategy::Realized,
         tol,
     )

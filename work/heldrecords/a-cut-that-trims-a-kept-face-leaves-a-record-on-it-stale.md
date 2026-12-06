@@ -2,10 +2,13 @@
 id: a-cut-that-trims-a-kept-face-leaves-a-record-on-it-stale
 kind: issue
 title: A cut whose apex is zipped onto a face's boundary at a vertex recorded as resting on that face carries the record on, and the gate refuses the result stale
-status: open
+status: closed
+closed: 2026-12-06
 opened: 2026-11-22
 priority: P0
 cost: M
+branch: heldrecords/zip-stale
+pr: 8487
 ---
 
 
@@ -92,3 +95,37 @@ The two readings' disagreement has its own row:
 The pins name the finding since PR 7124's second fix pass: the ten
 cells refuse on `StaleContactDeclaration { VertexOnFace }` alone, so a
 change in either reader's answer reddens them.
+
+## 2026-12-06 — the step that moves the apex is the parting, and its own record rewrite was the defect
+
+Separated first
+(`two-readers-of-a-vertex-on-a-faces-boundary-vertex-disagree`, its
+2026-12-06 section): the carry and the gate read different bodies and
+agree on each. The cutter's apex reaches the top's boundary in
+`boolean::slit::part_riders`, after the carry: the cutter's edge along
+the ray lies in the top with both its faces leaving the line into the
+plate's material, and the parting builds it as a zero-area ring of the
+top. So the cells on the top that the record has to be read against are
+the parting's, not the zip's, and `Descendants::fragments` was never
+the place they could be stated.
+
+`part_riders` rewrote the result's records by hand: it dropped the
+parted edge's and its ends' records on the face as structure and kept
+every other one as it was. It now reads each other record that names a
+face it rode in and did not divide again, through the one carry
+(`boolean::records::landings`), the face divided into itself and the
+parting's cells (the edge, its twin, their ends and copies), every
+other cell kept. `(12, top)` meets nothing but 17 there, so it lands on
+the vertex pair `(12, 17)`, which the reduction's vertex group had
+already recorded; a record that meets nothing refuses
+`CarryRefused { row: RefusedRow::Parted, .. }` (stale) at the door
+instead of at the gate. The ten cells build at every pose, and the
+off-band variant (the pyramid lying past the band) with them.
+
+The `carry_rows` re-entry (`place_found` for carried vertex-on-face
+rows) re-lands nothing the carry retired: it walks only the rows
+`carried()` landed, each restated in clone keys from the `back` images
+the landing used, and chases them through the same `Descendants::live`
+those images came from. It is a second chase of a landing, not a
+second landing; this row's record never reached it as retired, since
+the carry was right to keep it on the carry's body.

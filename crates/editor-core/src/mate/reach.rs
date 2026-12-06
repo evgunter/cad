@@ -255,12 +255,11 @@ pub(crate) fn loops_reach_from<T: Decide>(
                 // radial, a sketch radial square to it: squared about the
                 // normal, nothing decided.
                 let up = geom_core::UnitVec3::exact_z();
-                let axis = if turn == geom_core::Sign::Negative {
-                    -up
-                } else {
-                    up
+                let axis = match turn {
+                    geom_core::ArcSweep::Cw => -up,
+                    geom_core::ArcSweep::Ccw => up,
                 };
-                let start = geom_core::Vec3::new(start.x, start.y, T::zero());
+                let start = geom_core::Vec3::new(start.get().x, start.get().y, T::zero());
                 debug_assert!(
                     geom_core::RigidMotion::square_to_rounding(axis, start),
                     "a sketch radial lies in the sketch plane"
@@ -273,7 +272,7 @@ pub(crate) fn loops_reach_from<T: Decide>(
                 Cover::arc(
                     &frame,
                     (arc.radius, arc.radius),
-                    ParamWindow::new(T::zero(), arc.sweep.abs()),
+                    ParamWindow::new(T::zero(), arc.angle_swept(turn)),
                 )
             }
             profile::SegmentKind::Line { .. } => Cover::segment(lift(s.start), lift(s.end)),

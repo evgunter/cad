@@ -249,16 +249,10 @@ fn a_fold_step_given_two_zeros_whose_ends_stand_in_band_refuses_at_a_vertex() {
         .is_err(),
         "the ends' tops stand in band of each other over the three blocks' ball"
     );
-    let inputs: Vec<crate::MemberInputs> = (0..3)
-        .map(|rank| crate::MemberInputs {
-            rank,
-            ..crate::MemberInputs::default()
-        })
-        .collect();
     let members: Vec<crate::NaryMember<'_, f64>> = blocks
         .iter()
-        .zip(&inputs)
-        .map(|(body, inputs)| crate::NaryMember { body, inputs })
+        .zip(0..)
+        .map(|(body, rank)| crate::NaryMember { body, rank })
         .collect();
     let run = crate::nary_boolean(
         crate::NaryOp::Union,
@@ -329,16 +323,10 @@ fn a_fold_step_glues_a_pair_its_door_reads_in_band_today() {
         block(1.0, 2.0, 0.0),
         block(2.0, 3.0, s),
     ];
-    let inputs: Vec<crate::MemberInputs> = (0..3)
-        .map(|rank| crate::MemberInputs {
-            rank,
-            ..crate::MemberInputs::default()
-        })
-        .collect();
     let members: Vec<crate::NaryMember<'_, f64>> = blocks
         .iter()
-        .zip(&inputs)
-        .map(|(body, inputs)| crate::NaryMember { body, inputs })
+        .zip(0..)
+        .map(|(body, rank)| crate::NaryMember { body, rank })
         .collect();
     let run = crate::nary_boolean(
         crate::NaryOp::Union,
