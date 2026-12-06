@@ -16,7 +16,7 @@ use crate::common;
 use common::*;
 use geom::Surface;
 use geom_core::Tol;
-use topo::{BooleanInputs, BooleanOp, boolean_op_with};
+use topo::{BooleanOp, boolean_op_with};
 
 fn cut_wedge(theta: f64) -> topo::Body<f64> {
     let wedge = topo::test_support::finished("the wedge", sphere_wedge(theta), Tol::witness());
@@ -27,7 +27,6 @@ fn cut_wedge(theta: f64) -> topo::Body<f64> {
         BooleanOp::Intersect,
         &wedge,
         &brick,
-        &BooleanInputs::default(),
         topo::SweepStrategy::Realized,
         Tol::witness(),
     )
