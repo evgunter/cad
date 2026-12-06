@@ -3194,8 +3194,8 @@ struct PendingMeta {
     incoming_radius: bool,
 }
 
-/// A constructed loop's chain: each vertex with the segment leaving it.
-type ConstructedChain<T> = Vec<(Point2<T>, crate::ConstructedSegment<T>)>;
+/// A constructed loop's chain ([`crate::Link`]).
+type ConstructedChain<T> = Vec<crate::Link<T, crate::ConstructedSegment<T>>>;
 
 /// **A chain vertex and the segment leaving it**, as its construction
 /// left it ([`Leaving`]); the chain's last vertex holds a line with no
@@ -3820,7 +3820,7 @@ impl<T: Real> Core<T> {
         &self,
         k: usize,
         tol: Option<Tol>,
-    ) -> (Point2<T>, crate::ConstructedSegment<T>) {
+    ) -> crate::Link<T, crate::ConstructedSegment<T>> {
         let n = self.verts.len();
         let Vertex { at: start, leaving } = self.verts[k];
         match leaving {
@@ -4115,15 +4115,7 @@ fn onto_arc_geom<T: Decide>(
     tol: Tol,
 ) -> Result<(TangentArcGeom<T>, UnitVec2<T>), PathError<T>> {
     let back = tangent_arc_geom(p, -arrival, at, tol)?;
-    let arc = back.arc.map(|built| BuiltArc {
-        arc: Arc2 {
-            sweep: -built.arc.sweep,
-            ..built.arc
-        },
-        sense: built.sense.map(ArcSweep::reversed),
-        radials: built.radials.map(|[from, to]| [to, from]),
-        ..built
-    });
+    let arc = back.arc.map(BuiltArc::reversed);
     let geom = TangentArcGeom {
         arc,
         end_ang: arrival,
@@ -6466,12 +6458,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
                 },
             );
         };
-        Ok(
-            crate::bulge_leg(at, end, bulge, turn).map(|built| BuiltArc {
-                bulge_authored: true,
-                ..built
-            }),
-        )
+        Ok(crate::bulge_leg(at, end, bulge, turn).map(BuiltArc::authored_as_bulge))
     }
 
     /// The leg's derived tangents and its chord length: an arc's are

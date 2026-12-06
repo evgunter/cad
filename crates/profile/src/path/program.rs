@@ -3656,7 +3656,7 @@ impl<T: Real> ConstructedLoop<T> {
     /// The loop of `chain`'s (vertex, segment leaving it) pairs, its
     /// constructors having made `joints` tangent.
     pub(in crate::path) fn from_chain(
-        chain: impl IntoIterator<Item = (Point2<T>, ConstructedSegment<T>)>,
+        chain: impl IntoIterator<Item = crate::Link<T, ConstructedSegment<T>>>,
         joints: Vec<usize>,
     ) -> Self {
         let (vertices, segments) = chain.into_iter().unzip();

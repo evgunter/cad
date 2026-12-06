@@ -342,6 +342,11 @@ impl<T: Real> ConstructedSegment<T> {
     }
 }
 
+/// **A link of a loop's chain**: a vertex and the segment leaving it,
+/// as either kind of loop stores it (`S` a [`Segment`] or a
+/// [`ConstructedSegment`]).
+pub(crate) type Link<T, S> = (Point2<T>, S);
+
 /// **A segment as a loop stores it**, read the one way validation and
 /// reversal read either kind of loop: a table's [`Segment`] records no
 /// direction; a [`ConstructedSegment`] records those of its own kind.
@@ -403,9 +408,11 @@ impl<T: Real> StoredSegment<T> for ConstructedSegment<T> {
     }
 }
 
-/// **The reversed chain**, the one reindexing both kinds of loop
-/// reverse by: it visits `v0, v(n−1), …, v1`, and its segment `k`
-/// retraces segment `(n−k−1) mod n` ([`StoredSegment::retraced`]).
+/// **The reversed chain**, the reindexing both kinds of loop (and
+/// validation's orientation) reverse by: it visits `v0, v(n−1), …, v1`,
+/// and its segment `k` retraces segment `(n−k−1) mod n`
+/// ([`StoredSegment::retraced`]). A validated loop's traversal writes
+/// the same relabelling in the sweep (`sweep::swept::swept_segments`).
 pub(crate) fn retraced_chain<T: Real, S: StoredSegment<T>>(
     vertices: &[Point2<T>],
     segments: &[S],
@@ -593,15 +600,39 @@ impl<T: Real> BuiltArc<T> {
     /// that the centre plus the stored radius along each is its vertex
     /// at every value of its inputs. A construction that holds its
     /// endpoints only to a decision has no radials to give, so asking
-    /// for one is a kernel defect, refused here, live in release.
+    /// for one is a kernel defect (a bug check, `[failure.taxonomy]`).
     pub(crate) fn radial(self, radials: [UnitVec2<T>; 2]) -> Self {
-        assert_eq!(
+        debug_assert_eq!(
             self.facts,
             Facts::Registered,
             "an arc records radials only where its construction proves its endpoint facts"
         );
         Self {
             radials: Some(radials),
+            ..self
+        }
+    }
+
+    /// The same arc traversed the other way, from its end to its start:
+    /// the carrier kept and the sweep negated, the authored sense
+    /// reversed, and the radials swapped. Its facts are the arc's, so
+    /// the radials stay where they were proved.
+    pub(crate) fn reversed(self) -> Self {
+        Self {
+            arc: Arc2 {
+                sweep: -self.arc.sweep,
+                ..self.arc
+            },
+            sense: self.sense.map(ArcSweep::reversed),
+            radials: self.radials.map(|[start, end]| [end, start]),
+            ..self
+        }
+    }
+
+    /// The same arc, authored as a bulge.
+    pub(crate) fn authored_as_bulge(self) -> Self {
+        Self {
+            bulge_authored: true,
             ..self
         }
     }
@@ -921,7 +952,7 @@ impl<T: Real> ProfileLoop<T> {
     /// doors, [`Self::map_scalar`] and the lift's re-seaming all build
     /// through it; none of them derives a segment from its vertices
     /// here.
-    pub(crate) fn from_chain(chain: impl IntoIterator<Item = (Point2<T>, Segment<T>)>) -> Self {
+    pub(crate) fn from_chain(chain: impl IntoIterator<Item = Link<T, Segment<T>>>) -> Self {
         let (vertices, segments) = chain.into_iter().unzip();
         Self { vertices, segments }
     }

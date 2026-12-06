@@ -1410,9 +1410,9 @@ pub trait SectionLoop<T: Decide = f64>: Clone {
     /// The loop's vertices, as authored.
     fn vertices(&self) -> &[Point2<T>];
 
-    /// Segment `k`'s kind and carrier, as authored, segment `k`
-    /// leaving vertex `k`.
-    fn segment(&self, k: usize) -> Segment<T>;
+    /// Each segment's kind and carrier, as authored, in order: segment
+    /// `k` leaves vertex `k`.
+    fn stored_segments(&self) -> impl Iterator<Item = Segment<T>> + '_;
 
     /// Validates `loops` as one section on `plane`, by their
     /// provenance, keeping the structure record.
@@ -1452,8 +1452,8 @@ impl<T: Decide> SectionLoop<T> for ProfileLoop<T> {
         ProfileLoop::vertices(self)
     }
 
-    fn segment(&self, k: usize) -> Segment<T> {
-        self.segments()[k]
+    fn stored_segments(&self) -> impl Iterator<Item = Segment<T>> + '_ {
+        self.segments().iter().copied()
     }
 
     fn validate_recording(
@@ -1485,8 +1485,8 @@ impl<T: Decide> SectionLoop<T> for ConstructedLoop<T> {
         ConstructedLoop::vertices(self)
     }
 
-    fn segment(&self, k: usize) -> Segment<T> {
-        self.segments()[k].segment()
+    fn stored_segments(&self) -> impl Iterator<Item = Segment<T>> + '_ {
+        self.segments().iter().map(|s| s.segment())
     }
 
     fn validate_recording(

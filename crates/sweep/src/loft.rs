@@ -1855,7 +1855,7 @@ pub(crate) fn loft_profiles_construction<T: Decide + topo::AtRestPolicy>(
 /// Whether `holds` of every value of `lp`.
 fn loop_all<T: Decide, L: SectionLoop<T>>(lp: &L, holds: impl Fn(T) -> bool + Copy) -> bool {
     lp.vertices().iter().all(|p| point_all(p, holds))
-        && (0..lp.vertices().len()).all(|k| match lp.segment(k) {
+        && lp.stored_segments().all(|s| match s {
             profile::Segment::Line => true,
             profile::Segment::Arc(arc) => arc_all(&arc, holds),
         })

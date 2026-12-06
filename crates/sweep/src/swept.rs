@@ -598,7 +598,9 @@ impl<T: Real> SweptSeg<T> {
 /// relabelling only: the carrier class is carried through, never
 /// re-decided from scalar data. Swept segment `j` retraces canonical
 /// segment `n − 1 − j`, and swept vertex `j` is canonical vertex
-/// `(n − j) mod n`.
+/// `(n − j) mod n`: the relabelling `profile` reverses its own loops by
+/// (its crate-private `retraced_chain`), written here over a validated
+/// loop's segments.
 ///
 /// **The qualifier is not a hedge.** `revolve::tube` has no validated
 /// loop — it stores the caller's radii instead of reconstructing them
