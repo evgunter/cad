@@ -1404,18 +1404,20 @@ fn oriented(v: Vec3<f64>, toward: Vec3<f64>) -> Option<Vec3<f64>> {
     }
 }
 
-/// TEMPORARY measurement switch (embed/widths-as-signs): `WAS_S`.
-pub(crate) fn was_s() -> u8 {
-    std::env::var("WAS_S").ok().and_then(|v| v.parse().ok()).unwrap_or(0)
-}
-
-/// TEMPORARY: the band at a width site, or the enclosure's sign under `WAS_S` >= `level`.
-fn was_band(band: Band, level: u8) -> Band {
-    if was_s() >= level { Band::enclosure_sign() } else { band }
-}
-
 fn interval_sign_as(x: Interval, row: &'static str, band: Band) -> Option<Sign> {
     definite_as(row, Margin::of(x), band)
+}
+
+/// **A rate's sign off its enclosure alone**, at `row`: `None` where the
+/// enclosure holds zero or does not certify. Held against no band, so
+/// no length is asked of the rate: a sign of it is a sign of it times
+/// any positive lever. The enclosure is outward-rounded over the stored
+/// geometry (a point scalar's body enters as its own lift), so a rate
+/// that is zero on the body as stored holds zero here however it
+/// rounds, and one that does not certify is refused by
+/// [`Interval`]'s own check before any sign is read.
+fn enclosure_sign_as(x: Interval, row: &'static str) -> Option<Sign> {
+    definite_as(row, Margin::sign_of(x), Band::enclosure_sign())
 }
 
 /// A margin's definite sign at `row`, or `None` where it is zero, in
@@ -6201,10 +6203,8 @@ fn present_plane<'a>(
     let lean = |n: [Interval; 2], w: [Interval; 2]| {
         (n[0] * w[0] + n[1] * w[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt()
     };
-    let positive = |x: Interval, site: &'static str| {
-        let b = if site == SELF_INTERSECTION_CORNER { was_band(band, 1) } else { band };
-        interval_sign_as(x, site, b) == Some(Sign::Positive)
-    };
+    let positive =
+        |x: Interval, site: &'static str| interval_sign_as(x, site, band) == Some(Sign::Positive);
     // **The face's part of the cell where the face is convex there**: the
     // intersection of the half-planes of the line edges the cell holds,
     // read inside a parallelogram `R` two of whose sides lie on one edge
@@ -8355,18 +8355,7 @@ fn present_wall<'a>(
         // has no `v` part and the curve's rate on `u` multiplies zero.
         let tau = (chart.rate(Axis::V, t), chart.rate(Axis::U, t));
         let vertex = [held, along];
-        match leaves_graph(
-            piece,
-            th,
-            Axis::V,
-            tau,
-            t,
-            rising,
-            above,
-            vertex,
-            (x, a),
-            band,
-        ) {
+        match leaves_graph(piece, th, Axis::V, tau, rising, above, vertex, (x, a), band) {
             Some(Ok(())) => {}
             Some(Err(e)) => return Err(e),
             None => return Err(Unpresented::Local),
@@ -8661,19 +8650,16 @@ fn under_a_turn(r: &Rim) -> bool {
 /// vertex** ([`Reading::Wedge`]): the pieces holding the vertex's
 /// parameter, of the shared edge read through the vertex ([`through_of`],
 /// as [`present_curved`] cuts it) and of the other over its own span (as
-/// [`curve_onward`] does), each advance decided ([`advance`]) at the
-/// chart's lever over a whole turn of both axes. A lever is an upper bound of the chart's speed
-/// ([`speeds`]) and a larger one decides more, so this one decides
-/// whatever the lever of any `R` the run is read in decides
-/// ([`graph_read`], [`curve_onward`]). The pieces are the edge's own at
-/// every depth, so `Some(false)`, a piece not decided here, is decided by
-/// no cell: an arc turning in `u` there, near its oval's azimuth extremes
+/// [`curve_onward`] does), each advance decided ([`advance`]). An
+/// advance is read by its sign alone, so it decides here exactly what it
+/// decides in any `R` the run is read in ([`graph_read`],
+/// [`curve_onward`]). The pieces are the edge's own at every depth, so
+/// `Some(false)`, a piece not decided here, is decided by no cell: an arc turning in `u` there, near its oval's azimuth extremes
 /// (`u = u0 + κ·atan2(f(t), d)` turns at `t = 0, π`), is read by no run
 /// over `u`. `None` where an edge has no one chart curve, span or end at
 /// the vertex: nothing is decided here, and [`present_curved`] reads the
 /// edges itself.
 fn wedge_advances(piece: &Piece<'_>, c: Corner, band: Band) -> Option<bool> {
-    let lever = speeds(rect_jet(piece.surface, (0.0, TURN), (0.0, TURN)))[Axis::U.index()];
     let mut decided = true;
     for i in [c.read, c.other] {
         let r = piece.boundary.edges.get(i)?;
@@ -8696,7 +8682,7 @@ fn wedge_advances(piece: &Piece<'_>, c: Corner, band: Band) -> Option<bool> {
         decided &=
             p.t.iter()
                 .filter(|t| t.lo() <= tv && tv <= t.hi())
-                .all(|&t| advance(&p, t, lever, band).is_some());
+                .all(|&t| advance(&p, t).is_some());
     }
     Some(decided)
 }
@@ -9344,7 +9330,7 @@ fn alone_run(
             return false;
         };
         curves_lean(s, b, v, [(e, &ce), (o, &co)])
-            .is_some_and(|lean| interval_sign_as(lean, SELF_INTERSECTION_CORNER, was_band(band, 2)).is_none())
+            .is_some_and(|lean| interval_sign_as(lean, SELF_INTERSECTION_CORNER, band).is_none())
     };
     let opposed = away_product(e, o, v).is_some_and(|p| p.hi() < 0.0);
     charted && conic(e) && conic(o) && under_a_turn(o) && opposed && undecided()
@@ -9638,7 +9624,7 @@ fn corner_lean(
     let (ce, co) = (chart(e)?, chart(o)?);
     let lean = curves_lean(s, b, v, [(e, &ce), (o, &co)])?;
     Some(
-        match interval_sign_as(lean, SELF_INTERSECTION_CORNER, was_band(band, 2)) {
+        match interval_sign_as(lean, SELF_INTERSECTION_CORNER, band) {
             Some(_) => Lean::Decided,
             None => Lean::Undecided,
         },
@@ -9725,13 +9711,11 @@ enum Leaves {
 
 /// **A corner's other edge, straight in the chart, on the copy through
 /// the vertex** ([`leaving`]): its direction away from the vertex, its
-/// chart points there and at its far end, the chart's speeds over `R`,
-/// and how it leaves the curve.
+/// chart points there and at its far end, and how it leaves the curve.
 struct Leaving {
     d: [Interval; 2],
     near: [Interval; 2],
     far: [Interval; 2],
-    speed: [f64; 2],
     leaves: Leaves,
 }
 
@@ -9778,13 +9762,21 @@ fn no_other_copy(
 /// which is zero at the vertex, so an edge that leaves onto the face's
 /// side stands strictly there wherever it is in `R`. `None` where the
 /// edge is not read at all.
+///
+/// **The rate's sign alone is read** ([`enclosure_sign_as`]), held
+/// against no band and multiplied by no length: an enclosure of the
+/// derivative that excludes zero over `ts` is the edge's side for every
+/// member it encloses. A body's geometry ε off is conceded where it is
+/// named, at the vertex ([`on_vertex`]): the edge's end within the
+/// band of the curve's point. The edge's own direction and `τ` are
+/// what the sign is read off; no length of the cell's or the edge's is
+/// left in the reading.
 #[allow(clippy::too_many_arguments)]
 fn leaving(
     piece: &Piece<'_>,
     th: &Through,
     column: Axis,
     (tau_a, tau_b): (Interval, Interval),
-    ts: Interval,
     rising: bool,
     above: bool,
     vertex: [Interval; 2],
@@ -9804,24 +9796,17 @@ fn leaving(
     }
     let (a, b) = (column, column.other());
     let (da, db) = (a.of((d[0], d[1])), b.of((d[0], d[1])));
-    let length = mid((d[0].powi(2) + d[1].powi(2)).sqrt());
-    let lever = speed[0].max(speed[1]);
-    let scale = (ts.hi() - ts.lo()) * lever / length;
-    if !(scale.is_finite() && scale > 0.0) {
-        return None;
-    }
     let side = if rising == above { 1.0 } else { -1.0 };
-    let rate = (db * tau_a - da * tau_b) * at(side * scale);
-    let leaves = match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rate), was_band(band, 1)) {
-        Ok(Sign::Positive) => Leaves::Face,
-        Ok(Sign::Negative) => Leaves::Reflex,
+    let rate = (db * tau_a - da * tau_b) * at(side);
+    let leaves = match enclosure_sign_as(rate, SELF_INTERSECTION_CORNER_DEPARTS) {
+        Some(Sign::Positive) => Leaves::Face,
+        Some(Sign::Negative) => Leaves::Reflex,
         _ => Leaves::Undecided,
     };
     Some(Leaving {
         d,
         near,
         far,
-        speed,
         leaves,
     })
 }
@@ -9836,14 +9821,13 @@ fn leaves_graph(
     th: &Through,
     column: Axis,
     tau: (Interval, Interval),
-    ts: Interval,
     rising: bool,
     above: bool,
     vertex: [Interval; 2],
     r: ((f64, f64), (f64, f64)),
     band: Band,
 ) -> Option<Result<(), Unpresented>> {
-    match leaving(piece, th, column, tau, ts, rising, above, vertex, r, band)?.leaves {
+    match leaving(piece, th, column, tau, rising, above, vertex, r, band)?.leaves {
         Leaves::Face => Some(Ok(())),
         Leaves::Reflex => Some(Err(Unpresented::Structural(Stuck::at(th.corner.vertex)))),
         Leaves::Undecided => None,
@@ -9859,12 +9843,12 @@ fn leaves_graph(
 /// column axis, or a line whose direction is held so) and not one that
 /// merely holds zero, or one decided against `onward`
 /// ([`line_advances`]).
-fn stays_behind(l: &Leaving, column: Axis, onward: bool, band: Band) -> bool {
+fn stays_behind(l: &Leaving, column: Axis, onward: bool) -> bool {
     let step = column.of((l.d[0], l.d[1]));
     if step.is_certified() && step.lo() == 0.0 && step.hi() == 0.0 {
         return true;
     }
-    line_advances(l, column, toward(!onward), band)
+    line_advances(l, column, toward(!onward))
 }
 
 /// The sign a rate takes to run `up` its axis.
@@ -9875,17 +9859,19 @@ fn toward(up: bool) -> Sign {
 /// **A rate along the column axis, decided as a run's pieces' advance
 /// is** ([`SELF_INTERSECTION_COLUMN`]): the one decision of how a
 /// corner's other edge runs across the columns, straight
-/// ([`line_advances`]) or a curve's piece.
-fn column_advance(rate: Interval, band: Band) -> Option<Sign> {
-    interval_sign_as(rate, SELF_INTERSECTION_COLUMN, was_band(band, 1))
+/// ([`line_advances`]) or a curve's piece. That the edge crosses each
+/// column once is a fact of position, and a strict sign of its rate
+/// along the axis over what it is read on is that fact: its sign alone
+/// ([`enclosure_sign_as`]), no length of the edge's or the cell's
+/// multiplying it.
+fn column_advance(rate: Interval) -> Option<Sign> {
+    enclosure_sign_as(rate, SELF_INTERSECTION_COLUMN)
 }
 
 /// **A straight other edge advances along the column axis `toward` one
-/// sign**: its step `d_a` times the chart's speed on that axis, decided
-/// ([`column_advance`]).
-fn line_advances(l: &Leaving, column: Axis, toward: Sign, band: Band) -> bool {
-    let step = column.of((l.d[0], l.d[1]));
-    column_advance(step * at(l.speed[column.index()]), band) == Some(toward)
+/// sign**: its chart step `d_a`, decided ([`column_advance`]).
+fn line_advances(l: &Leaving, column: Axis, toward: Sign) -> bool {
+    column_advance(column.of((l.d[0], l.d[1]))) == Some(toward)
 }
 
 /// **How a curved other edge leaves the curve read through the corner**
@@ -9912,6 +9898,12 @@ fn line_advances(l: &Leaving, column: Axis, toward: Sign, band: Band) -> bool {
 /// everywhere; [`Leaves::Reflex`] where the height falls on the piece
 /// at the vertex; `None` where the edge is not read. A piece that is
 /// not told is halved, [`LEAVES`] times at most ([`walk_from_vertex`]).
+///
+/// Both rates are read by their signs alone ([`enclosure_sign_as`]),
+/// as rates in `s`: neither the piece's width nor the chart's speed
+/// multiplies them, so a halving tightens an enclosure and never
+/// shrinks what it is held against. The body's geometry ε off is
+/// conceded at the vertex ([`on_vertex`]), where `η` starts.
 ///
 /// **Defence, not load-bearing.** The height alone keeps the edge on
 /// the face's side wherever it is in the columns, since `g′` is read
@@ -9952,21 +9944,15 @@ fn leaves_curve(
         return None;
     }
     let (a, b) = (column, column.other());
-    let lever = speed[0].max(speed[1]);
-    let tau = (mid(tau_a).powi(2) + mid(tau_b).powi(2)).sqrt();
-    if !(tau.is_finite() && tau > 0.0) {
-        return None;
-    }
-    let away = end.away();
+    let away = at(end.away());
     let side = if rising == above { 1.0 } else { -1.0 };
     let mut advance: Option<Sign> = None;
-    let walked = walk_from_vertex(&h, (t0, t1), end, (periodic, k), r, |t, width| {
-        let lift = at(away * width * lever);
-        let (ha, hb) = (h.rate(a, t) * lift, h.rate(b, t) * lift);
-        let on = column_advance(ha, band);
-        let rise = (hb * tau_a - ha * tau_b) * at(side / tau);
-        match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), was_band(band, 1)) {
-            Ok(Sign::Positive) => match on {
+    let walked = walk_from_vertex(&h, (t0, t1), end, (periodic, k), r, |t| {
+        let (ha, hb) = (h.rate(a, t) * away, h.rate(b, t) * away);
+        let on = column_advance(ha);
+        let rise = (hb * tau_a - ha * tau_b) * at(side);
+        match enclosure_sign_as(rise, SELF_INTERSECTION_CORNER_DEPARTS) {
+            Some(Sign::Positive) => match on {
                 // The advance along the columns, one strict sign over
                 // the whole run.
                 Some(s) if advance.is_none_or(|w| w == s) => {
@@ -9975,7 +9961,7 @@ fn leaves_curve(
                 }
                 _ => None,
             },
-            Ok(Sign::Negative) => Some(Sign::Negative),
+            Some(Sign::Negative) => Some(Sign::Negative),
             _ => None,
         }
     });
@@ -10012,10 +9998,9 @@ fn line_onward(
     column: Axis,
     onward: bool,
     (a0, a1): (f64, f64),
-    band: Band,
 ) -> Result<Onward, Unpresented> {
     let other = column.other();
-    if !line_advances(l, column, toward(onward), band) {
+    if !line_advances(l, column, toward(onward)) {
         return Err(Unpresented::Structural(Stuck::at(vertex)));
     }
     // The run's premise, that the edge passes the columns' far end, is held
@@ -10156,7 +10141,7 @@ fn curve_onward(
         Sign::Negative
     };
     for (i, member) in run.iter().enumerate() {
-        match advance(&p, p.params(member), speed[column.index()], band) {
+        match advance(&p, p.params(member)) {
             Some(s) if s == wanted => {}
             Some(_) if i == 0 => return Err(Unpresented::Structural(Stuck::at(th.corner.vertex))),
             _ => return Err(Unpresented::Local),
@@ -10659,23 +10644,24 @@ fn present_vertex_corner<'a>(
     let d1 = unit2(a_mid).ok_or(Unpresented::Local)?;
     let d2 = unit2(tangent_away(&chart, end, tv).map(mid)).ok_or(Unpresented::Local)?;
     // `B` leans back off the curve's tangent by a share `λ` of `A`, so
-    // the tangent is `λA + B`, strictly inside the quadrant.
+    // the tangent is `λA + B`, strictly inside the quadrant: `B`'s
+    // direction, scaled to `A`'s length as the quadrant's axis.
+    // `B`'s direction for a lean, or for every lean of an interval, by
+    // one spelling: at any lean of `LEANS` it lies within its value
+    // over their hull.
+    let lean_dir = |lean: Interval| [at(d2[0]) - lean * at(d1[0]), at(d2[1]) - lean * at(d1[1])];
     let len = at(length(a_mid));
-    // `B` for a lean, or for every lean of an interval, by one spelling:
-    // `B` at any lean of `LEANS` lies within `B` over their hull.
-    let lean_b = |lean: Interval| {
-        [
-            (at(d2[0]) - lean * at(d1[0])) * len,
-            (at(d2[1]) - lean * at(d1[1])) * len,
-        ]
-    };
-    let axes = |lean: f64| (a, lean_b(at(lean)));
+    let axes = |lean: f64| (a, lean_dir(at(lean)).map(|x| x * len));
     // `B` on the edge's face side, at every lean the quadrant may take,
-    // read once over the leans' hull.
+    // read once over the leans' hull: a fact of position, which side of
+    // the edge's line `B` points to, so its sign alone is read off the
+    // direction ([`enclosure_sign_as`]), no length of the edge's
+    // multiplying it. `A`'s length stays in `B` only as the quadrant's
+    // axis.
     let hull = Interval::from_bounds(LEANS[0], LEANS[LEANS.len() - 1]);
-    let bv = lean_b(hull);
+    let bv = lean_dir(hull);
     let side = (n[0] * bv[0] + n[1] * bv[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt();
-    match interval_sign_as(side, SELF_INTERSECTION_CORNER, was_band(band, 1)) {
+    match enclosure_sign_as(side, SELF_INTERSECTION_CORNER) {
         Some(Sign::Positive) => {}
         Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
         _ => return Err(Unpresented::Local),
@@ -10742,7 +10728,7 @@ fn curves_corner_in(
     };
     let (he, hf) = (harmonic(re)?, harmonic(rf)?);
     let lean = curves_lean(surface, b, v, [(re, &he), (rf, &hf)])?;
-    interval_sign_as(lean, SELF_INTERSECTION_CORNER, was_band(band, 2))?;
+    interval_sign_as(lean, SELF_INTERSECTION_CORNER, band)?;
     Some(if re.key <= rf.key {
         (v, [e, f], [he, hf])
     } else {
@@ -10899,7 +10885,7 @@ fn present_curves_corner<'a>(
         -1.0
     };
     let side = b.orientation().to_interior(traversed);
-    match interval_sign_as(lean * at(side), SELF_INTERSECTION_CORNER, was_band(band, 2)) {
+    match interval_sign_as(lean * at(side), SELF_INTERSECTION_CORNER, band) {
         Some(Sign::Positive) => {}
         Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
         _ => return Err(Unpresented::Local),
@@ -11388,12 +11374,17 @@ fn walls_read(
 /// `reach`'s frame: every piece of `h`, on every copy by whole turns,
 /// that meets `R` is one of a run of consecutive pieces from the
 /// vertex, on the copy through it, over each of which the curve's
-/// height above the line — zero at the vertex — strictly grows, decided
-/// at [`SELF_INTERSECTION_CORNER_DEPARTS`] off its rate on the held axis
-/// times the piece's width and `reach`'s speed on that axis. A piece
-/// that is not told is halved, [`LEAVES`] times at most. A reflex
-/// corner, decided at the vertex, is `Structural`; anything else not
-/// read, `Local`.
+/// height above the line — zero at the vertex — strictly grows: its
+/// rate on the held axis, read by its sign alone off its enclosure over
+/// the piece at [`SELF_INTERSECTION_CORNER_DEPARTS`]
+/// ([`enclosure_sign_as`]). A strictly growing height that starts at
+/// zero is strictly on the face's side, which is the fact, and neither
+/// the piece's width nor `reach`'s speed multiplies the rate, so a
+/// short edge or a halved piece reads the same sign. The body's
+/// geometry ε off is conceded where the curve starts: its point within
+/// the band of the vertex ([`on_vertex`]). A piece that is not told is
+/// halved, [`LEAVES`] times at most. A reflex corner, decided at the
+/// vertex, is `Structural`; anything else not read, `Local`.
 ///
 /// Copies by whole turns are scanned on the chart, along its own axes.
 /// An affine frame's axes are not the chart's, so `h` in one is read as
@@ -11424,15 +11415,13 @@ fn leaves_line(
     if !on_vertex(shifted(start, k), vertex, speed, band) {
         return Err(Unpresented::Local);
     }
-    let lever = speed[held.index()];
-    let away = end.away();
-    let width = t1 - t0;
-    if !(width.is_finite() && width > 0.0) {
+    let span = t1 - t0;
+    if !(span.is_finite() && span > 0.0) {
         return Err(Unpresented::Local);
     }
-    let walked = walk_from_vertex(h, (t0, t1), end, (periodic, k), r, |t, width| {
-        let rise = h.rate(held, t) * at(sigma * away * width * lever);
-        decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), was_band(band, 1)).ok()
+    let up = at(sigma * end.away());
+    let walked = walk_from_vertex(h, (t0, t1), end, (periodic, k), r, |t| {
+        enclosure_sign_as(h.rate(held, t) * up, SELF_INTERSECTION_CORNER_DEPARTS)
     });
     match walked {
         Walked::Holds => Ok(()),
@@ -11457,8 +11446,8 @@ enum Walked {
 /// turns on the `periodic` axes but the one through the vertex (`k`
 /// turns) misses `R` ([`copy_misses`]), and on that one every piece
 /// meeting `R` is one of a run of consecutive pieces from the vertex,
-/// each read by `rises` (over the piece's parameters and width)
-/// strictly positive. A piece `rises` does not tell is halved, the half
+/// each read by `rises` (over the piece's parameters) strictly
+/// positive. A piece `rises` does not tell is halved, the half
 /// nearer the vertex first, [`LEAVES`] times at most. A falling piece
 /// at the vertex is [`Walked::Reflex`]; one elsewhere, or a piece left
 /// untold, [`Walked::Unread`].
@@ -11487,7 +11476,7 @@ fn walk_from_vertex(
     end: End,
     (periodic, k): ([bool; 2], [f64; 2]),
     r: ((f64, f64), (f64, f64)),
-    mut rises: impl FnMut(Interval, f64) -> Option<Sign>,
+    mut rises: impl FnMut(Interval) -> Option<Sign>,
 ) -> Walked {
     let t_v = end.pick((t0, t1));
     let pieces = pieces_of((t0, t1), PIECES);
@@ -11532,7 +11521,7 @@ fn walk_from_vertex(
                 }
                 return Walked::Unread;
             }
-            match rises(t, z - a) {
+            match rises(t) {
                 Some(Sign::Positive) => {}
                 Some(Sign::Negative) if end.pick((a, z)) == t_v => return Walked::Reflex,
                 // Off the vertex a decided `Negative` is refused outright.
@@ -11808,9 +11797,8 @@ fn graph_read(
     let run = all.swap_remove(chosen);
     let mut others = reaches;
     others.swap_remove(chosen);
-    let lever = speeds(rect_jet(surface, cell.0, cell.1))[column.index()];
     let stop = through.filter(|th| th.stops).map(|th| th.end);
-    let (run, rising) = monotone_run(p, run, (a0, a1), lever, band, stop)?;
+    let (run, rising) = monotone_run(p, run, (a0, a1), stop)?;
     let (ta, tb) = narrowed(p, &run, rising, (a0, a1))?;
     // Step 2: `R`, and nothing in it on the curve's far side.
     let g = sliced(p.chart, other, (ta, tb)).map(nearest)?;
@@ -11919,18 +11907,7 @@ fn graph_read(
                 }))
             };
             let run = if let Some((_, ends)) = straight(surface, o, th.corner.vertex) {
-                let l = leaving(
-                    piece,
-                    th,
-                    column,
-                    tau,
-                    ts,
-                    rising,
-                    above,
-                    vertex,
-                    (x, y),
-                    band,
-                )?;
+                let l = leaving(piece, th, column, tau, rising, above, vertex, (x, y), band)?;
                 // The fold-back. Two stated defences, which no row
                 // reaches: under `run` the shared cell is the line's,
                 // which a zero of the curve alone does not hold (such a
@@ -11942,7 +11919,7 @@ fn graph_read(
                     && th.corner.on != OnShared::Run
                     && beside.is_empty()
                     && l.leaves == Leaves::Face
-                    && stays_behind(&l, column, onward, band)
+                    && stays_behind(&l, column, onward)
                 {
                     // `R` stops at the vertex's column, or the other
                     // edge's there, which [`on_vertex`] holds only to
@@ -11972,7 +11949,7 @@ fn graph_read(
                     // that is no graph with the curve over this axis is
                     // none at any depth: the corner stays unread, as it
                     // was typed.
-                    match line_onward(th.corner.vertex, &l, column, onward, (a0, a1), band) {
+                    match line_onward(th.corner.vertex, &l, column, onward, (a0, a1)) {
                         Ok(on) => {
                             let k =
                                 turns_to(periodic_axes(surface), [ends[0].x, ends[0].y], vertex);
@@ -12460,10 +12437,8 @@ fn runs(p: &Pieces<'_>, surface: &Surface<Interval>, (a0, a1): (f64, f64)) -> Op
 
 /// **The run strictly monotone across the columns `a`, passing both
 /// their ends** ([`present_curved`]'s step 1), and whether it rises:
-/// each piece's advance along the column axis decided at [`SELF_INTERSECTION_COLUMN`],
-/// one sign over every piece. `lever` scales an advance into metres; a
-/// sign of the advance is a sign of it times any positive lever, so the
-/// cell's own lever serves the whole run.
+/// each piece's advance along the column axis ([`advance`]), one sign
+/// over every piece.
 ///
 /// A run that stops on a column end, where the next piece lies ulps
 /// beyond it (a closed edge's join), takes that piece too, on the same
@@ -12478,11 +12453,9 @@ fn monotone_run(
     p: &Pieces<'_>,
     mut run: Run,
     (a0, a1): (f64, f64),
-    lever: f64,
-    band: Band,
     stop: Option<End>,
 ) -> Option<(Run, bool)> {
-    let sign = |t: Interval| advance(p, t, lever, band);
+    let sign = |t: Interval| advance(p, t);
     let first = sign(p.params(run.first()?))?;
     // Every piece, not the first alone. On a harmonic curve — a plane's
     // affine image of a conic, a cylinder's harmonic row — and on a
@@ -12641,14 +12614,16 @@ fn halved((mut lo, mut hi): (f64, f64), low: impl Fn(f64) -> bool) -> (f64, f64)
     (lo, hi)
 }
 
-/// **A piece's advance along the column axis as its parameter rises**,
-/// decided at [`SELF_INTERSECTION_COLUMN`]: the chart curve's rate over
-/// `t` times the piece's width and `lever`, which scales a chart length
-/// into metres. A sign of the advance is a sign of it times any positive
-/// lever, so one lever serves every piece of a run.
-fn advance(p: &Pieces<'_>, t: Interval, lever: f64, band: Band) -> Option<Sign> {
-    let rate = p.chart.rate(p.column, t) * at(t.hi() - t.lo()) * at(lever);
-    interval_sign_as(rate, SELF_INTERSECTION_COLUMN, was_band(band, 1))
+/// **A piece's advance along the column axis as its parameter rises**:
+/// the sign of the chart curve's rate on that axis over the piece
+/// ([`column_advance`]). A rate of one strict sign over the piece is
+/// the piece crossing each column it meets once, which is the fact the
+/// run rests on; the piece's width and the cell's speed would multiply
+/// that sign by a positive length and add nothing to it, so neither is
+/// read. A rate whose enclosure holds zero is not told, and the piece
+/// is split or the run refused, as before.
+fn advance(p: &Pieces<'_>, t: Interval) -> Option<Sign> {
+    column_advance(p.chart.rate(p.column, t))
 }
 
 /// **The slices `R`'s reach on an axis is read in**: a curve's parameters
@@ -15894,12 +15869,15 @@ fn cusp(
 /// the spans), so `L∘S` is near the identity there, and the arm holds
 /// where the least eigenvalue of the symmetric part of `J(L∘S)` is
 /// decided positive over the whole rectangle.
-pub(crate) fn monotone(
-    surface: &Surface<Interval>,
-    u: (f64, f64),
-    v: (f64, f64),
-    band: Band,
-) -> bool {
+///
+/// That is a fact of the face alone: a map of a convex rectangle whose
+/// Jacobian's symmetric part is positive definite throughout is
+/// one-to-one there, so `S` meets itself nowhere over the cell. It is
+/// the eigenvalue's sign that proves it, read off its enclosure alone
+/// ([`enclosure_sign_as`]) and held against no band. The spans stay in
+/// `J`'s columns as the coordinates the argument is made in (the cell
+/// taken to the unit square); they scale nothing that is decided.
+pub(crate) fn monotone(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)) -> bool {
     let (du, dv) = (u.1 - u.0, v.1 - v.0);
     let centre = surface.point_jet(geom::mid_param(u.0, u.1), geom::mid_param(v.0, v.1));
     let (a, b) = (vmid(centre.du) * du, vmid(centre.dv) * dv);
@@ -15926,10 +15904,7 @@ pub(crate) fn monotone(
     let half = at(0.5);
     let p12 = (m12 + m21) * half;
     let least = (m11 + m22) * half - (((m11 - m22) * half).powi(2) + p12.powi(2)).sqrt();
-    matches!(
-        decide(SELF_INTERSECTION_MONOTONE, Margin::of(least), was_band(band, 1)),
-        Ok(Sign::Positive)
-    )
+    enclosure_sign_as(least, SELF_INTERSECTION_MONOTONE) == Some(Sign::Positive)
 }
 
 /// **One face's sign against a separator at a stated extent**, as the
@@ -23627,13 +23602,12 @@ mod presentation_rows {
             d: [nan; 2],
             near: [nan; 2],
             far: [nan; 2],
-            speed: [1.0, 1.0],
             leaves: Leaves::Undecided,
         };
         for onward in [true, false] {
             assert!(
                 matches!(
-                    line_onward(vertex(1), &l, Axis::U, onward, (0.0, 1.0), band()),
+                    line_onward(vertex(1), &l, Axis::U, onward, (0.0, 1.0)),
                     Err(Unpresented::Structural(ref at)) if *at == Stuck::at(vertex(1))
                 ),
                 "line_onward, onward {onward}: stuck at the corner's vertex"
@@ -34296,16 +34270,15 @@ mod presentation_rows {
             d: [du, iv0(1.0)],
             near: [iv0(0.0); 2],
             far: [iv0(0.0), iv0(1.0)],
-            speed: [1.0, 1.0],
             leaves: Leaves::Face,
         };
         for onward in [true, false] {
             assert!(
-                stays_behind(&leaving(iv0(0.0)), Axis::U, onward, band()),
+                stays_behind(&leaving(iv0(0.0)), Axis::U, onward),
                 "certified"
             );
             assert!(
-                !stays_behind(&leaving(trv(0.0)), Axis::U, onward, band()),
+                !stays_behind(&leaving(trv(0.0)), Axis::U, onward),
                 "refused"
             );
         }
@@ -35455,10 +35428,9 @@ mod presentation_rows {
                     d,
                     near: [n.x, n.y],
                     far: [f.x, f.y],
-                    speed: [1.0, 1.0],
                     leaves: Leaves::Face,
                 };
-                let on = line_onward(vertex(1), &l, Axis::U, onward, a, band()).expect("runs on");
+                let on = line_onward(vertex(1), &l, Axis::U, onward, a).expect("runs on");
                 let share = on.share.expect("a straight edge's share");
                 let (p, q) = run_params(&s, &rim, vertex(1), share).expect("parameters");
                 assert!(
@@ -46036,7 +46008,6 @@ mod chart_curve_rows {
     #[test]
     fn a_run_that_turns_back_inside_its_columns_is_not_monotone() {
         use super::{PIECES, Pieces, monotone_run};
-        let band = Band::linear(Tol::witness()).expect("a band");
         let run = || -> Vec<((i64, usize), f64)> { (0..PIECES).map(|i| ((0, i), 0.0)).collect() };
         for (pts, monotone) in [
             (&[(0.0, 0.0), (1.2, 0.1), (0.3, 0.2), (2.0, 0.3)], false),
@@ -46044,7 +46015,7 @@ mod chart_curve_rows {
         ] {
             let c = ChartCurve::of(general(pts).0, (0.0, 1.0), false).expect("a chart curve");
             let p = Pieces::of(&c, Axis::U, (0.0, 1.0), false);
-            let read = monotone_run(&p, run(), (0.1, 1.9), 1.0, band, None);
+            let read = monotone_run(&p, run(), (0.1, 1.9), None);
             assert_eq!(
                 read.as_ref().map(|(_, rising)| *rising),
                 monotone.then_some(true),

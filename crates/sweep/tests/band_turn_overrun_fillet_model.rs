@@ -502,32 +502,6 @@ fn the_model_reads_the_box_corner_by_hand_and_every_witness() {
                     e_at = e.render(geom_brep::recourse::Reading::Build)
                 )
             });
-            if what == "the box corner leaning square" {
-                let g = out.body.geometric();
-                let all: Vec<_> = g.body().faces().map(|(k, _)| k).collect();
-                let pair: Vec<_> = all
-                    .iter()
-                    .copied()
-                    .filter(|k| matches!(format!("{k:?}").as_str(), "FaceKey(2v1)" | "FaceKey(9v1)"))
-                    .collect();
-                for (name, faces) in [("pair", pair), ("body", all)] {
-                    let rep = topo::clearance::embedded(
-                        &g,
-                        faces,
-                        geom_core::Band::linear(tol()).expect("band"),
-                        topo::clearance::Budgets {
-                            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
-                            max_cell_pairs: 65_536,
-                        },
-                    );
-                    eprintln!(
-                        "WASFILLET S{} | {order:?} {name} | {:?} | {:?}",
-                        std::env::var("WAS_S").unwrap_or_default(),
-                        rep.verdict,
-                        rep.receipt
-                    );
-                }
-            }
             assert_eq!(
                 non_trivalent(&out.body),
                 0,

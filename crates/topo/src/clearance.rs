@@ -1934,28 +1934,6 @@ impl Sweep {
                 }
             };
             receipt.check_outside_is_a_sub_count();
-            if injective && let Ok(path) = std::env::var("WAS_LOG") {
-                use std::io::Write as _;
-                let v = match &verdict {
-                    BoundVerdict::Holds => "Holds".to_string(),
-                    BoundVerdict::Violated(_) => "Violated".to_string(),
-                    BoundVerdict::Refused(r) => format!("Refused {r:?}"),
-                    BoundVerdict::Within(_) => "Within".to_string(),
-                    BoundVerdict::Exceeded => "Exceeded".to_string(),
-                };
-                let line = format!(
-                    "WAS|{}|S{}|{}|d{} r{} s{}\n",
-                    std::thread::current().name().unwrap_or("?"),
-                    crate::injective::was_s(),
-                    v,
-                    receipt.discharged,
-                    receipt.refused,
-                    receipt.splits
-                );
-                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-                    let _ = f.write_all(line.as_bytes());
-                }
-            }
             BoundReport {
                 verdict,
                 receipt,
@@ -2486,7 +2464,7 @@ where
                         (pair.a.u.0.min(pair.b.u.0), pair.a.u.1.max(pair.b.u.1)),
                         (pair.a.v.0.min(pair.b.v.0), pair.a.v.1.max(pair.b.v.1)),
                     );
-                    if injective::monotone(&x.surface, hull.0, hull.1, band) {
+                    if injective::monotone(&x.surface, hull.0, hull.1) {
                         Outcome::Certified { corner: false }
                     } else {
                         Outcome::Split {
