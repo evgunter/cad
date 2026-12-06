@@ -42,6 +42,20 @@ fn fixtures() -> Vec<(&'static str, Body<f64>)> {
     ]
 }
 
+/// **No fixture refuses**, unsplit and unplaced, at a coarse and a fine δ,
+/// and each meshes watertight.
+#[test]
+fn no_fixture_refuses_through_the_public_entry_point() {
+    for (name, body) in fixtures() {
+        for delta in [0.25, 0.04] {
+            let mesh = mesh::tessellate(&body, delta, Tol::witness())
+                .unwrap_or_else(|e| panic!("{name} at delta={delta} refused: {e:?}"));
+            mesh::validate::check_mesh(&mesh)
+                .unwrap_or_else(|e| panic!("{name} at delta={delta} meshed dirty: {e:?}"));
+        }
+    }
+}
+
 /// **Every edge of every fixture split, the body placed obliquely, meshes
 /// watertight and encloses the fixture's volume** (issue #653's two
 /// ingredients, applied wholesale: one body per edge and split pattern).
