@@ -1575,3 +1575,12 @@ Ev said go.
   - A leaves the boolean join with no coaxial germ frame (SECTCONE's scope).
   - C keeps C5's decision unchanged.
   - This PR keeps the two cone×cylinder bypasses, commented and pointing to the new P1 item that the lane files.
+
+## 2026-12-06 20:05Z — PR 8611 in review; the cone×cylinder unit dispatched
+
+- PR 8611 (`shell/elsewhere-one-dispatch`) is frozen at dad5d0ad with CI green.
+  - It adds `ClosedDoor`, which the gate, offset lane and import dispatch on.
+  - It keeps the cone×cylinder bypasses per the 18:48Z ruling and files P1 `the-section-value-decides-coaxial-cone-cylinder`.
+  - It adds no new test, and the review weighs that.
+- Single FULL review: `session_01BJC3B4zGDcurqVVdhT5ZZr`.
+- P1 `the-section-value-decides-coaxial-cone-cylinder` (option C) is dispatched to the same lane on `shell/cone-cylinder-coaxial`, stacked on 8611, to save the wait. The lane merges 8611's fix pass, then main.
