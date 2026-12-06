@@ -51,7 +51,7 @@ use editor_core::drive::{DriveConfig, drive};
 use editor_core::{
     AssertionVerdict, CancelToken, ClearanceBounds, Dimension, Distribution, DocEdit, EvalOptions,
     Formula, FreeVar, LoopProgram, Node, NodeResult, ProfileDoc, ProfileProgram, RecipeNodeId,
-    SitedRef, UnitSym, ValuePayload, VarName,
+    SitedRef, SlotId, UnitSym, ValuePayload, VarName,
 };
 use geom_core::Tol;
 
@@ -1256,5 +1256,222 @@ fn an_undecided_clearance_is_not_split_on_a_variable_beside_it() {
     assert!(
         boxes.iter().any(|b| span(b, gap) != span(&root, gap)),
         "the splits are on the variable the seats read"
+    );
+}
+
+/// **Half the width of the box over `t`**: the largest power of two
+/// under a quarter of ε, so `t·t/(2s)` encloses `[0, 2s]` over
+/// `t ∈ [0, 2s]` to the bit, and the box is narrow enough that an
+/// extrude by `1 + t` metres certifies its walls' ends over all of it
+/// (at `2⁻⁶` it does not: the end's margin straddles the band).
+fn half_width(tol: Tol) -> f64 {
+    let mut s = 1.0;
+    while s >= tol.eps() / 4.0 {
+        s /= 2.0;
+    }
+    s
+}
+
+/// A unit square extruded `1 + by(t)` metres for a free scalar `t`
+/// (nominal 0), a copy of it slid up 1.4 m so its bottom stands 0.4 m
+/// above the first's nominal top, and `clearance ≥ 0.5` between
+/// the first's top cap and the second's bottom cap: the document, the
+/// first extrude (whose `Distance` slot holds `by`), and the assertion.
+fn stacked(by: Formula, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    use crate::m10_5_clearance_interval::{extruded, slid_by};
+    let mut r = Recorder::new();
+    r.push(DocEdit::DeclareVar {
+        name: name("t"),
+        def: editor_core::VarDecl::Free(FreeVar::Continuous {
+            dim: Dimension::Scalar,
+            value: 0.0,
+            display_unit: UnitSym::canonical_for(Dimension::Scalar),
+            distribution: Some(Distribution::Uniform {
+                lo: 0.0,
+                hi: 2.0 * half_width(tol),
+            }),
+        }),
+    });
+    let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+    let a = extruded(&mut r, &square, 1.0);
+    r.push(DocEdit::SetParam {
+        node: a,
+        slot: SlotId::Distance,
+        value: depth(by).into(),
+        fresh: Vec::new(),
+    });
+    // A copy of the first, slid up 1.4 m, so the two caps are of one
+    // space: its bottom stands 0.4 m above the first's nominal top.
+    let b = slid_by(
+        &mut r,
+        a,
+        a,
+        [
+            Formula::zero(Dimension::Length),
+            Formula::zero(Dimension::Length),
+            len(1.0 + NECK_GAP),
+        ],
+    );
+    let assertion = r.insert(Node::clearance(
+        fixture::cap_ref(a, editor_core::CapEnd::End),
+        SitedRef::new(
+            b,
+            fixture::fname(a, editor_core::RoleSeg::Cap(editor_core::CapEnd::Start)),
+        ),
+        ClearanceBounds::AtLeast(len(0.5)),
+    ));
+    (r.doc, a, assertion)
+}
+
+/// `1 m + 1 m · by`.
+fn depth(by: Formula) -> Formula {
+    let metres = Formula::mul(len(1.0), by).expect("a length times a scalar");
+    Formula::add(len(1.0), metres).expect("a length plus a length")
+}
+
+/// `t` itself.
+fn t() -> Formula {
+    Formula::named(name("t"), Dimension::Scalar)
+}
+
+/// `t·t/(2s)`: over `t ∈ [0, 2s]` it encloses `[0, 2s]` as `t` does, to
+/// the bit; at the nominal `t = 0` it is 0 as `t` is; at the box's
+/// midpoint `t = s` it is `s/2`, where `t` is `s`.
+fn t_squared_over_two_s(tol: Tol) -> Formula {
+    let squared = Formula::mul(t(), t()).expect("a scalar times a scalar");
+    let two_s = Formula::scalar(2.0 * half_width(tol)).expect("finite");
+    Formula::div(squared, two_s).expect("over a scalar")
+}
+
+/// The box `t ∈ [0, 2s]`, as offsets from its nominal 0.
+fn t_box(doc: &ProfileDoc, tol: Tol) -> ParamBox {
+    let t = doc.var_named("t").expect("the fixture declares it");
+    let hi = 2.0 * half_width(tol);
+    ParamBox::from_axes(
+        [(t, editor_core::analysis::BoxAxis::Varying { lo: 0.0, hi })]
+            .into_iter()
+            .collect(),
+    )
+}
+
+/// **Two documents that differ only in one slot's expression, of one
+/// enclosure over the box and one nominal, are not one clearance
+/// verdict**: a block extruded `1 + t` metres, its expression then
+/// edited to `1 + t·t/(2s)` (`DocEdit::SetExpression`), under a block
+/// standing 0.4 m above its nominal top, `clearance ≥ 0.5` between the
+/// two caps, over `t ∈ [0, 2s]`. Every lane key is the same over both
+/// (the slot's enclosure and nominal agree to the bit), and so is the
+/// rebuild's point (the box's midpoint, `t = s`), but the `f64` rebuild
+/// there tops the block at `1 + s` in the first and `1 + s/2` in the
+/// second. The second document's verdict over the first's evaluation as
+/// its prior is the one a fresh run reports: its pair `0.4 − s/2` apart.
+#[test]
+fn an_expression_of_one_enclosure_and_nominal_is_not_served_another_rebuilds_pair() {
+    let tol = Tol::witness();
+    let s = half_width(tol);
+    let (first, a, assertion) = stacked(t(), tol);
+    // The user's edit: the one slot's expression replaced by another.
+    let (second, _) = fixture::step(
+        first.clone(),
+        DocEdit::SetExpression {
+            path: editor_core::ExprPath {
+                node: a,
+                slot: SlotId::Distance,
+                path: vec![],
+            },
+            expr: depth(t_squared_over_two_s(tol)),
+        },
+    );
+    let over = |doc: &ProfileDoc, prior: Option<&editor_core::Evaluation<geom_core::Interval>>| {
+        editor_core::evaluate::<geom_core::Interval>(
+            doc,
+            prior,
+            &CancelToken::new(),
+            &EvalOptions {
+                param_box: Some(std::sync::Arc::new(t_box(doc, tol))),
+                ..EvalOptions::default()
+            },
+            tol,
+        )
+    };
+    let distance = |ev: &editor_core::Evaluation<geom_core::Interval>| {
+        let report = report_of(ev, assertion);
+        let ClearanceVerdict::Violated(w) = report.verdict() else {
+            panic!("0.5 above a gap near 0.4 is violated: {}", report.render());
+        };
+        w.geometry.distance
+    };
+    let key = |ev: &editor_core::Evaluation<geom_core::Interval>| {
+        ev.value(assertion).map(|v| (v.content_key, v.naming_key))
+    };
+    let prior = over(&first, None);
+    let fresh = over(&second, None);
+    eprintln!(
+        "first: distance {} key {:?}; second fresh: distance {} key {:?}",
+        distance(&prior),
+        key(&prior),
+        distance(&fresh),
+        key(&fresh)
+    );
+    assert!(
+        (distance(&prior) - (NECK_GAP - s)).abs() < s / 8.0,
+        "the first rebuild's top stands at 1 + s"
+    );
+    assert!(
+        (distance(&fresh) - (NECK_GAP - s / 2.0)).abs() < s / 8.0,
+        "the second rebuild's at 1 + s/2"
+    );
+    let served = over(&second, Some(&prior));
+    eprintln!(
+        "second over the first: distance {} key {:?} reused {} recomputed {}",
+        distance(&served),
+        key(&served),
+        served.reused,
+        served.recomputed
+    );
+    assert_eq!(
+        report_of(&served, assertion).verdict(),
+        report_of(&fresh, assertion).verdict(),
+        "over the first document's run, the second's verdict is its own"
+    );
+    assert_eq!(
+        served.recomputed, 1,
+        "the clearance alone is decided again: the bodies are served"
+    );
+}
+
+/// **A clearance citing a pair is served over a run of the same
+/// document at the same box**: the stacked blocks at `1 + t`, violated
+/// over `t ∈ [0, 2s]`, evaluated again with the first run as its prior.
+/// The rebuild stands at the same point and builds the same seats, so
+/// every node is served, the clearance among them, and the verdict is
+/// the first run's. Red if the guard over a served pair asks more than
+/// the point and the seats' rebuild keys (for instance a key that never
+/// agrees between two runs): the assertion is then decided again.
+#[test]
+fn a_clearance_citing_a_pair_is_served_over_its_own_run() {
+    let tol = Tol::witness();
+    let (doc, _, assertion) = stacked(t(), tol);
+    let opts = EvalOptions {
+        param_box: Some(std::sync::Arc::new(t_box(&doc, tol))),
+        ..EvalOptions::default()
+    };
+    let first =
+        editor_core::evaluate::<geom_core::Interval>(&doc, None, &CancelToken::new(), &opts, tol);
+    let ClearanceVerdict::Violated(_) = report_of(&first, assertion).verdict() else {
+        panic!("0.5 above a gap of 0.4 is violated, citing a pair");
+    };
+    let again = editor_core::evaluate::<geom_core::Interval>(
+        &doc,
+        Some(&first),
+        &CancelToken::new(),
+        &opts,
+        tol,
+    );
+    assert_eq!(again.recomputed, 0, "no node is decided again");
+    assert_eq!(again.reused, first.order.len(), "every node is served");
+    assert_eq!(
+        report_of(&again, assertion).verdict(),
+        report_of(&first, assertion).verdict()
     );
 }

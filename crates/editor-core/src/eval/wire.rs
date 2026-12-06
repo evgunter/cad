@@ -3140,7 +3140,15 @@ where
             b,
         );
     }
-    let verdict = crate::clearance::verdict_of(report.verdict.clone(), param, sides, refused);
+    // What the rebuild built at each side, which a served pair is held
+    // to beside its point (`eval_node`'s memo hit).
+    let rebuilt = sides.map(|(at, _)| {
+        witness
+            .and_then(|w| w.results.get(&at))
+            .and_then(super::NodeResult::content_key)
+    });
+    let verdict =
+        crate::clearance::verdict_of(report.verdict.clone(), param, (sides, rebuilt), refused);
     answer(ClearanceReport::of(verdict, &report))
 }
 

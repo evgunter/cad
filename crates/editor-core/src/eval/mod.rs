@@ -6680,14 +6680,20 @@ where
     );
     let content_key = members::member_key(content_key, at);
     let naming_key = naming_key(content_key, &reads);
-    // A clearance's verdict stands at the point of the `f64` rebuild its
-    // verifier read wherever it cites a pair ([`wire::Witnessing`]), and
-    // that point is the run's box's, which the lane's keys do not hash:
-    // two boxes of a variable no seat reads key alike. So a prior
-    // verdict that cites a point is this run's only where the point is;
-    // one that cites none reads nothing of the rebuild's point, and is
-    // served across boxes. A drive's store keys a clearance by its whole
-    // box (`store::ReadSets`), so its entries are this run's.
+    // A clearance's verdict stands on the `f64` rebuild its verifier
+    // read wherever it cites a pair ([`wire::Witnessing`]), and the
+    // lane's keys hash neither the rebuild's point (the run's box's: two
+    // boxes of a variable no seat reads key alike) nor the bodies it
+    // built there (each slot is keyed by its enclosure and nominal, not
+    // its expression, so an expression edited to another of the same
+    // enclosure and nominal rebuilds other bodies under the same keys).
+    // So a prior verdict that cites a pair is this run's only where the
+    // point is this run's and the rebuild built the same result at each
+    // side (`clearance::Witness::rebuilt`, the content key of each); one
+    // that cites none reads nothing of the rebuild, and is served across
+    // boxes. A drive's store keys a clearance by its whole box
+    // (`store::ReadSets`) within one document, of which the rebuild is a
+    // function, so its entries are this run's.
     //
     // Memo (spec D4 + #95 disposition 2): a content-key match
     // certifies the GEOMETRY; whole-value reuse additionally requires
@@ -6704,9 +6710,15 @@ where
     let held = match prior {
         NodePrior::None => None,
         NodePrior::Held(v) => Some(v)
-            .filter(|v| match (&input, clearance_point(v)) {
-                (wire::OpInput::Clearance { .. }, Some(point)) => {
-                    op_env.lane.witness.is_some_and(|w| w.param == *point)
+            .filter(|v| match (&input, clearance_pair(v)) {
+                (wire::OpInput::Clearance { .. }, Some(pair)) => {
+                    op_env.lane.witness.is_some_and(|w| {
+                        w.param == pair.param
+                            && pair
+                                .sides
+                                .map(|(at, _)| w.results.get(&at).and_then(NodeResult::content_key))
+                                == pair.rebuilt
+                    })
                 }
                 _ => true,
             })
@@ -8054,15 +8066,16 @@ fn naming_key<T: topo::AtRestPolicy + Decide>(
     NamingKey(h.finish().0)
 }
 
-/// **The point a clearance's verdict stands at**, where `value` is a
-/// clearance's and its verdict cites a pair the `f64` rebuild verified
-/// ([`crate::clearance::ClearanceVerdict::point`]).
-fn clearance_point<T: topo::AtRestPolicy + Decide>(
+/// **The pair a clearance's verdict cites**, where `value` is a
+/// clearance's and its verdict cites one the `f64` rebuild verified
+/// ([`crate::clearance::ClearanceVerdict::pair`]): the point the rebuild
+/// stood at, and what it built at each side.
+fn clearance_pair<T: topo::AtRestPolicy + Decide>(
     value: &NodeValue<T>,
-) -> Option<&crate::clearance::ParamWitness> {
+) -> Option<&crate::clearance::Witness> {
     match &value.payload {
         ValuePayload::Assertion(crate::measure::AssertionVerdict::Clearance(report)) => {
-            report.verdict().point()
+            report.verdict().pair()
         }
         _ => None,
     }

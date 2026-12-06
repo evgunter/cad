@@ -426,8 +426,15 @@ impl ClearanceVerdict {
     /// for a verdict that cites no pair, which says nothing of where
     /// the rebuild stood.
     pub fn point(&self) -> Option<&ParamWitness> {
+        self.pair().map(|witness| &witness.param)
+    }
+
+    /// **The pair the verdict cites**, verified on the `f64` rebuild:
+    /// where it stands, what it found, and what the rebuild built at
+    /// each side ([`Witness`]). `None` for a verdict that cites none.
+    pub fn pair(&self) -> Option<&Witness> {
         match self {
-            Self::Within(witness) | Self::Violated(witness) => Some(&witness.param),
+            Self::Within(witness) | Self::Violated(witness) => Some(witness),
             Self::Holds | Self::Exceeded | Self::Refused(_) => None,
         }
     }
@@ -447,6 +454,14 @@ pub struct Witness {
     /// body it resolved to, so a reader drawing the pair reads it here
     /// rather than resolving the seat a second time.
     pub sides: [(RecipeNodeId, u32); 2],
+    /// **What the `f64` rebuild built at each side**: the content key of
+    /// the rebuild's result at each of [`Self::sides`]' nodes, in order.
+    /// The rebuild is the document evaluated at [`Self::param`], so the
+    /// point alone fixes it only while the document's expressions are
+    /// the ones it read; these keys fix the bodies the pair was found
+    /// on. `None` on a side where no evaluation's rebuild stands behind
+    /// the pair (the query door's, which rebuilds per candidate).
+    pub rebuilt: [Option<crate::ContentKey>; 2],
 }
 
 impl Witness {
@@ -1531,7 +1546,7 @@ impl crate::eval::AtLeaf for Replayed<'_> {
         let verdict = verdict_of(
             report.verdict,
             || witness_point(queried),
-            [(a.at, a.body), (b.at, b.body)],
+            ([(a.at, a.body), (b.at, b.body)], [None, None]),
             refused,
         );
         ClearanceReport {
@@ -2236,7 +2251,7 @@ pub(crate) fn closest_pair(
 pub(crate) fn verdict_of(
     verdict: BoundVerdict<GeometryWitness>,
     param: impl Fn() -> ParamWitness,
-    sides: [(RecipeNodeId, u32); 2],
+    (sides, rebuilt): ([(RecipeNodeId, u32); 2], [Option<crate::ContentKey>; 2]),
     refused: impl FnOnce(EngineRefusal) -> ClearanceRefusal,
 ) -> ClearanceVerdict {
     let at = |geometry| {
@@ -2244,6 +2259,7 @@ pub(crate) fn verdict_of(
             param: param(),
             geometry,
             sides,
+            rebuilt,
         })
     };
     match verdict {
