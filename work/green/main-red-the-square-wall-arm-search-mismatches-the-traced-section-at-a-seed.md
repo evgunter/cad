@@ -36,3 +36,7 @@ crossing within a few ε of the tube circle's top.
 `origin/main` as of 2026-11-29.
 
 Another seed red on clean `origin/main` (2026-11-30, TANG PR 7880's CI): `CAD_FUZZ_SEED=0x6ff37447c324c974`, one mismatch, a strip crossing at a tube circle's top (R 0.3916, r 0.2875, tilt 0).
+
+Another seed red on main (2026-12-06, HELDRECORDS PR 8490's slow-set probe): `CAD_FUZZ_SEED=0xeb384c7bccc43290`, two mismatches, a strip crossing at a tube circle's top (R 64.63, r 17.26; R 30.77, r 10.55), each `Tangent("section_torus_square_wall_fold_half")`. Replayed red on the merge base `e5ba8f997d` with that seed.
+
+And `CAD_FUZZ_SEED=0x088376cc453692c7` (2026-12-06, PR 8490's second slow-set probe): two mismatches, replayed red on main `4840536970`.

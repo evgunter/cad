@@ -97,7 +97,10 @@ operands. Three objects carry the design:
   rows of the producing operation's own coincidences
   (`Backing::Decided`), or a record of an input it carries in
   (`Backing::Carried`, which cites its own). A record cannot be built
-  without one (D1 (ii)).
+  without one that names a row its door returns (D1 (ii)): row `k` of
+  the rows the gate hands back beside the body (a Boolean's
+  coincidences, a `⊔`'s census rows, numbered from 0), and a gate
+  refuses a record that cites past them.
 
 The coincidence ladder (D10): at the Boolean, a margin decided Zero
 glues, and the decision is recorded where the two faces meet, at a

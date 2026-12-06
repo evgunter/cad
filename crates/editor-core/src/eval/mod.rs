@@ -1348,7 +1348,14 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// **The coincidences the node's op decided from values**
     /// ([`crate::coincide`]), in decision order, each cell named in the
     /// table of the input the decision read, so a row survives a later
-    /// merge or split of its cells. A function of the evaluation, as
+    /// merge or split of its cells. The one home of every row its
+    /// evaluation decided, and of every row its records cite
+    /// ([`topo::Backing::Decided`]`(k)` is row `k`): a `⊔`'s census
+    /// rows, each cell named by the read its member entered through; a
+    /// cut of a `⊔`'s pieces lists each piece's rows, then its census's.
+    /// At a family it is each member's own: a member's records cite its
+    /// own list, and the family's ([`FamilyResult::coincidences`]) is
+    /// the members' lists one after another. A function of the evaluation, as
     /// the verdicts are, so no content key reads it; it rides the value
     /// with the names it is spelled in.
     pub coincidences: Arc<[crate::coincide::NamedCoincidence]>,
@@ -1463,6 +1470,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
     /// no log, no key and no space, which a placement's fold reads its
     /// own copy before placement through and drops.
     pub(crate) fn scratch(out: wire::OpOut<T>) -> Self {
+        out.assert_cites_listed();
         Self {
             payload: out.payload,
             outputs: out.outputs.into(),
@@ -6978,21 +6986,24 @@ where
     let escalations = Arc::new(recorded.escalations);
     match op {
         Ok(out) => NodeStep {
-            result: NodeResult::Ok(NodeValue {
-                payload: out.payload,
-                outputs: out.outputs.into(),
-                carry: out.carry,
-                coincidences: out.coincidences,
-                motion: out.motion,
-                family: None,
-                projected_from: None,
-                verdicts: Arc::new(recorded.verdicts),
-                escalations,
-                marks: Arc::new(recorded.marks),
-                witness: WitnessSlot {},
-                content_key,
-                naming_key,
-                sym: Arc::default(),
+            result: NodeResult::Ok({
+                out.assert_cites_listed();
+                NodeValue {
+                    payload: out.payload,
+                    outputs: out.outputs.into(),
+                    carry: out.carry,
+                    coincidences: out.coincidences,
+                    motion: out.motion,
+                    family: None,
+                    projected_from: None,
+                    verdicts: Arc::new(recorded.verdicts),
+                    escalations,
+                    marks: Arc::new(recorded.marks),
+                    witness: WitnessSlot {},
+                    content_key,
+                    naming_key,
+                    sym: Arc::default(),
+                }
             }),
             reused: false,
         },

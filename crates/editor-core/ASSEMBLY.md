@@ -589,7 +589,12 @@ seat a mate set up or a touch no mate relates alike, is recorded
 (`topo::record_at_rest`, each arrival its own group) as a
 `CensusAtRest` row of the product (`Product::coincidences`, an
 `AtRestRow` naming its two copies) and a record citing it, which the
-census's next pass confirms. The coincidence door proves a mated seat's
+census's next pass confirms. A `⊔` door's census rows are its value's
+coincidences too, which its records cite, each cell named by the read
+its member entered through; a cut or a meet of a `⊔`'s pieces lists
+each piece's rows and then its own census's. The gather reads a door's
+rows off its value, and the `unproven-coincidence` check asks each once,
+against its two copies. The coincidence door proves a mated seat's
 row from the mate's own statement (`[coincidence.structural]`). Two
 copies' planar faces meeting over an area are one such row, the face
 pair. Two faces of two copies on one carrier (a plane, a cylinder or a

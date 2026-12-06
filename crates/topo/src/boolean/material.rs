@@ -1142,7 +1142,6 @@ mod tests {
                     .unwrap_or_default()
             },
             &|s| groups.get(&s).copied(),
-            0,
         )
         .records;
         let (fused, _, through) = crate::boolean::nary::tool_material::<f64>(
