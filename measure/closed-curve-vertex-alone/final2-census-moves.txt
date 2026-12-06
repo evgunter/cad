@@ -1,0 +1,3 @@
+base {'Embedded': 2926, 'Crosses': 97, 'R:Edge': 64, 'R:Vertex': 70, 'Budget': 2}
+arm {'Embedded': 2926, 'Crosses': 97, 'R:Edge': 64, 'R:Vertex': 70, 'Budget': 2}
+Crosses byte-identical: True 97 97

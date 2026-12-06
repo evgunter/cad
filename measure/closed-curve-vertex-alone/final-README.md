@@ -5,3 +5,8 @@
 - **door:** the 90 tests in `census-tests.txt`, run with `census.sh`.
 - **moves:** `final-census-moves.txt`.
 - **mutants:** `final-mutants.patch` applies to the unit's `crates/topo/src/injective.rs` at `0d8f3fc5cd`. Run with `TMP_MUT=<comma list>`.
+
+## Round 2 (the bridge, the guard at reach)
+
+- **head:** `fe1584b839`. `final2-mutants.patch` applies to its `crates/topo/src/injective.rs`.
+- **census:** `final2-census-head.txt`, against the same base (`final-census-base.txt`); moves in `final2-census-moves.txt`.
