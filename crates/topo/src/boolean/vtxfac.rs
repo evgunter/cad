@@ -737,6 +737,8 @@ struct ReadRun<T: geom_core::Real> {
     germs: (Germ<T>, Germ<T>),
     order: [(Leaned<T>, geom_core::Lever<T>); 2],
     bends: [Option<GermBend<T>>; 2],
+    /// The run's region ([`PlannedRun::region`]).
+    region: geom_brep::ExtentBall<T>,
 }
 
 /// Classifies `contact.vertex` (in the piercing body) against
@@ -1432,6 +1434,27 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             kind: surface.kind(),
         })
     };
+    // A run's region: the ball about `p` holding the edges of every
+    // corner its sectors lie in, from its first cut sector to its last,
+    // each corner between its own orbit edge and the next.
+    let orbit = orbit_body.vertex_orbit_linked(vertex);
+    let edge_of = |he| proven(&orbit_body.half_edges, he, EntityId::HalfEdge).edge;
+    let run_region = |run: crate::star::Run| {
+        let edges: BTreeSet<_> = (0..=run.len)
+            .map(|i| sectors[(run.start + n - 1 + i) % n].he)
+            .flat_map(|he| {
+                let at = orbit.iter().position(|&o| o == he).unwrap_or_else(|| {
+                    unreachable!("a sector's half-edge {he:?} is off its vertex's orbit")
+                });
+                [he, orbit[(at + 1) % orbit.len()]].map(edge_of)
+            })
+            .collect();
+        let covers: Vec<_> = edges
+            .into_iter()
+            .map(|edge| crate::cover::edge_cover(orbit_body, edge).ok())
+            .collect();
+        geom_brep::ExtentBall::of_covers_from(covers.iter().map(Option::as_ref), p)
+    };
     let order_germs: Vec<_> = runs
         .iter()
         .zip(&run_germs)
@@ -1499,6 +1522,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             germs: (start_germ, end_germ),
             order,
             bends,
+            region: run_region(run),
         });
     }
     read_pierce.entries = entries;
@@ -1605,6 +1629,7 @@ pub(super) fn mint_pierce<T: Decide>(
             germs: run.germs,
             order: run.order,
             bends: run.bends,
+            region: Some(run.region),
         });
     }
     out.ring = Some(RingPlan {
@@ -1650,6 +1675,11 @@ struct PlannedRun<T: geom_core::Real> {
     order: [(Leaned<T>, geom_core::Lever<T>); 2],
     /// Its start and end germs' bends, where [`germ_order`] reads one.
     bends: [Option<GermBend<T>>; 2],
+    /// **The run's region**: the ball about the pierce point holding the
+    /// edges of the corners its sectors lie in, a vertex pierce's; `None`
+    /// for a ring vertex's run in a face or a node's, which have no edges
+    /// round them and which no held face reads ([`held_reads`]).
+    region: Option<geom_brep::ExtentBall<T>>,
 }
 
 /// **How a pierce germ's section curves in the pierced face**: how fast
@@ -2201,6 +2231,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
         germs: (s, e),
         order: [(s.1, arm), (e.1, arm)],
         bends: [None, None],
+        region: None,
     };
     // The runs' starts and the tree's facing turn about B's normal, and
     // `mev_null_run` reads a run in A's own turn (the sense theorem's
@@ -3042,10 +3073,19 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
         .into_iter()
         .map(|he| piercing_body.face_of_linked(he))
         .collect();
-    // Unsourced lever: the ball about the pierce out to its runs'
-    // shortest arm, a neighbourhood the arm names rather than a region
-    // the extent home reads off the runs' geometry.
-    let extent = geom_brep::ConsumedExtent::new(geom_brep::ExtentBall::unsourced(p, arm.length()));
+    // A carrier verdict here is consumed over the runs' region.
+    let regions = plan
+        .runs
+        .iter()
+        .map(|run| run.region)
+        .collect::<Option<Vec<_>>>()
+        .ok_or(BooleanError::ClassificationInvariant {
+            what: "a held face is read at a pierce whose run has no region",
+        })?;
+    let extent = geom_brep::ConsumedExtent::new(
+        geom_brep::ExtentBall::enclosing(&regions)
+            .unwrap_or_else(|| unreachable!("a pierce with no run has refused at its arm above")),
+    );
     let read_face = |face| -> Result<Option<HeldRead<T>>, BooleanError> {
         // The face's outward normal at the point, its bend there (`None`
         // on a plane), and the reading that puts the point on it.
@@ -3346,6 +3386,7 @@ fn mint_held<T: Decide + crate::props::AtRestPolicy>(
                 germs,
                 order: [(line, arm), (line.reversed(), arm)],
                 bends: [None, None],
+                region: None,
             }],
         },
     })

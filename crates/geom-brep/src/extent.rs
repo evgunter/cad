@@ -364,6 +364,28 @@ impl<T: Real> ExtentBall<T> {
         )
     }
 
+    /// **The ball about `at` holding several regions**: out to the
+    /// farthest of their covers' far distances from `at`
+    /// ([`Self::of_cover_from`]). A region with no cover (`None`), or no
+    /// region at all, reads the poison ball ([`Self::of_covered`]).
+    #[must_use]
+    pub fn of_covers_from<'a>(
+        covers: impl IntoIterator<Item = Option<&'a Cover<T>>>,
+        at: Point3<T>,
+    ) -> Self
+    where
+        T: 'a,
+    {
+        covers
+            .into_iter()
+            .try_fold(None, |far: Option<T>, cover| {
+                let r = cover?.distance_range(&Site::Point(at)).1;
+                Some(Some(far.map_or(r, |f| f.max(r))))
+            })
+            .flatten()
+            .map_or_else(|| Self::of_covered(None), |r| Self::new(at, r))
+    }
+
     /// **The ball a cover names** ([`Cover::ball`]): it holds the
     /// cover's region, and so the entity the cover was read of.
     #[must_use]
@@ -2840,6 +2862,43 @@ mod tests {
             (ball.radius() - 2.0).abs() < 1e-12,
             "a sphere's cover reads its own ball, got {ball:?}"
         );
+    }
+
+    /// **A ball about a point holding several regions reaches the
+    /// farthest of them**, whichever comes first, and one region with no
+    /// cover, or none at all, poisons it.
+    #[test]
+    fn a_ball_holding_several_regions_reaches_the_farthest() {
+        let at = Point3::new(1.0, 0.0, 0.0);
+        let segment = |far: Point3<f64>| Cover::points(vec![at, far]).unwrap();
+        let (near, far) = (
+            segment(Point3::new(1.0, 2.0, 0.0)),
+            segment(Point3::new(1.0, 0.0, -5.0)),
+        );
+        for (label, ball) in [
+            (
+                "near first",
+                ExtentBall::of_covers_from([Some(&near), Some(&far)], at),
+            ),
+            (
+                "far first",
+                ExtentBall::of_covers_from([Some(&far), Some(&near)], at),
+            ),
+        ] {
+            assert!(
+                (ball.center() - at).norm() == 0.0 && ball.radius() >= 5.0,
+                "{label}: the ball about the point reaches the farther region: {ball:?}"
+            );
+        }
+        for (label, ball) in [
+            (
+                "an uncovered region",
+                ExtentBall::of_covers_from([Some(&far), None], at),
+            ),
+            ("no region", ExtentBall::of_covers_from([], at)),
+        ] {
+            assert!(ball.readable().is_none(), "{label}: {ball:?} reads");
+        }
     }
 
     /// **A short arc far from its centre levers from a point of the
