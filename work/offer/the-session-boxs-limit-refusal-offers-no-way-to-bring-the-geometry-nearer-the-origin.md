@@ -2,13 +2,14 @@
 id: the-session-boxs-limit-refusal-offers-no-way-to-bring-the-geometry-nearer-the-origin
 kind: unit
 title: The session box's limit refusal says 'place the geometry nearer the origin' and the viewer offers no way to do it
-status: review
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: H
 refs: [a-refusal-offers-no-action-in-the-viewer, an-operation-over-far-apart-copies-has-no-conditioned-computing-frame, a-spindle-faces-cover-is-its-whole-tube, a-sphere-face-through-both-poles-reads-its-whole-ball]
 branch: offer/the-box-refusal-leads-to-the-placement
 pr: 8504
+closed: 2026-12-06
 ---
 
 
@@ -66,3 +67,21 @@ Two Opus 5.5 designers weighed the question independently (Fable was unavailable
 **Done when:** a test per kind shows the refusal's arm and its offer, including a pattern member (through `MemberRefused`) leading to its pattern placement and the far-apart-copies case carrying no "nearer the origin". The wall and overshoot are asserted on a constructed body. Every existing suite passes, and any golden text that moves is re-baselined, with what moved said in the PR.
 
 **Ground and coupling:** it crosses ONEROUND's `topo/src/session_box.rs`, PARTFRAMES' and TALLY's `eval/framed.rs`, BORDERS' and TALLY's `eval/mod.rs`, and CHROME's `viewer/src/recourse.rs`. Announce on oneround's and onehome's logs. Review: **single FULL**, on Opus 5.5 (Fable unavailable this sitting). The refusal's taxonomy is new and spans three crates.
+
+## Closed
+
+2026-12-06, PR 8504. Shipped as specified:
+- topo's box finding names each wall it crosses, with its overshoot, for reporting only (`PastWalls`);
+- editor-core's `NodeErrorKind::PastSessionBox { stood: StoodBy, found }` names which door moved the body;
+- the viewer leads a placement or a datum frame to `Lead::EditPlacement`, including through `MemberRefused`, and gives words for the other kinds. Those words are the kernel's own recourse, via `StoodBy::recourse()`.
+
+The far-apart-copies case no longer says "nearer the origin".
+
+The single FULL review (Opus 5.5) found no MAJOR. Its fix pass:
+- corrected the PR body: decision counts moved at stage 2, and `MemberRefused` now offers for every source;
+- made Unshown read "may stand";
+- gave the recourse one home;
+- closed four test gaps;
+- retired `edge_coordinate_reach_below`.
+
+Residue, filed: `the-box-walls-are-a-second-signed-axis` (P4), and the `product.rs` `gather_sources` evidence on ONEHOME's far-apart row.
