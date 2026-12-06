@@ -48,6 +48,8 @@ probe = [
 # INERT half. That row also carries the per-triangle certificate
 # falsifier, whose measurements this feature is what produces.
 budget = []
+# Unit 6's per-face census (`face_census`): evidence for the review.
+face-census = []
 
 [dependencies]
 # D9: the kernel's transcendentals are the pure-Rust libm (clippy.toml's system-libm entries).
