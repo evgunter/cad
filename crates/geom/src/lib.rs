@@ -206,7 +206,7 @@ pub use surfaces::{
     NotARadius, NotARing, NotARingTorus, NotASheet, NurbsSurface, OffsetCertificate, Radius,
     RadiusNotPositive, RadiusRefusal, RingTorus, RunSide, SheetApex, SheetSide, SpanBeside,
     SpindleEnd, SpindleMiss, SpindleSheet, SpineMiss, SpineRegular, Surface, SurfaceData,
-    SurfaceDatum, SurfaceDescription, SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing,
-    SurfaceProjection, SurfaceProjectionInconclusive, SurfaceSpec, SurfaceWindow, meridian_side,
-    sheet_apex, sheet_distance,
+    SurfaceDatum, SurfaceDescription, SurfaceInversion, SurfaceInversionRefusal, SurfaceJet,
+    SurfaceJet3, SurfaceKind, SurfacePairing, SurfaceProjection, SurfaceProjectionInconclusive,
+    SurfaceSpec, SurfaceWindow, meridian_side, sheet_apex, sheet_distance,
 };

@@ -230,9 +230,12 @@ where
         let stalled = stopped_falling(before, Some(at.refusal.residual));
         // A refused residual that stopped falling may be a carrier across
         // two arcs, which no halving answers: limb 3 is asked once.
+        // (A refusal located on the carrier is no answer of limb 3's: the
+        // wall's image refusing the carrier off the wall again, which
+        // the halving below goes on answering.)
         if !tube_asked && stalled {
             tube_asked = true;
-            if let Err(Located { error, .. }) = certify(&states, Limbs::Tube) {
+            if let Err(Located { error, at: None }) = certify(&states, Limbs::Tube) {
                 return Err(error);
             }
         }
