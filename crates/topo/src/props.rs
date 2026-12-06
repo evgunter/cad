@@ -2701,6 +2701,43 @@ impl<T: AtRestPolicy> KeptSign<T> {
         }
     }
 
+    /// **This certificate in the keys of the graft its body was grafted
+    /// into** with `keys` ([`crate::Assembled::graft_finished`]): each run
+    /// re-keyed to the face the graft minted for its face, so
+    /// [`SignCertificate::assembled`] reads the arrivals' runs over the
+    /// aggregate and checks they partition its face arena.
+    ///
+    /// # Panics
+    ///
+    /// Where `keys` has no image of a run's face: the graft maps every
+    /// face of its source, so that is a kernel bug.
+    pub(crate) fn grafted(&self, keys: &crate::GraftKeys) -> Self {
+        Self {
+            runs: self
+                .runs
+                .iter()
+                .map(|run| FaceRun {
+                    face: keys.face(run.face).unwrap_or_else(|| {
+                        unreachable!(
+                            "the graft that minted these keys maps every face of its source, \
+                             {:?} among them",
+                            run.face
+                        )
+                    }),
+                    ..run.clone()
+                })
+                .collect(),
+            band: self.band,
+            tol: self.tol,
+            quad: self.quad,
+        }
+    }
+
+    /// The band, tolerance and lane its runs were read at.
+    pub(crate) fn read_at(&self) -> (Band, Tol, Option<T::QuadLane>) {
+        (self.band, self.tol, self.quad)
+    }
+
     /// **This certificate over `body`**, the one body it was derived
     /// over, its rounds as the gate left them.
     pub(crate) fn of<'b>(&self, body: &'b Body<T>) -> SignCertificate<'b, T> {
@@ -8518,7 +8555,9 @@ pub trait AtRestPolicy:
     /// The final state is every door finishing its own result
     /// ([`AtRestPolicy::finish`]). The doors behind the switch end in
     /// this leaf instead: the sweep doors (extrude, revolve, loft, sweep,
-    /// the tube) and, in the evaluator, the `⊔` graft. A move of a leaf
+    /// the tube) and, in the evaluator, the `⊔` graft (whose gate, where it
+    /// runs, carries its arrivals' verdicts where they all came finished,
+    /// [`crate::Assembled::carries_its_arrivals`]). A move of a leaf
     /// is a leaf of the same kind ([`crate::LeafBody::moved`]): at `f64`
     /// and `Probe` the image is finished again, held off the log, so its
     /// record is what the box lane's taker decides of the same body, and

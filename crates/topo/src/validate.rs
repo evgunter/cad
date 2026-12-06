@@ -6468,6 +6468,18 @@ pub(crate) fn closed_by_tier<T: Real>(
 /// be failing on is the bound — `E0277`, *required by a bound in
 /// `validate_geometric`*, `CertifiedEnclosure` not implemented for
 /// `Dual<f64>`.
+///
+/// **Tier 3 is local.** Every check of the battery reads one face, edge,
+/// vertex, loop or solid (checks 1-6, 8, 9, 11 and 12 an entity or a pair
+/// of faces across one edge; 7 and 10 a solid), and the session box one
+/// decision on the largest reach. A `⊔` of finished arrivals rests on that
+/// ([`crate::Assembled::carries_its_arrivals`]): its graft is disjoint, so
+/// its gate carries each arrival's verdict and asks none of them again. A
+/// check added here that reads two solids, or two faces of different
+/// solids, is one that gate does not ask; it is the tier-3′ census's, or
+/// the gate has to ask it. The row that goes red when one is added is
+/// `topo`'s `at_f64_a_carried_gather_is_what_a_finish_derives` (its copies
+/// standing in one place, overlapping and touching).
 pub fn validate_geometric<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     body: &Body<T>,
     tol: Tol,
@@ -7741,6 +7753,11 @@ pub(crate) fn tier3_local_checks_marked<
     };
     let mut errors = Vec::new();
     let mut certificate = None;
+
+    // Every check below reads one face, edge, vertex, loop or solid: a
+    // `⊔` of finished arrivals carries their verdicts on that
+    // (`validate_geometric`, "Tier 3 is local"), so a check reading two
+    // solids is not added here.
 
     // ------------------------------------------------------------------
     // Tier 3, check 1: surface implementedness (face-arena order).
@@ -11056,9 +11073,12 @@ impl Bar {
 /// the finished body does not copy them, and [`AtRestBody::into_body`]
 /// drops them with the verdict.
 ///
-/// Its one constructor is the certifying scalars' [`AtRestPolicy::finish`]
+/// It is constructed by the certifying scalars' [`AtRestPolicy::finish`]
 /// (`[topology.tiers]`), which runs [`validate_geometric`] and keeps its
-/// `Ok`; a scalar without certification rights cannot construct one
+/// `Ok`, and from finished bodies alone: their move
+/// ([`AtRestBody::moved_by`]) and a `⊔` of them
+/// ([`crate::Assembled::carries_its_arrivals`]), which carry verdicts a
+/// finish derived; a scalar without certification rights cannot construct one
 /// (its finished type is [`crate::Replay`]). Nothing else can reach
 /// inside: the body is read through [`Deref`](core::ops::Deref) and
 /// never borrowed mutably, and [`AtRestBody::into_body`] hands it back
@@ -11178,6 +11198,32 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         })
     }
 
+    /// **A `⊔`'s tier 3, carried from its arrivals**
+    /// ([`Self::validate_assembled`]): check 7's certificate assembled from
+    /// each arrival's runs, re-keyed into the graft, through
+    /// [`crate::SignCertificate::assembled`], which checks they share one
+    /// band, tolerance and lane and partition the graft's face arena; and
+    /// tier 3's facts, each arrival's re-keyed into the graft, side by
+    /// side. Every arrival was finished at the run's one tolerance, the
+    /// gate's `tol`, and so at its `band`; the assembly asserts it.
+    fn carried(
+        body: &Body<T>,
+        band: Band,
+        tol: Tol,
+        kept: Vec<crate::finish::KeptArrival<T>>,
+    ) -> (crate::props::KeptSign<T>, crate::Tier3Facts<T>) {
+        let quad = kept.first().and_then(|arrival| arrival.sign.read_at().2);
+        let mut facts = crate::Tier3Facts::default();
+        let mut parts = Vec::with_capacity(kept.len());
+        for arrival in kept {
+            parts.push(arrival.sign.of(body));
+            facts.absorb(arrival.facts);
+        }
+        let sign =
+            crate::props::SignCertificate::assembled(body, band, tol, quad, parts).into_parts();
+        (sign, facts)
+    }
+
     /// **Tier 3 over a `⊔`'s graft, then its census as the deciding
     /// operation** ([`crate::census::record_at_rest`]): the certifying
     /// scalars' [`crate::AtRestPolicy::finish_assembled`]. The finished
@@ -11192,21 +11238,35 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         assembled: crate::finish::Assembled<T>,
         tol: Tol,
     ) -> Result<crate::finish::Censused<T>, Vec<ValidationError>> {
-        crate::finish::count_finish();
         let crate::finish::Assembled {
             body,
             carried,
             arrivals,
             first_row,
+            kept,
         } = assembled;
-        let (sign, facts) = geom_core::k_stats::checking(|| {
-            kept_via(
-                structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
-                || validate_geometric_certified(&body, tol),
-            )
-            .map(|(certificate, facts)| (certificate.into_parts(), facts))
-        })?;
         let band = linear_band(tol)?;
+        // Tier 3 is local (`validate_geometric`), and a disjoint graft
+        // shares no cell between arrivals, so where every arrival came
+        // finished (at the run's one tolerance, the gate's) the graft's
+        // tier 3 is theirs: carried, none of it derived again. Otherwise
+        // it is derived.
+        let carried_verdict = kept
+            .filter(|kept| !kept.is_empty())
+            .map(|kept| Self::carried(&body, band, tol, kept));
+        let (sign, facts) = match carried_verdict {
+            Some(verdict) => verdict,
+            None => {
+                crate::finish::count_finish();
+                geom_core::k_stats::checking(|| {
+                    kept_via(
+                        structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
+                        || validate_geometric_certified(&body, tol),
+                    )
+                    .map(|(certificate, facts)| (certificate.into_parts(), facts))
+                })?
+            }
+        };
         let region = CertifiedLanes::<T>::held().region;
         // What the arrivals carried in, confirmed where the graft put it
         // as a deciding door's gate confirms its own: a record that does
@@ -11374,6 +11434,19 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
             ),
             held: self.held.clone(),
         })
+    }
+
+    /// **Its tier-3 verdict, for a `⊔`'s gate to carry**
+    /// ([`crate::FinishedBody::kept_verdict`]).
+    pub(crate) fn kept_verdict(&self) -> crate::finish::KeptVerdict<T>
+    where
+        T: crate::props::AtRestPolicy,
+    {
+        crate::finish::KeptVerdict {
+            sign: std::sync::Arc::clone(&self.sign),
+            facts: std::sync::Arc::clone(&self.facts),
+            held: self.held.clone(),
+        }
     }
 
     /// **This body with tier 3's facts on it**: what the embedding

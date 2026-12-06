@@ -256,6 +256,119 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         self.ties[vertex].push(tie);
     }
 
+    /// **These facts on the aggregate `dst` their body `src` was grafted
+    /// into** with `keys` ([`crate::Assembled::graft_finished`]): every
+    /// key re-keyed to the one the graft minted for it. A tie's sides are
+    /// half-edges, which the key bridge does not name: each is the side
+    /// of its edge's image in the same slot (`he_plus` or `he_minus`), as
+    /// the transplant mints it. Nothing else changes: a disjoint graft
+    /// moves no datum, so every length and class is the source's.
+    ///
+    /// # Panics
+    ///
+    /// Where `keys` has no image of a key the facts hold, or a half-edge
+    /// the facts hold is not on `src`: the graft maps every cell of its
+    /// source and the facts are that source's, so either is a kernel bug.
+    pub(crate) fn grafted_into(
+        &self,
+        src: &crate::Body<T>,
+        dst: &crate::Body<T>,
+        keys: &crate::GraftKeys,
+    ) -> Self {
+        let face = |f: FaceKey| {
+            keys.face(f).unwrap_or_else(|| {
+                unreachable!("the graft maps every face of its source, {f:?} among them")
+            })
+        };
+        let edge = |e: EdgeKey| {
+            keys.edge(e).unwrap_or_else(|| {
+                unreachable!("the graft maps every edge of its source, {e:?} among them")
+            })
+        };
+        let vertex = |v: VertexKey| {
+            keys.vertex(v).unwrap_or_else(|| {
+                unreachable!("the graft maps every vertex of its source, {v:?} among them")
+            })
+        };
+        let side = |he: HalfEdgeKey| {
+            let on = src
+                .half_edges
+                .get(he)
+                .unwrap_or_else(|| unreachable!("a kept tie's side {he:?} is its body's"))
+                .edge;
+            let plus = src.edges[on].he_plus == he;
+            let image = &dst.edges[edge(on)];
+            if plus { image.he_plus } else { image.he_minus }
+        };
+        let mut grafted = Self::default();
+        for (e, class) in &self.classes {
+            grafted.classes.insert(edge(e), *class);
+        }
+        for (f, runs) in &self.edge_runs {
+            grafted.edge_runs.insert(
+                face(f),
+                runs.iter().map(|(&e, &run)| (edge(e), run)).collect(),
+            );
+        }
+        for (f, runs) in &self.vertex_runs {
+            grafted.vertex_runs.insert(
+                face(f),
+                runs.iter().map(|(&v, &run)| (vertex(v), run)).collect(),
+            );
+        }
+        for (f, at) in &self.singular {
+            grafted
+                .singular
+                .insert(face(f), at.iter().map(|&v| vertex(v)).collect());
+        }
+        for (v, ties) in &self.ties {
+            let ties = ties
+                .iter()
+                .map(|tie| TiedVertex {
+                    sides: tie.sides.map(side),
+                    edges: tie.edges.map(edge),
+                    horn: tie.horn.map(|horn| Horn {
+                        face: face(horn.face),
+                        ..horn
+                    }),
+                    ..*tie
+                })
+                .collect();
+            grafted.ties.insert(vertex(v), ties);
+        }
+        grafted
+    }
+
+    /// **`other`'s facts beside these**: the facts of two arrivals of one
+    /// disjoint graft, whose keys no two share.
+    ///
+    /// # Panics
+    ///
+    /// Where a key is held by both: two arrivals of a disjoint graft
+    /// share no cell, so that is a kernel bug.
+    pub(crate) fn absorb(&mut self, other: Self) {
+        fn into<K: slotmap::Key, V>(mine: &mut SecondaryMap<K, V>, theirs: SecondaryMap<K, V>) {
+            for (k, v) in theirs {
+                assert!(
+                    mine.insert(k, v).is_none(),
+                    "two arrivals of one disjoint graft hold a fact at one key"
+                );
+            }
+        }
+        let Self {
+            classes,
+            edge_runs,
+            vertex_runs,
+            singular,
+            ties,
+        } = other;
+        into(&mut self.classes, classes);
+        into(&mut self.edge_runs, edge_runs);
+        into(&mut self.vertex_runs, vertex_runs);
+        into(&mut self.singular, singular);
+        into(&mut self.ties, ties);
+    }
+
     /// **These facts on `body`'s image under `map`**, an isometry's
     /// affine form; `reflected` where it reverses orientation. A tie's
     /// directions (its ray, the direction it parts along, the whole
