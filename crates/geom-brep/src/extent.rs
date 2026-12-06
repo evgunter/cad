@@ -2201,9 +2201,9 @@ impl<T: SpanLocate> Gauge<T> {
         let a = start - centre;
         let b = carrier.eval(T::pi() * T::from_f64(0.5)) - centre;
         let (aa, ab, bb) = (a.dot(a), a.dot(b), b.dot(b));
-        let det = aa * bb - ab * ab;
+        let det = aa * bb - ab.powi(2);
         let trace = aa + bb;
-        let spread = (trace * trace - det * T::from_f64(4.0))
+        let spread = (trace.powi(2) - det * T::from_f64(4.0))
             .max(T::zero())
             .sqrt();
         // The least root of `x² − trace·x + det`, as `det` over the
@@ -2230,11 +2230,11 @@ impl<T: SpanLocate> Gauge<T> {
         // The foot's coordinates `(s, t)` on `A`, `B`: the Gram system.
         let s = (bb * wa - ab * wb) / self.det;
         let t = (aa * wb - ab * wa) / self.det;
-        let gauge = (s * s + t * t).sqrt();
+        let gauge = (s.powi(2) + t.powi(2)).sqrt();
         let foot = self.a * s + self.b * t;
         let height = (w - foot).norm();
         let across = self.least.sqrt() * (T::one() - gauge).abs();
-        (height * height + across * across).sqrt()
+        (height.powi(2) + across.powi(2)).sqrt()
     }
 }
 
