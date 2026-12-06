@@ -80,3 +80,11 @@ Because the texts crossed twice, both were handed the SAME draft of the edited p
 ## Last round (2026-12-06, out 08:32Z)
 
 B shown A's closing report, asked to sign A's amended sentence or amend it, and to hold or move on [BOUND] given A's new reason. A shown B's closing report, asked to hold or move on [BOUND] given B's reasons. Both told a remaining split goes to Ev as a one-line choice.
+
+**Last round, back by 08:33Z** (verbatim: `…-A-last.md`, `…-B-last.md`). A held choice 1 on the bound sentence (an identity holds whether or not the clause states it; what stating it adds is a prescription; the `[tolerance.measure]` sentence answers "the phrase the window was built from"). B moved to choice 1 on that argument and signed A's amended neighbour-edge sentence. **Agreed on every sentence; no split goes to Ev.**
+
+Tokens at stop, as the harness reports them: A 105,194 (6 tool uses, 340 s); B 82,419 (1 tool use, 92 s; the figure dropped, so its context was compacted on resume). The harness gives a context size at each stop, not a per-round spend; the figures in order are A 323,103 / 343,611 / 362,059 / 97,512 / 105,194 and B 328,836 / 341,943 / 354,541 / 366,397 / 82,419.
+
+## To Ev
+
+`[ev]` PR 8521, opened 2026-12-06T08:34Z on `embed/ev-part-reading-edges` (DESIGN edit `82bc3d02d2`; fork-log row, recommendation half, `a547c69bc6`). The body carries each designer's `For Ev` as it stood at the end: the closing-round section with the designer's own last-round replacements applied (`…-A-ForEv-as-sent.md`, `…-B-ForEv-as-sent.md`), labelled A and B, no model named. The mapping (A = Fable 5.2, B = Opus 5.5; bytes 164, 75) goes into the row's second commit once Ev has answered.
