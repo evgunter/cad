@@ -17,7 +17,11 @@ use editor_core::{
 };
 use geom_core::Tol;
 
-fn evaluate(doc: &ProfileDoc, prior: Option<&Evaluation<f64>>, parallel: bool) -> Evaluation<f64> {
+pub(crate) fn evaluate(
+    doc: &ProfileDoc,
+    prior: Option<&Evaluation<f64>>,
+    parallel: bool,
+) -> Evaluation<f64> {
     editor_core::evaluate(
         doc,
         prior,
@@ -31,7 +35,7 @@ fn evaluate(doc: &ProfileDoc, prior: Option<&Evaluation<f64>>, parallel: bool) -
 }
 
 /// A block of half-side `half`, `height` deep, centred on its own xy.
-fn block(doc: ProfileDoc, half: f64, height: Formula) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn block(doc: ProfileDoc, half: f64, height: Formula) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = on_frame(
         doc,
         [0.0, 0.0, 0.0],
@@ -50,7 +54,7 @@ fn block(doc: ProfileDoc, half: f64, height: Formula) -> (ProfileDoc, RecipeNode
 
 /// The fixture: `(doc, bolt, the copy, bolt ⊔ plate's output, the
 /// bolt's output)`.
-fn nested(
+pub(crate) fn nested(
     label: &str,
 ) -> (
     ProfileDoc,
@@ -97,7 +101,7 @@ fn nested(
 }
 
 /// `doc` with `h` set to `value`.
-fn set_h(doc: ProfileDoc, value: f64) -> ProfileDoc {
+pub(crate) fn set_h(doc: ProfileDoc, value: f64) -> ProfileDoc {
     let var = doc.var_named("h").expect("declared");
     step(
         doc,
