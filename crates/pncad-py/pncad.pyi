@@ -3826,6 +3826,23 @@ class DocEdit:
         document does not hold (`unknown_node`) or an edit that would
         leave the label as it is (`label_unchanged`)."""
     @staticmethod
+    def set_bound_shape(
+        node: NodeId, shape: Literal["at_least", "at_most", "equal", "within"]
+    ) -> DocEdit:
+        """Write how an assertion bounds what it checks. A value claim
+        takes the relation and keeps its bound. A clearance keeps each
+        end both shapes hold, `"equal"` being both ends at its one
+        bound: made a band it reads that bound at both ends, and a band
+        made `"equal"` keeps its low end. An end it gains is written at
+        `0`, and an end it drops goes, reported `bound_dropped` where it
+        read a named variable.
+
+        Raises ValueError at this call for another word, and EditError
+        at `apply` for a node the document does not hold
+        (`unknown_node`) or one that cannot take the shape
+        (`bound_shape`: `not_an_assertion`, `band_over_value`,
+        `unchanged`: the shape it already has)."""
+    @staticmethod
     def set_members(node: NodeId, members: Sequence[_BodyArg] | _Operand) -> DocEdit:
         """Replace a node's whole LIST input — a `Node.union`'s or a
         `Node.intersect`'s members, a `Node.subtract`'s tools, a
@@ -7160,13 +7177,19 @@ class Maintenance:
     A `value_dropped` names, on `node`, a placement whose bundle an edit
     wrote whole (`add_constraint`, `remove_constraint`) without one of
     its values: a freedom the new mates fix, or a turn its chain already
-    makes. The variable it read stays; the copy no longer reads it."""
+    makes. The variable it read stays; the copy no longer reads it.
+
+    A `bound_dropped` names, on `node`, an assertion whose bound shape
+    an edit wrote (`DocEdit.set_bound_shape`) without an end of its band
+    that read a named variable or a node's output: the shape holds no
+    such end, so the end's formula went. The variables it read stay."""
 
     @property
     def variant(self) -> str:
         """`strand`, `stranded_read`, `stranded_selection`,
         `stranded_space`, `product_outside_world`, `stranded_appearance`,
-        `value_dropped`, or `anonymous_var_removed`."""
+        `value_dropped`, `anonymous_var_removed`, `yield_removed` or
+        `bound_dropped`."""
 
     @property
     def node(self) -> Optional[NodeId]: ...

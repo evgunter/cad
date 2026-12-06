@@ -239,28 +239,10 @@ fn boundary_edit_err(py: Python<'_>, refusal: BoundaryEdit<'_>, message: String)
 /// same canonical serializer, so their refusals are the words
 /// `Doc.save` and `load` already speak.
 ///
-/// The machine payload is `variant` plus the fields, each present on
-/// every arm and `None` where that arm does not carry it, so
-/// `getattr` never raises and a caller reads the payload without
-/// first branching on `variant`. The tuple is positional and the
-/// match is exhaustive, so an arm added kernel-side arrives here as a
-/// compile error rather than as a silently unprojected payload.
-///
-/// Two names are shared by arms that carry one concept under
-/// different spellings, and the mapping is stated at the match:
-/// `detail` is the underlying reporter's own words (the serializer's,
-/// the JSON reader's, the deserializer's), and `document` is the
-/// document's recorded ε, whichever arm reports it.
-///
-/// Four arms carry a NESTED refusal — a profile-program fault, a
-/// distribution fault, a snapshot refusal, a replayed edit's own
-/// `EditError`. Each crosses as its word on `inner_variant`; the
-/// nested arm's own payload is the inner door's surface (a
-/// `DistributionFault` has its own exception class, and an
-/// `EditError` its own projection) and stays in the message here.
+/// `variant` is the arm's word and the rest is the arm's payload
+/// (`crate::persist_payload`), each attribute present on every arm and
+/// `None` where that arm does not carry it.
 pub(crate) fn persist_err(py: Python<'_>, err: &d::PersistError) -> PyErr {
-    use d::PersistError as E;
-
     let none = || py.None();
     // A field whose own construction failed degrades to `None` rather
     // than replacing the kernel's refusal with a boundary one: the
@@ -268,299 +250,12 @@ pub(crate) fn persist_err(py: Python<'_>, err: &d::PersistError) -> PyErr {
     // must survive a failure to build one of its attributes.
     let obj = |v: PyResult<Py<PyAny>>| v.unwrap_or_else(|_| py.None());
     let text = |s: &str| PyString::new(py, s).unbind().into_any();
-    // `usize`'s and `f64`'s conversions are INFALLIBLE (their error
-    // type is `Infallible`), so these two degrade nowhere: the match
-    // is total.
-    let int = |n: usize| -> Py<PyAny> {
-        match n.into_pyobject(py) {
-            Ok(value) => value.into_any().unbind(),
-        }
-    };
-    let real = |x: f64| -> Py<PyAny> {
-        match x.into_pyobject(py) {
-            Ok(value) => value.into_any().unbind(),
-        }
-    };
-    let node = |n: d::RecipeNodeId| obj(Py::new(py, NodeId(n)).map(|v| v.into_any()));
-    let dim = |d: d::Dimension| text(crate::errors::dimension_tag(d));
-    let word = |tag: &'static str| inner_variant(py, Some(tag));
+    let word = |w: Option<&str>| w.map_or_else(none, text);
+    let int = |n: Option<usize>| n.map_or_else(none, |n| infallible(n.into_pyobject(py)));
+    let real = |x: Option<f64>| x.map_or_else(none, |x| infallible(x.into_pyobject(py)));
+    let id = |i: Option<d::DocumentId>| i.map_or_else(none, |i| text(&i.hex()));
 
-    let (
-        inner,
-        site,
-        which,
-        name,
-        unit,
-        declared,
-        detail,
-        found,
-        header,
-        snapshot,
-        line,
-        column,
-        process,
-        document,
-    ) = match err {
-        // The site crosses as the kernel's own prose for where the float
-        // sits.
-        E::NonFinite { site } => (
-            none(),
-            text(&site.to_string()),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-        ),
-        E::ProfileProgram { node: n, refusal } => (
-            word(crate::tags::program_refusal_tag(refusal)),
-            none(),
-            node(n.id()),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-        ),
-        E::Distribution { var: p, fault } => (
-            word(crate::tags::distribution_fault_tag(fault)),
-            none(),
-            none(),
-            text(&pncad::document::sentence!(pncad::document::Speaker::TAG.var(p)).to_string()),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-        ),
-        E::DisplayUnit {
-            var: p,
-            unit: measures,
-            declared: was,
-        } => (
-            none(),
-            none(),
-            none(),
-            text(&pncad::document::sentence!(pncad::document::Speaker::TAG.var(p)).to_string()),
-            dim(*measures),
-            dim(*was),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-        ),
-        // `message` here, `message` at the parse arm and `detail` at
-        // the unreadable one are one concept — the reporter's own
-        // words — and cross on one attribute.
-        E::Serialize { message } => (
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            text(message),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-        ),
-        E::HeaderId { found: what } => (
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            text(what),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-        ),
-        E::IdMismatch {
-            header: from_header,
-            snapshot: from_snapshot,
-        } => (
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            text(&from_header.hex()),
-            text(&from_snapshot.hex()),
-            none(),
-            none(),
-            none(),
-            none(),
-        ),
-        E::Parse {
-            line: l,
-            column: c,
-            message,
-        } => (
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            text(message),
-            none(),
-            none(),
-            none(),
-            int(*l),
-            int(*c),
-            none(),
-            none(),
-        ),
-        // An index written before binders: where it stands, and no more.
-        E::IndexBeforeBinders { line: l, column: c } => (
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            int(*l),
-            int(*c),
-            none(),
-            none(),
-        ),
-        E::Unreadable {
-            line: l,
-            column: c,
-            detail: what,
-        } => (
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            text(what),
-            none(),
-            none(),
-            none(),
-            int(*l),
-            int(*c),
-            none(),
-            none(),
-        ),
-        // The refusal crosses as a WORD plus the reader's position, not
-        // as prose: `inner_variant` is the dimension check that failed,
-        // from the same map the expression text door's `kind` uses. No
-        // `detail` — there is nothing here that needs a sentence to be
-        // branchable, which is the whole point of the arm.
-        E::Dimension {
-            line: l,
-            column: c,
-            error,
-        } => (
-            word(crate::tags::expr_dimension_error_tag(error)),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            int(*l),
-            int(*c),
-            none(),
-            none(),
-        ),
-        E::Snapshot(inner) => (
-            word(crate::tags::snapshot_error_tag(inner)),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-        ),
-        E::ToleranceConflict {
-            process: committed,
-            document: recorded,
-        } => (
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            real(*committed),
-            real(*recorded),
-        ),
-        // `value` IS the document's recorded ε — the same concept the
-        // conflict arm reports as `document` — so it crosses there.
-        E::ToleranceInvalid { value, .. } => (
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            real(*value),
-        ),
-    };
+    let payload = crate::persist_payload::persist_payload(err);
     typed_err(
         py,
         ErrorClass::Persist,
@@ -569,20 +264,25 @@ pub(crate) fn persist_err(py: Python<'_>, err: &d::PersistError) -> PyErr {
         err.to_string(),
         &[
             ("variant", text(persist_error_tag(err))),
-            ("inner_variant", inner),
-            ("site", site),
-            ("node", which),
-            ("name", name),
-            ("unit", unit),
-            ("declared", declared),
-            ("detail", detail),
-            ("found", found),
-            ("header", header),
-            ("snapshot", snapshot),
-            ("line", line),
-            ("column", column),
-            ("process", process),
-            ("document", document),
+            ("inner_variant", inner_variant(py, payload.inner_variant)),
+            ("site", word(payload.site.as_deref())),
+            (
+                "node",
+                payload
+                    .node
+                    .map_or_else(none, |n| obj(Py::new(py, NodeId(n)).map(Py::into_any))),
+            ),
+            ("name", word(payload.name.as_deref())),
+            ("unit", word(payload.unit)),
+            ("declared", word(payload.declared)),
+            ("detail", word(payload.detail)),
+            ("found", word(payload.found)),
+            ("header", id(payload.header)),
+            ("snapshot", id(payload.snapshot)),
+            ("line", int(payload.line)),
+            ("column", int(payload.column)),
+            ("process", real(payload.process)),
+            ("document", real(payload.document)),
         ],
     )
 }
@@ -4818,6 +4518,41 @@ impl DocEdit {
             inner: d::DocEdit::SetLabel {
                 node: node.0,
                 label,
+            },
+        })
+    }
+
+    /// **Write how an assertion bounds what it checks**: `shape` is
+    /// `"at_least"`, `"at_most"`, `"equal"` or `"within"` (a band). A
+    /// value claim takes the relation and keeps its bound. A clearance
+    /// keeps each end both shapes hold, `"equal"` being both ends at its
+    /// one bound: made a band it reads that bound at both ends, and a
+    /// band made `"equal"` keeps its low end. An end it gains is
+    /// written at `0`, and an end it drops goes, reported
+    /// `bound_dropped` where it read a named variable.
+    ///
+    /// Raises `ValueError` at this call for another word, and
+    /// `EditError` at `apply` for a node the document does not hold
+    /// (`unknown_node`) or one that cannot take the shape
+    /// (`bound_shape`: `not_an_assertion`, `band_over_value`,
+    /// `unchanged`).
+    #[staticmethod]
+    fn set_bound_shape(node: &NodeId, shape: &str) -> PyResult<Self> {
+        let shape = match shape {
+            "at_least" => d::BoundShape::AtLeast,
+            "at_most" => d::BoundShape::AtMost,
+            "equal" => d::BoundShape::Equal,
+            "within" => d::BoundShape::Within,
+            other => {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "a bound shape is `at_least`, `at_most`, `equal` or `within`, not {other:?}"
+                )));
+            }
+        };
+        Ok(Self {
+            inner: d::DocEdit::SetBoundShape {
+                node: node.0,
+                shape,
             },
         })
     }
