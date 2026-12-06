@@ -855,3 +855,37 @@ fn the_splitting_twin_reads_the_dipping_edge_at_its_far_vertex() {
         );
     }
 }
+
+/// Reviewer probe (embed/wedge-clears-review): the sector sliver's `∩`
+/// with its far end from inside ε to past two bands. A far end not past
+/// the band is not a valid body (`[topology.tiers]`): `Embedded` there
+/// is the finding. Prints what every pose that builds is told.
+#[test]
+fn probe_the_sector_sliver_from_inside_the_band_to_past_it() {
+    let eps = Tol::witness().eps();
+    let mut bad = Vec::new();
+    for depth in [0.5, 2.0, 5.0, 9.0, 9.9, 10.1, 11.0, 12.0, 15.0, 19.9, 25.0] {
+        for (scalar, ask) in [
+            ("f64", sliver_asked::<f64> as fn(_, _) -> _),
+            ("Interval", sliver_asked::<geom_core::Interval>),
+        ] {
+            for pose in SLIVER_POSES {
+                let got = std::panic::catch_unwind(|| ask(pose, depth * eps));
+                let word = match &got {
+                    Err(_) => "PANIC (tier 3 or fixture)".to_string(),
+                    Ok(None) => "does not build".to_string(),
+                    Ok(Some(r)) => {
+                        let mut s = format!("{:?}", r.verdict);
+                        s.truncate(120);
+                        format!("{s} [{} splits]", r.receipt.splits)
+                    }
+                };
+                println!("[probe sliver] {scalar} depth={depth}eps pose {pose:?}: {word}");
+                if depth <= 10.0 && word.starts_with("Embedded") {
+                    bad.push(format!("{scalar} depth={depth}eps pose {pose:?}"));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "in-band slivers read Embedded: {bad:#?}");
+}
