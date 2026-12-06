@@ -114,7 +114,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 76;
+const OP_COUNT: usize = 77;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -591,7 +591,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::SetLabel { .. } => (47, false),
         // An assertion's shape written: a document edit, fenced for
         // `SetVariable`'s reason.
-        SessionOp::SetBoundShape { .. } => (75, false),
+        SessionOp::SetBoundShape { .. } => (76, false),
         SessionOp::CreateLabelled { .. } => (48, false),
         // A variable's rename and delete are document edits, fenced
         // for `SetVariable`'s reason.
