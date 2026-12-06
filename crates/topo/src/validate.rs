@@ -11146,6 +11146,10 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         built: crate::finish::Built<T>,
         tol: Tol,
     ) -> Result<Self, Vec<ValidationError>> {
+        geom_core::p4::finish(|| Self::p4_validate(built, tol))
+    }
+
+    fn p4_validate(built: crate::finish::Built<T>, tol: Tol) -> Result<Self, Vec<ValidationError>> {
         crate::finish::count_finish();
         let crate::finish::Built { body, records } = built;
         let (sign, facts) = geom_core::k_stats::checking(|| {
@@ -11189,6 +11193,13 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     ///
     /// As [`validate_geometric`], verbatim, and the band's.
     pub(crate) fn validate_assembled(
+        assembled: crate::finish::Assembled<T>,
+        tol: Tol,
+    ) -> Result<crate::finish::Censused<T>, Vec<ValidationError>> {
+        geom_core::p4::finish(|| Self::p4_validate_assembled(assembled, tol))
+    }
+
+    fn p4_validate_assembled(
         assembled: crate::finish::Assembled<T>,
         tol: Tol,
     ) -> Result<crate::finish::Censused<T>, Vec<ValidationError>> {

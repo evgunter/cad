@@ -9211,10 +9211,13 @@ impl AtRestPolicy for geom_core::interval::Interval {
         crate::AtRestBody::validate_assembled(assembled.into_assembled(), tol)
             .map_err(crate::NotFinished::new)
     }
+    #[cfg(not(feature = "probe-box-arm-off"))]
     /// The switch's box-scalar arm ([`AtRestPolicy::leaf`]).
     type Leaf = crate::Replay<Self>;
+    #[cfg(not(feature = "probe-box-arm-off"))]
     const TAKE_FINISHES: bool = true;
 
+    #[cfg(not(feature = "probe-box-arm-off"))]
     fn leaf_completed(
         body: crate::Completed<Self>,
         records: crate::ContactRecords,
@@ -9223,6 +9226,7 @@ impl AtRestPolicy for geom_core::interval::Interval {
         crate::Replay::of(crate::Built::completed(body, records))
     }
 
+    #[cfg(not(feature = "probe-box-arm-off"))]
     fn leaf_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         _tol: Tol,
@@ -9234,10 +9238,12 @@ impl AtRestPolicy for geom_core::interval::Interval {
         })
     }
 
+    #[cfg(not(feature = "probe-box-arm-off"))]
     fn leaf_as_finished(_leaf: &Self::Leaf) -> Option<&Self::Finished> {
         None
     }
 
+    #[cfg(not(feature = "probe-box-arm-off"))]
     fn take(
         leaf: &std::sync::Arc<Self::Leaf>,
         tol: Tol,
@@ -9247,6 +9253,69 @@ impl AtRestPolicy for geom_core::interval::Interval {
             None => Self::finish(leaf.built(), tol),
         }
         .map(std::sync::Arc::new)
+    }
+    // PROBE (boxfinish/probe-4): the switch's box arm OFF, the f64 arm's shape.
+    #[cfg(feature = "probe-box-arm-off")]
+    type Leaf = crate::AtRestBody<Self>;
+    #[cfg(feature = "probe-box-arm-off")]
+    const TAKE_FINISHES: bool = false;
+
+    #[cfg(feature = "probe-box-arm-off")]
+    /// The finish, its decisions held off this node's verdict log and
+    /// kept on the body for the taker to relog
+    /// (`docs/predicate-dimension-audit.md` F34). A refusal has no
+    /// taker: its record is relogged here, so the failure carries what
+    /// its frame recorded on the way to it.
+    fn leaf_completed(
+        body: crate::Completed<Self>,
+        records: crate::ContactRecords,
+        tol: Tol,
+    ) -> Result<Self::Leaf, crate::NotFinished> {
+        let scope = geom_core::k_stats::Bracket::open();
+        let finished = Self::finish_completed(body, records, tol);
+        let record = scope.finish();
+        match finished {
+            Ok(body) => Ok(body.holding(record)),
+            Err(refused) => {
+                geom_core::k_stats::relog(&record);
+                Err(refused)
+            }
+        }
+    }
+
+    #[cfg(feature = "probe-box-arm-off")]
+    fn leaf_assembled_completed(
+        assembled: crate::CompletedAssembled<Self>,
+        tol: Tol,
+    ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
+        let scope = geom_core::k_stats::Bracket::open();
+        let finished = Self::finish_assembled_completed(assembled, tol);
+        let record = scope.finish();
+        match finished {
+            Ok(censused) => Ok(crate::CensusedLeaf {
+                leaf: censused.body.holding(record),
+                rows: censused.rows,
+                findings: censused.findings,
+            }),
+            Err(refused) => {
+                geom_core::k_stats::relog(&record);
+                Err(refused)
+            }
+        }
+    }
+
+    #[cfg(feature = "probe-box-arm-off")]
+    fn leaf_as_finished(leaf: &Self::Leaf) -> Option<&Self::Finished> {
+        Some(leaf)
+    }
+
+    #[cfg(feature = "probe-box-arm-off")]
+    fn take(
+        leaf: &std::sync::Arc<Self::Leaf>,
+        _tol: Tol,
+    ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
+        leaf.relog_held();
+        Ok(std::sync::Arc::clone(leaf))
     }
 
     fn census_at_rest(
@@ -9416,10 +9485,13 @@ where
         crate::AtRestBody::validate_assembled(assembled.into_assembled(), tol)
             .map_err(crate::NotFinished::new)
     }
+    #[cfg(not(feature = "probe-box-arm-off"))]
     /// The switch's box-scalar arm ([`AtRestPolicy::leaf`]).
     type Leaf = crate::Replay<Self>;
+    #[cfg(not(feature = "probe-box-arm-off"))]
     const TAKE_FINISHES: bool = true;
 
+    #[cfg(not(feature = "probe-box-arm-off"))]
     fn leaf_completed(
         body: crate::Completed<Self>,
         records: crate::ContactRecords,
@@ -9428,6 +9500,7 @@ where
         crate::Replay::of(crate::Built::completed(body, records))
     }
 
+    #[cfg(not(feature = "probe-box-arm-off"))]
     fn leaf_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         _tol: Tol,
@@ -9439,10 +9512,12 @@ where
         })
     }
 
+    #[cfg(not(feature = "probe-box-arm-off"))]
     fn leaf_as_finished(_leaf: &Self::Leaf) -> Option<&Self::Finished> {
         None
     }
 
+    #[cfg(not(feature = "probe-box-arm-off"))]
     fn take(
         leaf: &std::sync::Arc<Self::Leaf>,
         tol: Tol,
@@ -9452,6 +9527,69 @@ where
             None => Self::finish(leaf.built(), tol),
         }
         .map(std::sync::Arc::new)
+    }
+    // PROBE (boxfinish/probe-4): the switch's box arm OFF, the f64 arm's shape.
+    #[cfg(feature = "probe-box-arm-off")]
+    type Leaf = crate::AtRestBody<Self>;
+    #[cfg(feature = "probe-box-arm-off")]
+    const TAKE_FINISHES: bool = false;
+
+    #[cfg(feature = "probe-box-arm-off")]
+    /// The finish, its decisions held off this node's verdict log and
+    /// kept on the body for the taker to relog
+    /// (`docs/predicate-dimension-audit.md` F34). A refusal has no
+    /// taker: its record is relogged here, so the failure carries what
+    /// its frame recorded on the way to it.
+    fn leaf_completed(
+        body: crate::Completed<Self>,
+        records: crate::ContactRecords,
+        tol: Tol,
+    ) -> Result<Self::Leaf, crate::NotFinished> {
+        let scope = geom_core::k_stats::Bracket::open();
+        let finished = Self::finish_completed(body, records, tol);
+        let record = scope.finish();
+        match finished {
+            Ok(body) => Ok(body.holding(record)),
+            Err(refused) => {
+                geom_core::k_stats::relog(&record);
+                Err(refused)
+            }
+        }
+    }
+
+    #[cfg(feature = "probe-box-arm-off")]
+    fn leaf_assembled_completed(
+        assembled: crate::CompletedAssembled<Self>,
+        tol: Tol,
+    ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
+        let scope = geom_core::k_stats::Bracket::open();
+        let finished = Self::finish_assembled_completed(assembled, tol);
+        let record = scope.finish();
+        match finished {
+            Ok(censused) => Ok(crate::CensusedLeaf {
+                leaf: censused.body.holding(record),
+                rows: censused.rows,
+                findings: censused.findings,
+            }),
+            Err(refused) => {
+                geom_core::k_stats::relog(&record);
+                Err(refused)
+            }
+        }
+    }
+
+    #[cfg(feature = "probe-box-arm-off")]
+    fn leaf_as_finished(leaf: &Self::Leaf) -> Option<&Self::Finished> {
+        Some(leaf)
+    }
+
+    #[cfg(feature = "probe-box-arm-off")]
+    fn take(
+        leaf: &std::sync::Arc<Self::Leaf>,
+        _tol: Tol,
+    ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
+        leaf.relog_held();
+        Ok(std::sync::Arc::clone(leaf))
     }
 
     fn census_at_rest(

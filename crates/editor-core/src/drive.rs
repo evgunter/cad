@@ -1514,6 +1514,43 @@ pub fn drive(
     drive_scheduled(doc, analyzed, config, Schedule::Natural, stop, tol)
 }
 
+/// PROBE (probe-4): the test's or run's label.
+fn p4_label() -> String {
+    std::env::var("BOXFINISH_P4_LABEL")
+        .ok()
+        .or_else(|| std::thread::current().name().map(str::to_owned))
+        .unwrap_or_else(|| "?".to_owned())
+        .replace(['\t', '|'], "_")
+}
+
+/// PROBE (probe-4): one leaf, timed, with its verdict's line.
+fn p4_leaf<R, E>(
+    b: &Box_,
+    sum: &std::sync::atomic::AtomicU64,
+    t: std::time::Instant,
+    drive: u64,
+    i: u64,
+    run: impl FnOnce() -> Result<(LeafVerdict, SymCounts, R), E>,
+) -> Result<(LeafVerdict, SymCounts, R), E> {
+    let out = run();
+    let ns = t.elapsed().as_nanos() as u64;
+    sum.fetch_add(ns, std::sync::atomic::Ordering::Relaxed);
+    if geom_core::p4::on() {
+        let v = match &out {
+            Ok((LeafVerdict::Certified(_), _, _)) => "certified".to_owned(),
+            Ok((LeafVerdict::Refused(r), _, _)) => format!("refused:{:?}", r.class()),
+            Ok((LeafVerdict::Bisect { deciding, .. }, _, _)) => format!("bisect:{deciding:?}"),
+            Err(_) => "stopped".to_owned(),
+        };
+        geom_core::p4::line(&format!(
+            "LEAF\t{}|d{drive}|l{i}\t{ns}\t{v}\t{:?}",
+            p4_label(),
+            b.box_
+        ));
+    }
+    out
+}
+
 /// **How a parallel drive's leaves meet the store's claims**: as the
 /// schedule has them, or, as test support, with held entries answered
 /// as duplicates (`eval::store::Forcing`), a schedule a parallel drive
@@ -1543,8 +1580,36 @@ pub(crate) fn drive_scheduled(
     if root.varying().next().is_none() {
         return Err(DriveRefusal::NothingVaries);
     }
+    // PROBE (probe-4): BOXFINISH_STORE=off|table|nodes, BOXFINISH_SERIAL=1.
+    let p4_config;
+    let config = {
+        let mut c = config.clone();
+        match std::env::var("BOXFINISH_STORE").as_deref() {
+            Ok("off") => c.memo = MemoDial::Off,
+            Ok("table") => c.memo = MemoDial::Table,
+            Ok("nodes") => c.memo = MemoDial::Nodes,
+            _ => {}
+        }
+        if std::env::var_os("BOXFINISH_SERIAL").is_some() {
+            c.parallel = false;
+        }
+        p4_config = c;
+        &p4_config
+    };
+    static P4_DRIVE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let p4_drive = P4_DRIVE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let p4_t0 = std::time::Instant::now();
+    let p4_leaf_ns = std::sync::atomic::AtomicU64::new(0);
+    let p4_leaves = std::sync::atomic::AtomicU64::new(0);
+    let p4_take0 = (
+        geom_core::p4::TAKE_NS.load(std::sync::atomic::Ordering::Relaxed),
+        geom_core::p4::TAKES.load(std::sync::atomic::Ordering::Relaxed),
+        geom_core::p4::SETTLE_NS.load(std::sync::atomic::Ordering::Relaxed),
+    );
+    geom_core::p4::dump("pre");
 
     let witness = witness_build(doc, analyzed, None, stop, tol)?;
+    let p4_witness_ns = p4_t0.elapsed().as_nanos();
     let witness_vector = Arc::new(certifying_vector(doc, &witness));
     let witness_key = witness_vector.key();
     // The witness EVALUATION stays alive for the whole drive, not just
@@ -1610,18 +1675,31 @@ pub(crate) fn drive_scheduled(
             break;
         }
         let leaf = |b: &Box_| {
-            classify(
-                doc,
-                &b.box_,
-                &witness,
-                &witness_vector,
-                witness_key,
-                config.symbolic,
-                &memo,
-                None,
-                stop,
-                tol,
-            )
+            let p4_i = p4_leaves.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if geom_core::p4::on() && !config.parallel {
+                *crate::eval::P4_LEAF
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                    format!("{}|d{p4_drive}|l{p4_i}", p4_label());
+                geom_core::p4::IN_LEAF.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            let p4_t = std::time::Instant::now();
+            let out = p4_leaf(b, &p4_leaf_ns, p4_t, p4_drive, p4_i, || {
+                classify(
+                    doc,
+                    &b.box_,
+                    &witness,
+                    &witness_vector,
+                    witness_key,
+                    config.symbolic,
+                    &memo,
+                    None,
+                    stop,
+                    tol,
+                )
+            });
+            geom_core::p4::IN_LEAF.store(false, std::sync::atomic::Ordering::Relaxed);
+            out
         };
         let verdicts: Result<Vec<(LeafVerdict, SymCounts, Rests)>, crate::Stopped> =
             if config.parallel {
@@ -1749,6 +1827,45 @@ pub(crate) fn drive_scheduled(
         decisions.frozen = memo.table.frozen();
     }
     let accounting = account(analyzed, &root, &certified, &refused);
+    if geom_core::p4::on() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let size = memo.size();
+        let mut cert: Vec<String> = certified.iter().map(|c| format!("{:?}", c.box_)).collect();
+        cert.sort();
+        let mut refs: Vec<String> = refused
+            .iter()
+            .map(|r| format!("{:?}{:?}", r.box_, r.reason.class()))
+            .collect();
+        refs.sort();
+        let mut classes = BTreeMap::<String, usize>::new();
+        for r in &refused {
+            *classes
+                .entry(format!("{:?}", r.reason.class()))
+                .or_default() += 1;
+        }
+        geom_core::p4::line(&format!(
+            "DRIVE\t{}|d{p4_drive}\tmemo={:?}\tparallel={}\tleaves={}\tcertified={}\trefused={}\tsplits={splits}\twall_ns={}\twitness_ns={p4_witness_ns}\tleaf_ns={}\tentries={}\tstore_refusals={}\tunserved={}\ttake_ns={}\ttakes={}\tsettle_ns={}\taccounting={:?}\tcert_set={:x}\trefused_set={:x}\tclasses={classes:?}\tdecisions={:?}",
+            p4_label(),
+            config.memo,
+            config.parallel,
+            p4_leaves.load(Relaxed),
+            certified.len(),
+            refused.len(),
+            p4_t0.elapsed().as_nanos(),
+            p4_leaf_ns.load(Relaxed),
+            size.entries,
+            size.refusals,
+            size.unserved_leaves,
+            geom_core::p4::TAKE_NS.load(Relaxed) - p4_take0.0,
+            geom_core::p4::TAKES.load(Relaxed) - p4_take0.1,
+            geom_core::p4::SETTLE_NS.load(Relaxed) - p4_take0.2,
+            accounting,
+            geom_core::p4::fingerprint(&cert),
+            geom_core::p4::fingerprint(&refs),
+            decisions,
+        ));
+        geom_core::p4::dump(&format!("{}|d{p4_drive}", p4_label()));
+    }
     Ok(ParamBoxVerdict {
         certified,
         refused,

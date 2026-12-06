@@ -62,6 +62,8 @@ probe = ["geom-core/probe", "geom-brep/probe"]
 # Opt-in and instrumentation only — it changes no result — run through
 # `scripts/door-tier3-meter.py`.
 door-tier3-meter = []
+# PROBE (boxfinish/probe-4): the box-scalar switch's box arm off.
+probe-box-arm-off = []
 
 [dependencies]
 # D9: the kernel's transcendentals are the pure-Rust libm (clippy.toml's system-libm entries).

@@ -6336,6 +6336,7 @@ where
         .map(|row| Arc::new(row.sym.identities_alone()))
         .filter(|record| record.registrations() > 0);
     let mut claim = None;
+    let p4 = p4_open(doc, id, matches!(prior, NodePrior::Store(..)));
     let (step, record) = node_mints(op_env.mints, id, at).node(part.as_deref(), || {
         eval_node_in(doc, env, id, results, prior, op_env, at, &mut claim, tol)
     });
@@ -6344,12 +6345,139 @@ where
         None => record,
     };
     let step = recorded(step, record);
+    let p4_kind = claim.as_ref().map(store::Pending::p4_kind);
+    if let Some(p4) = p4 {
+        p4_close(p4, &step, p4_kind);
+    }
     // A result this leaf computed for the drive's store goes there with
     // its record (`store::Pending::settle`).
     if let Some(pending) = claim {
         pending.settle(&step.result);
     }
     step
+}
+
+/// PROBE (probe-4): one node run in a drive leaf.
+struct P4Node {
+    t: std::time::Instant,
+    depth: u64,
+    kind: &'static str,
+    outer: &'static str,
+    store: bool,
+    id: RecipeNodeId,
+    finish: u64,
+    decide: u64,
+    ladder: u64,
+    decisions: u64,
+}
+
+fn p4_kind_name(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> &'static str {
+    static NAMES: std::sync::Mutex<BTreeMap<String, &'static str>> =
+        std::sync::Mutex::new(BTreeMap::new());
+    let full = doc
+        .node(id)
+        .map_or_else(|| "?".to_owned(), |n| format!("{n:?}"));
+    let name: String = full
+        .chars()
+        .take_while(|c| c.is_alphanumeric() || *c == '_')
+        .collect();
+    let mut names = NAMES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    names
+        .entry(name.clone())
+        .or_insert_with(|| Box::leak(name.into_boxed_str()))
+}
+
+fn p4_open(doc: &Doc<ProfileProgram>, id: RecipeNodeId, store: bool) -> Option<P4Node> {
+    use std::sync::atomic::Ordering::Relaxed;
+    if !(geom_core::p4::on() && geom_core::p4::IN_LEAF.load(Relaxed)) {
+        return None;
+    }
+    let kind = p4_kind_name(doc, id);
+    let depth = geom_core::p4::DEPTH.fetch_add(1, Relaxed);
+    store::P4_KEY
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .remove(&depth);
+    Some(P4Node {
+        depth,
+        outer: geom_core::p4::set_node(kind),
+        kind,
+        store,
+        id,
+        finish: geom_core::p4::FINISH_NS.load(Relaxed),
+        decide: geom_core::p4::DECIDE_NS.load(Relaxed),
+        ladder: geom_core::p4::LADDER_NS.load(Relaxed),
+        decisions: geom_core::p4::DECISIONS.load(Relaxed),
+        t: std::time::Instant::now(),
+    })
+}
+
+fn p4_close<T: topo::AtRestPolicy + Decide>(
+    p4: P4Node,
+    step: &NodeStep<T>,
+    pending: Option<&'static str>,
+) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let ns = p4.t.elapsed().as_nanos() as u64;
+    geom_core::p4::DEPTH.fetch_sub(1, Relaxed);
+    geom_core::p4::set_node(p4.outer);
+    let finish = geom_core::p4::FINISH_NS.load(Relaxed) - p4.finish;
+    let decide = geom_core::p4::DECIDE_NS.load(Relaxed) - p4.decide;
+    let ladder = geom_core::p4::LADDER_NS.load(Relaxed) - p4.ladder;
+    let decisions = geom_core::p4::DECISIONS.load(Relaxed) - p4.decisions;
+    let outcome = match (step.reused, pending, p4.store) {
+        (true, _, true) => "served",
+        (true, _, false) => "reused-prior",
+        (false, Some(kind), _) => kind,
+        (false, None, true) => "built-unkeyed",
+        (false, None, false) => "built-nostore",
+    };
+    let key = store::P4_KEY
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .remove(&p4.depth)
+        .unwrap_or_else(|| "-\t-\t-\t-".to_owned());
+    // The result's fingerprints, outside the timed run: the body (payload),
+    // the log (verdicts, escalations, marks), the record.
+    let (res, body, log, rec) = if step.reused {
+        ("-", 0, 0, 0)
+    } else {
+        match &step.result {
+            NodeResult::Ok(v) => (
+                "ok",
+                geom_core::p4::fingerprint(&v.payload),
+                geom_core::p4::fingerprint(&(&v.verdicts, &v.escalations, &v.marks)),
+                geom_core::p4::fingerprint(&*v.sym),
+            ),
+            NodeResult::Failed(e) => (
+                "failed",
+                geom_core::p4::fingerprint(&e.kind),
+                geom_core::p4::fingerprint(&e.escalations),
+                geom_core::p4::fingerprint(&*e.sym),
+            ),
+            NodeResult::Members(_) => ("members", 0, 0, 0),
+            NodeResult::Poisoned { .. } => ("poisoned", 0, 0, 0),
+        }
+    };
+    geom_core::p4::line(&format!(
+        "NODE\t{}\t{}\t{:?}\t{}\t{outcome}\t{res}\t{ns}\t{finish}\t{decide}\t{ladder}\t{decisions}\t{body:x}\t{log:x}\t{rec:x}\t{key}",
+        p4_leaf_tag(),
+        p4.depth,
+        p4.id,
+        p4.kind,
+    ));
+}
+
+/// PROBE (probe-4): "drive|leaf", set by the drive.
+pub(crate) static P4_LEAF: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+fn p4_leaf_tag() -> String {
+    P4_LEAF
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
 }
 
 /// `step` with what its scope left in the symbolic session written on
@@ -6714,12 +6842,13 @@ where
             .map(|v| NodeResult::Ok(v.clone())),
         // A reader of a door's census is built in every leaf
         // (`store::bars_the_store`).
-        NodePrior::Store(..)
+        NodePrior::Store(store, box_)
             if store::bars_the_store(stands.values().map(|stand| match stand {
                 Stand::Value(v) => &v.carry,
                 Stand::Family(family) => &family.carry,
             })) =>
         {
+            store.p4_note(id, content_key, naming_key, box_);
             None
         }
         NodePrior::Store(store, box_) => match store.take(id, content_key, naming_key, box_) {

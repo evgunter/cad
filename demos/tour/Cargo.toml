@@ -49,6 +49,7 @@ path = "tests/all.rs"
 [features]
 probe = ["pncad/probe"]
 budget = ["pncad/budget"]
+probe-box-arm-off = ["pncad/probe-box-arm-off"]
 
 # The façade carries the tour. The tour is the façade's acceptance
 # corpus (LIB-U1): every scene, and every kernel type they touch

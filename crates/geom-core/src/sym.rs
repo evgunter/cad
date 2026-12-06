@@ -5968,7 +5968,25 @@ impl<T: Decide> Decide for Sym<T> {
     fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
         #[cfg(feature = "sym-revalue-testing")]
         let noted = revalue::note(self.node, self.value);
+        let p4_t0 = crate::p4::on().then(std::time::Instant::now);
         let decided = self.decide_sign(band);
+        if let Some(t) = p4_t0 {
+            let (numeric, ladder, outcome) = P4_PARTS.with(std::cell::Cell::take);
+            let outcome = match (outcome, decided.is_ok()) {
+                ("climbed-unproved", false) => "climbed-undecided",
+                ("climbed-unproved", true) => "climbed-unproved-numeric-ok",
+                ("refuted-or-invalid", false) => "refuted-or-invalid-undecided",
+                ("numeric", false) => "numeric-undecided",
+                (o, _) => o,
+            };
+            crate::p4::decided(
+                crate::k_stats::current_predicate(),
+                t.elapsed().as_nanos() as u64,
+                numeric,
+                ladder,
+                outcome,
+            );
+        }
         #[cfg(feature = "sym-revalue-testing")]
         revalue::settle(noted, &decided);
         decided
@@ -5992,6 +6010,12 @@ impl<T: Decide> Decide for Sym<T> {
     }
 }
 
+thread_local! {
+    /// PROBE (probe-4): the last decision's numeric ns, ladder ns, path.
+    static P4_PARTS: std::cell::Cell<(u64, u64, &'static str)> =
+        const { std::cell::Cell::new((0, 0, "none")) };
+}
+
 impl<T: Decide> Sym<T> {
     /// [`Decide::sign_within`]'s body, apart so the re-valuation hook
     /// can read the outcome it returns.
@@ -6001,8 +6025,12 @@ impl<T: Decide> Sym<T> {
         #[cfg(feature = "probe")]
         let mark = crate::k_stats::sink_mark();
         note_witness(T::WITNESS);
+        let p4_t = std::time::Instant::now();
         let numeric = self.value.sign_within(band);
+        let p4_num = p4_t.elapsed().as_nanos() as u64;
+        P4_PARTS.with(|c| c.set((p4_num, 0, "numeric")));
         if let Some(deferred) = deferred::defer(self.node, numeric, self.value.enclosure_probe()) {
+            P4_PARTS.with(|c| c.set((p4_num, 0, "deferred")));
             count_decision(false);
             return deferred;
         }
@@ -6024,11 +6052,25 @@ impl<T: Decide> Sym<T> {
         let refuted = !domain_violation
             && matches!(T::WITNESS, crate::Witness::Exact)
             && point::refutes(self.node);
+        let p4_l = std::time::Instant::now();
         let answered = if domain_violation || refuted {
             None
         } else {
             discharge_checked(self.node, self.value.enclosure_probe())
         };
+        P4_PARTS.with(|c| {
+            c.set((
+                p4_num,
+                p4_l.elapsed().as_nanos() as u64,
+                if domain_violation || refuted {
+                    "refuted-or-invalid"
+                } else if answered.is_some() {
+                    "climbed-proved"
+                } else {
+                    "climbed-unproved"
+                },
+            ));
+        });
         count_decision(answered.is_some());
         if answered.is_some() {
             #[cfg(feature = "probe")]

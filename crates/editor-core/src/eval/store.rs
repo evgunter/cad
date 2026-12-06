@@ -185,6 +185,67 @@ enum Slot<T: topo::AtRestPolicy + Decide> {
     Held(Arc<NodeResult<T>>),
 }
 
+/// PROBE (probe-4): the key the last store lookup (or barred node) made.
+pub(crate) static P4_KEY: Mutex<BTreeMap<u64, String>> = Mutex::new(BTreeMap::new());
+
+pub(crate) fn p4_note_key(key: &StoreKey) {
+    let brackets: Vec<String> = key
+        .brackets
+        .iter()
+        .map(|(v, lo, hi)| {
+            format!(
+                "{v:?}:{:.6e}:{:.6e}",
+                f64::from_bits(*lo),
+                f64::from_bits(*hi)
+            )
+        })
+        .collect();
+    let depth = geom_core::p4::DEPTH
+        .load(std::sync::atomic::Ordering::Relaxed)
+        .saturating_sub(1);
+    P4_KEY
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(
+            depth,
+            format!(
+                "{:?}\t{:?}\t{:?}\t{}",
+                key.node,
+                key.content,
+                key.naming,
+                brackets.join(",")
+            ),
+        );
+}
+
+struct P4Take(Option<std::time::Instant>);
+impl Drop for P4Take {
+    fn drop(&mut self) {
+        if let Some(t) = self.0 {
+            geom_core::p4::TAKE_NS.fetch_add(
+                t.elapsed().as_nanos() as u64,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+            geom_core::p4::TAKES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+}
+
+impl<T: topo::AtRestPolicy + Decide> NodeStore<T> {
+    /// PROBE (probe-4): note the key a barred node would have had.
+    pub(crate) fn p4_note(
+        &self,
+        node: RecipeNodeId,
+        content: ContentKey,
+        naming: NamingKey,
+        box_: &ParamBox,
+    ) {
+        if geom_core::p4::on() {
+            p4_note_key(&self.reads.key(node, content, naming, box_));
+        }
+    }
+}
+
 /// **One drive's node results** (module docs).
 pub(crate) struct NodeStore<T: topo::AtRestPolicy + Decide> {
     reads: Arc<ReadSets>,
@@ -319,7 +380,12 @@ impl<T: topo::AtRestPolicy + Decide> NodeStore<T> {
         naming: NamingKey,
         box_: &ParamBox,
     ) -> Taken<'_, T> {
+        let p4_t = geom_core::p4::on().then(std::time::Instant::now);
         let key = self.reads.key(node, content, naming, box_);
+        if p4_t.is_some() {
+            p4_note_key(&key);
+        }
+        let _p4 = P4Take(p4_t);
         let held = {
             let mut slots = self.slots();
             match slots.get(&key) {
@@ -361,6 +427,25 @@ impl<T: topo::AtRestPolicy + Decide> Pending<'_, T> {
     /// under a claim, compared under a duplicate; neither where the
     /// result carries a door's census ([`bars_the_store`]).
     pub(crate) fn settle(self, result: &NodeResult<T>) {
+        let p4_t = geom_core::p4::on().then(std::time::Instant::now);
+        self.p4_settle(result);
+        if let Some(t) = p4_t {
+            geom_core::p4::SETTLE_NS.fetch_add(
+                t.elapsed().as_nanos() as u64,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
+    }
+
+    /// PROBE (probe-4): which kind of pending this is.
+    pub(crate) fn p4_kind(&self) -> &'static str {
+        match self {
+            Self::Claim(_) => "built-claim",
+            Self::Duplicate(_) => "built-duplicate",
+        }
+    }
+
+    fn p4_settle(self, result: &NodeResult<T>) {
         let barred = match result {
             NodeResult::Ok(v) => bars_the_store(core::iter::once(&v.carry)),
             NodeResult::Failed(_) => false,

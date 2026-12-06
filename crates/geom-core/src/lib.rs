@@ -30,6 +30,7 @@ pub mod lift;
 pub mod linalg;
 pub mod line2;
 pub mod one_line;
+pub mod p4;
 mod param;
 pub mod period;
 pub mod predicate;
