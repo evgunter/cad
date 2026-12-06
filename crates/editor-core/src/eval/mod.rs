@@ -6461,6 +6461,15 @@ fn p4_close<T: topo::AtRestPolicy + Decide>(
             NodeResult::Poisoned { .. } => ("poisoned", 0, 0, 0),
         }
     };
+    if !step.reused
+        && let Ok(want) = std::env::var("BOXFINISH_P4_PAYLOAD")
+        && want == p4.kind
+        && let NodeResult::Ok(v) = &step.result
+    {
+        let text = format!("{:?}", v.payload);
+        let cut: String = text.chars().take(1500).collect();
+        geom_core::p4::line(&format!("PAYLOAD\t{}\t{:?}\t{cut}", p4_leaf_tag(), p4.id));
+    }
     geom_core::p4::line(&format!(
         "NODE\t{}\t{}\t{:?}\t{}\t{outcome}\t{res}\t{ns}\t{finish}\t{decide}\t{ladder}\t{decisions}\t{body:x}\t{log:x}\t{rec:x}\t{key}",
         p4_leaf_tag(),
