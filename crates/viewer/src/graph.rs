@@ -304,7 +304,7 @@ fn is_box(node: &Node<ProfileProgram>) -> bool {
 /// **Every glyph [`kind_glyph`] answers.** The chrome draws only glyphs
 /// its bundled fonts hold (the rule beside `GLYPH_REMOVE`), and the
 /// pane's tests hold each of these to it.
-pub const KIND_GLYPHS: [&str; 9] = ["✏", "📐", "■", "⊗", "▣", "⬡", "⚙", "⬢", "📏"];
+pub const KIND_GLYPHS: [&str; 9] = ["🖊", "⌖", "■", "⊗", "▣", "⊟", "🛠", "⬣", "⚖"];
 
 /// **What kind of node a box is, at a glance**, by what it makes: a
 /// profile, a datum, a body built from a shape, a combination of

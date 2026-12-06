@@ -16432,14 +16432,26 @@ mod properties_pane_tests {
             crate::tree::headline(&row.spoken, row.which.as_deref()).lead
         }
 
-        /// **A click on a box seats an open tool as a tree-row click
-        /// does**: with the boolean tool open, the placement's box
-        /// clicked selects the placement and is the tool's pick.
+        /// **A box hovered is the row hovered, and a click on it seats
+        /// an open tool as a tree-row click does**: the slot the
+        /// viewport lights a clearance's witness by names the box's
+        /// node while the pointer rests on it; then, with the boolean
+        /// tool open, the box clicked selects the placement and is the
+        /// tool's pick. One app for both, since it is the cost.
         #[test]
-        fn a_click_on_a_box_selects_it_and_seats_the_open_tool() {
+        fn a_box_hovered_is_the_row_hovered_and_clicked_seats_the_open_tool() {
             let mut driven = graph_shown();
-            driven.app.tools.open(crate::tools::ToolKind::Boolean);
             let name = placement_name(&driven);
+            let painted = driven.quiet();
+            assert_eq!(driven.app.row_hovered, None, "nothing is hovered");
+            driven.hovered(Driven::only(&painted, &name));
+            assert_eq!(
+                driven.app.row_hovered,
+                Some(placement()),
+                "the box hovered is the row hovered"
+            );
+
+            driven.app.tools.open(crate::tools::ToolKind::Boolean);
             driven.click(&name);
             driven.quiet();
             assert_eq!(
@@ -16457,20 +16469,6 @@ mod properties_pane_tests {
                 vec![placement()],
                 "and the open tool takes it as a pick"
             );
-        }
-
-        /// **A box hovered is the row hovered**: the slot the viewport
-        /// lights a clearance's witness by names the box's node while
-        /// the pointer rests on it, and nothing once it leaves.
-        #[test]
-        fn a_box_hovered_is_the_row_hovered() {
-            let mut driven = graph_shown();
-            let name = placement_name(&driven);
-            let painted = driven.quiet();
-            assert_eq!(driven.app.row_hovered, None, "nothing is hovered");
-            let at = Driven::only(&painted, &name);
-            driven.hovered(at);
-            assert_eq!(driven.app.row_hovered, Some(placement()));
         }
     }
 }

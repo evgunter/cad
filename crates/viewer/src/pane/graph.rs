@@ -194,8 +194,8 @@ pub(crate) fn arrow_shapes(
 /// row's tone says how loud it is; the words are the node's status's.
 pub(crate) fn status_glyph(status: &RowStatus) -> &'static str {
     match status {
-        RowStatus::Ok | RowStatus::Failed { .. } => "●",
-        RowStatus::Poisoned { .. } => "◐",
+        RowStatus::Ok | RowStatus::Failed { .. } => "⏺",
+        RowStatus::Poisoned { .. } => "◑",
         RowStatus::Unevaluated => "○",
     }
 }
@@ -669,7 +669,7 @@ mod tests {
             "nor a poisoned row's pointer: {said:?}"
         );
         assert!(
-            said.contains(&"◐"),
+            said.contains(&"◑"),
             "the poisoned box's indicator: {said:?}"
         );
     }
