@@ -596,8 +596,9 @@ Moved from DESIGN `[topology]` on 2026-10-17, verbatim. Bracketed ids (`[topolog
   reading of the other component; the chord over its length
   otherwise). A table carries none, and has its minted the same way,
   once at validate. Each is a `geom_core::UnitVec2`, a unit by the
-  maker that made it. A door that needs a direction reads it here, and the mint is the one
-  place that divides the difference of two vertices by its length. The
+  maker that made it. A door that needs a direction reads it here, and
+  the mint is the one place that divides the difference of two
+  vertices by its length. The
   form is redundant (the vertices lie on the
   carrier, a recorded direction agrees with them, Δθ agrees with them
   mod 2π, 0 < |Δθ| ≤ 2π), and those
