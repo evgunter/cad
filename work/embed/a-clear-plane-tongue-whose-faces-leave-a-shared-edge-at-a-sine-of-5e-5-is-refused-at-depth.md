@@ -30,8 +30,7 @@ are depth 40 and 65 536 pairs.
 The body is plane-faced and tier 3 passes it. `B`'s nearest part away
 from what the pair shares is `T`, five bands over `A`, `y0` to `xt − 1`
 from `S`. Its run times the sine is at least 5e-8 (five bands) in every
-row, and the row that holds reads no larger a lever than those that
-refuse.
+row: 5e-8 at `y0 = 1e-3, xt = 1`, 2.5e-6 to 1e-5 in the others.
 
 **Not** `work/embedchart/a-corner-cut-along-an-edge-to-a-convex-corner-leaves-a-half-no-depth-presents.md`'s
 defect: with `clearance::cut_at` forced to the midpoint (that row's
