@@ -145,7 +145,9 @@ bound is the kind of logic that is easy to get subtly wrong.
 
 What the Spec expected and what was measured, where they differ:
 
-- **The near run's door** is `geom_brep::Strangers` in `extent.rs`:
+- **The near run's door** (retired 2026-12-06: the question now
+  measures the run itself, `geom_brep::NearRun`, below) was
+  `geom_brep::Strangers` in `extent.rs`:
   every edge in pieces, each a chord with a bulge, read differences
   first; an arc of a circle also about its whole circle. It is
   `T: SpanLocate` and cannot `decide`, and the Sym floor holds (4 of 4).
@@ -153,14 +155,16 @@ What the Spec expected and what was measured, where they differ:
   said: a cover's near distance from a line reads zero for an arc in
   its own plane and does not certify for a parallel segment at a box
   scalar (the PR body's three dropped readings).
-- **Piece counts carry verdicts**: a line 1 as the shared edge and 16
+- **Piece counts carried verdicts** (retired 2026-12-06: no fixed count
+  is left; below): a line 1 as the shared edge and 16
   as a stranger, a circle's arc 8 and 16, an ellipse or spiric 32, a
   spline 64. A spline at 32 refused the tour's spring; at 16 a long
   helical sweep. Filed P1:
   `a-curved-edge-that-is-no-circle-is-read-through-its-pieces-bulge-so-a-strip-narrower-than-it-has-no-near-run`.
 - **"What they share" is pair-wide** (every edge and vertex on both
   faces), not the shared edge's own two ends.
-- **The slot holds `Run { near, far }`**, not one number: the spanned
+- **The slot held `Run { near, far }`** (retired 2026-12-06: tier 3
+  keeps the far run alone again), not one number: the spanned
   raise is the question's, and `min(near, max(far, spanned))` is no
   function of `min(near, far)`.
 - **The carrier arm past a right angle** reads `sin θ`, not one: the
