@@ -2254,7 +2254,17 @@ impl<T: SpanLocate> Gauge<T> {
         // near circle; either reads `σ` past the true one at `f64`.
         let half = T::from_f64(0.5);
         let top = (aa + bb) * half + (((aa - bb) * half).powi(2) + ab.powi(2)).sqrt();
-        let least = (det / top).max(T::zero());
+        let least = match review_switch::get().sigma_form {
+            // the reviewed head's form: trace discriminant
+            1 => {
+                let trace = aa + bb;
+                let spread = (trace.powi(2) - det * T::from_f64(4.0)).max(T::zero()).sqrt();
+                (det * T::from_f64(2.0) / (trace + spread)).max(T::zero())
+            }
+            // gram_low's form: the mean less the root
+            2 => ((aa + bb) * half - (((aa - bb) * half).powi(2) + ab.powi(2)).sqrt()).max(T::zero()),
+            _ => (det / top).max(T::zero()),
+        };
         Some(Self {
             centre,
             a,
@@ -2269,7 +2279,7 @@ impl<T: SpanLocate> Gauge<T> {
     /// joined with the locus's gauge where it has one: the greater of
     /// the two, each a distance from below.
     fn joined(gauge: Option<&Self>, near: T, p: Point3<T>) -> T {
-        gauge.map_or(near, |gauge| near.max(gauge.distance_below(p)))
+        gauge.map_or(near, |gauge| review_switch::join(near, gauge.distance_below(p)))
     }
 
     /// How far `p` stands from the ellipse, from below. At a box
@@ -2288,7 +2298,7 @@ impl<T: SpanLocate> Gauge<T> {
         // The foot's coordinates `(s, t)` on `A`, `B`: the Gram system.
         let s = (bb * wa - ab * wb) / self.det;
         let t = (aa * wb - ab * wa) / self.det;
-        let gauge = (s.powi(2) + t.powi(2)).sqrt();
+        let gauge = if sw.square_as_product { (s * s + t * t).sqrt() } else { (s.powi(2) + t.powi(2)).sqrt() };
         let foot = self.a * s + self.b * t;
         let height = if sw.no_height { T::zero() } else { (w - foot).norm() };
         let sigma2 = if sw.sigma_greatest {
@@ -2318,6 +2328,8 @@ pub mod review_switch {
         pub no_height: bool,
         pub swap_ab: bool,
         pub run_scale: f64,
+        pub sigma_form: u8,
+        pub square_as_product: bool,
     }
     pub fn get() -> &'static S {
         static C: OnceLock<S> = OnceLock::new();
@@ -2333,6 +2345,8 @@ pub mod review_switch {
                 no_height: on("RVW_NO_HEIGHT"),
                 swap_ab: on("RVW_SWAP_AB"),
                 run_scale: num("RVW_RUN_SCALE", 1.0),
+                sigma_form: num("RVW_SIGMA_FORM", 0.0) as u8,
+                square_as_product: on("RVW_SQUARE_AS_PRODUCT"),
             }
         })
     }
