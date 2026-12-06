@@ -130,8 +130,10 @@ impl<T: Real> Arc2<T> {
         turn: ArcSweep,
     ) -> (Self, [UnitVec2<T>; 2]) {
         let sign: T = turn.sign();
-        let len = a.distance(b);
-        let unit = (b - a) / len;
+        // The chord read as a direction is read (`Vec2::direction_and_length`'s
+        // prescale): a chord far past or below the squares' range keeps
+        // its direction and its length.
+        let (unit, len) = (b - a).direction_and_length();
         let mid = a.mid(b);
         let normal = Vec2::new(-unit.y, unit.x);
         let x2 = x.powi(2);
@@ -520,6 +522,36 @@ mod tests {
             centre: Point2::new(0.25, -0.5),
             radius: 1.5,
             sweep: 0.75,
+        }
+    }
+
+    /// **The chord lowering's radials at the format's edges**: a chord
+    /// of `1e160` (whose squares overflow) and one of `1e-170` (whose
+    /// squares underflow) each give unit radials pointing at their
+    /// vertices; a non-finite end gives radials poison in both
+    /// components.
+    #[test]
+    fn from_chord_radials_at_the_formats_edges_is_a_unit_or_poison_whole() {
+        for scale in [1e160, 1e-170] {
+            let (a, b) = (Point2::new(0.0, 0.0), Point2::new(scale, 0.0));
+            let (_, [ra, rb]) = Arc2::from_chord_radials(a, b, 0.5, ArcSweep::Ccw);
+            for (what, r, want) in [("start", ra, -0.8), ("end", rb, 0.8)] {
+                let r = r.get();
+                assert!(
+                    (r.x - want).abs() <= 4.0 * f64::EPSILON
+                        && (r.y + 0.6).abs() <= 4.0 * f64::EPSILON,
+                    "chord {scale:e}: the {what} radial {r:?}"
+                );
+            }
+        }
+        let (_, [ra, rb]) = Arc2::from_chord_radials(
+            Point2::new(0.0, 0.0),
+            Point2::new(f64::INFINITY, 0.0),
+            0.5,
+            ArcSweep::Ccw,
+        );
+        for r in [ra, rb] {
+            assert!(r.get().x.is_nan() && r.get().y.is_nan(), "{:?}", r.get());
         }
     }
 

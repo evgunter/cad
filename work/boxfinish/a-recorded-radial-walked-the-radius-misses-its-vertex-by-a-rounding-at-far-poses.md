@@ -56,5 +56,10 @@ minted from their points (`profile`'s
 row that pinned the escalation). A constructed loop's recorded radial
 was never read against its vertex at validate, so what remains of this
 row is the door's reading (`carrier_endpoint_end`,
-`carrier_matches_mapped_source`) of the recorded radial at a far pose,
-unmeasured on this branch.
+`carrier_matches_mapped_source`) of the recorded radial at a far pose.
+Measured in the fix pass: the far bulge read as a table validates and
+its extrude refuses typed at the door, `DescriptionUncertified` →
+`EndpointEnd` (`carrier_endpoint_end`), margin `1.862645149230957e-9`
+against the band `(1e-9, 1e-8)`, the same number base escalated
+`segment_direction` on (`sweep`'s
+`a_far_poses_table_bulge_is_refused_typed_at_the_door`).

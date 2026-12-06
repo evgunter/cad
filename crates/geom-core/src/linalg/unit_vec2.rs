@@ -4,22 +4,23 @@
 //!
 //! # The makers, and only these
 //!
-//! Each is true at every scalar it admits. Read per scalar: at `f64` the
-//! value is the unit to rounding; at `Interval` the box encloses, for
-//! every value its inputs enclose, the unit those inputs make; at `Dual`
-//! the value channel is the `f64` unit and the tangent is the formula's
-//! derivative; at `Sym` the form is the formula itself, which is one
-//! over the reals wherever its inputs are defined.
+//! Each is true at every scalar it admits, at every input: where an
+//! input leaves the format or names no direction (a zero, an infinite or
+//! a poisoned component) the result is poison in both components, never
+//! a vector that is no unit or a unit that points elsewhere. Read per
+//! scalar: at `f64` the value is the unit to rounding; at `Interval` the
+//! box encloses, for every value its inputs enclose, the unit those
+//! inputs make; at `Dual` the value channel is the `f64` unit and the
+//! tangent is the formula's derivative; at `Sym` the form is the formula
+//! itself, which is one over the reals wherever its inputs are defined.
 //!
 //! - [`UnitVec2::exact_x`], [`UnitVec2::exact_y`] and their sensed
 //!   spellings ([`UnitVec2::exact_x_sensed`]): the axes, as literals.
 //! - [`UnitVec2::of_angle`]: `(cos θ, sin θ)`, one `sin_cos`.
 //! - [`UnitVec2::normalized`] and [`UnitVec2::chord`]: `v/‖v‖`, which
 //!   decides nothing: whether `v` has a length is the question of the
-//!   gate that owns it, and a zero `v` is poison.
-//! - [`UnitVec2::new`]: a vector a user typed, its length decided under
-//!   the caller's band, then divided.
-//! - `-u` ([`UnitVec2::reversed`]), [`UnitVec2::sensed`], [`UnitVec2::quarter_turn`],
+//!   gate that owns it.
+//! - `-u`, [`UnitVec2::sensed`], [`UnitVec2::quarter_turn`],
 //!   [`UnitVec2::turned_by`] and [`UnitVec2::reflected_across`]: a
 //!   unit's image under a rotation or a reflection, each an isometry
 //!   over the reals.
@@ -32,19 +33,45 @@
 //!
 //! # Crossing scalars
 //!
-//! The witness's own reads, as [`UnitVec3`](super::UnitVec3)'s: within
-//! one [`Witness`](crate::Witness) kind it is carried
-//! ([`UnitVec2::map_scalar`]); from `f64` to `Interval` it is the
-//! enclosure of `v/|v|`; down to `f64` it is the point value
-//! ([`UnitVec2::value_channel`]). Into `Dual` or `Sym` there is no read:
-//! a lift there mints the direction again from the lifted points.
+//! Two reads, and no closure: a crossing is the witness's own, so no
+//! caller can hand it a map that is no lift.
+//!
+//! - **Up from `f64`** ([`UnitVec2::lifted`]), to the targets
+//!   [`PlaneUnitTarget`] admits, each with its sentence: to `f64` the
+//!   direction itself; to `Interval` the enclosure of `v/|v|`, the unit
+//!   nearest the stored one ([`Real::enclose_unit`]), which holds a unit
+//!   though the stored numbers are one only to rounding; to `Dual<T>`
+//!   the crossing to `T` as a constant jet, its tangent zero: a unit in
+//!   value as `T`'s crossing is (at `Dual<f64>` to rounding, at
+//!   `Dual<Interval>` an enclosure), and not as a form (its
+//!   `x² + y² − 1` reads numeric there, and no shipped reader asks it).
+//!   No other target compiles: a symbolic lane (`Sym<f64>`,
+//!   `Sym<Interval>`) has no read of an `f64` direction, and a lift
+//!   there mints the direction again from the lifted points.
+//! - **Down to `f64`** ([`UnitVec2::value_channel`]): each component's
+//!   point, NaN where it has none.
+//!
+//! A closure is no crossing:
+//!
+//! ```compile_fail,E0599
+//! use geom_core::UnitVec2;
+//! let _ = UnitVec2::<f64>::exact_x().map_scalar(|x: f64| 2.0 * x);
+//! ```
+//!
+//! and a lane over an enclosure is no target:
+//!
+//! ```compile_fail,E0277
+//! use geom_core::{Interval, Sym, UnitVec2};
+//! let _ = UnitVec2::<f64>::exact_x().lifted::<Sym<Interval>>();
+//! ```
 
 use core::ops::Neg;
 
 use crate::arc::ArcSweep;
-use crate::linalg::{UnitVec3Error, Vec2, Vec3, decide_unit_direction};
-use crate::predicate::{Band, Decide};
-use crate::real::Real;
+use crate::dual::Dual;
+use crate::interval::Interval;
+use crate::linalg::Vec2;
+use crate::real::{Real, is_finite_length};
 use crate::spline::SpanLocate;
 
 /// **A plane direction that cannot be unnormalized**: the makers the
@@ -67,6 +94,17 @@ use crate::spline::SpanLocate;
 /// ```
 #[derive(Debug, Clone, Copy)]
 pub struct UnitVec2<T: Real>(Vec2<T>);
+
+/// `v`, or poison in both components where either is not a finite
+/// number ([`is_finite_length`]): a maker's input that leaves the format
+/// names no direction, and half a direction is none.
+fn whole<T: Real>(v: Vec2<T>) -> Vec2<T> {
+    if is_finite_length(v.x) && is_finite_length(v.y) {
+        v
+    } else {
+        Vec2::new(crate::poison(), crate::poison())
+    }
+}
 
 impl<T: Real> UnitVec2<T> {
     /// The direction, unit.
@@ -104,22 +142,24 @@ impl<T: Real> UnitVec2<T> {
     /// **The direction at angle `theta`**: `(cos θ, sin θ)` from one
     /// `sin_cos`. At `f64` each is `θ`'s rounded sine and cosine; at
     /// `Interval` each encloses its function over `θ`'s box, so the box
-    /// holds the unit at every angle the box holds.
+    /// holds the unit at every angle the box holds. A non-finite `θ` is
+    /// poison in both.
     #[must_use]
     pub fn of_angle(theta: T) -> Self {
         let (s, c) = theta.sin_cos();
-        Self(Vec2::new(c, s))
+        Self(whole(Vec2::new(c, s)))
     }
 
     /// **`v` over its own length** ([`Vec2::normalize`]'s prescaled
-    /// division), deciding nothing: a unit over the reals wherever `v` is
-    /// not zero, poison where it is. At `Interval` the box encloses
-    /// `w/‖w‖` for every `w` in `v`'s box that is not zero, and is
-    /// unbounded where that box holds zero; the gate that owns `v`'s
-    /// length is what keeps a zero out.
+    /// division, so no finite `v` overflows or underflows its squares),
+    /// deciding nothing: a unit over the reals wherever `v` is not zero;
+    /// poison in both components where it is zero or not finite. At
+    /// `Interval` the box encloses `w/‖w‖` for every `w` in `v`'s box
+    /// that is not zero, and is unbounded where that box holds zero; the
+    /// gate that owns `v`'s length is what keeps a zero out.
     #[must_use]
     pub fn normalized(v: Vec2<T>) -> Self {
-        Self(v.normalize())
+        Self::chord(v).0
     }
 
     /// [`UnitVec2::normalized`] beside `v`'s length, read through the
@@ -127,13 +167,7 @@ impl<T: Real> UnitVec2<T> {
     #[must_use]
     pub fn chord(v: Vec2<T>) -> (Self, T) {
         let (d, length) = v.direction_and_length();
-        (Self(d), length)
-    }
-
-    /// **The opposite direction**: `-self`, exact at every scalar.
-    #[must_use]
-    pub fn reversed(self) -> Self {
-        -self
+        (Self(whole(d)), length)
     }
 
     /// **The quarter turn counterclockwise**: `(−y, x)`, a swap and a
@@ -166,44 +200,27 @@ impl<T: Real> UnitVec2<T> {
     /// **This direction reflected across the line along `d`**:
     /// `2(u·d)d/(d·d) − u`. A reflection keeps length and reads only
     /// `d`'s direction, so the image is a unit over the reals for every
-    /// `d` that is not zero, with no root taken; a zero `d` is poison.
+    /// `d` that is not zero, with no root taken (a chord along an axis
+    /// reflects exactly); `d` is read at its normalization's power-of-two
+    /// prescale, exact, so no finite `d` overflows or underflows its
+    /// squares. A zero or non-finite `d` is poison in both components.
+    /// At `Interval` the box encloses each image.
     #[must_use]
     pub fn reflected_across(self, d: Vec2<T>) -> Self {
-        let u = self.0;
-        Self(d * (T::from_f64(2.0) * u.dot(d) / d.norm_squared()) - u)
+        let (u, d) = (self.0, d.prescaled());
+        Self(whole(
+            d * (T::from_f64(2.0) * u.dot(d) / d.norm_squared()) - u,
+        ))
     }
 
     /// **A unit by a closed-form identity**, for the formula beside its
     /// one caller to prove: unit over the reals at every value of the
-    /// formula's inputs. Not a check, and private to this crate, so a
-    /// caller holding two numbers it believes are a unit has a maker to
-    /// name instead.
+    /// formula's inputs, and poison in both components where the
+    /// formula's value is not finite. Not a check, and private to this
+    /// crate, so a caller holding two numbers it believes are a unit has
+    /// a maker to name instead.
     pub(crate) fn by_identity(v: Vec2<T>) -> Self {
-        Self(v)
-    }
-
-    /// **This direction at another scalar**, `f` a lift that keeps each
-    /// component's point: carried as it is between two scalars of one
-    /// [`Witness`](crate::Witness) kind, and from `f64` to `Interval`
-    /// the unit nearest the stored one, `v/|v|`, enclosed
-    /// ([`Real::enclose_unit`]). Into any other target there is no read:
-    /// it fails a debug assertion, and a release build answers the
-    /// direction poisoned.
-    #[must_use]
-    pub fn map_scalar<U: Real>(self, f: impl Fn(T) -> U) -> UnitVec2<U> {
-        let v = self.0.map(f);
-        if T::WITNESS == U::WITNESS {
-            return UnitVec2(v);
-        }
-        if let Some([x, y, _]) = U::enclose_unit([v.x, v.y, U::zero()]) {
-            UnitVec2(Vec2::new(x, y))
-        } else {
-            debug_assert!(
-                false,
-                "no read carries a direction into a lane: the target is not a plain enclosure"
-            );
-            UnitVec2(Vec2::new(crate::poison(), crate::poison()))
-        }
+        Self(whole(v))
     }
 
     /// **This direction's value channel at `f64`**: each component's
@@ -222,24 +239,55 @@ impl<T: Real> UnitVec2<T> {
     }
 }
 
-impl<T: Decide> UnitVec2<T> {
-    /// **The deciding maker**, for a vector a user typed: its length a
-    /// finite number, not underflowed out of the format, and decided
-    /// positive under `band` at the funnel `site`
-    /// ([`decide_unit_direction`]'s three
-    /// questions in its order), then `v` over that length.
-    ///
-    /// # Errors
-    ///
-    /// [`UnitVec3Error::NonFiniteLength`], [`UnitVec3Error::UnderflowedLength`],
-    /// [`UnitVec3Error::Degenerate`] or [`UnitVec3Error::Escalated`], as
-    /// for a 3-D direction.
-    pub fn new(v: Vec2<T>, site: &'static str, band: Band) -> Result<Self, UnitVec3Error> {
-        // The plane's vector as a space vector in its plane: the same
-        // length, so the 3-D decision is this one's.
-        let lifted = Vec3::new(v.x, v.y, T::zero());
-        let d = decide_unit_direction(lifted, site, band)?;
-        Ok(Self(Vec2::new(d.x, d.y)))
+mod sealed {
+    /// The token only this crate can name, so only this crate can
+    /// implement [`super::PlaneUnitTarget`].
+    #[derive(Clone, Copy, Debug)]
+    pub struct Token;
+}
+
+/// **A scalar an `f64` plane direction crosses into**, each with its
+/// sentence ([module docs](self), "Crossing scalars"). Sealed: its one
+/// method takes a token no other crate can name, so the implementations
+/// below are the list.
+pub trait PlaneUnitTarget: Real {
+    /// The stored `f64` unit `v` at this scalar, as the module docs say
+    /// for this target.
+    #[doc(hidden)]
+    fn unit_from_f64(v: Vec2<f64>, _: sealed::Token) -> Vec2<Self>;
+}
+
+/// The direction itself.
+impl PlaneUnitTarget for f64 {
+    fn unit_from_f64(v: Vec2<f64>, _: sealed::Token) -> Vec2<Self> {
+        v
+    }
+}
+
+/// The enclosure of `v/|v|` ([`Real::enclose_unit`]).
+impl PlaneUnitTarget for Interval {
+    fn unit_from_f64(v: Vec2<f64>, _: sealed::Token) -> Vec2<Self> {
+        let at = |x: f64| Interval::from_f64(x);
+        let [x, y, _] = Interval::enclose_unit([at(v.x), at(v.y), Interval::zero()])
+            .unwrap_or([Interval::from_f64(f64::NAN); 3]);
+        Vec2::new(x, y)
+    }
+}
+
+/// The crossing to `T` as a constant jet: its tangent zero.
+impl<T: PlaneUnitTarget + crate::dual::KinkJacobian> PlaneUnitTarget for Dual<T> {
+    fn unit_from_f64(v: Vec2<f64>, token: sealed::Token) -> Vec2<Self> {
+        let Vec2 { x, y } = T::unit_from_f64(v, token);
+        Vec2::new(Dual::new(x, T::zero()), Dual::new(y, T::zero()))
+    }
+}
+
+impl UnitVec2<f64> {
+    /// **This direction at the scalar `U`**, as the module docs say for
+    /// each admitted target ("Crossing scalars").
+    #[must_use]
+    pub fn lifted<U: PlaneUnitTarget>(self) -> UnitVec2<U> {
+        UnitVec2(U::unit_from_f64(self.0, sealed::Token))
     }
 }
 
@@ -253,33 +301,23 @@ impl<T: Real> Neg for UnitVec2<T> {
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used)]
+#[allow(clippy::expect_used, clippy::float_cmp)]
 mod tests {
     use super::*;
-    use crate::Interval;
-    use crate::exact::Expansion;
+    use crate::Bounds;
+    use crate::test_support::{box_holds_a_unit, unit_gram_sign};
 
-    /// The exact sign of `x² + y² − 1`.
-    fn gram_sign(v: Vec2<f64>) -> f64 {
-        let mut e = Expansion::product(v.x, v.x);
-        e.add_expansion(&Expansion::product(v.y, v.y));
-        e.add(-1.0);
-        e.compressed().estimate()
+    fn holds_a_unit(v: Vec2<Interval>) -> bool {
+        box_holds_a_unit(v.x, v.y)
     }
 
-    /// Whether an interval box holds a point at distance one.
-    fn holds_a_unit(v: Vec2<Interval>) -> bool {
-        use crate::Bounds;
-        let near = |i: Interval| {
-            if i.lo() <= 0.0 && 0.0 <= i.hi() {
-                0.0
-            } else {
-                i.lo().abs().min(i.hi().abs())
-            }
-        };
-        let far = |i: Interval| i.lo().abs().max(i.hi().abs());
-        gram_sign(Vec2::new(near(v.x), near(v.y))) <= 0.0
-            && gram_sign(Vec2::new(far(v.x), far(v.y))) >= 0.0
+    /// The widest component of a box.
+    fn width(v: Vec2<Interval>) -> f64 {
+        (v.x.hi() - v.x.lo()).max(v.y.hi() - v.y.lo())
+    }
+
+    fn bits(v: Vec2<f64>) -> [u64; 2] {
+        [v.x.to_bits(), v.y.to_bits()]
     }
 
     /// Directions whose `f64` numbers are each a unit only to rounding.
@@ -287,27 +325,95 @@ mod tests {
         let v = UnitVec2::normalized(Vec2::new(3.0, 1.0));
         let w = UnitVec2::of_angle(0.7);
         assert!(
-            gram_sign(v.get()) != 0.0 && gram_sign(w.get()) != 0.0,
+            unit_gram_sign(v.get().x, v.get().y) != 0.0
+                && unit_gram_sign(w.get().x, w.get().y) != 0.0,
             "the fixtures are units only to rounding"
         );
         vec![v, w]
     }
 
-    /// **Each maker's value is a unit at `f64` to rounding, and over a
-    /// box it holds a unit**: every maker run at `Interval` on point
-    /// boxes of rounded inputs, and on a box around them.
+    /// **Each maker points where its name says, at written-down values**:
+    /// the axes, their sensed spellings, the quarter turn, a sense, a
+    /// negation, a turn, a reflection, an angle and a quotient, each
+    /// against the vector it is, bit for bit where the arithmetic is
+    /// exact and to an ulp where it rounds.
     #[test]
-    fn every_maker_holds_a_unit_over_a_box() {
+    fn each_maker_points_where_its_name_says() {
+        let x = UnitVec2::<f64>::exact_x();
+        let y = UnitVec2::<f64>::exact_y();
+        let exact: [(&str, UnitVec2<f64>, [f64; 2]); 10] = [
+            ("exact_x", x, [1.0, 0.0]),
+            ("exact_y", y, [0.0, 1.0]),
+            (
+                "exact_x_sensed cw",
+                UnitVec2::exact_x_sensed(ArcSweep::Cw),
+                [-1.0, 0.0],
+            ),
+            (
+                "exact_y_sensed cw",
+                UnitVec2::exact_y_sensed(ArcSweep::Cw),
+                [0.0, -1.0],
+            ),
+            ("quarter_turn of x", x.quarter_turn(), [-0.0, 1.0]),
+            ("quarter_turn of y", y.quarter_turn(), [-1.0, 0.0]),
+            ("sensed cw", y.sensed(ArcSweep::Cw), [-0.0, -1.0]),
+            ("sensed ccw", y.sensed(ArcSweep::Ccw), [0.0, 1.0]),
+            ("negation", -x, [-1.0, -0.0]),
+            (
+                "normalized 3-4-5",
+                UnitVec2::normalized(Vec2::new(3.0, 4.0)),
+                [0.6, 0.8],
+            ),
+        ];
+        for (what, got, want) in exact {
+            assert_eq!(bits(got.get()), bits(Vec2::new(want[0], want[1])), "{what}");
+        }
+        let near = |what: &str, got: UnitVec2<f64>, want: [f64; 2]| {
+            let g = got.get();
+            assert!(
+                (g.x - want[0]).abs() <= 2.0 * f64::EPSILON
+                    && (g.y - want[1]).abs() <= 2.0 * f64::EPSILON,
+                "{what}: {g:?} against {want:?}"
+            );
+        };
+        near("x turned by y", x.turned_by(y), [0.0, 1.0]);
+        near("y turned by y", y.turned_by(y), [-1.0, 0.0]);
+        near(
+            "x reflected across y",
+            x.reflected_across(y.get()),
+            [-1.0, 0.0],
+        );
+        assert_eq!(
+            bits(x.reflected_across(Vec2::new(1.0, 1.0)).get()),
+            bits(Vec2::new(0.0, 1.0)),
+            "x across the diagonal is y, exactly"
+        );
+        let quarter = core::f64::consts::FRAC_PI_2;
+        near("of_angle(π/2)", UnitVec2::of_angle(quarter), [0.0, 1.0]);
+        near(
+            "of_angle(π)",
+            UnitVec2::of_angle(2.0 * quarter),
+            [-1.0, 0.0],
+        );
+    }
+
+    /// **Each maker holds a unit over a box, and no wider than its
+    /// inputs make it**: every maker run at `Interval` on point boxes of
+    /// rounded inputs, where the result is a few ulps wide, and on boxes
+    /// `±1e-6` wide, where it is within a hundred times that; checked to hold a unit
+    /// with exact arithmetic. A degraded enclosure holds a unit as easily
+    /// as a sharp one, so the width is what pins its sharpness.
+    #[test]
+    fn every_maker_holds_a_unit_over_a_box_and_no_wider() {
         let iv = |x: f64| Interval::from_bounds(x, x);
         let wide = |x: f64| Interval::from_bounds(x - 1e-6, x + 1e-6);
-        for lift in [iv, wide] {
+        for (lift, bound) in [(iv as fn(f64) -> Interval, 1e-14), (wide, 1e-4)] {
             let u = UnitVec2::<Interval>::of_angle(lift(0.7));
             let d = Vec2::new(lift(3.0), lift(1.0));
-            let cases: [(&str, UnitVec2<Interval>); 11] = [
+            let cases: [(&str, UnitVec2<Interval>); 10] = [
                 ("exact_x", UnitVec2::exact_x()),
                 ("exact_y", UnitVec2::exact_y()),
                 ("exact_x_sensed", UnitVec2::exact_x_sensed(ArcSweep::Cw)),
-                ("exact_y_sensed", UnitVec2::exact_y_sensed(ArcSweep::Cw)),
                 ("of_angle", u),
                 ("normalized", UnitVec2::normalized(d)),
                 ("chord", UnitVec2::chord(d).0),
@@ -318,45 +424,102 @@ mod tests {
             ];
             for (what, w) in cases {
                 assert!(holds_a_unit(w.get()), "{what}: {:?}", w.get());
+                assert!(
+                    width(w.get()) <= bound,
+                    "{what}: {:?} wider than {bound:e}",
+                    w.get()
+                );
             }
         }
-        for v in rounded() {
-            let lifted = v.map_scalar(Interval::from_f64);
+    }
+
+    /// **A maker's input that names no direction is poison in both
+    /// components**, never a non-unit or a unit pointing elsewhere; and
+    /// one at the format's far edges, which names a direction, gives it.
+    #[test]
+    fn a_maker_at_the_formats_edges_is_a_unit_or_poison_whole() {
+        let poison = |what: &str, u: UnitVec2<f64>| {
             assert!(
-                holds_a_unit(lifted.get()),
-                "f64 to Interval is the enclosure of v/|v|: {:?}",
-                lifted.get()
+                u.get().x.is_nan() && u.get().y.is_nan(),
+                "{what}: {:?}",
+                u.get()
+            );
+        };
+        poison(
+            "normalized (inf, 1)",
+            UnitVec2::normalized(Vec2::new(f64::INFINITY, 1.0)),
+        );
+        poison(
+            "normalized (nan, 1)",
+            UnitVec2::normalized(Vec2::new(f64::NAN, 1.0)),
+        );
+        poison(
+            "normalized (0, 0)",
+            UnitVec2::normalized(Vec2::new(0.0, 0.0)),
+        );
+        poison("of_angle(inf)", UnitVec2::of_angle(f64::INFINITY));
+        let x = UnitVec2::<f64>::exact_x();
+        poison(
+            "reflected across (0, 0)",
+            x.reflected_across(Vec2::new(0.0, 0.0)),
+        );
+        poison(
+            "reflected across (inf, 1)",
+            x.reflected_across(Vec2::new(f64::INFINITY, 1.0)),
+        );
+        for (what, v) in [("far", 1e160), ("near", 1e-170)] {
+            let d = UnitVec2::normalized(Vec2::new(v, v));
+            assert!(
+                (d.get().x - core::f64::consts::FRAC_1_SQRT_2).abs() <= f64::EPSILON,
+                "{what}: the diagonal at {v:e} is a unit: {:?}",
+                d.get()
+            );
+            let r = x.reflected_across(Vec2::new(v, v)).get();
+            assert!(
+                r.x.abs() <= 4.0 * f64::EPSILON && (r.y - 1.0).abs() <= 4.0 * f64::EPSILON,
+                "{what}: +x across the diagonal at {v:e} is +y: {r:?}"
             );
         }
     }
 
-    /// **The crossing within a kind carries the bits, and down to `f64`
-    /// reads the point.**
+    /// **The crossings say what they are**: within `f64` the bits; up to
+    /// `Interval` a sharp enclosure that holds the unit the rounded
+    /// numbers stand for; up to `Dual<f64>` the numbers with no tangent;
+    /// down to `f64` the point.
     #[test]
-    fn a_crossing_within_a_kind_carries_and_down_reads_the_point() {
+    fn each_crossing_is_its_sentence() {
         for v in rounded() {
-            let same = v.map_scalar(|x| x);
-            assert_eq!(same.get().x.to_bits(), v.get().x.to_bits());
-            assert_eq!(same.get().y.to_bits(), v.get().y.to_bits());
-            let point = Vec2::new(Interval::from_f64(v.get().x), Interval::from_f64(v.get().y));
-            let down = UnitVec2::by_identity(point).value_channel();
-            assert_eq!(down.get().x.to_bits(), v.get().x.to_bits());
+            let same: UnitVec2<f64> = v.lifted();
+            assert_eq!(bits(same.get()), bits(v.get()), "to f64");
+            let up: UnitVec2<Interval> = v.lifted();
+            assert!(holds_a_unit(up.get()), "to Interval: {:?}", up.get());
+            assert!(
+                width(up.get()) <= 4.0 * f64::EPSILON,
+                "to Interval, sharp: {:?}",
+                up.get()
+            );
+            let jet: UnitVec2<Dual<f64>> = v.lifted();
+            assert_eq!(
+                (
+                    jet.get().x.value.to_bits(),
+                    jet.get().x.deriv,
+                    jet.get().y.deriv
+                ),
+                (v.get().x.to_bits(), 0.0, 0.0),
+                "to Dual<f64>: the numbers, constant"
+            );
+            let down = up.value_channel();
+            assert!(
+                down.get().x.is_nan(),
+                "a box wider than a point has no point"
+            );
+            let point =
+                UnitVec2::by_identity(Vec2::new(Interval::from_f64(0.6), Interval::from_f64(0.8)));
+            assert_eq!(
+                bits(point.value_channel().get()),
+                bits(Vec2::new(0.6, 0.8)),
+                "down"
+            );
         }
-    }
-
-    /// **The deciding maker refuses a zero and divides a length.**
-    #[test]
-    fn the_deciding_maker_refuses_a_zero_and_divides_a_length() {
-        let band = Band::new(1e-9, 1e-6).expect("a band");
-        let u = UnitVec2::new(Vec2::new(3.0, 4.0), "test_unit_vec2", band).expect("decided");
-        assert_eq!((u.get().x, u.get().y), (0.6, 0.8));
-        assert!(matches!(
-            UnitVec2::new(Vec2::new(0.0, 0.0), "test_unit_vec2", band),
-            Err(UnitVec3Error::Degenerate)
-        ));
-        assert!(matches!(
-            UnitVec2::new(Vec2::new(1e-10, 0.0), "test_unit_vec2", band),
-            Err(UnitVec3Error::Degenerate | UnitVec3Error::Escalated(_))
-        ));
     }
 }

@@ -4,31 +4,9 @@
 //! one only to rounding, so as a point box they hold no unit vector,
 //! and a frame turned onto them holds no rotation.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-use geom_core::exact::Expansion;
+use geom_core::test_support::{box_holds_a_unit as holds_a_unit, unit_gram_sign as gram_sign};
 use geom_core::{Bounds, Interval, Point2, Tol};
 use profile::{ConstructedProfile, Open, SegmentKind, SketchPlane, Start, ValidatedProfile};
-
-/// The exact sign of `x² + y² − 1`.
-fn gram_sign(x: f64, y: f64) -> f64 {
-    let mut e = Expansion::product(x, x);
-    e.add_expansion(&Expansion::product(y, y));
-    e.add(-1.0);
-    e.compressed().estimate()
-}
-
-/// Whether the box `[x] × [y]` holds a point at distance one from the
-/// origin: its nearest point is within one and its farthest is not.
-fn holds_a_unit(x: Interval, y: Interval) -> bool {
-    let near = |i: Interval| {
-        if i.lo() <= 0.0 && 0.0 <= i.hi() {
-            0.0
-        } else {
-            i.lo().abs().min(i.hi().abs())
-        }
-    };
-    let far = |i: Interval| i.lo().abs().max(i.hi().abs());
-    gram_sign(near(x), near(y)) <= 0.0 && gram_sign(far(x), far(y)) >= 0.0
-}
 
 /// Two oblique hops with a tangent arc between them.
 fn oblique() -> ValidatedProfile<f64> {
