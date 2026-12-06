@@ -6736,8 +6736,9 @@ impl<'a> Held<'a> {
 /// locus owes two cusp edges no op builds, so the finish is handed the
 /// records without it and the gate refuses
 /// [`ValidationError::CuspEdgesMissing`](crate::ValidationError::CuspEdgesMissing)
-/// beside the finish's findings ([`crate::census::material_crescents`]). The edges on every
-/// line where two or more lie are then read for disjoint material
+/// beside the finish's findings ([`crate::census::material_crescents`]).
+/// The edges on every line where two or more lie are then read for
+/// disjoint material
 /// ([`coincident_wedges_disjoint`]), at every scalar. Two that overlap
 /// are a re-pairing the door does not build, and refuse as that limit
 /// at once, whether or not a record backs them. A reading that did not
