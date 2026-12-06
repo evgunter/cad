@@ -64,3 +64,21 @@ the band's edge. If the margin is right as recorded, say so on the
 `bool_pair_gap` row: these three names then join its rule (4) ruling.
 The in-band rows still need an answer here, because rule 1 is not
 demotable and no threshold reaches it.
+
+## 2026-12-06: `_parallel`'s margin changed form (PR 8458)
+
+The measurement above is of `9fe94da35` and stands as a record of that
+tree. Since PR 8458, `curve_pair_pose_parallel` is
+`offset − rate·(length/2 + 2e)`, `rate = s` for two lines (not `s/c`)
+and `|d̂·n̂|` for a line and a plane.
+- Where the geometric term is zero, the margin is `−2·rate·Kε`, not
+  `−rate·Kε`.
+- Square corners record `−2Kε`, definite, where they recorded `±∞` at
+  `f64` and `Invalid` at the box scalars.
+- The pad sits on the band's edge at `rate = ½` (30°), not at 45°
+  (two lines) or 90° (a line and a plane).
+- A pair in band at the parallel row is one whose `rate` is between
+  `1/(2K)` and `½`.
+
+`_clear` and `_tilt` are untouched. The row's question (whether a
+screen whose margin is its own pad should record it) stays open.
