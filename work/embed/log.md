@@ -1259,3 +1259,55 @@ Not chosen: one unit doing both (a single PR adding a reading and removing a gat
 **Rows re-read.** `a-run-behind-a-verdict…` and `five-more-injectivity-margins…` (both P1) are parked on unit 2, which says at its measure-first what of each survives; four P2 rows that name properties of the lever are listed in unit 2's row for the same reading. `embed/spline-locus` (PR 8395) still lands: its reading is right on main for as long as tier 3 keeps a run, which is until unit 2.
 
 **Measurement under way** (`embed/near-locus-probe`, M5): a prototype of the boundary-part reading on the tongue fixtures, the 5 µm case, the fringe (a part 0.5 to 5 bands outside the other face's edge: where the valid-and-refused window actually ends), the tour's flagged pairs, the depth of a curved face's cover along its trim, and an edge that leaves a shared vertex and curves back into the band.
+
+## 2026-12-06 07:09Z: spline-locus landed (PR 8395)
+
+`a-spline-shared-edge-is-read-from-its-own-arc-so-a-run-along-it-counts` is closed: merged at `aaa43a5e31` (merge `930a5a0dfb`) on the reviewer's delta APPROVE and a green hosted run. A spline locus is read over its carrier's whole domain, the periodic arm over its base span, so a face's run along the continuation of its shared edge no longer counts as a lever. Three doc-only notes from the delta (the `_span` docs, the residue numbers for a periodic loop off the unit turn in its P2 row, a PR-body note) follow in a small PR from the same branch. The reading is right on main for as long as tier 3 keeps a run; the unit that removes the runs (`no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question`) removes it, and its measure-first is with the lane that built it.
+
+The asks' lane answered its checkpoint (07:06Z): nothing in the tree pairs a curve piece with a face cell, so the reader subdivides the part's pieces against the other face's cells itself; two sentences of `[topology.tiers]` cannot be built as written (the wholeness witness is "one point certified more than the band from the other face", not the farthest point; between flat faces reach × sine bounds the distance from below) and go to Ev as one wording PR; the second-order arm's "run" has no definition once tier 3 keeps none (on the removal unit's row).
+
+## 2026-12-06 08:10Z: the boundary-part reading measured on a prototype (M5)
+
+Probe lane, `embed/near-locus-probe` at `50b54a5ac9` (`clearance::part_distance_probe`, about 330 lines over existing doors; certified ends at `Interval`, verdict compares raw `f64`).
+
+- **The tongue** (an edge half a band over the other face past the shared edge's end): refused by name on seven parts, each in at most 116 pairs; every exhibit a point of the face's boundary or of a cell decided inside. The control tongue clears on every part (least bound from below 1.03 bands); the clear tongue clears.
+- **The tour**: all 817 flagged pairs, 19 849 boundary parts, every one clears; median 2 pairs a part, at most 118; milliseconds a part.
+- **The fringe window is (10ε, 20ε]**: a part over the other face's surface continued, that far outside its edge, never clears (the bound from below sticks at gap − 10ε), because a cell is decided outside only once its ball clears the trim by the band. The asks' lane built a body in it that **main certifies** (a flap 1.5 bands wide whose far edge is 1.5 bands past the plate's edge): the reading Ev was shown as a stated limit refuses a constructed body main passes. It is pinned as the limit and goes to Ev by name.
+- **Cost**: cells run as part length / (gap − 10ε). A 0.8 m part 3.5 µm outside the other face's edge: 1.78M pairs, 6.7 s (release). Beside a curved trim, a 1 cm part at 2 bands: 488k pairs, 16.6 s; at 100 bands 0.9 s. Nothing on the tour is near this; the unit ends it in a typed budget refusal.
+- **A neighbour edge that returns into the band** is not asked by the text and is unnamed; its rest, asked as a part, refuses. Recorded on the lever-removal unit's row as a question to settle before that unit lands.
+
+**Class** (for the reviewers of the asks): a reading that drops what is "decided outside" inherits the placement's margin as a blind band of its own; any reader built on `cell_region`'s placement has this window, the walk's distance arm included.
+
+## 2026-12-06 08:21Z: a fork on what the boundary-part reading asks is with the designers
+
+M5 left two things the text of `[topology.tiers]` does not settle, and the asks' lane two sentences it cannot build as written; all four went to two designers at 08:12Z as one statement of the problem (draw and statement on `analysis/design-fork/what-the-part-reading-asks-near-a-trim-and-of-an-edge-that-meets-what-is-shared`; protocol `d327ffb520`):
+
+1. a part between one and two bands outside the other face's edge (valid by the text, never cleared by the prototype; main certifies a constructed body in that window);
+2. an edge that meets what the two faces share and later returns into the band of the other face (asked nothing by the text);
+3. what shows a face is not wholly within the band of the other;
+4. the flat-face formula sentence.
+
+First reports are in and recorded there before any reconciliation. They agree on 2, 3 and 4 and on keeping "more than the band clears it" in 1; they differ on what replaces the present bound in 1, so a round is out on that, and the prototype lane is measuring both candidates on the fringe rows, the flap, the cost rows, the tongues and the tour (M6). The `[ev]` PR opens when the round settles.
+
+**Filed from the first reports:** `two-faces-that-do-not-meet-a-slot-of-one-to-two-bands-apart-are-refused-by-budget` (P2; the same window on the walk's own distance arm, read, not run).
+
+**Sequencing (mine).** The asks' lane keeps building as briefed and pins the window as it stands, with its row; whatever Ev rules lands as a change to that reading, on that unit if it is still open and as a follow-up if not. Not chosen: holding the asks' unit for the ruling (the two asks and their fixtures are needed under every answer on the table, and the lever-removal unit stacks on them).
+
+## 2026-12-06 08:36Z: the part-reading fork is with Ev (PR 8521)
+
+Two designers, four rounds (record: `analysis/design-fork/what-the-part-reading-asks-near-a-trim-and-of-an-edge-that-meets-what-is-shared`). They ended agreed on every sentence; the PR's diff is their text.
+
+**What they found the window to be.** Not a limit of the rule. `cell_region_lifted` uses the verdict's band as placement's own margin in both of its steps: a cell's ball is clear of the trim only past one band (`Ball::clear_as`), and its centre is then placed by `place` → `contfp(…, band)`, whose boundary pre-pass turns an in-band margin into `Undecided`. So surface up to a band outside a trim is never dropped, and the distance to what is kept is asked against the band again. Read from the code by both; **not yet run** (the prototype lane is measuring it, M6). Every reader of placement inherits it, the walk's distance between faces that do not meet included (row `two-faces-that-do-not-meet-a-slot-of-one-to-two-bands-apart-are-refused-by-budget`).
+
+**What went to Ev.**
+1. The promise "more than the band clears it" stands; the mend is code (placement decides at the trim's certified error in both steps; near a trim a part is read against the other face's boundary edge against edge, one placed point of each connected piece of surface saying on or off), described on the crate page. The clause's bound sentence is unchanged.
+2. The rest of each unshared edge that meets what the two faces share is asked past where it first leaves the band of the other face, followed from each of its ends there; one that never leaves it refuses.
+3. A face is shown not wholly within the band of the other by one point more than the band away; it refuses as within the band only where every point is decided so, and a search that finds no point is a budget refusal.
+4. The flat-face formula sentence goes.
+5. `[tolerance.measure]` gains: "A reading that only builds such a bound keeps or drops what it reads on certified error, and asks no band of its own."
+
+**How the rounds went**, for whoever weighs the next one: the first reports each held half of the final state (one the placement margin, one the edge-against-edge reading) and met in one round. The three rounds after that were wording, and the texts crossed three times because each designer deferred to the other; what ended it was handing both one assembled draft and telling them not to move in order to converge. One catch came out of that: the first draft's sentence refused every pair of adjacent faces (a shared edge "meets what they share" and never clears), fixed by "unshared" and "first leaves the band of that face".
+
+**Sequencing (mine).** The placement mend touches `cell_region` for every reader, so it is its own unit, filed when M6 has confirmed the diagnosis, not folded into the asks' unit; the edge-against-edge reading goes into the asks' unit if M6 shows it cheap; the neighbour edge's rest waits for Ev, and the lever-removal unit does not merge before it. Not chosen: holding the asks' unit for the ruling (item 1 changes no clause text, so the unit can build to the text as it stands).
+
+**Class** (from the designers, for reviewers of any reading built from two readings): a reading that only feeds a bound and applies the verdict's band itself spends the band twice. Two instances are read (this window, the walk's); a third is a candidate, not checked: the P0 row's station 8.9e-10 m off a trim taken as on its face.

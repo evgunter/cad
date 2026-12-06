@@ -10,7 +10,7 @@ use pncad::geom_core::Tol;
 use viewer::graph::{Arrow, ArrowClass, ArrowRead, GraphBox, RecipeGraph};
 use viewer::parts::PartFiles;
 use viewer::seatclass::SeatClass;
-use viewer::test_support::{inserted, len};
+use viewer::test_support::{edited, inserted, len};
 
 type Doc = pncad::document::Doc<ProfileProgram>;
 
@@ -151,6 +151,53 @@ fn the_graph_is_the_schedulers_dag_over_the_corpus() {
         );
     }
     assert!(downstream_seen > 0, "the corpus has readers to walk");
+}
+
+/// **A value edit moves no box**: the measured web evaluated, and again
+/// with its hole radius changed, hands the layout the same sizes and
+/// arrows, so the same layout, while a box's readout says another value.
+///
+/// *Breaks if* a box's size is read off what its row says of its value,
+/// or an arrow's key or weight off a value.
+#[test]
+// Panicking is a test's failure mechanism (workspace lint note).
+#[allow(clippy::expect_used)]
+fn a_value_edit_leaves_every_box_size_and_the_layout() {
+    let tol = Tol::witness();
+    let d = crate::corpus::measured_web::document();
+    let var = d
+        .doc
+        .var_named(crate::corpus::measured_web::HOLE_R)
+        .expect("the measured web declares its hole radius");
+    let (edited, _) = edited(
+        &d.doc,
+        pncad::document::DocEdit::SetVarValue {
+            var: var.into(),
+            value: pncad::document::FreeValue::Continuous(0.15),
+        },
+        tol,
+    );
+    let graph = |doc: &Doc| {
+        let ev = evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
+        RecipeGraph::of(doc, Some(&ev), &PartFiles::default())
+    };
+    let (before, after) = (graph(&d.doc), graph(&edited));
+    let readouts = |graph: &RecipeGraph| -> Vec<_> {
+        graph
+            .boxes()
+            .iter()
+            .map(|held| held.row.readout.clone())
+            .collect()
+    };
+    assert_ne!(
+        readouts(&before),
+        readouts(&after),
+        "the premise: the edit moves what a box says"
+    );
+    let (input, moved) = (before.layout_input(), after.layout_input());
+    assert_eq!(input.sizes, moved.sizes, "every box keeps its size");
+    assert_eq!(input, moved, "the layout reads the same graph");
+    assert_eq!(input.layout(), moved.layout(), "and lays it out the same");
 }
 
 /// **The graph's structure**: its boxes in order and its arrows in
