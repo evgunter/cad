@@ -10,8 +10,8 @@ use crate::common;
 
 use common::asm;
 use pncad::document::{
-    AssertionRelation, CheckEvidence, CheckId, ChecksConfig, ChecksReport, Doc, DocRef,
-    MeasureVerb, Node, ProfileProgram, Stop, content_pin, run_checks,
+    AssertionRelation, CheckEvidence, CheckId, ChecksConfig, ChecksReport, Doc, DocRef, Node,
+    PairMeasure, ProfileProgram, Stop, content_pin, run_checks,
 };
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
@@ -347,7 +347,7 @@ fn the_at_rest_badge_counts_each_bin_of_its_census() {
         a: AssertedSeat::Minted(outer),
         b: AssertedSeat::Minted(inner),
         claim: AssertedClaim::Value {
-            measure: MeasureVerb::Gap,
+            measure: PairMeasure::Gap,
             relation: AssertionRelation::AtMost,
             bound: common::len(-0.001),
         },

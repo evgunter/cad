@@ -131,7 +131,8 @@ in flight.
 
 In the Features pane, an instance whose part's file holds another
 version than the one it pins says **its file holds another version**,
-and its row offers **Accept updated version**: every instance of that
+and its status in the Properties pane offers **Accept updated
+version**: every instance of that
 part moves onto that version, as one undoable edit. The session reads
 the document's folder when it opens or saves the document, when the
 Add part chooser opens and at its **Rescan**, at the **Re-evaluate**
@@ -381,7 +382,7 @@ those when the demo is over.
 
 # Architecture
 
-This is the GUI/editor architecture (the GUI-DESIGN clauses G1–G5 and
+This is the GUI/editor architecture (the GUI-DESIGN clauses G1–G6 and
 the GQ answers) and the toolkit decision, stated as they stand. The
 viewer is layer 3; `docs/DESIGN.md` D1–D9 bind everything below it and
 are never overridden here.
@@ -499,6 +500,7 @@ above as well, and neither is a header edit alone.
 | `pane::features` | the feature-tree pane |
 | `pane::profile` | the profile editor, opened on a profile from the Properties pane |
 | `pane::properties` | the property pane |
+| `pane::status` | a node's status section, at the top of the property pane: the one place a failure is said in words |
 | `pane::view` | the view pane |
 | `pane::viewport` | the viewport pane |
 | `widgets` | the free helpers over `egui::Ui` the chrome shares — mostly the panes; `widgets::message` is also `app.rs`'s (Where a MESSAGE wraps, below, and the row that holds that roster) |
@@ -1280,13 +1282,24 @@ at the call site, which is why the draw hands the response back and
 names no window. `tree::RowStatus::badge`
 is the same shape at the row rather than the toolbar.
 
-**A failure is said in words once, at its feature-tree row, and
-everything else that concerns it points there.** The toolbar's
+**A failure is said in words once, in its node's status, and
+everything else that concerns it points there** (GUI-DESIGN G4, G6).
+The status section at the top of the Properties pane
+(`pane::status::status_ui`) draws a selected node's whole row: its
+badge or what its value says, a failure's own words, the refusals they
+carry, its site (with `marks::say_unlit`'s word on each entry the
+picture lights nothing of), the link to the node to repair, the
+pointer at the node a poisoned one is downstream of, why an assertion
+has no verdict, an instance's standing, and the acts the failure
+offers. The feature tree's row keeps the badge at its tone and the two
+pointers, links that select the node they name and so open its
+status, and draws none of the words; a hover on a lit site entity
+says where a failure stands and never what. The toolbar's
 `frame::failed_badge` names every node the tree draws `Failed`
-(`tree::failed_rows`, the tree's own reading) as a link to its row,
-loud, and says where and never what; a row the failure merely reached
-is `Poisoned`, quiet, and is not named. Every other surface a failure
-reaches is quiet and points at the row carrying the cause: a held
+(`tree::failed_rows`, the tree's own reading) as a link to it, loud,
+and says where and never what; a row the failure merely reached is
+`Poisoned`, quiet, and is not named. Every other surface a failure
+reaches is quiet and points at the node carrying the cause: a held
 selection that no longer resolves is a state and never an error
 (`session::Standing::said`, drawn quiet by
 `pane::properties::standing_verdict`), saying `this face waits on
@@ -1298,7 +1311,12 @@ what it can reach headless: of the tree's rows only the failed one is
 loud, the failed badge is loud and names exactly the failed rows, the
 product badge is silent, and the held face's words name the failed
 row; `pane::properties`' `verdict_tests` pin that every verdict is
-drawn quiet. **A link followed is navigation, not a pick**: every
+drawn quiet. `pane::features`'
+`a_failure_is_said_once_in_its_status_and_the_tree_row_points` draws
+a failed row both ways and fails if the tree paints any of its words
+or the status paints one other than once, and `tree_badges`'
+`a_failures_words_have_one_drawer` censuses the production code that
+reads them. **A link followed is navigation, not a pick**: every
 mention, pointer, badge and offer link hands the frame
 `SessionOp::Follow`, which the session performs as a select and
 `tools::Tools::feed` passes over, so only a viewport pick or a
@@ -1492,8 +1510,8 @@ inside a number `readout` renders. `widgets::message`'s doc says why the space
 is there and what the floor does not cover, and states the rule for
 which texts are bounded by characters and which by their region.
 
-Its call sites are `app.rs`, `pane/create.rs`, `pane/features.rs`,
-`pane/profile.rs`, `pane/properties.rs` and `pane/view.rs` — a roster
+Its call sites are `app.rs`, `pane/create.rs`, `pane/profile.rs`,
+`pane/properties.rs`, `pane/status.rs` and `pane/view.rs` — a roster
 this page states twice (here and in the module table above) and
 therefore does not keep by hand:
 `widgets::roster_tests::the_message_roster_is_what_the_crate_actually_calls`
@@ -2128,7 +2146,7 @@ A create gesture asks for two things and nothing else:
 - **which kind of node.** The button pressed says it. A choice that
   decides the node's kind, or which nodes exist, is a button and not a
   field: union, intersect or subtract; fillet or chamfer; a pattern's
-  rule and whether its copies are fused. A clearance bound's shape
+  rule and whether its copies are fused. An assertion's bound shape
   (at least, at most, exactly, between) is not one: it decides neither
   the node's kind nor which nodes exist, so it is a row on the
   requirement, and the create gesture inserts at least.
@@ -2241,9 +2259,8 @@ the pick.** The seated tools', the blend tool's, the shell tool's and
 the profile-on-a-face form's commits are drawn by one row
 (`pane::create`'s `withheld_commit_row`), which takes the op as the
 tool's door forms it and reads the fault off it: a pick not held — a
-`seats::SeatError`, its role named the way the panel line names it —
-or, on the assertion form, a band over a measure's value. While one
-stands the commit is disabled and the fault is said under it and on
+`seats::SeatError`, its role named the way the panel line names it.
+While one stands the commit is disabled and the fault is said under it and on
 its hover (`no mirror plane picked yet: pick a face`). A panel line says an open
 pick `role: none picked` (`seats::open_pick`), and a pick that leaves
 the document is said by `seats::pick_gone`. The placement editor, the
@@ -2281,21 +2298,42 @@ add-variable form and the selection's own buttons (re-point,
   the split's are (`combine::PlaneSeats`, below), and the button is
   withheld, naming the missing pick, until both are held.
 - **Assertion.** One tool authors every claim between two seats
-  (`SessionOp::AddAssertion`). The form asks for the two seats and the
-  measure: a clearance, a `Gap` or a `Distance`. A `Gap` or a
+  (`SessionOp::AddAssertion`) and the existence claim over one
+  (`SessionOp::AssertSolids`). The form asks for the seats and the
+  measure: a clearance, a `Gap`, a `Distance` or `solids`. A `Gap` or a
   `Distance` is the measure node over the seats and a value assertion
-  over its output, inserted as one action. One bound choice serves
-  every measure (at least, at most, exactly, between); a band bounds
-  only a clearance, and the commit is withheld for a band over a value.
-  A value claim's insert writes the bound at contact, `0`. A holding
+  over its output, inserted as one action; `solids` is the count over
+  the first seat alone and the assertion over it, likewise one action,
+  and the two-seat door refuses it (`Refusal::OneSeatMeasure`). The
+  form holds no bound choice: the insert bounds every measure at least
+  (`combine::AssertionTool::relation`), save a finding's lead to a
+  `Gap`, which bounds it at most, and a cleared tool inserts at least
+  again. How the claim bounds is then the
+  requirement's bound shape row (`pane::properties::bound_shape_row`,
+  `SessionOp::SetBoundShape`, one `DocEdit::SetBoundShape`): at least,
+  at most or exactly for every measure, and between for a clearance
+  alone, since a band bounds only a clearance's bounds; the door refuses
+  a band over a value (`EditError::BoundShape`). A value claim's insert
+  writes the bound at contact, `0`, and a `solids` claim's at
+  existence, `1`, and a change of its shape keeps the bound. A holding
   `= 0` over a measure that says what an unproven coincidence decided
   quiets it, by the rule `[assertions.quiet]` states
   (`checks::at_rest::saying`: a `Gap` over two faces at rest, a
   `Distance` between the poses read off two cells, a `Gap` or a
   `Distance` against a split's tool); a clearance quiets nothing. For a
-  clearance the bound choice decides how many bound slots the
-  requirement has. The insert writes every end at contact,
-  `0`. Each end is then a slot row of the requirement,
+  clearance the shape decides how many bound slots the requirement
+  has. The insert writes its end at contact, `0`. A change of shape
+  keeps each end both shapes hold (`≥ c` made a band keeps `c` as its
+  low end, a band made `≤` keeps its high end), writes an end it gains
+  at contact, and drops an end it does not hold. `= c` is both ends at
+  `c` (`ClearanceBounds::reshaped`): made `≥` or `≤` it keeps `c`, made
+  a band it is `[c, c]`, and `≥ c` or `≤ c` made `=` keeps `c`; a band
+  made `=` keeps its low end and drops its high one. The shape a claim
+  already has is no change, and the door refuses it
+  (`BoundShapeFault::Unchanged`). A dropped end that read
+  a variable is said, naming the variables it read
+  (`Maintenance::BoundDropped`); they stay, and undo restores the end.
+  Each end is then a slot row of the requirement,
   `SlotId::ClearanceBound` (`Low` or `High`; `= c` holds the low end),
   taking a number or a formula. The evaluator reads a bound slot with
   the measured values bound, as it reads a value claim's payload, and a
@@ -2407,8 +2445,18 @@ something reads along a seen path (a copy, a `⊔`, the product) is
 read whole, and the combine takes that reader over: what one member's
 read does to a copy of its family is a takeover not yet ruled. Every other
 one-body seat handed a family refuses it by kind, and offers "each
-member" the same way. The held-picks line says which read it holds
-(`Pattern 1[1]`, `Pattern 1, every member`, `Split 1[1], above half`).
+member" the same way. The offer is the refusal's
+(`Refusal::WrongNodeKind`'s `each`, for the split's target, the
+mirror's body and a subtract's kept body), made only where taking it
+lands. It stands on the toolbar until it is taken, dismissed or
+replaced, or the document moves (an edit, an undo or redo, a
+replacement). Taken, `SessionOp::EachMember` writes
+`{k in xs: op(xs[k])}`: the creation inside the binder the family is
+yielded from, its seat reading the member at that binder's own
+indices, and what it defines added to the binder's yields. Nothing
+that reads the family is taken over. The held-picks line says which
+read it holds (`Pattern 1[1]`, `Pattern 1, every member`,
+`Split 1[1], above half`).
 
 **A body picked twice is not refused anywhere.** A repeated read
 glues — `A ∪ A` and `A ∩ A` are `A`, `A ∖ A` the typed empty body — so
@@ -3416,7 +3464,7 @@ all, so there is no second answer for this test to disagree with.
 
 ## The design plan
 
-The ratified clauses `G1`–`G5` and the GUI questions `GQ1`–`GQ7` live
+The ratified clauses `G1`–`G6` and the GUI questions `GQ1`–`GQ7` live
 in `crates/viewer/GUI-DESIGN.md`. This page is the record: what the
 code does and why it is arranged this way, kept current by whoever
 changes the code.
