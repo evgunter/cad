@@ -783,7 +783,7 @@ fn extrude_and_revolve_require_their_node_kinds() {
         assert!(
             matches!(
                 &refused.refusal,
-                Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Profile })
+                Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Profile, each: None })
                     if node.id() == wrong
             ),
             "{:?}",
@@ -809,7 +809,7 @@ fn extrude_and_revolve_require_their_node_kinds() {
         assert!(
             matches!(
                 &refused.refusal,
-                Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Profile })
+                Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Profile, each: None })
                     if node.id() == wrong
             ),
             "{:?}",
