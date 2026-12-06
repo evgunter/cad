@@ -468,3 +468,289 @@ mod rows {
         }
     }
 }
+
+#[cfg(test)]
+mod review_probe {
+    #![allow(clippy::all, clippy::pedantic, clippy::restriction, unused)]
+    use core::f64::consts::{FRAC_PI_2, PI, TAU};
+
+    use geom_core::lift::Embed;
+    use geom_core::{Bounds as _, Interval, Point3, Real as _, Tol, Vec3};
+
+    use crate::{Frame, HalfAngle, Radius, RingTorus, SpindleSheet, Surface};
+
+    type P = [f64; 3];
+    struct Rng(u64);
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 = self.0.wrapping_add(0x9E3779B97F4A7C15);
+            let mut z = self.0;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
+            z ^ (z >> 31)
+        }
+        fn unit(&mut self) -> f64 {
+            (self.next() >> 11) as f64 / (1u64 << 53) as f64
+        }
+        fn range(&mut self, lo: f64, hi: f64) -> f64 {
+            lo + (hi - lo) * self.unit()
+        }
+        fn pick<T: Copy>(&mut self, xs: &[T]) -> T {
+            xs[(self.next() % xs.len() as u64) as usize]
+        }
+    }
+    fn dot(a: P, b: P) -> f64 {
+        a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+    }
+    fn cross(a: P, b: P) -> P {
+        [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    }
+    fn unitv(a: P) -> P {
+        let l = dot(a, a).sqrt();
+        [a[0] / l, a[1] / l, a[2] / l]
+    }
+    fn rand_frame(r: &mut Rng, aligned: bool) -> (P, P, P) {
+        if aligned {
+            return ([0.3, -0.2, 0.1], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+        }
+        let axis = unitv([r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0)]);
+        let t = [r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0)];
+        let u_ref = unitv(cross(axis, t));
+        let scale = r.pick(&[1.0, 1.0, 100.0]);
+        ([r.range(-1.0, 1.0) * scale, r.range(-1.0, 1.0) * scale, r.range(-1.0, 1.0) * scale], axis, u_ref)
+    }
+    const KINDS: [&str; 7] = ["plane", "cylinder", "cone", "sphere", "torus", "apple", "lemon"];
+    fn carrier(what: &str, (o, axis, u_ref): (P, P, P), r: &mut Rng) -> Surface<Interval> {
+        let v = |p: P| Vec3::new(p[0], p[1], p[2]);
+        let frame = Frame::new(Point3::new(o[0], o[1], o[2]), v(axis), v(u_ref));
+        let tol = Tol::witness();
+        let s: Surface<f64> = match what {
+            "plane" => Surface::Plane { frame },
+            "cylinder" => Surface::Cylinder { frame, radius: Radius::fixture(r.range(0.01, 3.0), tol) },
+            "cone" => Surface::Cone { frame, half_angle: HalfAngle::fixture(r.range(0.05, 1.5)) },
+            "sphere" => Surface::Sphere { frame, radius: Radius::fixture(r.range(0.01, 3.0), tol) },
+            "torus" => {
+                let minor = r.range(0.01, 1.0);
+                Surface::Torus { frame, ring: RingTorus::fixture(minor * r.range(1.05, 5.0), minor, tol) }
+            }
+            "apple" => {
+                let minor = r.range(0.1, 1.0);
+                Surface::Spindle { frame, sheet: SpindleSheet::fixture(minor * r.range(0.05, 0.95), minor, tol) }
+            }
+            _ => {
+                let minor = r.range(0.1, 1.0);
+                Surface::Spindle { frame, sheet: SpindleSheet::fixture(-minor * r.range(0.05, 0.95), minor, tol) }
+            }
+        };
+        s.map_scalar(Embed)
+    }
+    fn window(r: &mut Rng, angular: bool) -> (f64, f64) {
+        let w = r.pick(&[0.0, 1e-9, 1e-6, 1e-3, 0.1, 0.7, FRAC_PI_2, 2.0, PI, 4.0, TAU - 1e-3, TAU, TAU + 0.5, 20.0]);
+        let w = if angular { w } else { w.min(4.0) };
+        let lo = r.pick(&[-TAU, -PI, -FRAC_PI_2, -1.0, -1e-7, 0.0, 0.3, FRAC_PI_2, PI, 5.0, TAU, 40.0 * PI])
+            + r.pick(&[0.0, 0.0, 1.0]) * r.range(-0.5, 0.5)
+            - r.pick(&[0.0, 0.5, 1.0]) * w;
+        (lo, lo + w)
+    }
+    fn nbox(r: &mut Rng) -> [(f64, f64); 3] {
+        let w = r.pick(&[0.0, 0.0, 1e-9, 1e-3, 0.3, 2.0]);
+        let scale = r.pick(&[1.0, 1.0, 1e-3, 50.0]);
+        core::array::from_fn(|_| {
+            let f = r.unit();
+            let c = r.pick(&[0.0, 1.0, -1.0, 0.37]) * r.pick(&[1.0, f]) * scale;
+            let f = r.unit();
+            let wk = w * scale * r.pick(&[0.0, 1.0, f]);
+            (c - wk / 2.0, c + wk / 2.0)
+        })
+    }
+    fn iv((lo, hi): (f64, f64)) -> Interval {
+        Interval::from_bounds(lo, hi)
+    }
+    fn at(s: &Surface<Interval>, u: f64, v: f64, n: P) -> Interval {
+        let p = s.point_eval(u, v);
+        let n = n.map(Interval::from_f64);
+        p.x * n[0] + p.y * n[1] + p.z * n[2]
+    }
+
+    /// Probe A: containment of sampled points, every kind, random frames,
+    /// windows and direction boxes; reports the worst width ratio at
+    /// point directions.
+    #[test]
+    fn probe_a_containment_fuzz() {
+        let mut r = Rng(0x5eed_f00d);
+        let mut worst: std::collections::BTreeMap<&str, (f64, String)> = Default::default();
+        let mut escapes = 0u32;
+        let mut cases = 0u32;
+        for round in 0..6000 {
+            let what = KINDS[round % KINDS.len()];
+            let fr = rand_frame(&mut r, round % 11 == 0);
+            let s = carrier(what, fr, &mut r);
+            let u = window(&mut r, what != "plane");
+            let v = match what {
+                "plane" | "cylinder" | "cone" => {
+                    let w = r.pick(&[0.0, 1e-6, 1e-3, 0.1, 1.0, 4.0]);
+                    let lo = r.pick(&[-2.0, -1e-6, 0.0, 0.5]) - r.pick(&[0.0, 0.5]) * w;
+                    (lo, lo + w)
+                }
+                _ => window(&mut r, true),
+            };
+            let nb = nbox(&mut r);
+            let n = Vec3::new(iv(nb[0]), iv(nb[1]), iv(nb[2]));
+            let Some(support) = s.support_along(iv(u), iv(v), n) else { panic!("analytic") };
+            if !(support.lo().is_finite() && support.hi().is_finite()) {
+                panic!("{what} {u:?} {v:?} {nb:?}: non-finite {support:?}");
+            }
+            cases += 1;
+            let point_n = nb.iter().all(|b| b.0 == b.1);
+            let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
+            // direction samples: corners and random interior
+            let mut dirs: Vec<P> = (0..8u8)
+                .map(|c| core::array::from_fn(|k| if c >> k & 1 == 1 { nb[k].1 } else { nb[k].0 }))
+                .collect();
+            if point_n { dirs.truncate(1); } else {
+                for _ in 0..4 { dirs.push(core::array::from_fn(|k| r.range(nb[k].0, nb[k].1).clamp(nb[k].0, nb[k].1))); }
+            }
+            for nd in &dirs {
+                // parameter samples: grid, ends, the phase points, random
+                let b = dot([fr.2[0], fr.2[1], fr.2[2]], *nd);
+                let c = dot(cross(fr.1, fr.2), *nd);
+                let phi = c.atan2(b);
+                let mut us: Vec<f64> = (0..=12).map(|k| u.0 + (u.1 - u.0) * k as f64 / 12.0).collect();
+                for base in [phi, phi + PI] {
+                    for k in -30..=30 {
+                        let x = base + k as f64 * TAU;
+                        if x >= u.0 && x <= u.1 { us.push(x); }
+                    }
+                }
+                let mut vs: Vec<f64> = (0..=12).map(|k| v.0 + (v.1 - v.0) * k as f64 / 12.0).collect();
+                for base in [0.0, FRAC_PI_2, PI, -FRAC_PI_2] {
+                    for k in -30..=30 {
+                        let x = base + k as f64 * TAU;
+                        if x >= v.0 && x <= v.1 { vs.push(x); }
+                    }
+                }
+                for _ in 0..6 { us.push(r.range(u.0, u.1)); vs.push(r.range(v.0, v.1)); }
+                for &pu in &us {
+                    for &pv in &vs {
+                        let (pu, pv) = (pu.clamp(u.0, u.1), pv.clamp(v.0, v.1));
+                        let p = at(&s, pu, pv, *nd);
+                        if !(support.lo() <= p.hi() && p.lo() <= support.hi()) {
+                            escapes += 1;
+                            if escapes < 20 {
+                                println!("ESCAPE {what} frame {fr:?} u {u:?} v {v:?} n {nb:?} at ({pu},{pv}) dir {nd:?}: {p:?} outside {support:?}");
+                            }
+                        }
+                        let m = f64::midpoint(p.lo(), p.hi());
+                        (low, high) = (low.min(m), high.max(m));
+                    }
+                }
+            }
+            if point_n {
+                let (width, range) = (support.hi() - support.lo(), high - low);
+                let scale = support.lo().abs().max(support.hi().abs()).max(1.0);
+                let ratio = (width - 1e-12 * scale) / range.max(1e-300);
+                let e = worst.entry(what).or_insert((0.0, String::new()));
+                if ratio > e.0 && width > 1e-12 * scale {
+                    *e = (ratio, format!("u {u:?} v {v:?} n {nb:?}: width {width:e} range {range:e}"));
+                }
+            }
+        }
+        println!("cases {cases}, escapes {escapes}");
+        for (k, (ratio, w)) in &worst { println!("WORST {k}: {ratio:.4} at {w}"); }
+        assert_eq!(escapes, 0);
+    }
+
+    /// Probe B: `sinusoid` with interval `p`, `q`: containment at interior
+    /// coefficients and at the true extremum of each sampled `(p, q)`,
+    /// and the overestimate where both straddle zero.
+    #[test]
+    fn probe_b_sinusoid_interval_coefficients() {
+        let mut r = Rng(0xabcdef);
+        let mut escapes = 0;
+        let mut worst = (0.0f64, String::new());
+        for _ in 0..20000 {
+            let x = window(&mut r, true);
+            let wp = r.pick(&[0.0, 1e-9, 1e-3, 0.5, 3.0]);
+            let wq = r.pick(&[0.0, 1e-9, 1e-3, 0.5, 3.0]);
+            let pc = r.pick(&[0.0, 1.0, -1.0, 1e-8]) * r.range(0.0, 2.0);
+            let qc = r.pick(&[0.0, 1.0, -1.0, 1e-8]) * r.range(0.0, 2.0);
+            let (p, q) = ((pc - wp / 2.0, pc + wp / 2.0), (qc - wq / 2.0, qc + wq / 2.0));
+            let range = super::sinusoid(iv(p), iv(q), iv(x));
+            let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
+            for i in 0..=6 {
+                for j in 0..=6 {
+                    let (p0, q0) = (p.0 + (p.1 - p.0) * i as f64 / 6.0, q.0 + (q.1 - q.0) * j as f64 / 6.0);
+                    let (p0, q0) = (p0.clamp(p.0, p.1), q0.clamp(q.0, q.1));
+                    let phi = q0.atan2(p0);
+                    let mut xs: Vec<f64> = (0..=16).map(|k| x.0 + (x.1 - x.0) * k as f64 / 16.0).collect();
+                    for base in [phi, phi + PI] {
+                        for k in -30..=30 {
+                            let xx = base + k as f64 * TAU;
+                            if xx >= x.0 && xx <= x.1 { xs.push(xx); }
+                        }
+                    }
+                    for xk in xs {
+                        let xk = xk.clamp(x.0, x.1);
+                        let (sin, cos) = Interval::from_f64(xk).sin_cos();
+                        let a = Interval::from_f64(p0) * cos + Interval::from_f64(q0) * sin;
+                        if !(range.lo() <= a.hi() && a.lo() <= range.hi()) {
+                            escapes += 1;
+                            if escapes < 10 { println!("ESCAPE p {p:?} q {q:?} x {x:?} at ({p0},{q0},{xk}): {a:?} outside {range:?}"); }
+                        }
+                        let m = f64::midpoint(a.lo(), a.hi());
+                        (low, high) = (low.min(m), high.max(m));
+                    }
+                }
+            }
+            let (width, tr) = (range.hi() - range.lo(), high - low);
+            if tr > 1e-6 && width / tr > worst.0 {
+                worst = (width / tr, format!("p {p:?} q {q:?} x {x:?}: {width:e} vs {tr:e}"));
+            }
+        }
+        println!("sinusoid escapes {escapes}; worst width ratio (interval p,q included) {:.3} at {}", worst.0, worst.1);
+        assert_eq!(escapes, 0);
+    }
+
+    /// Probe C: pose invariance under a random rotation, optional mirror
+    /// and translation, each analytic kind, random cells and point
+    /// directions; the worst disagreement relative to scale.
+    #[test]
+    fn probe_c_pose_invariance_fuzz() {
+        let mut r = Rng(0x77);
+        let mut worst = (0.0f64, String::new());
+        for round in 0..3000 {
+            let what = KINDS[round % KINDS.len()];
+            let base = ([0.3, -0.2, 0.1], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+            let seed = r.next();
+            let s = carrier(what, base, &mut Rng(seed));
+            // random orthogonal map: columns e0,e1,e2, mirrored or not
+            let e2 = unitv([r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0)]);
+            let e0 = unitv(cross(e2, [r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0)]));
+            let reflects = round % 2 == 1;
+            let e1 = { let c = cross(e2, e0); if reflects { [-c[0], -c[1], -c[2]] } else { c } };
+            let lin = |w: P| -> P { core::array::from_fn(|i| e0[i] * w[0] + e1[i] * w[1] + e2[i] * w[2]) };
+            let t = [r.range(-3.0, 3.0), r.range(-3.0, 3.0), r.range(-3.0, 3.0)];
+            let o2: P = core::array::from_fn(|i| lin(base.0)[i] + t[i]);
+            let s2 = carrier(what, (o2, lin(base.1), lin(base.2)), &mut Rng(seed));
+            let u = (r.range(-3.0, 3.0), 0.0);
+            let u = (u.0, u.0 + r.pick(&[1e-6, 1e-3, 0.15, 1.0, 3.0]));
+            let v = (r.range(-1.0, 1.0), 0.0);
+            let v = (v.0, v.0 + r.pick(&[1e-6, 1e-3, 0.15, 1.0]));
+            let image = match (reflects, what) {
+                (false, _) => (u, v),
+                (true, "plane") => (u, (-v.1, -v.0)),
+                (true, _) => ((-u.1, -u.0), v),
+            };
+            let n = [r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0)];
+            let n2 = lin(n);
+            let pt = |n: P| Vec3::new(n[0], n[1], n[2]).map(Interval::from_f64);
+            let a = s.support_along(iv(u), iv(v), pt(n)).unwrap();
+            let b = s2.support_along(iv(image.0), iv(image.1), pt(n2)).unwrap();
+            let shift = dot(t, n2);
+            let d = (b.lo() - shift - a.lo()).abs().max((b.hi() - shift - a.hi()).abs());
+            if d > worst.0 { worst = (d, format!("{what} reflects {reflects} u {u:?} v {v:?} n {n:?}: {a:?} vs {b:?} - {shift}")); }
+        }
+        println!("pose worst disagreement {:e} at {}", worst.0, worst.1);
+        assert!(worst.0 < 1e-11, "{worst:?}");
+    }
+}
