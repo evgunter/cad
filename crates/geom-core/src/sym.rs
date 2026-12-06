@@ -6038,7 +6038,20 @@ impl<T: Decide> Decide for Sym<T> {
     fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
         #[cfg(feature = "sym-revalue-testing")]
         let noted = revalue::note(self.node, self.value);
+        #[cfg(feature = "sym-profile-testing")]
+        let t0 = std::time::Instant::now();
+        #[cfg(feature = "sym-profile-testing")]
+        read::tally::path(read::tally::Path::Unsettled);
         let decided = self.decide_sign(band);
+        #[cfg(feature = "sym-profile-testing")]
+        {
+            if matches!(decided, Ok(Decided { sign: Sign::Zero, margin }) if !margin.proven())
+                && read::tally::last_is_unsettled()
+            {
+                read::tally::path(read::tally::Path::ValueZero);
+            }
+            read::tally::decided(t0.elapsed());
+        }
         #[cfg(feature = "sym-revalue-testing")]
         revalue::settle(noted, &decided);
         decided
@@ -6073,6 +6086,8 @@ impl<T: Decide> Sym<T> {
         note_witness(T::WITNESS);
         let numeric = self.value.sign_within(band);
         if let Some(deferred) = deferred::defer(self.node, numeric, self.value.enclosure_probe()) {
+            #[cfg(feature = "sym-profile-testing")]
+            read::tally::path(read::tally::Path::Deferred);
             count_decision(false);
             return deferred;
         }
@@ -6083,6 +6098,8 @@ impl<T: Decide> Sym<T> {
                 ..
             })
         ) {
+            #[cfg(feature = "sym-profile-testing")]
+            read::tally::path(read::tally::Path::Value);
             count_decision(false);
             report::record(&numeric, false, None, self.value.enclosure_probe());
             return numeric;
@@ -6106,6 +6123,11 @@ impl<T: Decide> Sym<T> {
             if let Some(over) = self.value.over_a_box() {
                 let climbed = !(domain_violation || refuted);
                 if let Some(read) = read::read(self.node, over, band, climbed) {
+                    #[cfg(feature = "sym-profile-testing")]
+                    read::tally::path(match &read {
+                        Ok(_) => read::tally::Path::FirstOrder,
+                        Err(_) => read::tally::Path::Unsettled,
+                    });
                     count_decision(false);
                     report::record(&read, false, None, self.value.enclosure_probe());
                     return read;
@@ -6116,6 +6138,8 @@ impl<T: Decide> Sym<T> {
         if answered.is_some() {
             #[cfg(feature = "probe")]
             crate::k_stats::retag_at(mark, crate::k_stats::SampleOutcome::Symbolic);
+            #[cfg(feature = "sym-profile-testing")]
+            read::tally::path(read::tally::Path::Symbolic);
             report::record(&numeric, true, None, self.value.enclosure_probe());
             // The form decided; what the numeric channel saw is still
             // the reading a refusal reports.

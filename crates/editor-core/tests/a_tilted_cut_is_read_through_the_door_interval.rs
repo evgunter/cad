@@ -80,7 +80,7 @@ pub(crate) fn tilted_cut(lift: f64, half: f64) -> ProfileDoc {
     doc
 }
 
-/// The pivot's offset from its nominal over each leaf of `v`.
+/// The pivot's offset from its nominal `0.5` over a leaf's box.
 fn span(b: &editor_core::analysis::ParamBox) -> (f64, f64) {
     b.varying()
         .map(|(_, lo, hi)| (lo, hi))
@@ -115,7 +115,7 @@ fn members_agree(v: &ParamBoxVerdict, half: f64) {
         let (lo, hi) = span(&l.box_);
         for f in [0.0, 1.0, 0.5, 0.123, 0.377, 0.61, 0.889] {
             let at = lo + f * (hi - lo);
-            let member = tilted_cut(at, half);
+            let member = tilted_cut(0.5 + at, half);
             let ev = crate::blocks::run(&member);
             let failed = ev
                 .nodes
@@ -125,7 +125,7 @@ fn members_agree(v: &ParamBoxVerdict, half: f64) {
             assert_eq!(
                 (certifying_vector(&member, &ev).key(), failed),
                 (witness, 0),
-                "± {half}: the member at lift {at} of the certified leaf [{lo}, {hi}] does not \
+                "± {half}: the member at offset {at} of the certified leaf [{lo}, {hi}] does not \
                  build the witness's decisions"
             );
         }
@@ -162,7 +162,7 @@ fn the_tilted_cut_certifies_whole_through_the_door() {
 /// witness's decisions.
 #[test]
 fn the_tilted_cuts_certified_set_ends_short_of_its_real_change() {
-    const CHANGE: f64 = 0.5 + 0.399_575;
+    const CHANGE: f64 = 0.399_575;
     let at = |offset: f64| {
         let doc = tilted_cut(0.5 + offset, 0.4);
         certifying_vector(&doc, &crate::blocks::run(&doc)).key()

@@ -165,6 +165,8 @@ fn read_in(
     let domain = if held { Domain::Held } else { Domain::Checked };
     #[cfg(feature = "sym-profile-testing")]
     let t0 = std::time::Instant::now();
+    #[cfg(feature = "sym-profile-testing")]
+    let before = sess.reads.held.len() + sess.reads.checked.len();
     let mut at = held.then_some(value);
     let mut read_any = false;
     let mut answer = None;
@@ -182,6 +184,10 @@ fn read_in(
         };
         at = Some(x);
         if let Ok(decided) = x.sign_within(band) {
+            #[cfg(feature = "sym-profile-testing")]
+            if method == Method::Form {
+                tally::door_form();
+            }
             answer = Some((method, Ok(decided)));
             break;
         }
@@ -197,6 +203,11 @@ fn read_in(
         t0.elapsed(),
         axes(sess).is_empty() && answer.as_ref().is_some_and(|(_, r)| r.is_ok()),
     );
+    #[cfg(feature = "sym-profile-testing")]
+    if tally::reach_on() {
+        let walked = sess.reads.held.len() + sess.reads.checked.len() - before;
+        tally::reached(reach(sess, node), walked, t0.elapsed());
+    }
     answer.map(|(_, r)| r)
 }
 
@@ -231,6 +242,23 @@ impl super::Sym<Interval> {
             (_, false) => None,
         }
     }
+}
+
+/// The number of nodes under `root`, itself included (the instrument's
+/// measure of a margin's history).
+#[cfg(feature = "sym-profile-testing")]
+fn reach(sess: &Session, root: SymId) -> usize {
+    let mut seen = super::IdSet::default();
+    let mut stack = vec![root];
+    while let Some(id) = stack.pop() {
+        if seen.insert(id, ()).is_some() {
+            continue;
+        }
+        if let Some(n) = sess.node_of(id) {
+            stack.extend(n.kids().iter().copied());
+        }
+    }
+    seen.len()
 }
 
 /// The methods behind the door, in the order asked, and what the
@@ -743,14 +771,39 @@ impl Affine {
 #[cfg(feature = "sym-profile-testing")]
 pub mod tally {
     use super::Method;
-    use std::cell::RefCell;
     use std::time::Duration;
 
     /// Asks the door settled by the first-order enclosure, by the
     /// normal form, and those it read and left unsettled, with the
     /// time spent in each.
+    /// The path that settled one decision of a `Sym` lane.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+    pub enum Path {
+        /// The value's own definite sign.
+        Value,
+        /// Deferred by a deferring session.
+        Deferred,
+        /// The identity test's `Zero`.
+        Symbolic,
+        /// The value's in-band zero, the identity test proving nothing.
+        ValueZero,
+        /// The door, by the first-order enclosure.
+        FirstOrder,
+        /// The door, by the normal form's enclosure.
+        Form,
+        /// Left undecided or invalid, the door asked or not.
+        Unsettled,
+    }
+
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
     pub struct Tally {
+        /// Every decision of a `Sym` lane by the path that settled it:
+        /// how many, and the time `decide_sign` took over them.
+        pub paths: std::collections::BTreeMap<Path, (u64, Duration)>,
+        /// Door asks by the log₂ bucket of the node count under the
+        /// margin (its history): asks, nodes the walk computed (memo
+        /// misses), time. Filled only under `READ_DOOR_REACH`.
+        pub reach: std::collections::BTreeMap<u32, (u64, u64, Duration)>,
         /// Asks the door answered on a leaf with no moving parameter (a
         /// zero-width replay), by predicate.
         pub zero_width: std::collections::BTreeMap<&'static str, u64>,
@@ -762,13 +815,25 @@ pub mod tally {
         pub declined: (u64, Duration),
     }
 
+    /// Every thread's tally, so a drive's worker threads are summed.
+    static ALL: std::sync::Mutex<Vec<std::sync::Arc<std::sync::Mutex<Tally>>>> =
+        std::sync::Mutex::new(Vec::new());
+
     std::thread_local! {
-        static TALLY: RefCell<Tally> = RefCell::new(Tally::default());
+        static MINE: std::sync::Arc<std::sync::Mutex<Tally>> = {
+            let mine = std::sync::Arc::new(std::sync::Mutex::new(Tally::default()));
+            ALL.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(std::sync::Arc::clone(&mine));
+            mine
+        };
+    }
+
+    /// `f` over this thread's tally.
+    fn with_mine(f: impl FnOnce(&mut Tally)) {
+        MINE.with(|m| f(&mut m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)));
     }
 
     pub(super) fn asked(m: Method, spent: Duration, at_zero_width: bool) {
-        TALLY.with(|t| {
-            let mut t = t.borrow_mut();
+        with_mine(|t| {
             if at_zero_width {
                 *t.zero_width
                     .entry(crate::k_stats::current_predicate())
@@ -784,10 +849,91 @@ pub mod tally {
         });
     }
 
-    /// This thread's tally since the last call, which resets it.
+    std::thread_local! {
+        static LAST: core::cell::Cell<Path> = const { core::cell::Cell::new(Path::Unsettled) };
+    }
+
+    /// Notes the path the decision being taken settled on.
+    pub(in crate::sym) fn path(p: Path) {
+        let p = if p == Path::FirstOrder && FORM.with(|f| f.replace(false)) {
+            Path::Form
+        } else {
+            p
+        };
+        LAST.with(|l| l.set(p));
+    }
+
+    /// Notes that the form settled the door's ask (read by the caller's
+    /// path, which says the door answered).
+    pub(super) fn door_form() {
+        FORM.with(|f| f.set(true));
+    }
+
+    std::thread_local! {
+        static FORM: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    }
+
+    /// Whether no path was noted since the decision began.
+    pub(in crate::sym) fn last_is_unsettled() -> bool {
+        LAST.with(|l| l.get() == Path::Unsettled)
+    }
+
+    /// Records the decision just taken under the path last noted.
+    pub(in crate::sym) fn decided(spent: Duration) {
+        let p = LAST.with(|l| l.replace(Path::Unsettled));
+        with_mine(|t| {
+            let e = t.paths.entry(p).or_default();
+            e.0 += 1;
+            e.1 += spent;
+        });
+    }
+
+    /// Whether the reach instrument is on (`READ_DOOR_REACH`).
+    pub(super) fn reach_on() -> bool {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| std::env::var_os("READ_DOOR_REACH").is_some())
+    }
+
+    pub(super) fn reached(nodes: usize, walked: usize, spent: Duration) {
+        let bucket = usize::BITS - nodes.leading_zeros();
+        with_mine(|t| {
+            let e = t.reach.entry(bucket).or_default();
+            e.0 += 1;
+            e.1 += walked as u64;
+            e.2 += spent;
+        });
+    }
+
+    /// Every thread's tally since the last call, summed, which resets them.
     #[must_use]
     pub fn take() -> Tally {
-        TALLY.with(|t| core::mem::take(&mut *t.borrow_mut()))
+        let mut out = Tally::default();
+        for t in ALL.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter() {
+            let t = core::mem::take(&mut *t.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
+            for (k, v) in t.paths {
+                let e = out.paths.entry(k).or_default();
+                e.0 += v.0;
+                e.1 += v.1;
+            }
+            for (k, v) in t.reach {
+                let e = out.reach.entry(k).or_default();
+                e.0 += v.0;
+                e.1 += v.1;
+                e.2 += v.2;
+            }
+            for (k, v) in t.zero_width {
+                *out.zero_width.entry(k).or_default() += v;
+            }
+            for (a, b) in [
+                (&mut out.first_order, t.first_order),
+                (&mut out.form, t.form),
+                (&mut out.declined, t.declined),
+            ] {
+                a.0 += b.0;
+                a.1 += b.1;
+            }
+        }
+        out
     }
 }
 

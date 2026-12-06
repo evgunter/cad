@@ -131,9 +131,10 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
             root_quotient: false,
             decision_read: false,
             registered: true,
+            read: true,
         },
         "`without_the_algebra` is M10-9's tier: A0 and the early walk and the door, and \
-         nothing of the algebra"
+         nothing of the algebra; the read door, which is no algebra, stays open"
     );
     assert_eq!(
         s,
@@ -153,6 +154,7 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
             root_quotient: true,
             decision_read: true,
             registered: true,
+            read: true,
         },
         "`shipped` is `without_the_algebra` with the twelve algebra dials on, and nothing else"
     );
