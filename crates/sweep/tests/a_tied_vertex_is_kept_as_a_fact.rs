@@ -19,7 +19,9 @@ use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane};
 use sweep::test_support::{brick, finished, sketch_at};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::clearance::{Budgets, CellBudget, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal};
+use topo::clearance::{
+    Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
+};
 use topo::{AtRestBody, Body};
 
 fn tol() -> Tol {
@@ -322,8 +324,8 @@ fn embedded_of(label: &str, body: &Body<f64>, faces: Vec<topo::FaceKey>) -> Embe
 /// wall and the section share both arcs of the section ellipse, read as
 /// the one conic, so the walk goes on to the cap's chord touching the
 /// wall's ellipse at the vertex they share alone, where no reading reads
-/// the wall's curve through that vertex at second order, and the half
-/// refuses at the depth budget on that pair
+/// the faces through that vertex at second order, and the half refuses
+/// typed at that vertex
 /// (`work/embedcorner/a-curve-read-through-a-vertex-shared-alone-is-not-read-at-its-tie.md`).
 /// The wall and the section, asked alone, are embedded. Red if a tie
 /// refuses at once where the arm reads it, the lens half is not read, or
@@ -350,22 +352,16 @@ fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
                         "{label}, {solid:?}: the lens half is read: {verdict:?}"
                     );
                 } else {
-                    let Embedding::Refused(EngineRefusal::Budget {
-                        stop: CellBudget::Depth { .. },
-                        a,
-                        b,
-                    }) = verdict
-                    else {
-                        panic!(
-                            "{label}, {solid:?}: the cap and the wall at the depth budget: {verdict:?}"
-                        );
-                    };
                     assert!(
                         matches!(
-                            kinds(&body, [a, b]),
-                            ["plane", "cylinder"] | ["cylinder", "plane"]
-                        ) && shared(&body, a, b) == 0,
-                        "{label}, {solid:?}: the cap's plane and the bore wall, no edge shared"
+                            verdict,
+                            Embedding::Refused(EngineRefusal::Uncertified {
+                                shared: SharedCell::Vertex(_),
+                                arm: CertificateArm::Departure,
+                                ..
+                            })
+                        ),
+                        "{label}, {solid:?}: refuses typed at the touch vertex: {verdict:?}"
                     );
                     // The two faces sharing both arcs of the section
                     // ellipse, asked alone, are read as its one conic.
