@@ -40,6 +40,8 @@ use geom_core::{Bounds, Point3, Real, RigidMotion, UnitVec3, Vec3};
 use crate::curves::boxes::ArcWindow;
 use crate::{Conic, CurveKind, Ellipse, Frame, Line, SurfaceKind};
 
+#[cfg(test)]
+mod chart_rows;
 mod readings;
 pub use readings::{Apex, SPLINE_PIECES, is_direction};
 #[cfg(test)]
@@ -918,12 +920,10 @@ impl<T: Real> Cover<T> {
     /// either sign of `r`. A sphere's is `major = 0` with `v` its
     /// latitude.
     ///
-    /// The closed form reads the factor `R + r·cos v` as non-negative
-    /// over the window: its premise is that it is, for every torus the
-    /// scalar admits. A ring torus (`R ≥ |r|`) satisfies it for any
-    /// window, and a sphere's latitude chart (`R = 0`, `r ≥ 0`,
-    /// `v ⊂ [−π/2, π/2]`) does. The caller decides it before it builds
-    /// one. `None` for a datum that is not a finite number.
+    /// The closed form holds whatever the sign of the factor
+    /// `R + r·cos v` over the window, so a spindle sheet's rectangle
+    /// across its apex and a sphere's across its pole are patches too.
+    /// `None` for a datum that is not a finite number.
     ///
     /// **A patch is a window, not a carrier reading**: it is met with its
     /// carrier's whole surface ([`Cover::torus`], [`Cover::sphere`]),
@@ -1685,23 +1685,28 @@ impl<T: Real> Tube<T> {
 }
 
 impl<T: Real> Patch<T> {
-    /// `c·e + R·M + B`: `M` the greatest `p·cos u + q·sin u` over the
-    /// azimuth window and `B` the greatest `r·(M·cos v + a·sin v)` over
-    /// the latitude window, `r`'s sign inside the harmonic. With the
-    /// factor `R + r·cos v` non-negative ([`Cover::patch`]'s premise) the
-    /// best `u` is the same at every `v`, so this is the rectangle's own
-    /// support.
+    /// `c·e + max over g ∈ {g₀, g₁} of (R·g + B(g))`: `[g₀, g₁]` the
+    /// range of `g = p·cos u + q·sin u` over the azimuth window and
+    /// `B(g)` the greatest `r·(g·cos v + a·sin v)` over the latitude
+    /// window, `r`'s sign inside the harmonic. At each `v` the scalar
+    /// `R·g + r·(g·cos v + a·sin v)` is affine in `g`, so over
+    /// `[g₀, g₁]` it is greatest at an end whatever the sign of its
+    /// slope `R + r·cos v`: this is the rectangle's own support. Where
+    /// the slope is non-negative at every `v` (a ring torus, a sphere's
+    /// latitude chart) `g₁` is the greater.
     fn support(&self, e: Vec3<T>) -> T {
         let t = &self.tube;
         let (p, q, a) = t.components(e);
-        let m = match self.u {
-            Some(u) => ArcWindow::new(u.lo, u.hi).extent(T::zero(), p, q).1,
-            None => (p.powi(2) + q.powi(2)).sqrt(),
+        let (g0, g1) = match self.u {
+            Some(u) => ArcWindow::new(u.lo, u.hi).extent(T::zero(), p, q),
+            None => {
+                let m = (p.powi(2) + q.powi(2)).sqrt();
+                (-m, m)
+            }
         };
-        let b = ArcWindow::new(self.v.lo, self.v.hi)
-            .extent(T::zero(), self.minor * m, self.minor * a)
-            .1;
-        vec_of(t.frame.origin()).dot(e) + self.major * m + b
+        let v = ArcWindow::new(self.v.lo, self.v.hi);
+        let at = |g: T| self.major * g + v.extent(T::zero(), self.minor * g, self.minor * a).1;
+        vec_of(t.frame.origin()).dot(e) + at(g0).max(at(g1))
     }
 }
 

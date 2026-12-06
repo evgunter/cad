@@ -62,6 +62,84 @@ impl<T: Real> Surface<T> {
         }
     }
 
+    /// **The region the carrier occupies over the chart rectangle
+    /// `u × v`**: the carrier read in its own frame, so the region, and
+    /// every bound read off it, is the same in every rigid pose of the
+    /// carrier, to rounding.
+    ///
+    /// - A plane's rectangle is the parallelogram of its four corners
+    ///   ([`Cover::points`]): `⟨S, e⟩` is affine in `(u, v)`, so its
+    ///   range over the rectangle is at the corners.
+    /// - A cylinder's or a cone's is the hull of its two iso-`v` arcs at
+    ///   the window's ends ([`Cover::arc`], on the frame moved along its
+    ///   axis to the arc's height, of the arc's signed radius): with `g`
+    ///   the carrier's radial direction along `e` at `u`, the point at
+    ///   `(u, v)` reads `⟨S, e⟩ = A + a·h(v) + ρ(v)·g(u)`, `h` and `ρ`
+    ///   affine in `v`, so at each `u` it is greatest at an end of `v`,
+    ///   where the arc's support holds it. The cone's apex is an arc of
+    ///   radius zero.
+    /// - A sphere's, a torus's or a spindle sheet's is its patch
+    ///   ([`Cover::patch`]), whose support holds at either sign of the
+    ///   radial factor: across a pole, or across a sheet's apex.
+    /// - A spline's is its whole control net, as [`Self::cover`]: a
+    ///   restricted net is its chart's own reading
+    ///   (`NurbsSurface::rect_net`).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::cover`] for a spline; [`Unknown::NonFinite`] for an
+    /// analytic datum or a window end that is not a finite number.
+    pub fn cover_over(&self, u: ParamWindow<T>, v: ParamWindow<T>) -> Covered<T> {
+        let entity = Entity::Surface(self.kind());
+        let finite = |cover: Option<Cover<T>>| {
+            cover.ok_or_else(|| Uncovered::new(entity, Unknown::NonFinite))
+        };
+        // The iso-`v` arc at height `height` and signed radius `radius`.
+        let arc = |frame: &crate::Frame<T>, height: T, radius: T| {
+            Cover::arc(
+                &frame.translated(frame.axis() * height),
+                (radius, radius),
+                u,
+            )
+        };
+        let ruled = |frame: &crate::Frame<T>, at: &dyn Fn(T) -> (T, T)| {
+            let ((h0, r0), (h1, r1)) = (at(v.lo), at(v.hi));
+            Some(arc(frame, h0, r0)?.hull(arc(frame, h1, r1)?))
+        };
+        match self {
+            Surface::Plane { frame } => {
+                let corner = |a: T, b: T| frame.origin() + frame.u_ref() * a + frame.v_ref() * b;
+                finite(Cover::points(vec![
+                    corner(u.lo, v.lo),
+                    corner(u.hi, v.lo),
+                    corner(u.hi, v.hi),
+                    corner(u.lo, v.hi),
+                ]))
+            }
+            Surface::Cylinder { frame, radius } => finite(ruled(frame, &|v| (v, radius.get()))),
+            Surface::Cone { frame, half_angle } => {
+                let (sin, cos) = half_angle.sin_cos();
+                finite(ruled(frame, &|v| (v * cos, v * sin)))
+            }
+            Surface::Sphere { frame, radius } => {
+                finite(Cover::patch(frame, (T::zero(), radius.get()), Some(u), v))
+            }
+            Surface::Torus { frame, ring } => finite(Cover::patch(
+                frame,
+                (ring.major_radius(), ring.minor_radius()),
+                Some(u),
+                v,
+            )),
+            Surface::Spindle { frame, sheet } => finite(Cover::patch(
+                frame,
+                (sheet.major_radius(), sheet.minor_radius()),
+                Some(u),
+                v,
+            )),
+            Surface::Nurbs(_) | Surface::Approx(_) => self.cover(),
+        }
+    }
+
     /// **Whether the control net [`Self::cover`] refuses holds poison**,
     /// as against only infinities. The cover reads the two alike
     /// ([`Unknown::PoisonedNet`]); a reader that names the refusal tells

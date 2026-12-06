@@ -113,8 +113,9 @@ Cause: the distance arm's support read each partial of `S`'s cone chart
 enclosed over the cell in world coordinates before the dot with the
 direction, so the bound was loose by about `r·Δu²` once mirrored
 (`a-curved-cells-support-along-a-direction-loses-its-cancellation-off-the-axes`).
-With `geom::Surface::support_along` (each frame leg dotted with the
-direction first, the scalar's range enclosed directly), measured at
+With the support read in the carrier's frame (each frame leg dotted
+with the direction first, the scalar's range enclosed directly; landed
+as the cell's cover, `geom::Surface::cover_over`), measured at
 `332c835a9d`, gate profile, one thread, the pair alone:
 
 | pose | ε | scalar | main `917cf7232` | branch |

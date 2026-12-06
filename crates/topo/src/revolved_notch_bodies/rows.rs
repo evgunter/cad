@@ -476,7 +476,7 @@ const PAIRS: [[&str; 2]; 3] = [["back", "S"], ["P", "T"], ["S", "P"]];
 /// depth floor (`Uncertified { Departure }` across `B2–B1`, a hundred
 /// units out at `f64`, the one pose and scalar that reaches it). Red
 /// too where a cell's support along a direction depends on the pose
-/// ([`geom::Surface::support_along`]): turned or mirrored, `P` against
+/// ([`geom::Surface::cover_over`]): turned or mirrored, `P` against
 /// `T` runs to the depth floor and `S` against `P` spends the pair
 /// budget.
 ///

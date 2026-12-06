@@ -5056,32 +5056,31 @@ fn parted_in_depth<T: geom_brep::ScalarLanes>(
 
 /// **What a cell's support along a direction is read off**: the
 /// control points of its carrier restricted to it, an analytic
-/// carrier's chart over the cell ([`Surface::support_along`]), or, for
-/// any net [`NurbsSurface::rect_net`] refuses, the cell's box.
-enum Hull<'s> {
+/// carrier's cover over the cell ([`Surface::cover_over`]), or, for any
+/// net [`NurbsSurface::rect_net`] refuses or rectangle the cover
+/// refuses, the cell's box.
+enum Hull {
     Net(Vec<Point3<Interval>>),
-    Chart {
-        surface: &'s Surface<Interval>,
-        u: Interval,
-        v: Interval,
-    },
+    Chart(Cover<Interval>),
     Box(Point3<Interval>),
 }
 
-impl<'s> Hull<'s> {
-    fn of(surface: &'s Surface<Interval>, c: Cell) -> Self {
-        let span = |(lo, hi): (f64, f64)| Interval::from_bounds(lo, hi);
-        match surface.spline_chart() {
-            None => Self::Chart {
-                surface,
-                u: span(c.u),
-                v: span(c.v),
-            },
-            Some(net) => match net.rect_net(c.u, c.v) {
-                Some(points) => Self::Net(points),
-                None => Self::Box(c.enc),
-            },
-        }
+impl Hull {
+    fn of(surface: &Surface<Interval>, c: Cell) -> Self {
+        let window = |(lo, hi): (f64, f64)| {
+            geom::cover::ParamWindow::new(
+                Interval::from_bounds(lo, lo),
+                Interval::from_bounds(hi, hi),
+            )
+        };
+        let net = match surface.spline_chart() {
+            None => surface
+                .cover_over(window(c.u), window(c.v))
+                .ok()
+                .map(Self::Chart),
+            Some(net) => net.rect_net(c.u, c.v).map(Self::Net),
+        };
+        net.unwrap_or(Self::Box(c.enc))
     }
 
     /// An enclosure of `⟨P, n⟩` over every point `P` of the cell.
@@ -5090,9 +5089,9 @@ impl<'s> Hull<'s> {
     /// [`NurbsSurface::rect_net`] requires), each point of the cell is a
     /// convex combination of one knot cell's restricted points, so the
     /// linear `⟨P, n⟩` lies in the hull of its values at them. An
-    /// analytic chart's is [`Surface::support_along`]'s, an enclosure of
-    /// the range of `⟨S(u, v), n⟩` over the cell read in the carrier's
-    /// frame, so it is the same enclosure, to rounding, in every pose of
+    /// analytic cell lies in its carrier's cover over it, read in the
+    /// carrier's frame ([`Surface::cover_over`]), so its range along `n`
+    /// holds the cell's and is the same, to rounding, in every pose of
     /// the body. A box holds the cell, so its own support does.
     fn support(&self, n: Vec3<Interval>) -> Interval {
         let at = |p: Point3<Interval>| p.x * n.x + p.y * n.y + p.z * n.z;
@@ -5102,9 +5101,10 @@ impl<'s> Hull<'s> {
                 .map(|&p| at(p))
                 .reduce(geom_core::SpanLocate::enclosure_hull)
                 .unwrap_or_else(|| unreachable!("`rect_net` answers no empty net")),
-            Self::Chart { surface, u, v } => surface
-                .support_along(u, v, n)
-                .unwrap_or_else(|| unreachable!("`Hull::of` holds no spline chart here")),
+            Self::Chart(ref cover) => {
+                let (lo, hi) = cover.range_along(n);
+                Interval::from_bounds(lo.lo(), hi.hi())
+            }
             Self::Box(enc) => at(enc),
         }
     }
@@ -7777,9 +7777,9 @@ mod support_rows {
     /// point of an 11 × 11 grid of the cell, which both hold; a cell a
     /// quarter turn wide is held too. Along the centre normal a small
     /// cell's support is under a quarter of its box's. Red if an
-    /// analytic cell is read by its box; how close the chart's reading
+    /// analytic cell is read by its box; how close the cover's reading
     /// is to the true range, in every pose, is
-    /// [`Surface::support_along`]'s rows'.
+    /// [`Surface::cover_over`]'s rows'.
     #[test]
     fn an_analytic_cells_support_holds_its_points_and_is_narrower_than_its_box() {
         let o = Point3::new(0.1, -0.2, 0.3);
@@ -7827,8 +7827,8 @@ mod support_rows {
                 let cell = Cell::on(&s, u, v);
                 let hull = Hull::of(&s, cell);
                 assert!(
-                    matches!(hull, Hull::Chart { .. }),
-                    "{what}: an analytic cell is read by its chart"
+                    matches!(hull, Hull::Chart(_)),
+                    "{what}: an analytic cell is read by its cover"
                 );
                 let (um, vm) = (0.5 * (u.0 + u.1), 0.5 * (v.0 + v.1));
                 let normal = s.normal(Interval::from_f64(um), Interval::from_f64(vm));

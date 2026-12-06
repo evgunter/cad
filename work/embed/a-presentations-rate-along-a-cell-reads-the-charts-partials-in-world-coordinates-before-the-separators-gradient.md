@@ -15,8 +15,9 @@ read, not measured.
 
 That unit moved the distance arm's support (`clearance.rs`, `Hull`) off
 the shape `⟨S_u enclosed over the cell in world coordinates, n⟩` onto
-`geom::Surface::support_along`, which dots each frame leg with `n`
-before any function of the parameters multiplies it. The same shape
+the cell's cover read in the carrier's frame (`geom::Surface::cover_over`),
+whose support dots each frame leg with `n` before any function of the
+parameters multiplies it. The same shape
 remains in `crates/topo/src/injective.rs`:
 
 - `rect_jet` (an analytic chart's arm: `Surface::jet` at the cell's two
@@ -46,5 +47,5 @@ without it, except the reading in
 which is a departure and is the first place to look.
 
 A fix in the same shape: the chart's partial dotted with a direction as
-a scalar of the chart (the derivative of `Surface::support_along`'s
-scalar along `u` or `v`), in `geom` beside it.
+a scalar of the chart (the derivative along `u` or `v` of the scalar
+`Surface::cover_over`'s support reads), in `geom` beside it.
