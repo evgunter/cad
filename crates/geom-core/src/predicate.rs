@@ -1528,6 +1528,32 @@ pub struct SupSpeed<T>(T);
 #[derive(Debug, Clone, Copy)]
 pub struct InfSpeed<T>(T);
 
+/// A speed bound crosses as the same bound: the map's lift keeps a
+/// size a size (`crate::lift`). Written out, as the scalar is not bound
+/// at the type.
+impl<T: crate::real::Real> crate::scalar_map::MapScalar<T> for SupSpeed<T> {
+    type At<U: crate::real::Real> = SupSpeed<U>;
+    fn map_scalar<U: crate::real::Real>(
+        &self,
+        by: &mut crate::scalar_map::Mapping<'_, T, U>,
+    ) -> SupSpeed<U> {
+        let Self(rate) = self;
+        SupSpeed(by.scalar(*rate))
+    }
+}
+
+/// As [`SupSpeed`]'s.
+impl<T: crate::real::Real> crate::scalar_map::MapScalar<T> for InfSpeed<T> {
+    type At<U: crate::real::Real> = InfSpeed<U>;
+    fn map_scalar<U: crate::real::Real>(
+        &self,
+        by: &mut crate::scalar_map::Mapping<'_, T, U>,
+    ) -> InfSpeed<U> {
+        let Self(rate) = self;
+        InfSpeed(by.scalar(*rate))
+    }
+}
+
 impl<T: crate::real::Real> SupSpeed<T> {
     /// Tags a rate as a certified upper bound. The tag is the caller's
     /// claim; nothing here checks it, exactly as choosing a

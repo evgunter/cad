@@ -144,7 +144,7 @@ impl Reading {
 }
 
 /// What the walk found, before it is placed.
-enum Meeting<T> {
+enum Meeting<T: geom_core::Real> {
     /// A crossing located at the parameter, to be read ON, the bracket
     /// that holds `f`'s zero, and how far along the carrier a parameter
     /// that reads ON can lie from it ([`reach`], [`knot_reach`]).

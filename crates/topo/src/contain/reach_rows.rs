@@ -203,7 +203,7 @@ fn the_walks_reach_for_the_arc_is_half_the_stretch_the_rows_state() {
         .stored(&span, &plane, band())
         .expect("the door admits it")
         .into_parts();
-    let Candidates::Within(reach) = bounded.candidates(band()) else {
+    let Candidates::Within(reach) = bounded.candidates() else {
         panic!("the composite states its reach: {bounded:?}");
     };
     let half = 0.5 * stretch();

@@ -125,6 +125,7 @@
 use geom::cover::Cover;
 use geom::{CarrierEscalation, CarrierRefusal, Clearance, Curve3, Foot, OnCarrier};
 use geom_core::k_stats::{self, decide_reported, straddle};
+use geom_core::scalar_map::{MapScalar, Mapping};
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, MarginDiag, Point3, Real, Sign};
 use geom_core::{Decided, SupSpeed};
 
@@ -422,6 +423,39 @@ enum Side {
     Clear,
     /// Outside the span past this end, clear of it.
     Past,
+}
+
+impl<T: Real> Span<'_, T> {
+    /// **This span at scalar `U`, handed to `then`**: its carrier's image
+    /// by `by` (`geom_core::scalar_map`), held for the call, and every
+    /// other field mapped by the same map. The span borrows its carrier,
+    /// so its image cannot outlive the call that holds the carrier's.
+    pub(crate) fn mapped<U: Real, R>(
+        &self,
+        by: &mut Mapping<'_, T, U>,
+        then: impl FnOnce(&Span<'_, U>, &mut Mapping<'_, T, U>) -> R,
+    ) -> R {
+        let Self {
+            carrier,
+            t0,
+            t1,
+            ends,
+            ended,
+            lo,
+            hi,
+        } = self;
+        let carrier = MapScalar::map_scalar(*carrier, by);
+        let image = Span {
+            carrier: &carrier,
+            t0: t0.map_scalar(by),
+            t1: t1.map_scalar(by),
+            ends: ends.map_scalar(by),
+            ended: *ended,
+            lo: lo.map_scalar(by),
+            hi: hi.map_scalar(by),
+        };
+        then(&image, by)
+    }
 }
 
 impl<'a, T: Decide> Span<'a, T> {

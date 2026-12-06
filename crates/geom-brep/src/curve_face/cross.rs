@@ -117,8 +117,8 @@ pub enum Place<T: Real> {
 ///
 /// Each term is computed at the scalar: real numbers at `f64` (DESIGN
 /// `[simple.conditioned]`), enclosures at `Interval`.
-#[derive(Clone, Copy, Debug)]
-pub struct Along<T> {
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub struct Along<T: Real> {
     arc: T,
     lever: Option<T>,
     over: (T, T),
@@ -281,7 +281,7 @@ impl<T: geom_core::Bounds> Along<T> {
 ///     place.decide(|t, _| (t - at).sign_within(band).is_ok_and(|d| d.sign.is_positive()))
 /// }
 /// ```
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, geom_core::MapScalar)]
 pub struct Proposal<T: Real> {
     /// The search's iterate as it was computed at `T`: its value is the
     /// candidate, and at a dual its tangent is the bracket's, which no
@@ -877,7 +877,7 @@ impl<T: Real> CrossRefusal<T> {
 /// method with nothing local answers one window over the whole span. A
 /// kernel fault is no window: the method's `Err`.
 #[derive(Clone, Debug)]
-pub(super) struct Walked<T> {
+pub(super) struct Walked<T: Real> {
     pub(super) roots: Vec<T>,
     /// Each root's bracket where a search found the roots, in their
     /// order; empty where they are closed forms.

@@ -623,7 +623,8 @@ fn a_spline_crossing_whose_own_control_point_moves_is_stored_with_its_own_tangen
 /// it. The line `(t, 0.2, 0)` lies along the plane `z = 0`, so its
 /// residual's slope is exactly zero at `Dual64`; at `Dual<Interval>`,
 /// the same run as a flat spline whose control points are widened by
-/// `10⁻³`, its rise straddles zero.
+/// `10⁻¹¹`, below the band's zero, the base admits its candidate and its
+/// rise straddles zero. Red with the slope divided by unread.
 #[test]
 fn a_flat_or_straddling_slope_refuses_its_lift() {
     use geom_core::{DualInterval, Interval};
@@ -656,7 +657,7 @@ fn a_flat_or_straddling_slope_refuses_its_lift() {
         )
         .unwrap(),
     ));
-    let wide = |x: f64| DualInterval::constant(Interval::from_bounds(x - 1e-3, x + 1e-3));
+    let wide = |x: f64| DualInterval::constant(Interval::from_bounds(x - 1e-11, x + 1e-11));
     let exact = |x: f64| DualInterval::constant(Interval::from_bounds(x, x));
     let (carrier, surface) = (
         flat.map_scalar(geom_core::lift::Stated(&wide)),
@@ -766,5 +767,267 @@ fn a_proposal_prints_no_tangent() {
     assert!(
         shown.contains("candidate: 0.25") && !shown.contains("deriv"),
         "{shown}"
+    );
+}
+
+/// The leaning plane of
+/// [`a_spline_crossing_of_a_rising_plane_is_stored_with_its_own_tangent`]
+/// and the cubic, every number embedded at `T` (the plane's frame built
+/// there, as a frame read at an enclosure is not carried), and the door's
+/// answer for a candidate at `t` proposed by the composite's search.
+fn on_the_plane<T: crate::ScalarLanes + StoresCrossing>()
+-> impl Fn(f64) -> Result<(T, super::Candidates), StoreRefusal> {
+    let n = Vec3::new(0.2, -0.1, 1.0);
+    let n = n / n.norm();
+    let at = |v: Vec3<f64>| Vec3::new(T::from_f64(v.x), T::from_f64(v.y), T::from_f64(v.z));
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(
+                T::from_f64(0.1),
+                T::from_f64(-0.2),
+                T::from_f64(0.537_109_375),
+            ),
+            at(n),
+            at(n.cross(Vec3::unit_x()).normalize()),
+        ),
+    };
+    let carrier = spline().map_scalar(geom_core::lift::Embed);
+    move |t| {
+        let span = Span::new(&carrier, (T::from_f64(0.5), T::from_f64(1.0)));
+        let found = Proposal::stated(&carrier, T::from_f64(t), super::Door::SplineComposite);
+        Place::Proposed(found)
+            .stored(&span, &plane, band())
+            .map(|stored| {
+                let (t, _, bounded) = stored.into_parts();
+                (t, bounded.candidates())
+            })
+    }
+}
+
+/// **A dual refuses exactly where its base refuses, on the same value
+/// bits**: a candidate planted off the plane (`0.9`) refuses as read off
+/// it at `f64`, `Dual64`, `Interval` and `Dual<Interval>`, and the root
+/// the `f64` search finds is stored at each, a dual's value the base's
+/// bit for bit with the base's reach. Red with a dual side that keeps the candidate
+/// without the base's check: the planted one is stored there.
+#[test]
+fn a_dual_refuses_a_planted_candidate_where_its_base_refuses() {
+    use geom_core::solved::Unadmitted;
+    use geom_core::{Bounds, DualInterval, Interval};
+    let off = |got: Result<(), StoreRefusal>| {
+        matches!(got, Err(StoreRefusal::Unadmitted(Unadmitted::Off { .. })))
+    };
+    let (plain, dual) = (on_the_plane::<f64>(), on_the_plane::<Dual64>());
+    let (enclosed, dual_enclosed) = (on_the_plane::<Interval>(), on_the_plane::<DualInterval>());
+    let n = Vec3::new(0.2, -0.1, 1.0);
+    let n = n / n.norm();
+    let o = Point3::new(0.1, -0.2, 0.537_109_375);
+    let (root, _) = stored(
+        &spline(),
+        (0.5, 1.0),
+        &Surface::Plane {
+            frame: geom::Frame::new(o, n, n.cross(Vec3::unit_x()).normalize()),
+        },
+    );
+    assert!(
+        (cubic_at(0.9).0 - o).dot(n).abs() > 1e-3,
+        "the planted candidate is off the plane"
+    );
+    assert!(
+        off(plain(0.9).map(drop)),
+        "f64, off the plane: {:?}",
+        plain(0.9)
+    );
+    assert!(
+        off(dual(0.9).map(drop)),
+        "Dual64, off the plane: {:?}",
+        dual(0.9)
+    );
+    assert!(
+        off(enclosed(0.9).map(drop)),
+        "Interval, off the plane: {:?}",
+        enclosed(0.9)
+    );
+    assert!(
+        off(dual_enclosed(0.9).map(drop)),
+        "Dual<Interval>, off the plane: {:?}",
+        dual_enclosed(0.9)
+    );
+    let (base, lifted) = (plain(root).unwrap(), dual(root).unwrap());
+    assert_eq!(
+        lifted.0.value.to_bits(),
+        base.0.to_bits(),
+        "Dual64 keeps the base's bits"
+    );
+    assert_eq!(lifted.1, base.1, "Dual64 keeps the base's reach");
+    let (base, lifted) = (enclosed(root).unwrap(), dual_enclosed(root).unwrap());
+    assert_eq!(
+        (lifted.0.value.lo().to_bits(), lifted.0.value.hi().to_bits()),
+        (base.0.lo().to_bits(), base.0.hi().to_bits()),
+        "Dual<Interval> keeps the base's bits"
+    );
+    assert_eq!(lifted.1, base.1, "Dual<Interval> keeps the base's reach");
+}
+
+/// **The reach a dual keeps is the one its base admits with**: a spline
+/// crossing of [`a_spline_crossing_of_a_rising_plane_is_stored_with_its_own_tangent`]'s
+/// plane proposed with a reach its door stated, stored at `Dual64` with
+/// the base's reach, and one whose stated reach is poison refused as
+/// unbounded at both, where it bounds nothing. Red with a dual that hands
+/// the search's statement on unread (the poisoned one is stored there),
+/// or that keeps no reach (`Unbounded`).
+#[test]
+fn a_dual_keeps_the_reach_its_base_admits_with() {
+    use geom_core::solved::Unadmitted;
+    let n = Vec3::new(0.2, -0.1, 1.0);
+    let n = n / n.norm();
+    let o = Point3::new(0.1, -0.2, 0.537_109_375);
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(o, n, n.cross(Vec3::unit_x()).normalize()),
+    };
+    let (base, _) = stored(&spline(), (0.5, 1.0), &plane);
+    let at = |arc: f64, lift: &dyn Fn(f64) -> Dual64| {
+        let (carrier, surface) = (
+            spline().map_scalar(geom_core::lift::Stated(lift)),
+            plane.map_scalar(geom_core::lift::Stated(lift)),
+        );
+        let along = super::Along::stated(lift(arc), Some(lift(2.0)), (lift(0.5), lift(1.0)));
+        let found =
+            Proposal::stated_within(&carrier, lift(base), super::Door::SplineComposite, along);
+        let span = Span::new(&carrier, (lift(0.5), lift(1.0)));
+        Place::Proposed(found)
+            .stored(&span, &surface, band())
+            .map(|s| s.into_parts().2.candidates())
+    };
+    let plain = |arc: f64| {
+        let along = super::Along::stated(arc, Some(2.0), (0.5, 1.0));
+        let carrier = spline();
+        let found = Proposal::stated_within(&carrier, base, super::Door::SplineComposite, along);
+        Place::Proposed(found)
+            .stored(&Span::new(&carrier, (0.5, 1.0)), &plane, band())
+            .map(|s| s.into_parts().2.candidates())
+    };
+    let lift = |x: f64| Dual64::constant(x);
+    let (kept, admitted) = (at(3e-9, &lift).unwrap(), plain(3e-9).unwrap());
+    assert!(
+        matches!(admitted, super::Candidates::Within(_)),
+        "the base admits within a reach: {admitted:?}"
+    );
+    assert_eq!(kept, admitted, "the dual keeps the base's reach");
+    let unbounded = |got: Result<super::Candidates, StoreRefusal>| {
+        matches!(
+            got,
+            Err(StoreRefusal::Unadmitted(Unadmitted::Unbounded { .. }))
+        )
+    };
+    assert!(
+        unbounded(plain(f64::NAN)),
+        "f64, a poisoned reach: {:?}",
+        plain(f64::NAN)
+    );
+    assert!(
+        unbounded(at(f64::NAN, &lift)),
+        "Dual64, a poisoned reach: {:?}",
+        at(f64::NAN, &lift)
+    );
+}
+
+/// **Where the base moves the value, the tangent is read at the moved
+/// value**: at `Dual<Interval>` the search's iterate is an enclosure
+/// about the root `10⁻⁷` wide, and the base's side admits one point for
+/// the family, its middle. The dual keeps the `Interval` build's point,
+/// bit for bit, not the iterate, and its tangent is the closed form and
+/// the `f64` build's finite difference, as
+/// [`a_spline_crossing_of_a_rising_plane_is_stored_with_its_own_tangent`]
+/// reads them. Red with the iterate kept as the value (its width), or
+/// the tangent read at it.
+#[test]
+fn a_moved_value_at_a_dual_interval_carries_its_own_tangent() {
+    use geom_core::{Bounds, DualInterval, Interval};
+    let n = Vec3::new(0.2, -0.1, 1.0);
+    let n = n / n.norm();
+    let h = 0.537_109_375;
+    let o = |h: f64| Point3::new(0.1, -0.2, h);
+    let build = |h: f64| {
+        (
+            spline(),
+            (0.5, 1.0),
+            Surface::Plane {
+                frame: geom::Frame::new(o(h), n, n.cross(Vec3::unit_x()).normalize()),
+            },
+        )
+    };
+    let read = lifted(h, build);
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let lift = |x: f64| {
+        let d = if x.to_bits() == h.to_bits() { 1.0 } else { 0.0 };
+        DualInterval::new(point(x), point(d))
+    };
+    let (carrier, span, surface) = build(h);
+    let constant = |x: f64| DualInterval::constant(point(x));
+    let frame = |v: Vec3<f64>| Vec3::new(constant(v.x), constant(v.y), constant(v.z));
+    let rising = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(constant(0.1), constant(-0.2), lift(h)),
+            frame(n),
+            frame(n.cross(Vec3::unit_x()).normalize()),
+        ),
+    };
+    let wide = |t: f64| Interval::from_bounds(t - 5e-8, t + 5e-8);
+    let enclosed = {
+        let carrier = carrier.map_scalar(geom_core::lift::Embed);
+        let surface = surface.map_scalar(geom_core::lift::Embed);
+        let found = Proposal::stated(&carrier, wide(read.base), super::Door::SplineComposite);
+        Place::Proposed(found)
+            .stored(
+                &Span::new(&carrier, (point(span.0), point(span.1))),
+                &surface,
+                band(),
+            )
+            .expect("the Interval build admits its point")
+            .into_parts()
+            .0
+    };
+    let (carrier, surface) = (carrier.map_scalar(geom_core::lift::Embed), rising);
+    let found = Proposal::stated(
+        &carrier,
+        DualInterval::constant(wide(read.base)),
+        super::Door::SplineComposite,
+    );
+    let dual = Place::Proposed(found)
+        .stored(
+            &Span::new(&carrier, (constant(span.0), constant(span.1))),
+            &surface,
+            band(),
+        )
+        .expect("the dual stores the base's point")
+        .into_parts()
+        .0;
+    assert_eq!(
+        (dual.value.lo().to_bits(), dual.value.hi().to_bits()),
+        (enclosed.lo().to_bits(), enclosed.hi().to_bits()),
+        "the dual keeps the Interval build's point"
+    );
+    assert!(
+        dual.value.hi() - dual.value.lo() < 1e-12,
+        "the value is the admitted point, not the iterate: {:?}",
+        dual.value
+    );
+    let (_, tangent) = cubic_at(read.base);
+    let want = n.z / tangent.dot(n);
+    assert!(
+        dual.deriv.hi() - dual.deriv.lo() <= 1e-9 * want.abs(),
+        "the tangent is read at the admitted point, not across the iterate: {:?}",
+        dual.deriv
+    );
+    let got = 0.5 * (dual.deriv.lo() + dual.deriv.hi());
+    assert!(
+        (got - want).abs() <= 1e-9 * want.abs(),
+        "the stored tangent {got} against the closed form {want}"
+    );
+    assert!(
+        (got - read.difference).abs() <= 1e-6 * want.abs(),
+        "the stored tangent {got} against the finite difference {}",
+        read.difference
     );
 }

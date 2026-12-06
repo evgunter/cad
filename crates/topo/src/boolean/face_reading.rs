@@ -333,7 +333,7 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
                 let window = stored.window(span, band);
                 let (t, p, bounded) = stored.into_parts();
                 let placed = crate::contain::placed_within_reach(
-                    bounded.candidates(band),
+                    bounded.candidates(),
                     band,
                     |band| place_meeting(y, face_is, face, surface, p, nappe, band),
                     |placed| match *placed {

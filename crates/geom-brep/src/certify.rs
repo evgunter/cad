@@ -2972,7 +2972,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         span: &crate::curve_pair::Span<'_, T>,
         surface: &Surface<T>,
         band: Band,
-    ) -> Result<(T, crate::curve_face::Bounded<T>), crate::curve_face::StoreRefusal> {
+    ) -> Result<(T, crate::curve_face::Bounded), crate::curve_face::StoreRefusal> {
         use crate::curve_face::{Bounded, Door, StoreRefusal};
         use geom_core::solved::{Checked, Unstated, decide_admit};
         let iterate = found.iterate();
@@ -3312,7 +3312,7 @@ where
         span: &crate::curve_pair::Span<'_, Self>,
         surface: &Surface<Self>,
         band: Band,
-    ) -> Result<(Self, crate::curve_face::Bounded<Self>), crate::curve_face::StoreRefusal> {
+    ) -> Result<(Self, crate::curve_face::Bounded), crate::curve_face::StoreRefusal> {
         NurbsLane::<Self>::admit_stored(found, span, surface, band)
     }
 }
