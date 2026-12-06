@@ -240,3 +240,33 @@ question (`an-interval-over-a-box-covers-far-more-than-the-configurations-a-docu
 answered at the read and not at the ray. `[ev]` PR 7835's door is not
 built for it; what is left of that PR is `Real::chosen_point`, already
 on main. The rows that waited on this one wait on the read door.
+
+## `Real::chosen_point`, measured and re-weighed (2026-12-06)
+
+Measured (M25, `boxfinish/probe-2`, `probe/M25-REPORT.md`): main with
+`geom_brep::surface_anchored_at` reading its point as it is.
+
+- Default tolerance: only PR 7659's own row fails.
+- ε 1e-12: the tipped rod of `sweep`'s `parallel_cylinder_join` stops
+  finishing in both operand orders (`props_cylinder_circle_off_axis`
+  at 1.3074e-12), and `editor-core`'s far-off carrier row reads
+  1.5357e-12, outside its pin. The width is PR 7349's enclosure of a
+  lifted line direction, levered along the face's seam lines.
+- Over a box: the three-parameter plate drives identically; its volume
+  with depth varying ±0.02 reads [0.873, 2.931] on main and is unread
+  without the point.
+- The anchored surface is a local of the measure
+  (`topo::props::face_anchored`, its only non-test caller); nothing
+  stores it.
+
+The three designers, after three rounds on these numbers
+(`probe/briefs/fork-wide-support/round-10.md`, `round-11.md`,
+`round-12-sign.md` on `boxfinish/briefs`): `chosen_point` comes out of
+every scalar, and the one operation that slides a surface's stored
+point reads its number inside itself. Nothing carries the number out,
+and at a scalar that carries a tangent no place is read. No type holds
+the condition: the slid origin's coordinates can be read back, so the
+sentence, the one call site and its `Bounds` ledger entry hold it. The
+second state they put to Ev and advise against is nothing in its
+place.
+(BOXFINISH orchestrator)
