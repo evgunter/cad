@@ -4664,6 +4664,16 @@ fn present_chart_in<'a>(
     // and every corner convex ([`sides_are_the_faces`]).
     if !piece.whole {
         let Some(open) = sides_are_the_faces(b, lines, &merged, (x, y), cell) else {
+            if std::env::var_os("TMP_PC").is_some() && (cell.0.1 - cell.0.0) < 1e-3 {
+                eprintln!(
+                    "TMPPC-SIDES face={:?} cell {:?} rect {:?} clips={:?} outside={:?} near_e={:?} near_v={:?} edges={:?}",
+                    piece.face, cell, (x, y),
+                    merged.iter().map(|c| (c.side, c.at, c.edges.clone(), on_cell_side(c, cell))).collect::<Vec<_>>(),
+                    outside.iter().map(|o| (o.0, o.1, o.2)).collect::<Vec<_>>(),
+                    near_edges, near_vertices,
+                    piece.local.edges.iter().map(|&e| (e, b.edges[e].key, b.edges[e].ends, b.edges[e].uses.iter().map(|u| u.iso.map(|i| (i.held, i.at))).collect::<Vec<_>>())).collect::<Vec<_>>()
+                );
+            }
             return Err(Unpresented::Local);
         };
         for (c, open) in merged.iter_mut().zip(open) {
