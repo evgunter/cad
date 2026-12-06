@@ -468,9 +468,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom-brep/src/pcurve_cache/projected.rs", 3, 3, ""),
     (
         "crates/geom-brep/src/pcurve_cache/speed.rs",
-        38,
-        4,
-        "not yet dispositioned: the 34 that do not ask are \
+        52,
+        13,
+        "not yet dispositioned: `net_stretches` and `hull_levers` ask `is_certified()` of \
+         every bound they read; the 39 that do not ask are \
          `work/tesslane/the-chart-speed-bounds-endpoint-reads-are-undispositioned`",
     ),
     ("crates/geom-brep/src/props/bracket.rs", 8, 8, ""),
@@ -723,7 +724,14 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          and `enclose_deep` hands back `None` for a refused bracket \
          (`is_certified().then_some`), so every bracket read there certifies by construction",
     ),
-    ("crates/geom-core/src/test_support.rs", 2, 2, ""),
+    (
+        "crates/geom-core/src/test_support.rs",
+        8,
+        2,
+        "the 6 that do not ask are `box_holds_a_unit`'s: a test's exact reading of where an \
+         interval box lies against the unit circle, which reads the box's ends as numbers \
+         and certifies nothing",
+    ),
     ("crates/geom/src/azimuth.rs", 3, 3, ""),
     (
         "crates/geom/src/curves/nurbs.rs",

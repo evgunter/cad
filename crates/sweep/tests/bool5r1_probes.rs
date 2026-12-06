@@ -7,7 +7,7 @@
 //! revolve is admitted and the dimple's lune turns back on itself at
 //! the poles within the band: there its two rims leave each pole along
 //! one ray and curve alike to within the tolerance, so tier 3 refuses
-//! the tie typed (`TiedVertexUnread`, `HigherOrder`: two arcs that
+//! the tie typed (`TiedVertexUnread`, `CurveAlike`: two arcs that
 //! coincide, which no census lane reads), and the measure the finish
 //! would have read refuses the pair typed too (`props_sphere_loop_cusp`);
 //! the ambiguity band escalates; past it the arm reads `2π − δ`.
@@ -157,7 +157,7 @@ fn probe_the_dimple_lune_through_revolve_across_the_slit_window() {
         refused.iter().any(|e| matches!(
             e,
             topo::ValidationError::TiedVertexUnread {
-                cause: topo::TieRefused::HigherOrder,
+                cause: topo::TieRefused::CurveAlike,
                 ..
             }
         )),

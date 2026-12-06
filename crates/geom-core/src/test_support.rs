@@ -622,6 +622,34 @@ pub fn polar_distance(m: &RigidMotion<f64>) -> (f64, f64) {
     (column(2), column(0))
 }
 
+/// **The exact sign of `x² + y² − 1`**, from an error-free expansion:
+/// whether a stated `f64` pair is a unit as numbers, and which side of
+/// one it lies on where it is not.
+#[must_use]
+pub fn unit_gram_sign(x: f64, y: f64) -> f64 {
+    let mut e = crate::exact::Expansion::product(x, x);
+    e.add_expansion(&crate::exact::Expansion::product(y, y));
+    e.add(-1.0);
+    e.compressed().estimate()
+}
+
+/// **Whether the box `[x] × [y]` holds a point at distance one** from
+/// the origin: its nearest point lies within one and its farthest does
+/// not, each read exactly ([`unit_gram_sign`]).
+#[must_use]
+pub fn box_holds_a_unit(x: crate::Interval, y: crate::Interval) -> bool {
+    use crate::Bounds;
+    let near = |i: crate::Interval| {
+        if i.lo() <= 0.0 && 0.0 <= i.hi() {
+            0.0
+        } else {
+            i.lo().abs().min(i.hi().abs())
+        }
+    };
+    let far = |i: crate::Interval| i.lo().abs().max(i.hi().abs());
+    unit_gram_sign(near(x), near(y)) <= 0.0 && unit_gram_sign(far(x), far(y)) >= 0.0
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod offer_tests {

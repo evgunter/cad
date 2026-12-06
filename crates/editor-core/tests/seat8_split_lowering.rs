@@ -39,9 +39,7 @@ use crate::corpus;
 use crate::fixture;
 
 use corpus::{Recorder, eval, failures};
-use editor_core::{
-    Node, NodeErrorKind, NodeResult, RecipeNodeId, SplitHalf, SplitSide, ValuePayload, persist,
-};
+use editor_core::{Node, NodeResult, RecipeNodeId, SplitHalf, SplitSide, ValuePayload, persist};
 use fixture::digest::digest;
 use fixture::{len, square, tol};
 
@@ -326,19 +324,11 @@ fn a_split_with_an_empty_side_evaluates_to_its_committed_digest() {
     );
 }
 
-/// The typed root cause of one node, or a loud failure.
-fn error_of(ev: &editor_core::Evaluation<f64>, id: RecipeNodeId) -> &NodeErrorKind {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Failed(e)) => &e.kind,
-        other => panic!("node {id:?} did not fail typed: {other:?}"),
-    }
-}
-
 /// **What a read of a half needs from the two-sided value, pinned where
 /// it reads it.** Each port is one half by ROLE — above or below the
-/// plane's normal (`SplitHalf::port`) — a read of an empty half refuses
-/// typed (`EmptyHalf`, naming the split and the side), and a present
-/// half is read as the split's own side. Those three are the contract
+/// plane's normal (`SplitHalf::port`) — a read of an empty half is ∅,
+/// which a copy keeps (`docs/DESIGN.md` `[topology.conventions]`), and
+/// a present half is read as the split's own side. Those three are the contract
 /// the split's out-type carries two role-tagged `Body | Empty` sides
 /// for, and the reason it is not a list of bodies or a body with a side
 /// marker.
@@ -355,13 +345,17 @@ fn a_read_of_a_half_reads_the_two_sided_value_by_role() {
     let above = r.insert(still(SplitHalf::Above));
     let below = r.insert(still(SplitHalf::Below));
     let ev = eval::<f64>(&r.doc);
-    assert!(
-        matches!(
-            error_of(&ev, above),
-            NodeErrorKind::EmptyHalf { input, half: SplitHalf::Above } if *input == split
+    let empty = match ev.result(above) {
+        Some(NodeResult::Members(_)) => matches!(fixture::gathered(&ev, above)[..], [None]),
+        _ => matches!(
+            ev.value(above).map(|v| &v.payload),
+            Some(ValuePayload::Boolean(editor_core::BooleanValue::Empty))
         ),
-        "the empty half must refuse typed, naming the split and the side: {:?}",
-        error_of(&ev, above)
+    };
+    assert!(
+        empty,
+        "a copy of the empty half is the empty value, not a refusal: {:?}",
+        ev.result(above)
     );
     let Some(ValuePayload::Split {
         below: SplitSide::Body(side),

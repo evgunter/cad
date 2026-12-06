@@ -2,12 +2,13 @@
 id: a-holes-finish-climbs-the-ladder-on-eight-pose-disc-decisions-that-end-indeterminate
 kind: issue
 title: A hole's finish over a box reads four margins that are definitely nonzero as straddling zero (a curve's clearance from its carrier, a winding, a pose discriminant, a carrier gap), and each then climbs the symbolic ladder
-status: review
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: M
 branch: boxfinish/wall-roots
 pr: 7724
+closed: 2026-12-05
 ---
 
 
@@ -99,3 +100,20 @@ acceptance.
 
 **What it holds.** The cost row and through it the switch's deletion.
 (BOXFINISH orchestrator)
+
+## Closed (2026-12-05, PR 7724)
+
+**What landed.** `quartic::quadratic_roots` reads `b` held to its own side in each arm, so no arm divides by a quantity that reaches zero over a box; the coefficients that are what they are by construction at a nearest point (`w·d`, `|w|²`, `w·v`) are met with their constructed reading in one home, `Moved::nearest`, which the wall, the sphere and the cone take; `Real::meet_readings` is the door, and `Sym` meets in its value channel alone, its second reading minting no name (a debug assertion and a row). No crossing parameter on the tour's first drive is unbounded any more; the 416 invalid `curve_carrier_gap` asks main read are gone.
+
+**What the row inferred and the unit corrected.** Of the four margins, the clearance and the gap followed from the root; the winding did not (the wall-chart point is tens of metres wide with its root bounded), and the pose discriminant keeps 8 undecided where the run holds the approach back on part of the box.
+
+**Where the rest is held.**
+- The winding: `work/inside/a-wall-crossings-chart-point-reads-tens-of-metres-wide-with-its-root-bounded.md`.
+- The pose discriminant's remaining 8 (the ray's start is the width left in `c`): `work/boxfinish/the-side-readers-ray-rides-the-body-it-reads-over-a-box.md` and `[ev]` PR 7835.
+- About 25 more offsets read twice: `work/boxfinish/an-offset-read-twice-…` (filed by this PR), under the wide-support question (`work/boxfinish/an-interval-over-a-box-covers-far-more-than-the-configurations-a-document-reaches.md`).
+- The gap's 192 circle climbs that end unanswered, dearer on this base than on main: `work/boxfinish/the-foots-gap-climbs-the-ladder-where-its-clearance-already-decides-the-point-off.md`.
+- A meet that poisons on one uncertified reading where the other is sound: `work/scalar/a-meet-of-two-readings-poisons-on-one-uncertified-reading-where-the-other-is-sound.md`.
+
+**Cost, as measured on this base** (`dc6e62d553` against its merge base `ffb39e17b4`, quiet, two runs each): the tour's first drive's leaf time 290.5 / 297.7 s against 273.8 / 284.9 s (about 5%), verdicts 211 / 301 / 511 on both.
+
+**Review:** single FULL review and a delta review (APPROVE on `dc6e62d553`); the last pass after it is text, one debug assertion and its row, read by the orchestrator. No experiment row: the unit was dispatched under the concluded model comparison.

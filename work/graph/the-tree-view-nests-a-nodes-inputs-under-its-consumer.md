@@ -2,11 +2,12 @@
 id: the-tree-view-nests-a-nodes-inputs-under-its-consumer
 kind: issue
 title: the flat feature tree dropped the 'tools one level in' grouping; a later view decides how inputs nest
-status: open
+status: closed
 opened: 2026-11-01
 priority: P2
 cost: M
-design: true
+parent: the-viewer-has-no-graph-view-of-the-document
+closed: 2026-12-05
 ---
 
 ## Finding
@@ -56,3 +57,10 @@ decision of its own:
 
 Ev plans the tree view this belongs to; this row records what the
 flat rows gave up and what that view has to settle.
+
+## Closed
+
+Answered by GUI-DESIGN G6 (PR 8380, Ev: "looks good!"): the document
+is shown as its recipe graph, which replaces the feature tree, so no
+tree nests anything. A node read by several consumers is one box with
+several arrows out. The tree's removal is `graph-retire-the-features-pane`.

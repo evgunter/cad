@@ -2,10 +2,11 @@
 id: a-spline-shared-edge-is-read-from-its-own-arc-so-a-run-along-it-counts
 kind: issue
 title: A spline shared edge is read from its own arc, so a face's run along it counts as its lever
-status: open
+status: dispatched
 opened: 2026-11-24
 priority: P1
 cost: M
+branch: embed/spline-locus
 ---
 
 

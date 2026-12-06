@@ -15,7 +15,7 @@
 #![allow(clippy::panic)]
 
 use pncad::document::{
-    AssertionRelation, CheckEvidence, CheckFinding, Doc, MeasureVerb, Node, ProfileProgram,
+    AssertionRelation, CheckEvidence, CheckFinding, Doc, Node, PairMeasure, ProfileProgram,
     RecipeNodeId, Speaker,
 };
 use pncad::geom_core::Tol;
@@ -341,7 +341,7 @@ fn an_interferences_lead_seats_its_pair_and_the_persons_bound_quiets_it() {
     let bound = len(-0.001);
     let op = tool
         .op(AssertedClaim::Value {
-            measure: MeasureVerb::Gap,
+            measure: PairMeasure::Gap,
             relation: AssertionRelation::AtMost,
             bound: bound.clone(),
         })
@@ -353,7 +353,7 @@ fn an_interferences_lead_seats_its_pair_and_the_persons_bound_quiets_it() {
             a: AssertedSeat::Minted(outer),
             b: AssertedSeat::Minted(inner),
             claim: AssertedClaim::Value {
-                measure: MeasureVerb::Gap,
+                measure: PairMeasure::Gap,
                 relation: AssertionRelation::AtMost,
                 bound,
             },

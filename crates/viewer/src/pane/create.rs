@@ -1068,13 +1068,20 @@ impl ViewerBehavior<'_> {
         let Some(tool) = self.tools.assertion().cloned() else {
             return self.tool_door(ui, ToolKind::Assertion);
         };
-        // A measure's value reads faces, edges and vertices, never a
-        // body; only a clearance takes a body picked in the tree.
-        let prompt = match self.drafts.assertion_measure.verb() {
-            None => {
+        // A measure between two seats reads faces, edges and vertices,
+        // never a body; a clearance takes a body picked in the tree, and
+        // a count of solids reads one.
+        let prompt = match (
+            self.drafts.assertion_measure.verb(),
+            self.drafts.assertion_measure.seats(),
+        ) {
+            (None, _) => {
                 "add an assertion: pick a face in the picture, or a body in the tree, for each of its two seats"
             }
-            Some(_) => "add an assertion: pick a face in the picture for each of its two seats",
+            (Some(_), 1) => "add an assertion: pick a body in the tree for its one seat",
+            (Some(_), _) => {
+                "add an assertion: pick a face in the picture for each of its two seats"
+            }
         };
         crate::widgets::message(ui, ToolKind::Assertion.says(&prompt));
         crate::widgets::message_toned(
@@ -1091,7 +1098,7 @@ impl ViewerBehavior<'_> {
             .map_err(CommitFault::from)
             .and_then(|contact| {
                 let claim = measure
-                    .claim(bound, contact)
+                    .claim(bound, measure.at(contact))
                     .ok_or(CommitFault::BandOverValue)?;
                 formed(tool.op(claim))
             });
