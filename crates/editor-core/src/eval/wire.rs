@@ -4374,8 +4374,11 @@ impl<T: Decide + topo::AtRestPolicy> MemberRead<T> {
 /// `from` its first member: judged pairwise, folded in list order, named
 /// by the union's end pass, so neither the names nor the judged rows say
 /// in which order the tools were listed (a fold step's rows follow it,
-/// as a union's do). A `from` that holds pieces is cut
-/// piece by piece ([`distribute`]).
+/// as a union's do). The pair run and the fold name an entity alike
+/// (`names/README.md`: the face rule is one for the union, the
+/// intersect and the subtract), so a tool added or dropped renames
+/// nothing the other tools' cuts made. A `from` that holds pieces is
+/// cut piece by piece ([`distribute`]).
 fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     verb: &crate::verbs::boolean::PairVerb<T>,
     id: RecipeNodeId,

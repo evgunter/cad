@@ -2,13 +2,15 @@
 id: graph-recipe-graph-model
 kind: unit
 title: graph: the recipe-graph model (boxes, classed arrows equal to Doc::upstream, cones)
-status: dispatched
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: M
 parent: the-viewer-has-no-graph-view-of-the-document
 refs: [8380]
 branch: graph/seat-class-and-model
+closed: 2026-12-05
+pr: 8403
 ---
 
 
@@ -34,3 +36,9 @@ over the document and its evaluation.
   second one. Tested equal to the transitive closure.
 
 Review: single (FULL), Opus 5.5.
+
+## Closed
+
+PR 8403. One deviation from the spec: the downstream cone is computed
+from the graph's own inverse adjacency rather than from `ReadIndex`,
+which is the same data without the re-filtering it needed.

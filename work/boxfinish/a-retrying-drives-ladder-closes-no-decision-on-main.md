@@ -1,12 +1,13 @@
 ---
 id: a-retrying-drives-ladder-closes-no-decision-on-main
 kind: issue
-title: main red: the symbolic-scalar key rows' retrying drive closes no decision (retried 0), so both slow rows panic 'the ladder closed a decision'
-status: dispatched
-priority: P0
+title: The line×line fillet records no radial, so the tier lost 37 decisions a leaf on the bracket at PR 7686 (the retrying key rows are green on another fixture since PR 8382)
+status: parked
+priority: P1
 cost: M
 opened: 2026-11-29
 branch: boxfinish/retry-rows
+blocked_on: [8364, 8365]
 ---
 
 
@@ -233,3 +234,51 @@ PR 7850's on/off row (`a_drive_is_the_same_with_its_node_store_on_or_off_on_one_
 at its head: `retried 0`, red at "the ladder closed a decision in the
 retrying drive"; with the rim pair re-registered, `retried 42` and
 green. It is red for this row's reason and no other.
+
+## Re-cut (2026-12-06): main is green; what is left is the fillet
+
+PR 8382 moved the two key rows to a document whose ladder closes
+decisions for the ladder's own reason (the rounded pad with its first
+leg as an angle), so main is no longer red here and the row is no
+longer P0. What it holds now is the unit the designers agreed: the
+line×line fillet records the two radials it proved its ends by (P1:
+one verb throws away a direction it knew exactly, and every reader
+downstream pays). Parked on PRs 8364 and 8365, which both change
+`SegmentKind::Arc` and the radials' type and conflict with each other
+while their fix passes run; the retry lane holds the unit and is
+briefed when both land.
+
+## M2 (2026-12-06): the ladder, rung by rung (measured; `probe/briefs/retry-M2-report.md` on `boxfinish/briefs`)
+
+Main at `81dc0f23b2` and M1's tree (`boxfinish/probe-fillet-radials`
+at `a55fcceacc`); each setting over the root leaf and every half-box
+(5 to 9 leaves), a fresh drive table per setting; the count is
+decisions closed symbolically against no ladder.
+
+| document | main: G alone | main: A alone | main: shipped | M1: G alone | M1: A alone | M1: shipped |
+|---|---|---|---|---|---|---|
+| bracket (10ε) | 0 | 0 | 0 | 72 | 0 | 72 |
+| pad, first leg by angle (10ε) | 0 | 90 | 90 | 0 | 90 | 90 |
+| pad, link, plate, annulus (10ε), the tour's first drive | 0 | 0 | 0 | 0 | 0 | 0 |
+
+- The rule-G mask closes nothing on any document on main. On M1's
+  tree it closes the bracket's 72 (`cmms` 54,
+  `carrier_on_surface_1/2` 9 and 9), with no rim registration: the
+  decisions the fillet's recorded radial restores.
+- The rule-A mask (`sqrt(X)² = X` shut) closes only the angle-spelled
+  pad's `tangent_gap`, 18 a leaf, on both trees.
+- Every decision the ladder closes is `NumericZero` with the ladder
+  off and shows FROZEN nodes on its walk: wherever the ladder closes a
+  decision it is getting past a freeze.
+- The tour's first drive (`real_study: starved()`, 512 leaves) reads
+  the same at every setting on both trees: certified 211, refused 301,
+  retried 0, frozen 8.
+- Corrected by the lane in PR 8382's body: the pad's 18 a leaf are all
+  `tangent_gap` (an earlier split by pairing shapes with profile
+  records in order was misaligned: 1430 decisions against 1402
+  decision-origin records on the bracket's root leaf).
+
+**What the unit owes from this:** a row in which the rule-G rung
+closes the bracket's decisions (so the rung has a document on main
+that exercises it), and the pad's `sym11` ceiling re-read (63 frozen
+against 59 on M1's tree: the four forms named, the pin re-cut once).
