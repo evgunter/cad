@@ -2308,7 +2308,7 @@ impl Along {
     /// `R`'s part past it lies wholly outside the face, at any width.
     /// Either way no edge but the curve and the corner's other edge
     /// meets the strip past the reading, and the other edge reaches no
-    /// farther than the reading.
+    /// farther than the reading toward it.
     ///
     /// **What is bridged, and what bounds it.** The stretch cut off is
     /// the strip between the edge's stored end and the other line's
@@ -8053,7 +8053,8 @@ fn present_wall<'a>(
     // monotone in `t`), `O` is a parallel leaving onto the face's side
     // ([`leaves_graph`]) and nothing else is in reach ([`alone`]), so
     // the stop turns on the reading's end, and on `O` being no full
-    // circle whose held value lies within the vertex's reading.
+    // circle whose held value reads nowhere past the vertex's reading toward
+    // the strip.
     let stops = through
         .as_ref()
         .zip(vc)
@@ -11778,9 +11779,16 @@ impl PastVertex {
         }
     }
 
-    /// Whether a column reading `x` lies within the vertex's reading.
-    fn within(self, x: Interval) -> bool {
-        self.vc.lo() <= x.lo() && x.hi() <= self.vc.hi()
+    /// The reading widened to `O`'s reading at the vertex, `o`, where
+    /// `O` lies beyond it away from the strip: the band between the two
+    /// is read with the strip ([`strip_empty`]).
+    fn to(self, o: Interval) -> Self {
+        let vc = if self.high {
+            Interval::from_bounds(self.vc.lo().min(o.hi()), self.vc.hi())
+        } else {
+            Interval::from_bounds(self.vc.lo(), self.vc.hi().max(o.lo()))
+        };
+        Self { vc, ..self }
     }
 
     /// Whether a rate along the column axis leaves the vertex strictly
@@ -11833,19 +11841,24 @@ fn stops_at_vertex(
 ///   parameters past the vertex's lie within that reading; or
 /// - the corner is the face's extreme on the column axis
 ///   ([`corner_extreme`]), `O` reaching nowhere past the vertex's
-///   reading.
+///   reading, and the strip read from the far end of the hull of that
+///   reading and `O`'s at the vertex ([`PastVertex::to`]).
 ///
 /// **Why the second is sound, at any width.** No boundary in `R` reaches
 /// past the vertex's reading on the strip's side: the curve's own run
 /// is monotone across the columns and meets the strip only in its
-/// continuation, `O` reads within the reading or short of it, and every
-/// other edge in reach of `R` reads off the strip. So `R`'s part past
-/// the reading lies wholly inside the face or wholly outside it. It
-/// borders `O` on `O`'s side the face is not on, so it lies outside:
-/// trimming the zero there drops no point of the face. What is cut
-/// within the reading is the reading's own width, as the exact reading
-/// cuts. This is the certificate of [`sides_are_the_faces`]' convex
-/// corner, and adds no tolerance.
+/// continuation, `O` reads within the reading or beyond it away from
+/// the strip, and every other edge in reach of `R` reads off the strip
+/// and off the band between the reading and `O`. So `R`'s part past the
+/// reading, with that band, lies wholly inside the face or wholly
+/// outside it. It borders `O` on `O`'s side the face is not on, so it
+/// lies outside: trimming the zero there drops no point of the face.
+/// What is cut within the reading is the reading's own width, as the
+/// exact reading cuts; nothing is cut in the band, which the curve
+/// continued past the vertex does not reach. Where `O` reads past the
+/// reading toward the strip, `O` lies in the strip and none of this
+/// holds: that corner is not stopped. This is the certificate of
+/// [`sides_are_the_faces`]' convex corner, and adds no tolerance.
 ///
 /// Held by the callers, not here: the curve's other lifts and `O`'s
 /// other copies by whole turns miss `R` ([`apart`], [`no_other_copy`]
@@ -11858,60 +11871,57 @@ fn stops_by(
     past: PastVertex,
     local: &Local,
 ) -> bool {
-    // MEASUREMENT ONLY: TMP_CES_OFF reads main's rule (the exact reading,
-    // no strip check); TMP_CES prints each decision.
-    if std::env::var_os("TMP_CES_OFF").is_some() {
-        return !th.conic && past.at_reading();
-    }
-    let clear = strip_empty(piece, ei, th.corner.other, past, local);
-    let reading = past.at_reading();
-    let extreme = corner_extreme(piece, th, away, past);
+    // MEASUREMENT ONLY: TMP_CES prints each decision.
+    let r = !th.conic
+        && if past.at_reading() {
+            strip_empty(piece, ei, th.corner.other, past, local)
+        } else {
+            corner_extreme(piece, th, away, past)
+                .is_some_and(|o| strip_empty(piece, ei, th.corner.other, past.to(o), local))
+        };
     if std::env::var_os("TMP_CES").is_some() && !th.conic {
-        eprintln!(
-            "TMPCES surface={} clear={clear} reading={reading} extreme={extreme} past={:e}",
-            match piece.surface { Surface::Plane { .. } => "plane", Surface::Torus { .. } => "torus", _ => "other" },
-            if past.high { past.end - past.vc.hi() } else { past.vc.lo() - past.end }
-        );
+        eprintln!("TMPCES reading={} stop={r}", past.at_reading());
     }
-    !th.conic && clear && (reading || extreme)
+    r
 }
 
 /// **The corner is the face's extreme on the column axis** toward the
 /// strip past the vertex ([`stops_by`]):
 ///
 /// - (a) the other edge `O` lies exactly on a coordinate line of the
-///   column axis, within the vertex's reading (off a plane, its pcurve
-///   an iso holding that axis, its held value within the reading; on a
+///   column axis (off a plane, its pcurve an iso holding that axis; on a
 ///   plane, a line whose direction's component on the column's
-///   reference is an exact zero, its ends read within the reading), or,
-///   a plane's line, leaves the vertex certified away from the strip,
-///   its ends read nowhere past the reading;
+///   reference is an exact zero), or, a plane's line, leaves the vertex
+///   certified away from the strip; and either way reads nowhere past
+///   the vertex's reading toward the strip (off a plane its held value,
+///   on a plane its ends): within the reading, or beyond it on the far
+///   side, the two readings of the vertex apart by their roundings;
 /// - (b) the curve leaves the vertex certified away from the strip;
 /// - (c) the corner is convex: `away` lies certified on `O`'s face side.
 ///   Off a plane `O`'s face side is read by [`face_side`] on the side
 ///   away from the strip, which with (b) is the same fact: the face and
 ///   the curve both lie off the strip's side of `O`'s line.
 ///
+/// `O`'s column reading where all three hold, for [`PastVertex::to`].
 /// A curved `O`, or a full iso, is no such corner here.
-fn corner_extreme(piece: &Piece<'_>, th: &Through, away: [Interval; 2], past: PastVertex) -> bool {
+fn corner_extreme(
+    piece: &Piece<'_>,
+    th: &Through,
+    away: [Interval; 2],
+    past: PastVertex,
+) -> Option<Interval> {
     let b = piece.boundary;
     let column = past.column;
-    let Some(o) = b.edges.get(th.corner.other) else {
-        return false;
-    };
+    let o = b.edges.get(th.corner.other)?;
     let [u] = o.uses.as_slice() else {
-        return false;
+        return None;
     };
     if !past.leaves(away[column.index()]) {
-        return false;
+        return None;
     }
     if let Surface::Plane { frame } = *piece.surface {
-        let Some((carrier, (t0, t1))) = o.arc.as_ref().filter(|(c, _)| !c.is_curved()) else {
-            return false;
-        };
-        let Some(end) = End::of(o, th.corner.vertex) else {
-            return false;
-        };
+        let (carrier, (t0, t1)) = o.arc.as_ref().filter(|(c, _)| !c.is_curved())?;
+        let end = End::of(o, th.corner.vertex)?;
         let reference = match column {
             Axis::U => frame.u_ref(),
             Axis::V => frame.v_ref(),
@@ -11923,43 +11933,31 @@ fn corner_extreme(piece: &Piece<'_>, th: &Through, away: [Interval; 2], past: Pa
         let on = |x: Point3<Interval>| (x - frame.origin()).dot(reference);
         let (p, q) = (on(carrier.eval(*t0)), on(carrier.eval(*t1)));
         let reading = Interval::from_bounds(p.lo().min(q.lo()), p.hi().max(q.hi()));
-        let placed = if along {
-            past.within(reading)
-        } else {
-            past.leaves(step) && past.short_of(reading)
-        };
-        if std::env::var_os("TMP_CES").is_some() {
-            let ulps = |x: f64, y: f64| ((x - y).abs() / (f64::EPSILON * y.abs().max(1e-300))).round();
-            eprintln!(
-                "TMPCEO plane along={along} placed={placed} high={} x=({:e},{:e}) vc=({:e},{:e}) out_lo={} out_hi={}",
-                past.high, reading.lo(), reading.hi(), past.vc.lo(), past.vc.hi(),
-                if reading.lo() < past.vc.lo() { ulps(reading.lo(), past.vc.lo()) } else { 0.0 },
-                if reading.hi() > past.vc.hi() { ulps(reading.hi(), past.vc.hi()) } else { 0.0 },
-            );
-        }
-        if !placed {
-            return false;
+        // MEASUREMENT ONLY: TMP_FS_OFF reads PR 8377's bound (within vc).
+        let within = past.vc.lo() <= reading.lo() && reading.hi() <= past.vc.hi();
+        let fs_off = std::env::var_os("TMP_FS_OFF").is_some();
+        if !((along || past.leaves(step))
+            && past.short_of(reading)
+            && (!fs_off || !along || within))
+        {
+            return None;
         }
         let tau = if u.plus { d } else { d.map(|x| -x) };
         let n = toward_face(tau, b.orientation());
-        (n[0] * away[0] + n[1] * away[1]).lo() > 0.0
+        ((n[0] * away[0] + n[1] * away[1]).lo() > 0.0).then_some(reading)
     } else {
-        let Some(iso) = u.iso.filter(|i| i.held == column && !i.full) else {
-            return false;
-        };
+        let iso = u.iso.filter(|i| i.held == column && !i.full)?;
         let held = if periodic(piece.surface, column) {
             wrap(iso.at, mid(past.vc))
         } else {
             iso.at
         };
-        if std::env::var_os("TMP_CES").is_some() {
-            eprintln!(
-                "TMPCEO iso within={} held=({:e},{:e}) vc=({:e},{:e})",
-                past.within(held), held.lo(), held.hi(), past.vc.lo(), past.vc.hi()
-            );
-        }
-        past.within(held)
-            && face_side(u, iso, b.orientation()) == Some(if past.high { -1.0 } else { 1.0 })
+        let within = past.vc.lo() <= held.lo() && held.hi() <= past.vc.hi();
+        let fs_off = std::env::var_os("TMP_FS_OFF").is_some();
+        (past.short_of(held)
+            && (!fs_off || within)
+            && face_side(u, iso, b.orientation()) == Some(if past.high { -1.0 } else { 1.0 }))
+        .then_some(held)
     }
 }
 
@@ -23263,9 +23261,13 @@ mod presentation_rows {
     /// **[`stops_by`]'s readings at their bounds**, on [`floor`], the
     /// vertex's reading `[−1e-17, 1e-17]` and the strip below it:
     ///
-    /// - the other edge along `v` at either end of the reading stops; an
-    ///   ulp past either end does not; leaving away with its vertex end
-    ///   on the reading it stops, an ulp below it it does not;
+    /// - the other edge along `v` at either end of the reading stops, and
+    ///   beyond it on the far side, an ulp or `1e-12` off; an ulp past it
+    ///   toward the strip does not; leaving away with its vertex end on
+    ///   the reading it stops, below it it does not;
+    /// - with the other edge `1e-12` beyond the reading, an edge in reach
+    ///   from inside the band between the two is a bar, one from the
+    ///   other edge's line is not ([`PastVertex::to`]);
     /// - an edge in reach whose reading starts at the reading's high end
     ///   is no bar, one starting at `0`, inside the reading, is
     ///   ([`PastVertex::meets`]), and so on the high side, mirrored;
@@ -23287,8 +23289,13 @@ mod presentation_rows {
         for (what, y, stops) in [
             ("at the reading's low end", vc.lo(), true),
             ("at its high end", vc.hi(), true),
-            ("an ulp below it", vc.lo().next_down(), false),
-            ("an ulp above it", vc.hi().next_up(), false),
+            (
+                "an ulp below it, toward the strip",
+                vc.lo().next_down(),
+                false,
+            ),
+            ("an ulp above it, on the far side", vc.hi().next_up(), true),
+            ("1e-12 above it", 1e-12, true),
         ] {
             assert_eq!(
                 stops_below(&s, &line_at(y), 0.0, up, vc, below),
@@ -23296,6 +23303,42 @@ mod presentation_rows {
                 "along, {what}"
             );
         }
+        let band = |from: f64| {
+            quarter(
+                segment(20, [3, 1], (0.0, 1e-12), (1.0, 1e-12)),
+                vec![segment(30, [5, 6], (1.1, from), (1.2, 0.5))],
+            )
+        };
+        assert!(
+            !stops_below(&s, &band(5e-13), 0.0, up, vc, below),
+            "an edge from the band between the reading and the other edge up"
+        );
+        assert!(
+            stops_below(&s, &band(1e-12), 0.0, up, vc, below),
+            "an edge from the other edge's line up"
+        );
+        let low = PastVertex {
+            column: Axis::V,
+            high: false,
+            end: -0.1,
+            vc,
+        };
+        let high = PastVertex {
+            high: true,
+            end: 0.1,
+            ..low
+        };
+        let o = |y: f64| Interval::from_bounds(y, y);
+        assert_eq!(
+            (low.to(o(1e-12)).vc.hi(), low.to(o(0.0)).vc.hi()),
+            (1e-12, vc.hi()),
+            "low: the band reaches the other edge on the far side, no farther"
+        );
+        assert_eq!(
+            (high.to(o(-1e-12)).vc.lo(), high.to(o(0.0)).vc.lo()),
+            (-1e-12, vc.lo()),
+            "high: mirrored"
+        );
         let away_at = |y: f64| quarter(segment(20, [3, 1], (0.5, 0.3), (1.0, y)), Vec::new());
         // Its end at the vertex is read by its carrier, a rounding wider
         // than `vc`: read against a reading of that width.
@@ -33764,6 +33807,23 @@ mod presentation_rows {
         assert!(
             !stops_below(&s, &off, 1.0, up, vc, ulp),
             "(a) the parallel a band's gap below the vertex, in the strip"
+        );
+        let beyond = wall_corner(-0.5, false, 1.0 + 1e-10);
+        assert!(
+            stops_below(&s, &beyond, 1.0, up, vc, ulp),
+            "(a) the parallel a band's gap above the vertex, on the far side"
+        );
+        let mut banded = wall_corner(-0.5, false, 1.0 + 1e-10);
+        banded.edges.push(parallel(
+            3,
+            [4, 5],
+            1.0 + 5e-11,
+            (g(1.0) - 0.3, g(1.0) + 0.3),
+            true,
+        ));
+        assert!(
+            !stops_below(&s, &banded, 1.0, up, vc, ulp),
+            "(d) a parallel in the band between the reading and the other edge"
         );
         let below = wall_corner(-0.5, true, 1.0);
         assert!(
