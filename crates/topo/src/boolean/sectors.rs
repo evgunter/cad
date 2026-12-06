@@ -146,22 +146,6 @@ pub(crate) struct Carried<T: geom_core::Real> {
     pub face: Option<geom::Surface<T>>,
     /// The base vertex's point.
     pub at: Point3<T>,
-    /// The face across the start bound, where it is an edge with another
-    /// face on its other side: what a curve's side of the bound within
-    /// this face's plane is read against ([`interior_side`]).
-    pub across_start: Option<Across<T>>,
-    /// The face across the end bound.
-    pub across_end: Option<Across<T>>,
-}
-
-/// **The face across a sector's bound** ([`Carried::across_start`]): its
-/// carrier and its outward normal at the vertex.
-#[derive(Clone, Debug)]
-pub(crate) struct Across<T: geom_core::Real> {
-    /// The face's carrier.
-    pub surface: geom::Surface<T>,
-    /// Its outward normal at the vertex.
-    pub normal: OutwardNormal<T>,
 }
 
 /// **An edge out of a vertex, as its departure is read**: its carrier,
@@ -219,28 +203,6 @@ impl<T: Decide> BoolSector<T> {
                 from,
             })
         };
-        let across = |bound: &crate::star::Bound<T>, own: FaceKey| {
-            if !bound.real() {
-                return None;
-            }
-            let he = proven(&body.half_edges, bound.he, EntityId::HalfEdge);
-            let record = body
-                .linked_edge(he.edge, EntityId::HalfEdge(bound.he), "edge")
-                .record();
-            let other = if bound.he == record.he_plus {
-                record.he_minus
-            } else {
-                record.he_plus
-            };
-            let face = [bound.he, other]
-                .into_iter()
-                .filter_map(|h| body.face_of_half_edge(h))
-                .find(|&f| f != own)?;
-            Some(Across {
-                surface: body.face_surface(face).ok()?.clone(),
-                normal: crate::face_normal::face_outward_normal_at(body, face, at, band).ok()??,
-            })
-        };
         star.sectors
             .iter()
             .enumerate()
@@ -256,8 +218,6 @@ impl<T: Decide> BoolSector<T> {
                         end: span(end).or_else(|| section(end, (sector.at, sector.face))),
                         at,
                         face,
-                        across_start: across(start, sector.face),
-                        across_end: across(end, sector.face),
                     })),
                     he: end.he,
                     start: start.dir.get(),
@@ -1584,10 +1544,10 @@ pub(super) fn order_fault(fault: crate::star::OrderFault) -> BooleanError {
 /// which side of `start`, then of `end`, it lies on, `Positive` toward
 /// the other.
 /// **[`within_reaching`] for a direction with a curve behind it** (an
-/// edge, a divider's section of its face, a germ's section,
-/// [`germ_section`]): against each bound of `s` with a face across it,
-/// the curve's side of the bound is [`interior_side`]'s; against any
-/// other bound, its direction's ([`within_signs`]).
+/// edge, or a divider's section of its face): against each bound of `s`
+/// with a curve behind it, the curve's side of the bound is read where it
+/// goes past the vertex against the bound's wall ([`wall_side`]); against
+/// any other bound, its direction's ([`within_signs`]).
 pub(super) fn within_curve<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
     (dir, own, curve): (Vec3<T>, Option<Lever<T>>, Option<&EdgeSpan<T>>),
@@ -1596,12 +1556,22 @@ pub(super) fn within_curve<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     let (mut t1, mut t2) = within_signs(s, (dir, own), read, band)?;
-    if let Some(curve) = curve {
-        if let Some(sign) = interior_side(s, Which::Start, curve, read, band)? {
-            t1 = sign;
+    if let (Some(curve), Some(carried), StarFace::Tangent(n)) =
+        (curve, s.carried.as_deref(), s.at_vertex)
+    {
+        if let Some(bound) = &carried.start
+            && let Some(left) = wall_side(curve, bound, n.vec(), carried.at, read, band)?
+        {
+            t1 = left;
         }
-        if let Some(sign) = interior_side(s, Which::End, curve, read, band)? {
-            t2 = sign;
+        if let Some(bound) = &carried.end
+            && let Some(left) = wall_side(curve, bound, n.vec(), carried.at, read, band)?
+        {
+            t2 = match left {
+                Sign::Positive => Sign::Negative,
+                Sign::Negative => Sign::Positive,
+                Sign::Zero => Sign::Zero,
+            };
         }
     }
     Ok(if strict {
@@ -1611,82 +1581,75 @@ pub(super) fn within_curve<T: geom_brep::ScalarLanes>(
     })
 }
 
-/// **Which side of `s`'s bound `which` a curve leaving the vertex in
-/// `s`'s plane goes, read as its departure from the face across the
-/// bound** ([`departure_code`]): `Positive` toward `s`'s interior, `Zero`
-/// along the bound. The interior lies behind the face across where the
-/// sector's middle points into that face's material, in front where it
-/// points out (`bool_sector_across`). `None` where the bound has no face
-/// across it, that face has no carrier the departure reads, or the
-/// curve has no departure from it.
-fn interior_side<T: geom_brep::ScalarLanes>(
-    s: &BoolSector<T>,
-    which: Which,
+/// **Which side of `bound` a curve leaving the vertex `at` in the plane
+/// with normal `n` goes, read against the bound's wall**
+/// ([`geom_brep::curve_face::carrier_distance::departure_from_curve`]): the
+/// surface through the bound square to the plane, a line's plane or a
+/// circle's cylinder. `Positive` to the bound's left about `n` as it
+/// leaves the vertex, `Zero` along it. `None` where both are lines (their
+/// directions read it exactly), the bound has no wall, or the departure
+/// reads none.
+fn wall_side<T: geom_brep::ScalarLanes>(
     curve: &EdgeSpan<T>,
+    bound: &EdgeSpan<T>,
+    n: Vec3<T>,
+    at: Point3<T>,
     read: DeclarationRead,
     band: Band,
 ) -> Result<Option<Sign>, BooleanError> {
-    let Some(carried) = s.carried.as_deref() else {
+    use geom_brep::curve_face::carrier_distance::{DepartureRefusal, Leaves, departure_from_curve};
+    use geom_brep::curve_pair::{Span, SpanEnd};
+    let line = |c: &geom::Curve3<T>| matches!(c, geom::Curve3::Line(_));
+    if line(&curve.carrier) && line(&bound.carrier) {
         return Ok(None);
+    }
+    let t_at = match bound.from {
+        SpanEnd::Start => bound.params.0,
+        SpanEnd::Stop => bound.params.1,
     };
-    let across = match which {
-        Which::Start => carried.across_start.as_ref(),
-        Which::End => carried.across_end.as_ref(),
+    let leaving = match bound.from {
+        SpanEnd::Start => bound.carrier.deriv(t_at),
+        SpanEnd::Stop => -bound.carrier.deriv(t_at),
     };
-    let Some(across) = across else {
-        return Ok(None);
+    let left = n.cross(leaving);
+    let escalate = |diag| BooleanError::coincidence(Coincide::Sectors, read, diag);
+    // The wall's positive side as the bound's left or right: a line's
+    // positive side is the left of its carrier's direction; a circle's is
+    // its outside, the left where the circle bends right.
+    let (window, above_is_left) = match &bound.carrier {
+        geom::Curve3::Line(l) => {
+            let far = [
+                curve.params.0,
+                geom::mid_param(curve.params.0, curve.params.1),
+                curve.params.1,
+            ]
+            .into_iter()
+            .map(|t| (curve.carrier.eval(t) - at).norm())
+            .fold(T::zero(), |x, y| x.max(y));
+            let reach = far * T::from_f64(4.0);
+            let along = l.dir.get().dot(leaving);
+            let sense = decide("bool_sector_wall", Margin::of(along), band).map_err(escalate)?;
+            ((t_at - reach, t_at + reach), sense == Sign::Positive)
+        }
+        geom::Curve3::Circle(_) => {
+            let half = T::from_f64(core::f64::consts::PI);
+            let bend = bound.carrier.deriv2(t_at).dot(left);
+            let sense = decide("bool_sector_wall", Margin::of(bend), band).map_err(escalate)?;
+            ((t_at - half, t_at + half), sense == Sign::Negative)
+        }
+        _ => return Ok(None),
     };
-    let Some(code) = departure_code(curve, &across.surface, across.normal, band)? else {
-        return Ok(None);
+    let span = Span::new(&curve.carrier, curve.params);
+    let leaves = match departure_from_curve(&span, curve.from, (&bound.carrier, window), n, band) {
+        Ok(leaves) => leaves,
+        Err(DepartureRefusal::InBand(Some(diag))) => return Err(escalate(diag)),
+        Err(_) => return Ok(None),
     };
-    let interior = match decide(
-        "bool_sector_across",
-        Margin::of(s.middle().normalize().dot(across.normal.vec())),
-        band,
-    )
-    .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, read, diag))?
-    {
-        Sign::Negative => SideCode::In,
-        Sign::Positive => SideCode::Out,
-        Sign::Zero => return Ok(None),
-    };
-    Ok(Some(match code {
-        SideCode::On => Sign::Zero,
-        code if code == interior => Sign::Positive,
+    Ok(Some(match (leaves, above_is_left) {
+        (Leaves::On, _) => Sign::Zero,
+        (Leaves::Above, true) | (Leaves::Below, false) => Sign::Positive,
         _ => Sign::Negative,
     }))
-}
-
-/// **A germ ray's curve**: the section of the two sectors' faces, where
-/// one is a plane and the other a sphere, cylinder or cone, through the
-/// section doors ([`section_through`]), from the vertex along `d`, as
-/// far as the shorter arm. `None` where both faces are planes (the line
-/// is the germ), neither is, or no door mints the section.
-fn germ_section<T: Decide>(
-    d: Vec3<T>,
-    sectors: &[&BoolSector<T>],
-    band: Band,
-) -> Option<EdgeSpan<T>> {
-    let [a, b] = sectors else { return None };
-    let (ca, cb) = (a.carried.as_deref()?, b.carried.as_deref()?);
-    let plane = |s: &BoolSector<T>| match s.bend {
-        FaceBend::Plane => Some(s.tangent().vec()),
-        _ => None,
-    };
-    let (normal, curved) = match (plane(a), plane(b)) {
-        (Some(n), None) => (n, cb.face.as_ref()?),
-        (None, Some(n)) => (n, ca.face.as_ref()?),
-        _ => return None,
-    };
-    let reach = a.arm.min(b.arm).length();
-    section_through(
-        curved,
-        normal.normalize(),
-        ca.at,
-        d.normalize(),
-        reach,
-        band,
-    )
 }
 
 fn within_signs<T: Decide>(
@@ -1737,13 +1700,10 @@ pub(super) fn rays_within<T: geom_brep::ScalarLanes>(
     // answers `false`, whatever an earlier sector read ([`climb`],
     // [`Answering::Any`]); a sector in band is kept by its standing
     // ([`BooleanError::refusal`]), refusing only where every other holds.
-    // A germ whose faces' section has a curve is read by where it goes
-    // ([`germ_section`], [`within_curve`]).
-    let holds = |d: Vec3<T>| -> Result<bool, BooleanError> {
-        let curve = germ_section(d, sectors, band);
+    let holds = |d| -> Result<bool, BooleanError> {
         let outside = climb(Answering::Any, sectors, |s| {
             Rung::holds(
-                within_curve(s, (d, None, curve.as_ref()), false, read, band).map(|w| !w),
+                within(s, d, false, read, band).map(|w| !w),
                 (),
                 BooleanError::refusal,
             )
@@ -2467,19 +2427,6 @@ pub(super) fn runs_into<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     let moot = DeclarationRead::Moot;
-    // An edge read past the vertex against both bounds' faces across
-    // ([`interior_side`]) is where it goes, its parting from a bound it
-    // leaves along included.
-    if let Some(curve) = curve {
-        let sides =
-            [Which::Start, Which::End].map(|which| interior_side(s, which, curve, moot, band));
-        if let [Ok(Some(a)), Ok(Some(b))] = sides
-            && a != Sign::Zero
-            && b != Sign::Zero
-        {
-            return Ok(a == Sign::Positive && b == Sign::Positive);
-        }
-    }
     if !within_curve(s, (dir, Some(reach.lever()), curve), false, moot, band)? {
         return Ok(false);
     }
@@ -2570,7 +2517,7 @@ pub(super) fn direction_sense<T: Decide>(
 /// overlap beside the crescent, and a one-segment rim's section does
 /// not yet join with it read
 /// (`a-crescent-between-aligned-faces-is-read-as-a-touch`).
-fn sector_overlap<T: geom_brep::ScalarLanes>(
+fn sector_overlap<T: Decide>(
     a: Corner<'_, T>,
     b: Corner<'_, T>,
     contacts: &super::ReductionContacts,
@@ -2592,26 +2539,20 @@ fn sector_overlap<T: geom_brep::ScalarLanes>(
 
 /// `sectoroverlap` — coplanar sectors overlap test at first order
 /// (module docs).
-fn first_order_overlap<T: geom_brep::ScalarLanes>(
+fn first_order_overlap<T: Decide>(
     a: &BoolSector<T>,
     b: &BoolSector<T>,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    let span = |s: &BoolSector<T>, which: Which| {
-        s.carried.as_deref().and_then(|c| match which {
-            Which::Start => c.start.clone(),
-            Which::End => c.end.clone(),
-        })
-    };
-    for (s, dir, reach, curve) in [
-        (a, b.start, b.start_reach, span(b, Which::Start)),
-        (a, b.end, b.end_reach, span(b, Which::End)),
-        (b, a.start, a.start_reach, span(a, Which::Start)),
-        (b, a.end, a.end_reach, span(a, Which::End)),
+    for (s, dir, reach) in [
+        (a, b.start, b.start_reach),
+        (a, b.end, b.end_reach),
+        (b, a.start, a.start_reach),
+        (b, a.end, a.end_reach),
     ] {
-        if within_curve(
+        if within_reaching(
             s,
-            (dir, Some(reach.lever()), curve.as_ref()),
+            (dir, Some(reach.lever())),
             true,
             DeclarationRead::Moot,
             band,
@@ -2942,6 +2883,14 @@ pub(super) fn sector_code<T: Decide>(
 /// One sector's two side codes, `(start, end)`.
 type SidePair = (SideCode, SideCode);
 
+/// **Which end of a cut sector its germ ray leaves from** (`star`'s cut
+/// rule, [`crate::star::germ_line`]'s `above`): the start where the start
+/// bound reads `Out` or the end bound `In`, a bound read `On` carrying
+/// the ray along itself.
+fn cut_above(codes: SidePair) -> bool {
+    codes.0 == SideCode::Out || codes.1 == SideCode::In
+}
+
 /// Whether a sector's two bounds lie definitely on one side of the
 /// other's plane: the sector meets that plane only at the vertex.
 pub(super) fn one_side(codes: SidePair) -> bool {
@@ -3237,15 +3186,30 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                 }
                 super::fan::Meeting::Rays(rays) => {
                     let hit = if sa.apex().is_none() && sb.apex().is_none() {
-                        // Two planes' line, read leaned by their sine.
-                        let int = sa.tangent().vec().cross(sb.tangent().vec());
-                        let (plus, minus) = rays_within(
-                            Leaned::of_line(int),
-                            &[sa, sb],
-                            DeclarationRead::Moot,
-                            band,
-                        )?;
-                        plus || minus
+                        // Two tangent planes: each sector is cut by the
+                        // other's face where its bounds read on opposite
+                        // sides of it, along the ray leaving its `above`
+                        // side ([`crate::star::germ_line`]), a bound read On
+                        // carrying the ray along itself. The pair meets in
+                        // a germ where the two cuts name one ray: `n_b × n_a`
+                        // is `−(n_a × n_b)`, so where their `above` ends
+                        // differ.
+                        let (sa_codes, sb_codes) = pair_codes(sa, sb, band)?;
+                        if one_side(sa_codes) || one_side(sb_codes) {
+                            continue;
+                        }
+                        if cut_above(sa_codes) == cut_above(sb_codes) {
+                            continue;
+                        }
+                        records.push(PairRecord {
+                            a: i,
+                            b: j,
+                            sa: sa_codes,
+                            sb: sb_codes,
+                            intersect: true,
+                            coincident: None,
+                        });
+                        continue;
                     } else {
                         // A fan's meeting rays are unit rulings.
                         let mut hit = false;

@@ -187,6 +187,115 @@ pub fn run_on_plane<T: Decide>(
     run_within(dist, MedialDistance::Unbounded, carrier, run, band)
 }
 
+/// A circle's centre, read through its readings: its point at `0`, back
+/// along its seam by its radius.
+fn circle_centre<T: Real>(circle: &geom::Circle<T>) -> Point3<T> {
+    use geom::Conic;
+    circle.point_at(T::zero()) - circle.u_ref() * circle.radius()
+}
+
+/// **A curve's wall in a plane with unit normal `n`**: the surface through
+/// it square to the plane, as a point's signed distance from it with the
+/// unit normal at its foot, and its reach. A line's is the plane through
+/// it holding `n`, its distance along `n × t` (`t` the line's direction);
+/// a circle's is the cylinder over it, its distance outward from its axis.
+/// `None` for any other curve.
+#[allow(clippy::type_complexity)]
+fn wall<T: Real>(
+    curve: &geom::Curve3<T>,
+    n: Vec3<T>,
+) -> Option<(
+    Box<dyn Fn(Point3<T>) -> Option<(T, Vec3<T>)> + '_>,
+    MedialDistance<T>,
+)> {
+    match curve {
+        geom::Curve3::Line(line) => {
+            let (origin, across) = (line.origin, n.cross(line.dir.get()).normalize());
+            Some((
+                Box::new(move |q: Point3<T>| Some(((q - origin).dot(across), across))),
+                MedialDistance::Unbounded,
+            ))
+        }
+        geom::Curve3::Circle(circle) => {
+            let (centre, axis, radius) = (
+                circle_centre(circle),
+                circle.axis_unit().get(),
+                circle.radius(),
+            );
+            Some((
+                Box::new(move |q: Point3<T>| {
+                    let across = (q - centre).cross(axis);
+                    Some((across.norm() - radius, axis.cross(across).normalize()))
+                }),
+                MedialDistance::Bounded(radius),
+            ))
+        }
+        _ => None,
+    }
+}
+
+/// **The side of a curve `bound`'s wall in the plane with normal `n` a
+/// span leaves its end `from` to** ([`wall`]): [`departure`]'s reading,
+/// the span's meetings with the bound read by
+/// [`crate::curve_pair::meet`] (end rule included) against `bound` over
+/// `window`, a stretch of it past every point the span reaches. `Above`
+/// is the wall's positive side: a line's left about `n`, a circle's
+/// outside. The span and the bound both lie in the plane.
+///
+/// # Errors
+///
+/// [`DepartureRefusal::Unread`] where `bound` has no wall or `meet`
+/// reads no answer; [`DepartureRefusal::InBand`] as [`departure`].
+pub fn departure_from_curve<T: crate::ScalarLanes>(
+    span: &crate::curve_pair::Span<'_, T>,
+    from: crate::curve_pair::SpanEnd,
+    bound: (&geom::Curve3<T>, (T, T)),
+    n: Vec3<T>,
+    band: Band,
+) -> Result<Leaves, DepartureRefusal> {
+    use crate::curve_pair::{Hit, Span, SpanEnd, meet};
+    let Some((dist, rho)) = wall(bound.0, n) else {
+        return Err(DepartureRefusal::Unread);
+    };
+    let Ok(met) = meet(span, &Span::new(bound.0, bound.1), band) else {
+        return Err(DepartureRefusal::Unread);
+    };
+    let forward = from == SpanEnd::Start;
+    let (t0, t1) = span.params();
+    let (end, other) = if forward { (t0, t1) } else { (t1, t0) };
+    let next = met
+        .points
+        .iter()
+        .filter_map(|m| match m.on_a {
+            Hit::On { t, .. } => Some(t),
+            Hit::End(_) => None,
+        })
+        .reduce(|x, y| if forward { x.min(y) } else { x.max(y) });
+    let stop = next.unwrap_or(other);
+    let carrier = span.carrier();
+    let mut samples = Vec::with_capacity(2);
+    if next.is_none() {
+        samples.push(stop);
+    }
+    samples.push(geom::mid_param(end, stop));
+    let mut in_band = None;
+    for t in samples {
+        let Some((d, _)) = dist(carrier.eval(t)) else {
+            return Err(DepartureRefusal::Unread);
+        };
+        match decide("curve_face_departure", Margin::of(d), band) {
+            Ok(Sign::Positive) => return Ok(Leaves::Above),
+            Ok(Sign::Negative) => return Ok(Leaves::Below),
+            Ok(Sign::Zero) => {}
+            Err(diag) => in_band = in_band.or(Some(diag)),
+        }
+    }
+    if in_band.is_none() && run_within(dist, rho, carrier, (end, stop), band) {
+        return Ok(Leaves::On);
+    }
+    Err(DepartureRefusal::InBand(in_band))
+}
+
 /// **Whether every point of `carrier` over the parameters `run`, in
 /// either order, is decided on the curve `other`** (a line or a circle):
 /// the end rule's run for two curves (`curve_pair::meet`).
@@ -225,7 +334,7 @@ pub fn run_on_curve<T: Decide>(
     match other {
         geom::Curve3::Circle(circle) => {
             let (centre, n, radius) = (
-                circle.frame().origin(),
+                circle_centre(circle),
                 circle.axis_unit().get(),
                 circle.radius(),
             );
