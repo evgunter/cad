@@ -1,0 +1,64 @@
+---
+id: a-chart-region-pair-logs-its-carrier-tilt-at-sym-and-not-at-f64-so-a-finished-census-parts-the-lanes
+kind: issue
+title: A chart-region pair logs chart_region_carrier_tilt at Sym<Interval> where f64 logs none, so a ⊔ whose census runs at its node parts a drive's verdict vectors
+status: open
+opened: 2026-12-06
+---
+
+Found by the gather-carries lane (BOXFINISH, PR 7723), measured on main
+`f56fb4e1ea` with that branch merged in (commit `12746e1947`). In that
+commit the `⊔` (`wire_assemble`) ended in its finished gate
+(`topo::finish_assembled`) where every arrival came finished, so its census
+ran and logged at the `⊔`'s own node at every lane. The current head keeps
+main's placement, so this row is not live on main today. It goes live
+wherever a `⊔`'s census runs at both lanes of a drive. On main that is the
+taker's gate (`topo::take` at the box scalars, the held record relogged at
+`f64`), so a document whose `⊔` is taken meets it there too.
+
+**The row that showed it.** `editor-core`
+`msolve14_run_scalar::a_part_instancing_document_is_admitted_to_the_range_search`
+(`crates/editor-core/tests/msolve14_run_scalar.rs:2360`, the bolted
+document). Its range search refused every interval as `FlipUnfounded`: a
+flip with empty evidence at the interval holding the current value. The
+exact verdict-vector comparison (`drive::certifying_vector`) failed.
+`diff_verdicts` named nothing, because it reads no check.
+
+**The node and what each lane logged.** One row of the vectors differed:
+node ordinal 78 (`RecipeNodeId(MintId { ordinal: 78, .. })`), the document's
+`⊔`. Its census pairs faces of two copies through
+`chart_region::glued_pair_overlap`'s planar world-carrier arm (`chart_region.rs:1098`). At the first difference
+both lanes had logged the same prefix: four `session_box_reach` checks,
+then, for each pair read before it, `plane_eq_parallel`, `plane_eq_orient`,
+`plane_eq_offset`, `carrier_plane_reach`, `chart_region_carrier_tilt`, the
+`pcurve_line_chart_incident` run, `chart_region_orientation` ×2 and
+`chart_region_area`. At one later pair:
+- `f64` (the witness): `plane_eq_parallel` Zero, `plane_eq_orient`
+  Positive, `plane_eq_offset` Zero, `carrier_plane_reach` Zero, then
+  `pcurve_line_chart_incident` ×8, with **no `chart_region_carrier_tilt`**;
+- `Sym<Interval>` (the leaf): the same four, then
+  **`chart_region_carrier_tilt` Zero**, then `pcurve_line_chart_incident` ×8.
+
+The leaf's row was the longer: 1,376,964 against 1,274,212 characters of
+`Debug`. The lanes part at this pair and are not compared after it.
+
+**Not traced: which branch of the pair's read skips the tilt at `f64`.**
+`carrier_agreement` (`chart_region.rs:1461`) decides
+`chart_region_carrier_tilt` unconditionally once it is reached, so at `f64`
+this pair's read left the planar arm between `world_carrier` and
+`carrier_agreement`, or reached the tilt by another path that logs nothing.
+Candidates to check first:
+- `pair_cover` refusing one face at `f64` (`FaceUncovered`), or
+  `plane_frame` refusing;
+- `declared_chart`'s bit-equality gate (`chart_region.rs:2603`), which
+  reads two copies' planes as one chart at a point scalar and never over a
+  non-point enclosure (`exact_pair`). That is a lane split of the same
+  class, but it would skip `world_carrier`'s `plane_eq_*` too, and this
+  trace logs those at both lanes.
+
+**What done is.** Every chart-region pair logs the same decision sequence
+at `f64` and at the box scalars wherever both lanes answer. Alternatively,
+a lane-only shortcut decides nothing a box lane decides, as the drive's
+verdict-vector equality requires. A row pinning it is the bolted document's
+`⊔` census run at its node at both lanes, its verdict logs compared.
+(gather-carries lane)
