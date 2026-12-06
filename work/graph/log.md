@@ -110,3 +110,15 @@
   found it mergeable with no MAJOR, and agreed on four MINORs (the
   tab's height, a failed glyph told by colour alone, no refit on
   open, a follow test that cannot see a re-centre). A fix pass is out.
+- 2026-12-06 — PR 8462 (`graph-pane`) merged after the dual review's
+  fix pass, over a wasm32 clippy red inherited from main (geom-brep,
+  f933e28f49), on Ev's ruling in chat ("i don't see how what you're
+  doing could possibly have affected geom-brep"). The red is filed
+  P0 on ONEROUND's slate. `graph-retire-the-features-pane`,
+  `graph-cones-and-focus` and `graph-find-node` are open.
+- 2026-12-06 — Dispatched `graph-retire-the-features-pane`
+  (`graph/retire-the-tree`; single FULL, Opus 5.5; it reuses the pane
+  lane's clone and target) and `graph-cones-and-focus` +
+  `graph-find-node` as one lane (`graph/cones-and-find`; single FULL,
+  Opus 5.5). The second lane builds nothing locally: CI is its
+  compiler, which keeps the shared laptop's disk and CPU flat.
