@@ -36,11 +36,6 @@ def square(doc, x, y):
     )
 
 
-def square_body(doc):
-    """A unit cube, for a node downstream of a sweep to read."""
-    return doc.insert(Node.extrude(square(doc, 3.0, 3.0), 1 * m))
-
-
 def corner_path(first=2.0, second=2.0):
     """A line, a quarter-turn corner to the left, and a line."""
     return Open.at((0 * m, 0 * m)).angle(0 * deg).line(first * m).turn(90 * deg).line(second * m).end()
@@ -74,11 +69,13 @@ class TestPathSweep(unittest.TestCase):
     def test_a_poisoned_node_carries_its_failed_ancestors_place(self):
         doc = Doc()
         bent = doc.insert(Node.sweep(square(doc, -0.5, -0.5), doc.insert(Node.path(corner_path())), 0 * deg))
-        joined = doc.insert(Node.union([bent, square_body(doc)]))
+        # A copy of it: a node that reads it.
+        moved = doc.place(bent, doc.world)
         with self.assertRaises(EvaluationError) as refused:
-            evaluate(doc).value(joined)
+            evaluate(doc).value(moved)
         err = refused.exception
-        self.assertEqual((err.reason, err.kind, err.inner_kind), ("poisoned", "path_sweep", "corner"))
+        self.assertEqual((err.reason, err.through), ("poisoned", bent))
+        self.assertEqual((err.kind, err.inner_kind), ("path_sweep", "corner"))
         self.assertEqual((err.place.variant, err.place.index), ("corner_after", 0))
 
     def test_a_cusp_refuses_at_the_leg_it_turns_back_into(self):
