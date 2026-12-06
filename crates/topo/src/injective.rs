@@ -1889,7 +1889,7 @@ fn tied_curve(
 /// made unit — the cosine of the angle between them in that plane
 /// ([`TiedSide::lean`]).
 fn lean(f: Vec3<Interval>, tie: &Tie) -> Interval {
-    let r = tie.ray / tie.ray.norm();
+    let r = tie.ray.normalize();
     let h = f - r * f.dot(r);
     h.dot(tie.parting_dir) / (h.norm() * tie.parting_dir.norm())
 }

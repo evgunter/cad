@@ -19,7 +19,7 @@ use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane};
 use sweep::test_support::{brick, finished, sketch_at};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::clearance::{Budgets, CellBudget, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
 use topo::{AtRestBody, Body};
 
 fn tol() -> Tol {
