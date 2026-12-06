@@ -107,7 +107,8 @@
 //! (`parted_in_depth`): two lower bounds of the separation, which only
 //! discharge. Under the injectivity question a TOUCHING pair is
 //! decided instead by a local certificate ([`crate::injective`]), at
-//! that module's own sites. The
+//! that module's own sites, and so is any pair of two faces that share
+//! an edge which distance does not clear. The
 //! cell and station verdicts the sweep asks for decide on
 //! [`crate::cell_region`]'s rows, inside those doors. All carry a row
 //! in `docs/predicate-dimension-audit.md`. No DECISION here compares a
@@ -5671,7 +5672,10 @@ pub enum Embedding {
     /// included, is certified apart off the cells of M it shares.
     Embedded,
     /// Two points of the boundary that are not one point of it, which
-    /// the verifier decided coincide.
+    /// the verifier decided coincide: their separation decided `Zero`,
+    /// at most ε. A separation in the band is no coincidence; it is
+    /// declined. Never told of two faces that share an edge, whose pairs
+    /// distance only clears.
     Crosses(Crossing),
     /// The engine could not certify the scope embedded: never read as
     /// [`Self::Embedded`].
@@ -5726,8 +5730,12 @@ pub struct EmbeddingReport {
 /// **The witness is the verifier's own**: of the stations the engine
 /// places on the two faces, the pair whose separation, read on the
 /// candidate's carriers ([`Candidate::enclosure`]), is least at its
-/// upper end, decided at the strict site, where a separation in the band
-/// is a coincidence.
+/// upper end, decided `Zero` at the strict site: at most ε apart. A
+/// separation in the band is neither a coincidence nor a gap, and the
+/// pair is declined. Between two faces that share an edge, distance only
+/// clears a pair of cells: what it does not clear is the certificate's
+/// (`injective::strip`), which certifies, splits or refuses, and never
+/// convicts.
 ///
 /// **`band` beside a verdict decided at a tolerance.** Nothing ties the
 /// two: `of`'s facts carry no tolerance. Its runs are lengths, but an

@@ -19411,6 +19411,123 @@ mod presentation_rows {
         ])
     }
 
+    /// **The strip drops no point of the face in the cell**
+    /// ([`strip`]'s concession sentence): on the sector sliver's face (a
+    /// parallelogram on `(10, 1)` and `(2e-4, 1e-3)`, as the walk reads
+    /// it), sharing its left side, a cell clear of that side is grown to
+    /// it ([`strip_rect`]) and presented against
+    /// it with the grown rectangle's own ball and [`Local`]. Every point of
+    /// the face in the cell, on a grid of the face's own coordinates
+    /// held off its sides, lies in a rectangle of the grown presentation.
+    /// Red if the grown rectangle does not hold the cell, or the grown
+    /// reading clips by a boundary it did not read.
+    #[test]
+    fn the_strip_drops_no_point_of_the_face_in_the_cell() {
+        let corners = |b: &mut Boundary, pts: [(f64, f64); 4]| {
+            for (n, (x, y)) in (1..).zip(pts) {
+                b.vertices
+                    .insert(vertex(n), Point3::new(iv0(x), iv0(y), iv0(0.0)));
+            }
+        };
+        // A face on the vectors `a` and `b` from the origin, its left side
+        // (edge index 3) from `b` back to the origin.
+        let face = |a: (f64, f64), b: (f64, f64)| {
+            let far = (a.0 + b.0, a.1 + b.1);
+            let (plane, mut face) = segments(&[
+                (1, (0.0, 0.0), a, [1, 2]),
+                (2, a, far, [2, 3]),
+                (3, far, b, [3, 4]),
+                (4, b, (0.0, 0.0), [4, 1]),
+            ]);
+            corners(&mut face, [(0.0, 0.0), a, far, b]);
+            (plane, face, move |s: f64, t: f64| {
+                (s * a.0 + t * b.0, s * a.1 + t * b.1)
+            })
+        };
+        let (plane, sliver, on_sliver) = face((10.0, 1.0), (2e-4, 1e-3));
+        let cases: [(&str, &Boundary, &dyn Fn(f64, f64) -> (f64, f64), _); 3] = [
+            (
+                "a sliver cell beside its middle",
+                &sliver,
+                &on_sliver,
+                ((2.5, 5.0), (0.2, 0.55)),
+            ),
+            (
+                "a sliver cell short of its far end",
+                &sliver,
+                &on_sliver,
+                ((5.0, 7.5), (0.45, 0.8)),
+            ),
+            (
+                "a sliver cell past one long side",
+                &sliver,
+                &on_sliver,
+                ((4.0, 6.0), (0.5, 0.7)),
+            ),
+        ];
+        let holds = |p: &Presented<'_>, (cu, cv): (f64, f64)| {
+            let (x, y) = match p.map {
+                Map::Chart => (cu, cv),
+                Map::Affine { o, a, b } => {
+                    let m = |i: Interval| geom::mid_param(i.lo(), i.hi());
+                    let (du, dv) = (cu - m(o[0]), cv - m(o[1]));
+                    let det = m(a[0]) * m(b[1]) - m(a[1]) * m(b[0]);
+                    (
+                        (du * m(b[1]) - dv * m(b[0])) / det,
+                        (m(a[0]) * dv - m(a[1]) * du) / det,
+                    )
+                }
+            };
+            let slack = |(lo, hi): (f64, f64)| 1e-12 * (1.0 + lo.abs().max(hi.abs()));
+            let within = |t: f64, r: (f64, f64)| r.0 - slack(r) <= t && t <= r.1 + slack(r);
+            within(x, p.x) && within(y, p.y)
+        };
+        for (what, b, on_face, (u, v)) in cases {
+            let ball = crate::clearance::ball_over(&plane, u, v);
+            let local = Local::of(b, ball, band());
+            let cell = Piece {
+                face: FaceKey::default(),
+                surface: &plane,
+                whole: false,
+                boundary: b,
+                u,
+                v,
+                local: &local,
+                ball,
+            };
+            assert!(
+                !local.edges.contains(&3),
+                "{what}: the cell is clear of the shared side"
+            );
+            let (gu, gv) = strip_rect(&cell, 3).expect("a plane's line side grows the cell");
+            let grown_ball = crate::clearance::ball_over(&plane, gu, gv);
+            let grown_local = Local::of(b, grown_ball, band());
+            let grown = cell.grown((gu, gv), &grown_local, grown_ball);
+            let read = match present_plane(&grown, &[3], &[], band()) {
+                Ok(read) => read,
+                Err(e) => panic!("{what}: the grown cell is presented against the side: {e:?}"),
+            };
+            let pieces = read.pieces();
+            let inside = |c: (f64, f64)| u.0 <= c.0 && c.0 <= u.1 && v.0 <= c.1 && c.1 <= v.1;
+            let mut read_points = 0;
+            for i in 1..400 {
+                for j in 1..20 {
+                    let c = on_face(f64::from(i) / 400.0, f64::from(j) / 20.0);
+                    if !inside(c) {
+                        continue;
+                    }
+                    read_points += 1;
+                    assert!(
+                        pieces.iter().any(|q| holds(q, c)),
+                        "{what}: the face's point {c:?} is in the grown reading {:?}",
+                        pieces.iter().map(|q| (q.x, q.y)).collect::<Vec<_>>()
+                    );
+                }
+            }
+            assert!(read_points > 0, "{what}: the cell holds points of the face");
+        }
+    }
+
     /// **`present_plane` does not read a strip's middle**: a cell across a
     /// thin face, holding both its long sides and no end, is `Local`
     /// whichever side is shared. A cell holding one side and a lone
