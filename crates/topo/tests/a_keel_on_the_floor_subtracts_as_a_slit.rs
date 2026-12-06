@@ -572,16 +572,12 @@ fn a_face_glued_to_the_slit_floor_merges_its_two_edges() {
                     } else {
                         (&cut, &other)
                     };
-                    let r = match topo::boolean_op_with(
-                        g.op,
-                        a,
-                        b,
-                        topo::SweepStrategy::Realized,
-                        tol,
-                    ) {
-                        Ok(BooleanResult::Body(r)) => r,
-                        other => panic!("{what}: {other:?}"),
-                    };
+                    let r =
+                        match topo::boolean_op_with(g.op, a, b, topo::SweepStrategy::Realized, tol)
+                        {
+                            Ok(BooleanResult::Body(r)) => r,
+                            other => panic!("{what}: {other:?}"),
+                        };
                     let b = &r.body;
                     assert_eq!(validate(b), Ok(()), "{what}: tier 1");
                     assert_eq!(validate_closed(b), Ok(()), "{what}: tier 2");

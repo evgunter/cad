@@ -343,6 +343,20 @@ fn carried_op(
     topo::boolean_op_with(op, &a.body, b, topo::SweepStrategy::Realized, tol())
 }
 
+/// `op` of `a` and `b`, `a` finished holding `records` unconfirmed
+/// (`topo::test_support::unconfirmed`) in place of its own.
+fn carried_op_with(
+    op: topo::BooleanOp,
+    a: &AtRestBody<f64>,
+    records: &ContactRecords,
+    b: &AtRestBody<f64>,
+) -> Result<BooleanResult<f64>, topo::BooleanError> {
+    let bare = topo::finish(topo::Built::of(a.clone().into_body()), tol())
+        .unwrap_or_else(|e| panic!("the operand finishes with no record: {e}"));
+    let a = topo::test_support::unconfirmed::holding(&bare, records.clone());
+    topo::boolean_op_with(op, &a, b, topo::SweepStrategy::Realized, tol())
+}
+
 /// A unit cube turned off every axis, balanced on its corner at
 /// `(2, 2, 1)` on a slab's top: one vertex–face record.
 fn corner_on_slab() -> BooleanBody<f64> {
@@ -377,16 +391,17 @@ fn corner_on_slab() -> BooleanBody<f64> {
     base
 }
 
-/// **A record with no touch behind it is no operand's to carry.** The
-/// carry reads geometry only where an op divided a cell (D1), so a
-/// record on cells the op keeps lands unread, and an operand carries
-/// only the records its own gate confirmed. The corner-on-slab body
-/// finished holding its rest and a second record (bookkeeping: the
-/// cube's corner against the slab's bottom, no touch) refuses at its
-/// gate on that one record. Red on the gate that takes a record on its
-/// word: the body finishes, holding both.
+/// **A carried record with no touch behind it refuses at the Boolean's
+/// gate.** The carry reads geometry only where an op divided a cell
+/// (D1), so a record on cells the op keeps lands unread; the gate then
+/// reads every record the result holds. The corner-on-slab body carries
+/// its rest and a second record (bookkeeping: the cube's corner against
+/// the slab's bottom, no touch) into a union with a box far from both,
+/// which keeps every cell: the union refuses on that one record. Red on
+/// the gate that takes a record on its word: the union built, holding
+/// both.
 #[test]
-fn a_record_with_no_touch_behind_it_refuses_at_the_operands_gate() {
+fn a_carried_record_with_no_touch_behind_it_refuses_at_the_booleans_gate() {
     let base = corner_on_slab();
     let [corner, _] = base.contacts().rows()[0].cells();
     let bottom = base
@@ -406,11 +421,9 @@ fn a_record_with_no_touch_behind_it_refuses_at_the_operands_gate() {
         topo::Contact::new(&base.body, corner, Cell::Face(bottom)).unwrap(),
         topo::Cites::decided(0),
     )]);
-    match topo::finish(
-        topo::Built::of(base.body.clone().into_body()).recording(records),
-        tol(),
-    ) {
-        Err(findings) => assert!(
+    let far = box_of((10.0, 11.0), (10.0, 11.0), (0.0, 1.0), "far");
+    match carried_op_with(topo::BooleanOp::Union, &base.body, &records, &far) {
+        Err(topo::BooleanError::ResultInvalid { findings }) => assert!(
             matches!(
                 findings.as_slice(),
                 [topo::ValidationError::StaleContactDeclaration {
@@ -419,7 +432,7 @@ fn a_record_with_no_touch_behind_it_refuses_at_the_operands_gate() {
             ),
             "the bookkeeping record alone refuses: {findings:?}"
         ),
-        Ok(_) => panic!("the body refuses at its gate"),
+        other => panic!("the union refuses at its gate: {:?}", other.map(|_| ())),
     }
 }
 

@@ -11,8 +11,8 @@ use crate::common;
 use common::{brick, finished};
 use geom_core::Tol;
 use topo::{
-    AtRestBody, Backing, Body, BooleanBody, BooleanResult, Cell, Coincidence,
-    DecisionSite, Operand, Relation, RowCell, union,
+    AtRestBody, Backing, Body, BooleanBody, BooleanResult, Cell, Coincidence, DecisionSite,
+    Operand, Relation, RowCell, union,
 };
 
 fn tol() -> Tol {

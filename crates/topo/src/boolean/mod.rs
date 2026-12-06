@@ -244,9 +244,9 @@ pub use edge_join::{
 pub use holdings::{Held, HeldRefusal, Holdings};
 pub use join::CompletedPolygonPair;
 pub use nary::{
-    Apart, FaceDescent, FaceSource, JudgedRow, MemberFace, NaryEnd, NaryJudgement,
-    NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep, NaryTaken,
-    nary_boolean, nary_boolean_apart, nary_placed,
+    Apart, FaceDescent, FaceSource, JudgedRow, MemberFace, NaryEnd, NaryJudgement, NaryMember,
+    NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep, NaryTaken, nary_boolean,
+    nary_boolean_apart, nary_placed,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use ops::refused_face_kind;

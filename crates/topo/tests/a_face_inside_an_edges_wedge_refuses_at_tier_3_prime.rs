@@ -30,8 +30,8 @@ use common::meeting::Pose;
 use geom_core::Tol;
 use topo::readback::{face_pose, vertex_point};
 use topo::{
-    AtRestBody, Body, BooleanOp, BooleanResult, Cell, CensusContact, Cited, Cites,
-    Contact, ContactRecords, ValidationError, subtract, union, validate_pseudomanifold,
+    AtRestBody, Body, BooleanOp, BooleanResult, Cell, CensusContact, Cited, Cites, Contact,
+    ContactRecords, ValidationError, subtract, union, validate_pseudomanifold,
 };
 
 fn t() -> Tol {

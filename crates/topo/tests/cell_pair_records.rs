@@ -7,8 +7,7 @@ use crate::common;
 use common::{brick, finished};
 use geom_core::Tol;
 use topo::{
-    AtRestBody, Backing, BooleanBody, BooleanResult, Cell, Contact, ContactKind,
-    ContactRecords,
+    AtRestBody, Backing, BooleanBody, BooleanResult, Cell, Contact, ContactKind, ContactRecords,
 };
 
 fn tol() -> Tol {
@@ -87,19 +86,13 @@ fn shape(body: &topo::Body<f64>, kind: ContactKind) -> String {
 #[test]
 fn a_carried_citation_names_the_same_record_through_two_booleans() {
     let a = box_of((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), "a");
-    let kiss = union(
-        &a,
-        &cube_on_corner(0.5, 0.5, 1.0));
+    let kiss = union(&a, &cube_on_corner(0.5, 0.5, 1.0));
     assert_eq!(kiss.contacts().len(), 1, "{:?}", kiss.contacts());
     let corner = box_of((1.0, 2.0), (1.0, 2.0), (-1.0, 0.0), "corner");
-    let two = union(
-        &kiss.body,
-        &corner);
+    let two = union(&kiss.body, &corner);
     assert_eq!(two.contacts().len(), 2, "{:?}", two.contacts());
     let far = box_of((5.0, 6.0), (5.0, 6.0), (5.0, 6.0), "far");
-    let three = union(
-        &two.body,
-        &far);
+    let three = union(&two.body, &far);
     assert_eq!(three.contacts().len(), 2, "{:?}", three.contacts());
     let mut seen = Vec::new();
     for row in three.contacts().rows() {

@@ -304,13 +304,15 @@ impl Boolean {
     where
         F::Scalar: DoorScalar,
     {
-        let Self { op, inputs } = self;
-        let (result, read) = topo::boolean_placed(*op, (a.into(), b.into()), inputs, sweep, tol)
-            .map_err(|refusal| match refusal {
-                topo::PlacedBooleanError::Placed { operand, findings } => {
-                    VerbError::Placed { operand, findings }
+        let Self { op } = self;
+        let (result, read) =
+            topo::boolean_placed(*op, (a.into(), b.into()), sweep, tol).map_err(|refusal| {
+                match refusal {
+                    topo::PlacedBooleanError::Placed { operand, findings } => {
+                        VerbError::Placed { operand, findings }
+                    }
+                    topo::PlacedBooleanError::Boolean(error) => VerbError::Boolean(error),
                 }
-                topo::PlacedBooleanError::Boolean(error) => VerbError::Boolean(error),
             })?;
         let out = match result {
             BooleanResult::Empty => PairOut::Empty,
@@ -386,18 +388,18 @@ impl Members {
     where
         F::Scalar: DoorScalar,
     {
-        let Self { op, members, apart } = self;
-        if bodies.len() != members.len() {
+        let Self { op, ranks, apart } = self;
+        if bodies.len() != ranks.len() {
             unreachable!(
                 "an n-ary boolean of {} members was run over {} bodies",
-                members.len(),
+                ranks.len(),
                 bodies.len()
             );
         }
-        let members: Vec<topo::NaryPlaced<'m, '_, F::Scalar>> = bodies
+        let members: Vec<topo::NaryPlaced<'m, F::Scalar>> = bodies
             .iter()
-            .zip(members)
-            .map(|(&placed, inputs)| topo::NaryPlaced { placed, inputs })
+            .zip(ranks)
+            .map(|(&placed, &rank)| topo::NaryPlaced { placed, rank })
             .collect();
         topo::nary_placed(*op, &members, apart, sweep, tol)
     }

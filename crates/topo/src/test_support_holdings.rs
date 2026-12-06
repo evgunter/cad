@@ -11,8 +11,8 @@ use geom_core::Tol;
 
 use crate::AtRestBody;
 use crate::boolean::{
-    BooleanResult, Held, MemberFace, NaryEnd, NaryMember, NaryOp, Operand,
-    SweepStrategy, nary_boolean,
+    BooleanResult, Held, MemberFace, NaryEnd, NaryMember, NaryOp, Operand, SweepStrategy,
+    nary_boolean,
 };
 use crate::entity::FaceKey;
 

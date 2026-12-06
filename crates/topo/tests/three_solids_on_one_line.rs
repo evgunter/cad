@@ -743,11 +743,15 @@ fn an_edge_crossing_both_wedges_refuses_typed_in_every_op_and_its_recourse_build
 /// (`boolean::slit`). The bridge's own records are none.
 #[test]
 fn the_line_less_the_moved_bridge_passes_three_prime_with_its_records() {
-    let op = |kind, x: &AtRestBody<f64>, y: &AtRestBody<f64>| {
-        match topo::boolean_op_with(kind, x, y, topo::SweepStrategy::Realized, t()) {
-            Ok(BooleanResult::Body(r)) => r,
-            other => panic!("{kind:?}: {:?}", other.map(|_| ())),
-        }
+    let op = |kind, x: &AtRestBody<f64>, y: &AtRestBody<f64>| match topo::boolean_op_with(
+        kind,
+        x,
+        y,
+        topo::SweepStrategy::Realized,
+        t(),
+    ) {
+        Ok(BooleanResult::Body(r)) => r,
+        other => panic!("{kind:?}: {:?}", other.map(|_| ())),
     };
     let mut bridge = Prism::on_line(30.0, 140.0, (0.44, 1.81));
     bridge.foot[0].0 += 1e-2;

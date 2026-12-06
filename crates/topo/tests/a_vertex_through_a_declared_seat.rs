@@ -42,8 +42,8 @@ use common::meeting::{Pose, posed_boxes, poses};
 use geom_core::{Band, Point3, Tol};
 use std::collections::BTreeMap;
 use topo::{
-    AtRestBody, BooleanBody, BooleanError, BooleanOp, BooleanResult, ContactRecords,
-    FaceKey, Operand, SectorRead, SideCode, SolidContainment, SolidKey,
+    AtRestBody, BooleanBody, BooleanError, BooleanOp, BooleanResult, ContactRecords, FaceKey,
+    Operand, SectorRead, SideCode, SolidContainment, SolidKey,
 };
 
 fn t() -> Tol {
@@ -158,13 +158,7 @@ impl Seat {
             (Shape::Seat, false) => &self.bare,
             _ => self.body_of(s),
         });
-        topo::boolean_op_with(
-            op,
-            x,
-            y,
-            topo::SweepStrategy::Realized,
-            t(),
-        )
+        topo::boolean_op_with(op, x, y, topo::SweepStrategy::Realized, t())
     }
 
     fn body_of<'b>(&'b self, s: &Shape<'b>) -> &'b AtRestBody<f64> {
@@ -937,10 +931,7 @@ fn a_seat_divided_along_a_ring_or_met_with_a_seat_refuses_at_the_carry() {
     // seat cut by it is the seat cut by the post, the seat's record
     // carried.
     let what = "seat − split post";
-    let r = built(
-        what,
-        both(BooleanOp::Subtract, &seat.body, &b.split),
-    );
+    let r = built(what, both(BooleanOp::Subtract, &seat.body, &b.split));
     sound(
         what,
         &seat,
@@ -952,10 +943,7 @@ fn a_seat_divided_along_a_ring_or_met_with_a_seat_refuses_at_the_carry() {
     for op in [BooleanOp::Union, BooleanOp::Subtract, BooleanOp::Intersect] {
         if op != BooleanOp::Subtract {
             let what = format!("seat {op:?} split post");
-            unread(
-                &what,
-                both(op, &seat.body, &b.split),
-            );
+            unread(&what, both(op, &seat.body, &b.split));
         }
         let what = format!("split post {op:?} seat");
         let r = both(op, &b.split, &seat.body);
@@ -972,14 +960,17 @@ fn a_seat_divided_along_a_ring_or_met_with_a_seat_refuses_at_the_carry() {
 }
 
 /// `x` cut by the `⊔` of `boxes`, holding its solids' records as a
-/// `⊔`'s census records them.
+/// `⊔`'s census records them, and `extra` unconfirmed
+/// (`topo::test_support::unconfirmed`).
 fn cut_by_boxes(
     seat: &Seat,
     boxes: &[[(f64, f64); 3]],
     x: [(f64, f64); 3],
+    extra: impl FnOnce(&AtRestBody<f64>) -> ContactRecords,
 ) -> Result<BooleanResult<f64>, BooleanError> {
     let tool = posed_boxes("a tool", boxes, &seat.pose, t());
     let tool = holding(&tool, &Seat::recorded(&tool));
+    let tool = topo::test_support::unconfirmed::holding(&tool, extra(&tool));
     topo::boolean_op_with(
         BooleanOp::Subtract,
         &posed_boxes("a block", &[x], &seat.pose, t()),
@@ -1072,7 +1063,7 @@ fn a_piece_touching_the_seats_plate_at_a_line_or_point_rides_its_record() {
                 let what = format!("{name} − {tool}, {l}");
                 one_solid(
                     &what,
-                    cut_by_boxes(&seat, boxes, x),
+                    cut_by_boxes(&seat, boxes, x, |_| ContactRecords::default()),
                     faces,
                     want,
                     records,
@@ -1080,10 +1071,9 @@ fn a_piece_touching_the_seats_plate_at_a_line_or_point_rides_its_record() {
             }
         }
         let what = format!("over − edge, {l}");
-        match cut_by_boxes(
-            &seat,
-            &edge,
-            [(0.8, 1.2), (-0.2, 0.2), (0.1, 0.3)]) {
+        match cut_by_boxes(&seat, &edge, [(0.8, 1.2), (-0.2, 0.2), (0.1, 0.3)], |_| {
+            ContactRecords::default()
+        }) {
             Err(BooleanError::LineWedges { .. }) => {}
             other => panic!("{what}: refuses LineWedges, got {:?}", other.map(|_| ())),
         }
@@ -1122,7 +1112,7 @@ fn a_seat_whose_outlines_cross_builds() {
             let what = format!("{name} − cross, {l}");
             one_solid(
                 &what,
-                cut_by_boxes(&seat, &cross, x),
+                cut_by_boxes(&seat, &cross, x, |_| ContactRecords::default()),
                 faces,
                 want,
                 0,
@@ -1134,7 +1124,9 @@ fn a_seat_whose_outlines_cross_builds() {
             cut_by_boxes(
                 &seat,
                 &cross,
-                [(-0.5, 0.5), (-1.0, 1.5), (0.2, 0.3)]),
+                [(-0.5, 0.5), (-1.0, 1.5), (0.2, 0.3)],
+                |_| ContactRecords::default(),
+            ),
         );
         assert_eq!(r.body.solids().count(), 2, "{what}: two solids");
         assert_eq!(r.body.faces().count(), 16, "{what}: its faces");
@@ -1171,7 +1163,9 @@ fn a_lower_record_inside_what_the_fuse_joins_refuses() {
         match cut_by_boxes(
             &seat,
             &boxes,
-            [(0.7, 1.3), (-0.1, 0.1), (-0.5, 0.5)]) {
+            [(0.7, 1.3), (-0.1, 0.1), (-0.5, 0.5)],
+            |_| ContactRecords::default(),
+        ) {
             Err(BooleanError::ToolSeatUnread {
                 cells:
                     [
@@ -1185,5 +1179,89 @@ fn a_lower_record_inside_what_the_fuse_joins_refuses() {
                 other.map(|_| ())
             ),
         }
+    }
+}
+
+/// **A forged record of the seat refuses loudly**: the cut reads a
+/// face–face record between two of its tool's solids as a `Rest` glue,
+/// so a record the tool holds is taken at its word, and one that is no
+/// touch fails where the union certifies the glue. No gate confirms a
+/// forged record, so the tool holds it unconfirmed
+/// (`topo::test_support::unconfirmed`). A record naming a face key
+/// the tool does not hold refuses `InvalidInput` at the door; one of two planar faces of one solid (the seat's face
+/// and another of its solid) is a solid touching itself over an area,
+/// `TouchesItself`; one of two planar faces of the two solids that are
+/// not the seat's refuses inside the fuse, its union's
+/// `OneRecordUncertified`. Red where a forged record builds.
+#[test]
+fn a_forged_record_of_the_seat_refuses_loudly() {
+    let seat = Seat::at(Pose::rest());
+    let pin = [(-0.1, 0.1), (-0.1, 0.1), (-0.5, 0.5)];
+    // The seat's two faces, and a face of each solid that is neither.
+    let faces = |tool: &AtRestBody<f64>| {
+        let (a, b) = topo::FinishedBody::records(tool)
+            .face_face()
+            .next()
+            .unwrap();
+        let other = |f: FaceKey| {
+            tool.faces()
+                .map(|(g, _)| g)
+                .find(|&g| g != f && tool.solid_of_face(g) == tool.solid_of_face(f))
+                .unwrap()
+        };
+        (a, b, other(a), other(b))
+    };
+    let forged = |tool: &AtRestBody<f64>, a: FaceKey, b: FaceKey| -> ContactRecords {
+        [topo::Cited::new(
+            topo::Contact::new(tool, topo::Cell::Face(a), topo::Cell::Face(b)).unwrap(),
+            topo::Cites::decided(9),
+        )]
+        .into_iter()
+        .collect()
+    };
+    let dangling = cut_by_boxes(&seat, &[BOLT, PLATE], pin, |tool| {
+        let (x, ..) = faces(tool);
+        forged(tool, x, FaceKey::default())
+    });
+    assert!(
+        matches!(
+            dangling,
+            Err(BooleanError::InvalidInput {
+                operand: Operand::B,
+                what: "a carried record's face key does not resolve"
+            })
+        ),
+        "a dangling key: {:?}",
+        dangling.map(|_| ())
+    );
+    let one_solid = cut_by_boxes(&seat, &[BOLT, PLATE], pin, |tool| {
+        let (x, _, x2, _) = faces(tool);
+        forged(tool, x2, x)
+    });
+    assert!(
+        matches!(
+            one_solid,
+            Err(BooleanError::TouchesItself {
+                operand: Operand::B,
+                record: 9,
+                ..
+            })
+        ),
+        "a record inside one solid: {:?}",
+        one_solid.map(|_| ())
+    );
+    let apart = cut_by_boxes(&seat, &[BOLT, PLATE], pin, |tool| {
+        let (_, _, x2, y2) = faces(tool);
+        forged(tool, x2, y2)
+    });
+    match apart {
+        Err(BooleanError::ToolFuseRefused { why }) => assert!(
+            matches!(
+                *why,
+                topo::ToolFuseRefusal::Step(BooleanError::OneRecordUncertified { .. })
+            ),
+            "a record of faces apart: {why:?}"
+        ),
+        other => panic!("a record of faces apart: {:?}", other.map(|_| ())),
     }
 }

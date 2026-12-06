@@ -10,9 +10,7 @@
 
 use geom_core::{Point3, RigidMotion, Tol, UnitVec3, Vec3};
 use topo::test_support::{brick, finished};
-use topo::{
-    AtRestBody, BooleanOp, BooleanResult, FinishedBody as _, Placed, SweepStrategy,
-};
+use topo::{AtRestBody, BooleanOp, BooleanResult, FinishedBody as _, Placed, SweepStrategy};
 
 /// A result's points and face count, as bits.
 fn bits(result: &BooleanResult<f64>) -> String {

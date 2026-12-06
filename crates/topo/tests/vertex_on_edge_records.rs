@@ -767,8 +767,7 @@ fn a_split_at_the_other_edges_end_records_a_vertex_vertex_pair() {
                 if same(point(&y.body, v), [1.0, 0.0, 1.0]))
         })
         .expect("the bound at (1, 0, 1)");
-    let topo::BooleanResult::Body(out) = united(&y.body, &plate, tol).expect("y ∪ plate")
-    else {
+    let topo::BooleanResult::Body(out) = united(&y.body, &plate, tol).expect("y ∪ plate") else {
         panic!("y ∪ plate came back empty");
     };
     let at_end = |k: VertexKey| same(point(&out.body, k), [1.0, 0.0, 1.0]);
@@ -791,16 +790,44 @@ fn a_split_at_the_other_edges_end_records_a_vertex_vertex_pair() {
     );
 }
 
-/// **A pair naming one edge twice is no record.** Red when
-/// `Contact::new` takes one cell for both.
+/// **A carried edge-edge row is validated at the door**, as its
+/// siblings are, and a pair naming one edge twice is no record at all.
+/// No gate confirms such a row, so the operand holds it unconfirmed
+/// (`topo::test_support::unconfirmed`). Red when the door reads carried
+/// e-e rows unchecked.
 #[test]
-fn a_pair_naming_one_edge_twice_is_no_record() {
-    let y = skew_crossing(Tol::witness());
+fn a_carried_edge_edge_row_whose_key_does_not_resolve_refuses_at_the_door() {
+    let tol = Tol::witness();
+    let y = skew_crossing(tol);
+    let s = common::finished(
+        "slab",
+        common::brick::<f64>((0.02, 0.08), (-0.5, 0.5), (0.5, 1.5), tol),
+        tol,
+    );
     let (live, _) = y
         .contacts()
         .edge_edge()
         .next()
         .expect("the crossing's record");
+    let row = topo::Contact::new(&y.body, Cell::Edge(live), Cell::Edge(EdgeKey::default()))
+        .expect("a dangling key bounds nothing");
+    let held = topo::test_support::unconfirmed::holding(
+        &y.body,
+        [topo::Cited::new(row, topo::Cites::decided(0))]
+            .into_iter()
+            .collect(),
+    );
+    let got = united(&held, &s, tol).map(|_| ());
+    assert!(
+        matches!(
+            got,
+            Err(topo::BooleanError::InvalidInput {
+                operand: topo::Operand::A,
+                what: "a carried record's edge key does not resolve",
+            })
+        ),
+        "a dangling edge key: {got:?}"
+    );
     assert_eq!(
         topo::Contact::new(&y.body, Cell::Edge(live), Cell::Edge(live)),
         Err(topo::ContactPairError::OneCell(Cell::Edge(live))),
@@ -871,6 +898,47 @@ fn an_edge_edge_record_backs_its_crossing_and_is_stale_without_one() {
         errors(&body, &overlap),
         vec![],
         "an overlap witnesses its record"
+    );
+}
+
+/// **A carried `(vertex, edge)` row is validated at the door**, as its
+/// v-v and v-on-f siblings are: a key that does not resolve in its
+/// operand, held unconfirmed (`topo::test_support::unconfirmed`),
+/// refuses `InvalidInput` before anything runs. Red when
+/// the door reads carried v-on-e rows unchecked (the row would reach the
+/// substitution door and leave silently).
+#[test]
+fn a_carried_vertex_on_edge_row_whose_key_does_not_resolve_refuses_at_the_door() {
+    let tol = Tol::witness();
+    let y = joined_edge_touch(tol);
+    let corner = vertex_at(&y.body, [0.5, 0.0, 0.0]);
+    let s = common::finished(
+        "slab",
+        common::brick::<f64>((0.2, 0.3), (-0.5, 0.5), (-0.5, 0.5), tol),
+        tol,
+    );
+    let row = topo::Contact::new(
+        &y.body,
+        Cell::Vertex(corner),
+        Cell::Edge(EdgeKey::default()),
+    )
+    .expect("a dangling key bounds nothing");
+    let held = topo::test_support::unconfirmed::holding(
+        &y.body,
+        [topo::Cited::new(row, topo::Cites::decided(0))]
+            .into_iter()
+            .collect(),
+    );
+    let got = united(&held, &s, tol).map(|_| ());
+    assert!(
+        matches!(
+            got,
+            Err(topo::BooleanError::InvalidInput {
+                operand: topo::Operand::A,
+                what: "a carried record's edge key does not resolve",
+            })
+        ),
+        "{got:?}"
     );
 }
 
@@ -1108,4 +1176,3 @@ fn a_removed_member_consumes_only_where_the_touch_is_found_on_it() {
         "an unread removed member refuses"
     );
 }
-

@@ -253,21 +253,16 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
         brick::<f64>((-1.0, 1.0), (1.0, 2.5), (0.6, 1.6), tol()),
         tol(),
     );
-    let bridged = |records_a| {
+    let bridged = |records| {
         topo::boolean_op_with(
             topo::BooleanOp::Union,
-            &u.body,
+            &keeping(&u.body, records),
             &bridge,
-            &topo::BooleanInputs {
-                records_a,
-                ..topo::BooleanInputs::default()
-            },
             topo::SweepStrategy::Realized,
             tol(),
         )
     };
-    let ff = face_face(u.contacts().carried());
-    match bridged(ff) {
+    match bridged(face_face(u.contacts())) {
         Ok(BooleanResult::Body(r)) => {
             assert_eq!(r.body.solids().count(), 1, "∪ bridge: one solid");
             let v = topo::test_support::pinned_volume("the measured body", &r.body, tol()).volume;
@@ -286,7 +281,7 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
         }
         other => panic!("∪ bridge: {:?}", other.map(|_| ())),
     }
-    match bridged(u.contacts().carried()) {
+    match bridged(u.contacts().clone()) {
         Ok(BooleanResult::Body(r)) => {
             assert_eq!(
                 r.body.solids().count(),
@@ -363,10 +358,6 @@ fn a_cap_circles_point_touch_is_read_and_lands_on_the_piece_holding_it() {
         topo::BooleanOp::Union,
         &u.body,
         &step,
-        &topo::BooleanInputs {
-            records_a: u.contacts().carried(),
-            ..topo::BooleanInputs::default()
-        },
         topo::SweepStrategy::Realized,
         tol(),
     ) {
@@ -403,16 +394,10 @@ fn a_cap_circles_point_touch_is_read_and_lands_on_the_piece_holding_it() {
 /// The n-ary union of `bodies`, ranked in list order: its judgements
 /// and its steps.
 fn nary_union(what: &str, bodies: &[&AtRestBody<f64>]) -> topo::NaryRun<f64> {
-    let inputs: Vec<topo::MemberInputs> = (0..bodies.len())
-        .map(|rank| topo::MemberInputs {
-            rank: u32::try_from(rank).unwrap(),
-            ..topo::MemberInputs::default()
-        })
-        .collect();
     let members: Vec<topo::NaryMember<'_, f64>> = bodies
         .iter()
-        .zip(&inputs)
-        .map(|(&body, inputs)| topo::NaryMember { body, inputs })
+        .zip(0..)
+        .map(|(&body, rank)| topo::NaryMember { body, rank })
         .collect();
     let run = topo::nary_boolean(
         topo::NaryOp::Union,
@@ -507,7 +492,8 @@ fn a_given_tangency_through_both_interiors_records_the_face_face_touch() {
 /// as its siblings are: a key that does not resolve and an edge–face
 /// row whose edge bounds its face (no record: their interiors cannot
 /// meet) each refuse there, and a face–face row naming one face twice
-/// is no record at all.
+/// is no record at all. No gate confirms such a row, so the operand
+/// holds it unconfirmed (`topo::test_support::unconfirmed`).
 #[test]
 fn a_carried_curve_touch_row_with_a_bad_key_refuses_at_the_door() {
     let plate = finished(
@@ -534,13 +520,17 @@ fn a_carried_curve_touch_row_with_a_bad_key_refuses_at_the_door() {
         .map(|(_, h)| h.edge)
         .unwrap();
     // Each pair is built in an empty body, which holds no cell and so
-    // bounds none: what the door is handed is checked against `u`.
-    let one = |x, y| {
-        topo::OperandRecords::from_iter([topo::CarriedRecord {
-            contact: topo::Contact::new(&topo::Body::<f64>::new(), x, y).unwrap(),
-            record: 0,
-        }])
+    // bounds none: what the door reads off the operand is checked
+    // against `u`.
+    let one = |x, y| -> topo::ContactRecords {
+        [topo::Cited::new(
+            topo::Contact::new(&topo::Body::<f64>::new(), x, y).unwrap(),
+            topo::Cites::decided(0),
+        )]
+        .into_iter()
+        .collect()
     };
+    let bare = keeping(&u.body, topo::ContactRecords::default());
     let (ef, ff) = (
         |edge, face| one(topo::Cell::Edge(edge), topo::Cell::Face(face)),
         |a, b| one(topo::Cell::Face(a), topo::Cell::Face(b)),
@@ -570,12 +560,8 @@ fn a_carried_curve_touch_row_with_a_bad_key_refuses_at_the_door() {
     ] {
         let got = topo::boolean_op_with(
             topo::BooleanOp::Union,
-            &u.body,
+            &topo::test_support::unconfirmed::holding(&bare, records_a),
             &far,
-            &topo::BooleanInputs {
-                records_a,
-                ..topo::BooleanInputs::default()
-            },
             topo::SweepStrategy::Realized,
             tol(),
         )
@@ -957,19 +943,15 @@ fn bridged_rod_posed(
         ),
         tol(),
     );
-    let records_a = if carry {
-        face_face(u.contacts().carried())
+    let records = if carry {
+        face_face(u.contacts())
     } else {
-        topo::OperandRecords::default()
+        topo::ContactRecords::default()
     };
     match topo::boolean_op_with(
         topo::BooleanOp::Union,
-        &u.body,
+        &keeping(&u.body, records),
         &bridge,
-        &topo::BooleanInputs {
-            records_a,
-            ..topo::BooleanInputs::default()
-        },
         topo::SweepStrategy::Realized,
         tol(),
     ) {
@@ -1446,8 +1428,23 @@ fn a_cut_reads_the_records_its_tools_solids_hold() {
 }
 
 /// `records`' face–face records alone.
-fn face_face(records: topo::OperandRecords) -> topo::OperandRecords {
-    records.face_face().map(|(c, ..)| *c).collect()
+fn face_face(records: &topo::ContactRecords) -> topo::ContactRecords {
+    records
+        .rows()
+        .iter()
+        .filter(|r| matches!(r.kind(), topo::ContactKind::FaceFace(..)))
+        .cloned()
+        .collect()
+}
+
+/// `body` finished again holding `records` alone: an operand whose other
+/// records are dropped.
+fn keeping(body: &AtRestBody<f64>, records: topo::ContactRecords) -> AtRestBody<f64> {
+    topo::finish(
+        topo::Built::of(body.clone().into_body()).recording(records),
+        tol(),
+    )
+    .unwrap_or_else(|e| panic!("the body finishes holding the records kept: {e}"))
 }
 
 /// The n-ary union of a full-height rod tangent to the plate's y = 2
@@ -1601,12 +1598,8 @@ fn a_notch_under_a_recorded_line_touch_consumes_it_on_the_removed_strip() {
     );
     let out = match topo::boolean_op_with(
         topo::BooleanOp::Subtract,
-        &u.body,
+        &keeping(&u.body, face_face(u.contacts())),
         &notch,
-        &topo::BooleanInputs {
-            records_a: face_face(u.contacts().carried()),
-            ..topo::BooleanInputs::default()
-        },
         topo::SweepStrategy::Realized,
         tol(),
     ) {

@@ -2,9 +2,9 @@
 //! points are one.** The output stage puts the two vertices of every
 //! vertex-vertex record of the result on one point key
 //! (`boolean::ops::record_classes`), deciding each pair's gap Zero
-//! first: a carried record lands unread on vertices the op kept, and an
-//! operand holds only records its gate confirmed, so a record whose two
-//! vertices are not one point never reaches the op; a record that holds
+//! first: a carried record lands unread on vertices the op kept, so a
+//! record whose two vertices are not one point refuses there as the
+//! operand's stale record and never moves a vertex; a record that holds
 //! rebinds.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -13,8 +13,8 @@ use crate::common;
 
 use geom_core::{Point3, Tol};
 use topo::{
-    AtRestBody, Body, BooleanError, BooleanOp, BooleanResult, Cell, Cited, Cites, Contact,
-    ContactRecords, NotFinished, VertexKey,
+    Body, BooleanError, BooleanOp, BooleanResult, Cell, Cited, Cites, Contact, ContactRecords,
+    VertexKey,
 };
 
 fn tol() -> Tol {
@@ -41,26 +41,24 @@ fn at(body: &Body<f64>, p: [f64; 3]) -> Vec<VertexKey> {
         .collect()
 }
 
-/// `base` finished holding the one vertex-vertex record `(x, y)`, or
-/// its gate's refusal of it.
-fn holding(base: &Body<f64>, x: VertexKey, y: VertexKey) -> Result<AtRestBody<f64>, NotFinished> {
+/// `base`, holding the one vertex-vertex record `(x, y)` unconfirmed
+/// (`topo::test_support::unconfirmed`: no gate decided it), united with
+/// a box far from it.
+fn carried_union(
+    base: &Body<f64>,
+    x: VertexKey,
+    y: VertexKey,
+) -> Result<BooleanResult<f64>, BooleanError> {
     let record: ContactRecords = [Cited::new(
         Contact::new(base, Cell::Vertex(x), Cell::Vertex(y)).unwrap(),
         Cites::decided(0),
     )]
     .into_iter()
     .collect();
-    topo::finish(topo::Built::of(base.clone()).recording(record), tol())
-}
-
-/// `base`, holding the one vertex-vertex record `(x, y)`, united with a
-/// box far from it.
-fn carried_union(
-    base: &Body<f64>,
-    x: VertexKey,
-    y: VertexKey,
-) -> Result<BooleanResult<f64>, BooleanError> {
-    let base = holding(base, x, y).expect("the gate confirms the pair");
+    let base = topo::test_support::unconfirmed::holding(
+        &topo::finish(topo::Built::of(base.clone()), tol()).unwrap(),
+        record,
+    );
     let far = common::finished("far", brick((10.0, 11.0), (10.0, 11.0), (0.0, 1.0)), tol());
     topo::boolean_op_with(
         BooleanOp::Union,
@@ -71,13 +69,14 @@ fn carried_union(
     )
 }
 
-/// **A record whose vertices are apart is no operand's**: the grafted
-/// kiss finished holding a record pairing the first cube's corner at
-/// `(0, 1, 1)`, or at the origin, with the second cube's at `(1, 1, 1)`,
-/// 1 and √3 apart, refuses at its gate, so no op is handed it to rebind.
-/// Red if the gate takes the pair on its word.
+/// **A carried record whose vertices are apart refuses stale, and moves
+/// nothing.** The grafted kiss carries a record pairing the first cube's
+/// corner at `(0, 1, 1)`, or at the origin, with the second cube's at
+/// `(1, 1, 1)`: 1 and √3 apart. Each refuses as the operand's stale
+/// record, the caller's. Red if the output stage rebinds the pair (the
+/// result's gate then refuses `ResultInvalid`, a kernel defect it is not).
 #[test]
-fn a_vertex_pair_that_is_not_one_point_is_refused_at_its_gate() {
+fn a_carried_vertex_pair_that_is_not_one_point_refuses_stale() {
     let base = grafted_kiss();
     let [_, b] = at(&base, [1.0, 1.0, 1.0])[..] else {
         panic!("two corners at the kiss");
@@ -86,7 +85,17 @@ fn a_vertex_pair_that_is_not_one_point_is_refused_at_its_gate() {
         let [a] = at(&base, p)[..] else {
             panic!("one corner at {p:?}");
         };
-        assert!(holding(&base, a, b).is_err(), "{p:?}: the gate refuses it");
+        let got = carried_union(&base, a, b).map(|_| ());
+        assert!(
+            matches!(
+                got,
+                Err(BooleanError::CarryRefused {
+                    row: topo::RefusedRow::Carried(topo::Operand::A),
+                    refusal: topo::CarryRefusal::Stale { record: 0 },
+                })
+            ),
+            "{p:?}: {got:?}"
+        );
     }
 }
 
