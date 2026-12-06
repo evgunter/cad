@@ -1,0 +1,7 @@
+Signed, with two small corrections; neither redesigns.
+
+1. **"moves" needs its one caveat stated where it is defined**, or a reader will take it to mean "varies". After "…whose bracket in that box is wider than a point." add: "This is a test of what the expression contains, not of whether the value varies: a value whose parameters cancel still moves in this sense." Without it the tilted-cap case (a constant whose expression holds the height twice) reads as "does not move", which is the opposite of what was signed.
+
+2. **"A value that does not move is one real" bends one case, and the old text bent it too.** A value found by iteration (a foot, a polished root) has an expression that contains no parameter, because it is an unknown, so it falls in this paragraph; but over a box it is not one real, it is an unknown function of the parameters, read on its interval because nothing else is known (E12's frontier). Words: heading "**A value that does not move is read on its interval alone.**"; body "If every parameter its expression contains is bracketed at a point, it is one real: in every leaf it is read on its interval alone, and a replay at a point records what the build it replays recorded (E6). A value found by iteration has no parameter in its expression either and is read the same way; over a box it is not one real, and it is the frontier named below."
+
+"contains" is right as used. "The cheapest enclosure of the expression" for "the cheapest such enclosure": same meaning. Everything else says what was signed, no more and no less.
