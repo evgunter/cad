@@ -40,8 +40,8 @@ use geom_brep::{NearRun, RunFrom, RunPart};
 use geom_core::Real as _;
 
 use super::{
-    Band, Cell, CellBudget, CellRegion, EngineRefusal, Interval, Margin, NearPart, Point3,
-    RegionMemo, SELF_INTERSECTION_GAP, Shared, Sign, Which, Window, separation,
+    Band, Cell, CellBudget, CellRegion, EngineRefusal, FaceContainment, Interval, Margin, NearPart,
+    Point3, RegionMemo, SELF_INTERSECTION_GAP, Shared, Sign, Which, Window, separation,
 };
 use crate::cell_region::centre;
 use crate::injective::near_run::{Keyed, PartAt, RUN_CUTS};
@@ -218,6 +218,217 @@ fn off_carrier(surface: &geom::Surface<Interval>, b: &Point3<Interval>) -> f64 {
     }
 }
 
+/// **How far the points of the box `b` stand off the whole carrier**, an
+/// enclosure of the distance from a point of `b` to the carrier: off a
+/// plane `|height|`, off a sphere `| |p − c| − r |`, off a cylinder
+/// `|ρ − r|`, off a ring torus `| √((ρ − R)² + h²) − r |`, each the exact
+/// distance to that carrier. `None` for any other carrier.
+fn carrier_distance(surface: &geom::Surface<Interval>, b: &Point3<Interval>) -> Option<Interval> {
+    let around = |frame: &geom::Frame<Interval>| {
+        let (o, a) = (frame.origin(), frame.axis_unit().get());
+        let w = *b - o;
+        let along = w.dot(a);
+        let across = w - a * along;
+        (across.norm(), along)
+    };
+    let d = match surface {
+        geom::Surface::Plane { frame } => (*b - frame.origin()).dot(frame.axis_unit().get()),
+        geom::Surface::Sphere { frame, radius } => (*b - frame.origin()).norm() - radius.get(),
+        geom::Surface::Cylinder { frame, radius } => around(frame).0 - radius.get(),
+        geom::Surface::Torus { frame, ring } => {
+            let (rho, h) = around(frame);
+            ((rho - ring.major_radius()).powi(2) + h.powi(2)).sqrt() - ring.minor_radius()
+        }
+        _ => return None,
+    };
+    Some(d.abs())
+}
+
+/// **The carrier's reach**, from below: no point nearer the carrier than
+/// this has two nearest points on it. A plane's is unbounded, a sphere's
+/// or a cylinder's its radius, a ring torus's the lesser of its minor
+/// radius and the gap from its axis to its tube (`R − r`). `None` for any
+/// other carrier (a spindle sheet or a cone reaches nothing at its apex;
+/// a spline has no closed form here).
+fn carrier_reach(surface: &geom::Surface<Interval>) -> Option<f64> {
+    let r = match surface {
+        geom::Surface::Plane { .. } => f64::INFINITY,
+        geom::Surface::Sphere { radius, .. } | geom::Surface::Cylinder { radius, .. } => {
+            lo_signed(radius.get())
+        }
+        geom::Surface::Torus { ring, .. } => {
+            let (big, small) = (ring.major_radius(), ring.minor_radius());
+            lo_signed(small).min(lo_signed(big) - hi(small))
+        }
+        _ => return None,
+    };
+    (r > 0.0).then_some(r)
+}
+
+/// **How many pieces of a part [`by_placement`] reads**: each is one
+/// enclosure and one closed-form distance, with a placement only where a
+/// run of pieces near the carrier starts.
+const PLACEMENT_PIECES: u32 = 1 << 16;
+
+/// **The part read by placement beside a trim it is clear of**
+/// (`docs/DESIGN.md` `[topology.tiers]`; the orchestrator's ruling A on
+/// `embed/near-run`, 2026-12-06): `trim_low` is a distance from the part
+/// to the face's trim from below, past the band.
+///
+/// Let `L` be the lesser of `trim_low` and a quarter of the carrier's
+/// reach. No carrier point within `L` of the part is a trim point, so
+/// each connected set of such points lies wholly on the face or wholly
+/// off it.
+///
+/// **Why one placement answers for a run of pieces.** The part is read in
+/// pieces, in order along it. For a piece every point of which lies
+/// within `L` of the carrier, the carrier points within `L` of the piece
+/// are the union, over its points `c`, of the ball of radius `L` about
+/// `c` cut by the carrier: each cut is one disc (its radius is under the
+/// carrier's reach and its centre nearer the carrier than its radius),
+/// and the discs move continuously along the connected piece, so the
+/// union is one connected set. Two consecutive pieces share an end, whose
+/// disc lies in both sets, so a run of consecutive such pieces is one
+/// connected set too, on the face or off it as a whole. The number of
+/// connected sets of carrier points within the band of the part is never
+/// counted: each is met by a run, and each run is placed.
+///
+/// A piece's carrier distance is bounded above by its middle's plus the
+/// piece's reach about its middle (the distance to the carrier moves no
+/// faster than the point), and below by its enclosure's. A piece more
+/// than the band off the carrier holds nothing near the face and ends a
+/// run. A piece within `L`: at a run's start, ONE station, the foot of
+/// its middle on the carrier, is placed by the face's point door as it
+/// stands (`RegionMemo::station`). `Out`: the run is off the face; its
+/// pieces clear. `In`: the face near the run is the carrier near it, so
+/// the piece refuses where a station within the band of it is found, and
+/// is cut where its carrier distance straddles the band. Any other piece
+/// is cut, which ends the run. `None` where this reading does not decide:
+/// a carrier with no closed form or reach here, `L` not past the band, a
+/// station on the chart's singular set or not within `L` of the piece,
+/// the door answering neither `In` nor `Out`, a window read through a
+/// motion, or [`PLACEMENT_PIECES`] read; the cell reading then runs.
+fn by_placement<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
+    at: &PartAt<'_, Interval>,
+    (w, side_b, index): (&Window<'_, T>, bool, usize),
+    trim_low: f64,
+    region: &mut RegionMemo,
+    band: Band,
+) -> Option<Read> {
+    if w.placed.is_some() {
+        return None;
+    }
+    let surface = &w.surface;
+    let reach = carrier_reach(surface)?;
+    let l = trim_low.min(0.25 * reach);
+    if !past_the_band(l, band) {
+        return None;
+    }
+    let mut pieces: Vec<Option<(f64, f64)>> = vec![match at {
+        PartAt::Edge(_, span) => Some((lo_signed(span.0), hi(span.1))),
+        PartAt::Point(_) => None,
+    }];
+    // The run the last piece read belongs to: its end parameter and
+    // where its station was placed.
+    let mut run: Option<(Option<f64>, FaceContainment)> = None;
+    let mut read = 0u32;
+    while let Some(t) = pieces.pop() {
+        read += 1;
+        if read > PLACEMENT_PIECES {
+            return None;
+        }
+        let (enc, mid) = match (at, t) {
+            (PartAt::Edge(carrier, _), Some((t0, t1))) => (
+                match carrier {
+                    geom::Curve3::Nurbs(n) => n.span_enclosure(t0, t1)?,
+                    _ => carrier.eval(Interval::from_bounds(t0, t1)),
+                },
+                carrier.eval(Interval::from_f64(geom::mid_param(t0, t1))),
+            ),
+            (PartAt::Point(p), _) => (*p, *p),
+            (PartAt::Edge(..), None) => return None,
+        };
+        let adjacent = match (run, t) {
+            (Some((Some(end), _)), Some((t0, _))) => end == t0,
+            _ => false,
+        };
+        let split = |pieces: &mut Vec<Option<(f64, f64)>>| -> bool {
+            let Some((t0, t1)) = t else { return false };
+            let tm = geom::mid_param(t0, t1);
+            if !(t0 < tm && tm < t1) {
+                return false;
+            }
+            pieces.push(Some((tm, t1)));
+            pieces.push(Some((t0, tm)));
+            true
+        };
+        if past_the_band(lo(carrier_distance(surface, &enc)?), band) {
+            run = None;
+            continue;
+        }
+        // The piece's reach about its middle, and so its carrier distance
+        // from above.
+        let spread = [enc.x, enc.y, enc.z]
+            .iter()
+            .zip([mid.x, mid.y, mid.z])
+            .map(|(&e, m)| (hi(e) - lo_signed(m)).max(hi(m) - lo_signed(e)).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        let top = hi(carrier_distance(surface, &mid)?) + spread;
+        if !(top < l) {
+            run = None;
+            if !split(&mut pieces) {
+                return None;
+            }
+            continue;
+        }
+        let placed = match run {
+            Some((_, placed)) if adjacent => placed,
+            _ => {
+                let foot = surface.chart_point(mid, band).ok()?;
+                if foot.singular {
+                    return None;
+                }
+                let uv = (
+                    geom::mid_param(lo_signed(foot.uv.x), hi(foot.uv.x)),
+                    geom::mid_param(lo_signed(foot.uv.y), hi(foot.uv.y)),
+                );
+                let station = surface.point_jet(uv.0, uv.1).point;
+                if !(hi(separation(&mid, &station)) < l) {
+                    return None;
+                }
+                match region.station(side_b, index, w, uv)? {
+                    p @ (FaceContainment::In | FaceContainment::Out) => p,
+                    _ => return None,
+                }
+            }
+        };
+        run = Some((t.map(|(_, t1)| t1), placed));
+        if placed == FaceContainment::In {
+            // The face near the piece is the carrier near it: a foot of
+            // its middle within the band refuses; a piece whose carrier
+            // distance straddles the band is cut.
+            let foot = surface.chart_point(mid, band).ok()?;
+            if foot.singular {
+                return None;
+            }
+            let uv = (
+                geom::mid_param(lo_signed(foot.uv.x), hi(foot.uv.x)),
+                geom::mid_param(lo_signed(foot.uv.y), hi(foot.uv.y)),
+            );
+            let gap = separation(&mid, &surface.point_jet(uv.0, uv.1).point);
+            if !past_the_band(hi(gap), band) {
+                return Some(Read::InBand(gap));
+            }
+            run = None;
+            if !split(&mut pieces) {
+                return None;
+            }
+        }
+    }
+    Some(Read::Clear)
+}
+
 /// `h` kept where it is the least distance found yet.
 fn keep_least(h: Interval, high: &mut Option<Interval>) {
     if high.is_none_or(|best| hi(h) < hi(best)) {
@@ -329,6 +540,32 @@ pub(super) fn distance_to_face<T: geom_brep::ScalarLanes + geom_core::CertifiedB
             }
         }
         high = run.high().map(|(h, _)| h);
+        if let Some(h) = high
+            && !past_the_band(hi(h), band)
+        {
+            return Read::InBand(h);
+        }
+        // **Beside a trim it is clear of, by placement** ([`by_placement`]):
+        // the low end of the part's distance to the trim, which is the
+        // whole boundary's where the face has no seam.
+        let (trim, seams) = boundary.trim_parts();
+        let trim_low = if seams {
+            NearRun::of(from, &trim).map(|mut trim_run| {
+                while trim_run.cuts() < RUN_CUTS / 4
+                    && !past_the_band(lo(trim_run.low().length()), band)
+                    && trim_run.step()
+                {}
+                lo(trim_run.low().length())
+            })
+        } else {
+            Some(lo(run.low().length()))
+        };
+        if let Some(trim_low) = trim_low
+            && past_the_band(trim_low, band)
+            && let Some(read) = by_placement(at, face, trim_low, region, band)
+        {
+            return read;
+        }
     }
     let root = Cell::of(w);
     let mut live: Vec<Pair> = Vec::new();
