@@ -21,19 +21,19 @@
 //!   argument runs first, whatever the tilt reads**: the offset moves at
 //!   most `rate = rise/run` metres per metre along the first line, `s/c`
 //!   for two lines (`s` the sine between them, `c = |û₁·û₂|`) and
-//!   `|d̂·n̂|/1` for a line and a plane, and where the offset less its most
-//!   variation over the overlap and `2e` either side, read multiplied
-//!   through by `run` as `run·offset − rise·(L/2 + 2e)`, decides positive
+//!   `|d̂·n̂|/1` for a line and a plane. The window is the overlap carried
+//!   a pad `p` past each end, and where the offset less its most variation
+//!   over the window, read multiplied through by `run` as
+//!   `run·offset − rise·(L/2 + p)`, decides positive
 //!   (`curve_pair_pose_parallel`), the pair is [`Pose::Parallel`]. That
-//!   margin is metres (a cosine times a length, less a sine levered by
-//!   one), a positive multiple of the offset's least value over the
-//!   window less `rise·e`, so it is never read through a quotient: two
-//!   lines at right angles (`c` zero) read `−s·(L/2 + 2e)`, which says
-//!   nothing, as the argument has nothing to say where the rate is
-//!   unbounded. The pad is `2e`, where the proof needs `e`, so that where
-//!   the pair meets (offset and overlap zero) the margin, `−2·rise·e`, is
-//!   past the band for every pair steeper than `rise = ½`, square corners
-//!   included, rather than on its escalation edge.
+//!   margin is metres (a cosine times a length, less a sine times a
+//!   length), `run` times the offset's least value over the window, so it
+//!   is never read through a quotient: two lines at right angles (`c`
+//!   zero) read `−s·(L/2 + p)`, which says nothing, as the argument has
+//!   nothing to say where the rate is unbounded. Positive is sound for any
+//!   pad at least the escalation width `e`; the pad is `2e`, a constant
+//!   chosen for where it puts a meeting pair's margin (offset and overlap
+//!   zero, `−2·rise·e`): past the band wherever `rise > ½`.
 //!   **Why that proves no meeting anywhere on either span:** a
 //!   meeting is two points, one per span, within the band's zero `z` of
 //!   each other, so their projections on the first line lie within `z`
