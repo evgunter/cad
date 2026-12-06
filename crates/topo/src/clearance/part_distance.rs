@@ -177,7 +177,10 @@ fn point_on(
 /// the distance from the axis; off a torus or a spindle sheet
 /// `| √((ρ − R)² + h²) − r |`, the distance from the core circle less the
 /// minor radius (a spindle sheet is a part of that self-crossing torus,
-/// so the distance to the whole is one to the sheet from below). Zero
+/// so the distance to the whole is one to the sheet from below); off a
+/// cone of half-angle `α` the lesser of `|ρ cos α ∓ h sin α|`, `h` along
+/// the axis from the apex (the double cone's two lines in the point's
+/// meridian plane, so a distance to either nappe from below). Zero
 /// where the box straddles the carrier, and for any other carrier. A
 /// distance to the whole carrier is one to any part of it from below: it
 /// may clear a part of a face, never refuse one.
@@ -213,6 +216,15 @@ fn off_carrier(surface: &geom::Surface<Interval>, b: &Point3<Interval>) -> f64 {
             let (rho, h) = around(frame);
             let core = ((rho - sheet.major_radius().abs()).powi(2) + h.powi(2)).sqrt();
             magnitude(core - sheet.minor_radius())
+        }
+        geom::Surface::Cone { frame, half_angle } => {
+            // In the meridian plane through the point the double cone is
+            // two whole lines through the apex; a cone face's nappe is
+            // part of it, so the lesser distance to the two lines is one
+            // to the face's carrier from below.
+            let (rho, h) = around(frame);
+            let (sin, cos) = half_angle.sin_cos();
+            magnitude(rho * cos - h * sin).min(magnitude(rho * cos + h * sin))
         }
         _ => 0.0,
     }
@@ -429,6 +441,115 @@ fn by_placement<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
     Some(Read::Clear)
 }
 
+/// **The carrier's signed distances and their gradients at `p`**: a
+/// carrier with a closed form is the zero set of one function `g` whose
+/// magnitude is the distance to it (a cone: of either of two, the double
+/// cone's two lines in the point's meridian plane, the distance the
+/// lesser magnitude). `None` for any other carrier.
+fn signed_forms(
+    surface: &geom::Surface<Interval>,
+    p: &Point3<Interval>,
+) -> Option<Vec<(Interval, geom_core::Vec3<Interval>)>> {
+    let around = |frame: &geom::Frame<Interval>| {
+        let (o, a) = (frame.origin(), frame.axis_unit().get());
+        let w = *p - o;
+        let along = w.dot(a);
+        let across = w - a * along;
+        let rho = across.norm();
+        (rho, along, across * (Interval::from_f64(1.0) / rho), a)
+    };
+    Some(match surface {
+        geom::Surface::Plane { frame } => {
+            let n = frame.axis_unit().get();
+            vec![((*p - frame.origin()).dot(n), n)]
+        }
+        geom::Surface::Sphere { frame, radius } => {
+            let w = *p - frame.origin();
+            let r = w.norm();
+            vec![(r - radius.get(), w * (Interval::from_f64(1.0) / r))]
+        }
+        geom::Surface::Cylinder { frame, radius } => {
+            let (rho, _, out, _) = around(frame);
+            vec![(rho - radius.get(), out)]
+        }
+        geom::Surface::Torus { frame, ring } => {
+            let (rho, h, out, a) = around(frame);
+            let off = rho - ring.major_radius();
+            let core = (off.powi(2) + h.powi(2)).sqrt();
+            vec![(
+                core - ring.minor_radius(),
+                (out * off + a * h) * (Interval::from_f64(1.0) / core),
+            )]
+        }
+        geom::Surface::Spindle { frame, sheet } => {
+            let (rho, h, out, a) = around(frame);
+            let off = rho - sheet.major_radius().abs();
+            let core = (off.powi(2) + h.powi(2)).sqrt();
+            vec![(
+                core - sheet.minor_radius(),
+                (out * off + a * h) * (Interval::from_f64(1.0) / core),
+            )]
+        }
+        geom::Surface::Cone { frame, half_angle } => {
+            let (rho, h, out, a) = around(frame);
+            let (sin, cos) = half_angle.sin_cos();
+            vec![
+                (rho * cos - h * sin, out * cos - a * sin),
+                (rho * cos + h * sin, out * cos + a * sin),
+            ]
+        }
+        _ => return None,
+    })
+}
+
+/// **A piece's distance to the whole carrier from below, by the mean
+/// value**: each signed form `g` over the piece lies in
+/// `g(c(tm)) + (∇g(box) · c′(T)) (T − tm)`, `box` the piece's enclosure
+/// and `T` its parameter range; the distance is the least magnitude over
+/// the forms. A piece running along the carrier (an arc concentric with a
+/// cone, a line in a parallel plane) reads its distance however long it
+/// is, where its box, as thick as it is long once posed, reads none.
+/// Zero where it does not certify.
+fn off_carrier_along(
+    surface: &geom::Surface<Interval>,
+    carrier: &geom::Curve3<Interval>,
+    (t0, t1): (f64, f64),
+    enc: &Point3<Interval>,
+) -> f64 {
+    let tm = geom::mid_param(t0, t1);
+    let d1 = match carrier {
+        geom::Curve3::Nurbs(n) => match n.span_deriv(t0, t1) {
+            Some(d) => d,
+            None => return 0.0,
+        },
+        _ => carrier.deriv(Interval::from_bounds(t0, t1)),
+    };
+    let (Some(at_mid), Some(over_box)) = (
+        signed_forms(surface, &carrier.eval(Interval::from_f64(tm))),
+        signed_forms(surface, enc),
+    ) else {
+        return 0.0;
+    };
+    let step = Interval::from_bounds(t0 - tm, t1 - tm);
+    let least = at_mid
+        .iter()
+        .zip(&over_box)
+        .map(|((g, _), (_, grad))| {
+            let range = *g + grad.dot(d1) * step;
+            if !(range.is_certified() && lo_signed(range).is_finite() && hi(range).is_finite()) {
+                0.0
+            } else if lo_signed(range) > 0.0 {
+                lo_signed(range)
+            } else if hi(range) < 0.0 {
+                -hi(range)
+            } else {
+                0.0
+            }
+        })
+        .fold(f64::INFINITY, f64::min);
+    if least.is_finite() { least } else { 0.0 }
+}
+
 /// `h` kept where it is the least distance found yet.
 fn keep_least(h: Interval, high: &mut Option<Interval>) {
     if high.is_none_or(|best| hi(h) < hi(best)) {
@@ -454,7 +575,28 @@ fn piece_of(
             let ends = [t0, t1].map(|t| carrier.eval(Interval::from_f64(t)));
             off_plane(frame, &ends)
         }
-        _ => off_carrier(surface, &enc),
+        // A circle's height off a plane is `A + B cos θ + C sin θ` exactly
+        // (its radial is `u_ref cos θ + v_ref sin θ`), read over the span
+        // with the coefficients dotted first: an arc parallel to the plane
+        // reads its height however long it is and in any pose.
+        (geom::Surface::Plane { frame }, geom::Curve3::Circle(circle)) => {
+            let n = frame.axis_unit().get();
+            let at = circle.frame();
+            let r = circle.radius();
+            let theta = Interval::from_bounds(t0, t1);
+            let height = (at.origin() - frame.origin()).dot(n)
+                + r * at.u_ref().dot(n) * theta.cos()
+                + r * at.v_ref().dot(n) * theta.sin();
+            let exact = if lo_signed(height) > 0.0 {
+                lo_signed(height)
+            } else if hi(height) < 0.0 {
+                -hi(height)
+            } else {
+                0.0
+            };
+            off_carrier(surface, &enc).max(exact)
+        }
+        _ => off_carrier(surface, &enc).max(off_carrier_along(surface, carrier, (t0, t1), &enc)),
     };
     Piece {
         t: Some((t0, t1)),
@@ -627,9 +769,39 @@ pub(super) fn distance_to_face<T: geom_brep::ScalarLanes + geom_core::CertifiedB
             return Read::Clear;
         }
         let Some((k, _)) = least else {
+                eprintln!(
+                    "PD undecided at 2: high {:?} least {:?} cuts {} live {} first floor {:e} kind {:?} part {:?}",
+                    high,
+                    live.iter().map(|p| p.low).fold(f64::INFINITY, f64::min),
+                    cuts,
+                    live.len(),
+                    first_floor,
+                    std::mem::discriminant(&w.surface),
+                    match at {
+                        PartAt::Edge(c, sp) =>
+                            (c.eval(sp.0).map(lo_signed), c.eval(sp.1).map(lo_signed)),
+                        PartAt::Point(p) => (p.map(lo_signed), p.map(lo_signed)),
+                    }
+                );
+            }
             return Read::Undecided;
         };
         if cuts >= RUN_CUTS {
+                eprintln!(
+                    "PD undecided at 1: high {:?} least {:?} cuts {} live {} first floor {:e} kind {:?} part {:?}",
+                    high,
+                    live.iter().map(|p| p.low).fold(f64::INFINITY, f64::min),
+                    cuts,
+                    live.len(),
+                    first_floor,
+                    std::mem::discriminant(&w.surface),
+                    match at {
+                        PartAt::Edge(c, sp) =>
+                            (c.eval(sp.0).map(lo_signed), c.eval(sp.1).map(lo_signed)),
+                        PartAt::Point(p) => (p.map(lo_signed), p.map(lo_signed)),
+                    }
+                );
+            }
             return Read::Undecided;
         }
         let pair = live.remove(k);
@@ -670,6 +842,21 @@ pub(super) fn distance_to_face<T: geom_brep::ScalarLanes + geom_core::CertifiedB
         };
         if !cut {
             // At the floor of both: keep it read, cut nothing more.
+                eprintln!(
+                    "PD undecided at 0: high {:?} least {:?} cuts {} live {} first floor {:e} kind {:?} part {:?}",
+                    high,
+                    live.iter().map(|p| p.low).fold(f64::INFINITY, f64::min),
+                    cuts,
+                    live.len(),
+                    first_floor,
+                    std::mem::discriminant(&w.surface),
+                    match at {
+                        PartAt::Edge(c, sp) =>
+                            (c.eval(sp.0).map(lo_signed), c.eval(sp.1).map(lo_signed)),
+                        PartAt::Point(p) => (p.map(lo_signed), p.map(lo_signed)),
+                    }
+                );
+            }
             return Read::Undecided;
         }
         cuts += 1;
