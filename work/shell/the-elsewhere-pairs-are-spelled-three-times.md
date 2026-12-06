@@ -1,0 +1,38 @@
+---
+id: the-elsewhere-pairs-are-spelled-three-times
+kind: issue
+title: The pairs the section value reads elsewhere are dispatched by three kind lists, one per reader
+status: open
+opened: 2026-12-06
+priority: P1
+---
+
+
+Two implementations of one logic, found in the review of the `section_closed` restructure (PR 8527). D3 "One reading per question" (`docs/DESIGN.md`) says a reader that asks at kind level goes through the reading's own kind-level description: kinds to arm, then that arm's method. For the pairs the section value does not build, no such description has a method in it.
+
+## Evidence
+
+`geom_brep::pair_section` answers `SectionRead::Elsewhere(PairRoute)` for:
+- plane×plane and plane×cone;
+- cone×Nurbs/Approx and every spindle pair;
+- the coaxial cone×sphere and cone×torus poses, two cones it does not classify, and the closed plane×torus pose (`HeldRead::ClosedPlaneTorus`).
+
+`PairRoute { rung, implemented, note }` carries no method, so every reader that must act on an `Elsewhere` re-derives the closed-form door from the kinds, each its own way:
+
+1. `geom_brep::intersect::route_pose`: one arm per kind pair, calling `plane_plane_section`, `plane_cone_section`, `cone_cylinder_section`, `cone_sphere_section` (inside the cone arm's `Elsewhere`), or `PlaneTorusPose::decide`.
+2. `geom_brep::pair_section::arm`: the `Arm::Elsewhere` list, and the `ConeRead::Elsewhere` and `KtStance::Coaxial` returns inside its cone arms.
+3. `topo::offset_derive::closed_candidates`: its trailing `match (new, held)` over plane×plane, plane×cone and cone×{cylinder, sphere, torus}, plus two bypasses ahead of the value (plane×cylinder over the edge's region, cone×cylinder through `cone_cylinder_section`, because the value builds every pose of that pair).
+
+`step-import`'s `served_pair` is now handed an `elsewhere` closure for the same case.
+
+The three can disagree. Two such disagreements were found and fixed in PR 8527:
+- two cones through one apex were served by (1) and refused by (3) with a prose note;
+- cone×cylinder is built by (2) and read on its coaxial closed form by (1) and (3).
+
+## Shape proposed
+
+The section reading owns one total kind-pair dispatch whose arms carry their method, not only a note. For example, `SectionRead::Elsewhere` holds a `ClosedDoor` enum, one variant per closed-form door (`PlanePlane`, `PlaneCone`, `ConeCoaxial`, `PlaneTorusClosed`, …) plus `Unclassified`, with a single `ClosedDoor::read(a, b, reach, band)` that returns the door's typed section. `route_pose`, the offset lane and the import then dispatch on that value and never on kinds.
+
+The cone×cylinder split is settled there too: either the value answers `Elsewhere(ConeCoaxial)` for the coaxial pose, as it does for cone×sphere and cone×torus, or every reader reads the value's built section. The `sectcone` item `route-pose-reads-oblique-cone-cylinder-on-its-closed-form` is the same split seen from the gate.
+
+`PairRoute` itself is not restructured in PR 8527.
