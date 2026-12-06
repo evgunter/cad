@@ -321,6 +321,7 @@ fn closed_form_locus<T: Decide>(
             let pending = Pending::Cylinders {
                 radii: (r1, r2),
                 dirs: (a1, a2),
+                lines: (line1, line2),
                 axes,
             };
             (Some(pending), read)
@@ -368,49 +369,22 @@ pub fn carriers_crossed<T: Decide>(
     band: Band,
 ) -> Result<Option<Crossed>, Indeterminate> {
     let reach = &Reach::Ball(reach);
+    // The lane's own readings, re-read here for what they decided: their
+    // log stands with the reading that consumed it.
+    let ((pending, _), _) = geom_core::k_stats::detached(|| closed_form_locus(a, b, reach, band));
     let nonzero = |d: Decided| (d.sign != Sign::Zero).then_some(d);
-    match (a, b) {
-        (
-            &Surface::Plane { frame: plane, .. },
-            &Surface::Cylinder {
-                frame: cylinder,
-                radius,
-                ..
-            },
-        )
-        | (
-            &Surface::Cylinder {
-                frame: cylinder,
-                radius,
-                ..
-            },
-            &Surface::Plane { frame: plane, .. },
-        ) => {
-            let pc = PlaneCylinder {
-                q: plane.origin(),
-                n: plane.axis(),
-                o: cylinder.origin(),
-                a: cylinder.axis_unit(),
-                r: radius.size(),
-            };
-            let frame = reach.ruled_pivot_lever(&pc);
-            Ok(nonzero(ruled_parallel(&frame, band)?).map(Crossed::Tilted))
+    Ok(match pending {
+        Some(Pending::PlaneCylinder { frame, .. }) => {
+            nonzero(ruled_parallel(&frame, band)?).map(Crossed::Tilted)
         }
-        (&Surface::Cylinder { frame: f1, .. }, &Surface::Cylinder { frame: f2, .. }) => {
-            let line = |f: geom::Frame<T>| geom::Line {
-                origin: f.origin(),
-                dir: f.axis_unit(),
-            };
-            Ok(nonzero(cylinder_axes_parallel_reported(
-                reach,
-                line(f1),
-                line(f2),
-                band,
-            )?)
-            .map(Crossed::Skew))
+        Some(Pending::Cylinders {
+            lines: (line1, line2),
+            ..
+        }) => {
+            nonzero(cylinder_axes_parallel_reported(reach, line1, line2, band)?).map(Crossed::Skew)
         }
-        _ => Ok(None),
-    }
+        None => None,
+    })
 }
 
 /// The plane×cylinder arm on `frame`: the tilt row, then the gap row.
@@ -583,6 +557,7 @@ enum Pending<T: Real> {
     Cylinders {
         radii: (T, T),
         dirs: (Vec3<T>, Vec3<T>),
+        lines: (geom::Line<T>, geom::Line<T>),
         axes: ParallelAxes<T>,
     },
 }
@@ -597,9 +572,9 @@ impl<T: Decide> Pending<T> {
                 frame,
                 plane_first,
             } => Section::plane_cylinder(pc, frame, *plane_first, reach, band),
-            Self::Cylinders { radii, dirs, axes } => {
-                Section::cylinders(*radii, *dirs, axes, reach, band)
-            }
+            Self::Cylinders {
+                radii, dirs, axes, ..
+            } => Section::cylinders(*radii, *dirs, axes, reach, band),
         }
     }
 }

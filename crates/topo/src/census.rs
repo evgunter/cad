@@ -21535,11 +21535,10 @@ mod two_carrier_records {
                         format!("Locus overlap {overlap:?}")
                     }
                     Ok(crate::boolean::RestTangent::Apart) => "Apart".to_owned(),
-                    Ok(crate::boolean::RestTangent::NoLocus) => "NoLocus".to_owned(),
-                    Ok(crate::boolean::RestTangent::Skew) => "Skew".to_owned(),
                     Ok(crate::boolean::RestTangent::NotTangent(verdict)) => {
                         format!("NotTangent {verdict:?}")
                     }
+                    Ok(_) => "no line".to_owned(),
                     Err(e) => format!("Err {e:?}"),
                 };
                 let errors = census_and_certify(

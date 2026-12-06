@@ -8738,32 +8738,21 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
     })
 }
 
-/// **Where a face–face record's two faces can meet**: the ball enclosing
-/// the common part of their world boxes ([`crate::census::face_reach`]),
-/// a coordinate whose two ranges miss each other collapsed to the middle
-/// of the gap. Every point of both faces lies in both boxes, so a
-/// carrier reading levered across this ball is levered across every
-/// point the record can stand on: two faces that touch along a short
-/// line read as tangent there whatever else either face spans. `None`
-/// where a face has no box, and the caller reads the ball enclosing both.
+/// **Where a face–face record's two faces can meet**: the ball holding
+/// what lies in both faces' covers ([`geom::cover::Cover::meet`]). Every
+/// point both faces share lies there, so a carrier reading levered across
+/// it is levered across every point the record can stand on: two faces
+/// that touch along a short line read as tangent there whatever else
+/// either face spans. `None` where a face has no cover, and the caller
+/// reads the ball enclosing both.
 fn common_reach<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     [fa, fb]: [FaceKey; 2],
     band: Band,
 ) -> Option<geom_brep::ExtentBall<T>> {
-    let (la, ha) = crate::census::face_reach(body, fa, band)?;
-    let (lb, hb) = crate::census::face_reach(body, fb, band)?;
-    let common = |(la, ha, lb, hb): (T, T, T, T)| {
-        let (lo, hi) = (la.max(lb), ha.min(hb));
-        let mid = geom::mid_param(lo, hi);
-        (lo.min(mid), hi.max(mid))
-    };
-    let (x, y, z) = (
-        common((la.x, ha.x, lb.x, hb.x)),
-        common((la.y, ha.y, lb.y, hb.y)),
-        common((la.z, ha.z, lb.z, hb.z)),
-    );
-    geom_brep::ExtentBall::of_box(Point3::new(x.0, y.0, z.0), Point3::new(x.1, y.1, z.1)).readable()
+    let a = crate::cover::face_cover(body, fa, band).ok()?;
+    let b = crate::cover::face_cover(body, fb, band).ok()?;
+    geom_brep::ExtentBall::of_cover(&a.meet(b)).readable()
 }
 
 /// [`tangent_pair_at_rest`] of a pair outside both the line and the

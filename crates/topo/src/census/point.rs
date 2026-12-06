@@ -677,7 +677,7 @@ fn skew_touch<T: Decide>(
 ) -> Option<Touch<T>> {
     let w0 = o1 - o2;
     let (c, d1, e) = (a1.dot(a2), a1.dot(w0), a2.dot(w0));
-    let sin2 = T::one() - c * c;
+    let sin2 = T::one() - c.powi(2);
     let (s, t) = ((c * e - d1) / sin2, (e - c * d1) / sin2);
     let (f1, f2) = (o1 + a1 * s, o2 + a2 * t);
     let (u, dist) = (f2 - f1).direction_and_length();
