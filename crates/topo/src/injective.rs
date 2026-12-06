@@ -25598,6 +25598,7 @@ mod presentation_rows {
                 (vertex(4), p(1.0)),
             ]),
             extent: None,
+            loops: [None; 2],
             outer: None,
             facts: None,
         }
