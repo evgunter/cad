@@ -743,7 +743,12 @@ fn lattice_rect(x0: f64, y0: f64) -> profile::ConstructedLoop<f64> {
 /// The lattice outline about `(x0, y0)` on the plane `z = z0`, validated
 /// at `f64` as a user's sketch is and lifted onto the scalar, extruded
 /// up `h`.
-fn lattice_slab<T: Decide + topo::AtRestPolicy>(x0: f64, y0: f64, z0: f64, h: f64) -> Body<T> {
+fn lattice_slab<T: Decide + topo::AtRestPolicy + geom_core::PlaneUnitTarget>(
+    x0: f64,
+    y0: f64,
+    z0: f64,
+    h: f64,
+) -> Body<T> {
     let pf = profile::ConstructedProfile::new(
         SketchPlane::xy_at(Point3::new(0.0, 0.0, z0)),
         vec![lattice_rect(x0, y0)],
@@ -773,7 +778,12 @@ fn lattice_slab<T: Decide + topo::AtRestPolicy>(x0: f64, y0: f64, z0: f64, h: f6
 /// and near `R/2`, at both scalars, removing Pappus's volume.
 #[test]
 fn a_lattice_drawn_rounded_plate_fillets_whole() {
-    fn row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(what: &str, r: f64) {
+    fn row<
+        T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy + geom_core::PlaneUnitTarget,
+    >(
+        what: &str,
+        r: f64,
+    ) {
         let body = lattice_slab::<T>(0.0, 0.0, 0.0, 0.5);
         let out = match fillet_edges(
             &at_rest(&body, tol()),
@@ -819,7 +829,12 @@ fn a_lattice_drawn_rounded_plate_fillets_whole() {
 /// its mouth removes `A·(P + 2πd)`.
 #[test]
 fn a_lattice_drawn_pockets_mouth_off_the_origin_fillets_whole() {
-    fn row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(what: &str, r: f64) {
+    fn row<
+        T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy + geom_core::PlaneUnitTarget,
+    >(
+        what: &str,
+        r: f64,
+    ) {
         use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
         let block = sweep::test_support::block::<T>(3.0, 2.0, 1.0, tol());
         let cut = lattice_slab::<T>(1.5, 1.0, 0.5, 1.0);
