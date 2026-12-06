@@ -1228,6 +1228,40 @@ fn a_patterns_step_clear_is_not_one_body_not_no_value() {
     assert!(step > 0.0, "the box has a width: {step}");
 }
 
+/// **∅ has no material to step clear of, and the step says so**
+/// (`combine::step_clear_of`): `A ∖ A` is the empty value, which is
+/// `StepClearFault::Empty`, worded as the empty value, never
+/// `NotOneBody`'s "several bodies". Red if ∅ falls to the several-bodies
+/// fault, or its sentence stops naming the empty value.
+#[test]
+fn the_empty_values_step_clear_says_it_is_the_empty_value() {
+    use viewer::combine::StepClearFault;
+    let tol = Tol::witness();
+    let (mut session, a, _) = two_boxes(tol);
+    let empty = session_insert(
+        &mut session,
+        SessionOp::AddBoolean {
+            spec: BooleanSpec::Subtract {
+                from: a.into(),
+                tool: vec![a.into()],
+            },
+        },
+    );
+    session.pump();
+    let (doc, eval) = session.landed_pair().expect("the cut landed");
+    let fault = viewer::combine::step_clear_of(doc, eval, &empty.into(), tol)
+        .expect_err("∅ is no body to step clear of");
+    assert!(
+        matches!(&fault, StepClearFault::Empty { .. }),
+        "∅ is its own fault: {fault:?}"
+    );
+    let said = fault.to_string();
+    assert!(
+        said.contains("is the empty value") && !said.contains("several bodies"),
+        "the fault says ∅, not several bodies: {said}"
+    );
+}
+
 /// The pattern door declares an index of the count it was handed, and
 /// both rules author what they say: a row a placement with no mate, a
 /// ring one with one ([`pncad::pattern::recognise`]).

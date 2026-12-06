@@ -54,3 +54,42 @@ Not bisected. BOXFINISH has a lane bisecting both this row and
 reports.
 
 Signed: (BOXFINISH orchestrator)
+
+## Bisected so far (2026-12-06, BOXFINISH's bisect lane): red before PR 7678
+
+Two builds, CI's profile, the slow set. The rows are red at PR 7678's
+merge `9d9de17f0a` AND at its first parent `632ec4483d` (2026-11-24),
+with the same drifted counts at both and at `f767b3f1e9` (after
+`39e0a47f54`): so the turn is older than `632ec4483d`, PR 7678's merge
+changed no `crates/*/src` and did not make them green at the default
+eps on main, and no merge in `9d9de17f0a..39e0a47f54` moves them.
+
+| row | drifted at `632ec4483d` = `9d9de17f0a` = `f767b3f1e9` | at `128db74224` |
+|---|---|---|
+| `a_chart_on_a_cap_tilted_at_zero` | 50 | 52 |
+| `boss_union` | 244 | 250 |
+| `boss_union_apart_to_its_parting` | 228 | 234 |
+| `cut_cylinder` | 285 | 310 |
+| `declared_tangency` | 172 | 174 |
+| `die_chamfer` | 322 | 446 |
+| `heat_sink_fins` (its pinned stop) | 1120 | 1120 |
+| `measured_web` | 39 | 41 |
+| `plate_param` | 662 | 678 |
+| `plate_param_apart_to_its_parting` | 466 | 478 |
+| `m10_p_lift` fixed box (margins moved) | 662 | 678 |
+
+- `m10_p_lift`'s fixed-box count equals `plate_param`'s drifted count at
+  every build: one cause for both is inferred, not established.
+- The laundered sets at `9d9de17f0a` are `carrier_on_surface_1/2` and
+  `witness_on_surface_1/2`, with row extras (`cut_cylinder`:
+  `curve_carrier_clear`, `curve_face_pose_*`,
+  `rechart_boundary_residual`; `declared_tangency`: `tangent_*`;
+  `plate_param`: `bool_point_in_solid_plane`).
+- Later moves on rows already red: `within_band_plane_offset` joins the
+  laundered sets at PR 7923 or PR 8040, and every count grows a little
+  by `128db74224`.
+
+Not established: the turning merge; whether PR 7678's branch head was
+green. The lane goes on (PR 7678's branch head, then back along first
+parents to a green and a bisect, eight builds at most); its result is
+appended here.

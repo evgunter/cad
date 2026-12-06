@@ -850,6 +850,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AddMirror { .. }
         | SessionOp::AddAssertion { .. }
         | SessionOp::AssertQuieting { .. }
+        | SessionOp::AssertSolids { .. }
         | SessionOp::Place { .. }
         | SessionOp::AddPattern { .. }
         | SessionOp::AddFusedPattern { .. }
