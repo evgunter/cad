@@ -1276,10 +1276,10 @@ fn place<T: topo::AtRestPolicy + Decide>(
 fn family_of<T: topo::AtRestPolicy + Decide>(
     results: &Results<T>,
     at: RecipeNodeId,
-) -> Option<&super::FamilyResult<T>> {
+) -> Option<&Arc<super::FamilyResult<T>>> {
     match results.get(&at)? {
         super::NodeResult::Members(family) => Some(family),
-        super::NodeResult::Ok(value) => value.whole().map(Arc::as_ref),
+        super::NodeResult::Ok(value) => value.whole(),
         super::NodeResult::Failed(_) | super::NodeResult::Poisoned { .. } => None,
     }
 }
@@ -1302,9 +1302,9 @@ fn placed_family<T: topo::AtRestPolicy + Decide>(results: &Results<T>, at: Recip
 fn family_holding<T: topo::AtRestPolicy + Decide>(
     results: &Results<T>,
     at: RecipeNodeId,
-) -> Option<&super::FamilyResult<T>> {
+) -> Option<&Arc<super::FamilyResult<T>>> {
     family_of(results, at).or_else(|| match results.get(&at)? {
-        super::NodeResult::Ok(value) => value.projected_from.as_deref(),
+        super::NodeResult::Ok(value) => value.projected_from.as_ref(),
         _ => None,
     })
 }
@@ -1392,7 +1392,7 @@ fn value_as<'v, T: topo::AtRestPolicy + Decide>(
             let found = results
                 .get(&input)
                 .and_then(super::NodeResult::family)
-                .map(super::FamilyResult::kind_name)
+                .map(|family| family.kind_name())
                 .unwrap_or_else(|| unreachable!("`usable_in` reads the family it names"));
             Err(operand_refusal(input, expected, found))
         }
@@ -3981,7 +3981,7 @@ fn reads_projected<T: topo::AtRestPolicy + Decide>(
 /// holds** ([`member_projected`], `xs[i]`): for the test support only.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn projected_table<T: topo::AtRestPolicy + Decide>(
-    family: &super::FamilyResult<T>,
+    family: &Arc<super::FamilyResult<T>>,
     port: u8,
     at: &[i64],
 ) -> Result<Arc<NameTable>, NodeErrorKind> {
@@ -4003,7 +4003,7 @@ pub(crate) fn projected_table<T: topo::AtRestPolicy + Decide>(
 /// [`NodeErrorKind::MemberOutOfRange`] where no member stands at `at`;
 /// [`member_port`]'s refusal of a member that holds no body.
 fn member_projected<T: topo::AtRestPolicy + Decide>(
-    family: &super::FamilyResult<T>,
+    family: &Arc<super::FamilyResult<T>>,
     port: u8,
     at: &[i64],
 ) -> Result<(RecipeNodeId, u32, super::NodeValue<T>), NodeErrorKind> {
@@ -4019,7 +4019,7 @@ fn member_projected<T: topo::AtRestPolicy + Decide>(
             index,
             super::NodeValue {
                 family: None,
-                projected_from: Some(Arc::new(family.clone())),
+                projected_from: Some(Arc::clone(family)),
                 ..OpOut::empty_in(member, place.carry)
             },
         ));
@@ -4040,7 +4040,7 @@ fn member_projected<T: topo::AtRestPolicy + Decide>(
             outputs: Arc::new([names]),
             carry: place.carry,
             family: None,
-            projected_from: Some(Arc::new(family.clone())),
+            projected_from: Some(Arc::clone(family)),
             ..member.clone()
         },
     ))
