@@ -97,14 +97,10 @@ pub enum NodeErrorClass {
     WrongOperand,
     /// [`NodeErrorKind::EmptyOperand`].
     EmptyOperand,
-    /// [`NodeErrorKind::EmptyMember`].
-    EmptyMember,
     /// [`NodeErrorKind::NotFinished`].
     NotFinished,
     /// [`NodeErrorKind::UnfinishedLeaf`].
     UnfinishedLeaf,
-    /// [`NodeErrorKind::EmptyHalf`].
-    EmptyHalf,
     /// [`NodeErrorKind::MemberOutOfRange`].
     MemberOutOfRange,
     /// [`NodeErrorKind::MemberRefused`].
@@ -258,10 +254,8 @@ impl NodeErrorKind {
             Self::RecordMispaired(_) => C::RecordMispaired,
             Self::WrongOperand { .. } => C::WrongOperand,
             Self::EmptyOperand { .. } => C::EmptyOperand,
-            Self::EmptyMember { .. } => C::EmptyMember,
             Self::NotFinished { .. } => C::NotFinished,
             Self::UnfinishedLeaf { .. } => C::UnfinishedLeaf,
-            Self::EmptyHalf { .. } => C::EmptyHalf,
             Self::MemberOutOfRange { .. } => C::MemberOutOfRange,
             Self::MemberRefused { .. } => C::MemberRefused,
             Self::TwoBinders { .. } => C::TwoBinders,

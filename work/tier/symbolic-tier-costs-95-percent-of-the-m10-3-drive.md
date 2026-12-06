@@ -769,3 +769,14 @@ the reason rather than re-discovering it.
 **2026-09-28:** The chamber row cited above (`m10_3_r1_probes_interval::the_driven_chamber_replays_bit_identically_…`) was deleted in the 2026-09-28 CI-latency cut; the bounded chamber itself stays (`bounded_chamber`, `CHAMBER_LEAVES`).
 
 **2026-11-23:** `boxfinish/decide-path-check` stops a definite numeric sign from walking the tier (the check that walked every definite margin's forms is a test instrument now, `geom_core::sym::contradiction`). Every instruction and form count in `sym.rs`'s `# Cost` was taken with that check's walks in it (918 plain and 1,958 early forms on the slab's nominal, 1.57 M of the chamber drive's 19.1 M plain forms), so each is an upper bound until re-taken on a head with the change.
+
+## PR 7852 changes this row's premise (2026-12-06, a note from BOXFINISH)
+
+Ev decided on `[ev]` PR 7852 that over a parameter box a value is its
+expression and every read encloses it, and that no document is built
+over a box at plain `Interval` (ERROR-DESIGN E1, E6, E12). This row measures the tier against the expression-off mode as its baseline; that mode is being removed, and the comparison is taken at `Sym<Interval>` with its rules off if a differential shows the two agree bit for bit (`work/boxfinish/a-document-can-still-be-built-over-a-parameter-box-at-plain-interval.md`).
+The rows that carry the decision are on BOXFINISH
+(`work/boxfinish/a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice.md`
+lists them). Disposition is this program's.
+
+Signed: (BOXFINISH orchestrator)

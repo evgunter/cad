@@ -35,6 +35,7 @@ pub use parts::PartFault;
 pub(crate) mod schedule;
 mod site;
 pub(crate) mod slots;
+pub(crate) mod store;
 mod wire;
 pub(crate) use wire::pose::{read_directly_off, read_off_cell, read_pose};
 #[cfg(any(test, feature = "test-support"))]
@@ -855,7 +856,7 @@ pub enum EvalOutcome {
 }
 
 /// One node's outcome (F2 verbatim, spec D2).
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum NodeResult<T: topo::AtRestPolicy + Decide> {
     /// The node evaluated to a value.
     Ok(NodeValue<T>),
@@ -1258,22 +1259,6 @@ impl<T: topo::AtRestPolicy + Decide> FamilyBodies<T> {
             .copied()
             .zip(self.places[place].at.iter().copied())
             .collect()
-    }
-
-    /// **The refusal of a whole read meeting an empty place**: the
-    /// family `input`'s member at `place` holds no body there
-    /// ([`NodeErrorKind::EmptyMember`], naming its index values) — ∅ is
-    /// a typed result (`docs/DESIGN.md` `[topology.conventions]`), and
-    /// no seat absorbs it (`[loud-failure]`).
-    pub(crate) fn empty_member(&self, input: RecipeNodeId, place: usize) -> NodeErrorKind {
-        NodeErrorKind::EmptyMember {
-            input,
-            at: self
-                .member_at(place)
-                .into_iter()
-                .map(|(index, value)| (index, i64::from(value)))
-                .collect(),
-        }
     }
 }
 
@@ -1809,6 +1794,14 @@ impl<T: topo::AtRestPolicy + Decide> ValuePayload<T> {
         }
     }
 
+    /// **Whether this value is ∅**, the empty value: the one predicate
+    /// every seat that reads ∅ by its algebra asks (`docs/DESIGN.md`
+    /// `[topology.conventions]`).
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        matches!(self, Self::Boolean(BooleanValue::Empty))
+    }
+
     /// **The body at output `index`**: a one-body value's at 0, a
     /// split's half at its port ([`crate::SplitHalf::output_body`]), a
     /// family's member at its place.
@@ -1875,10 +1868,10 @@ pub struct Pieces<T: topo::AtRestPolicy + Decide> {
 pub struct Piece<T: topo::AtRestPolicy + Decide> {
     /// The variable the `⊔` read it through.
     pub read: crate::VarId,
-    /// Its bodies in the holder's space: one, or until patterns are
-    /// index variables a pattern's family. A copy holds its source's
+    /// Its bodies in the holder's space, each at its place: one, or a
+    /// family's, `None` at a place that is ∅. A copy holds its source's
     /// pieces under its own map ([`Framed::moved`]).
-    pub bodies: Vec<Framed<T>>,
+    pub bodies: Vec<Option<Framed<T>>>,
     /// Whether it is a family, whatever its count.
     pub family: bool,
     /// Its names, indexing `bodies` by position: the member's own.
@@ -1918,7 +1911,7 @@ pub use crate::pose::PoseValue;
 /// A node's typed failure: the wrapped cause plus the node it happened
 /// at (spec D2's context contract; slot context lives in
 /// [`NodeErrorKind::Expr`] — the PR 1 `NonFiniteResult` obligation).
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct NodeError {
     /// The node that failed.
     pub node: RecipeNodeId,
@@ -1946,6 +1939,12 @@ pub struct NodeError {
     /// What the node left in the symbolic session on the way to its
     /// failure ([`NodeValue::sym`]). **Not persisted.**
     pub sym: Arc<geom_core::sym::NodeRecord>,
+    /// **The keys the node failed under**: its content and naming keys
+    /// where the op ran and refused, as [`NodeValue::content_key`] and
+    /// [`NodeValue::naming_key`] name a value; `None` for a failure
+    /// before them (an input, a slot, a cycle). A drive serves a refusal
+    /// under them and counts it once. **Not persisted.**
+    pub keys: Option<(ContentKey, NamingKey)>,
 }
 
 /// **An evaluation refusal, carried into a document-layer
@@ -1990,7 +1989,7 @@ fn failed_line(
 
 /// The closed set of node-evaluation failures. Kernel errors are
 /// carried UNALTERED (spec D2: no stringification).
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum NodeErrorKind {
     /// An expression slot failed to evaluate — (node, slot) context
     /// around [`EvalError`], including `NonFiniteResult` (the PR 1
@@ -2224,23 +2223,14 @@ pub enum NodeErrorKind {
         /// What the input's value is.
         found: &'static str,
     },
-    /// A body operand evaluated to the typed empty value — the kernel
-    /// ops take real bodies only: ∅ is a typed result
-    /// (`docs/DESIGN.md` `[topology.conventions]`), and an op that
-    /// absorbed it would answer where it declined (`[loud-failure]`).
+    /// **A read of a cell or a point of ∅**: a seat that reads the body
+    /// for its geometry (a pose read off a face, a traced face, a
+    /// selection's or a blend's cells) found the typed empty value,
+    /// which has none. Every body seat reads ∅ by its algebra instead
+    /// (`docs/DESIGN.md` `[topology.conventions]`).
     EmptyOperand {
         /// The empty input node.
         input: RecipeNodeId,
-    },
-    /// **A family read whole holds a member that is the typed empty
-    /// value** (D10 `[repetition]`): a seat that takes the family's
-    /// bodies refuses it as [`Self::EmptyOperand`] refuses one empty
-    /// operand, naming the member.
-    EmptyMember {
-        /// The family's node.
-        input: RecipeNodeId,
-        /// Each index the family reaches, at the empty member's value.
-        at: Vec<(crate::VarId, i64)>,
     },
     /// The body this operation produced is not a finished body: an
     /// operation that assembles a body itself (a graft of pieces)
@@ -2274,17 +2264,6 @@ pub enum NodeErrorKind {
         /// The finish's findings.
         findings: topo::NotFinished,
     },
-    /// A read of a split's port found its half holding no
-    /// material — the tool plane missed the target on that side. Its
-    /// own arm rather than [`NodeErrorKind::EmptyOperand`]: that
-    /// one's prose is a boolean's, and what is empty here is a side
-    /// of a cut, which has a name.
-    EmptyHalf {
-        /// The split node whose value was read.
-        input: RecipeNodeId,
-        /// The empty half.
-        half: crate::names::SplitHalf,
-    },
     /// An indexed read `xs[i, j]` whose index leaves the family's
     /// range (D10 `[repetition]`): the read is unresolved, typed. A
     /// negative index lands here too — the index is neither wrapped nor
@@ -2297,9 +2276,7 @@ pub enum NodeErrorKind {
         at: Vec<i64>,
     },
     /// **A family that refused at one value of its indices**, naming
-    /// the member (D10 `[repetition]`): a definer that refused there, or
-    /// a member whose half a reader of the family's yielded half finds
-    /// empty ([`Self::EmptyHalf`]), which the member itself is not.
+    /// the member (D10 `[repetition]`): a definer that refused there.
     MemberRefused {
         /// Each index the definer reaches, at the member's value.
         at: Vec<(crate::VarId, i64)>,
@@ -2916,31 +2893,8 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::EmptyOperand { input } => say!(
                 f,
                 by.node_as(*input, "input"),
-                " is the empty value — the body ops take real bodies"
+                " is the empty value, which has no cell or point to read"
             ),
-            Self::EmptyMember { input, at } => {
-                let at = crate::Sentence::joined(
-                    at.iter().map(|&(index, value)| {
-                        sentence!(by.read(index), format_args!(" = {value}"))
-                    }),
-                    ", ",
-                );
-                say!(
-                    f,
-                    "the member of ",
-                    by.node_as(*input, "input"),
-                    " at ",
-                    at,
-                    format_args!(
-                        " is the empty value — the body ops take real \
-                     bodies. {}",
-                        crate::sentence::Recourse(
-                            "read the members that are bodies by index, or change the member's \
-                         operands so it keeps material"
-                        )
-                    )
-                )
-            }
             // The findings are the at-rest gate's.
             Self::NotFinished { findings } => write!(
                 f,
@@ -2971,18 +2925,6 @@ impl crate::spoken::Say for NodeErrorKind {
                     findings.render(geom_brep::recourse::Reading::AtRest)
                 )
             }
-            Self::EmptyHalf { input, half } => say!(
-                f,
-                format_args!(
-                    "the split's {} half (",
-                    match half {
-                        crate::names::SplitHalf::Above => "above",
-                        crate::names::SplitHalf::Below => "below",
-                    }
-                ),
-                by.node(*input),
-                ") holds no material"
-            ),
             Self::NoSuchPiece { pick, at } => write!(
                 f,
                 "the pick {pick} names no piece at step {} of its path: its copy's source holds \
@@ -3024,14 +2966,7 @@ impl crate::spoken::Say for NodeErrorKind {
                     }),
                     ", ",
                 );
-                match &**source {
-                    // The member evaluated; its half is what a reader of
-                    // the family's yielded half finds empty.
-                    Self::EmptyHalf { .. } => {
-                        say!(f, "at the member ", at, ": ", Said(&**source, by))
-                    }
-                    _ => say!(f, "the member at ", at, " refused: ", Said(&**source, by)),
-                }
+                say!(f, "the member at ", at, " refused: ", Said(&**source, by))
             }
             Self::TwoBinders { a, b } => say!(
                 f,
@@ -4250,7 +4185,7 @@ pub fn evaluate_running_pass_two<T: OwnRecord>(
 ) -> Evaluation<T> {
     let mut ev = evaluate_at_descent(
         doc,
-        None,
+        Prior::None,
         &CancelToken::new(),
         opts,
         None,
@@ -4700,7 +4635,51 @@ pub enum PriorRefusal {
     /// does not hold, and a result reused from it would be read as
     /// unknowns. Another leaf of the same drive is another session on
     /// the same table, and its prior is read.
+    ///
+    /// A deferring session (`geom_core::sym::deferred`) is on a table of
+    /// its own, so a prior from any other session is this refusal: a
+    /// margin it calls `Zero` names an entry of its session's list, and
+    /// a node's deferred entries do not ride its value. A prior built
+    /// in the same deferring session names that session's entries, and
+    /// is read.
     Table,
+}
+
+/// **What a run holds its prior to** ([`PriorRefusal::of`]): the
+/// document it is of, the options an op reads and no key hashes, and the
+/// expression table its values were built under. An evaluation's own
+/// ([`Evaluation`]), or a drive's store's, made from the options its
+/// leaves run at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PriorSeat {
+    document: crate::ident::DocumentId,
+    twist: Option<[u64; 7]>,
+    symbols: bool,
+    boolean_sweep: topo::SweepStrategy,
+    table: Option<u64>,
+}
+
+impl PriorSeat {
+    /// The seat of runs of `doc` at `opts` under the table `table`.
+    pub(crate) fn of(doc: &Doc<ProfileProgram>, opts: &EvalOptions, table: Option<u64>) -> Self {
+        Self {
+            document: doc.id(),
+            twist: RunLane::of(opts).twist,
+            symbols: opts.symbols,
+            boolean_sweep: opts.boolean_sweep,
+            table,
+        }
+    }
+
+    fn of_run<T: topo::AtRestPolicy + Decide>(prior: &Evaluation<T>) -> Self {
+        Self {
+            document: prior.document,
+            twist: prior.lane.twist,
+            symbols: prior.lane.symbols,
+            boolean_sweep: prior.boolean_sweep,
+            table: prior.sym_table,
+        }
+    }
 }
 
 /// **What an evaluation holds for one pinned version**
@@ -4717,11 +4696,7 @@ pub enum HeldVersion {
 impl PriorRefusal {
     /// Why a run of `doc` at `opts` reads nothing of `prior`, if it
     /// does not.
-    fn of<T: topo::AtRestPolicy + Decide>(
-        doc: &Doc<ProfileProgram>,
-        prior: &Evaluation<T>,
-        opts: &EvalOptions,
-    ) -> Option<Self> {
+    fn of(doc: &Doc<ProfileProgram>, prior: &PriorSeat, opts: &EvalOptions) -> Option<Self> {
         if let Some(mispaired) = crate::ident::mispaired(doc.id(), prior.document) {
             return Some(Self::Document(mispaired));
         }
@@ -4751,12 +4726,10 @@ impl PriorRefusal {
             member_budget: _,
         } = opts;
         let twist = RunLane::of(opts).twist;
-        if (prior.lane.twist, prior.lane.symbols, prior.boolean_sweep)
-            != (twist, *symbols, *boolean_sweep)
-        {
+        if (prior.twist, prior.symbols, prior.boolean_sweep) != (twist, *symbols, *boolean_sweep) {
             return Some(Self::Options);
         }
-        (!prior_under_this_table(prior)).then_some(Self::Table)
+        (!prior_under_this_table(prior.table)).then_some(Self::Table)
     }
 }
 
@@ -4871,7 +4844,7 @@ where
     let binding = RecordBinding::of(doc, record, opts, tol);
     let mut ev = evaluate_at_descent(
         doc,
-        prior,
+        Prior::run(prior),
         cancel,
         opts,
         None,
@@ -5045,10 +5018,97 @@ impl RecordBinding {
                 kind: NodeErrorKind::RecordRefused,
                 escalations: Arc::default(),
                 sym: Arc::default(),
+                keys: None,
             }),
             reused: false,
         })
     }
+}
+
+/// **A memo** (spec D4): none, an earlier result `R` held for the run
+/// or for one node of it, or a drive's node results
+/// ([`store::NodeStore`]) at the leaf's box. One door
+/// ([`PriorRefusal::of`]) and one lookup, at a node's keys
+/// (`eval_node_in`), for each. A run is handed a [`Prior`], and each of
+/// its nodes a [`NodePrior`].
+pub(crate) enum Memo<'a, T: topo::AtRestPolicy + Decide, R> {
+    None,
+    /// An earlier result: an evaluation for a run, its value for a node,
+    /// served where its keys are this run's.
+    Held(&'a R),
+    /// A drive's store, at this leaf's box.
+    Store(&'a store::NodeStore<T>, &'a crate::analysis::ParamBox),
+}
+
+impl<T: topo::AtRestPolicy + Decide, R> Clone for Memo<'_, T, R> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: topo::AtRestPolicy + Decide, R> Copy for Memo<'_, T, R> {}
+
+/// The memo a run is handed.
+pub(crate) type Prior<'a, T> = Memo<'a, T, Evaluation<T>>;
+
+/// The memo one node of a run is handed.
+pub(crate) type NodePrior<'a, T> = Memo<'a, T, NodeValue<T>>;
+
+/// The memo a family is handed: an earlier evaluation's members, each
+/// served at its own keys, or the drive's store, where each member is an
+/// entry of its own.
+pub(crate) type FamilyPrior<'a, T> = Memo<'a, T, Arc<members::Members<T>>>;
+
+impl<'a, T: topo::AtRestPolicy + Decide> Prior<'a, T> {
+    fn run(prior: Option<&'a Evaluation<T>>) -> Self {
+        prior.map_or(Self::None, Self::Held)
+    }
+
+    fn seat(&self) -> Option<PriorSeat> {
+        match self {
+            Self::None => None,
+            Self::Held(prior) => Some(PriorSeat::of_run(prior)),
+            Self::Store(store, _) => Some(*store.seat()),
+        }
+    }
+
+    /// The part rows the prior carried (`parts::PartStore`): an
+    /// evaluation's; a store carries none, and a part's run is entered
+    /// in each replay.
+    fn parts(&self) -> Option<&'a parts::Carried<T>> {
+        match self {
+            Self::Held(prior) => Some(&prior.parts),
+            Self::None | Self::Store(..) => None,
+        }
+    }
+}
+
+/// **A leaf of a drive over `box_`, served from the drive's store**
+/// (`store`): a node whose keys an earlier leaf holds is that leaf's
+/// result, and one it computes is published there. `opts`' own box is
+/// replaced by `box_`, so the store is read at the box the run binds.
+pub(crate) fn evaluate_served<T: OwnRecord>(
+    doc: &Doc<ProfileProgram>,
+    store: &store::NodeStore<T>,
+    box_: &Arc<crate::analysis::ParamBox>,
+    cancel: &CancelToken,
+    opts: &EvalOptions,
+    tol: Tol,
+) -> Evaluation<T> {
+    let opts = EvalOptions {
+        param_box: Some(Arc::clone(box_)),
+        ..opts.clone()
+    };
+    evaluate_at_descent(
+        doc,
+        Prior::Store(store, box_),
+        cancel,
+        &opts,
+        None,
+        None,
+        PassTwo::SkippedAtF64,
+        tol,
+    )
 }
 
 /// Evaluates the document (spec D2–D6): a TOTAL function — every
@@ -5086,7 +5146,7 @@ where
 {
     let mut ev = evaluate_at_descent(
         doc,
-        prior,
+        Prior::run(prior),
         cancel,
         opts,
         None,
@@ -5137,7 +5197,7 @@ where
 {
     evaluate_at_descent(
         doc,
-        None,
+        Prior::None,
         cancel,
         opts,
         Some((reached, pin)),
@@ -5157,7 +5217,7 @@ pub(crate) fn recorded_at_process_eps<P>(doc: &Doc<P>, tol: Tol) -> bool {
 #[allow(clippy::too_many_arguments)] // the run-tolerance witness and the descent's two seams
 fn evaluate_at_descent<T>(
     doc: &Doc<ProfileProgram>,
-    prior: Option<&Evaluation<T>>,
+    prior: Prior<'_, T>,
     cancel: &CancelToken,
     opts: &EvalOptions,
     reached: Option<(parts::Reached<T>, &crate::ident::ContentPin)>,
@@ -5178,8 +5238,11 @@ where
     // p.nodes.get(&id))`) and the part rows carried from the prior
     // (`parts::PartStore::enter`) reads of a run this one could have
     // been, rather than a check repeated per node.
-    let (prior, prior_refused) = match prior.and_then(|p| PriorRefusal::of(doc, p, opts)) {
-        Some(refused) => (None, Some(refused)),
+    let (prior, prior_refused) = match prior
+        .seat()
+        .and_then(|seat| PriorRefusal::of(doc, &seat, opts))
+    {
+        Some(refused) => (Prior::None, Some(refused)),
         None => (prior, None),
     };
     // The scope this document's nodes mint inside: the caller's, and
@@ -5268,7 +5331,7 @@ where
         geom_core::k_stats::detached(|| {
             evaluate_at_descent::<f64>(
                 doc,
-                None,
+                Prior::None,
                 cancel,
                 &nominal_opts,
                 None,
@@ -5297,7 +5360,7 @@ where
             let ev = geom_core::k_stats::detached(|| {
                 evaluate_at_descent::<f64>(
                     doc,
-                    None,
+                    Prior::None,
                     cancel,
                     &midpoint_opts,
                     None,
@@ -5343,7 +5406,7 @@ where
         parts::PartStore::<T>::new(opts.resolver.as_ref(), opts.boolean_sweep, tol)
             .with_symbols(opts.symbols)
             .with_twist(opts.computing_twist)
-            .with_costs(prior.map(|p| &p.parts))
+            .with_costs(prior.parts())
             .with_record(record.map(|r| Arc::clone(&r.parts)))
     });
     let admitted = admission.admit(|id, remaining| {
@@ -5372,7 +5435,7 @@ where
                     break;
                 }
                 if let Some(part) = parts::instantiated(doc, id) {
-                    store.enter(part, prior.map(|p| &p.parts), cancel, tol);
+                    store.enter(part, prior.parts(), cancel, tol);
                 }
             }
             store.finish()
@@ -5513,6 +5576,7 @@ where
                     kind: NodeErrorKind::UnschedulableCycle,
                     escalations: Arc::new(Vec::new()),
                     sym: Arc::default(),
+                    keys: None,
                 }),
             );
         }
@@ -5803,6 +5867,7 @@ where
                     kind: kind(),
                     escalations: Arc::new(Vec::new()),
                     sym: Arc::default(),
+                    keys: None,
                 }),
             )
         })
@@ -5845,14 +5910,23 @@ fn doc_reads_a_trace(doc: &Doc<ProfileProgram>) -> bool {
 
 /// Whether `doc` asserts a clearance ([`crate::Claim::Clearance`]).
 fn doc_asserts_a_clearance(doc: &Doc<ProfileProgram>) -> bool {
-    doc.ids().into_iter().any(|id| {
-        matches!(
-            doc.node(id),
-            Some(crate::node::Node::Assertion(
-                crate::measure::Claim::Clearance { .. }
-            ))
-        )
-    })
+    doc.ids()
+        .into_iter()
+        .any(|id| doc.node(id).is_some_and(reads_the_rebuild))
+}
+
+/// **Whether `node`'s op reads the `f64` rebuild at the run's box's
+/// midpoint** ([`wire::Witnessing`], handed to the op as
+/// `LaneEnv::witness`): a clearance assertion's verifier, the one reader
+/// of it. The rebuild's point is the box's, and no lane key hashes it,
+/// so whatever serves such a node across boxes keys it by the box
+/// (`store::ReadSets`), and a run with no reader of it builds no
+/// rebuild.
+pub(crate) fn reads_the_rebuild(node: &crate::node::Node<ProfileProgram>) -> bool {
+    matches!(
+        node,
+        crate::node::Node::Assertion(crate::measure::Claim::Clearance { .. })
+    )
 }
 
 /// A program's resolution refusal as the node's.
@@ -5935,7 +6009,7 @@ fn eval_any<T>(
     id: RecipeNodeId,
     chains: &BTreeMap<RecipeNodeId, Chained>,
     results: &BTreeMap<RecipeNodeId, NodeResult<T>>,
-    prior: Option<&Evaluation<T>>,
+    prior: Prior<'_, T>,
     cancel: &CancelToken,
     op_env: &wire::OpEnv<'_, T>,
     tol: Tol,
@@ -5951,12 +6025,33 @@ where
     // family's listing and its value as well as each member's step,
     // which opens the member's own inside it.
     let _mints = node_mints(op_env.mints, id, &[]).enter();
-    let prior = prior
-        .filter(|p| {
-            parts::instantiated(doc, id)
-                .is_none_or(|part| op_env.parts.carried_from(&p.parts, &part, tol))
-        })
-        .and_then(|p| p.result(id));
+    let held = match prior {
+        Prior::Held(p) => Some(p)
+            .filter(|p| {
+                parts::instantiated(doc, id)
+                    .is_none_or(|part| op_env.parts.carried_from(&p.parts, &part, tol))
+            })
+            .and_then(|p| p.result(id)),
+        Prior::None | Prior::Store(..) => None,
+    };
+    let (prior, family_prior) = match prior {
+        Prior::None => (NodePrior::None, FamilyPrior::None),
+        Prior::Held(_) => (
+            held.and_then(NodeResult::value)
+                .map_or(NodePrior::None, NodePrior::Held),
+            held.and_then(NodeResult::members)
+                .map_or(FamilyPrior::None, FamilyPrior::Held),
+        ),
+        // A part's run is entered in each replay, and the instance's
+        // keys name the part by reference alone (`store`).
+        Prior::Store(..) if parts::instantiated(doc, id).is_some() => {
+            (NodePrior::None, FamilyPrior::None)
+        }
+        Prior::Store(store, box_) => (
+            NodePrior::Store(store, box_),
+            FamilyPrior::Store(store, box_),
+        ),
+    };
     let step = match chains.get(&id) {
         Some(Chained::Reached(crate::repetition::Reached::TwoBinders(a, b))) => NodeStep {
             result: NodeResult::Failed(NodeError {
@@ -5964,6 +6059,7 @@ where
                 kind: NodeErrorKind::TwoBinders { a: *a, b: *b },
                 escalations: Arc::new(Vec::new()),
                 sym: Arc::default(),
+                keys: None,
             }),
             reused: false,
         },
@@ -5973,6 +6069,7 @@ where
                 kind: NodeErrorKind::YieldsNothing { binder: *binder },
                 escalations: Arc::new(Vec::new()),
                 sym: Arc::default(),
+                keys: None,
             }),
             reused: false,
         },
@@ -5989,7 +6086,7 @@ where
                     id,
                     chain,
                     results,
-                    prior.and_then(NodeResult::members),
+                    family_prior,
                     cancel,
                     op_env,
                     |env, results, prior, op_env, at| {
@@ -6000,18 +6097,18 @@ where
                     },
                 )
             });
-            recorded(family?, record)
+            // The family's value is built here from its members, served
+            // or run, so its record is this scope's either way.
+            let mut family = family?;
+            match &mut family.result {
+                NodeResult::Ok(value) => value.sym = Arc::new(record),
+                NodeResult::Members(members) => members.sym = Arc::new(record),
+                NodeResult::Failed(error) => error.sym = Arc::new(record),
+                NodeResult::Poisoned { .. } => {}
+            }
+            family
         }
-        _ => eval_node(
-            doc,
-            env,
-            id,
-            results,
-            prior.and_then(NodeResult::value),
-            op_env,
-            &[],
-            tol,
-        ),
+        _ => eval_node(doc, env, id, results, prior, op_env, &[], tol),
     };
     #[cfg(debug_assertions)]
     own_bodies(id, &step);
@@ -6101,8 +6198,8 @@ fn node_mints(
 /// under none, names nodes this table does not hold, and a result
 /// reused from it would be read as unknowns. Such a prior is not read:
 /// the evaluation builds as it does with none.
-fn prior_under_this_table<T: topo::AtRestPolicy + Decide>(prior: &Evaluation<T>) -> bool {
-    geom_core::sym::table().is_none_or(|table| prior.sym_table == Some(table))
+fn prior_under_this_table(prior: Option<u64>) -> bool {
+    geom_core::sym::table().is_none_or(|table| prior == Some(table))
 }
 
 /// **The open node scope reads what `reads` see and what else
@@ -6148,7 +6245,7 @@ fn eval_node<T>(
     env: &crate::expr::VarEnv<T>,
     id: RecipeNodeId,
     results: &BTreeMap<RecipeNodeId, NodeResult<T>>,
-    prior: Option<&NodeValue<T>>,
+    prior: NodePrior<'_, T>,
     op_env: &wire::OpEnv<'_, T>,
     at: &[(crate::VarId, i64)],
     tol: Tol,
@@ -6166,36 +6263,38 @@ where
         .and_then(|doc_ref| op_env.parts.get(&doc_ref, tol).ok())
         .map(|row| Arc::new(row.sym.identities_alone()))
         .filter(|record| record.registrations() > 0);
+    let mut claim = None;
     let (step, record) = node_mints(op_env.mints, id, at).node(part.as_deref(), || {
-        eval_node_in(doc, env, id, results, prior, op_env, at, tol)
+        eval_node_in(doc, env, id, results, prior, op_env, at, &mut claim, tol)
     });
-    // A step served an earlier run's value keeps that run's record
-    // (`recorded`). The scope this one closed inside (a family's, where
-    // this is a member) holds the member as that run left it, so that a
-    // reader of the family whole reads a served member's identities as
-    // it reads a rebuilt one's.
-    if let (true, NodeResult::Ok(held)) = (step.reused, &step.result) {
-        geom_core::sym::carry(&held.sym, &record);
-    }
     let record = match &part {
         Some(part) => geom_core::sym::NodeRecord::gather([&**part, &record]),
         None => record,
     };
-    recorded(step, record)
+    let step = recorded(step, record);
+    // A result this leaf computed for the drive's store goes there with
+    // its record (`store::Pending::settle`).
+    if let Some(pending) = claim {
+        pending.settle(&step.result);
+    }
+    step
 }
 
 /// `step` with what its scope left in the symbolic session written on
-/// the result it made. A reused value keeps the record of the run that
-/// built it.
+/// the result it made. A served result keeps the record of the run that
+/// made it, which is what its scope closed with (`geom_core::sym::serve`).
 fn recorded<T: topo::AtRestPolicy + Decide>(
     mut step: NodeStep<T>,
     record: geom_core::sym::NodeRecord,
 ) -> NodeStep<T> {
+    if step.reused {
+        return step;
+    }
     match &mut step.result {
-        NodeResult::Ok(value) if !step.reused => value.sym = Arc::new(record),
-        NodeResult::Members(family) if !step.reused => family.sym = Arc::new(record),
+        NodeResult::Ok(value) => value.sym = Arc::new(record),
+        NodeResult::Members(family) => family.sym = Arc::new(record),
         NodeResult::Failed(error) => error.sym = Arc::new(record),
-        NodeResult::Ok(_) | NodeResult::Members(_) | NodeResult::Poisoned { .. } => {}
+        NodeResult::Poisoned { .. } => {}
     }
     step
 }
@@ -6204,14 +6303,15 @@ fn recorded<T: topo::AtRestPolicy + Decide>(
 /// evaluation with (node, slot) context, content key, memo lookup, and
 /// the op wiring.
 #[allow(clippy::too_many_arguments)] // the node, its inputs, and the member it is
-fn eval_node_in<T>(
+fn eval_node_in<'a, T>(
     doc: &Doc<ProfileProgram>,
     env: &crate::expr::VarEnv<T>,
     id: RecipeNodeId,
     results: &BTreeMap<RecipeNodeId, NodeResult<T>>,
-    prior: Option<&NodeValue<T>>,
+    prior: NodePrior<'a, T>,
     op_env: &wire::OpEnv<'_, T>,
     at: &[(crate::VarId, i64)],
+    claim: &mut Option<store::Pending<'a, T>>,
     tol: Tol,
 ) -> NodeStep<T>
 where
@@ -6239,6 +6339,7 @@ where
             kind,
             escalations: Arc::new(bracket.finish().escalations),
             sym: Arc::default(),
+            keys: None,
         }),
         reused: false,
     };
@@ -6513,14 +6614,9 @@ where
     // two boxes of a variable no seat reads key alike. So a prior
     // verdict that cites a point is this run's only where the point is;
     // one that cites none reads nothing of the rebuild's point, and is
-    // served across boxes.
-    let prior = prior.filter(|v| match (&input, clearance_point(v)) {
-        (wire::OpInput::Clearance { .. }, Some(point)) => {
-            op_env.lane.witness.is_some_and(|w| w.param == *point)
-        }
-        _ => true,
-    });
-
+    // served across boxes. A drive's store keys a clearance by its whole
+    // box (`store::ReadSets`), so its entries are this run's.
+    //
     // Memo (spec D4 + #95 disposition 2): a content-key match
     // certifies the GEOMETRY; whole-value reuse additionally requires
     // the naming key (names embed node ids the content key excludes).
@@ -6530,33 +6626,77 @@ where
     // geometry bit-identical, so re-running IS "reuse the geometry,
     // re-derive the names", spelled honestly.
     //
-    // `prior` is an evaluation of THIS document: `evaluate_at_descent`
-    // drops a foreign one before the schedule is built (DI3), so this
-    // lookup cannot serve a coincidental id collision from another
-    // document.
-    if let Some(v) = prior
-        && v.content_key == content_key
-        && v.naming_key == naming_key
-    {
+    // `prior` is of THIS document: `evaluate_at_descent` drops a
+    // foreign one before the schedule is built (DI3), so this lookup
+    // cannot serve a coincidental id collision from another document.
+    let held = match prior {
+        NodePrior::None => None,
+        NodePrior::Held(v) => Some(v)
+            .filter(|v| match (&input, clearance_point(v)) {
+                (wire::OpInput::Clearance { .. }, Some(point)) => {
+                    op_env.lane.witness.is_some_and(|w| w.param == *point)
+                }
+                _ => true,
+            })
+            .filter(|v| v.content_key == content_key && v.naming_key == naming_key)
+            .map(|v| NodeResult::Ok(v.clone())),
+        // A reader of a door's census is built in every leaf
+        // (`store::bars_the_store`).
+        NodePrior::Store(..)
+            if store::bars_the_store(stands.values().map(|stand| match stand {
+                Stand::Value(v) => &v.carry,
+                Stand::Family(family) => &family.carry,
+            })) =>
+        {
+            None
+        }
+        NodePrior::Store(store, box_) => match store.take(id, content_key, naming_key, box_) {
+            store::Taken::Held(result) => Some(result),
+            store::Taken::Pending(pending) => {
+                *claim = Some(pending);
+                None
+            }
+        },
+    };
+    if let Some(result) = held {
         // The profile's f64 precompute ran inside this frame, and the
-        // reused value's log opens with the same decisions. A
+        // served result's log opens with the same decisions. A
         // `Verdict` is (predicate, sign), and the inputs the content
         // key fixes — the resolved program and the tolerance — are
         // exactly what the precompute decides from, so D9 makes the two
         // sequences equal, at every scalar.
-        // The reused value IS the record, so the fresh frame is
-        // finished and dropped rather than spliced in. The prefix
-        // identity is a kernel bug's re-derivation: no input reaches it
-        // while the keys fix what the precompute decides from.
+        // The served result IS the record, so the fresh frame is
+        // finished and dropped rather than spliced in, and its scope
+        // closes with the served record (`geom_core::sym::serve`). The
+        // prefix identity is a kernel bug's re-derivation: no input
+        // reaches it while the keys fix what the precompute decides
+        // from.
         let fresh = bracket.finish();
-        debug_assert!(
-            v.verdicts.starts_with(&fresh.verdicts)
-                && v.escalations.starts_with(&fresh.escalations)
-                && v.marks.starts_with(&fresh.marks),
-            "a memo hit's pre-key decisions differ from the reused log's prefix"
-        );
+        match &result {
+            NodeResult::Ok(v) => {
+                debug_assert!(
+                    v.verdicts.starts_with(&fresh.verdicts)
+                        && v.escalations.starts_with(&fresh.escalations)
+                        && v.marks.starts_with(&fresh.marks),
+                    "a memo hit's pre-key decisions differ from the reused log's prefix"
+                );
+                geom_core::sym::serve(&v.sym);
+            }
+            NodeResult::Failed(e) => {
+                debug_assert!(
+                    e.escalations.starts_with(&fresh.escalations),
+                    "a served refusal's pre-key escalations differ from its log's prefix"
+                );
+                geom_core::sym::serve(&e.sym);
+            }
+            NodeResult::Members(_) | NodeResult::Poisoned { .. } => {
+                unreachable!(
+                    "a node's served result is a value or a refusal: a family is built in each run"
+                )
+            }
+        }
         return NodeStep {
-            result: NodeResult::Ok(v.clone()),
+            result,
             reused: true,
         };
     }
@@ -6595,6 +6735,7 @@ where
                 kind,
                 escalations,
                 sym: Arc::default(),
+                keys: Some((content_key, naming_key)),
             }),
             reused: false,
         },
@@ -7557,6 +7698,7 @@ where
                 P::Gap { .. } => 3,
                 // Tag 4 was a retired primitive's: a content-key tag is
                 // an identity, so it retired with it and is not reused.
+                P::Solids { .. } => 5,
             });
             for &r in primitive.refs() {
                 let names = selected(selections, r);
@@ -9469,6 +9611,103 @@ mod name_feed_tests {
 #[doc(hidden)]
 pub mod testing {
     use crate::test_support::evaluate_bound;
+
+    /// **A drive's node store, outside a drive** (`super::store`): for
+    /// runs of a document at the options it was made for, its entries
+    /// read under the expression table `table` (`geom_core::sym::table`).
+    pub struct Store<T: super::OwnRecord>(super::store::NodeStore<T>);
+
+    impl<T: super::OwnRecord> Store<T> {
+        /// An empty store for runs of `doc` at `opts`, under `table`.
+        pub fn new(
+            doc: &crate::Doc<crate::ProfileProgram>,
+            opts: &crate::EvalOptions,
+            table: Option<u64>,
+        ) -> Self {
+            Self(super::store::NodeStore::new(
+                std::sync::Arc::new(super::store::ReadSets::of(doc)),
+                super::PriorSeat::of(doc, opts, table),
+            ))
+        }
+
+        /// A run of `doc` over `box_`, served from this store and
+        /// filling it, at the default options.
+        pub fn serve(
+            &self,
+            doc: &crate::Doc<crate::ProfileProgram>,
+            box_: &crate::analysis::ParamBox,
+            tol: geom_core::Tol,
+        ) -> crate::Evaluation<T> {
+            super::evaluate_served(
+                doc,
+                &self.0,
+                &std::sync::Arc::new(box_.clone()),
+                &crate::CancelToken::new(),
+                &crate::EvalOptions::default(),
+                tol,
+            )
+        }
+
+        /// The results held.
+        pub fn entries(&self) -> usize {
+            self.0.size().entries
+        }
+    }
+
+    /// **A drive with every held entry of its node store answered as a
+    /// duplicate** (`crate::drive::Schedule::EveryHeldADuplicate`): a
+    /// schedule a parallel drive can take at any node, forced at all of
+    /// them. A debug build checks each duplicate against the held entry
+    /// (`store::Duplicate::check`).
+    ///
+    /// # Errors
+    ///
+    /// As [`crate::drive::drive`].
+    pub fn drive_forcing_duplicates(
+        doc: &crate::Doc<crate::ProfileProgram>,
+        analyzed: &crate::analysis::AnalyzedBox,
+        config: &crate::drive::DriveConfig,
+        stop: &crate::Stop,
+        tol: geom_core::Tol,
+    ) -> Result<crate::drive::ParamBoxVerdict, crate::drive::DriveRefusal> {
+        crate::drive::drive_scheduled(
+            doc,
+            analyzed,
+            config,
+            crate::drive::Schedule::EveryHeldADuplicate,
+            stop,
+            tol,
+        )
+    }
+
+    /// **A drive with about a third of its held entries answered as
+    /// duplicates**, chosen by key and `seed`
+    /// (`crate::drive::Schedule::SomeHeldDuplicates`):
+    /// a leaf is served some nodes and computes others, so a node it
+    /// computes is built over records other leaves built, and the debug
+    /// check (`store::Duplicate::check`) compares such a node with the
+    /// entry another leaf built over its own.
+    ///
+    /// # Errors
+    ///
+    /// As [`crate::drive::drive`].
+    pub fn drive_forcing_some_duplicates(
+        doc: &crate::Doc<crate::ProfileProgram>,
+        analyzed: &crate::analysis::AnalyzedBox,
+        config: &crate::drive::DriveConfig,
+        seed: u64,
+        stop: &crate::Stop,
+        tol: geom_core::Tol,
+    ) -> Result<crate::drive::ParamBoxVerdict, crate::drive::DriveRefusal> {
+        crate::drive::drive_scheduled(
+            doc,
+            analyzed,
+            config,
+            crate::drive::Schedule::SomeHeldDuplicates(seed),
+            stop,
+            tol,
+        )
+    }
 
     /// **A scalar a test evaluates at, whichever door its runs take**: a
     /// scalar that is its own build of record through
