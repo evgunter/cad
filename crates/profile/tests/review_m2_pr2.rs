@@ -31,7 +31,7 @@ use common::{chain, profile, quarter_bulge, rect, tol};
 // `lift` re-instantiates a fixture at another scalar; the only
 // remaining consumer here is the interval-lane totality test.
 use common::lift;
-use geom_core::{Arc2, Point2, Sign};
+use geom_core::{Arc2, Point2};
 use profile::RawLoop;
 use profile::{
     ArcSweep, ContactKind, LoopRole, ProfileError, ProfileLoop, SegmentKind, SegmentRef,
@@ -85,7 +85,7 @@ fn dxf_quarter_arc_center_left_apex_right() {
             assert!((centre.x - 1.0).abs() < 1e-12, "centre.x = {}", centre.x);
             assert!((centre.y - 1.0).abs() < 1e-12, "centre.y = {}", centre.y);
             assert!((radius - std::f64::consts::SQRT_2).abs() < 1e-12);
-            assert_eq!(turn, Sign::Positive, "positive bulge = CCW sweep");
+            assert_eq!(turn, ArcSweep::Ccw, "positive bulge = CCW sweep");
         }
         SegmentKind::Line { .. } => panic!("quarter arc must classify as an arc"),
     }
