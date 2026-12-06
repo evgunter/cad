@@ -3737,13 +3737,24 @@ fn derive_edge<'w, 's, T: Decide>(
         }
         _ => None,
     };
-    // A derived spline section is a new curve on its own domain, running
-    // with the old carrier: the old edge's parameters name nothing on
-    // it, so it spans that domain until `read_ends` reads its feet. A
-    // closed form keeps the old span, as `read_ends` reads it.
+    // A derived section is a new curve running with the old carrier: the
+    // old edge's parameters name nothing on it. A spline spans its own
+    // domain, and a closed form the span its feet of the old ends name,
+    // the end read from the start across the old span so a closed edge
+    // keeps its turn, as `read_ends` reads the corners. Until then the
+    // span is the region a corner's root along it is levered by.
     let (t0, t1) = match (&carrier, &refused) {
         (Curve3::Nurbs(spline), None) => spline.knot_values().domain(),
-        _ => (t0, t1),
+        (c, None) => {
+            let foot = |t, near| {
+                c.param_near(old.eval(t), near).unwrap_or_else(|| {
+                    unreachable!("a derived closed form has a closed-form parameter")
+                })
+            };
+            let s0 = foot(t0, T::zero());
+            (s0, foot(t1, s0 + (t1 - t0)))
+        }
+        (_, Some(_)) => (t0, t1),
     };
     let witness = carrier.mid_point(t0, t1);
     // A pair the two surfaces under-determined is re-asked the rule over

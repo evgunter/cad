@@ -205,12 +205,11 @@ impl PairRoute {
 pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
     use SurfaceKind::{Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Spindle, Torus};
     match (a, b) {
-        // ---- Rung 1, implemented: the M2 pair, executed by the
-        // existing splitting/boolean seam bit-identically. ----
         (Plane, Plane) => PairRoute {
             rung: Rung::Closed,
             implemented: true,
-            note: "the planar seam (lines; splitting + boolean execute it)",
+            note: "two planes whose normals are decided apart cut in the closed-form line \
+                   (plane_plane_section); parallel planes hold none",
         },
         // ---- Rung 2, implemented HERE (M5 PR 5 §3.1): tilted ⇒
         // Ellipse; the rim case stays the rung-1 Circle; axis-parallel
@@ -502,11 +501,13 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 /// admit what it cannot classify. `note` is then the guard's own text,
 /// or this function's statement where the arm's refusal carries none.
 ///
-/// Every other implemented pair serves every pose: plane×plane,
-/// plane×cylinder, plane×sphere, sphere×sphere, and the general-rung
-/// arms that march (cylinder×sphere and sphere×torus on their decided
-/// poses, plane×NURBS with plane×Approx over its fit, and NURBS×NURBS
-/// with every Approx pairing over its fits). Cylinder×torus,
+/// Plane×plane, plane×cylinder, plane×sphere and sphere×sphere read
+/// their closed forms, which classify every pose they do not escalate
+/// (plane×plane's parallelism levered at the reach's ball); cylinder×sphere
+/// and sphere×torus read their decided poses. Plane×NURBS with
+/// plane×Approx over its fit, and NURBS×NURBS with every Approx pairing
+/// over its fits, serve every pose: their section is read whole through
+/// the march door, which no pose decides ahead of. Cylinder×torus,
 /// torus×torus, cone×torus, cone×cone and cone×sphere read the section
 /// value ([`crate::pair_section()`]), which serves every pose its pose
 /// decision classifies (a pose it reads elsewhere is a closed form's), a
@@ -578,6 +579,12 @@ pub fn route_pose<T: Decide>(
     let (ka, kb) = (a.kind(), b.kind());
     let arm = route(ka, kb);
     let verdict = match (ka, kb) {
+        (Plane, Plane) => plane_plane_section(a, b, reach.ball().lever(), band).map(drop),
+        (Plane, Cylinder) => plane_cylinder_section(a, b, reach, band).map(drop),
+        (Cylinder, Plane) => plane_cylinder_section(b, a, reach, band).map(drop),
+        (Plane, Sphere) => plane_sphere_section(a, b, band).map(drop),
+        (Sphere, Plane) => plane_sphere_section(b, a, band).map(drop),
+        (Sphere, Sphere) => sphere_sphere_section(a, b, band).map(drop),
         (Plane, Cone) => plane_cone_section(a, b, reach, band).map(drop),
         (Cone, Plane) => plane_cone_section(b, a, reach, band).map(drop),
         (Plane, Torus) | (Torus, Plane) => torus_pose(crate::PlaneTorusPose::decide(a, b, band)),
@@ -604,12 +611,11 @@ pub fn route_pose<T: Decide>(
                 expected: "two cylinders",
             }),
         },
-        // Every pose served, by a closed form or by a general-rung arm
-        // that marches.
-        (Plane, Plane | Cylinder | Sphere | Nurbs | Approx)
-        | (Cylinder | Sphere | Nurbs | Approx, Plane)
-        | (Sphere, Sphere)
-        | (Nurbs | Approx, Nurbs | Approx) => Ok(()),
+        // Every pose served: the spline arms read their section whole
+        // through the march door, which no pose decides ahead of.
+        (Plane, Nurbs | Approx) | (Nurbs | Approx, Plane) | (Nurbs | Approx, Nurbs | Approx) => {
+            Ok(())
+        }
         // Unimplemented at the kind level: `route`'s answer stands.
         (Cylinder, Nurbs)
         | (Torus, Nurbs)
@@ -1432,6 +1438,64 @@ impl<T: Real> SectionPlane<T> for PlaneSite<T> {
 // ---------------------------------------------------------------------
 // plane × sphere (M5 S13: the die-pips join lane's C5 row)
 // ---------------------------------------------------------------------
+
+/// The classified plane×plane section.
+#[derive(Clone, Debug)]
+pub enum PlanePlaneSection<T: Real> {
+    /// The normals definitely apart: the line both planes hold, through
+    /// the point of it nearest the first plane's origin, along `n₁ × n₂`.
+    Line(Curve3<T>),
+    /// The normals decided parallel: no line. Whether the two planes are
+    /// one is the coincidence reading's question, not this one's.
+    Parallel,
+}
+
+/// Classifies and constructs the plane×plane section (C5 rung 1).
+///
+/// One trilean, the pair's pose: whether the normals are parallel over
+/// `arm` ([`crate::carrier_pose::directions_parallel`], the one reading
+/// of two planes' parallelism). Zero ⇒ [`PlanePlaneSection::Parallel`];
+/// definite ⇒ [`PlanePlaneSection::Line`]. `arm` is the extent the
+/// section is consumed over: a crossing is claimed on the definite sign,
+/// so a caller that acts on the line reads it from below.
+///
+/// # Errors
+///
+/// [`SectionError`] — wrong-lane kinds or the in-band escalation.
+pub fn plane_plane_section<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    arm: geom_core::Lever<T>,
+    band: Band,
+) -> Result<PlanePlaneSection<T>, SectionError> {
+    let (&Surface::Plane { frame: fa, .. }, &Surface::Plane { frame: fb, .. }) = (a, b) else {
+        return Err(SectionError::WrongLane {
+            expected: "plane×plane",
+        });
+    };
+    let (q1, n1) = (fa.origin(), fa.axis());
+    let (q2, n2) = (fb.origin(), fb.axis());
+    if crate::carrier_pose::directions_parallel(
+        crate::carrier_pose::Directions::PlaneNormals,
+        n1,
+        n2,
+        arm,
+        band,
+    )
+    .map_err(SectionError::Escalated)?
+    {
+        return Ok(PlanePlaneSection::Parallel);
+    }
+    let dir = UnitVec3::squared(n1.cross(n2));
+    // The three planes: the two given, and the one across `dir` through
+    // the first plane's origin.
+    let o = Point3::origin();
+    let d = dir.get();
+    let (d1, d2, d3) = (n1.dot(q1 - o), n2.dot(q2 - o), d.dot(q1 - o));
+    let det = n1.dot(n2.cross(d));
+    let x = (n2.cross(d) * d1 + d.cross(n1) * d2 + n1.cross(n2) * d3) / det;
+    Ok(PlanePlaneSection::Line(Curve3::line(o + x, dir)))
+}
 
 /// The classified plane×sphere section — every configuration's closed
 /// form (rung 1: the trileans run before any rung, C5; **no fitted
