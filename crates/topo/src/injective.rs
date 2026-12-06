@@ -1404,6 +1404,16 @@ fn oriented(v: Vec3<f64>, toward: Vec3<f64>) -> Option<Vec3<f64>> {
     }
 }
 
+/// TEMPORARY measurement switch (embed/widths-as-signs): `WAS_S`.
+pub(crate) fn was_s() -> u8 {
+    std::env::var("WAS_S").ok().and_then(|v| v.parse().ok()).unwrap_or(0)
+}
+
+/// TEMPORARY: the band at a width site, or the enclosure's sign under `WAS_S` >= `level`.
+fn was_band(band: Band, level: u8) -> Band {
+    if was_s() >= level { Band::enclosure_sign() } else { band }
+}
+
 fn interval_sign_as(x: Interval, row: &'static str, band: Band) -> Option<Sign> {
     definite_as(row, Margin::of(x), band)
 }
@@ -6191,8 +6201,10 @@ fn present_plane<'a>(
     let lean = |n: [Interval; 2], w: [Interval; 2]| {
         (n[0] * w[0] + n[1] * w[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt()
     };
-    let positive =
-        |x: Interval, site: &'static str| interval_sign_as(x, site, band) == Some(Sign::Positive);
+    let positive = |x: Interval, site: &'static str| {
+        let b = if site == SELF_INTERSECTION_CORNER { was_band(band, 1) } else { band };
+        interval_sign_as(x, site, b) == Some(Sign::Positive)
+    };
     // **The face's part of the cell where the face is convex there**: the
     // intersection of the half-planes of the line edges the cell holds,
     // read inside a parallelogram `R` two of whose sides lie on one edge
@@ -9332,7 +9344,7 @@ fn alone_run(
             return false;
         };
         curves_lean(s, b, v, [(e, &ce), (o, &co)])
-            .is_some_and(|lean| interval_sign_as(lean, SELF_INTERSECTION_CORNER, band).is_none())
+            .is_some_and(|lean| interval_sign_as(lean, SELF_INTERSECTION_CORNER, was_band(band, 2)).is_none())
     };
     let opposed = away_product(e, o, v).is_some_and(|p| p.hi() < 0.0);
     charted && conic(e) && conic(o) && under_a_turn(o) && opposed && undecided()
@@ -9626,7 +9638,7 @@ fn corner_lean(
     let (ce, co) = (chart(e)?, chart(o)?);
     let lean = curves_lean(s, b, v, [(e, &ce), (o, &co)])?;
     Some(
-        match interval_sign_as(lean, SELF_INTERSECTION_CORNER, band) {
+        match interval_sign_as(lean, SELF_INTERSECTION_CORNER, was_band(band, 2)) {
             Some(_) => Lean::Decided,
             None => Lean::Undecided,
         },
@@ -9800,7 +9812,7 @@ fn leaving(
     }
     let side = if rising == above { 1.0 } else { -1.0 };
     let rate = (db * tau_a - da * tau_b) * at(side * scale);
-    let leaves = match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rate), band) {
+    let leaves = match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rate), was_band(band, 1)) {
         Ok(Sign::Positive) => Leaves::Face,
         Ok(Sign::Negative) => Leaves::Reflex,
         _ => Leaves::Undecided,
@@ -9865,7 +9877,7 @@ fn toward(up: bool) -> Sign {
 /// corner's other edge runs across the columns, straight
 /// ([`line_advances`]) or a curve's piece.
 fn column_advance(rate: Interval, band: Band) -> Option<Sign> {
-    interval_sign_as(rate, SELF_INTERSECTION_COLUMN, band)
+    interval_sign_as(rate, SELF_INTERSECTION_COLUMN, was_band(band, 1))
 }
 
 /// **A straight other edge advances along the column axis `toward` one
@@ -9953,7 +9965,7 @@ fn leaves_curve(
         let (ha, hb) = (h.rate(a, t) * lift, h.rate(b, t) * lift);
         let on = column_advance(ha, band);
         let rise = (hb * tau_a - ha * tau_b) * at(side / tau);
-        match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), band) {
+        match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), was_band(band, 1)) {
             Ok(Sign::Positive) => match on {
                 // The advance along the columns, one strict sign over
                 // the whole run.
@@ -10663,7 +10675,7 @@ fn present_vertex_corner<'a>(
     let hull = Interval::from_bounds(LEANS[0], LEANS[LEANS.len() - 1]);
     let bv = lean_b(hull);
     let side = (n[0] * bv[0] + n[1] * bv[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt();
-    match interval_sign_as(side, SELF_INTERSECTION_CORNER, band) {
+    match interval_sign_as(side, SELF_INTERSECTION_CORNER, was_band(band, 1)) {
         Some(Sign::Positive) => {}
         Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
         _ => return Err(Unpresented::Local),
@@ -10730,7 +10742,7 @@ fn curves_corner_in(
     };
     let (he, hf) = (harmonic(re)?, harmonic(rf)?);
     let lean = curves_lean(surface, b, v, [(re, &he), (rf, &hf)])?;
-    interval_sign_as(lean, SELF_INTERSECTION_CORNER, band)?;
+    interval_sign_as(lean, SELF_INTERSECTION_CORNER, was_band(band, 2))?;
     Some(if re.key <= rf.key {
         (v, [e, f], [he, hf])
     } else {
@@ -10887,7 +10899,7 @@ fn present_curves_corner<'a>(
         -1.0
     };
     let side = b.orientation().to_interior(traversed);
-    match interval_sign_as(lean * at(side), SELF_INTERSECTION_CORNER, band) {
+    match interval_sign_as(lean * at(side), SELF_INTERSECTION_CORNER, was_band(band, 2)) {
         Some(Sign::Positive) => {}
         Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
         _ => return Err(Unpresented::Local),
@@ -11420,7 +11432,7 @@ fn leaves_line(
     }
     let walked = walk_from_vertex(h, (t0, t1), end, (periodic, k), r, |t, width| {
         let rise = h.rate(held, t) * at(sigma * away * width * lever);
-        decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), band).ok()
+        decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), was_band(band, 1)).ok()
     });
     match walked {
         Walked::Holds => Ok(()),
@@ -12636,7 +12648,7 @@ fn halved((mut lo, mut hi): (f64, f64), low: impl Fn(f64) -> bool) -> (f64, f64)
 /// lever, so one lever serves every piece of a run.
 fn advance(p: &Pieces<'_>, t: Interval, lever: f64, band: Band) -> Option<Sign> {
     let rate = p.chart.rate(p.column, t) * at(t.hi() - t.lo()) * at(lever);
-    interval_sign_as(rate, SELF_INTERSECTION_COLUMN, band)
+    interval_sign_as(rate, SELF_INTERSECTION_COLUMN, was_band(band, 1))
 }
 
 /// **The slices `R`'s reach on an axis is read in**: a curve's parameters
@@ -15915,7 +15927,7 @@ pub(crate) fn monotone(
     let p12 = (m12 + m21) * half;
     let least = (m11 + m22) * half - (((m11 - m22) * half).powi(2) + p12.powi(2)).sqrt();
     matches!(
-        decide(SELF_INTERSECTION_MONOTONE, Margin::of(least), band),
+        decide(SELF_INTERSECTION_MONOTONE, Margin::of(least), was_band(band, 1)),
         Ok(Sign::Positive)
     )
 }
