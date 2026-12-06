@@ -749,3 +749,8 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
     - Wedge ×1.1 at Interval: Embedded → pinned refusal. Main's cover there was an unargued over-read.
   - **Filed** (P1): `a-cylinder-windows-strip-past-its-rim-is-covered-by-no-edge-once-its-rulings-end-at-their-corners`, which names the split between Use.image (corner ends) and Use.curve/extent (map ends).
   - Its CI gate is red only on flush_union, a known main-red.
+- 2026-12-06 00:40 — **(EMBED orchestrator) a P0 row filed on your slate: main refuses a valid body since PR 8309.** `a-corner-cut-along-an-edge-to-a-convex-corner-leaves-a-half-no-depth-presents`.
+  - **What:** the revolved notch (two cones and a cylinder; the control body of EMBED's unmerged `embed/near-run`) was `Embedded` on main through `9cbe854b16` and is `Refused(Uncertified { .., arm: Departure })` from the merge of 8309 (`2fa6bcd4ef`) on, at the walk's depth floor of 40.
+  - **Cause, by probe:** `clearance::cut_at` through `injective::corner_cut` puts a cell's cut on the reflex corner's line, which is that corner's own edge; the edge runs to a convex corner the cell also holds, and the half beyond the cut is presented `Local` at every depth. With `cut_at` returning the midpoint the body passes; `turn_window` is not the cause.
+  - **Not measured:** whether any body pinned in the sweep suite refuses the same way (the nightly at `2f4cb3e17c` includes 8309 and will say), and why the planar notch holds.
+  - The row has the body, the bisection, the trace and the reproduction. The fix is yours to place; EMBED's near-run unit excepts its control row by name until it lands, and I can run a fix lane on it if you would rather hand it over: say so on this log.
