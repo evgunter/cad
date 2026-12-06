@@ -97,13 +97,21 @@ fn read_revolve<T: topo::AtRestPolicy + Decide>(
     Ok(SweptOut { body, table })
 }
 
+/// The extrude's correspondence type: a depth and a side, built into
+/// an [`Extrude`], run to an [`Extruded`].
+pub(crate) type ExtrudeVerb<T> = ProfileVerb<T, (T, sweep::ExtrudeSide), Extrude<T>, Extruded<T>>;
+
+/// The revolve's correspondence type: an axis and a classified
+/// revolution, built into a [`Revolve`], run to a [`Revolved`].
+pub(crate) type RevolveVerb<T> =
+    ProfileVerb<T, (RevolveAxis<T>, Revolution<T>), Revolve<T>, Revolved<T>>;
+
 /// The extrude's correspondence.
 ///
 /// A function rather than a `const` because the struct is generic in
 /// the lane scalar and a module-level const cannot be; the call is
 /// monomorphized and inlined.
-pub(crate) fn extrude<T: DoorScalar>()
--> ProfileVerb<T, (T, sweep::ExtrudeSide), Extrude<T>, Extruded<T>> {
+pub(crate) fn extrude<T: DoorScalar>() -> ExtrudeVerb<T> {
     ProfileVerb {
         build: |(distance, side)| Extrude { distance, side },
         run: Extrude::run_profile,
@@ -112,8 +120,7 @@ pub(crate) fn extrude<T: DoorScalar>()
 }
 
 /// The revolve's correspondence.
-pub(crate) fn revolve<T: DoorScalar>()
--> ProfileVerb<T, (RevolveAxis<T>, Revolution<T>), Revolve<T>, Revolved<T>> {
+pub(crate) fn revolve<T: DoorScalar>() -> RevolveVerb<T> {
     ProfileVerb {
         build: |(axis, revolution)| Revolve { axis, revolution },
         run: Revolve::run_profile,
