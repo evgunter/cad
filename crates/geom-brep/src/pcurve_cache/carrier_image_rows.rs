@@ -1194,10 +1194,9 @@ fn the_entry_is_the_carriers_sheet_however_the_far_sheet_is_cut() {
 ///   refusal lists the chain's feet past the side and the farthest of
 ///   them, the line's end, 0.3 m out.
 ///
-/// Red against: an entry that takes the wall's nearest point whatever
-/// its distance (the first line is imaged, a millimetre off), and a
-/// path whose feet are not held to the band (the second is imaged along
-/// the side it stalls against).
+/// Red against: a path whose feet are not held to the band (the second
+/// line is not refused where it leaves the wall), and a path entered at
+/// its span's start (the first refusal names the start).
 #[test]
 fn a_carrier_off_the_wall_is_refused_with_where_and_how_far() {
     use crate::carrier_image::{ImageRefusal, carrier_image};
