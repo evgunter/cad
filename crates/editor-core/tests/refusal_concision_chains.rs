@@ -24,7 +24,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use editor_core::NodeStanding;
-use editor_core::{NodeError, NodeErrorKind, RecipeNodeId};
+use editor_core::{NodeError, NodeErrorKind, RecipeNodeId, StoodBy};
 use test_utils::refusal::Admission;
 use test_utils::refusal::tagged;
 
@@ -230,7 +230,6 @@ pub(crate) const ADMISSIONS: &[Admission<'static>] = &[
 pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     // wire-refusals-short-of-the-shape-guard (closed with WIRE: docs/doc-ledger/wire-leaves-the-tracker.md)
     "AssertionDimension",
-    "CurvedSolidFrontier",
     "DegenerateDirection",
     "EmptyOperand",
     "MeasureNotParallel",
@@ -725,7 +724,9 @@ fn every_node_refusal_renders_within_the_budget() {
     }
 }
 
-use editor_core::{BifurcationKind, Diagnosis, EvalError, ParamBoxError, ResolveError, SeedError};
+use editor_core::{
+    BifurcationKind, Diagnosis, EvalError, ParamBoxError, PathSweepRefusal, ResolveError, SeedError,
+};
 
 test_utils::f6_variants! {
     /// `EvalError`'s arms, for the `Expr/`, `PoseScalar/`,
@@ -752,6 +753,11 @@ test_utils::f6_variants! {
 }
 
 test_utils::f6_variants! {
+    /// `PathSweepRefusal`'s arms, for the `PathSweep/` rows.
+    const PATH_SWEEP_REFUSAL: PathSweepRefusal = [Cusp, Corner, Build];
+}
+
+test_utils::f6_variants! {
     /// `SeedError`'s arms, for the `Seed/` rows.
     const SEED_ERROR: SeedError = [UnknownVar, CountVar, SeedOnNonFreeVar, TangentUnrepresentable];
 }
@@ -767,9 +773,10 @@ test_utils::f6_variants! {
     /// an arm added to the enum stops this compiling until it is here.
     const NODE_ERROR_KIND: NodeErrorKind = [
         Expr, Profile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
-        Boolean, Transform, Mirror, Motion, Skin, Loft, CurvedSolidFrontier, MissingInput, UnresolvedRead, SelectResolve,
+        Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, MissingInput, UnresolvedRead, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
-        NotFinished, UnfinishedLeaf, MemberOutOfRange, MemberRefused, TwoBinders, YieldsNothing,
+        NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberRefused, TwoBinders,
+        YieldsNothing,
         IndexCount, IndexCountOutOfRange, NoSuchPiece, PieceShape,
         DegenerateDirection, NonFiniteDirection, UnderflowedDirection, Band, MissingSlot,
         Escalated, MeasureEscalated, PlacementAxisEscalated, PoseDirectionEscalated,
@@ -1019,7 +1026,7 @@ mod kernel {
             TogetherPartialSet, TogetherCorner, TogetherChartMixed,
             TogetherFaceRepeated, TogetherEdgeDisagreement, TogetherAxialUnsupported,
             TogetherNotAxial, TogetherAxialCorner, TogetherAxialEdge, TogetherConicArc,
-            Escalated, Op, Join, ResultNotClosed,
+            TogetherAxialMeetingLine, Escalated, Op, Join, ResultNotClosed,
         ];
     }
 
@@ -1055,6 +1062,7 @@ const ROSTERS: &[(&str, &[&str])] = {
         ("EvalError", EVAL_ERROR.identifiers()),
         ("ParamBoxError", PARAM_BOX_ERROR.identifiers()),
         ("SeedError", SEED_ERROR.identifiers()),
+        ("PathSweepRefusal", PATH_SWEEP_REFUSAL.identifiers()),
         ("ResolveError", RESOLVE_ERROR.identifiers()),
         ("Diagnosis", DIAGNOSIS.identifiers()),
         ("BifurcationKind", BIFURCATION_KIND.identifiers()),
@@ -1230,6 +1238,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
             welded(levels)
         }
         NodeErrorKind::Loft(e) => one("LoftError", e),
+        NodeErrorKind::PathSweep(e) => one("PathSweepRefusal", e),
         NodeErrorKind::Band(e) => one("BandError", e),
         NodeErrorKind::Shell(e) => {
             use topo::ShellError as S;
@@ -1275,8 +1284,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::Transform(_)
         | NodeErrorKind::Mirror(_)
         | NodeErrorKind::Motion(_) => Forward::Unwelded(UNWELDED_PLACEMENT),
-        NodeErrorKind::CurvedSolidFrontier { .. }
-        | NodeErrorKind::MissingInput { .. }
+        NodeErrorKind::MissingInput { .. }
         | NodeErrorKind::UnresolvedRead { .. }
         | NodeErrorKind::ToleranceConflict { .. }
         | NodeErrorKind::RecordRefused
@@ -1306,7 +1314,8 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::CrossingUnverified { .. }
         | NodeErrorKind::MeasureNotParallel { .. }
         | NodeErrorKind::MeasureUnsupported(_)
-        | NodeErrorKind::AssertionDimension { .. } => Forward::Own,
+        | NodeErrorKind::AssertionDimension { .. }
+        | NodeErrorKind::PastSessionBox { .. } => Forward::Own,
     }
 }
 
@@ -1705,6 +1714,28 @@ fn row(name: &str, kind: NodeErrorKind) -> (String, NodeErrorKind) {
     (name.to_owned(), kind)
 }
 
+/// A body past the box's `+x` face by 40 m and its `-y` face by 3 m.
+fn past_walls() -> topo::PastWalls {
+    topo::PastWalls::new(
+        [(0, -40.0), (3, -3.0)]
+            .into_iter()
+            .map(|(i, m)| topo::PastWall {
+                wall: topo::BoxWall::ALL[i],
+                margin: geom_core::MarginDiag::value(m),
+            })
+            .collect(),
+    )
+    .expect("two faces")
+}
+
+/// The box's refusal of a body [`past_walls`], stood by `stood`.
+fn past(stood: StoodBy) -> NodeErrorKind {
+    NodeErrorKind::PastSessionBox {
+        stood,
+        found: topo::BoxFinding::Outside(past_walls()),
+    }
+}
+
 /// The arms whose sentence `NodeErrorKind` writes itself, each on a
 /// representative payload where it forwards.
 fn own_arms() -> Vec<(String, NodeErrorKind)> {
@@ -1720,10 +1751,22 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         row(
-            "CurvedSolidFrontier",
-            NodeErrorKind::CurvedSolidFrontier {
-                what: "a sweep along a curved path",
-            },
+            "PathSweep/Cusp",
+            NodeErrorKind::PathSweep(PathSweepRefusal::Cusp { leg: 2 }),
+        ),
+        row(
+            "PathSweep/Corner",
+            NodeErrorKind::PathSweep(PathSweepRefusal::Corner {
+                after: 0,
+                source: std::sync::Arc::new(sweep::PathSweepError::TurnsBack { leg: 1 }),
+            }),
+        ),
+        row(
+            "PathSweep/Build/TurnsBack",
+            NodeErrorKind::PathSweep(PathSweepRefusal::Build {
+                place: Some(editor_core::PathPlace::Leg { leg: 1 }),
+                source: std::sync::Arc::new(sweep::PathSweepError::TurnsBack { leg: 1 }),
+            }),
         ),
         row(
             "MissingInput",
@@ -1808,6 +1851,46 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
                         edge: topo::EdgeKey::default(),
                     },
                 ]),
+            },
+        ),
+        row(
+            "PastSessionBox/Placement",
+            past(StoodBy::Placement {
+                placement: RecipeNodeId::new(0, tagged(2)),
+            }),
+        ),
+        row(
+            "PastSessionBox/ProfileFrame(Datum)",
+            past(StoodBy::ProfileFrame {
+                datum: Some(RecipeNodeId::new(0, tagged(2))),
+            }),
+        ),
+        row(
+            "PastSessionBox/ProfileFrame(Face)",
+            past(StoodBy::ProfileFrame { datum: None }),
+        ),
+        row("PastSessionBox/Lift", past(StoodBy::Lift)),
+        row("PastSessionBox/Reflection", past(StoodBy::Reflection)),
+        row(
+            "PastSessionBox/ComputingFrame(Operands)",
+            past(StoodBy::ComputingFrame {
+                operands: Some([
+                    RecipeNodeId::new(0, tagged(2)),
+                    RecipeNodeId::new(0, tagged(6)),
+                ]),
+            }),
+        ),
+        row(
+            "PastSessionBox/ComputingFrame(Gathered)",
+            past(StoodBy::ComputingFrame { operands: None }),
+        ),
+        row(
+            "PastSessionBox/Placement(Unshown)",
+            NodeErrorKind::PastSessionBox {
+                stood: StoodBy::Placement {
+                    placement: RecipeNodeId::new(0, tagged(2)),
+                },
+                found: topo::BoxFinding::Unshown(past_walls()),
             },
         ),
         row(
@@ -5475,7 +5558,7 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                 "Vanished(StructuralParam)",
                 vanished(Diagnosis::StructuralParam {
                     node: at,
-                    param: SlotId::Stations,
+                    param: SlotId::VDegree,
                 }),
             ),
             (
@@ -6458,6 +6541,14 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 R::TogetherConicArc {
                     edge,
                     conic: geom_brep::OpenConic::Hyperbola,
+                },
+            ),
+            (
+                "TogetherAxialMeetingLine",
+                R::TogetherAxialMeetingLine {
+                    caps: [face, face],
+                    wall: face,
+                    clearance: 0.07,
                 },
             ),
             ("Escalated", R::Escalated { source: diag() }),

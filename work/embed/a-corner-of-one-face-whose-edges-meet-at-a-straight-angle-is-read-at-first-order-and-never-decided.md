@@ -1,0 +1,66 @@
+---
+id: a-corner-of-one-face-whose-edges-meet-at-a-straight-angle-is-read-at-first-order-and-never-decided
+kind: issue
+title: A corner of one face whose two edges meet at a straight angle (a smooth joint) is read at first order, where the rate is zero at the vertex, so no cell decides it and a valid filleted corner refuses
+status: open
+opened: 2026-12-06
+priority: P1
+cost: M
+design: true
+refs: [a-curve-tangent-to-an-axiss-columns-at-a-vertex-is-graphed-over-it-in-no-cell, five-more-injectivity-margins-are-levered-at-a-cell-of-the-sweep]
+---
+
+
+## Finding
+
+From the no-run-gate lane's signs measurement for PR 8533 (2026-12-06;
+probe `embed/no-run-gate-signs-probe`, base `bbb8bad3b4`, gate profile,
+`f64`, logging only).
+
+**The body.** `crates/sweep/tests/band_turn_overrun_fillet_model.rs`,
+`the_model_reads_the_box_corner_by_hand_and_every_witness`, the case
+"the box corner leaning square", in both fillet orders: a valid
+filleted box corner, refused. It is the body PR 8533's decision 1
+cites as the harm of a cell's width.
+
+**What refuses.** With the widths read as signs (the lane's switch
+S1) the pair decision 1 names, plane `2v1` against the fillet's
+cylinder `9v1`, certifies asked alone. The body still refuses on
+plane `2v1` against face `12v1` across their shared circle `20v1`
+(a crease of 5.2e-7 rad), with the widths in and with them read as
+signs alike.
+
+**Why.** At vertex `14v1`, face `12v1`'s boundary passes from circle
+`20v1` into ellipse `8v3` with a continuous tangent: their unit
+tangents away from the vertex have a dot product of −1.0000, so the
+corner is a straight angle. Circle `20v1` is a chart line of `12v1`.
+`leaves_line` (`crates/topo/src/injective.rs`) asks at first order
+whether the ellipse leaves that line toward the face. At a smooth
+joint that rate is zero at the vertex (read `[−5e-324, 5e-324]`), so
+the first piece of the walk straddles zero at every halving: 112
+unread walks, all at this corner. One order up is decided: the second
+derivative of the rise is 0.1 in chart units at every width from 1e-1
+to 1e-9 (an `f64` estimate; no enclosure of a chart curve's second
+derivative exists today).
+
+**What it is not.** Tier 3 keeps no tie at `14v1`
+(`tied_vertex::tied`: sine decided zero, sense decided negative, so
+opposed rays and no tie by definition), and no edge here is an
+`EdgeClass::End`. So it is not one of the tangent contacts of two
+faces that PR 8533's decision 2 reads; it is a reading of one face's
+own corner.
+
+## A sibling
+
+`a-curve-tangent-to-an-axiss-columns-at-a-vertex-is-graphed-over-it-in-no-cell`
+(P3, design): a curve tangent to an axis's columns at a corner's
+vertex is graphed over that axis in no cell, at any size. Both are a
+first-order reading at a corner asked where the first order vanishes
+at the vertex.
+
+## Design
+
+What the certificate should read at such a corner is weighed by three
+designers (draw on
+`analysis/design-fork/a-straight-angle-corner-of-one-face-read-at-first-order`)
+before a lane builds it.

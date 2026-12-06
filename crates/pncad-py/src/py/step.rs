@@ -147,13 +147,25 @@ impl Piece {
         pncad::select::ProfileEdgeRef::Piece {
             step: self.step,
             role: self.role,
+            member: Vec::new(),
         }
     }
 
     /// The piece a kernel locator names.
     pub(crate) fn of_edge(edge: &pncad::select::ProfileEdgeRef) -> PyResult<Self> {
-        match *edge {
-            pncad::select::ProfileEdgeRef::Piece { step, role } => Ok(Self { step, role }),
+        match edge {
+            pncad::select::ProfileEdgeRef::Piece { step, role, member } if member.is_empty() => {
+                Ok(Self {
+                    step: *step,
+                    role: *role,
+                })
+            }
+            pncad::select::ProfileEdgeRef::Piece { .. } => {
+                Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "{} is a piece one member of a block drew, which a Piece does not name",
+                    super::doc::piece_text(edge)?
+                )))
+            }
             pncad::select::ProfileEdgeRef::Section { .. } => {
                 Err(pyo3::exceptions::PyValueError::new_err(format!(
                     "{} is a kernel-built section's piece, which no authored step drew",
@@ -384,6 +396,7 @@ pub(crate) fn handle_err(py: Python<'_>, refusal: &d::StepHandleRefusal) -> PyEr
             Ok(role) => (None, None, role.into_any()),
             Err(failed) => return failed,
         },
+        d::StepHandleRefusal::MemberNotOne { loop_, .. } => (Some(*loop_), None, py.None()),
         d::StepHandleRefusal::Unminted | d::StepHandleRefusal::StepIds(_) => {
             (None, None, py.None())
         }

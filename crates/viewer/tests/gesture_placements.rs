@@ -650,7 +650,7 @@ fn a_place_into_the_bodys_own_space_is_a_copy() {
     assert_eq!(
         row.placements,
         [first, second],
-        "the tree badges the bracket with both copies"
+        "the status badges the bracket with both copies"
     );
 
     let op = common::placed_with(&mut session, second, &common::slides([0.05, 0.0, 0.0]));

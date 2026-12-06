@@ -33,3 +33,18 @@ the `Unknown` arm too, with `lines_within`'s check on that axis, and a
 row where a cell past such a face's rim on `v` reads `Missed`. No body
 row is known to refuse on it; it costs pruning, not soundness (the axis
 is left free, a superset).
+
+## 2026-12-06: an instance on a chart with a singular set (review A of PR 8558)
+
+`embedchart/shallow-seam-vertex` reads a closed outer hull on a chart
+with a singular set (`Boundary::closes`) in the `Wraps` arm. A seamed
+sphere or cone face whose outer loop holds a row read by its box (a
+non-coordinate row, such as a tilted plane's circle on a sphere) meets
+the same guard: `clearance::extent_of`'s `wide && wraps → None` drops
+its hull, `face_extent` reads `Extent::Unknown`, and `closes` is never
+read, though the loop closes in the chart and its hull would hold the
+face on `v`. The fix named above covers regular charts (`Boundary::loops`).
+On a singular chart the hull to read is the outer loop's met hull,
+taken where `closes` holds, before `wide` drops it. That needs the
+`Unknown` arm to receive that hull, under the same canonical-sheet and
+nappe checks as the `Wraps` arm.

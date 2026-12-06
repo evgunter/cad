@@ -1224,7 +1224,8 @@ class StepHandleError(PncadError):
     handle's index and shape — a handle is valid for the program it
     was authored for, a value edit keeps it valid, and across
     `set_program` a step is held by its `StepId`. `role_not_drawn`:
-    the step's verb never draws that role.
+    the step's verb never draws that role. `member_not_one`: a block
+    repeats the stated loop, so the handle names no one piece of it.
 
     `unminted` and `step_ids` are the Rust door's refusals for a
     program outside a document, or one whose ids are malformed; `Doc`
@@ -1826,11 +1827,12 @@ class TraceTarget:
     written sketch coordinate."""
 
     @staticmethod
-    def on_trace(face: int, passage: str, nth: int = 1) -> TraceTarget:
+    def on_trace(face: int, passage: str, nth: Optional[int] = None) -> TraceTarget:
         """The `nth` (from 1) crossing where the piece enters
         (`"enter"`), or leaves (`"leave"`), the material of traced face
-        `face` (its place in the profile's `faces`). A straight piece
-        runs along its heading to it, an arc about its centre."""
+        `face` (its place in the profile's `faces`); with no `nth`, the kernel's
+        `TraceCrossing::first`. A straight piece runs along its heading
+        to it, an arc about its centre."""
 
     @staticmethod
     def at_x(x: _LengthArg) -> TraceTarget:
@@ -2824,7 +2826,11 @@ class PoseDef:
     def flip(pose: _PoseRead) -> PoseDef:
         """The opposite sense of a direction, an axis, a plane or a
         frame. A flip of a flip is the pose it flips: the edit door
-        normalises it, and a point, which has no sense, refuses."""
+        normalises it, and a point, which has no sense, refuses. A plane,
+        axis or direction mate holds its own sense (`MateSense`), so a
+        flip on such a mate's side, or a frame's flip read through a
+        plane or axis it reverses, refuses `mate_reversed`; a frame
+        turned over is a flip on a frame mate's side."""
 
 class Formula:
     """A dimension-checked expression — the recipe's arithmetic, as a
@@ -3006,7 +3012,7 @@ class Var:
         """What the variable holds, fixed at minting: a scalar's
         dimension word ("length", "angle", "scalar", "count"), a
         pose's ("point", "direction", "axis", "plane", "frame") or a
-        shape's ("body", "bodies", "profile"), or a space's ("space").
+        shape's ("body", "bodies", "profile", "path"), or a space's ("space").
         None for a handle read
         where the document held no such variable."""
     def __eq__(self, other: object) -> bool: ...
@@ -3195,8 +3201,8 @@ DEFAULT_SEED: Final[int]
 class McConfig:
     """How one Monte-Carlo run is configured (ERROR-DESIGN E11.1).
 
-    `samples` defaults to DEFAULT_SAMPLES and `seed` to DEFAULT_SEED —
-    the shipped dials, recorded rather than drawn from the clock,
+    A knob not given is the kernel's `McConfig::default()`'s — the
+    shipped dials, the seed recorded rather than drawn from the clock,
     because an advisory number whose seed is not in the report is a
     number nobody can reproduce. A caller who wants a tail resolved
     further asks for more samples and pays linearly, one full document
@@ -4284,7 +4290,9 @@ class Doc:
         draws is a piece whether or not the current values draw it; a
         name on one they do not resolves `Vanished` until they do.
 
-        Raises what `step` raises."""
+        Raises what `step` raises, `StepHandleError` `member_not_one`
+        where a block repeats the loop, and `ValueError` for a piece a
+        member of a block drew, which a `Piece` does not name."""
 
     def pieces(self, profile: NodeId) -> list[list[Piece]]:
         """The piece every canonical segment of the profile at
@@ -4298,9 +4306,10 @@ class Doc:
         returned. A piece stays the name of that piece whatever later
         moves the segment.
 
-        Raises `ValueError` for a node that is not a profile, or whose
-        program does not replay and validate under the current
-        values."""
+        Raises `ValueError` for a node that is not a profile, whose
+        program does not replay and validate under the current values,
+        or one of whose pieces a member of a block drew, which a
+        `Piece` does not name."""
 
     @property
     def last_maintenance(self) -> list[Maintenance]:
@@ -4371,17 +4380,51 @@ class Doc:
     def constrain(self, placement: NodeId, mate: Mate) -> MateRef:
         """Add `mate` to `placement`'s bundle and answer the
         constraint's address: the gesture over `DocEdit.add_constraint`,
-        which writes the bundle whole again with the mate — each value
-        the mates then still leave kept, each freedom they leave that no
-        value sets written `0` — the id minted by the edit. The gesture
-        reads the copy's geometry for which slides those are; the raw
-        edit, which reads none, writes them in axis order, and the solve
-        refuses `slides_do_not_span` where they do not span, naming the
-        slides to write. Refuses typed on `EditError`:
+        which writes the bundle whole again with the mate, read off the
+        copy where it stands — a mate fixing a direction with no
+        `orient` written the orientation nearest where the least turn
+        carrying the copy's direction onto the mated one stands it (at
+        that turn's pole, the one the pole refusal names); each value
+        the mates then still leave kept; each number on a freedom new to
+        the bundle, or read through the chart the mate changes, written
+        the number it reads where the copy stands seated on the mates (a
+        number the bundle held reported `value_remeasured`), a named
+        variable or an expression kept — the id minted by the edit. The
+        gesture reads the copy's geometry for which slides those are;
+        the raw edit, which reads none, writes them in axis order and
+        the identity orientation, and the solve refuses
+        `slides_do_not_span` where they do not span, naming the slides
+        to write. Refuses typed on `EditError`:
         `constraint_on_non_placement`, `mate_refused` (the door's
         fault — `mate_not_on_the_copy`, `mate_kinds_differ`,
         `mate_overconstrained` where the other mates already fix what it
-        fixes), and the slot doors' refusals."""
+        fixes), `seat_unread` where the mate's `orient` is unwritten and
+        the copy reads no seat where it stands, and the slot doors'
+        refusals."""
+
+    def place_mated(
+        self,
+        source: _BodyArg,
+        target: _SpaceArg,
+        mates: list[Mate],
+        *,
+        label: Optional[str] = None,
+        resolver: Optional[Workspace] = None,
+    ) -> NodeId:
+        """Place a fresh copy of `source` into `target` on `mates` and
+        answer the placement: the gesture over `Doc.place` with mates.
+        The copy stands where its body's own coordinates put it, so a
+        mate fixing a direction with no `orient` is written the
+        orientation nearest where the least turn carrying its direction
+        onto the mated one stands it from the identity, as
+        `Doc.draw_on_face` writes a profile's; the slides
+        are the ones the mates leave read off the copy's geometry; and
+        every freedom is the constant `0`, so the copy stands at its
+        chart's zero. `resolver=` reads an instance's part. One action;
+        `label=` labels the placement. Refuses typed on `EditError`: the
+        insert door's refusals, `mate_refused` with the door's fault,
+        and `seat_unread` where that mate's `orient` is unwritten and the
+        copy reads no seat."""
 
     def remove_mate(self, mate: MateRef) -> list[MateRef]:
         """Remove the constraint `mate` addresses: the gesture over
@@ -4407,7 +4450,7 @@ class Doc:
         """What KIND of node `node` is: one stable word per recipe
         node, and the read half of the `Node.*` constructor family.
 
-        The vocabulary, in full: `profile`, `extrude`, `revolve`,
+        The vocabulary, in full: `profile`, `path`, `extrude`, `revolve`,
         `tube`, `hollow_tube`, `loft`, `sweep`, `fillet`, `chamfer`,
         `shell`, `split`, `mirror`, `union`, `intersect`, `assemble`,
         `subtract`, `place`, `datum`, `world`, `space`,
@@ -4731,9 +4774,9 @@ class Doc:
         hold."""
     def var(self, name: VarName) -> Var | None:
         """The variable this document names `name`, or None."""
-    def output(self, node: NodeId, port: int = 0) -> Var | None:
-        """The variable port `port` of `node` defines: an operation's
-        output, which lives exactly as long as its node. None for a
+    def output(self, node: NodeId, port: Optional[int] = None) -> Var | None:
+        """The variable port `port` of `node` defines, or with no `port`
+        its first (`Doc::first_output`): an operation's output, which lives exactly as long as its node. None for a
         node the document does not hold; a port the live node's
         signature does not have raises ValueError."""
     def slot(self, node: NodeId, slot: str) -> Var | None:
@@ -5273,6 +5316,8 @@ class SegTag:
     LoftSectionVertex: Final[SegTag]
     SubArc: Final[SegTag]
     SubArcJoint: Final[SegTag]
+    Leg: Final[SegTag]
+    LegJoint: Final[SegTag]
     Band: Final[SegTag]
     BandRim: Final[SegTag]
     Meridian: Final[SegTag]
@@ -6352,12 +6397,13 @@ class Evaluation:
 
     def coincidences(self, node: NodeId) -> list[Coincidence]:
         """The coincidences `node` decided from values (D10), in
-        decision order, each with what the coincidence door decided
-        about it. A node with no value raises as `value` does. The
-        door replays on the token the run was evaluated with
-        (`evaluate`'s `cancel=`): once that token is canceled, whether
-        before the run finished or after, it raises `ChecksError` with
-        `variant == "canceled"`, as `run_checks` does."""
+        decision order, a `⊔`'s census's rows between its members among
+        them, each with what the coincidence door decided about it. A
+        node with no value raises as `value` does. The door replays on
+        the token the run was evaluated with (`evaluate`'s `cancel=`):
+        once that token is canceled, whether before the run finished or
+        after, it raises `ChecksError` with `variant == "canceled"`, as
+        `run_checks` does."""
 
     def succeeded(self, node: NodeId) -> bool: ...
     def order(self) -> list[NodeId]:
@@ -6737,16 +6783,26 @@ class Mate:
     placed or built there, never the world's frame. The kind is the primitive: plane to
     plane rests, axis to axis is coaxial, frame to frame coincides,
     point to point is a ball, direction to direction is parallel. A
-    plain plane mate equates outward normals, so two faces resting
-    against each other carry a flip on the target
-    (`PoseDef.flip(PoseDef.plane(...))`). A mate holds no number: what
-    it leaves free is set by a `MateValue`, and a standoff is a slide of the
-    target plane along its own normal.
+    mate holds no number: what it leaves free is set by a `MateValue`,
+    and a standoff is a slide of the target plane along its own normal.
 
-    `orient=` is the mate's `Orientation` (the identity when `None`):
-    where the copy's axes lie along the target space's, read beside a
-    mate fixing a direction (a plane, an axis, a direction); a point or
-    a frame mate written with any other refuses `mate_unoriented`.
+    `sense=` is the contact's `MateSense`, held by a plane, an axis or a
+    direction mate and by no other: `MateSense.Opposed` for two faces
+    resting against each other, `MateSense.Same` for two laid flush, or two
+    axes or directions running one way. It has no default: a plane, axis
+    or direction mate written without one, or a point or frame mate
+    written with one, refuses `mate_unoriented`. A frame turned over is a
+    flip (`PoseDef.flip`) on its side. A side of a sensed mate that reads
+    its plane, axis or direction reversed by an odd count of flips refuses
+    `mate_reversed`, naming the sense to write: the mate holds the sense.
+
+    `orient=` is the mate's `Orientation`: where the copy's axes lie
+    along the target space's, held beside the sense, so written only
+    with one (`ValueError` otherwise). Unwritten (`None`), the gestures
+    `Doc.constrain` and `Doc.place_mated` write the one nearest where the
+    copy stands, turned toward the mated direction; every other door
+    (`Doc.place`, `Placed.of`, `DocEdit.add_constraint`) reads no
+    geometry and writes the identity.
 
     Where it is added, the door refuses an `on` that does not read the
     copy (`mate_not_on_the_copy`) and poses of two kinds
@@ -6759,6 +6815,7 @@ class Mate:
         on: _PoseRead,
         to: _PoseRead,
         *,
+        sense: Optional[MateSense] = None,
         orient: Optional[Orientation] = None,
     ) -> None: ...
     @property
@@ -6770,11 +6827,22 @@ class Mate:
         """The pose the copy's is equated with: a `RoleRead` where it
         reads through a role."""
     @property
-    def orient(self) -> Orientation:
-        """The orientation, as written."""
+    def sense(self) -> Optional[MateSense]:
+        """The sense, as written: `None` where none is."""
+    @property
+    def orient(self) -> Optional[Orientation]:
+        """The orientation, as written: `None` where none is."""
     def __eq__(self, other: object) -> bool:
-        """BIT-exact: the same poses, the same class, the same
-        orientation."""
+        """BIT-exact: the same poses, the same sense and the same
+        orientation, each unwritten or written alike."""
+
+class MateSense:
+    """A mate's sense: `Same`, the copy's plane, axis or direction the
+    target's way, or `Opposed`, against it — two faces resting on each
+    other are a plane mate `Opposed`."""
+
+    Same: Final[MateSense]
+    Opposed: Final[MateSense]
 
 _SignedAxis = Literal["+x", "-x", "+y", "-y", "+z", "-z"]
 
@@ -6996,7 +7064,11 @@ class MateFault:
     `slides_do_not_span` where the written slides do not span what the
     mate leaves). `mate_backwards` names the `mate`, the orientation it
     was written with (`orient`) and the one to `write`; `mate_unoriented`
-    the `mate`, a point or a frame mate written with an orientation."""
+    the `mate` and its `on_kind`, a plane, axis or direction mate written
+    without a sense or a point or frame mate written with one;
+    `mate_reversed` the `mate`, the `side` reading its plane, axis or
+    direction reversed by an odd count of flips, and the `sense` to
+    write."""
 
     @property
     def variant(self) -> str: ...
@@ -7041,6 +7113,15 @@ class MateFault:
     def orient(self) -> Optional[Orientation]: ...
     @property
     def write(self) -> Optional[Orientation]: ...
+    @property
+    def sense(self) -> Optional[MateSense]:
+        """The sense to write, where a side of the mate reads its plane,
+        axis or direction reversed (`mate_reversed`)."""
+    @property
+    def var(self) -> Optional[Var]:
+        """The variable a reversed side reads (`mate_reversed`), the one
+        to read unflipped. A handle off the refusal: its `kind` is not
+        read, `None`."""
     @property
     def what(self) -> Optional[str]:
         """What a lever's unbounded face is, in its own words."""
@@ -7178,6 +7259,11 @@ class Maintenance:
     its values: a freedom the new mates fix, or a turn its chain already
     makes. The variable it read stays; the copy no longer reads it.
 
+    A `value_remeasured` names, on `node`, a placement whose number a
+    gesture (`Doc.constrain`) read through a chart it changed, and so
+    wrote instead the number its freedom reads where the copy stands.
+    The variable it read stays; the copy no longer reads it.
+
     A `bound_dropped` names, on `node`, an assertion whose bound shape
     an edit wrote (`DocEdit.set_bound_shape`) without an end of its band
     that read a named variable or a node's output: the shape holds no
@@ -7187,8 +7273,8 @@ class Maintenance:
     def variant(self) -> str:
         """`strand`, `stranded_read`, `stranded_selection`,
         `stranded_space`, `product_outside_world`, `stranded_appearance`,
-        `value_dropped`, `anonymous_var_removed`, `yield_removed` or
-        `bound_dropped`."""
+        `value_dropped`, `value_remeasured`, `anonymous_var_removed`,
+        `yield_removed` or `bound_dropped`."""
 
     @property
     def node(self) -> Optional[NodeId]: ...
@@ -7739,7 +7825,8 @@ class Advisory:
 
 class ChecksConfig:
     """Per-run check configuration: a plain argument to the door, no
-    ambient state, nothing persisted.
+    ambient state, nothing persisted. A knob not given is the kernel's
+    `ChecksConfig::default()`'s.
 
     `expected_components` is the connectedness resident's
     acknowledgment record — `(placement, output_ix, expected)` triples,
@@ -7757,11 +7844,11 @@ class ChecksConfig:
 
     def __init__(
         self,
-        connectedness: Severity = ...,
+        connectedness: Optional[Severity] = None,
         expected_components: Optional[list[tuple[NodeId, int, int]]] = None,
-        unproven_coincidence: Advisory = ...,
-        at_rest: Severity = ...,
-        unused: Advisory = ...,
+        unproven_coincidence: Optional[Advisory] = None,
+        at_rest: Optional[Severity] = None,
+        unused: Optional[Advisory] = None,
     ) -> None: ...
     @property
     def connectedness(self) -> Severity: ...

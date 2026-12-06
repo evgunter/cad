@@ -97,7 +97,10 @@ operands. Three objects carry the design:
   rows of the producing operation's own coincidences
   (`Backing::Decided`), or a record of an input it carries in
   (`Backing::Carried`, which cites its own). A record cannot be built
-  without one (D1 (ii)).
+  without one that names a row its door returns (D1 (ii)): row `k` of
+  the rows the gate hands back beside the body (a Boolean's
+  coincidences, a `⊔`'s census rows, numbered from 0), and a gate
+  refuses a record that cites past them.
 
 The coincidence ladder (D10): at the Boolean, a margin decided Zero
 glues, and the decision is recorded where the two faces meet, at a
@@ -994,6 +997,12 @@ reparents only within one shell (`EulerOpError::CrossShell`).
      defect. Near what two cells share, every pair is within the band
      whatever its angle. That neighbourhood is not a coincidence, and
      its extent is not a number the census reads.
+     A pair's number is read over the extent its verdict is used over
+     (`crates/geom-core/README.md`, the consumed extent). A touch is
+     used only on its locus, so a face–face tangency is read over the
+     two faces' meet (the region both can occupy), at the door that
+     records it and at rest alike. A coincidence makes the two cells
+     one over all of both, so it is read over their union.
    - Certification runs **both directions and never scans-to-bless in
      either**: a census finding with no backing record is never
      silently blessed ((iii) below); a record with no geometric witness
@@ -1421,7 +1430,7 @@ What a caller observes:
   - A planar face–face record inside one solid is a solid touching itself over an area, `TouchesItself`.
   - A record key the tool does not hold is `InvalidInput`, as for any carried record.
   - A record the fold cannot carry onto the material is `ToolSeatUnread` naming it.
-- **A caller's face–face record is taken at its word.** One handed in through `BooleanInputs` between two planar faces of two solids is glued as `Rest`. One that is no touch fails loudly, where the union certifies the glue (`ToolFuseRefused`, the union's `OneRecordUncertified`), and never builds.
+- **A face–face record the tool holds is taken at its word.** One between two planar faces of two solids is glued as `Rest`. One that is no touch fails loudly, where the union certifies the glue (`ToolFuseRefused`, the union's `OneRecordUncertified`), and never builds.
 - **Names.** The result names the tool's cells: every operand-B cell of the cut's naming, rows, holdings and records is read back through the union to the tool's (`boolean::material::Through`).
   - A face the union divided is a piece of the tool's face, and a merged face holds each face it holds.
   - An edge along which the union fused two solids is a seam between two of the tool's faces (`BooleanNaming::fused_seams`), as a union's is.
