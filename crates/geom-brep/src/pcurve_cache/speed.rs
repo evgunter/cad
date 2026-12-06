@@ -49,6 +49,7 @@
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
 use geom_core::spline::{KnotVector, ParamRange, SplineCoeffs};
+use geom::cover::semi_axes;
 use geom_core::{Bounds, Vec2, Vec3};
 
 use super::projected::{
@@ -659,8 +660,8 @@ fn hull_levers(controls: &[(Vec3<Interval>, Interval)]) -> Result<Levers, NoSpee
 /// are the matrix `M = [A B]` applied to the unit vectors `(cos, sin)`
 /// and `(−sin, cos)`, so `|g × 2g′| = |det M|` exactly and `|g| ≥ σ_min(M)`:
 /// the rate is at most `|det M| / (2·σ_min²) = σ_max² / (2·|det M|)`, from
-/// `σ_min·σ_max = |det M|`. `σ_max²` is the larger eigenvalue of `MᵀM`
-/// ([`gram_max`]). Read in interval arithmetic as the magnitude of
+/// `σ_min·σ_max = |det M|`. `σ_max` is `M`'s greater semi-axis
+/// ([`geom::cover::semi_axes`]). Read in interval arithmetic as the magnitude of
 /// `σ_max² / (2·det M)`, whose sign is `det M`'s; a `det M` whose
 /// enclosure holds or touches zero (the conic's radial part a segment, a
 /// meridian's) refuses the quotient and bounds nothing.
@@ -671,8 +672,10 @@ fn pole_azimuth_speed(image: &ProjectedImage<f64>) -> Result<f64, NoSpeedBound> 
     let (ga, gb) = pole.half_angle_pair(radial_of(*a), radial_of(*b));
     let i = Interval::point;
     let (ax, ay, bx, by) = (i(ga.x), i(ga.y), i(gb.x), i(gb.y));
-    let (aa, bb, ab) = (ax.sqr() + ay.sqr(), bx.sqr() + by.sqr(), ax * bx + ay * by);
-    let sigma_max_sq = gram_max(aa, bb, ab);
+    let zero = i(0.0);
+    let sigma_max_sq = semi_axes(Vec3::new(ax, ay, zero), Vec3::new(bx, by, zero))
+        .0
+        .sqr();
     // Sums of squares and the root of one are domain-safe on any finite
     // input, so this refuses only a non-finite coefficient, and the
     // quotient's ask below refuses on `det M` alone.
@@ -687,10 +690,10 @@ fn pole_azimuth_speed(image: &ProjectedImage<f64>) -> Result<f64, NoSpeedBound> 
     }
 }
 
-/// `sup|C′|` of a conic: the root of the largest eigenvalue of the Gram
-/// matrix of `(a, b)`.
+/// `sup|C′|` of a conic: the greater semi-axis of `(a, b)`.
 fn conic_speed(a: Vec3<f64>, b: Vec3<f64>) -> Result<f64, NoSpeedBound> {
-    finite(gram_max(dot(a, a), dot(b, b), dot(a, b)).sqrt().hi())
+    let i = Interval::point;
+    finite(semi_axes(a.map(i), b.map(i)).0.hi())
 }
 
 /// `sup|C′|` of a line: `|dir|`.
@@ -867,14 +870,6 @@ fn box_levers(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Levers {
 fn dot(u: Vec3<f64>, v: Vec3<f64>) -> Interval {
     let i = Interval::point;
     i(u.x) * i(v.x) + i(u.y) * i(v.y) + i(u.z) * i(v.z)
-}
-
-/// The larger eigenvalue of the Gram matrix `[[aa, ab], [ab, bb]]` of a
-/// harmonic's two coefficients, `(aa + bb)/2 + √(((aa − bb)/2)² + ab²)`:
-/// the square of its largest singular value, in interval arithmetic.
-fn gram_max(aa: Interval, bb: Interval, ab: Interval) -> Interval {
-    let half = Interval::point(0.5);
-    half * (aa + bb) + hyp(half * (aa - bb), ab)
 }
 
 /// `√(x² + y²)`, in interval arithmetic.

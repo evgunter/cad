@@ -157,7 +157,7 @@ use geom_core::lift::{Lift, TryLift};
 use geom_core::{Decide, Point3, Real, Rounded, Size, StoredHarmonic, UnitVec3, Vec3};
 
 use crate::azimuth::{self, Azimuth};
-use crate::cover::{Cover, ParamWindow, Pieced};
+use crate::cover::{Cover, EllipseGauge, ParamWindow, Pieced};
 use crate::curves::Curve3;
 use crate::curves::boxes::ArcWindow;
 use crate::frame::Frame;
@@ -1232,6 +1232,19 @@ impl<T: Real> Ellipse<T> {
     #[must_use]
     pub fn period(&self) -> geom_core::period::Period<T> {
         crate::conic_period()
+    }
+
+    /// **A bound from below on the distance to the ellipse**
+    /// ([`EllipseGauge`]), read off its own points at `0`, `π/2` and `π`:
+    /// the centre the midpoint of the first and last, never a stored
+    /// centre, so an ellipse held on its arc is read where its points
+    /// stand.
+    #[must_use]
+    pub fn gauge(&self) -> EllipseGauge<T> {
+        let (x0, x1) = (self.point_at(T::zero()), self.point_at(T::pi()));
+        let centre = x0.mid(x1);
+        let quarter = self.point_at(T::pi() * T::from_f64(0.5));
+        EllipseGauge::new(centre, x0 - centre, quarter - centre)
     }
 
     /// The ellipse placed by `frame`, at its centre, with `semi_u` along
