@@ -656,6 +656,16 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom-brep/src/ssi/residual.rs", 8, 8, ""),
     ("crates/geom-brep/src/ssi/section.rs", 5, 5, ""),
     (
+        "crates/geom-brep/src/within_band.rs",
+        2,
+        2,
+        "`measured_miss`'s pose anchors (2), the middles of a sample's lifted coordinates \
+         handed to `pose`: a selection of the form's expansion, which is the same polynomial \
+         in every pose, so they decide nothing. The function's ask is the chart's crossing \
+         (`composite::chart`'s `is_certified`), not these values: they count as asking by \
+         blind spot 2 only",
+    ),
+    (
         "crates/geom-core/src/interval.rs",
         58,
         24,
@@ -708,9 +718,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom-core/src/spline/blossom.rs", 2, 2, ""),
     (
         "crates/geom-core/src/spline/compose.rs",
-        1,
+        3,
         0,
-        "Pinned red at main's count since PR 7801 (INSIDE): the read is not yet dispositioned \
+        "`mid`'s 2 are the `f64` middles a span's `TorusPose::of` is read from: a selection of \
+         the expansion and its anchor, the same polynomial whichever is read, so they decide \
+         nothing. Pinned red at main's count since PR 7801 (INSIDE): the third, the \
+         weight's `w.lo() > 0.0`, is not yet dispositioned \
          (`work/inside/the-endpoint-census-has-no-line-for-spline-compose`)",
     ),
     ("crates/geom-core/src/spline/compose/patch.rs", 6, 6, ""),

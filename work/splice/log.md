@@ -2035,3 +2035,21 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - `lily-wall-8-at-1e-12-spends-the-stem-sections-march-on-limb-2-against-the-thin-torus`.
 
   Lily wall 8 at 1e-12 now stops at SECTARMS's P0 `a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`. There is no experiment row: the dual review ran in the Fable outage (`docs/SECOND-REVIEWER-PROTOCOL.md` rule 12).
+
+## 2026-12-06 · the endpoint census moved in PR 8520; re-pinned by PR 8539 (EMBEDCHART)
+
+PR 8520 (`splice/torus-composite-about-the-core`) moved
+`certified_endpoint_census` without moving its roster, which left main red
+in the slow set. EMBEDCHART's PR 8539 (`embedchart/endpoint-census-repin`)
+re-pinned the two lines. **Please check these dispositions:**
+
+- `crates/geom-core/src/spline/compose.rs` 1 → (3, 0): `mid`'s two
+  reads are the `f64` middles `TorusPose::of` is read from, a selection of
+  the expansion and its anchor (the same polynomial in every pose), which
+  decides nothing. The third read (`w.lo() > 0.0`) stays pinned red on
+  INSIDE's `the-endpoint-census-has-no-line-for-spline-compose`.
+- `crates/geom-brep/src/within_band.rs`, new to the population at (2, 2):
+  `measured_miss`'s pose anchors, `mid_param` of a sample's lifted
+  coordinates, also a selection. The function's ask is the chart crossing,
+  not these values, so they count as asking only through the census's
+  blind spot 2.
