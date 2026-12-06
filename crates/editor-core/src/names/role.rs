@@ -709,9 +709,7 @@ pub enum SectionCircle {
 /// - [`ProfileEdgeRef::Section`] names what a kernel door built: piece
 ///   `role` of one circle of a section whose shape the minting node's
 ///   kind fixes (a tube's), so nothing can renumber it.
-#[derive(
-    Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum ProfileEdgeRef {
     /// The piece `role` of the authored step `step`.
@@ -866,9 +864,7 @@ impl<'de> serde::Deserialize<'de> for PieceRun {
 /// **A profile vertex by what made it**: the vertex where the piece of
 /// the same spelling starts, in authored order ([`ProfileEdgeRef`]'s
 /// two forms, read at the piece's start).
-#[derive(
-    Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum ProfileVertexRef {
     /// Where the piece `role` of the authored step `step` starts.
@@ -892,6 +888,37 @@ pub enum ProfileVertexRef {
         role: PieceRole,
     },
 }
+
+/// The hash a piece outside any block had before pieces carried a
+/// member, which the name-table and evaluation digests are taken
+/// over: the variant, then its fields, the member only where it has
+/// one. Equal locators hash equal, so it agrees with `Eq`.
+macro_rules! piece_hash {
+    ($T:ident) => {
+        impl core::hash::Hash for $T {
+            fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+                use core::hash::Hash as _;
+                match self {
+                    Self::Piece { step, role, member } => {
+                        0isize.hash(state);
+                        step.hash(state);
+                        role.hash(state);
+                        if !member.is_empty() {
+                            member.hash(state);
+                        }
+                    }
+                    Self::Section { circle, role } => {
+                        1isize.hash(state);
+                        circle.hash(state);
+                        role.hash(state);
+                    }
+                }
+            }
+        }
+    };
+}
+piece_hash!(ProfileEdgeRef);
+piece_hash!(ProfileVertexRef);
 
 impl ProfileEdgeRef {
     /// The authored step this piece belongs to, where it is one.
