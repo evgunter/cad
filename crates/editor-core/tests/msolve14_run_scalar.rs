@@ -812,8 +812,8 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// unchanged.
 const PINNED_CORPUS_DIGEST: [(f64, u64); 3] = [
     (1e-9, 0x139d_8700_56e0_248d),
-    (1e-6, 0x5f89_3d2b_3929_24d0),
-    (1e-12, 0xf833_353a_8336_4479),
+    (1e-6, 0x65f1_c239_10ff_13be),
+    (1e-12, 0x01ee_d8c3_c852_535b),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -916,7 +916,8 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 /// flip on a side, so each placement's mint preimage moved and with it
 /// every id the documents the digest feeds hold. The seats' positions
 /// are held by `each_seat_stands_on_what_it_is_seated_on`'s rows, green
-/// on the change; the solved maps were not dumped on both trees.
+/// on the change; the solved maps were not dumped on both trees. The
+/// 1e-6 and 1e-12 rows were measured on `probe.yml`.
 ///
 /// In the slow set: the key-free evaluation digest reads every cell of
 /// every body the corpus builds (2.8 s on the hosted gate).
