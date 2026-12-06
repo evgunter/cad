@@ -1429,11 +1429,7 @@ mod tests {
     /// `more`) on the ball's sphere, its corners at chart points `uv`,
     /// singular where `singular`: the result, the positions and the
     /// triangles after it.
-    fn split_beside(
-        uv: [[f64; 2]; 5],
-        singular: [bool; 5],
-        more: &[[u32; 3]],
-    ) -> Beside {
+    fn split_beside(uv: [[f64; 2]; 5], singular: [bool; 5], more: &[[u32; 3]]) -> Beside {
         let (body, face, surface) = the_ball_sphere();
         let mut positions: Vec<Point3<f64>> = uv.iter().map(|&[u, v]| surface.eval(u, v)).collect();
         let mut triangles = vec![[0, 1, 2], [1, 0, 3]];
