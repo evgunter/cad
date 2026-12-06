@@ -3647,7 +3647,7 @@ pub fn prism_edges(doc: &editor_core::ProfileDoc, node: RecipeNodeId, n: u32) ->
     let mut out = Vec::new();
     for seg in 0..n as usize {
         let e = piece(doc, node, 0, seg);
-        out.push(rim_edge(node, CapEnd::Start, e));
+        out.push(rim_edge(node, CapEnd::Start, e.clone()));
         out.push(rim_edge(node, CapEnd::End, e));
         out.push(ename(node, RoleSeg::LateralEdge(vpiece(doc, node, 0, seg))));
     }
@@ -3748,6 +3748,7 @@ pub fn leg(step: u64) -> ProfileEdgeRef {
     ProfileEdgeRef::Piece {
         step: editor_core::StepId::new(0, step),
         role: editor_core::PieceRole::Leg,
+        member: Vec::new(),
     }
 }
 
@@ -3773,6 +3774,7 @@ pub fn no_piece() -> ProfileEdgeRef {
     ProfileEdgeRef::Piece {
         step: editor_core::StepId::new(0, 0),
         role: editor_core::PieceRole::Piece(7),
+        member: Vec::new(),
     }
 }
 
@@ -3787,6 +3789,7 @@ pub fn no_piece_of(doc: &editor_core::ProfileDoc) -> ProfileEdgeRef {
             .next()
             .expect("the document has minted a step"),
         role: editor_core::PieceRole::Piece(7),
+        member: Vec::new(),
     }
 }
 

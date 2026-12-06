@@ -172,6 +172,8 @@ mod a_plane_through_a_pole_cuts_a_cap;
 mod a_point_past_a_spline_solids_reach;
 #[path = "a_pole_and_an_apex_join_nothing.rs"]
 mod a_pole_and_an_apex_join_nothing;
+#[path = "a_profile_swept_along_a_chain_is_one_body.rs"]
+mod a_profile_swept_along_a_chain_is_one_body;
 #[path = "a_profile_touching_its_axis_twice_revolves.rs"]
 mod a_profile_touching_its_axis_twice_revolves;
 #[path = "a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk.rs"]
@@ -284,6 +286,8 @@ mod an_inside_out_thin_tube_operand;
 mod an_interior_loop_on_a_one_band_ball_is_cut_in_and_its_cut_closed;
 #[path = "at_rest_pcurve_faces.rs"]
 mod at_rest_pcurve_faces;
+#[path = "axial_meeting_line.rs"]
+mod axial_meeting_line;
 #[path = "band_apart_partners_on_a_steep_ellipse.rs"]
 mod band_apart_partners_on_a_steep_ellipse;
 #[path = "band_chamfer_frustum.rs"]

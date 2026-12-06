@@ -365,7 +365,7 @@ pub use editor_core::{
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
     FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, HeldVersion, Mispaired, NodeError,
     NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, PoseValue,
-    PriorRefusal, SplitSide, Stop, Stopped, ValuePayload, evaluate,
+    PriorRefusal, SplitSide, StoodBy, Stop, Stopped, ValuePayload, evaluate,
 };
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 // A dual evaluates bound to its build of record (DUAL-DESIGN DL3):
@@ -464,7 +464,10 @@ pub use editor_core::{
 // `Placed` — its mates and its values — built by the one pure
 // constructor `Placed::of` (each freedom the mates leave and no value
 // sets written the constant `0`), and `Placed::bundle` writes it
-// whole; `stand` is the identity bundle. `unobservable` reports each
+// whole; `stand` is the identity bundle. A `Mating` is a mate as a
+// gesture takes it (`Recording::constrain`, `Recording::place_mated`),
+// its orientation `None` where the gesture writes the one nearest where
+// the copy stands. `unobservable` reports each
 // number an evaluation shows moves nothing (`Unobservable`): a pose
 // move inside its pose's own symmetry, a spin value about a line its
 // copy is round about. `member_of` is A11's member vocabulary itself
@@ -500,7 +503,7 @@ pub use editor_core::LeverRefusal;
 pub use editor_core::mate::slides_across;
 pub use editor_core::{
     Composing, Constraint, ConstraintKind, Coord, FrameMove, Mate, MateFault, MateRef, MateSide,
-    Member, NoChartWhy, OVERCONSTRAINED_RECOURSE, Orientation, PinRefusal, Placed, Placing,
+    Mating, Member, NoChartWhy, OVERCONSTRAINED_RECOURSE, Orientation, PinRefusal, Placed, Placing,
     PoseRefusal, PoseSymmetry, ReachRefusal, SignedAxis, SlideAxes, SolvedPoses, Subgroup,
     SubgroupFamily, TargetAxis, UNPINNED_RECOURSE, Unobservable, Value, corner_frame,
     corner_frame_in, head_face, head_of, in_space, member_of, member_reading, moved_frame,
