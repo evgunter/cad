@@ -2429,11 +2429,15 @@ trying out"*). On a closure-tier PR, ci.yml's `test` job builds and runs the
 default-eps fast set of the SEEDS — the members whose own files changed —
 plus test-utils (`scripts/ci-filter.py`'s `GATE_SHARDS`). The rest of the
 dependent closure (`CLOSURE_SCOPE`) runs in `.github/workflows/closure.yml`,
-on the same test merge, outside `gate ok`. It is triggered without `closed`
-and keyed on its own group, so merging the PR does not cancel it. A red
-after the merge comments on the PR and, unless every failing test is already
-named by an open `work/` item, files an issue on GREEN's slate
-(`scripts/closure-red.py`). Clippy still reads the whole closure inside the
+on the same test merge, outside `gate ok`, with the gate's 1 s fast-set bar
+(the 0.25 s bar for added tests stays with the seeds, where every added test
+is). It is triggered without `closed` and keyed on its own group, so merging
+the PR does not cancel it. A red is said on the PR; after the merge it also
+files an issue on GREEN's slate unless every failing test is already named by
+an open `work/` item (`scripts/closure-red.py`, in a job of its own: the job
+that runs the PR's code holds a read-only token). The item is pushed with the
+Actions token, which triggers no workflow, so `work/STATUS.md` shows it at the
+next push that touches `work/`. Clippy still reads the whole closure inside the
 gate (`cargo clippy --all-targets --all-features`, median 2.1 min), so an API
 break in a dependent still reds the gate. The `all` tier is unchanged: a
 workspace-level diff is tested whole before it merges.
@@ -2465,7 +2469,9 @@ and 90 green PR runs; the method is in the PR that landed this):
   has the same shape in another dimension. It differs in that its subset is
   the dependency graph, not a hash; in that the left-out tests run on the same
   PR, so attribution is exact; and in that the trade is latency against a
-  measured escape rate, made on Ev's word.
+  measured escape rate, made on Ev's word. Attribution is exact up to what the
+  PR's last push was merged with: a red that comes from main moving under the
+  PR after that push is still the composition case below.
 - **F3's premise.** The post-merge run was declined because "the next PR's
   merge-ref tests the landed tree anyway". The next PR now gates only its own
   seeds; `closure.yml` carries that coverage instead, on the PR that caused

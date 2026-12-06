@@ -84,9 +84,9 @@ $GITHUB_OUTPUT and to parse with `while IFS='=' read -r k v`.
                 them. `decorate` subtracts it again before keying JOB_ROOTS, so
                 pinning a guard cannot silently switch a named job row on>
   CARGO_SCOPE=--workspace | -p a -p b ...
-  TEST_SCOPE=<the test job's scope: CARGO_SCOPE, plus test-utils on a closure>
-  TEST_SHARDS=<JSON list of {"shard": "kernel"|"app", "scope": ...}, the closure's
-                split, which clippy's scope and the drift check read; `[]` when nothing builds. See `test_shards`>
+  TEST_SCOPE=<clippy's scope: CARGO_SCOPE, plus test-utils on a closure>
+  TEST_SHARDS=<JSON list of {"shard": "kernel"|"app", "scope": ...}, TEST_SCOPE
+                split in two; `[]` when nothing builds. See `test_shards`>
   GATE_SCOPE=<the gate's packages as -p flags: TEST_SCOPE off the closure tier>
   GATE_SHARDS=<the same split over what the PR gate tests: SEEDS plus test-utils
                 on a closure, TEST_SHARDS on every other tier. ci.yml's
@@ -3093,9 +3093,10 @@ def parse_config(tokens: list[str], source: str) -> dict[str, tuple[str, str]]:
     return out
 
 
-# THE TEST SHARDS. The test job's build is the per-PR floor and is
-# throughput-bound on one 4-core runner, so its scope is split in two and each
-# half builds and runs on its own runner: `app` is `APP_ROOT`, every member
+# THE TEST SHARDS. The gate's test build is the per-PR floor and is
+# throughput-bound on one 4-core runner, so its scope (`gate_shards`) is split
+# in two and each half builds and runs on its own runner (closure.yml, which
+# no one waits on, runs its scope on one): `app` is `APP_ROOT`, every member
 # that depends on it (dev edges included), and `APP_BALLAST`; `kernel` is the
 # rest. A half the scope leaves empty is not run.
 #
@@ -3116,8 +3117,9 @@ class ShardError(Exception):
 
 
 def test_shards(tier: str, cargo_scope: str, run_build: str) -> tuple[str, str]:
-    """`(TEST_SCOPE, TEST_SHARDS)`: the test job's cargo scope, and the JSON
-    matrix `include` list that splits it into the `kernel` and `app` shards.
+    """`(scope, shards)`: a cargo scope, and the JSON matrix `include` list
+    that splits it into the `kernel` and `app` shards. Over the closure it is
+    TEST_SCOPE/TEST_SHARDS; `gate_shards` calls it over the gate's scope.
 
     test-utils holds the tree-wide source-reader ledger and has no
     dependencies, so every closure builds it: a new source-reading test
