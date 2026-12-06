@@ -44,8 +44,11 @@ line), with a row at `Interval` that a map-read vertex turns red.
 EMBED's joint-lift unit takes the first reader: `pcurve_entry` reads the
 joint it is passed for every image that lies on a coordinate line
 (`Pcurve::coordinate_line`), a harmonic one as an iso one. Its vertices move by at most 8.9e-16 over the topo, sweep, mesh and
-editor-core fast sets at three ε, and one verdict turns:
-`pcurves::pole_slit_tests::a_body_stated_periods_off_reads_downstream_as_its_principal_twin`,
-whose face 6 periods below refused `TouchingBoundary` on a seat corner a
-rounding off `π`, now reads as its principal twin (the row re-stated so).
-`pcurves_rings`' `Outer::of` is not touched: still open here.
+editor-core fast sets at three ε, and two pinned verdicts turn, in
+`pcurves::pole_slit_tests::a_body_stated_periods_off_reads_downstream_as_its_principal_twin`:
+its face 6 and 10 periods below refused `TouchingBoundary` on a seat
+corner a rounding off `π`, and now reads as its principal twin (the row
+re-stated so). Still open here: `pcurves_rings`' `Outer::of`, and a
+third reader through the map, `mesh::walk` (`crates/mesh/src/walk.rs`
+~1116, `entry_u: row.entry_exit_points().0.x`), which reads a row's entry
+through its image's map where a joint's point is the lift's.

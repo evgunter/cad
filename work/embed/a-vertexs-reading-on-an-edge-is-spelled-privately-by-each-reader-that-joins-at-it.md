@@ -231,3 +231,14 @@ ends, and the vertex's own reading `vc` it is compared with, which
 `graph_read` takes from the curve's chart curve). Not consolidated
 there; listed here so a single door for the plane chart reading takes
 them too.
+
+## 2026-12-06: what the lift's unit left for this one (PR 8362)
+
+The lift now gives each joint whole, decided once with its incidence
+(`Lift::joints` → `LiftJoints`, each a `JointWhole { point, arriving,
+entering, kind }`), and its runs off the kinds. Two pieces of "The final
+state" above were not built there, since no reader in that unit read
+them; this unit builds them if it needs them: the joint's one enclosure
+of its point and both values (a hull over `JointWhole`'s three points at
+`Interval`), and a run's line as one enclosure of its members' stated
+lines (`HeldRun` carries its members' lines only).

@@ -95,27 +95,25 @@ its neighbours on a spline chart are iso images too. The new reader is
 points. `extent_of`'s overlap meet stays its own: its mover is in
 general no coordinate line.
 
-## 2026-12-06: a certified zero, and the region reader (`embed/joint-lift`)
+## 2026-12-06: the region reader (`embed/joint-lift`)
 
-`Pcurve::coordinate_line` keeps EMBEDCHART's definition. The joint-lift
-unit adds one condition to its structural zero: at `Interval` the zero
-is certified (`Real::is_uncertified`), since `plain_constant` reads the
-bounds alone and an uncertified `[0, 0]` encloses another expression.
-Row: `geom-brep` `an_iso_image_holds_its_line::a_coordinate_lines_structural_zero_is_certified`.
-Measured where a definition that also admitted a constant channel beside
-a non-linear one would differ: 82 stored images over the topo, sweep,
-mesh and editor-core fast sets and the sweep injectivity suite, every
-one a cylinder ruling at the symbolic scalar whose axial `cos` and `sin`
-terms are one symbolic zero that is no literal; one test reads any of
-them, through `Lift::read`'s stored line, and no answer depends on it.
+`Pcurve::coordinate_line` stands as EMBEDCHART landed it. Measured where
+a definition that also admitted a constant channel beside a non-linear
+one would differ: 82 stored images over the topo, sweep, mesh and
+editor-core fast sets and the sweep injectivity suite (a probe at
+`PcurveCache::certify` only), every one a cylinder ruling at the
+symbolic scalar whose axial `cos` and `sin` terms are one symbolic zero
+that is no literal; filed on PCERT
+(`at-the-symbolic-scalar-a-cylinder-ruling-holds-no-coordinate-line`).
 
 `chart_region`'s polygon now reads the joint for a harmonic image that
 lies on a coordinate line, as it does for an iso image: its vertices move
-by at most 8.9e-16, and the face of
-`pcurves::pole_slit_tests::a_body_stated_periods_off_reads_downstream_as_its_principal_twin`
-6 periods below, which refused `TouchingBoundary` where its stated end
-`π − 6τ` rounded its seat's corner 4 ulp off `π` (the row's own measured
-doc), now reads as its twin does: the corner is the meet of two held
-values, `π` exactly, and with the arm reverted the row reads the refusal
-again. This closes `chart_region`'s half of
+by at most 8.9e-16 (measured on the topo, sweep, mesh and editor-core
+fast sets; no guard holds it), and two pinned verdicts turned: the face
+of `pcurves::pole_slit_tests::a_body_stated_periods_off_reads_downstream_as_its_principal_twin`
+6 and 10 periods below, which refused `TouchingBoundary` where its
+stated end `π − 6τ` (and `π − 10τ`) rounded its seat's corner ulps off
+`π` read through the image's map, now reads as its twin does: the corner
+is the meet of two held values, `π` exactly, and with the arm reverted
+the row reads the refusal again. This closes `chart_region`'s half of
 `work/charttail/two-readers-of-a-loops-corners-read-a-harmonic-lines-joint-through-its-map.md`.

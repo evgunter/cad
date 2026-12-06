@@ -12,7 +12,8 @@ cost: E
 Found by EMBED's unit
 `the-lift-states-one-held-line-breaks-its-runs-and-gives-a-joint-whole`
 (branch `embed/joint-lift`), whose sweep for readings of a coordinate
-line found this one outside the lift. Read, not measured.
+line found this one outside the lift. The plane case is read, not
+measured; the symbolic-scalar case below is measured.
 
 ## Finding
 
@@ -55,6 +56,17 @@ at `Interval`. It is the contact reading's premise (`row_contact`).
   no pcurve rows (`topo::pcurves` module docs, "Planar faces store
   nothing"), so no lift reads one today; a shared row's description on a
   plane is where the two meet.
+
+## Why P3 and not P1
+
+`work/README.md` puts two implementations of one underlying logic at P1.
+These may be two different facts rather than two spellings of one: the
+band reading says a row is held to within the band, which the row's
+certificate then verifies (PR 6514, deliberately), and
+`coordinate_line` says a channel is constant by structure. Which it is,
+is the question below; until it is answered no stored row is known to
+read wrong by either, so the row stays P3. If the answer is "one fact",
+re-band it P1.
 
 ## What a fix needs
 

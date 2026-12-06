@@ -3974,6 +3974,47 @@ mod tests {
     use geom_core::Tol;
     use geom_core::{Point3, Vec3};
 
+    /// **Only an image on a coordinate line takes its joint as its
+    /// entry**: a rim (a harmonic row) enters at the joint it is handed; a
+    /// tilted section's sinusoid, handed a joint all the same, is no
+    /// straight segment and refuses, as it does with none.
+    ///
+    /// Red under an entry that takes the joint whatever the image
+    /// ("sinusoid").
+    #[test]
+    fn only_an_image_on_a_coordinate_line_enters_at_its_joint() {
+        use geom_brep::{Channel, Pcurve};
+        let joint = Some(Point2::new(0.25, 0.75));
+        let rim = Pcurve::Harmonic {
+            u: Channel::Angle {
+                phase: 0.5,
+                winding: 1,
+            },
+            v: Channel::constant(0.75),
+        };
+        assert_eq!(
+            pcurve_entry(&rim, (0.0, 1.0), true, joint).map(|p| (p.x, p.y)),
+            Ok((0.25, 0.75)),
+            "a rim enters at its joint"
+        );
+        let section = Pcurve::Harmonic {
+            u: Channel::Angle {
+                phase: 0.5,
+                winding: 1,
+            },
+            v: Channel::Free {
+                c: 0.75,
+                a: 0.25,
+                b: 0.0,
+                l: 0.0,
+            },
+        };
+        assert!(
+            pcurve_entry(&section, (0.0, 1.0), true, joint).is_err(),
+            "sinusoid: a curve is no segment, joint or none"
+        );
+    }
+
     pub(super) fn band() -> Band {
         Band::new(1e-9, 1e-8).unwrap()
     }
