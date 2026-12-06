@@ -423,8 +423,9 @@ cases! {
     neighbours_bent_across_a_circle: "Neighbours(Parallel)", D, GATE_SITE, Valued =>
         bent_disc(D);
     // A split top's half lifted off its plane by an offset in band,
-    // either way: the gate's offset rung, which passes on either sign.
-    neighbours_lifted_in_band: "CoplanarNeighbours", -D, GATE_SITE, Valued =>
+    // either way: the plane ladder's offset is a magnitude, so both
+    // quote it positive.
+    neighbours_lifted_in_band: "CoplanarNeighbours", D, GATE_SITE, Valued =>
         lifted_neighbours(D);
     neighbours_lowered_in_band: "CoplanarNeighbours", D, GATE_SITE, Valued =>
         lifted_neighbours(-D);
@@ -2071,11 +2072,17 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
                 diag,
             })
             .collect(),
-        BooleanErrorKind::CoplanarNeighbours => vec![BooleanError::CoplanarNeighbours {
+        // The plane ladder's offset is the larger of two mirror offsets'
+        // magnitudes (`geom_brep::plane_eq`'s `PairReading`): it refuses
+        // on no negative.
+        BooleanErrorKind::CoplanarNeighbours => [BooleanError::CoplanarNeighbours {
             operand,
             faces: [face, face],
             offset: diag,
-        }],
+        }]
+        .into_iter()
+        .filter(|e| quoted_margin(&e.render(geom_brep::recourse::Reading::Build)).is_some_and(|m| m >= 0.0))
+        .collect(),
         BooleanErrorKind::SpheresMeet => refused()
             .into_iter()
             .map(|verdict| BooleanError::SpheresMeet {
