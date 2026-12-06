@@ -119,3 +119,61 @@ or MORE are listed last so the census is closed.
 - Anything in demos/tools (they reach a dual only through `evaluate_recorded`).
 - Whether any tier-3 check re-runs a crossing's admission (row 1). I found
   none in check 2's description in `validate.rs`; not proved absent.
+
+## Appendix (2026-12-06, second read): the NOT TRACED arms, row 1's callers, what tier 3 re-reads, rows 6–7 in the one-build state
+
+READ-ONLY, same tree.
+
+### 1. The six NOT TRACED `None` arms
+
+| Site | Followed to | Dual side | Class |
+|---|---|---|---|
+| row 5, `carry_rows` `restated(…, fitted=None)` (topo pcurves/mint.rs:1937; called only for a face `not_owed`, mint.rs:1893) | geom-brep pcurve_cache.rs:5487 `restated` → `certify_stated_image` / `door_checks(…, None, None)` / `recertify` → for a `Fitted`/`General` image, `None => Err(fitted_refusal_without_lane(…))` (6006, 6131) → `FittedLaneUnsupported`, or the defect `fitted_defects` finds first (9443) | typed refusal → `PcurveMintError::Certify` | (ii). A dual stores no fitted row to restate (row 4), so it is reached only with a row a certifying door stated |
+| row 5, `split_cache` (pcurves/site.rs:211) | same `certify_stated_image(…, None)` → `FittedLaneUnsupported` → `SplitRowError` → `EulerOpError::PcurveSplit` (topo split.rs:345) | the edge split refuses | (ii) |
+| row 5, `fitted_door` (mint.rs:2073, minting pass) | its `FittedLaneUnsupported` → `not_owed` → no row stored | as row 4 | (i): completion and check 8 |
+| row 15, vtxfac.rs:822 `spline_pierce_normal(None, …)` (topo face_normal.rs:774) | `lane.ok_or(PierceNormalRefusal::NoLane)?` → vtxfac maps it to `BooleanError::PierceLeverUnread` | typed refusal | (ii) |
+| row 15, `seam_reading` (mint.rs:494) → geom-brep dihedral.rs:938 `classify_seam(…, None)` → `seam_face_reading` | `chart_curvature_arm(None, …)` (curvature_arm.rs:131) is poison "where the scalar has no lane … which a reading levered at it escalates" | the seam reading on a spline face escalates (typed) | (ii) |
+| row 16, `certify_section_pair` via `classify_known(…, ssi_lane=None)` (topo boolean/section_cert.rs:772) | `s.carry(None, band)` → `CarryRefusal::NoLane` → `of_carried` → `Section::NoLane` (1779) → `certify_section_pair` returns `Err(Refusal::NoLane(scalar))` (1861), carried as the pair's verdict (ops.rs:2331) | the pair's certificate refuses `NoLane` | (ii). The consumer of a refused pair verdict was not traced past ops.rs:2360 |
+
+No new (iii).
+
+### 2. Row 1's callers (`StoresCrossing::store`; single entry `Place::stored`, geom-brep curve_face/store.rs:234)
+
+- **The residual is not a caller closure.** `store(found, span, surface, band)` builds it inside the door: `admit_stored` at a certifying scalar, `implicit_residual`/`implicit_gradient` at a dual (store.rs:287ff, which already reads `surface.value_view()` and `carrier.value_view()`).
+- **What the door holds:**
+  - `Proposal<T>` {t, bracket, point, door, rect, along: Option<Along<T>>} (cross.rs:285);
+  - `Along<T>` {arc, lever, over} (cross.rs:121);
+  - `Span<'_, T>` {carrier: &Curve3<T>, ends, ended, lo: InfSpeed<T>, hi: SupSpeed<T>} (curve_pair/span.rs:145);
+  - `Surface<T>`.
+- **Value views:** `Curve3`, `Surface` and `SupSpeed` have one. `Proposal`, `Along`, `Span` and `InfSpeed` have none today. They are plain T fields, so a value map is derivable (`Proposal::candidate` already reads `t.without_tangent()`). Nothing the door holds lacks a value view BY TYPE.
+
+Callers (non-test), one line each:
+
+| Caller | What the stored crossing becomes | Residual + reach at `T::Value` from what the door holds |
+|---|---|---|
+| topo splitting/classify.rs:443 `stored_crossing` (split's edge × plane) | a split parameter, then a body vertex on a section edge | yes, given the Proposal/Span/Along value map |
+| topo boolean/reduce.rs:6029 `span_verdict` (boolean, edge span × face) | a crossing placed and split, read through the face's trim with its reach | yes, same |
+| topo boolean/trace.rs:248 `meetings` → `ray_crossings(_to)`, `circle_crossings_to` → editor-core trace.rs:653 `ray_to` / :677 `arc_to` → `resolve_chain` (trace.rs:400), from program.rs (a profile program's traced step) | a length along a pen's heading inside a PROFILE program, so a profile number later bodies store | yes, same. And (read, not traced step by step) the profile's first pass resolves every program at `f64` inside every evaluation (`ProfileLane`, eval/mod.rs ~4100), so the admission is ALREADY made at `f64` on the value channel before the lane pass reaches `Dual::store` |
+
+### 3. Which tier-3 checks read a stored crossing, and what each re-derives
+
+- **Check 2** (topo validate.rs:7855; every edge re-certified through `AtRestPolicy::reattach_edge` with its start and end points → geom-brep certify.rs `run_checks`, 5556). For each edge INCIDENT to the crossing vertex it re-derives:
+  - endpoint pinning (`carrier_endpoint_start`/`_end`, certify.rs:5577/5585: the vertex on the edge's carrier at its parameter);
+  - the carrier on both its faces' surfaces, sampled including the end samples (`carrier_on_surface_1`/`_2`, 5636/5644, the sampling loop at ~5620 "that arm's end samples").
+  So where the crossing became a vertex with an edge on the crossed surface (the split's section edge, the boolean's cut edge), the fact "the crossing point is ON the surface within band" IS re-derived at rest. It is re-derived as a composition of two band reads (pinning, then the sampled residual), not the admission's own residual `F(t)` in the band's zero.
+- **Not re-derived by any tier-3 check I found:** the admission's REACH (`Bounded`: how far another candidate it would admit lies), which readers use to decide where the crossing stands against a trim. Its consequence, the trimmed topology, is what checks 4–6 and 9 (wedges, planar containment, loop winding, ring nesting/regions) read, without the reach.
+- **Neither, for the trace path:** the crossing becomes a profile length. No body edge is incident to it, so no tier-3 check reads it. Covered instead by the f64 first pass (§2).
+- So row 1 moves to (i) for the residual in the split/boolean callers. It stays (iii) for the reach, which tier 3 never re-derives, and for the trace path, where the f64 first pass makes the admission.
+
+### 4. Rows 6 and 7 in the one-build state (no record; the finish copies the base out and gates it at f64)
+
+- **Row 6** (a carried record held unconfirmed because a dual has no region lane). The base gate confirms every handed record. A true record is confirmed and the node completes with the same body the f64 build would have made. A false one makes the gate refuse, and the node ends REFUSED; nothing is read from it. Not a different body.
+- **Row 7** (a shell whose role a dual's piece sort cannot decide "moves nothing"). The f64 build's sort, holding the quadrature lane, would have decided the role and moved the shell into its own solid. The dual build's copied-out base still holds it unsorted. The base gate at f64 decides the role (check 10 via its lane), then refuses the solid holding two outer shells (`SolidOuterShells`) or the undecided role (`ShellRoleUndecided`). So the node ends REFUSED where the plain f64 build completes: lost availability, not a wrong body (read; not measured: no corpus body reached an undecided role, M23a).
+
+### Where I looked / did not read
+
+- Looked: geom-brep pcurve_cache.rs (`restated`, `door_checks`, `fitted_refusal_without_lane`), dihedral.rs and curvature_arm.rs, curve_face/store.rs, cross.rs, curve_pair/span.rs, certify.rs `run_checks`; topo pcurves/{mint,site}.rs, split.rs, face_normal.rs, boolean/{section_cert,ops,reduce,vtxfac,trace}.rs, validate.rs check 2; editor-core trace.rs and program.rs.
+- Did not read:
+  - the consumer of a refused section verdict past ops.rs:2360;
+  - whether every `resolve_chain` trace step runs in the f64 first pass (read from `ProfileLane`'s doc, not traced step by step);
+  - whether the sampled schedule of `carrier_on_surface` always includes the exact end parameter at every arm (one comment read, at ~5620).
