@@ -39,3 +39,26 @@ holds is ON or on the side's half-space by the reduce's verdict, and
 every face's sample point (or every edge's midpoint) lies in the closed
 half-space at the run's band, refusing typed where it does not. Pin it
 with a mutant that sends a shell to the wrong side.
+
+## 2026-12-06 — the postcondition, built
+
+`crates/topo/src/splitting/finish.rs` `held_in_half_spaces` reads each
+side at the end of `split_finish`, on the cut and the uncut path, before
+the side's tier-2 gate, and refuses `SplitFinishError::CellOffItsSide`
+naming the side, the cell and its `HalfSpaceReading`. What it measures:
+
+- every vertex: the reduce's verdict (`SplitReduction::sides`), ON or the
+  side's own; no verdict refuses (`Unrecorded`);
+- every curved edge: its mid-parameter point's offset, decided at the
+  run's band (`split_side_edge_point`). Sound because the reduce split
+  every edge at each meeting its curve × plane reading found, so the
+  offset keeps one sign on the open span; a line is affine, so its ends
+  bound it;
+- every face that is not a plane, cylinder or cone: its reach along the
+  normal (`census::face_reach_toward`), read clear of the plane on the
+  side's side (`split_side_face_reach`). A ruled face's offset is affine
+  along each ruling, whose face segments end on its boundary, so its
+  edges bound it.
+
+Pinned in `finish.rs` `half_space_rows`, the mutant among them (one
+shell carved onto the wrong side refuses at its vertex).
