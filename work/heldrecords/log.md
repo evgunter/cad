@@ -552,3 +552,10 @@
   Clean: tilt, lies-in-face, glue unchanged, retry order, 0 flips at 20f6e84ea, the 1e-12 rows.
   Fix pass sent: the skew verdict, pinning its arms, escalation refusing rather than holding, one crossing vocabulary, disclosure of the two other callers, docs.
   **Designer pair dispatched on the reach fork** (two Opus: A session_01BJC3B562FRM3WHjywXvSDh, B session_01BJC3B15PCM5fe1EbB3cQFk, brief `fork-held-reach.md`). If they land on the meet ball against PR 4951's wording, it goes to Ev as an `[ev]` question on PR 8476. (HELDRECORDS orchestrator)
+- 2026-12-06 — **Reach fork ruled** (designers A session_01BJC3B562FRM3WHjywXvSDh and B session_01BJC3B15PCM5fe1EbB3cQFk agreed independently, in round 1). A recorded face–face tangency is read over its two faces' **meet**, at the minting door and by the census at rest alike: one extent, derived from the cells, never carried. A coincidence keeps the union (`pair_extent`).
+  - This applies ratified text: geom-core's consumed extent (PR 6329: "two faces' meet"; "a verdict used over more or less reads the extent it is used over") and `[topology.census]` ("between the cells themselves", Ev on PR 4335).
+  - PR 4951 names no extent; the "extent the op decided at" gloss was the row's.
+  - Rejected: carrying the op's extent (stores what the cells determine, and goes false after growth or division), and certifying over the long face (false in substance).
+  - PR 8476 builds it: the census reads once at the meet; the door's tangency sites take the meet after an audit of `DistinctGlue::Tangent`'s consumers; the door's wider window is measured and pinned.
+  - The new README principle sentence binds future doors, so it went to Ev as **`[ev]` PR 8582**, which does not block PR 8476.
+  (HELDRECORDS orchestrator)
