@@ -2,10 +2,11 @@
 id: adding-a-second-tool-to-a-subtract-renames-its-first-cut
 kind: issue
 title: Adding a second tool to a subtract renames the entities its first cut made
-status: open
+status: dispatched
 opened: 2026-11-23
 priority: P2
 cost: M
+branch: formwords/one-subtract-naming
 ---
 
 Found by the delta review of PR 7426 (a subtract's tool is a `Bodies`
