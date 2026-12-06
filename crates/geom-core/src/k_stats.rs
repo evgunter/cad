@@ -2373,8 +2373,10 @@ impl Real for Probe {
         Self(x)
     }
 
+    #[track_caller]
     fn from_computed(x: f64) -> Self {
         probe_ops::bump(probe_ops::FROMCOMP);
+        probe_ops::site(core::panic::Location::caller());
         Self(x)
     }
 
@@ -3358,6 +3360,18 @@ pub mod probe_ops {
     pub fn bump(k: usize) {
         if ON.load(Relaxed) {
             C[k].fetch_add(1, Relaxed);
+        }
+    }
+    pub static SITES: std::sync::Mutex<Vec<(&'static core::panic::Location<'static>, u64)>> =
+        std::sync::Mutex::new(Vec::new());
+    pub fn site(l: &'static core::panic::Location<'static>) {
+        if ON.load(Relaxed) {
+            let mut v = SITES.lock().unwrap();
+            if let Some(e) = v.iter_mut().find(|(k, _)| k.file() == l.file() && k.line() == l.line()) {
+                e.1 += 1;
+            } else {
+                v.push((l, 1));
+            }
         }
     }
     pub fn snap() -> [u64; 11] {

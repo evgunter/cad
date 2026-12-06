@@ -445,6 +445,12 @@ pub(crate) fn q6_document(
     probe_ops::ON.store(false, core::sync::atomic::Ordering::SeqCst);
     let after = probe_ops::snap();
     let mut lines = Q6.with(|q| q.borrow_mut().take()).unwrap_or_default();
+    {
+        let mut sites = probe_ops::SITES.lock().unwrap();
+        for (l, n) in sites.drain(..) {
+            lines.push(format!("Q6_SITE\t{:?}\t{}:{}\t{n}", doc.id(), l.file(), l.line()));
+        }
+    }
     let total: Vec<String> = (0..11).map(|i| (after[i] - before[i]).to_string()).collect();
     let stored: usize = ev_p
         .nodes
