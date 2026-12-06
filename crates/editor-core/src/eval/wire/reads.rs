@@ -213,8 +213,8 @@ fn axis_profile<T: topo::AtRestPolicy + Decide>(
 
 /// [`seen_reads`] of a read at a seat that takes no family whole,
 /// through the definitions it reads: a pose definition's reads each as
-/// [`pose::eval_posed`] and [`trace::drawn`] read them
-/// ([`project_selection`]).
+/// [`super::pose::eval_posed`] and [`super::trace::drawn`] read them
+/// ([`super::project_selection`]).
 fn see<T: Decide>(
     doc: &crate::doc::Doc<ProfileProgram>,
     slot: crate::OperandSlot,

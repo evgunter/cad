@@ -3688,7 +3688,7 @@ fn reads_projected<'r, T: topo::AtRestPolicy + Decide>(
 }
 
 /// **The table a read of member `at` of `family` at its port `port`
-/// holds** ([`member_projected`], `xs[i]`): for the test support only.
+/// holds** ([`reads::member_projected`], `xs[i]`): for the test support only.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn projected_table<T: topo::AtRestPolicy + Decide>(
     family: &super::FamilyResult<T>,
