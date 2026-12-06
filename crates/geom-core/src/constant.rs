@@ -323,29 +323,22 @@ pub(crate) fn share<T: Real>(s: Share) -> T {
     T::from_f64(s.get())
 }
 
-/// [`Real::part`]'s body: `i/n` at the scalar, exactly.
-///
-/// Where an `f64` holds the rational (`fl(i/n)·n = i` with nothing
-/// lost, which is every dyadic count) the part is that number, a
-/// literal: nothing is rounded, so nothing re-enters. Where none does
-/// it is the quotient of the two integers formed at the scalar. The
-/// two agree in value at every scalar; they differ in what
-/// [`crate::Sym`] has to carry, whose division mints an opaque `Inv`
-/// that every form reading the part would then freeze on.
+/// [`Real::station`]'s body: `t0 + (t1 − t0)·(i/n)`, the share the
+/// quotient of the two integers formed at the scalar. At [`crate::Sym`]
+/// that quotient is the form of the rational `i/n` (`sym::form`'s
+/// constant fold), whether or not an `f64` holds it.
 ///
 /// # Panics
 ///
 /// On `n = 0`, on `i > n` (a point off the span), and on an integer of
 /// 2⁵³ or more.
-pub(crate) fn part<T: Real, I: Natural, N: Natural>(i: I, n: N) -> T {
-    let (at, of) = exact_pair(i, n, "Real::part");
-    assert!(at <= of, "Real::part: {at} of {of}, a point off the span");
-    let held = Share { num: at, den: of };
-    if held.get().mul_add(of, -at) == 0.0 {
-        share(held)
-    } else {
-        integer::<T, I>(i) / integer::<T, N>(n)
-    }
+pub(crate) fn station<T: Real, I: Natural, N: Natural>(t0: T, t1: T, i: I, n: N) -> T {
+    let (at, of) = exact_pair(i, n, "Real::station");
+    assert!(
+        at <= of,
+        "Real::station: {at} of {of}, a point off the span"
+    );
+    t0 + (t1 - t0) * (integer::<T, I>(i) / integer::<T, N>(n))
 }
 
 #[cfg(test)]
@@ -478,25 +471,30 @@ mod tests {
         assert!(!is_literal(at, f64::station(0.25, 2.0, 1_u32, 3_u32)));
     }
 
-    /// A part an `f64` holds is that literal at `Sym`, and one none
-    /// holds is the integers' quotient there: the same number at every
-    /// scalar, and no `Inv` minted where a literal says it.
+    /// At `Sym` a station's share is the rational's form whether or not
+    /// an `f64` holds it: the station at `3 of 8` keys the atom the same
+    /// station written with the literal `0.375` keys, so `sqrt` of the
+    /// two differ by the zero form, asked of the plain form alone.
     #[test]
-    fn a_part_an_f64_holds_is_its_literal_at_sym() {
-        assert!(is_literal(Sym::<f64>::part(3_u32, 8_u32), 0.375));
-        assert!(is_literal(Sym::<f64>::part(0_u32, 3_u32), 0.0));
-        assert!(is_literal(Sym::<f64>::part(3_u32, 3_u32), 1.0));
-        let third = Sym::<f64>::part(1_u32, 3_u32);
-        let formed = Sym::<f64>::integer(1_u32) / Sym::<f64>::integer(3_u32);
-        assert_eq!(third.node(), formed.node());
-        for (i, n) in [(3_u32, 8_u32), (1, 3), (5, 6), (7, 7)] {
-            let at = Interval::part(i, n);
-            let formed = Interval::integer(i) / Interval::integer(n);
-            assert_eq!(
-                [crate::Bounds::lo(at), crate::Bounds::hi(at)].map(f64::to_bits),
-                [crate::Bounds::lo(formed), crate::Bounds::hi(formed)].map(f64::to_bits)
-            );
-        }
+    fn a_stations_share_at_sym_is_the_form_of_its_literal() {
+        let band = crate::predicate::Band::new(1.0e-9, 1.0e-8).unwrap();
+        let budget = crate::SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let (out, counts) = crate::sym::with_session_rules(budget, crate::SymRules::none(), || {
+            let (t0, t1) = (Sym::<f64>::opaque(0.25), Sym::<f64>::opaque(2.0));
+            let at = Sym::<f64>::station(t0, t1, 3_u32, 8_u32);
+            let literal = t0 + (t1 - t0) * Sym::lit(lit!(0.375));
+            assert!(at.node() != literal.node(), "two DAG nodes");
+            crate::k_stats::decide(
+                "a_stations_share_at_sym",
+                crate::predicate::Margin::of(at.sqrt() - literal.sqrt()),
+                band,
+            )
+        });
+        assert!(matches!(out, Ok(crate::predicate::Sign::Zero)), "{out:?}");
+        assert_eq!(counts.symbolic, 1, "the plain form proves it");
     }
 
     /// A station is a point of its span by what the method refuses: no

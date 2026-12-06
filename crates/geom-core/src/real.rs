@@ -571,8 +571,7 @@ pub trait Real:
     ///   share a point where an `f64` holds it (a dyadic count) and the
     ///   enclosure of the rational, an ulp or two wide, where none does.
     /// - [`crate::Sym`]: affine in the two ends, their symbols kept, the
-    ///   coefficient `i/n` ([`Real::part`]: a literal where an `f64`
-    ///   holds it, else `i · Inv(n)`).
+    ///   coefficient `i · Inv(n)`, whose form is the rational `i/n`.
     /// - a dual: each end's tangent weighted by its side of the share.
     ///
     /// # Panics
@@ -582,23 +581,7 @@ pub trait Real:
     /// a point of the span.
     #[must_use]
     fn station<I: crate::Natural, N: crate::Natural>(t0: Self, t1: Self, i: I, n: N) -> Self {
-        t0 + (t1 - t0) * Self::part(i, n)
-    }
-
-    /// **`i` of `n`, exactly**: the rational `i/n` at this scalar, the
-    /// part of a span a station stands at. A literal where an `f64`
-    /// holds the rational (every dyadic count), the quotient of the two
-    /// integers formed here where none does; never a rounded quotient
-    /// entered as a constant, which is [`Real::share`]'s and is what an
-    /// `f64` structure holds. A span that keeps no far end
-    /// (`geom_brep::SubRange`) forms its station with this.
-    ///
-    /// # Panics
-    ///
-    /// On `n = 0`, on `i > n`, and on an integer of 2⁵³ or more.
-    #[must_use]
-    fn part<I: crate::Natural, N: crate::Natural>(i: I, n: N) -> Self {
-        crate::constant::part::<Self, I, N>(i, n)
+        crate::constant::station(t0, t1, i, n)
     }
 
     /// Embeds an `f64` that a NUMERICAL routine computed: the value is
